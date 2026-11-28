@@ -899,19 +899,38 @@ function Filters({
   }, [reveal])
   // A press on blank space anywhere in the drawer folds the opened filter (owner, 29 Nov). Not
   // on a control, nor in the opened filter itself; a press in what a menu or tip opened over
-  // the page is outside the drawer, so it isn't one. A press, not a click: a slider dragged out
-  // past the filter must not fold it.
+  // the page is outside the drawer, so it isn't one. It is the press that counts (a slider
+  // dragged out past the filter must not fold it), and only a press that lifts where it began:
+  // a finger starting to scroll the drawer is not a tap.
   useEffect(() => {
     const drawer = section.current?.closest('aside')
     if (!drawer || open === null) return
-    const fold = (e: PointerEvent) => {
+    let down: { id: number; x: number; y: number } | null = null
+    const press = (e: PointerEvent) => {
       const t = e.target as HTMLElement | null
-      if (!t || !t.isConnected || !drawer.contains(t) || t.closest(BLANK_KEEPS)) return
+      down =
+        !t || !t.isConnected || !drawer.contains(t) || t.closest(BLANK_KEEPS)
+          ? null
+          : { id: e.pointerId, x: e.clientX, y: e.clientY }
+    }
+    const lift = (e: PointerEvent) => {
+      const d = down
+      down = null
+      if (!d || d.id !== e.pointerId || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) return
       setOpen(null)
       setExtra(false)
     }
-    drawer.addEventListener('pointerdown', fold)
-    return () => drawer.removeEventListener('pointerdown', fold)
+    const cancel = () => {
+      down = null
+    }
+    drawer.addEventListener('pointerdown', press)
+    drawer.addEventListener('pointerup', lift)
+    drawer.addEventListener('pointercancel', cancel)
+    return () => {
+      drawer.removeEventListener('pointerdown', press)
+      drawer.removeEventListener('pointerup', lift)
+      drawer.removeEventListener('pointercancel', cancel)
+    }
   }, [open])
   const have = new Set(kinds.data?.filters.map((k) => k.id))
   const curated = FILTERS.filter((f) => (f.audio ? sound : picture))
