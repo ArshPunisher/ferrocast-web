@@ -573,6 +573,8 @@ export function PlatformsQualityModal({
       : null)
 
   // A new edit: what the last Apply said about it no longer holds.
+  // Counts the edits to the quality on show, so a save that finishes later never wipes a newer one.
+  const qualityRevRef = useRef(0)
   const edited = () => {
     setAppliedNotice(null)
     setIssues([])
@@ -581,6 +583,7 @@ export function PlatformsQualityModal({
   }
   const commitDraft = (next: ModalDraft) => {
     edited()
+    qualityRevRef.current += 1
     userEditedRef.current = true
     setKbpsText(null)
     setDraft(next)
@@ -657,6 +660,7 @@ export function PlatformsQualityModal({
     session: number,
     overrideQuality?: DestinationQuality,
   ): Promise<{ ok: true } | { ok: false; error: ApiQualityErrorInfo }> => {
+    const rev = qualityRevRef.current
     const destId = plan.dest.id
     const destName = plan.dest.name
     const payload = overrideQuality ?? toDestinationQualityPayload(plan.draft)
@@ -682,7 +686,9 @@ export function PlatformsQualityModal({
       onUpdated?.(nextView)
       onReloadOptions()
       onSaved()
-      if (session === sessionRef.current) {
+      // The edit made while it was on its way stays edited: only what was sent is cleared.
+      const edited = qualityRevRef.current !== rev && selectedIdRef.current === destId
+      if (session === sessionRef.current && !edited) {
         delete draftsRef.current[destId]
         if (selectedIdRef.current === destId) userEditedRef.current = false
       }

@@ -1229,6 +1229,36 @@ describe('One Modal B PlatformsQualityModal component', () => {
         )
       })
 
+      it('keeps a quality edit made while an earlier Apply is still on its way', async () => {
+        let finish: (v: unknown) => void = () => {}
+        let started = false
+        const request = vi.fn(async (method: string, path: string) => {
+          if (method === 'PUT' && path.includes('/destinations/twitch/quality')) {
+            return new Promise((resolve) => {
+              started = true
+              finish = resolve
+            })
+          }
+          return {}
+        })
+        const dialog = await show({ initialDestId: 'twitch' }, request as never)
+        await setOwn(dialog)
+        await typeMbps(dialog, '4')
+        await act(async () => apply(dialog).click())
+        expect(started).toBe(true)
+        // Typed again while the first is being saved.
+        await typeMbps(dialog, '5')
+        await act(async () => {
+          finish(makeView())
+          await Promise.resolve()
+          await Promise.resolve()
+        })
+        await settle()
+        expect(dialog.querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe('5')
+        // And it is still waiting for its own Apply.
+        expect(unsaved(dialog)).toEqual(['twitch'])
+      })
+
       it('applies the list and upload protection even when OBS sets the quality', async () => {
         const request = vi.fn(async () => ({ protect: false, destinations: [] }))
         const dialog = await show({ usesObs: true, optionsResponse: null }, request as never)
