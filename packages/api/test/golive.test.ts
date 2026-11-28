@@ -1414,6 +1414,54 @@ describe('DemoGoLive per-destination quality parity', () => {
     }
   })
 
+  it("keeps a Match main YouTube at full quality on a 4-encode PC and trims Twitch's smaller versions first", async () => {
+    // Same scenario as the engine's owner_setup_keeps_match_main_youtube_at_full_quality_and_trims_twitch_eb_first.
+    // The demo plays Twitch's top picture as the main one (it shares the main encode), so the demo needs
+    // 5 encodes (main, Kick, vertical and 2 smaller versions) where the engine needs 6: the demo trims one
+    // version, the engine trims both. What must match: YouTube and Kick are never lowered, only Twitch's
+    // smaller versions go, lowest first, and nobody is told it was capped by the budget.
+    const engine = new DemoEngine({ autoplay: false, latencyMs: 0, studioEngine: true })
+    try {
+      const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+      const api = goliveApi(client)
+      const studioEng = studioEngineApi(client)
+      const s = await studioEng.studioSettings()
+      await studioEng.setStudioSettings({
+        ...s,
+        width: 2560,
+        height: 1440,
+        scale: null,
+        fps: 60,
+        video_kbps: 15000,
+      })
+      const init = await api.view()
+      await api.saveOrder(init.destinations.map((d) => ({ id: d.id, enabled: true })))
+      await api.setEnhanced('twitch', true)
+      engine.setGoLive({ encode_budget: { max_sessions: 4, limit_mpx_s: 2000 } })
+
+      const v = await api.view()
+      const youtube = v.destinations.find((d) => d.id === 'youtube')
+      const kick = v.destinations.find((d) => d.id === 'kick')
+      const twitch = v.destinations.find((d) => d.id === 'twitch')
+      // YouTube takes the main picture as it is, so it stays at 1440p60 15 Mbps.
+      expect(youtube?.resolved_quality).toMatchObject({ width: 2560, height: 1440, kbps: 15000 })
+      expect(youtube?.capped).toBeUndefined()
+      expect(kick?.resolved_quality).toMatchObject({ width: 1920, height: 1080, kbps: 8000 })
+      expect(kick?.resolved_quality?.shared_with).toEqual([])
+      // Twitch's lowest version (480p) is what is switched off to fit 4 encodes.
+      expect(twitch?.quality_note).toContain('(480p)')
+      expect(twitch?.quality_note).toContain('fits your PC')
+      const opts = await api.qualityOptions()
+      expect(opts.budget.used_sessions).toBe(4)
+      expect(opts.budget.status).not.toBe('over')
+      for (const d of v.destinations) {
+        expect(d.capped?.summary ?? '').not.toContain('Shared cap')
+      }
+    } finally {
+      engine.dispose()
+    }
+  })
+
   it('surfaces active shared-encoder rungs under tight budget and clears switching_quality when stream stops', async () => {
     const engine = new DemoEngine({ autoplay: false, latencyMs: 0, studioEngine: true })
     try {

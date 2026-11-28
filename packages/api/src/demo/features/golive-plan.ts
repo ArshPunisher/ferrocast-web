@@ -524,6 +524,7 @@ interface CandidateState {
   noBframes: boolean
   note: string | null
   whipBframesWarning: boolean
+  isEnhancedTwitch: boolean
 }
 
 function keyOf(c: {
@@ -550,6 +551,7 @@ function evaluateGroups(
   budgetConfig: DemoEncodeBudgetConfig,
   live: boolean,
   liveStats?: { fps: number; kbps: number },
+  ebTracks: ReadonlyArray<readonly [number, number]> = [],
 ): {
   groups: EncodeGroupView[]
   budget: EncodeBudgetCheck
@@ -677,10 +679,13 @@ function evaluateGroups(
     separateByDest.set(s.id, Boolean(isSeparate))
   }
 
+  // Twitch Enhanced Broadcasting's smaller versions are extra encodes at the Twitch picture's frame rate.
+  const ebFps = states.find((s) => s.active && s.isEnhancedTwitch)?.fps ?? 0
+  const ebMpx = ebTracks.reduce((acc, [w, h]) => acc + mpxPerSec(w, h, ebFps), 0)
   const usedMpx = Number(
-    groups.reduce((acc, g) => acc + mpxPerSec(g.width, g.height, g.fps), 0).toFixed(2),
+    (groups.reduce((acc, g) => acc + mpxPerSec(g.width, g.height, g.fps), 0) + ebMpx).toFixed(2),
   )
-  const usedSessions = groups.length
+  const usedSessions = groups.length + ebTracks.length
   const maxSessions = budgetConfig.max_sessions ?? 8
   const limitMpx = budgetConfig.limit_mpx_s ?? 995
   const budgetSource: BudgetSource = budgetConfig.source ?? 'apple_silicon'
@@ -747,6 +752,16 @@ function sharedCapText(maxSessions: number | null): string {
   return `Your PC can run ${maxSessions} stream ${maxSessions === 1 ? 'encode' : 'encodes'} at once; lower main quality or turn off a platform.`
 }
 
+/** The engine's wording for Twitch Enhanced Broadcasting sending fewer smaller versions. */
+function ebTrimNote(dropped: ReadonlyArray<readonly [number, number]>): string {
+  const list = dropped
+    .map(([, h]) => h)
+    .sort((a, b) => b - a)
+    .map((h) => `${h}p`)
+    .join(', ')
+  return `Twitch's smaller versions (${list}) are off so everything fits your PC's encoder.`
+}
+
 export function planEncodes(input: {
   destinations: DestPlanMeta[]
   main: StudioStreamProfile
@@ -777,6 +792,8 @@ export function planEncodes(input: {
     const limit = platformLimitFor(d.cfg.kind, canvas, d.cfg.brand)
     const lockedReason = lockedReasonFor(d, source, cutWanted)
     const active = Boolean(d.cfg.enabled && !d.blocked && !d.standby)
+    const isEnhancedTwitch =
+      d.cfg.kind === 'twitch' && Boolean(d.cfg.enhanced) && canvas === 'main' && !d.direct
 
     let current: DestinationQuality = d.cfg.quality
       ? { ...d.cfg.quality }
@@ -808,6 +825,7 @@ export function planEncodes(input: {
         noBframes: bFramesOffNeeded && !obsMode,
         note: null,
         whipBframesWarning: bFramesOffNeeded,
+        isEnhancedTwitch,
       }
     }
 
@@ -834,6 +852,7 @@ export function planEncodes(input: {
         noBframes: canvasProfile.b_frames === 0,
         note: obsCheck.note,
         whipBframesWarning: false,
+        isEnhancedTwitch,
       }
     }
 
@@ -864,6 +883,7 @@ export function planEncodes(input: {
         noBframes: canvasProfile.b_frames === 0,
         note,
         whipBframesWarning: false,
+        isEnhancedTwitch,
       }
     }
 
@@ -889,8 +909,22 @@ export function planEncodes(input: {
       noBframes: canvasProfile.b_frames === 0,
       note: fitted.note,
       whipBframesWarning: false,
+      isEnhancedTwitch,
     }
   })
+
+  // Twitch Enhanced Broadcasting also sends smaller versions of its picture (the engine's estimate
+  // before going live: 720p and 480p). Each one is an encode of its own and counts against the PC budget.
+  const ebState = states.find((s) => s.active && s.isEnhancedTwitch)
+  const ebTracks: Array<readonly [number, number]> = ebState
+    ? (
+        [
+          [1280, 720],
+          [852, 480],
+        ] as const
+      ).filter(([, h]) => h < ebState.height)
+    : []
+  const droppedEbTracks: Array<readonly [number, number]> = []
 
   let evalResult = evaluateGroups(
     states,
@@ -900,6 +934,7 @@ export function planEncodes(input: {
     budgetConfig,
     input.live,
     input.liveStats,
+    ebTracks,
   )
 
   let usedSharedFallback = false
@@ -917,9 +952,14 @@ export function planEncodes(input: {
             s.canvas === canvas &&
             !s.isCustom &&
             !s.direct &&
+            !s.isEnhancedTwitch &&
             evalResult.separateByDest.get(s.id),
         )
-        const groupsOnCanvas = evalResult.groups.filter((g) => g.canvas === canvas)
+        // Twitch Enhanced Broadcasting keeps its own encode: nothing merges into it.
+        const ebIds = new Set(states.filter((s) => s.isEnhancedTwitch).map((s) => s.id))
+        const groupsOnCanvas = evalResult.groups.filter(
+          (g) => g.canvas === canvas && !g.members.some((id) => ebIds.has(id)),
+        )
         let merged = false
         for (const cand of separateAuto) {
           const candidates = groupsOnCanvas
@@ -955,10 +995,26 @@ export function planEncodes(input: {
             budgetConfig,
             input.live,
             input.liveStats,
+            ebTracks,
           )
           break
         }
       }
+    }
+
+    // Still short: switch off Twitch's smaller versions, lowest first, before touching the main picture.
+    while (evalResult.budget.status === 'over' && ebTracks.length > 0) {
+      droppedEbTracks.push(ebTracks.pop()!)
+      evalResult = evaluateGroups(
+        states,
+        main,
+        vertical,
+        source,
+        budgetConfig,
+        input.live,
+        input.liveStats,
+        ebTracks,
+      )
     }
 
     // Pass-2: shared-cap fallback when still over PC budget (e.g. 1-session NVENC/CPU).
@@ -968,7 +1024,7 @@ export function planEncodes(input: {
         // An explicit custom quality is never rewritten; only destinations that follow the
         // picture share its cap.
         const onCanvas = states.filter(
-          (s) => s.active && s.canvas === canvas && !s.direct && !s.isCustom,
+          (s) => s.active && s.canvas === canvas && !s.direct && !s.isCustom && !s.isEnhancedTwitch,
         )
         if (onCanvas.length <= 1) continue
         const sharedKbps = Math.min(...onCanvas.map((s) => s.kbps))
@@ -976,7 +1032,15 @@ export function planEncodes(input: {
         const sharedH = Math.min(...onCanvas.map((s) => s.height))
         const sharedFps = Math.min(...onCanvas.map((s) => s.fps))
         for (const s of onCanvas) {
-          sharedCapIds.add(s.id)
+          // Only a destination whose own picture changes is capped by the budget.
+          if (
+            s.width !== sharedW ||
+            s.height !== sharedH ||
+            s.fps !== sharedFps ||
+            s.kbps !== sharedKbps
+          ) {
+            sharedCapIds.add(s.id)
+          }
           s.width = sharedW
           s.height = sharedH
           s.fps = sharedFps
@@ -996,6 +1060,7 @@ export function planEncodes(input: {
         budgetConfig,
         input.live,
         input.liveStats,
+        ebTracks,
       )
     }
   }
@@ -1065,8 +1130,8 @@ export function planEncodes(input: {
           'WebRTC streams cannot use B-frames, so Ferrocast encodes this output without B-frames.',
       }
     } else if (s.active && !ignoreLimits) {
-      if (usedSharedFallback && !obsMode) {
-        if (sharedCapIds.has(s.id) && s.autoFitted) {
+      if (usedSharedFallback && !obsMode && sharedCapIds.has(s.id)) {
+        if (s.autoFitted) {
           const resFps = `${Math.min(s.width, s.height)}p${s.fps}`
           const m = s.kbps / 1000
           const rateLabel = Number.isInteger(m) ? `${m} Mbps` : `${m.toFixed(1)} Mbps`
@@ -1115,7 +1180,10 @@ export function planEncodes(input: {
       current: s.current,
       resolved,
       ...(capped ? { capped } : {}),
-      qualityNote: s.note,
+      qualityNote:
+        s.isEnhancedTwitch && s.active && droppedEbTracks.length > 0
+          ? ebTrimNote(droppedEbTracks)
+          : s.note,
       lockedReason: s.lockedReason,
     })
   }
