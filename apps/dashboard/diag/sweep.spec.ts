@@ -82,11 +82,11 @@ test('sweep with frame and media-query logging', async ({ page }, info) => {
             })(),
             sbw: window.innerWidth - de.clientWidth,
             asideTree: (() => {
-              const a = document.querySelector('.fc-overlay-workspace aside')
+              const a = document.querySelector('.fc-overlay-grid')?.firstElementChild ?? null
               if (!a) return null
               const out: string[] = []
               const walk = (e: Element, depth: number) => {
-                if (depth > 3) return
+                if (depth > 4) return
                 const r = e.getBoundingClientRect()
                 out.push(
                   `${'.'.repeat(depth)}${e.tagName.toLowerCase()}[${String(e.getAttribute('class') ?? '').slice(0, 26)}]=${Math.round(r.height)}${(e as HTMLElement).dataset?.testid ? '#' + (e as HTMLElement).dataset.testid : ''}`,
