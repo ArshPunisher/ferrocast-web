@@ -81,6 +81,27 @@ test('sweep with frame and media-query logging', async ({ page }, info) => {
               }
             })(),
             sbw: window.innerWidth - de.clientWidth,
+            asideTree: (() => {
+              const a = document.querySelector('.fc-overlay-workspace aside')
+              if (!a) return null
+              const out: string[] = []
+              const walk = (e: Element, depth: number) => {
+                if (depth > 3) return
+                const r = e.getBoundingClientRect()
+                out.push(
+                  `${'.'.repeat(depth)}${e.tagName.toLowerCase()}[${String(e.getAttribute('class') ?? '').slice(0, 26)}]=${Math.round(r.height)}${(e as HTMLElement).dataset?.testid ? '#' + (e as HTMLElement).dataset.testid : ''}`,
+                )
+                for (const c of Array.from(e.children).slice(0, 12)) walk(c, depth + 1)
+              }
+              walk(a, 0)
+              return out.join(' ; ')
+            })(),
+            ovBox: Array.from(document.querySelectorAll('[data-overlay-preview]'))
+              .map(
+                (e) =>
+                  `${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`,
+              )
+              .join(','),
             grid: (() => {
               const g = document.querySelector<HTMLElement>('.fc-overlay-grid')
               if (!g) return null
