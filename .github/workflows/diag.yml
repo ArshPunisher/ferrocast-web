@@ -26,10 +26,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @ferrocast/dashboard exec playwright install --with-deps webkit
       - run: pnpm build
-      - run: pnpm --filter @ferrocast/dashboard exec playwright test -c playwright.diag.config.ts
-        env:
-          CI: '1'
-      - if: always()
-        run: pnpm --filter @ferrocast/dashboard exec playwright test e2e/resize-stability.spec.ts -g "core & editor" --project=webkit --repeat-each=3 --workers=2 --reporter=list
+      - run: pnpm --filter @ferrocast/dashboard exec playwright test -c playwright.diag.config.ts sweep --repeat-each=4 --workers=2
         env:
           CI: '1'
