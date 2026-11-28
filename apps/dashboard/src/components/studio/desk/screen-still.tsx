@@ -95,7 +95,9 @@ export function ScreenStill({
         const intersecting = entries.some((entry) => entry.isIntersecting)
         setInView((prev) => {
           if (intersecting) return true
-          return prev && loadedForCurrentKey
+          // A tile already loaded stays in view for one that is only scrolled past, but a live
+          // tile asks for frames only while it is really showing.
+          return !live && prev && loadedForCurrentKey
         })
       },
       { rootMargin: '64px' },

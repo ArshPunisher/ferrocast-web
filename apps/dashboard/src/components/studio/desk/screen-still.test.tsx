@@ -438,6 +438,35 @@ describe('ScreenStill live tiles (the Add dialog: a frame from now, not the last
     }
   })
 
+  it('asks for frames only while the tile is really in view', async () => {
+    const fetchMock = vi.fn<FetchLike>(async () => frame(1))
+    setClient(fetchMock)
+    vi.useFakeTimers()
+    try {
+      const { root } = await mountStill(cam)
+      await act(async () => {
+        activeObservers[0]?.trigger(true)
+      })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      // Scrolled out of view although loaded: no more asks.
+      await act(async () => {
+        activeObservers[activeObservers.length - 1]?.trigger(false)
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000)
+      })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      // Back in view: asks again at once.
+      await act(async () => {
+        activeObservers[activeObservers.length - 1]?.trigger(true)
+      })
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      await act(async () => root.unmount())
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('says so when the first frame cannot be had, instead of showing nothing', async () => {
     const fetchMock = vi.fn<FetchLike>(async () => okJson(null))
     setClient(fetchMock)
