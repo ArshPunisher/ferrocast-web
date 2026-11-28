@@ -1042,8 +1042,7 @@ body[data-scene-drag] iframe {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  /* Clear of the screen's bottom edge on a phone's sheet. */
-  padding: 10px 12px max(14px, env(safe-area-inset-bottom));
+  padding: 10px 12px;
   border-top: 1px solid var(--fc-line);
   background: var(--fc-surface-1);
 }
@@ -1080,9 +1079,22 @@ body[data-scene-drag] iframe {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 12px 18px max(14px, env(safe-area-inset-bottom));
+  padding: 10px 18px;
   border-top: 1px solid var(--fc-line);
   background: var(--fc-surface-1);
+}
+
+/* One Apply and one Cancel for the whole window, under both panes. */
+.fc-om-foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 10px 18px max(12px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--fc-line-strong);
+  background: var(--fc-dock-head);
 }
 
 .fc-om-srcseg {
@@ -1247,7 +1259,8 @@ body[data-scene-drag] iframe {
   }
 
   .fc-om-rhead,
-  .fc-om-rfoot {
+  .fc-om-rfoot,
+  .fc-om-foot {
     padding-left: 16px;
     padding-right: 16px;
   }

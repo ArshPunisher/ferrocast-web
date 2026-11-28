@@ -26,9 +26,11 @@ import {
 } from '@phosphor-icons/react'
 import {
   ApiError,
+  describeError,
   goingTo,
   type Canvas,
   type DestinationQuality,
+  type DestinationView,
   type GoLiveQualityOptionsResponse,
   type GoLiveView,
 } from '@ferrocast/api'
@@ -71,6 +73,8 @@ import {
   toDestinationQualityPayload,
   type ApiQualityErrorInfo,
   type ModalDraft,
+  type ModalEvaluation,
+  type ModalModel,
 } from './quality-modal-model'
 
 export { useQualityOptions } from './platform-shared'
@@ -96,6 +100,44 @@ export interface PlatformsQualityModalProps {
   loading: boolean
   error: string | null
   onReloadOptions: () => void
+}
+
+/** An on/off setting edited in the window: shown as edited until Apply sends it. */
+function useStagedFlag(live: boolean) {
+  const [staged, setStaged] = useState<boolean | null>(null)
+  // What was last sent, until the view the engine reports catches up with it.
+  const [sent, setSent] = useState<boolean | null>(null)
+  useEffect(() => setSent(null), [live])
+  const base = sent ?? live
+  return {
+    value: staged ?? base,
+    dirty: staged !== null && staged !== base,
+    stage: setStaged,
+    committed: (v: boolean) => {
+      setStaged(null)
+      setSent(v)
+    },
+    reset: () => {
+      setStaged(null)
+      setSent(null)
+    },
+  }
+}
+
+/** One thing Apply could not save, said plainly. */
+interface ApplyIssue {
+  key: string
+  label: string
+  message: string
+  hint: string | null
+}
+
+/** A platform whose quality was edited, with what it takes to send it. */
+interface QualityPlan {
+  dest: DestinationView
+  model: ModalModel
+  draft: ModalDraft
+  ev: ModalEvaluation
 }
 
 function useIsCompactModal(): boolean {
@@ -154,7 +196,11 @@ export function PlatformsQualityModal({
     videoKbps,
     audioKbps,
     usesObs,
+    // The window saves everything at once with its one Apply.
+    deferred: true,
   })
+  const protect = useStagedFlag(view.protect)
+  const autoQuality = useStagedFlag(view.auto_quality)
 
   const defaultSelectedId = useMemo(() => {
     if (initialDestId && ctrl.merged.some((d) => d.id === initialDestId)) return initialDestId
@@ -171,6 +217,12 @@ export function PlatformsQualityModal({
   const [apiError, setApiError] = useState<ApiQualityErrorInfo | null>(null)
   const [clampNotice, setClampNotice] = useState<string | null>(null)
   const [appliedNotice, setAppliedNotice] = useState<string | null>(null)
+  // What the last Apply could not save, and the quality errors by platform (the editor shows its
+  // own platform's).
+  const [issues, setIssues] = useState<ApplyIssue[]>([])
+  const failedQualityRef = useRef<Record<string, ApiQualityErrorInfo>>({})
+  const [failedIds, setFailedIds] = useState<string[]>([])
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [sliderShaking, setSliderShaking] = useState(false)
   const [addTarget, setAddTarget] = useState<Canvas>(addCanvas)
   const [kbpsText, setKbpsText] = useState<string | null>(null)
@@ -199,6 +251,8 @@ export function PlatformsQualityModal({
   }>({ open: false, destId: initialDestId, mode: initialMode })
 
   const resetAddRef = useRef<() => void>(() => undefined)
+  // Puts everything edited and not applied back as the engine has it.
+  const resetStagedRef = useRef<() => void>(() => undefined)
   const onReloadOptionsRef = useRef(onReloadOptions)
   onReloadOptionsRef.current = onReloadOptions
 
@@ -219,6 +273,7 @@ export function PlatformsQualityModal({
     if (becameOpen) {
       sessionRef.current += 1
       draftsRef.current = {}
+      resetStagedRef.current()
       setAccepted({})
       setOpenEpoch((n) => n + 1)
       onReloadOptionsRef.current()
@@ -241,6 +296,10 @@ export function PlatformsQualityModal({
     setApiError(null)
     setClampNotice(null)
     setAppliedNotice(null)
+    setIssues([])
+    setConfirmDiscard(false)
+    failedQualityRef.current = {}
+    setFailedIds([])
     userEditedRef.current = false
   }, [open, initialDestId, initialMode, defaultSelectedId, isCompact, addCanvas, canvasFilter])
 
@@ -327,7 +386,7 @@ export function PlatformsQualityModal({
       setKbpsText(null)
       if (destChanged || reopened) {
         userEditedRef.current = Boolean(kept)
-        setApiError(null)
+        setApiError(failedQualityRef.current[model.dest.id] ?? null)
         setClampNotice(null)
         setAppliedNotice(null)
       }
@@ -513,7 +572,15 @@ export function PlatformsQualityModal({
       ? `Setting up vertical video${ffmpegPercent != null ? ` (${Math.round(ffmpegPercent)}%)` : ''}. Custom quality unlocks once ready.`
       : null)
 
+  // A new edit: what the last Apply said about it no longer holds.
+  const edited = () => {
+    setAppliedNotice(null)
+    setIssues([])
+    failedQualityRef.current = {}
+    setFailedIds([])
+  }
   const commitDraft = (next: ModalDraft) => {
+    edited()
     userEditedRef.current = true
     setKbpsText(null)
     setDraft(next)
@@ -527,27 +594,78 @@ export function PlatformsQualityModal({
   // The bitrate box was cleared or holds no real number: the draft still has the last good value,
   // which is not what the field shows, so nothing is sent until a number is typed.
   const bitrateBoxInvalid = kbpsText !== null && !(kbpsText.trim() !== '' && Number(kbpsText) > 0)
-  const handleApply = async (overrideQuality?: DestinationQuality) => {
-    if (!selectedDest || !evalResult || !model || submitting || selectedDest.switching_quality) {
-      return
-    }
-    if (!overrideQuality && bitrateBoxInvalid) return
-    // A recovery choice is checked like a typed one: not sent if the engine has refused it.
-    if (overrideQuality && refusedByEngine(selectedDestOpts, overrideQuality)) return
-    if (activeLockedReason) return
-    const destId = selectedDest.id
-    const destName = selectedDest.name
-    const session = sessionRef.current
-    const payload = overrideQuality ?? toDestinationQualityPayload(draft)
+  const liveOf = (d: DestinationView) => (d.canvas === 'vertical' ? view.vertical_live : view.live)
+
+  // Every platform whose quality was edited: the one on screen and those left earlier.
+  const qualityPlans: QualityPlan[] = ctrl.merged.flatMap((d) => {
+    const showing = d.id === selectedDest?.id
+    const edited = showing ? draft : draftsRef.current[d.id]
+    if (!edited) return []
+    const m = showing
+      ? model
+      : buildModalModel({
+          dest: d,
+          destOpts: optionsResponse?.destinations?.[d.id] ?? null,
+          response: optionsResponse,
+          accepted: accepted[d.id] ?? null,
+        })
+    if (!m) return []
+    const ev = evaluateModalDraft(m, edited, {
+      dest: d,
+      allDestinations: ctrl.merged,
+      live: liveOf(d),
+      budget: optionsResponse?.budget ?? view.encode_budget ?? null,
+      ignoreServiceLimits: ignoreLimits,
+    })
+    return ev.isDirty ? [{ dest: d, model: m, draft: edited, ev }] : []
+  })
+  // A platform whose edit can't be sent: said by name, so it can be fixed or cancelled.
+  const blockedPlan = qualityPlans.find((p) => !p.ev.canApply) ?? null
+  const blockedWhy = blockedPlan
+    ? (blockedPlan.ev.hardLimit?.reason ??
+      blockedPlan.ev.engineBlock?.reason ??
+      blockedPlan.model.lockedReason ??
+      (blockedPlan.ev.budgetExceeded
+        ? 'Your PC can’t run another separate encode.'
+        : 'That quality can’t be sent right now.'))
+    : null
+
+  // Which rows carry an edit not applied yet.
+  const unsavedIds = new Set<string>(qualityPlans.map((p) => p.dest.id))
+  ctrl.merged.forEach((d, i) => {
+    const was = ctrl.listBase.findIndex((b) => b.id === d.id)
+    if (was !== i || ctrl.listBase[was]?.enabled !== d.enabled) unsavedIds.add(d.id)
+  })
+  const hasChanges = ctrl.listDirty || protect.dirty || autoQuality.dirty || qualityPlans.length > 0
+  const unsavedNames = [
+    ...ctrl.merged.filter((d) => unsavedIds.has(d.id)).map((d) => d.name),
+    ...(protect.dirty ? ['upload protection'] : []),
+    ...(autoQuality.dirty ? ['auto quality'] : []),
+  ]
+  const anySwitching = qualityPlans.some((p) => p.dest.switching_quality)
+  const applyDisabled =
+    !hasChanges ||
+    bitrateBoxInvalid ||
+    Boolean(blockedPlan) ||
+    anySwitching ||
+    (loading && !optionsResponse && qualityPlans.length > 0)
+
+  // The engine takes a platform's quality; what it accepted is published whichever session is
+  // showing now, and the draft is cleaned up only for the session that made the save.
+  const sendQuality = async (
+    plan: QualityPlan,
+    session: number,
+    overrideQuality?: DestinationQuality,
+  ): Promise<{ ok: true } | { ok: false; error: ApiQualityErrorInfo }> => {
+    const destId = plan.dest.id
+    const destName = plan.dest.name
+    const payload = overrideQuality ?? toDestinationQualityPayload(plan.draft)
     // What the engine will send for the choice being saved: the custom numbers themselves, or
     // its own Match main result.
     const effective =
-      payload.mode === 'custom' ? payload : (model.sameAsMainResolved ?? evalResult.effective)
-    setSubmitting(true)
-    setApiError(null)
-    setAppliedNotice(null)
+      payload.mode === 'custom' ? payload : (plan.model.sameAsMainResolved ?? plan.ev.effective)
     try {
-      if (liveForSelected && selectedDest.enabled) {
+      if (liveOf(plan.dest) && plan.dest.enabled) {
         onOptimisticSwitch?.(
           destId,
           `${formatModalResFps(effective.width, effective.height, effective.fps)} · ${formatModalRate(effective.kbps)}`,
@@ -564,45 +682,184 @@ export function PlatformsQualityModal({
       onUpdated?.(nextView)
       onReloadOptions()
       onSaved()
-      const mine = session === sessionRef.current
-      // Clean up the draft only for the session that made the save.
-      if (mine) delete draftsRef.current[destId]
-      if (mine && selectedIdRef.current === destId) userEditedRef.current = false
-      // Closed only if the editor still showing is the one this save came from.
-      if (mine && initialDestId && selectedIdRef.current === destId) {
-        onClose()
-      } else if (mine && selectedIdRef.current === destId) {
-        setAppliedNotice(
-          `${destName} updated to ${formatModalResFps(effective.width, effective.height, effective.fps)} · ${formatModalRate(effective.kbps)}.`,
-        )
+      if (session === sessionRef.current) {
+        delete draftsRef.current[destId]
+        if (selectedIdRef.current === destId) userEditedRef.current = false
       }
+      return { ok: true }
     } catch (e: unknown) {
       onOptimisticSwitch?.(destId, null)
-      if (session === sessionRef.current && selectedIdRef.current === destId) {
-        if (e instanceof ApiError) {
-          setApiError(mapQualityApiError(e.code, e.message, destName))
-        } else {
-          const msg = e instanceof Error ? e.message : 'Something went wrong.'
-          setApiError(mapQualityApiError(null, msg, destName))
+      const error =
+        e instanceof ApiError
+          ? mapQualityApiError(e.code, e.message, destName)
+          : mapQualityApiError(
+              null,
+              e instanceof Error ? e.message : 'Something went wrong.',
+              destName,
+            )
+      return { ok: false, error }
+    }
+  }
+
+  // One Apply for everything in the window, sent one step after another: the platform list, upload
+  // protection, auto quality, then each platform's quality. A step that fails is named and stays
+  // edited; the others are not held back by it.
+  const handleApply = async (override?: { id: string; quality: DestinationQuality }) => {
+    if (submitting) return
+    if (!override && applyDisabled) return
+    const plans = qualityPlans.slice()
+    if (override && !plans.some((p) => p.dest.id === override.id)) {
+      if (selectedDest?.id !== override.id || !model || !evalResult) return
+      if (refusedByEngine(selectedDestOpts, override.quality)) return
+      plans.push({ dest: selectedDest, model, draft, ev: evalResult })
+    }
+    const session = sessionRef.current
+    const found: ApplyIssue[] = []
+    const failedQuality: Record<string, ApiQualityErrorInfo> = {}
+    const saved: string[] = []
+    let asked = false
+    setSubmitting(true)
+    setApiError(null)
+    setAppliedNotice(null)
+    setIssues([])
+    try {
+      if (ctrl.listDirty) {
+        try {
+          const r = await ctrl.commitList()
+          if (r === 'asked') asked = true
+          else if (r === 'saved') saved.push('platforms')
+        } catch (e: unknown) {
+          const d = describeError(e)
+          found.push({ key: 'list', label: 'Platforms', message: d.message, hint: d.hint })
+        }
+      }
+      if (protect.dirty) {
+        const on = protect.value
+        try {
+          const r = await ctrl.api.setProtect(on)
+          protect.committed(r.protect)
+          if (onProtect) onProtect(r.protect)
+          else onSaved()
+          saved.push('upload protection')
+        } catch (e: unknown) {
+          const d = describeError(e)
+          found.push({
+            key: 'protect',
+            label: 'Upload protection',
+            message: d.message,
+            hint: d.hint,
+          })
+        }
+      }
+      if (autoQuality.dirty) {
+        const on = autoQuality.value
+        try {
+          const r = await ctrl.api.setAutoQuality(on)
+          autoQuality.committed(r.auto_quality)
+          onSaved()
+          saved.push('auto quality')
+        } catch (e: unknown) {
+          const d = describeError(e)
+          found.push({ key: 'auto', label: 'Auto quality', message: d.message, hint: d.hint })
+        }
+      }
+      for (const plan of plans) {
+        const r = await sendQuality(
+          plan,
+          session,
+          override?.id === plan.dest.id ? override.quality : undefined,
+        )
+        if (r.ok) saved.push(`${plan.dest.name} quality`)
+        else {
+          failedQuality[plan.dest.id] = r.error
+          found.push({
+            key: `quality:${plan.dest.id}`,
+            label: `${plan.dest.name} quality`,
+            message: r.error.title,
+            hint: r.error.detail,
+          })
         }
       }
     } finally {
       setSubmitting(false)
     }
+    // A result for a closed session never speaks for a new one.
+    if (session !== sessionRef.current) return
+    failedQualityRef.current = failedQuality
+    setFailedIds(Object.keys(failedQuality))
+    const showing = selectedIdRef.current
+    if (showing && failedQuality[showing]) setApiError(failedQuality[showing]!)
+    setIssues(found)
+    if (found.length === 0 && !asked) {
+      // Opened from a platform's own row: done once it is saved.
+      if (initialDestId) onClose()
+      else if (saved.length > 0) setAppliedNotice(`Saved: ${saved.join(', ')}.`)
+    }
   }
 
-  // Escape and the browser's own cancel take one step back at a time: an open tip, a question, the
-  // add form, then the dialog.
+  // Closing with edits not applied asks first; Cancel is the answer already, and discards them.
+  const discardAll = () => {
+    resetStagedRef.current()
+    setConfirmDiscard(false)
+    setIssues([])
+    onClose()
+  }
+  const requestClose = () => {
+    if (submitting || !hasChanges) {
+      onClose()
+      return
+    }
+    setConfirmDiscard(true)
+  }
+  resetStagedRef.current = () => {
+    ctrl.discardList()
+    protect.reset()
+    autoQuality.reset()
+    draftsRef.current = {}
+    userEditedRef.current = false
+    failedQualityRef.current = {}
+    setFailedIds([])
+    if (model) setDraft(initialDraftFromModel(model))
+    setKbpsText(null)
+  }
+  // Nothing left to lose: the question goes away by itself.
+  useEffect(() => {
+    if (!hasChanges) setConfirmDiscard(false)
+  }, [hasChanges])
+  // Focus goes into the question when it opens and back to the window when it closes, so the
+  // keyboard never lands on a button that is gone (Escape would then reach the browser's own
+  // close, not ours).
+  const keepEditingRef = useRef<HTMLButtonElement>(null)
+  const wasAskingRef = useRef(false)
+  useEffect(() => {
+    if (confirmDiscard) keepEditingRef.current?.focus({ preventScroll: true })
+    else if (wasAskingRef.current) {
+      const dialog = dialogRef.current
+      if (dialog && !dialog.contains(document.activeElement)) {
+        dialog
+          .querySelector<HTMLElement>('[data-apply-quality]:not(:disabled), [data-cancel-all]')
+          ?.focus({ preventScroll: true })
+      } else if (document.activeElement === document.body) {
+        dialog?.querySelector<HTMLElement>('[data-cancel-all]')?.focus({ preventScroll: true })
+      }
+    }
+    wasAskingRef.current = confirmDiscard
+  }, [confirmDiscard])
+
+  // Escape and the browser's own cancel take one step back at a time: an open tip, the question
+  // about discarding, a question about the list, the add form, then the dialog.
   const stepBack = (): 'tip' | 'done' => {
     if (dialogRef.current?.querySelector('[aria-expanded="true"]')) return 'tip'
-    if (confirmRemoveId) {
+    if (confirmDiscard) {
+      setConfirmDiscard(false)
+    } else if (confirmRemoveId) {
       setConfirmRemoveId(null)
     } else if (ctrl.saver.ask) {
       ctrl.saver.dismissAsk()
     } else if (rightView === 'add') {
       handleCancel()
     } else {
-      onClose()
+      requestClose()
     }
     return 'done'
   }
@@ -644,14 +901,11 @@ export function PlatformsQualityModal({
     }
   }
 
+  // The add form's own Cancel.
   const handleCancel = () => {
-    if (rightView === 'add') {
-      addState.reset()
-      setRightView('editor')
-      if (isCompact) setMobileStep('list')
-      return
-    }
-    onClose()
+    addState.reset()
+    setRightView('editor')
+    if (isCompact) setMobileStep('list')
   }
 
   const headerStatus = selectedDest ? formatEditorHeaderStatus(selectedDest, liveForSelected) : null
@@ -674,7 +928,7 @@ export function PlatformsQualityModal({
         stepBack()
       }}
       onClick={(e) => {
-        if (e.target === dialogRef.current) onClose()
+        if (e.target === dialogRef.current) requestClose()
       }}
       onKeyDown={handleKeyDown}
       onAnimationEnd={() => notifyPreviewOverlays()}
@@ -710,7 +964,7 @@ export function PlatformsQualityModal({
                 {titleText}
               </h2>
             </div>
-            <IconButton label="Close" size="sm" onClick={onClose}>
+            <IconButton label="Close" size="sm" onClick={requestClose}>
               <X size={16} />
             </IconButton>
           </div>
@@ -753,6 +1007,60 @@ export function PlatformsQualityModal({
                   {ctrl.saver.last ? 'Stop sending' : 'Add it anyway'}
                 </Button>
               </div>
+            </div>
+          )}
+
+          {/* Closing with edits not applied: asked here, in the window, never in a second dialog. */}
+          {confirmDiscard && (
+            <div
+              role="alert"
+              data-discard-question=""
+              className="mx-5 mt-3 flex shrink-0 flex-col gap-2.5 rounded-[12px] border border-warn/45 bg-warn-soft/35 p-3.5"
+            >
+              <div className="min-w-0 text-[13px] leading-snug">
+                <p className="m-0 font-semibold text-text">Discard changes?</p>
+                <p className="m-0 mt-0.5 text-text-2">
+                  {unsavedNames.length > 0
+                    ? `Not applied yet: ${unsavedNames.join(', ')}.`
+                    : 'What you changed has not been applied.'}
+                </p>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button
+                  ref={keepEditingRef}
+                  size="xs"
+                  variant="outline"
+                  onClick={() => setConfirmDiscard(false)}
+                >
+                  Keep editing
+                </Button>
+                <Button size="xs" variant="danger" onClick={discardAll}>
+                  Discard
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* What Apply could not save, by name; the rest was saved. */}
+          {issues.length > 0 && (
+            <div
+              role="alert"
+              data-apply-issues=""
+              className="mx-5 mt-3 flex shrink-0 flex-col gap-1.5 rounded-[12px] border border-danger/45 bg-danger-soft/35 p-3.5 text-[13px] leading-snug"
+            >
+              <p className="m-0 flex items-center gap-2 font-semibold text-text">
+                <Warning size={16} weight="fill" className="shrink-0 text-danger" aria-hidden />
+                Some changes did not save
+              </p>
+              <ul className="m-0 flex list-none flex-col gap-1 p-0 text-text-2">
+                {issues.map((i) => (
+                  <li key={i.key}>
+                    <b className="font-semibold text-text">{i.label}:</b> {i.message}
+                    {i.hint ? ` ${i.hint}` : ''}
+                  </li>
+                ))}
+              </ul>
+              <p className="m-0 text-text-2">They are still edited here. Fix them, or Cancel.</p>
             </div>
           )}
 
@@ -825,7 +1133,10 @@ export function PlatformsQualityModal({
                         onDragStart={() => (ctrl.dragged.current = i)}
                         onDragOver={(e) => e.preventDefault()}
                         onDrop={() => {
-                          if (ctrl.dragged.current !== null) ctrl.move(ctrl.dragged.current, i)
+                          if (ctrl.dragged.current !== null) {
+                            edited()
+                            ctrl.move(ctrl.dragged.current, i)
+                          }
                           ctrl.dragged.current = null
                         }}
                         className={cx('fc-om-row', selected && 'is-selected')}
@@ -835,7 +1146,10 @@ export function PlatformsQualityModal({
                             type="button"
                             className="grid size-7 shrink-0 cursor-grab place-items-center rounded-[6px] text-text-3 hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
                             aria-label={`Move ${d.name}: arrow up or down`}
-                            onKeyDown={ctrl.onGripKey(i)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'ArrowUp' || e.key === 'ArrowDown') edited()
+                              ctrl.onGripKey(i)(e)
+                            }}
                           >
                             <DotsSixVertical size={15} aria-hidden />
                           </button>
@@ -866,6 +1180,23 @@ export function PlatformsQualityModal({
                                     Vertical
                                   </span>
                                 )}
+                                {failedIds.includes(d.id) ? (
+                                  <span
+                                    role="img"
+                                    aria-label="Did not save"
+                                    title="Did not save"
+                                    data-unsaved={d.id}
+                                    className="size-2 shrink-0 rounded-full bg-danger"
+                                  />
+                                ) : unsavedIds.has(d.id) ? (
+                                  <span
+                                    role="img"
+                                    aria-label="Changes not applied yet"
+                                    title="Changes not applied yet"
+                                    data-unsaved={d.id}
+                                    className="size-2 shrink-0 rounded-full bg-accent-text"
+                                  />
+                                ) : null}
                                 {d.enabled &&
                                   (tone.word === 'Live' ||
                                     tone.word === 'Reconnecting' ||
@@ -926,7 +1257,10 @@ export function PlatformsQualityModal({
                                 (!d.enabled &&
                                   (Boolean(d.blocked) || (d.kind !== 'custom' && !d.connected)))
                               }
-                              onChange={(on) => ctrl.toggle(d.id, on)}
+                              onChange={(on) => {
+                                edited()
+                                ctrl.toggle(d.id, on)
+                              }}
                             />
                           </div>
                         </div>
@@ -955,19 +1289,25 @@ export function PlatformsQualityModal({
                       <Switch
                         label="Upload protection"
                         description="If your upload can’t carry every platform, the bottom one pauses for a while so the ones above stay smooth."
-                        checked={view.protect}
-                        disabled={ctrl.busy === 'protect'}
-                        onChange={ctrl.protect}
+                        checked={protect.value}
+                        disabled={submitting}
+                        onChange={(on) => {
+                          edited()
+                          protect.stage(on)
+                        }}
                       />
-                      {studioMode === 'advanced' && view.protect && (
+                      {studioMode === 'advanced' && protect.value && (
                         <ProtectionRule view={view} onSaved={onSaved} />
                       )}
                       <Switch
                         label="Auto quality"
                         description="If your upload struggles, the stream’s quality drops a little so it stays smooth, then comes back by itself."
-                        checked={view.auto_quality}
-                        disabled={ctrl.busy === 'auto-quality'}
-                        onChange={ctrl.autoQuality}
+                        checked={autoQuality.value}
+                        disabled={submitting}
+                        onChange={(on) => {
+                          edited()
+                          autoQuality.stage(on)
+                        }}
                       />
                     </div>
                   )}
@@ -1158,21 +1498,6 @@ export function PlatformsQualityModal({
                         </div>
                       )}
 
-                      {appliedNotice && !apiError && (
-                        <div
-                          role="status"
-                          className="mb-3 flex items-center gap-2 rounded-[10px] border border-ok/35 bg-ok-soft/45 px-3 py-2 text-[12.5px] font-medium text-text"
-                        >
-                          <CheckCircle
-                            size={15}
-                            weight="fill"
-                            className="shrink-0 text-ok"
-                            aria-hidden
-                          />
-                          <span>{appliedNotice}</span>
-                        </div>
-                      )}
-
                       {apiError && (
                         <div
                           role="alert"
@@ -1215,7 +1540,12 @@ export function PlatformsQualityModal({
                                 size="xs"
                                 variant="outline"
                                 data-match-peer=""
-                                onClick={() => void handleApply(evalResult.peerCandidate!.quality)}
+                                onClick={() =>
+                                  void handleApply({
+                                    id: selectedDest.id,
+                                    quality: evalResult.peerCandidate!.quality,
+                                  })
+                                }
                               >
                                 Match {evalResult.peerCandidate.name} ·{' '}
                                 {evalResult.peerCandidate.label}
@@ -1814,7 +2144,8 @@ export function PlatformsQualityModal({
                       )}
                     </div>
 
-                    {/* Right pane Footer */}
+                    {/* Right pane footer: what applying means for this platform. Apply and Cancel
+                        for the whole window sit below both panes. */}
                     <div className="fc-om-rfoot">
                       <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-text-2">
                         {liveForSelected ? (
@@ -1831,33 +2162,6 @@ export function PlatformsQualityModal({
                           {evalResult.footerCopy}
                         </span>
                       </span>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <Button variant="outline" size="sm" onClick={handleCancel}>
-                          Cancel
-                        </Button>
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          data-apply-quality=""
-                          busy={isSelectedBusy}
-                          disabled={
-                            !evalResult.canApply ||
-                            bitrateBoxInvalid ||
-                            Boolean(activeLockedReason) ||
-                            (loading && !optionsResponse)
-                          }
-                          className="[&:not(:disabled)]:!text-white"
-                          onClick={() => void handleApply()}
-                        >
-                          {isSelectedBusy
-                            ? liveForSelected
-                              ? 'Switching…'
-                              : 'Saving…'
-                            : apiError?.retryable
-                              ? 'Try again'
-                              : evalResult.applyLabel}
-                        </Button>
-                      </div>
                     </div>
                   </>
                 ) : (
@@ -1866,6 +2170,61 @@ export function PlatformsQualityModal({
                   </div>
                 )}
               </div>
+            </div>
+          </div>
+
+          {/* One Apply for the whole window, and one Cancel. */}
+          <div className="fc-om-foot">
+            <p
+              role="status"
+              data-apply-summary=""
+              className="m-0 flex min-w-0 flex-1 basis-48 items-center gap-1.5 text-[12.5px] leading-snug text-text-2"
+            >
+              {blockedPlan && blockedWhy ? (
+                <>
+                  <WarningCircle
+                    size={15}
+                    weight="fill"
+                    className="shrink-0 text-warn"
+                    aria-hidden
+                  />
+                  <span>
+                    {blockedPlan.dest.name}: {blockedWhy} Fix it, or Cancel.
+                  </span>
+                </>
+              ) : hasChanges ? (
+                <span>
+                  <b className="font-semibold text-text">Not applied yet:</b>{' '}
+                  {unsavedNames.join(', ')}.
+                </span>
+              ) : appliedNotice ? (
+                <>
+                  <CheckCircle size={15} weight="fill" className="shrink-0 text-ok" aria-hidden />
+                  <span>{appliedNotice}</span>
+                </>
+              ) : (
+                <span>No changes.</span>
+              )}
+            </p>
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              <Button variant="outline" size="sm" data-cancel-all="" onClick={discardAll}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                data-apply-quality=""
+                busy={submitting || Boolean(selectedDest?.switching_quality)}
+                disabled={applyDisabled}
+                className="[&:not(:disabled)]:!text-white"
+                onClick={() => void handleApply()}
+              >
+                {submitting
+                  ? qualityPlans.some((p) => liveOf(p.dest))
+                    ? 'Switching…'
+                    : 'Saving…'
+                  : 'Apply'}
+              </Button>
             </div>
           </div>
         </div>

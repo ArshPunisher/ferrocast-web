@@ -682,6 +682,29 @@ export function AddDestinationFormBody({
   )
 }
 
+/** A list edited on screen when the engine's own list changed: what was edited stays (the
+ *  order, a tick someone changed), the rest follows the engine, and what is new is added. */
+function keepStaged(
+  rows: DestinationView[],
+  base: { id: string; enabled: boolean }[],
+  mine: DestinationView[],
+): DestinationView[] {
+  const was = new Map(base.map((b) => [b.id, b.enabled]))
+  const edited = new Map(rows.map((r) => [r.id, r.enabled]))
+  const sameOrder = rows.map((r) => r.id).join() === base.map((b) => b.id).join()
+  const order = sameOrder
+    ? mine
+    : [
+        ...rows.flatMap((r) => mine.filter((d) => d.id === r.id)),
+        ...mine.filter((d) => !edited.has(d.id)),
+      ]
+  return order.map((d) =>
+    edited.has(d.id) && edited.get(d.id) !== was.get(d.id)
+      ? { ...d, enabled: edited.get(d.id)! }
+      : d,
+  )
+}
+
 export function usePlatformsListController({
   view,
   onSaved,
@@ -690,6 +713,7 @@ export function usePlatformsListController({
   videoKbps,
   audioKbps,
   usesObs: usesObsProp,
+  deferred = false,
 }: {
   view: GoLiveView
   onSaved: () => void
@@ -698,6 +722,12 @@ export function usePlatformsListController({
   videoKbps?: number | undefined
   audioKbps?: number | undefined
   usesObs?: boolean | undefined
+  /**
+   * Ticking, unticking and reordering only change the list on screen; `commitList` sends it
+   * (the platforms window saves everything at once with its one Apply). Off: each change is
+   * saved as it is made, as the Go live screen does.
+   */
+  deferred?: boolean
 }) {
   const api = useGoLiveApi()
   const { run, busy } = useAction()
@@ -720,29 +750,72 @@ export function usePlatformsListController({
   const dragged = useRef<number | null>(null)
   const key = mine.map((d) => `${d.id}:${d.enabled}`).join(',')
   const [seen, setSeen] = useState(key)
+  // What the engine has now (deferred only): the list on screen is dirty when it differs.
+  const [base, setBase] = useState(() => mine.map((d) => ({ id: d.id, enabled: d.enabled })))
   if (seen !== key) {
     setSeen(key)
-    setRows(mine)
+    if (deferred) {
+      setRows(keepStaged(rows, base, mine))
+      setBase(mine.map((d) => ({ id: d.id, enabled: d.enabled })))
+    } else setRows(mine)
   }
-  const merged = useMemo(() => rows.map((r) => mine.find((d) => d.id === r.id) ?? r), [rows, mine])
+  const merged = useMemo(
+    () =>
+      rows.map((r) => {
+        const live = mine.find((d) => d.id === r.id) ?? r
+        return deferred ? { ...live, enabled: r.enabled } : live
+      }),
+    [rows, mine, deferred],
+  )
+  const listDirty =
+    deferred &&
+    (rows.length !== base.length ||
+      rows.some((r, i) => r.id !== base[i]?.id || r.enabled !== base[i]?.enabled))
 
   const saver = useSaveOrder(api, onSaved)
+  // Every destination in the order the engine takes them: this list's, with the other
+  // picture's kept where it is.
+  const fullList = (next: DestinationView[]) =>
+    (canvas === 'all' ? next : canvas === 'main' ? [...next, ...others] : [...others, ...next]).map(
+      (d) => ({ id: d.id, enabled: d.enabled }),
+    )
   const save = (next: DestinationView[], label: string) => {
+    if (deferred) {
+      // Only the list on screen changes; a question about an older list is dropped.
+      saver.dismissAsk()
+      setRows(next)
+      return
+    }
     // The question being asked belongs to the list as it was; the newest edit replaces it, and
     // nothing is edited while an answer is on its way.
     if (saver.askBusy) return
     saver.dismissAsk()
     setRows(next)
-    const all = (
-      canvas === 'all' ? next : canvas === 'main' ? [...next, ...others] : [...others, ...next]
-    ).map((d) => ({
-      id: d.id,
-      enabled: d.enabled,
-    }))
+    const all = fullList(next)
     void run('order', () => saver.request(all), { success: label }).then((r) => {
       if (r) onSaved()
       else setRows(mine)
     })
+  }
+
+  /** Sends the list on screen (deferred): 'asked' when the engine wants an answer first (the
+   *  question is up, the list stays as edited), and throws if it could not be saved. */
+  const commitList = async (): Promise<'none' | 'saved' | 'asked'> => {
+    if (!deferred || !listDirty) return 'none'
+    saver.dismissAsk()
+    const sent = rows
+    const r = await saver.request(fullList(sent))
+    if (r === null) return 'asked'
+    setBase(sent.map((d) => ({ id: d.id, enabled: d.enabled })))
+    onSaved()
+    return 'saved'
+  }
+
+  /** Puts the list back as the engine has it (deferred). */
+  const discardList = () => {
+    saver.dismissAsk()
+    setRows(mine)
+    setBase(mine.map((d) => ({ id: d.id, enabled: d.enabled })))
   }
 
   const move = (from: number, to: number) => {
@@ -928,6 +1001,10 @@ export function usePlatformsListController({
     remove,
     protect,
     autoQuality,
+    listDirty,
+    listBase: base,
+    commitList,
+    discardList,
     ignoreServiceLimits,
     capSummary,
     plan,

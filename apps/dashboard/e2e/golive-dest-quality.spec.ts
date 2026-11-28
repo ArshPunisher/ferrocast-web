@@ -217,10 +217,21 @@ test.describe('One Modal B unified platforms & quality editor', () => {
     }
     await expect(page.locator('[role="dialog"], dialog[open]')).toHaveCount(1)
     await expect(modal.getByRole('heading', { name: 'Add a destination' })).toBeVisible()
-    await modal.getByRole('button', { name: 'Cancel' }).click()
+    await modal.locator('.fc-om-pane-r').getByRole('button', { name: 'Cancel' }).click()
 
-    // Escape closes and returns focus to Gear button.
-    await page.keyboard.press('Escape')
+    if (isMobile) {
+      // Nothing was edited on a phone (the Shorts steps are desktop): Escape closes.
+      await page.keyboard.press('Escape')
+    } else {
+      // Shorts still carries an edit: Escape asks in the window first, a second one keeps
+      // editing, and Discard closes.
+      await page.keyboard.press('Escape')
+      await expect(modal.locator('[data-discard-question]')).toContainText('Discard changes?')
+      await page.keyboard.press('Escape')
+      await expect(modal.locator('[data-discard-question]')).toHaveCount(0)
+      await page.keyboard.press('Escape')
+      await modal.getByRole('button', { name: 'Discard', exact: true }).click()
+    }
     await expect(modal).toBeHidden()
     await expect(gearBtn).toBeFocused()
     expect(vp.width).toBeGreaterThan(0)
@@ -284,7 +295,10 @@ test.describe('One Modal B unified platforms & quality editor', () => {
     await expect(modal).toBeVisible()
     await expect(tip).toHaveAttribute('aria-expanded', 'false')
     await modal.locator('[data-apply-quality]').focus()
+    // The fixed quality is not applied: Escape asks first, and Discard closes.
     await page.keyboard.press('Escape')
+    await expect(modal.locator('[data-discard-question]')).toBeVisible()
+    await modal.getByRole('button', { name: 'Discard', exact: true }).click()
     await expect(modal).toBeHidden()
     await expect(twitchTrigger).toBeFocused()
   })
@@ -383,12 +397,16 @@ test.describe('One Modal B unified platforms & quality editor', () => {
       await expect(page.locator('[role="dialog"], dialog[open]')).toHaveCount(1)
       await modal.getByRole('radio', { name: 'Match main stream' }).click()
       await modal.locator('[data-apply-quality]').click()
-      const alert = modal.getByRole('alert')
+      // The editor says it inline; the window also names what did not save.
+      const alert = modal.locator('.fc-om-rbody').getByRole('alert')
       await expect(alert).toContainText(err.expectText)
+      await expect(modal.locator('[data-apply-issues]')).toContainText('Twitch quality')
       if (err.hasRetry) {
         await expect(alert.getByRole('button', { name: 'Try again' })).toBeVisible()
       }
+      // Still edited, so closing asks first.
       await page.keyboard.press('Escape')
+      await modal.getByRole('button', { name: 'Discard', exact: true }).click()
       await expect(modal).toBeHidden()
     }
 

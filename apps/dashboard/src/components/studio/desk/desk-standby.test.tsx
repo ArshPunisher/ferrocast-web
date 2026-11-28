@@ -614,6 +614,18 @@ describe('DeskStandby & StudioDesk Review Fixes', () => {
       await Promise.resolve()
       await Promise.resolve()
     })
+    // The window changes nothing until its one Apply.
+    expect(protectState).toBe(true)
+    expect(protectSwitch!.getAttribute('aria-checked')).toBe('false')
+    const applyBtn = Array.from(host.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Apply',
+    ) as HTMLButtonElement
+    await act(async () => {
+      applyBtn.click()
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
     expect(protectState).toBe(false)
     expect(protectSwitch!.getAttribute('aria-checked')).toBe('false')
   })

@@ -710,10 +710,25 @@ describe('One Modal B PlatformsQualityModal component', () => {
     })
     expect(Number(numIn.value)).toBeLessThanOrEqual(6)
 
-    // Escape closes and calls onClose cleanly.
+    // Escape with an edit not applied asks first (in the window, not a second dialog); a second
+    // Escape keeps editing; Discard closes.
     await act(async () => {
       dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
     })
+    expect(onClose).not.toHaveBeenCalled()
+    expect(dialog.querySelector('[data-discard-question]')).not.toBeNull()
+    expect(document.querySelectorAll('dialog[open], [role="dialog"]')).toHaveLength(1)
+    await act(async () => {
+      dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+    })
+    expect(dialog.querySelector('[data-discard-question]')).toBeNull()
+    await act(async () => {
+      dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+    })
+    const discard = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Discard',
+    )!
+    await act(async () => discard.click())
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
@@ -1022,8 +1037,11 @@ describe('One Modal B PlatformsQualityModal component', () => {
       const dialog = await show({ view: makeView({ live: true }) }, request as never)
       expect(dialog.querySelector('[data-step]')!.getAttribute('data-step')).toBe('list')
       const toggles = dialog.querySelectorAll<HTMLInputElement>('.fc-om-pane-l [role="switch"]')
+      await act(async () => toggles[0]!.click())
+      // The tick only changes the list on screen; the question comes when Apply sends it.
+      expect(dialog.querySelector('[data-save-question]')).toBeNull()
       await act(async () => {
-        toggles[0]!.click()
+        apply(dialog).click()
         await Promise.resolve()
         await Promise.resolve()
       })
@@ -1118,6 +1136,218 @@ describe('One Modal B PlatformsQualityModal component', () => {
       expect(range.getAttribute('aria-valuetext')).toMatch(/Mbps$/)
       const radios = Array.from(dialog.querySelectorAll<HTMLButtonElement>('[role="radio"]'))
       expect(radios.map((r) => r.tabIndex)).toEqual([-1, 0])
+    })
+
+    describe('one Apply for everything in the window', () => {
+      const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))))
+      const pick = (dialog: HTMLElement, id: string) =>
+        act(async () =>
+          dialog.querySelector<HTMLButtonElement>(`[data-select-platform="${id}"]`)!.click(),
+        )
+      const switchOf = (dialog: HTMLElement, label: string) => {
+        const byLabel = Array.from(dialog.querySelectorAll<HTMLLabelElement>('label')).find(
+          (l) => l.textContent?.trim() === label,
+        )
+        return byLabel
+          ? (document.getElementById(byLabel.htmlFor) as HTMLButtonElement)
+          : dialog.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${label}"]`)!
+      }
+      const unsaved = (dialog: HTMLElement) =>
+        Array.from(dialog.querySelectorAll<HTMLElement>('[data-platform-tile] [data-unsaved]')).map(
+          (e) => e.getAttribute('data-unsaved'),
+        )
+      const calls = (request: ReturnType<typeof vi.fn>) =>
+        request.mock.calls.map(([m, path]) => `${m} ${path}`)
+
+      it('sends the quality of two platforms, and what else changed, with one Apply', async () => {
+        const request = vi.fn(async (method: string, path: string) => {
+          if (method === 'PUT' && path.endsWith('/quality')) return makeView()
+          if (path.endsWith('/protection')) return { destinations: [], protect: false }
+          return {}
+        })
+        const dialog = await show({ initialDestId: 'twitch' }, request as never)
+        expect(apply(dialog).disabled).toBe(true)
+        await setOwn(dialog)
+        await typeMbps(dialog, '4')
+        expect(apply(dialog).disabled).toBe(false)
+        await pick(dialog, 'youtube')
+        // Twitch still carries its edit, and Apply stays on while another platform shows.
+        expect(unsaved(dialog)).toEqual(['twitch'])
+        expect(apply(dialog).disabled).toBe(false)
+        await setOwn(dialog)
+        await typeMbps(dialog, '5')
+        await act(async () => switchOf(dialog, 'Upload protection').click())
+        expect(unsaved(dialog)).toEqual(['twitch', 'youtube'])
+        expect(dialog.querySelector('[data-apply-summary]')!.textContent).toContain(
+          'Not applied yet: Twitch, YouTube, upload protection.',
+        )
+        // Nothing is sent before Apply.
+        expect(calls(request).filter((c) => c.startsWith('PUT'))).toEqual([])
+        await act(async () => apply(dialog).click())
+        await settle()
+        const puts = calls(request).filter((c) => c.startsWith('PUT'))
+        expect(puts).toEqual([
+          'PUT /api/v1/golive/protection',
+          'PUT /api/v1/golive/destinations/twitch/quality',
+          'PUT /api/v1/golive/destinations/youtube/quality',
+        ])
+        expect(unsaved(dialog)).toEqual([])
+      })
+
+      it('keeps ticks and order edits on screen through a refreshed view, and saves them on Apply', async () => {
+        const request = vi.fn(async () => ({}))
+        const dialog = await show({}, request as never)
+        const rows = () =>
+          Array.from(dialog.querySelectorAll('[data-platform-tile]')).map((e) =>
+            e.getAttribute('data-platform-tile'),
+          )
+        expect(rows()).toEqual(['twitch', 'youtube', 'kick'])
+        const grip = dialog.querySelector<HTMLButtonElement>('[aria-label^="Move Twitch"]')!
+        await act(async () =>
+          grip.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })),
+        )
+        await act(async () => switchOf(dialog, 'Stream to YouTube').click())
+        expect(rows()).toEqual(['youtube', 'twitch', 'kick'])
+        expect(unsaved(dialog).sort()).toEqual(['twitch', 'youtube'])
+        // A live frame brings a new view object: the edits stay.
+        await rerender({ view: makeView() })
+        expect(rows()).toEqual(['youtube', 'twitch', 'kick'])
+        expect(switchOf(dialog, 'Stream to YouTube').getAttribute('aria-checked')).toBe('false')
+        expect(calls(request).filter((c) => c.startsWith('PUT'))).toEqual([])
+        await act(async () => apply(dialog).click())
+        await settle()
+        expect(request).toHaveBeenCalledWith(
+          'PUT',
+          '/api/v1/golive/destinations',
+          expect.objectContaining({
+            destinations: [
+              { id: 'youtube', enabled: false },
+              { id: 'twitch', enabled: true },
+              { id: 'kick', enabled: false },
+            ],
+          }),
+        )
+      })
+
+      it('applies the list and upload protection even when OBS sets the quality', async () => {
+        const request = vi.fn(async () => ({ protect: false, destinations: [] }))
+        const dialog = await show({ usesObs: true, optionsResponse: null }, request as never)
+        expect(apply(dialog).disabled).toBe(true)
+        await act(async () => switchOf(dialog, 'Stream to YouTube').click())
+        expect(apply(dialog).disabled).toBe(false)
+        await act(async () => apply(dialog).click())
+        await settle()
+        expect(request).toHaveBeenCalledWith(
+          'PUT',
+          '/api/v1/golive/destinations',
+          expect.anything(),
+        )
+      })
+
+      it('names a step that failed, keeps it edited, and still saves the others', async () => {
+        const request = vi.fn(async (method: string, path: string) => {
+          if (path.endsWith('/protection'))
+            throw new ApiError(500, 'internal', 'The engine did not answer.', null)
+          if (path.endsWith('/auto-quality')) return { destinations: [], auto_quality: false }
+          return {}
+        })
+        const dialog = await show({}, request as never)
+        await act(async () => switchOf(dialog, 'Upload protection').click())
+        await act(async () => switchOf(dialog, 'Auto quality').click())
+        await act(async () => apply(dialog).click())
+        await settle()
+        const alert = dialog.querySelector('[data-apply-issues]')!
+        expect(alert.textContent).toContain('Upload protection:')
+        expect(alert.textContent).toContain('The engine did not answer.')
+        expect(alert.textContent).not.toContain('Auto quality:')
+        expect(calls(request)).toContain('PUT /api/v1/golive/auto-quality')
+        // The failed one is still edited; the saved one is not.
+        expect(dialog.querySelector('[data-apply-summary]')!.textContent).toContain(
+          'upload protection',
+        )
+        expect(dialog.querySelector('[data-apply-summary]')!.textContent).not.toContain(
+          'auto quality',
+        )
+        expect(apply(dialog).disabled).toBe(false)
+      })
+
+      it('leaves the list edited while the engine asks about it, and applies the rest', async () => {
+        const request = vi.fn(async (method: string, path: string) => {
+          if (method === 'PUT' && path.endsWith('/golive/destinations'))
+            throw new ApiError(409, 'golive_upload_exceeded', 'Not enough upload.', 'Confirm.')
+          if (path.endsWith('/protection')) return { destinations: [], protect: false }
+          return {}
+        })
+        const dialog = await show({ view: makeView({ live: true }) }, request as never)
+        await act(async () => switchOf(dialog, 'Stream to Kick').click())
+        await act(async () => switchOf(dialog, 'Upload protection').click())
+        await act(async () => apply(dialog).click())
+        await settle()
+        expect(dialog.querySelector('[data-save-question]')).not.toBeNull()
+        expect(calls(request)).toContain('PUT /api/v1/golive/protection')
+        // Not an error, and still waiting: Not now keeps the tick edited.
+        expect(dialog.querySelector('[data-apply-issues]')).toBeNull()
+        const notNow = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(
+          (b) => b.textContent?.trim() === 'Not now',
+        )!
+        await act(async () => notNow.click())
+        expect(unsaved(dialog)).toEqual(['kick'])
+        expect(apply(dialog).disabled).toBe(false)
+      })
+
+      it('asks Discard changes? in the window when closing with edits, and Cancel discards at once', async () => {
+        const onClose = vi.fn()
+        const dialog = await show({ onClose })
+        await act(async () => switchOf(dialog, 'Auto quality').click())
+        const close = dialog.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!
+        await act(async () => close.click())
+        expect(onClose).not.toHaveBeenCalled()
+        expect(dialog.querySelector('[data-discard-question]')!.textContent).toContain(
+          'Discard changes?',
+        )
+        expect(document.querySelectorAll('dialog[open], [role="dialog"]')).toHaveLength(1)
+        // The backdrop asks the same.
+        await act(async () => dialog.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+        expect(onClose).not.toHaveBeenCalled()
+        const keep = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(
+          (b) => b.textContent?.trim() === 'Keep editing',
+        )!
+        await act(async () => keep.click())
+        expect(dialog.querySelector('[data-discard-question]')).toBeNull()
+        expect(switchOf(dialog, 'Auto quality').getAttribute('aria-checked')).toBe('false')
+        await act(async () => dialog.querySelector<HTMLButtonElement>('[data-cancel-all]')!.click())
+        expect(onClose).toHaveBeenCalledTimes(1)
+        // Opened again: back as the engine has it.
+        await rerender({ open: false, onClose })
+        await rerender({ open: true, onClose })
+        expect(switchOf(dialog, 'Auto quality').getAttribute('aria-checked')).toBe('true')
+        expect(apply(dialog).disabled).toBe(true)
+        // With nothing edited, closing is not asked about.
+        await act(async () =>
+          dialog.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click(),
+        )
+        expect(onClose).toHaveBeenCalledTimes(2)
+      })
+
+      it('keeps Apply and Cancel outside both panes, so a phone reaches them on the list step', async () => {
+        vi.stubGlobal(
+          'matchMedia',
+          vi.fn((q: string) => ({
+            matches: q.includes('max-width: 820px'),
+            media: q,
+            onchange: null,
+            addListener: vi.fn(),
+            removeListener: vi.fn(),
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            dispatchEvent: vi.fn(),
+          })),
+        )
+        const dialog = await show()
+        expect(dialog.querySelector('[data-step]')!.getAttribute('data-step')).toBe('list')
+        expect(apply(dialog).closest('.fc-om-panes')).toBeNull()
+        expect(apply(dialog).closest('[inert]')).toBeNull()
+      })
     })
   })
 
