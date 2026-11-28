@@ -873,8 +873,9 @@ body[data-scene-drag] iframe {
 }
 
 .fc-golive-modal::backdrop {
+  /* Dim only. A blur here re-filters the whole page on every frame the dialog animates, which
+     software-painted WebKit (Linux CI, WebKitGTK) cannot keep up with. */
   background: color-mix(in oklab, var(--fc-bg) 52%, transparent);
-  backdrop-filter: blur(4px);
 }
 
 @media (prefers-reduced-motion: no-preference) {
