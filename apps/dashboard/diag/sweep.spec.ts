@@ -81,6 +81,33 @@ test('sweep with frame and media-query logging', async ({ page }, info) => {
               }
             })(),
             sbw: window.innerWidth - de.clientWidth,
+            grid: (() => {
+              const g = document.querySelector<HTMLElement>('.fc-overlay-grid')
+              if (!g) return null
+              const cs = getComputedStyle(g)
+              const rect = (e: Element) => {
+                const r = e.getBoundingClientRect()
+                return `${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`
+              }
+              const asideEl = g.querySelector<HTMLElement>('aside')
+              const acs = asideEl ? getComputedStyle(asideEl) : null
+              return {
+                display: cs.display,
+                cols: cs.gridTemplateColumns,
+                rows: cs.gridTemplateRows,
+                h: cs.height,
+                kids: Array.from(g.children)
+                  .map((c) => `${c.tagName.toLowerCase()}:${rect(c)}`)
+                  .join(' | '),
+                aside: acs
+                  ? `${acs.position} h=${acs.height} minH=${acs.minHeight} ov=${acs.overflowY} alignSelf=${acs.alignSelf}`
+                  : null,
+                mqH: window.matchMedia('(min-height: 640px)').matches,
+                mqW: window.matchMedia('(min-width: 1024px)').matches,
+                iw: window.innerWidth,
+                cw: de.clientWidth,
+              }
+            })(),
             vars: ['--fc-top', '--fc-banners', '--fc-statusbar']
               .map((v) => getComputedStyle(de).getPropertyValue(v).trim())
               .join('/'),
