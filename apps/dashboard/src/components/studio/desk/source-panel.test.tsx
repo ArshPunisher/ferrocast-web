@@ -89,8 +89,32 @@ async function mountFilters(
   await act(async () => {
     await new Promise((r) => setTimeout(r, 20))
   })
-  return { host, filters }
+  return { host, filters, edit: desk.edit as ReturnType<typeof vi.fn> }
 }
+
+describe('the source drawer', () => {
+  it('stays open when the page outside it is pressed; only Close and Escape close it', async () => {
+    const { host, edit } = await mountFilters(
+      [{ name: 'Quieten the room', kind: 'expander_filter', enabled: true }],
+      vi.fn(async () => undefined),
+    )
+    const outside = document.body.appendChild(document.createElement('div'))
+    await act(async () => {
+      outside.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    })
+    expect(edit).not.toHaveBeenCalled()
+    await act(async () =>
+      (host.querySelector('button[aria-label="Close"]') as HTMLButtonElement).click(),
+    )
+    expect(edit).toHaveBeenCalledWith(null)
+    edit.mockClear()
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(edit).toHaveBeenCalledWith(null)
+  })
+})
 
 describe('instant filter toggle (no reload)', () => {
   it('flips the filter switch immediately before the request resolves and never reloads the list', async () => {

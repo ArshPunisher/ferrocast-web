@@ -2,7 +2,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { mountMockStudio } from './studio-mock'
 
 // The source drawer's Filters tab: an opened filter keeps its look (a visible slider track with
-// the knob at the value, and a compact number box). Mocked Studio engine, desktop and phone.
+// the knob at the value, and a compact number box), and the drawer's click rules (outside clicks
+// leave it open, blank space folds the opened filter). Mocked Studio engine, desktop and phone.
 
 const num = (key: string, label: string, min: number, max: number, extra = {}) => ({
   key,
@@ -138,6 +139,35 @@ test.describe('filter slider and colour rows', () => {
         expect(h.x + h.width).toBeLessThanOrEqual(row.x + row.width + 1)
       }
       await shot(page, `${info.project.name}-${size.width}-${process.env.FC_PHASE ?? 'run'}-colour`)
+    })
+  }
+})
+
+test.describe('source drawer clicks', () => {
+  for (const [label, size] of SIZES) {
+    test(`${label}: clicking outside leaves the drawer open; X and Escape close it`, async ({
+      page,
+    }) => {
+      const { drawer, m } = await openFilters(page, size)
+      // The page behind it (the title, the stage, a dock): none of it closes the drawer. (On a
+      // phone it covers the whole page, so there is no outside to press.)
+      if (size.width > 500) {
+        await page.getByRole('heading', { name: 'Studio', level: 1 }).click()
+        await expect(drawer).toBeVisible()
+        await page.mouse.click(8, size.height / 2)
+        await expect(drawer).toBeVisible()
+        await page.mouse.click(600, 300)
+        await expect(drawer).toBeVisible()
+      }
+      await drawer.getByRole('button', { name: 'Close' }).click()
+      await expect(drawer).toBeHidden()
+      // Escape closes it too.
+      await page.getByRole('button', { name: 'Camera', exact: true }).click()
+      await page.getByRole('button', { name: 'Settings of Camera' }).click()
+      await expect(drawer).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(drawer).toBeHidden()
+      expect(m.errors).toEqual([])
     })
   }
 })

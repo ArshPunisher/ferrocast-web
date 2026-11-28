@@ -215,9 +215,10 @@ function Panel({
   const filters = useResource(() => fapi.filters(name), [fapi, name, undone])
   const panel = useRef<HTMLElement>(null)
   usePreviewHole(panel, { active: true, deps: [name] })
-  // A click anywhere outside closes it (owner, 28 Oct): what's in it is applied as it's
-  // changed, so nothing is lost. Not for what it opened over the page (a list, a menu, a
-  // dialog, a toast or an info bubble), nor a pick in the Sources list, which opens another.
+  // Only its X, Done and Escape close it: a click on the stage, a dock or the lists leaves it
+  // open (owner, 29 Nov; it used to close on any click outside, 28 Oct). A pick in the Sources
+  // list opens that source in it. What's in it is applied as it's changed, and what is still
+  // waiting is sent when it closes.
   // Toasts move left of the drawer while it's open, so an "Undo" never covers Done.
   useEffect(() => {
     const el = panel.current
@@ -251,22 +252,6 @@ function Panel({
       root.style.removeProperty('--fc-drawer')
     }
   }, [])
-  useEffect(() => {
-    const away = (e: PointerEvent) => {
-      const t = e.target as HTMLElement | null
-      if (!t || !t.isConnected || panel.current?.contains(t)) return
-      if (
-        t.closest(
-          '[data-over-preview], [data-fc-menu], [data-keeps-drawer], [role="listbox"], [role="menu"], [role="option"], dialog',
-        )
-      )
-        return
-      onClose()
-    }
-    document.addEventListener('pointerdown', away)
-    return () => document.removeEventListener('pointerdown', away)
-  }, [onClose])
-
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // An Escape something inside took first (closing the colour picker) isn't for the panel.
