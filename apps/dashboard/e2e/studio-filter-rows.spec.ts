@@ -169,5 +169,43 @@ test.describe('source drawer clicks', () => {
       await expect(drawer).toBeHidden()
       expect(m.errors).toEqual([])
     })
+
+    test(`${label}: blank space folds the opened filter, its own area and controls do not`, async ({
+      page,
+    }) => {
+      const { drawer } = await openFilters(page, size)
+      const head = filterRow(drawer, 'Border').locator('button[aria-expanded]')
+      await expandFilter(drawer, 'Border')
+      const rowBox = (await filterRow(drawer, 'Border').boundingBox())!
+      // Inside the opened filter: its own empty margin, a row's label, a slider drag that ends
+      // out on blank space.
+      await page.mouse.click(rowBox.x + 6, rowBox.y + rowBox.height - 20)
+      await expect(head).toHaveAttribute('aria-expanded', 'true')
+      await drawer.getByText('Width', { exact: true }).click()
+      await expect(head).toHaveAttribute('aria-expanded', 'true')
+      const slider = drawer.getByRole('slider', { name: 'Width' })
+      const sb = (await slider.boundingBox())!
+      const dBox = (await drawer.boundingBox())!
+      await page.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(sb.x + sb.width / 2 + 10, sb.y + 4)
+      await page.mouse.move(dBox.x + dBox.width / 2, dBox.y + dBox.height - 90)
+      await page.mouse.up()
+      await expect(head).toHaveAttribute('aria-expanded', 'true')
+      // A control outside it (the other filter's name) opens that one instead of folding blank.
+      // Blank space under the list folds it.
+      const lastRow = (await filterRow(drawer, 'Round').boundingBox())!
+      const blankY = lastRow.y + lastRow.height + 24
+      expect(blankY).toBeLessThan(dBox.y + dBox.height - 70)
+      await page.mouse.click(dBox.x + dBox.width / 2, blankY)
+      await expect(head).toHaveAttribute('aria-expanded', 'false')
+      await expect(drawer.getByRole('slider', { name: 'Width' })).toHaveCount(0)
+      // The drawer's blank header space does the same.
+      await head.click()
+      await expect(head).toHaveAttribute('aria-expanded', 'true')
+      const hb = (await drawer.getByRole('tablist').boundingBox())!
+      await page.mouse.click(hb.x + hb.width - 12, hb.y + hb.height / 2)
+      await expect(head).toHaveAttribute('aria-expanded', 'false')
+    })
   }
 })

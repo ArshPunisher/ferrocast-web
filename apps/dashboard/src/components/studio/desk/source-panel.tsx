@@ -897,6 +897,22 @@ function Filters({
   useEffect(() => {
     if (reveal) section.current?.scrollIntoView?.({ block: 'start' })
   }, [reveal])
+  // A press on blank space anywhere in the drawer folds the opened filter (owner, 29 Nov). Not
+  // on a control, nor in the opened filter itself; a press in what a menu or tip opened over
+  // the page is outside the drawer, so it isn't one. A press, not a click: a slider dragged out
+  // past the filter must not fold it.
+  useEffect(() => {
+    const drawer = section.current?.closest('aside')
+    if (!drawer || open === null) return
+    const fold = (e: PointerEvent) => {
+      const t = e.target as HTMLElement | null
+      if (!t || !t.isConnected || !drawer.contains(t) || t.closest(BLANK_KEEPS)) return
+      setOpen(null)
+      setExtra(false)
+    }
+    drawer.addEventListener('pointerdown', fold)
+    return () => drawer.removeEventListener('pointerdown', fold)
+  }, [open])
   const have = new Set(kinds.data?.filters.map((k) => k.id))
   const curated = FILTERS.filter((f) => (f.audio ? sound : picture))
     .map((f) => ({ ...f, kind: f.kinds.find((k) => have.has(k)) }))
@@ -1106,6 +1122,7 @@ function Filters({
                     drag?.from === i && 'bg-accent-soft',
                     open === f.name && 'bg-accent-soft shadow-[inset_2px_0_0_var(--fc-arc)]',
                   )}
+                  data-filter-open={open === f.name ? '' : undefined}
                 >
                   {lineAbove && (
                     <span
@@ -1296,6 +1313,10 @@ interface FilterPick {
   icon?: (typeof FILTERS)[number]['icon']
   audio?: boolean
 }
+
+/** What a press on keeps the opened filter open: any control, and the opened filter's own box. */
+const BLANK_KEEPS =
+  'button, a, input, select, textarea, label, summary, [role="switch"], [role="slider"], [role="tab"], [role="radio"], [role="checkbox"], [role="combobox"], [role="menuitem"], [role="option"], [data-filter-open]'
 
 /** "Add a filter" and the picker it opens under itself. */
 function AddFilter({
