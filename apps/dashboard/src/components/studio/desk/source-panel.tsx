@@ -1099,11 +1099,7 @@ function Filters({
           </div>
         ) : !list.data ? (
           <Skeleton className="m-3 h-16" />
-        ) : filters.length === 0 ? (
-          <p className="m-0 border-b border-line px-3 py-2.5 text-[12.5px] text-text-3">
-            None yet.
-          </p>
-        ) : (
+        ) : filters.length === 0 ? null : (
           <div ref={rows} className="flex flex-col">
             {filters.map((f, i) => {
               const entry = FILTER_OF[f.kind]

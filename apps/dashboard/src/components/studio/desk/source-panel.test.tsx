@@ -114,6 +114,18 @@ describe('the source drawer', () => {
     })
     expect(edit).toHaveBeenCalledWith(null)
   })
+
+  it('says nothing under Filters on it when there are none, and keeps Add a filter', async () => {
+    const { host } = await mountFilters(
+      [],
+      vi.fn(async () => undefined),
+    )
+    expect(host.textContent).not.toContain('None yet.')
+    expect(host.textContent).toContain('Filters on it')
+    expect(
+      [...host.querySelectorAll('button')].some((b) => b.textContent?.includes('Add a filter')),
+    ).toBe(true)
+  })
 })
 
 describe('instant filter toggle (no reload)', () => {

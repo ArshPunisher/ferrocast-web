@@ -207,5 +207,17 @@ test.describe('source drawer clicks', () => {
       await page.mouse.click(hb.x + hb.width - 12, hb.y + hb.height / 2)
       await expect(head).toHaveAttribute('aria-expanded', 'false')
     })
+
+    test(`${label}: no "None yet." line when the source has no filters, Add a filter stays`, async ({
+      page,
+    }) => {
+      const { drawer } = await openFilters(page, size, { ...BORDER, filters: [] })
+      await expect(drawer.getByTestId('filter-scope')).toContainText(
+        'Everywhere this source is used',
+      )
+      await expect(drawer.getByRole('button', { name: 'Add a filter' })).toBeVisible()
+      await expect(drawer.getByText('None yet.')).toHaveCount(0)
+      await expect(drawer.getByText('Filters on it')).toBeVisible()
+    })
   }
 })
