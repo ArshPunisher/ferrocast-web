@@ -2,8 +2,10 @@ import { expect, test, type Page } from '@playwright/test'
 import { mountMockStudio } from './studio-mock'
 
 // Add source, Video device, "Pick one": the tiles show each device's frame from now. Reopening
-// the dialog shows the last picture only dimmed, asks for a fresh frame at once (past the engine's
-// own cache) and keeps asking while the dialog is open. Mocked Studio engine, desktop and phone.
+// the dialog shows the last picture only dimmed and asks for a fresh frame at once (past the
+// engine's own cache). A device a source on the stage already has open keeps refreshing; any other
+// is asked for once per open, since each ask switches a camera on. Mocked Studio engine, desktop
+// and phone.
 
 const KIND = 'av_capture_input_v2'
 
@@ -28,13 +30,13 @@ interface Ask {
 function engine() {
   const asks: Ask[] = []
   const counter: Record<string, number> = {}
-  let gate: Promise<void> | null = null
+  let gate: { value: string; wait: Promise<void> } | null = null
   return {
     asks,
-    /** Holds the next answer until `release()`, so the tile can be seen waiting. */
-    hold() {
+    /** Holds the next answer for `value` until `release()`, so the tile can be seen waiting. */
+    hold(value: string) {
       let release!: () => void
-      gate = new Promise<void>((r) => (release = r))
+      gate = { value, wait: new Promise<void>((r) => (release = r)) }
       return release
     },
     handle: async (route: import('@playwright/test').Route, url: URL) => {
@@ -49,6 +51,32 @@ function engine() {
             outputs: [],
           },
         })
+        return true
+      }
+      // A source on the stage has the USB2 camera open.
+      if (p === '/api/v1/studio/engine/scenes/Live/items') {
+        await route.fulfill({
+          json: [
+            {
+              id: 5,
+              name: 'Desk cam',
+              kind: KIND,
+              visible: true,
+              locked: false,
+              audio: false,
+              group: false,
+              own_filters: false,
+              blend: 'normal',
+              scale_filter: 'off',
+              frame: [640, 0, 0, 360, 0, 0],
+              children: [],
+            },
+          ],
+        })
+        return true
+      }
+      if (p === '/api/v1/studio/engine/sources/Desk%20cam/settings') {
+        await route.fulfill({ json: { device: 'usb2' } })
         return true
       }
       if (p === `/api/v1/studio/engine/kinds/${KIND}/options`) {
@@ -81,10 +109,10 @@ function engine() {
       if (p === '/api/v1/studio/engine/still') {
         const value = url.searchParams.get('value') ?? ''
         asks.push({ value, fresh: url.searchParams.get('fresh') === '1', at: Date.now() })
-        const wait = gate
-        if (wait) {
+        const held = gate
+        if (held && held.value === value) {
           gate = null
-          await wait
+          await held.wait
         }
         counter[value] = (counter[value] ?? 0) + 1
         await route.fulfill({ json: { image: svg(`F${counter[value]}`) } })
@@ -110,7 +138,7 @@ for (const [label, size] of [
   ['desktop 1280px', { width: 1280, height: 800 }],
   ['phone 375px', { width: 375, height: 812 }],
 ] as const) {
-  test(`${label}: reopening shows the old picture dimmed, asks for a fresh frame at once and keeps refreshing`, async ({
+  test(`${label}: reopening shows the old picture dimmed and asks fresh at once; only a device open on the stage keeps refreshing`, async ({
     page,
   }) => {
     await page.setViewportSize(size)
@@ -124,14 +152,21 @@ for (const [label, size] of [
     const img = (name: string) => tile(name).locator('img')
     const state = (name: string) => tile(name).locator('[data-still-state]')
     await expect(state('USB2 Video')).toHaveAttribute('data-still-state', 'loaded')
+    await expect(state('iPhone Camera')).toHaveAttribute('data-still-state', 'loaded')
     const firstSeen = textOf(await img('USB2 Video').getAttribute('src'))
     expect(firstSeen).toMatch(/^F\d+$/)
     // Every ask is for a frame taken now.
     expect(eng.asks.every((a) => a.fresh)).toBe(true)
-    // It keeps refreshing while open: a newer frame arrives by itself.
+    const askedFor = (value: string) => eng.asks.filter((a) => a.value === value).length
+    // The device open on the stage keeps refreshing: a newer frame arrives by itself.
     await expect
       .poll(async () => textOf(await img('USB2 Video').getAttribute('src')), { timeout: 8000 })
       .not.toBe(firstSeen)
+    // The other is asked for once only (every ask switches a camera on), however long it stays.
+    expect(askedFor('iphone')).toBe(1)
+    await page.waitForTimeout(3500)
+    expect(askedFor('iphone')).toBe(1)
+    expect(askedFor('usb2')).toBeGreaterThan(2)
 
     // Close, wait, and nothing more is asked.
     await page.keyboard.press('Escape')
@@ -143,16 +178,17 @@ for (const [label, size] of [
     await page.waitForTimeout(2600)
     expect(eng.asks.length).toBe(after)
 
-    // Reopen with the answer held: the last picture shows only dimmed, as a placeholder.
-    const release = eng.hold()
-    const before = eng.asks.length
+    // Reopen with the USB2 answer held: the last picture shows only dimmed, as a placeholder.
+    const release = eng.hold('usb2')
+    const before = askedFor('usb2')
+    const beforePhone = askedFor('iphone')
     await openAdd(page, phone)
     await expect(state('USB2 Video')).toHaveAttribute('data-still-state', 'stale')
     await expect(img('USB2 Video')).toBeVisible()
     await expect(img('USB2 Video')).toHaveClass(/opacity-40/)
     // The fresh frame was asked for straight away, not after a delay or the cache's lifetime.
-    await expect.poll(() => eng.asks.length, { timeout: 2000 }).toBeGreaterThan(before)
-    expect(eng.asks[before]!.fresh).toBe(true)
+    await expect.poll(() => askedFor('usb2'), { timeout: 2000 }).toBeGreaterThan(before)
+    expect(eng.asks.filter((a) => a.value === 'usb2')[before]!.fresh).toBe(true)
     const old = textOf(await img('USB2 Video').getAttribute('src'))
     release()
     // As soon as it arrives it replaces the old picture and shows as current.
@@ -160,6 +196,10 @@ for (const [label, size] of [
     await expect(img('USB2 Video')).not.toHaveClass(/opacity-40/)
     const fresh = textOf(await img('USB2 Video').getAttribute('src'))
     expect(fresh).not.toBe(old)
+    // The other device: one more ask for this visit, and no more.
+    await expect(state('iPhone Camera')).toHaveAttribute('data-still-state', 'loaded')
+    await page.waitForTimeout(3000)
+    expect(askedFor('iphone')).toBe(beforePhone + 1)
     expect(m.errors).toEqual([])
     const over = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,

@@ -334,6 +334,8 @@ describe('ScreenStill live tiles (the Add dialog: a frame from now, not the last
     label: 'USB2 Video',
     live: true,
   }
+  // A device already open on the stage keeps refreshing; any other is asked for once.
+  const open = { ...cam, repeat: true }
   const frame = (n: number) => okJson(`data:image/jpeg;base64,frame${n}`)
 
   it('shows the last visit dimmed, asks for a fresh frame at once, then shows it as current', async () => {
@@ -393,7 +395,7 @@ describe('ScreenStill live tiles (the Add dialog: a frame from now, not the last
     }
   })
 
-  it('keeps asking about once a second while shown, stops when closed, and keeps the last frame on a failure', async () => {
+  it('keeps asking about every 1.5 s for a device open on the stage, stops when closed, and keeps the last frame on a failure', async () => {
     let n = 0
     const fetchMock = vi.fn<FetchLike>(async () => {
       n++
@@ -403,7 +405,7 @@ describe('ScreenStill live tiles (the Add dialog: a frame from now, not the last
     setClient(fetchMock)
     vi.useFakeTimers()
     try {
-      const { el, root } = await mountStill(cam)
+      const { el, root } = await mountStill(open)
       await act(async () => {
         activeObservers[0]?.trigger(true)
       })
@@ -438,12 +440,48 @@ describe('ScreenStill live tiles (the Add dialog: a frame from now, not the last
     }
   })
 
+  it('asks a device that is not open on the stage once only, so a camera is not switched on again and again', async () => {
+    const fetchMock = vi.fn<FetchLike>(async () => frame(1))
+    setClient(fetchMock)
+    vi.useFakeTimers()
+    try {
+      const { el, root } = await mountStill(cam)
+      await act(async () => {
+        activeObservers[0]?.trigger(true)
+      })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(fetchMock.mock.calls[0]?.[0]).toContain('fresh=1')
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000)
+      })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(el.querySelector('img')?.getAttribute('src')).toBe('data:image/jpeg;base64,frame1')
+      // Scrolled away and back: the frame is kept, not asked for again.
+      await act(async () => {
+        activeObservers[activeObservers.length - 1]?.trigger(false)
+      })
+      await act(async () => {
+        activeObservers[activeObservers.length - 1]?.trigger(true)
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000)
+      })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(el.querySelector('[data-still-state]')?.getAttribute('data-still-state')).toBe(
+        'loaded',
+      )
+      await act(async () => root.unmount())
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('asks for frames only while the tile is really in view', async () => {
     const fetchMock = vi.fn<FetchLike>(async () => frame(1))
     setClient(fetchMock)
     vi.useFakeTimers()
     try {
-      const { root } = await mountStill(cam)
+      const { root } = await mountStill(open)
       await act(async () => {
         activeObservers[0]?.trigger(true)
       })

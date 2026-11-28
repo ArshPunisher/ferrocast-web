@@ -13,6 +13,7 @@ import {
   SquaresFour,
 } from '@phosphor-icons/react'
 import {
+  type EngineItem,
   type EngineKind,
   type EngineKinds,
   type EngineOption,
@@ -41,6 +42,7 @@ import {
   kindMatches,
   pickKind,
   useDesk,
+  type EngineApi,
   type KindEntry,
 } from './common'
 import { GuestInvites } from './guests'
@@ -424,6 +426,52 @@ export function NoDevices({
   )
 }
 
+/** The device each visible source of these kinds on the stage has open (`key`'s value). */
+function useOnStageDevices(
+  api: EngineApi,
+  kinds: readonly string[],
+  key: string | null,
+  items: EngineItem[] | null | undefined,
+): ReadonlySet<string> {
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set())
+  const names: string[] = []
+  const walk = (list: EngineItem[]) => {
+    for (const it of list) {
+      if (it.group) walk(it.children)
+      else if (it.visible && kinds.includes(it.kind) && !names.includes(it.name))
+        names.push(it.name)
+    }
+  }
+  if (items) walk(items)
+  const sig = names.join('\n')
+  useEffect(() => {
+    if (!key || sig === '') {
+      setOpen(new Set())
+      return
+    }
+    let alive = true
+    void Promise.all(
+      sig.split('\n').map((n) =>
+        api
+          .settings(n)
+          .then((s) => s[key])
+          .catch(() => undefined),
+      ),
+    ).then((vals) => {
+      if (!alive) return
+      setOpen(
+        new Set(
+          vals.filter((v) => v !== undefined && v !== null && v !== '').map((v) => String(v)),
+        ),
+      )
+    })
+    return () => {
+      alive = false
+    }
+  }, [api, key, sig])
+  return open
+}
+
 /** One selectable device tile or row with lazy cached still frame and non-nested retry action. */
 function DeviceTile({
   label,
@@ -436,6 +484,7 @@ function DeviceTile({
   optionKey,
   value,
   refreshKey,
+  repeat,
   onSelect,
 }: {
   label: string
@@ -448,6 +497,8 @@ function DeviceTile({
   optionKey: string
   value: unknown
   refreshKey: number
+  /** The device is open on the stage: its tile keeps refreshing. */
+  repeat: boolean
   onSelect: () => void
 }) {
   const [stillStatus, setStillStatus] = useState<StillState>('idle')
@@ -490,6 +541,7 @@ function DeviceTile({
                 window={optionKey === 'window'}
                 refreshKey={refreshKey}
                 live
+                repeat={repeat}
                 onStatusChange={handleStatus}
                 compact
               />
@@ -546,6 +598,7 @@ function DeviceTile({
               window={optionKey === 'window'}
               refreshKey={refreshKey}
               live
+              repeat={repeat}
               onStatusChange={handleStatus}
             />
           )}
@@ -575,7 +628,7 @@ function DeviceTile({
 
 /** The right side: devices or settings for the kind, a name, and Add. */
 function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => void }) {
-  const { api, allScenes, pictureScenes, audio, refresh, kinds, select } = useDesk()
+  const { api, allScenes, pictureScenes, audio, refresh, kinds, select, items } = useDesk()
   const { run, busy } = useAction()
   const isScene = !!c.entry.scene
   // The form shows at once from what was read before; the devices are read again meanwhile.
@@ -620,6 +673,13 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
   const micForm = useKindForm(api, micKind)
   // Until it is switched by hand, it follows the device: on for a capture card, off for a webcam.
   const [soundPick, setSoundPick] = useState<boolean | null>(null)
+
+  // Devices a source on the stage already has open: their frames cost nothing, so their tiles
+  // keep refreshing. Every other device is asked for once (asking opens it, and a camera's
+  // light would blink).
+  const deviceKey =
+    form.data && c.entry.device ? (deviceOption(form.data[0], c.entry.device)?.key ?? null) : null
+  const onStage = useOnStageDevices(api, c.entry.kinds, deviceKey, items.data)
 
   const sourcesNow = srcs.data ?? (lastSources?.api === api ? lastSources.list : null)
   if (form.error) return <LoadError error={form.error} onRetry={form.reload} />
@@ -929,6 +989,7 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
                   optionKey={dev.key}
                   value={dev.values[i]}
                   refreshKey={stillRefresh}
+                  repeat={onStage.has(String(dev.values[i]))}
                   onSelect={() => setDevice(i)}
                 />
               )

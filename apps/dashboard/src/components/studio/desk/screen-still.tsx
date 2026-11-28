@@ -23,8 +23,10 @@ export type StillState = 'idle' | 'loading' | 'loaded' | 'stale' | 'error' | 'un
  *
  * `live` (the Add dialog's device tiles): a picture kept from an earlier visit is only a dimmed
  * placeholder, never shown as current; a frame taken now (`fresh`, past the engine's own cache
- * too) is asked for at once, and the next one is asked for a moment after each arrives for as
- * long as the tile is showing.
+ * too) is asked for once at once. With `repeat` (the device is already open on the stage, so
+ * its frames cost nothing) the next one is asked for a moment after each arrives for as long as
+ * the tile is showing; without it the one frame stays, since every ask for a device that is not
+ * open switches it on (a camera's light blinks).
  */
 export function ScreenStill({
   id,
@@ -34,6 +36,7 @@ export function ScreenStill({
   optionKey,
   refreshKey = 0,
   live = false,
+  repeat = false,
   onStatusChange,
   compact = false,
 }: {
@@ -44,6 +47,7 @@ export function ScreenStill({
   optionKey?: string
   refreshKey?: number
   live?: boolean
+  repeat?: boolean
   onStatusChange?: (status: StillState, retry: () => void) => void
   compact?: boolean
 }) {
@@ -76,6 +80,10 @@ export function ScreenStill({
   const spot = useRef<HTMLSpanElement>(null)
   // The picture on show now, for the live loop to read without restarting.
   const shown = useRef<string | null>(null)
+  // This visit's frame is in (for a tile that does not repeat, it is the only one asked for).
+  const gotFresh = useRef('')
+  const repeatRef = useRef(repeat)
+  repeatRef.current = repeat
   const loadedForCurrentKey = result.key === cacheKey && result.status === 'loaded'
 
   useEffect(() => {
@@ -111,11 +119,20 @@ export function ScreenStill({
   // last good one rather than a badge; with nothing to show yet, an error is said and it stops.
   useEffect(() => {
     if (!live || !api || !capable || !inView) return
+    // The one frame is in: scrolling away and back, or the page refreshing, asks for no more.
+    const visit = `${cacheKey}:${refreshKey}:${retryCount}`
     let alive = true
     let timer: number | undefined
     let ac: AbortController | null = null
+    // Looks again after a moment, but asks only for a device that is open on the stage (read
+    // at that moment: this does not restart when the stage's devices are found).
     const next = (ms: number) => {
-      if (alive) timer = window.setTimeout(() => void run(), ms)
+      if (alive) timer = window.setTimeout(tick, ms)
+    }
+    const tick = () => {
+      if (!alive) return
+      if (repeatRef.current) void run()
+      else next(STILL_REFRESH_MS)
     }
     const run = async () => {
       // A tab nobody is looking at asks for nothing.
@@ -134,8 +151,10 @@ export function ScreenStill({
         })
         if (!alive) return
         if (outcome.status === 'ok') {
+          gotFresh.current = visit
           setResult({ key: cacheKey, status: 'loaded', image: outcome.image, error: null })
-          return next(STILL_REFRESH_MS)
+          next(STILL_REFRESH_MS)
+          return
         }
         if (outcome.status === 'unsupported') {
           setResult({ key: cacheKey, status: 'unsupported', image: null, error: null })
@@ -150,7 +169,11 @@ export function ScreenStill({
               : { key: cacheKey, status: 'error', image: null, error: outcome.message },
           )
         }
-        if (outcome.status === 'waiting' || kept) next(STILL_REFRESH_MS * 2)
+        // Waiting is the camera still waking: ask again. A failure is asked again only when
+        // the device is open anyway; otherwise the person has Retry.
+        if (outcome.status === 'waiting')
+          timer = window.setTimeout(() => void run(), STILL_REFRESH_MS * 2)
+        else if (kept) next(STILL_REFRESH_MS * 2)
       } catch (err: unknown) {
         if (!alive || isAbortError(err)) return
         if (shown.current === null) {
@@ -159,13 +182,19 @@ export function ScreenStill({
         next(STILL_REFRESH_MS * 2)
       }
     }
-    // Whatever is showing is old until this visit's first frame is in.
-    setResult((prev) =>
-      prev.key === cacheKey && prev.image
-        ? { ...prev, status: 'stale' }
-        : { key: cacheKey, status: 'loading', image: null, error: null },
-    )
-    void run()
+    // This visit's frame already in (scrolled away and back): it stays, and only a device open
+    // on the stage is asked for again.
+    const have = gotFresh.current === visit
+    if (!have) {
+      // Whatever is showing is old until this visit's first frame is in.
+      setResult((prev) =>
+        prev.key === cacheKey && prev.image
+          ? { ...prev, status: 'stale' }
+          : { key: cacheKey, status: 'loading', image: null, error: null },
+      )
+    }
+    if (have && !repeatRef.current) next(STILL_REFRESH_MS)
+    else void run()
     return () => {
       alive = false
       window.clearTimeout(timer)
