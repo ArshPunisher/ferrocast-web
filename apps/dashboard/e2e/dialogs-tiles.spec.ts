@@ -69,6 +69,9 @@ test.describe('Start show & Your platforms tile redesign (U3)', () => {
     await grip.focus()
     await page.keyboard.press('ArrowUp')
     await expect(tiles.first()).toContainText('YouTube')
+    // The order waits for the window's one Apply (the 375 px check below opens it again).
+    await dialog.locator('[data-apply-quality]').click()
+    await expect(dialog.locator('[data-apply-summary]')).toContainText('Saved:')
 
     await settled(page)
     const lightAxe = await new AxeBuilder({ page }).include('dialog[open]').analyze()
