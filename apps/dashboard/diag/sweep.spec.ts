@@ -50,7 +50,7 @@ test('sweep with frame and media-query logging', async ({ page }, info) => {
         await page.waitForTimeout(50)
         continue
       }
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 2; i++) {
         const m = await page.evaluate(() => {
           const de = document.documentElement
           const ws = document.querySelector<HTMLElement>('.fc-overlay-workspace')
@@ -66,6 +66,20 @@ test('sweep with frame and media-query logging', async ({ page }, info) => {
             wsPos: ws ? getComputedStyle(ws).position : null,
             stageH: stage ? Math.round(stage.getBoundingClientRect().height) : null,
             stageClass: stage ? stage.className.slice(0, 60) : null,
+            aside: (() => {
+              const a = document.querySelector('.fc-overlay-workspace aside')
+              if (!a) return null
+              return {
+                w: Math.round(a.getBoundingClientRect().width),
+                sh: (a as HTMLElement).scrollHeight,
+                kids: Array.from(a.querySelectorAll(':scope > *, :scope > * > *'))
+                  .map(
+                    (c) =>
+                      `${c.tagName.toLowerCase()}.${String(c.getAttribute('class') ?? '').slice(0, 24)}=${Math.round(c.getBoundingClientRect().height)}:${(c.textContent ?? '').trim().slice(0, 24)}`,
+                  )
+                  .join(' | '),
+              }
+            })(),
             vars: ['--fc-top', '--fc-banners', '--fc-statusbar']
               .map((v) => getComputedStyle(de).getPropertyValue(v).trim())
               .join('/'),
