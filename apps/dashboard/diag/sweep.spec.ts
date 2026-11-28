@@ -50,7 +50,7 @@ test('sweep with frame and media-query logging', async ({ page }, info) => {
         await page.waitForTimeout(50)
         continue
       }
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < 3; i++) {
         const m = await page.evaluate(() => {
           const de = document.documentElement
           const ws = document.querySelector<HTMLElement>('.fc-overlay-workspace')
@@ -66,6 +66,23 @@ test('sweep with frame and media-query logging', async ({ page }, info) => {
             wsPos: ws ? getComputedStyle(ws).position : null,
             stageH: stage ? Math.round(stage.getBoundingClientRect().height) : null,
             stageClass: stage ? stage.className.slice(0, 60) : null,
+            vars: ['--fc-top', '--fc-banners', '--fc-statusbar']
+              .map((v) => getComputedStyle(de).getPropertyValue(v).trim())
+              .join('/'),
+            banners:
+              document.querySelector('[data-banners-wrap]')?.getBoundingClientRect().height ?? null,
+            mainKids: Array.from(document.querySelector('#main')?.children ?? [])
+              .map(
+                (c) =>
+                  `${c.tagName.toLowerCase()}.${String(c.getAttribute('class') ?? '').slice(0, 30)}=${Math.round(c.getBoundingClientRect().height)}`,
+              )
+              .join(' | '),
+            wsKids: Array.from(ws?.querySelectorAll(':scope > *, :scope > * > *') ?? [])
+              .map(
+                (c) =>
+                  `${c.tagName.toLowerCase()}.${String(c.getAttribute('class') ?? '').slice(0, 28)}=${Math.round(c.getBoundingClientRect().height)}`,
+              )
+              .join(' | '),
           }
         })
         console.log(`DIAG sweep[${info.repeatEachIndex}] ${i} ${JSON.stringify(m)}`)
