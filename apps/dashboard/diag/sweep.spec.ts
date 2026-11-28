@@ -80,6 +80,7 @@ test('sweep with frame and media-query logging', async ({ page }, info) => {
                   .join(' | '),
               }
             })(),
+            sbw: window.innerWidth - de.clientWidth,
             vars: ['--fc-top', '--fc-banners', '--fc-statusbar']
               .map((v) => getComputedStyle(de).getPropertyValue(v).trim())
               .join('/'),
