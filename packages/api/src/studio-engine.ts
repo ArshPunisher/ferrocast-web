@@ -1443,10 +1443,16 @@ export function studioEngineApi(c: FerroClient) {
       ),
     /** A still of a screen (a display by its id), at most `w` wide, for the cards a capture is
      * picked from; `image` null where it can't be taken (not on a Mac yet). */
-    screenStill: (id: number, w = 240, window = false, signal?: AbortSignal) =>
+    screenStill: (
+      id: number,
+      w = 240,
+      window = false,
+      signal?: AbortSignal,
+      opts?: { fresh?: boolean | undefined },
+    ) =>
       c.request<{ image: string | null }>(
         'GET',
-        `/api/v1/studio/engine/screens/${encodeURIComponent(String(id))}/still?w=${w}${window ? '&window=true' : ''}`,
+        `/api/v1/studio/engine/screens/${encodeURIComponent(String(id))}/still?w=${w}${window ? '&window=true' : ''}${opts?.fresh ? '&fresh=1' : ''}`,
         undefined,
         undefined,
         signal ? { signal } : undefined,

@@ -489,6 +489,7 @@ function DeviceTile({
                 optionKey={optionKey}
                 window={optionKey === 'window'}
                 refreshKey={refreshKey}
+                live
                 onStatusChange={handleStatus}
                 compact
               />
@@ -544,6 +545,7 @@ function DeviceTile({
               optionKey={optionKey}
               window={optionKey === 'window'}
               refreshKey={refreshKey}
+              live
               onStatusChange={handleStatus}
             />
           )}

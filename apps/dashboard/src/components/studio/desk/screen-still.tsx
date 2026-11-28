@@ -4,19 +4,27 @@ import { isAbortError, studioEngineApi } from '@ferrocast/api'
 import { cx } from '@ferrocast/ui'
 import { useLive } from '../../../lib/store'
 import {
+  STILL_REFRESH_MS,
   STILL_WIDTH,
   fetchSourceStill,
   getCachedStill,
   isStillCapable,
+  peekStill,
   stillCacheKey,
 } from './thumb-cache'
 
-export type StillState = 'idle' | 'loading' | 'loaded' | 'error' | 'unsupported'
+/** `stale`: a picture from an earlier visit, dimmed, until this visit's first frame arrives. */
+export type StillState = 'idle' | 'loading' | 'loaded' | 'stale' | 'error' | 'unsupported'
 
 /**
  * Lazily fetches ONE low-resolution still frame for a capture tile (display, window, camera, or
  * capture card) once visible, caches it across reopens, shows a skeleton while loading, renders
  * a clear error badge on failure, and aborts the HTTP request immediately on hide or close.
+ *
+ * `live` (the Add dialog's device tiles): a picture kept from an earlier visit is only a dimmed
+ * placeholder, never shown as current; a frame taken now (`fresh`, past the engine's own cache
+ * too) is asked for at once, and the next one is asked for a moment after each arrives for as
+ * long as the tile is showing.
  */
 export function ScreenStill({
   id,
@@ -25,6 +33,7 @@ export function ScreenStill({
   kind = 'screen_capture',
   optionKey,
   refreshKey = 0,
+  live = false,
   onStatusChange,
   compact = false,
 }: {
@@ -34,6 +43,7 @@ export function ScreenStill({
   kind?: string
   optionKey?: string
   refreshKey?: number
+  live?: boolean
   onStatusChange?: (status: StillState, retry: () => void) => void
   compact?: boolean
 }) {
@@ -51,6 +61,12 @@ export function ScreenStill({
     image: string | null
     error: string | null
   }>(() => {
+    if (live) {
+      const old = capable ? peekStill(cacheKey) : null
+      return old
+        ? { key: cacheKey, status: 'stale', image: old, error: null }
+        : { key: cacheKey, status: capable ? 'idle' : 'unsupported', image: null, error: null }
+    }
     const cached = capable ? getCachedStill(cacheKey) : null
     return cached
       ? { key: cacheKey, status: 'loaded', image: cached, error: null }
@@ -58,11 +74,13 @@ export function ScreenStill({
   })
 
   const spot = useRef<HTMLSpanElement>(null)
+  // The picture on show now, for the live loop to read without restarting.
+  const shown = useRef<string | null>(null)
   const loadedForCurrentKey = result.key === cacheKey && result.status === 'loaded'
 
   useEffect(() => {
     if (!capable || !api) return
-    const cached = refreshKey === 0 && retryCount === 0 ? getCachedStill(cacheKey) : null
+    const cached = !live && refreshKey === 0 && retryCount === 0 ? getCachedStill(cacheKey) : null
     if (cached) {
       setResult({ key: cacheKey, status: 'loaded', image: cached, error: null })
       return
@@ -84,10 +102,77 @@ export function ScreenStill({
     )
     io.observe(el)
     return () => io.disconnect()
-  }, [api, cacheKey, capable, loadedForCurrentKey, refreshKey, retryCount])
+  }, [api, cacheKey, capable, live, loadedForCurrentKey, refreshKey, retryCount])
+
+  // Live tiles: a frame taken now, then the next one a moment after each arrives. The old
+  // picture stays (dimmed) until the first one is in, and a frame that fails to come keeps the
+  // last good one rather than a badge; with nothing to show yet, an error is said and it stops.
+  useEffect(() => {
+    if (!live || !api || !capable || !inView) return
+    let alive = true
+    let timer: number | undefined
+    let ac: AbortController | null = null
+    const next = (ms: number) => {
+      if (alive) timer = window.setTimeout(() => void run(), ms)
+    }
+    const run = async () => {
+      // A tab nobody is looking at asks for nothing.
+      if (typeof document !== 'undefined' && document.hidden) return next(STILL_REFRESH_MS)
+      ac = new AbortController()
+      try {
+        const outcome = await fetchSourceStill({
+          api,
+          kind,
+          optionKey: resolvedKey,
+          value: id,
+          width: STILL_WIDTH,
+          signal: ac.signal,
+          bypassCache: true,
+          fresh: true,
+        })
+        if (!alive) return
+        if (outcome.status === 'ok') {
+          setResult({ key: cacheKey, status: 'loaded', image: outcome.image, error: null })
+          return next(STILL_REFRESH_MS)
+        }
+        if (outcome.status === 'unsupported') {
+          setResult({ key: cacheKey, status: 'unsupported', image: null, error: null })
+          return
+        }
+        // Waiting (the camera is waking) or failed: keep what is showing, ask again.
+        const kept = shown.current !== null
+        if (!kept) {
+          setResult(
+            outcome.status === 'waiting'
+              ? { key: cacheKey, status: 'loading', image: null, error: null }
+              : { key: cacheKey, status: 'error', image: null, error: outcome.message },
+          )
+        }
+        if (outcome.status === 'waiting' || kept) next(STILL_REFRESH_MS * 2)
+      } catch (err: unknown) {
+        if (!alive || isAbortError(err)) return
+        if (shown.current === null) {
+          setResult({ key: cacheKey, status: 'error', image: null, error: 'Preview unavailable' })
+        }
+        next(STILL_REFRESH_MS * 2)
+      }
+    }
+    // Whatever is showing is old until this visit's first frame is in.
+    setResult((prev) =>
+      prev.key === cacheKey && prev.image
+        ? { ...prev, status: 'stale' }
+        : { key: cacheKey, status: 'loading', image: null, error: null },
+    )
+    void run()
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+      ac?.abort()
+    }
+  }, [api, cacheKey, capable, id, inView, kind, live, refreshKey, resolvedKey, retryCount])
 
   useEffect(() => {
-    if (!api || !capable || !inView) return
+    if (live || !api || !capable || !inView) return
     const bypass = refreshKey > 0 || retryCount > 0
     if (!bypass) {
       const cached = getCachedStill(cacheKey)
@@ -118,7 +203,8 @@ export function ScreenStill({
         } else if (outcome.status === 'unsupported') {
           setResult({ key: cacheKey, status: 'unsupported', image: null, error: null })
         } else {
-          setResult({ key: cacheKey, status: 'error', image: null, error: outcome.message })
+          const message = outcome.status === 'error' ? outcome.message : 'No frame returned'
+          setResult({ key: cacheKey, status: 'error', image: null, error: message })
         }
       })
       .catch((err: unknown) => {
@@ -128,11 +214,12 @@ export function ScreenStill({
     return () => {
       ac.abort()
     }
-  }, [api, cacheKey, capable, id, inView, kind, refreshKey, resolvedKey, retryCount])
+  }, [api, cacheKey, capable, id, inView, kind, live, refreshKey, resolvedKey, retryCount])
 
   const status: StillState = result.key === cacheKey ? result.status : 'idle'
   const src = result.key === cacheKey ? result.image : null
   const errorMsg = result.key === cacheKey ? result.error : null
+  shown.current = src
 
   useEffect(() => {
     onStatusChange?.(status, () => setRetryCount((n) => n + 1))
@@ -142,7 +229,7 @@ export function ScreenStill({
     <span
       ref={spot}
       data-still-state={status}
-      aria-busy={status === 'loading' || undefined}
+      aria-busy={status === 'loading' || status === 'stale' || undefined}
       className="pointer-events-none absolute inset-0"
     >
       {status === 'loading' && !src && (
@@ -158,7 +245,11 @@ export function ScreenStill({
           aria-label={undefined}
           decoding="async"
           title={label}
-          className="pointer-events-none absolute inset-0 size-full object-cover opacity-100 transition-opacity duration-150 motion-reduce:transition-none"
+          className={cx(
+            'pointer-events-none absolute inset-0 size-full object-cover transition-opacity duration-150 motion-reduce:transition-none',
+            // An old picture is never shown as if it were current.
+            status === 'stale' ? 'opacity-40 saturate-50' : 'opacity-100',
+          )}
         />
       )}
       {status === 'error' && !src && (

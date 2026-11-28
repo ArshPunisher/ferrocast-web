@@ -325,3 +325,132 @@ describe('ScreenStill lazy loading, skeleton, error/retry, cache and abort', () 
     expect(el.textContent).toContain('Unavailable')
   })
 })
+
+describe('ScreenStill live tiles (the Add dialog: a frame from now, not the last visit)', () => {
+  const cam = {
+    id: 'usb-2',
+    kind: 'av_capture_input_v2',
+    optionKey: 'device',
+    label: 'USB2 Video',
+    live: true,
+  }
+  const frame = (n: number) => okJson(`data:image/jpeg;base64,frame${n}`)
+
+  it('shows the last visit dimmed, asks for a fresh frame at once, then shows it as current', async () => {
+    let resolveFetch!: (r: Response) => void
+    let n = 0
+    const fetchMock = vi.fn<FetchLike>(() =>
+      n++ === 0
+        ? Promise.resolve(frame(1))
+        : new Promise<Response>((r) => {
+            resolveFetch = r
+          }),
+    )
+    setClient(fetchMock)
+    vi.useFakeTimers()
+    try {
+      // The first visit leaves a picture behind, as the cache keeps it.
+      const first = await mountStill(cam)
+      await act(async () => {
+        activeObservers[0]?.trigger(true)
+      })
+      expect(first.el.querySelector('img')?.getAttribute('src')).toBe(
+        'data:image/jpeg;base64,frame1',
+      )
+      await act(async () => first.root.unmount())
+      // Long past the cache's lifetime: the old picture is still only a placeholder.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10 * 60_000)
+      })
+      fetchMock.mockClear()
+
+      const second = await mountStill(cam)
+      const state = () =>
+        second.el.querySelector('[data-still-state]')?.getAttribute('data-still-state')
+      expect(second.el.querySelector('img')?.getAttribute('src')).toBe(
+        'data:image/jpeg;base64,frame1',
+      )
+      expect(state()).toBe('stale')
+      expect(second.el.querySelector('img')?.className).toContain('opacity-40')
+      await act(async () => {
+        activeObservers[activeObservers.length - 1]?.trigger(true)
+      })
+      // Asked straight away, past the engine's own cache too.
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(fetchMock.mock.calls[0]?.[0]).toContain('/studio/engine/still?')
+      expect(fetchMock.mock.calls[0]?.[0]).toContain('fresh=1')
+      expect(state()).toBe('stale')
+      await act(async () => {
+        resolveFetch(frame(2))
+      })
+      expect(state()).toBe('loaded')
+      expect(second.el.querySelector('img')?.getAttribute('src')).toBe(
+        'data:image/jpeg;base64,frame2',
+      )
+      expect(second.el.querySelector('img')?.className).not.toContain('opacity-40')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps asking about once a second while shown, stops when closed, and keeps the last frame on a failure', async () => {
+    let n = 0
+    const fetchMock = vi.fn<FetchLike>(async () => {
+      n++
+      if (n === 3) return new Response('{"error":{"code":"x","message":"busy"}}', { status: 500 })
+      return frame(n)
+    })
+    setClient(fetchMock)
+    vi.useFakeTimers()
+    try {
+      const { el, root } = await mountStill(cam)
+      await act(async () => {
+        activeObservers[0]?.trigger(true)
+      })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      const src = () => el.querySelector('img')?.getAttribute('src')
+      expect(src()).toBe('data:image/jpeg;base64,frame1')
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1600)
+      })
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      expect(src()).toBe('data:image/jpeg;base64,frame2')
+      // The third ask fails: frame 2 stays, no error badge, and it asks again later.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1600)
+      })
+      expect(fetchMock).toHaveBeenCalledTimes(3)
+      expect(src()).toBe('data:image/jpeg;base64,frame2')
+      expect(el.textContent).not.toContain('Unavailable')
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3200)
+      })
+      expect(fetchMock).toHaveBeenCalledTimes(4)
+      expect(src()).toBe('data:image/jpeg;base64,frame4')
+      // Closed: nothing more is asked.
+      await act(async () => root.unmount())
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000)
+      })
+      expect(fetchMock).toHaveBeenCalledTimes(4)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says so when the first frame cannot be had, instead of showing nothing', async () => {
+    const fetchMock = vi.fn<FetchLike>(async () => okJson(null))
+    setClient(fetchMock)
+    vi.useFakeTimers()
+    try {
+      const { el } = await mountStill(cam)
+      await act(async () => {
+        activeObservers[0]?.trigger(true)
+      })
+      expect(el.querySelector('[data-still-state]')?.getAttribute('data-still-state')).toBe('error')
+      expect(el.textContent).toContain('Unavailable')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

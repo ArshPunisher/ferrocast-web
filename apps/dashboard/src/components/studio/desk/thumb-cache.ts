@@ -14,8 +14,15 @@ const MAX_CACHE_ENTRIES = 96
 /** Bound concurrent browser requests so scrolling or slow captures don't stampede the engine. */
 export const MAX_CONCURRENT_STILLS = 3
 
+/** How long a picker tile waits after a frame arrives before asking for the next one. */
+export const STILL_REFRESH_MS = 1500
+
 export type StillOutcome =
-  { status: 'ok'; image: string } | { status: 'unsupported' } | { status: 'error'; message: string }
+  | { status: 'ok'; image: string }
+  | { status: 'unsupported' }
+  | { status: 'error'; message: string }
+  /** The engine is still waking the camera (asked fresh): no new frame yet, ask again soon. */
+  | { status: 'waiting' }
 
 interface CacheEntry {
   image: string
@@ -144,6 +151,11 @@ function setCachedStill(key: string, image: string, now = Date.now()): void {
   }
 }
 
+/** The last frame kept for `key` whatever its age: only ever shown as an old picture. */
+export function peekStill(key: string): string | null {
+  return stillCache.get(key)?.image ?? null
+}
+
 export function invalidateStill(key: string): void {
   stillCache.delete(key)
 }
@@ -172,6 +184,7 @@ export async function fetchSourceStill({
   width = STILL_WIDTH,
   signal,
   bypassCache = false,
+  fresh = false,
 }: {
   api: StudioEngineClient
   kind: string
@@ -180,13 +193,15 @@ export async function fetchSourceStill({
   width?: number
   signal?: AbortSignal
   bypassCache?: boolean
+  /** Also skips the engine's own 15 s cache (`fresh=1`): a frame taken now. */
+  fresh?: boolean
 }): Promise<StillOutcome> {
   if (!isStillCapable(kind, optionKey)) return { status: 'unsupported' }
   const cacheKey = stillCacheKey(kind, optionKey, value)
   if (!bypassCache) {
     const cached = getCachedStill(cacheKey)
     if (cached) return { status: 'ok', image: cached }
-  } else {
+  } else if (!fresh) {
     stillCache.delete(cacheKey)
   }
 
@@ -203,11 +218,12 @@ export async function fetchSourceStill({
   try {
     const res = await scheduleStill(signal, () =>
       isLegacyMacScreen
-        ? api.screenStill(numericId, width, optionKey === 'window', signal)
-        : api.sourceStill(kind, optionKey, String(value), width, signal),
+        ? api.screenStill(numericId, width, optionKey === 'window', signal, { fresh })
+        : api.sourceStill(kind, optionKey, String(value), width, signal, { fresh }),
     )
     if (signal?.aborted) throw makeAbortError(signal.reason)
     if (!res.image) {
+      if (fresh && 'waiting' in res && res.waiting) return { status: 'waiting' }
       return { status: 'error', message: 'No frame returned' }
     }
     setCachedStill(cacheKey, res.image)

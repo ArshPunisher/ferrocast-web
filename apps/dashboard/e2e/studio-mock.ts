@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 
 // A mocked Studio engine for the source drawer and its filters, shared by the Studio e2e
 // specs so they run hermetically without a desktop app.
@@ -10,6 +10,8 @@ export interface MockStudioOptions {
   filterOptions?: Record<string, unknown[]>
   /** Saved settings per filter name. */
   filterSettings?: Record<string, Record<string, unknown>>
+  /** Answers a request itself (return true) before the defaults below see it. */
+  handle?: (route: Route, url: URL) => boolean | Promise<boolean>
 }
 
 export async function mountMockStudio(page: Page, mock: MockStudioOptions = {}) {
@@ -46,6 +48,8 @@ export async function mountMockStudio(page: Page, mock: MockStudioOptions = {}) 
     const req = route.request()
     const url = new URL(req.url())
     const path = url.pathname
+
+    if (mock.handle && (await mock.handle(route, url))) return
 
     if (path === '/api/v1/status') {
       return route.fulfill({
