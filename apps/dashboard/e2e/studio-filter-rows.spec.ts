@@ -1,0 +1,143 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { mountMockStudio } from './studio-mock'
+
+// The source drawer's Filters tab: an opened filter keeps its look (a visible slider track with
+// the knob at the value, and a compact number box). Mocked Studio engine, desktop and phone.
+
+const num = (key: string, label: string, min: number, max: number, extra = {}) => ({
+  key,
+  label,
+  kind: 'int',
+  help: '',
+  visible: true,
+  enabled: true,
+  min,
+  max,
+  step: 1,
+  slider: true,
+  suffix: ' px',
+  choices: [],
+  values: [],
+  group: [],
+  ...extra,
+})
+
+const BORDER = {
+  filters: [
+    { name: 'Border', kind: 'ferrocast_border', enabled: true },
+    { name: 'Round', kind: 'ferrocast_rounded_corners', enabled: true },
+  ],
+  filterOptions: {
+    Border: [
+      num('width', 'Width', 0, 200),
+      num('color', 'Colour', 0, 0, { kind: 'color_alpha', slider: false, suffix: '' }),
+      num('radius', 'Radius', 0, 1000),
+    ],
+    Round: [num('radius', 'Radius', 0, 1000)],
+  },
+  filterSettings: {
+    Border: { width: 100, color: 0xffff8800, radius: 500 },
+    Round: { radius: 24 },
+  },
+}
+
+const SIZES = [
+  ['desktop 1280px', { width: 1280, height: 800 }],
+  ['phone 375px', { width: 375, height: 812 }],
+] as const
+
+async function openFilters(page: Page, size: { width: number; height: number }, mock = BORDER) {
+  await page.setViewportSize(size)
+  const m = await mountMockStudio(page, mock)
+  await page.goto('./#/studio/golive')
+  if (size.width < 500) {
+    await page
+      .getByRole('radiogroup', { name: 'Panel' })
+      .getByText('Sources', { exact: true })
+      .click()
+  }
+  await page.getByRole('button', { name: 'Camera', exact: true }).click()
+  await page.getByRole('button', { name: 'Settings of Camera' }).click()
+  const drawer = page.getByRole('complementary', { name: 'Camera settings' })
+  await expect(drawer).toBeVisible()
+  await drawer.getByRole('tab', { name: 'Filters' }).click()
+  return { drawer, m }
+}
+
+function filterRow(drawer: Locator, name: string) {
+  return drawer
+    .locator('[data-filter-row]')
+    .filter({ has: drawer.page().getByTitle(name, { exact: true }) })
+}
+
+async function expandFilter(drawer: Locator, name: string) {
+  const head = filterRow(drawer, name).locator('button[aria-expanded]')
+  if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click()
+  await expect(head).toHaveAttribute('aria-expanded', 'true')
+}
+
+async function shot(page: Page, name: string) {
+  const dir = process.env.FC_SHOTS
+  if (dir) await page.screenshot({ path: `${dir}/${name}.png` })
+}
+
+test.describe('filter slider and colour rows', () => {
+  for (const [label, size] of SIZES) {
+    test(`${label}: the slider has a track, its knob sits at the value, the number box is compact`, async ({
+      page,
+    }, info) => {
+      const { drawer, m } = await openFilters(page, size)
+      await expandFilter(drawer, 'Border')
+      const slider = drawer.getByRole('slider', { name: 'Width' })
+      await expect(slider).toBeVisible()
+      await shot(page, `${info.project.name}-${size.width}-${process.env.FC_PHASE ?? 'run'}-border`)
+
+      const box = (await slider.boundingBox())!
+      const exact = drawer.getByRole('textbox', { name: 'Width, exact' })
+      const number = (await exact.locator('..').boundingBox())!
+      const row = (await slider.locator('xpath=ancestor::*[@data-row][1]').boundingBox())!
+      // A visible track: wide enough to aim at, and the number box beside it stays small.
+      expect(box.width).toBeGreaterThan(72)
+      expect(number.width).toBeLessThanOrEqual(96)
+      expect(number.width).toBeLessThan(row.width * 0.4)
+      expect(number.x).toBeGreaterThanOrEqual(box.x + box.width - 1)
+      // The fill of the track is where the value is (100 of 0-200 is half).
+      const fill = await slider.evaluate((el) =>
+        getComputedStyle(el as HTMLElement)
+          .getPropertyValue('--fill')
+          .trim(),
+      )
+      expect(fill).toBe('50%')
+      // And the knob follows the track: a click a quarter in reads about a quarter of the range.
+      await page.mouse.click(box.x + box.width * 0.75, box.y + box.height / 2)
+      await expect
+        .poll(async () => Number(await slider.inputValue()), { timeout: 3000 })
+        .toBeGreaterThan(120)
+      expect(Number(await slider.inputValue())).toBeLessThan(180)
+      expect(m.errors).toEqual([])
+      const over = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      )
+      expect(over).toBe(false)
+    })
+
+    test(`${label}: the colour row keeps its picker, swatches and a small hex box`, async ({
+      page,
+    }, info) => {
+      const { drawer } = await openFilters(page, size)
+      await expandFilter(drawer, 'Border')
+      const picker = drawer.getByLabel('Colour', { exact: true })
+      await expect(picker).toBeVisible()
+      const row = (await picker.locator('xpath=ancestor::*[@data-row][1]').boundingBox())!
+      const pick = (await picker.boundingBox())!
+      expect(pick.width).toBeLessThanOrEqual(48)
+      const hex = drawer.getByRole('textbox', { name: 'Colour, hex' })
+      if (size.width > 420) {
+        const h = (await hex.boundingBox())!
+        expect(h.width).toBeLessThanOrEqual(96)
+        expect(h.x + h.width).toBeLessThanOrEqual(row.x + row.width + 1)
+      }
+      await shot(page, `${info.project.name}-${size.width}-${process.env.FC_PHASE ?? 'run'}-colour`)
+    })
+  }
+})

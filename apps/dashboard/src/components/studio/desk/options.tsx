@@ -266,7 +266,10 @@ function CompactNumber({
       <span
         className={cx(
           'flex h-7 shrink-0 items-center rounded-[7px] bg-surface-3 pr-1.5 focus-within:shadow-[var(--fc-focus)]',
-          slider ? 'min-w-[4.5rem]' : 'w-24',
+          // A fixed width, not a minimum: the box wraps a `w-full` input, so with no width of
+          // its own it grew to the input's default size and squeezed the slider to nothing
+          // (62e4848f turned w-[3.75rem] into min-w; 4.5rem keeps its wider, unclipped readout).
+          slider ? 'w-[4.5rem]' : 'w-24',
         )}
       >
         <input
