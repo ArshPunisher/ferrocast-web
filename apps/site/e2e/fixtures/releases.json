@@ -1,0 +1,80 @@
+[
+  {
+    "tag_name": "v3.8.0",
+    "prerelease": false,
+    "draft": false,
+    "html_url": "https://github.com/ArshPunisher/ferrocast/releases/tag/v3.8.0",
+    "published_at": "2026-11-28T12:00:00Z",
+    "assets": [
+      {
+        "name": "Ferrocast_3.8.0_universal.dmg",
+        "browser_download_url": "https://github.com/ArshPunisher/ferrocast/releases/download/v3.8.0/Ferrocast_3.8.0_universal.dmg",
+        "size": 12400000
+      },
+      {
+        "name": "Ferrocast_3.8.0_x64-setup.exe",
+        "browser_download_url": "https://github.com/ArshPunisher/ferrocast/releases/download/v3.8.0/Ferrocast_3.8.0_x64-setup.exe",
+        "size": 12400000
+      },
+      {
+        "name": "Ferrocast_3.8.0_amd64.AppImage",
+        "browser_download_url": "https://github.com/ArshPunisher/ferrocast/releases/download/v3.8.0/Ferrocast_3.8.0_amd64.AppImage",
+        "size": 12400000
+      },
+      {
+        "name": "Ferrocast_3.8.0_amd64.deb",
+        "browser_download_url": "https://github.com/ArshPunisher/ferrocast/releases/download/v3.8.0/Ferrocast_3.8.0_amd64.deb",
+        "size": 12400000
+      },
+      {
+        "name": "Ferrocast-3.8.0-1.x86_64.rpm",
+        "browser_download_url": "https://github.com/ArshPunisher/ferrocast/releases/download/v3.8.0/Ferrocast-3.8.0-1.x86_64.rpm",
+        "size": 12400000
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "browser_download_url": "https://github.com/ArshPunisher/ferrocast/releases/download/v3.8.0/SHA256SUMS.txt",
+        "size": 12400000
+      }
+    ]
+  },
+  {
+    "tag_name": "v3.8.0-beta.1",
+    "prerelease": true,
+    "draft": false,
+    "html_url": "https://github.com/ArshPunisher/ferrocast/releases/tag/v3.8.0-beta.1",
+    "published_at": "2026-11-28T12:00:00Z",
+    "assets": [
+      {
+        "name": "Ferrocast_3.8.0-beta.1_universal.dmg",
+        "browser_download_url": "https://github.com/ArshPunisher/ferrocast/releases/download/v3.8.0-beta.1/Ferrocast_3.8.0-beta.1_universal.dmg",
+        "size": 12400000
+      },
+      {
+        "name": "Ferrocast_3.8.0-beta.1_x64-setup.exe",
+        "browser_download_url": "https://github.com/ArshPunisher/ferrocast/releases/download/v3.8.0-beta.1/Ferrocast_3.8.0-beta.1_x64-setup.exe",
+        "size": 12400000
+      },
+      {
+        "name": "Ferrocast_3.8.0-beta.1_amd64.AppImage",
+        "browser_download_url": "https://github.com/ArshPunisher/ferrocast/releases/download/v3.8.0-beta.1/Ferrocast_3.8.0-beta.1_amd64.AppImage",
+        "size": 12400000
+      },
+      {
+        "name": "Ferrocast_3.8.0-beta.1_amd64.deb",
+        "browser_download_url": "https://github.com/ArshPunisher/ferrocast/releases/download/v3.8.0-beta.1/Ferrocast_3.8.0-beta.1_amd64.deb",
+        "size": 12400000
+      },
+      {
+        "name": "Ferrocast-3.8.0-beta.1-1.x86_64.rpm",
+        "browser_download_url": "https://github.com/ArshPunisher/ferrocast/releases/download/v3.8.0-beta.1/Ferrocast-3.8.0-beta.1-1.x86_64.rpm",
+        "size": 12400000
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "browser_download_url": "https://github.com/ArshPunisher/ferrocast/releases/download/v3.8.0-beta.1/SHA256SUMS.txt",
+        "size": 12400000
+      }
+    ]
+  }
+]

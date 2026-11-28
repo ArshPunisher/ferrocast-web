@@ -68,6 +68,10 @@ jobs:
         run: pnpm --filter @ferrocast/${{ matrix.app }} exec playwright install --with-deps chromium webkit
       - name: Build what the tests serve
         run: pnpm build
+        env:
+          # The site reads GitHub's releases while it builds; the tests get a saved answer so the
+          # build is the same offline, on every run, whatever is published at the time.
+          FERROCAST_RELEASES: ${{ github.workspace }}/apps/site/e2e/fixtures/releases.json
       - name: Playwright
         run: pnpm --filter @ferrocast/${{ matrix.app }} e2e
         env:
