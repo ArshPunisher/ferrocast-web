@@ -177,17 +177,23 @@ test.describe('Studio CSS layout and resize stability', () => {
     })
 
     await page.setViewportSize({ width: 1120, height: 700 })
-    await page.waitForTimeout(60)
+    // The still goes up on a frame callback; wait for it rather than a fixed 60 ms.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() =>
+            Boolean(
+              document.querySelector<HTMLElement>('[data-canvas-box]')?.style.backgroundImage,
+            ),
+          ),
+        { timeout: 5_000 },
+      )
+      .toBe(true)
     const duringResize = await page.evaluate(() => {
       const w = window as unknown as { __previewPuts?: PreviewReqLog[] }
-      const canvas = document.querySelector<HTMLElement>('[data-canvas-box]')
-      return {
-        puts: w.__previewPuts?.length ?? -1,
-        hasStill: Boolean(canvas?.style.backgroundImage),
-      }
+      return w.__previewPuts?.length ?? -1
     })
-    expect(duringResize.puts).toBe(0)
-    expect(duringResize.hasStill).toBe(true)
+    expect(duringResize).toBe(0)
 
     await page.evaluate(() => {
       window.dispatchEvent(
@@ -196,7 +202,18 @@ test.describe('Studio CSS layout and resize stability', () => {
         }),
       )
     })
-    await page.waitForTimeout(60)
+    // One PUT goes out on the next frame; wait for it, then make sure it stays one.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () =>
+              (window as unknown as { __previewPuts?: PreviewReqLog[] }).__previewPuts?.length ?? 0,
+          ),
+        { timeout: 5_000 },
+      )
+      .toBeGreaterThanOrEqual(1)
+    await page.waitForTimeout(100)
     const afterResize = await page.evaluate(() => {
       const w = window as unknown as { __previewPuts?: PreviewReqLog[] }
       return w.__previewPuts?.length ?? 0
