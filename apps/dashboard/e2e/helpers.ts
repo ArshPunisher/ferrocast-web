@@ -59,6 +59,17 @@ export async function pastSetupQuestions(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Connect where you stream' })).toBeVisible()
 }
 
+/** Turns CSS transitions and animations off for the rest of the page's life, so a colour
+ *  change (a theme switch, a pressed button) is final the moment it is computed. Axe reads
+ *  computed colours: while a 150 ms ease is still at its start value it sees the old colour
+ *  against the new background, and on a slow browser that window lasts seconds. Call it
+ *  before the change you are about to check, not after. */
+export async function noMotion(page: Page): Promise<void> {
+  await page.addStyleTag({
+    content: '*,*::before,*::after{transition:none!important;animation:none!important}',
+  })
+}
+
 /** Waits until no CSS or Web Animation in the page is still running (a dialog's scale-in,
  *  a sheet sliding up), so sizes and colours are measured at rest. Infinite, paused and
  *  stopped animations are ignored: they never finish. */

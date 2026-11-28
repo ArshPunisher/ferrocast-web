@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { open, settled } from './helpers'
+import { noMotion, open, settled } from './helpers'
 
 const SETTINGS_SECTIONS = [
   'Accounts',
@@ -134,6 +134,7 @@ test.describe('Settings tiles use themed surface background (U5)', () => {
     }
 
     await page.setViewportSize({ width: 1280, height: 800 })
+    await noMotion(page)
     const lightAxe = await new AxeBuilder({ page }).include('main').analyze()
     expect(lightAxe.violations).toEqual([])
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'slate'))

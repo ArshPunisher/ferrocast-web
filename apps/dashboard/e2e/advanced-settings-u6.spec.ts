@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { open, settled } from './helpers'
+import { noMotion, open, settled } from './helpers'
 
 test.describe('Settings > Advanced cleanup (U6)', () => {
   test('support report, likely causes, info tiles, API keys padding/button/empty state, and section gaps are aligned', async ({
@@ -121,6 +121,7 @@ test.describe('Settings > Advanced cleanup (U6)', () => {
     }
 
     await page.setViewportSize({ width: 1280, height: 800 })
+    await noMotion(page)
     const lightAxe = await new AxeBuilder({ page }).include('main').analyze()
     expect(lightAxe.violations).toEqual([])
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'slate'))

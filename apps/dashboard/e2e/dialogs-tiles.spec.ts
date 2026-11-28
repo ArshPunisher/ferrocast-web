@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { settled } from './helpers'
+import { noMotion, settled } from './helpers'
 
 test.describe('Start show & Your platforms tile redesign (U3)', () => {
   test('Start show dialog renders bordered check tiles, status words, real action buttons, and calm summary in light & dark', async ({
@@ -24,6 +24,7 @@ test.describe('Start show & Your platforms tile redesign (U3)', () => {
     await expect(fixLink).toHaveAttribute('href', /#\/settings\//)
 
     await page.emulateMedia({ reducedMotion: 'reduce' })
+    await noMotion(page)
     await settled(page)
     const lightAxe = await new AxeBuilder({ page }).include('dialog[open]').analyze()
     expect(lightAxe.violations).toEqual([])
@@ -70,6 +71,7 @@ test.describe('Start show & Your platforms tile redesign (U3)', () => {
     await page.keyboard.press('ArrowUp')
     await expect(tiles.first()).toContainText('YouTube')
 
+    await noMotion(page)
     await settled(page)
     const lightAxe = await new AxeBuilder({ page }).include('dialog[open]').analyze()
     expect(lightAxe.violations).toEqual([])

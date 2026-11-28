@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { demo, open, settled } from './helpers'
+import { demo, noMotion, open, settled } from './helpers'
 
 async function seriousA11y(page: Page) {
   const r = await new AxeBuilder({ page })
@@ -38,6 +38,7 @@ test.describe('My links, real labels, and token resolution', () => {
 
     await expect(group.getByTestId('my-links-preview')).toContainText('discord.gg/novahub')
     await expect(group.getByTestId('my-links-preview')).toContainText('Merch: shop.novahub.gg')
+    await noMotion(page)
     await group.getByRole('button', { name: 'Save links' }).click()
     await expect(page.getByText('My links saved. Overlays updated.')).toBeVisible()
 
