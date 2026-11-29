@@ -34,7 +34,11 @@ interface Entry {
 
 const feeds = new WeakMap<object, Map<string, Entry>>()
 
-function startFeed(api: EngineApi, list: string[]): { feed: LevelFeed; stop: () => void } {
+function startFeed(
+  api: EngineApi,
+  list: string[],
+  canvas: 'main' | 'vertical',
+): { feed: LevelFeed; stop: () => void } {
   let latest: Record<string, EngineLevel> = {}
   let at = 0
   let hasData = false
@@ -69,7 +73,10 @@ function startFeed(api: EngineApi, list: string[]): { feed: LevelFeed; stop: () 
     if (!alive || document.hidden || busy) return
     busy = true
     try {
-      const v = await api.levels(list, 'fast')
+      const v =
+        canvas === 'vertical'
+          ? await api.levels(list, 'fast', canvas)
+          : await api.levels(list, 'fast')
       if (alive) {
         settled = true
         hasData = true
@@ -109,9 +116,16 @@ function startFeed(api: EngineApi, list: string[]): { feed: LevelFeed; stop: () 
   }
 }
 
-/** The shared feed for these sounds (a stable object while the list is the same). */
-export function useLevelFeed(api: EngineApi, names: string[]): LevelFeed {
-  const key = names.join('\n')
+/** The shared feed for these sounds (a stable object while the list is the same). `canvas`
+ * `'vertical'` reads them as the vertical canvas's own mix hears them (after its fader and mute). */
+export function useLevelFeed(
+  api: EngineApi,
+  names: string[],
+  canvas: 'main' | 'vertical' = 'main',
+): LevelFeed {
+  const list = names.join('\n')
+  // One poller per canvas and set of sounds: the two canvases read different levels.
+  const key = list ? `${canvas}\n${list}` : ''
   const idle = useMemo<LevelFeed>(
     () => ({
       get: () => undefined,
@@ -130,7 +144,7 @@ export function useLevelFeed(api: EngineApi, names: string[]): LevelFeed {
     if (!byKey) feeds.set(api, (byKey = new Map()))
     let e = byKey.get(key)
     if (!e) {
-      const s = startFeed(api, key.split('\n'))
+      const s = startFeed(api, list.split('\n'), canvas)
       byKey.set(key, (e = { feed: s.feed, refs: 0, stop: s.stop }))
     }
     e.refs++
@@ -142,7 +156,7 @@ export function useLevelFeed(api: EngineApi, names: string[]): LevelFeed {
         byKey.delete(key)
       }
     }
-  }, [api, key, idle])
+  }, [api, key, list, canvas, idle])
   return feed
 }
 

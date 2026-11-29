@@ -56,6 +56,7 @@ import {
   SOUND_ONLY,
   friendlyKind,
   filterTone,
+  sendAudio,
   useDesk,
   useDeskStats,
   type DrawerTab,
@@ -207,8 +208,10 @@ function Panel({
   const item = itemFor(items.data ?? [], name, selected)
   const parent = items.data?.find((i) => i.children.some((c) => c.id === item?.id)) ?? null
   const kind = a?.kind ?? item?.kind ?? ''
-  const levels = useLevels(api, a ? [name] : [])
-  const feed = useLevelFeed(api, a ? [name] : [])
+  // On the vertical picture, the meter reads what the vertical canvas's mix hears.
+  const mix = canvas === 'vertical' ? 'vertical' : 'main'
+  const levels = useLevels(api, a ? [name] : [], mix)
+  const feed = useLevelFeed(api, a ? [name] : [], mix)
   const [tab, setTab] = useState<Tab | null>(first)
   // Read again after ⌘Z, which may bring a filter back.
   const fapi = useFilterApi(name)
@@ -273,7 +276,7 @@ function Panel({
   }
   const setAudio = (patch: EngineAudioChange) => {
     audio.set((list) => (list ?? []).map((x) => (x.name === name ? { ...x, ...patch } : x)))
-    void run('audio', () => api.setAudio(name, patch))
+    void run('audio', () => sendAudio(api, name, patch, mix))
   }
 
   // Four tabs (owner's pick, design A, 10 Nov): Filters, Settings, then Position for a picture
@@ -591,7 +594,7 @@ export function groupScenes(
  * scenes).
  */
 function EverywhereIn({ sound }: { sound: EngineAudio }) {
-  const { api, pictureScenes, refresh, select } = useDesk()
+  const { api, pictureScenes, scene, refresh, select } = useDesk()
   const { run, busy } = useAction()
   const [choosing, setChoosing] = useState(false)
   const [picked, setPicked] = useState<string[]>([])
@@ -601,6 +604,14 @@ function EverywhereIn({ sound }: { sound: EngineAudio }) {
   const move = async () => {
     const ok = await run('in:some', async () => {
       const settings = await api.settings(sound.name)
+      // Both mixes' faders, read before the sound is taken out: the list on the screen may be
+      // the vertical canvas's.
+      const [mainList, tallList] = await Promise.all([
+        api.audio(scene),
+        api.audio(scene, 'vertical').catch(() => [] as EngineAudio[]),
+      ])
+      const main = mainList.find((x) => x.name === sound.name) ?? sound
+      const tall = tallList.find((x) => x.name === sound.name)
       const [first, ...rest] = picked
       if (!first || sound.channel === null) return false
       // Freed first: a name can be in use once.
@@ -616,10 +627,17 @@ function EverywhereIn({ sound }: { sound: EngineAudio }) {
       }
       for (const scene of rest) await api.addExisting(scene, sound.name)
       await api.setAudio(sound.name, {
-        volume_db: sound.volume_db,
-        muted: sound.muted,
+        volume_db: main.volume_db,
+        muted: main.muted,
         monitor: sound.monitor,
       })
+      if (tall && (tall.volume_db !== main.volume_db || tall.muted !== main.muted)) {
+        await api.setAudio(sound.name, {
+          canvas: 'vertical',
+          volume_db: tall.volume_db,
+          muted: tall.muted,
+        })
+      }
       return true
     })
     if (ok) {

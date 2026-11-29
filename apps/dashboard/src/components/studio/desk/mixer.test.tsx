@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EngineAudio, EngineItem, EngineStats } from '@ferrocast/api'
 import { currentToasts, dismissToast } from '@ferrocast/ui'
 import { useLive } from '../../../lib/store'
-import { createDeskStatsStore, DeskProvider, type Desk } from './common'
+import { createDeskStatsStore, DeskProvider, sendAudio, type Desk } from './common'
 import { AudioDock, removeConfirmCopy, resolveRemoveTarget } from './mixer'
 
 let dockHeaderRenders = 0
@@ -564,5 +564,119 @@ describe('AudioDock row and strip Remove', () => {
     const sliderB = host.querySelector('[role="slider"][aria-label="Mic volume"]')
     expect(sliderB).not.toBeNull()
     expect(sliderB!.getAttribute('aria-disabled')).not.toBe('true')
+  })
+})
+
+describe("the vertical picture's mixer", () => {
+  it("sends a vertical volume and mute to the vertical mix and the rest as the sound's own", async () => {
+    const setAudio = vi.fn(async () => undefined)
+    const api = { setAudio } as never
+    await sendAudio(
+      api,
+      'Mic',
+      { volume_db: -6, muted: true, balance: 0.2, tracks: [2] },
+      'vertical',
+    )
+    expect(setAudio.mock.calls).toEqual([
+      ['Mic', { canvas: 'vertical', volume_db: -6, muted: true }],
+      ['Mic', { balance: 0.2, tracks: [2] }],
+    ])
+    setAudio.mockClear()
+    await sendAudio(api, 'Mic', { muted: false }, 'vertical')
+    expect(setAudio.mock.calls).toEqual([['Mic', { canvas: 'vertical', muted: false }]])
+    setAudio.mockClear()
+    await sendAudio(api, 'Mic', { monitor: 'only_me' }, 'vertical')
+    expect(setAudio.mock.calls).toEqual([['Mic', { monitor: 'only_me' }]])
+    setAudio.mockClear()
+    await sendAudio(api, 'Mic', { volume_db: -3, balance: 0.4 }, 'main')
+    expect(setAudio.mock.calls).toEqual([['Mic', { volume_db: -3, balance: 0.4 }]])
+  })
+})
+
+describe('AudioDock on the vertical picture', () => {
+  let host: HTMLDivElement
+  let root: Root | null = null
+  beforeEach(() => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    localStorage.removeItem('fc-studio-mixer')
+    host = document.body.appendChild(document.createElement('div'))
+    useLive.setState({ conn: { client: {} } as never })
+  })
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    host.remove()
+    document.body.innerHTML = ''
+    useLive.setState({ conn: null })
+    currentToasts().forEach((t) => dismissToast(t.id))
+  })
+
+  async function mount(canvas: 'main' | 'vertical') {
+    const api = {
+      audio: vi.fn(async () => [makeAudio({ name: 'Mic', channel: 3 })]),
+      items: vi.fn(async () => []),
+      sources: vi.fn(async () => []),
+      levels: vi.fn(async () => ({})),
+      setAudio: vi.fn(async () => undefined),
+    }
+    const statsStore = createDeskStatsStore()
+    const desk = {
+      api,
+      scenes: { data: { current: 'Main', scenes: [] }, set: vi.fn(), reload: vi.fn() },
+      scene: 'Tall',
+      canvas,
+      pictureScenes: [{ name: 'Tall' }, { name: 'Tall 2' }],
+      pictureCurrent: 'Tall',
+      allScenes: [{ name: 'Tall' }, { name: 'Tall 2' }],
+      items: { data: [], set: vi.fn(), reload: vi.fn() },
+      audio: { data: [makeAudio({ name: 'Mic', channel: 3 })], set: vi.fn(), reload: vi.fn() },
+      kinds: { data: { inputs: [], filters: [], transitions: [], encoders: [], outputs: [] } },
+      prefs: { data: {} },
+      refresh: vi.fn(),
+      undone: 0,
+      bumpUndone: vi.fn(),
+      selected: null,
+      select: vi.fn(),
+      also: [],
+      itemMenu: { current: null },
+      editing: null,
+      edit: vi.fn(),
+      editTab: null,
+      adding: null,
+      setAdding: vi.fn(),
+      stats: null,
+      setStats: statsStore.set,
+      openSettings: vi.fn(),
+    } as unknown as Desk
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <DeskProvider value={desk} statsStore={statsStore}>
+          <AudioDock />
+        </DeskProvider>,
+      )
+    })
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    return { api }
+  }
+
+  it("moves the vertical mix's mute and meters, not the main ones", async () => {
+    const { api } = await mount('vertical')
+    expect(api.levels).toHaveBeenCalledWith(['Mic'], 'fast', 'vertical')
+    const mute = host.querySelector('button[aria-label="Mute Mic"]') as HTMLButtonElement
+    await act(async () => mute.click())
+    expect(api.setAudio).toHaveBeenCalledTimes(1)
+    expect(api.setAudio).toHaveBeenCalledWith('Mic', { canvas: 'vertical', muted: true })
+  })
+
+  it('leaves the main picture as it was', async () => {
+    const { api } = await mount('main')
+    expect(api.levels).toHaveBeenCalledWith(['Mic'], 'fast')
+    const mute = host.querySelector('button[aria-label="Mute Mic"]') as HTMLButtonElement
+    await act(async () => mute.click())
+    expect(api.setAudio).toHaveBeenCalledWith('Mic', { muted: true })
   })
 })

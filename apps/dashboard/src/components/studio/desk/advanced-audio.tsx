@@ -7,7 +7,7 @@ import { type EngineAudio, type EngineAudioChange, type EngineMonitor } from '@f
 import { Dialog, InfoTip, Input, Segmented, Select, Skeleton, Switch, cx } from '@ferrocast/ui'
 import { LoadError } from '../../Panel'
 import { useAction, useResource } from '../../../lib/hooks'
-import { useDesk } from './common'
+import { sendAudio, useDesk } from './common'
 import { pretty } from './settings'
 
 const HEAR: { value: EngineMonitor; label: string }[] = [
@@ -27,7 +27,9 @@ export function balanceLabel(b: number): string {
 
 /** Opens on `focus` (a sound's name) or on every sound (an empty string); null is closed. */
 export function AdvancedAudio({ focus, onClose }: { focus: string | null; onClose: () => void }) {
-  const { api, scene, pictureScenes } = useDesk()
+  const { api, scene, pictureScenes, canvas: deskCanvas } = useDesk()
+  // Volume and mute are the vertical mix's on the vertical picture; the rest is the sound's own.
+  const canvas = deskCanvas === 'vertical' ? 'vertical' : 'main'
   const { run } = useAction()
   const [scope, setScope] = useState<'scene' | 'all'>('all')
   const names = pictureScenes.map((s) => s.name).join('\n')
@@ -35,10 +37,10 @@ export function AdvancedAudio({ focus, onClose }: { focus: string | null; onClos
   const list = useResource(async () => {
     if (!open) return null
     const from = scope === 'all' && names ? names.split('\n') : [scene]
-    const lists = await Promise.all(from.map((n) => api.audio(n)))
+    const lists = await Promise.all(from.map((n) => api.audio(n, canvas)))
     const seen = new Set<string>()
     return lists.flat().filter((a) => !seen.has(a.name) && seen.add(a.name))
-  }, [api, open, scope, names, scene])
+  }, [api, open, scope, names, scene, canvas])
   // The row asked for comes into view.
   useEffect(() => {
     if (!focus || !list.data) return
@@ -48,7 +50,7 @@ export function AdvancedAudio({ focus, onClose }: { focus: string | null; onClos
   const change = (name: string, patch: EngineAudioChange) => {
     // Shown at once; the engine follows.
     list.set((l) => (l ?? []).map((x) => (x.name === name ? { ...x, ...patch } : x)))
-    void run(`audio:${name}`, () => api.setAudio(name, patch), { quiet: false })
+    void run(`audio:${name}`, () => sendAudio(api, name, patch, canvas), { quiet: false })
   }
 
   return (

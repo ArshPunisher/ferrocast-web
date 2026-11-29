@@ -64,6 +64,7 @@ import {
 import {
   studioEngineApi,
   type EngineAudio,
+  type EngineAudioChange,
   type EngineItem,
   type EngineKinds,
   type EngineScene,
@@ -80,6 +81,28 @@ export type EngineApi = ReturnType<typeof studioEngineApi>
 export function useEngine(): EngineApi {
   const client = useClient()
   return useMemo(() => studioEngineApi(client), [client])
+}
+
+/** Sends a mixer change for the picture being edited. On the vertical picture the volume and
+ * mute are the vertical canvas's own mix's (sent with `canvas: 'vertical'`); everything else
+ * (balance, sync, tracks, monitoring, push-to-talk…) belongs to the sound and goes as it does on
+ * the main picture, so a vertical edit never moves what the main stream hears. */
+export async function sendAudio(
+  api: EngineApi,
+  name: string,
+  patch: EngineAudioChange,
+  canvas: 'main' | 'vertical',
+): Promise<void> {
+  if (canvas !== 'vertical') return api.setAudio(name, patch)
+  const { volume_db, muted, canvas: _ignored, ...own } = patch
+  void _ignored
+  const mix: EngineAudioChange = {
+    canvas: 'vertical',
+    ...(volume_db !== undefined ? { volume_db } : {}),
+    ...(muted !== undefined ? { muted } : {}),
+  }
+  if (Object.keys(mix).length > 1) await api.setAudio(name, mix)
+  if (Object.keys(own).length > 0) await api.setAudio(name, own)
 }
 
 export interface Desk {

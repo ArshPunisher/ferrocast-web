@@ -437,8 +437,9 @@ function Running({
     [api, scene, settledKey],
   )
   const audio = useResource(
-    () => (!scene || awaitingScenesRef.current !== null ? Promise.resolve([]) : api.audio(scene)),
-    [api, scene, settledKey],
+    () =>
+      !scene || awaitingScenesRef.current !== null ? Promise.resolve([]) : api.audio(scene, canvas),
+    [api, scene, canvas, settledKey],
   )
   const kinds = useResource(() => api.kinds(), [api])
   const prefs = useResource(() => api.studioSettings(), [api])

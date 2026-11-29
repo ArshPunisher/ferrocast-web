@@ -44,7 +44,7 @@ import {
 } from '@ferrocast/ui'
 import { LoadError } from '../../Panel'
 import { done, useAction, useResource } from '../../../lib/hooks'
-import { KindTile, SOUND_ONLY, useDesk, useDeskStats, type EngineApi } from './common'
+import { KindTile, SOUND_ONLY, sendAudio, useDesk, useDeskStats, type EngineApi } from './common'
 import { itemFor } from './shown-in'
 import { DockHeader } from './layout'
 import { filterItems, useContextMenu, type MenuItem } from './menu'
@@ -100,9 +100,13 @@ function levelsSame(a: Record<string, EngineLevel>, b: Record<string, EngineLeve
 /** Live levels as React state, for panels that read numbers (a gate's line, the ready check):
  * only a change of 0.5 dB or more re-renders, and no faster than 150 ms apart. The meters
  * themselves use `useLevelFeed` and never re-render. */
-export function useLevels(api: EngineApi, names: string[]): Record<string, EngineLevel> {
+export function useLevels(
+  api: EngineApi,
+  names: string[],
+  canvas: 'main' | 'vertical' = 'main',
+): Record<string, EngineLevel> {
   const [levels, setLevels] = useState<Record<string, EngineLevel>>({})
-  const feed = useLevelFeed(api, names)
+  const feed = useLevelFeed(api, names, canvas)
   const key = names.join('\n')
   useEffect(() => {
     if (!key) return
@@ -862,6 +866,8 @@ export function AudioDock() {
   const collectionId = typeof rawCollectionId === 'string' ? rawCollectionId : null
   const collectionKey = typeof rawCollectionKey === 'number' ? rawCollectionKey : 0
   const scenesSettling = rawSettling === true
+  // On the vertical picture the faders are the vertical canvas's own mix's.
+  const canvas = desk.canvas === 'vertical' ? 'vertical' : 'main'
   const live = useDeskStats((s) => Boolean(s?.stream?.active))
   const { run, busy } = useAction()
   const [all, setAll] = useState(false)
@@ -876,7 +882,9 @@ export function AudioDock() {
   const every = useResource(async () => {
     if (!all || !names || scenesSettling) return null
     const sceneNames = names.split('\n')
-    const lists = await Promise.all(sceneNames.map(async (n) => [n, await api.audio(n)] as const))
+    const lists = await Promise.all(
+      sceneNames.map(async (n) => [n, await api.audio(n, canvas)] as const),
+    )
     const scenesByName: Record<string, string[]> = {}
     const seen = new Set<string>()
     const list: EngineAudio[] = []
@@ -891,13 +899,13 @@ export function AudioDock() {
       }
     }
     return { list, scenesByName }
-  }, [api, all, names, audio.data, collectionKey, scenesSettling])
+  }, [api, all, names, canvas, audio.data, collectionKey, scenesSettling])
   const list = all ? (every.data?.list ?? null) : audio.data
   const shown = list?.filter(
     (a) => !prefs.hidden.includes(a.name) && (!prefs.activeOnly || a.active !== false),
   )
   const hiddenHere = (list?.length ?? 0) - (shown?.length ?? 0)
-  const feed = useLevelFeed(api, shown?.map((a) => a.name) ?? [])
+  const feed = useLevelFeed(api, shown?.map((a) => a.name) ?? [], canvas)
 
   const setAudio = (name: string, patch: AudioPatch) => {
     // Shown at once; the engine follows.
@@ -906,7 +914,7 @@ export function AudioDock() {
       (prev) =>
         prev && { ...prev, list: prev.list.map((x) => (x.name === name ? { ...x, ...patch } : x)) },
     )
-    void run(`audio:${name}`, () => api.setAudio(name, patch), { quiet: false })
+    void run(`audio:${name}`, () => sendAudio(api, name, patch, canvas), { quiet: false })
   }
 
   const requestRemove = async (a: EngineAudio) => {
