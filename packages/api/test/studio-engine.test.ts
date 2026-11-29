@@ -2510,6 +2510,95 @@ describe('the vertical canvas mix (canvas: "vertical")', () => {
     }
   })
 
+  describe('Everywhere is per picture (3.8.3)', () => {
+    const names = async (
+      api: ReturnType<typeof studioEngineApi>,
+      scene: string,
+      canvas: 'main' | 'vertical',
+    ) => (await api.audio(scene, canvas)).map((a) => a.name)
+
+    it('keeps a sound added for the main picture off the vertical one, and the other way round', async () => {
+      const { engine, api } = mk()
+      try {
+        await api.start()
+        await api.startVertical('Tall')
+        await api.setChannel(
+          4,
+          { kind: 'coreaudio_input_capture', name: 'Main mic' },
+          { main: true, vertical: false },
+        )
+        await api.setChannel(
+          5,
+          { kind: 'sck_audio_capture', name: 'Tall desk' },
+          { main: false, vertical: true },
+        )
+        expect(await names(api, 'Main', 'main')).toEqual(
+          expect.arrayContaining(['Desktop Audio', 'Main mic']),
+        )
+        expect(await names(api, 'Main', 'main')).not.toContain('Tall desk')
+        expect(await names(api, 'Tall', 'vertical')).toEqual(
+          expect.arrayContaining(['Desktop Audio', 'Tall desk']),
+        )
+        expect(await names(api, 'Tall', 'vertical')).not.toContain('Main mic')
+        const row = (await api.audio('Main', 'main')).find((a) => a.name === 'Main mic')
+        expect(row).toMatchObject({ channel: 4, global_main: true, global_vertical: false })
+        // 3.8.2 collections: a global sound with nothing said is on both.
+        const desk = (await api.audio('Main', 'vertical')).find((a) => a.name === 'Desktop Audio')
+        expect(desk).toMatchObject({ global_main: true, global_vertical: true })
+      } finally {
+        engine.dispose()
+      }
+    })
+
+    it('switches a picture on with setAudio, and refuses the nonsense', async () => {
+      const { engine, api } = mk()
+      try {
+        await api.start()
+        await api.startVertical('Tall')
+        await api.setChannel(
+          4,
+          { kind: 'coreaudio_input_capture', name: 'Main mic' },
+          { main: true, vertical: false },
+        )
+        await api.setAudio('Main mic', { global_vertical: true })
+        expect(await names(api, 'Tall', 'vertical')).toContain('Main mic')
+        await expect(
+          api.setAudio('Main mic', { canvas: 'vertical', global_main: true }),
+        ).rejects.toMatchObject({ status: 400 })
+        await expect(
+          api.setChannel(
+            5,
+            { kind: 'coreaudio_input_capture', name: 'Nowhere' },
+            { main: false, vertical: false },
+          ),
+        ).rejects.toMatchObject({ status: 400 })
+      } finally {
+        engine.dispose()
+      }
+    })
+
+    it('takes a sound off one picture only, and deletes it from the last', async () => {
+      const { engine, api } = mk()
+      try {
+        await api.start()
+        await api.startVertical('Tall')
+        await api.setChannel(4, { kind: 'coreaudio_input_capture', name: 'Both mic' })
+        await api.setChannel(4, null, { from: 'vertical' })
+        expect(await names(api, 'Main', 'main')).toContain('Both mic')
+        expect(await names(api, 'Tall', 'vertical')).not.toContain('Both mic')
+        await api.setChannel(4, null, { from: 'main' })
+        expect(await names(api, 'Main', 'main')).not.toContain('Both mic')
+        expect((await api.sources()).some((u) => u.name === 'Both mic')).toBe(false)
+        // The whole thing at once, as before.
+        await api.setChannel(5, { kind: 'coreaudio_input_capture', name: 'Gone' })
+        await api.setChannel(5, null)
+        expect(await names(api, 'Tall', 'vertical')).not.toContain('Gone')
+      } finally {
+        engine.dispose()
+      }
+    })
+  })
+
   it('reads vertical levels whether or not a vertical stream is live', async () => {
     const { engine, api } = mk()
     try {

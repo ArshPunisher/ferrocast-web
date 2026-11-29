@@ -370,6 +370,11 @@ function audioCanvas(v: unknown): 'main' | 'vertical' {
   throw new HttpError(400, 'invalid', 'canvas: "main" or "vertical".')
 }
 
+/** Whether a global sound plays Everywhere on a picture (unset: on, as a 3.8.2 channel). */
+function everywhereOn(s: StoredSource, side: 'main' | 'vertical'): boolean {
+  return (side === 'vertical' ? s.global_vertical : s.global_main) !== false
+}
+
 interface StoredCollection {
   list: EngineObsCollection
   preview: EngineImportPreview
@@ -393,6 +398,9 @@ interface StoredSource {
   top_field_first?: boolean
   media?: boolean
   channel?: number | null
+  /** A global sound plays Everywhere on each picture on its own; unset is on (a 3.8.2 channel). */
+  global_main?: boolean
+  global_vertical?: boolean
 }
 
 interface ItemFilterState {
@@ -2048,6 +2056,48 @@ export class DemoStudioEngine {
     this.clearHistory()
     this.ensureGlobalSources()
     for (const s of this.activeScenes) this.sceneItems.set(s, [])
+  }
+
+  /** Takes every scene item of a source out of the scenes of one picture. */
+  private removeItemsOfSource(sourceName: string, side: 'main' | 'vertical'): void {
+    const prune = (list: EngineItem[]): EngineItem[] =>
+      list
+        .filter((it) => it.name !== sourceName)
+        .map((it) => (it.children.length ? { ...it, children: prune(it.children) } : it))
+    for (const [scene, list] of this.sceneItems) {
+      if (this.verticalScenes.includes(scene) === (side === 'vertical')) {
+        this.sceneItems.set(scene, prune(list))
+      }
+    }
+  }
+
+  private setEverywhere(src: StoredSource, now: { main: boolean; vertical: boolean }): void {
+    if (now.main && now.vertical) {
+      delete src.global_main
+      delete src.global_vertical
+    } else {
+      src.global_main = now.main
+      src.global_vertical = now.vertical
+    }
+  }
+
+  /** A global sound's new switches: on a picture or both it stays on its channel; on neither it
+   * is a plain source of the scenes still showing it, or gone when none does. */
+  private settleChannel(src: StoredSource, now: { main: boolean; vertical: boolean }): void {
+    if (now.main || now.vertical) {
+      this.setEverywhere(src, now)
+      return
+    }
+    const used = (list: EngineItem[]): boolean =>
+      list.some((it) => (!it.group && it.name === src.name) || used(it.children))
+    const shown = [...this.sceneItems.values()].some(used)
+    if (!shown) {
+      this.sources.delete(src.name)
+      return
+    }
+    src.channel = null
+    delete src.global_main
+    delete src.global_vertical
   }
 
   private removeSourceEverywhere(sourceName: string): void {
@@ -3781,8 +3831,13 @@ export class DemoStudioEngine {
       const scene = decodeURIComponent(rest[3]!)
       const items = this.requireScene(scene)
       const byName = new Map<string, StoredSource>()
+      const canvas = audioCanvas(url?.searchParams.get('canvas') ?? undefined)
+      // The global sounds that play Everywhere on this picture (a vertical scene is always the
+      // vertical picture's).
+      const side: 'main' | 'vertical' =
+        canvas === 'vertical' || this.verticalScenes.includes(scene) ? 'vertical' : 'main'
       for (const s of this.sources.values()) {
-        if (s.channel != null) byName.set(s.name, s)
+        if (s.channel != null && everywhereOn(s, side)) byName.set(s.name, s)
       }
       const addFromItems = (list: EngineItem[]) => {
         for (const it of list) {
@@ -3794,7 +3849,6 @@ export class DemoStudioEngine {
         }
       }
       addFromItems(items)
-      const canvas = audioCanvas(url?.searchParams.get('canvas') ?? undefined)
       return Array.from(byName.values()).map((s) => ({
         name: s.name,
         kind: s.kind,
@@ -3804,6 +3858,8 @@ export class DemoStudioEngine {
         monitor: s.monitor,
         active: true,
         vertical_linked: s.vertical_volume_db === undefined && s.vertical_muted === undefined,
+        global_main: s.channel != null && everywhereOn(s, 'main'),
+        global_vertical: s.channel != null && everywhereOn(s, 'vertical'),
       }))
     }
 
@@ -3814,6 +3870,18 @@ export class DemoStudioEngine {
       }
       const match = [...this.sources.values()].find((s) => s.channel === ch)
       if (!match) return undefined
+      const from = url?.searchParams.get('canvas')
+      if (from !== null && from !== undefined) {
+        // Off one picture: the other keeps it; a sound on neither picture is deleted.
+        const side = audioCanvas(from)
+        this.pushUndo(`Remove ${match.name} from the ${side} picture`)
+        this.removeItemsOfSource(match.name, side)
+        this.settleChannel(match, {
+          main: side === 'main' ? false : everywhereOn(match, 'main'),
+          vertical: side === 'vertical' ? false : everywhereOn(match, 'vertical'),
+        })
+        return undefined
+      }
       this.pushUndo(`Remove ${match.name}`)
       this.removeSourceEverywhere(match.name)
       return undefined
@@ -3824,6 +3892,37 @@ export class DemoStudioEngine {
       const b = requireObj(body)
       const nextName = String(b.name ?? this.micSourceName).trim() || this.micSourceName
       const settings = (b.settings as Record<string, unknown> | undefined) ?? {}
+      if (!Number.isInteger(ch) || ch < 1 || ch > 6) {
+        throw new HttpError(400, 'invalid_channel', 'Choose a global audio slot from 1 to 6.')
+      }
+      for (const k of ['global_main', 'global_vertical']) {
+        if (k in b && typeof b[k] !== 'boolean') {
+          throw new HttpError(400, 'invalid', `${k}: true or false.`)
+        }
+      }
+      const main = b.global_main !== false
+      const vertical = b.global_vertical !== false
+      if (!main && !vertical) {
+        throw new HttpError(400, 'invalid', 'global_main, global_vertical: at least one picture.')
+      }
+      if (ch !== 3) {
+        // Any other slot holds the one sound put there (what was there is replaced).
+        const prev = [...this.sources.values()].find((s) => s.channel === ch)
+        if (prev) this.removeSourceEverywhere(prev.name)
+        const name = String(b.name ?? '').trim()
+        if (!name) throw new HttpError(400, 'invalid', 'name: a sound needs a name.')
+        if (this.sceneNameTaken(name)) {
+          throw new HttpError(409, 'studio_name_taken', `"${name}" is taken: pick another name.`)
+        }
+        this.pushUndo(`Set ${name}`)
+        const made = this.makeSource(name, String(b.kind ?? 'coreaudio_input_capture'), settings, {
+          channel: ch,
+          audio: true,
+        })
+        this.setEverywhere(made, { main, vertical })
+        this.sources.set(name, made)
+        return undefined
+      }
       if (ch === 3) {
         const prev = this.sources.get(this.micSourceName)
         if (prev && prev.name !== nextName) {
@@ -3849,6 +3948,10 @@ export class DemoStudioEngine {
         if (settings.device_id) {
           this.micDeviceId = String(settings.device_id)
           this.sources.get(nextName)!.settings.device_id = this.micDeviceId
+        }
+        const mic = this.sources.get(nextName)
+        if (mic && ('global_main' in b || 'global_vertical' in b)) {
+          this.setEverywhere(mic, { main, vertical })
         }
       }
       return undefined
@@ -4837,6 +4940,36 @@ export class DemoStudioEngine {
     if (method === 'PUT' && tail[0] === 'audio' && tail.length === 1) {
       const b = requireObj(body)
       const onCanvas = audioCanvas(b.canvas)
+      if ('global_main' in b || 'global_vertical' in b) {
+        if (onCanvas === 'vertical') {
+          throw new HttpError(
+            400,
+            'invalid',
+            'canvas "vertical": only volume_db, muted and vertical_linked can differ from the main mix.',
+          )
+        }
+        if (src.channel == null) {
+          throw new HttpError(400, 'invalid', `"${name}" doesn't play everywhere.`)
+        }
+        for (const k of ['global_main', 'global_vertical']) {
+          if (k in b && typeof b[k] !== 'boolean') {
+            throw new HttpError(400, 'invalid', `${k}: true or false.`)
+          }
+        }
+        const now = {
+          main: typeof b.global_main === 'boolean' ? b.global_main : everywhereOn(src, 'main'),
+          vertical:
+            typeof b.global_vertical === 'boolean'
+              ? b.global_vertical
+              : everywhereOn(src, 'vertical'),
+        }
+        this.pushUndo(`Change where ${name} plays everywhere`)
+        // Switched on for a picture: the scene items that showed it there are not needed.
+        for (const side of ['main', 'vertical'] as const) {
+          if (now[side] && !everywhereOn(src, side)) this.removeItemsOfSource(name, side)
+        }
+        this.settleChannel(src, now)
+      }
       if ('vertical_linked' in b) {
         if (onCanvas !== 'vertical') {
           throw new HttpError(400, 'invalid', 'vertical_linked: only with canvas "vertical".')

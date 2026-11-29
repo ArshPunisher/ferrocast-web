@@ -699,6 +699,21 @@ export interface EngineAudio {
    * Moving or muting it on the vertical side unlinks them; linking again copies the main values
    * back. The same on either canvas's list. Missing from older apps (read as linked). */
   vertical_linked?: boolean
+  /** A global sound (`channel` is set) plays in every scene of the main picture. Each picture has
+   * its own switch (3.8.3): a sound can be Everywhere on main, on vertical or on both. Missing
+   * from older apps, where a global sound plays on both (read it with `isEverywhere`). */
+  global_main?: boolean
+  global_vertical?: boolean
+}
+
+/** Whether a sound plays "Everywhere" (in every scene) on this picture: it is on a global channel
+ * and that picture's switch is on. Older apps have no switches: a global sound is on both. */
+export function isEverywhere(
+  a: Pick<EngineAudio, 'channel' | 'global_main' | 'global_vertical'>,
+  side: EngineAudioCanvas,
+): boolean {
+  if (a.channel === null) return false
+  return (side === 'vertical' ? a.global_vertical : a.global_main) !== false
 }
 
 /** What to change in a sound's mixer settings (anything left out stays). */
@@ -712,6 +727,11 @@ export interface EngineAudioChange {
    * again (send no `volume_db` or `muted` with it); `false` keeps them where they are now. A
    * `volume_db` or `muted` on the vertical canvas unlinks them by itself. */
   vertical_linked?: boolean
+  /** A global sound only, main canvas: where it plays Everywhere, each picture on its own.
+   * Switching one on drops the scene items that showed the sound on that picture; both off takes
+   * it off the channel (a plain source in the scenes still showing it, deleted when none does). */
+  global_main?: boolean
+  global_vertical?: boolean
   monitor?: EngineMonitor
   balance?: number
   sync_ms?: number
@@ -1786,10 +1806,24 @@ export function studioEngineApi(c: FerroClient) {
       c.request<void>('POST', `/api/v1/studio/engine/sources/${enc(name)}/paste-filters`, {
         from,
       }),
-    setChannel: (channel: number, device: NewEngineSource | null) =>
+    /** A global sound on a channel (1 to 6). `where`: the pictures it plays Everywhere on (both
+     * when left out). With no device: off both pictures, or off `from` only (its scene items there
+     * go, the other picture keeps it, a sound on neither is deleted). */
+    setChannel: (
+      channel: number,
+      device: NewEngineSource | null,
+      where?: { main?: boolean; vertical?: boolean; from?: EngineAudioCanvas },
+    ) =>
       device
-        ? c.request<void>('PUT', `/api/v1/studio/engine/channels/${channel}`, device)
-        : c.request<void>('DELETE', `/api/v1/studio/engine/channels/${channel}`),
+        ? c.request<void>('PUT', `/api/v1/studio/engine/channels/${channel}`, {
+            ...device,
+            ...(where?.main === undefined ? {} : { global_main: where.main }),
+            ...(where?.vertical === undefined ? {} : { global_vertical: where.vertical }),
+          })
+        : c.request<void>(
+            'DELETE',
+            `/api/v1/studio/engine/channels/${channel}${where?.from ? `?canvas=${where.from}` : ''}`,
+          ),
     /** The app's log, newest last (stream keys and tokens already taken out). */
     log: (lines: number) =>
       c.request<{ file: string; lines: string[] }>(
