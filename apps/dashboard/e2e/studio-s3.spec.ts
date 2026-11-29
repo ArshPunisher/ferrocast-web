@@ -702,6 +702,9 @@ test.describe('Studio > Go live pre-start S3 (Studio-Desk Silhouette)', () => {
     await protectSwitch.click()
     await expect(protectSwitch).toHaveAttribute('aria-checked', 'false')
 
+    // Changes in this window wait for one Apply (3.8.2), then the window can close.
+    await dialog.getByRole('button', { name: 'Apply', exact: true }).click()
+    await expect(dialog.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled()
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
 
