@@ -2291,27 +2291,35 @@ export class DemoStudioEngine {
     return out
   }
 
-  /** A sound's levels as the vertical canvas's mix hears it: the main ones moved by the vertical
-   * fader's difference, silent when it is muted there. */
+  /** A sound's levels as the vertical canvas's mix hears it: after its own fader and mute (the
+   * main ones until set), whatever the main ones are. */
   private verticalLevelFor(name: string): EngineLevel {
     const src = this.sources.get(name)
-    const level = this.levelFor(name)
-    if (!src) return level
-    const muted = src.vertical_muted ?? src.muted
-    if (muted) return { ...level, peak: [-100, -100], magnitude: [-100, -100], speech: false }
-    const gain = (src.vertical_volume_db ?? src.volume_db) - src.volume_db
-    const move = (v: [number, number]): [number, number] =>
-      v[0] <= -100 ? v : [Math.max(-100, v[0] + gain), Math.max(-100, v[1] + gain)]
-    return { ...level, peak: move(level.peak), magnitude: move(level.magnitude) }
+    if (!src) return this.levelFor(name)
+    return this.levelFor(name, {
+      muted: src.vertical_muted ?? src.muted,
+      volume_db: src.vertical_volume_db ?? src.volume_db,
+    })
   }
 
-  private levelFor(name: string): EngineLevel {
+  /** `mix` is the fader and mute to read it at (the vertical canvas's); the main ones otherwise. */
+  private levelFor(name: string, mix?: { muted: boolean; volume_db: number }): EngineLevel {
     const src = this.sources.get(name)
     if (name !== this.micSourceName || !this.opts.hasMic || this.opts.micPreset === 'silent') {
       if (name === 'Desktop Audio') {
+        // The desktop's level doesn't follow the main fader; on the vertical mix it follows its own.
+        if (mix?.muted || (mix && mix.volume_db <= -60)) {
+          return {
+            peak: [-100, -100],
+            magnitude: [-100, -100],
+            input_peak: [-38, -38],
+            speech: false,
+          }
+        }
+        const lift = mix && src?.vertical_volume_db !== undefined ? mix.volume_db : 0
         return {
-          peak: [-38, -38],
-          magnitude: [-42, -42],
+          peak: [-38 + lift, -38 + lift],
+          magnitude: [-42 + lift, -42 + lift],
           input_peak: [-38, -38],
           speech: false,
         }
@@ -2323,8 +2331,8 @@ export class DemoStudioEngine {
         speech: false,
       }
     }
-    const muted = src?.muted ?? false
-    const volDb = src?.volume_db ?? 0
+    const muted = mix ? mix.muted : (src?.muted ?? false)
+    const volDb = mix ? mix.volume_db : (src?.volume_db ?? 0)
     const phase = (Date.now() % 1800) / 1800
     const ripple = Math.sin(phase * Math.PI * 2) * 3.5 + Math.cos(phase * Math.PI * 4) * 1.2
     const rawBase =
@@ -4829,9 +4837,18 @@ export class DemoStudioEngine {
       const b = requireObj(body)
       if (audioCanvas(b.canvas) === 'vertical') {
         // Only a fader and a mute differ on the vertical canvas's mix.
-        const other = ['monitor', 'balance', 'sync_ms', 'mono', 'tracks', 'mic'].filter(
-          (k) => k in b,
-        )
+        const other = [
+          'monitor',
+          'balance',
+          'sync_ms',
+          'mono',
+          'tracks',
+          'mic',
+          'push_to_talk',
+          'push_to_talk_ms',
+          'push_to_mute',
+          'push_to_mute_ms',
+        ].filter((k) => k in b)
         if (other.length > 0) {
           throw new HttpError(
             400,

@@ -109,6 +109,8 @@ export function useLevels(
   const feed = useLevelFeed(api, names, canvas)
   const key = names.join('\n')
   useEffect(() => {
+    // Another feed (the other canvas's, other sounds): what was read from the last one goes.
+    setLevels((l) => (Object.keys(l).length ? {} : l))
     if (!key) return
     const list = key.split('\n')
     let prev: Record<string, EngineLevel> = {}
