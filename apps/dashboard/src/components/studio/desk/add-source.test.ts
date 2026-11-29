@@ -63,10 +63,10 @@ describe('a second source on a device already open', () => {
 })
 
 describe('Where a new sound plays', () => {
-  it('starts in every scene on the wide picture, as before (an app’s sound in its scene)', () => {
-    expect(soundIsEverywhereByDefault('mic', 'main')).toBe(true)
-    expect(soundIsEverywhereByDefault('desktop', 'main')).toBe(true)
-    expect(soundIsEverywhereByDefault('app', 'main')).toBe(false)
+  it('starts in the scene it was added in on the wide picture too, never in every scene', () => {
+    for (const key of ['mic', 'desktop', 'app']) {
+      expect(soundIsEverywhereByDefault(key, 'main'), key).toBe(false)
+    }
   })
 
   it('starts in the vertical scene alone on the vertical picture, never in every scene', () => {

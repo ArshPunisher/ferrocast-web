@@ -631,8 +631,10 @@ function DeviceTile({
  * mic channels, as before), except an app's sound. On the vertical picture it starts in that
  * vertical scene alone: it would otherwise come up in every wide scene too, and play there.
  */
-export function soundIsEverywhereByDefault(key: string, canvas: 'main' | 'vertical'): boolean {
-  return key !== 'app' && canvas !== 'vertical'
+export function soundIsEverywhereByDefault(_key: string, _canvas: 'main' | 'vertical'): boolean {
+  // A new sound belongs to the scene it was added in, on either picture (owner, 29 Nov);
+  // "Every scene" stays one click away in the dialog.
+  return false
 }
 
 /** The right side: devices or settings for the kind, a name, and Add. */
