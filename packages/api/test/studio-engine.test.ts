@@ -2359,3 +2359,99 @@ describe('the last minute of missed frames in the demo stats', () => {
     }
   })
 })
+
+describe('the vertical canvas mix (canvas: "vertical")', () => {
+  const mk = () => {
+    const engine = new DemoEngine({ autoplay: false, latencyMs: 0, studioEngine: true })
+    const api = studioEngineApi(
+      new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch }),
+    )
+    return { engine, api }
+  }
+  const row = async (api: ReturnType<typeof studioEngineApi>, canvas?: 'main' | 'vertical') =>
+    (await api.audio('Main', canvas)).find((a) => a.name === 'Desktop Audio')
+
+  it('has a fader and mute of its own that follow the main ones until set', async () => {
+    const { engine, api } = mk()
+    try {
+      await api.start()
+      await api.setAudio('Desktop Audio', { volume_db: -5 })
+      // Nothing set: both canvases read the main values.
+      expect(await row(api, 'vertical')).toMatchObject({ volume_db: -5, muted: false })
+      await api.setAudio('Desktop Audio', { canvas: 'vertical', volume_db: -12, muted: true })
+      expect(await row(api, 'vertical')).toMatchObject({ volume_db: -12, muted: true })
+      expect(await row(api)).toMatchObject({ volume_db: -5, muted: false })
+      expect(await row(api, 'main')).toMatchObject({ volume_db: -5, muted: false })
+      // Once set, it stays where it was put when the main one moves.
+      await api.setAudio('Desktop Audio', { volume_db: -1 })
+      expect(await row(api, 'vertical')).toMatchObject({ volume_db: -12 })
+    } finally {
+      engine.dispose()
+    }
+  })
+
+  it('sends the canvas only for the vertical mix and refuses what is not its own', async () => {
+    const urls: string[] = []
+    const bodies: unknown[] = []
+    const fetchFn = vi.fn(async (url: string, init?: RequestInit) => {
+      urls.push(url)
+      if (init?.body) bodies.push(JSON.parse(String(init.body)))
+      return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } })
+    })
+    const api = studioEngineApi(
+      new FerroClient({ base: 'http://x', token: 't', fetch: fetchFn as unknown as typeof fetch }),
+    )
+    await api.audio('Tall')
+    await api.audio('Tall', 'main')
+    await api.audio('Tall', 'vertical')
+    await api.levels(['Mic'], 'fast', 'vertical')
+    await api.levels(['Mic'], undefined, 'main')
+    expect(urls.map((u) => new URL(u).pathname + new URL(u).search)).toEqual([
+      '/api/v1/studio/engine/scenes/Tall/audio',
+      '/api/v1/studio/engine/scenes/Tall/audio',
+      '/api/v1/studio/engine/scenes/Tall/audio?canvas=vertical',
+      '/api/v1/studio/engine/levels',
+      '/api/v1/studio/engine/levels',
+    ])
+    expect(bodies).toEqual([
+      { names: ['Mic'], window: 'fast', canvas: 'vertical' },
+      { names: ['Mic'] },
+    ])
+    const { engine, api: demo } = mk()
+    try {
+      await demo.start()
+      for (const bad of [
+        { canvas: 'vertical', balance: 0.2 },
+        { canvas: 'vertical', monitor: 'only_me' },
+        { canvas: 'sideways', volume_db: 0 },
+      ] as const) {
+        await expect(demo.setAudio('Desktop Audio', bad as never)).rejects.toMatchObject({
+          status: 400,
+        })
+      }
+    } finally {
+      engine.dispose()
+    }
+  })
+
+  it('reads levels after its own fader: silent where it is muted, moved by the fader', async () => {
+    const { engine, api } = mk()
+    try {
+      await api.start()
+      const main = (await api.levels(['Desktop Audio'], 'fast'))['Desktop Audio']!
+      const same = (await api.levels(['Desktop Audio'], 'fast', 'vertical'))['Desktop Audio']!
+      expect(same.peak).toEqual(main.peak)
+      await api.setAudio('Desktop Audio', { canvas: 'vertical', volume_db: -6 })
+      const quieter = (await api.levels(['Desktop Audio'], 'fast', 'vertical'))['Desktop Audio']!
+      expect(quieter.peak[0]).toBeCloseTo(main.peak[0] - 6, 5)
+      await api.setAudio('Desktop Audio', { canvas: 'vertical', muted: true })
+      const muted = (await api.levels(['Desktop Audio'], 'fast', 'vertical'))['Desktop Audio']!
+      expect(muted.peak).toEqual([-100, -100])
+      expect((await api.levels(['Desktop Audio'], 'fast'))['Desktop Audio']!.peak).toEqual(
+        main.peak,
+      )
+    } finally {
+      engine.dispose()
+    }
+  })
+})

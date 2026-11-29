@@ -363,6 +363,13 @@ export interface DemoAutoConfigDeps {
   enabledPlatforms: () => { id: string; kind: Service; name: string; enhanced: boolean }[]
 }
 
+/** The canvas of a mixer call: main when left out, a 400 for anything else. */
+function audioCanvas(v: unknown): 'main' | 'vertical' {
+  if (v === undefined || v === null || v === 'main') return 'main'
+  if (v === 'vertical') return 'vertical'
+  throw new HttpError(400, 'invalid', 'canvas: "main" or "vertical".')
+}
+
 interface StoredCollection {
   list: EngineObsCollection
   preview: EngineImportPreview
@@ -376,6 +383,9 @@ interface StoredSource {
   settings: EngineSettings
   volume_db: number
   muted: boolean
+  /** The vertical canvas's own fader and mute: unset follows the main ones. */
+  vertical_volume_db?: number
+  vertical_muted?: boolean
   monitor: EngineMonitor
   filters: EngineFilter[]
   filterSettings: Record<string, EngineSettings>
@@ -1768,7 +1778,13 @@ export class DemoStudioEngine {
       audio: new Map(
         [...this.sources].map(([k, v]) => [
           k,
-          { muted: v.muted, volume_db: v.volume_db, monitor: v.monitor },
+          {
+            muted: v.muted,
+            volume_db: v.volume_db,
+            monitor: v.monitor,
+            vertical_volume_db: v.vertical_volume_db,
+            vertical_muted: v.vertical_muted,
+          },
         ]),
       ),
     }
@@ -2273,6 +2289,20 @@ export class DemoStudioEngine {
       if (has(this.sceneItems.get(scene) ?? [])) out.push(scene)
     }
     return out
+  }
+
+  /** A sound's levels as the vertical canvas's mix hears it: the main ones moved by the vertical
+   * fader's difference, silent when it is muted there. */
+  private verticalLevelFor(name: string): EngineLevel {
+    const src = this.sources.get(name)
+    const level = this.levelFor(name)
+    if (!src) return level
+    const muted = src.vertical_muted ?? src.muted
+    if (muted) return { ...level, peak: [-100, -100], magnitude: [-100, -100], speech: false }
+    const gain = (src.vertical_volume_db ?? src.volume_db) - src.volume_db
+    const move = (v: [number, number]): [number, number] =>
+      v[0] <= -100 ? v : [Math.max(-100, v[0] + gain), Math.max(-100, v[1] + gain)]
+    return { ...level, peak: move(level.peak), magnitude: move(level.magnitude) }
   }
 
   private levelFor(name: string): EngineLevel {
@@ -3756,12 +3786,13 @@ export class DemoStudioEngine {
         }
       }
       addFromItems(items)
+      const canvas = audioCanvas(url?.searchParams.get('canvas') ?? undefined)
       return Array.from(byName.values()).map((s) => ({
         name: s.name,
         kind: s.kind,
         channel: s.channel ?? null,
-        volume_db: s.volume_db,
-        muted: s.muted,
+        volume_db: canvas === 'vertical' ? (s.vertical_volume_db ?? s.volume_db) : s.volume_db,
+        muted: canvas === 'vertical' ? (s.vertical_muted ?? s.muted) : s.muted,
         monitor: s.monitor,
         active: true,
       }))
@@ -3879,8 +3910,10 @@ export class DemoStudioEngine {
       if (!this.opts.levelsConnected) return {}
       const b = requireObj(body)
       const names = Array.isArray(b.names) ? b.names.map(String) : []
+      const canvas = audioCanvas(b.canvas)
       const out: Record<string, EngineLevel> = {}
-      for (const n of names) out[n] = this.levelFor(n)
+      for (const n of names)
+        out[n] = canvas === 'vertical' ? this.verticalLevelFor(n) : this.levelFor(n)
       return out
     }
 
@@ -4794,6 +4827,22 @@ export class DemoStudioEngine {
     }
     if (method === 'PUT' && tail[0] === 'audio' && tail.length === 1) {
       const b = requireObj(body)
+      if (audioCanvas(b.canvas) === 'vertical') {
+        // Only a fader and a mute differ on the vertical canvas's mix.
+        const other = ['monitor', 'balance', 'sync_ms', 'mono', 'tracks', 'mic'].filter(
+          (k) => k in b,
+        )
+        if (other.length > 0) {
+          throw new HttpError(
+            400,
+            'invalid',
+            'canvas "vertical": only volume_db and muted can differ from the main mix.',
+          )
+        }
+        if (typeof b.volume_db === 'number') src.vertical_volume_db = b.volume_db
+        if (typeof b.muted === 'boolean') src.vertical_muted = b.muted
+        return undefined
+      }
       if (typeof b.volume_db === 'number') src.volume_db = b.volume_db
       if (typeof b.muted === 'boolean') src.muted = b.muted
       if (typeof b.monitor === 'string') src.monitor = b.monitor as EngineMonitor

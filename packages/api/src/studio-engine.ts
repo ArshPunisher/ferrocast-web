@@ -660,6 +660,10 @@ export interface EngineImportReport {
 
 export type EngineMonitor = 'off' | 'only_me' | 'me_and_stream'
 
+/** Which canvas's mix a mixer call is about. The vertical canvas sends its own mix (its scene's
+ * sounds and the global ones), each with a fader and mute that follow the main ones until set. */
+export type EngineAudioCanvas = 'main' | 'vertical'
+
 /** A sound in a scene's mixer. */
 export interface EngineAudio {
   name: string
@@ -695,6 +699,8 @@ export interface EngineAudio {
 
 /** What to change in a sound's mixer settings (anything left out stays). */
 export interface EngineAudioChange {
+  /** Main when left out. On `'vertical'` only `volume_db` and `muted` are taken (else a 400). */
+  canvas?: EngineAudioCanvas
   volume_db?: number
   muted?: boolean
   monitor?: EngineMonitor
@@ -1301,8 +1307,13 @@ export function studioEngineApi(c: FerroClient) {
       c.request<void>('POST', `/api/v1/studio/engine/scenes/${enc(scene)}/items/${id}/edit`, {
         do: what,
       }),
-    audio: (scene: string) =>
-      c.request<EngineAudio[]>('GET', `/api/v1/studio/engine/scenes/${enc(scene)}/audio`),
+    /** A scene's mixer. `canvas: 'vertical'`: each sound's volume and mute as the vertical
+     * canvas's own mix has them. */
+    audio: (scene: string, canvas?: EngineAudioCanvas) =>
+      c.request<EngineAudio[]>(
+        'GET',
+        `/api/v1/studio/engine/scenes/${enc(scene)}/audio${canvas === 'vertical' ? '?canvas=vertical' : ''}`,
+      ),
     /** Every source in a scene, with the scenes it's in. */
     sources: () => c.request<EngineSourceUse[]>('GET', '/api/v1/studio/engine/sources'),
     rename: (name: string, to: string) =>
@@ -1827,10 +1838,11 @@ export function studioEngineApi(c: FerroClient) {
     /** Levels now, for these sounds (a meter starts on the first ask). */
     /** `window: 'fast'` reads the last ~43 ms (for meters that draw their own release); the
      * default is the 300 ms window. */
-    levels: (names: string[], window?: 'fast' | 'slow') =>
+    levels: (names: string[], window?: 'fast' | 'slow', canvas?: EngineAudioCanvas) =>
       c.request<Record<string, EngineLevel>>('POST', '/api/v1/studio/engine/levels', {
         names,
         ...(window ? { window } : {}),
+        ...(canvas === 'vertical' ? { canvas } : {}),
       }),
     /** Starts or stops streaming the Studio into this PC's Go live. */
     stream: (on: boolean, opts: { discard_delay?: boolean } = {}) =>
