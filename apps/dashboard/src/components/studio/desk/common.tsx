@@ -62,6 +62,7 @@ import {
   Plugs,
 } from '@phosphor-icons/react'
 import {
+  isEverywhere,
   studioEngineApi,
   type EngineAudio,
   type EngineAudioChange,
@@ -106,6 +107,27 @@ export async function sendAudio(
   }
   if (Object.keys(mix).length > 1) await api.setAudio(name, mix)
   if (Object.keys(own).length > 0) await api.setAudio(name, own)
+}
+
+/**
+ * Whether the picture other than `side` still plays a global sound once it is taken off `side`:
+ * it is Everywhere there, or one of that picture's scenes shows it (asked of each scene's own
+ * list). When not, taking it off `side` deletes it.
+ */
+export async function otherPictureKeeps(
+  api: Pick<EngineApi, 'audio'>,
+  sound: EngineAudio,
+  side: 'main' | 'vertical',
+  otherScenes: string[],
+): Promise<boolean> {
+  const other = side === 'main' ? 'vertical' : 'main'
+  // No picture there (the vertical one is off): nothing plays it, whatever its hidden switch says.
+  if (otherScenes.length === 0 && other === 'vertical') return false
+  if (isEverywhere(sound, other)) return true
+  const lists = await Promise.all(
+    otherScenes.map((n) => api.audio(n, other).catch(() => [] as EngineAudio[])),
+  )
+  return lists.some((l) => l.some((x) => x.name === sound.name))
 }
 
 export interface Desk {

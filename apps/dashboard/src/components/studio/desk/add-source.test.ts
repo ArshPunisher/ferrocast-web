@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { KIND_GROUPS, friendlyKind, kindMatches, pickKind } from './common'
-import { looksLikeCaptureCard, reusedNote, soundIsEverywhereByDefault } from './add-source'
+import {
+  freeChannel,
+  looksLikeCaptureCard,
+  reusedNote,
+  soundIsEverywhereByDefault,
+  usedChannels,
+} from './add-source'
+import type { EngineAudio } from '@ferrocast/api'
 
 const entries = KIND_GROUPS.flatMap((g) => g.entries)
 
@@ -73,5 +80,48 @@ describe('Where a new sound plays', () => {
     for (const key of ['mic', 'desktop', 'app']) {
       expect(soundIsEverywhereByDefault(key, 'vertical'), key).toBe(false)
     }
+  })
+})
+
+describe('The global spot a new Everywhere sound takes', () => {
+  const row = (name: string, channel: number | null): EngineAudio => ({
+    name,
+    kind: 'coreaudio_input_capture',
+    channel,
+    volume_db: 0,
+    muted: false,
+    monitor: 'off',
+  })
+
+  it('counts the spots of both pictures, so a wide-only mic is never replaced from the vertical one', async () => {
+    // Mic 3 plays on the wide picture only: the vertical list does not have it.
+    const lists = {
+      main: [row('Desktop Audio', 1), row('Wide mic', 3)],
+      vertical: [row('Desktop Audio', 1)],
+    }
+    const api = {
+      audio: async (_scene: string, canvas?: 'main' | 'vertical') =>
+        canvas === 'vertical' ? lists.vertical : lists.main,
+    }
+    const used = await usedChannels(api, 'Main', 'Tall')
+    expect([...used].sort()).toEqual([1, 3])
+    // On the vertical picture the next mic goes on 4, not on the wide mic's 3.
+    expect(freeChannel(true, used)).toBe(4)
+    expect(freeChannel(false, used)).toBe(2)
+    // Looking at the vertical list alone would have said 3 was free.
+    expect(
+      freeChannel(
+        true,
+        await usedChannels({ audio: async () => lists.vertical }, undefined, 'Tall'),
+      ),
+    ).toBe(3)
+  })
+
+  it('has no spot once all of a kind are used, and no vertical picture is just the wide list', async () => {
+    const full = new Set([3, 4, 5, 6])
+    expect(freeChannel(true, full)).toBeNull()
+    expect(freeChannel(false, full)).toBe(1)
+    const only = await usedChannels({ audio: async () => [row('Mic', 3)] }, 'Main', undefined)
+    expect([...only]).toEqual([3])
   })
 })

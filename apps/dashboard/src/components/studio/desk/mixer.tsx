@@ -31,6 +31,7 @@ import {
   type EngineItem,
   type EngineLevel,
   type EngineMonitor,
+  isEverywhere,
 } from '@ferrocast/api'
 import {
   Button,
@@ -46,7 +47,15 @@ import {
 } from '@ferrocast/ui'
 import { LoadError } from '../../Panel'
 import { done, useAction, useResource } from '../../../lib/hooks'
-import { KindTile, SOUND_ONLY, sendAudio, useDesk, useDeskStats, type EngineApi } from './common'
+import {
+  KindTile,
+  SOUND_ONLY,
+  otherPictureKeeps,
+  sendAudio,
+  useDesk,
+  useDeskStats,
+  type EngineApi,
+} from './common'
 import { itemFor } from './shown-in'
 import { DockHeader } from './layout'
 import { filterItems, useContextMenu, type MenuItem } from './menu'
@@ -679,7 +688,7 @@ function Row({ a, side, feed, locked, onAudio, onMenu, decay }: ChannelProps) {
             {a.push_to_talk ? 'PTT' : 'PTM'}
           </span>
         )}
-        {a.channel !== null && (
+        {isEverywhere(a, side) && (
           <>
             <span className="hidden shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[12px] font-bold text-accent-text @[300px]:inline">
               Everywhere
@@ -688,7 +697,7 @@ function Row({ a, side, feed, locked, onAudio, onMenu, decay }: ChannelProps) {
               size={15}
               weight="bold"
               className="shrink-0 text-accent-text @[300px]:hidden"
-              aria-label="Everywhere: in every scene"
+              aria-label={`Everywhere: in every ${side === 'vertical' ? 'vertical ' : ''}scene`}
             />
           </>
         )}
@@ -799,14 +808,14 @@ function Strip({ a, side, feed, locked, onAudio, onMenu, decay }: ChannelProps) 
       <button
         type="button"
         onClick={onMenu}
-        title={a.channel !== null ? `${a.name} (in every scene)` : a.name}
+        title={isEverywhere(a, side) ? `${a.name} (in every scene)` : a.name}
         aria-label={`More for ${a.name}`}
         className={cx(
           'flex h-6 w-full min-w-0 items-center justify-center gap-1 rounded-[6px] px-1 text-[12px] font-bold outline-none hover:bg-surface-3 focus-visible:shadow-[var(--fc-focus)]',
           a.muted ? 'text-text-3' : 'text-text',
         )}
       >
-        {a.channel !== null && (
+        {isEverywhere(a, side) && (
           <Globe size={11} weight="bold" className="shrink-0 text-accent-text" aria-hidden />
         )}
         <span className="min-w-0 truncate" title={a.name}>
@@ -844,7 +853,9 @@ function DeskScale() {
 }
 
 export type RemoveTarget =
-  | { mode: 'global'; audio: EngineAudio }
+  /** Everywhere on one picture: it comes off that picture only. `keeps`: the other picture still
+   * plays it (else it is used nowhere else and goes for good). */
+  | { mode: 'global'; audio: EngineAudio; side: Side; keeps: boolean }
   | { mode: 'scene'; audio: EngineAudio; scene: string; itemId: number }
   | { mode: 'lookup_scene'; audio: EngineAudio; scene: string }
   | { mode: 'drawer'; audio: EngineAudio; scenes: string[] }
@@ -860,10 +871,24 @@ export function resolveRemoveTarget(args: {
   ownerScenes: string[]
   otherItems?: EngineItem[]
   otherSelected?: number | null
+  /** The picture the mixer shows (main when left out). */
+  side?: Side
+  /** The other picture still uses the sound (it is Everywhere there, or a scene shows it). */
+  keeps?: boolean
 }): RemoveTarget {
   const { audio, scene, items, selected, ownerScenes, otherItems, otherSelected = null } = args
-  if (audio.channel !== null) {
-    return { mode: 'global', audio }
+  const side = args.side ?? 'main'
+  if (isEverywhere(audio, side)) {
+    // An app from before 3.8.3 has one switch for both pictures: it comes off both, and nothing
+    // is kept.
+    const perPicture = audio.global_main !== undefined
+    return {
+      mode: 'global',
+      audio,
+      side,
+      keeps:
+        perPicture && (args.keeps ?? isEverywhere(audio, side === 'main' ? 'vertical' : 'main')),
+    }
   }
   const hit = itemFor(items, audio.name, selected)
   if (hit) {
@@ -889,9 +914,13 @@ export function removeConfirmCopy(
   live: boolean,
 ): { title: string; description: string } {
   if (target.mode === 'global') {
+    const picture = target.side === 'vertical' ? 'the vertical picture' : 'the main picture'
+    const other = target.side === 'vertical' ? 'main' : 'vertical'
     return {
-      title: `Remove ${target.audio.name} from every scene?`,
-      description: `It plays in every scene. Press Undo to bring it back with its volume and filters.${live ? ' Viewers will stop hearing it right away.' : ''}`,
+      title: `Remove ${target.audio.name} from ${picture}?`,
+      description: target.keeps
+        ? `It stops playing in ${picture}; the ${other} picture keeps it. Press Undo to bring it back.${live ? ' Viewers of that picture will stop hearing it right away.' : ''}`
+        : `Nothing else uses it, so it is deleted. Press Undo to bring it back with its volume and filters.${live ? ' Viewers will stop hearing it right away.' : ''}`,
     }
   }
   if (SOUND_ONLY.has(target.audio.kind)) {
@@ -1052,15 +1081,26 @@ export function AudioDock() {
     )
   }
 
-  const requestRemove = async (a: EngineAudio) => {
+  const requestRemove = async (a: EngineAudio, side: Side) => {
     const target = resolveRemoveTarget({
       audio: a,
       scene: desk.scene,
       items: desk.items.data ?? [],
       selected: desk.selected,
       ownerScenes: [],
+      side,
     })
-    if (target.mode === 'global' || target.mode === 'scene') {
+    if (target.mode === 'global') {
+      // Only the sound's own picture goes; say whether the other one keeps it.
+      const keeps = await run(
+        'remove-lookup',
+        () => otherPictureKeeps(api, a, side, side === 'main' ? tallNames : wideNames),
+        { once: true },
+      )
+      setRemoving({ ...target, keeps: keeps === undefined ? target.keeps : keeps })
+      return
+    }
+    if (target.mode === 'scene') {
       setRemoving(target)
       return
     }
@@ -1081,6 +1121,7 @@ export function AudioDock() {
           items: desk.items.data ?? [],
           selected: desk.selected,
           ownerScenes,
+          side,
         })
         if (next.mode !== 'lookup_scene') return next
         const otherItems = await api.items(next.scene)
@@ -1091,6 +1132,7 @@ export function AudioDock() {
           selected: desk.selected,
           ownerScenes,
           otherItems,
+          side,
         })
       },
       { once: true },
@@ -1112,7 +1154,17 @@ export function AudioDock() {
       'remove',
       () =>
         target.mode === 'global'
-          ? done(api.setChannel(target.audio.channel!, null))
+          ? done(
+              api.setChannel(
+                target.audio.channel!,
+                null,
+                // Older apps know no pictures to take it off: it comes off both.
+                // Nothing to keep on the other picture (or none): it goes from both.
+                target.audio.global_main === undefined || !target.keeps
+                  ? undefined
+                  : { from: target.side },
+              ),
+            )
           : done(api.editItem(target.scene, target.itemId, 'remove')),
       { once: true },
     )
@@ -1219,7 +1271,7 @@ export function AudioDock() {
         label: 'Remove',
         icon: Trash,
         danger: true,
-        onSelect: () => void requestRemove(a),
+        onSelect: () => void requestRemove(a, side),
       },
     ]
   }

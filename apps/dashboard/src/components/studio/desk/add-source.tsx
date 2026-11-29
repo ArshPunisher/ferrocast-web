@@ -13,6 +13,8 @@ import {
   SquaresFour,
 } from '@phosphor-icons/react'
 import {
+  type EngineAudio,
+  type EngineAudioCanvas,
   type EngineItem,
   type EngineKind,
   type EngineKinds,
@@ -637,9 +639,37 @@ export function soundIsEverywhereByDefault(_key: string, _canvas: 'main' | 'vert
   return false
 }
 
+/**
+ * The global channels (1 to 6) in use on either picture. A sound that plays Everywhere on the wide
+ * picture only is not in the vertical picture's list (and the other way round), so a free spot
+ * is looked for in both: putting a new sound on a spot replaces what is there.
+ */
+export async function usedChannels(
+  api: { audio: (scene: string, canvas?: EngineAudioCanvas) => Promise<EngineAudio[]> },
+  wideScene: string | undefined,
+  tallScene: string | undefined,
+): Promise<Set<number>> {
+  const lists = await Promise.all([
+    wideScene ? api.audio(wideScene) : Promise.resolve([]),
+    tallScene ? api.audio(tallScene, 'vertical') : Promise.resolve([]),
+  ])
+  const used = new Set<number>()
+  for (const a of lists.flat()) if (a.channel !== null) used.add(a.channel)
+  return used
+}
+
+/** The free global channel for a new sound: a mic's 3 to 6, or the desktop's 1 and 2. */
+export function freeChannel(isMic: boolean, used: ReadonlySet<number>): number | null {
+  return (isMic ? [3, 4, 5, 6] : [1, 2]).find((ch) => !used.has(ch)) ?? null
+}
+
 /** The right side: devices or settings for the kind, a name, and Add. */
 function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => void }) {
-  const { api, allScenes, pictureScenes, audio, refresh, kinds, select, items, canvas } = useDesk()
+  const { api, allScenes, pictureScenes, audio, refresh, kinds, select, items, canvas, scenes } =
+    useDesk()
+  // A scene of each picture, to read the global channels both of them use.
+  const wideScene = scenes.data?.scenes[0]?.name
+  const tallScene = scenes.data?.vertical?.scenes[0]?.name
   const { run, busy } = useAction()
   const isScene = !!c.entry.scene
   // The form shows at once from what was read before; the devices are read again meanwhile.
@@ -653,6 +683,10 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
     [api],
   )
   const [view, setView] = usePickView()
+  const usedNow = useResource(
+    () => usedChannels(api, wideScene, tallScene).catch(() => null),
+    [api, wideScene, tallScene, audio.data],
+  )
   const [stillRefresh, setStillRefresh] = useState(0)
   // Back to the app after plugging a camera in or opening a window: look again by itself.
   const reloadForm = form.reload
@@ -771,10 +805,13 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
         )
         .map((s) => ({ name: s.name, where: `In ${s.scenes.join(', ')}` }))
   // Sound devices heard everywhere go on a free global channel (desktop 1-2, mics 3-6).
-  const used = new Set(audio.data?.map((a) => a.channel).filter(Boolean))
-  const channel =
-    (c.entry.key === 'mic' ? [3, 4, 5, 6] : [1, 2]).find((ch) => !used.has(ch)) ?? null
+  // The spots both pictures use are counted, not only this picture's list.
+  const used =
+    usedNow.data ??
+    new Set(audio.data?.map((a) => a.channel).filter((ch): ch is number => ch !== null))
+  const channel = freeChannel(c.entry.key === 'mic', used)
   const global = sound && everywhere && channel !== null
+  const tallSide = canvas === 'vertical'
 
   /** One of Ferrocast's overlays, as a web page at its own size, fitted to the screen. */
   const addOverlay = async (o: { name: string; url: string; width: number; height: number }) => {
@@ -815,9 +852,19 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
     const source = { kind: c.kind, name: shownName.trim(), settings }
     if (global && channel !== null) {
       return finish(
-        await run('add', () => api.setChannel(channel, source).then(() => true), {
-          success: `${source.name} plays in every scene.`,
-        }),
+        await run(
+          'add',
+          async () => {
+            // Read again just now: a spot taken since the dialog opened is never overwritten.
+            const now = await usedChannels(api, wideScene, tallScene).catch(() => used)
+            const spot = freeChannel(c.entry.key === 'mic', now)
+            if (spot === null) throw new Error('All six device spots are used.')
+            // Everywhere on this picture only: the other one does not play it.
+            await api.setChannel(spot, source, { main: !tallSide, vertical: tallSide })
+            return true
+          },
+          { success: `${source.name} plays in every ${tallSide ? 'vertical ' : ''}scene.` },
+        ),
       )
     }
     const made = await run('add', () => api.addSource(scene, source, !!c.entry.fit), {
@@ -1107,7 +1154,7 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
                 description={
                   channel === null
                     ? 'All six device spots are used.'
-                    : 'On: heard in all your scenes.'
+                    : `On: heard in every ${canvas === 'vertical' ? 'vertical' : 'main'} scene, not on the other picture.`
                 }
                 onChange={setEverywhere}
               />

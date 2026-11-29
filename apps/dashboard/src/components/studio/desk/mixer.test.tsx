@@ -6,7 +6,12 @@ import type { EngineAudio, EngineItem, EngineStats } from '@ferrocast/api'
 import { currentToasts, dismissToast } from '@ferrocast/ui'
 import { useLive } from '../../../lib/store'
 import { createDeskStatsStore, DeskProvider, sendAudio, type Desk } from './common'
-import { AudioDock, removeConfirmCopy, resolveRemoveTarget } from './mixer'
+import {
+  AudioDock,
+  removeConfirmCopy,
+  resolveRemoveTarget,
+  type ConfirmRemoveTarget,
+} from './mixer'
 
 let dockHeaderRenders = 0
 vi.mock('./layout', () => ({
@@ -54,26 +59,64 @@ const makeItem = (over: Partial<EngineItem> = {}): EngineItem => ({
 })
 
 describe('resolveRemoveTarget and removeConfirmCopy', () => {
-  it('resolves global audio channels directly', () => {
-    const a = makeAudio({ name: 'Mic', channel: 3 })
-    const res = resolveRemoveTarget({
-      audio: a,
-      scene: 'Main',
-      items: [],
-      selected: null,
-      ownerScenes: [],
-    })
-    expect(res).toEqual({ mode: 'global', audio: a })
-    expect(removeConfirmCopy({ mode: 'global', audio: a }, false)).toEqual({
-      title: 'Remove Mic from every scene?',
+  it('removes an Everywhere sound from one picture, and says whether the other keeps it', () => {
+    const base = { scene: 'Main', items: [], selected: null, ownerScenes: [] }
+    // On both pictures (a 3.8.2 channel has no switches): taken off one, the other keeps it.
+    const both = makeAudio({ name: 'Mic', channel: 3, global_main: true, global_vertical: true })
+    const onMain = resolveRemoveTarget({ ...base, audio: both })
+    expect(onMain).toEqual({ mode: 'global', audio: both, side: 'main', keeps: true })
+    const onTall = resolveRemoveTarget({ ...base, audio: both, side: 'vertical' })
+    expect(onTall).toEqual({ mode: 'global', audio: both, side: 'vertical', keeps: true })
+    expect(removeConfirmCopy(onTall as ConfirmRemoveTarget, false)).toEqual({
+      title: 'Remove Mic from the vertical picture?',
       description:
-        'It plays in every scene. Press Undo to bring it back with its volume and filters.',
+        'It stops playing in the vertical picture; the main picture keeps it. Press Undo to bring it back.',
     })
-    expect(removeConfirmCopy({ mode: 'global', audio: a }, true)).toEqual({
-      title: 'Remove Mic from every scene?',
+    // Only on main: removing it there leaves it nowhere, so it is deleted.
+    const mainOnly = makeAudio({
+      name: 'Mic',
+      channel: 3,
+      global_main: true,
+      global_vertical: false,
+    })
+    const last = resolveRemoveTarget({ ...base, audio: mainOnly })
+    expect(last).toEqual({ mode: 'global', audio: mainOnly, side: 'main', keeps: false })
+    expect(removeConfirmCopy(last as ConfirmRemoveTarget, true)).toEqual({
+      title: 'Remove Mic from the main picture?',
       description:
-        'It plays in every scene. Press Undo to bring it back with its volume and filters. Viewers will stop hearing it right away.',
+        'Nothing else uses it, so it is deleted. Press Undo to bring it back with its volume and filters. Viewers will stop hearing it right away.',
     })
+    // A scene of the other picture shows it: it is kept there (asked of its scenes by the mixer).
+    expect(resolveRemoveTarget({ ...base, audio: mainOnly, keeps: true })).toMatchObject({
+      keeps: true,
+    })
+  })
+
+  it('takes a global sound of an older app off both pictures, and keeps nothing', () => {
+    const old = makeAudio({ name: 'Mic', channel: 3 })
+    const base = { scene: 'Main', items: [], selected: null, ownerScenes: [] }
+    expect(resolveRemoveTarget({ ...base, audio: old, side: 'vertical' })).toEqual({
+      mode: 'global',
+      audio: old,
+      side: 'vertical',
+      keeps: false,
+    })
+  })
+
+  it('treats a global sound as an ordinary one on the picture it is not Everywhere on', () => {
+    // Main-only Everywhere, shown by a vertical scene: on the vertical side it comes out of that scene.
+    const mic = makeAudio({ name: 'Mic', channel: 3, global_main: true, global_vertical: false })
+    const items = [makeItem({ id: 4, name: 'Mic', kind: 'coreaudio_input_capture' })]
+    expect(
+      resolveRemoveTarget({
+        audio: mic,
+        scene: 'Tall',
+        items,
+        selected: null,
+        ownerScenes: ['Tall'],
+        side: 'vertical',
+      }),
+    ).toEqual({ mode: 'scene', audio: mic, scene: 'Tall', itemId: 4 })
   })
 
   it('resolves current-scene audio-only and video+audio sources with distinct copy', () => {
@@ -214,6 +257,10 @@ describe('AudioDock row and strip Remove', () => {
     editing?: string | null
     live?: boolean
     api?: Record<string, unknown>
+    canvas?: 'main' | 'vertical'
+    /** Scenes of each picture, for the lookup of what the other picture still plays. */
+    wide?: string[]
+    tall?: string[]
   }) {
     const edit = vi.fn()
     const refresh = vi.fn()
@@ -239,9 +286,17 @@ describe('AudioDock row and strip Remove', () => {
     }
     const desk = {
       api,
-      scenes: { data: { current: 'Main', scenes: [] }, set: vi.fn(), reload: vi.fn() },
+      scenes: {
+        data: {
+          current: 'Main',
+          scenes: (opts.wide ?? []).map((name) => ({ name })),
+          ...(opts.tall ? { vertical: { scenes: opts.tall.map((name) => ({ name })) } } : {}),
+        },
+        set: vi.fn(),
+        reload: vi.fn(),
+      },
       scene: 'Main',
-      canvas: 'main',
+      canvas: opts.canvas ?? 'main',
       pictureScenes: [{ name: 'Main' }, { name: 'Gameplay' }, { name: 'BRB' }],
       pictureCurrent: 'Main',
       allScenes: [{ name: 'Main' }, { name: 'Gameplay' }, { name: 'BRB' }],
@@ -298,11 +353,12 @@ describe('AudioDock row and strip Remove', () => {
         activeOnly: false,
       }),
     )
-    const mic = makeAudio({ name: 'Mic', channel: 3 })
+    const mic = makeAudio({ name: 'Mic', channel: 3, global_main: true, global_vertical: true })
     const { desk, api, edit, refresh, bumpUndone, statsStore } = makeDesk({
       audioList: [mic],
       editing: 'Mic',
       live: true,
+      tall: ['Tall'],
     })
     await mountAudio(desk, statsStore)
 
@@ -323,8 +379,9 @@ describe('AudioDock row and strip Remove', () => {
 
     const dialog = document.querySelector('[role="alertdialog"]') as HTMLElement
     expect(dialog).not.toBeNull()
-    expect(dialog.textContent).toContain('Remove Mic from every scene?')
-    expect(dialog.textContent).toContain('Viewers will stop hearing it right away.')
+    expect(dialog.textContent).toContain('Remove Mic from the main picture?')
+    expect(dialog.textContent).toContain('the vertical picture keeps it')
+    expect(dialog.textContent).toContain('Viewers of that picture will stop hearing it right away.')
 
     const removeBtn = [...dialog.querySelectorAll('button')].find(
       (b) => b.textContent?.trim() === 'Remove',
@@ -332,7 +389,7 @@ describe('AudioDock row and strip Remove', () => {
     await act(async () => removeBtn.click())
     await flush()
 
-    expect(api.setChannel).toHaveBeenCalledWith(3, null)
+    expect(api.setChannel).toHaveBeenCalledWith(3, null, { from: 'main' })
     expect(edit).toHaveBeenCalledWith(null)
     expect(refresh).toHaveBeenCalled()
     // Volume lock preference stays intact so Undo restores it.
@@ -345,6 +402,88 @@ describe('AudioDock row and strip Remove', () => {
     expect(api.undo).toHaveBeenCalledTimes(1)
     expect(refresh).toHaveBeenCalledTimes(2)
     expect(bumpUndone).toHaveBeenCalledTimes(1)
+  })
+
+  it('removes an Everywhere sound from the vertical picture only, and says the main one keeps it', async () => {
+    const mic = makeAudio({ name: 'Mic', channel: 3, global_main: true, global_vertical: true })
+    const { desk, api, statsStore } = makeDesk({ audioList: [mic], canvas: 'vertical' })
+    await mountAudio(desk, statsStore)
+    await act(async () =>
+      (host.querySelector('button[aria-label="More for Mic"]') as HTMLButtonElement).click(),
+    )
+    const menu = document.querySelector('[role="menu"][aria-label="Mic"]') as HTMLElement
+    const rm = [...menu.querySelectorAll('[role="menuitem"]')].find((el) =>
+      el.textContent?.includes('Remove'),
+    ) as HTMLElement
+    await act(async () => rm.click())
+    await flush()
+    const dialog = document.querySelector('[role="alertdialog"]') as HTMLElement
+    expect(dialog.textContent).toContain('Remove Mic from the vertical picture?')
+    expect(dialog.textContent).toContain('the main picture keeps it')
+    const go = [...dialog.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Remove',
+    )!
+    await act(async () => go.click())
+    await flush()
+    expect(api.setChannel).toHaveBeenCalledWith(3, null, { from: 'vertical' })
+  })
+
+  it('has nothing to keep on a vertical picture that is off, so it is deleted from both', async () => {
+    const mic = makeAudio({ name: 'Mic', channel: 3, global_main: true, global_vertical: true })
+    const { api, desk, statsStore } = makeDesk({ audioList: [mic] })
+    await mountAudio(desk, statsStore)
+    await act(async () =>
+      (host.querySelector('button[aria-label="More for Mic"]') as HTMLButtonElement).click(),
+    )
+    const menu = document.querySelector('[role="menu"][aria-label="Mic"]') as HTMLElement
+    const rm = [...menu.querySelectorAll('[role="menuitem"]')].find((el) =>
+      el.textContent?.includes('Remove'),
+    ) as HTMLElement
+    await act(async () => rm.click())
+    await flush()
+    const dialog = document.querySelector('[role="alertdialog"]') as HTMLElement
+    expect(dialog.textContent).toContain('Nothing else uses it, so it is deleted')
+    const go = [...dialog.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Remove',
+    )!
+    await act(async () => go.click())
+    await flush()
+    // Off every picture (no `from`): a hidden vertical switch must not keep it alive.
+    expect(api.setChannel).toHaveBeenCalledWith(3, null, undefined)
+  })
+
+  it('says the sound is deleted when no other picture plays it, and not when a scene there shows it', async () => {
+    const mic = makeAudio({ name: 'Mic', channel: 3, global_main: false, global_vertical: true })
+    const ask = async (shownOnMain: boolean) => {
+      const { desk, statsStore } = makeDesk({
+        audioList: [mic],
+        canvas: 'vertical',
+        wide: ['Main'],
+        tall: ['Tall'],
+        api: {
+          audio: vi.fn(async (_s: string, c?: string) =>
+            c === 'main' || !c ? (shownOnMain ? [mic] : []) : [mic],
+          ),
+        },
+      })
+      await mountAudio(desk, statsStore)
+      await act(async () =>
+        (host.querySelector('button[aria-label="More for Mic"]') as HTMLButtonElement).click(),
+      )
+      const menu = document.querySelector('[role="menu"][aria-label="Mic"]') as HTMLElement
+      const rm = [...menu.querySelectorAll('[role="menuitem"]')].find((el) =>
+        el.textContent?.includes('Remove'),
+      ) as HTMLElement
+      await act(async () => rm.click())
+      await flush()
+      return (document.querySelector('[role="alertdialog"]') as HTMLElement).textContent ?? ''
+    }
+    expect(await ask(false)).toContain('Nothing else uses it, so it is deleted')
+    await act(async () => root?.unmount())
+    root = null
+    document.body.innerHTML = ''
+    host = document.body.appendChild(document.createElement('div'))
+    expect(await ask(true)).toContain('the main picture keeps it')
   })
 
   it('removes a scene video+audio source via editItem with picture warning, and removes from vertical strip', async () => {
