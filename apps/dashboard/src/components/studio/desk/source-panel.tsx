@@ -31,6 +31,7 @@ import {
   type EngineFollow,
   type EngineLevel,
   type EngineAudioChange,
+  type EngineSourceUse,
   type EngineSettings,
 } from '@ferrocast/api'
 import {
@@ -188,6 +189,14 @@ export function SourcePanel() {
 
 type Tab = DrawerTab
 
+/** Where a source is when it is not in the scene being edited. */
+interface Elsewhere {
+  /** Its entry in the collection's sources (null: gone). */
+  use: EngineSourceUse | null
+  /** Its sound, as the first scene that has it lists it. */
+  audio: EngineAudio | null
+}
+
 function Panel({
   name,
   first,
@@ -203,11 +212,29 @@ function Panel({
   const [rename, setRename] = useState(name)
   // Removing asks once more: the button turns into "Sure? Remove".
   const [sure, setSure] = useState(false)
-  const a = audio.data?.find((x) => x.name === name) ?? null
+  const here = audio.data?.find((x) => x.name === name) ?? null
   // The one picked in the list when the same source is in the scene twice.
   const item = itemFor(items.data ?? [], name, selected)
   const parent = items.data?.find((i) => i.children.some((c) => c.id === item?.id)) ?? null
-  const kind = a?.kind ?? item?.kind ?? ''
+  // A source that is not in this scene (its "Plays in" was moved to other scenes) is still the
+  // same source: found by name in the whole collection, with its sound read from a scene that has
+  // it. It closes the drawer only when it is gone.
+  const elsewhere = useResource(
+    async (): Promise<Elsewhere> => {
+      const use = (await api.sources()).find((u) => u.name === name) ?? null
+      const first = use?.scenes[0]
+      const row = first
+        ? ((await api.audio(first, canvas)).find((x) => x.name === name) ?? null)
+        : null
+      return { use, audio: row }
+    },
+    // Read again when this scene's own lists change (a move out of it is one).
+    [api, name, canvas, undone, audio.data, items.data],
+    { enabled: !here && !item && !!audio.data && !!items.data },
+  )
+  const away = !here && !item ? (elsewhere.data ?? null) : null
+  const a = here ?? away?.audio ?? null
+  const kind = a?.kind ?? item?.kind ?? away?.use?.kind ?? ''
   // On the vertical picture, the meter reads what the vertical canvas's mix hears.
   const mix = canvas === 'vertical' ? 'vertical' : 'main'
   const levels = useLevels(api, a ? [name] : [], mix)
@@ -218,6 +245,11 @@ function Panel({
   const filters = useResource(() => fapi.filters(name), [fapi, name, undone])
   const panel = useRef<HTMLElement>(null)
   usePreviewHole(panel, { active: true, deps: [name] })
+  // Gone from the collection (removed from its last scene, or deleted): nothing to show.
+  const gone = !here && !item && !!away && away.use === null
+  useEffect(() => {
+    if (gone) onClose()
+  }, [gone, onClose])
   // Only its X, Done and Escape close it: a click on the stage, a dock or the lists leaves it
   // open (owner, 29 Nov; it used to close on any click outside, 28 Oct). A pick in the Sources
   // list opens that source in it. What's in it is applied as it's changed, and what is still
@@ -353,6 +385,15 @@ function Panel({
           <X size={15} />
         </IconButton>
       </header>
+      {away?.use && away.use.scenes.length > 0 && (
+        <p
+          data-not-in-scene=""
+          title={`Not in this scene · plays in ${away.use.scenes.join(', ')}`}
+          className="m-0 truncate border-t border-line px-3 pb-2 text-[12px] font-medium text-text-2"
+        >
+          Not in this scene · plays in {away.use.scenes.join(', ')}
+        </p>
+      )}
       <div
         role="tablist"
         aria-label={`${name} settings`}

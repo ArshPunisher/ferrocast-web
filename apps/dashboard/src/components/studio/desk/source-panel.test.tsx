@@ -661,3 +661,103 @@ describe('CleanMic stats selector subscription', () => {
     expect(update).not.toHaveBeenCalled()
   })
 })
+
+describe('the source drawer for a sound that is not in this scene', () => {
+  // The sound's "Plays in" was moved to other scenes: it left this one's lists, but it is the
+  // same sound, and the drawer keeps showing all of it.
+  async function mountAway(use: { name: string; kind: string; scenes: string[] }[]) {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    useLive.setState({ conn: { client: {} } as never })
+    const mic = {
+      name: 'Maonocaster G1 Neo 2',
+      kind: 'coreaudio_input_capture',
+      channel: null,
+      volume_db: -3,
+      muted: false,
+      monitor: 'off',
+    }
+    const api = {
+      filters: vi.fn(async () => []),
+      levels: async () => ({}),
+      sources: vi.fn(async () => use),
+      audio: vi.fn(async (scene: string) => (scene === 'Starting' ? [mic] : [])),
+      settings: vi.fn(async () => ({})),
+      sourceOptions: vi.fn(async () => []),
+    }
+    const desk = {
+      api,
+      audio: {
+        data: [{ ...mic, name: 'Desktop Audio', channel: 1 }],
+        set: vi.fn(),
+        reload: vi.fn(),
+      },
+      items: { data: [], set: vi.fn(), reload: vi.fn() },
+      kinds: {
+        data: {
+          inputs: [{ id: 'coreaudio_input_capture', name: 'Microphone' }],
+          filters: [],
+          transitions: [],
+          encoders: [],
+          outputs: [],
+        },
+      },
+      scene: 'Gameplay',
+      canvas: 'main',
+      pictureScenes: [{ name: 'Gameplay' }, { name: 'Starting' }, { name: 'Main' }],
+      pictureCurrent: 'Gameplay',
+      editing: 'Maonocaster G1 Neo 2',
+      edit: vi.fn(),
+      editTab: null,
+      refresh: vi.fn(),
+      undone: 0,
+    } as unknown as Desk
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () =>
+      root!.render(
+        <DeskProvider value={desk}>
+          <SourcePanel />
+        </DeskProvider>,
+      ),
+    )
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30))
+    })
+    return { host, api, edit: desk.edit as ReturnType<typeof vi.fn> }
+  }
+
+  it('keeps showing the same sound, with its tabs, its type and where it plays', async () => {
+    const { host, api, edit } = await mountAway([
+      {
+        name: 'Maonocaster G1 Neo 2',
+        kind: 'coreaudio_input_capture',
+        scenes: ['Starting', 'Main'],
+      },
+    ])
+    expect(api.sources).toHaveBeenCalled()
+    expect(api.audio).toHaveBeenCalledWith('Starting', 'main')
+    expect(edit).not.toHaveBeenCalled()
+    const tabs = [...host.querySelectorAll('[role="tab"]')].map((t) => t.textContent)
+    expect(tabs).toEqual(expect.arrayContaining(['Filters', 'Settings', 'Sound']))
+    expect(host.querySelector('aside')!.textContent).toContain('Microphone')
+    const note = host.querySelector('[data-not-in-scene]')!
+    expect(note.textContent).toBe('Not in this scene · plays in Starting, Main')
+    // It opens on Sound, as a sound does, with its meter and Plays in.
+    expect(host.querySelector('section[aria-label="Sound"]')).not.toBeNull()
+    expect(host.querySelector('section[aria-label="Plays in"]')).not.toBeNull()
+  })
+
+  it('closes when the sound is gone from the collection', async () => {
+    const { edit, host } = await mountAway([])
+    expect(edit).toHaveBeenCalledWith(null)
+    expect(host.querySelector('[data-not-in-scene]')).toBeNull()
+  })
+
+  it('says nothing about another scene for a sound that is in this one', async () => {
+    const { host } = await mountFilters(
+      [],
+      vi.fn(async () => undefined),
+    )
+    expect(host.querySelector('[data-not-in-scene]')).toBeNull()
+  })
+})
