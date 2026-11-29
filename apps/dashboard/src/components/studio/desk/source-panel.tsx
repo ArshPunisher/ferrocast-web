@@ -26,6 +26,7 @@ import {
 } from '@phosphor-icons/react'
 import {
   describeError,
+  isEverywhere,
   type EngineAudio,
   type EngineFilter,
   type EngineFollow,
@@ -57,6 +58,7 @@ import {
   SOUND_ONLY,
   friendlyKind,
   filterTone,
+  otherPictureKeeps,
   sendAudio,
   useDesk,
   useDeskStats,
@@ -207,12 +209,26 @@ function Panel({
   first: Tab | null
   onClose: () => void
 }) {
-  const { api, audio, items, scene, refresh, edit, kinds, canvas, undone, selected, allScenes } =
-    useDesk()
+  const {
+    api,
+    audio,
+    items,
+    scene,
+    refresh,
+    edit,
+    kinds,
+    canvas,
+    undone,
+    selected,
+    allScenes,
+    scenes,
+  } = useDesk()
   const { run, busy } = useAction()
   const [rename, setRename] = useState(name)
   // Removing asks once more: the button turns into "Sure? Remove".
   const [sure, setSure] = useState(false)
+  // Taking an Everywhere sound off a picture: whether the other picture keeps it.
+  const [keeps, setKeeps] = useState(false)
   const here = audio.data?.find((x) => x.name === name) ?? null
   // A scene's own filters open the same drawer: a scene is not in the sources' list.
   const isScene = (allScenes ?? []).some((s) => s.name === name)
@@ -226,9 +242,20 @@ function Panel({
     async (): Promise<Elsewhere> => {
       const use = (await api.sources()).find((u) => u.name === name) ?? null
       const first = use?.scenes[0]
-      const row = first
+      let row = first
         ? ((await api.audio(first, canvas)).find((x) => x.name === name) ?? null)
         : null
+      // A global sound that plays on the other picture only (taken off this one just now) is not
+      // in the sources' list or in this picture's lists: it is the same sound, found there.
+      if (!row) {
+        for (const [sc, side] of [
+          [scenes.data?.scenes[0]?.name, 'main'],
+          [scenes.data?.vertical?.scenes[0]?.name, 'vertical'],
+        ] as const) {
+          if (!sc || row) continue
+          row = (await api.audio(sc, side).catch(() => [])).find((x) => x.name === name) ?? null
+        }
+      }
       return { use, audio: row }
     },
     // Read again when this scene's own lists change (a move out of it is one).
@@ -249,7 +276,7 @@ function Panel({
   const panel = useRef<HTMLElement>(null)
   usePreviewHole(panel, { active: true, deps: [name] })
   // Gone from the collection (removed from its last scene, or deleted): nothing to show.
-  const gone = !here && !item && !!away && away.use === null
+  const gone = !here && !item && !!away && away.use === null && away.audio === null
   useEffect(() => {
     if (gone) onClose()
   }, [gone, onClose])
@@ -330,6 +357,22 @@ function Panel({
   ]
   const wanted: Tab = tab ?? (a && !picture ? 'sound' : 'settings')
   const shown: Tab = tabs.some((t) => t.id === wanted) ? wanted : 'settings'
+  // Where the header says it plays: Everywhere on one picture or both, else this scene.
+  const everywhereOn =
+    a && a.channel ? { main: isEverywhere(a, 'main'), tall: isEverywhere(a, 'vertical') } : null
+  const where = everywhereOn
+    ? everywhereOn.main && everywhereOn.tall
+      ? 'Every scene'
+      : everywhereOn.main
+        ? 'Every main scene'
+        : everywhereOn.tall
+          ? 'Every vertical scene'
+          : item
+            ? scene
+            : null
+    : item
+      ? scene
+      : null
   const kindName = friendlyKind(kind) ?? kinds.data?.inputs.find((k) => k.id === kind)?.name
   const panelId = `source-tab-${shown}`
 
@@ -357,15 +400,9 @@ function Panel({
           />
           <span
             className="truncate text-[11.5px] text-text-3"
-            title={
-              [kindName, a?.channel ? 'Every scene' : item ? scene : null]
-                .filter(Boolean)
-                .join(' · ') || '\u00a0'
-            }
+            title={[kindName, where].filter(Boolean).join(' · ') || '\u00a0'}
           >
-            {[kindName, a?.channel ? 'Every scene' : item ? scene : null]
-              .filter(Boolean)
-              .join(' · ') || '\u00a0'}
+            {[kindName, where].filter(Boolean).join(' · ') || '\u00a0'}
           </span>
         </div>
         {item && (
@@ -473,7 +510,7 @@ function Panel({
             </section>
             <section aria-label="Plays in" className="flex flex-col">
               <Band icon={SquaresFour} tone="var(--fc-accent-text)" title="Plays in" />
-              <Pad>{a.channel ? <EverywhereIn sound={a} /> : <PlaysIn name={name} />}</Pad>
+              <Pad>{a.channel ? <GlobalPlays sound={a} /> : <PlaysIn name={name} />}</Pad>
             </section>
             {MIC_KINDS.has(kind) && (
               <section aria-label="Clean up" className="flex flex-col">
@@ -573,26 +610,63 @@ function Panel({
               {sure ? `Sure? Remove from ${scene}` : `Remove from ${scene}`}
             </span>
           </Button>
-        ) : a?.channel ? (
+        ) : a?.channel && isEverywhere(a, mix) ? (
           <Button
             size="xs"
             variant="ghost"
-            className="text-danger hover:bg-danger-soft"
-            busy={busy === 'remove'}
+            className="min-w-0! shrink! text-danger hover:bg-danger-soft"
+            busy={busy === 'remove' || busy === 'remove-lookup'}
             onBlur={() => setSure(false)}
-            onClick={() =>
-              !sure
-                ? setSure(true)
-                : void run('remove', () => done(api.setChannel(a.channel ?? 0, null))).then(
-                    (ok) => {
-                      if (!ok) return
-                      refresh()
-                      onClose()
-                    },
-                  )
-            }
+            onClick={async () => {
+              // An app from before 3.8.3 knows one switch for both pictures: it comes off both.
+              const perPicture = a.global_main !== undefined
+              if (!sure) {
+                // What the other picture does with it decides what the second click says.
+                const kept = perPicture
+                  ? await run('remove-lookup', () =>
+                      otherPictureKeeps(
+                        api,
+                        a,
+                        mix,
+                        (mix === 'main' ? scenes.data?.vertical?.scenes : scenes.data?.scenes)?.map(
+                          (s) => s.name,
+                        ) ?? [],
+                      ),
+                    )
+                  : false
+                setKeeps(kept ?? false)
+                setSure(true)
+                return
+              }
+              const ok = await run('remove', () =>
+                done(
+                  api.setChannel(
+                    a.channel ?? 0,
+                    null,
+                    perPicture && keeps ? { from: mix } : undefined,
+                  ),
+                ),
+              )
+              if (!ok) return
+              refresh()
+              onClose()
+            }}
           >
-            <Trash size={15} /> {sure ? 'Sure? Remove' : 'Remove'}
+            <Trash size={15} className="shrink-0" />
+            <span
+              className="min-w-0 truncate"
+              title={
+                keeps === false && sure ? 'Nothing else plays it, so it is deleted.' : undefined
+              }
+            >
+              {sure
+                ? keeps
+                  ? `Sure? Remove from ${mix}`
+                  : 'Sure? Delete it'
+                : a.global_main === undefined
+                  ? 'Remove'
+                  : `Remove from ${mix}`}
+            </span>
           </Button>
         ) : null}
         <span className="flex-1" />
@@ -631,113 +705,44 @@ export function groupScenes(
   ]
 }
 
-/**
- * A sound heard in every scene (one of OBS's global devices). Picking "Some scenes" and a
- * scene moves it into the scenes picked instead: the same device, settings, volume and
- * listening, then the global spot is freed (owner: a mic or capture sound only in one or two
- * scenes).
- */
-function EverywhereIn({ sound }: { sound: EngineAudio }) {
-  const { api, pictureScenes, scene, refresh, select } = useDesk()
-  const { run, busy } = useAction()
-  const [choosing, setChoosing] = useState(false)
-  const [picked, setPicked] = useState<string[]>([])
-  // The edited picture's scenes only: in Vertical, its own (owner, 28 Oct: no wide scenes
-  // there).
-  const all = pictureScenes.map((s) => s.name)
-  const move = async () => {
-    const ok = await run('in:some', async () => {
-      const settings = await api.settings(sound.name)
-      // Both mixes' faders, read before the sound is taken out: the list on the screen may be
-      // the vertical canvas's.
-      const [mainList, tallList] = await Promise.all([
-        api.audio(scene),
-        api.audio(scene, 'vertical').catch(() => [] as EngineAudio[]),
-      ])
-      const main = mainList.find((x) => x.name === sound.name) ?? sound
-      const tall = tallList.find((x) => x.name === sound.name)
-      const [first, ...rest] = picked
-      if (!first || sound.channel === null) return false
-      // Freed first: a name can be in use once.
-      await api.setChannel(sound.channel, null)
-      try {
-        await api.addSource(first, { kind: sound.kind, name: sound.name, settings })
-      } catch (e) {
-        // Put it back as it was, so nothing is lost.
-        await api
-          .setChannel(sound.channel, { kind: sound.kind, name: sound.name, settings })
-          .catch(() => undefined)
-        throw e
-      }
-      for (const scene of rest) await api.addExisting(scene, sound.name)
-      await api.setAudio(sound.name, {
-        volume_db: main.volume_db,
-        muted: main.muted,
-        monitor: sound.monitor,
-      })
-      // Its own vertical fader and mute come back as they were; a linked one comes back linked.
-      if (tall && tall.vertical_linked === false) {
-        await api.setAudio(sound.name, {
-          canvas: 'vertical',
-          volume_db: tall.volume_db,
-          muted: tall.muted,
-        })
-      }
-      return true
-    })
-    if (ok) {
-      select(null)
-      refresh()
-    }
-  }
-  const option = (on: boolean, label: string, onPick: () => void) => (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={on}
-      disabled={busy !== null}
-      onClick={onPick}
-      className={cx(
-        'flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[4px] px-2 text-[12px] font-semibold transition-colors outline-none focus-visible:shadow-[var(--fc-focus)]',
-        on ? 'fc-picked' : 'text-text-2 hover:bg-surface-3 hover:text-text',
-      )}
-    >
-      <span className="truncate" title={label}>
-        {label}
-      </span>
-    </button>
-  )
+/** The scene tiles a sound is switched in and out of, grouped as the scenes are named. */
+function SceneTiles({
+  scenes,
+  on,
+  disabled,
+  onToggle,
+}: {
+  scenes: string[]
+  on: (scene: string) => boolean
+  disabled: boolean
+  onToggle: (scene: string, on: boolean) => void
+}) {
   return (
-    <div className="flex flex-col gap-2">
-      <span id="plays-in-all" className="sr-only">
-        Plays in
-      </span>
-      <div
-        role="radiogroup"
-        aria-labelledby="plays-in-all"
-        className="flex h-7 gap-1 rounded-[6px] border border-line bg-surface-2 p-0.5"
-      >
-        {option(!choosing, 'Every scene', () => {
-          setChoosing(false)
-          setPicked([])
-        })}
-        {option(choosing, 'Some scenes', () => setChoosing(true))}
-      </div>
-      {choosing && (
-        <>
-          <div className="grid grid-cols-2 gap-1.5">
-            {all.map((n) => {
-              const on = picked.includes(n)
+    <>
+      {groupScenes(scenes).map((g) => (
+        <section
+          key={g.title}
+          aria-label={g.title}
+          className="overflow-hidden rounded-[6px] border border-line"
+        >
+          <h3 className="m-0 flex items-center bg-surface-2 px-2.5 py-1.5 text-[11px] font-bold tracking-[0.06em] text-text-2 uppercase">
+            {g.title}
+            <span className="ml-auto font-mono text-[10.5px] text-text-3">{g.scenes.length}</span>
+          </h3>
+          <div className="grid grid-cols-2 gap-1.5 p-1.5">
+            {g.scenes.map((sc) => {
+              const picked = on(sc.name)
               return (
                 <button
-                  key={n}
+                  key={sc.name}
                   type="button"
-                  aria-pressed={on}
-                  title={n}
-                  onClick={() => setPicked((p) => (on ? p.filter((x) => x !== n) : [...p, n]))}
+                  aria-pressed={picked}
+                  title={sc.name}
+                  disabled={disabled}
+                  onClick={() => onToggle(sc.name, !picked)}
                   className={cx(
                     'flex h-7 min-w-0 items-center gap-1.5 rounded-[5px] border px-2 text-left text-[12px] transition-colors',
-                    on
+                    picked
                       ? 'border-[var(--fc-accent)] bg-[color-mix(in_srgb,var(--fc-accent)_9%,transparent)] font-extrabold text-text'
                       : 'border-line font-semibold text-text-2 hover:bg-surface-2',
                   )}
@@ -746,30 +751,265 @@ function EverywhereIn({ sound }: { sound: EngineAudio }) {
                     aria-hidden
                     className={cx(
                       'grid size-[14px] shrink-0 place-items-center rounded-[3px] border-[1.5px]',
-                      on ? 'border-current' : 'border-line-strong',
+                      picked
+                        ? 'border-[var(--fc-btn-primary)] bg-[var(--fc-btn-primary)] text-white'
+                        : 'border-line-strong',
                     )}
                   >
-                    {on && <Check size={11} weight="bold" />}
+                    {picked && <Check size={11} weight="bold" />}
                   </span>
-                  <span className="min-w-0 flex-1 truncate" title={n}>
-                    {n}
+                  <span className="min-w-0 flex-1 truncate" title={sc.label}>
+                    {sc.label}
                   </span>
                 </button>
               )
             })}
           </div>
-          <Button
-            size="xs"
-            variant="primary"
-            className="min-w-0! shrink! self-start"
-            disabled={picked.length === 0}
-            busy={busy === 'in:some'}
-            onClick={() => void move()}
-          >
-            <span className="min-w-0 truncate">
-              Play only in {picked.length === 1 ? picked[0] : `${picked.length} scenes`}
-            </span>
-          </Button>
+        </section>
+      ))}
+    </>
+  )
+}
+
+type PlayMode = 'every' | 'some' | 'none'
+
+/**
+ * Where a global sound plays, one picture at a time (3.8.3): the main picture and the vertical
+ * one each have "Every scene", "Some scenes" or "Not on it", and a sound added as Everywhere on
+ * one picture plays on that one only. Some scenes puts the sound in the scenes picked there
+ * and takes it off "every scene" of that picture alone.
+ */
+function GlobalPlays({ sound }: { sound: EngineAudio }) {
+  const { api, scenes, undone, audio, refresh } = useDesk()
+  const wide = (scenes.data?.scenes ?? []).map((s) => s.name)
+  const tall = (scenes.data?.vertical?.scenes ?? []).map((s) => s.name)
+  // The scenes of each picture that show it: a sound that is not Everywhere on a picture is in
+  // its scenes' lists only where one of them shows it.
+  const shown = useResource(
+    async () => {
+      const read = async (list: string[], side: 'main' | 'vertical') =>
+        (
+          await Promise.all(
+            list.map(async (n) => {
+              const rows = await api.audio(n, side).catch(() => [] as EngineAudio[])
+              return rows.some((r) => r.name === sound.name) ? n : null
+            }),
+          )
+        ).filter((n): n is string => n !== null)
+      const [main, vertical] = await Promise.all([read(wide, 'main'), read(tall, 'vertical')])
+      return { main, vertical }
+    },
+    // Read again after a change here, an undo or a list change.
+    [
+      api,
+      sound.name,
+      sound.global_main,
+      sound.global_vertical,
+      undone,
+      audio.data,
+      wide.join('\n'),
+      tall.join('\n'),
+    ],
+  )
+  if (sound.global_main === undefined) {
+    // An app from before 3.8.3: one switch for both pictures.
+    return <p className="m-0 text-[12.5px] text-text-2">Every scene, on both pictures.</p>
+  }
+  const mineOf = (side: 'main' | 'vertical') =>
+    (side === 'main' ? shown.data?.main : shown.data?.vertical) ?? []
+  const modeOf = (side: 'main' | 'vertical'): PlayMode =>
+    isEverywhere(sound, side) ? 'every' : mineOf(side).length > 0 ? 'some' : 'none'
+  const hasTall = tall.length > 0
+  return (
+    <div className="flex flex-col gap-3">
+      <PictureBlock
+        sound={sound}
+        side="main"
+        scenes={wide}
+        mine={mineOf('main')}
+        mode={modeOf('main')}
+        // Another picture still plays it: this one may drop it.
+        otherPlays={hasTall && modeOf('vertical') !== 'none'}
+        showNone={hasTall}
+        loaded={!!shown.data}
+        onChanged={() => {
+          shown.reload()
+          refresh()
+        }}
+      />
+      {hasTall && (
+        <PictureBlock
+          sound={sound}
+          side="vertical"
+          scenes={tall}
+          mine={mineOf('vertical')}
+          mode={modeOf('vertical')}
+          otherPlays={modeOf('main') !== 'none'}
+          showNone
+          loaded={!!shown.data}
+          onChanged={() => {
+            shown.reload()
+            refresh()
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function PictureBlock({
+  sound,
+  side,
+  scenes,
+  mine,
+  mode,
+  otherPlays,
+  showNone,
+  loaded,
+  onChanged,
+}: {
+  sound: EngineAudio
+  side: 'main' | 'vertical'
+  scenes: string[]
+  /** The scenes of this picture that show it (when it is not Everywhere there). */
+  mine: string[]
+  mode: PlayMode
+  /** The other picture still plays it, so this one can let it go without deleting it. */
+  otherPlays: boolean
+  showNone: boolean
+  loaded: boolean
+  onChanged: () => void
+}) {
+  const { api } = useDesk()
+  const { run, busy } = useAction()
+  const [choosing, setChoosing] = useState(false)
+  const [picked, setPicked] = useState<string[]>([])
+  const id = useId()
+  const title = side === 'vertical' ? 'Vertical picture' : 'Main picture'
+  const flag = side === 'vertical' ? 'global_vertical' : 'global_main'
+  const off = busy !== null || !loaded
+  const ch = sound.channel
+  const everyScene = async () => {
+    const ok = await run(`in:${side}:every`, () => done(api.setAudio(sound.name, { [flag]: true })))
+    if (ok) {
+      setChoosing(false)
+      setPicked([])
+      onChanged()
+    }
+  }
+  const notHere = async () => {
+    if (ch === null) return
+    const ok = await run(`in:${side}:none`, () => done(api.setChannel(ch, null, { from: side })))
+    if (ok) {
+      setChoosing(false)
+      setPicked([])
+      onChanged()
+    }
+  }
+  // Not Everywhere here: a tile adds the sound to that scene or takes it out.
+  const toggle = async (scene: string, on: boolean) => {
+    const ok = await run(`in:${side}:${scene}`, async () => {
+      if (on) return done(api.addExisting(scene, sound.name))
+      const items = await api.items(scene)
+      const it = items.flatMap((i) => [i, ...i.children]).find((i) => i.name === sound.name)
+      return it ? done(api.editItem(scene, it.id, 'remove')) : true
+    })
+    if (ok) onChanged()
+  }
+  // From Everywhere: the scenes picked first, then this picture's "every scene" goes, so nothing
+  // is ever silent in between.
+  const playOnlyIn = async () => {
+    const ok = await run(`in:${side}:some`, async () => {
+      for (const sc of picked) await api.addExisting(sc, sound.name)
+      // Only the scenes picked: an item that showed it in another scene of this picture (it was
+      // redundant while it played everywhere) goes.
+      for (const sc of scenes.filter((x) => !picked.includes(x))) {
+        const items = await api.items(sc)
+        for (const it of items
+          .flatMap((i) => [i, ...i.children])
+          .filter((i) => i.name === sound.name)) {
+          await api.editItem(sc, it.id, 'remove')
+        }
+      }
+      await api.setAudio(sound.name, { [flag]: false })
+      return true
+    })
+    if (ok) {
+      setChoosing(false)
+      setPicked([])
+      onChanged()
+    }
+  }
+  const value: PlayMode = choosing ? 'some' : mode
+  const option = (
+    on: boolean,
+    label: string,
+    onPick: () => void,
+    disabled = false,
+    why?: string,
+  ) => (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={on}
+      disabled={off || disabled}
+      title={why ?? label}
+      onClick={onPick}
+      className={cx(
+        'flex min-w-0 flex-1 items-center justify-center rounded-[4px] px-2 text-[12px] font-semibold transition-colors outline-none focus-visible:shadow-[var(--fc-focus)] disabled:opacity-50',
+        on ? 'fc-picked' : 'text-text-2 hover:bg-surface-3 hover:text-text',
+      )}
+    >
+      <span className="truncate">{label}</span>
+    </button>
+  )
+  return (
+    <div className="flex flex-col gap-2" data-plays-in={side}>
+      <span id={id} className="text-[11.5px] font-bold text-text-2">
+        {title}
+      </span>
+      <div
+        role="radiogroup"
+        aria-labelledby={id}
+        className="flex h-7 gap-1 rounded-[6px] border border-line bg-surface-2 p-0.5"
+      >
+        {option(value === 'every', 'Every scene', () => void everyScene())}
+        {option(value === 'some', 'Some scenes', () => setChoosing(true))}
+        {showNone &&
+          option(
+            value === 'none',
+            side === 'vertical' ? 'Not on vertical' : 'Not on main',
+            () => void notHere(),
+            !otherPlays,
+            otherPlays ? undefined : 'Nothing else plays it. Use Remove to delete it.',
+          )}
+      </div>
+      {value === 'some' && (
+        <>
+          <SceneTiles
+            scenes={scenes}
+            on={(sc) => (mode === 'every' ? picked.includes(sc) : mine.includes(sc))}
+            disabled={off}
+            onToggle={(sc, on) =>
+              mode === 'every'
+                ? setPicked((p) => (on ? [...p, sc] : p.filter((x) => x !== sc)))
+                : void toggle(sc, on)
+            }
+          />
+          {mode === 'every' && (
+            <Button
+              size="xs"
+              variant="primary"
+              className="min-w-0! shrink! self-start"
+              disabled={picked.length === 0}
+              busy={busy === `in:${side}:some`}
+              onClick={() => void playOnlyIn()}
+            >
+              <span className="min-w-0 truncate">
+                Play only in {picked.length === 1 ? picked[0] : `${picked.length} scenes`}
+              </span>
+            </Button>
+          )}
         </>
       )}
     </div>

@@ -701,6 +701,7 @@ describe('the source drawer for a sound that is not in this scene', () => {
           outputs: [],
         },
       },
+      scenes: { data: { current: 'Gameplay', scenes: [{ name: 'Gameplay' }] } },
       scene: 'Gameplay',
       canvas: 'main',
       pictureScenes: [{ name: 'Gameplay' }, { name: 'Starting' }, { name: 'Main' }],
@@ -814,5 +815,151 @@ describe('the source drawer for a sound that is not in this scene', () => {
       vi.fn(async () => undefined),
     )
     expect(host.querySelector('[data-not-in-scene]')).toBeNull()
+  })
+})
+
+describe('Plays in for a global sound: one picture at a time (3.8.3)', () => {
+  async function mountGlobal(
+    flags: { main: boolean; vertical: boolean },
+    opts?: { here?: boolean },
+  ) {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    useLive.setState({ conn: { client: {} } as never })
+    const mic = {
+      name: 'Mic',
+      kind: 'coreaudio_input_capture',
+      channel: 3,
+      volume_db: -3,
+      muted: false,
+      monitor: 'off',
+      global_main: flags.main,
+      global_vertical: flags.vertical,
+    }
+    const api = {
+      filters: vi.fn(async () => []),
+      levels: async () => ({}),
+      sources: vi.fn(async () => []),
+      // The lists: a picture the sound is not Everywhere on has it only where a scene shows it.
+      audio: vi.fn(async (_scene: string, canvas?: string) =>
+        (canvas === 'vertical' ? flags.vertical : flags.main) ? [mic] : [],
+      ),
+      settings: vi.fn(async () => ({})),
+      sourceOptions: vi.fn(async () => []),
+      setAudio: vi.fn(async () => undefined),
+      setChannel: vi.fn(async () => undefined),
+      addExisting: vi.fn(async () => undefined),
+      items: vi.fn(async () => []),
+      editItem: vi.fn(async () => undefined),
+    }
+    const desk = {
+      api,
+      audio: { data: opts?.here === false ? [] : [mic], set: vi.fn(), reload: vi.fn() },
+      items: { data: [], set: vi.fn(), reload: vi.fn() },
+      kinds: { data: { inputs: [], filters: [], transitions: [], encoders: [], outputs: [] } },
+      scenes: {
+        data: {
+          current: 'Main',
+          scenes: [{ name: 'Main' }, { name: 'BRB' }],
+          vertical: { scenes: [{ name: 'Tall' }, { name: 'Tall 2' }] },
+        },
+      },
+      scene: 'Main',
+      canvas: 'main',
+      allScenes: [{ name: 'Main' }, { name: 'BRB' }, { name: 'Tall' }, { name: 'Tall 2' }],
+      pictureScenes: [{ name: 'Main' }, { name: 'BRB' }],
+      pictureCurrent: 'Main',
+      editing: 'Mic',
+      edit: vi.fn(),
+      editTab: 'sound',
+      refresh: vi.fn(),
+      undone: 0,
+    } as unknown as Desk
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () =>
+      root!.render(
+        <DeskProvider value={desk}>
+          <SourcePanel />
+        </DeskProvider>,
+      ),
+    )
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30))
+    })
+    return { host, api, desk }
+  }
+  const radio = (host: HTMLElement, side: string, label: string) =>
+    [...host.querySelectorAll(`[data-plays-in="${side}"] [role="radio"]`)].find(
+      (r) => r.textContent === label,
+    ) as HTMLButtonElement
+
+  it('says where it plays on each picture, and cannot be taken off the last one', async () => {
+    const { host } = await mountGlobal({ main: true, vertical: false })
+    expect(radio(host, 'main', 'Every scene').getAttribute('aria-checked')).toBe('true')
+    expect(radio(host, 'vertical', 'Not on vertical').getAttribute('aria-checked')).toBe('true')
+    expect(radio(host, 'vertical', 'Every scene').getAttribute('aria-checked')).toBe('false')
+    // Main is its only picture: Not on main would delete it, so it is not offered as a click.
+    expect(radio(host, 'main', 'Not on main').disabled).toBe(true)
+    expect(host.querySelector('aside')!.textContent).toContain('Every main scene')
+  })
+
+  it('switches a picture on, and takes one off that picture only', async () => {
+    const { host, api } = await mountGlobal({ main: true, vertical: true })
+    await act(async () => radio(host, 'vertical', 'Not on vertical').click())
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10))
+    })
+    expect(api.setChannel).toHaveBeenCalledWith(3, null, { from: 'vertical' })
+    expect(api.setAudio).not.toHaveBeenCalled()
+  })
+
+  it('switches the vertical picture on with its own flag, not the main one', async () => {
+    const { host, api } = await mountGlobal({ main: true, vertical: false })
+    await act(async () => radio(host, 'vertical', 'Every scene').click())
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10))
+    })
+    expect(api.setAudio).toHaveBeenCalledWith('Mic', { global_vertical: true })
+  })
+
+  it('plays it only in the scenes picked on one picture, adding them before it leaves Every scene', async () => {
+    const { host, api } = await mountGlobal({ main: true, vertical: true })
+    await act(async () => radio(host, 'vertical', 'Some scenes').click())
+    const tile = [...host.querySelectorAll('[data-plays-in="vertical"] button[aria-pressed]')].find(
+      (b) => b.textContent === 'Tall 2',
+    ) as HTMLButtonElement
+    await act(async () => tile.click())
+    const go = [...host.querySelectorAll('[data-plays-in="vertical"] button')].find((b) =>
+      b.textContent?.startsWith('Play only in'),
+    ) as HTMLButtonElement
+    expect(go.textContent).toBe('Play only in Tall 2')
+    await act(async () => go.click())
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10))
+    })
+    expect(api.addExisting).toHaveBeenCalledWith('Tall 2', 'Mic')
+    expect(api.setAudio).toHaveBeenCalledWith('Mic', { global_vertical: false })
+    // Items first, then the switch: never silent in between.
+    expect(api.addExisting.mock.invocationCallOrder[0]).toBeLessThan(
+      api.setAudio.mock.invocationCallOrder[0]!,
+    )
+  })
+
+  it('keeps showing a sound taken off the picture being edited, found on the other picture', async () => {
+    // Taken off the vertical picture while it is the one edited: not in its list any more.
+    const { desk, host } = await mountGlobal({ main: true, vertical: false }, { here: false })
+    expect(desk.edit).not.toHaveBeenCalled()
+    expect(host.querySelector('section[aria-label="Plays in"]')).not.toBeNull()
+  })
+
+  it('is read-only for an app from before 3.8.3, which has one switch for both pictures', async () => {
+    const { host } = await mountGlobal(
+      { main: undefined as never, vertical: undefined as never },
+      { here: true },
+    )
+    expect(host.querySelectorAll('[data-plays-in]').length).toBe(0)
+    expect(host.querySelector('section[aria-label="Plays in"]')!.textContent).toContain(
+      'Every scene, on both pictures.',
+    )
   })
 })
