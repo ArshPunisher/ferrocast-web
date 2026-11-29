@@ -30,6 +30,27 @@ import {
 } from './frame-health'
 
 /** Kbps between two byte counts `ms` apart (0 when it went back: a new stream or file). */
+/** The Stats line for what fixed itself: the devices that were reconnected (which, and how many
+ * times each when more than once) and the faults caught. */
+export function fixedItselfText(
+  restarts: number,
+  restarted: { name: string; count: number }[] | undefined,
+  recovered: number,
+): string {
+  const parts: string[] = []
+  if (restarts > 0) {
+    const names = restarted ?? []
+    if (names.length > 0) {
+      const which = names.map((d) => (d.count > 1 ? `${d.name} ×${d.count}` : d.name)).join(', ')
+      parts.push(`Reconnected ${names.length} device${names.length === 1 ? '' : 's'}: ${which}`)
+    } else {
+      parts.push(`Reconnected a device ${restarts} time${restarts === 1 ? '' : 's'}`)
+    }
+  }
+  if (recovered > 0) parts.push(`Caught ${recovered} fault${recovered === 1 ? '' : 's'}`)
+  return `${parts.join('. ')}.`
+}
+
 export function kbpsBetween(before: number, after: number, ms: number): number {
   if (ms <= 0 || after < before) return 0
   return Math.round(((after - before) * 8) / ms)
@@ -502,18 +523,7 @@ export function StatsDialog({
           </p>
           {(e.restarts ?? 0) + (e.recovered ?? 0) > 0 && (
             <p className="m-0 flex flex-wrap items-center gap-1 text-[13.5px] text-text-2">
-              <span>
-                Fixed itself:{' '}
-                {[
-                  e.restarts
-                    ? `restarted ${e.restarts} stuck source${e.restarts === 1 ? '' : 's'}`
-                    : '',
-                  e.recovered ? `caught ${e.recovered} fault${e.recovered === 1 ? '' : 's'}` : '',
-                ]
-                  .filter(Boolean)
-                  .join(', ')}
-                .
-              </span>
+              <span>{fixedItselfText(e.restarts ?? 0, e.restarted, e.recovered ?? 0)}</span>
               <InfoTip label="About fixing itself">
                 A camera or capture that stops sending is started again by itself, and a fault in
                 one source doesn’t stop the rest. If it keeps happening, check that source’s cable

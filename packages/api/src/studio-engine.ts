@@ -1086,6 +1086,9 @@ export interface EngineStats {
     /** Faults the engine caught and carried on from, and sources its watchdog started again. */
     recovered?: number
     restarts?: number
+    /** Which sources those were (a camera or microphone that stopped sending and was started
+     * again), each with how many times, the latest last. Missing from older apps. */
+    restarted?: { name: string; count: number }[]
     /**
      * Missed and skipped frames in the last 60 s by cause (`lagged` and `skipped` count since the
      * engine started). Missing from older engines: Stats then colours itself from the totals.
