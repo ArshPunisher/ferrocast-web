@@ -1234,7 +1234,10 @@ export function AudioDock() {
   })
   const error = all ? every.error : audio.error
   const title = (side: Side) => (side === 'vertical' ? 'Vertical' : 'Main')
-  const note = usesMain && (labelled ? false : canvas === 'vertical')
+  // Once, where the vertical side begins: its own list, or above the desk's columns.
+  const note =
+    usesMain &&
+    (prefs.vertical ? labelled || canvas === 'vertical' : !labelled && canvas === 'vertical')
 
   return (
     <section aria-label="Audio" className="flex min-h-0 flex-1 flex-col">

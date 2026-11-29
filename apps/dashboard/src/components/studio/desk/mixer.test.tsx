@@ -951,4 +951,46 @@ describe('AudioDock with the vertical picture on', () => {
     await mount({ canvas: 'main', cut: true })
     expect(host.querySelector('[data-uses-main-sound]')).toBeNull()
   })
+
+  it('shows a sound the engine does not list as Not connected on the vertical side, as on the main one (rule 11)', async () => {
+    const { api } = await mount({ canvas: 'vertical' })
+    // The engine answers for Chat only: Mic has sent nothing (unplugged).
+    api.levels.mockImplementation(
+      async () =>
+        ({
+          Chat: { peak: [-30, -30], magnitude: [-35, -35] },
+        }) as never,
+    )
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 120))
+    })
+    const lost = (name: string) =>
+      !!host
+        .querySelector(`button[aria-label="Mute ${name}"]`)
+        ?.closest('div.border-b')
+        ?.querySelector('[data-not-connected]')
+    expect(lost('Mic')).toBe(true)
+    expect(lost('Chat')).toBe(false)
+  })
+
+  it('says there is no sound yet on a vertical scene without one (rule 11)', async () => {
+    await mount({ canvas: 'vertical', here: [] })
+    expect(host.textContent).toContain('No sound here yet.')
+  })
+
+  it('keeps hearing a sound per sound: the Hear button is the sound’s own and goes as the main one (rule 12)', async () => {
+    const { api } = await mount({ canvas: 'vertical' })
+    expect(buttons('Hear Mic in your headphones')).toHaveLength(1)
+    await act(async () => buttons('Hear Mic in your headphones')[0]!.click())
+    expect(api.setAudio).toHaveBeenCalledWith('Mic', { monitor: 'me_and_stream' })
+  })
+
+  it('says “Uses main sound” above the mixing desk too (rule 10)', async () => {
+    localStorage.setItem(
+      'fc-studio-mixer',
+      JSON.stringify({ vertical: true, locked: [], hidden: [], decay: 'fast', activeOnly: false }),
+    )
+    await mount({ canvas: 'vertical', cut: true })
+    expect(host.querySelector('[data-uses-main-sound]')).not.toBeNull()
+  })
 })
