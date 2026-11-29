@@ -680,3 +680,275 @@ describe('AudioDock on the vertical picture', () => {
     expect(api.setAudio).toHaveBeenCalledWith('Mic', { muted: true })
   })
 })
+
+describe('AudioDock with the vertical picture on', () => {
+  let host: HTMLDivElement
+  let root: Root | null = null
+  beforeEach(() => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    localStorage.removeItem('fc-studio-mixer')
+    host = document.body.appendChild(document.createElement('div'))
+    useLive.setState({ conn: { client: {} } as never })
+  })
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    host.remove()
+    document.body.innerHTML = ''
+    useLive.setState({ conn: null })
+    currentToasts().forEach((t) => dismissToast(t.id))
+  })
+
+  // Main scenes: "Main" (Mic, Music). Vertical scenes: "Tall" (Mic, Chat). The Mic is in both.
+  const lists: Record<string, EngineAudio[]> = {
+    'Main:main': [
+      makeAudio({ name: 'Mic', volume_db: -4 }),
+      makeAudio({ name: 'Music', volume_db: -10 }),
+    ],
+    'Tall:vertical': [
+      makeAudio({ name: 'Mic', volume_db: -4, vertical_linked: true }),
+      makeAudio({ name: 'Chat', volume_db: -8, vertical_linked: false }),
+    ],
+  }
+
+  async function mount(opts: {
+    canvas: 'main' | 'vertical'
+    verticalOn?: boolean
+    cut?: boolean
+    here?: EngineAudio[]
+    stale?: boolean
+  }) {
+    const verticalOn = opts.verticalOn ?? true
+    const api = {
+      audio: vi.fn(async (scene: string, canvas?: 'main' | 'vertical') => {
+        const hit = lists[`${scene}:${canvas ?? 'main'}`]
+        return (hit ?? []).map((x) => ({ ...x }))
+      }),
+      items: vi.fn(async () => []),
+      sources: vi.fn(async () => []),
+      levels: vi.fn(async () => ({})),
+      setAudio: vi.fn(async () => undefined),
+    }
+    const statsStore = createDeskStatsStore()
+    const here =
+      opts.here ??
+      (opts.canvas === 'vertical' ? lists['Tall:vertical']! : lists['Main:main']!).map((x) => ({
+        ...x,
+      }))
+    const desk = {
+      api,
+      scenes: {
+        data: {
+          current: 'Main',
+          scenes: [{ name: 'Main' }],
+          ...(verticalOn
+            ? {
+                vertical: {
+                  current: 'Tall',
+                  width: 1080,
+                  height: 1920,
+                  scenes: [{ name: 'Tall' }],
+                },
+              }
+            : {}),
+        },
+        set: vi.fn(),
+        reload: vi.fn(),
+      },
+      scene: opts.canvas === 'vertical' ? 'Tall' : 'Main',
+      canvas: opts.canvas,
+      pictureScenes: opts.canvas === 'vertical' ? [{ name: 'Tall' }] : [{ name: 'Main' }],
+      pictureCurrent: opts.canvas === 'vertical' ? 'Tall' : 'Main',
+      allScenes: [{ name: 'Main' }, { name: 'Tall' }],
+      items: { data: [], set: vi.fn(), reload: vi.fn() },
+      audio: { data: here, set: vi.fn(), reload: vi.fn() },
+      kinds: { data: { inputs: [], filters: [], transitions: [], encoders: [], outputs: [] } },
+      prefs: { data: {} },
+      refresh: vi.fn(),
+      undone: 0,
+      bumpUndone: vi.fn(),
+      selected: null,
+      select: vi.fn(),
+      also: [],
+      itemMenu: { current: null },
+      editing: null,
+      edit: vi.fn(),
+      editTab: null,
+      adding: null,
+      setAdding: vi.fn(),
+      stats: null,
+      setStats: statsStore.set,
+      openSettings: vi.fn(),
+      goLive: {
+        cut: { source: opts.cut ? 'cut' : 'canvas' },
+        destinations: [{ id: 'yt', canvas: 'vertical', enabled: true }],
+      },
+    } as unknown as Desk
+    root = createRoot(host)
+    const render = async (d: Desk) => {
+      await act(async () => {
+        root!.render(
+          <DeskProvider value={d} statsStore={statsStore}>
+            <AudioDock />
+          </DeskProvider>,
+        )
+      })
+      await act(async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+    }
+    await render(desk)
+    return { api, desk, render }
+  }
+
+  const buttons = (label: string) => [
+    ...host.querySelectorAll<HTMLButtonElement>(`button[aria-label="${label}"]`),
+  ]
+  const allTab = async () => {
+    const b = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+      (x) => x.textContent === 'All' || x.getAttribute('aria-pressed') !== null,
+    )
+    const seg = host.querySelector<HTMLElement>('[aria-label="Which sounds"] button:last-child')
+    await act(async () => (seg ?? b)!.click())
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+  }
+
+  it('shows the vertical scene’s sounds on the vertical side, not the main scenes’ (rules 4, 5)', async () => {
+    await mount({ canvas: 'vertical' })
+    expect(buttons('Mute Mic')).toHaveLength(1)
+    expect(buttons('Mute Chat')).toHaveLength(1)
+    expect(buttons('Mute Music')).toHaveLength(0)
+    expect(host.querySelector('[data-mix="main"]')).toBeNull()
+  })
+
+  it('shows the main scenes’ sounds on the wide side, with no link icons (rule 5)', async () => {
+    await mount({ canvas: 'main' })
+    expect(buttons('Mute Music')).toHaveLength(1)
+    expect(buttons('Mute Chat')).toHaveLength(0)
+    expect(host.querySelector('[data-vertical-link]')).toBeNull()
+  })
+
+  it('lists All as a Main and a Vertical group; a sound in both is in both with its own fader (rule 6)', async () => {
+    const { api } = await mount({ canvas: 'main' })
+    await allTab()
+    const groups = [...host.querySelectorAll<HTMLElement>('[data-mix]')]
+    expect(groups.map((g) => g.dataset.mix)).toEqual(['main', 'vertical'])
+    expect(groups[0]!.querySelector('h3')!.textContent).toBe('Main')
+    expect(groups[1]!.querySelector('h3')!.textContent).toBe('Vertical')
+    const names = (g: HTMLElement) =>
+      [...g.querySelectorAll('button[aria-label^="Mute "]')].map((b) =>
+        b.getAttribute('aria-label'),
+      )
+    expect(names(groups[0]!)).toEqual(['Mute Mic', 'Mute Music'])
+    expect(names(groups[1]!)).toEqual(['Mute Mic', 'Mute Chat'])
+    // Each group reads its own mix's meters and sliders.
+    expect(api.levels).toHaveBeenCalledWith(['Mic', 'Music'], 'fast')
+    expect(api.levels).toHaveBeenCalledWith(['Mic', 'Chat'], 'fast', 'vertical')
+    // Muting the Mic in the vertical group moves only that mix's mute.
+    await act(async () =>
+      groups[1]!.querySelector<HTMLButtonElement>('button[aria-label="Mute Mic"]')!.click(),
+    )
+    expect(api.setAudio).toHaveBeenCalledWith('Mic', { canvas: 'vertical', muted: true })
+    const after = [...host.querySelectorAll<HTMLElement>('[data-mix]')]
+    expect(after[0]!.querySelector('button[aria-label="Mute Mic"]')).not.toBeNull()
+    expect(after[1]!.querySelector('button[aria-label="Unmute Mic"]')).not.toBeNull()
+  })
+
+  it('lists All as one flat list when the vertical picture is off (rule 13)', async () => {
+    await mount({ canvas: 'main', verticalOn: false })
+    await allTab()
+    expect(host.querySelector('[data-mix] h3')).toBeNull()
+    expect(host.querySelector('[data-vertical-link]')).toBeNull()
+    expect(buttons('Mute Mic')).toHaveLength(1)
+  })
+
+  it('shows a link icon per sound that says whether it follows main; a vertical move unlinks it, a click links it again (rule 7)', async () => {
+    const { api, desk } = await mount({ canvas: 'vertical' })
+    const mic = host.querySelector<HTMLButtonElement>('button[aria-label="Follow main for Mic"]')!
+    const chat = host.querySelector<HTMLButtonElement>('button[aria-label="Follow main for Chat"]')!
+    expect(mic.getAttribute('aria-pressed')).toBe('true')
+    expect(mic.dataset.verticalLink).toBe('linked')
+    expect(chat.getAttribute('aria-pressed')).toBe('false')
+    expect(chat.dataset.verticalLink).toBe('unlinked')
+    // Muting it on the vertical side unlinks it, shown at once (the list is the desk's).
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('button[aria-label="Mute Mic"]')!.click(),
+    )
+    expect(api.setAudio).toHaveBeenCalledWith('Mic', { canvas: 'vertical', muted: true })
+    const set = (desk.audio.set as ReturnType<typeof vi.fn>).mock.calls[0]![0] as (
+      l: EngineAudio[] | null,
+    ) => EngineAudio[]
+    const next = set(desk.audio.data)
+    expect(next.find((x) => x.name === 'Mic')).toMatchObject({
+      muted: true,
+      vertical_linked: false,
+    })
+    expect(next.find((x) => x.name === 'Chat')).toMatchObject({ vertical_linked: false })
+    // Clicking the unlinked one links it again, with no value (the main ones are copied back), and
+    // the lists are read again for them.
+    api.setAudio.mockClear()
+    await act(async () => chat.click())
+    expect(api.setAudio).toHaveBeenCalledWith('Chat', { canvas: 'vertical', vertical_linked: true })
+    expect(desk.audio.reload).toHaveBeenCalled()
+    // A linked one clicked unlinks it without changing a value.
+    api.setAudio.mockClear()
+    await act(async () => mic.click())
+    expect(api.setAudio).toHaveBeenCalledWith('Mic', { canvas: 'vertical', vertical_linked: false })
+  })
+
+  it('moves a linked vertical sound with its main one in All, and not an unlinked one (rule 7)', async () => {
+    await mount({ canvas: 'main' })
+    await allTab()
+    const main = () => [...host.querySelectorAll<HTMLElement>('[data-mix]')][0]!
+    await act(async () =>
+      main().querySelector<HTMLButtonElement>('button[aria-label="Mute Mic"]')!.click(),
+    )
+    const tall = [...host.querySelectorAll<HTMLElement>('[data-mix]')][1]!
+    expect(tall.querySelector('button[aria-label="Unmute Mic"]')).not.toBeNull()
+  })
+
+  it('dims a muted sound’s meter on the vertical side like the main one (rule 9)', async () => {
+    lists['Tall:vertical'] = [
+      makeAudio({ name: 'Mic', muted: true, vertical_linked: false }),
+      makeAudio({ name: 'Chat', vertical_linked: false }),
+    ]
+    try {
+      await mount({ canvas: 'vertical' })
+      const dimmed = (name: string) => {
+        const row = host
+          .querySelector<HTMLElement>(
+            `button[aria-label="Mute ${name}"], button[aria-label="Unmute ${name}"]`,
+          )!
+          .closest('div.border-b')!
+        return !!row.querySelector('.grayscale')
+      }
+      expect(dimmed('Mic')).toBe(true)
+      expect(dimmed('Chat')).toBe(false)
+    } finally {
+      lists['Tall:vertical'] = [
+        makeAudio({ name: 'Mic', volume_db: -4, vertical_linked: true }),
+        makeAudio({ name: 'Chat', volume_db: -8, vertical_linked: false }),
+      ]
+    }
+  })
+
+  it('says “Uses main sound” on the vertical side only when its destinations are cut (rule 10)', async () => {
+    await mount({ canvas: 'vertical', cut: true })
+    expect(host.querySelector('[data-uses-main-sound]')).not.toBeNull()
+    await act(async () => root?.unmount())
+    root = null
+    host.innerHTML = ''
+    await mount({ canvas: 'vertical', cut: false })
+    expect(host.querySelector('[data-uses-main-sound]')).toBeNull()
+    await act(async () => root?.unmount())
+    root = null
+    host.innerHTML = ''
+    // The wide side never says it.
+    await mount({ canvas: 'main', cut: true })
+    expect(host.querySelector('[data-uses-main-sound]')).toBeNull()
+  })
+})

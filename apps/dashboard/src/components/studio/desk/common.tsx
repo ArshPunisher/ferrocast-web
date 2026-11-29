@@ -72,6 +72,7 @@ import {
   type EngineScreen,
   type EngineStats,
   type EngineTransform,
+  type GoLiveView,
   type StudioSettings,
 } from '@ferrocast/api'
 import { useClient, type Resource } from '../../../lib/hooks'
@@ -94,12 +95,14 @@ export async function sendAudio(
   canvas: 'main' | 'vertical',
 ): Promise<void> {
   if (canvas !== 'vertical') return api.setAudio(name, patch)
-  const { volume_db, muted, canvas: _ignored, ...own } = patch
+  const { volume_db, muted, vertical_linked, canvas: _ignored, ...own } = patch
   void _ignored
   const mix: EngineAudioChange = {
     canvas: 'vertical',
-    ...(volume_db !== undefined ? { volume_db } : {}),
-    ...(muted !== undefined ? { muted } : {}),
+    // Linking again takes no value with it (the main ones are copied back).
+    ...(vertical_linked !== undefined ? { vertical_linked } : {}),
+    ...(volume_db !== undefined && vertical_linked !== true ? { volume_db } : {}),
+    ...(muted !== undefined && vertical_linked !== true ? { muted } : {}),
   }
   if (Object.keys(mix).length > 1) await api.setAudio(name, mix)
   if (Object.keys(own).length > 0) await api.setAudio(name, own)
@@ -192,6 +195,9 @@ export interface Desk {
   /** Opens Studio settings, at a page ("stream", "audio", "picture", "record", "keys",
    * "advanced"). */
   openSettings: (page?: string) => void
+  /** Go live as the desk last read it: the audio panel reads whether the vertical stream is cut
+   * from the main one (it then carries the main sound). Null until it is read. */
+  goLive?: GoLiveView | null
   /** Opens the named transitions and matrix dialog. */
   openTransitions?: (opts?: { tab?: 'list' | 'matrix'; transitionName?: string }) => void
 }

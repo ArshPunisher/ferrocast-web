@@ -852,6 +852,7 @@ function Running({
       setTransformClip,
       openSettings,
       openTransitions,
+      goLive: view,
     }),
     [
       api,
@@ -895,6 +896,7 @@ function Running({
       transformClip,
       openSettings,
       openTransitions,
+      view,
     ],
   )
   const docks = (id: DockId): React.ReactNode => {

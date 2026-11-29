@@ -13,6 +13,8 @@ import {
   Funnel,
   GearSix,
   Headphones,
+  LinkSimple,
+  LinkSimpleBreak,
   LockSimple,
   LockSimpleOpen,
   PencilSimple,
@@ -458,7 +460,7 @@ export function Meter({
   )
 }
 
-type AudioPatch = Partial<Pick<EngineAudio, 'volume_db' | 'muted' | 'monitor'>>
+type AudioPatch = Partial<Pick<EngineAudio, 'volume_db' | 'muted' | 'monitor' | 'vertical_linked'>>
 
 // What's kept per browser: the view, sounds whose volume is locked, and hidden sounds.
 interface Prefs {
@@ -531,8 +533,12 @@ const HEAR: { value: EngineMonitor; label: string }[] = [
   { value: 'me_and_stream', label: 'Me and the stream' },
 ]
 
+type Side = 'main' | 'vertical'
+
 interface ChannelProps {
   a: EngineAudio
+  /** Which mix its fader, mute and meter are: the wide picture's or the vertical one's. */
+  side: Side
   feed: LevelFeed
   locked: boolean
   onAudio: (patch: AudioPatch) => void
@@ -583,10 +589,55 @@ function HearButton({ a, onAudio }: Pick<ChannelProps, 'a' | 'onAudio'>) {
   )
 }
 
+/** Vertical side only: whether this sound's volume and mute follow the main ones. Moving or muting
+ * it here unlinks it; clicking links it again (it takes the main values back). */
+function LinkButton({
+  a,
+  onAudio,
+  small,
+}: Pick<ChannelProps, 'a' | 'onAudio'> & { small?: boolean }) {
+  const linked = a.vertical_linked !== false
+  const Icon = linked ? LinkSimple : LinkSimpleBreak
+  return (
+    <IconButton
+      size="xs"
+      variant="ghost"
+      label={`Follow main for ${a.name}`}
+      title={linked ? 'Follows the main mix' : 'Its own volume and mute: click to follow main'}
+      aria-pressed={linked}
+      data-vertical-link={linked ? 'linked' : 'unlinked'}
+      className={cx(
+        linked ? 'text-accent-text' : 'text-text-3 hover:text-text',
+        small && 'size-5!',
+      )}
+      onClick={() => onAudio({ vertical_linked: !linked })}
+    >
+      <Icon size={small ? 12 : 15} weight="bold" />
+    </IconButton>
+  )
+}
+
+/** The vertical side's note when every vertical destination is cut from the main stream: that
+ * stream carries the main sound, so these faders and meters are for looking, not for the stream. */
+function UsesMainSound() {
+  return (
+    <div
+      data-uses-main-sound=""
+      className="flex items-center gap-1 px-3 pt-1.5 text-[12px] font-semibold text-text-2"
+    >
+      Uses main sound
+      <InfoTip label="About the vertical stream's sound">
+        The vertical stream is cut from your main stream, so it carries the main sound. These faders
+        show what a vertical stream of its own would hear.
+      </InfoTip>
+    </div>
+  )
+}
+
 const dbText = (a: EngineAudio) =>
   a.muted ? 'Muted' : a.volume_db <= -100 ? 'Silent' : `${a.volume_db.toFixed(1)} dB`
 
-function Row({ a, feed, locked, onAudio, onMenu, decay }: ChannelProps) {
+function Row({ a, side, feed, locked, onAudio, onMenu, decay }: ChannelProps) {
   const lost = useSourceLost(feed, a.name)
   return (
     <div
@@ -678,6 +729,7 @@ function Row({ a, feed, locked, onAudio, onMenu, decay }: ChannelProps) {
             onVolume={(volume_db) => onAudio({ volume_db: Math.round(volume_db * 10) / 10 })}
           />
         </div>
+        {side === 'vertical' && <LinkButton a={a} onAudio={onAudio} />}
         <HearButton a={a} onAudio={onAudio} />
         <IconButton
           size="xs"
@@ -699,7 +751,7 @@ function Row({ a, feed, locked, onAudio, onMenu, decay }: ChannelProps) {
  * meter with its fader, mute and hear, and the name at the bottom (it opens the sound's menu).
  * The dB scale is printed once beside the strips (DeskScale), not on each.
  */
-function Strip({ a, feed, locked, onAudio, onMenu, decay }: ChannelProps) {
+function Strip({ a, side, feed, locked, onAudio, onMenu, decay }: ChannelProps) {
   const lost = useSourceLost(feed, a.name)
   return (
     <div
@@ -709,13 +761,16 @@ function Strip({ a, feed, locked, onAudio, onMenu, decay }: ChannelProps) {
         a.muted && 'border-danger/30',
       )}
     >
-      <span
-        className={cx(
-          'h-5 font-mono text-[12.5px] leading-5 font-bold tabular-nums',
-          a.muted ? 'text-danger' : 'text-text-2',
-        )}
-      >
-        {a.muted ? 'Muted' : a.volume_db <= -100 ? 'Silent' : a.volume_db.toFixed(1)}
+      <span className="flex h-5 items-center gap-0.5">
+        <span
+          className={cx(
+            'font-mono text-[12.5px] leading-5 font-bold tabular-nums',
+            a.muted ? 'text-danger' : 'text-text-2',
+          )}
+        >
+          {a.muted ? 'Muted' : a.volume_db <= -100 ? 'Silent' : a.volume_db.toFixed(1)}
+        </span>
+        {side === 'vertical' && <LinkButton a={a} onAudio={onAudio} small />}
       </span>
       {lost && (
         <span
@@ -879,44 +934,122 @@ export function AudioDock() {
   // Advanced audio: open on one sound's name, or '' for all.
   const [advanced, setAdvanced] = useState<string | null>(null)
   const { open, menu } = useContextMenu()
-  const names = pictureScenes.map((x) => x.name).join('\n')
-  // Every scene's sounds, each once, plus which scenes contain each sound for All-view removal.
+  // The vertical picture is on (and Studio Mode isn't hiding it): "All" then lists both mixes.
+  const verticalOn = !desk.scenes.data?.preview && !!desk.scenes.data?.vertical
+  const wideNames = (desk.scenes.data?.scenes ?? []).map((x) => x.name)
+  const tallNames = (desk.scenes.data?.vertical?.scenes ?? []).map((x) => x.name)
+  const pictureNames = pictureScenes.map((x) => x.name)
+  const wanted: { side: Side; scenes: string[] }[] = verticalOn
+    ? [
+        { side: 'main', scenes: wideNames },
+        { side: 'vertical', scenes: tallNames },
+      ]
+    : [{ side: canvas, scenes: pictureNames }]
+  const names = wanted.map((w) => `${w.side}:${w.scenes.join('\n')}`).join('\u0001')
+  // Every scene's sounds, each once per mix, plus which scenes contain each sound for All-view
+  // removal.
   const every = useResource(async () => {
-    if (!all || !names || scenesSettling) return null
-    const sceneNames = names.split('\n')
-    const lists = await Promise.all(
-      sceneNames.map(async (n) => [n, await api.audio(n, canvas)] as const),
+    if (!all || !wanted.some((w) => w.scenes.length) || scenesSettling) return null
+    const groups = await Promise.all(
+      wanted.map(async (w) => {
+        const lists = await Promise.all(
+          w.scenes.map(async (n) => [n, await api.audio(n, w.side)] as const),
+        )
+        const scenesByName: Record<string, string[]> = {}
+        const seen = new Set<string>()
+        const list: EngineAudio[] = []
+        for (const [sc, items] of lists) {
+          for (const a of items) {
+            const owners = (scenesByName[a.name] ??= [])
+            if (!owners.includes(sc)) owners.push(sc)
+            if (!seen.has(a.name)) {
+              seen.add(a.name)
+              list.push(a)
+            }
+          }
+        }
+        return { side: w.side, list, scenesByName }
+      }),
     )
-    const scenesByName: Record<string, string[]> = {}
-    const seen = new Set<string>()
-    const list: EngineAudio[] = []
-    for (const [sc, items] of lists) {
-      for (const a of items) {
-        const owners = (scenesByName[a.name] ??= [])
-        if (!owners.includes(sc)) owners.push(sc)
-        if (!seen.has(a.name)) {
-          seen.add(a.name)
-          list.push(a)
+    return { groups }
+    // `wanted` is read through `names`, its signature.
+  }, [api, all, names, audio.data, collectionKey, scenesSettling])
+  // What is shown: one list, or (All, with the vertical picture on) a Main one and a Vertical one.
+  const lists: { side: Side; list: EngineAudio[] }[] | null = all
+    ? (every.data?.groups.map((g) => ({ side: g.side, list: g.list })) ?? null)
+    : audio.data
+      ? [{ side: canvas, list: audio.data }]
+      : null
+  const groups = lists?.map((g) => ({
+    side: g.side,
+    shown: g.list.filter(
+      (a) => !prefs.hidden.includes(a.name) && (!prefs.activeOnly || a.active !== false),
+    ),
+  }))
+  const labelled = !!groups && groups.length > 1
+  const total = lists?.reduce((n, g) => n + g.list.length, 0) ?? 0
+  const shownCount = groups?.reduce((n, g) => n + g.shown.length, 0) ?? 0
+  const hiddenHere = total - shownCount
+  const namesOf = (side: Side) =>
+    groups?.filter((g) => g.side === side).flatMap((g) => g.shown.map((a) => a.name)) ?? []
+  // One poller per mix: the vertical meters read the sound as the vertical mix would hear it.
+  const feeds: Record<Side, LevelFeed> = {
+    main: useLevelFeed(api, namesOf('main'), 'main'),
+    vertical: useLevelFeed(api, namesOf('vertical'), 'vertical'),
+  }
+  // The vertical stream is cut from the main one: it carries the main sound.
+  const usesMain =
+    verticalOn &&
+    desk.goLive?.cut?.source === 'cut' &&
+    (desk.goLive.destinations ?? []).some((d) => d.canvas === 'vertical' && d.enabled)
+  const ownersOf = (name: string) => [
+    ...new Set(every.data?.groups.flatMap((g) => g.scenesByName[name] ?? []) ?? []),
+  ]
+
+  const setAudio = (name: string, patch: AudioPatch, side: Side) => {
+    const touches = patch.volume_db !== undefined || patch.muted !== undefined
+    // Shown at once; the engine follows. A change on the vertical side unlinks it, a change on the
+    // main one moves the vertical row of a sound that is still linked.
+    const apply = (x: EngineAudio, on: Side): EngineAudio => {
+      if (x.name !== name) return x
+      if (on === side) {
+        return {
+          ...x,
+          ...patch,
+          ...(side === 'vertical' && touches ? { vertical_linked: false } : {}),
         }
       }
+      // The headphones are the sound's own (one monitor): the same on both mixes' rows.
+      const hear = patch.monitor !== undefined ? { monitor: patch.monitor } : {}
+      if (side === 'vertical') {
+        const flag = patch.vertical_linked ?? (touches ? false : undefined)
+        return { ...x, ...hear, ...(flag === undefined ? {} : { vertical_linked: flag }) }
+      }
+      if (x.vertical_linked === false) return { ...x, ...hear }
+      return {
+        ...x,
+        ...hear,
+        ...(patch.volume_db !== undefined ? { volume_db: patch.volume_db } : {}),
+        ...(patch.muted !== undefined ? { muted: patch.muted } : {}),
+      }
     }
-    return { list, scenesByName }
-  }, [api, all, names, canvas, audio.data, collectionKey, scenesSettling])
-  const list = all ? (every.data?.list ?? null) : audio.data
-  const shown = list?.filter(
-    (a) => !prefs.hidden.includes(a.name) && (!prefs.activeOnly || a.active !== false),
-  )
-  const hiddenHere = (list?.length ?? 0) - (shown?.length ?? 0)
-  const feed = useLevelFeed(api, shown?.map((a) => a.name) ?? [], canvas)
-
-  const setAudio = (name: string, patch: AudioPatch) => {
-    // Shown at once; the engine follows.
-    audio.set((l) => (l ?? []).map((x) => (x.name === name ? { ...x, ...patch } : x)))
+    audio.set((l) => (l ?? []).map((x) => apply(x, canvas)))
     every.set(
       (prev) =>
-        prev && { ...prev, list: prev.list.map((x) => (x.name === name ? { ...x, ...patch } : x)) },
+        prev && {
+          ...prev,
+          groups: prev.groups.map((g) => ({ ...g, list: g.list.map((x) => apply(x, g.side)) })),
+        },
     )
-    void run(`audio:${name}`, () => sendAudio(api, name, patch, canvas), { quiet: false })
+    void run(`audio:${name}`, () => sendAudio(api, name, patch, side), { quiet: false }).then(
+      () => {
+        // Linking again takes the main values: read them.
+        if (patch.vertical_linked === true) {
+          audio.reload()
+          every.reload()
+        }
+      },
+    )
   }
 
   const requestRemove = async (a: EngineAudio) => {
@@ -934,7 +1067,7 @@ export function AudioDock() {
     const resolved = await run(
       'remove-lookup',
       async () => {
-        let ownerScenes = every.data?.scenesByName[a.name] ?? []
+        let ownerScenes = ownersOf(a.name)
         try {
           const srcs = await api.sources()
           const match = srcs.find((s) => s.name === a.name)
@@ -1031,13 +1164,13 @@ export function AudioDock() {
     disabled: prefs.hidden.length === 0,
     onSelect: () => setPrefs((p) => ({ ...p, hidden: [] })),
   }
-  const channelMenu = (a: EngineAudio): MenuItem[] => {
+  const channelMenu = (a: EngineAudio, side: Side): MenuItem[] => {
     const locked = prefs.locked.includes(a.name)
     return [
       {
         label: a.muted ? 'Unmute' : 'Mute',
         icon: a.muted ? SpeakerHigh : SpeakerSlash,
-        onSelect: () => setAudio(a.name, { muted: !a.muted }),
+        onSelect: () => setAudio(a.name, { muted: !a.muted }, side),
       },
       {
         label: 'Hear it',
@@ -1045,7 +1178,7 @@ export function AudioDock() {
         items: HEAR.map((h) => ({
           label: h.label,
           checked: a.monitor === h.value,
-          onSelect: () => setAudio(a.name, { monitor: h.value }),
+          onSelect: () => setAudio(a.name, { monitor: h.value }, side),
         })),
       },
       {
@@ -1090,15 +1223,18 @@ export function AudioDock() {
       },
     ]
   }
-  const props = (a: EngineAudio): ChannelProps => ({
+  const props = (a: EngineAudio, side: Side): ChannelProps => ({
     a,
-    feed,
+    side,
+    feed: feeds[side],
     locked: prefs.locked.includes(a.name),
-    onAudio: (p) => setAudio(a.name, p),
-    onMenu: (e) => open(e, a.name, channelMenu(a)),
+    onAudio: (p) => setAudio(a.name, p, side),
+    onMenu: (e) => open(e, a.name, channelMenu(a, side)),
     decay: DECAY[prefs.decay],
   })
   const error = all ? every.error : audio.error
+  const title = (side: Side) => (side === 'vertical' ? 'Vertical' : 'Main')
+  const note = usesMain && (labelled ? false : canvas === 'vertical')
 
   return (
     <section aria-label="Audio" className="flex min-h-0 flex-1 flex-col">
@@ -1107,6 +1243,8 @@ export function AudioDock() {
         info={
           <InfoTip label="About audio">
             Every scene has its own sounds. Everywhere: in all scenes. Right-click a sound for more.
+            {verticalOn &&
+              ' The vertical picture has its own volume and mute for each sound; the link keeps them the same as the main ones.'}
           </InfoTip>
         }
         actions={
@@ -1177,26 +1315,66 @@ export function AudioDock() {
           ])
         }
       >
-        {error && !list ? (
+        {note && <UsesMainSound />}
+        {error && !lists ? (
           <LoadError error={error} onRetry={all ? every.reload : audio.reload} />
-        ) : !list || !shown ? (
+        ) : !lists || !groups ? (
           <Skeleton className="m-1.5 h-28" />
-        ) : shown.length === 0 ? (
+        ) : shownCount === 0 && !labelled ? (
           <p className="m-0 p-3 text-[13.5px] font-medium text-text-2">
-            {list.length > 0 ? 'Every sound here is hidden.' : 'No sound here yet.'}
+            {total > 0 ? 'Every sound here is hidden.' : 'No sound here yet.'}
           </p>
         ) : prefs.vertical ? (
           // Short of room the desk scrolls, so Mute, Hear and the name stay reachable.
           <div className="flex h-full min-h-[200px] gap-1.5">
             <DeskScale />
-            {shown.map((a) => (
-              <Strip key={a.name} {...props(a)} />
+            {groups.map((g) => (
+              <div
+                key={g.side}
+                role={labelled ? 'group' : undefined}
+                aria-label={labelled ? title(g.side) : undefined}
+                data-mix={g.side}
+                className="flex gap-1.5"
+              >
+                {labelled && (
+                  <span className="flex w-4 shrink-0 flex-col items-center gap-1 text-[11px] font-extrabold text-text-3 [writing-mode:vertical-rl] rotate-180">
+                    {title(g.side)}
+                  </span>
+                )}
+                {g.shown.map((a) => (
+                  <Strip key={`${g.side}:${a.name}`} {...props(a, g.side)} />
+                ))}
+              </div>
             ))}
           </div>
         ) : (
           <div className="@container flex flex-col pb-2">
-            {shown.map((a) => (
-              <Row key={a.name} {...props(a)} />
+            {groups.map((g) => (
+              <section
+                key={g.side}
+                data-mix={g.side}
+                {...(labelled ? { 'aria-labelledby': `audio-mix-${g.side}` } : {})}
+              >
+                {labelled && (
+                  <>
+                    <h3
+                      id={`audio-mix-${g.side}`}
+                      className="m-0 border-b border-line bg-surface-2 px-3 py-1 text-[12px] font-extrabold tracking-wide text-text-2 uppercase"
+                    >
+                      {title(g.side)}
+                    </h3>
+                    {g.side === 'vertical' && usesMain && <UsesMainSound />}
+                    {g.shown.length === 0 && (
+                      <p className="m-0 p-3 text-[13.5px] font-medium text-text-2">
+                        No sound here yet.
+                      </p>
+                    )}
+                  </>
+                )}
+                {g.shown.map((a) => (
+                  <Row key={`${g.side}:${a.name}`} {...props(a, g.side)} />
+                ))}
+              </section>
             ))}
           </div>
         )}
