@@ -592,10 +592,14 @@ describe('golive-list-model (List 3b API state mapping)', () => {
         primaryAction: { kind: 'open_quality', label: 'Open quality' },
       },
     })
+    // Advice, not a failure: the row is amber and never says ERROR (Kick closing the stream is
+    // the failed state's, in red).
     expect(vm.mainRows[1]).toMatchObject({
-      tagKind: 'error',
-      tagLabel: 'ERROR',
-      line2: { kind: 'status', tone: 'error', text: "Over Kick's 8 Mbps limit" },
+      tagKind: 'off',
+      tagLabel: 'OFF',
+      pipTone: 'warn',
+      rowTint: 'warn',
+      line2: { kind: 'status', tone: 'warn', text: "Over Kick's 8 Mbps limit" },
       popover: {
         primaryAction: {
           kind: 'set_quality',
@@ -664,9 +668,11 @@ describe('golive-list-model (List 3b API state mapping)', () => {
     })
     const vmBudget = buildGoLiveDockVM(budgetView, { usesObs: false, qualityOptionsById: {} })
     expect(vmBudget.mainRows[1]).toMatchObject({
-      tagKind: 'error',
-      tagLabel: 'ERROR',
-      line2: { kind: 'status', tone: 'error', text: 'Too many qualities' },
+      tagKind: 'live',
+      tagLabel: 'LIVE',
+      pipTone: 'warn',
+      rowTint: 'warn',
+      line2: { kind: 'status', tone: 'warn', text: 'Too many qualities' },
       popover: {
         primaryAction: { kind: 'set_quality', label: 'Match Twitch' },
       },
@@ -700,8 +706,18 @@ describe('golive-list-model (List 3b API state mapping)', () => {
     })
     const vm = buildGoLiveDockVM(view, { usesObs: false, qualityOptionsById: {} })
     expect(vm.footer).not.toMatchObject({ text: 'Nothing is sending' })
-    expect(vm.mainRows[0]).toMatchObject({ tagKind: 'error' })
+    // Still LIVE and amber: a stream over its platform's rate is advice, never a red ERROR.
+    expect(vm.mainRows[0]).toMatchObject({
+      tagKind: 'live',
+      tagLabel: 'LIVE',
+      pipTone: 'warn',
+      rowTint: 'warn',
+    })
     expect(vm.footer.mode === 'summary' ? vm.footer.problems.length : -1).toBe(1)
+    expect(
+      vm.footer.mode === 'summary' ? vm.footer.problems.every((p) => p.tone === 'warn') : false,
+    ).toBe(true)
+    expect(vm.footer.mode === 'summary' ? vm.footer.problemLinkTone : null).toBe('warn')
   })
 
   it('does not say nothing is sending while an unticked backup is delivering', () => {

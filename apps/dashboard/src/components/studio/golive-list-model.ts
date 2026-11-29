@@ -461,14 +461,15 @@ export function buildDestinationRowVM(
     return {
       dest: d,
       liveFor,
-      tagKind: 'error',
-      tagLabel: 'ERROR',
-      pipTone: 'error',
+      // Advice, not a failure: the stream goes on, so the tag stays LIVE (or OFF) and the row is amber.
+      tagKind: isSending(d, liveFor) ? 'live' : 'off',
+      tagLabel: isSending(d, liveFor) ? 'LIVE' : 'OFF',
+      pipTone: 'warn',
       pipPulse: false,
-      rowTint: 'error',
+      rowTint: 'warn',
       line2: {
         kind: 'status',
-        tone: 'error',
+        tone: 'warn',
         spinner: false,
         icon: 'warn',
         text: 'Too many qualities',
@@ -483,14 +484,14 @@ export function buildDestinationRowVM(
         body: maxSessions
           ? `Your PC can run ${maxSessions} at once. Match another platform's quality and they share one.`
           : "Match another platform's quality so they share one encode.",
-        tone: 'error',
+        tone: 'warn',
         primaryAction: action,
       },
       problemItem: {
         destId: d.id,
         destName: d.name,
         reason: 'Too many qualities',
-        tone: 'error',
+        tone: 'warn',
         action,
       },
     }
@@ -518,14 +519,15 @@ export function buildDestinationRowVM(
     return {
       dest: d,
       liveFor,
-      tagKind: 'error',
-      tagLabel: 'ERROR',
-      pipTone: 'error',
+      // Advice, not a failure: the stream goes on, so the tag stays LIVE (or OFF) and the row is amber.
+      tagKind: isSending(d, liveFor) ? 'live' : 'off',
+      tagLabel: isSending(d, liveFor) ? 'LIVE' : 'OFF',
+      pipTone: 'warn',
       pipPulse: false,
-      rowTint: 'error',
+      rowTint: 'warn',
       line2: {
         kind: 'status',
-        tone: 'error',
+        tone: 'warn',
         spinner: false,
         icon: 'warn',
         text: firstIssue.summary,
@@ -538,14 +540,14 @@ export function buildDestinationRowVM(
       popover: {
         title: `Over ${d.name}'s limit`,
         body: firstIssue.detail || firstIssue.summary,
-        tone: 'error',
+        tone: 'warn',
         primaryAction: action,
       },
       problemItem: {
         destId: d.id,
         destName: d.name,
         reason: firstIssue.summary,
-        tone: 'error',
+        tone: 'warn',
         action,
       },
     }
@@ -596,12 +598,13 @@ export function buildDestinationRowVM(
     return {
       dest: d,
       liveFor,
-      tagKind: 'error',
-      tagLabel: 'ERROR',
-      pipTone: 'error',
+      // Advice, not a failure: the stream goes on, so the tag stays LIVE (or OFF) and the row is amber.
+      tagKind: isSending(d, liveFor) ? 'live' : 'off',
+      tagLabel: isSending(d, liveFor) ? 'LIVE' : 'OFF',
+      pipTone: 'warn',
       pipPulse: false,
-      rowTint: 'error',
-      line2: { kind: 'status', tone: 'error', spinner: false, icon: 'warn', text: reason },
+      rowTint: 'warn',
+      line2: { kind: 'status', tone: 'warn', spinner: false, icon: 'warn', text: reason },
       barPct: ratePct,
       barMode: 'rate',
       barDimmed: !liveFor,
@@ -610,10 +613,10 @@ export function buildDestinationRowVM(
       popover: {
         title: reason,
         body: `${d.name} closes streams above ${formatRate(customLimits.max_kbps)} / ${Math.min(customLimits.max_width, customLimits.max_height)}p.`,
-        tone: 'error',
+        tone: 'warn',
         primaryAction: action,
       },
-      problemItem: { destId: d.id, destName: d.name, reason, tone: 'error', action },
+      problemItem: { destId: d.id, destName: d.name, reason, tone: 'warn', action },
     }
   }
 
