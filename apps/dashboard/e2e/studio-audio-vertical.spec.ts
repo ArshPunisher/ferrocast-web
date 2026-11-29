@@ -197,7 +197,7 @@ test.describe('Audio panel, vertical picture', () => {
     await expect(audio.locator('[data-uses-main-sound]')).toHaveCount(0)
   })
 
-  test('a sound added on the vertical picture stays in that scene; the wide picture keeps its default (rule 5)', async ({
+  test('a sound added on the vertical picture stays in that scene; the wide picture does the same (rule 5)', async ({
     page,
     isMobile,
   }) => {
@@ -216,10 +216,10 @@ test.describe('Audio panel, vertical picture', () => {
     await page.getByRole('button', { name: 'Wide picture only' }).click()
     await expect(audio.getByRole('button', { name: 'Mute Desktop Audio' })).toBeVisible()
     await expect(audio.getByRole('button', { name: 'Mute Vertical mic' })).toHaveCount(0)
-    // The wide picture still starts a new sound as Every scene.
+    // The wide picture starts a new sound in its scene too (owner, 29 Nov); Every scene is one tap away.
     await audio.getByRole('button', { name: 'Add sound' }).click()
     await expect(
       page.getByRole('dialog').getByRole('switch', { name: 'Every scene' }),
-    ).toBeChecked()
+    ).not.toBeChecked()
   })
 })

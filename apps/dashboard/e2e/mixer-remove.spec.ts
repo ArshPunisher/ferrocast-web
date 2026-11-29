@@ -48,7 +48,7 @@ test.describe('audio mixer row menu Remove (#1)', () => {
     await removeItem.click()
     const dialog = page.getByRole('alertdialog')
     await expect(dialog).toBeVisible()
-    await expect(dialog).toContainText('Remove Desktop Audio from every scene?')
+    await expect(dialog).toContainText('Remove Desktop Audio from the main picture?')
     await snap(page, 'mixer-remove-confirm-1280.png')
 
     await dialog.getByRole('button', { name: 'Remove' }).click()
