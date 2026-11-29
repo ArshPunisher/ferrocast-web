@@ -207,12 +207,15 @@ function Panel({
   first: Tab | null
   onClose: () => void
 }) {
-  const { api, audio, items, scene, refresh, edit, kinds, canvas, undone, selected } = useDesk()
+  const { api, audio, items, scene, refresh, edit, kinds, canvas, undone, selected, allScenes } =
+    useDesk()
   const { run, busy } = useAction()
   const [rename, setRename] = useState(name)
   // Removing asks once more: the button turns into "Sure? Remove".
   const [sure, setSure] = useState(false)
   const here = audio.data?.find((x) => x.name === name) ?? null
+  // A scene's own filters open the same drawer: a scene is not in the sources' list.
+  const isScene = (allScenes ?? []).some((s) => s.name === name)
   // The one picked in the list when the same source is in the scene twice.
   const item = itemFor(items.data ?? [], name, selected)
   const parent = items.data?.find((i) => i.children.some((c) => c.id === item?.id)) ?? null
@@ -230,9 +233,9 @@ function Panel({
     },
     // Read again when this scene's own lists change (a move out of it is one).
     [api, name, canvas, undone, audio.data, items.data],
-    { enabled: !here && !item && !!audio.data && !!items.data },
+    { enabled: !here && !item && !isScene && !!audio.data && !!items.data },
   )
-  const away = !here && !item ? (elsewhere.data ?? null) : null
+  const away = !here && !item && !isScene ? (elsewhere.data ?? null) : null
   const a = here ?? away?.audio ?? null
   const kind = a?.kind ?? item?.kind ?? away?.use?.kind ?? ''
   // On the vertical picture, the meter reads what the vertical canvas's mix hears.
@@ -385,7 +388,7 @@ function Panel({
           <X size={15} />
         </IconButton>
       </header>
-      {away?.use && away.use.scenes.length > 0 && (
+      {away?.use && away.use.scenes.length > 0 && !away.use.scenes.includes(scene) && (
         <p
           data-not-in-scene=""
           title={`Not in this scene · plays in ${away.use.scenes.join(', ')}`}
@@ -672,7 +675,8 @@ function EverywhereIn({ sound }: { sound: EngineAudio }) {
         muted: main.muted,
         monitor: sound.monitor,
       })
-      if (tall && (tall.volume_db !== main.volume_db || tall.muted !== main.muted)) {
+      // Its own vertical fader and mute come back as they were; a linked one comes back linked.
+      if (tall && tall.vertical_linked === false) {
         await api.setAudio(sound.name, {
           canvas: 'vertical',
           volume_db: tall.volume_db,

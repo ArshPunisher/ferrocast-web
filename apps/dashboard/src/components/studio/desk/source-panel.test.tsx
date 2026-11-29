@@ -753,6 +753,61 @@ describe('the source drawer for a sound that is not in this scene', () => {
     expect(host.querySelector('[data-not-in-scene]')).toBeNull()
   })
 
+  it('does not say a sound is not in the scene it is in (a stale list)', async () => {
+    const { host } = await mountAway([
+      {
+        name: 'Maonocaster G1 Neo 2',
+        kind: 'coreaudio_input_capture',
+        scenes: ['Gameplay', 'Main'],
+      },
+    ])
+    expect(host.querySelector('[data-not-in-scene]')).toBeNull()
+  })
+
+  it('does not close for a scene’s own filters (a scene is not in the sources’ list)', async () => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    useLive.setState({ conn: { client: {} } as never })
+    const api = {
+      filters: vi.fn(async () => []),
+      levels: async () => ({}),
+      sources: vi.fn(async () => []),
+      audio: vi.fn(async () => []),
+      settings: vi.fn(async () => ({})),
+      sourceOptions: vi.fn(async () => []),
+    }
+    const desk = {
+      api,
+      audio: { data: [], set: vi.fn(), reload: vi.fn() },
+      items: { data: [], set: vi.fn(), reload: vi.fn() },
+      kinds: { data: { inputs: [], filters: [], transitions: [], encoders: [], outputs: [] } },
+      scene: 'Gameplay',
+      canvas: 'main',
+      allScenes: [{ name: 'Gameplay' }, { name: 'BRB' }],
+      pictureScenes: [{ name: 'Gameplay' }, { name: 'BRB' }],
+      pictureCurrent: 'Gameplay',
+      editing: 'BRB',
+      edit: vi.fn(),
+      editTab: 'filters',
+      refresh: vi.fn(),
+      undone: 0,
+    } as unknown as Desk
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () =>
+      root!.render(
+        <DeskProvider value={desk}>
+          <SourcePanel />
+        </DeskProvider>,
+      ),
+    )
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30))
+    })
+    expect(desk.edit).not.toHaveBeenCalled()
+    expect(api.sources).not.toHaveBeenCalled()
+    expect(host.querySelector('aside')).not.toBeNull()
+  })
+
   it('says nothing about another scene for a sound that is in this one', async () => {
     const { host } = await mountFilters(
       [],
