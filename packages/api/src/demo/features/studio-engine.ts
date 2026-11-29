@@ -3803,6 +3803,7 @@ export class DemoStudioEngine {
         muted: canvas === 'vertical' ? (s.vertical_muted ?? s.muted) : s.muted,
         monitor: s.monitor,
         active: true,
+        vertical_linked: s.vertical_volume_db === undefined && s.vertical_muted === undefined,
       }))
     }
 
@@ -4835,7 +4836,23 @@ export class DemoStudioEngine {
     }
     if (method === 'PUT' && tail[0] === 'audio' && tail.length === 1) {
       const b = requireObj(body)
-      if (audioCanvas(b.canvas) === 'vertical') {
+      const onCanvas = audioCanvas(b.canvas)
+      if ('vertical_linked' in b) {
+        if (onCanvas !== 'vertical') {
+          throw new HttpError(400, 'invalid', 'vertical_linked: only with canvas "vertical".')
+        }
+        if (typeof b.vertical_linked !== 'boolean') {
+          throw new HttpError(400, 'invalid', 'vertical_linked: true or false.')
+        }
+        if (b.vertical_linked && ('volume_db' in b || 'muted' in b)) {
+          throw new HttpError(
+            400,
+            'invalid',
+            'vertical_linked true links to the main fader and mute: send no volume_db or muted with it.',
+          )
+        }
+      }
+      if (onCanvas === 'vertical') {
         // Only a fader and a mute differ on the vertical canvas's mix.
         const other = [
           'monitor',
@@ -4853,8 +4870,19 @@ export class DemoStudioEngine {
           throw new HttpError(
             400,
             'invalid',
-            'canvas "vertical": only volume_db and muted can differ from the main mix.',
+            'canvas "vertical": only volume_db, muted and vertical_linked can differ from the main mix.',
           )
+        }
+        if (b.vertical_linked === true) {
+          // Linked again: the main fader and mute are the vertical ones from now.
+          delete src.vertical_volume_db
+          delete src.vertical_muted
+          return undefined
+        }
+        // A change here, or unlinking, gives it values of its own: the main ones where it had none.
+        if ('volume_db' in b || 'muted' in b || b.vertical_linked === false) {
+          src.vertical_volume_db ??= src.volume_db
+          src.vertical_muted ??= src.muted
         }
         if (typeof b.volume_db === 'number') src.vertical_volume_db = b.volume_db
         if (typeof b.muted === 'boolean') src.vertical_muted = b.muted

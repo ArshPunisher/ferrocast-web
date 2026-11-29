@@ -2454,4 +2454,71 @@ describe('the vertical canvas mix (canvas: "vertical")', () => {
       engine.dispose()
     }
   })
+
+  it('starts linked, unlinks on a vertical change, and links again with the main values', async () => {
+    const { engine, api } = mk()
+    try {
+      await api.start()
+      expect(await row(api, 'vertical')).toMatchObject({ vertical_linked: true })
+      expect(await row(api, 'main')).toMatchObject({ vertical_linked: true })
+      // Linked: a main change shows on the vertical side too.
+      await api.setAudio('Desktop Audio', { volume_db: -7, muted: true })
+      expect(await row(api, 'vertical')).toMatchObject({ volume_db: -7, muted: true })
+      // A vertical change unlinks both: the mute the other side had is kept as heard.
+      await api.setAudio('Desktop Audio', { canvas: 'vertical', volume_db: -20 })
+      expect(await row(api, 'vertical')).toMatchObject({
+        vertical_linked: false,
+        volume_db: -20,
+        muted: true,
+      })
+      await api.setAudio('Desktop Audio', { muted: false })
+      expect(await row(api, 'vertical')).toMatchObject({ volume_db: -20, muted: true })
+      // Linking again copies the main values back.
+      await api.setAudio('Desktop Audio', { canvas: 'vertical', vertical_linked: true })
+      expect(await row(api, 'vertical')).toMatchObject({
+        vertical_linked: true,
+        volume_db: -7,
+        muted: false,
+      })
+      // Unlinking alone keeps what is heard now.
+      await api.setAudio('Desktop Audio', { canvas: 'vertical', vertical_linked: false })
+      await api.setAudio('Desktop Audio', { volume_db: -1 })
+      expect(await row(api, 'vertical')).toMatchObject({ vertical_linked: false, volume_db: -7 })
+    } finally {
+      engine.dispose()
+    }
+  })
+
+  it('refuses a link on the main mix, and a link with a value', async () => {
+    const { engine, api } = mk()
+    try {
+      await api.start()
+      for (const bad of [
+        { vertical_linked: true },
+        { canvas: 'main', vertical_linked: false },
+        { canvas: 'vertical', vertical_linked: true, volume_db: -3 },
+        { canvas: 'vertical', vertical_linked: true, muted: true },
+        { canvas: 'vertical', vertical_linked: 'yes' },
+      ] as const) {
+        await expect(api.setAudio('Desktop Audio', bad as never)).rejects.toMatchObject({
+          status: 400,
+        })
+      }
+      expect(await row(api, 'vertical')).toMatchObject({ vertical_linked: true })
+    } finally {
+      engine.dispose()
+    }
+  })
+
+  it('reads vertical levels whether or not a vertical stream is live', async () => {
+    const { engine, api } = mk()
+    try {
+      await api.start()
+      // No stream, no vertical destination: the meter still reads the sound at its vertical gain.
+      const tall = (await api.levels(['Desktop Audio'], 'fast', 'vertical'))['Desktop Audio']!
+      expect(tall.peak[0]).toBeGreaterThan(-100)
+    } finally {
+      engine.dispose()
+    }
+  })
 })

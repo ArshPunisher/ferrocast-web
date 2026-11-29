@@ -695,14 +695,23 @@ export interface EngineAudio {
   mic?: boolean
   /** On air in this scene: its item and every scene above it shown. */
   shown?: boolean
+  /** Its fader and mute on the vertical canvas's mix follow the main ones (a new sound's do).
+   * Moving or muting it on the vertical side unlinks them; linking again copies the main values
+   * back. The same on either canvas's list. Missing from older apps (read as linked). */
+  vertical_linked?: boolean
 }
 
 /** What to change in a sound's mixer settings (anything left out stays). */
 export interface EngineAudioChange {
-  /** Main when left out. On `'vertical'` only `volume_db` and `muted` are taken (else a 400). */
+  /** Main when left out. On `'vertical'` only `volume_db`, `muted` and `vertical_linked` are taken
+   * (else a 400). */
   canvas?: EngineAudioCanvas
   volume_db?: number
   muted?: boolean
+  /** Only with `canvas: 'vertical'`. `true` links its vertical fader and mute to the main ones
+   * again (send no `volume_db` or `muted` with it); `false` keeps them where they are now. A
+   * `volume_db` or `muted` on the vertical canvas unlinks them by itself. */
+  vertical_linked?: boolean
   monitor?: EngineMonitor
   balance?: number
   sync_ms?: number
