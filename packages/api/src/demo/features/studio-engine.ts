@@ -2062,7 +2062,8 @@ export class DemoStudioEngine {
   private removeItemsOfSource(sourceName: string, side: 'main' | 'vertical'): void {
     const prune = (list: EngineItem[]): EngineItem[] =>
       list
-        .filter((it) => it.name !== sourceName)
+        // A group of the same name is not the source: its children are looked through.
+        .filter((it) => it.group || it.name !== sourceName)
         .map((it) => (it.children.length ? { ...it, children: prune(it.children) } : it))
     for (const [scene, list] of this.sceneItems) {
       if (this.verticalScenes.includes(scene) === (side === 'vertical')) {
@@ -3908,13 +3909,15 @@ export class DemoStudioEngine {
       if (ch !== 3) {
         // Any other slot holds the one sound put there (what was there is replaced).
         const prev = [...this.sources.values()].find((s) => s.channel === ch)
-        if (prev) this.removeSourceEverywhere(prev.name)
         const name = String(b.name ?? '').trim()
         if (!name) throw new HttpError(400, 'invalid', 'name: a sound needs a name.')
-        if (this.sceneNameTaken(name)) {
+        // Checked before anything goes: the sound it replaces may keep its own name.
+        if (name !== prev?.name && this.sceneNameTaken(name)) {
           throw new HttpError(409, 'studio_name_taken', `"${name}" is taken: pick another name.`)
         }
+        // The snapshot first, so Undo brings the replaced sound and its scene items back.
         this.pushUndo(`Set ${name}`)
+        if (prev) this.removeSourceEverywhere(prev.name)
         const made = this.makeSource(name, String(b.kind ?? 'coreaudio_input_capture'), settings, {
           channel: ch,
           audio: true,
@@ -3950,7 +3953,10 @@ export class DemoStudioEngine {
           this.sources.get(nextName)!.settings.device_id = this.micDeviceId
         }
         const mic = this.sources.get(nextName)
-        if (mic && ('global_main' in b || 'global_vertical' in b)) {
+        // A mic that had gone back to its scenes (off both pictures) is a global one again.
+        const promoted = mic !== undefined && mic.channel == null
+        if (mic && promoted) mic.channel = 3
+        if (mic && (promoted || 'global_main' in b || 'global_vertical' in b)) {
           this.setEverywhere(mic, { main, vertical })
         }
       }
@@ -4941,6 +4947,14 @@ export class DemoStudioEngine {
       const b = requireObj(body)
       const onCanvas = audioCanvas(b.canvas)
       if ('global_main' in b || 'global_vertical' in b) {
+        // The whole patch is checked before anything moves.
+        if ('vertical_linked' in b) {
+          throw new HttpError(
+            400,
+            'invalid',
+            'vertical_linked: only with canvas "vertical", where global_main and global_vertical are refused.',
+          )
+        }
         if (onCanvas === 'vertical') {
           throw new HttpError(
             400,
@@ -4949,7 +4963,7 @@ export class DemoStudioEngine {
           )
         }
         if (src.channel == null) {
-          throw new HttpError(400, 'invalid', `"${name}" doesn't play everywhere.`)
+          throw new HttpError(422, 'studio_failed', `"${name}" doesn't play everywhere.`)
         }
         for (const k of ['global_main', 'global_vertical']) {
           if (k in b && typeof b[k] !== 'boolean') {

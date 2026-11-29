@@ -248,13 +248,18 @@ function Panel({
       // A global sound that plays on the other picture only (taken off this one just now) is not
       // in the sources' list or in this picture's lists: it is the same sound, found there.
       if (!row) {
-        for (const [sc, side] of [
-          [scenes.data?.scenes[0]?.name, 'main'],
-          [scenes.data?.vertical?.scenes[0]?.name, 'vertical'],
-        ] as const) {
-          if (!sc || row) continue
-          row = (await api.audio(sc, side).catch(() => [])).find((x) => x.name === name) ?? null
-        }
+        const asks = [
+          ...(scenes.data?.scenes ?? []).map((s) => [s.name, 'main'] as const),
+          ...(scenes.data?.vertical?.scenes ?? []).map((s) => [s.name, 'vertical'] as const),
+        ]
+        const rows = await Promise.all(
+          asks.map(async ([sc, side]) =>
+            (await api.audio(sc, side).catch(() => [] as EngineAudio[])).find(
+              (x) => x.name === name,
+            ),
+          ),
+        )
+        row = rows.find((r) => r !== undefined) ?? null
       }
       return { use, audio: row }
     },
@@ -620,9 +625,12 @@ function Panel({
             onClick={async () => {
               // An app from before 3.8.3 knows one switch for both pictures: it comes off both.
               const perPicture = a.global_main !== undefined
+              // Off the one picture; with no vertical picture there is no other, it goes from both.
+              const hasTall = (scenes.data?.vertical?.scenes.length ?? 0) > 0
+              const scoped = perPicture && (mix === 'vertical' || hasTall)
               if (!sure) {
                 // What the other picture does with it decides what the second click says.
-                const kept = perPicture
+                const kept = scoped
                   ? await run('remove-lookup', () =>
                       otherPictureKeeps(
                         api,
@@ -639,13 +647,7 @@ function Panel({
                 return
               }
               const ok = await run('remove', () =>
-                done(
-                  api.setChannel(
-                    a.channel ?? 0,
-                    null,
-                    perPicture && keeps ? { from: mix } : undefined,
-                  ),
-                ),
+                done(api.setChannel(a.channel ?? 0, null, scoped ? { from: mix } : undefined)),
               )
               if (!ok) return
               refresh()
@@ -791,7 +793,7 @@ function GlobalPlays({ sound }: { sound: EngineAudio }) {
         (
           await Promise.all(
             list.map(async (n) => {
-              const rows = await api.audio(n, side).catch(() => [] as EngineAudio[])
+              const rows = await api.audio(n, side)
               return rows.some((r) => r.name === sound.name) ? n : null
             }),
           )
@@ -811,6 +813,8 @@ function GlobalPlays({ sound }: { sound: EngineAudio }) {
       tall.join('\n'),
     ],
   )
+  // A failed read is not "Not on vertical": it says so, and asks again.
+  if (shown.error) return <LoadError error={shown.error} onRetry={shown.reload} />
   if (sound.global_main === undefined) {
     // An app from before 3.8.3: one switch for both pictures.
     return <p className="m-0 text-[12.5px] text-text-2">Every scene, on both pictures.</p>
@@ -911,8 +915,12 @@ function PictureBlock({
     const ok = await run(`in:${side}:${scene}`, async () => {
       if (on) return done(api.addExisting(scene, sound.name))
       const items = await api.items(scene)
-      const it = items.flatMap((i) => [i, ...i.children]).find((i) => i.name === sound.name)
-      return it ? done(api.editItem(scene, it.id, 'remove')) : true
+      for (const it of items
+        .flatMap((i) => [i, ...i.children])
+        .filter((i) => i.name === sound.name)) {
+        await api.editItem(scene, it.id, 'remove')
+      }
+      return true
     })
     if (ok) onChanged()
   }
@@ -920,7 +928,14 @@ function PictureBlock({
   // is ever silent in between.
   const playOnlyIn = async () => {
     const ok = await run(`in:${side}:some`, async () => {
-      for (const sc of picked) await api.addExisting(sc, sound.name)
+      // Read what is there now: a scene that already shows it keeps that item, only the missing
+      // ones are added (a retry after a failure never doubles one).
+      for (const sc of picked) {
+        const there = (await api.items(sc))
+          .flatMap((i) => [i, ...i.children])
+          .some((i) => i.name === sound.name)
+        if (!there) await api.addExisting(sc, sound.name)
+      }
       // Only the scenes picked: an item that showed it in another scene of this picture (it was
       // redundant while it played everywhere) goes.
       for (const sc of scenes.filter((x) => !picked.includes(x))) {

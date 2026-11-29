@@ -124,9 +124,8 @@ export async function otherPictureKeeps(
   // No picture there (the vertical one is off): nothing plays it, whatever its hidden switch says.
   if (otherScenes.length === 0 && other === 'vertical') return false
   if (isEverywhere(sound, other)) return true
-  const lists = await Promise.all(
-    otherScenes.map((n) => api.audio(n, other).catch(() => [] as EngineAudio[])),
-  )
+  // A failed read is not an empty scene: it throws, and the caller decides.
+  const lists = await Promise.all(otherScenes.map((n) => api.audio(n, other)))
   return lists.some((l) => l.some((x) => x.name === sound.name))
 }
 

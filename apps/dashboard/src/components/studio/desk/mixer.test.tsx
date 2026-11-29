@@ -64,9 +64,15 @@ describe('resolveRemoveTarget and removeConfirmCopy', () => {
     // On both pictures (a 3.8.2 channel has no switches): taken off one, the other keeps it.
     const both = makeAudio({ name: 'Mic', channel: 3, global_main: true, global_vertical: true })
     const onMain = resolveRemoveTarget({ ...base, audio: both })
-    expect(onMain).toEqual({ mode: 'global', audio: both, side: 'main', keeps: true })
+    expect(onMain).toEqual({ mode: 'global', audio: both, side: 'main', keeps: true, scoped: true })
     const onTall = resolveRemoveTarget({ ...base, audio: both, side: 'vertical' })
-    expect(onTall).toEqual({ mode: 'global', audio: both, side: 'vertical', keeps: true })
+    expect(onTall).toEqual({
+      mode: 'global',
+      audio: both,
+      side: 'vertical',
+      keeps: true,
+      scoped: true,
+    })
     expect(removeConfirmCopy(onTall as ConfirmRemoveTarget, false)).toEqual({
       title: 'Remove Mic from the vertical picture?',
       description:
@@ -80,7 +86,13 @@ describe('resolveRemoveTarget and removeConfirmCopy', () => {
       global_vertical: false,
     })
     const last = resolveRemoveTarget({ ...base, audio: mainOnly })
-    expect(last).toEqual({ mode: 'global', audio: mainOnly, side: 'main', keeps: false })
+    expect(last).toEqual({
+      mode: 'global',
+      audio: mainOnly,
+      side: 'main',
+      keeps: false,
+      scoped: true,
+    })
     expect(removeConfirmCopy(last as ConfirmRemoveTarget, true)).toEqual({
       title: 'Remove Mic from the main picture?',
       description:
@@ -100,6 +112,7 @@ describe('resolveRemoveTarget and removeConfirmCopy', () => {
       audio: old,
       side: 'vertical',
       keeps: false,
+      scoped: false,
     })
   })
 

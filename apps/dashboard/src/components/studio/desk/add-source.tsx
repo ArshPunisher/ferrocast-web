@@ -856,7 +856,8 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
           'add',
           async () => {
             // Read again just now: a spot taken since the dialog opened is never overwritten.
-            const now = await usedChannels(api, wideScene, tallScene).catch(() => used)
+            // A read that fails stops it: a spot is never chosen from half the picture.
+            const now = await usedChannels(api, wideScene, tallScene)
             const spot = freeChannel(c.entry.key === 'mic', now)
             if (spot === null) throw new Error('All six device spots are used.')
             // Everywhere on this picture only: the other one does not play it.

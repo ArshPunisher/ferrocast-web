@@ -855,7 +855,7 @@ function DeskScale() {
 export type RemoveTarget =
   /** Everywhere on one picture: it comes off that picture only. `keeps`: the other picture still
    * plays it (else it is used nowhere else and goes for good). */
-  | { mode: 'global'; audio: EngineAudio; side: Side; keeps: boolean }
+  | { mode: 'global'; audio: EngineAudio; side: Side; keeps: boolean; scoped: boolean }
   | { mode: 'scene'; audio: EngineAudio; scene: string; itemId: number }
   | { mode: 'lookup_scene'; audio: EngineAudio; scene: string }
   | { mode: 'drawer'; audio: EngineAudio; scenes: string[] }
@@ -875,6 +875,8 @@ export function resolveRemoveTarget(args: {
   side?: Side
   /** The other picture still uses the sound (it is Everywhere there, or a scene shows it). */
   keeps?: boolean
+  /** The vertical picture exists (it is on): a sound is taken off one picture, not both. */
+  hasVertical?: boolean
 }): RemoveTarget {
   const { audio, scene, items, selected, ownerScenes, otherItems, otherSelected = null } = args
   const side = args.side ?? 'main'
@@ -887,7 +889,13 @@ export function resolveRemoveTarget(args: {
       audio,
       side,
       keeps:
-        perPicture && (args.keeps ?? isEverywhere(audio, side === 'main' ? 'vertical' : 'main')),
+        perPicture &&
+        (args.hasVertical ?? true) &&
+        (args.keeps ?? isEverywhere(audio, side === 'main' ? 'vertical' : 'main')),
+      // Always off one picture where the app knows pictures (what the other picture uses may
+      // change before the click: a scoped removal never deletes it); with no vertical picture
+      // it goes from both, so a hidden switch cannot keep it alive.
+      scoped: perPicture && (side === 'vertical' || (args.hasVertical ?? true)),
     }
   }
   const hit = itemFor(items, audio.name, selected)
@@ -1085,19 +1093,24 @@ export function AudioDock() {
     const target = resolveRemoveTarget({
       audio: a,
       scene: desk.scene,
-      items: desk.items.data ?? [],
-      selected: desk.selected,
+      items: side === canvas ? (desk.items.data ?? []) : [],
+      selected: side === canvas ? desk.selected : null,
       ownerScenes: [],
       side,
+      hasVertical: tallNames.length > 0,
     })
     if (target.mode === 'global') {
-      // Only the sound's own picture goes; say whether the other one keeps it.
+      // Only the sound's own picture goes; say whether the other one keeps it. A read that fails
+      // leaves what the switches say (the removal itself never deletes what the other uses).
       const keeps = await run(
         'remove-lookup',
         () => otherPictureKeeps(api, a, side, side === 'main' ? tallNames : wideNames),
-        { once: true },
+        { once: true, quiet: true },
       )
-      setRemoving({ ...target, keeps: keeps === undefined ? target.keeps : keeps })
+      setRemoving({
+        ...target,
+        keeps: target.audio.global_main === undefined ? false : (keeps ?? target.keeps),
+      })
       return
     }
     if (target.mode === 'scene') {
@@ -1115,11 +1128,17 @@ export function AudioDock() {
         } catch {
           // Fall back to All-view scene ownership if sources() fails.
         }
+        // A row on the other picture than the one edited (All view): its own scenes, never the
+        // edited picture's scene or items.
+        if (verticalOn && side !== canvas) {
+          const mine = side === 'vertical' ? tallNames : wideNames
+          ownerScenes = ownerScenes.filter((n) => mine.includes(n))
+        }
         const next = resolveRemoveTarget({
           audio: a,
-          scene: desk.scene,
-          items: desk.items.data ?? [],
-          selected: desk.selected,
+          scene: side === canvas ? desk.scene : (ownerScenes[0] ?? desk.scene),
+          items: side === canvas ? (desk.items.data ?? []) : [],
+          selected: side === canvas ? desk.selected : null,
           ownerScenes,
           side,
         })
@@ -1127,9 +1146,9 @@ export function AudioDock() {
         const otherItems = await api.items(next.scene)
         return resolveRemoveTarget({
           audio: a,
-          scene: desk.scene,
-          items: desk.items.data ?? [],
-          selected: desk.selected,
+          scene: side === canvas ? desk.scene : (ownerScenes[0] ?? desk.scene),
+          items: side === canvas ? (desk.items.data ?? []) : [],
+          selected: side === canvas ? desk.selected : null,
           ownerScenes,
           otherItems,
           side,
@@ -1158,11 +1177,9 @@ export function AudioDock() {
               api.setChannel(
                 target.audio.channel!,
                 null,
-                // Older apps know no pictures to take it off: it comes off both.
-                // Nothing to keep on the other picture (or none): it goes from both.
-                target.audio.global_main === undefined || !target.keeps
-                  ? undefined
-                  : { from: target.side },
+                // Older apps know no pictures to take it off, and with no vertical picture there
+                // is no other one: it comes off both.
+                target.scoped ? { from: target.side } : undefined,
               ),
             )
           : done(api.editItem(target.scene, target.itemId, 'remove')),

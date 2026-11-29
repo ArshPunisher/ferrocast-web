@@ -821,7 +821,7 @@ describe('the source drawer for a sound that is not in this scene', () => {
 describe('Plays in for a global sound: one picture at a time (3.8.3)', () => {
   async function mountGlobal(
     flags: { main: boolean; vertical: boolean },
-    opts?: { here?: boolean },
+    opts?: { here?: boolean; vertical?: boolean },
   ) {
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
     useLive.setState({ conn: { client: {} } as never })
@@ -863,11 +863,13 @@ describe('Plays in for a global sound: one picture at a time (3.8.3)', () => {
           vertical: { scenes: [{ name: 'Tall' }, { name: 'Tall 2' }] },
         },
       },
-      scene: 'Main',
-      canvas: 'main',
+      scene: opts?.vertical ? 'Tall' : 'Main',
+      canvas: opts?.vertical ? 'vertical' : 'main',
       allScenes: [{ name: 'Main' }, { name: 'BRB' }, { name: 'Tall' }, { name: 'Tall 2' }],
-      pictureScenes: [{ name: 'Main' }, { name: 'BRB' }],
-      pictureCurrent: 'Main',
+      pictureScenes: opts?.vertical
+        ? [{ name: 'Tall' }, { name: 'Tall 2' }]
+        : [{ name: 'Main' }, { name: 'BRB' }],
+      pictureCurrent: opts?.vertical ? 'Tall' : 'Main',
       editing: 'Mic',
       edit: vi.fn(),
       editTab: 'sound',
@@ -947,7 +949,12 @@ describe('Plays in for a global sound: one picture at a time (3.8.3)', () => {
 
   it('keeps showing a sound taken off the picture being edited, found on the other picture', async () => {
     // Taken off the vertical picture while it is the one edited: not in its list any more.
-    const { desk, host } = await mountGlobal({ main: true, vertical: false }, { here: false })
+    const { desk, host, api } = await mountGlobal(
+      { main: true, vertical: false },
+      { here: false, vertical: true },
+    )
+    // The vertical picture's lists do not have it: the main ones are asked, and it is found there.
+    expect(api.audio).toHaveBeenCalledWith('Main', 'main')
     expect(desk.edit).not.toHaveBeenCalled()
     expect(host.querySelector('section[aria-label="Plays in"]')).not.toBeNull()
   })

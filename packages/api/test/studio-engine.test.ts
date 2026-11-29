@@ -2577,6 +2577,29 @@ describe('the vertical canvas mix (canvas: "vertical")', () => {
       }
     })
 
+    it('changes nothing when a replacement or a patch is refused', async () => {
+      const { engine, api } = mk()
+      try {
+        await api.start()
+        await api.startVertical('Tall')
+        await api.setChannel(4, { kind: 'coreaudio_input_capture', name: 'Slot mic' })
+        // A name a scene has: refused, and the sound on the spot is still there.
+        await expect(
+          api.setChannel(4, { kind: 'coreaudio_input_capture', name: 'Tall' }),
+        ).rejects.toMatchObject({ status: 409 })
+        expect(await names(api, 'Main', 'main')).toContain('Slot mic')
+        // The sound may keep its own name when it is put on its spot again.
+        await api.setChannel(4, { kind: 'coreaudio_input_capture', name: 'Slot mic' })
+        // A patch that is refused as a whole leaves the routing where it was.
+        await expect(
+          api.setAudio('Slot mic', { global_main: false, vertical_linked: false } as never),
+        ).rejects.toMatchObject({ status: 400 })
+        expect(await names(api, 'Main', 'main')).toContain('Slot mic')
+      } finally {
+        engine.dispose()
+      }
+    })
+
     it('takes a sound off one picture only, and deletes it from the last', async () => {
       const { engine, api } = mk()
       try {
