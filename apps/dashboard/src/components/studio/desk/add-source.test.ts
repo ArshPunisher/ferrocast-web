@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { KIND_GROUPS, friendlyKind, kindMatches, pickKind } from './common'
-import { looksLikeCaptureCard, reusedNote } from './add-source'
+import { looksLikeCaptureCard, reusedNote, soundIsEverywhereByDefault } from './add-source'
 
 const entries = KIND_GROUPS.flatMap((g) => g.entries)
 
@@ -59,5 +59,19 @@ describe('a second source on a device already open', () => {
     const note = reusedNote('USB Camera')
     expect(note).toContain('shares the same picture')
     expect(note).not.toMatch(/error|couldn|failed|sorry/i)
+  })
+})
+
+describe('Where a new sound plays', () => {
+  it('starts in every scene on the wide picture, as before (an app’s sound in its scene)', () => {
+    expect(soundIsEverywhereByDefault('mic', 'main')).toBe(true)
+    expect(soundIsEverywhereByDefault('desktop', 'main')).toBe(true)
+    expect(soundIsEverywhereByDefault('app', 'main')).toBe(false)
+  })
+
+  it('starts in the vertical scene alone on the vertical picture, never in every scene', () => {
+    for (const key of ['mic', 'desktop', 'app']) {
+      expect(soundIsEverywhereByDefault(key, 'vertical'), key).toBe(false)
+    }
   })
 })

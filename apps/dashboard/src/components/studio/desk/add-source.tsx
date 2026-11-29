@@ -626,9 +626,18 @@ function DeviceTile({
   )
 }
 
+/**
+ * Whether a new sound starts as heard in every scene. On the wide picture it does (the desktop and
+ * mic channels, as before), except an app's sound. On the vertical picture it starts in that
+ * vertical scene alone: it would otherwise come up in every wide scene too, and play there.
+ */
+export function soundIsEverywhereByDefault(key: string, canvas: 'main' | 'vertical'): boolean {
+  return key !== 'app' && canvas !== 'vertical'
+}
+
 /** The right side: devices or settings for the kind, a name, and Add. */
 function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => void }) {
-  const { api, allScenes, pictureScenes, audio, refresh, kinds, select, items } = useDesk()
+  const { api, allScenes, pictureScenes, audio, refresh, kinds, select, items, canvas } = useDesk()
   const { run, busy } = useAction()
   const isScene = !!c.entry.scene
   // The form shows at once from what was read before; the devices are read again meanwhile.
@@ -665,7 +674,7 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
   const [name, setName] = useState<string | null>(null)
   const [visible, setVisible] = useState(true)
   const sound = SOUND.has(c.entry.key)
-  const [everywhere, setEverywhere] = useState(c.entry.key !== 'app')
+  const [everywhere, setEverywhere] = useState(soundIsEverywhereByDefault(c.entry.key, canvas))
   // A capture card or camera: its own sound device, to add with it.
   const pairs = c.entry.key === VIDEO_DEVICE
   const micEntry = KIND_GROUPS.flatMap((g) => g.entries).find((e) => e.key === 'mic')
