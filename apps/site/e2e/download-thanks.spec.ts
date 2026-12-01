@@ -27,7 +27,7 @@ const cases = [
   {
     name: 'Windows',
     kind: 'windows',
-    link: '.os[data-os="windows"] .get a',
+    link: '.os[data-os="windows"] a[data-dl-kind="installer"]',
     step: /More info, then Run anyway/,
   },
   {

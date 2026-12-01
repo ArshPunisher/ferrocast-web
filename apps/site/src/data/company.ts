@@ -78,7 +78,7 @@ export const SITE = {
  * Microsoft signs Store apps, so Smart App Control and SmartScreen never stop them, and the
  * Store keeps them up to date.
  */
-export const MS_STORE_URL: string | null = null
+export const MS_STORE_URL: string | null = 'https://apps.microsoft.com/detail/9N0L9FPR0P8B'
 
 /** Rupee amount as people write it in India: ₹1,999. */
 /** How tax reads next to a price, from the GSTIN above. */

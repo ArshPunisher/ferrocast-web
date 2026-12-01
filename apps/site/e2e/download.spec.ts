@@ -44,6 +44,17 @@ test.describe('download page', () => {
     }
   })
 
+  test('Windows offers the Microsoft Store first, the installer second', async ({ page }) => {
+    await page.goto('/download/')
+    const card = page.locator('#get .os[data-os="windows"], #beta .os[data-os="windows"]').first()
+    const store = card.locator('a[data-dl-kind="store"]')
+    await expect(store).toHaveText(/Get it from Microsoft Store/)
+    await expect(store).toHaveAttribute('href', 'https://apps.microsoft.com/detail/9N0L9FPR0P8B')
+    // The first link in the card is the Store; the installer is still there, after it.
+    await expect(card.locator('a').first()).toHaveAttribute('data-dl-kind', 'store')
+    await expect(card.locator('a[data-beta-download]')).toHaveCount(1)
+  })
+
   test('fits a 375 px phone without sideways scrolling', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 })
     await page.goto('/download/')
