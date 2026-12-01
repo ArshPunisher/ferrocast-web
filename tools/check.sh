@@ -15,7 +15,9 @@ echo "== vitest";     pnpm -s -r --if-present test
 echo "== shellcheck"; if command -v shellcheck >/dev/null 2>&1; then shellcheck tools/*.sh; else echo "(shellcheck not installed, skipped)"; fi
 [ "$fast" = 1 ] && { echo "Fast checks passed."; exit 0; }
 
-echo "== build";      pnpm -s build
+# The site reads GitHub's releases while it builds; the browser tests get a saved answer, as in
+# CI, so the build is the same offline and whatever is published at the time.
+echo "== build";      FERROCAST_RELEASES="$PWD/apps/site/e2e/fixtures/releases.json" pnpm -s build
 echo "== embed dist"; test -f dist/dashboard/index.html && test -f dist/overlays/index.html
 echo "== e2e overlays";  pnpm -s --filter @ferrocast/overlays e2e --reporter=dot
 echo "== e2e dashboard"; pnpm -s --filter @ferrocast/dashboard e2e --reporter=dot
