@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
@@ -512,13 +513,21 @@ function Canvas({
         ref={box}
         tabIndex={-1}
         className={cx(
-          'relative touch-none overflow-hidden rounded-panel bg-[repeating-conic-gradient(var(--fc-surface-2)_0%_25%,var(--fc-surface-1)_0%_50%)] [background-size:24px_24px] ring-1 ring-line select-none focus:outline-none',
-          !frame && 'w-full',
+          'relative w-full touch-none overflow-hidden rounded-panel bg-[repeating-conic-gradient(var(--fc-surface-2)_0%_25%,var(--fc-surface-1)_0%_50%)] [background-size:24px_24px] ring-1 ring-line select-none focus:outline-none',
+          fitViewport && 'fc-overlay-canvas',
         )}
+        // The pixel size that fits the stage goes in as variables, and only the viewport lock's
+        // own media query (styles.css) turns them into a width and height. The window can leave
+        // that query before React has heard of it (the change event comes with the next frame),
+        // and a size applied from state in that gap left the editor a page and a half tall for
+        // as long as it took.
         style={
-          frame
-            ? { width: frame.width, height: frame.height }
-            : { aspectRatio: `${layout.width} / ${layout.height}` }
+          {
+            aspectRatio: `${layout.width} / ${layout.height}`,
+            ...(frame
+              ? { '--fc-frame-w': `${frame.width}px`, '--fc-frame-h': `${frame.height}px` }
+              : {}),
+          } as CSSProperties
         }
         onPointerDown={() => onSelect(null)}
         onPointerMove={onMove}

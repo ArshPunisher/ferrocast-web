@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { demo, open, openSidebar, settled } from './helpers'
+import { demo, frames, layoutSettled, open, openSidebar, settled } from './helpers'
 
 interface PreviewReqLog {
   method: string
@@ -47,6 +47,15 @@ async function openDesktopStudio(page: Page, width: number, height: number) {
   })
 }
 
+const putCount = (page: Page) =>
+  page.evaluate(
+    () => (window as unknown as { __previewPuts?: PreviewReqLog[] }).__previewPuts?.length ?? 0,
+  )
+const hasStill = (page: Page) =>
+  page.evaluate(() =>
+    Boolean(document.querySelector<HTMLElement>('[data-canvas-box]')?.style.backgroundImage),
+  )
+
 test.describe('Studio CSS layout and resize stability', () => {
   test.skip(({ isMobile }) => !!isMobile, 'Desktop resize sweep tests desktop + phone breakpoints.')
 
@@ -80,7 +89,7 @@ test.describe('Studio CSS layout and resize stability', () => {
       [1440, 900],
     ] as const) {
       await page.setViewportSize({ width: vw, height: vh })
-      await page.waitForTimeout(60)
+      await layoutSettled(page)
 
       const state = await page.evaluate(() => {
         const w = window as unknown as { __stageEl?: Element | null }
@@ -148,7 +157,8 @@ test.describe('Studio CSS layout and resize stability', () => {
     await page.mouse.move(cx, cy)
     await page.mouse.down()
     await page.mouse.move(cx + 60, cy, { steps: 10 })
-    await page.waitForTimeout(40)
+    // Writes are batched onto a frame: let two frames run while still dragging, then look.
+    await frames(page)
 
     const midWrites = await page.evaluate(() => {
       const w = window as unknown as { __layoutWrites?: number }
@@ -157,13 +167,12 @@ test.describe('Studio CSS layout and resize stability', () => {
     expect(midWrites).toBe(0)
 
     await page.mouse.up()
-    await page.waitForTimeout(50)
-
-    const endWrites = await page.evaluate(() => {
-      const w = window as unknown as { __layoutWrites?: number }
-      return w.__layoutWrites ?? 0
-    })
-    expect(endWrites).toBe(1)
+    const writes = () =>
+      page.evaluate(() => (window as unknown as { __layoutWrites?: number }).__layoutWrites ?? 0)
+    await expect.poll(writes).toBeGreaterThanOrEqual(1)
+    // One write for the whole drag, and no second one trailing behind it.
+    await frames(page, 3)
+    expect(await writes()).toBe(1)
 
     // Test fc://preview-live-resize freeze (0 PUTs while active) -> restore (1 PUT on active:false).
     await page.evaluate(() => {
@@ -177,17 +186,11 @@ test.describe('Studio CSS layout and resize stability', () => {
     })
 
     await page.setViewportSize({ width: 1120, height: 700 })
-    await page.waitForTimeout(60)
-    const duringResize = await page.evaluate(() => {
-      const w = window as unknown as { __previewPuts?: PreviewReqLog[] }
-      const canvas = document.querySelector<HTMLElement>('[data-canvas-box]')
-      return {
-        puts: w.__previewPuts?.length ?? -1,
-        hasStill: Boolean(canvas?.style.backgroundImage),
-      }
-    })
-    expect(duringResize.puts).toBe(0)
-    expect(duringResize.hasStill).toBe(true)
+    // The still goes up on a frame callback, and no PUT may go out while the resize is live:
+    // wait for the still, then let more frames run before counting.
+    await expect.poll(() => hasStill(page)).toBe(true)
+    await frames(page, 3)
+    expect(await putCount(page)).toBe(0)
 
     await page.evaluate(() => {
       window.dispatchEvent(
@@ -196,12 +199,10 @@ test.describe('Studio CSS layout and resize stability', () => {
         }),
       )
     })
-    await page.waitForTimeout(60)
-    const afterResize = await page.evaluate(() => {
-      const w = window as unknown as { __previewPuts?: PreviewReqLog[] }
-      return w.__previewPuts?.length ?? 0
-    })
-    expect(afterResize).toBe(1)
+    // One PUT goes out on the next frame, and it stays one.
+    await expect.poll(() => putCount(page)).toBeGreaterThanOrEqual(1)
+    await frames(page, 3)
+    expect(await putCount(page)).toBe(1)
 
     // Test fc://preview-live-resize equal seq active:false + trailing grace absorption (F2).
     await page.evaluate(() => {
@@ -218,20 +219,31 @@ test.describe('Studio CSS layout and resize stability', () => {
         }),
       )
     })
-    await page.waitForTimeout(180)
-    await page.setViewportSize({ width: 1100, height: 690 })
-    await page.waitForTimeout(50)
-    const graceCheck = await page.evaluate(() => {
+    // A window resize 180 ms into the 350 ms grace window is absorbed: no still goes up and
+    // nothing hides the live picture. The page fires it from its own clock (a Playwright round
+    // trip takes seconds on a slow CI browser and would land after the window, which is a
+    // different case) and reads the still in the same task, right after the app has handled it.
+    const stillRightAfterResize = await page.evaluate(
+      () =>
+        new Promise<boolean>((resolve) => {
+          window.setTimeout(() => {
+            window.dispatchEvent(new Event('resize'))
+            resolve(
+              Boolean(
+                document.querySelector<HTMLElement>('[data-canvas-box]')?.style.backgroundImage,
+              ),
+            )
+          }, 180)
+        }),
+    )
+    expect(stillRightAfterResize).toBe(false)
+    await frames(page, 3)
+    expect(await hasStill(page)).toBe(false)
+    const hiddenPuts = await page.evaluate(() => {
       const w = window as unknown as { __previewPuts?: PreviewReqLog[] }
-      const canvas = document.querySelector<HTMLElement>('[data-canvas-box]')
-      const hiddenPuts = (w.__previewPuts ?? []).filter((p) => p.rect?.opacity === 0).length
-      return {
-        hiddenPuts,
-        hasStill: Boolean(canvas?.style.backgroundImage),
-      }
+      return (w.__previewPuts ?? []).filter((p) => p.rect?.opacity === 0).length
     })
-    expect(graceCheck.hiddenPuts).toBe(0)
-    expect(graceCheck.hasStill).toBe(false)
+    expect(hiddenPuts).toBe(0)
 
     // Test fc://scale-changed triggers 1 atomic resync.
     await page.evaluate(() => {
@@ -243,12 +255,9 @@ test.describe('Studio CSS layout and resize stability', () => {
         }),
       )
     })
-    await page.waitForTimeout(60)
-    const afterScale = await page.evaluate(() => {
-      const w = window as unknown as { __previewPuts?: PreviewReqLog[] }
-      return w.__previewPuts?.length ?? 0
-    })
-    expect(afterScale).toBe(1)
+    await expect.poll(() => putCount(page)).toBeGreaterThanOrEqual(1)
+    await frames(page, 3)
+    expect(await putCount(page)).toBe(1)
   })
 
   test('paints the vertical picture its own tall still during a live window resize, then restores', async ({
@@ -325,11 +334,11 @@ test.describe('Studio CSS layout and resize stability', () => {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     await page.mouse.down()
     await page.mouse.move(box.x + 80, box.y + box.height / 2, { steps: 6 })
-    await page.waitForTimeout(30)
+    await frames(page)
 
     // Crossing below 900px mid-drag unmounts the Divider cleanly: restores committed CSS var, userSelect, and live preview.
     await page.setViewportSize({ width: 820, height: 680 })
-    await page.waitForTimeout(160)
+    await layoutSettled(page)
     await page.mouse.up()
     const afterAbort = await ws.evaluate((el) => ({
       lw: el.style.getPropertyValue('--fc-lw').trim(),
@@ -346,7 +355,7 @@ test.describe('Studio CSS layout and resize stability', () => {
     await expect(page.locator('[data-studio-stage]')).toBeVisible()
 
     await page.setViewportSize({ width: 375, height: 812 })
-    await page.waitForTimeout(60)
+    await layoutSettled(page)
     const studio375 = await page.evaluate(() => {
       const st = document.querySelector<HTMLElement>('[data-studio-stage]')!
       const swapBtn = document.querySelector<HTMLElement>(
@@ -427,15 +436,35 @@ async function sweepScreensAtViewports(page: Page, routes: readonly string[]) {
 
     for (const vp of WHOLE_APP_VIEWPORTS) {
       await page.setViewportSize(vp)
-      await page.waitForTimeout(50)
+      // The stage rescales from a ResizeObserver and a frame callback, and the shell eases its
+      // padding when the sidebar width changes: measure once all of that has run.
+      await layoutSettled(page)
+      const fitsOuter =
+        vp.width >= 1024 &&
+        (route === 'alerts/sub' || route === 'chat' || route === 'overlays/ov-main')
 
-      const metrics = await page.evaluate(() => ({
-        scrollW: document.documentElement.scrollWidth,
-        innerW: window.innerWidth,
-        scrollH: document.documentElement.scrollHeight,
-        innerH: window.innerHeight,
-        mainText: (document.getElementById('main')?.textContent ?? '').trim().length,
-      }))
+      const metrics = await page.evaluate((withCulprits) => {
+        const innerH = window.innerHeight
+        return {
+          scrollW: document.documentElement.scrollWidth,
+          innerW: window.innerWidth,
+          scrollH: document.documentElement.scrollHeight,
+          innerH,
+          mainText: (document.getElementById('main')?.textContent ?? '').trim().length,
+          // Which elements run past the window, so a failure names the culprit.
+          lowest: !withCulprits
+            ? []
+            : Array.from(document.body.querySelectorAll('*'))
+                .map((e) => ({ e, bottom: e.getBoundingClientRect().bottom }))
+                .filter((x) => x.bottom > innerH + 2)
+                .sort((p, q) => q.bottom - p.bottom)
+                .slice(0, 4)
+                .map(
+                  (x) =>
+                    `${x.e.tagName.toLowerCase()}.${String(x.e.getAttribute('class') ?? '').slice(0, 50)} to ${Math.round(x.bottom)}`,
+                ),
+        }
+      }, fitsOuter)
 
       expect(
         metrics.mainText,
@@ -446,13 +475,10 @@ async function sweepScreensAtViewports(page: Page, routes: readonly string[]) {
         `${route} horizontal overflow at ${vp.width}x${vp.height}`,
       ).toBeLessThanOrEqual(metrics.innerW + 1)
 
-      if (
-        vp.width >= 1024 &&
-        (route === 'alerts/sub' || route === 'chat' || route === 'overlays/ov-main')
-      ) {
+      if (fitsOuter) {
         expect(
           metrics.scrollH,
-          `${route} outer vertical overflow at ${vp.width}x${vp.height}`,
+          `${route} outer vertical overflow at ${vp.width}x${vp.height}: ${metrics.lowest.join('; ')}`,
         ).toBeLessThanOrEqual(metrics.innerH + 2)
       }
     }
@@ -460,6 +486,71 @@ async function sweepScreensAtViewports(page: Page, routes: readonly string[]) {
 
   expect(errors, 'unexpected pageerror during screen resize sweep').toEqual([])
 }
+
+test.describe('Overlay editor below its viewport lock', () => {
+  test.skip(({ isMobile }) => !!isMobile, 'The lock is a desktop window rule.')
+
+  // The editor fits the window up to 640 px tall by pinning its canvas to the stage, and lets
+  // the page flow below that. The window can cross 640 before the page's own scripts hear of it
+  // (a media query's change event, a ResizeObserver, both arrive with a later frame, and a
+  // software-painted browser draws a few frames a second). Whatever the scripts last measured
+  // must never decide the layout once the CSS rule has stopped applying: here they are held
+  // back for good, and the page must still fit the window.
+  test('flows within a 1024x600 window even if its scripts never hear that the window shrank', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __hold?: boolean }
+      const add = MediaQueryList.prototype.addEventListener
+      MediaQueryList.prototype.addEventListener = function (
+        this: MediaQueryList,
+        type: string,
+        fn: EventListenerOrEventListenerObject,
+        opts?: boolean | AddEventListenerOptions,
+      ) {
+        if (type !== 'change') return add.call(this, type, fn, opts)
+        const held = (e: Event) => {
+          if (w.__hold) return
+          if (typeof fn === 'function') fn.call(this, e)
+          else fn.handleEvent(e)
+        }
+        return add.call(this, type, held, opts)
+      } as typeof add
+      const RO = window.ResizeObserver
+      window.ResizeObserver = class extends RO {
+        constructor(cb: ResizeObserverCallback) {
+          super((entries, observer) => {
+            if (!w.__hold) cb(entries, observer)
+          })
+        }
+      }
+    })
+    await openSidebar(page)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await open(page, 'overlays/ov-main', 'autoplay=0&latency=0&studioEngine=1')
+    await expect(page.locator('.fc-overlay-grid')).toBeVisible()
+    await layoutSettled(page)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight),
+      'locked at 1280x800: the window is filled exactly',
+    ).toBe(800)
+
+    await page.evaluate(() => {
+      ;(window as unknown as { __hold?: boolean }).__hold = true
+    })
+    await page.setViewportSize({ width: 1024, height: 600 })
+    await frames(page, 4)
+    const m = await page.evaluate(() => ({
+      scrollH: document.documentElement.scrollHeight,
+      innerH: window.innerHeight,
+      grid: Math.round(document.querySelector('.fc-overlay-grid')!.getBoundingClientRect().height),
+    }))
+    expect(
+      m.scrollH,
+      `page ${m.scrollH} px tall in a ${m.innerH} px window, grid ${m.grid}`,
+    ).toBeLessThanOrEqual(m.innerH + 2)
+  })
+})
 
 test.describe('Whole-app S3 stability sweep across main screens', () => {
   test.skip(({ isMobile }) => !!isMobile, 'Desktop resize sweep tests desktop + phone breakpoints.')
@@ -621,7 +712,7 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
       { width: 1280, height: 800 },
     ]) {
       await page.setViewportSize(vp)
-      await page.waitForTimeout(40)
+      await layoutSettled(page)
       const preserved = await page.evaluate(() => {
         const w = window as unknown as { __composerEl?: HTMLInputElement | null }
         return {
@@ -652,17 +743,17 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
     await page.mouse.move(hBox.x + hBox.width / 2, hBox.y + hBox.height / 2)
     await page.mouse.down()
     await page.mouse.move(hBox.x + 50, hBox.y + hBox.height / 2, { steps: 8 })
-    await page.waitForTimeout(40)
+    await frames(page)
     const midDockWrites = await page.evaluate(
       () => (window as unknown as { __dockWrites?: number }).__dockWrites ?? 0,
     )
     expect(midDockWrites).toBe(0)
     await page.mouse.up()
-    await page.waitForTimeout(40)
-    const endDockWrites = await page.evaluate(
-      () => (window as unknown as { __dockWrites?: number }).__dockWrites ?? 0,
-    )
-    expect(endDockWrites).toBe(1)
+    const dockWrites = () =>
+      page.evaluate(() => (window as unknown as { __dockWrites?: number }).__dockWrites ?? 0)
+    await expect.poll(dockWrites).toBeGreaterThanOrEqual(1)
+    await frames(page, 3)
+    expect(await dockWrites()).toBe(1)
 
     // 6. Opening a Dialog uses data-scroll-lock without mutating html.style.
     await page.evaluate(() => {
