@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 
 // Opt-in crash reports (3.8.1): the privacy policy says what one holds, where it goes, how
 // long it is kept and how to turn it off, and no page still says nothing ever leaves the PC.

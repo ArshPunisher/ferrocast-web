@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 
 // The default test browser draws WebGL in software (SwiftShader), like a VM or a machine
 // with a blocklisted GPU: the star field must stay off and the banner must still finish.

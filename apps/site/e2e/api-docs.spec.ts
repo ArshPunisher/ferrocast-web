@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { sitemapPaths } from './pages'
 
 test('API reference renders OpenAPI 3.1 + AsyncAPI 3.0 specs, filters cleanly, and exposes spec JSON', async ({

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 
 // Sparky on the Download page: decorative, eyes follow the cursor, moods react.
 const pupil = (page: import('@playwright/test').Page) =>
@@ -9,15 +9,12 @@ test('Sparky is decorative and his eyes follow the cursor', async ({ page }) => 
   const svg = page.locator('.head [data-bot] svg')
   await expect(svg).toHaveAttribute('aria-hidden', 'true')
   const box = (await svg.boundingBox())!
-  await page.mouse.move(box.x - 300, box.y + box.height * 0.4)
-  await page.waitForTimeout(500)
-  const left = await pupil(page)
-  await page.mouse.move(Math.min(box.x + box.width + 120, 1430), box.y + box.height * 0.4)
-  await page.waitForTimeout(500)
-  const right = await pupil(page)
   const x = (t: string | null) => Number(/translate\(([-\d.]+)/.exec(t ?? '')?.[1])
-  expect(x(left)).toBeLessThan(-3)
-  expect(x(right)).toBeGreaterThan(3)
+  // The eyes ease toward the cursor: they have arrived when the pupil stops short of the edge.
+  await page.mouse.move(box.x - 300, box.y + box.height * 0.4)
+  await expect.poll(async () => x(await pupil(page))).toBeLessThan(-3)
+  await page.mouse.move(Math.min(box.x + box.width + 120, 1430), box.y + box.height * 0.4)
+  await expect.poll(async () => x(await pupil(page))).toBeGreaterThan(3)
 })
 
 test('Sparky gets excited over a download, and giggles when clicked', async ({ page }) => {

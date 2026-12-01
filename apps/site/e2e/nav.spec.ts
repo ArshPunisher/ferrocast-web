@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { MENUS } from '../src/data/nav'
 
 const trigger = (page: import('@playwright/test').Page, key: string) =>
@@ -23,6 +23,7 @@ test('hovering a trigger opens its panel; moving to the next one switches; leavi
 test('keyboard: focus opens a panel, ArrowDown enters it, Escape closes and returns focus', async ({
   page,
 }) => {
+  await page.clock.install()
   await page.goto('/pricing/')
   await page.mouse.move(700, 880)
   for (let i = 0; i < 6; i++) {
@@ -37,13 +38,14 @@ test('keyboard: focus opens a panel, ArrowDown enters it, Escape closes and retu
   await expect(trigger(page, 'features')).toBeFocused()
   await expect(trigger(page, 'features')).toHaveAttribute('aria-expanded', 'false')
   // focus returning to the trigger must not reopen it
-  await page.waitForTimeout(150)
+  await page.clock.runFor(500)
   await expect(trigger(page, 'features')).toHaveAttribute('aria-expanded', 'false')
 })
 
 test('a panel that holds keyboard focus stays open when the mouse leaves; unfocused hover still closes', async ({
   page,
 }) => {
+  await page.clock.install()
   await page.goto('/pricing/')
   await trigger(page, 'features').hover()
   await expect(trigger(page, 'features')).toHaveAttribute('aria-expanded', 'true')
@@ -51,7 +53,8 @@ test('a panel that holds keyboard focus stays open when the mouse leaves; unfocu
   await page.keyboard.press('ArrowDown')
   await expect(page.locator('#mm-features a').first()).toBeFocused()
   await page.mouse.move(700, 880)
-  await page.waitForTimeout(500)
+  // Past the delay the menu waits before closing on a mouse leave, it is still open.
+  await page.clock.runFor(1_000)
   await expect(trigger(page, 'features')).toHaveAttribute('aria-expanded', 'true')
   await expect(page.locator('#mm-features a').first()).toBeFocused()
   await page.keyboard.press('Escape')

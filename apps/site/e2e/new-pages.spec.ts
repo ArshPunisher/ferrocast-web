@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test'
+import { settled } from './settle'
+import { expect, test } from './test'
 
 test('multistream: the platforms switch on and off and the count follows', async ({ page }) => {
   await page.goto('/features/multistream/')
@@ -39,7 +40,7 @@ test('widgets: choosing All right after a filter cannot leave a tile hidden', as
   await page.goto('/features/widgets/')
   await page.getByRole('button', { name: 'Chat', exact: true }).click()
   await page.getByRole('button', { name: 'All', exact: true }).click()
-  await page.waitForTimeout(600)
+  await settled(page)
   await expect(page.locator('.wt:visible')).toHaveCount(6)
   await expect(page.locator('.wt.fade')).toHaveCount(0)
 })

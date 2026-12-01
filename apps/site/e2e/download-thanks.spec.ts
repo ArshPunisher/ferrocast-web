@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './test'
 
 // Clicking a download leads to that file's thank-you page, which starts the real file's
 // download itself and shows how to install it. The real release files are never fetched:
@@ -105,9 +105,11 @@ test.describe('download thank-you page', () => {
     await first
     let again = 0
     page.on('download', () => again++)
+    await page.clock.install()
     await page.reload()
     await expect(heading(page)).toBeVisible()
-    await page.waitForTimeout(1200)
+    // The page's own timers have all run (the download starts from one): none started.
+    await page.clock.runFor(3_000)
     expect(again).toBe(0)
     // "Download again" still does.
     const retry = page.waitForEvent('download')

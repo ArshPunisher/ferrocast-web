@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 
 // The features page: find a feature, jump to it, see any screenshot big.
 
