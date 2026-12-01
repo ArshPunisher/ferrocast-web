@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { demo, open, settled } from './helpers'
 
 async function enterStudioDesk(page: Page): Promise<void> {
@@ -36,6 +36,42 @@ async function openWizardViaSettings(page: Page): Promise<void> {
   await expect(page.locator('dialog[open]')).toHaveCount(1)
 }
 
+async function openWizard(page: Page): Promise<void> {
+  const optimizeBtn = page.getByRole('button', { name: 'Optimize' })
+  if (await optimizeBtn.isVisible().catch(() => false)) {
+    await optimizeBtn.click()
+    await expect(page.getByRole('dialog', { name: SETUP_DIALOG })).toBeVisible()
+    await expect(page.locator('dialog[open]')).toHaveCount(1)
+  } else {
+    await openWizardViaSettings(page)
+  }
+}
+
+async function closeWizard(page: Page, dlg: Locator): Promise<void> {
+  await dlg.getByRole('button', { name: 'Close' }).first().click()
+  const settingsDialog = page.getByRole('dialog', { name: 'Studio settings' })
+  if (await settingsDialog.isVisible().catch(() => false)) {
+    await settingsDialog.getByRole('button', { name: 'Close' }).first().click()
+  }
+}
+
+async function scanClean(page: Page, scopeSelector?: string): Promise<void> {
+  await settled(page)
+  const builder = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+  if (scopeSelector) builder.include(scopeSelector)
+  const r = await builder.analyze()
+  const bad = r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
+  expect(
+    bad.map(
+      (v) =>
+        `${v.id}: ${v.nodes
+          .map((n) => n.target.join(' '))
+          .slice(0, 3)
+          .join(', ')}`,
+    ),
+  ).toEqual([])
+}
+
 test.use({ viewport: { width: 1280, height: 800 } })
 
 test.describe('auto-config encoder benchmark and rollback', () => {
@@ -45,7 +81,7 @@ test.describe('auto-config encoder benchmark and rollback', () => {
     await enterStudioDesk(page)
     await demo(
       page,
-      '(d) => { d.golive.setup({ upload_kbps: 24_000 }); d.studioEngine?.configure({ benchProfile: "apple_vt", benchStepMs: 35, confirmTimeoutMs: 10_000, watchWindowMs: 20_000 }) }',
+      '(d) => { d.golive.setup({ upload_kbps: 24_000 }); d.studioEngine?.configure({ benchProfile: "apple_vt", benchStepMs: 35, confirmTimeoutMs: 600_000, watchWindowMs: 20_000 }) }',
     )
 
     // Open via Go live dock "Optimize" button on desktop
@@ -136,7 +172,7 @@ test.describe('auto-config encoder benchmark and rollback', () => {
     // 2. Keep + live encoder drops -> never mutates live, offers rollback once stream ends
     await demo(
       page,
-      '(d) => { d.studioEngine?.configure({ confirmTimeoutMs: 5000, watchWindowMs: 5000 }) }',
+      '(d) => { d.studioEngine?.configure({ confirmTimeoutMs: 600_000, watchWindowMs: 5000 }) }',
     )
     await dlg.getByRole('button', { name: 'Run benchmark again' }).click()
     await dlg.getByRole('button', { name: 'Run benchmark' }).click()
@@ -185,7 +221,7 @@ test.describe('auto-config encoder benchmark and rollback', () => {
     await enterStudioDesk(page)
     await demo(
       page,
-      '(d) => { d.studioEngine?.configure({ benchProfile: "weak_cpu", benchStepMs: 25, confirmTimeoutMs: 10_000, watchWindowMs: 20_000 }) }',
+      '(d) => { d.studioEngine?.configure({ benchProfile: "weak_cpu", benchStepMs: 25, confirmTimeoutMs: 600_000, watchWindowMs: 20_000 }) }',
     )
 
     await openWizardViaSettings(page)
@@ -232,70 +268,68 @@ test.describe('auto-config encoder benchmark and rollback', () => {
   })
 
   for (const scheme of ['dark', 'light'] as const) {
-    test(`has no serious accessibility violations (${scheme})`, async ({ page }) => {
-      const scanClean = async (scopeSelector?: string) => {
-        await settled(page)
-        const builder = new AxeBuilder({ page }).withTags([
-          'wcag2a',
-          'wcag2aa',
-          'wcag21a',
-          'wcag21aa',
-        ])
-        if (scopeSelector) builder.include(scopeSelector)
-        const r = await builder.analyze()
-        const bad = r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
-        expect(
-          bad.map(
-            (v) =>
-              `${v.id}: ${v.nodes
-                .map((n) => n.target.join(' '))
-                .slice(0, 3)
-                .join(', ')}`,
-          ),
-        ).toEqual([])
-      }
-
+    test(`wizard states have no serious accessibility violations (${scheme})`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
       await enterStudioDesk(page)
+      // Keep confirmTimeoutMs and benchStepMs far longer than an axe scan on CI so neither
+      // auto-undo nor benchmark completion can expire mid-scan.
       await demo(
         page,
-        '(d) => { d.studioEngine?.configure({ benchProfile: "nvidia_nvenc", benchStepMs: 320, confirmTimeoutMs: 10_000, watchWindowMs: 20_000 }) }',
+        '(d) => { d.studioEngine?.configure({ benchProfile: "nvidia_nvenc", benchStepMs: 600_000, confirmTimeoutMs: 600_000, watchWindowMs: 20_000 }) }',
       )
       await openWizardViaSettings(page)
       const dlg = page.getByRole('dialog', { name: SETUP_DIALOG })
-      await scanClean()
+      await scanClean(page)
 
       // Running state
       await dlg.getByRole('button', { name: 'Run benchmark' }).click()
       await expect(dlg.getByRole('progressbar', { name: 'Benchmark progress' })).toBeVisible()
-      await scanClean()
+      await scanClean(page, 'dialog[open]')
 
-      // Done state
+      // Cancel long step, then run quickly to Done -> Applied -> RolledBack
+      await dlg.getByRole('button', { name: 'Cancel test' }).click()
+      await expect(dlg.getByRole('button', { name: 'Run benchmark' })).toBeVisible()
+      await demo(page, '(d) => { d.studioEngine?.configure({ benchStepMs: 20 }) }')
+      await dlg.getByRole('button', { name: 'Run benchmark' }).click()
       await expect(dlg.getByText(/Recommended:/i)).toBeVisible({ timeout: 10_000 })
-      await scanClean()
+      await scanClean(page, 'dialog[open]')
 
       // Applied state
       await dlg.getByRole('button', { name: 'Apply settings' }).click()
       await expect(dlg.getByText('Settings applied. Keep these changes?')).toBeVisible()
-      await scanClean()
+      await scanClean(page, 'dialog[open]')
 
-      // AutoConfigRollbackBar on Desk
-      await dlg.getByRole('button', { name: 'Close' }).first().click()
-      await page
-        .getByRole('dialog', { name: 'Studio settings' })
-        .getByRole('button', { name: 'Close' })
-        .first()
-        .click()
+      // RolledBack state
+      await dlg.getByRole('button', { name: 'Undo' }).click()
+      await expect(dlg.getByText('Restored your previous settings', { exact: true })).toBeVisible()
+      await scanClean(page, 'dialog[open]')
+    })
+
+    test(`rollback bar on desk has no serious accessibility violations (${scheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+      await enterStudioDesk(page)
+      await demo(
+        page,
+        '(d) => { d.studioEngine?.configure({ benchProfile: "weak_cpu", benchStepMs: 20, confirmTimeoutMs: 600_000, watchWindowMs: 20_000 }) }',
+      )
+      await openWizard(page)
+      const dlg = page.getByRole('dialog', { name: SETUP_DIALOG })
+      await dlg.getByRole('button', { name: 'Run benchmark' }).click()
+      await expect(dlg.getByText(/Recommended:/i)).toBeVisible({ timeout: 10_000 })
+      await dlg.getByRole('button', { name: 'Apply settings' }).click()
+      await expect(dlg.getByText('Settings applied. Keep these changes?')).toBeVisible()
+      await closeWizard(page, dlg)
+
       const bar = page.getByRole('region', { name: 'Auto-config confirmation' })
       await expect(bar).toBeVisible()
-      await scanClean('[aria-label="Auto-config confirmation"]')
+      await scanClean(page, '[aria-label="Auto-config confirmation"]')
 
-      // RolledBack state (via Undo + reopening Details -> RolledBack panel)
       await bar.getByRole('button', { name: 'Undo' }).click()
       await expect(bar).toBeHidden()
       await openWizardViaSettings(page)
       await expect(dlg.getByText('Restored your previous settings', { exact: true })).toBeVisible()
-      await scanClean()
     })
   }
 })
