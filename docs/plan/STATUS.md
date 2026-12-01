@@ -1,5 +1,24 @@
 # Status
 
+## 1 Dec 2026 (web CI green: browser-test failures fixed at the cause, branch fix/385-web)
+
+- **Cause of most red runs:** in WebKit a theme dialog or the Themes page drew dozens of full
+  overlay scenes, so frames came seconds apart and every click timed out or read half-faded
+  colours. Fixed in the app: previews scale with `zoom` on desktop WebKit (Linux and macOS; laid
+  out at their final size, not 1920x1080 then shrunk; Chromium, phones and OBS keep the transform); featured theme cards draw only when near the screen;
+  a scene or widget preview no longer re-lays-out on every parent render (a click in a dialog
+  redrew all its scenes); the Go live dialog no longer blurs the page behind it.
+- **Overlay editor below 640 px tall** sized its canvas from React state that lags the CSS media
+  query by a frame (or for good in some WebKits), leaving the page 100 to 130 px too tall. The
+  size now goes in as CSS variables that only the viewport-lock media rule applies.
+- **Site:** the header's "who is signed in" request had no time limit, and every page load
+  waited on Ferrocast's own servers; a slow first connection from a CI runner held the first
+  page of a run for a minute. It now gives up after 5 s, and the site tests run with the network
+  closed (`apps/site/e2e/test.ts`) and a saved GitHub releases answer for the build.
+- **Tests:** fixed sleeps replaced by frames, settled layout and transitions; axe checks read
+  settled colours; the crash prompt and Cancel-test races are removed; no skip, retry or longer
+  timeout was added.
+
 ## 28 Nov 2026 (3.8.1: opt-in crash reports, dashboard and site, branch feat/dest-quality)
 
 - **Prompt:** after a crash, unclean exit, hang or serious error the desktop window asks once
