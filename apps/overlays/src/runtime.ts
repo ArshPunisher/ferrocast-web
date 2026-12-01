@@ -50,6 +50,32 @@ export interface OverlayOptions {
 
 const MAX_WIDGETS = 50
 
+/**
+ * Desktop WebKit (Safari and the desktop app's webview on macOS, WebKitGTK on Linux) paints a
+ * preview scaled down with `transform: scale()` at the canvas's full size (1920x1080) and
+ * shrinks it afterwards, so a page of a dozen scenes made the browser draw tens of times the
+ * pixels it shows: on Linux, where WebKit paints in software, the Themes page drew under one
+ * frame a second for tens of seconds, and on a Mac with a busy CPU a click in a dialog of
+ * scenes took most of a second. `zoom` lays the canvas out at its final size and paints only
+ * those pixels; on macOS WebKit the two place every widget within 0.1 px of each other and look
+ * the same. Phones (iOS) and Chromium keep the exact transform, and so does OBS's browser: this
+ * only ever applies to the dashboard's previews (`fit: 'contain'`).
+ */
+export function prefersZoomFit(ua: string, supportsZoom: boolean): boolean {
+  return (
+    supportsZoom &&
+    /AppleWebKit/.test(ua) &&
+    !/Chrom(e|ium)\//.test(ua) &&
+    !/iPhone|iPad|iPod|Mobile\//.test(ua)
+  )
+}
+
+const zoomFit = (): boolean =>
+  typeof navigator !== 'undefined' &&
+  typeof CSS !== 'undefined' &&
+  typeof CSS.supports === 'function' &&
+  prefersZoomFit(navigator.userAgent, CSS.supports('zoom', '1'))
+
 /** Start show's countdown end (ms), or null; anything else is ignored. */
 const showEnds = (v: unknown): number | null => {
   if (!v || typeof v !== 'object') return null
@@ -172,9 +198,20 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
     if (opts.fit !== 'contain' || !overlay) return
     const r = root.getBoundingClientRect()
     const k = Math.min(r.width / overlay.width, r.height / overlay.height) || 0
+    const x = Math.max(0, (r.width - overlay.width * k) / 2)
+    const y = Math.max(0, (r.height - overlay.height * k) / 2)
+    if (k > 0 && zoomFit()) {
+      // `left` and `top` are zoomed with the element, so give them in unscaled pixels.
+      canvas.style.transform = 'none'
+      canvas.style.setProperty('zoom', String(k))
+      canvas.style.left = `${x / k}px`
+      canvas.style.top = `${y / k}px`
+      return
+    }
+    canvas.style.removeProperty('zoom')
     canvas.style.transform = `scale(${k})`
-    canvas.style.left = `${Math.max(0, (r.width - overlay.width * k) / 2)}px`
-    canvas.style.top = `${Math.max(0, (r.height - overlay.height * k) / 2)}px`
+    canvas.style.left = `${x}px`
+    canvas.style.top = `${y}px`
   }
   if (opts.fit === 'contain' && typeof ResizeObserver === 'function') {
     ro = new ResizeObserver(fit)
