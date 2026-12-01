@@ -378,7 +378,7 @@ test.describe('first run', () => {
     await page
       .getByRole('listitem')
       .filter({ hasText: 'Twitch' })
-      .getByRole('button', { name: 'Connect' })
+      .getByRole('button', { name: 'Connect', exact: true })
       .click()
     await expect(page.getByText('FRRO-4821')).toBeVisible()
     await expect(page.getByRole('dialog')).toContainText('Connected', { timeout: 10_000 })

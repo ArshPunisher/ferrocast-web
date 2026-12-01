@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { fault, open } from './helpers'
+import { fault, layoutSettled, open } from './helpers'
 
 // Pro "Dashboard anywhere": pairing on the PC (Settings), and the dashboard as a phone
 // through Ferrocast's servers (`?remote=owner|mod`): the strip, hidden screens, PC offline.
@@ -137,7 +137,8 @@ test.describe('A phone only asks for what its role may do', () => {
     await expect(page.getByRole('heading', { name: 'Chat', exact: true })).toBeVisible()
     await page.evaluate(() => (location.hash = '#/moderation'))
     await expect(page.getByRole('heading', { name: /Panic mode/ })).toBeVisible()
-    await page.waitForTimeout(300)
+    // Nothing is refused through the boot, including the requests the screens make a frame later.
+    await layoutSettled(page)
     expect(await page.evaluate(() => window.__ferrocastDemo?.remoteRefused)).toEqual([])
   })
 
@@ -147,7 +148,8 @@ test.describe('A phone only asks for what its role may do', () => {
     await expect(page.locator('#s-appearance')).toBeVisible()
     await page.evaluate(() => (location.hash = '#/settings/updates'))
     await expect(page.locator('#s-updates')).toBeVisible()
-    await page.waitForTimeout(300)
+    // Nothing is refused through the boot, including the requests the screens make a frame later.
+    await layoutSettled(page)
     expect(await page.evaluate(() => window.__ferrocastDemo?.remoteRefused)).toEqual([])
     // Installing an update needs the PC itself.
     await expect(page.locator('#s-updates').getByRole('button', { name: /^Update$/ })).toHaveCount(

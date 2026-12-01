@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { open, pastSetupQuestions } from './helpers'
+import { layoutSettled, open, pastSetupQuestions } from './helpers'
 
 // break-ui: the worst data a stream can throw at the dashboard.
 const NAMES = [
@@ -85,7 +85,7 @@ test('hostile names and messages render as text, without breaking the layout', a
           'twitch',
         )
     }, NAMES)
-    await page.waitForTimeout(300)
+    await layoutSettled(page)
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
     )

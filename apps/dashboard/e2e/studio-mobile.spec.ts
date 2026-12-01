@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { open } from './helpers'
+import { layoutSettled, open } from './helpers'
 
 test.use({ viewport: { width: 375, height: 812 } })
 
@@ -14,7 +14,7 @@ for (const s of [
 ])
   test(`${s} fits a 375 px phone`, async ({ page }) => {
     await open(page, s)
-    await page.waitForTimeout(400)
+    await layoutSettled(page)
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
     )

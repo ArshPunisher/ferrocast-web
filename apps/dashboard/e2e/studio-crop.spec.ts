@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { EngineItem, EngineTransform } from '@ferrocast/api'
-import { demo, open } from './helpers'
+import { demo, frames, layoutSettled, open } from './helpers'
 
 // W2 regression test: Alt+drag crop in the Studio preview against the real demo engine.
 // Verifies immediate crop cursor on Alt keydown/keyup (never crosshair) and dragging all 4
@@ -96,7 +96,7 @@ async function altDragCanvas(
   }
   await page.mouse.up()
   await page.keyboard.up('Alt')
-  await page.waitForTimeout(80)
+  await frames(page)
 }
 
 test.describe('Studio preview Alt+drag cropping', () => {
@@ -216,7 +216,7 @@ test.describe('Studio preview Alt+drag cropping', () => {
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true)
     await page.setViewportSize({ width: 375, height: 812 })
-    await page.waitForTimeout(200)
+    await layoutSettled(page)
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true)

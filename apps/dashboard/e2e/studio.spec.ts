@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { demo, fault, open } from './helpers'
+import { demo, fault, layoutSettled, noMotion, open } from './helpers'
 
 // Studio in the demo engine: Start show, stream info, OBS helpers, moments, counters,
 // quotes and modules, with their errors and accessibility.
@@ -291,7 +291,8 @@ test.describe('studio', () => {
       test(`${route} has no serious accessibility problems (${scheme})`, async ({ page }) => {
         await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
         await open(page, route)
-        await page.waitForTimeout(500)
+        await noMotion(page)
+        await layoutSettled(page)
         const r = await new AxeBuilder({ page })
           .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
           .analyze()

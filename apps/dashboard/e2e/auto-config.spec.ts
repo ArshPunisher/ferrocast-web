@@ -69,8 +69,10 @@ test.describe('auto-config encoder benchmark and rollback', () => {
     await page.keyboard.press('ArrowLeft')
     await expect(streamRadio).toHaveAttribute('aria-checked', 'true')
 
-    // Slow down steps briefly to verify Running state + Cancel mid-run reliably
-    await demo(page, '(d) => { d.studioEngine?.configure({ benchStepMs: 120 }) }')
+    // Make a step last ten minutes: the run can then only end through Cancel, however long the
+    // click takes (a slow browser spends seconds on its actionability checks alone). Cancel does
+    // not wait for the step.
+    await demo(page, '(d) => { d.studioEngine?.configure({ benchStepMs: 600_000 }) }')
     await dlg.getByRole('button', { name: 'Run benchmark' }).click()
     await expect(dlg.getByRole('progressbar', { name: 'Benchmark progress' })).toBeVisible()
     await dlg.getByRole('button', { name: 'Cancel test' }).click()

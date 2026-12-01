@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { frames } from './helpers'
 
 test.describe('Problem 9: demo emote URLs load with zero 404 console/network errors', () => {
   for (const vp of [
@@ -37,7 +38,21 @@ test.describe('Problem 9: demo emote URLs load with zero 404 console/network err
       await expect.poll(async () => emoteImgs.count(), { timeout: 5000 }).toBeGreaterThan(2)
 
       // Check that no HTTP >= 400 response, network failure, or console error occurred while loading emotes.
-      await page.waitForTimeout(1500)
+      // Most of the emotes in view have finished loading (a real CDN sometimes keeps one image
+      // waiting for many seconds, and the chat never goes quiet, so "all" would be a coin toss):
+      // a bad response or a failed request for the rest would have been reported by then.
+      await page.waitForFunction(() => {
+        const inView = Array.from(
+          document.querySelectorAll<HTMLImageElement>('#main img[alt]'),
+        ).filter((img) => {
+          const r = img.getBoundingClientRect()
+          return r.bottom > 0 && r.top < window.innerHeight
+        })
+        return (
+          inView.length > 0 && inView.filter((img) => img.complete).length >= inView.length * 0.8
+        )
+      })
+      await frames(page, 3)
       expect(failedResponses).toEqual([])
       expect(failedRequests).toEqual([])
       expect(consoleErrors).toEqual([])

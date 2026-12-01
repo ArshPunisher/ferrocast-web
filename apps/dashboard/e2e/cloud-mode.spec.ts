@@ -39,7 +39,7 @@ test.describe('Cloud mode', () => {
     const kick = page.getByTestId('cloud-channel-kick')
     await expect(twitch).toContainText('Connected')
     await expect(page.getByTestId('cloud-channel-youtube')).toContainText('part of Pro')
-    await kick.getByRole('button', { name: 'Connect' }).click()
+    await kick.getByRole('button', { name: 'Connect', exact: true }).click()
     await expect(page.getByText('Kick is connected.')).toBeVisible()
     await expect(kick).toContainText('Connected')
     await expect(page).toHaveURL(/#\/cloud$/)
@@ -47,7 +47,7 @@ test.describe('Cloud mode', () => {
     await twitch.getByRole('button', { name: 'Disconnect' }).click()
     const dialog = page.getByRole('dialog', { name: 'Disconnect Twitch?' })
     await dialog.getByRole('button', { name: 'Disconnect' }).click()
-    await expect(twitch.getByRole('button', { name: 'Connect' })).toBeVisible()
+    await expect(twitch.getByRole('button', { name: 'Connect', exact: true })).toBeVisible()
 
     await expect(page.getByRole('meter', { name: 'Media used' })).toHaveAttribute(
       'aria-valuenow',
@@ -61,7 +61,7 @@ test.describe('Cloud mode', () => {
     const yt = page.getByTestId('cloud-channel-youtube')
     await expect(yt).toContainText('part of Pro')
     await expect(yt.getByRole('link', { name: 'See Pro' })).toBeVisible()
-    await expect(yt.getByRole('button', { name: 'Connect' })).toHaveCount(0)
+    await expect(yt.getByRole('button', { name: 'Connect', exact: true })).toHaveCount(0)
   })
 
   test('tips: the page and providers, without the PC-only Pro extras', async ({ page }) => {

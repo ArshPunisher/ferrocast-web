@@ -1,8 +1,11 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { open } from './helpers'
+import { layoutSettled, open } from './helpers'
 
 async function assertNoOverflow(page: Page, width: number) {
+  // A window resize or the menu opening eases the page's padding over 300 ms and the top bar
+  // lays out again after it: measure once all of that has arrived.
+  await layoutSettled(page)
   const metrics = await page.evaluate(() => {
     const doc = document.documentElement
     const topbar = document.querySelector('[data-testid="topbar"]')
@@ -250,7 +253,7 @@ test.describe('E1 Chat + Events full-height resizable dual-pane', () => {
   }) => {
     await page.setViewportSize({ width: 375, height: 812 })
     await open(page, 'chat')
-    await expect(page.getByTestId('chat-events-splitter')).toHaveCount(0)
+    await expect(page.getByTestId('chat-events-splitter')).toBeHidden()
 
     const viewTabs = page.getByRole('radiogroup', { name: 'View' })
     await expect(viewTabs).toBeVisible()

@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { open } from './helpers'
+import { layoutSettled, open } from './helpers'
 
 const SHOTS = process.env.SCREENSHOT_DIR ?? join(process.cwd(), 'test-results', 'screenshots')
 
@@ -102,7 +102,7 @@ test.describe('interactive widgets on phone (375 px)', () => {
     await more.click()
     await page.getByRole('menuitem', { name: 'End credits' }).click()
     await expect(page.getByLabel('Heading')).toBeVisible()
-    await page.waitForTimeout(220)
+    await layoutSettled(page)
     expect(await overflow(page)).toBeLessThanOrEqual(0)
     mkdirSync(SHOTS, { recursive: true })
     await page.screenshot({ path: join(SHOTS, 'dashboard-editor-375.png') })

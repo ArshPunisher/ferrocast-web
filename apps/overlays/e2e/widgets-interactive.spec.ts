@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import type { Widget } from '@ferrocast/api/types'
+import { frames } from './settle'
 
 const SHOTS = process.env.SCREENSHOT_DIR ?? join(process.cwd(), 'test-results', 'screenshots')
 
@@ -112,7 +113,17 @@ test.describe('interactive overlay widgets in Chromium', () => {
     await expect(creditsTrack).toContainText('LunaLagoon')
     await expect(creditsTrack).toContainText('mira_exe')
     const t0 = await creditsTrack.evaluate((n) => getComputedStyle(n).transform)
-    await page.waitForTimeout(250)
+    // The track moves by the time that passed between two animation frames, so it has moved
+    // once the page has drawn a few: the first frame only records its start time. Waiting for
+    // frames, not for a fixed time, holds on a software-painted CI browser that draws a few a second.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          let left = 4
+          const next = () => requestAnimationFrame(() => (--left <= 0 ? resolve() : next()))
+          next()
+        }),
+    )
     const t1 = await creditsTrack.evaluate((n) => getComputedStyle(n).transform)
     expect(t1).not.toBe(t0)
 
@@ -178,7 +189,7 @@ test.describe('interactive overlay widgets in Chromium', () => {
     expect(stats.count).toBeLessThanOrEqual(35)
     expect(stats.hasEvil).toBe(false)
 
-    await page.waitForTimeout(900)
+    await frames(page, 10)
     await page.addStyleTag({
       content: 'html,body{background:#11151c!important;min-height:100%}',
     })

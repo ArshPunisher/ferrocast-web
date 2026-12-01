@@ -16,6 +16,7 @@ test.describe('Polls native capabilities, Twitch reconnect, and No timer', () =>
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
+    await page.clock.install()
     await open(page, 'community', 'autoplay=0&latency=0&twitchPollScopeMissing=1')
 
     const pollCard = page.locator('#community-polls')
@@ -29,8 +30,11 @@ test.describe('Polls native capabilities, Twitch reconnect, and No timer', () =>
     await strip.getByRole('button', { name: 'Reconnect' }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog).toContainText('FRRO-4821')
-    await page.waitForTimeout(1200)
+    // The dialog stays open while the code is being approved: let the clock run most of the
+    // way (the demo approves after 4.5 s) and look again.
+    await page.clock.runFor(1200)
     await expect(dialog).toContainText('FRRO-4821')
+    await page.clock.runFor(4_000)
 
     // DemoEngine completes Twitch device flow after 4.5s, closes dialog in 900ms, and upgrades Twitch to Native.
     await expect(dialog).toBeHidden({ timeout: 10_000 })

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { open } from './helpers'
+import { layoutSettled, noMotion, open, settled } from './helpers'
 
 const SETTINGS_SECTIONS = [
   'Accounts',
@@ -111,7 +111,7 @@ test.describe('Settings tiles use themed surface background (U5)', () => {
         const link = settingsNav.getByRole('link', { name: tab, exact: true })
         if ((await link.count()) > 0) {
           await link.click()
-          await page.waitForTimeout(100)
+          await layoutSettled(page)
           const bad = await transparentBorderedTiles(page)
           expect(bad, `transparent tiles on Settings > ${tab} (${theme})`).toEqual([])
         }
@@ -134,10 +134,11 @@ test.describe('Settings tiles use themed surface background (U5)', () => {
     }
 
     await page.setViewportSize({ width: 1280, height: 800 })
+    await noMotion(page)
     const lightAxe = await new AxeBuilder({ page }).include('main').analyze()
     expect(lightAxe.violations).toEqual([])
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'slate'))
-    await page.waitForTimeout(100)
+    await settled(page)
     const darkAxe = await new AxeBuilder({ page }).include('main').analyze()
     expect(darkAxe.violations).toEqual([])
   })

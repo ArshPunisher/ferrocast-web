@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { fault, open } from './helpers'
+import { fault, open, settled } from './helpers'
 
 // Pro: the tip page on the streamer's own address (API.md §9.2). The demo starts like the
 // real relay (off sale, no Pro); `?pro=` switches it. Each check in the demo moves a new
@@ -25,6 +25,9 @@ test.describe('tips: your own address', () => {
   })
 
   test('add an address, see the record, go from pending to live, remove it', async ({ page }) => {
+    // The demo moves an address one step on per check, and at most one a second (as the real
+    // relay does): the page's clock is driven here so that second passes when told to.
+    await page.clock.install()
     await open(page, 'tips', PRO)
     const p = panel(page)
     await p.getByRole('button', { name: 'Add address' }).click()
@@ -56,14 +59,14 @@ test.describe('tips: your own address', () => {
       'DNS records, current step',
     )
     await expect(p.getByRole('listitem').filter({ hasText: 'Live' })).toContainText('Live, not yet')
-    await page.waitForTimeout(1100)
+    await page.clock.runFor(1_100)
     await p.getByRole('button', { name: 'Check again' }).click()
     await expect(p.getByText('Verifying certificate', { exact: true })).toBeVisible()
     await expect(txt.getByText('Found', { exact: true })).toBeVisible()
     await expect(p.getByRole('listitem').filter({ hasText: 'DNS records' })).toContainText(
       'DNS records, done',
     )
-    await page.waitForTimeout(1100)
+    await page.clock.runFor(1_100)
     await p.getByRole('button', { name: 'Check again' }).click()
     await expect(p.getByText('Live', { exact: true }).first()).toBeVisible()
     await expect(p.getByText('Your tip page is on your own address', { exact: true })).toBeVisible()
@@ -207,10 +210,7 @@ test.describe('tips: your own address', () => {
     expect(r.violations).toEqual([])
     await page.emulateMedia({ colorScheme: 'dark' })
     // Let the theme's colour transitions finish before measuring contrast.
-    await page.waitForFunction(() =>
-      document.getAnimations().every((a) => a.playState !== 'running'),
-    )
-    await page.waitForTimeout(100)
+    await settled(page)
     r = await new AxeBuilder({ page }).include('#tip-domain').analyze()
     expect(r.violations).toEqual([])
   })

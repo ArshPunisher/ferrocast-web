@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { open, settled } from './helpers'
+import { noMotion, open, settled } from './helpers'
 
 async function verifyEditorViewport(page: Page, width: number, height: number) {
   const scroll = await page.evaluate(() => ({
@@ -164,14 +164,15 @@ test.describe('Alert editor toolbar and layout (U4)', () => {
     await open(page, 'alerts/sub')
     await expect(page.getByTestId('alert-editor')).toBeVisible()
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.waitForTimeout(150)
+    await noMotion(page)
+    await settled(page)
     const lightAxe = await new AxeBuilder({ page })
       .include('[data-testid="alert-editor"]')
       .analyze()
     expect(lightAxe.violations).toEqual([])
 
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'slate'))
-    await page.waitForTimeout(150)
+    await settled(page)
     const darkAxe = await new AxeBuilder({ page }).include('[data-testid="alert-editor"]').analyze()
     expect(darkAxe.violations).toEqual([])
 

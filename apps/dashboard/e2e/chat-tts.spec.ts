@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { open } from './helpers'
+import { noMotion, open } from './helpers'
 
 const SHOTS = process.env.FC_SHOTS
 const tts = (page: Page) => page.locator('#s-tts')
@@ -26,6 +26,7 @@ test.describe('Chat TTS settings and Panic pause', () => {
   }) => {
     await page.setViewportSize({ width: 1280, height: 860 })
     await open(page, 'settings/tts', 'autoplay=0&latency=0')
+    await noMotion(page)
     await enableChatTtsCommand(page)
 
     const cmd = tts(page).getByRole('textbox', { name: 'Command' })

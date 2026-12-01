@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { demo, fault, open } from './helpers'
+import { demo, fault, noMotion, open, settled } from './helpers'
 
 test.describe('first-run import and camera/mic check', () => {
   test('OBS Studio preview, import result, Undo/Start over, and full flow at 1280px', async ({
@@ -188,8 +188,11 @@ test.describe('first-run import and camera/mic check', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 1280, height: 800 })
     await open(page, 'home', 'firstrun&autoplay=0&latency=0')
+    await noMotion(page)
 
     const checkAxe = async () => {
+      // The picked card and the new step ease their colours in; read them at rest.
+      await settled(page)
       const res = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
       expect(
         res.violations

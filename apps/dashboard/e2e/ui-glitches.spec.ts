@@ -520,7 +520,14 @@ test.describe('Dialogs, toasts and screens', () => {
     await open(page, 'settings/advanced')
     await expect(page.locator('nav[aria-label="Settings sections"]')).toBeVisible()
     await settled(page)
-    await page.waitForTimeout(400)
+    // The strip scrolls the open section into view smoothly: it has arrived once the section
+    // sits inside the strip.
+    await page.waitForFunction(() => {
+      const nav = document.querySelector('nav[aria-label="Settings sections"]')
+      const cur = nav?.querySelector('[aria-current="page"]')?.getBoundingClientRect()
+      const box = nav?.getBoundingClientRect()
+      return !!cur && !!box && cur.left >= box.left - 1 && cur.right <= box.right + 1
+    })
     const m = await page.evaluate(() => {
       const nav = document.querySelector('nav[aria-label="Settings sections"]')!
       const cur = nav.querySelector('[aria-current="page"]')!.getBoundingClientRect()

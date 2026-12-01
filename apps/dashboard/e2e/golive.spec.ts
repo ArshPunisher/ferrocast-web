@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { demo, open, settled } from './helpers'
+import { demo, frames, open, settled } from './helpers'
 
 // Go live everywhere (Studio's first tab) in the demo engine: setup, the upload check, a
 // server of your own, and the health lines while OBS streams.
@@ -131,7 +131,8 @@ test.describe('go live everywhere', () => {
     const dialog = page.getByRole('dialog', { name: 'Add a destination' })
     await dialog.getByLabel('Name').press('Enter')
     // Nothing was sent: no server-side complaint appears, and the form is still open and empty.
-    await page.waitForTimeout(300)
+    // The Enter press has had its frames: a request it sent would have been answered by now.
+    await frames(page, 4)
     await expect(dialog.getByText(/must start with|Name:|Key:/)).toHaveCount(0)
     await expect(dialog.getByLabel('Name')).toHaveValue('')
     const x = dialog.getByRole('button', { name: 'X', exact: true })
