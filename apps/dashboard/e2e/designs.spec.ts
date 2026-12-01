@@ -103,6 +103,52 @@ test.describe('gallery', () => {
     await expect(page.getByText('No designs of your own yet')).toBeVisible()
   })
 
+  test('the featured row draws only the scenes near the screen, the rest when they scroll in', async ({
+    page,
+  }) => {
+    // Every scene is the whole overlay renderer: eight at once stalled software-painted WebKit
+    // (Linux CI, WebKitGTK) for tens of seconds, and two fit in the row.
+    await open(page, 'designs')
+    const featured = page.locator('section[aria-labelledby="featured-themes"]')
+    const cards = featured.locator('[data-card]')
+    await expect(cards.first()).toBeVisible()
+    const total = await cards.count()
+    expect(total).toBeGreaterThan(4)
+    const drawn = () => featured.locator('[data-card] [data-overlay-preview]').count()
+    expect(await drawn()).toBeGreaterThan(0)
+    expect(await drawn()).toBeLessThan(total)
+    // Scrolling the last card into view draws it.
+    await cards.last().scrollIntoViewIfNeeded()
+    await expect(cards.last().locator('[data-overlay-preview]')).toHaveCount(1)
+  })
+
+  test('a scene tab pressed while the thumbnails are still arriving is still a click', async ({
+    page,
+  }) => {
+    // The sheet draws its thumbnails one a frame, after 240 ms. Chromium sends no click when
+    // the node a press began on is gone by release, so the placeholder must not be that node.
+    // Timers are held once the page is up (they cannot run late or early on a busy machine):
+    // the press lands while every tab is a placeholder, then the thumbnails arrive, then the
+    // button is released.
+    await page.clock.install()
+    await open(page, 'designs')
+    const forge = tile(page, 'Forge').getByRole('button', { name: 'Preview' })
+    await expect(forge).toBeVisible()
+    await page.clock.pauseAt(new Date(Date.now() + 5_000))
+    await forge.click()
+    const sheet = page.getByRole('dialog', { name: 'Forge' })
+    const tab = sheet.getByRole('tab', { name: 'Ending' })
+    await expect(tab).toBeVisible()
+    expect(await tab.locator('[data-overlay-preview]').count()).toBe(0)
+    const box = (await tab.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3)
+    await page.mouse.down()
+    await page.clock.runFor(1_000)
+    await expect(tab.locator('[data-overlay-preview]')).toHaveCount(1)
+    await page.mouse.up()
+    await expect(tab).toHaveAttribute('aria-selected', 'true')
+  })
+
   test('a theme opens with every scene and its alert, and Use theme sets it up', async ({
     page,
   }) => {

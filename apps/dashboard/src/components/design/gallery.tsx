@@ -151,7 +151,7 @@ function FeaturedCard({
         tabIndex={-1}
         aria-hidden="true"
       >
-        <ScenePreview design={theme} live={seen && !paused} />
+        <ScenePreview design={theme} live={seen && !paused} lazy />
       </button>
       {/* Under the picture, not on it: every scene has its own text near the bottom. */}
       <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
@@ -385,16 +385,24 @@ export function ThemeSheet({
                   : 'border-line hover:border-line-strong',
               )}
             >
-              <span aria-hidden="true" className="block overflow-hidden rounded-[7px]">
+              {/* The placeholder is this box's own look, not a child that is swapped for the
+                  scene: a press that starts on a node that is gone by the time the button is
+                  released is no click in Chromium, so a tab pressed while the thumbnails were
+                  still arriving did nothing. */}
+              <span
+                aria-hidden="true"
+                className={cx(
+                  'block overflow-hidden rounded-[7px]',
+                  v.key !== '__alert' && i >= thumbs && 'aspect-video animate-pulse bg-surface-3',
+                )}
+              >
                 {v.key === '__alert' ? (
                   <span className="grid aspect-video place-items-center bg-[radial-gradient(circle_at_50%_40%,var(--color-accent-soft),var(--color-surface-3))] text-accent-text">
                     <Lightning size={22} weight="fill" />
                   </span>
                 ) : i < thumbs ? (
                   <ScenePreview design={theme} sceneKey={v.key} />
-                ) : (
-                  <span className="block aspect-video animate-pulse bg-surface-3" />
-                )}
+                ) : null}
               </span>
               <span
                 className="truncate px-0.5 text-[13.5px] font-semibold text-text"
