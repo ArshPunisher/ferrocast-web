@@ -8,8 +8,8 @@ import {
   Plus,
   Trash,
 } from '@phosphor-icons/react'
-import { describeError, type Overlay, type OverlayPreset } from '@ferrocast/api'
-import { Button, Dialog, EmptyState, Field, IconButton, Input, Skeleton, cx } from '@ferrocast/ui'
+import { type Overlay } from '@ferrocast/api'
+import { Button, Dialog, EmptyState, Field, IconButton, Input, Skeleton } from '@ferrocast/ui'
 import { LoadError, PageHeader } from '../components/Panel'
 import { Menu } from '../components/Menu'
 import { ObsIcon, SecretUrl, useAddToObs } from '../components/obs'
@@ -20,6 +20,7 @@ import { useUsesObs } from '../lib/picture'
 import { useWidePage } from '../lib/wide'
 import { AddToStudioDialog } from '../components/studio/desk/add-to-studio'
 import { SavedOverlayPreview } from '../components/design/previews'
+import { NewOverlayDialog } from '../components/NewOverlayDialog'
 
 const WIDGET_NAME: Record<string, string> = {
   alerts: 'Alerts',
@@ -36,25 +37,6 @@ const WIDGET_NAME: Record<string, string> = {
   // Designs' pictures and shapes: counted, not listed one by one.
   layer: '',
 }
-
-const PRESETS: { value: OverlayPreset; title: string; body: string }[] = [
-  {
-    value: 'starter',
-    title: 'Everything',
-    body: 'Alerts, chat, a goal, latest follower, viewers and recent events.',
-  },
-  {
-    value: 'alerts_only',
-    title: 'Just alerts',
-    body: 'One alert box in the middle. The usual first overlay.',
-  },
-  {
-    value: 'chat_only',
-    title: 'Just chat',
-    body: 'Merged chat from every platform, down the side.',
-  },
-  { value: 'blank', title: 'Blank', body: 'Start empty and add widgets yourself.' },
-]
 
 /** The overlay as it looks, with sample alerts, chat and goals. */
 function LayoutThumb({ overlay }: { overlay: Overlay }) {
@@ -87,31 +69,11 @@ export function Overlays() {
   const usesObs = useUsesObs()
   const [toStudio, setToStudio] = useState<Overlay | null>(null)
   const [creating, setCreating] = useState(false)
-  const [name, setName] = useState('')
-  const [preset, setPreset] = useState<OverlayPreset>('alerts_only')
-  const [nameError, setNameError] = useState<string | null>(null)
   const [regen, setRegen] = useState<Overlay | null>(null)
   const [removing, setRemoving] = useState<Overlay | null>(null)
   const [renaming, setRenaming] = useState<{ o: Overlay; name: string } | null>(null)
   const [renameError, setRenameError] = useState<string | null>(null)
   const [q, setQ] = useState('')
-
-  const create = async () => {
-    const n = name.trim()
-    if (!n) {
-      setNameError('Give it a name, like “Starting soon”.')
-      return
-    }
-    try {
-      const o = await client.createOverlay(n, preset)
-      overlays.set((p) => [...(p ?? []), o])
-      setCreating(false)
-      setName('')
-      go({ name: 'overlay', id: o.id })
-    } catch (e) {
-      setNameError(describeError(e).message.replace(/^\w+: /, ''))
-    }
-  }
 
   const closeRename = () => {
     setRenaming(null)
@@ -336,73 +298,16 @@ export function Overlays() {
 
       <AddToStudioDialog overlay={toStudio} onClose={() => setToStudio(null)} />
 
-      <Dialog
+      <NewOverlayDialog
         open={creating}
         onClose={() => setCreating(false)}
-        title="New overlay"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setCreating(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" onClick={() => void create()}>
-              Create
-            </Button>
-          </>
-        }
-      >
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void create()
-          }}
-        >
-          <Field label="Name" error={nameError}>
-            {(p) => (
-              <Input
-                {...p}
-                autoFocus
-                data-autofocus
-                value={name}
-                maxLength={60}
-                placeholder="Starting soon…"
-                onChange={(e) => {
-                  setName(e.target.value)
-                  setNameError(null)
-                }}
-              />
-            )}
-          </Field>
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1.5 text-[14.5px] font-semibold text-text">Start with</legend>
-            {PRESETS.map((p) => (
-              <label
-                key={p.value}
-                className={cx(
-                  'flex cursor-pointer gap-3 rounded-[12px] border p-3 transition-colors has-[:focus-visible]:shadow-[var(--fc-focus)]',
-                  preset === p.value
-                    ? 'fc-picked border-transparent'
-                    : 'border-line hover:border-line-strong',
-                )}
-              >
-                <input
-                  type="radio"
-                  name="preset"
-                  value={p.value}
-                  checked={preset === p.value}
-                  onChange={() => setPreset(p.value)}
-                  className="mt-1 accent-[var(--fc-accent)]"
-                />
-                <span>
-                  <span className="block text-sm font-semibold text-text">{p.title}</span>
-                  <span className="block text-[14.5px] text-text-2">{p.body}</span>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-        </form>
-      </Dialog>
+        overlays={overlays.data ?? []}
+        onCreated={(o) => {
+          overlays.set((p) => [...(p ?? []), o])
+          setCreating(false)
+          go({ name: 'overlay', id: o.id })
+        }}
+      />
 
       <Dialog
         open={regen !== null}

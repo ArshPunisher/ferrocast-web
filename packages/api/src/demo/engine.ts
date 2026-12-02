@@ -6,6 +6,7 @@
 import { normalizeVariation, render, select, validateRule } from '../alert'
 import { zipSync, strToU8 } from 'fflate'
 import { withAmount } from '../design'
+import { checkOverlaySize, scaleWidgets } from '../overlay-size'
 import { DemoDesigns } from './features/designs'
 import { DemoObsTheme } from './features/obs-theme'
 import { DemoMusic } from './features/music'
@@ -2325,7 +2326,13 @@ export class DemoEngine {
   }
 
   private createOverlay(body: unknown) {
-    const o = requireObj(body) as { name?: unknown; preset?: unknown }
+    const o = requireObj(body) as {
+      name?: unknown
+      preset?: unknown
+      width?: unknown
+      height?: unknown
+      copy_from_id?: unknown
+    }
     const name = typeof o.name === 'string' ? o.name.trim() : ''
     if (!name) throw new HttpError(400, 'invalid', 'name: give the overlay a name.')
     if (name.length > 60) throw new HttpError(400, 'invalid', 'name: keep it under 60 characters.')
@@ -2336,19 +2343,58 @@ export class DemoEngine {
         `You already have an overlay called “${name}”.`,
         'Pick another name.',
       )
+    // Like the engine: a size comes as a pair, and must be 320×180 to 7680×4320.
+    const hasW = o.width !== undefined && o.width !== null
+    const hasH = o.height !== undefined && o.height !== null
+    if (hasW !== hasH)
+      throw new HttpError(
+        400,
+        'invalid',
+        'width and height go together: send both, or neither for 1920 × 1080.',
+      )
+    if (hasW) {
+      const bad = checkOverlaySize(o.width, o.height)
+      if (bad) throw new HttpError(400, 'invalid', bad)
+    }
+    const size = hasW ? { width: o.width as number, height: o.height as number } : null
     const preset =
       (['starter', 'alerts_only', 'chat_only', 'blank'] as const).find((x) => x === o.preset) ??
       'starter'
     const id = `ov-${randomToken().slice(0, 10)}`
+    let width = size?.width ?? 1920
+    let height = size?.height ?? 1080
+    let widgets: Widget[]
+    let design: Overlay['design'] = null
+    if (typeof o.copy_from_id === 'string' && o.copy_from_id) {
+      const src = this.overlays.find((x) => x.id === o.copy_from_id)
+      if (!src)
+        throw new HttpError(
+          404,
+          'overlay_not_found',
+          'The overlay to copy doesn’t exist.',
+          'Pick one from your overlays list; it may have been deleted.',
+        )
+      width = size?.width ?? src.width
+      height = size?.height ?? src.height
+      widgets = scaleWidgets(src.widgets, src, { width, height })
+      // It keeps the built-in's mark rule but its layout is its own now.
+      design = src.design ? { ...src.design, follows: false } : null
+    } else {
+      widgets = scaleWidgets(
+        presetWidgets(preset as OverlayPreset),
+        { width: 1920, height: 1080 },
+        { width, height },
+      )
+    }
     const overlay: Overlay = {
       id,
       name,
       url: `${this.base}/o/${this.tokenFor(id)}/`,
-      width: 1920,
-      height: 1080,
-      widgets: presetWidgets(preset as OverlayPreset),
+      width,
+      height,
+      widgets,
       updated_at: Date.now(),
-      design: null,
+      design,
     }
     this.overlays.push(overlay)
     return clone(overlay)

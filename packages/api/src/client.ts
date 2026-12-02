@@ -1,5 +1,6 @@
 import { ApiError, errorFromResponse, isAbortError, offlineError } from './errors'
 import type {
+  NewOverlayExtra,
   CrashReportsSetting,
   Account,
   AlertRule,
@@ -344,8 +345,17 @@ export class FerroClient {
 
   // Overlays
   overlays = () => this.get<Overlay[]>('/api/v1/overlays')
-  createOverlay = (name: string, preset?: OverlayPreset) =>
-    this.post<Overlay>('/api/v1/overlays', preset ? { name, preset } : { name })
+  /** `size` (both sides, 320×180 to 7680×4320) and `copyFromId` are optional: without them the
+   * overlay is 1920×1080 as before. A copy is scaled to `size` (its own size without one). */
+  createOverlay = (name: string, preset?: OverlayPreset, extra?: NewOverlayExtra) =>
+    this.post<Overlay>('/api/v1/overlays', {
+      name,
+      ...(preset ? { preset } : {}),
+      ...(extra?.width !== undefined && extra?.height !== undefined
+        ? { width: extra.width, height: extra.height }
+        : {}),
+      ...(extra?.copyFromId ? { copy_from_id: extra.copyFromId } : {}),
+    })
   overlay = (id: string) => this.get<Overlay>(`/api/v1/overlays/${enc(id)}`)
   saveOverlay = (o: Overlay) => this.put<Overlay>(`/api/v1/overlays/${enc(o.id)}`, o)
   deleteOverlay = (id: string) => this.del(`/api/v1/overlays/${enc(id)}`)
