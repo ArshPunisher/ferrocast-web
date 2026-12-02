@@ -1,14 +1,16 @@
 import {
   forwardRef,
+  useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
   type RefObject,
 } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, MotionConfigContext, motion, useReducedMotion } from 'motion/react'
 import { X, CheckCircle, WarningCircle, Info } from '@phosphor-icons/react'
 import { cx } from '../cx'
 import { InfoLine } from './infotip'
@@ -104,6 +106,17 @@ export function lockPageScroll(): () => void {
 }
 
 /**
+ * Effective reduced-motion preference: true when `<MotionConfig reducedMotion="always">`
+ * (the dashboard's Accessibility toggle) or OS `prefers-reduced-motion: reduce` is active.
+ */
+function useMotionReduced(): boolean {
+  const osReduce = useReducedMotion()
+  const config = useContext(MotionConfigContext)
+  if (config.reducedMotion === 'always') return true
+  return Boolean(osReduce)
+}
+
+/**
  * Native <dialog> (focus trap, Escape, inert background for free) with a short scale-in.
  * Opens from the centre: dialogs are not anchored to a trigger.
  */
@@ -121,7 +134,7 @@ export function Dialog({
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const panel = useRef<HTMLDivElement>(null)
-  const reduce = useReducedMotion()
+  const reduce = useMotionReduced()
   usePreviewHole(panel, { active: open, deps: [size, compact] })
   // Opening a dialog moves focus to its first button, which then shows a focus ring on Close
   // though nothing was typed. A field marked for it gets focus (React's autoFocus runs while the
@@ -161,7 +174,7 @@ export function Dialog({
         if (e.target === ref.current) onClose()
       }}
       className={cx(
-        'fc-dialog m-0 max-h-none max-w-none bg-transparent p-0 text-text backdrop:bg-[rgb(4_5_8/0.62)]',
+        'fc-dialog m-0 max-h-none max-w-none bg-transparent p-0 text-text backdrop:bg-[var(--fc-backdrop,rgb(4_5_8/0.62))]',
         'h-dvh w-screen',
       )}
     >
@@ -180,7 +193,7 @@ export function Dialog({
             data-over-preview
             initial={reduce ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: reduce ? 0 : 0.16, ease: [0.22, 1, 0.36, 1] }}
             onAnimationComplete={() => notifyPreviewOverlays()}
             className={cx(
               'pointer-events-auto flex max-h-[92dvh] w-full flex-col overflow-hidden border border-line-strong bg-surface-1 shadow-pop outline-none',
@@ -302,7 +315,7 @@ export function ConfirmDialog({
 }: ConfirmProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const panel = useRef<HTMLDivElement>(null)
-  const reduce = useReducedMotion()
+  const reduce = useMotionReduced()
   const titleId = useId()
   usePreviewHole(panel, open)
   // The safe button first: Enter keeps it, as a slip shouldn't remove anything.
@@ -325,7 +338,7 @@ export function ConfirmDialog({
       onClick={(e) => {
         if (e.target === ref.current && !busy) onClose()
       }}
-      className="fc-dialog m-0 h-dvh max-h-none w-screen max-w-none bg-transparent p-0 text-text backdrop:bg-[rgb(4_5_8/0.62)]"
+      className="fc-dialog m-0 h-dvh max-h-none w-screen max-w-none bg-transparent p-0 text-text backdrop:bg-[var(--fc-backdrop,rgb(4_5_8/0.62))]"
     >
       {open && (
         <div className="pointer-events-none flex h-full w-full items-center justify-center p-4">
@@ -338,7 +351,7 @@ export function ConfirmDialog({
             data-over-preview
             initial={reduce ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: reduce ? 0 : 0.14, ease: [0.22, 1, 0.36, 1] }}
             onAnimationComplete={() => notifyPreviewOverlays()}
             className="pointer-events-auto w-full max-w-[300px] rounded-[12px] border border-line-strong bg-surface-1 p-4 shadow-pop"
           >
@@ -399,7 +412,7 @@ export interface SheetProps {
 export function Sheet({ open, onClose, title, tools, children, footer }: SheetProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const panel = useRef<HTMLDivElement>(null)
-  const reduce = useReducedMotion()
+  const reduce = useMotionReduced()
   usePreviewHole(panel, open)
   useEffect(() => (open ? lockPageScroll() : undefined), [open])
   // As Dialog: a marked field, else the panel (no ring on its first button).
@@ -436,7 +449,7 @@ export function Sheet({ open, onClose, title, tools, children, footer }: SheetPr
             data-over-preview
             initial={reduce ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ duration: 0.18, ease: [0.32, 0.72, 0, 1] }}
+            transition={{ duration: reduce ? 0 : 0.18, ease: [0.32, 0.72, 0, 1] }}
             onAnimationComplete={() => notifyPreviewOverlays()}
             className="pointer-events-auto flex h-full w-full max-w-[480px] flex-col border-l border-line-strong bg-surface-1 shadow-pop outline-none"
           >
@@ -477,6 +490,19 @@ export function Sheet({ open, onClose, title, tools, children, footer }: SheetPr
 // ------------------------------------------------------------------ toasts
 
 export type ToastTone = 'info' | 'ok' | 'warn' | 'error'
+
+export interface ToastAction {
+  label: string
+  /** Link action (`<a>`); closes the toast when followed. */
+  href?: string | undefined
+  /**
+   * Button action (`<button>`). Returning a Promise disables the button while pending and
+   * keeps the toast open if it rejects or resolves to `false`.
+   */
+  run?: (() => void | boolean | Promise<void | boolean>) | undefined
+  disabled?: boolean | undefined
+}
+
 export interface Toast {
   id: number
   tone: ToastTone
@@ -486,9 +512,9 @@ export interface Toast {
   detail?: string | undefined
   /** Other things like this one waiting behind it ("+2 more"). */
   more?: number | undefined
-  action?: { label: string; run: () => void }
+  action?: ToastAction | undefined
   /** A second button beside it ("Muted on purpose" next to "Unmute"). */
-  action2?: { label: string; run: () => void }
+  action2?: ToastAction | undefined
   /** Called only when the user closes the toast via its `×` button. */
   onDismiss?: () => void
   /**
@@ -500,16 +526,52 @@ export interface Toast {
   key?: string
 }
 
+/** Allows safe in-app links (#, ?, /) and http(s) URLs; rejects javascript:, data:, //. */
+export function safeToastHref(raw: string): string | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  if (trimmed.startsWith('#') || trimmed.startsWith('?') || trimmed.startsWith('/')) {
+    return trimmed.startsWith('//') ? null : trimmed
+  }
+  try {
+    const u = new URL(trimmed)
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : null
+  } catch {
+    return null
+  }
+}
+
 let toasts: Toast[] = []
 let nextId = 1
 const timers = new Map<number, ReturnType<typeof setTimeout>>()
+const durations = new Map<number, number>()
+const pausedToasts = new Set<number>()
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 
 /** At most this many toasts at once; the oldest goes first. */
 const MAX_TOASTS = 4
 
-export function toast(t: Omit<Toast, 'id'> & { duration?: number }): number {
+function clearToastTimer(id: number): void {
+  clearTimeout(timers.get(id))
+  timers.delete(id)
+}
+
+function cleanupToastState(id: number): void {
+  clearToastTimer(id)
+  durations.delete(id)
+  pausedToasts.delete(id)
+}
+
+function scheduleToastTimer(id: number, ms: number): void {
+  clearToastTimer(id)
+  timers.set(
+    id,
+    setTimeout(() => dismissToast(id), ms),
+  )
+}
+
+export function toast(t: Omit<Toast, 'id'> & { duration?: number | null | undefined }): number {
   const id = nextId++
   const { duration, ...rest } = t
   const key = t.key ?? `${t.tone}:${t.message}`
@@ -517,34 +579,60 @@ export function toast(t: Omit<Toast, 'id'> & { duration?: number }): number {
   let list = toasts
   const old = list.find((x) => x.key === key)
   if (old) {
-    clearTimeout(timers.get(old.id))
-    timers.delete(old.id)
+    cleanupToastState(old.id)
     // Same place in the stack, new content: no jump, no duplicate.
     list = list.map((x) => (x.id === old.id ? next : x))
   } else list = [...list, next]
   while (list.length > MAX_TOASTS) {
     const [first, ...others] = list
-    if (first) {
-      clearTimeout(timers.get(first.id))
-      timers.delete(first.id)
-    }
+    if (first) cleanupToastState(first.id)
     list = others
   }
   toasts = list
+  // `duration: null` (or non-positive / non-finite) stays until cleared or closed.
+  const ms =
+    duration === null
+      ? null
+      : duration !== undefined
+        ? Number.isFinite(duration) && duration > 0
+          ? duration
+          : null
+        : t.tone === 'error'
+          ? 7000
+          : 3800
+  if (ms !== null) {
+    durations.set(id, ms)
+    scheduleToastTimer(id, ms)
+  }
   emit()
-  const ms = duration ?? (t.tone === 'error' ? 7000 : 3800)
-  timers.set(
-    id,
-    setTimeout(() => dismissToast(id), ms),
-  )
   return id
 }
 
 export function dismissToast(id: number): void {
-  clearTimeout(timers.get(id))
-  timers.delete(id)
+  cleanupToastState(id)
+  const prevLen = toasts.length
   toasts = toasts.filter((t) => t.id !== id)
-  emit()
+  if (toasts.length !== prevLen) emit()
+}
+
+/** Pauses a toast's expiry timer while an async action is pending. */
+export function pauseToast(id: number): void {
+  if (!toasts.some((t) => t.id === id)) return
+  pausedToasts.add(id)
+  clearToastTimer(id)
+}
+
+/** Resumes a paused toast with a fresh timeout, only if the toast originally had one. */
+export function resumeToast(id: number): void {
+  if (!pausedToasts.delete(id)) return
+  if (!toasts.some((t) => t.id === id)) return
+  const ms = durations.get(id)
+  if (ms !== undefined) scheduleToastTimer(id, ms)
+}
+
+export function dismissToastByKey(key: string): void {
+  const match = toasts.find((t) => t.key === key)
+  if (match) dismissToast(match.id)
 }
 
 /** The toasts on screen now (tests). */
@@ -565,14 +653,232 @@ const icons: Record<ToastTone, ReactNode> = {
   error: <WarningCircle size={18} weight="fill" className="text-danger" />,
 }
 
+export interface ToastAvoidRect {
+  top: number
+  right: number
+  bottom: number
+  left: number
+}
+
+export interface ComputeToastAvoidInput {
+  stackLeft: number
+  stackRight: number
+  stackHeight: number
+  baselineBottom: number
+  minTop: number
+  obstacles: readonly ToastAvoidRect[]
+  gap?: number
+}
+
+const DEFAULT_TOAST_AVOID_GAP = 12
+
+/**
+ * Computes extra bottom lift (px) so a bottom-anchored toast stack clears overlapping bottom or
+ * bottom-right controls and focused inputs without overflowing above `minTop`.
+ */
+export function computeToastAvoidOffset({
+  stackLeft,
+  stackRight,
+  stackHeight,
+  baselineBottom,
+  minTop,
+  obstacles,
+  gap = DEFAULT_TOAST_AVOID_GAP,
+}: ComputeToastAvoidInput): number {
+  if (
+    !Number.isFinite(stackLeft) ||
+    !Number.isFinite(stackRight) ||
+    !Number.isFinite(stackHeight) ||
+    !Number.isFinite(baselineBottom) ||
+    !Number.isFinite(minTop) ||
+    stackHeight <= 0 ||
+    stackRight <= stackLeft ||
+    baselineBottom <= minTop
+  ) {
+    return 0
+  }
+  const relevant: ToastAvoidRect[] = []
+  for (const o of obstacles) {
+    if (
+      !Number.isFinite(o.top) ||
+      !Number.isFinite(o.right) ||
+      !Number.isFinite(o.bottom) ||
+      !Number.isFinite(o.left) ||
+      o.right <= o.left ||
+      o.bottom <= o.top
+    ) {
+      continue
+    }
+    if (o.right > stackLeft && o.left < stackRight) relevant.push(o)
+  }
+  if (relevant.length === 0) return 0
+
+  let candBottom = baselineBottom
+  for (let iter = 0; iter <= relevant.length; iter++) {
+    const candTop = candBottom - stackHeight
+    let moved = false
+    for (const o of relevant) {
+      if (candBottom > o.top - gap && candTop < o.bottom + gap) {
+        const nextBottom = Math.min(candBottom, o.top - gap)
+        if (nextBottom < candBottom) {
+          candBottom = nextBottom
+          moved = true
+        }
+      }
+    }
+    if (!moved) break
+  }
+
+  const rawOffset = Math.max(0, Math.ceil(baselineBottom - candBottom))
+  const maxOffset = Math.max(0, Math.floor(baselineBottom - stackHeight - minTop))
+  return Math.min(rawOffset, maxOffset)
+}
+
+const toastAvoidElements = new Set<Element>()
+const toastAvoidListeners = new Set<() => void>()
+
+/** Re-evaluates toast obstacle avoidance (e.g. after a drawer width or chrome resize). */
+export function notifyToastAvoid(): void {
+  for (const listener of toastAvoidListeners) listener()
+}
+
+function isToastAvoidElementVisible(el: Element): boolean {
+  if (!el.isConnected) return false
+  if (typeof HTMLElement !== 'undefined' && el instanceof HTMLElement && el.inert) return false
+  if (typeof el.closest === 'function' && el.closest('[aria-hidden="true"]')) return false
+  if (typeof getComputedStyle === 'function') {
+    const cs = getComputedStyle(el)
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false
+  }
+  return true
+}
+
+type ToastAvoidState = { el: Element | null; deps: readonly unknown[] }
+
+/**
+ * Registers an element (chat composer, floating pill/card, dock footer, sticky action bar) that
+ * the bottom toast stack should sit above whenever they share the same horizontal span.
+ */
+export function useToastAvoid(
+  ref: RefObject<Element | null>,
+  active = true,
+  deps: readonly unknown[] = [],
+): void {
+  const stateRef = useRef<ToastAvoidState>({ el: null, deps: [] })
+  useLayoutEffect(() => {
+    const state = stateRef.current
+    const nextEl = active ? ref.current : null
+    const depsChanged =
+      deps.length !== state.deps.length || deps.some((v, i) => !Object.is(v, state.deps[i]))
+    state.deps = deps
+    if (nextEl !== state.el) {
+      if (state.el) toastAvoidElements.delete(state.el)
+      state.el = nextEl
+      if (nextEl) toastAvoidElements.add(nextEl)
+      notifyToastAvoid()
+    } else if (nextEl && depsChanged) {
+      notifyToastAvoid()
+    }
+  })
+  useLayoutEffect(() => {
+    const state = stateRef.current
+    return () => {
+      if (state.el) {
+        toastAvoidElements.delete(state.el)
+        state.el = null
+        notifyToastAvoid()
+      }
+    }
+  }, [])
+}
+
+type ToastActionSlot = 'a1' | 'a2'
+
+interface ToastPendingState {
+  toastId: number
+  slots: ReadonlySet<ToastActionSlot>
+}
+
+interface ToastPendingRun {
+  toastId: number
+  invocation: number
+}
+
+const EMPTY_PENDING_SLOTS: ReadonlySet<ToastActionSlot> = new Set()
+
+function addPendingSlot(
+  cur: ToastPendingState,
+  toastId: number,
+  slot: ToastActionSlot,
+): ToastPendingState {
+  const base = cur.toastId === toastId ? cur.slots : EMPTY_PENDING_SLOTS
+  if (base.has(slot)) return cur.toastId === toastId ? cur : { toastId, slots: base }
+  const next = new Set(base)
+  next.add(slot)
+  return { toastId, slots: next }
+}
+
+function removePendingSlot(
+  cur: ToastPendingState,
+  toastId: number,
+  slot: ToastActionSlot,
+): ToastPendingState {
+  if (cur.toastId !== toastId || !cur.slots.has(slot)) return cur
+  const next = new Set(cur.slots)
+  next.delete(slot)
+  return { toastId, slots: next }
+}
+
+function hasActiveRunForToast(
+  runs: ReadonlyMap<ToastActionSlot, ToastPendingRun>,
+  toastId: number,
+): boolean {
+  for (const run of runs.values()) {
+    if (run.toastId === toastId) return true
+  }
+  return false
+}
+
 const ToastCard = forwardRef<
   HTMLDivElement,
   { t: Toast; reduce: boolean | null; index: number; total: number }
 >(function ToastCard({ t, reduce, index, total }, forwardedRef) {
   const cardRef = useRef<HTMLDivElement>(null)
+  const mountedRef = useRef(true)
+  const [pending, setPending] = useState<ToastPendingState>(() => ({
+    toastId: t.id,
+    slots: EMPTY_PENDING_SLOTS,
+  }))
+  const activeRunsRef = useRef(new Map<ToastActionSlot, ToastPendingRun>())
+  const nextInvocationRef = useRef(0)
+
+  useEffect(() => {
+    mountedRef.current = true
+    const activeRuns = activeRunsRef.current
+    return () => {
+      mountedRef.current = false
+      const toastIds = new Set<number>()
+      for (const run of activeRuns.values()) toastIds.add(run.toastId)
+      activeRuns.clear()
+      for (const toastId of toastIds) resumeToast(toastId)
+    }
+  }, [])
+  useEffect(() => {
+    const staleToastIds = new Set<number>()
+    for (const [slot, run] of activeRunsRef.current) {
+      if (run.toastId !== t.id) {
+        staleToastIds.add(run.toastId)
+        activeRunsRef.current.delete(slot)
+      }
+    }
+    for (const toastId of staleToastIds) resumeToast(toastId)
+    setPending((cur) =>
+      cur.toastId === t.id ? cur : { toastId: t.id, slots: EMPTY_PENDING_SLOTS },
+    )
+  }, [t.id])
   usePreviewHole(cardRef, {
     active: true,
-    deps: [index, total, t.message, t.hint],
+    deps: [index, total, t.message, t.hint, t.detail, t.action?.label, t.action2?.label],
   })
 
   const setRef = (el: HTMLDivElement | null) => {
@@ -581,19 +887,86 @@ const ToastCard = forwardRef<
     else if (forwardedRef) forwardedRef.current = el
   }
 
+  const renderAction = (a: ToastAction, slotKey: ToastActionSlot) => {
+    if (a.href !== undefined) {
+      const safeHref = safeToastHref(a.href)
+      if (!safeHref) return null
+      return (
+        <a
+          key={slotKey}
+          href={safeHref}
+          className="text-[14px] font-semibold text-accent-text hover:underline focus-visible:rounded-[4px] focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+          onClick={() => {
+            void a.run?.()
+            dismissToast(t.id)
+          }}
+        >
+          {a.label}
+        </a>
+      )
+    }
+    const busy = pending.toastId === t.id && pending.slots.has(slotKey)
+    return (
+      <button
+        key={slotKey}
+        type="button"
+        disabled={busy || a.disabled}
+        aria-busy={busy || undefined}
+        className="text-[14px] font-semibold text-accent-text hover:underline focus-visible:rounded-[4px] focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none disabled:opacity-60"
+        onClick={async () => {
+          if (!a.run || busy || a.disabled) return
+          const toastId = t.id
+          const existing = activeRunsRef.current.get(slotKey)
+          if (existing && existing.toastId === toastId) return
+          let res: void | boolean | Promise<void | boolean>
+          try {
+            res = a.run()
+          } catch {
+            return
+          }
+          if (!res || typeof (res as Promise<unknown>).then !== 'function') {
+            if (res !== false) dismissToast(toastId)
+            return
+          }
+          const invocation = ++nextInvocationRef.current
+          activeRunsRef.current.set(slotKey, { toastId, invocation })
+          pauseToast(toastId)
+          setPending((cur) => addPendingSlot(cur, toastId, slotKey))
+          try {
+            const ok = await res
+            if (ok !== false) dismissToast(toastId)
+          } catch {
+            // Keep toast open so async actions can be retried after failure.
+          } finally {
+            const current = activeRunsRef.current.get(slotKey)
+            if (current?.toastId === toastId && current.invocation === invocation) {
+              activeRunsRef.current.delete(slotKey)
+              if (!hasActiveRunForToast(activeRunsRef.current, toastId)) resumeToast(toastId)
+              if (mountedRef.current) {
+                setPending((cur) => removePendingSlot(cur, toastId, slotKey))
+              }
+            }
+          }
+        }}
+      >
+        {a.label}
+      </button>
+    )
+  }
+
   return (
     <motion.div
       ref={setRef}
       // The Studio's live picture leaves itself out under this panel.
       data-over-preview
       layout={!reduce}
-      initial={{ opacity: 0 }}
+      initial={reduce ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={{ opacity: 0, transition: { duration: 0.14 } }}
-      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+      exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.14 } }}
+      transition={{ duration: reduce ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
       onAnimationComplete={() => notifyPreviewOverlays()}
       role={t.tone === 'error' ? 'alert' : 'status'}
-      className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-panel border border-line-strong bg-surface-1 p-3.5 pr-2 shadow-pop"
+      className="pointer-events-auto flex w-full items-start gap-3 rounded-panel border border-line-strong bg-surface-1 p-3.5 pr-2 shadow-pop sm:max-w-sm"
     >
       <span className="mt-px">{icons[t.tone]}</span>
       <div className="min-w-0 flex-1">
@@ -608,22 +981,8 @@ const ToastCard = forwardRef<
         )}
         {(t.action || t.action2) && (
           <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
-            {[t.action, t.action2].map(
-              (a) =>
-                a && (
-                  <button
-                    key={a.label}
-                    type="button"
-                    className="text-[14px] font-semibold text-accent-text hover:underline focus-visible:underline focus-visible:outline-none"
-                    onClick={() => {
-                      a.run()
-                      dismissToast(t.id)
-                    }}
-                  >
-                    {a.label}
-                  </button>
-                ),
-            )}
+            {t.action && renderAction(t.action, 'a1')}
+            {t.action2 && renderAction(t.action2, 'a2')}
           </div>
         )}
       </div>
@@ -634,7 +993,7 @@ const ToastCard = forwardRef<
           t.onDismiss?.()
           dismissToast(t.id)
         }}
-        className="inline-flex size-7 shrink-0 items-center justify-center rounded-[8px] text-text-3 hover:bg-surface-3 hover:text-text"
+        className="inline-flex size-7 shrink-0 items-center justify-center rounded-[8px] text-text-3 hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
       >
         <X size={14} />
       </button>
@@ -642,16 +1001,16 @@ const ToastCard = forwardRef<
   )
 })
 
-/** Bottom-right on desktop, top on phones (thumbs live at the bottom). Errors are assertive. */
+/** Bottom-right on desktop/tablet, full-width bottom on phones, newest on top. Errors are assertive. */
 export function Toaster() {
   const list = useSyncExternalStore(subscribe, snapshot, snapshot)
-  const reduce = useReducedMotion()
-  // Bottom centre on a wide screen, not the corner: the corner is the Studio's chat box (an error
-  // toast sat over the send field, 19 Nov). Left of an open drawer, so "Undo" never covers Done.
-  // In the top layer (a manual popover), shown again whenever the toasts change, so it sits
-  // above an open dialog: a toast from a dialog's action showed behind its backdrop.
+  const reduce = useMotionReduced()
+  // Ordered newest-first visually and in the DOM so new notifications stay prominent on top.
+  // Sits inset bottom-right (left of an open drawer, above status/bottom nav bars, and above
+  // bottom inputs/controls like the Studio chat box), and full-width bottom above nav on phones.
+  // Kept in the top layer (manual popover) so dialog actions remain visible above backdrops.
   const ref = useRef<HTMLElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current
     if (!el || typeof el.showPopover !== 'function') return
     try {
@@ -677,16 +1036,150 @@ export function Toaster() {
     window.addEventListener(RAISE_TOASTS, raise)
     return () => window.removeEventListener(RAISE_TOASTS, raise)
   }, [])
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const applyAvoid = (nextOffset: number) => {
+      const next = nextOffset > 0 ? `${nextOffset}px` : ''
+      if (el.style.getPropertyValue('--fc-toast-avoid') === next) return
+      if (next) el.style.setProperty('--fc-toast-avoid', next)
+      else el.style.removeProperty('--fc-toast-avoid')
+      notifyPreviewOverlays()
+    }
+    if (list.length === 0) {
+      applyAvoid(0)
+      return
+    }
+    const measure = () => {
+      const rect = el.getBoundingClientRect()
+      if (rect.width < 1 || rect.height < 1) {
+        applyAvoid(0)
+        return
+      }
+      const avoidCur = parseFloat(el.style.getPropertyValue('--fc-toast-avoid') || '0') || 0
+      const vh = typeof window !== 'undefined' ? window.innerHeight : 0
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 0
+      const root = document.documentElement
+      const cs = typeof getComputedStyle === 'function' ? getComputedStyle(root) : null
+      const topCss = cs ? parseFloat(cs.getPropertyValue('--fc-top') || '0') || 0 : 0
+      const bannersCss = cs ? parseFloat(cs.getPropertyValue('--fc-banners') || '0') || 0 : 0
+      const minTop = Math.max(8, topCss + bannersCss + 8)
+
+      const registeredEls: Element[] = []
+      const obstacles: ToastAvoidRect[] = []
+      for (const obs of toastAvoidElements) {
+        if (obs === el || el.contains(obs)) continue
+        if (!isToastAvoidElementVisible(obs)) continue
+        const r = obs.getBoundingClientRect()
+        if (r.width < 1 || r.height < 1) continue
+        if (vh > 0 && (r.bottom <= 0 || r.top >= vh)) continue
+        if (vw > 0 && (r.right <= 0 || r.left >= vw)) continue
+        registeredEls.push(obs)
+        obstacles.push({ top: r.top, right: r.right, bottom: r.bottom, left: r.left })
+      }
+
+      const activeEl = typeof document !== 'undefined' ? document.activeElement : null
+      if (
+        typeof HTMLElement !== 'undefined' &&
+        activeEl instanceof HTMLElement &&
+        !el.contains(activeEl) &&
+        typeof activeEl.matches === 'function' &&
+        activeEl.matches(
+          'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled]), [contenteditable="true"], [contenteditable=""]',
+        ) &&
+        !activeEl.closest('dialog:not([open])') &&
+        isToastAvoidElementVisible(activeEl) &&
+        !registeredEls.some((obs) => obs === activeEl || obs.contains(activeEl))
+      ) {
+        const r = activeEl.getBoundingClientRect()
+        if (
+          r.width >= 1 &&
+          r.height >= 1 &&
+          (vh <= 0 || (r.bottom > 0 && r.top < vh)) &&
+          (vw <= 0 || (r.right > 0 && r.left < vw))
+        ) {
+          obstacles.push({ top: r.top, right: r.right, bottom: r.bottom, left: r.left })
+        }
+      }
+
+      const nextOffset = computeToastAvoidOffset({
+        stackLeft: rect.left,
+        stackRight: rect.right,
+        stackHeight: rect.height,
+        baselineBottom: rect.bottom + avoidCur,
+        minTop,
+        obstacles,
+      })
+      applyAvoid(nextOffset)
+    }
+
+    let raf = 0
+    const schedule = () => {
+      if (raf) return
+      if (typeof requestAnimationFrame !== 'function') {
+        measure()
+        return
+      }
+      raf = requestAnimationFrame(() => {
+        raf = 0
+        measure()
+      })
+    }
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null
+    const observeAll = () => {
+      if (!ro) return
+      ro.disconnect()
+      ro.observe(el)
+      for (const obs of toastAvoidElements) {
+        if (obs.isConnected) ro.observe(obs)
+      }
+    }
+    const onRegistryChange = () => {
+      observeAll()
+      schedule()
+    }
+
+    observeAll()
+    measure()
+    toastAvoidListeners.add(onRegistryChange)
+    window.addEventListener('resize', schedule)
+    window.addEventListener('scroll', schedule, { capture: true, passive: true })
+    window.addEventListener('fc:statusbar-change', schedule)
+    window.addEventListener('fc:bottomnav-change', schedule)
+    window.addEventListener('fc:nav-width-change', schedule)
+    document.addEventListener('focusin', schedule)
+    document.addEventListener('focusout', schedule)
+
+    return () => {
+      if (raf) cancelAnimationFrame(raf)
+      ro?.disconnect()
+      toastAvoidListeners.delete(onRegistryChange)
+      window.removeEventListener('resize', schedule)
+      window.removeEventListener('scroll', schedule, { capture: true })
+      window.removeEventListener('fc:statusbar-change', schedule)
+      window.removeEventListener('fc:bottomnav-change', schedule)
+      window.removeEventListener('fc:nav-width-change', schedule)
+      document.removeEventListener('focusin', schedule)
+      document.removeEventListener('focusout', schedule)
+    }
+  }, [list])
+  const ordered = [...list].reverse()
   return (
     <section
       ref={ref}
       popover="manual"
       aria-label="Notifications"
-      className="pointer-events-none fixed inset-x-0 top-[max(8px,env(safe-area-inset-top))] bottom-auto z-[70] m-0 flex h-fit w-full flex-col items-center gap-2 overflow-visible border-0 bg-transparent px-3 py-0 text-inherit sm:top-auto sm:right-0 sm:bottom-[calc(1rem+var(--fc-statusbar,0px)+var(--fc-toast-offset,0px))] sm:left-0 sm:w-full sm:items-center sm:pr-[min(var(--fc-drawer,0px),max(0px,100vw-25rem))]"
+      className="pointer-events-none fixed inset-x-0 top-auto bottom-[calc(0.75rem+max(env(safe-area-inset-bottom,0px),var(--fc-bottomnav,0px))+var(--fc-statusbar,0px)+var(--fc-toast-offset,0px)+var(--fc-toast-avoid,0px))] z-[70] m-0 flex h-fit w-full flex-col items-stretch gap-2 overflow-visible border-0 bg-transparent px-3 py-0 text-inherit sm:top-auto sm:right-[calc(max(1rem,env(safe-area-inset-right,0px))+min(var(--fc-drawer,0px),max(0px,100vw-25rem)))] sm:bottom-[calc(1rem+max(env(safe-area-inset-bottom,0px),var(--fc-bottomnav,0px))+var(--fc-statusbar,0px)+var(--fc-toast-offset,0px)+var(--fc-toast-avoid,0px))] sm:left-auto sm:w-[min(24rem,calc(100vw-2rem-min(var(--fc-drawer,0px),max(0px,100vw-25rem))))] sm:items-end sm:px-0"
     >
       <AnimatePresence initial={false}>
-        {list.map((t, index) => (
-          <ToastCard key={t.key ?? t.id} t={t} reduce={reduce} index={index} total={list.length} />
+        {ordered.map((t, index) => (
+          <ToastCard
+            key={t.key ?? t.id}
+            t={t}
+            reduce={reduce}
+            index={index}
+            total={ordered.length}
+          />
         ))}
       </AnimatePresence>
     </section>

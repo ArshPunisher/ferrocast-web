@@ -192,7 +192,7 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
     await assertSteady()
   })
 
-  test('top notice banners adjust --fc-banners so desktop 1280x700 stays free of outer scroll', async ({
+  test('engine notices appear as toasts without a top banner wrapper so desktop 1280x700 stays free of outer scroll', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 700 })
@@ -201,7 +201,11 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
       page,
       `(d) => d.broadcastLive({ v: 1, type: 'notice', data: { key: 'test-banner', level: 'warn', message: 'Studio encoder warning for layout check.' } })`,
     )
-    await expect(page.getByText('Studio encoder warning for layout check.')).toBeVisible()
+    const notifications = page.getByRole('region', { name: 'Notifications' })
+    await expect(
+      notifications.getByRole('status').getByText('Studio encoder warning for layout check.'),
+    ).toBeVisible()
+    await expect(page.locator('[data-banners-wrap="true"]')).toHaveCount(0)
 
     await expect
       .poll(() =>
@@ -212,7 +216,7 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
           ),
         ),
       )
-      .toBeGreaterThan(20)
+      .toBe(0)
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight))
       .toBeLessThanOrEqual(1)
@@ -301,7 +305,7 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
     { width: 1024, height: 600 },
     { width: 1024, height: 640 },
   ]) {
-    test(`unfolded sidebar at ${vp.width}x${vp.height} with brand mark note and notice banner keeps Save and Discard visible and clickable`, async ({
+    test(`unfolded sidebar at ${vp.width}x${vp.height} with brand mark note and notice toast keeps Save and Discard visible and clickable`, async ({
       page,
     }) => {
       await openSidebar(page)
@@ -331,7 +335,12 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
         page,
         `(d) => d.broadcastLive({ v: 1, type: 'notice', data: { key: 'narrow-banner', level: 'warn', message: 'Encoder warning for narrow desktop check.' } })`,
       )
-      await expect(page.getByText('Encoder warning for narrow desktop check.')).toBeVisible()
+      await expect(
+        page
+          .getByRole('region', { name: 'Notifications' })
+          .getByText('Encoder warning for narrow desktop check.'),
+      ).toBeVisible()
+      await expect(page.locator('[data-banners-wrap="true"]')).toHaveCount(0)
 
       await page
         .getByRole('toolbar', { name: 'Canvas' })
@@ -385,16 +394,19 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
       const discardBtn = statusBar.getByRole('button', { name: 'Discard', exact: true })
       await expect(discardBtn).toBeVisible()
 
-      const toastEl = page.locator('section[aria-label="Notifications"] [role="status"]').first()
-      await expect(toastEl).toBeVisible()
+      const toastEls = page.locator('section[aria-label="Notifications"] [role="status"]')
+      await expect(toastEls.last()).toBeVisible()
       await expect
         .poll(async () => {
-          const toastBox = await toastEl.boundingBox()
+          const toastBox = await toastEls.last().boundingBox()
           const discardBox = await discardBtn.boundingBox()
-          if (!toastBox || !discardBox) return Number.POSITIVE_INFINITY
-          return toastBox.y + toastBox.height - discardBox.y
+          if (!toastBox || !discardBox) return false
+          const insetBottomRight =
+            toastBox.x + toastBox.width > cfg.width / 2 &&
+            toastBox.x + toastBox.width <= cfg.width - 8
+          return insetBottomRight && toastBox.y + toastBox.height - discardBox.y <= 1
         })
-        .toBeLessThanOrEqual(1)
+        .toBe(true)
 
       await discardBtn.click()
       await expect(statusBar).toContainText('Saved')

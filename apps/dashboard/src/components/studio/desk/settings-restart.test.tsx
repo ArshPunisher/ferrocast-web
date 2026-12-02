@@ -89,7 +89,10 @@ describe('a save that needs a restart', () => {
     const t = await saveWith('The sound rate applies after Ferrocast restarts.')
     expect(t.hint).toContain('applies after Ferrocast restarts')
     expect(t.action?.label).toBe('Restart')
-    t.action?.run()
+    const runRestart = t.action?.run
+    expect(runRestart).toBeTypeOf('function')
+    if (!runRestart) throw new Error('Expected Restart toast action to define run')
+    runRestart()
     expect(base.restart).toHaveBeenCalledTimes(1)
   })
 

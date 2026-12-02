@@ -10,9 +10,15 @@ import {
   fresh,
   moveTo,
   tabWith,
+  toggle,
   useLayout,
   type DockId,
 } from './layout'
+import {
+  beginReadyCheckSession,
+  dismissReadyCheck,
+  resetReadyCheckState,
+} from './ready-check-state'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -670,5 +676,39 @@ describe('DockWorkspace CSS layout, resize loops, and containment', () => {
     await setViewport(375, 812)
     const phoneFloatDock = host.querySelector<HTMLElement>('[data-dock="chat"]')!
     expect(phoneFloatDock.className).toContain('order-2')
+  })
+
+  it('reserves pb-12 clearance on the right dock region when ReadyCheck corner is active on desktop', async () => {
+    localStorage.setItem('fc-studio-layout', JSON.stringify(toggle(fresh('side'), 'chat')))
+    beginReadyCheckSession(false)
+    root = createRoot(host)
+    try {
+      await act(async () => {
+        root!.render(
+          <DockWorkspace
+            stage={<div>Preview</div>}
+            docks={(id) => (
+              <div>
+                <DockHeader id={id} />
+                <div>{id}</div>
+              </div>
+            )}
+            corner={<div data-test-ready-corner>Ready</div>}
+          />,
+        )
+      })
+
+      const right = host.querySelector<HTMLElement>('[data-dock-region="right"]')!
+      const left = host.querySelector<HTMLElement>('[data-dock-region="left"]')!
+      expect(right.className).toContain('pb-12')
+      expect(left.className).not.toContain('pb-12')
+
+      await act(async () => {
+        dismissReadyCheck()
+      })
+      expect(right.className).not.toContain('pb-12')
+    } finally {
+      resetReadyCheckState()
+    }
   })
 })

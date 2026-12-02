@@ -28,8 +28,9 @@ import {
   type Status,
   type TtsPending,
 } from '@ferrocast/api'
-import { toast } from '@ferrocast/ui'
+import { dismissToastByKey, toast } from '@ferrocast/ui'
 import { clearRemote, linkOf, setRemoteLink, type Connection, type RemoteProblem } from './boot'
+import { dismissNoticeToast, showNoticeToast } from './notices'
 import { EMPTY_STUDIO, isStudioFrame, reduceStudio, type StudioLive } from './studio-live'
 
 const CHAT_CAP = 500
@@ -198,22 +199,33 @@ export function beginLabelsLoad(): number {
   return ++labelsGen
 }
 
-const MAX_NOTICES = 3
+const MAX_NOTICES = 4
 
 /** Panic notices (keyed `panic`; older engines only say it in the message). */
 export function isPanicNotice(n: Notice): boolean {
   return n.key === 'panic' || /panic mode is (on|off)/i.test(n.message)
 }
 
+function sameNotice(a: NoticeItem, b: Notice): boolean {
+  return b.key !== undefined ? a.key === b.key : a.key === undefined && a.message === b.message
+}
+
+function pushNoticeItem(
+  list: NoticeItem[],
+  n: Notice,
+): { list: NoticeItem[]; item: NoticeItem | null } {
+  const kept = list.filter((x) => !sameNotice(x, n))
+  if (!n.message.trim()) return { list: kept, item: null }
+  const item: NoticeItem = { ...n, id: noticeId++, at: Date.now() }
+  return { list: [...kept, item].slice(-MAX_NOTICES), item }
+}
+
 /**
- * Adds a banner without stacking repeats: one with the same `key` (or, without a key,
- * the same message) replaces the older one. At most three at a time.
+ * Updates active notices without stacking repeats: one with the same `key` (or, without a key,
+ * the same message) replaces the older one. An empty message clears a matching notice.
  */
 export function addNotice(list: NoticeItem[], n: Notice): NoticeItem[] {
-  const same = (x: NoticeItem) =>
-    n.key !== undefined ? x.key === n.key : x.key === undefined && x.message === n.message
-  const kept = list.filter((x) => !same(x))
-  return [...kept, { ...n, id: noticeId++, at: Date.now() }].slice(-MAX_NOTICES)
+  return pushNoticeItem(list, n).list
 }
 
 /**
@@ -376,8 +388,23 @@ export const useLive = create<LiveStore>((set, get) => ({
       chat: chat.slice(-CHAT_CAP),
       events: [...events].sort((a, b) => a.seq - b.seq).slice(-EVENT_CAP),
     }),
-  dismissNotice: (id) => set({ notices: get().notices.filter((n) => n.id !== id) }),
-  pushNotice: (n) => set({ notices: addNotice(get().notices, n) }),
+  dismissNotice: (id) => {
+    const target = get().notices.find((n) => n.id === id)
+    set({ notices: get().notices.filter((n) => n.id !== id) })
+    if (target) dismissNoticeToast(target.id, target.key)
+  },
+  pushNotice: (n) => {
+    const next = pushNoticeItem(get().notices, n)
+    set({ notices: next.list })
+    if (next.item) {
+      showNoticeToast(next.item, {
+        getConn: () => get().conn,
+        onDismiss: (id) => get().dismissNotice(id),
+      })
+    } else if (n.key?.trim()) {
+      dismissToastByKey(n.key)
+    }
+  },
   syncHeld: (list) => {
     const s = get()
     const held = new Map<string, string>()
@@ -525,7 +552,18 @@ export const useLive = create<LiveStore>((set, get) => ({
             if (/panic mode is off/i.test(f.data.message)) panic = false
             notices = notices.filter((n) => !isPanicNotice(n))
             panicToast(f.data)
-          } else notices = addNotice(notices, f.data)
+          } else {
+            const next = pushNoticeItem(notices, f.data)
+            notices = next.list
+            if (next.item) {
+              showNoticeToast(next.item, {
+                getConn: () => useLive.getState().conn,
+                onDismiss: (id) => useLive.getState().dismissNotice(id),
+              })
+            } else if (f.data.key?.trim()) {
+              dismissToastByKey(f.data.key)
+            }
+          }
           break
         case 'goals':
           goals = f.data

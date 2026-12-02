@@ -73,6 +73,7 @@ import {
   isValidScaleChangedPayload,
   subscribePreviewOverlays,
   toast,
+  useToastAvoid,
 } from '@ferrocast/ui'
 import { isSafeModeLocked } from '../../safe-mode'
 import { LoadError } from '../../Panel'
@@ -3468,6 +3469,8 @@ export function StageBar() {
   const [draftMs, setDraftMs] = useState<{ for: string; ms: number } | null>(null)
   const lengthOwner = activeNamed?.name ?? t?.kind ?? ''
   const ms = draftMs && draftMs.for === lengthOwner ? draftMs.ms : null
+  const barRef = useRef<HTMLDivElement>(null)
+  useToastAvoid(barRef)
   const [tuning, setTuning] = useState<string | null>(null)
   const kindsOn = (kinds.data?.transitions ?? []).filter((k) => TRANSITIONS[k.id])
   const set = async (kind: string, dur: number) => {
@@ -3823,7 +3826,7 @@ export function StageBar() {
     // Parts show by the bar's own width (not the window's), so it stays on one line: the
     // name and the picture size only where there's room for them, and what doesn't fit moves
     // into the More panel (OverflowRow).
-    <div className="@container flex-none border-t border-line bg-surface-1">
+    <div ref={barRef} className="@container flex-none border-t border-line bg-surface-1">
       <OverflowRow
         items={items}
         className="fc-dock-bar gap-x-2 px-2 py-1 text-[13px] text-text-3 @[900px]:gap-x-2.5 @[900px]:px-2.5"

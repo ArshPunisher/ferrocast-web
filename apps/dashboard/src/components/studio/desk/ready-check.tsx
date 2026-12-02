@@ -15,7 +15,7 @@ import {
   X,
 } from '@phosphor-icons/react'
 import type { EngineRecovered, Preflight, PreflightCheck } from '@ferrocast/api'
-import { cx, usePreviewHole } from '@ferrocast/ui'
+import { cx, usePreviewHole, useToastAvoid } from '@ferrocast/ui'
 import { useAction } from '../../../lib/hooks'
 import { useStudio } from '../common'
 import { useEngine } from './common'
@@ -111,6 +111,8 @@ export function ReadyCheck({
     active: !dismissed && expanded,
     deps: [placement, found?.checks.length],
   })
+  useToastAvoid(pillWrapRef, !dismissed && !expanded, [placement, !!found])
+  useToastAvoid(cardRef, !dismissed && expanded, [placement, found?.checks.length])
   const pendingCardFocusRef = useRef(false)
   const pendingNextControlFocusRef = useRef(false)
   const cardId = useId()

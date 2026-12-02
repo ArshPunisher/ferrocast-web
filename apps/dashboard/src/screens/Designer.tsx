@@ -57,6 +57,7 @@ import {
   Switch,
   cx,
   toast,
+  useToastAvoid,
 } from '@ferrocast/ui'
 import { LoadError } from '../components/Panel'
 import {
@@ -855,6 +856,10 @@ function StageView({
   const [tab, setTab] = useState<TabId>('look')
   const [sheetOpen, setSheetOpen] = useState(false)
   const phone = useMediaQuery('(max-width: 899px)')
+  const inspectorRef = useRef<HTMLElement>(null)
+  const testBarRef = useRef<HTMLDivElement>(null)
+  useToastAvoid(inspectorRef, phone, [sheetOpen])
+  useToastAvoid(testBarRef)
   const pick = (t: TabId) => {
     if (phone && t === tab && sheetOpen) return setSheetOpen(false)
     setTab(t)
@@ -924,6 +929,7 @@ function StageView({
           {preview}
         </div>
         <section
+          ref={inspectorRef}
           aria-label="Inspector"
           className={cx(
             'flex flex-col overflow-hidden border border-line-strong bg-surface-1 shadow-pop',
@@ -953,7 +959,9 @@ function StageView({
         </section>
       </div>
       <Timeline look={look} set={setLook} tick={tick} onCommit={onReplay} />
-      <div className="border-t border-line px-3 py-2.5">{testBar}</div>
+      <div ref={testBarRef} className="border-t border-line px-3 py-2.5">
+        {testBar}
+      </div>
     </div>
   )
 }
@@ -1005,6 +1013,8 @@ function GuidedView({
   const [step, setStep] = useState(0)
   const [done, setDone] = useState<Set<number>>(new Set())
   const cards = useRef<(HTMLElement | null)[]>([])
+  const mobileBarRef = useRef<HTMLDivElement>(null)
+  useToastAvoid(mobileBarRef)
   const p = { ...props, advanced }
   const goTo = (i: number, scroll: boolean) => {
     if (i > step)
@@ -1178,7 +1188,10 @@ function GuidedView({
       </div>
       <div className="flex flex-col gap-2 lg:hidden">{brand}</div>
       <div className="lg:hidden">{testBar}</div>
-      <div className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 flex gap-2 border-t border-line bg-[color-mix(in_srgb,var(--fc-bg)_94%,transparent)] px-4 py-2.5 backdrop-blur lg:hidden">
+      <div
+        ref={mobileBarRef}
+        className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 flex gap-2 border-t border-line bg-[color-mix(in_srgb,var(--fc-bg)_94%,transparent)] px-4 py-2.5 backdrop-blur lg:hidden"
+      >
         {sendButton}
         <Button variant="secondary" onClick={() => (last ? onSave() : goTo(step + 1, true))}>
           {last ? 'Save alert' : `Next: ${STEPS[step + 1]?.label}`}

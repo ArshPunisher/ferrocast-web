@@ -29,7 +29,15 @@ import {
   Trash,
 } from '@phosphor-icons/react'
 import { type EngineScene, type EngineTransition } from '@ferrocast/api'
-import { ConfirmDialog, IconButton, Input, Skeleton, cx, usePreviewHole } from '@ferrocast/ui'
+import {
+  ConfirmDialog,
+  IconButton,
+  Input,
+  Skeleton,
+  cx,
+  usePreviewHole,
+  useToastAvoid,
+} from '@ferrocast/ui'
 import { LoadError } from '../../Panel'
 import { inDesktopApp } from '../../../lib/external'
 import { done, useAction } from '../../../lib/hooks'
@@ -144,6 +152,8 @@ export function ScenesDock() {
   const [removing, setRemoving] = useState<string | null>(null)
   const [importing, setImporting] = useState(false)
   const [grid, setGrid] = useGrid()
+  const footerRef = useRef<HTMLElement>(null)
+  useToastAvoid(footerRef)
   // The vertical picture's own scenes while it's the one picked.
   const tall = desk.canvas === 'vertical' ? (scenes.data?.vertical ?? null) : null
   const list = tall ? tall.scenes : scenes.data?.scenes
@@ -1132,7 +1142,10 @@ export function ScenesDock() {
           </ul>
         )}
       </div>
-      <footer className="fc-dock-bar fc-focus-inset flex h-8 flex-none items-center gap-0.5 overflow-x-hidden border-t border-line px-1">
+      <footer
+        ref={footerRef}
+        className="fc-dock-bar fc-focus-inset flex h-8 flex-none items-center gap-0.5 overflow-x-hidden border-t border-line px-1"
+      >
         <IconButton
           size="sm"
           label={`Move ${targetLabel} up`}

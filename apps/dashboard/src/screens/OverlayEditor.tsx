@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowArcLeft, ArrowArcRight, CaretLeft, Eye, EyeSlash } from '@phosphor-icons/react'
 import { DEFAULT_THEME, type Overlay, type OverlayState } from '@ferrocast/api'
-import { Button, Dialog, IconButton, Skeleton, cx } from '@ferrocast/ui'
+import { Button, Dialog, IconButton, Skeleton, cx, useToastAvoid } from '@ferrocast/ui'
 import { LoadError } from '../components/Panel'
 import { ObsIcon, SecretUrl, useAddToObs } from '../components/obs'
 import { TestAlertMenu } from '../components/alerts-live'
@@ -103,7 +103,9 @@ export function OverlayEditor({ id }: { id: string }) {
   const dirty = layoutDirty(currentDraft, savedBaseline ?? ov.data)
   const leaving = useLeaveGuard(dirty)
 
-  // Keep bottom-center desktop/tablet toasts clear of the status / Unsaved bar without shifting
+  useToastAvoid(footerRef, dirty, [currentDraft?.id])
+
+  // Keep bottom-right desktop/tablet toasts clear of the status / Unsaved bar without shifting
   // toasts on any other screen.
   useLayoutEffect(() => {
     const root = document.documentElement
@@ -135,8 +137,10 @@ export function OverlayEditor({ id }: { id: string }) {
       const cs = getComputedStyle(root)
       const rem = parseFloat(cs.fontSize) || 16
       const statusbar = parseFloat(cs.getPropertyValue('--fc-statusbar') || '0') || 0
-      const needed = Math.ceil(vh - rect.top - statusbar - rem + 8)
-      const maxOffset = Math.max(0, vh - statusbar - rem - 140)
+      const bottomnav = parseFloat(cs.getPropertyValue('--fc-bottomnav') || '0') || 0
+      const bottomChrome = statusbar + bottomnav
+      const needed = Math.ceil(vh - rect.top - bottomChrome - rem + 8)
+      const maxOffset = Math.max(0, vh - bottomChrome - rem - 140)
       const offset = Math.max(0, Math.min(needed, maxOffset))
       setOffset(offset > 0 ? `${offset}px` : '')
     }
@@ -159,12 +163,14 @@ export function OverlayEditor({ id }: { id: string }) {
       if (footerRef.current) ro.observe(footerRef.current)
     }
     window.addEventListener('fc:statusbar-change', schedule)
+    window.addEventListener('fc:bottomnav-change', schedule)
     window.addEventListener('resize', schedule)
     window.addEventListener('scroll', schedule, { passive: true })
     return () => {
       if (raf) cancelAnimationFrame(raf)
       ro?.disconnect()
       window.removeEventListener('fc:statusbar-change', schedule)
+      window.removeEventListener('fc:bottomnav-change', schedule)
       window.removeEventListener('resize', schedule)
       window.removeEventListener('scroll', schedule)
       root.style.removeProperty('--fc-toast-offset')

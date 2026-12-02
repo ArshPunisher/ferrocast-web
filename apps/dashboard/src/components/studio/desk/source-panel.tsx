@@ -44,6 +44,7 @@ import {
   Skeleton,
   Switch,
   cx,
+  notifyToastAvoid,
   toast,
   usePreviewHole,
 } from '@ferrocast/ui'
@@ -301,6 +302,7 @@ function Panel({
       if (next === last) return
       last = next
       root.style.setProperty('--fc-drawer', next)
+      notifyToastAvoid()
     }
     put()
     const schedule = () => {
@@ -320,6 +322,7 @@ function Panel({
       if (raf) cancelAnimationFrame(raf)
       o?.disconnect()
       root.style.removeProperty('--fc-drawer')
+      notifyToastAvoid()
     }
   }, [])
   useEffect(() => {

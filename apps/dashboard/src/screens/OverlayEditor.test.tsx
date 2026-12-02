@@ -612,10 +612,21 @@ describe('OverlayEditor save preserves undo stack (Extra bug #9)', () => {
         await new Promise<void>((r) => requestAnimationFrame(() => r()))
       })
       expect(document.documentElement.style.getPropertyValue('--fc-toast-offset')).toBe('24px')
+
+      // Tablet (< 1024 px): bottom tab bar replaces statusbar, so --fc-bottomnav is subtracted instead.
+      await act(async () => {
+        document.documentElement.style.removeProperty('--fc-statusbar')
+        document.documentElement.style.setProperty('--fc-bottomnav', '65px')
+        window.dispatchEvent(new CustomEvent('fc:statusbar-change'))
+        window.dispatchEvent(new CustomEvent('fc:bottomnav-change'))
+        await new Promise<void>((r) => requestAnimationFrame(() => r()))
+      })
+      expect(document.documentElement.style.getPropertyValue('--fc-toast-offset')).toBe('')
     } finally {
       observeSpy.mockRestore()
       rectSpy.mockRestore()
       document.documentElement.style.removeProperty('--fc-statusbar')
+      document.documentElement.style.removeProperty('--fc-bottomnav')
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerW })
       Object.defineProperty(window, 'innerHeight', { configurable: true, value: origInnerH })
     }

@@ -11,7 +11,16 @@ import {
 } from 'react'
 import { Pause, Play } from '@phosphor-icons/react'
 import { PLATFORM_LABEL, Roles, type Actor, type ChatPlatform } from '@ferrocast/api'
-import { Button, EmptyState, IconButton, InfoTip, PlatformMark, Segmented, cx } from '@ferrocast/ui'
+import {
+  Button,
+  EmptyState,
+  IconButton,
+  InfoTip,
+  PlatformMark,
+  Segmented,
+  cx,
+  useToastAvoid,
+} from '@ferrocast/ui'
 import {
   ChatLine,
   ChatScroller,
@@ -72,9 +81,12 @@ export function Chat() {
   // Cloud mode (CLOUD.md): chat to read; sending and moderating need the app on a PC.
   const cloud = isCloud(useLive((s) => s.conn))
 
+  const showFeed = !mod && !limited
   const splitRef = useRef<HTMLDivElement>(null)
   const eventsPaneRef = useRef<HTMLDivElement>(null)
+  const queueFooterRef = useRef<HTMLElement>(null)
   const dragRafRef = useRef(0)
+  useToastAvoid(queueFooterRef, showFeed, [tab])
   const [containerWidth, setContainerWidth] = useState(0)
   const [savedWidth, setSavedWidth] = useState<number | null>(() => loadSavedEventsWidth())
   const [dragging, setDragging] = useState(false)
@@ -427,6 +439,7 @@ export function Chat() {
         )}
       </div>
       <footer
+        ref={queueFooterRef}
         data-testid="events-queue-footer"
         className="flex h-[34px] shrink-0 items-center justify-between gap-2 border-t border-line bg-surface-2 px-3 text-[12.5px] font-medium text-text-2"
       >
@@ -442,8 +455,6 @@ export function Chat() {
       </footer>
     </section>
   )
-
-  const showFeed = !mod && !limited
 
   return (
     <div

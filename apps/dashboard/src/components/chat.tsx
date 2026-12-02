@@ -47,6 +47,7 @@ import {
   Textarea,
   cx,
   toast,
+  useToastAvoid,
 } from '@ferrocast/ui'
 import { done, useAction, useClient } from '../lib/hooks'
 import { PointsAdjuster, pointsLabel } from './community/points'
@@ -700,7 +701,9 @@ export function Composer({
   const [text, setText] = useState('')
   const [target, setTarget] = useState<Target>('all')
   const [sending, setSending] = useState(false)
+  const formRef = useRef<HTMLFormElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
+  useToastAvoid(formRef, true, [Boolean(reply)])
   useEffect(() => {
     if (reply) input.current?.focus()
   }, [reply])
@@ -744,6 +747,7 @@ export function Composer({
   ]
   return (
     <form
+      ref={formRef}
       onSubmit={(e) => {
         e.preventDefault()
         void send()

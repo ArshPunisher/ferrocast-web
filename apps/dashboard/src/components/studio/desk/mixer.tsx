@@ -44,6 +44,7 @@ import {
   Skeleton,
   cx,
   toast,
+  useToastAvoid,
 } from '@ferrocast/ui'
 import { LoadError } from '../../Panel'
 import { done, useAction, useResource } from '../../../lib/hooks'
@@ -971,6 +972,8 @@ export function AudioDock() {
   // Advanced audio: open on one sound's name, or '' for all.
   const [advanced, setAdvanced] = useState<string | null>(null)
   const { open, menu } = useContextMenu()
+  const footerRef = useRef<HTMLElement>(null)
+  useToastAvoid(footerRef)
   // The vertical picture is on (and Studio Mode isn't hiding it): "All" then lists both mixes.
   const verticalOn = !desk.scenes.data?.preview && !!desk.scenes.data?.vertical
   const wideNames = (desk.scenes.data?.scenes ?? []).map((x) => x.name)
@@ -1451,7 +1454,10 @@ export function AudioDock() {
           </div>
         )}
       </div>
-      <footer className="fc-dock-bar fc-focus-inset flex h-8 flex-none items-center gap-0.5 overflow-x-hidden border-t border-line px-1">
+      <footer
+        ref={footerRef}
+        className="fc-dock-bar fc-focus-inset flex h-8 flex-none items-center gap-0.5 overflow-x-hidden border-t border-line px-1"
+      >
         <Button size="xs" variant="ghost" onClick={() => setAdding('mic')}>
           <Plus size={14} weight="bold" /> Add sound
         </Button>

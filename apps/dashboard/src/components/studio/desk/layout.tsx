@@ -895,7 +895,9 @@ export function DockWorkspace({
               ? 'flex-col overflow-x-hidden overflow-y-auto'
               : 'flex-row',
           region === 'right' && 'relative',
-          phone && hasFloatingReady && 'pb-14',
+          phone
+            ? hasFloatingReady && 'pb-14'
+            : region === 'right' && Boolean(corner) && hasFloatingReady && 'pb-12',
         )}
         style={size}
       >
