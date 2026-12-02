@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { compile } from 'tailwindcss'
 import type { EngineLevel } from '@ferrocast/api'
 import type { EngineApi } from './common'
 import { Meter } from './mixer'
@@ -115,6 +116,48 @@ describe('live meters', () => {
     act(() => root?.unmount())
     root = null
     expect(activeMeters()).toBe(0)
+  })
+
+  it('sets transition-property none on cover and hold elements', async () => {
+    root = createRoot(host)
+    act(() => {
+      root!.render(
+        <Meter
+          level={{ peak: [-6, -12], magnitude: [-9, -15] }}
+          muted={false}
+          volumeDb={0}
+          label="Mic"
+          onVolume={() => undefined}
+        />,
+      )
+    })
+
+    const covers = Array.from(host.querySelectorAll<HTMLElement>('.bg-inset\\/80'))
+    const holds = covers
+      .map((el) => el.nextElementSibling)
+      .filter((el): el is HTMLElement => el instanceof HTMLElement)
+    expect(covers).toHaveLength(2)
+    expect(holds).toHaveLength(2)
+    for (const hold of holds) {
+      expect(hold.querySelector('span.bg-text')).not.toBeNull()
+    }
+
+    const targets = [...covers, ...holds]
+    const { build } = await compile('@tailwind utilities;')
+    const css = build(targets.flatMap((el) => Array.from(el.classList)))
+    const style = document.createElement('style')
+    style.textContent = `${css}\n:root[data-reduce-motion='true'] * { transition-duration: 0.01ms !important; }`
+    document.documentElement.dataset.reduceMotion = 'true'
+    document.head.appendChild(style)
+    try {
+      for (const el of targets) {
+        expect(el.classList.contains('transition-none')).toBe(true)
+        expect(getComputedStyle(el).transitionProperty).toBe('none')
+      }
+    } finally {
+      delete document.documentElement.dataset.reduceMotion
+      style.remove()
+    }
   })
 
   it('distinguishes connected silent meters from omitted or failing/stale unmetered feeds without extra renders', async () => {
