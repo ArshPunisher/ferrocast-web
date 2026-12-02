@@ -186,3 +186,56 @@ describe('Community Store client & demo engine (R37)', () => {
     }
   })
 })
+
+describe('the demo Store’s themes (the Themes library grid)', () => {
+  it('has original themes across the genres, one vertical, with install counts', async () => {
+    const { store } = setup()
+    const themes = (await store.catalog()).items.filter((i) => i.kind === 'theme')
+    expect(themes.map((t) => t.id)).toEqual(
+      expect.arrayContaining([
+        'aurora-pulse',
+        'molten-studio-frame',
+        'tracer-grid',
+        'ember-hollow',
+        'apex-lane',
+        'porch-lantern',
+        'pocket-portrait',
+      ]),
+    )
+    const tags = new Set(themes.flatMap((t) => t.tags))
+    for (const t of ['shooter', 'fantasy', 'racing', 'cozy', 'vertical'])
+      expect(tags.has(t), t).toBe(true)
+    expect(themes.every((t) => t.stats.installs > 0 && t.preview.design?.kind === 'theme')).toBe(
+      true,
+    )
+    const portrait = themes.find((t) => t.id === 'pocket-portrait')!
+    expect(
+      portrait.preview.design?.kind === 'theme' &&
+        portrait.preview.design.content.scenes.every((s) => s.height > s.width),
+    ).toBe(true)
+  })
+
+  it('installs one into a real theme design that Undo removes again', async () => {
+    const { store, client } = setup()
+    const res = await store.install('tracer-grid')
+    expect(res.designs).toHaveLength(1)
+    const [d] = res.designs
+    expect(d!.kind).toBe('theme')
+    expect(d!.built_in).toBe(false)
+    expect(
+      (await store.installed()).installed.find((r) => r.item_id === 'tracer-grid')?.design_ids,
+    ).toEqual([d!.id])
+    await store.undo()
+    expect((await client.designs()).some((x) => x.id === d!.id)).toBe(false)
+  })
+
+  it('an empty catalog (the real one today) answers with no items and is not an error', async () => {
+    const { demo, store } = setup()
+    demo.setStoreFault('empty')
+    const cat = await store.catalog()
+    expect(cat.items).toEqual([])
+    expect(cat.stale).toBe(false)
+    demo.setStoreFault(null)
+    expect((await store.catalog()).items.length).toBeGreaterThan(5)
+  })
+})

@@ -19,7 +19,7 @@ import {
   type StoreUndoSummary,
 } from '../../store'
 import type { Plugin } from '../../plugins'
-import type { AlertRule, Design, Variation } from '../../types'
+import type { AlertRule, Design, Scene, Variation } from '../../types'
 import { HttpError } from '../http-error'
 import { NOT_MINE, clone, requireObj, type DemoFeature, type Routed } from './host'
 
@@ -31,6 +31,8 @@ export type StoreFault =
   | 'not_published'
   | 'tampered_asset'
   | 'stale'
+  /** A catalog that answers with no items at all (the real one is empty until packs ship). */
+  | 'empty'
   | null
 
 export interface DemoStoreHost {
@@ -397,6 +399,218 @@ const CREATORS: StoreCreator[] = [
   },
 ]
 
+interface DemoThemeSpec {
+  id: string
+  title: string
+  summary: string
+  tags: string[]
+  creator: string
+  style: 'minimal' | 'bold' | 'retro' | 'playful' | 'tech' | 'cozy'
+  motion: 'still' | 'smooth' | 'lively' | 'bouncy'
+  palette: [string, string, string]
+  /** Light themes get dark text. */
+  light?: boolean
+  vertical?: boolean
+  installs: number
+  rating: [number, number]
+  featured: boolean
+  created: number
+}
+
+/** A small original theme for the demo grid: two scenes, a title, an accent bar, a label. */
+function makeDemoTheme(spec: DemoThemeSpec): Design {
+  const [w, h] = spec.vertical ? [1080, 1920] : [1920, 1080]
+  const ink = spec.light ? '#2a1f14' : '#eef2f7'
+  const scene = (key: string, name: string, title: string): Scene => ({
+    key,
+    name,
+    width: w,
+    height: h,
+    background: spec.palette[0],
+    layers: [
+      {
+        id: `${spec.id}-${key}-band`,
+        kind: 'layer',
+        x: 0,
+        y: Math.round(h * 0.62),
+        w,
+        h: Math.round(h * 0.2),
+        config: {
+          type: 'shape',
+          shape: 'rect',
+          fill: spec.palette[1],
+          fill2: spec.palette[2],
+          angle: 90,
+        },
+      },
+      {
+        id: `${spec.id}-${key}-title`,
+        kind: 'layer',
+        x: Math.round(w * 0.08),
+        y: Math.round(h * 0.3),
+        w: Math.round(w * 0.84),
+        h: Math.round(h * 0.16),
+        config: {
+          type: 'text',
+          text: title,
+          size: Math.round(h * 0.1),
+          weight: 800,
+          color: ink,
+          align: 'center',
+        },
+      },
+      {
+        id: `${spec.id}-${key}-label`,
+        kind: 'label',
+        x: Math.round(w * 0.08),
+        y: Math.round(h * 0.07),
+        w: Math.round(w * 0.4),
+        h: Math.round(h * 0.06),
+        config: { source: 'latest_follower', template: 'Latest: {value}', theme: 'molten' },
+      },
+    ],
+  })
+  return {
+    schema: 1,
+    id: `store-tpl-${spec.id}-theme`,
+    name: spec.title,
+    description: spec.summary,
+    tags: { style: spec.style, motion: spec.motion },
+    pro: false,
+    built_in: false,
+    branded: false,
+    origin: { type: 'import', from: `store:${spec.id}` },
+    kind: 'theme',
+    content: {
+      alert_design: null,
+      scenes: [
+        scene('starting_soon', 'Starting soon', spec.title),
+        scene('in_game', 'In game', 'Live now'),
+      ],
+    },
+    created_at: spec.created,
+    updated_at: spec.created,
+  }
+}
+
+const DEMO_THEMES: DemoThemeSpec[] = [
+  {
+    id: 'tracer-grid',
+    title: 'Tracer Grid',
+    summary: 'Cool steel panels with a sweeping scan line, made for fast shooters.',
+    tags: ['shooter', 'animated', 'dark'],
+    creator: 'kaito-lab',
+    style: 'tech',
+    motion: 'lively',
+    palette: ['#0b1a28', '#173a52', '#ffa424'],
+    installs: 3120,
+    rating: [4.8, 96],
+    featured: true,
+    created: 1793960000000,
+  },
+  {
+    id: 'ember-hollow',
+    title: 'Ember Hollow',
+    summary: 'A firelit stone hall with drifting embers for fantasy adventures.',
+    tags: ['fantasy', 'animated', 'warm'],
+    creator: 'mira-atelier',
+    style: 'bold',
+    motion: 'smooth',
+    palette: ['#1a1410', '#4a2e12', '#ffcf73'],
+    installs: 1740,
+    rating: [4.7, 58],
+    featured: false,
+    created: 1793940000000,
+  },
+  {
+    id: 'apex-lane',
+    title: 'Apex Lane',
+    summary: 'Dusk-pink asphalt, lane lines and a lap-time strip for racing streams.',
+    tags: ['racing', 'neon', 'animated'],
+    creator: 'vela-forge',
+    style: 'retro',
+    motion: 'lively',
+    palette: ['#1c0f2e', '#4b1d6b', '#ff4fa3'],
+    installs: 980,
+    rating: [4.5, 31],
+    featured: false,
+    created: 1793970000000,
+  },
+  {
+    id: 'porch-lantern',
+    title: 'Porch Lantern',
+    summary: 'Warm paper tones and a soft glow for calm, cosy streams.',
+    tags: ['cozy', 'warm'],
+    creator: 'mira-atelier',
+    style: 'cozy',
+    motion: 'still',
+    palette: ['#f3e9dc', '#d9c2a5', '#c96f2d'],
+    light: true,
+    installs: 2210,
+    rating: [4.9, 87],
+    featured: false,
+    created: 1793930000000,
+  },
+  {
+    id: 'pocket-portrait',
+    title: 'Pocket Portrait',
+    summary: 'A tall, clean layout for phone-shaped streams and Shorts.',
+    tags: ['vertical', 'minimal'],
+    creator: 'kaito-lab',
+    style: 'minimal',
+    motion: 'still',
+    palette: ['#101010', '#2b2b2b', '#5fdcff'],
+    vertical: true,
+    installs: 640,
+    rating: [4.4, 19],
+    featured: false,
+    created: 1793980000000,
+  },
+]
+
+function demoThemeItems(sha: (tag: string) => string): InternalItem[] {
+  return DEMO_THEMES.map((spec) => {
+    const design = makeDemoTheme(spec)
+    return {
+      id: spec.id,
+      kind: 'theme',
+      title: spec.title,
+      summary: spec.summary,
+      version: '1.0.0',
+      creator_id: spec.creator,
+      tags: spec.tags,
+      license: 'CC-BY-4.0',
+      sandboxed: false,
+      plugin_kind: null,
+      plugin_actions: [],
+      alert_events: [],
+      featured: spec.featured,
+      created_at: spec.created,
+      updated_at: spec.created,
+      package: {
+        format: 'ferrodesign',
+        url: `packages/${spec.id}-1.0.0.ferrodesign`,
+        sha256: sha(spec.id),
+        size: 12_000,
+      },
+      assets: [],
+      stats: { installs: spec.installs, rating_avg: spec.rating[0], rating_count: spec.rating[1] },
+      preview: {
+        palette: spec.palette,
+        style: spec.style,
+        motion: spec.motion,
+        headline: spec.title,
+        subline: '2 scenes · pure data',
+        layers_hint: 3,
+        design,
+      },
+      installed_version: null,
+      update_available: false,
+      bundle_designs: [design],
+    } satisfies InternalItem
+  })
+}
+
 function seedCatalog(): InternalItem[] {
   const aurora = makeAuroraDesigns()
   const moltenFrame = makeMoltenFrameDesign()
@@ -683,6 +897,7 @@ function seedCatalog(): InternalItem[] {
         actions: [],
       },
     },
+    ...demoThemeItems(sha),
   ]
 }
 
@@ -814,7 +1029,7 @@ export class DemoStore implements DemoFeature {
       fetched_at: now,
       stale,
       creators: clone(CREATORS),
-      items: this.items.map((it) => this.toPublicItem(it)),
+      items: this.fault === 'empty' ? [] : this.items.map((it) => this.toPublicItem(it)),
       installed: this.installedList(),
       last_undo: this.lastUndo(),
       warnings: stale

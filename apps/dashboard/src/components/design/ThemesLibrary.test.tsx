@@ -1,0 +1,388 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, useEffect, useState } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { BUILTINS } from '@ferrocast/designs'
+import { FerroClient, type Design, type ThemeDesign } from '@ferrocast/api'
+import { DEMO_TOKEN, DemoEngine } from '@ferrocast/api/demo'
+import { Toaster } from '@ferrocast/ui'
+import { useLive } from '../../lib/store'
+import { ThemesLibrary } from './ThemesLibrary'
+
+// The real scene is only drawn for the one card the pointer is on (and the preview sheet).
+vi.mock('./previews', () => ({
+  ScenePreview: ({ design, live }: { design: { id: string }; live?: boolean }) => (
+    <div data-testid={`scene-preview-${design.id}`} data-live={String(!!live)} />
+  ),
+  WidgetPreview: () => <div />,
+  useSampleState: () => ({ events: [], chat: [], links: null, labels: null }),
+}))
+vi.mock('./DesignStage', () => ({ DesignStage: () => <div /> }))
+vi.mock('./theme-obs', () => ({
+  MakeItYoursDialog: ({ design, onClose }: { design: { name: string }; onClose: () => void }) => (
+    <div role="dialog" aria-label={`Make ${design.name} yours`}>
+      <button onClick={onClose}>Close styling</button>
+    </div>
+  ),
+}))
+
+let root: Root | null = null
+let demo: DemoEngine
+
+const BUILT_IN_THEMES = BUILTINS.filter((d): d is ThemeDesign => d.kind === 'theme')
+
+async function flush() {
+  await act(async () => {
+    for (let i = 0; i < 8; i++) await Promise.resolve()
+  })
+}
+
+function Harness(props: {
+  onUse?: (d: ThemeDesign, scenes?: string[]) => void
+  initialPill?: 'all' | 'vertical'
+}) {
+  const [designs, setDesigns] = useState<Design[]>([...BUILTINS])
+  const reload = () =>
+    void demo
+      .fetch('/api/v1/designs', { headers: { authorization: `Bearer ${DEMO_TOKEN}` } })
+      .then((r) => r.json())
+      .then((list: Design[]) => setDesigns([...BUILTINS, ...list.filter((d) => !d.built_in)]))
+  // What the real screen reads: the built-ins and whatever the engine holds of yours (installed packs).
+  useEffect(reload, [])
+  return (
+    <ThemesLibrary
+      designs={designs}
+      loading={false}
+      error={null}
+      onRetry={() => {}}
+      onChanged={reload}
+      onUse={props.onUse ?? (() => {})}
+      onUseAlert={() => {}}
+      onDuplicate={() => {}}
+      onCount={() => {}}
+      paused={false}
+      initialPill={props.initialPill ?? 'all'}
+    />
+  )
+}
+
+async function mount(
+  props: Parameters<typeof Harness>[0] = {},
+  fault?: Parameters<DemoEngine['setStoreFault']>[0],
+  engine?: DemoEngine,
+) {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  demo = engine ?? new DemoEngine({ autoplay: false, latencyMs: 0 })
+  if (fault) demo.setStoreFault(fault)
+  const client = new FerroClient({
+    base: demo.base,
+    token: DEMO_TOKEN,
+    fetch: demo.fetch,
+    sleep: async () => {},
+  })
+  useLive.setState({ conn: { client } as never })
+  const el = document.body.appendChild(document.createElement('div'))
+  root = createRoot(el)
+  await act(async () => {
+    root!.render(
+      <>
+        <Harness {...props} />
+        <Toaster />
+      </>,
+    )
+  })
+  await flush()
+  return el
+}
+
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close = function close() {
+    this.removeAttribute('open')
+  }
+  window.matchMedia = ((q: string) => ({
+    matches: false,
+    media: q,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+  })) as never
+})
+
+afterEach(async () => {
+  const r = root
+  root = null
+  if (r) await act(async () => r.unmount())
+  demo?.dispose()
+  document.body.innerHTML = ''
+  useLive.setState({ conn: null })
+  vi.restoreAllMocks()
+})
+
+const card = (el: ParentNode, name: string) =>
+  [...el.querySelectorAll('article')].find(
+    (a) => a.querySelector('h3')?.textContent === name,
+  ) as HTMLElement
+const button = (el: ParentNode, name: string | RegExp) =>
+  [...el.querySelectorAll('button')].find((b) =>
+    typeof name === 'string' ? b.textContent?.trim() === name : name.test(b.textContent ?? ''),
+  ) as HTMLButtonElement
+const click = async (n: Element | undefined) => {
+  expect(n).toBeTruthy()
+  await act(async () => (n as HTMLElement).click())
+  await flush()
+}
+const hover = async (n: Element, type: 'pointerover' | 'pointerout') => {
+  const ev = new Event(type, { bubbles: true })
+  Object.defineProperty(ev, 'pointerType', { value: 'mouse' })
+  await act(async () => n.dispatchEvent(ev))
+}
+
+describe('the grid', () => {
+  it('merges the Store’s themes, the built-ins and yours into still posters', async () => {
+    const el = await mount()
+    const articles = el.querySelectorAll('[aria-live="polite"] > article')
+    expect(articles.length).toBe(BUILT_IN_THEMES.length + 7)
+    // Cards are pictures, not scenes: nothing is drawn until the pointer is on a card.
+    expect(el.querySelectorAll('[data-testid^="scene-preview"]')).toHaveLength(0)
+    expect(el.querySelectorAll('[data-testid="theme-poster"]').length).toBe(articles.length)
+    expect(card(el, 'Tracer Grid')).toBeTruthy()
+    expect(card(el, 'Forge')).toBeTruthy()
+  })
+
+  it('plays one scene at most: the card under the pointer', async () => {
+    const el = await mount()
+    const a = card(el, 'Forge')
+    const b = card(el, 'Tracer Grid')
+    await hover(a, 'pointerover')
+    expect(el.querySelectorAll('[data-testid^="scene-preview"]')).toHaveLength(1)
+    expect(
+      el.querySelector('[data-testid="scene-preview-builtin.forge"]')?.getAttribute('data-live'),
+    ).toBe('true')
+    await hover(b, 'pointerover')
+    expect(el.querySelectorAll('[data-testid^="scene-preview"]')).toHaveLength(1)
+    await hover(b, 'pointerout')
+    expect(el.querySelectorAll('[data-testid^="scene-preview"]')).toHaveLength(0)
+  })
+
+  it('a touch or a pen never starts a preview', async () => {
+    const el = await mount()
+    const ev = new Event('pointerover', { bubbles: true })
+    Object.defineProperty(ev, 'pointerType', { value: 'touch' })
+    await act(async () => card(el, 'Forge').dispatchEvent(ev))
+    expect(el.querySelectorAll('[data-testid^="scene-preview"]')).toHaveLength(0)
+  })
+
+  it('shows Install on a pack, Use theme on a built-in, and where each is from', async () => {
+    const el = await mount()
+    expect(button(card(el, 'Tracer Grid'), 'Install')).toBeTruthy()
+    expect(button(card(el, 'Tracer Grid'), 'Use theme')).toBeUndefined()
+    expect(button(card(el, 'Forge'), 'Use theme')).toBeTruthy()
+    expect(card(el, 'Forge').textContent).toContain('Built-in')
+    expect(card(el, 'Tracer Grid').textContent).toContain('Kaito Lab')
+    expect(card(el, 'Tracer Grid').textContent).toContain('3,120 installs')
+  })
+})
+
+describe('filters', () => {
+  it('a genre pill, the search and the sort narrow and order the grid', async () => {
+    const el = await mount()
+    const names = () =>
+      [...el.querySelectorAll('[aria-live="polite"] > article h3')].map((h) => h.textContent)
+    await click(button(el, /^Racing/))
+    expect(names()).toContain('Apex Lane')
+    expect(names()).toContain('Pit wall')
+    expect(names()).not.toContain('Forge')
+    await click(button(el, /^All/))
+    const sort = el.querySelector('select[aria-label="Sort by"]') as HTMLSelectElement
+    // Most used is offered because the (demo) Store gives install counts.
+    expect([...sort.options].map((o) => o.textContent)).toEqual([
+      'Featured',
+      'Most used',
+      'Newest',
+      'Name',
+    ])
+    await act(async () => {
+      sort.value = 'name'
+      sort.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(names()[0]).toBe('Apex Lane')
+    const search = el.querySelector('input[type="search"]') as HTMLInputElement
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => {
+      set.call(search, 'zzz-nothing')
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(el.textContent).toContain('Nothing matches these filters')
+    await click(button(el, 'Clear filters'))
+    expect(names().length).toBeGreaterThan(10)
+  })
+
+  it('opens on Vertical when the route says so, and says plainly when none has a vertical layout', async () => {
+    const el = await mount({ initialPill: 'vertical' })
+    const names = [...el.querySelectorAll('[aria-live="polite"] > article h3')].map(
+      (h) => h.textContent,
+    )
+    // The demo's only vertical pack; no built-in has a vertical layout.
+    expect(names).toEqual(['Pocket Portrait'])
+    expect(button(el, /^Vertical/)?.getAttribute('aria-pressed')).toBe('true')
+  })
+})
+
+describe('the Store', () => {
+  it('installs a pack, then Use theme, Installed and Undo appear; Undo takes it off again', async () => {
+    const used: string[] = []
+    const el = await mount({ onUse: (d) => used.push(d.name) })
+    await click(button(card(el, 'Tracer Grid'), 'Install'))
+    const after = card(el, 'Tracer Grid')
+    expect(after.textContent).toContain('Installed')
+    expect(button(after, 'Use theme')).toBeTruthy()
+    expect(button(after, /^Undo/)).toBeTruthy()
+    expect(el.querySelector('[data-testid="themes-undo-bar"]')?.textContent).toContain(
+      'Tracer Grid',
+    )
+    // The installed copy is one card, not two (not also under "mine").
+    expect(
+      [...el.querySelectorAll('h3')].filter((h) => h.textContent === 'Tracer Grid'),
+    ).toHaveLength(1)
+    await click(button(after, 'Use theme'))
+    expect(used).toEqual(['Tracer Grid'])
+    await click(button(card(el, 'Tracer Grid'), /^Undo/))
+    expect(button(card(el, 'Tracer Grid'), 'Install')).toBeTruthy()
+    expect(card(el, 'Tracer Grid').textContent).not.toContain('Installed')
+  })
+
+  it('an update shows Update and updates', async () => {
+    // Installed earlier, and the pack has a newer version now.
+    const first = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    const post = await first.fetch('/api/v1/store/install', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${DEMO_TOKEN}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ id: 'tracer-grid' }),
+    })
+    expect(post.ok).toBe(true)
+    first.bumpStoreItemVersion('tracer-grid', '1.1.0')
+    const el = await mount({}, null, first)
+    const c = card(el, 'Tracer Grid')
+    expect(c.textContent).toContain('Update')
+    await click(button(c, 'Update to 1.1.0'))
+    expect(card(el, 'Tracer Grid').textContent).not.toContain('Update to')
+    expect(button(card(el, 'Tracer Grid'), 'Use theme')).toBeTruthy()
+  })
+
+  it('after an uninstall the card is not Installed any more (the last action is only for Undo)', async () => {
+    const el = await mount()
+    await click(button(card(el, 'Tracer Grid'), 'Install'))
+    expect(card(el, 'Tracer Grid').textContent).toContain('Installed')
+    await click(button(card(el, 'Tracer Grid'), 'Preview'))
+    await click(button(document.querySelector('dialog')!, 'Uninstall'))
+    const c = card(el, 'Tracer Grid')
+    expect(c.textContent).not.toContain('Installed')
+    expect(button(c, 'Install')).toBeTruthy()
+    // The undo bar still offers to put it back.
+    expect(el.querySelector('[data-testid="themes-undo-bar"]')?.textContent).toContain('uninstall')
+    await click(button(c, /^Undo/))
+    expect(card(el, 'Tracer Grid').textContent).toContain('Installed')
+  })
+
+  it('offline with installed Store themes: they stay in the grid (under Mine), not vanish', async () => {
+    const first = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    const post = await first.fetch('/api/v1/store/install', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${DEMO_TOKEN}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ id: 'tracer-grid' }),
+    })
+    expect(post.ok).toBe(true)
+    const el = await mount({}, 'unreachable', first)
+    expect(el.querySelector('[data-testid="themes-offline"]')).toBeTruthy()
+    const c = card(el, 'Tracer Grid')
+    expect(c).toBeTruthy()
+    expect(c.textContent).toContain('Mine')
+    expect(button(c, 'Use theme')).toBeTruthy()
+    // The store comes back: the same theme is the Store's card again, once.
+    first.setStoreFault(null)
+    await click(button(el, 'Try again'))
+    expect(
+      [...el.querySelectorAll('h3')].filter((h) => h.textContent === 'Tracer Grid'),
+    ).toHaveLength(1)
+    expect(card(el, 'Tracer Grid').textContent).toContain('Installed')
+  })
+
+  it('an empty Store (the real catalog today) keeps the built-ins and says more is coming', async () => {
+    const el = await mount({}, 'empty')
+    expect(el.querySelectorAll('[aria-live="polite"] > article').length).toBe(
+      BUILT_IN_THEMES.length,
+    )
+    expect(el.querySelector('[data-testid="themes-store-empty"]')?.textContent).toContain(
+      'More themes arrive here without an app update.',
+    )
+    expect(el.querySelector('[data-testid="themes-offline"]')).toBeNull()
+    // No counts from the store: no Most used.
+    const sort = el.querySelector('select[aria-label="Sort by"]') as HTMLSelectElement
+    expect([...sort.options].map((o) => o.textContent)).toEqual(['Featured', 'Newest', 'Name'])
+  })
+
+  it('a catalog nobody published yet is the same calm empty state, not an error', async () => {
+    const el = await mount({}, 'not_published')
+    expect(el.querySelector('[data-testid="themes-store-empty"]')).toBeTruthy()
+    expect(el.querySelector('[data-testid="themes-offline"]')).toBeNull()
+    expect(el.querySelectorAll('[aria-live="polite"] > article').length).toBe(
+      BUILT_IN_THEMES.length,
+    )
+  })
+
+  it('offline: the built-ins stay, a quiet bar offers Try again, and it recovers', async () => {
+    const el = await mount({}, 'unreachable')
+    expect(el.querySelectorAll('[aria-live="polite"] > article').length).toBe(
+      BUILT_IN_THEMES.length,
+    )
+    const bar = el.querySelector('[data-testid="themes-offline"]') as HTMLElement
+    expect(bar.getAttribute('role')).toBe('status')
+    expect(bar.textContent).toContain('can’t be reached')
+    expect(el.querySelector('[data-testid="themes-store-empty"]')).toBeNull()
+    demo.setStoreFault(null)
+    await click(button(bar, 'Try again'))
+    expect(el.querySelector('[data-testid="themes-offline"]')).toBeNull()
+    expect(card(el, 'Tracer Grid')).toBeTruthy()
+  })
+
+  it('a refused install says why in a toast and leaves the card as it was', async () => {
+    const el = await mount()
+    demo.setStoreFault('tampered_asset')
+    await click(button(card(el, 'Tracer Grid'), 'Install'))
+    expect(document.body.textContent).toContain('fingerprint')
+    expect(button(card(el, 'Tracer Grid'), 'Install')).toBeTruthy()
+    expect(button(card(el, 'Tracer Grid'), 'Install')?.disabled).toBe(false)
+  })
+})
+
+describe('the sheet', () => {
+  it('previews a pack before it is installed with Install as its main button', async () => {
+    const el = await mount()
+    await click(button(card(el, 'Tracer Grid'), 'Preview'))
+    const sheet = document.querySelector('dialog')!
+    expect(sheet.textContent).toContain('Tracer Grid')
+    expect(button(sheet, 'Install')).toBeTruthy()
+    // Nothing to make yours or duplicate until it is on this PC.
+    expect(button(sheet, 'Make it yours')).toBeUndefined()
+    expect(button(sheet, 'Duplicate & customise')).toBeUndefined()
+    expect(button(sheet, 'Use theme')).toBeUndefined()
+    await click(button(sheet, 'Install'))
+    // The same sheet now offers Make it yours, Duplicate, Use and Uninstall.
+    const open = document.querySelector('dialog')!
+    expect(button(open, 'Make it yours')).toBeTruthy()
+    expect(button(open, 'Duplicate & customise')).toBeTruthy()
+    expect(button(open, 'Use theme')).toBeTruthy()
+    expect(button(open, 'Uninstall')).toBeTruthy()
+  })
+
+  it('Make it yours is promoted on a built-in’s sheet and opens the dialog', async () => {
+    const el = await mount()
+    await click(button(card(el, 'Forge'), 'Preview'))
+    const sheet = document.querySelector('dialog')!
+    await click(button(sheet, 'Make it yours'))
+    expect(document.querySelector('[aria-label="Make Forge yours"]')).toBeTruthy()
+  })
+})

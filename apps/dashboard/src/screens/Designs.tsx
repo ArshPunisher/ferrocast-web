@@ -26,6 +26,7 @@ import {
   previewAlert,
   type Design,
   type DesignKind,
+  type ThemeDesign,
   type EventKey,
   type MotionTag,
   type StyleTag,
@@ -54,15 +55,12 @@ import {
   useExport,
 } from '../components/design/dialogs'
 import { AssetPackDialog } from '../components/design/AssetPackDialog'
-import {
-  FeaturedThemes,
-  ThemeCard,
-  ThemeSheet,
-  galleryTab,
-  isTheme,
-} from '../components/design/gallery'
+import { ThemeCard, ThemeSheet, galleryTab, isTheme } from '../components/design/gallery'
+import { ThemesLibrary } from '../components/design/ThemesLibrary'
+import { MakeItYoursDialog } from '../components/design/theme-obs'
 import { useAction, useClient, useResource } from '../lib/hooks'
 import { go, href, type GalleryTab } from '../lib/router'
+import type { PillId } from '../lib/themes-library'
 import { isCloud } from '../lib/boot'
 import { useLive } from '../lib/store'
 import { useWidePage } from '../lib/wide'
@@ -80,19 +78,6 @@ const TABS: { id: GalleryTab; label: string }[] = [
   { id: 'widgets', label: 'Widgets' },
   { id: 'mine', label: 'My designs' },
 ]
-/** Featured first, in this order, when they ship; the rest of the themes follow. */
-const FEATURED = [
-  'builtin.lofi-loft',
-  'builtin.floodlight',
-  'builtin.sakura-bloom',
-  'builtin.forge',
-  'builtin.glitch-district',
-  'builtin.synthwave-drive',
-  'builtin.pixel-quest',
-  'builtin.diwali-lights',
-]
-/** The last built-ins added (registry order) are "New". */
-const NEW_COUNT = 8
 const MOTION_GROUPS: { value: '' | 'calm' | 'lively'; label: string; tags: MotionTag[] }[] = [
   { value: '', label: 'Any motion', tags: [] },
   { value: 'calm', label: 'Calm', tags: ['still', 'smooth'] },
@@ -277,7 +262,14 @@ const IMPORTS = [
   },
 ] as const
 
-export function Designs({ tab }: { tab: GalleryTab }) {
+export function Designs({
+  tab,
+  orientation,
+}: {
+  tab: GalleryTab
+  /** `vertical` (from `#/designs?orientation=vertical`): the Themes tab opens on Vertical. */
+  orientation?: 'vertical' | undefined
+}) {
   // A work screen: the rail and the gallery use the whole window, not the page's 1400 px.
   useWidePage()
   const cloud = isCloud(useLive((s) => s.conn))
@@ -293,12 +285,18 @@ export function Designs({ tab }: { tab: GalleryTab }) {
   const [sheet, setSheet] = useState<Design | null>(null)
   const [deleting, setDeleting] = useState<Design | null>(null)
   const [dialog, setDialog] = useState<'file' | 'pack' | 'obs' | null>(null)
+  const [styling, setStyling] = useState<ThemeDesign | null>(null)
+  // The Themes tab counts what its library holds (Store, built-in and yours).
+  const [libraryCount, setLibraryCount] = useState<number | null>(null)
 
   const all = list.data ?? []
   const built = all.filter((d) => d.built_in)
   const mine = all.filter((d) => !d.built_in)
   const source = (tab === 'mine' ? mine : built).filter((d) => inTab(tab, d))
-  const count = (t: GalleryTab) => (t === 'mine' ? mine : built).filter((d) => inTab(t, d)).length
+  const count = (t: GalleryTab) =>
+    t === 'themes' && libraryCount !== null
+      ? libraryCount
+      : (t === 'mine' ? mine : built).filter((d) => inTab(t, d)).length
   const motionTags = MOTION_GROUPS.find((m) => m.value === motion)?.tags ?? []
   const query = q.trim().toLowerCase()
   const items = source.filter(
@@ -336,11 +334,6 @@ export function Designs({ tab }: { tab: GalleryTab }) {
       if (d) go({ name: 'designer', id: d.id })
     })
 
-  const themes = items.filter(isTheme)
-  const showShelves = tab === 'themes' && !filtered
-  const featured = showShelves ? FEATURED.flatMap((id) => themes.filter((t) => t.id === id)) : []
-  const builtThemeIds = built.filter(isTheme).map((t) => t.id)
-  const newIds = new Set(builtThemeIds.slice(-NEW_COUNT))
   const sheetTheme = sheet && isTheme(sheet) ? sheet : null
   const sheetAlert = sheetTheme?.content.alert_design
     ? (all.find((d) => d.id === sheetTheme.content.alert_design) ?? null)
@@ -429,103 +422,121 @@ export function Designs({ tab }: { tab: GalleryTab }) {
           </>
         }
       />
-      <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-        <aside
-          aria-label="Filters"
-          className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-[calc(var(--fc-top,56px)+16px)] lg:w-[190px] min-[1400px]:w-[214px]"
-        >
-          <label className="relative block">
-            <span className="sr-only">{searchLabel}</span>
-            <MagnifyingGlass
-              size={16}
-              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-icon"
-              aria-hidden="true"
-            />
-            <Input
-              type="search"
-              data-keep-placeholder
-              placeholder={searchLabel}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              className="h-9 pl-9"
-            />
-          </label>
-          <div role="group" aria-label="Style" className="flex flex-col gap-0.5">
-            <span className="px-2.5 pb-1 text-[13px] font-semibold tracking-wide text-text-3 uppercase">
-              Style
-            </span>
-            {/* A list down the side; on a phone the same choices wrap as chips. */}
-            <div className="flex flex-wrap gap-1.5 lg:flex-col lg:gap-0.5">
-              <button
-                type="button"
-                aria-pressed={style === ''}
-                onClick={() => setStyle('')}
-                className={cx(chip(style === ''), 'lg:hidden')}
-              >
-                All styles
-              </button>
-              <button
-                type="button"
-                aria-pressed={style === ''}
-                onClick={() => setStyle('')}
-                className={cx(railRow(style === ''), 'hidden lg:flex')}
-              >
-                <span>All styles</span>
-                <span
-                  className={cx(
-                    'font-mono text-[12.5px] font-medium opacity-80',
-                    !list.data && 'invisible',
-                  )}
+      {tab === 'themes' ? (
+        <ThemesLibrary
+          // The library starts where the route says; another route is a fresh library.
+          key={orientation ?? 'all'}
+          designs={list.data}
+          loading={list.loading}
+          error={list.error}
+          onRetry={list.reload}
+          onChanged={list.reload}
+          onUse={(d, scenes) => setUsing({ design: d, ...(scenes ? { scenes } : {}) })}
+          onUseAlert={use}
+          onDuplicate={duplicate}
+          onCount={setLibraryCount}
+          paused={!!using || !!dialog || !!deleting || !!styling}
+          initialPill={(orientation === 'vertical' ? 'vertical' : 'all') satisfies PillId | 'all'}
+        />
+      ) : (
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+          <aside
+            aria-label="Filters"
+            className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-[calc(var(--fc-top,56px)+16px)] lg:w-[190px] min-[1400px]:w-[214px]"
+          >
+            <label className="relative block">
+              <span className="sr-only">{searchLabel}</span>
+              <MagnifyingGlass
+                size={16}
+                className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-icon"
+                aria-hidden="true"
+              />
+              <Input
+                type="search"
+                data-keep-placeholder
+                placeholder={searchLabel}
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                className="h-9 pl-9"
+              />
+            </label>
+            <div role="group" aria-label="Style" className="flex flex-col gap-0.5">
+              <span className="px-2.5 pb-1 text-[13px] font-semibold tracking-wide text-text-3 uppercase">
+                Style
+              </span>
+              {/* A list down the side; on a phone the same choices wrap as chips. */}
+              <div className="flex flex-wrap gap-1.5 lg:flex-col lg:gap-0.5">
+                <button
+                  type="button"
+                  aria-pressed={style === ''}
+                  onClick={() => setStyle('')}
+                  className={cx(chip(style === ''), 'lg:hidden')}
                 >
-                  {source.length}
-                </span>
-              </button>
-              {stylesHere.map((t) => {
-                const n = source.filter((d) => d.tags.style === t).length
-                return (
-                  <button
-                    key={t}
-                    type="button"
-                    aria-pressed={style === t}
-                    onClick={() => setStyle(style === t ? '' : t)}
+                  All styles
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={style === ''}
+                  onClick={() => setStyle('')}
+                  className={cx(railRow(style === ''), 'hidden lg:flex')}
+                >
+                  <span>All styles</span>
+                  <span
                     className={cx(
-                      railRow(style === t),
-                      'max-lg:h-8 max-lg:w-auto max-lg:rounded-full max-lg:border max-lg:px-3',
-                      style !== t && 'max-lg:border-line',
+                      'font-mono text-[12.5px] font-medium opacity-80',
+                      !list.data && 'invisible',
                     )}
                   >
-                    <span>{STYLE_LABEL[t]}</span>
-                    <span className="font-mono text-[12.5px] font-medium opacity-80">{n}</span>
-                  </button>
-                )
-              })}
+                    {source.length}
+                  </span>
+                </button>
+                {stylesHere.map((t) => {
+                  const n = source.filter((d) => d.tags.style === t).length
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      aria-pressed={style === t}
+                      onClick={() => setStyle(style === t ? '' : t)}
+                      className={cx(
+                        railRow(style === t),
+                        'max-lg:h-8 max-lg:w-auto max-lg:rounded-full max-lg:border max-lg:px-3',
+                        style !== t && 'max-lg:border-line',
+                      )}
+                    >
+                      <span>{STYLE_LABEL[t]}</span>
+                      <span className="font-mono text-[12.5px] font-medium opacity-80">{n}</span>
+                    </button>
+                  )
+                })}
+              </div>
             </div>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="px-2.5 text-[13px] font-semibold tracking-wide text-text-3 uppercase">
-              Motion
-            </span>
-            <Segmented
-              label="Motion"
-              size="sm"
-              value={motion}
-              onChange={setMotion}
-              className="w-full [&>label]:flex-1 [&>label]:text-center"
-              options={MOTION_GROUPS.map((m) => ({
-                value: m.value,
-                label: m.value === '' ? 'Any' : m.label,
-                title: m.label,
-              }))}
-            />
-          </div>
-          {(tab === 'alerts' || (tab === 'mine' && items.some((d) => d.kind === 'alert'))) && (
             <div className="flex flex-col gap-1.5">
               <span className="px-2.5 text-[13px] font-semibold tracking-wide text-text-3 uppercase">
-                Preview as
+                Motion
               </span>
-              <div role="group" aria-label="Preview as" className="flex flex-wrap gap-1.5">
-                {EVENT_KEYS.filter((k) => !['resub', 'member', 'kicks', 'redeem'].includes(k)).map(
-                  (k) => {
+              <Segmented
+                label="Motion"
+                size="sm"
+                value={motion}
+                onChange={setMotion}
+                className="w-full [&>label]:flex-1 [&>label]:text-center"
+                options={MOTION_GROUPS.map((m) => ({
+                  value: m.value,
+                  label: m.value === '' ? 'Any' : m.label,
+                  title: m.label,
+                }))}
+              />
+            </div>
+            {(tab === 'alerts' || (tab === 'mine' && items.some((d) => d.kind === 'alert'))) && (
+              <div className="flex flex-col gap-1.5">
+                <span className="px-2.5 text-[13px] font-semibold tracking-wide text-text-3 uppercase">
+                  Preview as
+                </span>
+                <div role="group" aria-label="Preview as" className="flex flex-wrap gap-1.5">
+                  {EVENT_KEYS.filter(
+                    (k) => !['resub', 'member', 'kicks', 'redeem'].includes(k),
+                  ).map((k) => {
                     const I = EVENT_ICON[k]
                     return (
                       <button
@@ -539,85 +550,72 @@ export function Designs({ tab }: { tab: GalleryTab }) {
                         {EVENT_LABEL[k]}
                       </button>
                     )
-                  },
-                )}
+                  })}
+                </div>
               </div>
-            </div>
-          )}
-          <p className="hidden rounded-control border border-line bg-surface-2 p-2.5 text-[13.5px] text-text-2 lg:block">
-            Hover a card to play its live loop before you use it.
-          </p>
-        </aside>
-        <div className="min-w-0 flex-1">
-          {list.error ? (
-            <LoadError error={list.error} onRetry={list.reload} />
-          ) : list.loading && !list.data ? (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
-              {Array.from({ length: 8 }, (_, i) => (
-                <Skeleton key={i} className="aspect-[4/3]" />
-              ))}
-            </div>
-          ) : items.length === 0 ? (
-            tab === 'mine' && mine.length === 0 ? (
-              <EmptyState title="No designs of your own yet">
-                Duplicate a built-in, start from scratch, or import a design file or an asset pack.
-              </EmptyState>
+            )}
+            <p className="hidden rounded-control border border-line bg-surface-2 p-2.5 text-[13.5px] text-text-2 lg:block">
+              Hover a card to play its live loop before you use it.
+            </p>
+          </aside>
+          <div className="min-w-0 flex-1">
+            {list.error ? (
+              <LoadError error={list.error} onRetry={list.reload} />
+            ) : list.loading && !list.data ? (
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
+                {Array.from({ length: 8 }, (_, i) => (
+                  <Skeleton key={i} className="aspect-[4/3]" />
+                ))}
+              </div>
+            ) : items.length === 0 ? (
+              tab === 'mine' && mine.length === 0 ? (
+                <EmptyState title="No designs of your own yet">
+                  Duplicate a built-in, start from scratch, or import a design file or an asset
+                  pack.
+                </EmptyState>
+              ) : (
+                <div className="flex flex-col items-center gap-3 rounded-panel border border-dashed border-line-strong px-4 py-10 text-center">
+                  <b className="text-base text-text">Nothing matches these filters</b>
+                  {filtered && (
+                    <Button size="sm" variant="secondary" onClick={clear}>
+                      Clear filters
+                    </Button>
+                  )}
+                </div>
+              )
             ) : (
-              <div className="flex flex-col items-center gap-3 rounded-panel border border-dashed border-line-strong px-4 py-10 text-center">
-                <b className="text-base text-text">Nothing matches these filters</b>
-                {filtered && (
-                  <Button size="sm" variant="secondary" onClick={clear}>
-                    Clear filters
-                  </Button>
-                )}
-              </div>
-            )
-          ) : (
-            <>
-              {showShelves && (
-                <FeaturedThemes
-                  themes={featured}
-                  paused={!!sheet || !!using || !!dialog || !!deleting}
-                  onOpen={setSheet}
-                  onUse={(t) => setUsing({ design: t })}
-                />
-              )}
-              {tab === 'themes' && (
-                <h2 className="mb-3 font-display text-lg font-extrabold tracking-tight">
-                  {filtered ? 'Matching themes' : 'All themes'}
-                </h2>
-              )}
-              <div
-                className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3"
-                aria-live="polite"
-              >
-                {items.map((d) =>
-                  isTheme(d) ? (
-                    <ThemeCard
-                      key={d.id}
-                      theme={d}
-                      paused={!!sheet || !!using || !!dialog || !!deleting}
-                      isNew={d.built_in && newIds.has(d.id)}
-                      onOpen={() => setSheet(d)}
-                      onUse={() => setUsing({ design: d })}
-                    />
-                  ) : (
-                    <Tile
-                      key={d.id}
-                      design={d}
-                      ev={ev}
-                      active={active.data?.design_id === d.id}
-                      onUse={() => use(d)}
-                      onDuplicate={() => duplicate(d)}
-                      onDelete={() => setDeleting(d)}
-                    />
-                  ),
-                )}
-              </div>
-            </>
-          )}
+              <>
+                <div
+                  className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3"
+                  aria-live="polite"
+                >
+                  {items.map((d) =>
+                    isTheme(d) ? (
+                      <ThemeCard
+                        key={d.id}
+                        theme={d}
+                        paused={!!sheet || !!using || !!dialog || !!deleting}
+                        onOpen={() => setSheet(d)}
+                        onUse={() => setUsing({ design: d })}
+                      />
+                    ) : (
+                      <Tile
+                        key={d.id}
+                        design={d}
+                        ev={ev}
+                        active={active.data?.design_id === d.id}
+                        onUse={() => use(d)}
+                        onDuplicate={() => duplicate(d)}
+                        onDelete={() => setDeleting(d)}
+                      />
+                    ),
+                  )}
+                </div>
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
       <ThemeSheet
         key={`sheet-${sheetTheme?.id ?? 'none'}`}
         theme={sheetTheme}
@@ -639,7 +637,20 @@ export function Designs({ tab }: { tab: GalleryTab }) {
           setSheet(null)
           duplicate(t)
         }}
+        onMakeYours={(t) => {
+          setSheet(null)
+          setStyling(t)
+        }}
       />
+      {styling && (
+        <MakeItYoursDialog
+          design={styling}
+          onClose={() => {
+            setStyling(null)
+            list.reload()
+          }}
+        />
+      )}
       <UseDialog
         key={`use-${using?.design.id ?? 'none'}-${using?.scenes?.join(',') ?? 'all'}`}
         design={using?.design ?? null}

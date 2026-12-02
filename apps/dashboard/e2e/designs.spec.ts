@@ -64,9 +64,9 @@ test.describe('gallery', () => {
   test('tabs, style chips, the motion menu, search and clearing', async ({ page }) => {
     await open(page, 'designs')
     const grid = page.locator('[aria-live="polite"] > article')
-    // Themes first: a featured row of full bundles, then every theme.
-    await expect(page.getByRole('heading', { name: 'Featured' })).toBeVisible()
-    await expect(grid).toHaveCount(39)
+    // Themes first: the library, one grid of the 39 built-ins and the Store's 7 demo packs.
+    await expect(page.getByRole('heading', { name: 'All themes' })).toBeVisible()
+    await expect(grid).toHaveCount(46)
     await expect(tile(page, 'Floodlight')).toContainText('5 scenes + alerts')
     // The 25 Oct motion themes carry the three extra break screens.
     await expect(tile(page, 'Night Drive')).toContainText('8 scenes + alerts')
@@ -100,25 +100,6 @@ test.describe('gallery', () => {
     await page.getByRole('link', { name: /My designs/ }).click()
     await expect(page).toHaveURL(/#\/designs\/mine$/)
     await expect(page.getByText('No designs of your own yet')).toBeVisible()
-  })
-
-  test('the featured row draws only the scenes near the screen, the rest when they scroll in', async ({
-    page,
-  }) => {
-    // Every scene is the whole overlay renderer: eight at once stalled software-painted WebKit
-    // (Linux CI, WebKitGTK) for tens of seconds, and two fit in the row.
-    await open(page, 'designs')
-    const featured = page.locator('section[aria-labelledby="featured-themes"]')
-    const cards = featured.locator('[data-card]')
-    await expect(cards.first()).toBeVisible()
-    await expect.poll(() => cards.count()).toBeGreaterThan(4)
-    const total = await cards.count()
-    const drawn = () => featured.locator('[data-card] [data-overlay-preview]').count()
-    await expect.poll(drawn).toBeGreaterThan(0)
-    await expect.poll(drawn).toBeLessThan(total)
-    // Scrolling the last card into view draws it.
-    await cards.last().scrollIntoViewIfNeeded()
-    await expect(cards.last().locator('[data-overlay-preview]')).toHaveCount(1)
   })
 
   test('a scene tab pressed while the thumbnails are still arriving is still a click', async ({

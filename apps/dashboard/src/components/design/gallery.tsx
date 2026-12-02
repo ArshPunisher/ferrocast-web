@@ -2,7 +2,15 @@
 // everything a theme brings (its five scenes and its alert) before you use it.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CaretLeft, CaretRight, Copy, Lightning, Play } from '@phosphor-icons/react'
+import {
+  CaretLeft,
+  CaretRight,
+  Copy,
+  Lightning,
+  PaintBrushBroad,
+  Play,
+  Trash,
+} from '@phosphor-icons/react'
 import { MOTION_LABEL, SCENE_LABEL, STYLE_LABEL, previewAlert, type Design } from '@ferrocast/api'
 import { Badge, Button, Dialog, IconButton, cx } from '@ferrocast/ui'
 import { DesignStage } from './DesignStage'
@@ -263,6 +271,9 @@ export function ThemeSheet({
   onUseScreen,
   onUseAlert,
   onDuplicate,
+  onMakeYours,
+  primary,
+  onUninstall,
 }: {
   theme: Theme | null
   alertDesign: Design | null
@@ -270,7 +281,14 @@ export function ThemeSheet({
   onUse: (t: Theme) => void
   onUseScreen?: (t: Theme, sceneKey: string) => void
   onUseAlert?: (a: Design) => void
-  onDuplicate: (t: Theme) => void
+  /** Left out for a theme that is not on this PC yet (a Store pack to install first). */
+  onDuplicate?: (t: Theme) => void
+  /** "Make it yours": colour, font and logo, promoted next to Use theme. */
+  onMakeYours?: (t: Theme) => void
+  /** Replaces "Use theme" as the main button (Install, Update). */
+  primary?: { label: string; busy?: boolean; onClick: () => void }
+  /** Takes an installed Store pack off this PC (it can be undone). */
+  onUninstall?: () => void
 }) {
   const [view, setView] = useState<string>('')
   // The big preview first; then, once the dialog has opened, one thumbnail per frame so
@@ -320,12 +338,38 @@ export function ThemeSheet({
             {bundleLine(theme)}
             {alertDesign ? `, alert style ${alertDesign.name}` : ''}
           </span>
-          <Button variant="secondary" icon={<Copy size={14} />} onClick={() => onDuplicate(theme)}>
-            Duplicate & customise
-          </Button>
-          <Button variant="primary" icon={<Lightning size={14} />} onClick={() => onUse(theme)}>
-            Use theme
-          </Button>
+          {onUninstall && (
+            <Button variant="ghost" icon={<Trash size={14} />} onClick={onUninstall}>
+              Uninstall
+            </Button>
+          )}
+          {onMakeYours && (
+            <Button
+              variant="secondary"
+              icon={<PaintBrushBroad size={14} />}
+              onClick={() => onMakeYours(theme)}
+            >
+              Make it yours
+            </Button>
+          )}
+          {onDuplicate && (
+            <Button
+              variant="secondary"
+              icon={<Copy size={14} />}
+              onClick={() => onDuplicate(theme)}
+            >
+              Duplicate & customise
+            </Button>
+          )}
+          {primary ? (
+            <Button variant="primary" busy={!!primary.busy} onClick={primary.onClick}>
+              {primary.label}
+            </Button>
+          ) : (
+            <Button variant="primary" icon={<Lightning size={14} />} onClick={() => onUse(theme)}>
+              Use theme
+            </Button>
+          )}
         </>
       }
     >
