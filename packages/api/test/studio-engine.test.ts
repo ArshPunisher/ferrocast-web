@@ -2358,6 +2358,62 @@ describe('the last minute of missed frames in the demo stats', () => {
       engine.dispose()
     }
   })
+
+  it('reports gpu_pct by default, raises it with setGpuLoad, and counts gpu misses', async () => {
+    const engine = new DemoEngine({ autoplay: false, latencyMs: 0, studioEngine: true })
+    const api = studioEngineApi(
+      new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch }),
+    )
+    try {
+      const base = await api.stats()
+      expect(typeof base.engine.gpu_pct).toBe('number')
+      expect(base.engine.gpu_warning).toBeUndefined()
+
+      engine.studioEngine!.setGpuLoad(true)
+      const high = await api.stats()
+      expect(high.engine.gpu_pct!).toBeGreaterThan(80)
+      expect(high.engine.gpu_warning).toBeTruthy()
+
+      engine.studioEngine!.setGpuLoad({
+        gpu_pct: 94.5,
+        gpu_warning: 'GPU busy (game capture)',
+        missed_reason: 'waiting for the GPU',
+      })
+      engine.studioEngine!.injectMissed({ gpu: 6 }, 5)
+      const wait = await api.stats()
+      expect(wait.engine.gpu_pct).toBe(94.5)
+      expect(wait.engine.gpu_warning).toBe('GPU busy (game capture)')
+      expect(wait.engine.missed_reason).toBe('waiting for the GPU')
+      expect(wait.engine.missed_gpu).toBe(6)
+      expect(wait.engine.missed_recent!.gpu).toBe(6)
+      expect(wait.engine.missed_recent!.per_second[54]).toBe(6)
+
+      engine.studioEngine!.setGpuLoad(false)
+      const calmAgain = await api.stats()
+      expect(calmAgain.engine.gpu_pct).toBe(base.engine.gpu_pct)
+      expect(calmAgain.engine.gpu_warning).toBeUndefined()
+      expect(calmAgain.engine.missed_reason).toBeUndefined()
+    } finally {
+      engine.dispose()
+    }
+  })
+
+  it('omits gpu_pct when demo option gpuPct is null', async () => {
+    const engine = new DemoEngine({
+      autoplay: false,
+      latencyMs: 0,
+      studioEngine: { gpuPct: null },
+    })
+    const api = studioEngineApi(
+      new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch }),
+    )
+    try {
+      const s = await api.stats()
+      expect(s.engine.gpu_pct).toBeUndefined()
+    } finally {
+      engine.dispose()
+    }
+  })
 })
 
 describe('the vertical canvas mix (canvas: "vertical")', () => {

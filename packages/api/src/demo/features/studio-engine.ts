@@ -355,6 +355,8 @@ export interface DemoStudioEngineOptions {
   confirmTimeoutMs?: number
   /** First-minute stability window (ms). Defaults to 60_000. */
   watchWindowMs?: number
+  /** Simulated GPU use (%), or null to omit `gpu_pct` (like an older/headless engine). */
+  gpuPct?: number | null
 }
 
 export interface DemoAutoConfigDeps {
@@ -1039,6 +1041,11 @@ export class DemoStudioEngine {
   private simDropped = 0
   private simLagged = 0
   private simSkipped = 0
+  private simMissedGpu = 0
+  private simGpuPct: number | null = 18.4
+  private simGpuWarning: string | null = null
+  private simMissedReason: string | null = null
+  private simMissedDetail: string | null = null
   /** Misses injected for the Stats panel's last minute, each with when it happened (ms). */
   private simMisses: {
     at: number
@@ -1046,6 +1053,7 @@ export class DemoStudioEngine {
     encode: number
     skipped: number
     resize: number
+    gpu: number
   }[] = []
   private simUploadTroubleAt = Number.NEGATIVE_INFINITY
   private silencedAlerts = new Set<string>()
@@ -1083,7 +1091,9 @@ export class DemoStudioEngine {
       benchStepMs: opts.benchStepMs ?? 180,
       confirmTimeoutMs: opts.confirmTimeoutMs ?? 30_000,
       watchWindowMs: opts.watchWindowMs ?? 60_000,
+      gpuPct: opts.gpuPct !== undefined ? opts.gpuPct : 18.4,
     }
+    this.simGpuPct = this.opts.gpuPct
     this.onStreamChange = hooks?.onStreamChange
     this.seedDefaults()
     this.collections.set(this.shelfCollections.current, this.captureSnapshot())
@@ -1442,24 +1452,60 @@ export class DemoStudioEngine {
     this.simSkipped += skipped
     // Stats' last minute shows them too.
     if (lagged > 0 || skipped > 0) {
-      this.simMisses.push({ at: Date.now(), render: lagged, encode: 0, skipped, resize: 0 })
+      this.simMisses.push({
+        at: Date.now(),
+        render: lagged,
+        encode: 0,
+        skipped,
+        resize: 0,
+        gpu: 0,
+      })
     }
     this.evaluateWatchStep()
   }
 
   /**
    * Frames missed `agoS` seconds ago, by cause (Stats' last minute). Also counted in the
-   * totals since the start. `resize`: of render + encode, those missed during a resize.
+   * totals since the start. `resize`: of render + encode + gpu, those missed during a resize.
    */
   injectMissed(
-    m: { render?: number; encode?: number; skipped?: number; resize?: number },
+    m: { render?: number; encode?: number; skipped?: number; resize?: number; gpu?: number },
     agoS = 0,
   ): void {
-    const e = { render: 0, encode: 0, skipped: 0, resize: 0, ...m }
+    const e = { render: 0, encode: 0, skipped: 0, resize: 0, gpu: 0, ...m }
     this.simMisses.push({ at: Date.now() - agoS * 1000, ...e })
-    this.simLagged += e.render + e.encode
+    this.simLagged += e.render + e.encode + e.gpu
+    this.simMissedGpu += e.gpu
     this.simSkipped += e.skipped
     this.evaluateWatchStep()
+  }
+
+  /** Switch GPU load high or set specific simulated GPU stats fields for tests. */
+  setGpuLoad(
+    high:
+      | boolean
+      | {
+          gpu_pct?: number | null
+          gpu_warning?: string | null
+          missed_reason?: string | null
+          missed_detail?: string | null
+        },
+  ): void {
+    if (typeof high === 'boolean') {
+      this.simGpuPct = high ? 92.4 : this.opts.gpuPct
+      this.simGpuWarning = high
+        ? 'Graphics card is nearly full: lower game settings or effects.'
+        : null
+      if (!high) {
+        this.simMissedReason = null
+        this.simMissedDetail = null
+      }
+      return
+    }
+    if ('gpu_pct' in high) this.simGpuPct = high.gpu_pct ?? null
+    if ('gpu_warning' in high) this.simGpuWarning = high.gpu_warning ?? null
+    if ('missed_reason' in high) this.simMissedReason = high.missed_reason ?? null
+    if ('missed_detail' in high) this.simMissedDetail = high.missed_detail ?? null
   }
 
   /** The upload struggled `agoS` seconds ago. */
@@ -1476,6 +1522,7 @@ export class DemoStudioEngine {
       encode: 0,
       skipped: 0,
       resize: 0,
+      gpu: 0,
       per_second: new Array<number>(60).fill(0),
       upload_trouble: now - this.simUploadTroubleAt < 60_000,
     }
@@ -1485,8 +1532,9 @@ export class DemoStudioEngine {
       r.encode += m.encode
       r.skipped += m.skipped
       r.resize += m.resize
+      r.gpu = (r.gpu ?? 0) + m.gpu
       const slot = 59 - Math.floor((now - m.at) / 1000)
-      r.per_second[slot] = (r.per_second[slot] ?? 0) + m.render + m.encode + m.skipped
+      r.per_second[slot] = (r.per_second[slot] ?? 0) + m.render + m.encode + m.skipped + m.gpu
     }
     return r
   }
@@ -1495,6 +1543,7 @@ export class DemoStudioEngine {
     const prevCam = this.opts.hasCamera
     const prevMic = this.opts.hasMic
     Object.assign(this.opts, next)
+    if ('gpuPct' in next) this.simGpuPct = next.gpuPct ?? null
     if (prevCam !== this.opts.hasCamera || prevMic !== this.opts.hasMic) {
       if (!this.opts.hasCamera) this.removeSourceEverywhere(this.cameraSourceName)
       if (!this.opts.hasMic) this.removeSourceEverywhere(this.micSourceName)
@@ -3645,6 +3694,11 @@ export class DemoStudioEngine {
         profile_id: this.shelfProfiles.current,
         engine: {
           cpu: 4.2,
+          ...(this.simGpuPct !== null ? { gpu_pct: this.simGpuPct } : {}),
+          ...(this.simGpuWarning !== null ? { gpu_warning: this.simGpuWarning } : {}),
+          ...(this.simMissedGpu > 0 ? { missed_gpu: this.simMissedGpu } : {}),
+          ...(this.simMissedReason !== null ? { missed_reason: this.simMissedReason } : {}),
+          ...(this.simMissedDetail !== null ? { missed_detail: this.simMissedDetail } : {}),
           fps: 60,
           frame_ms: 4.1,
           lagged: this.simLagged,
