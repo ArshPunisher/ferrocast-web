@@ -6,40 +6,51 @@ async function assertNoOverflow(page: Page, width: number) {
   // A window resize or the menu opening eases the page's padding over 300 ms and the top bar
   // lays out again after it: measure once all of that has arrived.
   await layoutSettled(page)
-  const metrics = await page.evaluate(() => {
-    const doc = document.documentElement
-    const topbar = document.querySelector('[data-testid="topbar"]')
-    const strip = document.querySelector('ul[aria-label="Connections"]')
-    return {
-      docScrollW: doc.scrollWidth,
-      innerW: window.innerWidth,
-      topbarScrollW: topbar ? topbar.scrollWidth : 0,
-      topbarClientW: topbar ? topbar.clientWidth : 0,
-      stripScrollW: strip ? strip.scrollWidth : 0,
-      stripClientW: strip ? strip.clientWidth : 0,
-    }
-  })
-
-  expect(metrics.docScrollW, `doc scrollWidth at ${width}px`).toBeLessThanOrEqual(metrics.innerW)
-  expect(metrics.docScrollW, `doc scrollWidth <= viewport ${width}px`).toBeLessThanOrEqual(width)
-  expect(metrics.topbarClientW, `topbar rendered at ${width}px`).toBeGreaterThan(0)
-  expect(
-    metrics.topbarScrollW,
-    `topbar scrollWidth <= clientWidth at ${width}px`,
-  ).toBeLessThanOrEqual(metrics.topbarClientW)
-  if (metrics.stripClientW > 0) {
-    expect(
-      metrics.stripScrollW,
-      `strip scrollWidth <= clientWidth at ${width}px`,
-    ).toBeLessThanOrEqual(metrics.stripClientW)
-  }
+  await expect
+    .poll(
+      () =>
+        page.evaluate((w) => {
+          const doc = document.documentElement
+          const topbar = document.querySelector('[data-testid="topbar"]')
+          const strip = document.querySelector('ul[aria-label="Connections"]')
+          const docScrollW = doc.scrollWidth
+          const innerW = window.innerWidth
+          const topbarScrollW = topbar ? topbar.scrollWidth : 0
+          const topbarClientW = topbar ? topbar.clientWidth : 0
+          const stripScrollW = strip ? strip.scrollWidth : 0
+          const stripClientW = strip ? strip.clientWidth : 0
+          return {
+            docFitsInner: docScrollW <= innerW,
+            docFitsViewport: docScrollW <= w,
+            topbarRendered: topbarClientW > 0,
+            topbarFits: topbarScrollW <= topbarClientW,
+            stripFits: stripClientW <= 0 || stripScrollW <= stripClientW,
+            docScrollW,
+            innerW,
+            topbarScrollW,
+            topbarClientW,
+            stripScrollW,
+            stripClientW,
+          }
+        }, width),
+      `overflow at ${width}px`,
+    )
+    .toMatchObject({
+      docFitsInner: true,
+      docFitsViewport: true,
+      topbarRendered: true,
+      topbarFits: true,
+      stripFits: true,
+    })
 
   const panic = page.getByRole('button', { name: /^Panic/ })
   await expect(panic).toBeVisible()
-  const panicBox = await panic.boundingBox()
-  expect(panicBox).not.toBeNull()
-  expect(panicBox!.x).toBeGreaterThanOrEqual(0)
-  expect(panicBox!.x + panicBox!.width).toBeLessThanOrEqual(width + 0.5)
+  await expect
+    .poll(async () => {
+      const panicBox = await panic.boundingBox()
+      return Boolean(panicBox && panicBox.x >= 0 && panicBox.x + panicBox.width <= width + 0.5)
+    })
+    .toBe(true)
 }
 
 test.describe('F1 Top Bar responsive degrade and zero horizontal overflow', () => {
@@ -107,10 +118,12 @@ test.describe('F1 Top Bar responsive degrade and zero horizontal overflow', () =
     await expect(popover.getByRole('link', { name: /Kick/ })).toContainText('Not connected')
     await expect(popover.getByRole('link', { name: /OBS/ })).toContainText('Connected')
 
-    const popBox = await popover.boundingBox()
-    expect(popBox).not.toBeNull()
-    expect(popBox!.x).toBeGreaterThanOrEqual(0)
-    expect(popBox!.x + popBox!.width).toBeLessThanOrEqual(375)
+    await expect
+      .poll(async () => {
+        const popBox = await popover.boundingBox()
+        return Boolean(popBox && popBox.x >= 0 && popBox.x + popBox.width <= 375)
+      })
+      .toBe(true)
     await assertNoOverflow(page, 375)
 
     // Escape closes and returns focus to +3 button.
@@ -163,26 +176,41 @@ test.describe('E1 Chat + Events full-height resizable dual-pane', () => {
       await expect(eventsHeader).toBeVisible()
       await expect(splitter).toBeVisible()
 
-      const chBox = await chatHeader.boundingBox()
-      const ehBox = await eventsHeader.boundingBox()
-      const cBox = await chatPane.boundingBox()
-      const eBox = await eventsPane.boundingBox()
-      expect(chBox && ehBox && cBox && eBox).toBeTruthy()
-
-      // Compact 44px headers.
-      expect(Math.round(chBox!.height)).toBe(44)
-      expect(Math.round(ehBox!.height)).toBe(44)
-
-      // Full-height Events column matching Chat height (no floating mini box) and edge-to-edge width.
-      expect(Math.abs(cBox!.height - eBox!.height)).toBeLessThanOrEqual(2)
-      expect(eBox!.height).toBeGreaterThan(vp.height - 140)
-      expect(eBox!.x + eBox!.width).toBeGreaterThan(vp.width - 30)
-
-      // Zero vertical page scroll.
-      const vOverflow = await page.evaluate(
-        () => document.documentElement.scrollHeight - window.innerHeight,
-      )
-      expect(vOverflow).toBeLessThanOrEqual(1)
+      await expect
+        .poll(async () => {
+          const chBox = await chatHeader.boundingBox()
+          const ehBox = await eventsHeader.boundingBox()
+          const cBox = await chatPane.boundingBox()
+          const eBox = await eventsPane.boundingBox()
+          const vOverflow = await page.evaluate(
+            () => document.documentElement.scrollHeight - window.innerHeight,
+          )
+          if (!chBox || !ehBox || !cBox || !eBox) return { ready: false }
+          return {
+            ready: true,
+            chatHeaderH44: Math.round(chBox.height) === 44,
+            eventsHeaderH44: Math.round(ehBox.height) === 44,
+            heightsMatch: Math.abs(cBox.height - eBox.height) <= 2,
+            eventsFullHeight: eBox.height > vp.height - 140,
+            eventsFullRight: eBox.x + eBox.width > vp.width - 30,
+            noVOverflow: vOverflow <= 1,
+            chH: chBox.height,
+            ehH: ehBox.height,
+            cH: cBox.height,
+            eH: eBox.height,
+            eRight: eBox.x + eBox.width,
+            vOverflow,
+          }
+        })
+        .toMatchObject({
+          ready: true,
+          chatHeaderH44: true,
+          eventsHeaderH44: true,
+          heightsMatch: true,
+          eventsFullHeight: true,
+          eventsFullRight: true,
+          noVOverflow: true,
+        })
     })
   }
 
@@ -206,8 +234,9 @@ test.describe('E1 Chat + Events full-height resizable dual-pane', () => {
     await page.mouse.move(cx - 100, cy, { steps: 6 })
     await page.mouse.up()
 
-    const afterDrag = await eventsPane.boundingBox()
-    expect(afterDrag!.width).toBeGreaterThan(before!.width + 80)
+    await expect
+      .poll(async () => (await eventsPane.boundingBox())?.width ?? 0)
+      .toBeGreaterThan(before!.width + 80)
 
     // Keyboard resize: Shift+ArrowRight narrows by 48px, ArrowLeft widens by 16px.
     await splitter.focus()

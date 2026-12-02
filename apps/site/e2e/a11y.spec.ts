@@ -77,8 +77,7 @@ test('theme button cycles System, Light, Dark; a choice is remembered and never 
   await expect(btn).toHaveAccessibleName('Theme: Light. Switch to Dark')
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
-  expect(bg).toBe('rgb(242, 243, 246)')
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(242, 243, 246)')
   await expect(btn.locator('.t-light')).toBeVisible()
   await expect(btn.locator('.t-system')).toBeHidden()
   await btn.click()
@@ -150,10 +149,14 @@ test('ban demo: spam leaves all three chats at once, then the pill confirms', as
   await expect(stage).toHaveClass(/spam-in/, { timeout: 6000 })
   await expect(stage).toHaveClass(/banned/, { timeout: 8000 })
   // the three spam rows go in the same frame, and the pill shows
-  const states = await stage.evaluate((el) =>
-    [...el.querySelectorAll('.spam')].map((r) => getComputedStyle(r).transitionDelay),
-  )
-  expect(new Set(states).size).toBe(1)
+  await expect
+    .poll(async () => {
+      const states = await stage.evaluate((el) =>
+        [...el.querySelectorAll('.spam')].map((r) => getComputedStyle(r).transitionDelay),
+      )
+      return new Set(states).size
+    })
+    .toBe(1)
   await expect(stage.locator('.pill')).toHaveCSS('opacity', '1')
   // it can be paused (WCAG 2.2.2)
   await page.getByRole('button', { name: 'Pause the ban demo' }).click()
@@ -231,27 +234,34 @@ test('3D never sits behind text: no full-page canvas, every station is its own b
   await expect(page.locator('.fc-ruler, .fc-side, .fc-stage, .fc-rail')).toHaveCount(0)
   for (const width of [1440, 768, 375]) {
     await page.setViewportSize({ width, height: 900 })
-    const overlaps = await page.evaluate(() => {
-      const boxes = [...document.querySelectorAll('[data-station]')].map((s) =>
-        s.getBoundingClientRect(),
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const boxes = [...document.querySelectorAll('[data-station]')].map((s) =>
+              s.getBoundingClientRect(),
+            )
+            const texts = [
+              ...document.querySelectorAll('main h1, main h2, main h3, main p, main li'),
+            ]
+              .filter((t) => !t.closest('[data-station]'))
+              .map((t) => ({ t: (t.textContent ?? '').slice(0, 40), r: t.getBoundingClientRect() }))
+            const hit: string[] = []
+            for (const b of boxes)
+              for (const { t, r } of texts)
+                if (
+                  r.width &&
+                  r.height &&
+                  r.left < b.right - 1 &&
+                  r.right > b.left + 1 &&
+                  r.top < b.bottom - 1 &&
+                  r.bottom > b.top + 1
+                )
+                  hit.push(t)
+            return hit
+          }),
+        `at ${width}px`,
       )
-      const texts = [...document.querySelectorAll('main h1, main h2, main h3, main p, main li')]
-        .filter((t) => !t.closest('[data-station]'))
-        .map((t) => ({ t: (t.textContent ?? '').slice(0, 40), r: t.getBoundingClientRect() }))
-      const hit: string[] = []
-      for (const b of boxes)
-        for (const { t, r } of texts)
-          if (
-            r.width &&
-            r.height &&
-            r.left < b.right - 1 &&
-            r.right > b.left + 1 &&
-            r.top < b.bottom - 1 &&
-            r.bottom > b.top + 1
-          )
-            hit.push(t)
-      return hit
-    })
-    expect(overlaps, `at ${width}px`).toEqual([])
+      .toEqual([])
   }
 })

@@ -2,10 +2,13 @@ import { expect, test, type Page } from '@playwright/test'
 import { demo, frames, open } from './helpers'
 
 async function checkNoOverflow(page: Page) {
-  const over = await page.evaluate(
-    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-  )
-  expect(over).toBe(false)
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      ),
+    )
+    .toBe(false)
 }
 
 for (const width of [1280, 375] as const) {
@@ -215,9 +218,7 @@ test.describe('Custom HTML/CSS sandbox security isolation', () => {
     // Field schema renders and interpolates into the sandboxed preview frame
     const iframeLocator = page.locator('[aria-label="Live preview"] iframe.al-custom-frame')
     await expect(iframeLocator).toBeVisible()
-    const sandboxAttr = await iframeLocator.getAttribute('sandbox')
-    expect(sandboxAttr).toBe('allow-scripts')
-    expect(sandboxAttr).not.toContain('allow-same-origin')
+    await expect(iframeLocator).toHaveAttribute('sandbox', 'allow-scripts')
 
     const frame = page.frameLocator('[aria-label="Live preview"] iframe.al-custom-frame')
     await expect(frame.locator('.custom-title')).toContainText('NovaRiver')

@@ -93,33 +93,59 @@ test.describe('filter slider and colour rows', () => {
       await expect(slider).toBeVisible()
       await shot(page, `${info.project.name}-${size.width}-${process.env.FC_PHASE ?? 'run'}-border`)
 
-      const box = (await slider.boundingBox())!
       const exact = drawer.getByRole('textbox', { name: 'Width, exact' })
-      const number = (await exact.locator('..').boundingBox())!
-      const row = (await slider.locator('xpath=ancestor::*[@data-row][1]').boundingBox())!
       // A visible track: wide enough to aim at, and the number box beside it stays small.
-      expect(box.width).toBeGreaterThan(72)
-      expect(number.width).toBeLessThanOrEqual(96)
-      expect(number.width).toBeLessThan(row.width * 0.4)
-      expect(number.x).toBeGreaterThanOrEqual(box.x + box.width - 1)
+      await expect
+        .poll(async () => {
+          const [box, number, row] = await Promise.all([
+            slider.boundingBox(),
+            exact.locator('..').boundingBox(),
+            slider.locator('xpath=ancestor::*[@data-row][1]').boundingBox(),
+          ])
+          if (!box || !number || !row) return { ready: false }
+          return {
+            ready: true,
+            trackWide: box.width > 72,
+            numberCompact: number.width <= 96,
+            numberShareSmall: number.width < row.width * 0.4,
+            numberAfterTrack: number.x >= box.x + box.width - 1,
+            box,
+            number,
+            row,
+          }
+        })
+        .toMatchObject({
+          ready: true,
+          trackWide: true,
+          numberCompact: true,
+          numberShareSmall: true,
+          numberAfterTrack: true,
+        })
       // The fill of the track is where the value is (100 of 0-200 is half).
-      const fill = await slider.evaluate((el) =>
-        getComputedStyle(el as HTMLElement)
-          .getPropertyValue('--fill')
-          .trim(),
-      )
-      expect(fill).toBe('50%')
+      await expect
+        .poll(() =>
+          slider.evaluate((el) =>
+            getComputedStyle(el as HTMLElement)
+              .getPropertyValue('--fill')
+              .trim(),
+          ),
+        )
+        .toBe('50%')
       // And the knob follows the track: a click a quarter in reads about a quarter of the range.
+      const box = (await slider.boundingBox())!
       await page.mouse.click(box.x + box.width * 0.75, box.y + box.height / 2)
       await expect
         .poll(async () => Number(await slider.inputValue()), { timeout: 3000 })
         .toBeGreaterThan(120)
       expect(Number(await slider.inputValue())).toBeLessThan(180)
       expect(m.errors).toEqual([])
-      const over = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      )
-      expect(over).toBe(false)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(false)
     })
 
     test(`${label}: the colour row keeps its picker, swatches and a small hex box`, async ({
@@ -129,15 +155,32 @@ test.describe('filter slider and colour rows', () => {
       await expandFilter(drawer, 'Border')
       const picker = drawer.getByLabel('Colour', { exact: true })
       await expect(picker).toBeVisible()
-      const row = (await picker.locator('xpath=ancestor::*[@data-row][1]').boundingBox())!
-      const pick = (await picker.boundingBox())!
-      expect(pick.width).toBeLessThanOrEqual(48)
+      const rowLoc = picker.locator('xpath=ancestor::*[@data-row][1]')
       const hex = drawer.getByRole('textbox', { name: 'Colour, hex' })
-      if (size.width > 420) {
-        const h = (await hex.boundingBox())!
-        expect(h.width).toBeLessThanOrEqual(96)
-        expect(h.x + h.width).toBeLessThanOrEqual(row.x + row.width + 1)
-      }
+      await expect
+        .poll(async () => {
+          const [row, pick, h] = await Promise.all([
+            rowLoc.boundingBox(),
+            picker.boundingBox(),
+            size.width > 420 ? hex.boundingBox() : Promise.resolve(null),
+          ])
+          if (!row || !pick || (size.width > 420 && !h)) return { ready: false }
+          return {
+            ready: true,
+            pickSmall: pick.width <= 48,
+            hexSmall: size.width <= 420 || h!.width <= 96,
+            hexInsideRow: size.width <= 420 || h!.x + h!.width <= row.x + row.width + 1,
+            row,
+            pick,
+            hex: h,
+          }
+        })
+        .toMatchObject({
+          ready: true,
+          pickSmall: true,
+          hexSmall: true,
+          hexInsideRow: true,
+        })
       await shot(page, `${info.project.name}-${size.width}-${process.env.FC_PHASE ?? 'run'}-colour`)
     })
   }
@@ -194,10 +237,20 @@ test.describe('source drawer clicks', () => {
       await expect(head).toHaveAttribute('aria-expanded', 'true')
       // A control outside it (the other filter's name) opens that one instead of folding blank.
       // Blank space under the list folds it.
+      await expect
+        .poll(async () => {
+          const [lastRow, curDrawer] = await Promise.all([
+            filterRow(drawer, 'Round').boundingBox(),
+            drawer.boundingBox(),
+          ])
+          if (!lastRow || !curDrawer) return false
+          return lastRow.y + lastRow.height + 24 < curDrawer.y + curDrawer.height - 70
+        })
+        .toBe(true)
       const lastRow = (await filterRow(drawer, 'Round').boundingBox())!
+      const settledDrawer = (await drawer.boundingBox())!
       const blankY = lastRow.y + lastRow.height + 24
-      expect(blankY).toBeLessThan(dBox.y + dBox.height - 70)
-      await page.mouse.click(dBox.x + dBox.width / 2, blankY)
+      await page.mouse.click(settledDrawer.x + settledDrawer.width / 2, blankY)
       await expect(head).toHaveAttribute('aria-expanded', 'false')
       await expect(drawer.getByRole('slider', { name: 'Width' })).toHaveCount(0)
       // The drawer's blank header space does the same.

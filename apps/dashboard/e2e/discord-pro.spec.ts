@@ -284,12 +284,19 @@ test.describe('Ferrocast bot at 375 px', () => {
         await expect(bot(page).getByRole('button', { name: 'Connect server' })).toBeVisible()
       await bot(page).scrollIntoViewIfNeeded()
       await settled(page)
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      )
-      expect(overflow).toBe(false)
-      const box = await bot(page).boundingBox()
-      expect(box && box.x + box.width).toBeLessThanOrEqual(375)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(false)
+      await expect
+        .poll(async () => {
+          const box = await bot(page).boundingBox()
+          return box ? box.x + box.width : Number.POSITIVE_INFINITY
+        })
+        .toBeLessThanOrEqual(375)
       // A clean shot for review: the whole page, with the sticky header and the phone tab
       // bar hidden so they can't cover the section.
       await info.attach(`discord-pro-375-${mode}`, {
@@ -305,8 +312,12 @@ test.describe('Ferrocast bot at 375 px', () => {
         const dlg = page.getByRole('dialog', { name: 'Add a rule' })
         await dlg.getByLabel('Who gets it').selectOption('tip_min')
         await settled(page)
-        const b = await dlg.boundingBox()
-        expect(b && b.x + b.width).toBeLessThanOrEqual(375)
+        await expect
+          .poll(async () => {
+            const b = await dlg.boundingBox()
+            return b ? b.x + b.width : Number.POSITIVE_INFINITY
+          })
+          .toBeLessThanOrEqual(375)
       }
     })
   }

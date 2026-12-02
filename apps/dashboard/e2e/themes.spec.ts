@@ -44,11 +44,13 @@ for (const [name, size] of [
         ),
       )
       .toBe('#1d1e2a')
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-      ),
-    ).toBe(true)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        ),
+      )
+      .toBe(true)
     // Remembered after a reload, before the first paint.
     await page.reload()
     await expect.poll(() => root(page)).toBe('moonlight')
@@ -74,7 +76,7 @@ test('arrow keys move through the themes like any radio group', async ({ page })
 test('the old dark and light still work, as Slate and Daylight', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('fc-theme', 'dark'))
   await page.goto('./#/settings/appearance')
-  expect(await root(page)).toBe('dark')
+  await expect.poll(() => root(page)).toBe('dark')
   await expect
     .poll(() =>
       page.evaluate(() =>

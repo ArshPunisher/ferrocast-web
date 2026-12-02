@@ -14,8 +14,7 @@ test.describe('Start show & Your platforms tile redesign (U3)', () => {
 
     const tiles = dialog.locator('[data-preflight-tile]')
     await expect(tiles.first()).toBeVisible({ timeout: 5000 })
-    const count = await tiles.count()
-    expect(count).toBeGreaterThanOrEqual(2)
+    await expect.poll(() => tiles.count()).toBeGreaterThanOrEqual(2)
 
     await expect(dialog.locator('[data-preflight-summary]')).toBeVisible()
     // Route-navigation fixes in pre-flight stay real <a> links styled as buttons.
@@ -96,20 +95,22 @@ test.describe('Start show & Your platforms tile redesign (U3)', () => {
     await dialog.getByRole('button', { name: 'Test connection to YouTube', exact: true }).click()
     const reachStatus = dialog.locator('[data-platform-tile]').first().locator('[role="status"]')
     await expect(reachStatus).toBeVisible()
-    const reachPadLeft = await reachStatus.evaluate((el) =>
-      parseFloat(getComputedStyle(el).paddingLeft),
-    )
-    expect(reachPadLeft, 'ReachLine left indent is 0 at 375 px').toBe(0)
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    ).toBe(true)
+    await expect
+      .poll(
+        () => reachStatus.evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft)),
+        'ReachLine left indent is 0 at 375 px',
+      )
+      .toBe(0)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true)
 
     await page.goto('./?autoplay=0&latency=0#/home')
     await page.getByRole('button', { name: 'Start show' }).click()
     await expect(page.getByRole('dialog', { name: 'Start show' })).toBeVisible()
     await settled(page)
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    ).toBe(true)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true)
   })
 })

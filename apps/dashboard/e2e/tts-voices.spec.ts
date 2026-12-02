@@ -114,14 +114,25 @@ test.describe('Ferrocast voices at 375 px', () => {
       await turnOn(page)
       if (q === PRO) await voice(page).selectOption('google:hi-IN-Neural2-A')
       await tts(page).scrollIntoViewIfNeeded()
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      )
-      expect(overflow).toBe(false)
-      const box = await tts(page).boundingBox()
-      expect(box && box.x + box.width).toBeLessThanOrEqual(375)
-      const btn = await tts(page).getByRole('button', { name: 'Preview' }).boundingBox()
-      expect(btn && btn.x + btn.width).toBeLessThanOrEqual(375)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(false)
+      await expect
+        .poll(async () => {
+          const box = await tts(page).boundingBox()
+          return box ? box.x + box.width : Number.POSITIVE_INFINITY
+        })
+        .toBeLessThanOrEqual(375)
+      await expect
+        .poll(async () => {
+          const btn = await tts(page).getByRole('button', { name: 'Preview' }).boundingBox()
+          return btn ? btn.x + btn.width : Number.POSITIVE_INFINITY
+        })
+        .toBeLessThanOrEqual(375)
     })
   }
 })

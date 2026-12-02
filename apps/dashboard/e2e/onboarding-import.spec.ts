@@ -160,10 +160,12 @@ test.describe('first-run import and camera/mic check', () => {
     await open(page, 'home', 'firstrun&autoplay=0&latency=0')
 
     const noOverflow = async (label: string) => {
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth,
-      )
-      expect(overflow, label).toBeLessThanOrEqual(0)
+      await expect
+        .poll(
+          () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+          label,
+        )
+        .toBeLessThanOrEqual(0)
     }
 
     await noOverflow('import chooser')
@@ -245,10 +247,9 @@ test.describe('first-run import and camera/mic check', () => {
 
     // Also verify zero horizontal overflow at 375px while in waiting state.
     await page.setViewportSize({ width: 375, height: 812 })
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    )
-    expect(overflow).toBeLessThanOrEqual(0)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(0)
 
     // Camera wakes back up -> recovers automatically without reloading or clicking.
     await page.evaluate(() => {
@@ -284,9 +285,9 @@ test.describe('first-run import and camera/mic check', () => {
     await expect(page.getByRole('button', { name: 'Retry camera' })).toHaveCount(0)
 
     await page.setViewportSize({ width: 375, height: 812 })
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    ).toBe(true)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true)
 
     await page.evaluate(() => {
       ;(
@@ -351,9 +352,8 @@ test.describe('first-run import and camera/mic check', () => {
     await expect(page.getByText(/No sound from .* yet\./)).toHaveCount(0)
 
     await page.setViewportSize({ width: 375, height: 812 })
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    )
-    expect(overflow).toBeLessThanOrEqual(0)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(0)
   })
 })

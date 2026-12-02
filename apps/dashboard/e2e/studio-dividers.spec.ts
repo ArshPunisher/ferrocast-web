@@ -51,27 +51,53 @@ test('the divider under the preview follows the pointer both ways, down to small
 }) => {
   await desk(page)
   const d = page.getByRole('separator', { name: /Resize the preview/ })
+  const tryAt = async () => {
+    const b = await d.boundingBox()
+    return b ? b.y + b.height / 2 : null
+  }
   const at = async () => (await centre(d)).y
   const start = await at()
   await drag(page, d, 0, -80)
-  expect(Math.abs((await at()) - (start - 80))).toBeLessThanOrEqual(1)
+  await expect
+    .poll(async () => {
+      const y = await tryAt()
+      return y === null ? Number.POSITIVE_INFINITY : Math.abs(y - (start - 80))
+    })
+    .toBeLessThanOrEqual(1)
   await drag(page, d, 0, 120)
-  expect(Math.abs((await at()) - (start + 40))).toBeLessThanOrEqual(1)
+  await expect
+    .poll(async () => {
+      const y = await tryAt()
+      return y === null ? Number.POSITIVE_INFINITY : Math.abs(y - (start + 40))
+    })
+    .toBeLessThanOrEqual(1)
   // All the way up: the picture becomes a strip, its bar stays whole.
   await drag(page, d, 0, -2000)
   const stage = page.locator('[data-stage]')
   const bar = stage.locator(':scope > :last-child')
-  const picture = (await stage.boundingBox())!.height - (await bar.boundingBox())!.height
-  expect(picture).toBeGreaterThanOrEqual(63)
-  expect(picture).toBeLessThanOrEqual(70)
+  await expect
+    .poll(async () => {
+      const [sBox, bBox] = await Promise.all([stage.boundingBox(), bar.boundingBox()])
+      if (!sBox || !bBox) return { inRange: false }
+      const picture = sBox.height - bBox.height
+      return { inRange: picture >= 63 && picture <= 70, picture }
+    })
+    .toMatchObject({ inRange: true })
   // And straight back down: no dead zone first.
   const top = await at()
   await drag(page, d, 0, 50)
-  expect(Math.abs((await at()) - (top + 50))).toBeLessThanOrEqual(1)
+  await expect
+    .poll(async () => {
+      const y = await tryAt()
+      return y === null ? Number.POSITIVE_INFINITY : Math.abs(y - (top + 50))
+    })
+    .toBeLessThanOrEqual(1)
   // All the way down: the panels keep their title and a little of their list.
   await drag(page, d, 0, 2000)
   const panels = page.locator('[data-dock="scenes"]').locator('..')
-  expect((await panels.boundingBox())!.height).toBeGreaterThanOrEqual(109)
+  await expect
+    .poll(async () => (await panels.boundingBox())?.height ?? 0)
+    .toBeGreaterThanOrEqual(109)
 })
 
 test('the side divider follows the pointer both ways and stops at the minimums', async ({
@@ -79,18 +105,43 @@ test('the side divider follows the pointer both ways and stops at the minimums',
 }) => {
   await desk(page)
   const d = page.getByRole('separator', { name: /Resize the right panels/ })
+  const tryAt = async () => {
+    const b = await d.boundingBox()
+    return b ? b.x + b.width / 2 : null
+  }
   const at = async () => (await centre(d)).x
   const start = await at()
   await drag(page, d, -100, 0)
-  expect(Math.abs((await at()) - (start - 100))).toBeLessThanOrEqual(1)
+  await expect
+    .poll(async () => {
+      const x = await tryAt()
+      return x === null ? Number.POSITIVE_INFINITY : Math.abs(x - (start - 100))
+    })
+    .toBeLessThanOrEqual(1)
   await drag(page, d, 60, 0)
-  expect(Math.abs((await at()) - (start - 40))).toBeLessThanOrEqual(1)
+  await expect
+    .poll(async () => {
+      const x = await tryAt()
+      return x === null ? Number.POSITIVE_INFINITY : Math.abs(x - (start - 40))
+    })
+    .toBeLessThanOrEqual(1)
   // Narrowest panel, then widest (the stage keeps 240 px).
   await drag(page, d, 3000, 0)
   const right = page.locator('[data-dock="golive"]').locator('..')
-  expect(Math.round((await right.boundingBox())!.width)).toBeGreaterThanOrEqual(179)
-  expect(Math.round((await right.boundingBox())!.width)).toBeLessThanOrEqual(182)
+  await expect
+    .poll(async () => {
+      const w = (await right.boundingBox())?.width
+      if (w === undefined) return { inRange: false }
+      const rounded = Math.round(w)
+      return { inRange: rounded >= 179 && rounded <= 182, width: rounded }
+    })
+    .toMatchObject({ inRange: true })
   await drag(page, d, -3000, 0)
   const middle = page.locator('[data-stage]').locator('..')
-  expect(Math.round((await middle.boundingBox())!.width)).toBeGreaterThanOrEqual(239)
+  await expect
+    .poll(async () => {
+      const w = (await middle.boundingBox())?.width
+      return w === undefined ? 0 : Math.round(w)
+    })
+    .toBeGreaterThanOrEqual(239)
 })

@@ -202,9 +202,12 @@ for (const [label, size] of [
     await page.clock.runFor(3_000)
     expect(askedFor('iphone')).toBe(beforePhone + 1)
     expect(m.errors).toEqual([])
-    const over = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    )
-    expect(over).toBe(false)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        ),
+      )
+      .toBe(false)
   })
 }

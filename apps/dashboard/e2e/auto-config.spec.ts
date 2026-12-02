@@ -122,10 +122,13 @@ test.describe('auto-config encoder benchmark and rollback', () => {
     await expect(dlg.getByText(/headroom/i).first()).toBeVisible()
     await expect(dlg.getByText(/Hardware encoders tested before x264/i)).toBeVisible()
     await expect(dlg.getByText(/Upload measured:/i)).toBeVisible()
-    const tableFits = await dlg
-      .getByRole('table', { name: 'Tested encoder candidates table' })
-      .evaluate((el) => el.scrollWidth <= (el.parentElement?.clientWidth ?? el.clientWidth))
-    expect(tableFits).toBe(true)
+    await expect
+      .poll(() =>
+        dlg
+          .getByRole('table', { name: 'Tested encoder candidates table' })
+          .evaluate((el) => el.scrollWidth <= (el.parentElement?.clientWidth ?? el.clientWidth)),
+      )
+      .toBe(true)
 
     // Adjust bitrate override and apply
     const kbps = dlg.getByLabel('Bitrate (Kbps)')
@@ -231,17 +234,15 @@ test.describe('auto-config encoder benchmark and rollback', () => {
     // Mobile candidate card list is shown (< 640px)
     await expect(dlg.getByRole('list', { name: 'Tested encoder candidates' })).toBeVisible()
 
-    const overflowDone = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    )
-    expect(overflowDone).toBeLessThanOrEqual(0)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(0)
 
     await dlg.getByRole('button', { name: 'Apply settings' }).click()
     await expect(dlg.getByText('Settings applied. Keep these changes?')).toBeVisible()
-    const overflowApplied = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    )
-    expect(overflowApplied).toBeLessThanOrEqual(0)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(0)
 
     // Close both dialogs so AutoConfigRollbackBar actually renders at 375 px
     await dlg.getByRole('button', { name: 'Close' }).first().click()
@@ -252,12 +253,15 @@ test.describe('auto-config encoder benchmark and rollback', () => {
       .click()
     const bar = page.getByRole('region', { name: 'Auto-config confirmation' })
     await expect(bar).toBeVisible()
-    const overflowBar = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    )
-    expect(overflowBar).toBeLessThanOrEqual(0)
-    const keepBox = await bar.getByRole('button', { name: 'Keep' }).boundingBox()
-    expect(keepBox && keepBox.height >= 24 && keepBox.width >= 24).toBe(true)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(0)
+    await expect
+      .poll(async () => {
+        const keepBox = await bar.getByRole('button', { name: 'Keep' }).boundingBox()
+        return Boolean(keepBox && keepBox.height >= 24 && keepBox.width >= 24)
+      })
+      .toBe(true)
     const barScan = await new AxeBuilder({ page })
       .include('[aria-label="Auto-config confirmation"]')
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])

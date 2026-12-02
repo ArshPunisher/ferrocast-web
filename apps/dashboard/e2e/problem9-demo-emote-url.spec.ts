@@ -58,16 +58,22 @@ test.describe('Problem 9: demo emote URLs load with zero 404 console/network err
       expect(consoleErrors).toEqual([])
 
       // Also verify every visible/eagerly loaded emote image rendered with non-zero dimensions.
-      const loadedEmotes = await page.evaluate(() => {
-        const imgs = Array.from(document.querySelectorAll<HTMLImageElement>('#main img[alt]'))
-        return imgs.filter((img) => img.complete && img.naturalWidth > 0).length
-      })
-      expect(loadedEmotes).toBeGreaterThan(0)
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const imgs = Array.from(document.querySelectorAll<HTMLImageElement>('#main img[alt]'))
+            return imgs.filter((img) => img.complete && img.naturalWidth > 0).length
+          }),
+        )
+        .toBeGreaterThan(0)
 
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      )
-      expect(overflow).toBe(false)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(false)
     })
   }
 })

@@ -400,7 +400,9 @@ function suite() {
   }) => {
     await mount(page)
     await expect(page.getByText('All read')).toBeVisible()
-    expect(await page.evaluate(() => localStorage.getItem('fc-feed-read-v2'))).toContain('"upTo":3')
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('fc-feed-read-v2')))
+      .toContain('"upTo":3')
     await page.reload()
     await expect(page.getByText('All read')).toBeVisible()
   })
@@ -416,7 +418,7 @@ function suite() {
     await mark.focus()
     await page.keyboard.press('Enter')
     await expect(page.getByText('2 new')).toBeVisible()
-    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('LI')
+    await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('LI')
   })
 
   test('only one queue action runs at a time', async ({ page }) => {
@@ -441,8 +443,9 @@ function suite() {
     await mount(page)
     const r = await new AxeBuilder({ page }).include('section[aria-label="Events"]').analyze()
     expect(r.violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([])
-    const over = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
-    expect(over).toBe(false)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth > innerWidth))
+      .toBe(false)
   })
 
   test('keyboard: the controls are reachable by Tab and work with Enter', async ({ page }) => {

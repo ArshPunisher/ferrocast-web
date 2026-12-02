@@ -73,8 +73,14 @@ test.describe('Studio CSS layout and resize stability', () => {
     // Studio sidebar fold is instant (no 300ms slide on Studio).
     const side = page.getByRole('complementary', { name: 'Sidebar' })
     const foldBtn = side.getByRole('button', { name: /Hide the menu|Show the menu/ })
-    const td = await side.evaluate((el) => getComputedStyle(el).transitionDuration)
-    expect(td === '0s' || td === '0ms').toBe(true)
+    await expect
+      .poll(() =>
+        side.evaluate((el) => {
+          const td = getComputedStyle(el).transitionDuration
+          return td === '0s' || td === '0ms'
+        }),
+      )
+      .toBe(true)
     await foldBtn.click()
     await expect(side.getByRole('button', { name: 'Show the menu' })).toBeVisible()
     await foldBtn.click()
@@ -91,34 +97,43 @@ test.describe('Studio CSS layout and resize stability', () => {
       await page.setViewportSize({ width: vw, height: vh })
       await layoutSettled(page)
 
-      const state = await page.evaluate(() => {
-        const w = window as unknown as { __stageEl?: Element | null }
-        const cur = document.querySelector('[data-canvas-box]')
-        const ws = document.querySelector<HTMLElement>('[data-dock-ws]')
-        return {
-          sameStage: Boolean(cur && cur === w.__stageEl),
-          inlineHeight: ws?.style.height ?? '',
-          scrollW: document.documentElement.scrollWidth,
-          innerW: window.innerWidth,
-          scrollH: document.documentElement.scrollHeight,
-          innerH: window.innerHeight,
-        }
-      })
-
-      expect(state.sameStage).toBe(true)
-      expect(state.inlineHeight).toBe('')
-      expect(state.scrollW).toBeLessThanOrEqual(state.innerW + 1)
-
-      if (vw >= 1024) {
-        expect(state.scrollH).toBeLessThanOrEqual(state.innerH + 2)
-      }
+      await expect
+        .poll(() =>
+          page.evaluate((wWidth) => {
+            const w = window as unknown as { __stageEl?: Element | null }
+            const cur = document.querySelector('[data-canvas-box]')
+            const ws = document.querySelector<HTMLElement>('[data-dock-ws]')
+            const scrollW = document.documentElement.scrollWidth
+            const innerW = window.innerWidth
+            const scrollH = document.documentElement.scrollHeight
+            const innerH = window.innerHeight
+            return {
+              sameStage: Boolean(cur && cur === w.__stageEl),
+              inlineHeight: ws?.style.height ?? '',
+              hFits: scrollW <= innerW + 1,
+              vFits: wWidth < 1024 || scrollH <= innerH + 2,
+              scrollW,
+              innerW,
+              scrollH,
+              innerH,
+            }
+          }, vw),
+        )
+        .toMatchObject({
+          sameStage: true,
+          inlineHeight: '',
+          hFits: true,
+          vFits: true,
+        })
 
       if (vw < 900 && vw >= 640) {
         await expect(page.getByRole('radiogroup', { name: 'Panel' })).toHaveCount(0)
         for (const id of ['scenes', 'sources', 'audio', 'golive']) {
-          const box = await page.locator(`[data-dock="${id}"]`).boundingBox()
-          expect(box).not.toBeNull()
-          expect(box!.height).toBeGreaterThan(40)
+          await expect
+            .poll(
+              async () => (await page.locator(`[data-dock="${id}"]`).boundingBox())?.height ?? 0,
+            )
+            .toBeGreaterThan(40)
         }
       }
 
@@ -340,12 +355,14 @@ test.describe('Studio CSS layout and resize stability', () => {
     await page.setViewportSize({ width: 820, height: 680 })
     await layoutSettled(page)
     await page.mouse.up()
-    const afterAbort = await ws.evaluate((el) => ({
-      lw: el.style.getPropertyValue('--fc-lw').trim(),
-      userSelect: document.body.style.userSelect,
-    }))
-    expect(afterAbort.lw).toBe(initialLw)
-    expect(afterAbort.userSelect).toBe('')
+    await expect
+      .poll(() =>
+        ws.evaluate((el) => ({
+          lw: el.style.getPropertyValue('--fc-lw').trim(),
+          userSelect: document.body.style.userSelect,
+        })),
+      )
+      .toEqual({ lw: initialLw, userSelect: '' })
 
     // F16: Studio Mode wraps SwitchBar cleanly at 375px without horizontal overflow.
     await page.setViewportSize({ width: 1280, height: 800 })
@@ -356,30 +373,42 @@ test.describe('Studio CSS layout and resize stability', () => {
 
     await page.setViewportSize({ width: 375, height: 812 })
     await layoutSettled(page)
-    const studio375 = await page.evaluate(() => {
-      const st = document.querySelector<HTMLElement>('[data-studio-stage]')!
-      const swapBtn = document.querySelector<HTMLElement>(
-        'button[aria-label="Swap the preview and what\'s on air"]',
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const st = document.querySelector<HTMLElement>('[data-studio-stage]')
+          const swapBtn = document.querySelector<HTMLElement>(
+            'button[aria-label="Swap the preview and what\'s on air"]',
+          )
+          const fig = st?.querySelector('figure')
+          if (!st || !fig) return { ready: false }
+          const sb = swapBtn?.closest('div')
+          const stR = st.getBoundingClientRect()
+          const figR = fig.getBoundingClientRect()
+          const sbR = sb?.getBoundingClientRect()
+          const scrollW = document.documentElement.scrollWidth
+          const innerW = window.innerWidth
+          return {
+            ready: true,
+            hasSwap: Boolean(swapBtn),
+            noHOverflow: scrollW <= innerW + 1,
+            stageHMin: stR.height >= 240,
+            figInsideStage: figR.top >= stR.top - 1 && figR.bottom <= (sbR?.top ?? stR.bottom) + 1,
+            barInsideStage: sbR ? sbR.bottom <= stR.bottom + 1 : false,
+            scrollW,
+            innerW,
+            stageH: stR.height,
+          }
+        }),
       )
-      const fig = st.querySelector('figure')!
-      const sb = swapBtn?.closest('div')
-      const stR = st.getBoundingClientRect()
-      const figR = fig.getBoundingClientRect()
-      const sbR = sb?.getBoundingClientRect()
-      return {
-        scrollW: document.documentElement.scrollWidth,
-        innerW: window.innerWidth,
-        hasSwap: Boolean(swapBtn),
-        stageH: stR.height,
-        figInsideStage: figR.top >= stR.top - 1 && figR.bottom <= (sbR?.top ?? stR.bottom) + 1,
-        barInsideStage: sbR ? sbR.bottom <= stR.bottom + 1 : false,
-      }
-    })
-    expect(studio375.hasSwap).toBe(true)
-    expect(studio375.scrollW).toBeLessThanOrEqual(studio375.innerW + 1)
-    expect(studio375.stageH).toBeGreaterThanOrEqual(240)
-    expect(studio375.figInsideStage).toBe(true)
-    expect(studio375.barInsideStage).toBe(true)
+      .toMatchObject({
+        ready: true,
+        hasSwap: true,
+        noHOverflow: true,
+        stageHMin: true,
+        figInsideStage: true,
+        barInsideStage: true,
+      })
   })
 })
 
@@ -443,44 +472,41 @@ async function sweepScreensAtViewports(page: Page, routes: readonly string[]) {
         vp.width >= 1024 &&
         (route === 'alerts/sub' || route === 'chat' || route === 'overlays/ov-main')
 
-      const metrics = await page.evaluate((withCulprits) => {
-        const innerH = window.innerHeight
-        return {
-          scrollW: document.documentElement.scrollWidth,
-          innerW: window.innerWidth,
-          scrollH: document.documentElement.scrollHeight,
-          innerH,
-          mainText: (document.getElementById('main')?.textContent ?? '').trim().length,
-          // Which elements run past the window, so a failure names the culprit.
-          lowest: !withCulprits
-            ? []
-            : Array.from(document.body.querySelectorAll('*'))
-                .map((e) => ({ e, bottom: e.getBoundingClientRect().bottom }))
-                .filter((x) => x.bottom > innerH + 2)
-                .sort((p, q) => q.bottom - p.bottom)
-                .slice(0, 4)
-                .map(
-                  (x) =>
-                    `${x.e.tagName.toLowerCase()}.${String(x.e.getAttribute('class') ?? '').slice(0, 50)} to ${Math.round(x.bottom)}`,
-                ),
-        }
-      }, fitsOuter)
-
-      expect(
-        metrics.mainText,
-        `${route} at ${vp.width}x${vp.height} rendered empty`,
-      ).toBeGreaterThan(0)
-      expect(
-        metrics.scrollW,
-        `${route} horizontal overflow at ${vp.width}x${vp.height}`,
-      ).toBeLessThanOrEqual(metrics.innerW + 1)
-
-      if (fitsOuter) {
-        expect(
-          metrics.scrollH,
-          `${route} outer vertical overflow at ${vp.width}x${vp.height}: ${metrics.lowest.join('; ')}`,
-        ).toBeLessThanOrEqual(metrics.innerH + 2)
-      }
+      await expect
+        .poll(
+          () =>
+            page.evaluate((withCulprits) => {
+              const innerH = window.innerHeight
+              const scrollW = document.documentElement.scrollWidth
+              const innerW = window.innerWidth
+              const scrollH = document.documentElement.scrollHeight
+              const mainText = (document.getElementById('main')?.textContent ?? '').trim().length
+              // Which elements run past the window, so a failure names the culprit.
+              const lowest = !withCulprits
+                ? []
+                : Array.from(document.body.querySelectorAll('*'))
+                    .map((e) => ({ e, bottom: e.getBoundingClientRect().bottom }))
+                    .filter((x) => x.bottom > innerH + 2)
+                    .sort((p, q) => q.bottom - p.bottom)
+                    .slice(0, 4)
+                    .map(
+                      (x) =>
+                        `${x.e.tagName.toLowerCase()}.${String(x.e.getAttribute('class') ?? '').slice(0, 50)} to ${Math.round(x.bottom)}`,
+                    )
+              return {
+                rendered: mainText > 0,
+                hOk: scrollW <= innerW + 1,
+                vOk: !withCulprits || scrollH <= innerH + 2,
+                scrollW,
+                innerW,
+                scrollH,
+                innerH,
+                lowest,
+              }
+            }, fitsOuter),
+          `${route} layout at ${vp.width}x${vp.height}`,
+        )
+        .toMatchObject({ rendered: true, hOk: true, vOk: true })
     }
   }
 
@@ -530,25 +556,33 @@ test.describe('Overlay editor below its viewport lock', () => {
     await open(page, 'overlays/ov-main', 'autoplay=0&latency=0&studioEngine=1')
     await expect(page.locator('.fc-overlay-grid')).toBeVisible()
     await layoutSettled(page)
-    expect(
-      await page.evaluate(() => document.documentElement.scrollHeight),
-      'locked at 1280x800: the window is filled exactly',
-    ).toBe(800)
+    await expect
+      .poll(
+        () => page.evaluate(() => document.documentElement.scrollHeight),
+        'locked at 1280x800: the window is filled exactly',
+      )
+      .toBe(800)
 
     await page.evaluate(() => {
       ;(window as unknown as { __hold?: boolean }).__hold = true
     })
     await page.setViewportSize({ width: 1024, height: 600 })
     await frames(page, 4)
-    const m = await page.evaluate(() => ({
-      scrollH: document.documentElement.scrollHeight,
-      innerH: window.innerHeight,
-      grid: Math.round(document.querySelector('.fc-overlay-grid')!.getBoundingClientRect().height),
-    }))
-    expect(
-      m.scrollH,
-      `page ${m.scrollH} px tall in a ${m.innerH} px window, grid ${m.grid}`,
-    ).toBeLessThanOrEqual(m.innerH + 2)
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const scrollH = document.documentElement.scrollHeight
+          const innerH = window.innerHeight
+          const gridEl = document.querySelector('.fc-overlay-grid')
+          return {
+            ok: scrollH <= innerH + 2,
+            scrollH,
+            innerH,
+            grid: gridEl ? Math.round(gridEl.getBoundingClientRect().height) : 0,
+          }
+        }),
+      )
+      .toMatchObject({ ok: true })
   })
 })
 
@@ -595,24 +629,34 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
         location.hash = `#/${hash}`
       }, r)
       await settled(page)
-      const fit = await page.evaluate(() => {
-        const sb = document.querySelector('footer[aria-label="Studio status"]')
-        const ed =
-          document.querySelector('[data-testid="alert-editor"]') ??
-          document.querySelector('[data-testid="chat-pane-header"]')?.parentElement
-            ?.parentElement ??
-          document.querySelector('#main > div')
-        return {
-          scrollH: document.documentElement.scrollHeight,
-          innerH: window.innerHeight,
-          sbTop: sb ? sb.getBoundingClientRect().top : window.innerHeight,
-          edBottom: ed ? ed.getBoundingClientRect().bottom : 0,
-        }
-      })
-      expect(fit.scrollH, `${r} with banner+statusbar fits 1280x800`).toBeLessThanOrEqual(
-        fit.innerH + 2,
-      )
-      expect(fit.edBottom, `${r} clears Studio statusbar`).toBeLessThanOrEqual(fit.sbTop + 2)
+      await expect
+        .poll(
+          () =>
+            page.evaluate(() => {
+              const sb = document.querySelector('footer[aria-label="Studio status"]')
+              const ed =
+                document.querySelector('[data-testid="alert-editor"]') ??
+                document.querySelector('[data-testid="chat-pane-header"]')?.parentElement
+                  ?.parentElement ??
+                document.querySelector('#main > div')
+              if (!ed) return { ready: false }
+              const scrollH = document.documentElement.scrollHeight
+              const innerH = window.innerHeight
+              const sbTop = sb ? sb.getBoundingClientRect().top : window.innerHeight
+              const edBottom = ed.getBoundingClientRect().bottom
+              return {
+                ready: true,
+                fitsHeight: scrollH <= innerH + 2,
+                clearsStatusbar: edBottom <= sbTop + 2,
+                scrollH,
+                innerH,
+                sbTop,
+                edBottom,
+              }
+            }),
+          `${r} with banner+statusbar fits 1280x800`,
+        )
+        .toMatchObject({ ready: true, fitsHeight: true, clearsStatusbar: true })
     }
 
     // 2. Settings, Designs, Store sticky chrome clears sticky <header> on scroll and Studio statusbar at rest.
@@ -620,26 +664,28 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
       location.hash = '#/settings/appearance'
     })
     await expect(page.getByRole('navigation', { name: 'Settings sections' })).toBeVisible()
-    const settingsAtRest = await page.evaluate(() => {
-      const nav = document.querySelector('nav[aria-label="Settings sections"]')!
-      const sb = document.querySelector('footer[aria-label="Studio status"]')!
-      return {
-        navBottom: nav.getBoundingClientRect().bottom,
-        sbTop: sb.getBoundingClientRect().top,
-      }
-    })
-    expect(settingsAtRest.navBottom).toBeLessThanOrEqual(settingsAtRest.sbTop + 1)
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const nav = document.querySelector('nav[aria-label="Settings sections"]')
+          const sb = document.querySelector('footer[aria-label="Studio status"]')
+          if (!nav || !sb) return Number.POSITIVE_INFINITY
+          return nav.getBoundingClientRect().bottom - sb.getBoundingClientRect().top
+        }),
+      )
+      .toBeLessThanOrEqual(1)
 
     await page.evaluate(() => window.scrollTo(0, 600))
-    const settingsSticky = await page.evaluate(() => {
-      const hdr = document.querySelector('header')!
-      const nav = document.querySelector('nav[aria-label="Settings sections"]')!
-      return {
-        headerBottom: hdr.getBoundingClientRect().bottom,
-        navTop: nav.getBoundingClientRect().top,
-      }
-    })
-    expect(settingsSticky.navTop).toBeGreaterThanOrEqual(settingsSticky.headerBottom - 1)
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const hdr = document.querySelector('header')
+          const nav = document.querySelector('nav[aria-label="Settings sections"]')
+          if (!hdr || !nav) return Number.NEGATIVE_INFINITY
+          return nav.getBoundingClientRect().top - hdr.getBoundingClientRect().bottom
+        }),
+      )
+      .toBeGreaterThanOrEqual(-1)
 
     for (const [route, selector] of [
       ['designs', 'aside[aria-label="Filters"]'],
@@ -650,17 +696,18 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
       }, route)
       await expect(page.locator(selector)).toBeVisible()
       await page.evaluate(() => window.scrollTo(0, 500))
-      const stickyCheck = await page.evaluate((sel) => {
-        const hdr = document.querySelector('header')!
-        const side = document.querySelector(sel)!
-        return {
-          headerBottom: hdr.getBoundingClientRect().bottom,
-          sideTop: side.getBoundingClientRect().top,
-        }
-      }, selector)
-      expect(stickyCheck.sideTop, `${route} sticky filter clears header`).toBeGreaterThanOrEqual(
-        stickyCheck.headerBottom - 1,
-      )
+      await expect
+        .poll(
+          () =>
+            page.evaluate((sel) => {
+              const hdr = document.querySelector('header')
+              const side = document.querySelector(sel)
+              if (!hdr || !side) return Number.NEGATIVE_INFINITY
+              return side.getBoundingClientRect().top - hdr.getBoundingClientRect().bottom
+            }, selector),
+          `${route} sticky filter clears header`,
+        )
+        .toBeGreaterThanOrEqual(-1)
     }
 
     // 3. Designer StageView keeps healthy preview width at 1024x600 with unfolded sidebar; GuidedView clears header at 375px.
@@ -670,10 +717,13 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
     })
     await page.setViewportSize({ width: 1024, height: 600 })
     await expect(page.locator('figure[aria-label*="alert preview"]')).toBeVisible()
-    const stageWidth = await page
-      .locator('figure[aria-label*="alert preview"]')
-      .evaluate((el) => el.getBoundingClientRect().width)
-    expect(stageWidth).toBeGreaterThanOrEqual(360)
+    await expect
+      .poll(() =>
+        page
+          .locator('figure[aria-label*="alert preview"]')
+          .evaluate((el) => el.getBoundingClientRect().width),
+      )
+      .toBeGreaterThanOrEqual(360)
 
     await page.evaluate(() => {
       localStorage.setItem('fc.designer.view', 'guided')
@@ -683,15 +733,16 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
     await page.setViewportSize({ width: 375, height: 812 })
     await expect(page.locator('aside[aria-label="Preview"]')).toBeVisible()
     await page.evaluate(() => window.scrollTo(0, 320))
-    const guidedPos = await page.evaluate(() => {
-      const hdr = document.querySelector('header')!
-      const aside = document.querySelector('aside[aria-label="Preview"]')!
-      return {
-        headerBottom: hdr.getBoundingClientRect().bottom,
-        asideTop: aside.getBoundingClientRect().top,
-      }
-    })
-    expect(guidedPos.asideTop).toBeGreaterThanOrEqual(guidedPos.headerBottom - 1)
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const hdr = document.querySelector('header')
+          const aside = document.querySelector('aside[aria-label="Preview"]')
+          if (!hdr || !aside) return Number.NEGATIVE_INFINITY
+          return aside.getBoundingClientRect().top - hdr.getBoundingClientRect().bottom
+        }),
+      )
+      .toBeGreaterThanOrEqual(-1)
 
     // 4. Chat stays mounted (preserves composer DOM node, typed text & focus) across 1024px.
     await page.setViewportSize({ width: 1280, height: 800 })
@@ -761,14 +812,15 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
     })
     await page.getByRole('button', { name: 'New overlay' }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
-    const scrollLock = await page.evaluate(() => ({
-      lock: document.documentElement.dataset.scrollLock,
-      inlineOverflow: document.documentElement.style.overflow,
-      inlineGutter: document.documentElement.style.scrollbarGutter,
-    }))
-    expect(scrollLock.lock).toBe('true')
-    expect(scrollLock.inlineOverflow).toBe('')
-    expect(scrollLock.inlineGutter).toBe('')
+    await expect
+      .poll(() =>
+        page.evaluate(() => ({
+          lock: document.documentElement.dataset.scrollLock,
+          inlineOverflow: document.documentElement.style.overflow,
+          inlineGutter: document.documentElement.style.scrollbarGutter,
+        })),
+      )
+      .toEqual({ lock: 'true', inlineOverflow: '', inlineGutter: '' })
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toBeHidden()
   })

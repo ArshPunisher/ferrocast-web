@@ -114,18 +114,11 @@ test.describe('interactive overlay widgets in Chromium', () => {
     await expect(creditsTrack).toContainText('mira_exe')
     const t0 = await creditsTrack.evaluate((n) => getComputedStyle(n).transform)
     // The track moves by the time that passed between two animation frames, so it has moved
-    // once the page has drawn a few: the first frame only records its start time. Waiting for
-    // frames, not for a fixed time, holds on a software-painted CI browser that draws a few a second.
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) => {
-          let left = 4
-          const next = () => requestAnimationFrame(() => (--left <= 0 ? resolve() : next()))
-          next()
-        }),
-    )
-    const t1 = await creditsTrack.evaluate((n) => getComputedStyle(n).transform)
-    expect(t1).not.toBe(t0)
+    // once the page has drawn a few: the first frame only records its start time. Polling
+    // until transform changes handles a software-painted CI browser that draws a few a second.
+    await expect
+      .poll(() => creditsTrack.evaluate((n) => getComputedStyle(n).transform))
+      .not.toBe(t0)
 
     // Verify Chat Highlight card renders and dismisses cleanly
     const hl = page.locator('.fc-w-chat-highlight')

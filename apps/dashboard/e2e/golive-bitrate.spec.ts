@@ -136,14 +136,17 @@ test.describe('Bitrate caps, separate encodes, and Settings platform readouts', 
       settingsDialog.getByRole('button', { name: 'About bitrate per platform' }),
     ).toBeVisible()
     await settled(page)
-    const settingsOverflow = await page.evaluate(() => ({
-      page: document.documentElement.scrollWidth > window.innerWidth,
-      dialog: (() => {
-        const d = document.querySelector('dialog[open]')
-        return d ? d.scrollWidth > d.clientWidth + 1 : true
-      })(),
-    }))
-    expect(settingsOverflow).toEqual({ page: false, dialog: false })
+    await expect
+      .poll(() =>
+        page.evaluate(() => ({
+          page: document.documentElement.scrollWidth > window.innerWidth,
+          dialog: (() => {
+            const d = document.querySelector('dialog[open]')
+            return d ? d.scrollWidth > d.clientWidth + 1 : true
+          })(),
+        })),
+      )
+      .toEqual({ page: false, dialog: false })
     await settingsDialog.getByRole('button', { name: 'Save' }).click()
     await expect(settingsDialog).toBeHidden()
 
@@ -162,13 +165,16 @@ test.describe('Bitrate caps, separate encodes, and Settings platform readouts', 
     ).toBeVisible()
     await settled(page)
 
-    const platformsOverflow = await page.evaluate(() => ({
-      page: document.documentElement.scrollWidth > window.innerWidth,
-      dialog: (() => {
-        const d = document.querySelector('dialog[open]')
-        return d ? d.scrollWidth > d.clientWidth + 1 : true
-      })(),
-    }))
-    expect(platformsOverflow).toEqual({ page: false, dialog: false })
+    await expect
+      .poll(() =>
+        page.evaluate(() => ({
+          page: document.documentElement.scrollWidth > window.innerWidth,
+          dialog: (() => {
+            const d = document.querySelector('dialog[open]')
+            return d ? d.scrollWidth > d.clientWidth + 1 : true
+          })(),
+        })),
+      )
+      .toEqual({ page: false, dialog: false })
   })
 })

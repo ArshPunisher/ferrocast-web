@@ -50,10 +50,13 @@ test.describe('studio item filters', () => {
       )
       await expect(page.getByRole('switch', { name: 'This picture only' })).toBeEnabled()
       // Nothing overflows sideways.
-      const over = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      )
-      expect(over).toBe(false)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(false)
       await page.screenshot({ path: `test-results/item-filters-${size.width}.png` })
       expect(errors).toEqual([])
     })

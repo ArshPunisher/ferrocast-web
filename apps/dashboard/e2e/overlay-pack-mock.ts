@@ -375,10 +375,13 @@ export async function runImportFlow(
   await expect(page.locator('button[aria-label="scene collection: Solar Stream"]')).toBeVisible()
 
   // Check zero sideways scroll
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-  )
-  expect(overflow).toBe(false)
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      ),
+    )
+    .toBe(false)
 
   // Undo import -> restores Main Show
   await resultDialog.getByRole('button', { name: 'Undo import' }).click()

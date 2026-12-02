@@ -8,10 +8,13 @@ const OFF = 'autoplay=0&latency=0&pro=active&pro_features=on&pc=off'
 const SHOTS = process.env.FC_SHOTS
 
 async function noSideScroll(page: Page): Promise<void> {
-  const wide = await page.evaluate(
-    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-  )
-  expect(wide).toBe(false)
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      ),
+    )
+    .toBe(false)
 }
 
 /**
@@ -19,21 +22,34 @@ async function noSideScroll(page: Page): Promise<void> {
  * line and the tab bar on screen, and the banner's words on one line.
  */
 async function fitsVertically(page: Page): Promise<void> {
-  const m = await page.evaluate(() => {
-    const doc = document.documentElement
-    const works = document.querySelector('[data-testid="limited-works"]')
-    const line = works ? parseFloat(getComputedStyle(works).lineHeight) || 20 : 0
-    const tabs = [...document.querySelectorAll('nav[aria-label="Main"]')].at(-1)
-    return {
-      over: doc.scrollHeight - doc.clientHeight,
-      worksLines: works ? Math.round(works.getBoundingClientRect().height / line) : 1,
-      tabsBottom: tabs ? tabs.getBoundingClientRect().bottom : 0,
-      vh: window.innerHeight,
-    }
-  })
-  expect(m.over, 'no vertical page scroll').toBeLessThanOrEqual(1)
-  expect(m.worksLines, 'the banner fits on one line').toBe(1)
-  expect(m.tabsBottom).toBeLessThanOrEqual(m.vh + 1)
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const doc = document.documentElement
+        const works = document.querySelector('[data-testid="limited-works"]')
+        const line = works ? parseFloat(getComputedStyle(works).lineHeight) || 20 : 0
+        const tabs = [...document.querySelectorAll('nav[aria-label="Main"]')].at(-1)
+        const over = doc.scrollHeight - doc.clientHeight
+        const worksLines = works ? Math.round(works.getBoundingClientRect().height / line) : 1
+        const tabsBottom = tabs ? tabs.getBoundingClientRect().bottom : 0
+        const vh = window.innerHeight
+        return {
+          ready: Boolean(works && tabs),
+          noVerticalScroll: over <= 1,
+          worksLines,
+          tabsFit: tabsBottom <= vh + 1,
+          over,
+          tabsBottom,
+          vh,
+        }
+      }),
+    )
+    .toMatchObject({
+      ready: true,
+      noVerticalScroll: true,
+      worksLines: 1,
+      tabsFit: true,
+    })
 }
 
 async function refused(page: Page): Promise<string[]> {

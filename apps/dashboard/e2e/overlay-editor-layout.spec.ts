@@ -16,20 +16,24 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
 
       const canvas = page.locator('[role="group"][aria-label$="layout, 1920 by 1080"]')
       await expect(canvas).toBeVisible()
-      const canvasBox = (await canvas.boundingBox())!
 
-      const doc = await page.evaluate(() => ({
-        scrollH: document.documentElement.scrollHeight,
-        innerH: window.innerHeight,
-        scrollW: document.documentElement.scrollWidth,
-        innerW: window.innerWidth,
-      }))
-      expect(doc.scrollH).toBeLessThanOrEqual(doc.innerH + 1)
-      expect(doc.scrollW).toBeLessThanOrEqual(doc.innerW + 1)
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight))
+        .toBeLessThanOrEqual(1)
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+        .toBeLessThanOrEqual(1)
       if (vp.height >= 1000) {
-        expect(canvasBox.height).toBeGreaterThan(550)
+        await expect
+          .poll(async () => (await canvas.boundingBox())?.height ?? 0)
+          .toBeGreaterThan(550)
       }
-      expect(canvasBox.width / canvasBox.height).toBeCloseTo(16 / 9, 1)
+      await expect
+        .poll(async () => {
+          const b = await canvas.boundingBox()
+          return b && b.height ? b.width / b.height : 0
+        })
+        .toBeCloseTo(16 / 9, 1)
     })
   }
 
@@ -54,34 +58,43 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
       .getByRole('region', { name: 'Layers' })
     await expect(layersRegion).toBeVisible()
 
-    const scrollAudit = await page.evaluate(() => {
-      const aside = document.querySelector('aside[aria-label="Inspector"]')!
-      const list = aside.querySelector('ul[aria-label="Layers, top first"]')!
-      const listStyle = getComputedStyle(list)
-      const asideStyle = getComputedStyle(aside)
-      const scrollableDescendants = [...aside.querySelectorAll('*')].filter((el) => {
-        const s = getComputedStyle(el)
-        return (
-          (s.overflowY === 'auto' || s.overflowY === 'scroll') &&
-          el.scrollHeight > el.clientHeight + 1
-        )
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const aside = document.querySelector('aside[aria-label="Inspector"]')
+          const list = aside?.querySelector('ul[aria-label="Layers, top first"]')
+          if (!aside || !list) return { ready: false }
+          const listStyle = getComputedStyle(list)
+          const asideStyle = getComputedStyle(aside)
+          const scrollableDescendants = [...aside.querySelectorAll('*')].filter((el) => {
+            const s = getComputedStyle(el)
+            return (
+              (s.overflowY === 'auto' || s.overflowY === 'scroll') &&
+              el.scrollHeight > el.clientHeight + 1
+            )
+          })
+          return {
+            ready: true,
+            asideOverflowY: asideStyle.overflowY,
+            listOverflowY: listStyle.overflowY,
+            listFits: list.scrollHeight <= list.clientHeight + 1,
+            scrollableDescendants: scrollableDescendants.length,
+            docFits: document.documentElement.scrollHeight <= window.innerHeight + 1,
+            listScrollH: list.scrollHeight,
+            listClientH: list.clientHeight,
+            docScrollH: document.documentElement.scrollHeight,
+            innerH: window.innerHeight,
+          }
+        }),
+      )
+      .toMatchObject({
+        ready: true,
+        asideOverflowY: 'auto',
+        listOverflowY: 'visible',
+        listFits: true,
+        scrollableDescendants: 0,
+        docFits: true,
       })
-      return {
-        asideOverflowY: asideStyle.overflowY,
-        listOverflowY: listStyle.overflowY,
-        listScrollH: list.scrollHeight,
-        listClientH: list.clientHeight,
-        scrollableDescendants: scrollableDescendants.length,
-        docScrollH: document.documentElement.scrollHeight,
-        innerH: window.innerHeight,
-      }
-    })
-
-    expect(scrollAudit.asideOverflowY).toBe('auto')
-    expect(scrollAudit.listOverflowY).toBe('visible')
-    expect(scrollAudit.listScrollH).toBeLessThanOrEqual(scrollAudit.listClientH + 1)
-    expect(scrollAudit.scrollableDescendants).toBe(0)
-    expect(scrollAudit.docScrollH).toBeLessThanOrEqual(scrollAudit.innerH + 1)
   })
 
   test('canvas keeps steady size and Unsaved bar stays anchored with 0 px jump on inspector edits', async ({
@@ -102,18 +115,39 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
     const beforeBar = (await statusBar.boundingBox())!
 
     const assertSteady = async () => {
-      const curCanvas = (await canvas.boundingBox())!
-      const curBar = (await statusBar.boundingBox())!
-      expect(Math.abs(curCanvas.width - beforeCanvas.width)).toBeLessThanOrEqual(1)
-      expect(Math.abs(curCanvas.height - beforeCanvas.height)).toBeLessThanOrEqual(1)
-      expect(Math.abs(curCanvas.x - beforeCanvas.x)).toBeLessThanOrEqual(1)
-      expect(Math.abs(curCanvas.y - beforeCanvas.y)).toBeLessThanOrEqual(1)
-      expect(Math.abs(curBar.height - beforeBar.height)).toBeLessThanOrEqual(1)
-      const doc = await page.evaluate(() => ({
-        scrollH: document.documentElement.scrollHeight,
-        innerH: window.innerHeight,
-      }))
-      expect(doc.scrollH).toBeLessThanOrEqual(doc.innerH + 1)
+      await expect
+        .poll(async () => {
+          const curCanvas = await canvas.boundingBox()
+          const curBar = await statusBar.boundingBox()
+          const doc = await page.evaluate(() => ({
+            scrollH: document.documentElement.scrollHeight,
+            innerH: window.innerHeight,
+          }))
+          if (!curCanvas || !curBar) return { ready: false }
+          return {
+            ready: true,
+            widthDiffOk: Math.abs(curCanvas.width - beforeCanvas.width) <= 1,
+            heightDiffOk: Math.abs(curCanvas.height - beforeCanvas.height) <= 1,
+            xDiffOk: Math.abs(curCanvas.x - beforeCanvas.x) <= 1,
+            yDiffOk: Math.abs(curCanvas.y - beforeCanvas.y) <= 1,
+            barHeightDiffOk: Math.abs(curBar.height - beforeBar.height) <= 1,
+            docScrollOk: doc.scrollH <= doc.innerH + 1,
+            curCanvas,
+            beforeCanvas,
+            curBarHeight: curBar.height,
+            beforeBarHeight: beforeBar.height,
+            doc,
+          }
+        })
+        .toMatchObject({
+          ready: true,
+          widthDiffOk: true,
+          heightDiffOk: true,
+          xDiffOk: true,
+          yDiffOk: true,
+          barHeightDiffOk: true,
+          docScrollOk: true,
+        })
     }
 
     // Add a Text layer (first edit brings up Unsaved layout bar).
@@ -123,10 +157,15 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
     ).toBeVisible()
     await assertSteady()
 
-    const toolbarBox = (await toolbar.boundingBox())!
-    const barBox = (await statusBar.boundingBox())!
-    expect(barBox.y - (toolbarBox.y + toolbarBox.height)).toBeGreaterThanOrEqual(0)
-    expect(barBox.y - (toolbarBox.y + toolbarBox.height)).toBeLessThanOrEqual(24)
+    await expect
+      .poll(async () => {
+        const toolbarBox = await toolbar.boundingBox()
+        const barBox = await statusBar.boundingBox()
+        if (!toolbarBox || !barBox) return false
+        const gap = barBox.y - (toolbarBox.y + toolbarBox.height)
+        return gap >= 0 && gap <= 24
+      })
+      .toBe(true)
 
     // Toggle Effect (reveals Second colour) and Count down (reveals 5 countdown inputs).
     await page.getByLabel('Effect').selectOption('neon')
@@ -165,36 +204,18 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
     await expect(page.getByText('Studio encoder warning for layout check.')).toBeVisible()
 
     await expect
-      .poll(async () =>
-        page.evaluate(() => {
-          const scrollH = document.documentElement.scrollHeight
-          const innerH = window.innerHeight
-          const fcBanners = parseInt(
+      .poll(() =>
+        page.evaluate(() =>
+          parseInt(
             getComputedStyle(document.documentElement).getPropertyValue('--fc-banners') || '0',
             10,
-          )
-          return {
-            ok: fcBanners > 20 && scrollH <= innerH + 1,
-            fcBanners,
-            scrollH,
-            innerH,
-          }
-        }),
+          ),
+        ),
       )
-      .toMatchObject({
-        ok: true,
-      })
-
-    const metrics = await page.evaluate(() => ({
-      scrollH: document.documentElement.scrollHeight,
-      innerH: window.innerHeight,
-      fcBanners: parseInt(
-        getComputedStyle(document.documentElement).getPropertyValue('--fc-banners') || '0',
-        10,
-      ),
-    }))
-    expect(metrics.fcBanners).toBeGreaterThan(20)
-    expect(metrics.scrollH).toBeLessThanOrEqual(metrics.innerH + 1)
+      .toBeGreaterThan(20)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight))
+      .toBeLessThanOrEqual(1)
   })
 
   for (const vp of [
@@ -210,8 +231,7 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
 
       const canvas = page.locator('[role="group"][aria-label$="layout, 1920 by 1080"]')
       await expect(canvas).toBeVisible()
-      const canvasBox = (await canvas.boundingBox())!
-      expect(canvasBox.height).toBeGreaterThan(150)
+      await expect.poll(async () => (await canvas.boundingBox())?.height ?? 0).toBeGreaterThan(150)
 
       await page
         .getByRole('toolbar', { name: 'Canvas' })
@@ -225,15 +245,21 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
       )
       await expect(unsaved).toBeVisible()
 
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > window.innerWidth + 1,
-      )
-      expect(overflow).toBe(false)
+      await expect
+        .poll(() =>
+          page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1),
+        )
+        .toBe(false)
 
       if (vp.width === 375) {
-        const barBox = (await page.getByTestId('overlay-status-bar').boundingBox())!
-        const tabBox = (await page.locator('[data-tab-bar]').boundingBox())!
-        expect(barBox.y + barBox.height).toBeLessThanOrEqual(tabBox.y + 1)
+        await expect
+          .poll(async () => {
+            const barBox = await page.getByTestId('overlay-status-bar').boundingBox()
+            const tabBox = await page.locator('[data-tab-bar]').boundingBox()
+            if (!barBox || !tabBox) return Number.POSITIVE_INFINITY
+            return barBox.y + barBox.height - tabBox.y
+          })
+          .toBeLessThanOrEqual(1)
       }
     })
   }
@@ -246,8 +272,7 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
     await settled(page)
     const canvas = page.locator('[role="group"][aria-label$="layout, 1920 by 1080"]')
     await expect(canvas).toBeVisible()
-    const box = (await canvas.boundingBox())!
-    expect(box.height).toBeGreaterThan(280)
+    await expect.poll(async () => (await canvas.boundingBox())?.height ?? 0).toBeGreaterThan(280)
 
     // Select a widget so the inspector mini-header renders, then jump to Layers and scroll.
     await page
@@ -258,16 +283,18 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
       hasText: /^Layers \(/,
     })
     await jumpBtn.click()
-    const headerBox = (await page.locator('header').first().boundingBox())!
-    const layersHeadingBox = (await page
-      .locator('aside[aria-label="Inspector"]')
-      .getByRole('heading', { name: 'Layers', level: 2 })
-      .boundingBox())!
-    expect(layersHeadingBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height - 1)
-    const miniHeadPos = await page
-      .locator('.fc-overlay-inspector-head')
-      .evaluate((el) => getComputedStyle(el).position)
-    expect(miniHeadPos).toBe('static')
+    await expect
+      .poll(async () => {
+        const headerBox = await page.locator('header').first().boundingBox()
+        const layersHeadingBox = await page
+          .locator('aside[aria-label="Inspector"]')
+          .getByRole('heading', { name: 'Layers', level: 2 })
+          .boundingBox()
+        if (!headerBox || !layersHeadingBox) return Number.NEGATIVE_INFINITY
+        return layersHeadingBox.y - (headerBox.y + headerBox.height)
+      })
+      .toBeGreaterThanOrEqual(-1)
+    await expect(page.locator('.fc-overlay-inspector-head')).toHaveCSS('position', 'static')
   })
 
   for (const vp of [
@@ -318,9 +345,15 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
       await expect(discardBtn).toBeVisible()
 
       await discardBtn.scrollIntoViewIfNeeded()
-      const box = (await discardBtn.boundingBox())!
-      expect(box.height).toBeGreaterThan(20)
-      expect(box.y + box.height).toBeLessThanOrEqual(vp.height)
+      await expect
+        .poll(async () => (await discardBtn.boundingBox())?.height ?? 0)
+        .toBeGreaterThan(20)
+      await expect
+        .poll(async () => {
+          const box = await discardBtn.boundingBox()
+          return box ? box.y + box.height : Number.POSITIVE_INFINITY
+        })
+        .toBeLessThanOrEqual(vp.height)
       await discardBtn.click()
       await expect(statusBar).toContainText('Saved')
     })
@@ -354,9 +387,14 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
 
       const toastEl = page.locator('section[aria-label="Notifications"] [role="status"]').first()
       await expect(toastEl).toBeVisible()
-      const toastBox = (await toastEl.boundingBox())!
-      const discardBox = (await discardBtn.boundingBox())!
-      expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(discardBox.y + 1)
+      await expect
+        .poll(async () => {
+          const toastBox = await toastEl.boundingBox()
+          const discardBox = await discardBtn.boundingBox()
+          if (!toastBox || !discardBox) return Number.POSITIVE_INFINITY
+          return toastBox.y + toastBox.height - discardBox.y
+        })
+        .toBeLessThanOrEqual(1)
 
       await discardBtn.click()
       await expect(statusBar).toContainText('Saved')
@@ -373,10 +411,11 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
       await settled(page)
       await expect(page.getByRole('tablist', { name: 'Scenes' })).toBeVisible()
       await expect(page.locator('aside[aria-label="Inspector"]')).toBeVisible()
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > window.innerWidth + 1,
-      )
-      expect(overflow).toBe(false)
+      await expect
+        .poll(() =>
+          page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1),
+        )
+        .toBe(false)
     }
   })
 })

@@ -59,8 +59,7 @@ test('phone: the update is in More, and the dialog fits 375 px', async ({ page }
   await page.getByRole('button', { name: 'More' }).click()
   await page.getByLabel('More').getByTestId('update-nav').click()
   await expect(page.getByTestId('update-dialog')).toBeVisible()
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth > window.innerWidth,
-  )
-  expect(overflow).toBe(false)
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth))
+    .toBe(false)
 })

@@ -536,10 +536,9 @@ test.describe('studio sidechain compressor', () => {
 
     // Close the tip before running axe so the portal bubble isn't checked mid-transition.
     await page.keyboard.press('Escape')
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    )
-    expect(overflow).toBeLessThanOrEqual(0)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(0)
 
     const a11y = await new AxeBuilder({ page })
       .include('aside[aria-label="Music settings"]')
@@ -574,17 +573,24 @@ test.describe('studio sidechain compressor', () => {
       .locator('div[data-over-preview]')
       .filter({ hasText: 'Lower this sound while another source plays, like your mic.' })
     await expect(tip).toBeVisible()
-    const box = await tip.boundingBox()
-    expect(box).not.toBeNull()
-    expect(box!.x).toBeGreaterThanOrEqual(0)
-    expect(box!.x + box!.width).toBeLessThanOrEqual(375)
+    await expect
+      .poll(async () => {
+        const box = await tip.boundingBox()
+        if (!box) return { ready: false }
+        return {
+          ready: true,
+          xNonNeg: box.x >= 0,
+          fitsRight: box.x + box.width <= 375,
+          box,
+        }
+      })
+      .toMatchObject({ ready: true, xNonNeg: true, fitsRight: true })
 
     await page.screenshot({ path: testInfo.outputPath('sidechain-375.png') })
 
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    )
-    expect(overflow).toBeLessThanOrEqual(0)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(0)
     expect(errors).toEqual([])
   })
 })

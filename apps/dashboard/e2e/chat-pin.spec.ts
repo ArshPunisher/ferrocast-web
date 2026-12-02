@@ -28,25 +28,35 @@ test.describe('inline chat Pin action without overlap (#5)', () => {
     await expect(pinBtn).toHaveAttribute('title', 'Pin')
     await expect(pinBtn).toHaveAttribute('aria-pressed', 'false')
 
-    const metrics = await line.evaluate((li) => {
-      const btn = li.querySelector('button[aria-label="Pin message to stream"]') as HTMLElement
-      const msgDiv = li.children[1] as HTMLElement
-      const lr = li.getBoundingClientRect()
-      const br = btn.getBoundingClientRect()
-      const mr = msgDiv.getBoundingClientRect()
-      return {
-        insideRight: br.right <= lr.right + 1,
-        insideVertical: br.top >= lr.top - 1 && br.bottom <= lr.bottom + 1,
-        clearOfMessage: mr.right <= br.left + 1,
-        hasAbsoluteAncestor: Boolean(btn.closest('.absolute')),
-        hasShadowAncestor: Boolean(btn.closest('.shadow-2')),
-      }
-    })
-    expect(metrics.insideRight).toBe(true)
-    expect(metrics.insideVertical).toBe(true)
-    expect(metrics.clearOfMessage).toBe(true)
-    expect(metrics.hasAbsoluteAncestor).toBe(false)
-    expect(metrics.hasShadowAncestor).toBe(false)
+    await expect
+      .poll(() =>
+        line.evaluate((li) => {
+          const btn = li.querySelector(
+            'button[aria-label="Pin message to stream"]',
+          ) as HTMLElement | null
+          const msgDiv = li.children[1] as HTMLElement | undefined
+          if (!btn || !msgDiv) return { ready: false }
+          const lr = li.getBoundingClientRect()
+          const br = btn.getBoundingClientRect()
+          const mr = msgDiv.getBoundingClientRect()
+          return {
+            ready: true,
+            insideRight: br.right <= lr.right + 1,
+            insideVertical: br.top >= lr.top - 1 && br.bottom <= lr.bottom + 1,
+            clearOfMessage: mr.right <= br.left + 1,
+            hasAbsoluteAncestor: Boolean(btn.closest('.absolute')),
+            hasShadowAncestor: Boolean(btn.closest('.shadow-2')),
+          }
+        }),
+      )
+      .toEqual({
+        ready: true,
+        insideRight: true,
+        insideVertical: true,
+        clearOfMessage: true,
+        hasAbsoluteAncestor: false,
+        hasShadowAncestor: false,
+      })
     await snap(page, 'chat-pin-hover-1280.png')
 
     await pinBtn.click()
@@ -63,16 +73,19 @@ test.describe('inline chat Pin action without overlap (#5)', () => {
     // Unpin, check toolbar fits vertically on the bottom row without scroller clipping, and cover a broadcaster row.
     await unpinBtn.click()
     await line.hover()
-    const toolbarFits = await line.evaluate((li) => {
-      const bar = li.querySelector('.absolute .rounded-control') as HTMLElement | null
-      const scroller = li.closest('[class*="overflow-y-auto"]') as HTMLElement | null
-      if (!bar || !scroller) return false
-      const br = bar.getBoundingClientRect()
-      const sr = scroller.getBoundingClientRect()
-      const lr = li.getBoundingClientRect()
-      return br.top >= lr.top - 1 && br.bottom <= lr.bottom + 1 && br.bottom <= sr.bottom + 1
-    })
-    expect(toolbarFits).toBe(true)
+    await expect
+      .poll(() =>
+        line.evaluate((li) => {
+          const bar = li.querySelector('.absolute .rounded-control') as HTMLElement | null
+          const scroller = li.closest('[class*="overflow-y-auto"]') as HTMLElement | null
+          if (!bar || !scroller) return false
+          const br = bar.getBoundingClientRect()
+          const sr = scroller.getBoundingClientRect()
+          const lr = li.getBoundingClientRect()
+          return br.top >= lr.top - 1 && br.bottom <= lr.bottom + 1 && br.bottom <= sr.bottom + 1
+        }),
+      )
+      .toBe(true)
 
     await page.evaluate(() => {
       const d = window.__ferrocastDemo
@@ -105,7 +118,7 @@ test.describe('inline chat Pin action without overlap (#5)', () => {
     await expect(ownLine).toBeVisible()
     await ownLine.hover()
     await expect(ownLine.getByRole('button', { name: 'Pin message to stream' })).toBeVisible()
-    expect(await ownLine.locator('.absolute').count()).toBe(0)
+    await expect(ownLine.locator('.absolute')).toHaveCount(0)
   })
 
   test('fits dense Home chat rows vertically without overhanging into the next row', async ({
@@ -118,14 +131,17 @@ test.describe('inline chat Pin action without overlap (#5)', () => {
     const line = log.locator('li.fc-row').last()
     await expect(line).toBeVisible()
     await line.hover()
-    const denseToolbarFits = await line.evaluate((li) => {
-      const bar = li.querySelector('.absolute .rounded-control') as HTMLElement | null
-      if (!bar) return false
-      const br = bar.getBoundingClientRect()
-      const lr = li.getBoundingClientRect()
-      return br.top >= lr.top - 1 && br.bottom <= lr.bottom + 1
-    })
-    expect(denseToolbarFits).toBe(true)
+    await expect
+      .poll(() =>
+        line.evaluate((li) => {
+          const bar = li.querySelector('.absolute .rounded-control') as HTMLElement | null
+          if (!bar) return false
+          const br = bar.getBoundingClientRect()
+          const lr = li.getBoundingClientRect()
+          return br.top >= lr.top - 1 && br.bottom <= lr.bottom + 1
+        }),
+      )
+      .toBe(true)
   })
 
   test('keeps inline Pin and Message actions inside 375x812 rows with zero overlap or overflow', async ({
@@ -145,27 +161,41 @@ test.describe('inline chat Pin action without overlap (#5)', () => {
     await expect(moreBtn).toBeVisible()
     await snap(page, 'chat-pin-narrow-375.png')
 
-    const narrowMetrics = await line.evaluate((li) => {
-      const btn = li.querySelector('button[aria-label="Pin message to stream"]') as HTMLElement
-      const more = li.querySelector('button[aria-label="Message actions"]') as HTMLElement
-      const msgDiv = li.children[1] as HTMLElement
-      const lr = li.getBoundingClientRect()
-      const br = btn.getBoundingClientRect()
-      const ar = more.getBoundingClientRect()
-      const mr = msgDiv.getBoundingClientRect()
-      return {
-        fitsRow: br.right <= lr.right + 1 && ar.left >= lr.left - 1,
-        moreClearOfMessage: mr.right <= ar.left + 1,
-        moreBeforePin: ar.right <= br.left + 1,
-        moreNotAbsolute: more.closest('.absolute') === null,
-        pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
-      }
-    })
-    expect(narrowMetrics.fitsRow).toBe(true)
-    expect(narrowMetrics.moreClearOfMessage).toBe(true)
-    expect(narrowMetrics.moreBeforePin).toBe(true)
-    expect(narrowMetrics.moreNotAbsolute).toBe(true)
-    expect(narrowMetrics.pageOverflow).toBeLessThanOrEqual(0)
+    await expect
+      .poll(() =>
+        line.evaluate((li) => {
+          const btn = li.querySelector(
+            'button[aria-label="Pin message to stream"]',
+          ) as HTMLElement | null
+          const more = li.querySelector(
+            'button[aria-label="Message actions"]',
+          ) as HTMLElement | null
+          const msgDiv = li.children[1] as HTMLElement | undefined
+          if (!btn || !more || !msgDiv) return { ready: false }
+          const lr = li.getBoundingClientRect()
+          const br = btn.getBoundingClientRect()
+          const ar = more.getBoundingClientRect()
+          const mr = msgDiv.getBoundingClientRect()
+          const pageOverflow = document.documentElement.scrollWidth - window.innerWidth
+          return {
+            ready: true,
+            fitsRow: br.right <= lr.right + 1 && ar.left >= lr.left - 1,
+            moreClearOfMessage: mr.right <= ar.left + 1,
+            moreBeforePin: ar.right <= br.left + 1,
+            moreNotAbsolute: more.closest('.absolute') === null,
+            noOverflow: pageOverflow <= 0,
+            pageOverflow,
+          }
+        }),
+      )
+      .toMatchObject({
+        ready: true,
+        fitsRow: true,
+        moreClearOfMessage: true,
+        moreBeforePin: true,
+        moreNotAbsolute: true,
+        noOverflow: true,
+      })
 
     await pinBtn.click()
     await expect(page.getByTestId('highlight-banner')).toBeVisible()

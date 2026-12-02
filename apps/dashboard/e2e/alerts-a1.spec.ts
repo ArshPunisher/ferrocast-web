@@ -20,12 +20,10 @@ for (const [width, height] of [
       await open(page, 'alerts/follow')
       const editor = page.getByTestId('alert-editor')
       await expect(editor).toBeVisible()
-      expect(await noSideScroll(page)).toBe(true)
-      const m = await page.evaluate(() => ({
-        sh: document.documentElement.scrollHeight,
-        ih: window.innerHeight,
-      }))
-      expect(m.sh).toBeLessThanOrEqual(m.ih)
+      await expect.poll(() => noSideScroll(page)).toBe(true)
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight))
+        .toBeLessThanOrEqual(0)
       // The top bar: the name, Alert designs, Discard, Save, Test on stream (no Back: the
       // sidebar is the way out, and it is still there beside the editor).
       await expect(
@@ -90,7 +88,7 @@ for (const [width, height] of [
       await page.getByRole('button', { name: 'Add a look' }).click()
       await expect(page.getByRole('button', { name: /This look/ })).toBeVisible()
       await expect(page.getByLabel('Look name')).toHaveValue('New look')
-      expect(await noSideScroll(page)).toBe(true)
+      await expect.poll(() => noSideScroll(page)).toBe(true)
     })
 
     test('Discard drops an added look and the first look is the one edited again', async ({
@@ -113,10 +111,8 @@ for (const [width, height] of [
       await open(page, 'alerts/follow')
       const bar = page.getByTestId('alert-editor').locator('header')
       const test = bar.getByRole('button', { name: 'Test on stream' })
-      const bg = await test.evaluate((el) => getComputedStyle(el).backgroundColor)
-      const fg = await test.evaluate((el) => getComputedStyle(el).color)
-      expect(fg).toBe('rgb(255, 255, 255)')
-      expect(bg).not.toBe('rgba(0, 0, 0, 0)')
+      await expect(test).toHaveCSS('color', 'rgb(255, 255, 255)')
+      await expect(test).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
       const card = page.locator('[data-variation-card]').first()
       await expect(card).toContainText('Used when no other look matches')
       await expect(card).toContainText('7.0 s')
@@ -152,14 +148,14 @@ test.describe('A1 alert editor at 375 px', () => {
 
   test('stacks without sideways scroll and keeps every control reachable', async ({ page }) => {
     await open(page, 'alerts/follow')
-    expect(await noSideScroll(page)).toBe(true)
+    await expect.poll(() => noSideScroll(page)).toBe(true)
     await expect(page.getByLabel('Rule name')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Test on stream' })).toBeVisible()
     await page.getByLabel('Headline', { exact: true }).scrollIntoViewIfNeeded()
     await expect(page.getByLabel('Headline', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Tokens for Headline' }).click()
     await expect(page.getByRole('group', { name: 'Insert token into Headline' })).toBeVisible()
-    expect(await noSideScroll(page)).toBe(true)
+    await expect.poll(() => noSideScroll(page)).toBe(true)
   })
 })
 

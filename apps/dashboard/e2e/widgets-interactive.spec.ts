@@ -85,7 +85,7 @@ test.describe('interactive widgets on phone (375 px)', () => {
     await page.getByRole('button', { name: 'Show on stream' }).click()
 
     await expect(page.getByTestId('highlight-banner')).toBeVisible()
-    expect(await overflow(page)).toBeLessThanOrEqual(0)
+    await expect.poll(() => overflow(page)).toBeLessThanOrEqual(0)
     mkdirSync(SHOTS, { recursive: true })
     await page.screenshot({ path: join(SHOTS, 'dashboard-chat-highlight-375.png') })
 
@@ -103,7 +103,7 @@ test.describe('interactive widgets on phone (375 px)', () => {
     await page.getByRole('menuitem', { name: 'End credits' }).click()
     await expect(page.getByLabel('Heading')).toBeVisible()
     await layoutSettled(page)
-    expect(await overflow(page)).toBeLessThanOrEqual(0)
+    await expect.poll(() => overflow(page)).toBeLessThanOrEqual(0)
     mkdirSync(SHOTS, { recursive: true })
     await page.screenshot({ path: join(SHOTS, 'dashboard-editor-375.png') })
   })

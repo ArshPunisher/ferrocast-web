@@ -121,8 +121,12 @@ test.describe('Settings tiles use themed surface background (U5)', () => {
         if ((await link.count()) > 0) {
           await link.click()
           await layoutSettled(page)
-          const bad = await transparentBorderedTiles(page)
-          expect(bad, `transparent tiles on Settings > ${tab} (${theme})`).toEqual([])
+          await expect
+            .poll(
+              () => transparentBorderedTiles(page),
+              `transparent tiles on Settings > ${tab} (${theme})`,
+            )
+            .toEqual([])
         }
       }
     }
@@ -136,10 +140,12 @@ test.describe('Settings tiles use themed surface background (U5)', () => {
       await page.setViewportSize({ width, height: 800 })
       await open(page, 'settings')
       await expect(page.getByRole('heading', { name: 'Accounts' })).toBeVisible()
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-        `overflow at ${width}px`,
-      ).toBe(true)
+      await expect
+        .poll(
+          () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+          `overflow at ${width}px`,
+        )
+        .toBe(true)
     }
 
     await page.setViewportSize({ width: 1280, height: 800 })

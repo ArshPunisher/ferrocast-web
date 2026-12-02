@@ -73,92 +73,107 @@ async function openDesktopStudio(
 
 async function assertOverlayFullyVisible(locator: Locator) {
   await expect(locator).toBeVisible()
-  const box = await locator.boundingBox()
-  expect(box).not.toBeNull()
-  expect(box!.width).toBeGreaterThan(20)
-  expect(box!.height).toBeGreaterThan(16)
-
-  const check = await locator.evaluate((el) => {
-    const vw = document.documentElement.clientWidth
-    const vh = document.documentElement.clientHeight
-    const r = el.getBoundingClientRect()
-    const inDialog = Boolean(el.closest('dialog[open]'))
-
-    // Safe chrome bounds when outside modal dialog top layer.
-    let minTop = 2
-    let maxBottom = vh - 2
-    if (!inDialog) {
-      const header =
-        document.querySelector('header[data-app-header]') ?? document.querySelector('header')
-      if (header) {
-        const hs = getComputedStyle(header)
-        const hr = header.getBoundingClientRect()
-        if (
-          hs.display !== 'none' &&
-          hs.visibility !== 'hidden' &&
-          (hs.position === 'fixed' || hs.position === 'sticky') &&
-          hr.height > 0 &&
-          hr.top <= 1
-        ) {
-          minTop = Math.max(minTop, hr.bottom - 1)
-        }
+  await expect
+    .poll(async () => {
+      const box = await locator.boundingBox()
+      if (!box || box.width <= 20 || box.height <= 16) {
+        return { ready: false, box }
       }
-      const footer = document.querySelector('footer[aria-label="Studio status"]')
-      if (footer) {
-        const fs = getComputedStyle(footer)
-        const fr = footer.getBoundingClientRect()
-        if (fs.display !== 'none' && fs.position === 'fixed' && fr.height > 0) {
-          maxBottom = Math.min(maxBottom, fr.top + 1)
-        }
-      }
-      const nav = document.querySelector('nav[data-tab-bar]')
-      if (nav) {
-        const ns = getComputedStyle(nav)
-        const nr = nav.getBoundingClientRect()
-        if (
-          ns.display !== 'none' &&
-          (ns.position === 'fixed' || ns.position === 'sticky') &&
-          nr.height > 0
-        ) {
-          maxBottom = Math.min(maxBottom, nr.top + 1)
-        }
-      }
-    }
 
-    const clippedBy: string[] = []
-    const stopAt = inDialog ? el.closest('dialog[open]') : null
-    let cur: Element | null = el.parentElement
-    while (cur && cur !== stopAt && cur !== document.body && cur !== document.documentElement) {
-      const cs = getComputedStyle(cur)
-      const clipX = ['hidden', 'clip', 'auto', 'scroll'].includes(cs.overflowX)
-      const clipY = ['hidden', 'clip', 'auto', 'scroll'].includes(cs.overflowY)
-      if (clipX || clipY) {
-        const cr = cur.getBoundingClientRect()
-        if (clipX && (r.left < cr.left - 1 || r.right > cr.right + 1)) {
-          clippedBy.push(`${cur.tagName}.${cur.className}(x)`)
+      const check = await locator.evaluate((el) => {
+        const vw = document.documentElement.clientWidth
+        const vh = document.documentElement.clientHeight
+        const r = el.getBoundingClientRect()
+        const inDialog = Boolean(el.closest('dialog[open]'))
+
+        // Safe chrome bounds when outside modal dialog top layer.
+        let minTop = 2
+        let maxBottom = vh - 2
+        if (!inDialog) {
+          const header =
+            document.querySelector('header[data-app-header]') ?? document.querySelector('header')
+          if (header) {
+            const hs = getComputedStyle(header)
+            const hr = header.getBoundingClientRect()
+            if (
+              hs.display !== 'none' &&
+              hs.visibility !== 'hidden' &&
+              (hs.position === 'fixed' || hs.position === 'sticky') &&
+              hr.height > 0 &&
+              hr.top <= 1
+            ) {
+              minTop = Math.max(minTop, hr.bottom - 1)
+            }
+          }
+          const footer = document.querySelector('footer[aria-label="Studio status"]')
+          if (footer) {
+            const fs = getComputedStyle(footer)
+            const fr = footer.getBoundingClientRect()
+            if (fs.display !== 'none' && fs.position === 'fixed' && fr.height > 0) {
+              maxBottom = Math.min(maxBottom, fr.top + 1)
+            }
+          }
+          const nav = document.querySelector('nav[data-tab-bar]')
+          if (nav) {
+            const ns = getComputedStyle(nav)
+            const nr = nav.getBoundingClientRect()
+            if (
+              ns.display !== 'none' &&
+              (ns.position === 'fixed' || ns.position === 'sticky') &&
+              nr.height > 0
+            ) {
+              maxBottom = Math.min(maxBottom, nr.top + 1)
+            }
+          }
         }
-        if (clipY && (r.top < cr.top - 1 || r.bottom > cr.bottom + 1)) {
-          clippedBy.push(`${cur.tagName}.${cur.className}(y)`)
+
+        const clippedBy: string[] = []
+        const stopAt = inDialog ? el.closest('dialog[open]') : null
+        let cur: Element | null = el.parentElement
+        while (cur && cur !== stopAt && cur !== document.body && cur !== document.documentElement) {
+          const cs = getComputedStyle(cur)
+          const clipX = ['hidden', 'clip', 'auto', 'scroll'].includes(cs.overflowX)
+          const clipY = ['hidden', 'clip', 'auto', 'scroll'].includes(cs.overflowY)
+          if (clipX || clipY) {
+            const cr = cur.getBoundingClientRect()
+            if (clipX && (r.left < cr.left - 1 || r.right > cr.right + 1)) {
+              clippedBy.push(`${cur.tagName}.${cur.className}(x)`)
+            }
+            if (clipY && (r.top < cr.top - 1 || r.bottom > cr.bottom + 1)) {
+              clippedBy.push(`${cur.tagName}.${cur.className}(y)`)
+            }
+          }
+          cur = cur.parentElement
         }
+
+        return {
+          vw,
+          vh,
+          minTop,
+          maxBottom,
+          rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
+          clippedBy,
+        }
+      })
+
+      return {
+        ready: true,
+        unclipped: check.clippedBy.length === 0,
+        insideLeft: check.rect.left >= 2,
+        insideRight: check.rect.right <= check.vw - 2,
+        insideTop: check.rect.top >= check.minTop,
+        insideBottom: check.rect.bottom <= check.maxBottom,
+        check,
       }
-      cur = cur.parentElement
-    }
-
-    return {
-      vw,
-      vh,
-      minTop,
-      maxBottom,
-      rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
-      clippedBy,
-    }
-  })
-
-  expect(check.clippedBy, `clipped by ancestor: ${JSON.stringify(check)}`).toEqual([])
-  expect(check.rect.left, JSON.stringify(check)).toBeGreaterThanOrEqual(2)
-  expect(check.rect.right, JSON.stringify(check)).toBeLessThanOrEqual(check.vw - 2)
-  expect(check.rect.top, JSON.stringify(check)).toBeGreaterThanOrEqual(check.minTop)
-  expect(check.rect.bottom, JSON.stringify(check)).toBeLessThanOrEqual(check.maxBottom)
+    })
+    .toMatchObject({
+      ready: true,
+      unclipped: true,
+      insideLeft: true,
+      insideRight: true,
+      insideTop: true,
+      insideBottom: true,
+    })
 }
 
 async function waitForNextFrameSync(page: Page) {
@@ -192,13 +207,15 @@ test.describe('Unified Overlays & Native Preview Hole Registry', () => {
       await page.getByRole('button', { name: 'Layout' }).click()
       const layoutMenu = page.getByRole('menu', { name: 'Layout' })
       await assertOverlayFullyVisible(layoutMenu)
-      await waitForNextFrameSync(page)
 
-      const eventsAfterLayout = await page.evaluate(() => {
-        const w = window as unknown as { __overlayEvents?: { overlayCount: number }[] }
-        return w.__overlayEvents?.at(-1)?.overlayCount ?? 0
-      })
-      expect(eventsAfterLayout).toBeGreaterThanOrEqual(1)
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const w = window as unknown as { __overlayEvents?: { overlayCount: number }[] }
+            return w.__overlayEvents?.at(-1)?.overlayCount ?? 0
+          }),
+        )
+        .toBeGreaterThanOrEqual(1)
 
       await page.keyboard.press('ArrowDown')
       await page.keyboard.press('Escape')
@@ -257,9 +274,9 @@ test.describe('Unified Overlays & Native Preview Hole Registry', () => {
           .locator('[data-over-preview]')
           .filter({ hasText: 'Every scene has its own sounds.' })
         await assertOverlayFullyVisible(tip)
-        const tipBox = await tip.boundingBox()
-        expect(tipBox).not.toBeNull()
-        expect(tipBox!.width).toBeLessThanOrEqual(300)
+        await expect
+          .poll(async () => (await tip.boundingBox())?.width ?? Number.POSITIVE_INFINITY)
+          .toBeLessThanOrEqual(300)
         await page.keyboard.press('Escape')
         await expect(tip).toHaveCount(0)
       }
@@ -276,33 +293,40 @@ test.describe('Unified Overlays & Native Preview Hole Registry', () => {
       await expect(dialog).toBeVisible()
       const card = dialog.locator('[data-over-preview]').first()
       await assertOverlayFullyVisible(card)
-      await waitForNextFrameSync(page)
 
-      const stageBoxRect = (await page.locator('[data-stage-bg]').first().boundingBox())!
-      const cardRect = (await card.boundingBox())!
-      const callsWhileOpen = await page.evaluate((from) => {
-        const w = window as unknown as { __previewCalls?: PreviewCall[] }
-        return (w.__previewCalls ?? []).slice(from)
-      }, prevLen)
-      const lastOpenCall = callsWhileOpen.at(-1)
-      expect(lastOpenCall?.rect).toBeTruthy()
-      const overlap = {
-        left: Math.max(0, cardRect.x - stageBoxRect.x),
-        top: Math.max(0, cardRect.y - stageBoxRect.y),
-        right: Math.min(stageBoxRect.width, cardRect.x - stageBoxRect.x + cardRect.width),
-        bottom: Math.min(stageBoxRect.height, cardRect.y - stageBoxRect.y + cardRect.height),
-      }
-      const openHoles = lastOpenCall?.rect?.holes ?? []
-      expect(
-        openHoles.some(
-          (h) =>
-            h.x <= overlap.left + 4 &&
-            h.y <= overlap.top + 4 &&
-            h.x + h.w >= overlap.right - 4 &&
-            h.y + h.h >= overlap.bottom - 4,
-        ),
-        `expected stage hole covering dialog intersection ${JSON.stringify({ overlap, openHoles })}`,
-      ).toBe(true)
+      let overlap = { left: 0, top: 0, right: 0, bottom: 0 }
+      await expect
+        .poll(async () => {
+          const [stageBoxRect, cardRect, callsWhileOpen] = await Promise.all([
+            page.locator('[data-stage-bg]').first().boundingBox(),
+            card.boundingBox(),
+            page.evaluate((from) => {
+              const w = window as unknown as { __previewCalls?: PreviewCall[] }
+              return (w.__previewCalls ?? []).slice(from)
+            }, prevLen),
+          ])
+          const lastOpenCall = callsWhileOpen.at(-1)
+          if (!stageBoxRect || !cardRect || !lastOpenCall?.rect) {
+            return { ready: false, hasHole: false }
+          }
+          const nextOverlap = {
+            left: Math.max(0, cardRect.x - stageBoxRect.x),
+            top: Math.max(0, cardRect.y - stageBoxRect.y),
+            right: Math.min(stageBoxRect.width, cardRect.x - stageBoxRect.x + cardRect.width),
+            bottom: Math.min(stageBoxRect.height, cardRect.y - stageBoxRect.y + cardRect.height),
+          }
+          const openHoles = lastOpenCall.rect.holes ?? []
+          const hasHole = openHoles.some(
+            (h) =>
+              h.x <= nextOverlap.left + 4 &&
+              h.y <= nextOverlap.top + 4 &&
+              h.x + h.w >= nextOverlap.right - 4 &&
+              h.y + h.h >= nextOverlap.bottom - 4,
+          )
+          if (hasHole) overlap = nextOverlap
+          return { ready: true, hasHole, overlap: nextOverlap, openHoles }
+        })
+        .toMatchObject({ ready: true, hasHole: true })
 
       const beforeCloseLen = await page.evaluate(() => {
         const w = window as unknown as { __previewCalls?: PreviewCall[] }
@@ -310,22 +334,24 @@ test.describe('Unified Overlays & Native Preview Hole Registry', () => {
       })
       await page.keyboard.press('Escape')
       await expect(dialog).toHaveCount(0)
-      await waitForNextFrameSync(page)
-      const callsAfterClose = await page.evaluate((from) => {
-        const w = window as unknown as { __previewCalls?: PreviewCall[] }
-        return (w.__previewCalls ?? []).slice(from)
-      }, beforeCloseLen)
-      expect(callsAfterClose.length).toBeGreaterThanOrEqual(1)
-      const closedHoles = callsAfterClose.at(-1)?.rect?.holes ?? []
-      expect(
-        closedHoles.some(
-          (h) =>
-            h.x <= overlap.left + 4 &&
-            h.y <= overlap.top + 4 &&
-            h.x + h.w >= overlap.right - 4 &&
-            h.y + h.h >= overlap.bottom - 4,
-        ),
-      ).toBe(false)
+      await expect
+        .poll(async () => {
+          const callsAfterClose = await page.evaluate((from) => {
+            const w = window as unknown as { __previewCalls?: PreviewCall[] }
+            return (w.__previewCalls ?? []).slice(from)
+          }, beforeCloseLen)
+          if (callsAfterClose.length < 1) return { ready: false, stillOpen: true }
+          const closedHoles = callsAfterClose.at(-1)?.rect?.holes ?? []
+          const stillOpen = closedHoles.some(
+            (h) =>
+              h.x <= overlap.left + 4 &&
+              h.y <= overlap.top + 4 &&
+              h.x + h.w >= overlap.right - 4 &&
+              h.y + h.h >= overlap.bottom - 4,
+          )
+          return { ready: true, stillOpen, closedHoles }
+        })
+        .toMatchObject({ ready: true, stillOpen: false })
       expect(warnings).toEqual([])
     })
   }
@@ -347,11 +373,19 @@ test.describe('Unified Overlays & Native Preview Hole Registry', () => {
         await moreBtn.click()
         const panel = page.getByRole('group', { name: 'More tools' })
         await assertOverlayFullyVisible(panel)
-        const panelBox = await panel.boundingBox()
-        expect(panelBox).not.toBeNull()
-        expect(panelBox!.width).toBeLessThanOrEqual(320)
-        const panelOverflow = await panel.evaluate((el) => el.scrollWidth > el.clientWidth + 1)
-        expect(panelOverflow).toBe(false)
+        await expect
+          .poll(async () => {
+            const panelBox = await panel.boundingBox()
+            const panelOverflow = await panel.evaluate((el) => el.scrollWidth > el.clientWidth + 1)
+            if (!panelBox) return { ready: false }
+            return {
+              ready: true,
+              fitsWidth: panelBox.width <= 320,
+              panelOverflow,
+              panelBox,
+            }
+          })
+          .toMatchObject({ ready: true, fitsWidth: true, panelOverflow: false })
         await page.keyboard.press('Escape')
         await expect(panel).toHaveCount(0)
       }
@@ -445,14 +479,16 @@ test.describe('Unified Overlays & Native Preview Hole Registry', () => {
 
     const ghost = page.locator('[data-scene-ghost]')
     await expect(ghost).toBeVisible()
-    expect(await ghost.getAttribute('data-over-preview')).not.toBeNull()
-    await waitForNextFrameSync(page)
+    await expect.poll(() => ghost.getAttribute('data-over-preview')).not.toBeNull()
 
-    const countDuringDrag = await page.evaluate(() => {
-      const w = window as unknown as { __overlayEvents?: { overlayCount: number }[] }
-      return w.__overlayEvents?.at(-1)?.overlayCount ?? 0
-    })
-    expect(countDuringDrag).toBeGreaterThanOrEqual(1)
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const w = window as unknown as { __overlayEvents?: { overlayCount: number }[] }
+          return w.__overlayEvents?.at(-1)?.overlayCount ?? 0
+        }),
+      )
+      .toBeGreaterThanOrEqual(1)
 
     await page.mouse.up()
     await expect(ghost).toHaveCount(0)
@@ -470,8 +506,9 @@ test.describe('Unified Overlays & Native Preview Hole Registry', () => {
     const morePanel = page.getByRole('group', { name: 'More tools' })
     await assertOverlayFullyVisible(morePanel)
 
-    const focusedInside = await morePanel.evaluate((el) => el.contains(document.activeElement))
-    expect(focusedInside).toBe(true)
+    await expect
+      .poll(() => morePanel.evaluate((el) => el.contains(document.activeElement)))
+      .toBe(true)
 
     const projBtn = page.getByRole('button', { name: 'Projectors and multiview' })
     if (await projBtn.isVisible()) {
@@ -487,8 +524,7 @@ test.describe('Unified Overlays & Native Preview Hole Registry', () => {
     await firstFocusable.focus()
     await page.keyboard.press('Shift+Tab')
     await expect(morePanel).toHaveCount(0)
-    const backOnTrigger = await moreBtn.evaluate((btn) => document.activeElement === btn)
-    expect(backOnTrigger).toBe(true)
+    await expect(moreBtn).toBeFocused()
   })
 
   test('dynamic dialog height growth updates fc:preview-overlays via ResizeObserver (F1)', async ({
@@ -502,10 +538,11 @@ test.describe('Unified Overlays & Native Preview Hole Registry', () => {
     const dialog = page.locator('dialog[open]')
     const card = dialog.locator('[data-over-preview]').first()
     await assertOverlayFullyVisible(card)
-    await waitForNextFrameSync(page)
 
+    await expect
+      .poll(async () => (await card.boundingBox())?.height ?? Number.POSITIVE_INFINITY)
+      .toBeLessThan(500)
     const initialH = (await card.boundingBox())!.height
-    expect(initialH).toBeLessThan(500)
     await card.evaluate((el) => {
       const filler = document.createElement('div')
       filler.dataset.testGrowth = '1'
@@ -513,10 +550,10 @@ test.describe('Unified Overlays & Native Preview Hole Registry', () => {
       filler.style.flexShrink = '0'
       el.appendChild(filler)
     })
-    await waitForNextFrameSync(page)
 
-    const grownH = (await card.boundingBox())!.height
-    expect(grownH).toBeGreaterThanOrEqual(initialH + 100)
+    await expect
+      .poll(async () => (await card.boundingBox())?.height ?? 0)
+      .toBeGreaterThanOrEqual(initialH + 100)
     await expect
       .poll(async () => {
         return await page.evaluate((minH) => {
@@ -550,10 +587,23 @@ test.describe('Unified Overlays & Native Preview Hole Registry', () => {
     })
     await settled(page)
 
-    const stageBox = (await page.locator('[data-stage]').boundingBox())!
-    const switcherBox = (await page.getByRole('radiogroup', { name: 'Panel' }).boundingBox())!
-    const floatDockBox = (await page.locator('[data-dock="chat"]').boundingBox())!
-    expect(stageBox.y + stageBox.height).toBeLessThanOrEqual(switcherBox.y + 4)
-    expect(switcherBox.y + switcherBox.height).toBeLessThanOrEqual(floatDockBox.y + 4)
+    await expect
+      .poll(async () => {
+        const [stageBox, switcherBox, floatDockBox] = await Promise.all([
+          page.locator('[data-stage]').boundingBox(),
+          page.getByRole('radiogroup', { name: 'Panel' }).boundingBox(),
+          page.locator('[data-dock="chat"]').boundingBox(),
+        ])
+        if (!stageBox || !switcherBox || !floatDockBox) return { ready: false }
+        return {
+          ready: true,
+          stageAboveSwitcher: stageBox.y + stageBox.height <= switcherBox.y + 4,
+          switcherAboveFloat: switcherBox.y + switcherBox.height <= floatDockBox.y + 4,
+          stageBox,
+          switcherBox,
+          floatDockBox,
+        }
+      })
+      .toMatchObject({ ready: true, stageAboveSwitcher: true, switcherAboveFloat: true })
   })
 })

@@ -35,8 +35,9 @@ test.describe('Studio scene reorder and Studio Mode footer (Group E & Extra #3)'
     await page.setViewportSize({ width: 1280, height: 800 })
     await openRunningStudio(page)
 
-    const initial = await sceneNames(page)
-    expect(initial).toEqual(['Main', 'Gameplay', 'Chatting', 'BRB', 'Starting Soon', 'Ending'])
+    await expect
+      .poll(() => sceneNames(page))
+      .toEqual(['Main', 'Gameplay', 'Chatting', 'BRB', 'Starting Soon', 'Ending'])
     const baseUndo = await undoCount(page)
 
     // Drag an INACTIVE scene ('Gameplay', index 1) past 5 px onto bottom half of 'Chatting' (index 2).
@@ -64,8 +65,8 @@ test.describe('Studio scene reorder and Studio Mode footer (Group E & Extra #3)'
       'aria-current',
       'true',
     )
-    const afterMoveUndo = await undoCount(page)
-    expect(afterMoveUndo).toBe(baseUndo + 1)
+    await expect.poll(() => undoCount(page)).toBe(baseUndo + 1)
+    const afterMoveUndo = baseUndo + 1
 
     // Same-row >5 px horizontal drag on inactive Chatting never switches it on air.
     const movedChatBox = (await page.locator('[data-scene-name="Chatting"]').boundingBox())!
@@ -95,14 +96,9 @@ test.describe('Studio scene reorder and Studio Mode footer (Group E & Extra #3)'
     await page.mouse.move(brbBox.x + 24, brbBox.y + brbBox.height / 2, { steps: 2 })
     await page.mouse.up()
     await expect(page.locator('[data-scene-ghost]')).toHaveCount(0)
-    expect(await sceneNames(page)).toEqual([
-      'Main',
-      'Chatting',
-      'Gameplay',
-      'BRB',
-      'Starting Soon',
-      'Ending',
-    ])
+    await expect
+      .poll(() => sceneNames(page))
+      .toEqual(['Main', 'Chatting', 'Gameplay', 'BRB', 'Starting Soon', 'Ending'])
     await expect(page.locator('[data-scene-name="Main"] button')).toHaveAttribute(
       'aria-current',
       'true',
@@ -111,7 +107,7 @@ test.describe('Studio scene reorder and Studio Mode footer (Group E & Extra #3)'
       'aria-current',
       'true',
     )
-    expect(await undoCount(page)).toBe(afterMoveUndo)
+    await expect.poll(() => undoCount(page)).toBe(afterMoveUndo)
 
     // Adjacent-seam no-op drop pushes zero undo steps.
     const movedGameBox = (await page.locator('[data-scene-name="Gameplay"]').boundingBox())!
@@ -124,7 +120,7 @@ test.describe('Studio scene reorder and Studio Mode footer (Group E & Extra #3)'
     })
     await expect(page.locator('[data-drop-line]')).toHaveCount(0)
     await page.mouse.up()
-    expect(await undoCount(page)).toBe(afterMoveUndo)
+    await expect.poll(() => undoCount(page)).toBe(afterMoveUndo)
 
     // Undo restores the original scene order via keyboard shortcut.
     await page.keyboard.press('ControlOrMeta+z')
@@ -237,9 +233,11 @@ test.describe('Studio scene reorder and Studio Mode footer (Group E & Extra #3)'
 
     const scenesDock = page.getByRole('region', { name: 'Scenes' })
     await expect(scenesDock.locator('[data-drag-handle]').first()).toBeVisible()
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
-    ).toBe(true)
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+      )
+      .toBe(true)
 
     const chatBtn = page.locator('[data-scene-name="Chatting"] button')
     await chatBtn.focus()
@@ -261,9 +259,13 @@ test.describe('Studio scene reorder and Studio Mode footer (Group E & Extra #3)'
 
       const chatHandle = page.locator('[data-scene-name="Chatting"] [data-drag-handle]')
       await chatHandle.scrollIntoViewIfNeeded()
+      await expect
+        .poll(async () => {
+          const box = await chatHandle.boundingBox()
+          return Boolean(box && box.width >= 44 && box.height >= 44)
+        })
+        .toBe(true)
       const handleBox = (await chatHandle.boundingBox())!
-      expect(handleBox.width).toBeGreaterThanOrEqual(44)
-      expect(handleBox.height).toBeGreaterThanOrEqual(44)
 
       const mainBox = (await page.locator('[data-scene-name="Main"]').boundingBox())!
       const cdp = await page.context().newCDPSession(page)
