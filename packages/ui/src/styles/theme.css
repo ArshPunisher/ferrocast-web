@@ -10,6 +10,7 @@
   --color-line-strong: var(--fc-line-strong);
   --color-dock-head: var(--fc-dock-head);
   --color-text: var(--fc-text);
+  --color-icon: var(--fc-icon);
   --color-text-2: var(--fc-text-2);
   --color-text-3: var(--fc-text-3);
   --color-accent: var(--fc-accent);

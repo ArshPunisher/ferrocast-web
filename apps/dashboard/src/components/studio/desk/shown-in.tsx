@@ -75,7 +75,7 @@ export function ShownBadge({ item }: { item: Pick<EngineItem, 'name' | 'show'> }
       // Read as part of the row's name: "Chat, shown on the stream only".
       aria-label={`Shown ${show === 'stream' ? 'on the stream' : 'in the recording'} only`}
       title={SHOWN_LONG[show]}
-      className="inline-flex shrink-0 items-center text-text-2"
+      className="inline-flex shrink-0 items-center text-icon"
     >
       <Icon size={14} weight="fill" aria-hidden />
     </span>

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 const css = readFileSync(fileURLToPath(new URL('./tokens.css', import.meta.url)), 'utf8')
+const themeCss = readFileSync(fileURLToPath(new URL('./theme.css', import.meta.url)), 'utf8')
 
 /** The first value of `name` in the block that starts with `selector`. */
 function token(name: string, selector = ':root {'): string {
@@ -111,6 +112,7 @@ const OWN = [
   '--fc-line',
   '--fc-line-strong',
   '--fc-text',
+  '--fc-icon',
   '--fc-text-2',
   '--fc-text-3',
   '--fc-accent',
@@ -167,9 +169,17 @@ function own(id: string): Set<string> {
 }
 
 const hexOf = (m: Map<string, string>, name: string): string => {
-  const v = m.get(name)
-  if (!v || !/^#[0-9a-f]{6}$/i.test(v)) throw new Error(`${name} is not a hex colour: ${v}`)
-  return v
+  const seen = new Set<string>()
+  let cur = name
+  while (true) {
+    const v = m.get(cur)
+    if (!v) throw new Error(`${cur} is missing`)
+    if (/^#[0-9a-f]{6}$/i.test(v)) return v
+    const ref = /^var\((--fc-[a-z0-9-]+)\)$/i.exec(v)?.[1]
+    if (!ref || seen.has(cur)) throw new Error(`${name} is not a hex colour: ${v}`)
+    seen.add(cur)
+    cur = ref
+  }
 }
 
 describe('the ten themes', () => {
@@ -196,6 +206,37 @@ describe('the ten themes', () => {
     ])
       expect(t.has(name), `${id} lacks ${name}`).toBe(true)
     expect(t.get('color-scheme')).toBe(LIGHT.has(id) ? 'light' : 'dark')
+  })
+
+  it.each(THEME_IDS)(
+    '%s: idle icons (--fc-icon) track full text colour and clear 4.5:1 on every surface',
+    (id) => {
+      const t = resolved(id)
+      expect(t.get('--fc-icon')).toBe('var(--fc-text)')
+      expect(hexOf(t, '--fc-icon').toLowerCase()).toBe(hexOf(t, '--fc-text').toLowerCase())
+      for (const bg of [
+        '--fc-bg',
+        '--fc-surface-1',
+        '--fc-surface-2',
+        '--fc-surface-3',
+        '--fc-surface-inset',
+      ])
+        expect(
+          contrast(hexOf(t, '--fc-icon'), hexOf(t, bg)),
+          `${id}: --fc-icon on ${bg}`,
+        ).toBeGreaterThanOrEqual(4.5)
+    },
+  )
+
+  it('theme.css maps --color-icon onto --fc-icon and site/preview blocks declare --fc-icon', () => {
+    expect(themeCss).toMatch(/--color-icon:\s*var\(--fc-icon\);/)
+    const systemDarkCss = /@media \(prefers-color-scheme: dark\) \{([\s\S]*?)\n\}\n/.exec(
+      stripComments,
+    )?.[1]
+    expect(systemDarkCss).toBeTruthy()
+    expect(systemDarkCss).toMatch(/--fc-icon:\s*var\(--fc-text\);/)
+    expect(systemLightCss).toBeTruthy()
+    expect(systemLightCss).toMatch(/--fc-icon:\s*var\(--fc-text\);/)
   })
 
   it.each(THEME_IDS)(

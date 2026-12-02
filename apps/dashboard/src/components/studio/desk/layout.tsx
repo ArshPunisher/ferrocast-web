@@ -1475,7 +1475,7 @@ export function DockHeader({
       )}
     >
       {movable && (
-        <span aria-hidden className="grid h-6 w-4 place-items-center text-text-3">
+        <span aria-hidden className="grid h-6 w-4 place-items-center text-icon">
           <DotsSixVertical size={13} />
         </span>
       )}

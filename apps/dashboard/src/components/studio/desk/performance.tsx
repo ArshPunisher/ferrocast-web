@@ -102,7 +102,7 @@ export function PerformanceToggle({ panel = false }: { panel?: boolean } = {}) {
         className={cx(
           paused
             ? 'bg-accent-soft! text-accent-text! shadow-[inset_0_0_0_1px_var(--fc-accent-line)]!'
-            : 'text-text-2',
+            : 'text-text-2 [&_svg]:text-icon',
         )}
         onClick={() => toggle()}
       >
@@ -118,9 +118,8 @@ export function PerformanceToggle({ panel = false }: { panel?: boolean } = {}) {
       aria-pressed={paused}
       disabled={busy}
       className={cx(
-        paused
-          ? 'bg-accent-soft! text-accent-text! shadow-[inset_0_0_0_1px_var(--fc-accent-line)]!'
-          : 'text-text-2',
+        paused &&
+          'bg-accent-soft! text-accent-text! shadow-[inset_0_0_0_1px_var(--fc-accent-line)]!',
       )}
       onClick={() => toggle()}
     >

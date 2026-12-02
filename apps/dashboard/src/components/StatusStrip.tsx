@@ -22,7 +22,7 @@ const DOT: Record<string, string> = {
 
 function ConnectorIcon({ name, size }: { name: StatusChipItem['name']; size: number }) {
   return name === 'obs' ? (
-    <BrandIcon name="obs" size={size} className="text-text-2" />
+    <BrandIcon name="obs" size={size} className="text-icon" />
   ) : (
     <PlatformMark platform={name} size={size} />
   )

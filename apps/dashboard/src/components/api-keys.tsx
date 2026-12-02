@@ -120,7 +120,7 @@ export function ApiKeysSection() {
             </div>
           ) : v.keys.length === 0 ? (
             <div className="flex items-center gap-3 rounded-[10px] border border-dashed border-line-strong bg-surface-2 px-4 py-3.5">
-              <span className="grid size-9 shrink-0 place-items-center rounded-[10px] border border-line bg-surface-1 text-text-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-[10px] border border-line bg-surface-1 text-icon">
                 <Key size={18} aria-hidden="true" />
               </span>
               <div className="min-w-0">
@@ -141,7 +141,7 @@ export function ApiKeysSection() {
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Key size={18} className="shrink-0 text-text-3" aria-hidden="true" />
+                        <Key size={18} className="shrink-0 text-icon" aria-hidden="true" />
                         <span
                           className="truncate text-[16px] font-semibold text-text"
                           title={k.name}

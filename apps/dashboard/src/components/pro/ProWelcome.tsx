@@ -80,7 +80,7 @@ export function ProWelcome() {
           dismissWelcome(pro)
           setHidden(true)
         }}
-        className="fc-press inline-flex size-9 items-center justify-center self-start rounded-control text-text-3 hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+        className="fc-press inline-flex size-9 items-center justify-center self-start rounded-control text-icon hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
       >
         <X size={16} />
       </button>

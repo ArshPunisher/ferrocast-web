@@ -50,7 +50,7 @@ export function TranscriptPanel() {
           <MagnifyingGlass
             size={16}
             aria-hidden
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-3"
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-icon"
           />
           <Input
             type="search"

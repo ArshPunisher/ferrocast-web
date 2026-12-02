@@ -300,7 +300,7 @@ function AllViewers({ open, onClose, name }: { open: boolean; onClose: () => voi
             <MagnifyingGlass
               size={17}
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-text-3"
+              className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-icon"
             />
             <Input
               aria-label="Find a viewer"

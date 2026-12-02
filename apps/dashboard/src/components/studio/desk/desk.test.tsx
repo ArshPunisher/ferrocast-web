@@ -89,6 +89,7 @@ describe('kind colours', () => {
     expect(kindTone('coreaudio_input_capture')).toBe('var(--fc-ok)')
     expect(kindTone('some_plugin_audio_thing')).toBe('var(--fc-ok)')
     expect(kindTone('some_plugin_thing')).toBe(PLAIN_TONE)
+    expect(PLAIN_TONE).toBe('var(--fc-icon)')
     expect(kindTone('scene')).toBe('var(--fc-warn)')
   })
 

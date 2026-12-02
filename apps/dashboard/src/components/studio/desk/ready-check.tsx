@@ -363,10 +363,7 @@ export function ReadyCheck({
               <span className="text-text-3">{' · '}</span>
               <span className={cx('font-semibold', pillSubClass)}>{summaryText}</span>
             </span>
-            <span
-              className="ml-0.5 inline-grid shrink-0 place-items-center text-text-3"
-              aria-hidden
-            >
+            <span className="ml-0.5 inline-grid shrink-0 place-items-center text-icon" aria-hidden>
               <CaretUp size={13} weight="bold" />
             </span>
           </button>
@@ -376,7 +373,7 @@ export function ReadyCheck({
               onClick={handleDismiss}
               aria-label="Dismiss ready check"
               title="Dismiss"
-              className="fc-press mr-1 grid size-7 shrink-0 place-items-center rounded-full text-text-3 transition-colors hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+              className="fc-press mr-1 grid size-7 shrink-0 place-items-center rounded-full text-icon transition-colors hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
             >
               <X size={13} weight="bold" aria-hidden />
             </button>
@@ -423,7 +420,7 @@ export function ReadyCheck({
               onClick={handleCollapse}
               aria-label="Collapse ready check"
               title="Collapse"
-              className="fc-press grid size-6 shrink-0 place-items-center rounded-[6px] text-text-3 transition-colors hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+              className="fc-press grid size-6 shrink-0 place-items-center rounded-[6px] text-icon transition-colors hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
             >
               <CaretDown size={14} weight="bold" aria-hidden />
             </button>
@@ -432,7 +429,7 @@ export function ReadyCheck({
               onClick={handleDismiss}
               aria-label="Dismiss ready check"
               title="Dismiss"
-              className="fc-press grid size-6 shrink-0 place-items-center rounded-[6px] text-text-3 transition-colors hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+              className="fc-press grid size-6 shrink-0 place-items-center rounded-[6px] text-icon transition-colors hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
             >
               <X size={14} weight="bold" aria-hidden />
             </button>

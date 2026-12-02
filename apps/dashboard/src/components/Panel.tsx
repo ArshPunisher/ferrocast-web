@@ -13,7 +13,7 @@ export function Panel({
   description,
   scrolls,
   icon,
-  tone = 'var(--fc-arc)',
+  tone = 'var(--fc-icon)',
 }: {
   title?: ReactNode
   actions?: ReactNode

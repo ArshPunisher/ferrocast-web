@@ -212,7 +212,7 @@ function BanList() {
         <div className="relative">
           <MagnifyingGlass
             size={15}
-            className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-text-3"
+            className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-icon"
           />
           <label htmlFor="ban-search" className="sr-only">
             Search bans

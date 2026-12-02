@@ -566,9 +566,7 @@ function MuteButton({ a, onAudio }: Pick<ChannelProps, 'a' | 'onAudio'>) {
       // Filled both ways (owner, 11 Nov, as the eye and lock); muted is a solid red chip.
       className={cx(
         // `!`: the ghost button's own hover would clear the fill (owner, 11 Nov).
-        a.muted
-          ? 'bg-danger-fill! text-white! hover:brightness-110'
-          : 'text-text-2 hover:text-text',
+        a.muted ? 'bg-danger-fill! text-white! hover:brightness-110' : 'text-icon hover:text-text',
       )}
       onClick={() => onAudio({ muted: !a.muted })}
     >
@@ -590,7 +588,7 @@ function HearButton({ a, onAudio }: Pick<ChannelProps, 'a' | 'onAudio'>) {
       className={cx(
         hearing
           ? 'bg-[var(--fc-ok-fill)]! text-white! hover:brightness-110'
-          : 'text-text-3 hover:text-text',
+          : 'text-icon hover:text-text',
       )}
       onClick={() => onAudio({ monitor: hearing ? 'off' : 'me_and_stream' })}
     >
@@ -616,10 +614,7 @@ function LinkButton({
       title={linked ? 'Follows the main mix' : 'Its own volume and mute: click to follow main'}
       aria-pressed={linked}
       data-vertical-link={linked ? 'linked' : 'unlinked'}
-      className={cx(
-        linked ? 'text-accent-text' : 'text-text-3 hover:text-text',
-        small && 'size-5!',
-      )}
+      className={cx(linked ? 'text-accent-text' : 'text-icon hover:text-text', small && 'size-5!')}
       onClick={() => onAudio({ vertical_linked: !linked })}
     >
       <Icon size={small ? 12 : 15} weight="bold" />
@@ -702,9 +697,7 @@ function Row({ a, side, feed, locked, onAudio, onMenu, decay }: ChannelProps) {
             />
           </>
         )}
-        {locked && (
-          <LockSimple size={13} weight="bold" className="text-text-3" aria-label="Locked" />
-        )}
+        {locked && <LockSimple size={13} weight="bold" className="text-icon" aria-label="Locked" />}
         {/* The fader's setting, not the sound: 0 dB is full volume, as in OBS. The bar below
             shows how loud it is. */}
         <span

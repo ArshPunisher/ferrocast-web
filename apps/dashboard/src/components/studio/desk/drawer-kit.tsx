@@ -36,12 +36,12 @@ import { BOUNDS_LABEL, scaleFor, shownSize } from './transform'
 export function Band({
   title,
   icon: Icon,
-  tone,
+  tone = 'var(--fc-icon)',
   children,
 }: {
   title: ReactNode
   icon: PhIcon
-  tone: string
+  tone?: string
   children?: ReactNode
 }) {
   return (
@@ -411,7 +411,7 @@ export function PositionTab({ scene, item }: { scene: string; item: EngineItem }
   const turn = (((Math.round(t.rotation) % 360) + 360) % 360) as number
   return (
     <div className="flex flex-col">
-      <Band icon={ArrowsOutCardinal} tone="var(--fc-accent-text)" title="Place">
+      <Band icon={ArrowsOutCardinal} tone="var(--fc-icon)" title="Place">
         <Button
           size="xs"
           variant="ghost"
@@ -419,7 +419,7 @@ export function PositionTab({ scene, item }: { scene: string; item: EngineItem }
           disabled={off || busy !== null}
           onClick={() => act('reset')}
         >
-          <ArrowCounterClockwise size={12} weight="bold" /> Reset
+          <ArrowCounterClockwise size={12} weight="bold" className="text-icon" /> Reset
         </Button>
       </Band>
       <Prop label="Where">

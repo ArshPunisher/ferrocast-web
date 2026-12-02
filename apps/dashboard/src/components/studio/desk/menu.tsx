@@ -408,7 +408,7 @@ function MenuList({
                   className={
                     e.danger || e.tone
                       ? ''
-                      : 'text-text-2 group-focus:text-inherit group-aria-expanded:text-inherit'
+                      : 'text-icon group-focus:text-inherit group-aria-expanded:text-inherit'
                   }
                 />
               ) : null}
@@ -432,7 +432,7 @@ function MenuList({
               <CaretRight
                 size={12}
                 weight="bold"
-                className="text-text-3 group-focus:text-inherit group-aria-expanded:text-inherit"
+                className="text-icon group-focus:text-inherit group-aria-expanded:text-inherit"
               />
             )}
           </div>

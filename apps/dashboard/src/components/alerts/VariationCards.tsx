@@ -145,7 +145,7 @@ export function VariationCards({
                   type="button"
                   aria-label={`Remove ${label}`}
                   onClick={() => onDelete(i)}
-                  className="shrink-0 rounded-full p-1 text-text-3 hover:bg-danger/10 hover:text-danger focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+                  className="shrink-0 rounded-full p-1 text-icon hover:bg-danger/10 hover:text-danger focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
                 >
                   <Trash size={14} aria-hidden="true" />
                 </button>

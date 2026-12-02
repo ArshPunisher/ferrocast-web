@@ -1037,9 +1037,9 @@ export function SourcesDock() {
           {/* Filled, quiet grey; blue on the picked row (owner's pick F2, 11 Nov). The colour
               sits on the icon: the button's own would win. */}
           {item.visible ? (
-            <Eye size={16} weight="fill" className={on ? 'text-accent-text' : 'text-text-3'} />
+            <Eye size={16} weight="fill" className={on ? 'text-accent-text' : 'text-icon'} />
           ) : (
-            <EyeSlash size={16} weight="fill" className="text-text-3" />
+            <EyeSlash size={16} weight="fill" className="text-icon" />
           )}
         </IconButton>
         <IconButton
@@ -1053,9 +1053,9 @@ export function SourcesDock() {
           onClick={() => void act(item, item.locked ? 'unlock' : 'lock')}
         >
           {item.locked ? (
-            <LockSimple size={15} weight="fill" className="text-text-2" />
+            <LockSimple size={15} weight="fill" className="text-icon" />
           ) : (
-            <LockSimpleOpen size={15} weight="fill" className="text-text-3 opacity-50" />
+            <LockSimpleOpen size={15} weight="fill" className="text-icon opacity-50" />
           )}
         </IconButton>
       </div>

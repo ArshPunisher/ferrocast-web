@@ -534,7 +534,7 @@ const TONES: Record<string, string> = Object.fromEntries(
   KIND_GROUPS.flatMap((g) => g.entries.flatMap((e) => e.kinds.map((k) => [k, e.tone ?? g.tone]))),
 )
 /** Colour for the kinds "More" lists and anything unknown. */
-export const PLAIN_TONE = 'var(--fc-text-2)'
+export const PLAIN_TONE = 'var(--fc-icon)'
 
 /** A kind's colour: its group's in "Add a source" (sound kinds green). */
 export function kindTone(kind: string): string {

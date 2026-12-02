@@ -117,7 +117,7 @@ export function NoticeBanners({
               type="button"
               aria-label="Dismiss"
               onClick={() => dismiss(n.id)}
-              className="inline-flex size-7 shrink-0 items-center justify-center rounded-[8px] text-text-3 hover:bg-surface-3 hover:text-text"
+              className="inline-flex size-7 shrink-0 items-center justify-center rounded-[8px] text-icon hover:bg-surface-3 hover:text-text"
             >
               <X size={14} />
             </button>

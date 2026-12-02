@@ -545,7 +545,7 @@ function RemoteBody() {
                   key={d.id}
                   className="flex items-center gap-3 rounded-control border border-line bg-surface-2 px-3 py-3"
                 >
-                  <DeviceMobile size={22} className="shrink-0 text-text-3" aria-hidden="true" />
+                  <DeviceMobile size={22} className="shrink-0 text-icon" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
                     <p className="flex min-w-0 items-center gap-2">
                       <span className="truncate text-[16px] font-semibold text-text" title={d.name}>

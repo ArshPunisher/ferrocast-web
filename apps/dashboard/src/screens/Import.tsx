@@ -87,7 +87,7 @@ function Notes({ notes }: { notes: string[] }) {
     <ul className="mt-2 flex flex-col gap-1">
       {notes.map((t) => (
         <li key={t} className="flex gap-2 text-[14.5px] leading-snug text-text-2">
-          <Info size={15} className="mt-0.5 shrink-0 text-text-3" aria-hidden="true" />
+          <Info size={15} className="mt-0.5 shrink-0 text-icon" aria-hidden="true" />
           <span className="min-w-0 break-words">{t}</span>
         </li>
       ))}

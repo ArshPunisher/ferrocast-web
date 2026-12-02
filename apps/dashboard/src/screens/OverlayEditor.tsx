@@ -378,7 +378,7 @@ export function OverlayEditor({ id }: { id: string }) {
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         <a
           href={href({ name: 'overlays' })}
-          className="fc-press inline-flex size-9 items-center justify-center rounded-control text-text-3 hover:bg-surface-2 hover:text-text sm:size-10"
+          className="fc-press inline-flex size-9 items-center justify-center rounded-control text-icon hover:bg-surface-2 hover:text-text sm:size-10"
           aria-label="Back to overlays"
         >
           <CaretLeft size={18} />

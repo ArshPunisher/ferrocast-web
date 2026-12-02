@@ -404,7 +404,7 @@ export function CaptureForm({ opts, values, onChange, name }: FormIn & { name?: 
                           left.filter((x) => x !== id),
                         )
                       }
-                      className="grid size-5 shrink-0 place-items-center rounded-[4px] text-text-3 outline-none hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)]"
+                      className="grid size-5 shrink-0 place-items-center rounded-[4px] text-icon outline-none hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)]"
                     >
                       <X size={11} weight="bold" aria-hidden />
                     </button>

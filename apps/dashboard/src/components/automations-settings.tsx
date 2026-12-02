@@ -685,7 +685,7 @@ function RuleRow({
               'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-[8px] text-[13px] font-bold outline-none transition-colors duration-150 focus-visible:shadow-[var(--fc-focus)] disabled:opacity-60',
               sure
                 ? 'bg-danger-fill px-2.5 text-white'
-                : 'w-8 text-text-3 hover:bg-danger-soft hover:text-danger',
+                : 'w-8 text-icon hover:bg-danger-soft hover:text-danger',
             )}
           >
             <Trash size={15} weight={sure ? 'bold' : 'regular'} aria-hidden />

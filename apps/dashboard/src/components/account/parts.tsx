@@ -239,7 +239,7 @@ function UtilStack({ utils }: { utils: Utils }) {
                   : 'font-medium text-text-3 hover:text-text'
               }`}
             >
-              <Icon size={15} aria-hidden />
+              <Icon size={15} className={on ? undefined : 'text-icon'} aria-hidden />
               {label}
             </button>
           )
@@ -251,9 +251,9 @@ function UtilStack({ utils }: { utils: Utils }) {
           onClick={utils.openInBrowser}
           className="fc-press flex h-10 items-center gap-2.5 rounded-control px-2.5 text-[14.5px] font-medium text-text-2 hover:bg-surface-2 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
         >
-          <ArrowSquareOut size={17} className="text-text-3" aria-hidden />
+          <ArrowSquareOut size={17} className="text-icon" aria-hidden />
           <span className="flex-1 text-left">Open in browser</span>
-          <ArrowUpRight size={14} className="text-text-3" aria-hidden />
+          <ArrowUpRight size={14} className="text-icon" aria-hidden />
         </button>
       )}
       <hr className="mx-1 my-0.5 border-line" />
@@ -299,7 +299,7 @@ function Menu({
   }
 
   const item =
-    'flex h-[34px] w-full items-center gap-2.5 rounded-[8px] px-2 text-left text-[14.5px] text-text-2 hover:bg-surface-2 hover:text-text focus-visible:bg-surface-2 focus-visible:text-text focus-visible:outline-none'
+    'flex h-[34px] w-full items-center gap-2.5 rounded-[8px] px-2 text-left text-[14.5px] text-text-2 hover:bg-surface-2 hover:text-text focus-visible:bg-surface-2 focus-visible:text-text focus-visible:outline-none [&_svg]:text-icon hover:[&_svg]:text-inherit focus-visible:[&_svg]:text-inherit'
   const ThemeIcon = utils.theme === 'dark' ? Sun : Moon
   const go = (h: string) => {
     onClose(false)
@@ -484,11 +484,11 @@ export function SidebarAccount({
               void startSignIn().finally(() => setBusy(false))
             }}
           >
-            <span className="grid size-8 shrink-0 place-items-center rounded-full border border-dashed border-line-strong text-text-3">
+            <span className="grid size-8 shrink-0 place-items-center rounded-full border border-dashed border-line-strong text-icon">
               <UserCircle size={18} aria-hidden />
             </span>
             <Who title={<span className="truncate">Sign in</span>} sub="Pro on every PC" />
-            <SignIn size={16} className="shrink-0 text-text-3" aria-hidden />
+            <SignIn size={16} className="shrink-0 text-icon" aria-hidden />
           </button>
         )}
       </div>
@@ -527,7 +527,7 @@ export function SidebarAccount({
             }
             sub={line}
           />
-          <CaretUpDown size={16} className="relative shrink-0 text-text-3" aria-hidden />
+          <CaretUpDown size={16} className="relative shrink-0 text-icon" aria-hidden />
         </button>
       </div>
     </div>

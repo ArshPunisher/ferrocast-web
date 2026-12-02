@@ -338,7 +338,7 @@ export function ClipsTab() {
             <MagnifyingGlass
               size={16}
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-text-3"
+              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-icon"
             />
             <input
               type="search"
@@ -357,7 +357,7 @@ export function ClipsTab() {
                 type="button"
                 onClick={() => data.setQuery('')}
                 aria-label="Clear the search"
-                className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 place-items-center rounded-control text-text-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+                className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 place-items-center rounded-control text-icon hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
               >
                 <X size={14} aria-hidden="true" />
               </button>

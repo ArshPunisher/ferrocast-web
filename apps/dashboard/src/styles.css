@@ -650,7 +650,7 @@ body[data-scene-drag] iframe {
   color: var(--fc-text-2);
 }
 .fc-desk .fc-picked [data-icon-button] {
-  color: var(--fc-text-2);
+  color: var(--fc-icon);
 }
 .fc-desk .fc-picked [data-icon-button]:not(:disabled):hover {
   background-color: var(--fc-surface-3);

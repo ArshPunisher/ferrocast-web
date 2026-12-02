@@ -353,7 +353,7 @@ export function CustomCodePanel({
                             type="button"
                             aria-label={`Remove field ${f.label || f.key}`}
                             onClick={() => removeField(idx)}
-                            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-line text-text-3 hover:border-danger/60 hover:text-danger focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+                            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-line text-icon hover:border-danger/60 hover:text-danger focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
                           >
                             <Trash size={15} aria-hidden="true" />
                           </button>

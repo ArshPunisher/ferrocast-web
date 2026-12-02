@@ -63,7 +63,7 @@ interface Layout {
   hide?: string[]
 }
 
-const ARC = 'var(--fc-accent-text)'
+const ARC = 'var(--fc-icon)'
 const MOLTEN = 'var(--fc-molten-text)'
 const VIOLET = 'var(--fc-twitch)'
 const GREEN = 'var(--fc-ok)'
@@ -454,7 +454,7 @@ export function KindSettings({
       ))}
       {rest.length > 0 && (
         <section aria-label="More" className="flex flex-col">
-          <Band icon={DotsThreeCircle} tone="var(--fc-text-3)" title="More" />
+          <Band icon={DotsThreeCircle} tone="var(--fc-icon)" title="More" />
           <OptionsForm compact opts={rest} all={worded} values={values} onChange={onChange} />
         </section>
       )}
