@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseLiveFrame, sample, type FerroEvent, type LiveFrame } from '@ferrocast/api'
-import { currentToasts, toast } from '@ferrocast/ui'
+import { currentToasts, dismissToast, toast } from '@ferrocast/ui'
 import {
   beginLinksLoad,
   cloudModerationKey,
@@ -45,6 +45,7 @@ const chat = (id: string, text = 'hi'): FerroEvent => ({
 const ev = (data: FerroEvent): LiveFrame => ({ v: 1, type: 'event', data })
 
 beforeEach(() => {
+  for (const t of currentToasts()) dismissToast(t.id)
   useLive.setState({
     conn: null,
     remote: null,
@@ -62,6 +63,10 @@ beforeEach(() => {
     goals: null,
     resyncs: 0,
   })
+})
+
+afterEach(() => {
+  for (const t of currentToasts()) dismissToast(t.id)
 })
 
 describe('live store', () => {
@@ -204,7 +209,7 @@ describe('live store', () => {
       now.mockRestore()
     }
   })
-  it('a notice with the same key replaces the shown one', () => {
+  it('a notice with the same key replaces the shown one in place as a toast', () => {
     const n = (key: string | undefined, message: string): LiveFrame =>
       ({ v: 1, type: 'notice', data: { key, level: 'warn', message } }) as LiveFrame
     useLive
@@ -221,8 +226,51 @@ describe('live store', () => {
       'Twitch is connected.',
       'Same words.',
     ])
+    expect(currentToasts().map((t) => t.message)).toEqual([
+      'Twitch is connected.',
+      'The Discord post didn’t go out.',
+      'Same words.',
+    ])
   })
-  it('keeps at most three notices', () => {
+  it('mic-link notice does not repeat while shown, and calm recovery replaces the dropped warning', () => {
+    const micNotice = (level: 'warn' | 'info', message: string): LiveFrame =>
+      ({
+        v: 1,
+        type: 'notice',
+        data: { key: 'mic-link', level, message },
+      }) as LiveFrame
+    useLive.getState().apply([micNotice('warn', 'Your mic dropped out. Checking the connection.')])
+    expect(useLive.getState().notices).toHaveLength(1)
+    expect(useLive.getState().notices[0]).toMatchObject({
+      key: 'mic-link',
+      level: 'warn',
+      message: 'Your mic dropped out. Checking the connection.',
+    })
+    expect(currentToasts().map((t) => t.message)).toEqual([
+      'Your mic dropped out. Checking the connection.',
+    ])
+
+    // Sending another dropped notice while still shown does not repeat/stack it.
+    useLive.getState().apply([micNotice('warn', 'Your mic dropped out. Checking the connection.')])
+    expect(useLive.getState().notices).toHaveLength(1)
+    expect(currentToasts()).toHaveLength(1)
+
+    // When the mic comes back, the calm notice replaces the dropped one.
+    useLive.getState().apply([micNotice('info', 'Your mic is back.')])
+    expect(useLive.getState().notices).toHaveLength(1)
+    expect(useLive.getState().notices[0]).toMatchObject({
+      key: 'mic-link',
+      level: 'info',
+      message: 'Your mic is back.',
+    })
+    expect(currentToasts()).toHaveLength(1)
+    expect(currentToasts()[0]).toMatchObject({
+      key: 'mic-link',
+      tone: 'info',
+      message: 'Your mic is back.',
+    })
+  })
+  it('keeps at most four notices and dismisses associated toasts via dismissNotice', () => {
     useLive
       .getState()
       .apply(
@@ -232,7 +280,12 @@ describe('live store', () => {
             ({ v: 1, type: 'notice', data: { level: 'warn', message: `n${i}` } }) as LiveFrame,
         ),
       )
-    expect(useLive.getState().notices.map((n) => n.message)).toEqual(['n3', 'n4', 'n5'])
+    expect(useLive.getState().notices.map((n) => n.message)).toEqual(['n2', 'n3', 'n4', 'n5'])
+    expect(currentToasts().map((t) => t.message)).toEqual(['n2', 'n3', 'n4', 'n5'])
+
+    const firstId = useLive.getState().notices[0]!.id
+    useLive.getState().dismissNotice(firstId)
+    expect(currentToasts().map((t) => t.message)).toEqual(['n3', 'n4', 'n5'])
   })
   it('the feed shows alertable events newest first', () => {
     const f = sample('follow', 'twitch', 1) as FerroEvent

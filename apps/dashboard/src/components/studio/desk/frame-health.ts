@@ -38,7 +38,7 @@ export const FRAME_HEALTH = {
 export type FrameLevel = 'ok' | 'warn' | 'bad'
 
 /** Why frames were missed, in the order a tie is settled. */
-export type MissCause = 'drawing' | 'encoder' | 'upload' | 'resize'
+export type MissCause = 'drawing' | 'gpu' | 'encoder' | 'upload' | 'resize'
 
 export interface MissRead {
   /** Colour for the panel: from the last 60 s. */
@@ -77,10 +77,12 @@ export function levelFrom(perSecond: number[]): FrameLevel {
  *   the encoder up, so the encoder's trouble is the line's).
  */
 export function causesOf(r: Recent): { cause: MissCause; frames: number }[] {
-  const loop = r.render + r.encode
+  const gpu = r.gpu ?? 0
+  const loop = r.render + r.encode + gpu
   const encoderSide = r.encode + r.skipped
   const list: { cause: MissCause; frames: number }[] = [
     { cause: 'drawing', frames: r.render },
+    { cause: 'gpu', frames: gpu },
     { cause: 'encoder', frames: r.upload_trouble ? 0 : encoderSide },
     { cause: 'upload', frames: r.upload_trouble ? encoderSide : 0 },
   ]
@@ -95,14 +97,15 @@ export function causesOf(r: Recent): { cause: MissCause; frames: number }[] {
 export function readMisses(e: EngineStats['engine']): MissRead {
   const r = e.missed_recent
   if (!r) {
-    const bad = e.frames > 0 && e.lagged / e.frames > FRAME_HEALTH.legacyShare
+    const lagged = Math.max(e.lagged, e.missed_gpu ?? 0)
+    const bad = e.frames > 0 && lagged / e.frames > FRAME_HEALTH.legacyShare
     const skippedBad =
       (e.encoded ?? 0) > 0 && (e.skipped ?? 0) / (e.encoded ?? 1) > FRAME_HEALTH.legacyShare
     return {
       level: bad || skippedBad ? 'bad' : 'ok',
-      missed: e.lagged,
+      missed: lagged,
       skipped: e.skipped ?? 0,
-      cause: null,
+      cause: (e.missed_gpu ?? 0) > 0 && e.missed_gpu! >= e.lagged ? 'gpu' : null,
       causes: [],
       perSecond: [],
       recent: false,
@@ -112,7 +115,7 @@ export function readMisses(e: EngineStats['engine']): MissRead {
   const causes = causesOf(r)
   return {
     level: levelFrom(perSecond),
-    missed: r.render + r.encode,
+    missed: r.render + r.encode + (r.gpu ?? 0),
     skipped: r.skipped,
     cause: causes[0]?.cause ?? null,
     causes,
@@ -124,6 +127,7 @@ export function readMisses(e: EngineStats['engine']): MissRead {
 /** The few words for a cause. */
 export const CAUSE_TEXT: Record<MissCause, string> = {
   drawing: 'Drawing fell behind',
+  gpu: 'Waiting for the GPU',
   encoder: 'Encoder overloaded',
   upload: 'Upload too slow',
   resize: 'Window resize',
@@ -132,6 +136,7 @@ export const CAUSE_TEXT: Record<MissCause, string> = {
 /** What to do about it, behind the (i). */
 export const CAUSE_FIX: Record<MissCause, string> = {
   drawing: 'The computer drew frames late. Use fewer or smaller sources, or a lower frame rate.',
+  gpu: 'The graphics card held frame rendering back. Lower game quality, close GPU-heavy apps, or use a lower frame rate.',
   encoder: 'The encoder fell behind. Lower the quality or resolution, or use the hardware encoder.',
   upload:
     'The connection could not carry the stream, which backed the encoder up. Lower the bitrate, or turn on Auto quality.',

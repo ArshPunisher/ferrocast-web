@@ -13,6 +13,7 @@ import {
   SquaresFour,
 } from '@phosphor-icons/react'
 import {
+  describeError,
   type EngineAudio,
   type EngineAudioCanvas,
   type EngineItem,
@@ -21,6 +22,7 @@ import {
   type EngineOption,
   type EngineSettings,
   type EngineSourceUse,
+  isEverywhere,
 } from '@ferrocast/api'
 import {
   Button,
@@ -663,13 +665,144 @@ export function freeChannel(isMic: boolean, used: ReadonlySet<number>): number |
   return (isMic ? [3, 4, 5, 6] : [1, 2]).find((ch) => !used.has(ch)) ?? null
 }
 
+export interface ExistingSoundInfo {
+  name: string
+  kind: string
+  scenes: string[]
+  settings: EngineSettings | null
+  channel: number | null
+  globalMain: boolean
+  globalVertical: boolean
+}
+
+/** Finds an existing sound source matching the chosen device (or desktop output when device-less). */
+export function matchSoundDevice(
+  candidates: readonly ExistingSoundInfo[],
+  deviceKey: string | null,
+  deviceValue: unknown,
+  entryKey: string,
+): ExistingSoundInfo | null {
+  let matches: ExistingSoundInfo[] = []
+  if (deviceKey !== null) {
+    if (deviceValue === undefined || deviceValue === null || deviceValue === '') return null
+    const target = String(deviceValue)
+    matches = candidates.filter((c) => {
+      const v = c.settings?.[deviceKey]
+      return v !== undefined && v !== null && String(v) === target
+    })
+  } else if (entryKey === 'desktop') {
+    matches = candidates.filter((c) => {
+      const t = c.settings?.type
+      return t === undefined || t === 0
+    })
+  }
+  return matches.find((m) => m.channel !== null) ?? matches[0] ?? null
+}
+
+/** Existing sound source names already surfaced by picking a device in `Pick one`. */
+export function matchedSoundDeviceNames(
+  candidates: readonly ExistingSoundInfo[],
+  deviceKey: string | null,
+  deviceValues: readonly unknown[],
+  entryKey: string,
+): Set<string> {
+  const names = new Set<string>()
+  if (deviceKey === null) return names
+  for (const val of deviceValues) {
+    const match = matchSoundDevice(candidates, deviceKey, val, entryKey)
+    if (match) names.add(match.name)
+  }
+  return names
+}
+
+/** How to share an existing sound into `canvas` / `scene`: global route when it plays everywhere, else scene item. */
+export function soundShareAction(
+  match: Pick<ExistingSoundInfo, 'scenes' | 'channel'>,
+  canvas: 'main' | 'vertical',
+  scene: string,
+): { kind: 'audio'; flag: 'global_main' | 'global_vertical' } | { kind: 'scene'; needed: boolean } {
+  if (match.channel !== null) {
+    return { kind: 'audio', flag: canvas === 'vertical' ? 'global_vertical' : 'global_main' }
+  }
+  return { kind: 'scene', needed: !match.scenes.includes(scene) }
+}
+
+/** Loads device settings and global-channel info for sound sources matching the picked kind. */
+function useSoundInventory(
+  api: EngineApi,
+  enabled: boolean,
+  candidates: readonly EngineSourceUse[],
+  wideScene: string | undefined,
+  tallScene: string | undefined,
+  currentAudio: readonly EngineAudio[] | null | undefined,
+): { list: ExistingSoundInfo[]; ready: boolean } {
+  const requestKey =
+    enabled && candidates.length > 0
+      ? JSON.stringify([
+          wideScene ?? '',
+          tallScene ?? '',
+          candidates.map((c) => [c.name, c.scenes]),
+        ])
+      : ''
+  const [state, setState] = useState<{ key: string; list: ExistingSoundInfo[] }>({
+    key: '',
+    list: [],
+  })
+  useEffect(() => {
+    if (!enabled || candidates.length === 0) {
+      setState({ key: '', list: [] })
+      return
+    }
+    let alive = true
+    void Promise.all([
+      wideScene
+        ? api.audio(wideScene, 'main').catch(() => [] as EngineAudio[])
+        : Promise.resolve([]),
+      tallScene
+        ? api.audio(tallScene, 'vertical').catch(() => [] as EngineAudio[])
+        : Promise.resolve([]),
+      ...candidates.map((s) => api.settings(s.name).catch(() => null)),
+    ]).then(([wideList, tallList, ...settingsList]) => {
+      if (!alive) return
+      const byName = new Map<string, EngineAudio>()
+      for (const a of [...(currentAudio ?? []), ...wideList, ...tallList]) {
+        const prev = byName.get(a.name)
+        if (!prev || (prev.channel === null && a.channel !== null)) byName.set(a.name, a)
+      }
+      setState({
+        key: requestKey,
+        list: candidates.map((s, i) => {
+          const row = byName.get(s.name)
+          const globalMain = row ? isEverywhere(row, 'main') : false
+          const globalVertical = row ? isEverywhere(row, 'vertical') : false
+          return {
+            name: s.name,
+            kind: s.kind,
+            scenes: s.scenes,
+            settings: settingsList[i] ?? null,
+            channel: row?.channel ?? null,
+            globalMain,
+            globalVertical,
+          }
+        }),
+      })
+    })
+    return () => {
+      alive = false
+    }
+  }, [api, enabled, candidates, wideScene, tallScene, currentAudio, requestKey])
+  const ready = requestKey === '' || state.key === requestKey
+  return { list: requestKey !== '' && ready ? state.list : [], ready }
+}
+
 /** The right side: devices or settings for the kind, a name, and Add. */
 function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => void }) {
   const { api, allScenes, pictureScenes, audio, refresh, kinds, select, items, canvas, scenes } =
     useDesk()
   // A scene of each picture, to read the global channels both of them use.
-  const wideScene = scenes.data?.scenes[0]?.name
-  const tallScene = scenes.data?.vertical?.scenes[0]?.name
+  const wideScene = scenes.data?.scenes[0]?.name ?? (canvas === 'main' ? scene : undefined)
+  const tallScene =
+    scenes.data?.vertical?.scenes[0]?.name ?? (canvas === 'vertical' ? scene : undefined)
   const { run, busy } = useAction()
   const isScene = !!c.entry.scene
   // The form shows at once from what was read before; the devices are read again meanwhile.
@@ -709,6 +842,9 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
   const [edits, setEdits] = useState<EngineSettings>({})
   const [name, setName] = useState<string | null>(null)
   const [visible, setVisible] = useState(true)
+  const [actionError, setActionError] = useState<{ message: string; hint: string | null } | null>(
+    null,
+  )
   const sound = SOUND.has(c.entry.key)
   const [everywhere, setEverywhere] = useState(soundIsEverywhereByDefault(c.entry.key, canvas))
   // A capture card or camera: its own sound device, to add with it.
@@ -727,6 +863,27 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
   const onStage = useOnStageDevices(api, c.entry.kinds, deviceKey, items.data)
 
   const sourcesNow = srcs.data ?? (lastSources?.api === api ? lastSources.list : null)
+  const soundCandidates = useMemo(
+    () =>
+      sound
+        ? (sourcesNow ?? []).filter(
+            (s) =>
+              c.entry.kinds.includes(s.kind) &&
+              (s.capture === undefined ||
+                typeof c.entry.settings?.type !== 'number' ||
+                s.capture === c.entry.settings.type),
+          )
+        : [],
+    [sound, sourcesNow, c.entry.kinds, c.entry.settings],
+  )
+  const { list: soundInventory, ready: soundInventoryReady } = useSoundInventory(
+    api,
+    sound && !isScene,
+    soundCandidates,
+    wideScene,
+    tallScene,
+    audio.data,
+  )
   if (form.error) return <LoadError error={form.error} onRetry={form.reload} />
   if (srcs.error && !sourcesNow) return <LoadError error={srcs.error} onRetry={srcs.reload} />
   const formNow: [EngineOption[], EngineSettings] | null = isScene ? [[], {}] : form.data
@@ -789,21 +946,62 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
       ? 'scene'
       : 'source'
     : null
-  const reuse = isScene
+  const pickedDeviceVal = dev && device !== null ? dev.values[device] : undefined
+  const matchedSound =
+    sound && !isScene
+      ? matchSoundDevice(soundInventory, dev ? dev.key : null, pickedDeviceVal, c.entry.key)
+      : null
+  const devMatchedNames =
+    sound && !isScene && dev && soundInventoryReady
+      ? matchedSoundDeviceNames(soundInventory, dev.key, dev.values, c.entry.key)
+      : new Set<string>()
+  type ReuseOption = {
+    name: string
+    where: string
+    globalMatch: ExistingSoundInfo | null
+  }
+  const reuse: ReuseOption[] = isScene
     ? // A scene shown in a scene: one of the same picture's.
       pictureScenes
         .filter((s) => s.name !== scene)
-        .map((s) => ({ name: s.name, where: `${s.items} sources` }))
-    : (srcs.data ?? [])
-        .filter((s) => c.entry.kinds.includes(s.kind) && !s.scenes.includes(scene))
-        // A screen capture's mode must match: "Window" doesn't offer a whole screen.
-        .filter(
-          (s) =>
-            s.capture === undefined ||
-            typeof c.entry.settings?.type !== 'number' ||
-            s.capture === c.entry.settings.type,
-        )
-        .map((s) => ({ name: s.name, where: `In ${s.scenes.join(', ')}` }))
+        .map((s) => ({ name: s.name, where: `${s.items} sources`, globalMatch: null }))
+    : sound && !soundInventoryReady
+      ? []
+      : (srcs.data ?? [])
+          .filter((s) => c.entry.kinds.includes(s.kind) && !s.scenes.includes(scene))
+          // A screen capture's mode must match: "Window" doesn't offer a whole screen.
+          .filter(
+            (s) =>
+              s.capture === undefined ||
+              typeof c.entry.settings?.type !== 'number' ||
+              s.capture === c.entry.settings.type,
+          )
+          .filter(
+            (s) => (!matchedSound || s.name !== matchedSound.name) && !devMatchedNames.has(s.name),
+          )
+          .flatMap((s): ReuseOption[] => {
+            if (sound) {
+              const info = soundInventory.find((x) => x.name === s.name) ?? null
+              if (info && info.channel !== null) {
+                const alreadyHere = canvas === 'vertical' ? info.globalVertical : info.globalMain
+                if (alreadyHere) return []
+                return [
+                  {
+                    name: s.name,
+                    where: canvas === 'vertical' ? 'Everywhere on main' : 'Everywhere on vertical',
+                    globalMatch: info,
+                  },
+                ]
+              }
+            }
+            return [
+              {
+                name: s.name,
+                where: s.scenes.length > 0 ? `In ${s.scenes.join(', ')}` : 'In your Studio',
+                globalMatch: null,
+              },
+            ]
+          })
   // Sound devices heard everywhere go on a free global channel (desktop 1-2, mics 3-6).
   // The spots both pictures use are counted, not only this picture's list.
   const used =
@@ -815,6 +1013,7 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
 
   /** One of Ferrocast's overlays, as a web page at its own size, fitted to the screen. */
   const addOverlay = async (o: { name: string; url: string; width: number; height: number }) => {
+    setActionError(null)
     const source = {
       kind: c.kind,
       name: freeName(o.name, taken),
@@ -823,13 +1022,18 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
     const overlay = await run(
       'overlay',
       async () => {
-        const made = await api.addSource(scene, source, true)
-        // Alert sounds: heard by you as well as the stream (OBS's browser source plays them
-        // on the computer too). Without this they only reached viewers.
-        await api.setAudio(source.name, { monitor: 'me_and_stream' }).catch(() => undefined)
-        return made
+        try {
+          const made = await api.addSource(scene, source, true)
+          // Alert sounds: heard by you as well as the stream (OBS's browser source plays them
+          // on the computer too). Without this they only reached viewers.
+          await api.setAudio(source.name, { monitor: 'me_and_stream' }).catch(() => undefined)
+          return made
+        } catch (err) {
+          setActionError(describeError(err))
+          throw err
+        }
       },
-      { success: `Added ${source.name}.` },
+      { quiet: true, success: `Added ${source.name}.` },
     )
     finish(overlay, overlay?.item.id)
   }
@@ -839,11 +1043,59 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
     refresh()
     onDone()
   }
+  const shareExisting = async (match: Pick<ExistingSoundInfo, 'name' | 'scenes' | 'channel'>) => {
+    setActionError(null)
+    const plan = soundShareAction(match, canvas, scene)
+    const ok = await run(
+      'share',
+      async () => {
+        try {
+          if (plan.kind === 'audio') {
+            await api.setAudio(match.name, { [plan.flag]: true })
+            return true
+          }
+          if (plan.needed) {
+            return await api.addExisting(scene, match.name)
+          }
+          return true
+        } catch (err) {
+          setActionError(describeError(err))
+          throw err
+        }
+      },
+      {
+        quiet: true,
+        once: true,
+        success:
+          plan.kind === 'audio'
+            ? `${match.name} plays in every ${tallSide ? 'vertical ' : ''}scene.`
+            : `Using ${match.name}.`,
+      },
+    )
+    if (ok && typeof ok === 'object' && 'item' in ok) {
+      finish(ok, ok.item.id)
+    } else {
+      finish(ok)
+    }
+  }
   const addExisting = async (n: string) => {
-    const r = await run('reuse', () => api.addExisting(scene, n), { success: `Added ${n}.` })
+    setActionError(null)
+    const r = await run(
+      'reuse',
+      async () => {
+        try {
+          return await api.addExisting(scene, n)
+        } catch (err) {
+          setActionError(describeError(err))
+          throw err
+        }
+      },
+      { quiet: true, success: `Added ${n}.` },
+    )
     finish(r, r?.item.id)
   }
   const add = async () => {
+    setActionError(null)
     const settings: EngineSettings = {
       ...(c.entry.settings ?? {}),
       ...edits,
@@ -855,22 +1107,42 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
         await run(
           'add',
           async () => {
-            // Read again just now: a spot taken since the dialog opened is never overwritten.
-            // A read that fails stops it: a spot is never chosen from half the picture.
-            const now = await usedChannels(api, wideScene, tallScene)
-            const spot = freeChannel(c.entry.key === 'mic', now)
-            if (spot === null) throw new Error('All six device spots are used.')
-            // Everywhere on this picture only: the other one does not play it.
-            await api.setChannel(spot, source, { main: !tallSide, vertical: tallSide })
-            return true
+            try {
+              // Read again just now: a spot taken since the dialog opened is never overwritten.
+              // A read that fails stops it: a spot is never chosen from half the picture.
+              const now = await usedChannels(api, wideScene, tallScene)
+              const spot = freeChannel(c.entry.key === 'mic', now)
+              if (spot === null) throw new Error('All six device spots are used.')
+              // Everywhere on this picture only: the other one does not play it.
+              await api.setChannel(spot, source, { main: !tallSide, vertical: tallSide })
+              return true
+            } catch (err) {
+              setActionError(describeError(err))
+              throw err
+            }
           },
-          { success: `${source.name} plays in every ${tallSide ? 'vertical ' : ''}scene.` },
+          {
+            quiet: true,
+            success: `${source.name} plays in every ${tallSide ? 'vertical ' : ''}scene.`,
+          },
         ),
       )
     }
-    const made = await run('add', () => api.addSource(scene, source, !!c.entry.fit), {
-      success: (m) => (m.reused ? reusedNote(m.item.name) : `Added ${source.name}.`),
-    })
+    const made = await run(
+      'add',
+      async () => {
+        try {
+          return await api.addSource(scene, source, !!c.entry.fit)
+        } catch (err) {
+          setActionError(describeError(err))
+          throw err
+        }
+      },
+      {
+        quiet: true,
+        success: (m) => (m.reused ? reusedNote(m.item.name) : `Added ${source.name}.`),
+      },
+    )
     if (made && !visible) await api.editItem(scene, made.item.id, 'hide').catch(() => undefined)
     // The new source is the one selected: its properties are what is edited next (S18 B3).
     // Its own sound, in this scene, heard by you and the stream (a console through a capture
@@ -878,29 +1150,125 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
     // there (the same one, not the device opened again); else its sound is added new.
     if (made && withSound && soundName && micKind && micDev) {
       const at = micDev.choices.indexOf(soundName)
-      const device = micDev.values[at]
-      await run('add-sound', async () => {
-        const mics = (srcs.data ?? []).filter((x) => x.kind === micKind)
-        for (const m of mics) {
-          const set = await api.settings(m.name).catch(() => null)
-          if (set?.[micDev.key] !== device) continue
-          if (!m.scenes.includes(scene)) await api.addExisting(scene, m.name)
-          return true
-        }
-        const snd = {
-          kind: micKind,
-          name: freeName(soundName, taken),
-          settings: { [micDev.key]: device },
-        }
-        await api.addSource(scene, snd)
-        await api.setAudio(snd.name, { monitor: 'me_and_stream' })
-        return true
-      })
+      const micVal = micDev.values[at]
+      await run(
+        'add-sound',
+        async () => {
+          try {
+            const mics = (srcs.data ?? []).filter((x) => x.kind === micKind)
+            for (const m of mics) {
+              const set = await api.settings(m.name).catch(() => null)
+              if (set?.[micDev.key] !== micVal) continue
+              if (!m.scenes.includes(scene)) await api.addExisting(scene, m.name)
+              return true
+            }
+            const snd = {
+              kind: micKind,
+              name: freeName(soundName, taken),
+              settings: { [micDev.key]: micVal },
+            }
+            await api.addSource(scene, snd)
+            await api.setAudio(snd.name, { monitor: 'me_and_stream' })
+            return true
+          } catch (err) {
+            setActionError(describeError(err))
+            throw err
+          }
+        },
+        { quiet: true },
+      )
     }
     finish(made, made?.item.id)
   }
 
   const Icon = c.entry.icon
+  const waitingForSounds =
+    sound && !isScene && !srcs.error && (srcs.loading || !soundInventoryReady)
+  const addDisabled =
+    !shownName.trim() ||
+    !!clash ||
+    noDevices ||
+    (!!dev && device === null) ||
+    needsFile ||
+    waitingForSounds ||
+    busy !== null
+  const nameBlock = !isScene && !c.entry.overlays && (
+    <>
+      <div className="flex flex-col gap-3">
+        <Field label="Name" className="min-w-0">
+          {(p) => (
+            <Input
+              {...p}
+              className="h-8! rounded-[6px]! text-[13px]!"
+              value={shownName}
+              maxLength={100}
+              required
+              autoComplete="off"
+              onChange={(e) => setName(e.target.value)}
+              aria-invalid={clash ? true : undefined}
+              aria-describedby={clash ? 'add-name-clash' : undefined}
+            />
+          )}
+        </Field>
+      </div>
+      {clash && (
+        <p
+          id="add-name-clash"
+          role="alert"
+          className="-mt-2 m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-semibold text-danger"
+        >
+          There&apos;s already a {clash} called &ldquo;{shownName.trim()}&rdquo;. Scenes and sources
+          need different names.
+          <button
+            type="button"
+            className="font-bold text-accent-text underline underline-offset-2"
+            onClick={() => setName(freeName(shownName.trim(), taken))}
+          >
+            Use &ldquo;{freeName(shownName.trim(), taken)}&rdquo;
+          </button>
+        </p>
+      )}
+    </>
+  )
+  const settingsDetails = !isScene && !c.entry.overlays && !dev && !noDevices && (
+    <details className="group rounded-control border border-line" open={!c.entry.device}>
+      <summary className="cursor-pointer list-none px-3 py-2.5 text-[13px] font-semibold text-accent-text">
+        Settings
+      </summary>
+      <div className="border-t border-line p-3">
+        <OptionsForm
+          opts={opts}
+          values={{ ...defaults, ...(c.entry.settings ?? {}), ...edits }}
+          onChange={(k, v) => setEdits((p) => ({ ...p, [k]: v }))}
+        />
+      </div>
+    </details>
+  )
+  const soundSwitch = sound && (
+    <div>
+      <Switch
+        label="Every scene"
+        checked={global}
+        disabled={channel === null || busy !== null}
+        description={
+          channel === null
+            ? 'All six device spots are used.'
+            : `On: heard in every ${canvas === 'vertical' ? 'vertical' : 'main'} scene, not on the other picture.`
+        }
+        onChange={setEverywhere}
+      />
+    </div>
+  )
+  const errorBanner = actionError && (
+    <div
+      role="alert"
+      data-testid="add-source-error"
+      className="flex flex-col gap-0.5 rounded-control border border-danger/30 bg-danger-soft px-3 py-2.5 text-[13px]"
+    >
+      <p className="m-0 font-semibold text-danger">{actionError.message}</p>
+      {actionError.hint && <p className="m-0 text-text-2">{actionError.hint}</p>}
+    </div>
+  )
   return (
     <form
       className="flex min-h-full min-w-0 flex-col gap-4"
@@ -909,46 +1277,10 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
         void add()
       }}
     >
-      {/* The name first; how it's added and Add sit in a bar at the bottom that stays in view
-          (owner, 28 Oct: they sat oddly beside the name). */}
-      {!isScene && !c.entry.overlays && (
-        <>
-          <div className="flex flex-col gap-3">
-            <Field label="Name" className="min-w-0">
-              {(p) => (
-                <Input
-                  {...p}
-                  className="h-8! rounded-[6px]! text-[13px]!"
-                  value={shownName}
-                  maxLength={100}
-                  required
-                  autoComplete="off"
-                  onChange={(e) => setName(e.target.value)}
-                  aria-invalid={clash ? true : undefined}
-                  aria-describedby={clash ? 'add-name-clash' : undefined}
-                />
-              )}
-            </Field>
-          </div>
-          {clash && (
-            <p
-              id="add-name-clash"
-              role="alert"
-              className="-mt-2 m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-semibold text-danger"
-            >
-              There&apos;s already a {clash} called &ldquo;{shownName.trim()}&rdquo;. Scenes and
-              sources need different names.
-              <button
-                type="button"
-                className="font-bold text-accent-text underline underline-offset-2"
-                onClick={() => setName(freeName(shownName.trim(), taken))}
-              >
-                Use &ldquo;{freeName(shownName.trim(), taken)}&rdquo;
-              </button>
-            </p>
-          )}
-        </>
-      )}
+      {/* The name first unless a duplicate sound device already is a source: then "Use <name>"
+          comes before adding a separate copy. */}
+      {!matchedSound && nameBlock}
+      {!matchedSound && errorBanner}
       {!!srcs.error && !srcs.data && <LoadError error={srcs.error} onRetry={srcs.reload} />}
       {NEEDS_SCREEN.has(c.entry.key) && <ScreenAccess />}
       {noDevices && (
@@ -963,7 +1295,7 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
       )}
       {dev && !noDevices && (
         <div role="group" aria-labelledby="add-pick-one" className="flex flex-col gap-2.5">
-          <div className="mb-1 flex items-center gap-2">
+          <div className="mb-1 flex flex-wrap items-center gap-2">
             <h4 id="add-pick-one" className="m-0 text-[13px] font-bold text-text-2">
               Pick one
             </h4>
@@ -1049,10 +1381,64 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
                   value={dev.values[i]}
                   refreshKey={stillRefresh}
                   repeat={onStage.has(String(dev.values[i]))}
-                  onSelect={() => setDevice(i)}
+                  onSelect={() => {
+                    setDevice(i)
+                    setActionError(null)
+                  }}
                 />
               )
             })}
+          </div>
+        </div>
+      )}
+      {matchedSound && (
+        <div className="flex flex-col gap-3">
+          {errorBanner}
+          <div
+            data-testid="sound-reuse-option"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-accent/40 bg-surface-2 p-3.5"
+          >
+            <div className="min-w-0 flex-1">
+              <p className="m-0 text-[13px] font-semibold text-text-2">
+                Already a source in your Studio (
+                <span className="text-text">{matchedSound.name}</span>)
+              </p>
+              <p className="m-0 text-[12.5px] text-text-3">same filters</p>
+            </div>
+            <Button
+              type="button"
+              variant="primary"
+              busy={busy === 'share'}
+              disabled={busy !== null}
+              className="max-w-full min-w-0"
+              onClick={() => void shareExisting(matchedSound)}
+            >
+              <span className="min-w-0 truncate">Use {matchedSound.name}</span>
+            </Button>
+            {busy === 'share' && (
+              <span role="status" className="sr-only">
+                Sharing {matchedSound.name}
+              </span>
+            )}
+          </div>
+          <div
+            data-testid="sound-copy-option"
+            className="flex flex-col gap-3 rounded-control border border-line bg-surface-1 p-3.5"
+          >
+            <h4 className="m-0 text-[13.5px] font-bold text-text">Add a separate copy</h4>
+            {nameBlock}
+            {settingsDetails}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              {soundSwitch}
+              <Button
+                type="submit"
+                variant="secondary"
+                busy={busy === 'add'}
+                disabled={addDisabled}
+              >
+                Add
+              </Button>
+            </div>
           </div>
         </div>
       )}
@@ -1093,8 +1479,11 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
         </div>
       )}
       {reuse.length > 0 && (
-        <div className="flex flex-col gap-2.5">
-          <h4 className="m-0 font-display text-[16px] font-extrabold text-text">
+        <div role="group" aria-labelledby="add-reuse-heading" className="flex flex-col gap-2.5">
+          <h4
+            id="add-reuse-heading"
+            className="m-0 font-display text-[16px] font-extrabold text-text"
+          >
             {isScene ? 'Show a scene inside this one' : 'Or use one you already have'}
           </h4>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2">
@@ -1103,9 +1492,14 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
                 <button
                   key={r.name}
                   type="button"
+                  aria-label={
+                    isScene ? `Show ${r.name} (${r.where})` : `Use ${r.name} (${r.where})`
+                  }
                   disabled={busy !== null}
-                  onClick={() => void addExisting(r.name)}
-                  className="flex items-center gap-3 rounded-control border border-line bg-surface-2 px-2.5 py-2 text-left hover:border-line-strong active:scale-[0.98]"
+                  onClick={() =>
+                    void (r.globalMatch ? shareExisting(r.globalMatch) : addExisting(r.name))
+                  }
+                  className="flex items-center gap-3 rounded-control border border-line bg-surface-2 px-2.5 py-2 text-left hover:border-line-strong focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none active:scale-[0.98]"
                 >
                   {isScene ? (
                     <KindTile kind="scene" size={34} />
@@ -1126,40 +1520,11 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
           </div>
         </div>
       )}
-      {!isScene && !c.entry.overlays && (
-        <>
-          {!dev && !noDevices && (
-            <details className="group rounded-control border border-line" open={!c.entry.device}>
-              <summary className="cursor-pointer list-none px-3 py-2.5 text-[13px] font-semibold text-accent-text">
-                Settings
-              </summary>
-              <div className="border-t border-line p-3">
-                <OptionsForm
-                  opts={opts}
-                  values={{ ...defaults, ...(c.entry.settings ?? {}), ...edits }}
-                  onChange={(k, v) => setEdits((p) => ({ ...p, [k]: v }))}
-                />
-              </div>
-            </details>
-          )}
-        </>
-      )}
-      {!isScene && !c.entry.overlays && (
+      {!matchedSound && settingsDetails}
+      {!matchedSound && !isScene && !c.entry.overlays && (
         <div className="sticky bottom-0 z-10 -mx-1 mt-auto flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line bg-surface-1 px-1 pt-3 pb-2">
           {sound ? (
-            <div>
-              <Switch
-                label="Every scene"
-                checked={global}
-                disabled={channel === null}
-                description={
-                  channel === null
-                    ? 'All six device spots are used.'
-                    : `On: heard in every ${canvas === 'vertical' ? 'vertical' : 'main'} scene, not on the other picture.`
-                }
-                onChange={setEverywhere}
-              />
-            </div>
+            soundSwitch
           ) : (
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
               <Switch label="Show it now" checked={visible} onChange={setVisible} />
@@ -1175,14 +1540,7 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
           )}
           <span className="flex-1" />
           {needsFile && <span className="text-[12.5px] text-text-3">Pick a file first.</span>}
-          <Button
-            type="submit"
-            variant="primary"
-            busy={busy === 'add'}
-            disabled={
-              !shownName.trim() || !!clash || noDevices || (!!dev && device === null) || needsFile
-            }
-          >
+          <Button type="submit" variant="primary" busy={busy === 'add'} disabled={addDisabled}>
             Add
           </Button>
         </div>

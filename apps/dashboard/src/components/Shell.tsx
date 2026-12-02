@@ -58,7 +58,6 @@ import { useClient, useMediaQuery } from '../lib/hooks'
 import { PRO_UNLOCKED_EVENT, accountInitials, proPlanLine, useProStatus } from '../lib/pro-status'
 import { ProUnlock } from './pro/ProUnlock'
 import { StatusStrip } from './StatusStrip'
-import { NoticeBanners } from './NoticeBanners'
 import { SafeModeBanner } from './safe-mode'
 import { PanicButton } from './PanicButton'
 import { RemoteStrip } from './remote'
@@ -403,12 +402,21 @@ function useSeamDraw(): boolean {
  * Measures a layout chrome element (`--fc-top` for the sticky header, `--fc-banners` for
  * top banners) so viewport-locked screens fit cleanly without outer page scrollbars.
  */
-function useElementHeight<T extends HTMLElement>(cssVar: string) {
+function useElementHeight<T extends HTMLElement>(
+  cssVar: string,
+  active = true,
+  eventName?: string,
+) {
   const ref = useRef<T>(null)
   useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
     const root = document.documentElement
+    const el = ref.current
+    if (!active || !el) {
+      const had = root.style.getPropertyValue(cssVar)
+      root.style.removeProperty(cssVar)
+      if (had && eventName) window.dispatchEvent(new CustomEvent(eventName))
+      return
+    }
     let last = ''
     let raf = 0
     const apply = () => {
@@ -416,9 +424,16 @@ function useElementHeight<T extends HTMLElement>(cssVar: string) {
       if (next === last) return
       last = next
       root.style.setProperty(cssVar, next)
+      if (eventName) window.dispatchEvent(new CustomEvent(eventName))
     }
     apply()
-    if (typeof ResizeObserver !== 'function') return () => root.style.removeProperty(cssVar)
+    if (typeof ResizeObserver !== 'function') {
+      return () => {
+        const had = root.style.getPropertyValue(cssVar)
+        root.style.removeProperty(cssVar)
+        if (had && eventName) window.dispatchEvent(new CustomEvent(eventName))
+      }
+    }
     const schedule = () => {
       if (raf) return
       if (typeof requestAnimationFrame !== 'function') {
@@ -435,9 +450,11 @@ function useElementHeight<T extends HTMLElement>(cssVar: string) {
     return () => {
       if (raf) cancelAnimationFrame(raf)
       ro.disconnect()
+      const had = root.style.getPropertyValue(cssVar)
       root.style.removeProperty(cssVar)
+      if (had && eventName) window.dispatchEvent(new CustomEvent(eventName))
     }
-  }, [cssVar])
+  }, [cssVar, active, eventName])
   return ref
 }
 
@@ -450,11 +467,9 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
   const alerts = route.name === 'alerts'
   const [folded, flipNav] = useNavFold(alerts)
   const studio = route.name === 'studio'
-  const notices = useLive((s) => s.notices)
   const safeMode = useLive((s) => s.status?.safe_mode ?? null)
   const remote = useLive((s) => s.remote)
   const conn = useLive((s) => s.conn)
-  const dismiss = useLive((s) => s.dismissNotice)
   const reduce = useReducedMotion()
   useUpdateWatch()
 
@@ -505,8 +520,10 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
       (!remote || remoteScreenAllowed(remote.role, i.route.name, limited)),
   )
   const main = cloud ? CLOUD_MAIN : limited ? [...MOBILE_MAIN, 'history'] : MOBILE_MAIN
+  const activeSafeMode = !remote && !cloud && safeMode?.active ? safeMode : null
   const headerRef = useElementHeight<HTMLElement>('--fc-top')
-  const bannersRef = useElementHeight<HTMLDivElement>('--fc-banners')
+  const bannersRef = useElementHeight<HTMLDivElement>('--fc-banners', activeSafeMode !== null)
+  const bottomNavRef = useElementHeight<HTMLElement>('--fc-bottomnav', !desk, 'fc:bottomnav-change')
   const tabs = nav.filter((i) => main.includes(i.route.name))
   const ThemeIcon = theme === 'dark' ? Sun : Moon
 
@@ -712,10 +729,11 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
           </div>
         </header>
 
-        <div ref={bannersRef} data-banners-wrap="true">
-          {!remote && !cloud && safeMode?.active && <SafeModeBanner safeMode={safeMode} />}
-          <NoticeBanners notices={notices} dismiss={dismiss} />
-        </div>
+        {activeSafeMode && (
+          <div ref={bannersRef} data-banners-wrap="true">
+            <SafeModeBanner safeMode={activeSafeMode} />
+          </div>
+        )}
 
         <main
           id="main"
@@ -743,6 +761,7 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
 
       {/* Phone tab bar */}
       <nav
+        ref={bottomNavRef}
         aria-label="Main"
         data-tab-bar
         className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/95 pb-[env(safe-area-inset-bottom)] supports-[backdrop-filter]:bg-bg/85 supports-[backdrop-filter]:backdrop-blur-sm lg:hidden"

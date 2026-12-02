@@ -30,6 +30,7 @@ import {
   Switch,
   cx,
   toast,
+  useToastAvoid,
 } from '@ferrocast/ui'
 import { useAction, type Resource } from '../../../lib/hooks'
 import { useUsesObs } from '../../../lib/picture'
@@ -49,7 +50,6 @@ import { useSaveOrder } from '../save-order'
 import { AutoConfigDialog } from './auto-config'
 import { useDesk, useDeskStats } from './common'
 import { DockHeader } from './layout'
-import { useReadyCheckState } from './ready-check-state'
 
 function tagBadgeClass(kind: ListTagKind): string {
   switch (kind) {
@@ -88,8 +88,6 @@ function pipToneClass(tone: ListPipTone, pulse: boolean): string {
 export function GoLiveDock({ res, view }: { res: Resource<GoLiveView>; view: GoLiveView | null }) {
   const api = useGoLive()
   const { run, busy } = useAction()
-  const readyState = useReadyCheckState()
-  const hasFloatingReady = Boolean(readyState?.active && !readyState.dismissed)
   const [optimizing, setOptimizing] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const lastFailedOrderRef = useRef<{ id: string; enabled: boolean }[] | null>(null)
@@ -526,14 +524,15 @@ export function GoLiveDock({ res, view }: { res: Resource<GoLiveView>; view: GoL
     statusPop && vm
       ? ([...vm.mainRows, ...vm.verticalRows].find((r) => r.dest.id === statusPop.destId) ?? null)
       : null
+  const footerStripRef = useRef<HTMLDivElement>(null)
+  const problemsFooterRef = useRef<HTMLDivElement>(null)
   const footerStrip = vm?.footer.mode === 'strip' ? vm.footer : null
   const footerSummary = vm?.footer.mode === 'summary' ? vm.footer : null
+  useToastAvoid(footerStripRef, Boolean(footerStrip))
+  useToastAvoid(problemsFooterRef, Boolean(footerSummary?.problemLinkText))
 
   return (
-    <section
-      aria-label="Go live to"
-      className={cx('@container flex min-h-0 flex-1 flex-col', hasFloatingReady && 'pb-12')}
-    >
+    <section aria-label="Go live to" className="@container flex min-h-0 flex-1 flex-col">
       {desk.prefs.data && (
         <AutoConfigDialog
           open={optimizing}
@@ -628,6 +627,7 @@ export function GoLiveDock({ res, view }: { res: Resource<GoLiveView>; view: GoL
       {/* List 3b Footer: Compact Problem Strip or Calm Summary + Problem Count */}
       {footerStrip && (
         <div
+          ref={footerStripRef}
           data-golive-footer-strip=""
           role="alert"
           className="flex shrink-0 items-center justify-between gap-2.5 border-t border-[color-mix(in_oklab,var(--fc-danger)_38%,transparent)] bg-[var(--fc-danger-soft)] px-3 py-2.5 text-[12.5px]"
@@ -651,6 +651,7 @@ export function GoLiveDock({ res, view }: { res: Resource<GoLiveView>; view: GoL
       )}
       {footerSummary?.problemLinkText && (
         <div
+          ref={problemsFooterRef}
           data-golive-problems-footer=""
           className="flex shrink-0 items-center gap-2 border-t border-line px-3 py-2 text-[11.5px] font-medium text-text-3"
         >

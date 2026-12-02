@@ -157,4 +157,47 @@ test.describe('Your platforms: one Apply', () => {
     await modal.getByRole('button', { name: 'Close' }).click()
     await expect(modal).toBeHidden()
   })
+
+  test('backdrop dims in light mode with the standard Dialog scrim and no blur', async ({
+    page,
+  }, testInfo) => {
+    const phone = testInfo.project.name === 'mobile'
+    await page.setViewportSize(phone ? { width: 375, height: 812 } : { width: 1280, height: 800 })
+    await page.addInitScript(() => {
+      localStorage.setItem('fc-theme', 'daylight')
+      localStorage.setItem('fc-golive-picture', 'ferrocast')
+      localStorage.removeItem('fc-studio-standby-scene')
+    })
+    await page.goto('./?autoplay=0&latency=0&studioEngine=1#/studio')
+    await page.getByRole('button', { name: 'Start the Studio' }).click()
+    if (phone) {
+      await page
+        .getByRole('radiogroup', { name: 'Panel' })
+        .getByText('Go live to', { exact: true })
+        .click()
+    }
+    await expect(page.locator('[data-golive-row="twitch"]')).toBeVisible({ timeout: 10_000 })
+    await settled(page)
+    await page.getByRole('button', { name: 'Manage platforms' }).click()
+    const modal = page.locator('[data-platforms-modal]')
+    await expect(modal).toBeVisible()
+    const backdrop = await modal.evaluate((el) => {
+      const style = getComputedStyle(el, '::backdrop')
+      const std = document.createElement('dialog')
+      std.className = 'fc-dialog'
+      document.body.append(std)
+      std.showModal()
+      const stdBg = getComputedStyle(std, '::backdrop').backgroundColor
+      std.close()
+      std.remove()
+      return {
+        bg: style.backgroundColor,
+        stdBg,
+        filter: style.backdropFilter || 'none',
+      }
+    })
+    expect(backdrop.bg).toBe('rgba(4, 5, 8, 0.62)')
+    expect(backdrop.bg).toBe(backdrop.stdBg)
+    expect(backdrop.filter).toBe('none')
+  })
 })

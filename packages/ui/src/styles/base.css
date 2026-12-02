@@ -83,7 +83,7 @@ html[data-scroll-gutter='stable'] {
 }
 
 .fc-dialog::backdrop {
-  background: rgb(4 5 8 / 0.62);
+  background: var(--fc-backdrop, rgb(4 5 8 / 0.62));
 }
 @media (prefers-reduced-motion: no-preference) {
   .fc-dialog[open]::backdrop {

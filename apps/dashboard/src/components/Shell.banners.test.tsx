@@ -5,10 +5,11 @@ import { useLive } from '../lib/store'
 import { Shell } from './Shell'
 
 vi.mock('motion/react', async () => {
-  const { createElement, Fragment } = await import('react')
+  const { createContext, createElement, Fragment } = await import('react')
   return {
     AnimatePresence: ({ children }: { children: unknown }) =>
       createElement(Fragment, null, children as never),
+    MotionConfigContext: createContext({ reducedMotion: 'user' }),
     useReducedMotion: () => false,
     motion: {
       div: ({
@@ -63,7 +64,7 @@ describe('Shell --fc-top and --fc-banners measurement', () => {
     vi.restoreAllMocks()
   })
 
-  it('measures banner height into --fc-banners separately from --fc-top when notices render', async () => {
+  it('renders no header banner area for engine notices, and measures --fc-banners only for Safe Mode', async () => {
     const client = {
       request: vi.fn(async () => null),
       settings: vi.fn(async () => ({ theme: 'dark' })),
@@ -129,16 +130,38 @@ describe('Shell --fc-top and --fc-banners measurement', () => {
     })
 
     expect(document.documentElement.style.getPropertyValue('--fc-top')).toBe('57px')
+    expect(host.querySelector('[data-banners-wrap="true"]')).toBeNull()
+    expect(document.documentElement.style.getPropertyValue('--fc-banners')).toBe('')
+    expect(host.textContent).not.toContain('OBS disconnected')
+
+    await act(async () => {
+      useLive.setState({
+        status: {
+          version: '3.8.6',
+          port: 0,
+          live: { twitch: false, youtube: false, kick: false },
+          connectors: {} as never,
+          setup_done: true,
+          safe_mode: {
+            unclean_exit: true,
+            active: true,
+            offer: false,
+            collection_pending: false,
+            plugins_disabled: true,
+            vsts_disabled: false,
+            auto_start_disabled: false,
+          },
+        },
+      })
+    })
+    expect(host.querySelector('[data-banners-wrap="true"]')).not.toBeNull()
     expect(document.documentElement.style.getPropertyValue('--fc-banners')).toBe('44px')
 
     await act(async () => {
-      useLive.setState({ notices: [] })
+      useLive.setState({ status: null })
     })
-    await act(async () => {
-      for (const cb of roCallbacks) cb()
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-    })
-    expect(document.documentElement.style.getPropertyValue('--fc-banners')).toBe('0px')
+    expect(host.querySelector('[data-banners-wrap="true"]')).toBeNull()
+    expect(document.documentElement.style.getPropertyValue('--fc-banners')).toBe('')
   })
 
   it('coalesces ResizeObserver bursts into one rAF and skips redundant setProperty writes', async () => {
@@ -152,7 +175,22 @@ describe('Shell --fc-top and --fc-banners measurement', () => {
     }
     useLive.setState({
       conn: { client, mode: 'demo' } as never,
-      notices: [{ id: 1, at: 0, level: 'warn', message: 'Test banner' }],
+      status: {
+        version: '3.8.6',
+        port: 0,
+        live: { twitch: false, youtube: false, kick: false },
+        connectors: {} as never,
+        setup_done: true,
+        safe_mode: {
+          unclean_exit: true,
+          active: true,
+          offer: false,
+          collection_pending: false,
+          plugins_disabled: true,
+          vsts_disabled: false,
+          auto_start_disabled: false,
+        },
+      },
     })
     const origRect = HTMLElement.prototype.getBoundingClientRect
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (

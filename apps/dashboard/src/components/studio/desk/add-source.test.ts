@@ -3,9 +3,13 @@ import { KIND_GROUPS, friendlyKind, kindMatches, pickKind } from './common'
 import {
   freeChannel,
   looksLikeCaptureCard,
+  matchSoundDevice,
+  matchedSoundDeviceNames,
   reusedNote,
   soundIsEverywhereByDefault,
+  soundShareAction,
   usedChannels,
+  type ExistingSoundInfo,
 } from './add-source'
 import type { EngineAudio } from '@ferrocast/api'
 
@@ -123,5 +127,91 @@ describe('The global spot a new Everywhere sound takes', () => {
     expect(freeChannel(false, full)).toBe(1)
     const only = await usedChannels({ audio: async () => [row('Mic', 3)] }, 'Main', undefined)
     expect([...only]).toEqual([3])
+  })
+})
+
+describe('Sharing an existing microphone or sound device', () => {
+  const existing = (over: Partial<ExistingSoundInfo> = {}): ExistingSoundInfo => ({
+    name: 'Main mic',
+    kind: 'coreaudio_input_capture',
+    scenes: [],
+    settings: { device_id: 'mic-builtin' },
+    channel: 3,
+    globalMain: true,
+    globalVertical: false,
+    ...over,
+  })
+
+  it('matches an existing sound source by device option or desktop capture, preferring global channel sources', () => {
+    const perScene = existing({ name: 'Local mic', channel: null, scenes: ['Main'] })
+    const globalMic = existing({ name: 'Mic', channel: 3 })
+    expect(matchSoundDevice([perScene, globalMic], 'device_id', 'mic-builtin', 'mic')?.name).toBe(
+      'Mic',
+    )
+    expect(matchSoundDevice([perScene, globalMic], 'device_id', 'mic-other', 'mic')).toBeNull()
+    expect(matchSoundDevice([perScene], 'device_id', undefined, 'mic')).toBeNull()
+
+    const desk = existing({
+      name: 'Desktop Audio',
+      kind: 'sck_audio_capture',
+      settings: { type: 0 },
+      channel: 1,
+    })
+    expect(matchSoundDevice([desk], null, undefined, 'desktop')?.name).toBe('Desktop Audio')
+  })
+
+  it('chooses PUT .../audio on target picture when global, else addExisting on target scene', () => {
+    expect(soundShareAction(existing({ channel: 3 }), 'vertical', 'Vertical')).toEqual({
+      kind: 'audio',
+      flag: 'global_vertical',
+    })
+    expect(soundShareAction(existing({ channel: 3 }), 'main', 'Main')).toEqual({
+      kind: 'audio',
+      flag: 'global_main',
+    })
+    expect(
+      soundShareAction(existing({ channel: null, scenes: ['Main'] }), 'vertical', 'Vertical'),
+    ).toEqual({
+      kind: 'scene',
+      needed: true,
+    })
+    expect(
+      soundShareAction(
+        existing({ channel: null, scenes: ['Main', 'Vertical'] }),
+        'vertical',
+        'Vertical',
+      ),
+    ).toEqual({
+      kind: 'scene',
+      needed: false,
+    })
+  })
+
+  it('collects only the primary matched source name per Pick one device so it is not duplicated in reuse', () => {
+    const shureGlobal = existing({
+      name: 'Shure MV7 USB',
+      settings: { device_id: 'mic-shure' },
+      channel: 4,
+    })
+    const shureExtra = existing({
+      name: 'Shure MV7 USB 2',
+      settings: { device_id: 'mic-shure' },
+      channel: null,
+      scenes: ['Main'],
+    })
+    const unplugged = existing({
+      name: 'Blue Yeti',
+      settings: { device_id: 'mic-yeti' },
+      channel: null,
+      scenes: ['Main'],
+    })
+    const names = matchedSoundDeviceNames(
+      [shureExtra, shureGlobal, unplugged],
+      'device_id',
+      ['mic-builtin', 'mic-shure'],
+      'mic',
+    )
+    expect([...names]).toEqual(['Shure MV7 USB'])
+    expect([...matchedSoundDeviceNames([shureGlobal], null, ['mic-shure'], 'mic')]).toEqual([])
   })
 })

@@ -186,11 +186,14 @@ export function ThemeCard({
   onOpen,
   onUse,
   isNew,
+  paused = false,
 }: {
   theme: Theme
   onOpen: () => void
   onUse: () => void
   isNew?: boolean
+  /** Stops the card playing, e.g. while a dialog covers it. */
+  paused?: boolean | undefined
 }) {
   const [hover, setHover] = useState(false)
   const titleId = `theme-${theme.id}`
@@ -208,7 +211,7 @@ export function ThemeCard({
         tabIndex={-1}
         aria-hidden="true"
       >
-        <ScenePreview design={theme} live={hover} lazy />
+        <ScenePreview design={theme} live={hover && !paused} lazy />
         {/* A solid chip, no backdrop blur: on Linux WebKit (the desktop webview) one blurred
             chip per card over a live scene stalled painting and ate memory without limit. */}
         <span className="absolute bottom-2.5 left-2.5 rounded-full bg-black/75 px-2.5 py-1 font-mono text-[13px] font-semibold text-white">

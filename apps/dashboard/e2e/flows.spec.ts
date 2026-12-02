@@ -274,6 +274,167 @@ test.describe('moderation and bot', () => {
     await expect(page.getByText(/Panic mode is (on|off)/)).toHaveCount(1)
   })
 
+  test('engine notices show as bottom toasts with alert/status roles, in-place key updates, detail (i), and recovery auto-close', async ({
+    page,
+  }) => {
+    await open(page, 'home')
+    const toasts = page.getByRole('region', { name: 'Notifications' })
+
+    // Warn notice updates in place by key, reveals detail under (i), and never mounts a header banner area.
+    await demo(
+      page,
+      `(d) => d.broadcastLive({ v: 1, type: 'notice', data: { key: 'mic-link', level: 'warn', message: 'Your mic dropped out.', detail: 'Check USB cable seating.' } })`,
+    )
+    await expect(toasts.getByRole('status').getByText('Your mic dropped out.')).toBeVisible()
+    await expect(page.locator('[data-banners-wrap="true"]')).toHaveCount(0)
+
+    await demo(
+      page,
+      `(d) => d.broadcastLive({ v: 1, type: 'notice', data: { key: 'mic-link', level: 'warn', message: 'Your mic dropped out. Checking connection.', detail: 'Check USB cable seating.' } })`,
+    )
+    await expect(toasts.getByText(/Your mic dropped out/)).toHaveCount(1)
+
+    await toasts.getByRole('button', { name: /More about this message/ }).click()
+    await expect(page.getByText('Check USB cable seating.')).toBeVisible()
+
+    // Error notice announces assertively with role="alert" and stays open until closed.
+    await demo(
+      page,
+      `(d) => d.broadcastLive({ v: 1, type: 'notice', data: { key: 'encoder', level: 'error', message: 'Encoder stopped unexpectedly.' } })`,
+    )
+    await expect(toasts.getByRole('alert').getByText('Encoder stopped unexpectedly.')).toBeVisible()
+
+    await toasts
+      .locator('[role="alert"]')
+      .getByRole('button', { name: 'Close notification' })
+      .click()
+    await expect(toasts.getByText('Encoder stopped unexpectedly.')).toHaveCount(0)
+
+    // Recovery notice on the same key replaces the persistent warning and auto-closes.
+    await demo(
+      page,
+      `(d) => d.broadcastLive({ v: 1, type: 'notice', data: { key: 'mic-link', level: 'info', message: 'Your mic is back.' } })`,
+    )
+    await expect(toasts.getByRole('status').getByText('Your mic is back.')).toBeVisible()
+    await expect(toasts.getByText('Your mic is back.')).toBeHidden()
+  })
+
+  test('Studio desk bottom-right toasts sit newest-on-top above status bar and chat composer, and full-width bottom on 375 px phone', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.addInitScript(() => {
+      localStorage.setItem('fc-golive-picture', 'ferrocast')
+      localStorage.removeItem('fc-studio-standby-scene')
+    })
+    await open(page, 'studio', 'autoplay=0&latency=0&studioEngine=1')
+    await page.getByRole('button', { name: 'Start the Studio' }).click()
+    await page.locator('[data-canvas-box]').waitFor({ state: 'visible', timeout: 10_000 })
+
+    // Chat starts hidden on a fresh Studio layout; open it from Layout (lands bottom-right).
+    await page.getByRole('button', { name: 'Layout' }).click()
+    const layoutMenu = page.getByRole('menu', { name: 'Layout' })
+    await expect(layoutMenu).toBeVisible()
+    await layoutMenu.getByRole('menuitemcheckbox', { name: 'Chat' }).click()
+    await page.keyboard.press('Escape')
+    await expect(layoutMenu).toHaveCount(0)
+
+    const composer = page.getByPlaceholder('Send a message to chat…')
+    await expect(composer).toBeVisible()
+
+    await demo(
+      page,
+      `(d) => d.broadcastLive({ v: 1, type: 'notice', data: { key: 'order-1', level: 'warn', message: 'Older notice first.' } })`,
+    )
+    await demo(
+      page,
+      `(d) => d.broadcastLive({ v: 1, type: 'notice', data: { key: 'order-2', level: 'warn', message: 'Newer notice on top.' } })`,
+    )
+
+    const toasts = page.getByRole('region', { name: 'Notifications' })
+    const items = toasts.locator('[role="status"], [role="alert"]')
+    await expect(items).toHaveCount(2)
+    await expect(items.nth(0)).toContainText('Newer notice on top.')
+    await expect(items.nth(1)).toContainText('Older notice first.')
+
+    const statusBar = page.locator('footer[aria-label="Studio status"]')
+    await expect
+      .poll(async () => {
+        const topBox = await items.nth(0).boundingBox()
+        const botBox = await items.nth(1).boundingBox()
+        const compBox = await composer.boundingBox()
+        const sbBox = (await statusBar.isVisible()) ? await statusBar.boundingBox() : null
+        if (!topBox || !botBox || !compBox) return false
+        const newestAbove = topBox.y + topBox.height <= botBox.y + 1
+        const insetRight = botBox.x > 640 && botBox.x + botBox.width <= 1280 - 8
+        const clearsComposer =
+          botBox.y + botBox.height <= compBox.y ||
+          botBox.x + botBox.width <= compBox.x ||
+          botBox.x >= compBox.x + compBox.width
+        const aboveStatus = !sbBox || botBox.y + botBox.height <= sbBox.y + 1
+        return newestAbove && insetRight && clearsComposer && aboveStatus
+      })
+      .toBe(true)
+
+    // Chat composer stays uncovered and usable while stacked toasts are open.
+    await composer.click()
+    await composer.fill('Checking clear composer')
+    await expect(composer).toHaveValue('Checking clear composer')
+
+    // 375 px phone: full-width bottom stack above bottom navigation and chat composer.
+    await page.setViewportSize({ width: 375, height: 812 })
+    await open(page, 'chat')
+    await expect(page.getByPlaceholder('Send a message to chat…')).toBeVisible()
+    await demo(
+      page,
+      `(d) => d.broadcastLive({ v: 1, type: 'notice', data: { key: 'phone-pos', level: 'warn', message: 'Phone bottom check.' } })`,
+    )
+    const phoneToast = page
+      .getByRole('region', { name: 'Notifications' })
+      .locator('[role="status"], [role="alert"]')
+      .filter({ hasText: 'Phone bottom check.' })
+    await expect(phoneToast).toBeVisible()
+    const tabBar = page.locator('nav[data-tab-bar]')
+    const phoneComposer = page.getByPlaceholder('Send a message to chat…')
+    await expect
+      .poll(async () => {
+        const tb = await phoneToast.boundingBox()
+        const nb = await tabBar.boundingBox()
+        const cb = await phoneComposer.boundingBox()
+        if (!tb || !nb || !cb) return false
+        return (
+          tb.x >= 8 &&
+          tb.x + tb.width <= 375 - 8 &&
+          tb.width >= 375 - 32 &&
+          tb.y > 300 &&
+          tb.y + tb.height <= nb.y + 1 &&
+          tb.y + tb.height <= cb.y + 1
+        )
+      })
+      .toBe(true)
+
+    // Reduced motion renders toasts immediately at full opacity with no transform motion.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await open(page, 'home')
+    await demo(
+      page,
+      `(d) => d.broadcastLive({ v: 1, type: 'notice', data: { key: 'rm-toast', level: 'info', message: 'Reduced motion instant.' } })`,
+    )
+    const rmCard = page
+      .getByRole('region', { name: 'Notifications' })
+      .locator('[role="status"], [role="alert"]')
+      .filter({ hasText: 'Reduced motion instant.' })
+    await expect(rmCard).toBeVisible()
+    await expect
+      .poll(() =>
+        rmCard.evaluate((el) => {
+          const cs = getComputedStyle(el)
+          return cs.opacity === '1' && cs.transform === 'none'
+        }),
+      )
+      .toBe(true)
+  })
+
   test('the OBS chip says Connected in words, like the platforms', async ({ page }) => {
     await open(page, 'home')
     const chip = page.locator('header a[href$="settings/obs"]').first()

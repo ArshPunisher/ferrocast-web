@@ -12,6 +12,7 @@ import {
   Record as RecordIcon,
   ShareNetwork,
   VideoCamera,
+  WarningCircle,
   type Icon,
 } from '@phosphor-icons/react'
 import { type EngineStats } from '@ferrocast/api'
@@ -63,7 +64,7 @@ export function sizeText(mb: number): string {
 
 /** How long `freeMb` lasts at `kbps`, in words ("about 3 h 20 min"); null when unknown. */
 export function lastsFor(freeMb: number, kbps: number): string | null {
-  if (kbps <= 0) return null
+  if (!Number.isFinite(freeMb) || freeMb < 0 || !Number.isFinite(kbps) || kbps <= 0) return null
   const seconds = (freeMb * 1024 * 1024 * 8) / (kbps * 1000)
   const h = Math.floor(seconds / 3600)
   const m = Math.floor((seconds % 3600) / 60)
@@ -305,14 +306,22 @@ export function StatsDialog({
   const rec = stats?.record ?? null
   // Which encoder makes the pictures, while something streams or records.
   const encoder = stream?.encoder ?? rec?.encoder ?? null
-  const free = stats?.disk_free_mb ?? 0
+  const rawFree = stats?.disk_free_mb
+  const free =
+    typeof rawFree === 'number' && Number.isFinite(rawFree) && rawFree >= 0 ? rawFree : null
   const fps = stats?.canvas.fps || 30
   const recRate = rec?.active ? rates.record : 0
-  const lasts = recRate ? lastsFor(free, recRate) : null
+  const lasts = free !== null && recRate ? lastsFor(free, recRate) : null
   const budget = 1000 / fps
   const slowDraw = !!e && e.frame_ms > budget * 0.8
   // The last 60 s of missed frames: their colour, their numbers and why (frame-health.ts).
   const miss = e ? readMisses(e) : null
+  const gpuPct = e && typeof e.gpu_pct === 'number' && Number.isFinite(e.gpu_pct) ? e.gpu_pct : null
+  const gpuWarning = e?.gpu_warning?.trim() || null
+  const totalMissed = e ? Math.max(e.lagged, e.missed_gpu ?? 0) : 0
+  const engineReason = e?.missed_reason?.trim() || null
+  const reasonText = engineReason ?? (miss?.cause ? CAUSE_TEXT[miss.cause] : null)
+  const reasonDetail = e?.missed_detail?.trim() || (miss?.cause ? CAUSE_FIX[miss.cause] : null)
   // Only then is a heavy source worth a word: the Studio keeping up is fine, however big.
   const struggling =
     !!e &&
@@ -406,6 +415,16 @@ export function StatsDialog({
               max={Math.max(10, ...history.cpu.map((v) => Math.ceil(v / 10) * 10))}
               tone={e.cpu > 80 ? 'warn' : 'arc'}
             />
+            {gpuPct !== null && (
+              <Graph
+                label="GPU"
+                value={`${gpuPct.toFixed(1)}%`}
+                note="last 60 s"
+                points={history.gpu?.length ? history.gpu : [gpuPct]}
+                max={100}
+                tone={gpuWarning || gpuPct > 80 ? 'warn' : 'arc'}
+              />
+            )}
             <Graph
               label="Drawing a frame"
               value={`${e.frame_ms.toFixed(1)} ms`}
@@ -417,7 +436,7 @@ export function StatsDialog({
             {miss?.recent && (
               <Graph
                 label="Missed frames"
-                className="sm:col-span-2"
+                {...(gpuPct === null ? { className: 'sm:col-span-2' } : {})}
                 value={(miss.missed + miss.skipped).toLocaleString()}
                 note="last 60 s"
                 points={miss.perSecond}
@@ -427,6 +446,16 @@ export function StatsDialog({
               />
             )}
           </div>
+          {gpuWarning && (
+            <div
+              role="status"
+              data-testid="stats-gpu-warning"
+              className="flex items-center gap-2.5 rounded-[10px] border border-warn/30 bg-warn-soft px-3 py-2 text-[13.5px] font-semibold text-warn"
+            >
+              <WarningCircle size={16} weight="fill" aria-hidden className="shrink-0" />
+              <span className="min-w-0 break-words">{gpuWarning}</span>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Box
               label="Frame rate"
@@ -438,7 +467,7 @@ export function StatsDialog({
                 <Box
                   label="Missed, 60 s"
                   value={miss.missed.toLocaleString()}
-                  sub={`${share(e.lagged, e.frames)} total`}
+                  sub={`${share(totalMissed, e.frames)} total`}
                   level={boxLevel(miss.level, miss.missed)}
                 />
                 <Box
@@ -452,9 +481,9 @@ export function StatsDialog({
               <>
                 <Box
                   label="Missed"
-                  value={share(e.lagged, e.frames)}
+                  value={share(totalMissed, e.frames)}
                   level={
-                    e.frames > 0 && e.lagged / e.frames > FRAME_HEALTH.legacyShare ? 'bad' : 'ok'
+                    e.frames > 0 && totalMissed / e.frames > FRAME_HEALTH.legacyShare ? 'bad' : 'ok'
                   }
                 />
                 <Box
@@ -471,9 +500,9 @@ export function StatsDialog({
             )}
             <Box label="Memory" value={sizeText(e.memory_mb)} />
           </div>
-          {miss?.recent && (
+          {miss?.recent ? (
             <p role="status" className="m-0 flex flex-wrap items-center gap-1 text-[13.5px]">
-              {miss.cause ? (
+              {reasonText ? (
                 <>
                   <span
                     className={cx(
@@ -481,11 +510,13 @@ export function StatsDialog({
                       miss.level === 'bad' ? 'text-danger' : 'text-warn',
                     )}
                   >
-                    {CAUSE_TEXT[miss.cause]}
+                    {reasonText}
                   </span>
-                  <span className="text-text-3">
-                    {miss.level === 'bad' ? 'still happening' : 'short dip'}
-                  </span>
+                  {miss.level !== 'ok' && (
+                    <span className="text-text-3">
+                      {miss.level === 'bad' ? 'still happening' : 'short dip'}
+                    </span>
+                  )}
                 </>
               ) : (
                 <span className="text-text-3">Steady for the last minute</span>
@@ -494,33 +525,49 @@ export function StatsDialog({
                 Missed: frames drawn late, or held back by the encoder. Skipped: frames the encoder
                 left out. The big numbers count the last 60 s; the small ones, since the Studio
                 started.
-                {miss.cause && (
-                  <>
-                    {' '}
-                    {CAUSE_FIX[miss.cause]}
-                    {miss.causes.length > 1 &&
-                      ` Also in the last minute: ${miss.causes
-                        .slice(1)
-                        .map((c) => `${CAUSE_TEXT[c.cause].toLowerCase()} (${c.frames})`)
-                        .join(', ')}.`}
-                  </>
-                )}
+                {reasonDetail && <> {reasonDetail}</>}
+                {miss.causes.length > 1 &&
+                  ` Also in the last minute: ${miss.causes
+                    .slice(1)
+                    .map(
+                      (c) =>
+                        `${c.cause === 'gpu' ? 'waiting for the GPU' : CAUSE_TEXT[c.cause].toLowerCase()} (${c.frames})`,
+                    )
+                    .join(', ')}.`}
               </InfoTip>
             </p>
+          ) : (
+            reasonText && (
+              <p role="status" className="m-0 flex flex-wrap items-center gap-1 text-[13.5px]">
+                <span
+                  className={cx(
+                    'font-semibold',
+                    miss?.level === 'bad' ? 'text-danger' : 'text-warn',
+                  )}
+                >
+                  {reasonText}
+                </span>
+                {reasonDetail && (
+                  <InfoTip label="About missed and skipped frames">{reasonDetail}</InfoTip>
+                )}
+              </p>
+            )
           )}
-          <p className="m-0 flex flex-wrap items-center gap-1 text-[13.5px] text-text-2">
-            <HardDrives size={15} aria-hidden className="text-text-3" />
-            <span className={cx('font-mono tabular-nums', free < 2048 && 'text-danger')}>
-              {sizeText(free)}
-            </span>
-            free{lasts ? `: recording fits ${lasts} more` : ''}
-            {!miss?.recent && (
-              <InfoTip label="About missed and skipped frames">
-                Missed: the computer drew a frame late (too much on screen). Skipped: the encoder
-                fell behind (lower the quality or use the hardware encoder).
-              </InfoTip>
-            )}
-          </p>
+          {free !== null && (
+            <p className="m-0 flex flex-wrap items-center gap-1 text-[13.5px] text-text-2">
+              <HardDrives size={15} aria-hidden className="text-text-3" />
+              <span className={cx('font-mono tabular-nums', free < 2048 && 'text-danger')}>
+                {sizeText(free)}
+              </span>
+              free{lasts ? `: recording fits ${lasts} more` : ''}
+              {!miss?.recent && (
+                <InfoTip label="About missed and skipped frames">
+                  Missed: the computer drew a frame late (too much on screen). Skipped: the encoder
+                  fell behind (lower the quality or use the hardware encoder).
+                </InfoTip>
+              )}
+            </p>
+          )}
           {(e.restarts ?? 0) + (e.recovered ?? 0) > 0 && (
             <p className="m-0 flex flex-wrap items-center gap-1 text-[13.5px] text-text-2">
               <span>{fixedItselfText(e.restarts ?? 0, e.restarted, e.recovered ?? 0)}</span>

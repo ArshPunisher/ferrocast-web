@@ -1085,6 +1085,8 @@ export interface MissedRecent {
   resize: number
   /** Missed plus skipped frames in each of the last 60 seconds, oldest first, now last. */
   per_second: number[]
+  /** Frames missed while waiting for the graphics card (GPU). */
+  gpu?: number
   /** The upload struggled at some point in the last 60 s. */
   upload_trouble: boolean
 }
@@ -1095,9 +1097,19 @@ export interface EngineStats {
   profile_id?: string
   engine: {
     cpu: number
+    /** Graphics card use (0-100), or null/absent when no GPU reading is available. */
+    gpu_pct?: number | null
+    /** Warning about graphics card load or contention, in the engine's own words. */
+    gpu_warning?: string | null
     fps: number
     frame_ms: number
     lagged: number
+    /** Frames missed since the start while waiting for the graphics card. */
+    missed_gpu?: number
+    /** Why recent frames were missed, in the engine's own words (e.g. "waiting for the GPU"). */
+    missed_reason?: string | null
+    /** Extra context from the engine explaining `missed_reason`. */
+    missed_detail?: string | null
     frames: number
     memory_mb: number
     /** Frames the encoders skipped (encoding lag), and all given to them. */

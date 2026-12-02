@@ -224,7 +224,7 @@ function Cell({
 }) {
   return (
     // Tighter on a narrow window so every reading fits beside the message.
-    <span className="inline-flex h-full items-center gap-1.5 border-l border-line px-1.5 whitespace-nowrap xl:px-2.5">
+    <span className="inline-flex h-full items-center gap-1 border-l border-line px-1.5 whitespace-nowrap xl:gap-1.5 xl:px-2.5">
       <span className={tone === 'live' ? 'font-bold text-danger' : 'text-text-3'}>{label}</span>
       <span
         className={cx(
@@ -443,6 +443,10 @@ export function StudioStatusBar() {
   const slow = eng.fps > 0 && eng.fps < target * 0.95
   const dropped = stream?.dropped ?? 0
   const remux = stats.remux ?? null
+  const gpuPct =
+    typeof eng.gpu_pct === 'number' && Number.isFinite(eng.gpu_pct) ? eng.gpu_pct : null
+  const gpuWarning = eng.gpu_warning?.trim() || null
+  const gpuWarn = gpuWarning !== null || (gpuPct !== null && gpuPct > 80)
   const health = effective.health
   const healthNote =
     effective.destNote ??
@@ -472,7 +476,9 @@ export function StudioStatusBar() {
             : rec?.paused
               ? { text: 'Recording paused', tone: 'text-warn' }
               : (strain ??
-                (capture ? { text: captureWords(capture), tone: 'text-warn' } : healthNote))
+                (capture
+                  ? { text: captureWords(capture), tone: 'text-warn' }
+                  : (healthNote ?? (gpuWarning ? { text: gpuWarning, tone: 'text-warn' } : null))))
   const shownUpload = effective.uploadKbps ?? 0
   const uploadTone =
     live && shownUpload === 0 && health && health.score === 0 && health.tone !== 'ok'
@@ -560,6 +566,11 @@ export function StudioStatusBar() {
           {clock(((rec?.frames ?? 0) / target) * 1000)}
         </Cell>
         <Cell label="CPU">{eng.cpu.toFixed(1)}%</Cell>
+        {gpuPct !== null && (
+          <Cell label="GPU" tone={gpuWarn ? 'warn' : undefined}>
+            <span className="inline-block min-w-[5.5ch] text-right">{gpuPct.toFixed(1)}%</span>
+          </Cell>
+        )}
         <Cell label="FPS" tone={slow ? 'warn' : undefined}>
           {eng.fps.toFixed(2)} / {target.toFixed(2)}
         </Cell>

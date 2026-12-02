@@ -60,7 +60,15 @@ import {
   type EngineItemEdit,
   type EngineProjector,
 } from '@ferrocast/api'
-import { ConfirmDialog, IconButton, Input, Skeleton, cx, usePreviewHole } from '@ferrocast/ui'
+import {
+  ConfirmDialog,
+  IconButton,
+  Input,
+  Skeleton,
+  cx,
+  usePreviewHole,
+  useToastAvoid,
+} from '@ferrocast/ui'
 import { LoadError } from '../../Panel'
 import { inDesktopApp } from '../../../lib/external'
 import { os, shortcut } from '../../../lib/os'
@@ -160,6 +168,8 @@ export function SourcesDock() {
   const [removing, setRemoving] = useState<EngineItem | null>(null)
   const [naming, setNaming] = useState<{ from: string; value: string } | null>(null)
   const { open, menu } = useContextMenu()
+  const footerRef = useRef<HTMLElement>(null)
+  useToastAvoid(footerRef)
   const list = items.data
   const flat = list?.flatMap((i) => [i, ...i.children]) ?? []
   const picked = flat.find((i) => i.id === selected) ?? null
@@ -1132,7 +1142,10 @@ export function SourcesDock() {
           </ul>
         )}
       </div>
-      <footer className="fc-dock-bar flex h-8 flex-none items-center gap-0.5 border-t border-line px-1">
+      <footer
+        ref={footerRef}
+        className="fc-dock-bar flex h-8 flex-none items-center gap-0.5 border-t border-line px-1"
+      >
         {/* The tools are cut at the dock's edge in a narrow dock (never a scrollbar; Tab brings one into view); Remove stays in view at the end. */}
         <div className="fc-focus-inset flex min-w-0 flex-1 items-center gap-0.5 overflow-x-hidden">
           <IconButton

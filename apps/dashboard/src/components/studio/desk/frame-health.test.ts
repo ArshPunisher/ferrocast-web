@@ -161,8 +161,24 @@ describe('why frames were missed', () => {
     expect(c.map((x) => x.cause)).toEqual(['encoder', 'drawing'])
   })
 
+  it('counts waiting for the GPU when missed_recent.gpu or missed_gpu is set', () => {
+    const c = causesOf({ ...calm(), gpu: 12, render: 3 })
+    expect(c.map((x) => x.cause)).toEqual(['gpu', 'drawing'])
+    expect(CAUSE_TEXT.gpu).toBe('Waiting for the GPU')
+
+    const r = readMisses(engine({ ...calm(), gpu: 12, per_second: at(2, 12) }))
+    expect(r.missed).toBe(12)
+    expect(r.cause).toBe('gpu')
+
+    const legacy = readMisses({ ...engine(), lagged: 0, missed_gpu: 90 })
+    expect(legacy.recent).toBe(false)
+    expect(legacy.missed).toBe(90)
+    expect(legacy.cause).toBe('gpu')
+    expect(legacy.level).toBe('bad')
+  })
+
   it('has a fix for every cause', () => {
-    for (const k of ['drawing', 'encoder', 'upload', 'resize'] as const) {
+    for (const k of ['drawing', 'gpu', 'encoder', 'upload', 'resize'] as const) {
       expect(CAUSE_FIX[k].length).toBeGreaterThan(10)
     }
   })

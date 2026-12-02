@@ -61,15 +61,57 @@ async function expectNormal(dlg: Dlg) {
 test.describe('Stats frame rate panel', () => {
   test.use({ viewport: { width: 1280, height: 800 } })
 
-  test('calm: normal colours, a flat missed-frames graph, nothing to explain', async ({ page }) => {
+  test('calm: normal colours, a 2x2 graph grid (including GPU), and nothing to explain', async ({
+    page,
+  }) => {
     await enterStudioDesk(page)
     const dlg = await openStats(page)
     await expect(dlg.getByText('Steady for the last minute')).toBeVisible()
+    await expect(dlg.getByRole('img', { name: 'CPU over the last minute' })).toBeVisible()
+    await expect(dlg.getByRole('img', { name: 'GPU over the last minute' })).toBeVisible()
+    await expect(
+      dlg.getByRole('img', { name: 'Drawing a frame over the last minute' }),
+    ).toBeVisible()
     await expect(dlg.getByRole('img', { name: 'Missed frames over the last minute' })).toBeVisible()
+    await expect(dlg.locator('figure')).toHaveCount(4)
+    await expect(dlg.getByTestId('stats-gpu-warning')).toHaveCount(0)
+    await expect
+      .poll(() =>
+        dlg.locator('figure').evaluateAll((els) => {
+          const rects = els.map((e) => e.getBoundingClientRect())
+          return {
+            count: rects.length,
+            rows: new Set(rects.map((r) => Math.round(r.top))).size,
+            widths: new Set(rects.map((r) => Math.round(r.width))).size,
+          }
+        }),
+      )
+      .toEqual({ count: 4, rows: 2, widths: 1 })
     await expect(dlg.getByText('Missed, 60 s')).toBeVisible()
     await expect(dlg.getByText('Skipped, 60 s')).toBeVisible()
     await expectNormal(dlg)
     await snap(page, 'calm-1280.png')
+  })
+
+  test('GPU warning shows in amber right under the 2x2 grid, and hiding gpu_pct returns to 3 cards', async ({
+    page,
+  }) => {
+    await enterStudioDesk(page)
+    await inject(page, 'd.studioEngine.setGpuLoad(true)')
+    const dlg = await openStats(page)
+    const warn = dlg.getByTestId('stats-gpu-warning')
+    await expect(warn).toBeVisible()
+    await expect(warn).toHaveClass(/text-warn/)
+    await expect(
+      warn.evaluate(
+        (el) => el.previousElementSibling?.className.includes('sm:grid-cols-2') ?? false,
+      ),
+    ).resolves.toBe(true)
+
+    await inject(page, 'd.studioEngine.setGpuLoad({ gpu_pct: null, gpu_warning: null })')
+    await expect(dlg.locator('figure')).toHaveCount(3)
+    await expect(dlg.getByRole('img', { name: 'GPU over the last minute' })).toHaveCount(0)
+    await expect(dlg.getByTestId('stats-gpu-warning')).toHaveCount(0)
   })
 
   test('an old burst is amber and says why; the total since start is the small text', async ({
@@ -159,9 +201,14 @@ test.describe('Stats frame rate panel', () => {
 test.describe('Stats frame rate panel laid out at 375 px', () => {
   test.use({ viewport: { width: 1280, height: 800 } })
 
-  async function atPhoneWidth(page: Page, ready: string): Promise<Dlg> {
+  async function atPhoneWidth(
+    page: Page,
+    ready: string,
+    beforeClone?: (dlg: Dlg) => Promise<void>,
+  ): Promise<Dlg> {
     const dlg = await openStats(page)
     await expect(dlg.getByText(ready)).toBeVisible()
+    if (beforeClone) await beforeClone(dlg)
     await page.evaluate(() => {
       const d = document.querySelector('dialog[open]')
       if (!d) throw new Error('no dialog')
@@ -182,7 +229,7 @@ test.describe('Stats frame rate panel laid out at 375 px', () => {
     return copy
   }
 
-  async function fits(page: Page, copy: Dlg) {
+  async function fits(page: Page, copy: Dlg, figureCount = 4) {
     await expect
       .poll(async () => {
         const box = await copy.locator('[data-over-preview]').boundingBox()
@@ -210,7 +257,7 @@ test.describe('Stats frame rate panel laid out at 375 px', () => {
         xNonNeg: true,
         rightIn375: true,
         viewportFits: true,
-        figureCount: 3,
+        figureCount,
         uniqueRoundedWidths: 1,
       })
   }
@@ -220,6 +267,26 @@ test.describe('Stats frame rate panel laid out at 375 px', () => {
     const copy = await atPhoneWidth(page, 'Steady for the last minute')
     await fits(page, copy)
     await snap(page, 'calm-375.png')
+  })
+
+  test('gpu unknown stacks three cards in one column at 375 px', async ({ page }) => {
+    await enterStudioDesk(page)
+    await inject(page, 'd.studioEngine.setGpuLoad({ gpu_pct: null, gpu_warning: null })')
+    const threeCopy = await atPhoneWidth(page, 'Steady for the last minute', async (dlg) => {
+      await expect(dlg.locator('figure')).toHaveCount(3)
+    })
+    await fits(page, threeCopy, 3)
+  })
+
+  test('gpu_warning fits in amber under the stacked cards at 375 px', async ({ page }) => {
+    await enterStudioDesk(page)
+    await inject(page, 'd.studioEngine.setGpuLoad(true)')
+    const warnCopy = await atPhoneWidth(page, 'Steady for the last minute', async (dlg) => {
+      await expect(dlg.getByTestId('stats-gpu-warning')).toBeVisible()
+    })
+    await fits(page, warnCopy, 4)
+    await expect(warnCopy.getByTestId('stats-gpu-warning')).toBeVisible()
+    await expect(warnCopy.getByTestId('stats-gpu-warning')).toHaveClass(/text-warn/)
   })
 
   test('amber dip with its reason', async ({ page }) => {

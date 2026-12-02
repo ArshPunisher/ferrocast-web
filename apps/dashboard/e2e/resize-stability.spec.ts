@@ -614,14 +614,15 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
     await page.getByRole('button', { name: 'Start the Studio' }).click()
     await expect(page.locator('footer[aria-label="Studio status"]')).toBeVisible()
 
-    // Inject a persistent warning banner so --fc-banners is active alongside StudioStatusBar (--fc-statusbar).
+    // Inject a persistent warning notice: rendered as a toast while [data-banners-wrap="true"] stays unmounted, alongside StudioStatusBar (--fc-statusbar).
     await demo(
       page,
       "(d) => d.broadcastLive({ v: 1, type: 'notice', data: { key: 's3-banner', level: 'warn', message: 'Encoder bandwidth notice for viewport check.' } })",
     )
-    await expect(page.locator('[data-banners-wrap="true"]')).toContainText(
-      'Encoder bandwidth notice',
-    )
+    await expect(
+      page.getByRole('region', { name: 'Notifications' }).getByText('Encoder bandwidth notice'),
+    ).toBeVisible()
+    await expect(page.locator('[data-banners-wrap="true"]')).toHaveCount(0)
 
     // 1. Alerts, Chat, OverlayEditor clear both banner and bottom Studio statusbar.
     for (const r of ['alerts/sub', 'chat', 'overlays/ov-main'] as const) {
@@ -654,7 +655,7 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
                 edBottom,
               }
             }),
-          `${r} with banner+statusbar fits 1280x800`,
+          `${r} with notice toast + statusbar fits 1280x800`,
         )
         .toMatchObject({ ready: true, fitsHeight: true, clearsStatusbar: true })
     }

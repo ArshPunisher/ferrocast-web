@@ -410,7 +410,10 @@ describe('AudioDock row and strip Remove', () => {
 
     const undoToast = currentToasts().find((t) => t.action?.label === 'Undo')
     expect(undoToast).toBeDefined()
-    await act(async () => undoToast!.action!.run())
+    const runUndo = undoToast?.action?.run
+    expect(runUndo).toBeTypeOf('function')
+    if (!runUndo) throw new Error('Expected Undo toast action to define run')
+    await act(async () => runUndo())
     await flush()
     expect(api.undo).toHaveBeenCalledTimes(1)
     expect(refresh).toHaveBeenCalledTimes(2)

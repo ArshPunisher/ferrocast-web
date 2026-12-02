@@ -14,8 +14,8 @@ export interface EngineReading {
   since: number | null
   /** When it was read (ms). */
   at: number
-  /** The last minute of reads, oldest first: CPU (%) and time to draw a frame (ms). */
-  history: { cpu: number[]; frameMs: number[] }
+  /** The last minute of reads, oldest first: CPU (%), GPU (%) when present, and time to draw a frame (ms). */
+  history: { cpu: number[]; gpu?: number[]; frameMs: number[] }
 }
 
 /** How many reads the history keeps (one a second). */
@@ -28,7 +28,7 @@ const EMPTY: EngineReading = {
   kbps: null,
   since: null,
   at: 0,
-  history: { cpu: [], frameMs: [] },
+  history: { cpu: [], gpu: [], frameMs: [] },
 }
 let reading: EngineReading = EMPTY
 let read: Read | null = null
@@ -62,11 +62,12 @@ async function tick() {
   }
   last = sending ? { bytes: st.bytes, at: t } : null
   const since = st?.active && !st.failed ? (reading.since ?? t) : null
-  const keep = (a: number[], x: number | undefined) =>
-    x === undefined ? a : [...a.slice(-(HISTORY - 1)), x]
+  const keep = (a: number[], x: number | null | undefined) =>
+    typeof x === 'number' && Number.isFinite(x) ? [...a.slice(-(HISTORY - 1)), x] : a
   const history = v
     ? {
         cpu: keep(reading.history.cpu, v.engine.cpu),
+        gpu: v.engine.gpu_pct == null ? [] : keep(reading.history.gpu ?? [], v.engine.gpu_pct),
         frameMs: keep(reading.history.frameMs, v.engine.frame_ms),
       }
     : EMPTY.history

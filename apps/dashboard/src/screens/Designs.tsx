@@ -577,7 +577,7 @@ export function Designs({ tab }: { tab: GalleryTab }) {
               {showShelves && (
                 <FeaturedThemes
                   themes={featured}
-                  paused={!!sheet || !!using}
+                  paused={!!sheet || !!using || !!dialog || !!deleting}
                   onOpen={setSheet}
                   onUse={(t) => setUsing({ design: t })}
                 />
@@ -596,6 +596,7 @@ export function Designs({ tab }: { tab: GalleryTab }) {
                     <ThemeCard
                       key={d.id}
                       theme={d}
+                      paused={!!sheet || !!using || !!dialog || !!deleting}
                       isNew={d.built_in && newIds.has(d.id)}
                       onOpen={() => setSheet(d)}
                       onUse={() => setUsing({ design: d })}

@@ -48,9 +48,28 @@ test.describe('Quiet-mic warning toast, +6 dB boost cap, and stream dismiss (#9)
 
     expect(await emitQuietMicAlert(page)).toBe(true)
     const region = page.getByRole('region', { name: 'Notifications' })
+    const quietToast = region.locator('[role="status"], [role="alert"]').first()
+    await expect(quietToast).toBeVisible()
     await expect(region.getByText('Mic sounds quiet.')).toBeVisible()
     await expect(region.getByRole('button', { name: '+6 dB' })).toBeVisible()
     await expect(region.getByRole('button', { name: 'Dismiss' })).toBeVisible()
+
+    // Desktop toast sits inset bottom-right, above the status bar, never covering Chat composer.
+    const statusBar = page.locator('footer[aria-label="Studio status"]')
+    const composer = page.getByPlaceholder('Send a message to chat…')
+    await expect
+      .poll(async () => {
+        const tb = await quietToast.boundingBox()
+        const sb = (await statusBar.isVisible()) ? await statusBar.boundingBox() : null
+        const cb = (await composer.isVisible()) ? await composer.boundingBox() : null
+        if (!tb) return false
+        const insetBottomRight = tb.x > 640 && tb.x + tb.width <= 1280 - 8 && tb.y > 320
+        const aboveStatus = !sb || tb.y + tb.height <= sb.y + 1
+        const clearsComposer =
+          !cb || tb.y + tb.height <= cb.y || tb.x + tb.width <= cb.x || tb.x >= cb.x + cb.width
+        return insetBottomRight && aboveStatus && clearsComposer
+      })
+      .toBe(true)
 
     // Open (i) detail and capture desktop screenshot.
     await region.getByRole('button', { name: 'More about this message' }).click()
@@ -107,10 +126,20 @@ test.describe('Quiet-mic warning toast, +6 dB boost cap, and stream dismiss (#9)
     await expect(toast.getByRole('button', { name: 'Dismiss' })).toBeVisible()
 
     await settled(page)
+    const tabBar = page.locator('nav[data-tab-bar]')
     await expect
       .poll(async () => {
         const box = await toast.boundingBox()
-        return Boolean(box && box.x >= 0 && box.x + box.width <= 375)
+        const navBox = await tabBar.boundingBox()
+        return Boolean(
+          box &&
+          navBox &&
+          box.x >= 8 &&
+          box.x + box.width <= 375 - 8 &&
+          box.width >= 375 - 32 &&
+          box.y > 400 &&
+          box.y + box.height <= navBox.y + 1,
+        )
       })
       .toBe(true)
     await expect
