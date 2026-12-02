@@ -31,6 +31,7 @@ const KIND_LABEL: Record<FunctionalWidget['kind'], string> = {
   end_credits: 'End credits',
   emote_wall: 'Emote wall',
   chat_highlight: 'Highlighted chat',
+  counter: 'Counter',
 }
 
 const LABEL_PRESET_NAME: Record<string, string> = {

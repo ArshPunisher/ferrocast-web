@@ -10,6 +10,7 @@ import { AddToStudioDialog } from '../components/studio/desk/add-to-studio'
 import { LayoutEditor } from '../components/layout/LayoutEditor'
 import { resolvePreviewLabelMap } from '../components/design/previews'
 import { useHistory, useUndoKeys } from '../lib/history'
+import { useChannelTotals } from '../lib/channel-totals'
 import { useAction, useClient, useResource } from '../lib/hooks'
 import { href } from '../lib/router'
 import { beginLabelsLoad, beginLinksLoad, useLive } from '../lib/store'
@@ -187,6 +188,9 @@ export function OverlayEditor({ id }: { id: string }) {
   const hasTrain = (draft?.widgets ?? []).some(
     (w) => w.kind === 'label' && w.config.source === 'hype_train',
   )
+  // Real numbers for a counter on the canvas (only asked for while the overlay has one).
+  const hasCounter = (draft?.widgets ?? []).some((w) => w.kind === 'counter')
+  const channelTotals = useChannelTotals(20_000, hasCounter).data?.totals
   const recentChat = useMemo(() => chat.slice(-30), [chat])
   const recentEvents = useMemo(() => events.slice(-25), [events])
   const effectiveLabels = useLive((s) => s.labels)
@@ -267,6 +271,7 @@ export function OverlayEditor({ id }: { id: string }) {
       credits: resolvedCredits,
       chat_highlight: resolvedHighlight,
       links: effectiveLinks,
+      channel_totals: channelTotals ?? null,
     }
   }, [
     goals.data,
@@ -281,6 +286,7 @@ export function OverlayEditor({ id }: { id: string }) {
     resolvedHighlight,
     effectiveLabels,
     effectiveLinks,
+    channelTotals,
   ])
 
   if (ov.error) return <LoadError error={ov.error} onRetry={ov.reload} />

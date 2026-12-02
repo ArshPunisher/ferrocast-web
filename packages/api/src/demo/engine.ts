@@ -99,6 +99,7 @@ import { DemoPolls } from './features/polls'
 import { DemoGiveaways } from './features/giveaways'
 import { DemoWelcome } from './features/welcome'
 import { DemoRecap, buildCredits, buildRecap } from './features/recap'
+import { DemoChannelTotals } from './features/channel-totals'
 import { DemoHighlight } from './features/highlight'
 import { DemoDiscord } from './features/discord'
 import { DemoDiscordPro } from './features/discord-pro'
@@ -483,6 +484,8 @@ export class DemoEngine {
   readonly welcome: DemoWelcome
   private readonly recap: DemoRecap
   readonly highlight: DemoHighlight
+  /** Follower and subscriber totals for the Counter widget. */
+  readonly channelTotals: DemoChannelTotals
   private readonly pro: DemoPro
   private account!: DemoAccount
   /** The Ferrocast bot in Discord (Pro): go-live posts and roles. */
@@ -754,6 +757,13 @@ export class DemoEngine {
       pushHighlightState: (highlight) =>
         this.pushWidgetState('chat_highlight', { chat_highlight: highlight }),
     })
+    this.channelTotals = new DemoChannelTotals(
+      {
+        ...this.host,
+        pushChannelTotals: (totals) => this.pushWidgetState('counter', { channel_totals: totals }),
+      },
+      () => this.connectedChat(),
+    )
     this.welcome = new DemoWelcome(this.host)
     this.studioEngine = opts.studioEngine
       ? new DemoStudioEngine(
@@ -2035,6 +2045,7 @@ export class DemoEngine {
       this.polls,
       this.giveaways,
       this.highlight,
+      this.channelTotals,
       this.welcome,
       this.recap,
       this.discord,
@@ -2410,6 +2421,9 @@ export class DemoEngine {
     }
     if (saved.widgets.some((w) => w.kind === 'chat_highlight')) {
       patch.chat_highlight = this.highlight.view()
+    }
+    if (saved.widgets.some((w) => w.kind === 'counter')) {
+      patch.channel_totals = this.channelTotals.view()
     }
     for (const s of this.overlaySubs) {
       if (s.overlayId !== saved.id) continue
@@ -3418,6 +3432,8 @@ export class DemoEngine {
   private setConnector(name: ConnectorName, state: ConnectorState): void {
     this.connectors[name] = state
     this.broadcastLive({ v: 1, type: 'status', data: { connectors: clone(this.connectors) } })
+    // A platform that connects or drops adds or removes its totals on stream.
+    this.pushWidgetState('counter', { channel_totals: this.channelTotals.view() })
   }
 
   /** core::overlay::Overlay::wants_music */
@@ -3474,6 +3490,7 @@ export class DemoEngine {
       giveaway: this.giveaways.card(),
       credits: has('end_credits') ? buildCredits(this.creditLog, this.stats) : null,
       chat_highlight: has('chat_highlight') ? this.highlight.view() : null,
+      channel_totals: has('counter') ? this.channelTotals.view() : null,
       music: this.music.now(),
       links: this.resolvedLinks(),
     }

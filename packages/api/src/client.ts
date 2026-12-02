@@ -52,6 +52,7 @@ import type {
   Recap,
   SendResult,
   SessionStats,
+  ChannelTotalsResponse,
   StarterResult,
   Settings,
   Status,
@@ -686,6 +687,8 @@ export class FerroClient {
   backupNow = () => this.post<Backup[]>('/api/v1/backups')
   restoreBackup = (id: string) => this.post<RestoreResult>(`/api/v1/backups/${enc(id)}/restore`)
   sessionStats = () => this.get<SessionStats>('/api/v1/stats/session')
+  /** Follower and paid-subscriber totals of the connected channels (the Counter widget). */
+  channelTotals = () => this.get<ChannelTotalsResponse>('/api/v1/channel-totals')
   /** This stream so far, or the last one; `since` picks another start. */
   recap = (since?: number) =>
     this.get<Recap>(since === undefined ? '/api/v1/recap' : `/api/v1/recap?since=${since}`)

@@ -3,6 +3,7 @@
 
 import type {
   LabelTrainView,
+  ChannelTotals,
   ChatHighlight,
   Credits,
   Overlay,
@@ -25,6 +26,7 @@ import { GiveawayWidget } from './widgets/giveaway'
 import { EndCreditsWidget } from './widgets/end-credits'
 import { EmoteWallWidget } from './widgets/emote-wall'
 import { ChatHighlightWidget } from './widgets/chat-highlight'
+import { CounterWidget } from './widgets/counter'
 import { LayerWidget, applyTransform } from './widgets/layer'
 import { motionLayer } from './widgets/motion'
 import { applyWidgetStyle } from './design/style'
@@ -144,6 +146,8 @@ function build(
       return new EmoteWallWidget(w, ctx, preview)
     case 'chat_highlight':
       return new ChatHighlightWidget(w, ctx)
+    case 'counter':
+      return new CounterWidget(w, ctx)
     case 'layer':
       return motionLayer(w, ctx, preview) ?? new LayerWidget(w, ctx)
     default:
@@ -411,6 +415,7 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
         giveaway: obj(s?.giveaway) ? (s.giveaway as GiveawayCard) : null,
         credits: obj(s?.credits) ? (s.credits as Credits) : null,
         chat_highlight: obj(s?.chat_highlight) ? (s.chat_highlight as ChatHighlight) : null,
+        channel_totals: obj(s?.channel_totals) ? (s.channel_totals as ChannelTotals) : null,
         show: { countdown_ends_at: showEnds(s?.show) },
         ...(parseMusic(s?.music) ? { music: parseMusic(s?.music) as MusicNow } : {}),
         ...(obj(s?.links) ? { links: s.links as unknown as ResolvedLinks } : {}),
@@ -462,6 +467,8 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
         if ('credits' in d) state.credits = obj(d.credits) ? (d.credits as Credits) : null
         if ('chat_highlight' in d)
           state.chat_highlight = obj(d.chat_highlight) ? (d.chat_highlight as ChatHighlight) : null
+        if ('channel_totals' in d)
+          state.channel_totals = obj(d.channel_totals) ? (d.channel_totals as ChannelTotals) : null
         if ('show' in d) state.show = { countdown_ends_at: showEnds(d.show) }
         if ('links' in d) state.links = obj(d.links) ? (d.links as unknown as ResolvedLinks) : null
         each((v) => v.onState?.())

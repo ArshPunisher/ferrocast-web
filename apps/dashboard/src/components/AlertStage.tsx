@@ -261,6 +261,7 @@ export function OverlayPreview({
             giveaway: st.giveaway ?? null,
             credits: st.credits ?? null,
             chat_highlight: st.chat_highlight ?? null,
+            channel_totals: st.channel_totals ?? null,
             ...(st.show
               ? { show: st.show }
               : prev?.state.show
