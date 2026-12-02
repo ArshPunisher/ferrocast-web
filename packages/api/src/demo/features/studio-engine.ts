@@ -3735,6 +3735,7 @@ export class DemoStudioEngine {
         virtualcam: this.virtualcam.active
           ? { active: true, every_app: false, source: this.virtualcam.source }
           : null,
+        disk_free_mb: 142_000,
         source_records: sourceRecords,
       }
     }

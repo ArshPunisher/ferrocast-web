@@ -322,7 +322,7 @@ describe('StatsDialog GPU stats and warnings', () => {
     })
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
-    const render = async (next: EngineStats) => {
+    const render = async (next: EngineStats, gpuHistory?: number[]) => {
       await act(async () => {
         root!.render(
           <StatsDialog
@@ -335,7 +335,7 @@ describe('StatsDialog GPU stats and warnings', () => {
               at: 0,
               history: {
                 cpu: [next.engine.cpu],
-                gpu: next.engine.gpu_pct != null ? [next.engine.gpu_pct] : [],
+                gpu: gpuHistory ?? (next.engine.gpu_pct != null ? [next.engine.gpu_pct] : []),
                 frameMs: [next.engine.frame_ms],
               },
             }}
@@ -346,7 +346,7 @@ describe('StatsDialog GPU stats and warnings', () => {
     return { render }
   }
 
-  it('hides GPU row when absent, renders GPU % when present, amber gpu_warning and engine missed_reason verbatim', async () => {
+  it('hides GPU chart card when absent (3-card layout), renders GPU chart card in 2x2 grid when present, and shows amber gpu_warning under the grid', async () => {
     const initial = baseStats({
       engine: {
         ...baseStats().engine,
@@ -367,7 +367,15 @@ describe('StatsDialog GPU stats and warnings', () => {
 
     expect(document.querySelector('[data-testid="stats-gpu-row"]')).toBeNull()
     expect(document.querySelector('[data-testid="stats-gpu-warning"]')).toBeNull()
-    expect(document.querySelectorAll('figure')).toHaveLength(3)
+    expect(document.querySelector('svg[aria-label="GPU over the last minute"]')).toBeNull()
+    const figs3 = Array.from(document.querySelectorAll('figure'))
+    expect(figs3).toHaveLength(3)
+    expect(figs3.map((f) => f.querySelector('svg')?.getAttribute('aria-label'))).toEqual([
+      'CPU over the last minute',
+      'Drawing a frame over the last minute',
+      'Missed frames over the last minute',
+    ])
+    expect(figs3[2]?.className).toContain('sm:col-span-2')
 
     const gpuBusy = baseStats({
       engine: {
@@ -388,20 +396,29 @@ describe('StatsDialog GPU stats and warnings', () => {
         },
       },
     })
-    await render(gpuBusy)
+    await render(gpuBusy, [45.0, 72.5, 91.2])
 
-    const gpuRow = document.querySelector('[data-testid="stats-gpu-row"]')!
-    expect(gpuRow.textContent).toContain('GPU')
-    expect(gpuRow.textContent).toContain('91.2%')
+    const figs4 = Array.from(document.querySelectorAll('figure'))
+    expect(figs4).toHaveLength(4)
+    expect(figs4.map((f) => f.querySelector('svg')?.getAttribute('aria-label'))).toEqual([
+      'CPU over the last minute',
+      'GPU over the last minute',
+      'Drawing a frame over the last minute',
+      'Missed frames over the last minute',
+    ])
+    expect(figs4[1]?.textContent).toContain('GPU')
+    expect(figs4[1]?.textContent).toContain('91.2%')
+    expect(figs4[1]?.textContent).toContain('last 60 s')
+    expect(figs4[1]?.querySelector('polyline')?.getAttribute('stroke')).toBe('var(--fc-warn)')
+    expect(figs4[3]?.className).not.toContain('sm:col-span-2')
     const warn = document.querySelector('[data-testid="stats-gpu-warning"]')!
     expect(warn.className).toContain('text-warn')
     expect(warn.className).toContain('bg-warn-soft')
     expect(warn.textContent).toBe('Graphics card running hot: lower game effects.')
+    expect(warn.previousElementSibling?.className).toContain('sm:grid-cols-2')
     expect(document.body.textContent).toContain('waiting for the GPU')
-    // Existing three Graph <figure> cards remain intact for 375 px layout checks.
-    expect(document.querySelectorAll('figure')).toHaveLength(3)
 
-    // 0% is still a real GPU reading (not treated as absent).
+    // 0% is still a real GPU reading (not treated as absent), with calm Arc stroke when cool.
     await render(
       baseStats({
         engine: {
@@ -409,7 +426,11 @@ describe('StatsDialog GPU stats and warnings', () => {
           gpu_pct: 0,
         },
       }),
+      [0, 0],
     )
-    expect(document.querySelector('[data-testid="stats-gpu-row"]')?.textContent).toContain('0.0%')
+    const calmFigs = Array.from(document.querySelectorAll('figure'))
+    expect(calmFigs).toHaveLength(4)
+    expect(calmFigs[1]?.textContent).toContain('0.0%')
+    expect(calmFigs[1]?.querySelector('polyline')?.getAttribute('stroke')).toBe('var(--fc-arc)')
   })
 })

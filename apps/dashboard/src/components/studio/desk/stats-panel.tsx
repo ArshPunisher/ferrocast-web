@@ -64,7 +64,7 @@ export function sizeText(mb: number): string {
 
 /** How long `freeMb` lasts at `kbps`, in words ("about 3 h 20 min"); null when unknown. */
 export function lastsFor(freeMb: number, kbps: number): string | null {
-  if (kbps <= 0) return null
+  if (!Number.isFinite(freeMb) || freeMb < 0 || !Number.isFinite(kbps) || kbps <= 0) return null
   const seconds = (freeMb * 1024 * 1024 * 8) / (kbps * 1000)
   const h = Math.floor(seconds / 3600)
   const m = Math.floor((seconds % 3600) / 60)
@@ -306,10 +306,12 @@ export function StatsDialog({
   const rec = stats?.record ?? null
   // Which encoder makes the pictures, while something streams or records.
   const encoder = stream?.encoder ?? rec?.encoder ?? null
-  const free = stats?.disk_free_mb ?? 0
+  const rawFree = stats?.disk_free_mb
+  const free =
+    typeof rawFree === 'number' && Number.isFinite(rawFree) && rawFree >= 0 ? rawFree : null
   const fps = stats?.canvas.fps || 30
   const recRate = rec?.active ? rates.record : 0
-  const lasts = recRate ? lastsFor(free, recRate) : null
+  const lasts = free !== null && recRate ? lastsFor(free, recRate) : null
   const budget = 1000 / fps
   const slowDraw = !!e && e.frame_ms > budget * 0.8
   // The last 60 s of missed frames: their colour, their numbers and why (frame-health.ts).
@@ -413,6 +415,16 @@ export function StatsDialog({
               max={Math.max(10, ...history.cpu.map((v) => Math.ceil(v / 10) * 10))}
               tone={e.cpu > 80 ? 'warn' : 'arc'}
             />
+            {gpuPct !== null && (
+              <Graph
+                label="GPU"
+                value={`${gpuPct.toFixed(1)}%`}
+                note="last 60 s"
+                points={history.gpu?.length ? history.gpu : [gpuPct]}
+                max={100}
+                tone={gpuWarning || gpuPct > 80 ? 'warn' : 'arc'}
+              />
+            )}
             <Graph
               label="Drawing a frame"
               value={`${e.frame_ms.toFixed(1)} ms`}
@@ -424,7 +436,7 @@ export function StatsDialog({
             {miss?.recent && (
               <Graph
                 label="Missed frames"
-                className="sm:col-span-2"
+                {...(gpuPct === null ? { className: 'sm:col-span-2' } : {})}
                 value={(miss.missed + miss.skipped).toLocaleString()}
                 note="last 60 s"
                 points={miss.perSecond}
@@ -434,22 +446,6 @@ export function StatsDialog({
               />
             )}
           </div>
-          {gpuPct !== null && (
-            <div
-              data-testid="stats-gpu-row"
-              className="flex items-baseline justify-between gap-2 rounded-[14px] border border-line bg-surface-2 px-3 py-2.5"
-            >
-              <span className="text-[14px] font-bold text-text-2">GPU</span>
-              <span
-                className={cx(
-                  'min-w-[5.5ch] text-right font-mono text-[15px] font-bold tabular-nums',
-                  gpuWarning || gpuPct > 80 ? 'text-warn' : 'text-text',
-                )}
-              >
-                {gpuPct.toFixed(1)}%
-              </span>
-            </div>
-          )}
           {gpuWarning && (
             <div
               role="status"
@@ -557,19 +553,21 @@ export function StatsDialog({
               </p>
             )
           )}
-          <p className="m-0 flex flex-wrap items-center gap-1 text-[13.5px] text-text-2">
-            <HardDrives size={15} aria-hidden className="text-text-3" />
-            <span className={cx('font-mono tabular-nums', free < 2048 && 'text-danger')}>
-              {sizeText(free)}
-            </span>
-            free{lasts ? `: recording fits ${lasts} more` : ''}
-            {!miss?.recent && (
-              <InfoTip label="About missed and skipped frames">
-                Missed: the computer drew a frame late (too much on screen). Skipped: the encoder
-                fell behind (lower the quality or use the hardware encoder).
-              </InfoTip>
-            )}
-          </p>
+          {free !== null && (
+            <p className="m-0 flex flex-wrap items-center gap-1 text-[13.5px] text-text-2">
+              <HardDrives size={15} aria-hidden className="text-text-3" />
+              <span className={cx('font-mono tabular-nums', free < 2048 && 'text-danger')}>
+                {sizeText(free)}
+              </span>
+              free{lasts ? `: recording fits ${lasts} more` : ''}
+              {!miss?.recent && (
+                <InfoTip label="About missed and skipped frames">
+                  Missed: the computer drew a frame late (too much on screen). Skipped: the encoder
+                  fell behind (lower the quality or use the hardware encoder).
+                </InfoTip>
+              )}
+            </p>
+          )}
           {(e.restarts ?? 0) + (e.recovered ?? 0) > 0 && (
             <p className="m-0 flex flex-wrap items-center gap-1 text-[13.5px] text-text-2">
               <span>{fixedItselfText(e.restarts ?? 0, e.restarted, e.recovered ?? 0)}</span>
