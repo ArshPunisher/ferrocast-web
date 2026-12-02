@@ -137,7 +137,7 @@ export function Timeline({
     tick && tick.phase !== 'idle' ? (
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 z-[4] w-0.5 -translate-x-px bg-danger"
+        className="pointer-events-none absolute inset-y-0 z-[4] w-0.5 -translate-x-px bg-danger transition-none"
         style={{ left: pct(tick.t) }}
       />
     ) : null

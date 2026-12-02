@@ -382,14 +382,14 @@ export function Meter({
         ref={(el) => {
           covers.current[i] = el
         }}
-        className="pointer-events-none absolute inset-0 bg-inset/80 will-change-transform"
+        className="pointer-events-none absolute inset-0 bg-inset/80 will-change-transform transition-none"
       />
       <div
         aria-hidden
         ref={(el) => {
           holds.current[i] = el
         }}
-        className="pointer-events-none absolute inset-0 will-change-transform"
+        className="pointer-events-none absolute inset-0 will-change-transform transition-none"
         style={{ display: 'none' }}
       >
         <span
