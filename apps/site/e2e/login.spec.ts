@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './test'
 import { API_ORIGIN } from '../src/data/api'
 
 // Sign-in on the website (plan §9) against a mocked server: the real one is covered by the

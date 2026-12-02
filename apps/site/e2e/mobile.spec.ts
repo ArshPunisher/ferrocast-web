@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { sitemapPaths } from './pages'
 
 for (const path of sitemapPaths()) {

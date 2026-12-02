@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { builtHtmlFiles, sitemapPaths } from './pages'
 import { API_ORIGIN } from '../src/data/api'
 

@@ -263,13 +263,18 @@ const platforms = ['twitch', 'youtube', 'kick', 'facebook'] as const
   if (header) initMegaMenu(header)
 
   // Who's signed in, from the server (the API host shares this site's cookie scope). Any
-  // failure leaves "Sign in", which is always a working link.
+  // failure leaves "Sign in", which is always a working link. The question gets 5 seconds:
+  // a slow or blocked connection to the API host must not leave a request open for the life
+  // of every page (the pricing page gives its price check 4).
   const acct = document.querySelector<HTMLAnchorElement>('[data-acct]')
   const acctMobile = document.querySelector<HTMLAnchorElement>('[data-acct-mobile]')
   if (acct?.dataset.api) {
+    const ask = new AbortController()
+    const giveUp = window.setTimeout(() => ask.abort(), 5000)
     fetch(`${acct.dataset.api}/v1/account`, {
       credentials: 'include',
       headers: { Accept: 'application/json' },
+      signal: ask.signal,
     })
       .then((r) => (r.ok ? r.json() : null))
       .then(
@@ -306,6 +311,7 @@ const platforms = ['twitch', 'youtube', 'kick', 'facebook'] as const
         },
       )
       .catch(() => {})
+      .finally(() => window.clearTimeout(giveUp))
   }
 
   // Theme: one button that cycles System -> Light -> Dark. System follows the OS and saves

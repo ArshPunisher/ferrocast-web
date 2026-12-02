@@ -59,21 +59,59 @@ export async function pastSetupQuestions(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Connect where you stream' })).toBeVisible()
 }
 
+/** Turns CSS transitions and animations off for the rest of the page's life, so a colour
+ *  change (a theme switch, a pressed button) is final the moment it is computed. Axe reads
+ *  computed colours: while a 150 ms ease is still at its start value it sees the old colour
+ *  against the new background, and on a slow browser that window lasts seconds. Call it
+ *  before the change you are about to check, not after. */
+export async function noMotion(page: Page): Promise<void> {
+  await page.addStyleTag({
+    content: '*,*::before,*::after{transition:none!important;animation:none!important}',
+  })
+}
+
+/** Resolves once the page has drawn `n` more animation frames (default 2). Use it instead of a
+ *  fixed sleep when the app does its work on a frame callback (a ResizeObserver, a preview
+ *  placement, an update batched to the next frame): a frame is the unit the app waits in, so
+ *  this holds on a fast desktop and on a software-painted CI browser that draws a few a second. */
+export async function frames(page: Page, n = 2): Promise<void> {
+  await page.evaluate(
+    (count) =>
+      new Promise<void>((resolve) => {
+        const next = (left: number) =>
+          requestAnimationFrame(() => (left <= 1 ? resolve() : next(left - 1)))
+        next(count)
+      }),
+    n,
+  )
+}
+
+/** The layout has caught up with a window resize or a route change: a frame has run (so
+ *  ResizeObserver and frame-callback work was done), no transition is still easing, and the
+ *  work those transitions caused has had its frames too. */
+export async function layoutSettled(page: Page): Promise<void> {
+  await frames(page, 2)
+  await settled(page)
+  await frames(page, 2)
+}
+
 /** Waits until no CSS or Web Animation in the page is still running (a dialog's scale-in,
  *  a sheet sliding up), so sizes and colours are measured at rest. Infinite, paused and
  *  stopped animations are ignored: they never finish. */
 export async function settled(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    const finite = document
-      .getAnimations()
-      .filter(
-        (a) =>
-          a.playState === 'running' &&
-          a.playbackRate !== 0 &&
-          a.effect?.getComputedTiming().endTime !== Infinity,
-      )
-    await Promise.all(finite.map((a) => a.finished.catch(() => undefined)))
-  })
+  // Polled on frames rather than awaiting each animation's `finished` promise, which never
+  // settled for a transition still pending when the page's colour scheme was switched.
+  await page.waitForFunction(
+    () =>
+      !document
+        .getAnimations()
+        .some(
+          (a) =>
+            a.playState === 'running' &&
+            a.playbackRate !== 0 &&
+            a.effect?.getComputedTiming().endTime !== Infinity,
+        ),
+  )
 }
 
 export async function fault(page: Page, f: Fault): Promise<void> {

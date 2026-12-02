@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { fault, open } from './helpers'
+import { fault, open, settled } from './helpers'
 
 test.describe('Clean up my mic tile (U7)', () => {
   test('renders as one compact bordered tile with button on right at desktop, even Voice segments, and done status in tile', async ({
@@ -72,7 +72,7 @@ test.describe('Clean up my mic tile (U7)', () => {
       .analyze()
     expect(lightAxe.violations).toEqual([])
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'slate'))
-    await page.waitForTimeout(100)
+    await settled(page)
     const darkAxe = await new AxeBuilder({ page })
       .include('[data-testid="clean-mic-tile"]')
       .analyze()

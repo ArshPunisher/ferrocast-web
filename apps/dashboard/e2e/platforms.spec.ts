@@ -14,7 +14,7 @@ test.describe('more platforms', () => {
     const row = page
       .getByRole('listitem')
       .filter({ hasText: 'Comments on your Page’s live videos' })
-    await expect(row.getByRole('button', { name: 'Connect' })).toBeVisible()
+    await expect(row.getByRole('button', { name: 'Connect', exact: true })).toBeVisible()
   })
 
   test('a server pasted from Instagram is named and added', async ({ page }) => {

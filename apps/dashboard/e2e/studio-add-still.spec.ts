@@ -144,6 +144,7 @@ for (const [label, size] of [
     await page.setViewportSize(size)
     const eng = engine()
     const m = await mountMockStudio(page, { handle: eng.handle })
+    await page.clock.install()
     await page.goto('./#/studio/golive')
     const phone = size.width < 500
     await openAdd(page, phone)
@@ -164,7 +165,7 @@ for (const [label, size] of [
       .not.toBe(firstSeen)
     // The other is asked for once only (every ask switches a camera on), however long it stays.
     expect(askedFor('iphone')).toBe(1)
-    await page.waitForTimeout(3500)
+    await page.clock.runFor(3_500)
     expect(askedFor('iphone')).toBe(1)
     expect(askedFor('usb2')).toBeGreaterThan(2)
 
@@ -172,10 +173,10 @@ for (const [label, size] of [
     await page.keyboard.press('Escape')
     await expect(page.getByRole('button', { name: 'Video device', exact: true })).toHaveCount(0)
     const settled = eng.asks.length
-    await page.waitForTimeout(2600)
+    await page.clock.runFor(2_600)
     expect(eng.asks.length).toBeLessThanOrEqual(settled + 2)
     const after = eng.asks.length
-    await page.waitForTimeout(2600)
+    await page.clock.runFor(2_600)
     expect(eng.asks.length).toBe(after)
 
     // Reopen with the USB2 answer held: the last picture shows only dimmed, as a placeholder.
@@ -198,7 +199,7 @@ for (const [label, size] of [
     expect(fresh).not.toBe(old)
     // The other device: one more ask for this visit, and no more.
     await expect(state('iPhone Camera')).toHaveAttribute('data-still-state', 'loaded')
-    await page.waitForTimeout(3000)
+    await page.clock.runFor(3_000)
     expect(askedFor('iphone')).toBe(beforePhone + 1)
     expect(m.errors).toEqual([])
     const over = await page.evaluate(

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { open } from './helpers'
+import { layoutSettled, noMotion, open } from './helpers'
 
 const SCREENS = [
   'home',
@@ -29,7 +29,9 @@ for (const scheme of ['dark', 'light'] as const) {
     test(`${s} has no serious accessibility problems (${scheme})`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
       await open(page, s)
-      await page.waitForTimeout(600)
+      // Axe reads computed colours: have no transition still easing, and the layout at rest.
+      await noMotion(page)
+      await layoutSettled(page)
       const r = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
         // Overlay previews are the stream's own art (checked in the overlays package).

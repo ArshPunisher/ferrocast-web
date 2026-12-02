@@ -221,6 +221,7 @@ test.describe('Community Theme Store (R37)', () => {
     test('a link result that arrives after the dialog was closed is not shown', async ({
       page,
     }) => {
+      await page.clock.install()
       await open(page, 'store', 'autoplay=0&latency=350')
       await expect(page.getByTestId('store-card-aurora-pulse')).toBeVisible()
       await link(page, 'ferrocast://store/install/aurora-pulse')
@@ -229,18 +230,21 @@ test.describe('Community Theme Store (R37)', () => {
       await expect(page.getByTestId('ferrocast-link-dialog')).toHaveCount(0)
       await page.getByRole('button', { name: 'Open ferrocast:// link' }).click()
       await expect(page.getByTestId('ferrocast-link-dialog')).toBeVisible()
-      await page.waitForTimeout(1200)
+      // The lookup answers after the demo's 350 ms: run the clock well past it.
+      await page.clock.runFor(1_200)
       await expect(page.getByText('Install “Aurora Pulse”?')).toHaveCount(0)
     })
 
     test('editing the link while it is being looked up drops the old lookup', async ({ page }) => {
+      await page.clock.install()
       await open(page, 'store', 'autoplay=0&latency=350')
       await expect(page.getByTestId('store-card-aurora-pulse')).toBeVisible()
       await link(page, 'ferrocast://store/install/aurora-pulse')
       const input = page.getByLabel('Ferrocast install URI')
       await expect(input).toBeVisible()
       await input.fill('ferrocast://store/install/foundry-goal-widget')
-      await page.waitForTimeout(1200)
+      // The lookup answers after the demo's 350 ms: run the clock well past it.
+      await page.clock.runFor(1_200)
       await expect(page.getByText('Install “Aurora Pulse”?')).toHaveCount(0)
       await expect(page.getByRole('button', { name: 'Confirm & Install' })).toHaveCount(0)
     })

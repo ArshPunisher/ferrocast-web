@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { ResolvedLinks, Widget } from '@ferrocast/api'
 import { useLive } from '../../lib/store'
+import { useState } from 'react'
 import { ScenePreview, useSampleState } from './previews'
 import { BUILTINS } from '@ferrocast/designs'
 
@@ -117,5 +118,49 @@ describe('design previews stability and error recovery', () => {
     })
     expect(linksSpy).toHaveBeenCalledTimes(2)
     expect(useLive.getState().links?.twitch).toBe('twitch.tv/recovered')
+  })
+  it('does not redraw a scene when only its parent re-renders (a dialog full of scenes, one click)', async () => {
+    const design = BUILTINS.find((d) => d.kind === 'theme')!
+    let bump: () => void = () => {}
+    function Parent() {
+      const [n, setN] = useState(0)
+      bump = () => setN((v) => v + 1)
+      return (
+        <div data-n={n}>
+          <ScenePreview design={design} sceneKey="starting_soon" />
+        </div>
+      )
+    }
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(<Parent />)
+    })
+    // Let the first draw, and anything it schedules for the next frame, finish.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 100))
+    })
+    const shadowHost = [...host.querySelectorAll('*')].find((e) => e.shadowRoot)
+    expect(shadowHost, 'the scene is drawn in a shadow root').toBeTruthy()
+    expect(shadowHost!.shadowRoot!.childElementCount).toBeGreaterThan(0)
+    let mutations = 0
+    const watch = new MutationObserver((records) => {
+      mutations += records.length
+    })
+    watch.observe(shadowHost!.shadowRoot!, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    })
+    for (let i = 0; i < 3; i += 1) {
+      await act(async () => bump())
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 50))
+      })
+    }
+    mutations += watch.takeRecords().length
+    watch.disconnect()
+    expect(mutations).toBe(0)
   })
 })

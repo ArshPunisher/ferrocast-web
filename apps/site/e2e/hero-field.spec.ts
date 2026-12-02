@@ -1,4 +1,5 @@
-import { chromium, expect, test } from '@playwright/test'
+import { frames } from './settle'
+import { chromium, expect, test } from './test'
 
 // The star field runs on a real GPU only. Ask Chromium for the Mac's GPU (Metal); on a
 // machine without one (most CI) the field tests skip and the no-GPU test covers the page.
@@ -52,10 +53,9 @@ test('the field moves', async ({ page }) => {
   needsGpu()
   await page.goto('/')
   await page.locator('canvas.hero-field').waitFor({ state: 'attached' })
-  await page.waitForTimeout(600)
+  await frames(page, 10)
   const a = await frame(page)
-  await page.waitForTimeout(400)
-  expect(await frame(page)).not.toBe(a)
+  await expect.poll(() => frame(page)).not.toBe(a)
 })
 
 test('under reduced motion: no intro, everything visible, the field holds still', async ({
@@ -67,10 +67,10 @@ test('under reduced motion: no intro, everything visible, the field holds still'
   await expect(page.locator('html')).not.toHaveClass(/fc-intro/)
   await expect(page.locator('.hero-visual')).toHaveCSS('opacity', '1')
   await page.locator('canvas.hero-field').waitFor({ state: 'attached' })
-  await page.waitForTimeout(300)
+  await frames(page, 5)
   const a = await frame(page)
   await page.mouse.move(700, 400)
-  await page.waitForTimeout(400)
+  await frames(page, 10)
   expect(await frame(page)).toBe(a)
 })
 
@@ -101,7 +101,7 @@ test('opening: scrolling, clicking or a key never cuts it short', async ({ page 
   await page.mouse.wheel(0, 120)
   await page.keyboard.press('Shift')
   await page.mouse.click(700, 500)
-  await page.waitForTimeout(150)
+  await frames(page, 3)
   // still playing: the start states and helper pieces are in place
   await expect(page.locator('html')).toHaveClass(/intro-hold/)
   await expect(page.locator('.intro-meter')).toHaveCount(1)

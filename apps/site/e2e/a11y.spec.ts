@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { frames, settled } from './settle'
+import { expect, test } from './test'
 
 const pages = [
   '/',
@@ -94,10 +95,13 @@ test('theme button cycles System, Light, Dark; a choice is remembered and never 
 })
 
 test('reduced motion: videos never autoplay', async ({ page }) => {
+  await page.clock.install()
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/features/alerts/')
   await page.locator('.video-slot').first().scrollIntoViewIfNeeded()
-  await page.waitForTimeout(800)
+  // The page's timers and an intersection check have had their say: none started a video.
+  await page.clock.runFor(1_000)
+  await frames(page, 3)
   const playing = await page.evaluate(() =>
     [...document.querySelectorAll('video')].some((v) => !v.paused),
   )
@@ -116,7 +120,8 @@ for (const [path, name] of [
       await page.evaluate(() =>
         document.querySelectorAll('.reveal').forEach((e) => e.classList.add('in')),
       )
-      await page.waitForTimeout(600)
+      await settled(page)
+      await frames(page)
       await page.screenshot({
         path: testInfo.outputPath(`${name}-1440-${scheme}.png`),
         fullPage: true,
@@ -135,7 +140,8 @@ test('every looping video can be paused and stays paused', async ({ page }) => {
   await expect(slot.getByRole('button', { name: /^Play video/ })).toBeVisible()
   await page.mouse.wheel(0, 2000)
   await slot.scrollIntoViewIfNeeded()
-  await page.waitForTimeout(500)
+  // The scroll-into-view check runs on a frame: give it a few before looking.
+  await frames(page, 5)
   expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
 })
 

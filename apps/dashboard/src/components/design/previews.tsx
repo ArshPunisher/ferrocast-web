@@ -1,7 +1,7 @@
 // Live previews for gallery tiles and the scene and widget designers: the real overlay
 // renderer with believable sample state, so every tile shows what OBS will show.
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import {
   anySample,
   namedActor,
@@ -228,8 +228,14 @@ function useNear<T extends Element>(enabled: boolean, margin = '400px') {
   return [ref, near] as const
 }
 
-/** One scene of a theme (or a scene design), drawn whole. */
-export function ScenePreview({
+/**
+ * One scene of a theme (or a scene design), drawn whole.
+ *
+ * Memoised, and the overlay it hands the renderer is too: a new overlay object makes the
+ * renderer lay every widget out again, and a dialog with a dozen scenes in it re-renders on
+ * every click, so each click redrew every scene (a click took ten times as long in WebKit).
+ */
+export const ScenePreview = memo(function ScenePreview({
   design,
   sceneKey,
   className,
@@ -252,19 +258,25 @@ export function ScenePreview({
       : design.kind === 'scene'
         ? design.content
         : null
-  const widgets = scene?.layers ?? []
+  const widgets = useMemo(() => scene?.layers ?? [], [scene])
   const state = useSampleState(widgets)
-  if (!scene) return null
-  const overlay: Overlay = {
-    id: `preview-${design.id}`,
-    name: scene.name,
-    url: '',
-    width: scene.width,
-    height: scene.height,
-    widgets,
-    updated_at: 0,
-    design: null,
-  }
+  const overlay = useMemo<Overlay | null>(
+    () =>
+      scene
+        ? {
+            id: `preview-${design.id}`,
+            name: scene.name,
+            url: '',
+            width: scene.width,
+            height: scene.height,
+            widgets,
+            updated_at: 0,
+            design: null,
+          }
+        : null,
+    [design.id, scene, widgets],
+  )
+  if (!overlay) return null
   return (
     <div ref={box} className={className ?? 'relative aspect-video w-full'}>
       <div
@@ -276,7 +288,7 @@ export function ScenePreview({
       )}
     </div>
   )
-}
+})
 
 /** A saved overlay drawn whole with sample state (the Overlays page's cards). */
 export function SavedOverlayPreview({
@@ -299,8 +311,8 @@ export function SavedOverlayPreview({
   )
 }
 
-/** A widget design's widget on its own, with sample state. */
-export function WidgetPreview({
+/** A widget design's widget on its own, with sample state (memoised like `ScenePreview`). */
+export const WidgetPreview = memo(function WidgetPreview({
   design,
   className,
   styleOverride,
@@ -314,38 +326,47 @@ export function WidgetPreview({
 }) {
   const [box, near] = useNear<HTMLDivElement>(lazy)
   const w = design.kind === 'widget' ? design.content : null
-  const widget = w
-    ? ({
-        id: 'preview',
-        kind: w.widget,
-        x: 40,
-        y: 40,
-        w: w.w,
-        h: w.h,
-        config: {
-          ...w.config,
-          ...(w.widget === 'goal' ? { goal_id: GOAL.id } : {}),
-          style: styleOverride ?? w.style,
-          design_id: design.id,
-          branded: design.branded,
-        },
-      } as Widget)
-    : null
-  const widgets = widget ? [widget] : []
+  const widgets = useMemo<Widget[]>(
+    () =>
+      w
+        ? [
+            {
+              id: 'preview',
+              kind: w.widget,
+              x: 40,
+              y: 40,
+              w: w.w,
+              h: w.h,
+              config: {
+                ...w.config,
+                ...(w.widget === 'goal' ? { goal_id: GOAL.id } : {}),
+                style: styleOverride ?? w.style,
+                design_id: design.id,
+                branded: design.branded,
+              },
+            } as Widget,
+          ]
+        : [],
+    [w, styleOverride, design.id, design.branded],
+  )
   const state = useSampleState(widgets)
-  if (!w || !widget) return null
-  const width = Math.max(320, w.w + 80)
-  const height = Math.max(180, w.h + 80)
-  const overlay: Overlay = {
-    id: `preview-${design.id}`,
-    name: design.name,
-    url: '',
-    width,
-    height,
-    widgets,
-    updated_at: 0,
-    design: null,
-  }
+  const overlay = useMemo<Overlay | null>(
+    () =>
+      w
+        ? {
+            id: `preview-${design.id}`,
+            name: design.name,
+            url: '',
+            width: Math.max(320, w.w + 80),
+            height: Math.max(180, w.h + 80),
+            widgets,
+            updated_at: 0,
+            design: null,
+          }
+        : null,
+    [w, design.id, design.name, widgets],
+  )
+  if (!overlay) return null
   return (
     <div ref={box} className={className ?? 'relative aspect-video w-full'}>
       <div
@@ -355,4 +376,4 @@ export function WidgetPreview({
       {near && <OverlayPreview overlay={overlay} state={state} live className="absolute inset-0" />}
     </div>
   )
-}
+})

@@ -6,7 +6,7 @@ async function youtubeRow(page: Page) {
   await open(page, 'settings/accounts')
   await demo(page, `(d) => d.disconnect('youtube')`)
   const row = page.getByRole('listitem').filter({ hasText: 'Chat, Super Chats and memberships' })
-  await expect(row.getByRole('button', { name: 'Connect' })).toBeVisible()
+  await expect(row.getByRole('button', { name: 'Connect', exact: true })).toBeVisible()
   return row
 }
 
@@ -25,7 +25,7 @@ test.describe('connecting YouTube', () => {
 
   test('opens the sign-in page by itself and offers the link to copy', async ({ page }) => {
     const row = await youtubeRow(page)
-    await row.getByRole('button', { name: 'Connect' }).click()
+    await row.getByRole('button', { name: 'Connect', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Connect YouTube', exact: true })
     await expect(dialog).toBeVisible()
     await expect
@@ -37,7 +37,7 @@ test.describe('connecting YouTube', () => {
 
   test('says so when the desktop app could not open the browser', async ({ page }) => {
     const row = await youtubeRow(page)
-    await row.getByRole('button', { name: 'Connect' }).click()
+    await row.getByRole('button', { name: 'Connect', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Connect YouTube', exact: true })
     await expect(dialog).toBeVisible()
     await demo(

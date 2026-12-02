@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { layoutSettled } from './helpers'
 
 // Snap guides and alignment in the Studio preview, at desktop (1280) and phone (375, touch)
 // widths, against mocked Studio engine endpoints (a canvas of 1920x1080 with three boxes).
@@ -372,7 +373,7 @@ async function canvasBox(page: Page) {
 async function openPreview(page: Page, mobile: boolean) {
   await page.goto('./#/studio/golive')
   await expect(page.locator('[data-canvas-box]').first()).toBeVisible()
-  if (mobile) await page.waitForTimeout(150)
+  if (mobile) await layoutSettled(page)
 }
 
 /** The "pick one more" key: ⌘ on a Mac, Ctrl elsewhere (as OBS, and the page). */

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { open, tabKey } from './helpers'
+import { frames, open, tabKey } from './helpers'
 
 // Opt-in crash reports (3.8.1): the one calm prompt after a crash, and Settings › Privacy.
 // The demo engine stands in for the app: `?crash=…` leaves a report waiting.
@@ -39,18 +39,24 @@ test.describe('crash report prompt', () => {
   })
 
   test('looks again for a report the engine builds a few seconds after start', async ({ page }) => {
+    // The page's clock is driven by the test: the engine's few seconds, the dashboard's look
+    // every 2 s, and the quiet afterwards all pass when told to.
+    await page.clock.install()
     await open(page, 'home', `${Q}&crash=crash&crash_after=3000`)
     // Nothing yet at first look...
     await expect(page.locator('#main')).toBeVisible()
     await expect(dialog(page)).toHaveCount(0)
     expect(await page.evaluate(() => window.__ferrocastDemo!.crashReports.looks)).toBeGreaterThan(0)
     // ...then the next looks (every 2 s) find it.
-    await expect(dialog(page)).toBeVisible({ timeout: 9000 })
+    await page.clock.runFor(2_000)
+    await page.clock.runFor(2_000)
+    await expect(dialog(page)).toBeVisible()
     const looks = await page.evaluate(() => window.__ferrocastDemo!.crashReports.looks)
     expect(looks).toBeGreaterThanOrEqual(2)
     expect(looks).toBeLessThanOrEqual(5)
     // It stops looking once it found one.
-    await page.waitForTimeout(4500)
+    await page.clock.runFor(4_500)
+    await frames(page)
     expect(await page.evaluate(() => window.__ferrocastDemo!.crashReports.looks)).toBe(looks)
   })
 
@@ -160,10 +166,13 @@ test.describe('crash report prompt', () => {
   })
 
   test('waits for the Pro unlock instead of opening over it', async ({ page }) => {
+    await page.clock.install()
     await open(page, 'home', `${Q}&crash=crash&pro=active&unlock=1`)
     const unlock = page.getByTestId('pro-unlock')
     await expect(unlock).toBeVisible()
-    await page.waitForTimeout(2200)
+    // Through a retry of the prompt's wait (every 1.5 s), it stays out of the way.
+    await page.clock.runFor(2_200)
+    await frames(page)
     await expect(dialog(page)).toHaveCount(0)
     await unlock.getByRole('button', { name: /^(Done|Later)$/ }).click()
     await expect(dialog(page)).toBeVisible({ timeout: 4000 })
@@ -201,8 +210,10 @@ test.describe('crash report prompt', () => {
 
   for (const setting of ['always', 'never']) {
     test(`with the setting on ${setting} nothing is asked`, async ({ page }) => {
+      await page.clock.install()
       await open(page, 'home', `${Q}&crash=crash&crash_setting=${setting}`)
-      await page.waitForTimeout(600)
+      await page.clock.runFor(3_000)
+      await frames(page)
       await expect(dialog(page)).toBeHidden()
       expect(await page.evaluate(() => window.__ferrocastDemo!.crashReports.sends)).toBe(0)
     })
@@ -260,39 +271,61 @@ test.describe('crash report prompt', () => {
   })
 
   test('a phone never sees it', async ({ page }) => {
+    await page.clock.install()
     await open(page, 'home', `${Q}&crash=crash&remote=owner`)
-    await page.waitForTimeout(600)
+    await page.clock.runFor(3_000)
+    await frames(page)
     await expect(dialog(page)).toBeHidden()
   })
 
   test('cloud mode never sees it', async ({ page }) => {
+    await page.clock.install()
     await page.goto(`./?${Q}&crash=crash&web=cloud#/cloud`)
     await expect(page.locator('#main')).toBeVisible()
-    await page.waitForTimeout(600)
+    await page.clock.runFor(3_000)
+    await frames(page)
     await expect(dialog(page)).toBeHidden()
   })
 
   test('waits for another dialog instead of stacking on it', async ({ page }) => {
-    // The Studio's "More" sheet on a phone-sized window is a dialog the streamer opened.
+    // The Studio's "More" sheet on a phone-sized window is a dialog the streamer opened. Here
+    // it is open before the app's own script runs, so the prompt can never get in first.
     await page.addInitScript(() => {
-      const t = setInterval(() => {
-        if (!document.querySelector('#main')) return
-        clearInterval(t)
+      const add = () => {
+        if (!document.body) return false
         const d = document.createElement('dialog')
         d.id = 'other-dialog'
         d.textContent = 'Another dialog'
         document.body.appendChild(d)
         d.showModal()
-      }, 1)
+        return true
+      }
+      if (!add()) {
+        const mo = new MutationObserver(() => add() && mo.disconnect())
+        mo.observe(document, { childList: true, subtree: true })
+      }
     })
+    // Fake timers, running on from now: the prompt's retry timer can then be fired on demand.
+    await page.clock.install()
     await open(page, 'home', `${Q}&crash=crash`)
-    await page.waitForTimeout(2200)
+    await expect(page.locator('#other-dialog')).toBeVisible()
+    // The app has asked and been told a report is waiting...
+    await expect
+      .poll(() => page.evaluate(() => window.__ferrocastDemo!.crashReports.looks))
+      .toBeGreaterThan(0)
+    await frames(page, 3)
+    // ...and it holds off, through every one of its retries (1.5 s apart).
+    await expect(dialog(page)).toHaveCount(0)
+    await page.clock.runFor(4_000)
+    await frames(page, 3)
     await expect(page.locator('#other-dialog')).toBeVisible()
     await expect(dialog(page)).toHaveCount(0)
     await page.evaluate(() =>
       (document.querySelector('#other-dialog') as HTMLDialogElement).close(),
     )
-    await expect(dialog(page)).toBeVisible({ timeout: 4000 })
+    // Its next retry sees the way is clear.
+    await page.clock.runFor(2_000)
+    await expect(dialog(page)).toBeVisible()
   })
 })
 

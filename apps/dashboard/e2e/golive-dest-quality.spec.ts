@@ -310,7 +310,7 @@ test.describe('One Modal B unified platforms & quality editor', () => {
     await setupStudioDock(page, testInfo, {
       theme: 'slate',
       settings: { width: 2560, height: 1440, fps: 60, video_kbps: 16000 },
-      goLiveConfig: { switch_delay_ms: 450 },
+      goLiveConfig: { switch_delay_ms: 2_000 },
     })
 
     // Start stream: Twitch & YouTube live, Kick remains off.

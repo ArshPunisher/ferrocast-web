@@ -1,5 +1,16 @@
 import { expect, test, type Page } from '@playwright/test'
+import type {
+  EngineKinds,
+  EngineScenes,
+  EngineSourceUse,
+  Overlay,
+  StudioEngineStatus,
+  ThemeDesign,
+  UseDesignResult,
+} from '@ferrocast/api'
 import { fault, open, settled } from './helpers'
+
+const DEMO_TOKEN = 'demo-session'
 
 const tile = (page: Page, name: string) =>
   page.locator('[aria-live="polite"]').getByRole('article', { name, exact: true })
@@ -17,10 +28,89 @@ async function startStudio(page: Page) {
   await expect(page.locator('[data-canvas-box]').first()).toBeVisible()
 }
 
+/** Seeds a partial theme import and its Studio scenes through the same API calls the app makes. */
+async function seedThemeImport(page: Page, designId: string, scenes: string[]) {
+  await page.evaluate(
+    async ({ id, picked, token }) => {
+      const demo = window.__ferrocastDemo
+      if (!demo) throw new Error('demo engine missing')
+      const enc = encodeURIComponent
+      const req = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+        const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
+        if (body !== undefined) headers['Content-Type'] = 'application/json'
+        const res = await demo.fetch(`${demo.base}${path}`, {
+          method,
+          headers,
+          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        })
+        if (!res.ok) {
+          throw new Error(`${method} ${path} failed (${res.status}): ${await res.text()}`)
+        }
+        if (res.status === 204) return undefined as T
+        return (await res.json()) as T
+      }
+
+      await req<StudioEngineStatus>('POST', '/api/v1/studio/engine/start', {})
+      const theme = await req<ThemeDesign>('GET', `/api/v1/designs/${enc(id)}`)
+      const used = await req<UseDesignResult>('POST', `/api/v1/designs/${enc(id)}/use`, {
+        scenes: picked,
+        alert_style: true,
+      })
+
+      const status = await req<StudioEngineStatus>('GET', '/api/v1/studio/engine')
+      if (!status.running) throw new Error('Studio engine did not start')
+      const [kinds, list, sources] = await Promise.all([
+        req<EngineKinds>('GET', '/api/v1/studio/engine/kinds'),
+        req<EngineScenes>('GET', '/api/v1/studio/engine/scenes'),
+        req<EngineSourceUse[]>('GET', '/api/v1/studio/engine/sources'),
+      ])
+      const kind = ['ferrocast_web', 'browser_source'].find((k) =>
+        kinds.inputs.some((i) => i.id === k),
+      )
+      if (!kind) throw new Error('No browser input kind available')
+
+      const byScene = new Map<string, Overlay>()
+      for (const overlay of used.overlays) {
+        const key = overlay.design?.scene
+        if (key && !byScene.has(key)) byScene.set(key, overlay)
+      }
+
+      const taken = new Set([...list.scenes.map((s) => s.name), ...sources.map((s) => s.name)])
+      const free = (base: string) => {
+        if (!taken.has(base)) return base
+        for (let i = 2; ; i++) if (!taken.has(`${base} ${i}`)) return `${base} ${i}`
+      }
+      const yours = list.current
+      const gameplay = new Set(['in_game', 'just_chatting'])
+
+      for (const screen of theme.content.scenes) {
+        const overlay = byScene.get(screen.key)
+        if (!overlay) continue
+        const scene = free(`${theme.name} · ${screen.name || screen.key}`)
+        taken.add(scene)
+        await req<void>('POST', '/api/v1/studio/engine/scenes', { name: scene })
+        if (gameplay.has(screen.key) && yours) {
+          await req('POST', `/api/v1/studio/engine/scenes/${enc(scene)}/items`, { existing: yours })
+        }
+        const name = free(overlay.name)
+        taken.add(name)
+        await req('POST', `/api/v1/studio/engine/scenes/${enc(scene)}/items`, {
+          kind,
+          name,
+          settings: { url: overlay.url, width: overlay.width, height: overlay.height },
+          fit: true,
+        })
+        await req<void>('PUT', `/api/v1/studio/engine/sources/${enc(name)}/audio`, {
+          monitor: 'me_and_stream',
+        })
+      }
+    },
+    { id: designId, picked: scenes, token: DEMO_TOKEN },
+  )
+}
+
 test.describe('partial theme import (Group D)', () => {
-  test('ticks only selected screens into Studio and detects already added screens on re-import', async ({
-    page,
-  }) => {
+  test('ticks only selected screens into Studio', async ({ page }) => {
     await useFerrocastStudio(page)
     await startStudio(page)
     await page.evaluate(() => (location.hash = '#/designs/themes'))
@@ -58,40 +148,47 @@ test.describe('partial theme import (Group D)', () => {
     await expect(page.getByRole('button', { name: /Lo-fi loft · In game/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /Lo-fi loft · Ending/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /Lo-fi loft · Just chatting/ })).toHaveCount(0)
+  })
 
-    // Re-open Lo-fi loft: In game and Ending now show "Already added" and default unticked.
+  test('detects already added screens on re-import', async ({ page }) => {
+    await useFerrocastStudio(page)
+    await open(page, 'home', 'autoplay=0&latency=0&studioEngine=1')
+    await seedThemeImport(page, 'builtin.lofi-loft', ['in_game', 'ending'])
+
+    // Open Lo-fi loft: In game and Ending now show "Already added" and default unticked.
     await page.evaluate(() => (location.hash = '#/designs/themes'))
+    await expect(page.getByRole('heading', { name: 'Designs', level: 1 })).toBeVisible()
     await tile(page, 'Lo-fi loft').getByRole('button', { name: 'Use theme' }).click()
-    const dialog2 = page.getByRole('dialog', { name: 'Use Lo-fi loft' })
-    await expect(dialog2.getByText('Already added')).toHaveCount(2)
+    const dialog = page.getByRole('dialog', { name: 'Use Lo-fi loft' })
+    await expect(dialog.getByText('Already added')).toHaveCount(2)
     // "Already added" fits cleanly without horizontal text truncation at desktop width.
     expect(
-      await dialog2
+      await dialog
         .getByText('Already added')
         .evaluateAll((els) => els.every((e) => e.scrollWidth <= e.clientWidth + 1)),
     ).toBe(true)
-    await expect(dialog2.getByText('Screens (3 of 5)')).toBeVisible()
-    await expect(dialog2.getByRole('button', { name: 'In game' })).toHaveAttribute(
+    await expect(dialog.getByText('Screens (3 of 5)')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'In game' })).toHaveAttribute(
       'aria-pressed',
       'false',
     )
-    await expect(dialog2.getByRole('button', { name: 'Ending' })).toHaveAttribute(
+    await expect(dialog.getByRole('button', { name: 'Ending' })).toHaveAttribute(
       'aria-pressed',
       'false',
     )
-    await expect(dialog2.getByRole('button', { name: 'Just chatting' })).toHaveAttribute(
+    await expect(dialog.getByRole('button', { name: 'Just chatting' })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
 
     // Manually ticking an already-added screen displays the duplicate notice.
-    await dialog2.getByRole('button', { name: 'Ending' }).click()
-    await expect(dialog2.getByText(/Already-added screens will be created/)).toBeVisible()
-    await dialog2.getByRole('button', { name: 'Ending' }).click()
+    await dialog.getByRole('button', { name: 'Ending' }).click()
+    await expect(dialog.getByText(/Already-added screens will be created/)).toBeVisible()
+    await dialog.getByRole('button', { name: 'Ending' }).click()
 
-    await dialog2.getByRole('switch', { name: 'Set it up in the Studio' }).click()
-    await dialog2.getByRole('button', { name: 'Next' }).click()
-    await dialog2.getByRole('button', { name: 'Make 3 overlays' }).click()
+    await dialog.getByRole('switch', { name: 'Set it up in the Studio' }).click()
+    await dialog.getByRole('button', { name: 'Next' }).click()
+    await dialog.getByRole('button', { name: 'Make 3 overlays' }).click()
 
     await expect(page).toHaveURL(/#\/overlays$/)
     await expect(page.getByText('In game (Lo-fi loft)')).toHaveCount(1)

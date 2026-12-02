@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { demo, open } from './helpers'
+import { demo, frames, open } from './helpers'
 
 async function checkNoOverflow(page: Page) {
   const over = await page.evaluate(
@@ -250,7 +250,7 @@ test.describe('Custom HTML/CSS sandbox security isolation', () => {
     await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
     await expect(iframeLocator).toHaveCount(0)
     await expect(page.locator('[aria-label="Live preview"]')).toContainText(/Preview paused:/)
-    await page.waitForTimeout(300)
+    await frames(page, 3)
     expect(blockedRequests).toEqual([])
 
     // Restoring valid custom HTML resumes the isolated sandboxed preview cleanly.

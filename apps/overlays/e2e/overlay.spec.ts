@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { frames, settled } from './settle'
 
 // Screenshots go outside the repo by default (they are for looking at, not for git).
 const SHOTS = process.env.SCREENSHOT_DIR ?? join(process.cwd(), 'test-results', 'screenshots')
@@ -44,13 +45,16 @@ test('the demo overlay renders every widget from the snapshot, with no errors or
   page,
 }) => {
   const w = watch(page)
+  await page.clock.install()
   await open(page, 'quiet')
   await expect(page.locator('.fc-w-chat .fc-msg')).not.toHaveCount(0)
   await expect(page.locator('.fc-w-events .fc-ev')).not.toHaveCount(0)
   await expect(page.locator('.fc-goal-nums')).toHaveText(/\d+ \/ 50/)
   await expect(page.locator('.fc-label-text')).toHaveText(/LunaLagoon/)
   await expect(page.locator('.fc-viewers-count')).toHaveText(/\d/)
-  await page.waitForTimeout(300)
+  // Nothing was logged or requested by the time the page's own timers have run.
+  await page.clock.runFor(1_000)
+  await frames(page)
   expect(w.errors).toEqual([])
   expect(w.external).toEqual([])
 })
@@ -113,8 +117,10 @@ test('?test mode loops sample alerts', async ({ page }) => {
 })
 
 test('no infinite animations are running', async ({ page }) => {
+  await page.clock.install()
   await open(page, '')
-  await page.waitForTimeout(1500)
+  await page.clock.runFor(1_500)
+  await frames(page)
   const infinite = await page.evaluate(
     () =>
       document.getAnimations().filter((a) => {
@@ -138,7 +144,7 @@ for (const theme of ['molten', 'daylight', 'arcade', 'minimal', 'sticker']) {
       await client.test('subscription')
     }, theme)
     await expect.poll(() => alertText(page)).toContain('subscribed')
-    await page.waitForTimeout(1200)
+    await settled(page)
     // A stand-in for gameplay: bright on the left, dark on the right, so legibility shows on both.
     await page.addStyleTag({
       content:
@@ -160,8 +166,10 @@ test('without a token and without ?demo the page shows nothing (no fake alerts o
   page.on('console', (m) => {
     if (m.type() === 'warning') warnings.push(m.text())
   })
+  await page.clock.install()
   await page.goto('/')
-  await page.waitForTimeout(800)
+  await page.clock.runFor(1_000)
+  await frames(page)
   await expect(page.locator('.fc-w')).toHaveCount(0)
   expect(await page.evaluate(() => 'demo' in window || '__ferroDemo' in window)).toBe(false)
   expect(warnings.some((w) => w.includes('needs an overlay URL'))).toBe(true)
@@ -192,7 +200,7 @@ test('custom alert CSS cannot move the alert out of its box', async ({ page }) =
     await demo.client.test('follow')
   })
   await expect.poll(() => alertText(page)).toContain('followed')
-  await page.waitForTimeout(900)
+  await settled(page)
   const geo = await page.evaluate(() => {
     const box = document.querySelector('.fc-w-alerts')?.getBoundingClientRect()
     const card = document

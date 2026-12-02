@@ -44,7 +44,7 @@ test.describe('confirmations', () => {
     await twitch.getByRole('button', { name: 'Disconnect' }).click()
     await page.getByRole('button', { name: 'Disconnect Twitch' }).click()
     await expect(page.getByText('Twitch disconnected.')).toBeVisible()
-    await expect(twitch.getByRole('button', { name: 'Connect' })).toBeVisible()
+    await expect(twitch.getByRole('button', { name: 'Connect', exact: true })).toBeVisible()
   })
 })
 
@@ -234,7 +234,7 @@ test.describe('words', () => {
     await open(page, 'home', 'firstrun&autoplay=0&latency=0')
     await pastSetupQuestions(page)
     const kick = page.getByRole('listitem').filter({ hasText: 'Kick' }).first()
-    await kick.getByRole('button', { name: 'Connect' }).click()
+    await kick.getByRole('button', { name: 'Connect', exact: true }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
     await expect(kick.getByText('Connecting', { exact: true })).toBeVisible()
     await expect(kick.getByText('Reconnecting')).toHaveCount(0)
