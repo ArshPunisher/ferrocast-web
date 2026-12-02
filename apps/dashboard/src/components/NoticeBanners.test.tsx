@@ -166,4 +166,32 @@ describe('NoticeBanners', () => {
     expect(dismiss).not.toHaveBeenCalled()
     useLive.setState({ conn: null })
   })
+
+  it('mic-link notices show one at a time, amber when dropped and calm when back', async () => {
+    await mount([
+      n(1, 'Earlier notice', { key: 'other', level: 'info' }),
+      n(2, 'Mic dropped out', { key: 'mic-link', level: 'warn' }),
+    ])
+    expect(lines()).toEqual(['Mic dropped out'])
+    const droppedBanner = document.querySelector('[role="status"]')!
+    expect(droppedBanner.className).toContain('bg-warn-soft')
+    expect(droppedBanner.className).toContain('border-warn/30')
+
+    await act(async () =>
+      root!.render(
+        <NoticeBanners
+          notices={[
+            n(1, 'Earlier notice', { key: 'other', level: 'info' }),
+            n(3, 'Mic is back', { key: 'mic-link', level: 'info' }),
+          ]}
+          dismiss={vi.fn()}
+        />,
+      ),
+    )
+    expect(lines()).toEqual(['Mic is back'])
+    const backBanner = document.querySelector('[role="status"]')!
+    expect(backBanner.className).toContain('bg-surface-1')
+    expect(backBanner.className).toContain('border-line')
+    expect(backBanner.className).not.toContain('bg-warn-soft')
+  })
 })

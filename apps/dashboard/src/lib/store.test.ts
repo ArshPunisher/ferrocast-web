@@ -222,6 +222,34 @@ describe('live store', () => {
       'Same words.',
     ])
   })
+  it('mic-link notice does not repeat while shown, and calm recovery replaces the dropped warning', () => {
+    const micNotice = (level: 'warn' | 'info', message: string): LiveFrame =>
+      ({
+        v: 1,
+        type: 'notice',
+        data: { key: 'mic-link', level, message },
+      }) as LiveFrame
+    useLive.getState().apply([micNotice('warn', 'Your mic dropped out. Checking the connection.')])
+    expect(useLive.getState().notices).toHaveLength(1)
+    expect(useLive.getState().notices[0]).toMatchObject({
+      key: 'mic-link',
+      level: 'warn',
+      message: 'Your mic dropped out. Checking the connection.',
+    })
+
+    // Sending another dropped notice while still shown does not repeat/stack it.
+    useLive.getState().apply([micNotice('warn', 'Your mic dropped out. Checking the connection.')])
+    expect(useLive.getState().notices).toHaveLength(1)
+
+    // When the mic comes back, the calm notice replaces the dropped one.
+    useLive.getState().apply([micNotice('info', 'Your mic is back.')])
+    expect(useLive.getState().notices).toHaveLength(1)
+    expect(useLive.getState().notices[0]).toMatchObject({
+      key: 'mic-link',
+      level: 'info',
+      message: 'Your mic is back.',
+    })
+  })
   it('keeps at most three notices', () => {
     useLive
       .getState()

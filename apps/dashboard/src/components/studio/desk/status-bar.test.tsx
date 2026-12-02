@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { DestinationView, EngineStats, GoLiveView } from '@ferrocast/api'
 import { useLive } from '../../../lib/store'
+import { StatsDialog } from './stats-panel'
 import { StudioStatusBar, effectiveStreamStatus } from './status-bar'
 
 function baseStats(over: Partial<EngineStats> = {}): EngineStats {
@@ -242,5 +243,173 @@ describe('U5: StudioStatusBar DOM', () => {
       on: false,
       discard_delay: true,
     })
+  })
+
+  it('shows GPU % in the status bar only when gpu_pct is present and keeps tabular fixed width', async () => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    vi.useFakeTimers()
+    try {
+      let currentStats = baseStats()
+      const request = vi.fn(async (_method: string, path: string) => {
+        if (path.endsWith('/studio/engine/stats')) return currentStats
+        return {}
+      })
+      useLive.setState({ conn: { client: { request } } as never })
+      const host = document.body.appendChild(document.createElement('div'))
+      root = createRoot(host)
+      await act(async () => root!.render(<StudioStatusBar />))
+      await act(async () => {
+        for (let i = 0; i < 4; i++) await Promise.resolve()
+      })
+
+      const footer = host.querySelector('footer[aria-label="Studio status"]')!
+      expect(footer.textContent).not.toContain('GPU')
+
+      currentStats = baseStats({
+        engine: {
+          ...baseStats().engine,
+          gpu_pct: 23.4,
+          gpu_warning: 'GPU encoder busy',
+        },
+      })
+      await act(async () => {
+        vi.advanceTimersByTime(1000)
+        for (let i = 0; i < 4; i++) await Promise.resolve()
+      })
+      expect(footer.textContent).toContain('GPU')
+      expect(footer.textContent).toContain('23.4%')
+      expect(footer.textContent).toContain('GPU encoder busy')
+
+      await act(async () => root?.unmount())
+      root = null
+      vi.advanceTimersByTime(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('StatsDialog GPU stats and warnings', () => {
+  let root: Root | null = null
+
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    document.body.innerHTML = ''
+    useLive.setState({ conn: null })
+  })
+
+  function mountStats() {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    HTMLDialogElement.prototype.showModal = function showModal() {
+      this.setAttribute('open', '')
+    }
+    HTMLDialogElement.prototype.close = function close() {
+      this.removeAttribute('open')
+    }
+    window.matchMedia = ((q: string) => ({
+      matches: false,
+      media: q,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+      onchange: null,
+    })) as typeof window.matchMedia
+    useLive.setState({
+      conn: { client: { request: vi.fn().mockResolvedValue([]) } } as never,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    const render = async (next: EngineStats) => {
+      await act(async () => {
+        root!.render(
+          <StatsDialog
+            open
+            onClose={vi.fn()}
+            reading={{
+              stats: next,
+              kbps: 0,
+              since: null,
+              at: 0,
+              history: {
+                cpu: [next.engine.cpu],
+                gpu: next.engine.gpu_pct != null ? [next.engine.gpu_pct] : [],
+                frameMs: [next.engine.frame_ms],
+              },
+            }}
+          />,
+        )
+      })
+    }
+    return { render }
+  }
+
+  it('hides GPU row when absent, renders GPU % when present, amber gpu_warning and engine missed_reason verbatim', async () => {
+    const initial = baseStats({
+      engine: {
+        ...baseStats().engine,
+        missed_recent: {
+          window_s: 60,
+          render: 0,
+          encode: 0,
+          skipped: 0,
+          resize: 0,
+          gpu: 0,
+          per_second: new Array<number>(60).fill(0),
+          upload_trouble: false,
+        },
+      },
+    })
+    const { render } = mountStats()
+    await render(initial)
+
+    expect(document.querySelector('[data-testid="stats-gpu-row"]')).toBeNull()
+    expect(document.querySelector('[data-testid="stats-gpu-warning"]')).toBeNull()
+    expect(document.querySelectorAll('figure')).toHaveLength(3)
+
+    const gpuBusy = baseStats({
+      engine: {
+        ...initial.engine,
+        gpu_pct: 91.2,
+        gpu_warning: 'Graphics card running hot: lower game effects.',
+        missed_gpu: 4,
+        missed_reason: 'waiting for the GPU',
+        missed_recent: {
+          window_s: 60,
+          render: 0,
+          encode: 0,
+          skipped: 0,
+          resize: 0,
+          gpu: 4,
+          per_second: [...new Array<number>(59).fill(0), 4],
+          upload_trouble: false,
+        },
+      },
+    })
+    await render(gpuBusy)
+
+    const gpuRow = document.querySelector('[data-testid="stats-gpu-row"]')!
+    expect(gpuRow.textContent).toContain('GPU')
+    expect(gpuRow.textContent).toContain('91.2%')
+    const warn = document.querySelector('[data-testid="stats-gpu-warning"]')!
+    expect(warn.className).toContain('text-warn')
+    expect(warn.className).toContain('bg-warn-soft')
+    expect(warn.textContent).toBe('Graphics card running hot: lower game effects.')
+    expect(document.body.textContent).toContain('waiting for the GPU')
+    // Existing three Graph <figure> cards remain intact for 375 px layout checks.
+    expect(document.querySelectorAll('figure')).toHaveLength(3)
+
+    // 0% is still a real GPU reading (not treated as absent).
+    await render(
+      baseStats({
+        engine: {
+          ...initial.engine,
+          gpu_pct: 0,
+        },
+      }),
+    )
+    expect(document.querySelector('[data-testid="stats-gpu-row"]')?.textContent).toContain('0.0%')
   })
 })
