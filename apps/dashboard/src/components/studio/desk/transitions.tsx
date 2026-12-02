@@ -406,12 +406,14 @@ function NamedTransitionsTab({
   const [renameVal, setRenameVal] = useState('')
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [msDraft, setMsDraft] = useState<string>('')
+  const selectedName = selected?.name
+  const selectedMs = selected?.ms
 
   useEffect(() => {
-    setMsDraft(selected ? String(selected.ms) : '')
+    setMsDraft(selectedName !== undefined && selectedMs !== undefined ? String(selectedMs) : '')
     // The name and length are what matter: a poll that gives the same transition a new object
     // must not wipe what is being typed.
-  }, [selected?.name, selected?.ms])
+  }, [selectedName, selectedMs])
 
   const availableKinds = useMemo(() => {
     const byId = new Map(Object.entries(TRANSITIONS))

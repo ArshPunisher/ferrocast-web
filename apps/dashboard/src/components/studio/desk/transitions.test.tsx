@@ -458,6 +458,56 @@ describe('TransitionsDialog UI', () => {
     expect(apiMock.updateNamedTransition).toHaveBeenCalledWith('Smooth Fade', { ms: 0 })
   })
 
+  it('keeps the duration draft while typing when a poll refreshes the same transition object', async () => {
+    const desk = makeDesk()
+    await mountDialog(desk, 'list')
+    await act(async () => findButtonMatching(/Smooth Fade/)!.click())
+    const input = document.querySelector<HTMLInputElement>(
+      'input[aria-label="Duration for Smooth Fade"]',
+    )!
+    await act(async () => setInputValue(input, '62'))
+    expect(input.value).toBe('62')
+
+    // A fresh scenes payload gives the same transition a new object reference: keep typing intact.
+    const refreshed = sampleScenes()
+    const desk2 = {
+      ...desk,
+      scenes: { ...desk.scenes, data: refreshed },
+    } as Desk
+    await act(async () => {
+      root!.render(
+        <DeskProvider value={desk2}>
+          <TransitionsDialog initial={{ tab: 'list' }} onClose={vi.fn()} />
+        </DeskProvider>,
+      )
+    })
+    expect(
+      document.querySelector<HTMLInputElement>('input[aria-label="Duration for Smooth Fade"]')!
+        .value,
+    ).toBe('62')
+
+    // When the saved duration itself changes (e.g. another source updated it), sync the draft.
+    const updated = sampleScenes()
+    updated.named_transitions = updated.named_transitions!.map((t) =>
+      t.name === 'Smooth Fade' ? { ...t, ms: 750 } : t,
+    )
+    const desk3 = {
+      ...desk,
+      scenes: { ...desk.scenes, data: updated },
+    } as Desk
+    await act(async () => {
+      root!.render(
+        <DeskProvider value={desk3}>
+          <TransitionsDialog initial={{ tab: 'list' }} onClose={vi.fn()} />
+        </DeskProvider>,
+      )
+    })
+    expect(
+      document.querySelector<HTMLInputElement>('input[aria-label="Duration for Smooth Fade"]')!
+        .value,
+    ).toBe('750')
+  })
+
   it('does not say every switch uses the default while a scene has an older override', async () => {
     const data = sampleScenes()
     data.transition_matrix = []
