@@ -73,38 +73,47 @@ test.describe('Settings tiles use themed surface background (U5)', () => {
       await settingsNav.getByRole('link', { name: 'Accounts', exact: true }).click()
       await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeVisible()
 
-      const surfaceBg = await page.evaluate(() =>
-        getComputedStyle(document.documentElement).getPropertyValue('--fc-surface-1'),
-      )
-      expect(surfaceBg.trim()).not.toBe('')
+      await expect
+        .poll(() =>
+          page.evaluate(() =>
+            getComputedStyle(document.documentElement).getPropertyValue('--fc-surface-1').trim(),
+          ),
+        )
+        .not.toBe('')
 
       // Check each of the 4 Accounts platform tiles has its own opaque surface background, matching Settings cards.
-      const cardBg = await page.evaluate(() => {
-        const cards = Array.from(document.querySelectorAll('main [class*="bg-surface-1"]'))
-        for (const c of cards) {
-          const bg = getComputedStyle(c).backgroundColor
-          if (bg !== 'rgba(0, 0, 0, 0)') return bg
-        }
-        return ''
-      })
-      expect(cardBg).not.toBe('')
-
-      const rowBgs = await page.evaluate(() => {
-        const heading = Array.from(document.querySelectorAll('h2, h3, p')).find(
-          (el) => el.textContent?.trim() === 'Platforms',
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const cards = Array.from(document.querySelectorAll('main [class*="bg-surface-1"]'))
+            let cardBg = ''
+            for (const c of cards) {
+              const bg = getComputedStyle(c).backgroundColor
+              if (bg !== 'rgba(0, 0, 0, 0)') {
+                cardBg = bg
+                break
+              }
+            }
+            const heading = Array.from(document.querySelectorAll('h2, h3, p')).find(
+              (el) => el.textContent?.trim() === 'Platforms',
+            )
+            const list = heading?.parentElement?.querySelector('ul')
+            const rows = list
+              ? Array.from(list.children).map((li) => ({
+                  name: li.textContent?.trim().slice(0, 24) ?? '',
+                  bg: getComputedStyle(li).backgroundColor,
+                }))
+              : []
+            return {
+              hasCardBg: cardBg !== '',
+              rowCount: rows.length,
+              badRows: rows
+                .filter((r) => r.bg === 'rgba(0, 0, 0, 0)' || r.bg !== cardBg)
+                .map((r) => ({ ...r, expected: cardBg })),
+            }
+          }),
         )
-        const list = heading?.parentElement?.querySelector('ul')
-        if (!list) return []
-        return Array.from(list.children).map((li) => ({
-          name: li.textContent?.trim().slice(0, 24) ?? '',
-          bg: getComputedStyle(li).backgroundColor,
-        }))
-      })
-      expect(rowBgs.length).toBe(4)
-      for (const r of rowBgs) {
-        expect(r.bg, `${r.name} in ${theme} should not be transparent`).not.toBe('rgba(0, 0, 0, 0)')
-        expect(r.bg, `${r.name} in ${theme} should match surface-1 card bg`).toBe(cardBg)
-      }
+        .toEqual({ hasCardBg: true, rowCount: 4, badRows: [] })
 
       // Sweep every other Settings section for bordered tiles with transparent composited backgrounds.
       for (const tab of SETTINGS_SECTIONS) {

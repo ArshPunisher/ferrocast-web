@@ -26,12 +26,14 @@ test('sidebar update: notes, progress, restart; blocked while live', async ({ pa
   await expect(card).toContainText('Last checked just now')
   await card.getByRole('button', { name: 'See what’s new' }).click()
   // The page behind the dialog can't scroll (the app's WebKit scrolls it otherwise).
-  expect(
-    await page.evaluate(() => ({
-      lock: document.documentElement.dataset.scrollLock,
-      overflow: getComputedStyle(document.documentElement).overflow,
-    })),
-  ).toEqual({ lock: 'true', overflow: 'hidden' })
+  await expect
+    .poll(() =>
+      page.evaluate(() => ({
+        lock: document.documentElement.dataset.scrollLock,
+        overflow: getComputedStyle(document.documentElement).overflow,
+      })),
+    )
+    .toEqual({ lock: 'true', overflow: 'hidden' })
   await page.getByRole('button', { name: 'Update now' }).click()
   await expect(page.getByRole('progressbar', { name: 'Download' })).toBeVisible()
   await expect(page.locator('aside').getByTestId('update-nav')).toContainText('Downloading')

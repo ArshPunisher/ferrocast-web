@@ -89,9 +89,7 @@ test('theme button cycles System, Light, Dark; a choice is remembered and never 
   await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/)
   expect(await page.evaluate(() => localStorage.getItem('fc-theme'))).toBeNull()
   await page.emulateMedia({ colorScheme: 'light' })
-  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(
-    'rgb(242, 243, 246)',
-  )
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(242, 243, 246)')
 })
 
 test('reduced motion: videos never autoplay', async ({ page }) => {

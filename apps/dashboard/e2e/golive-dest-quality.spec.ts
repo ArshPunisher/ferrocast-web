@@ -174,12 +174,8 @@ test.describe('One Modal B unified platforms & quality editor', () => {
     // Primary Apply is orange with white text and updates Twitch row immediately on Apply.
     const applyBtn = modal.locator('[data-apply-quality]')
     await expect(applyBtn).toBeEnabled()
+    await expect(applyBtn).toHaveCSS('color', 'rgb(255, 255, 255)')
     await settled(page)
-    const applyColors = await applyBtn.evaluate((b) => {
-      const cs = getComputedStyle(b)
-      return { bg: cs.backgroundColor, color: cs.color }
-    })
-    expect(applyColors.color).toBe('rgb(255, 255, 255)')
     await snap(page, `omb-use1080-${isMobile ? '375' : '1280'}-slate.png`)
 
     await applyBtn.click()

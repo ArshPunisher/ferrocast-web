@@ -57,8 +57,7 @@ test.describe('inline chat Pin action without overlap (#5)', () => {
 
     await page.mouse.move(0, 0)
     await expect(unpinBtn).toHaveCSS('opacity', '1')
-    const timeOpacity = await line.locator('time').evaluate((el) => getComputedStyle(el).opacity)
-    expect(timeOpacity).toBe('0')
+    await expect(line.locator('time')).toHaveCSS('opacity', '0')
     await snap(page, 'chat-pin-pinned-1280.png')
 
     // Unpin, check toolbar fits vertically on the bottom row without scroller clipping, and cover a broadcaster row.

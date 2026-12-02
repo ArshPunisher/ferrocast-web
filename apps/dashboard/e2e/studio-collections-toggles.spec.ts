@@ -173,13 +173,11 @@ test.describe('Studio collections, profiles, preview aspect & toggle pills', () 
     const verticalBtn = page.getByRole('button', { name: 'Vertical', exact: true })
     await verticalBtn.click()
     await expect(verticalBtn).toHaveAttribute('aria-pressed', 'true')
-    const ringShadow = await verticalBtn.evaluate((el) => getComputedStyle(el).boxShadow)
-    expect(ringShadow).not.toBe('none')
+    await expect(verticalBtn).not.toHaveCSS('box-shadow', 'none')
 
     const bothBtn = page.getByRole('button', { name: 'Both pictures' })
     await expect(bothBtn).toHaveAttribute('aria-pressed', 'true')
-    const bothShadow = await bothBtn.evaluate((el) => getComputedStyle(el).boxShadow)
-    expect(bothShadow).not.toBe('none')
+    await expect(bothBtn).not.toHaveCSS('box-shadow', 'none')
 
     // Create a second scene collection so switching collections runs while dual view is active.
     const colBtn = page.getByRole('button', { name: /^scene collection:/ })
