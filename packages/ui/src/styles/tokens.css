@@ -120,6 +120,8 @@
   --fc-shadow-1: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 1px 2px rgb(2 4 8 / 0.5);
   --fc-shadow-2: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 12px 32px -12px rgb(2 4 10 / 0.7);
   --fc-shadow-pop: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 24px 60px -20px rgb(2 4 12 / 0.85);
+  /* Standard modal backdrop: dims the page in both dark and light themes (never mixes --fc-bg). */
+  --fc-backdrop: rgb(4 5 8 / 0.62);
   --fc-focus: 0 0 0 2px var(--fc-bg), 0 0 0 4px var(--fc-accent-text);
   /* For a control inside a box that clips (a scroller, a tile): the ring sits inside its edge. */
   --fc-focus-inset: inset 0 0 0 2px var(--fc-accent-text);

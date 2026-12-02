@@ -235,7 +235,7 @@ input[type='range'] {
 
 /* The unlock dialog's own backdrop. */
 .fc-unlock::backdrop {
-  background: rgb(4 5 8 / 0.62);
+  background: var(--fc-backdrop);
 }
 
 /* The sound picker's little level meter while a preview plays. */
@@ -881,7 +881,7 @@ body[data-scene-drag] iframe {
 .fc-golive-modal::backdrop {
   /* Dim only. A blur here re-filters the whole page on every frame the dialog animates, which
      software-painted WebKit (Linux CI, WebKitGTK) cannot keep up with. */
-  background: color-mix(in oklab, var(--fc-bg) 52%, transparent);
+  background: var(--fc-backdrop);
 }
 
 @media (prefers-reduced-motion: no-preference) {
