@@ -212,14 +212,14 @@ test.describe('Studio preview Alt+drag cropping', () => {
     expect(s.tr.y).toBeCloseTo(540, 0)
 
     // No horizontal overflow at 1440px or 375px.
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    ).toBe(true)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true)
     await page.setViewportSize({ width: 375, height: 812 })
     await layoutSettled(page)
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    ).toBe(true)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true)
   })
 
   test('routes crop drags through PUT .../crop (save:false then save:true), supports grouped items, and coalesces undo', async ({

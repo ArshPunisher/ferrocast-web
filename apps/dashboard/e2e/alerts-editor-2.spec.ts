@@ -21,16 +21,20 @@ test.describe('the sidebar and the Alerts editor', () => {
   test('an open sidebar folds on Alerts and comes back on any other page', async ({ page }) => {
     await withNav(page, '0')
     await open(page, 'home')
-    expect(await navW(page)).toBe('15rem')
+    await expect.poll(() => navW(page)).toBe('15rem')
     await go(page, '#/alerts')
     await expect(page.getByTestId('alert-editor')).toBeVisible()
-    expect(await navW(page)).toBe('60px')
+    await expect.poll(() => navW(page)).toBe('60px')
     // The sidebar is still there, beside the editor, not under it.
-    const side = await page.locator('aside').first().boundingBox()
-    const ed = await page.getByTestId('alert-editor').boundingBox()
-    expect(side && ed && ed.x >= side.x + side.width - 1).toBe(true)
+    await expect
+      .poll(async () => {
+        const side = await page.locator('aside').first().boundingBox()
+        const ed = await page.getByTestId('alert-editor').boundingBox()
+        return Boolean(side && ed && ed.x >= side.x + side.width - 1)
+      })
+      .toBe(true)
     await go(page, '#/chat')
-    expect(await navW(page)).toBe('15rem')
+    await expect.poll(() => navW(page)).toBe('15rem')
     // The person's choice was never changed.
     expect(await stored(page)).toBe('0')
   })
@@ -38,29 +42,29 @@ test.describe('the sidebar and the Alerts editor', () => {
   test('the person can open it on Alerts and it stays open until they leave', async ({ page }) => {
     await withNav(page, '0')
     await open(page, 'alerts/follow')
-    expect(await navW(page)).toBe('60px')
+    await expect.poll(() => navW(page)).toBe('60px')
     await toggle(page)
-    expect(await navW(page)).toBe('15rem')
+    await expect.poll(() => navW(page)).toBe('15rem')
     // Switching to another rule (still Alerts) does not fold it again.
     await page.getByRole('navigation', { name: 'Alert rules' }).getByText('Tips').click()
     await expect(page.getByLabel('Rule name')).toHaveValue('Tips')
-    expect(await navW(page)).toBe('15rem')
+    await expect.poll(() => navW(page)).toBe('15rem')
     expect(await stored(page)).toBe('0')
     await go(page, '#/home')
-    expect(await navW(page)).toBe('15rem')
+    await expect.poll(() => navW(page)).toBe('15rem')
   })
 
   test('a sidebar the person keeps folded is never touched', async ({ page }) => {
     await withNav(page, '1')
     await open(page, 'home')
-    expect(await navW(page)).toBe('60px')
+    await expect.poll(() => navW(page)).toBe('60px')
     await go(page, '#/alerts')
-    expect(await navW(page)).toBe('60px')
+    await expect.poll(() => navW(page)).toBe('60px')
     // Opened by hand on Alerts, it folds back on leaving (that is what they had).
     await toggle(page)
-    expect(await navW(page)).toBe('15rem')
+    await expect.poll(() => navW(page)).toBe('15rem')
     await go(page, '#/home')
-    expect(await navW(page)).toBe('60px')
+    await expect.poll(() => navW(page)).toBe('60px')
     expect(await stored(page)).toBe('1')
   })
 
@@ -68,11 +72,11 @@ test.describe('the sidebar and the Alerts editor', () => {
     await withNav(page, '0')
     await open(page, 'home')
     await toggle(page)
-    expect(await navW(page)).toBe('60px')
+    await expect.poll(() => navW(page)).toBe('60px')
     expect(await stored(page)).toBe('1')
     await go(page, '#/alerts')
     await go(page, '#/home')
-    expect(await navW(page)).toBe('60px')
+    await expect.poll(() => navW(page)).toBe('60px')
   })
 })
 
@@ -99,14 +103,16 @@ for (const [width, height] of [
       await page.mouse.down()
       await page.mouse.move(lb.x + lb.width / 2 + 60, lb.y + 200, { steps: 5 })
       await page.mouse.up()
-      expect(Number(await left.getAttribute('aria-valuenow'))).toBe(w0 + 60)
+      await expect(left).toHaveAttribute('aria-valuenow', String(w0 + 60))
       // Far past the limit: held at the maximum.
       const lb2 = (await left.boundingBox())!
       await page.mouse.move(lb2.x + lb2.width / 2, lb2.y + 200)
       await page.mouse.down()
       await page.mouse.move(lb2.x + 600, lb2.y + 200, { steps: 5 })
       await page.mouse.up()
-      expect(Number(await left.getAttribute('aria-valuenow'))).toBeLessThanOrEqual(360)
+      await expect
+        .poll(async () => Number(await left.getAttribute('aria-valuenow')))
+        .toBeLessThanOrEqual(360)
       // The right dock grows when dragged left.
       const r0 = Number(await right.getAttribute('aria-valuenow'))
       const rb = (await right.boundingBox())!
@@ -114,18 +120,22 @@ for (const [width, height] of [
       await page.mouse.down()
       await page.mouse.move(rb.x + rb.width / 2 - 50, rb.y + 200, { steps: 5 })
       await page.mouse.up()
-      expect(Number(await right.getAttribute('aria-valuenow'))).toBe(r0 + 50)
+      await expect(right).toHaveAttribute('aria-valuenow', String(r0 + 50))
       // The stage keeps 16:9, the page does not scroll.
-      const box = await page
-        .getByLabel('Live preview')
-        .locator('[class*="aspect-video"]')
-        .first()
-        .boundingBox()
-      expect(box, 'the stage is there').not.toBeNull()
-      expect(Math.abs(box!.width / box!.height - 16 / 9)).toBeLessThan(0.05)
-      expect(await noSideScroll(page)).toBe(true)
-      const m = await page.evaluate(() => [document.documentElement.scrollHeight, innerHeight])
-      expect(m[0]).toBeLessThanOrEqual(m[1]!)
+      await expect
+        .poll(async () => {
+          const box = await page
+            .getByLabel('Live preview')
+            .locator('[class*="aspect-video"]')
+            .first()
+            .boundingBox()
+          return box ? Math.abs(box.width / box.height - 16 / 9) : Number.POSITIVE_INFINITY
+        }, 'the stage is there and keeps 16:9')
+        .toBeLessThan(0.05)
+      await expect.poll(() => noSideScroll(page)).toBe(true)
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight))
+        .toBeLessThanOrEqual(0)
     })
 
     test('the keyboard resizes: arrows, Shift, Home, End; double-click resets; it is remembered', async ({
@@ -136,13 +146,15 @@ for (const [width, height] of [
       const def = Number(await right.getAttribute('aria-valuenow'))
       await right.focus()
       await page.keyboard.press('ArrowLeft')
-      expect(Number(await right.getAttribute('aria-valuenow'))).toBe(def + 16)
+      await expect(right).toHaveAttribute('aria-valuenow', String(def + 16))
       await page.keyboard.press('Shift+ArrowRight')
-      expect(Number(await right.getAttribute('aria-valuenow'))).toBe(def + 16 - 48)
+      await expect(right).toHaveAttribute('aria-valuenow', String(def + 16 - 48))
       await page.keyboard.press('End')
-      expect(Number(await right.getAttribute('aria-valuenow'))).toBeLessThanOrEqual(520)
+      await expect
+        .poll(async () => Number(await right.getAttribute('aria-valuenow')))
+        .toBeLessThanOrEqual(520)
       await page.keyboard.press('Home')
-      expect(Number(await right.getAttribute('aria-valuenow'))).toBe(300)
+      await expect(right).toHaveAttribute('aria-valuenow', '300')
       // Remembered after a reload.
       await page.reload()
       const again = page.getByRole('separator', { name: 'Resize the properties dock' })
@@ -153,7 +165,7 @@ for (const [width, height] of [
       await left.focus()
       await page.keyboard.press('Home')
       await expect(left).toHaveAttribute('aria-valuenow', '200')
-      expect(await noSideScroll(page)).toBe(true)
+      await expect.poll(() => noSideScroll(page)).toBe(true)
     })
   })
 }
@@ -213,9 +225,9 @@ test.describe('platforms appear once on the Alerts screen', () => {
     await expect(
       page.getByRole('list', { name: 'Connections' }).getByRole('listitem').first(),
     ).toBeVisible()
-    expect(
-      await page.getByRole('list', { name: 'Connections' }).getByRole('listitem').count(),
-    ).toBeGreaterThan(1)
+    await expect
+      .poll(() => page.getByRole('list', { name: 'Connections' }).getByRole('listitem').count())
+      .toBeGreaterThan(1)
   })
 })
 
@@ -230,23 +242,26 @@ for (const [width, height] of [
     // Open the groups with the widest content too.
     await page.getByRole('button', { name: /^Custom HTML, CSS and schema/ }).click()
     await page.getByRole('button', { name: /^Read aloud/ }).click()
-    const bad = await page.evaluate(() => {
-      const out: string[] = []
-      for (const el of document.querySelectorAll(
-        '[data-testid="alert-editor"], [data-testid="alert-editor"] *',
-      )) {
-        const cs = getComputedStyle(el)
-        if (
-          (cs.overflowX === 'auto' || cs.overflowX === 'scroll') &&
-          el.scrollWidth > el.clientWidth + 1
-        )
-          out.push(
-            `${el.tagName.toLowerCase()}.${String((el as HTMLElement).className).slice(0, 60)} ${el.scrollWidth}>${el.clientWidth}`,
-          )
-      }
-      return out
-    })
-    expect(bad).toEqual([])
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const out: string[] = []
+          for (const el of document.querySelectorAll(
+            '[data-testid="alert-editor"], [data-testid="alert-editor"] *',
+          )) {
+            const cs = getComputedStyle(el)
+            if (
+              (cs.overflowX === 'auto' || cs.overflowX === 'scroll') &&
+              el.scrollWidth > el.clientWidth + 1
+            )
+              out.push(
+                `${el.tagName.toLowerCase()}.${String((el as HTMLElement).className).slice(0, 60)} ${el.scrollWidth}>${el.clientWidth}`,
+              )
+          }
+          return out
+        }),
+      )
+      .toEqual([])
   })
 }
 

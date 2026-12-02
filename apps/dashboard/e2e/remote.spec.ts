@@ -8,10 +8,13 @@ const PRO = 'autoplay=0&latency=0&pro=active&pro_features=on'
 const panel = (page: Page) => page.locator('#remote')
 
 async function noSideScroll(page: Page): Promise<void> {
-  const wide = await page.evaluate(
-    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-  )
-  expect(wide).toBe(false)
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      ),
+    )
+    .toBe(false)
 }
 
 test.describe('Dashboard anywhere on the PC', () => {
@@ -225,8 +228,12 @@ test.describe('Dashboard anywhere at 375 px', () => {
     await panel(page).getByRole('button', { name: 'Add my phone' }).click()
     const qr = page.getByRole('dialog').getByTestId('remote-qr')
     await expect(qr).toBeVisible()
-    const box = await qr.boundingBox()
-    expect(box && box.x >= 0 && box.x + box.width <= 375).toBe(true)
+    await expect
+      .poll(async () => {
+        const box = await qr.boundingBox()
+        return Boolean(box && box.x >= 0 && box.x + box.width <= 375)
+      })
+      .toBe(true)
     await noSideScroll(page)
   })
 })

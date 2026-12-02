@@ -95,19 +95,28 @@ test.describe('Studio desk at desktop widths', () => {
       await settled(page)
       const bar = page.locator('footer[aria-label="Studio status"]')
       await expect(bar).toBeVisible()
-      const m = await bar.evaluate((f) => {
-        const fr = f.getBoundingClientRect()
-        const btn = f.querySelector('button[aria-label^="Studio status"]')!.getBoundingClientRect()
-        return {
-          scrollOver: f.scrollWidth - f.clientWidth,
-          btnRight: btn.right,
-          barRight: fr.right,
-          vw: document.documentElement.clientWidth,
-        }
-      })
-      expect(m.scrollOver).toBeLessThanOrEqual(1)
-      expect(m.btnRight).toBeLessThanOrEqual(m.barRight + 1)
-      expect(m.barRight).toBeLessThanOrEqual(m.vw + 1)
+      await expect
+        .poll(() =>
+          bar.evaluate((f) => {
+            const fr = f.getBoundingClientRect()
+            const btnEl = f.querySelector('button[aria-label^="Studio status"]')
+            if (!btnEl) return { ready: false }
+            const btn = btnEl.getBoundingClientRect()
+            const scrollOver = f.scrollWidth - f.clientWidth
+            const vw = document.documentElement.clientWidth
+            return {
+              ready: true,
+              scrollOk: scrollOver <= 1,
+              btnInside: btn.right <= fr.right + 1,
+              barInside: fr.right <= vw + 1,
+              scrollOver,
+              btnRight: btn.right,
+              barRight: fr.right,
+              vw,
+            }
+          }),
+        )
+        .toMatchObject({ ready: true, scrollOk: true, btnInside: true, barInside: true })
     })
   }
 
@@ -119,22 +128,28 @@ test.describe('Studio desk at desktop widths', () => {
     const dialog = page.getByRole('dialog', { name: 'Advanced audio' })
     await expect(dialog).toBeVisible()
     await settled(page)
-    const fit = await fitsSideways(dialog)
-    expect(fit.over, JSON.stringify(fit)).toBeLessThanOrEqual(1)
-    expect(fit.offenders, JSON.stringify(fit)).toEqual([])
+    await expect
+      .poll(async () => {
+        const fit = await fitsSideways(dialog)
+        return { overOk: fit.over <= 1, offenders: fit.offenders, fit }
+      })
+      .toMatchObject({ overOk: true, offenders: [] })
     // A row is as tall as what is in it: its last control is inside it.
-    const rows = await dialog.evaluate((d) => {
-      const bad: string[] = []
-      for (const row of d.querySelectorAll<HTMLElement>('[id^="adv-audio-"]')) {
-        const r = row.getBoundingClientRect()
-        for (const c of row.querySelectorAll('input, select, button')) {
-          const cr = c.getBoundingClientRect()
-          if (cr.height > 0 && cr.bottom > r.bottom + 1) bad.push(row.id)
-        }
-      }
-      return bad
-    })
-    expect(rows).toEqual([])
+    await expect
+      .poll(() =>
+        dialog.evaluate((d) => {
+          const bad: string[] = []
+          for (const row of d.querySelectorAll<HTMLElement>('[id^="adv-audio-"]')) {
+            const r = row.getBoundingClientRect()
+            for (const c of row.querySelectorAll('input, select, button')) {
+              const cr = c.getBoundingClientRect()
+              if (cr.height > 0 && cr.bottom > r.bottom + 1) bad.push(row.id)
+            }
+          }
+          return bad
+        }),
+      )
+      .toEqual([])
   })
 
   test('the platforms dialog cuts a hole for its whole panel in the live picture', async ({
@@ -145,24 +160,25 @@ test.describe('Studio desk at desktop widths', () => {
     const dialog = page.locator('dialog[data-platforms-modal][open]')
     await expect(dialog).toBeVisible()
     await settled(page)
-    await page.evaluate(
-      () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
-    )
-    const box = (await dialog.boundingBox())!
-    const covered = await page.evaluate((b) => {
-      const w = window as unknown as {
-        __overlayEvents?: { overlays: { x: number; y: number; w: number; h: number }[] }[]
-      }
-      const last = w.__overlayEvents?.at(-1)?.overlays ?? []
-      return last.some(
-        (o) =>
-          Math.abs(o.x - b.x) <= 2 &&
-          Math.abs(o.y - b.y) <= 2 &&
-          Math.abs(o.w - b.width) <= 3 &&
-          Math.abs(o.h - b.height) <= 3,
-      )
-    }, box)
-    expect(covered, 'no hole matches the dialog panel').toBe(true)
+    await expect
+      .poll(async () => {
+        const box = await dialog.boundingBox()
+        if (!box) return false
+        return page.evaluate((b) => {
+          const w = window as unknown as {
+            __overlayEvents?: { overlays: { x: number; y: number; w: number; h: number }[] }[]
+          }
+          const last = w.__overlayEvents?.at(-1)?.overlays ?? []
+          return last.some(
+            (o) =>
+              Math.abs(o.x - b.x) <= 2 &&
+              Math.abs(o.y - b.y) <= 2 &&
+              Math.abs(o.w - b.width) <= 3 &&
+              Math.abs(o.h - b.height) <= 3,
+          )
+        }, box)
+      }, 'no hole matches the dialog panel')
+      .toBe(true)
   })
 
   test('Studio settings opens the setup and the log inside itself: one dialog, a way back', async ({
@@ -194,21 +210,24 @@ test.describe('Studio desk at desktop widths', () => {
     const dialog = page.getByRole('dialog', { name: 'Studio settings' })
     await expect(dialog).toBeVisible()
     await settled(page)
-    const narrow = await dialog.evaluate((d) => {
-      const bad: string[] = []
-      for (const row of d.querySelectorAll('[class*="min-h-9"]')) {
-        const label = row.firstElementChild as HTMLElement | null
-        if (
-          label &&
-          label.getBoundingClientRect().width > 0 &&
-          label.getBoundingClientRect().width < 60
-        ) {
-          bad.push(label.textContent?.slice(0, 30) ?? '')
-        }
-      }
-      return bad
-    })
-    expect(narrow).toEqual([])
+    await expect
+      .poll(() =>
+        dialog.evaluate((d) => {
+          const bad: string[] = []
+          for (const row of d.querySelectorAll('[class*="min-h-9"]')) {
+            const label = row.firstElementChild as HTMLElement | null
+            if (
+              label &&
+              label.getBoundingClientRect().width > 0 &&
+              label.getBoundingClientRect().width < 60
+            ) {
+              bad.push(label.textContent?.slice(0, 30) ?? '')
+            }
+          }
+          return bad
+        }),
+      )
+      .toEqual([])
   })
 
   test('a long scene name leaves the Sources Add button whole', async ({ page }) => {
@@ -229,9 +248,8 @@ test.describe('Studio desk at desktop widths', () => {
     )
     const add = page.getByRole('button', { name: /^Add a source to / })
     await expect(add).toBeVisible()
-    const box = (await add.boundingBox())!
     // As wide as an icon button in a dock bar is (26 px), not squeezed to a dot.
-    expect(box.width).toBeGreaterThanOrEqual(25)
+    await expect.poll(async () => (await add.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(25)
   })
 
   test('Remove stays inside a narrow Sources dock', async ({ page }) => {
@@ -251,14 +269,26 @@ test.describe('Studio desk at desktop widths', () => {
       webs: [],
     })
     await settled(page)
-    const m = await page.evaluate(() => {
-      const dock = document.querySelector('[data-dock="sources"]')!.getBoundingClientRect()
-      const remove = [...document.querySelectorAll('[data-dock="sources"] footer button')]
-        .find((b) => /^Remove/.test(b.getAttribute('aria-label') ?? ''))!
-        .getBoundingClientRect()
-      return { dockRight: dock.right, removeRight: remove.right, w: dock.width }
-    })
-    expect(m.removeRight).toBeLessThanOrEqual(m.dockRight + 1)
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const dockEl = document.querySelector('[data-dock="sources"]')
+          const removeEl = [
+            ...document.querySelectorAll('[data-dock="sources"] footer button'),
+          ].find((b) => /^Remove/.test(b.getAttribute('aria-label') ?? ''))
+          if (!dockEl || !removeEl) return { ready: false }
+          const dock = dockEl.getBoundingClientRect()
+          const remove = removeEl.getBoundingClientRect()
+          return {
+            ready: true,
+            inside: remove.right <= dock.right + 1,
+            dockRight: dock.right,
+            removeRight: remove.right,
+            w: dock.width,
+          }
+        }),
+      )
+      .toMatchObject({ ready: true, inside: true })
   })
 
   for (const width of [1280, 375]) {
@@ -280,9 +310,12 @@ test.describe('Studio desk at desktop widths', () => {
       const panel = page.locator('aside[aria-label$=" settings"]')
       await expect(panel).toBeVisible()
       await expect(panel.getByLabel('Crop left')).toBeVisible()
-      const fit = await fitsSideways(panel)
-      expect(fit.over, JSON.stringify(fit)).toBeLessThanOrEqual(1)
-      expect(fit.offenders, JSON.stringify(fit)).toEqual([])
+      await expect
+        .poll(async () => {
+          const fit = await fitsSideways(panel)
+          return { overOk: fit.over <= 1, offenders: fit.offenders, fit }
+        })
+        .toMatchObject({ overOk: true, offenders: [] })
     })
   }
 
@@ -332,9 +365,12 @@ test.describe('Studio desk at desktop widths', () => {
       const dialog = page.getByRole('dialog', { name: 'Missing files' })
       await expect(dialog).toBeVisible()
       await settled(page)
-      const fit = await fitsSideways(dialog)
-      expect(fit.over, JSON.stringify(fit)).toBeLessThanOrEqual(1)
-      expect(fit.offenders, JSON.stringify(fit)).toEqual([])
+      await expect
+        .poll(async () => {
+          const fit = await fitsSideways(dialog)
+          return { overOk: fit.over <= 1, offenders: fit.offenders, fit }
+        })
+        .toMatchObject({ overOk: true, offenders: [] })
       await page.keyboard.press('Escape')
       await expect(dialog).toHaveCount(0)
     })
@@ -357,13 +393,20 @@ test.describe('Studio desk at desktop widths', () => {
       webs: [],
     })
     await settled(page)
-    const heights = await page.evaluate(() =>
-      [...document.querySelectorAll('[data-dock-region="left"] > [data-dock]')].map((d) =>
-        Math.round(d.getBoundingClientRect().height),
-      ),
-    )
-    expect(heights.length).toBeGreaterThanOrEqual(4)
-    for (const h of heights) expect(h).toBeGreaterThanOrEqual(90)
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const heights = [
+            ...document.querySelectorAll('[data-dock-region="left"] > [data-dock]'),
+          ].map((d) => Math.round(d.getBoundingClientRect().height))
+          return {
+            enoughDocks: heights.length >= 4,
+            allTallEnough: heights.every((h) => h >= 90),
+            heights,
+          }
+        }),
+      )
+      .toMatchObject({ enoughDocks: true, allTallEnough: true })
   })
 })
 
@@ -392,10 +435,9 @@ test.describe('A phone (375px): nothing scrolls sideways', () => {
     test(`#/${route}`, async ({ page }) => {
       await open(page, route)
       await settled(page)
-      const over = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth,
-      )
-      expect(over, `${route} is ${over}px wider than the phone`).toBeLessThanOrEqual(0)
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+        .toBeLessThanOrEqual(0)
     })
   }
 })
@@ -422,15 +464,18 @@ test.describe('Rows that grew with their content stay inside their box', () => {
     await expect(editor).toBeVisible()
     await editor.getByLabel('Rule name').fill('A rule with a long and unusual name')
     await settled(page)
-    const spill = await editor.evaluate((ed) => {
-      const header = ed.querySelector('header')!.getBoundingClientRect()
-      let worst = 0
-      for (const b of ed.querySelectorAll('header button')) {
-        worst = Math.max(worst, b.getBoundingClientRect().bottom - header.bottom)
-      }
-      return worst
-    })
-    expect(spill).toBeLessThanOrEqual(1)
+    await expect
+      .poll(() =>
+        editor.evaluate((ed) => {
+          const header = ed.querySelector('header')!.getBoundingClientRect()
+          let worst = 0
+          for (const b of ed.querySelectorAll('header button')) {
+            worst = Math.max(worst, b.getBoundingClientRect().bottom - header.bottom)
+          }
+          return worst
+        }),
+      )
+      .toBeLessThanOrEqual(1)
   })
 })
 
@@ -499,20 +544,23 @@ test.describe('Dialogs, toasts and screens', () => {
     await open(page, 'designs/alerts')
     const cards = page.locator('article')
     await expect(cards.first()).toBeVisible()
-    const bad = await cards.evaluateAll((list) => {
-      const out: string[] = []
-      for (const c of list) {
-        const cr = c.getBoundingClientRect()
-        for (const b of c.querySelectorAll('button, a')) {
-          const r = b.getBoundingClientRect()
-          if (r.width > 0 && (r.right > cr.right + 0.5 || r.left < cr.left - 0.5)) {
-            out.push(b.textContent?.trim() ?? '')
+    await expect
+      .poll(() =>
+        cards.evaluateAll((list) => {
+          const out: string[] = []
+          for (const c of list) {
+            const cr = c.getBoundingClientRect()
+            for (const b of c.querySelectorAll('button, a')) {
+              const r = b.getBoundingClientRect()
+              if (r.width > 0 && (r.right > cr.right + 0.5 || r.left < cr.left - 0.5)) {
+                out.push(b.textContent?.trim() ?? '')
+              }
+            }
           }
-        }
-      }
-      return out
-    })
-    expect(bad).toEqual([])
+          return out
+        }),
+      )
+      .toEqual([])
   })
 
   test('on a phone the Settings strip shows the open section', async ({ page }) => {

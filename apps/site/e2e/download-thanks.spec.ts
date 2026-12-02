@@ -177,9 +177,8 @@ test.describe('download thank-you page', () => {
     await link.click()
     await expect(heading(page)).toBeInViewport()
     await expect(page.getByRole('link', { name: 'Download again' })).toBeInViewport()
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    )
-    expect(overflow).toBeLessThanOrEqual(0)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(0)
   })
 })

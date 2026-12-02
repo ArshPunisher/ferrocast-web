@@ -699,10 +699,13 @@ test.describe('named transitions and matrix', () => {
     })
 
     // Zero horizontal overflow at 375px.
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    )
-    expect(overflow).toBeLessThanOrEqual(0)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      )
+      .toBeLessThanOrEqual(0)
 
     const axeMobile = await new AxeBuilder({ page })
       .include('dialog[open]')

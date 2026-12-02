@@ -78,15 +78,22 @@ test.describe('the drawer of a sound that left the scene', () => {
       await page.getByRole('menuitem', { name: 'Settings' }).click()
       const drawer = page.getByRole('complementary', { name: 'Desktop Audio settings' })
       await expect(drawer).toBeVisible()
-      const edges = await drawer.evaluate((el) => {
-        const c = getComputedStyle(el)
-        return {
-          top: [c.borderTopWidth, c.borderTopStyle, c.borderTopColor],
-          left: [c.borderLeftWidth, c.borderLeftStyle, c.borderLeftColor],
-        }
-      })
-      expect(edges.top).toEqual(edges.left)
-      expect(edges.top[0]).toBe('1px')
+      await expect
+        .poll(() =>
+          drawer.evaluate((el) => {
+            const c = getComputedStyle(el)
+            return {
+              matchesLeft:
+                c.borderTopWidth === c.borderLeftWidth &&
+                c.borderTopStyle === c.borderLeftStyle &&
+                c.borderTopColor === c.borderLeftColor,
+              topWidth: c.borderTopWidth,
+              top: [c.borderTopWidth, c.borderTopStyle, c.borderTopColor],
+              left: [c.borderLeftWidth, c.borderLeftStyle, c.borderLeftColor],
+            }
+          }),
+        )
+        .toMatchObject({ matchesLeft: true, topWidth: '1px' })
       await snap(page, name)
     })
   }

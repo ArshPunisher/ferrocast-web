@@ -5,10 +5,13 @@ import { open, settled } from './helpers'
 const section = (page: Page) => page.locator('#api-keys')
 
 async function noSideScroll(page: Page): Promise<void> {
-  const wide = await page.evaluate(
-    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-  )
-  expect(wide).toBe(false)
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      ),
+    )
+    .toBe(false)
 }
 
 test.describe('Local API keys in Settings › Advanced', () => {
@@ -82,8 +85,12 @@ test.describe('Local API keys at 375 px mobile', () => {
     await noSideScroll(page)
 
     const createBtn = p.getByRole('button', { name: 'Create API key' })
-    const btnBox = await createBtn.boundingBox()
-    expect(btnBox && btnBox.x >= 0 && btnBox.x + btnBox.width <= 375).toBe(true)
+    await expect
+      .poll(async () => {
+        const btnBox = await createBtn.boundingBox()
+        return Boolean(btnBox && btnBox.x >= 0 && btnBox.x + btnBox.width <= 375)
+      })
+      .toBe(true)
 
     await createBtn.click()
     const dialog = page.getByRole('dialog', { name: 'Create local API key' })

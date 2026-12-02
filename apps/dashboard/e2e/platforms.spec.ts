@@ -93,10 +93,9 @@ test.describe('more platforms', () => {
     await page.getByRole('button', { name: 'Plan a stream' }).click()
     const dialog = page.getByRole('dialog', { name: 'Plan a stream' })
     await expect(dialog.getByRole('button', { name: 'Plan it' })).toBeVisible()
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > window.innerWidth,
-    )
-    expect(overflow).toBe(false)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth))
+      .toBe(false)
     const r = await new AxeBuilder({ page }).include('dialog').analyze()
     expect(r.violations).toEqual([])
   })

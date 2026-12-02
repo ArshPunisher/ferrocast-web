@@ -53,10 +53,13 @@ test.describe('privacy policy: crash reports', () => {
     await page.setViewportSize({ width: 375, height: 812 })
     await page.goto('/privacy/#crash-reports')
     await expect(page.locator('#crash-reports')).toBeVisible()
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    )
-    expect(overflow).toBe(false)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        ),
+      )
+      .toBe(false)
   })
 })
 

@@ -39,11 +39,13 @@ for (const [name, size] of [
       await expect
         .poll(() => page.evaluate(() => document.documentElement.dataset.reduceMotion))
         .toBe('true')
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-        ),
-      ).toBe(true)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(true)
       if (SHOTS)
         await page.screenshot({ path: `${SHOTS}/appearance-${name}-${theme}.png`, fullPage: true })
       // Remembered after a reload, applied before the first paint.

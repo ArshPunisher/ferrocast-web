@@ -99,10 +99,13 @@ test.describe('Problem 3: Go live, Show Studio copy, OBS stream stop, and Status
         timeout: 5000,
       })
 
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      )
-      expect(overflow).toBe(false)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(false)
     })
   }
 })

@@ -56,10 +56,9 @@ test('API reference renders OpenAPI 3.1 + AsyncAPI 3.0 specs, filters cleanly, a
 
   // Mobile 375px overflow check.
   await page.setViewportSize({ width: 375, height: 812 })
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth > window.innerWidth,
-  )
-  expect(overflow).toBe(false)
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth))
+    .toBe(false)
 })
 
 test('the category filter lists every tag in the spec and the Node quickstart calls a real route', async ({

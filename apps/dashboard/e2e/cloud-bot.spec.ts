@@ -283,12 +283,19 @@ test.describe('Cloud bot at 375 px', () => {
       }
       await panel(page).scrollIntoViewIfNeeded()
       await expect(panel(page)).toBeVisible()
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      )
-      expect(overflow).toBe(false)
-      const box = await panel(page).boundingBox()
-      expect(box && box.x + box.width).toBeLessThanOrEqual(375)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(false)
+      await expect
+        .poll(async () => {
+          const box = await panel(page).boundingBox()
+          return box ? box.x + box.width : Number.POSITIVE_INFINITY
+        })
+        .toBeLessThanOrEqual(375)
       if (mode === 'youtube check') {
         const yt = panel(page).getByTestId('cloud-bot-youtube')
         for (const scheme of ['light', 'dark'] as const) {

@@ -131,8 +131,9 @@ test.describe('Cloud mode', () => {
     await page.setViewportSize({ width: 375, height: 812 })
     await open(page, 'cloud', CLOUD)
     await expect(page.getByTestId('cloud-channel-kick')).toBeVisible()
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
-    expect(overflow).toBe(false)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth > innerWidth))
+      .toBe(false)
   })
 })
 

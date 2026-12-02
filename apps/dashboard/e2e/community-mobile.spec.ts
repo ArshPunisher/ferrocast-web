@@ -13,7 +13,7 @@ test('a poll can be started and ended on a 375 px phone', async ({ page }) => {
   await p.getByRole('button', { name: 'Yes or no' }).tap()
   await p.getByRole('button', { name: 'Start poll' }).tap()
   await expect(p.getByText('Live', { exact: true })).toBeVisible()
-  expect(await fits(page)).toBeLessThanOrEqual(0)
+  await expect.poll(() => fits(page)).toBeLessThanOrEqual(0)
   await p.getByRole('button', { name: 'End now' }).tap()
   await expect(p.getByText('Closed', { exact: true })).toBeVisible()
 })
@@ -24,7 +24,7 @@ test('a giveaway error fits on a phone', async ({ page }) => {
   await g.getByLabel('Cost in points').fill('-1')
   await g.getByRole('button', { name: 'Start giveaway' }).tap()
   await expect(g.getByRole('alert')).toBeVisible()
-  expect(await fits(page)).toBeLessThanOrEqual(0)
+  await expect.poll(() => fits(page)).toBeLessThanOrEqual(0)
 })
 
 test('the recap and its Copy button fit on a phone', async ({ page }) => {
@@ -33,5 +33,5 @@ test('the recap and its Copy button fit on a phone', async ({ page }) => {
   const copy = page.getByRole('button', { name: 'Copy', exact: true })
   await copy.scrollIntoViewIfNeeded()
   await expect(copy).toBeInViewport({ ratio: 1 })
-  expect(await fits(page)).toBeLessThanOrEqual(0)
+  await expect.poll(() => fits(page)).toBeLessThanOrEqual(0)
 })

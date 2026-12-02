@@ -21,33 +21,50 @@ async function openPreStartDemo(page: Page, viewport: { width: number; height: n
 }
 
 async function assertNoHorizontalOverflow(page: Page) {
-  const metrics = await page.evaluate(() => {
-    const doc = document.documentElement
-    const body = document.body
-    const maxRight = Math.max(
-      ...[...document.querySelectorAll('#main *, [data-testid="studio-standby"] *')]
-        .filter((el): el is HTMLElement => el instanceof HTMLElement && el.offsetParent !== null)
-        .map((el) => el.getBoundingClientRect().right),
-      0,
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const doc = document.documentElement
+        const body = document.body
+        const maxRight = Math.max(
+          ...[...document.querySelectorAll('#main *, [data-testid="studio-standby"] *')]
+            .filter(
+              (el): el is HTMLElement => el instanceof HTMLElement && el.offsetParent !== null,
+            )
+            .map((el) => el.getBoundingClientRect().right),
+          0,
+        )
+        const innerWidth = window.innerWidth
+        const docScrollWidth = doc.scrollWidth
+        const bodyScrollWidth = body.scrollWidth
+        return {
+          docFits: docScrollWidth <= innerWidth,
+          bodyFits: bodyScrollWidth <= innerWidth,
+          elementsFit: maxRight <= innerWidth + 1,
+          innerWidth,
+          docScrollWidth,
+          bodyScrollWidth,
+          maxRight,
+        }
+      }),
     )
-    return {
-      innerWidth: window.innerWidth,
-      docScrollWidth: doc.scrollWidth,
-      bodyScrollWidth: body.scrollWidth,
-      maxRight,
-    }
-  })
-  expect(metrics.docScrollWidth).toBeLessThanOrEqual(metrics.innerWidth)
-  expect(metrics.bodyScrollWidth).toBeLessThanOrEqual(metrics.innerWidth)
-  expect(metrics.maxRight).toBeLessThanOrEqual(metrics.innerWidth + 1)
+    .toMatchObject({ docFits: true, bodyFits: true, elementsFit: true })
 }
 
 async function assertNoVerticalPageScroll(page: Page) {
-  const metrics = await page.evaluate(() => ({
-    innerHeight: window.innerHeight,
-    scrollHeight: document.documentElement.scrollHeight,
-  }))
-  expect(metrics.scrollHeight).toBeLessThanOrEqual(metrics.innerHeight)
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const innerHeight = window.innerHeight
+        const scrollHeight = document.documentElement.scrollHeight
+        return {
+          fits: scrollHeight <= innerHeight,
+          innerHeight,
+          scrollHeight,
+        }
+      }),
+    )
+    .toMatchObject({ fits: true })
 }
 
 async function maybeShot(page: Page, width: number) {
@@ -87,27 +104,37 @@ test.describe('Studio > Go live pre-start S3 (Studio-Desk Silhouette)', () => {
       const dock = standby.locator('aside[aria-label="Pre-start dock"]')
       const clips = page.getByTestId('standby-recent-clips')
 
-      const stageBox = await stage.boundingBox()
-      const dockBox = await dock.boundingBox()
-      const clipsBox = await clips.boundingBox()
-      expect(stageBox).not.toBeNull()
-      expect(dockBox).not.toBeNull()
-      expect(clipsBox).not.toBeNull()
-
       // Left stage sits to the left of right dock; aspect ratio is 16:9.
-      expect(stageBox!.x).toBeLessThan(dockBox!.x)
-      expect(Math.abs(stageBox!.width / stageBox!.height - 16 / 9)).toBeLessThan(0.1)
       // Full-width recent recordings strip sits below the top stage/dock row.
-      expect(clipsBox!.y).toBeGreaterThanOrEqual(stageBox!.y + stageBox!.height)
+      await expect
+        .poll(async () => {
+          const [stageBox, dockBox, clipsBox] = await Promise.all([
+            stage.boundingBox(),
+            dock.boundingBox(),
+            clips.boundingBox(),
+          ])
+          if (!stageBox || !dockBox || !clipsBox) return { ready: false }
+          return {
+            ready: true,
+            stageLeftOfDock: stageBox.x < dockBox.x,
+            aspectOk: Math.abs(stageBox.width / stageBox.height - 16 / 9) < 0.1,
+            clipsBelowStage: clipsBox.y >= stageBox.y + stageBox.height,
+            stageBox,
+            dockBox,
+            clipsBox,
+          }
+        })
+        .toMatchObject({
+          ready: true,
+          stageLeftOfDock: true,
+          aspectOk: true,
+          clipsBelowStage: true,
+        })
 
       // Start the Studio primary orange button with white text.
       const startBtn = page.getByRole('button', { name: 'Start the Studio' })
-      const styles = await startBtn.evaluate((el) => {
-        const s = getComputedStyle(el)
-        return { bg: s.backgroundColor, color: s.color }
-      })
-      expect(styles.bg).toBe('rgb(192, 77, 0)')
-      expect(styles.color).toBe('rgb(255, 255, 255)')
+      await expect(startBtn).toHaveCSS('background-color', 'rgb(192, 77, 0)')
+      await expect(startBtn).toHaveCSS('color', 'rgb(255, 255, 255)')
 
       // Last scene thumbnail rendered inside the 16:9 standby stage.
       await expect(stage.locator('img')).toBeVisible()
@@ -118,9 +145,9 @@ test.describe('Studio > Go live pre-start S3 (Studio-Desk Silhouette)', () => {
       await expect(platforms.getByText('YouTube', { exact: true })).toBeVisible()
       await expect(platforms.getByText('Kick', { exact: true })).toBeVisible()
       const main = page.locator('#main')
-      expect(await countWordOccurrences(main, 'Twitch')).toBe(1)
-      expect(await countWordOccurrences(main, 'YouTube')).toBe(1)
-      expect(await countWordOccurrences(main, 'Kick')).toBe(1)
+      await expect.poll(() => countWordOccurrences(main, 'Twitch')).toBe(1)
+      await expect.poll(() => countWordOccurrences(main, 'YouTube')).toBe(1)
+      await expect.poll(() => countWordOccurrences(main, 'Kick')).toBe(1)
 
       // Quick checks show Mic, Camera, Disk, Connections.
       const checks = page.getByTestId('standby-quick-checks')
@@ -130,9 +157,9 @@ test.describe('Studio > Go live pre-start S3 (Studio-Desk Silhouette)', () => {
 
       // Compact recent clip cards (horizontal mini-thumb + label, not full-width blocks).
       const firstClipBtn = clips.getByRole('button').nth(1)
-      const clipBox = await firstClipBtn.boundingBox()
-      expect(clipBox).not.toBeNull()
-      expect(clipBox!.height).toBeLessThanOrEqual(85)
+      await expect
+        .poll(async () => (await firstClipBtn.boundingBox())?.height ?? Number.POSITIVE_INFINITY)
+        .toBeLessThanOrEqual(85)
 
       // Capture deliverable screenshot before mutating schedule/route state.
       await maybeShot(page, vp.width)
@@ -173,11 +200,24 @@ test.describe('Studio > Go live pre-start S3 (Studio-Desk Silhouette)', () => {
     const dock = standby.locator('aside[aria-label="Pre-start dock"]')
     const clips = page.getByTestId('standby-recent-clips')
 
-    const stageBox = await stage.boundingBox()
-    const dockBox = await dock.boundingBox()
-    const clipsBox = await clips.boundingBox()
-    expect(stageBox!.y).toBeLessThan(dockBox!.y)
-    expect(dockBox!.y).toBeLessThan(clipsBox!.y)
+    await expect
+      .poll(async () => {
+        const [stageBox, dockBox, clipsBox] = await Promise.all([
+          stage.boundingBox(),
+          dock.boundingBox(),
+          clips.boundingBox(),
+        ])
+        if (!stageBox || !dockBox || !clipsBox) return { ready: false }
+        return {
+          ready: true,
+          stageAboveDock: stageBox.y < dockBox.y,
+          dockAboveClips: dockBox.y < clipsBox.y,
+          stageBox,
+          dockBox,
+          clipsBox,
+        }
+      })
+      .toMatchObject({ ready: true, stageAboveDock: true, dockAboveClips: true })
 
     const checks = page.getByTestId('standby-quick-checks')
     for (const label of ['Mic', 'Camera', 'Disk', 'Connections']) {
@@ -185,9 +225,9 @@ test.describe('Studio > Go live pre-start S3 (Studio-Desk Silhouette)', () => {
     }
 
     const main = page.locator('#main')
-    expect(await countWordOccurrences(main, 'Twitch')).toBe(1)
-    expect(await countWordOccurrences(main, 'YouTube')).toBe(1)
-    expect(await countWordOccurrences(main, 'Kick')).toBe(1)
+    await expect.poll(() => countWordOccurrences(main, 'Twitch')).toBe(1)
+    await expect.poll(() => countWordOccurrences(main, 'YouTube')).toBe(1)
+    await expect.poll(() => countWordOccurrences(main, 'Kick')).toBe(1)
 
     await maybeShot(page, 375)
   })

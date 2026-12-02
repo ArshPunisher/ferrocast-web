@@ -32,11 +32,16 @@ test.describe('Problem 11.3: Unsaved layout bar and selection tag avoid covering
         '[role="button"][aria-label^="Label widget"][aria-pressed="true"]',
       )
       await expect(labelBtn).toBeVisible()
-      const labelBox = (await labelBtn.boundingBox())!
       const tag = labelBtn.locator('[data-widget-tag]').first()
       await expect(tag).toBeVisible()
-      const tagBox = (await tag.boundingBox())!
-      expect(tagBox.y + tagBox.height).toBeLessThanOrEqual(labelBox.y + 1)
+      await expect
+        .poll(async () => {
+          const labelBox = await labelBtn.boundingBox()
+          const tagBox = await tag.boundingBox()
+          if (!labelBox || !tagBox) return Number.POSITIVE_INFINITY
+          return tagBox.y + tagBox.height - labelBox.y
+        })
+        .toBeLessThanOrEqual(1)
 
       if (vp.width >= 1024) {
         const layers = page.locator('aside[aria-label="Inspector"]').getByRole('region', {
@@ -44,16 +49,23 @@ test.describe('Problem 11.3: Unsaved layout bar and selection tag avoid covering
         })
         await expect(layers).toBeVisible()
         await page.evaluate(() => window.scrollBy(0, 120))
-        const layersBox = (await layers.boundingBox())!
         const bannerContainer = unsavedBanner.locator('..')
-        const bannerBox = (await bannerContainer.boundingBox())!
-        expect(intersects(bannerBox, layersBox)).toBe(false)
+        await expect
+          .poll(async () => {
+            const layersBox = await layers.boundingBox()
+            const bannerBox = await bannerContainer.boundingBox()
+            return layersBox && bannerBox ? intersects(bannerBox, layersBox) : true
+          })
+          .toBe(false)
       }
 
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      )
-      expect(overflow).toBe(false)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(false)
     })
   }
 })

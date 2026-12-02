@@ -259,15 +259,21 @@ test.describe('crash report prompt', () => {
     const d = dialog(page)
     await expect(d).toBeVisible()
     await d.getByText('See what’s sent').click()
-    const box = await d.getByTestId('crash-report-text').boundingBox()
-    expect(box!.x).toBeGreaterThanOrEqual(0)
-    expect(box!.x + box!.width).toBeLessThanOrEqual(375)
+    await expect
+      .poll(async () => {
+        const box = await d.getByTestId('crash-report-text').boundingBox()
+        return box !== null && box.x >= 0 && box.x + box.width <= 375
+      })
+      .toBe(true)
     await expect(d.getByRole('button', { name: 'Send', exact: true })).toBeInViewport()
     await expect(d.getByRole('button', { name: 'Don’t send' })).toBeInViewport()
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    )
-    expect(overflow).toBe(false)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        ),
+      )
+      .toBe(false)
   })
 
   test('a phone never sees it', async ({ page }) => {
@@ -364,10 +370,13 @@ test.describe('Settings › Privacy', () => {
     await page.setViewportSize({ width: 375, height: 812 })
     await open(page, 'settings/privacy', Q)
     await expect(page.getByRole('radiogroup', { name: 'Send crash reports' })).toBeVisible()
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    )
-    expect(overflow).toBe(false)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        ),
+      )
+      .toBe(false)
     const results = await new AxeBuilder({ page }).analyze()
     expect(results.violations).toEqual([])
   })

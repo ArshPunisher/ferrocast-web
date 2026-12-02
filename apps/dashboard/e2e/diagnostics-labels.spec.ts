@@ -3,10 +3,13 @@ import { expect, test } from '@playwright/test'
 import { open, settled } from './helpers'
 
 async function expectCleanLayout(page: import('@playwright/test').Page, scopeSelector = '#main') {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-  )
-  expect(overflow).toBe(false)
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      ),
+    )
+    .toBe(false)
   const axe = await new AxeBuilder({ page })
     .include(scopeSelector)
     .exclude('[data-overlay-preview]')
@@ -108,8 +111,9 @@ test.describe('Stream labels+ & hype train (#8)', () => {
       // Preview renders label widgets without HTML injection.
       const labelEl = page.locator('[data-overlay-preview] .fc-w-label').last()
       await expect(labelEl).toBeVisible()
-      const text = await labelEl.textContent()
-      expect(text?.trim().length).toBeGreaterThan(0)
+      await expect
+        .poll(async () => (await labelEl.textContent())?.trim().length ?? 0)
+        .toBeGreaterThan(0)
 
       await settled(page)
       await expectCleanLayout(page, '#main')

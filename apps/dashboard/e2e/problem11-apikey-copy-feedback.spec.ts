@@ -33,10 +33,13 @@ test.describe('Problem 11.6: API key Copy key button shows inline Copied feedbac
       await expect(savedDialog.getByRole('button', { name: 'Copied' })).toBeVisible()
       await expect(savedDialog.getByRole('button', { name: 'Copy key' })).toHaveCount(0)
 
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      )
-      expect(overflow).toBe(false)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(false)
     })
   }
 })

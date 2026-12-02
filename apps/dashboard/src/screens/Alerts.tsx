@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { motion, useReducedMotion } from 'motion/react'
 import {
   ArrowCounterClockwise,
   Bell,
@@ -733,7 +733,10 @@ function RuleEditor({
   if (!v) return null
   const setV = (nv: Variation) => {
     setSaveError(null)
-    setDraft({ ...draft, variations: draft.variations.map((x, i) => (i === vi ? nv : x)) })
+    setDraft((d) => ({
+      ...d,
+      variations: d.variations.map((x, i) => (i === vi && x.id === nv.id ? nv : x)),
+    }))
   }
   const addVariation = () => {
     const nv: Variation = {
@@ -1087,34 +1090,29 @@ function RuleEditor({
                 description="A new one replaces the alert playing now instead of waiting. While alerts are paused it waits."
               />
             </div>
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={v.id}
-                role="tabpanel"
-                aria-label={v.condition === null ? 'Default look' : v.name || 'Untitled look'}
-                initial={reduce ? false : { opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={
-                  reduce ? { opacity: 0 } : { opacity: 0, y: -4, transition: { duration: 0.1 } }
-                }
-                transition={{ duration: 0.18 }}
-              >
-                <VariationEditor
-                  ruleName={draft.name}
-                  listens={{ shown: kindPlatformsShown, on: listening, toggle: togglePlatform }}
-                  v={v}
-                  isDefault={v.condition === null}
-                  media={media}
-                  event={event}
-                  onChange={setV}
-                  onUploaded={onUploaded}
-                  onDelete={() => {
-                    setDraft({ ...draft, variations: draft.variations.filter((_, i) => i !== vi) })
-                    setVi(0)
-                  }}
-                />
-              </motion.div>
-            </AnimatePresence>
+            <motion.div
+              key={v.id}
+              role="tabpanel"
+              aria-label={v.condition === null ? 'Default look' : v.name || 'Untitled look'}
+              initial={reduce ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.18 }}
+            >
+              <VariationEditor
+                ruleName={draft.name}
+                listens={{ shown: kindPlatformsShown, on: listening, toggle: togglePlatform }}
+                v={v}
+                isDefault={v.condition === null}
+                media={media}
+                event={event}
+                onChange={setV}
+                onUploaded={onUploaded}
+                onDelete={() => {
+                  setDraft({ ...draft, variations: draft.variations.filter((_, i) => i !== vi) })
+                  setVi(0)
+                }}
+              />
+            </motion.div>
           </aside>
         </div>
       </div>

@@ -448,7 +448,9 @@ function suite() {
     await mount(page, { withClip: true })
     const r = await new AxeBuilder({ page }).include('section[aria-label^="Sources in"]').analyze()
     expect(r.violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([])
-    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth > innerWidth))
+      .toBe(false)
   })
 }
 

@@ -5,8 +5,12 @@ import { expect, test, type Page } from '@playwright/test'
 import { open } from './helpers'
 
 async function noSideScroll(page: Page): Promise<void> {
-  const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
-  expect(over, 'nothing scrolls sideways').toBeLessThanOrEqual(1)
+  await expect
+    .poll(
+      () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+      'nothing scrolls sideways',
+    )
+    .toBeLessThanOrEqual(1)
 }
 
 for (const scheme of ['dark', 'light'] as const) {

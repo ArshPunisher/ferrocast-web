@@ -87,8 +87,9 @@ test('fits a 375 px phone', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await open(page, 'settings/plugins', 'autoplay=0&latency=0')
   await expect(page$(page).getByText('Scanlines')).toBeVisible()
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
-  expect(overflow).toBeLessThanOrEqual(0)
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
+    .toBeLessThanOrEqual(0)
 })
 
 test('a logic plugin says what it may do; a panel opens in a sandbox and asks for steps', async ({

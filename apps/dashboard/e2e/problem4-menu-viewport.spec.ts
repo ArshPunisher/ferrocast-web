@@ -50,47 +50,64 @@ test.describe('Problem 4: Overlay Editor More-to-add menu stays inside safe view
       await expect(menu).toBeVisible()
       await settled(page)
 
-      const metrics = await page.evaluate(() => {
-        const ul = document.querySelector('[role="menu"][aria-label="Add something else"]')
-        if (!ul) return null
-        const r = ul.getBoundingClientRect()
-        const header = document.querySelector('header')
-        const headerRect =
-          header && getComputedStyle(header).display !== 'none'
-            ? header.getBoundingClientRect()
-            : null
-        const footer = document.querySelector('footer[aria-label="Studio status"]')
-        const footerRect =
-          footer && getComputedStyle(footer).display !== 'none'
-            ? footer.getBoundingClientRect()
-            : null
-        const mobileNav = document.querySelector('nav[data-tab-bar]')
-        const navRect =
-          mobileNav && getComputedStyle(mobileNav).display !== 'none'
-            ? mobileNav.getBoundingClientRect()
-            : null
-        return {
-          rect: { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height },
-          vw: document.documentElement.clientWidth,
-          vh: document.documentElement.clientHeight,
-          headerBottom: headerRect ? headerRect.bottom : 0,
-          footerTop: footerRect ? footerRect.top : null,
-          navTop: navRect ? navRect.top : null,
-          canScrollInside: ul.scrollHeight >= ul.clientHeight,
-        }
-      })
-
-      expect(metrics).not.toBeNull()
-      expect(metrics!.rect.left).toBeGreaterThanOrEqual(4)
-      expect(metrics!.rect.right).toBeLessThanOrEqual(metrics!.vw - 4)
-      expect(metrics!.rect.top).toBeGreaterThanOrEqual(metrics!.headerBottom)
-      expect(metrics!.rect.bottom).toBeLessThanOrEqual(metrics!.vh - 4)
-      if (metrics!.footerTop !== null) {
-        expect(metrics!.rect.bottom).toBeLessThanOrEqual(metrics!.footerTop - 4)
-      }
-      if (metrics!.navTop !== null) {
-        expect(metrics!.rect.bottom).toBeLessThanOrEqual(metrics!.navTop - 4)
-      }
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const ul = document.querySelector('[role="menu"][aria-label="Add something else"]')
+            if (!ul) return { ready: false }
+            const r = ul.getBoundingClientRect()
+            const header = document.querySelector('header')
+            const headerRect =
+              header && getComputedStyle(header).display !== 'none'
+                ? header.getBoundingClientRect()
+                : null
+            const footer = document.querySelector('footer[aria-label="Studio status"]')
+            const footerRect =
+              footer && getComputedStyle(footer).display !== 'none'
+                ? footer.getBoundingClientRect()
+                : null
+            const mobileNav = document.querySelector('nav[data-tab-bar]')
+            const navRect =
+              mobileNav && getComputedStyle(mobileNav).display !== 'none'
+                ? mobileNav.getBoundingClientRect()
+                : null
+            const vw = document.documentElement.clientWidth
+            const vh = document.documentElement.clientHeight
+            const headerBottom = headerRect ? headerRect.bottom : 0
+            const footerTop = footerRect ? footerRect.top : null
+            const navTop = navRect ? navRect.top : null
+            return {
+              ready: true,
+              leftOk: r.left >= 4,
+              rightOk: r.right <= vw - 4,
+              topOk: r.top >= headerBottom,
+              bottomOk: r.bottom <= vh - 4,
+              footerOk: footerTop === null || r.bottom <= footerTop - 4,
+              navOk: navTop === null || r.bottom <= navTop - 4,
+              rect: {
+                top: r.top,
+                bottom: r.bottom,
+                left: r.left,
+                right: r.right,
+                height: r.height,
+              },
+              vw,
+              vh,
+              headerBottom,
+              footerTop,
+              navTop,
+            }
+          }),
+        )
+        .toMatchObject({
+          ready: true,
+          leftOk: true,
+          rightOk: true,
+          topOk: true,
+          bottomOk: true,
+          footerOk: true,
+          navOk: true,
+        })
     })
   }
 })

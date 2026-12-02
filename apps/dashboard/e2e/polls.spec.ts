@@ -82,9 +82,9 @@ test.describe('Polls native capabilities, Twitch reconnect, and No timer', () =>
     const pollCard = page.locator('#community-polls')
     await expect(pollCard.getByLabel('Platform poll modes', { exact: true })).toBeVisible()
     await settled(page)
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    ).toBe(true)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true)
     await snap(page, 'polls-compose-375.png')
 
     await pollCard.getByRole('radiogroup', { name: 'How long' }).getByText('No timer').click()
@@ -95,15 +95,15 @@ test.describe('Polls native capabilities, Twitch reconnect, and No timer', () =>
     await expect(pollCard.getByText('Quick vote?')).toBeVisible()
     await expect(pollCard.getByText('No timer')).toBeVisible()
     await settled(page)
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    ).toBe(true)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true)
     await snap(page, 'polls-live-375.png')
 
     await pollCard.getByRole('button', { name: 'End now' }).click()
     await expect(pollCard.getByRole('button', { name: 'Ask again' })).toBeVisible()
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    ).toBe(true)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true)
   })
 })

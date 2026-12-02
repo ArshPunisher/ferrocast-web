@@ -233,12 +233,19 @@ test.describe('tips: your own address at 375 px', () => {
       // Finding 13: "Checked … ago" shows on a phone too.
       await expect(p.getByText(/^Checked /)).toBeVisible()
       await p.scrollIntoViewIfNeeded()
-      const box = await p.boundingBox()
-      expect(box && box.x >= 0 && box.x + box.width <= 375).toBe(true)
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      )
-      expect(overflow).toBe(false)
+      await expect
+        .poll(async () => {
+          const box = await p.boundingBox()
+          return Boolean(box && box.x >= 0 && box.x + box.width <= 375)
+        })
+        .toBe(true)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(false)
       await p.screenshot({ path: test.info().outputPath(`own-address-375-${scheme}.png`) })
     })
   }

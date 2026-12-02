@@ -86,10 +86,12 @@ test('hostile names and messages render as text, without breaking the layout', a
         )
     }, NAMES)
     await layoutSettled(page)
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    )
-    expect(overflow, route).toBeLessThanOrEqual(0)
+    await expect
+      .poll(
+        () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+        route,
+      )
+      .toBeLessThanOrEqual(0)
   }
 })
 

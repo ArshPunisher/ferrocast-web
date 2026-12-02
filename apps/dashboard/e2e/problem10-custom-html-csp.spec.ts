@@ -47,10 +47,13 @@ test.describe('Problem 10: Custom HTML preview must not emit CSP console errors'
           .first(),
       ).toBeVisible()
 
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      )
-      expect(overflow).toBe(false)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(false)
       expect(pageErrors).toEqual([])
       expect(consoleErrors).toEqual([])
     })

@@ -68,12 +68,19 @@ test.describe('Pro panels at 375 px', () => {
       await history(page, pro)
       const p = panel(page)
       await expect(p).toBeVisible()
-      const box = await p.boundingBox()
-      expect(box && box.x >= 0 && box.x + box.width <= 375).toBe(true)
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      )
-      expect(overflow).toBe(false)
+      await expect
+        .poll(async () => {
+          const box = await p.boundingBox()
+          return Boolean(box && box.x >= 0 && box.x + box.width <= 375)
+        })
+        .toBe(true)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(false)
       await expect(p.getByRole('img', { name: 'Part of Ferrocast Pro' })).toBeVisible()
     })
   }

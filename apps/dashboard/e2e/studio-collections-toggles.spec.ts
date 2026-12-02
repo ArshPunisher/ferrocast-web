@@ -22,11 +22,27 @@ async function openDesk(
   await settled(page)
 }
 
-async function horizontalGap(a: ReturnType<Page['locator']>, b: ReturnType<Page['locator']>) {
-  const [boxA, boxB] = await Promise.all([a.boundingBox(), b.boundingBox()])
-  expect(boxA, 'first control box').not.toBeNull()
-  expect(boxB, 'second control box').not.toBeNull()
-  return boxB!.x - (boxA!.x + boxA!.width)
+async function expectHorizontalGap(
+  a: ReturnType<Page['locator']>,
+  b: ReturnType<Page['locator']>,
+  minGap: number,
+) {
+  await expect
+    .poll(async () => {
+      const [boxA, boxB] = await Promise.all([a.boundingBox(), b.boundingBox()])
+      if (!boxA || !boxB) return Number.NEGATIVE_INFINITY
+      return boxB.x - (boxA.x + boxA.width)
+    })
+    .toBeGreaterThanOrEqual(minGap)
+}
+
+async function expect16By9Canvas(page: Page) {
+  await expect
+    .poll(async () => {
+      const box = await page.locator('[data-canvas-box]').boundingBox()
+      return box ? box.width / box.height : 0
+    })
+    .toBeCloseTo(16 / 9, 1)
 }
 
 test.describe('Studio collections, profiles, preview aspect & toggle pills', () => {
@@ -99,9 +115,7 @@ test.describe('Studio collections, profiles, preview aspect & toggle pills', () 
     await expect(settingsDialog).toBeHidden()
 
     // Preview container keeps standard 16:9 stage geometry across portrait profiles.
-    const portraitBox = await page.locator('[data-canvas-box]').boundingBox()
-    expect(portraitBox).not.toBeNull()
-    expect(portraitBox!.width / portraitBox!.height).toBeCloseTo(16 / 9, 1)
+    await expect16By9Canvas(page)
 
     // Switch back to Default profile -> shows restart note & Restart button triggers 204 cleanly.
     await profBtn.click()
@@ -112,16 +126,13 @@ test.describe('Studio collections, profiles, preview aspect & toggle pills', () 
     await expect(restartBtn).toBeVisible()
     await restartBtn.click()
     await expect(restartBtn).toBeHidden()
-    const landscapeBox = await page.locator('[data-canvas-box]').boundingBox()
-    expect(landscapeBox).not.toBeNull()
-    expect(landscapeBox!.width / landscapeBox!.height).toBeCloseTo(16 / 9, 1)
+    await expect16By9Canvas(page)
 
     // Switch back to Portrait Profile -> 16:9 stage geometry holds.
     await profBtn.click()
     await page.getByRole('menuitemcheckbox', { name: 'Portrait Profile' }).click()
     await expect(page.getByText('Now using Portrait Profile.')).toBeVisible()
-    const portraitAgain = await page.locator('[data-canvas-box]').boundingBox()
-    expect(portraitAgain!.width / portraitAgain!.height).toBeCloseTo(16 / 9, 1)
+    await expect16By9Canvas(page)
 
     // Inject error on History endpoint -> clicking History surfaces error toast (not swallowed).
     await page.getByRole('button', { name: 'Go live to panel: move, pop out or hide' }).click()
@@ -173,13 +184,11 @@ test.describe('Studio collections, profiles, preview aspect & toggle pills', () 
     const verticalBtn = page.getByRole('button', { name: 'Vertical', exact: true })
     await verticalBtn.click()
     await expect(verticalBtn).toHaveAttribute('aria-pressed', 'true')
-    const ringShadow = await verticalBtn.evaluate((el) => getComputedStyle(el).boxShadow)
-    expect(ringShadow).not.toBe('none')
+    await expect(verticalBtn).not.toHaveCSS('box-shadow', 'none')
 
     const bothBtn = page.getByRole('button', { name: 'Both pictures' })
     await expect(bothBtn).toHaveAttribute('aria-pressed', 'true')
-    const bothShadow = await bothBtn.evaluate((el) => getComputedStyle(el).boxShadow)
-    expect(bothShadow).not.toBe('none')
+    await expect(bothBtn).not.toHaveCSS('box-shadow', 'none')
 
     // Create a second scene collection so switching collections runs while dual view is active.
     const colBtn = page.getByRole('button', { name: /^scene collection:/ })
@@ -194,9 +203,7 @@ test.describe('Studio collections, profiles, preview aspect & toggle pills', () 
     await page.getByRole('menuitemcheckbox', { name: 'Untitled', exact: true }).click()
     await expect(colBtn).toContainText('Untitled')
 
-    const canvasBox = await page.locator('[data-canvas-box]').boundingBox()
-    expect(canvasBox).not.toBeNull()
-    expect(canvasBox!.width / canvasBox!.height).toBeCloseTo(16 / 9, 1)
+    await expect16By9Canvas(page)
     await expect(page.getByRole('group', { name: /Vertical picture/ })).toBeVisible()
   })
 
@@ -204,9 +211,9 @@ test.describe('Studio collections, profiles, preview aspect & toggle pills', () 
     await openDesk(page, { width: 375, height: 812 }, 'daylight')
     const panelGroup = page.getByRole('radiogroup', { name: 'Panel' })
     await expect(panelGroup).toBeVisible()
-    const box = await panelGroup.boundingBox()
-    expect(box).not.toBeNull()
-    expect(box!.width).toBeLessThan(320)
+    await expect
+      .poll(async () => (await panelGroup.boundingBox())?.width ?? Number.POSITIVE_INFINITY)
+      .toBeLessThan(320)
   })
 
   for (const theme of ['daylight', 'slate'] as const) {
@@ -235,26 +242,26 @@ test.describe('Studio collections, profiles, preview aspect & toggle pills', () 
       if ((await keepShape.getAttribute('aria-pressed')) !== 'true') {
         await keepShape.click()
       }
-      expect(await outlines.getAttribute('aria-pressed')).toBe('true')
-      expect(await keepShape.getAttribute('aria-pressed')).toBe('true')
-      expect(await horizontalGap(outlines, keepShape)).toBeGreaterThanOrEqual(4)
+      await expect(outlines).toHaveAttribute('aria-pressed', 'true')
+      await expect(keepShape).toHaveAttribute('aria-pressed', 'true')
+      await expectHorizontalGap(outlines, keepShape, 4)
 
       // AudioDock segmented control ("This scene" | "All") keeps >= 3px gap.
       const whichSounds = page.getByRole('radiogroup', { name: 'Which sounds' }).locator('label')
-      expect(await horizontalGap(whichSounds.nth(0), whichSounds.nth(1))).toBeGreaterThanOrEqual(3)
+      await expectHorizontalGap(whichSounds.nth(0), whichSounds.nth(1), 3)
 
       // AudioDock vertical Strip mode: Mute and Hear buttons maintain >= 3px gap.
       await page.getByRole('button', { name: 'Show as a mixing desk' }).click()
       const firstMute = page.getByRole('button', { name: /^(Mute|Unmute) / }).first()
       const firstHear = page.getByRole('button', { name: /^(Hear|Stop hearing) / }).first()
-      expect(await horizontalGap(firstMute, firstHear)).toBeGreaterThanOrEqual(3)
+      await expectHorizontalGap(firstMute, firstHear, 3)
 
       // Undo / Redo / History controls maintain >= 3px gap.
       const undoBtn = page.getByRole('button', { name: /Undo|Nothing to undo/ }).first()
       const redoBtn = page.getByRole('button', { name: /Redo|Nothing to redo/ }).first()
       const histBtn = page.getByRole('button', { name: 'History: step back to any change' })
-      expect(await horizontalGap(undoBtn, redoBtn)).toBeGreaterThanOrEqual(3)
-      expect(await horizontalGap(redoBtn, histBtn)).toBeGreaterThanOrEqual(3)
+      await expectHorizontalGap(undoBtn, redoBtn, 3)
+      await expectHorizontalGap(redoBtn, histBtn, 3)
     })
 
     test(`toggle pills remain separated with visible gap in ${theme} theme at 375px`, async ({
@@ -265,11 +272,11 @@ test.describe('Studio collections, profiles, preview aspect & toggle pills', () 
       const profBtn = page.getByRole('button', { name: /^profile:/ })
       await expect(colBtn).toBeVisible()
       await expect(profBtn).toBeVisible()
-      expect(await horizontalGap(colBtn, profBtn)).toBeGreaterThanOrEqual(4)
+      await expectHorizontalGap(colBtn, profBtn, 4)
 
       const panelGroup = page.getByRole('radiogroup', { name: 'Panel' }).locator('label')
       await expect(panelGroup.nth(0)).toBeVisible()
-      expect(await horizontalGap(panelGroup.nth(0), panelGroup.nth(1))).toBeGreaterThanOrEqual(3)
+      await expectHorizontalGap(panelGroup.nth(0), panelGroup.nth(1), 3)
     })
   }
 })

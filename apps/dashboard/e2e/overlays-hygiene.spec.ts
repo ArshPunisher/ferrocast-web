@@ -87,9 +87,12 @@ test.describe('Overlays validation and unique widget IDs (Extra bugs #5, #6)', (
     await expect(page.getByText('Renamed.')).toBeVisible()
     await expect(page.getByText('Mobile Stage', { exact: true }).first()).toBeVisible()
 
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    )
-    expect(overflow).toBeLessThanOrEqual(1)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      )
+      .toBeLessThanOrEqual(1)
   })
 })

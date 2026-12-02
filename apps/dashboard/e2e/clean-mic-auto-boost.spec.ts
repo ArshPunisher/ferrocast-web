@@ -62,9 +62,13 @@ test.describe('Clean mic expander, safe update, and Auto boost (#2, #3)', () => 
     await expect(expanderHeading).toBeVisible()
     await expect(compHeading).toBeVisible()
 
-    const expBox = await expanderHeading.boundingBox()
-    const compBox = await compHeading.boundingBox()
-    expect(expBox !== null && compBox !== null && expBox.y < compBox.y).toBe(true)
+    await expect
+      .poll(async () => {
+        const expBox = await expanderHeading.boundingBox()
+        const compBox = await compHeading.boundingBox()
+        return expBox !== null && compBox !== null && expBox.y < compBox.y
+      })
+      .toBe(true)
 
     await compHeading.click()
     await drawer.getByRole('button', { name: 'More settings for Even out loud moments' }).click()
@@ -119,10 +123,9 @@ test.describe('Clean mic expander, safe update, and Auto boost (#2, #3)', () => 
     const sw = tile.getByRole('switch', { name: 'Auto boost' })
 
     await expect(sw).toBeVisible()
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    )
-    expect(overflow).toBeLessThanOrEqual(0)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(0)
     await snap(page, 'cleanmic-auto-boost-375.png')
 
     await sw.click()

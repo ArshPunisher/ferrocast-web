@@ -24,10 +24,9 @@ for (const s of SCREENS) {
   test(`${s} fits a 375 px phone`, async ({ page }) => {
     await open(page, s)
     await layoutSettled(page)
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    )
-    expect(overflow).toBeLessThanOrEqual(0)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(0)
     await expect(page.getByRole('navigation', { name: 'Main' }).last()).toBeVisible()
   })
 }
@@ -67,8 +66,7 @@ test('a tip page and a payment page can be set up on a phone', async ({ page }) 
   await setup.getByLabel('Webhook secret').fill('my-rzp-secret-9')
   await setup.getByRole('button', { name: 'Turn on Razorpay' }).tap()
   await expect(page.getByText('Razorpay is on. Its button is on your tip page.')).toBeVisible()
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - window.innerWidth,
-  )
-  expect(overflow).toBeLessThanOrEqual(0)
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+    .toBeLessThanOrEqual(0)
 })

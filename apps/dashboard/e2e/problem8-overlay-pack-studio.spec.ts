@@ -107,10 +107,13 @@ test.describe('Problem 8: .overlay import syncs StudioEngine collections and sce
       ).toBeVisible()
       await expect(page.locator('button[aria-label="scene collection: neon-pack"]')).toBeVisible()
 
-      const overflowResult = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      )
-      expect(overflowResult).toBe(false)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(false)
 
       await resultDialog.getByRole('button', { name: 'Undo import' }).click()
       const undoneDialog = page.getByRole('dialog', { name: 'Theme pack undone' })
@@ -154,10 +157,13 @@ test.describe('Problem 8: .overlay import syncs StudioEngine collections and sce
       const sourcesPanel = page.getByRole('region', { name: 'Sources' })
       await expect(sourcesPanel.getByText(/neon-pack.*Neon Lounge/)).toBeVisible()
 
-      const overflowStudio = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      )
-      expect(overflowStudio).toBe(false)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(false)
       expect(consoleErrors).toEqual([])
     })
   }

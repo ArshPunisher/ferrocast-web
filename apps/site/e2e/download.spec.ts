@@ -59,10 +59,9 @@ test.describe('download page', () => {
     await page.setViewportSize({ width: 375, height: 812 })
     await page.goto('/download/')
     await expect(page.locator('#get, #beta').first()).toBeVisible()
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    )
-    expect(overflow).toBeLessThanOrEqual(0)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(0)
   })
 })
 

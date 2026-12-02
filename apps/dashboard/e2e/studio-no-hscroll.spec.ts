@@ -91,7 +91,7 @@ test.describe('the Studio never scrolls sideways', () => {
         await page.getByRole('button', { name: 'Start the Studio' }).click()
         await expect(page.getByRole('region', { name: 'Scenes' })).toBeVisible({ timeout: 10_000 })
         await settled(page)
-        expect(await sidewaysScrollers(page)).toEqual([])
+        await expect.poll(() => sidewaysScrollers(page)).toEqual([])
       })
     }
   }

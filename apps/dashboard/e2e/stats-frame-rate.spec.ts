@@ -141,7 +141,7 @@ test.describe('Stats frame rate panel', () => {
     await enterStudioDesk(page)
     await inject(page, 'd.studioEngine.injectMissed({ render: 5 }, 3)')
     const dlg = await openStats(page)
-    expect(await dlg.evaluate((el) => el.scrollWidth > el.clientWidth + 1)).toBe(false)
+    await expect.poll(() => dlg.evaluate((el) => el.scrollWidth > el.clientWidth + 1)).toBe(false)
     const results = await new AxeBuilder({ page }).include('dialog[open]').analyze()
     expect(
       results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'),
@@ -183,19 +183,36 @@ test.describe('Stats frame rate panel laid out at 375 px', () => {
   }
 
   async function fits(page: Page, copy: Dlg) {
-    const box = await copy.locator('[data-over-preview]').boundingBox()
-    expect(box).not.toBeNull()
-    expect(box!.x).toBeGreaterThanOrEqual(0)
-    expect(box!.x + box!.width).toBeLessThanOrEqual(375)
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    ).toBe(true)
-    // The graphs stack in one column: each as wide as the other.
-    const widths = await copy
-      .locator('figure')
-      .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width))
-    expect(widths).toHaveLength(3)
-    expect(new Set(widths.map(Math.round)).size).toBe(1)
+    await expect
+      .poll(async () => {
+        const box = await copy.locator('[data-over-preview]').boundingBox()
+        const viewportFits = await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        )
+        // The graphs stack in one column: each as wide as the other.
+        const widths = await copy
+          .locator('figure')
+          .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width))
+        if (!box) return { ready: false }
+        return {
+          ready: true,
+          xNonNeg: box.x >= 0,
+          rightIn375: box.x + box.width <= 375,
+          viewportFits,
+          figureCount: widths.length,
+          uniqueRoundedWidths: new Set(widths.map(Math.round)).size,
+          box,
+          widths,
+        }
+      })
+      .toMatchObject({
+        ready: true,
+        xNonNeg: true,
+        rightIn375: true,
+        viewportFits: true,
+        figureCount: 3,
+        uniqueRoundedWidths: 1,
+      })
   }
 
   test('calm', async ({ page }) => {

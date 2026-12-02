@@ -144,11 +144,14 @@ test.describe('One Modal B unified platforms & quality editor', () => {
     await expect(modal).toContainText('Not live')
     await expect(modal).not.toContainText('Live now')
 
-    const headerClip = await modal.locator('.fc-om-head').evaluate((h) => {
-      const r = h.getBoundingClientRect()
-      return r.top >= 0 && r.height >= 40 && h.scrollHeight <= h.clientHeight + 2
-    })
-    expect(headerClip).toBe(true)
+    await expect
+      .poll(() =>
+        modal.locator('.fc-om-head').evaluate((h) => {
+          const r = h.getBoundingClientRect()
+          return r.top >= 0 && r.height >= 40 && h.scrollHeight <= h.clientHeight + 2
+        }),
+      )
+      .toBe(true)
 
     // Match main card shows 1440p60 · 16 Mbps -> Twitch 1440p60 · 6 Mbps + soft Use 1080p60 tip.
     const cmp = modal.locator('[data-quality-comparison]')
@@ -174,12 +177,8 @@ test.describe('One Modal B unified platforms & quality editor', () => {
     // Primary Apply is orange with white text and updates Twitch row immediately on Apply.
     const applyBtn = modal.locator('[data-apply-quality]')
     await expect(applyBtn).toBeEnabled()
+    await expect(applyBtn).toHaveCSS('color', 'rgb(255, 255, 255)')
     await settled(page)
-    const applyColors = await applyBtn.evaluate((b) => {
-      const cs = getComputedStyle(b)
-      return { bg: cs.backgroundColor, color: cs.color }
-    })
-    expect(applyColors.color).toBe('rgb(255, 255, 255)')
     await snap(page, `omb-use1080-${isMobile ? '375' : '1280'}-slate.png`)
 
     await applyBtn.click()
@@ -281,11 +280,14 @@ test.describe('One Modal B unified platforms & quality editor', () => {
     // Focus trap cycles Tab inside the single dialog and Escape returns focus to row trigger.
     await page.keyboard.press('Tab')
     await page.keyboard.press('Shift+Tab')
-    const focusInside = await page.evaluate(() => {
-      const d = document.querySelector('[data-platforms-modal]')
-      return Boolean(d && document.activeElement && d.contains(document.activeElement))
-    })
-    expect(focusInside).toBe(true)
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const d = document.querySelector('[data-platforms-modal]')
+          return Boolean(d && document.activeElement && d.contains(document.activeElement))
+        }),
+      )
+      .toBe(true)
 
     // An open tip takes its own Escape first; the next one closes the dialog.
     const tip = modal.getByRole('button', { name: /About Twitch quality details/ })
@@ -452,23 +454,41 @@ test.describe('One Modal B unified platforms & quality editor', () => {
       await settled(page)
       await snap(page, `omb-a11y-${vpLabel}-${theme}.png`)
 
-      const metrics = await page.evaluate(() => {
-        const doc = document.documentElement
-        const el = document.querySelector<HTMLElement>('[data-platforms-modal]')
-        const rect = el?.getBoundingClientRect()
-        return {
-          innerWidth: window.innerWidth,
-          scrollWidth: doc.scrollWidth,
-          modalScrollWidth: el?.scrollWidth ?? 0,
-          modalClientWidth: el?.clientWidth ?? 0,
-          left: rect?.left ?? 0,
-          right: rect?.right ?? 0,
-        }
-      })
-      expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth + 1)
-      expect(metrics.modalScrollWidth).toBeLessThanOrEqual(metrics.modalClientWidth + 1)
-      expect(metrics.left).toBeGreaterThanOrEqual(-1)
-      expect(metrics.right).toBeLessThanOrEqual(metrics.innerWidth + 1)
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const doc = document.documentElement
+            const el = document.querySelector<HTMLElement>('[data-platforms-modal]')
+            const rect = el?.getBoundingClientRect()
+            if (!el || !rect) return { ready: false }
+            const innerWidth = window.innerWidth
+            const scrollWidth = doc.scrollWidth
+            const modalScrollWidth = el.scrollWidth
+            const modalClientWidth = el.clientWidth
+            const left = rect.left
+            const right = rect.right
+            return {
+              ready: true,
+              scrollOk: scrollWidth <= innerWidth + 1,
+              modalScrollOk: modalScrollWidth <= modalClientWidth + 1,
+              leftOk: left >= -1,
+              rightOk: right <= innerWidth + 1,
+              innerWidth,
+              scrollWidth,
+              modalScrollWidth,
+              modalClientWidth,
+              left,
+              right,
+            }
+          }),
+        )
+        .toMatchObject({
+          ready: true,
+          scrollOk: true,
+          modalScrollOk: true,
+          leftOk: true,
+          rightOk: true,
+        })
       expect(vp.width).toBeGreaterThan(0)
 
       const axe = await new AxeBuilder({ page })

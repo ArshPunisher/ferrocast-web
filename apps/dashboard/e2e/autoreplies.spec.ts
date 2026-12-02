@@ -107,7 +107,7 @@ test.describe('on a 375 px phone', () => {
     await openBot(page)
     const overflow = () =>
       page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
-    expect(await overflow()).toBeLessThanOrEqual(0)
+    await expect.poll(overflow).toBeLessThanOrEqual(0)
     await page
       .locator('#autoreplies')
       .getByRole('button', { name: /Chat says “what game”/ })
@@ -116,9 +116,9 @@ test.describe('on a 375 px phone', () => {
     await expect(d.locator('[aria-live="polite"]')).toContainText('Matches')
     await d.locator('summary').click()
     await expect(d.getByRole('button', { name: 'Kick' })).toBeVisible()
-    expect(await overflow()).toBeLessThanOrEqual(0)
+    await expect.poll(overflow).toBeLessThanOrEqual(0)
     await d.getByRole('button', { name: 'Save' }).click()
     await expect(dialog(page)).toBeHidden()
-    expect(await overflow()).toBeLessThanOrEqual(0)
+    await expect.poll(overflow).toBeLessThanOrEqual(0)
   })
 })

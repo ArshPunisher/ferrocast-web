@@ -170,12 +170,19 @@ test.describe('tips: Pro sections at 375 px', () => {
     await expect(brand(page).getByRole('heading', { name: 'Colours' })).toBeVisible()
     await goal(page).scrollIntoViewIfNeeded()
     for (const p of [brand(page), goal(page)]) {
-      const box = await p.boundingBox()
-      expect(box && box.x >= 0 && box.x + box.width <= 375).toBe(true)
+      await expect
+        .poll(async () => {
+          const box = await p.boundingBox()
+          return Boolean(box && box.x >= 0 && box.x + box.width <= 375)
+        })
+        .toBe(true)
     }
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    )
-    expect(overflow).toBe(false)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        ),
+      )
+      .toBe(false)
   })
 })

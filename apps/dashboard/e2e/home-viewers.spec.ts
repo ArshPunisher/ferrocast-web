@@ -37,10 +37,9 @@ test.describe('home viewer counts and monotonic peak', () => {
     await expect(statValue(page, 'Watching now')).toHaveText('300')
     await expect(statValue(page, 'Peak')).toHaveText('850')
 
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    )
-    expect(overflow).toBeLessThanOrEqual(0)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(0)
   })
 
   test('renders viewer counts and monotonic peak cleanly at 375px width', async ({ page }) => {
@@ -59,9 +58,8 @@ test.describe('home viewer counts and monotonic peak', () => {
     await expect(statValue(page, 'Watching now')).toHaveText('400')
     await expect(statValue(page, 'Peak')).toHaveText('800')
 
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    )
-    expect(overflow).toBeLessThanOrEqual(0)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(0)
   })
 })

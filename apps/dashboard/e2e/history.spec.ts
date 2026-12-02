@@ -22,8 +22,10 @@ test.describe('Stream history', () => {
     await expect(p.getByRole('img', { name: /Streams by platform/ })).toBeVisible()
     // The charts' numbers are also tables for screen readers.
     await expect(p.locator('table caption', { hasText: 'Streams per week' })).toHaveCount(1)
-    const fourWeeks = Number((await tile(page, 'Streams').textContent())?.replace(/,/g, ''))
-    expect(fourWeeks).toBeGreaterThan(5)
+    const readFourWeeks = async () =>
+      Number((await tile(page, 'Streams').textContent())?.replace(/,/g, ''))
+    await expect.poll(readFourWeeks).toBeGreaterThan(5)
+    const fourWeeks = await readFourWeeks()
     const rows = p.getByTestId('history-table').locator('tbody tr')
     await expect(rows).toHaveCount(Math.min(fourWeeks, 25))
 
@@ -32,7 +34,7 @@ test.describe('Stream history', () => {
       .poll(async () => Number((await tile(page, 'Streams').textContent())?.replace(/,/g, '')))
       .toBeGreaterThan(fourWeeks * 6)
     await p.getByRole('button', { name: /Show all/ }).click()
-    expect(await rows.count()).toBeGreaterThan(100)
+    await expect.poll(() => rows.count()).toBeGreaterThan(100)
     await expect(p.getByRole('button', { name: 'Show fewer' })).toBeVisible()
   })
 
@@ -151,12 +153,14 @@ test.describe('Stream history at 375 px', () => {
   test('fits the phone width; the table scrolls in its own box', async ({ page }) => {
     await open(page, 'history', PRO)
     await expect(panel(page).getByTestId('history-tiles')).toBeVisible()
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    )
-    expect(overflow).toBe(false)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        ),
+      )
+      .toBe(false)
     const region = panel(page).getByRole('region', { name: 'Streams', exact: true })
-    const scrolls = await region.evaluate((el) => el.scrollWidth > el.clientWidth)
-    expect(scrolls).toBe(true)
+    await expect.poll(() => region.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
   })
 })
