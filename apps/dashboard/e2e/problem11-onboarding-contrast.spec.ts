@@ -16,19 +16,21 @@ test.describe('Problem 11.5: Onboarding Spark light contrast and skipped badge s
       await expect(page.getByText('What cannot come across', { exact: false })).toBeVisible()
 
       // Every skipped list item must separate category badge text from item name with whitespace.
-      const listItems = await page
-        .locator('ul li')
-        .evaluateAll((els) =>
-          els
-            .map((el) => el.textContent ?? '')
-            .filter(
-              (t) => t.includes('Uses NDI') || t.includes('Legacy VST') || t.includes('GameHook'),
-            ),
+      await expect
+        .poll(() =>
+          page.locator('ul li').evaluateAll((els) => {
+            const items = els
+              .map((el) => el.textContent ?? '')
+              .filter(
+                (t) => t.includes('Uses NDI') || t.includes('Legacy VST') || t.includes('GameHook'),
+              )
+            return {
+              hasItems: items.length > 0,
+              badItems: items.filter((txt) => !/^(Source|Plugin|Filter)\s+/.test(txt)),
+            }
+          }),
         )
-      expect(listItems.length).toBeGreaterThan(0)
-      for (const txt of listItems) {
-        expect(txt).toMatch(/^(Source|Plugin|Filter)\s+/)
-      }
+        .toEqual({ hasItems: true, badItems: [] })
 
       if (vp.width >= 1024) {
         const spark = page.locator('canvas[aria-label*="Ferrocast Spark"]')
@@ -40,10 +42,13 @@ test.describe('Problem 11.5: Onboarding Spark light contrast and skipped badge s
         await expect(spark).toHaveAttribute('data-tone', 'light')
       }
 
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      )
-      expect(overflow).toBe(false)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(false)
     })
   }
 })

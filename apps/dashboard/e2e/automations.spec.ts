@@ -69,10 +69,10 @@ test('fits a 375 px phone, with its editor', async ({ page }) => {
   await open(page, 'settings/automations', 'autoplay=0&latency=0')
   await expect(page$(page).getByText('Clip it')).toBeVisible()
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
-  expect(await overflow()).toBeLessThanOrEqual(0)
+  await expect.poll(overflow).toBeLessThanOrEqual(0)
   await page$(page).getByRole('button', { name: 'Edit Clip it' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
-  expect(await overflow()).toBeLessThanOrEqual(0)
+  await expect.poll(overflow).toBeLessThanOrEqual(0)
 })
 
 test('the wait can be typed digit by digit', async ({ page }) => {

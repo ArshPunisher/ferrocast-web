@@ -115,10 +115,13 @@ test.describe('Community Theme Store (R37)', () => {
     await page.setViewportSize({ width: 375, height: 812 })
     await open(page, 'store', 'autoplay=0&latency=0')
     await expect(page.getByTestId('store-card-arcade-ticker-alert')).toBeVisible()
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    )
-    expect(overflow).toBe(false)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        ),
+      )
+      .toBe(false)
 
     // Detail dialog opens & closes with Escape cleanly, showing sandbox badge.
     await page

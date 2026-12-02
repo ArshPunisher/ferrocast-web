@@ -30,39 +30,51 @@ test.describe('Clean up my mic tile (U7)', () => {
     const btn = tile.getByRole('button', { name: /Clean up my mic/ })
     await expect(btn).toBeVisible()
 
-    const layout = await page.evaluate(() => {
-      const card = document.querySelector('[data-testid="clean-mic-tile"]') as HTMLElement | null
-      if (!card) throw new Error('missing tile')
-      const button = Array.from(card.querySelectorAll('button')).find((b) =>
-        /Clean up my mic/.test(b.textContent ?? ''),
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const card = document.querySelector(
+            '[data-testid="clean-mic-tile"]',
+          ) as HTMLElement | null
+          if (!card) return { ready: false }
+          const button = Array.from(card.querySelectorAll('button')).find((b) =>
+            /Clean up my mic/.test(b.textContent ?? ''),
+          )
+          const hint = card.querySelector('[aria-live="polite"]') as HTMLElement | null
+          const voice = card.querySelector('[role="radiogroup"][aria-label="Voice"]')
+          const opts = voice ? Array.from(voice.querySelectorAll('label')) : []
+          if (!button || !hint || opts.length !== 3) return { ready: false }
+          const cs = getComputedStyle(card)
+          const cR = card.getBoundingClientRect()
+          const bR = button.getBoundingClientRect()
+          const hR = hint.getBoundingClientRect()
+          const widths = opts.map((o) => o.getBoundingClientRect().width)
+          const border = parseFloat(cs.borderTopWidth)
+          const radius = parseFloat(cs.borderTopLeftRadius)
+          const btnOnRight = bR.left > hR.left + 20 && bR.right >= cR.right - 24
+          const sameBand = Math.abs(bR.top - hR.top) < 40
+          const segSpread = Math.max(...widths) - Math.min(...widths)
+          return {
+            ready: true,
+            borderOk: border >= 1,
+            radiusOk: radius >= 10,
+            btnOnRight,
+            sameBand,
+            segSpreadOk: segSpread <= 2,
+            border,
+            radius,
+            segSpread,
+          }
+        }),
       )
-      const hint = card.querySelector('[aria-live="polite"]') as HTMLElement | null
-      const voice = card.querySelector('[role="radiogroup"][aria-label="Voice"]')
-      const opts = voice ? Array.from(voice.querySelectorAll('label')) : []
-      if (!button || !hint || opts.length !== 3) throw new Error('missing tile children')
-      const cs = getComputedStyle(card)
-      const cR = card.getBoundingClientRect()
-      const bR = button.getBoundingClientRect()
-      const hR = hint.getBoundingClientRect()
-      const widths = opts.map((o) => o.getBoundingClientRect().width)
-      return {
-        border: parseFloat(cs.borderTopWidth),
-        radius: parseFloat(cs.borderTopLeftRadius),
-        btnOnRight: bR.left > hR.left + 20 && bR.right >= cR.right - 24,
-        sameBand: Math.abs(bR.top - hR.top) < 40,
-        minSeg: Math.min(...widths),
-        maxSeg: Math.max(...widths),
-      }
-    })
-
-    expect(layout.border, 'tile border').toBeGreaterThanOrEqual(1)
-    expect(layout.radius, 'tile radius').toBeGreaterThanOrEqual(10)
-    expect(layout.btnOnRight, 'button aligned on right side of tile').toBe(true)
-    expect(
-      layout.sameBand,
-      'button shares top band with title/hint instead of empty lower row',
-    ).toBe(true)
-    expect(layout.maxSeg - layout.minSeg, 'Voice segments have equal width').toBeLessThanOrEqual(2)
+      .toMatchObject({
+        ready: true,
+        borderOk: true,
+        radiusOk: true,
+        btnOnRight: true,
+        sameBand: true,
+        segSpreadOk: true,
+      })
 
     await btn.click()
     await expect(tile.getByText('Mic cleaned up')).toBeVisible()
@@ -94,19 +106,27 @@ test.describe('Clean up my mic tile (U7)', () => {
     const btn = tile.getByRole('button', { name: /Clean up my mic/ })
     await expect(btn).toBeVisible()
 
-    const stacked = await page.evaluate(() => {
-      const card = document.querySelector('[data-testid="clean-mic-tile"]') as HTMLElement
-      const button = Array.from(card.querySelectorAll('button')).find((b) =>
-        /Clean up my mic/.test(b.textContent ?? ''),
-      )!
-      const hint = card.querySelector('[aria-live="polite"]') as HTMLElement
-      return {
-        btnBelowHint: button.getBoundingClientRect().top >= hint.getBoundingClientRect().bottom - 1,
-        noOverflow: document.documentElement.scrollWidth <= window.innerWidth,
-      }
-    })
-    expect(stacked.btnBelowHint, 'button stacks below hint at 375px').toBe(true)
-    expect(stacked.noOverflow, 'zero sideways scroll at 375px').toBe(true)
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const card = document.querySelector(
+            '[data-testid="clean-mic-tile"]',
+          ) as HTMLElement | null
+          if (!card) return { ready: false }
+          const button = Array.from(card.querySelectorAll('button')).find((b) =>
+            /Clean up my mic/.test(b.textContent ?? ''),
+          )
+          const hint = card.querySelector('[aria-live="polite"]') as HTMLElement | null
+          if (!button || !hint) return { ready: false }
+          return {
+            ready: true,
+            btnBelowHint:
+              button.getBoundingClientRect().top >= hint.getBoundingClientRect().bottom - 1,
+            noOverflow: document.documentElement.scrollWidth <= window.innerWidth,
+          }
+        }),
+      )
+      .toMatchObject({ ready: true, btnBelowHint: true, noOverflow: true })
   })
 
   test('fits Voice segmented control ("Clear podcast") inside 375px SourcePanel without clipping or overflow', async ({
@@ -140,60 +160,58 @@ test.describe('Clean up my mic tile (U7)', () => {
 
     const checkVoiceSeg = async (vp: { width: number; height: number }) => {
       await page.setViewportSize(vp)
-      const seg = await page.evaluate(() => {
-        const voice = document.querySelector('[role="radiogroup"][aria-label="Voice"]')
-        const drawerEl = document.querySelector('[aria-label="Mic settings"]')
-        if (!voice || !drawerEl) throw new Error('missing Voice segmented or drawer')
-        const gR = voice.getBoundingClientRect()
-        const dR = drawerEl.getBoundingClientRect()
-        const opts = Array.from(voice.querySelectorAll('label')).map((el) => {
-          const r = el.getBoundingClientRect()
-          return {
-            text: el.textContent?.trim() ?? '',
-            scrollW: Math.ceil(el.scrollWidth),
-            clientW: Math.floor(el.clientWidth),
-            left: r.left,
-            right: r.right,
-            width: r.width,
-            height: r.height,
-          }
+      await expect
+        .poll(
+          () =>
+            page.evaluate(() => {
+              const voice = document.querySelector('[role="radiogroup"][aria-label="Voice"]')
+              const drawerEl = document.querySelector('[aria-label="Mic settings"]')
+              if (!voice || !drawerEl) return { ready: false }
+              const gR = voice.getBoundingClientRect()
+              const dR = drawerEl.getBoundingClientRect()
+              const opts = Array.from(voice.querySelectorAll('label')).map((el) => {
+                const r = el.getBoundingClientRect()
+                return {
+                  text: el.textContent?.trim() ?? '',
+                  scrollW: Math.ceil(el.scrollWidth),
+                  clientW: Math.floor(el.clientWidth),
+                  left: r.left,
+                  right: r.right,
+                  width: r.width,
+                  height: r.height,
+                }
+              })
+              const clippedOpts = opts.filter((o) => o.scrollW > o.clientW + 1).map((o) => o.text)
+              const overlappingOpts: string[] = []
+              for (let i = 1; i < opts.length; i++) {
+                if (opts[i]!.left < opts[i - 1]!.right - 1) overlappingOpts.push(opts[i]!.text)
+              }
+              const widths = opts.map((o) => o.width)
+              const spread = widths.length ? Math.max(...widths) - Math.min(...widths) : 999
+              return {
+                ready: true,
+                pageOverflow: document.documentElement.scrollWidth > window.innerWidth,
+                groupInsideDrawer: gR.left >= dR.left - 1 && gR.right <= dR.right + 1,
+                groupNoScroll: voice.scrollWidth <= voice.clientWidth + 1,
+                optCount: opts.length,
+                clippedOpts,
+                overlappingOpts,
+                equalWidths: spread <= 2,
+                spread,
+              }
+            }),
+          `Voice segmented fit at ${vp.width}px`,
+        )
+        .toMatchObject({
+          ready: true,
+          pageOverflow: false,
+          groupInsideDrawer: true,
+          groupNoScroll: true,
+          optCount: 3,
+          clippedOpts: [],
+          overlappingOpts: [],
+          equalWidths: true,
         })
-        return {
-          pageOverflow: document.documentElement.scrollWidth > window.innerWidth,
-          groupInsideDrawer: gR.left >= dR.left - 1 && gR.right <= dR.right + 1,
-          groupNoScroll: voice.scrollWidth <= voice.clientWidth + 1,
-          opts,
-        }
-      })
-
-      expect(seg.pageOverflow, `zero horizontal overflow at ${vp.width}px`).toBe(false)
-      expect(
-        seg.groupInsideDrawer,
-        `Voice radiogroup fits inside SourcePanel drawer at ${vp.width}px`,
-      ).toBe(true)
-      expect(
-        seg.groupNoScroll,
-        `Voice radiogroup does not horizontally clip at ${vp.width}px`,
-      ).toBe(true)
-      expect(seg.opts).toHaveLength(3)
-      for (let i = 0; i < seg.opts.length; i++) {
-        const o = seg.opts[i]!
-        expect(
-          o.scrollW,
-          `${o.text} text must not clip horizontally at ${vp.width}px`,
-        ).toBeLessThanOrEqual(o.clientW + 1)
-        if (i > 0) {
-          expect(
-            o.left,
-            `${o.text} must not overlap previous segment at ${vp.width}px`,
-          ).toBeGreaterThanOrEqual(seg.opts[i - 1]!.right - 1)
-        }
-      }
-      const minW = Math.min(...seg.opts.map((o) => o.width))
-      const maxW = Math.max(...seg.opts.map((o) => o.width))
-      expect(maxW - minW, `Voice segments remain equal width at ${vp.width}px`).toBeLessThanOrEqual(
-        2,
-      )
     }
 
     await checkVoiceSeg({ width: 375, height: 812 })
@@ -240,24 +258,33 @@ test.describe('Clean up my mic tile (U7)', () => {
     const retryBtn = tile.getByRole('button', { name: 'Try again', exact: true })
     await expect(retryBtn).toBeVisible()
 
-    const fit = await page.evaluate(() => {
-      const card = document.querySelector('[data-testid="clean-mic-tile"]') as HTMLElement | null
-      if (!card) throw new Error('missing tile')
-      const btn = Array.from(card.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Try again',
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const card = document.querySelector(
+            '[data-testid="clean-mic-tile"]',
+          ) as HTMLElement | null
+          if (!card) return { ready: false }
+          const btn = Array.from(card.querySelectorAll('button')).find(
+            (b) => b.textContent?.trim() === 'Try again',
+          )
+          if (!btn) return { ready: false }
+          const cR = card.getBoundingClientRect()
+          const bR = btn.getBoundingClientRect()
+          return {
+            ready: true,
+            pageOverflow: document.documentElement.scrollWidth > window.innerWidth,
+            btnFitsTile: bR.left >= cR.left - 1 && bR.right <= cR.right + 1,
+            btnNoScroll: btn.scrollWidth <= btn.clientWidth + 1,
+          }
+        }),
       )
-      if (!btn) throw new Error('missing Try again button')
-      const cR = card.getBoundingClientRect()
-      const bR = btn.getBoundingClientRect()
-      return {
-        pageOverflow: document.documentElement.scrollWidth > window.innerWidth,
-        btnFitsTile: bR.left >= cR.left - 1 && bR.right <= cR.right + 1,
-        btnNoScroll: btn.scrollWidth <= btn.clientWidth + 1,
-      }
-    })
-    expect(fit.pageOverflow, 'zero page overflow at 375px').toBe(false)
-    expect(fit.btnFitsTile, 'Try again button fits inside tile at 375px').toBe(true)
-    expect(fit.btnNoScroll, 'Try again button text does not clip').toBe(true)
+      .toMatchObject({
+        ready: true,
+        pageOverflow: false,
+        btnFitsTile: true,
+        btnNoScroll: true,
+      })
 
     await page.evaluate(() => window.__ferrocastDemo?.clearFaults())
     await retryBtn.click()

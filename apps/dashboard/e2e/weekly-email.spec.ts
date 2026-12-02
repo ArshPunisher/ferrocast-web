@@ -188,14 +188,20 @@ test.describe('Weekly email at 375 px', () => {
     ]) {
       await openCard(page, state)
       await card(page).scrollIntoViewIfNeeded()
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      )
-      expect(overflow, JSON.stringify(state)).toBe(false)
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+            ),
+          JSON.stringify(state),
+        )
+        .toBe(false)
     }
     await openCard(page)
     const button = card(page).getByRole('button', { name: 'Save' })
-    const box = await button.boundingBox()
-    expect(box!.height).toBeGreaterThanOrEqual(44)
+    await expect
+      .poll(async () => (await button.boundingBox())?.height ?? 0)
+      .toBeGreaterThanOrEqual(44)
   })
 })

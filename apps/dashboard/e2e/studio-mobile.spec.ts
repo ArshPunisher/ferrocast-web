@@ -15,10 +15,9 @@ for (const s of [
   test(`${s} fits a 375 px phone`, async ({ page }) => {
     await open(page, s)
     await layoutSettled(page)
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    )
-    expect(overflow).toBeLessThanOrEqual(0)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(0)
   })
 
 test('Start show works on a phone', async ({ page }) => {

@@ -97,9 +97,8 @@ test.describe('Overlay editor Backspace and Delete layer removal', () => {
     await expect(page).toHaveURL(/#\/overlays\/ov-main$/)
     await expect(page.getByRole('dialog', { name: 'Save your layout first?' })).toHaveCount(0)
 
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > window.innerWidth + 1,
-    )
-    expect(overflow).toBe(false)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1))
+      .toBe(false)
   })
 })

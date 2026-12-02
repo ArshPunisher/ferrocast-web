@@ -136,9 +136,8 @@ test.describe('go live everywhere', () => {
     await expect(dialog.getByText(/must start with|Name:|Key:/)).toHaveCount(0)
     await expect(dialog.getByLabel('Name')).toHaveValue('')
     const x = dialog.getByRole('button', { name: 'X', exact: true })
-    const box = await x.boundingBox()
-    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
-    expect(box?.width ?? 0).toBeGreaterThanOrEqual(44)
+    await expect.poll(async () => (await x.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+    await expect.poll(async () => (await x.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(44)
   })
 
   test('while live: a health line per platform, and one that reconnects can be stopped', async ({
@@ -274,7 +273,9 @@ test.describe('go live everywhere', () => {
     await camera.focus()
     await page.keyboard.press('ArrowLeft')
     await page.keyboard.press('ArrowLeft')
-    expect(await camera.evaluate((el) => (el as HTMLElement).style.left)).not.toBe(before)
+    await expect
+      .poll(() => camera.evaluate((el) => (el as HTMLElement).style.left))
+      .not.toBe(before)
     await editor.getByText('Game only').click()
     await expect(editor.getByRole('group', { name: /Camera box/ })).toHaveCount(0)
     await editor.getByText('Camera on top').click()

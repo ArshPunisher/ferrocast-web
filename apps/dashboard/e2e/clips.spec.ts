@@ -19,10 +19,15 @@ async function pickClip(page: Page, name: RegExp) {
 }
 
 async function noOverflowOrSeriousA11y(page: Page, scope = '#main') {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-  )
-  expect(overflow, 'horizontal scroll').toBe(false)
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        ),
+      'horizontal scroll',
+    )
+    .toBe(false)
   const axe = await new AxeBuilder({ page })
     .include(scope)
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
@@ -182,44 +187,58 @@ for (const vp of [
       page.getByRole('list', { name: 'Clips', exact: true }).getByRole('listitem'),
     ).toHaveCount(5)
     const noScroll = async () => {
-      const bad = await page.evaluate(() => {
-        const root = document.querySelector('#main')!
-        const out: string[] = []
-        for (const el of [root, ...root.querySelectorAll('*')]) {
-          const cs = getComputedStyle(el)
-          if (
-            (cs.overflowX === 'auto' || cs.overflowX === 'scroll') &&
-            el.scrollWidth > el.clientWidth + 1
-          )
-            out.push(`${el.tagName}.${(el as HTMLElement).className}`.slice(0, 80))
-        }
-        if (document.documentElement.scrollWidth > document.documentElement.clientWidth)
-          out.push('page')
-        return out
-      })
-      expect(bad, 'horizontal scroll').toEqual([])
+      await expect
+        .poll(
+          () =>
+            page.evaluate(() => {
+              const root = document.querySelector('#main')
+              if (!root) return ['no-main']
+              const out: string[] = []
+              for (const el of [root, ...root.querySelectorAll('*')]) {
+                const cs = getComputedStyle(el)
+                if (
+                  (cs.overflowX === 'auto' || cs.overflowX === 'scroll') &&
+                  el.scrollWidth > el.clientWidth + 1
+                )
+                  out.push(`${el.tagName}.${(el as HTMLElement).className}`.slice(0, 80))
+              }
+              if (document.documentElement.scrollWidth > document.documentElement.clientWidth)
+                out.push('page')
+              return out
+            }),
+          'horizontal scroll',
+        )
+        .toEqual([])
     }
     await noScroll()
     // The search is small (about 220 to 260 px) on a wide window.
-    const search = await page.getByRole('searchbox', { name: 'Search clips by name' }).boundingBox()
-    if (vp.width >= 640) expect(search!.width).toBeGreaterThanOrEqual(220)
-    if (vp.width >= 640) expect(search!.width).toBeLessThanOrEqual(260)
+    if (vp.width >= 640) {
+      await expect
+        .poll(async () => {
+          const search = await page
+            .getByRole('searchbox', { name: 'Search clips by name' })
+            .boundingBox()
+          return search ? search.width >= 220 && search.width <= 260 : false
+        })
+        .toBe(true)
+    }
     // Wall columns.
-    const cols = await page.evaluate(
-      () =>
-        getComputedStyle(
-          document.querySelector('ul[aria-label="Clips"]')!,
-        ).gridTemplateColumns.split(' ').length,
-    )
-    expect(cols).toBe(vp.cols)
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const ul = document.querySelector('ul[aria-label="Clips"]')
+          return ul ? getComputedStyle(ul).gridTemplateColumns.split(' ').length : 0
+        }),
+      )
+      .toBe(vp.cols)
     // Type, folder and reload in the one row.
     await page.getByRole('combobox', { name: 'Type' }).selectOption('replays')
     await expect(
       page.getByRole('list', { name: 'Clips', exact: true }).getByRole('listitem'),
     ).not.toHaveCount(0)
     await page.getByRole('combobox', { name: 'Type' }).selectOption('all')
-    const height = async () => (await bar.boundingBox())!.height
-    const idle = await height()
+    const height = async () => (await bar.boundingBox())?.height ?? Number.POSITIVE_INFINITY
+    const idle = (await bar.boundingBox())!.height
     await pickClip(page, /Pick Replay 2026-11-22 21-04-12/)
     await pickClip(page, /Pick Replay 2026-11-22 20-31-55/)
     const group = bar.getByRole('group', { name: 'Selected clips' })
@@ -228,8 +247,8 @@ for (const vp of [
       await expect(group.getByRole('button', { name: new RegExp(`^${n}`) })).toBeVisible()
     if (vp.width >= 1280) {
       // One row: the selection swaps the right side and adds no band.
-      expect(await height()).toBeLessThanOrEqual(idle + 2)
-      expect(await height()).toBeLessThan(60)
+      await expect.poll(height).toBeLessThanOrEqual(idle + 2)
+      await expect.poll(height).toBeLessThan(60)
     }
     await noScroll()
     await settled(page)

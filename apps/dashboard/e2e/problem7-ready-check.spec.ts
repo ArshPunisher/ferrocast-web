@@ -53,30 +53,44 @@ test.describe('Problem 7: Ready check Option 1 slim pill + upward card', () => {
       await expect(pill).toContainText('Ready check · 2 to fix (1 blocking)', { timeout: 10_000 })
       await expect(pill).toHaveAttribute('aria-expanded', 'false')
 
+      await expect
+        .poll(async () => {
+          const pillBox = await pill.boundingBox()
+          if (!pillBox) return { ready: false }
+          const slimOk =
+            Math.abs(pillBox.height - 36) < 0.05 && pillBox.x + pillBox.width > vp.width * 0.5
+          if (vp.width >= 1024) {
+            const goLiveBox = await page.getByRole('region', { name: 'Go live to' }).boundingBox()
+            const audioBox = await page.getByRole('region', { name: 'Audio' }).boundingBox()
+            const scenesBox = await page.getByRole('region', { name: 'Scenes' }).boundingBox()
+            const footerBox = await page.locator('footer[aria-label="Studio status"]').boundingBox()
+            if (!goLiveBox || !audioBox || !scenesBox || !footerBox) return { ready: false }
+            return {
+              ready: true,
+              slimOk,
+              boundsOk:
+                pillBox.x >= goLiveBox.x &&
+                pillBox.x + pillBox.width <= goLiveBox.x + goLiveBox.width + 1 &&
+                pillBox.y + pillBox.height <= footerBox.y,
+              noOverlap:
+                !intersects(pillBox, audioBox) &&
+                !intersects(pillBox, scenesBox) &&
+                !intersects(pillBox, footerBox),
+              pillBox,
+            }
+          }
+          const navBox = await page.locator('nav[data-tab-bar]').boundingBox()
+          if (!navBox) return { ready: false }
+          return {
+            ready: true,
+            slimOk,
+            boundsOk: pillBox.y + pillBox.height <= navBox.y,
+            noOverlap: !intersects(pillBox, navBox),
+            pillBox,
+          }
+        })
+        .toMatchObject({ ready: true, slimOk: true, boundsOk: true, noOverlap: true })
       const pillBox = await boxOf(pill)
-      // Slim 36 px pill positioned bottom-right.
-      expect(pillBox.height).toBeCloseTo(36, 1)
-      expect(pillBox.x + pillBox.width).toBeGreaterThan(vp.width * 0.5)
-
-      if (vp.width >= 1024) {
-        const goLiveBox = await boxOf(page.getByRole('region', { name: 'Go live to' }))
-        const audioBox = await boxOf(page.getByRole('region', { name: 'Audio' }))
-        const scenesBox = await boxOf(page.getByRole('region', { name: 'Scenes' }))
-        const footerBox = await boxOf(page.locator('footer[aria-label="Studio status"]'))
-
-        // Inside the right column and strictly above the status bar.
-        expect(pillBox.x).toBeGreaterThanOrEqual(goLiveBox.x)
-        expect(pillBox.x + pillBox.width).toBeLessThanOrEqual(goLiveBox.x + goLiveBox.width + 1)
-        expect(pillBox.y + pillBox.height).toBeLessThanOrEqual(footerBox.y)
-
-        expect(intersects(pillBox, audioBox)).toBe(false)
-        expect(intersects(pillBox, scenesBox)).toBe(false)
-        expect(intersects(pillBox, footerBox)).toBe(false)
-      } else {
-        const navBox = await boxOf(page.locator('nav[data-tab-bar]'))
-        expect(pillBox.y + pillBox.height).toBeLessThanOrEqual(navBox.y)
-        expect(intersects(pillBox, navBox)).toBe(false)
-      }
 
       // Expand upward on click: pill hides so summary text appears once in card header.
       await pill.click()
@@ -87,26 +101,46 @@ test.describe('Problem 7: Ready check Option 1 slim pill + upward card', () => {
       await expect(region.getByText('Ready check')).toHaveCount(1)
       await settled(page)
 
-      const cardBox = await boxOf(card)
       // Stays anchored at the bottom-right slot (aligned with collapsed pill bottom, within viewport).
-      expect(cardBox.y + cardBox.height).toBeCloseTo(pillBox.y + pillBox.height, 2)
+      await expect
+        .poll(async () => {
+          const cardBox = await card.boundingBox()
+          return cardBox ? cardBox.y + cardBox.height : -1
+        })
+        .toBeCloseTo(pillBox.y + pillBox.height, 2)
 
-      if (vp.width >= 1024) {
-        const goLiveBox = await boxOf(page.getByRole('region', { name: 'Go live to' }))
-        const audioBox = await boxOf(page.getByRole('region', { name: 'Audio' }))
-        const scenesBox = await boxOf(page.getByRole('region', { name: 'Scenes' }))
-        const footerBox = await boxOf(page.locator('footer[aria-label="Studio status"]'))
-
-        expect(cardBox.x).toBeGreaterThanOrEqual(goLiveBox.x)
-        expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(goLiveBox.x + goLiveBox.width + 1)
-        expect(intersects(cardBox, audioBox)).toBe(false)
-        expect(intersects(cardBox, scenesBox)).toBe(false)
-        expect(intersects(cardBox, footerBox)).toBe(false)
-      } else {
-        const navBox = await boxOf(page.locator('nav[data-tab-bar]'))
-        expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(navBox.y)
-        expect(intersects(cardBox, navBox)).toBe(false)
-      }
+      await expect
+        .poll(async () => {
+          const cardBox = await card.boundingBox()
+          if (!cardBox) return { ready: false }
+          if (vp.width >= 1024) {
+            const goLiveBox = await page.getByRole('region', { name: 'Go live to' }).boundingBox()
+            const audioBox = await page.getByRole('region', { name: 'Audio' }).boundingBox()
+            const scenesBox = await page.getByRole('region', { name: 'Scenes' }).boundingBox()
+            const footerBox = await page.locator('footer[aria-label="Studio status"]').boundingBox()
+            if (!goLiveBox || !audioBox || !scenesBox || !footerBox) return { ready: false }
+            return {
+              ready: true,
+              boundsOk:
+                cardBox.x >= goLiveBox.x &&
+                cardBox.x + cardBox.width <= goLiveBox.x + goLiveBox.width + 1,
+              noOverlap:
+                !intersects(cardBox, audioBox) &&
+                !intersects(cardBox, scenesBox) &&
+                !intersects(cardBox, footerBox),
+              cardBox,
+            }
+          }
+          const navBox = await page.locator('nav[data-tab-bar]').boundingBox()
+          if (!navBox) return { ready: false }
+          return {
+            ready: true,
+            boundsOk: cardBox.y + cardBox.height <= navBox.y,
+            noOverlap: !intersects(cardBox, navBox),
+            cardBox,
+          }
+        })
+        .toMatchObject({ ready: true, boundsOk: true, noOverlap: true })
 
       // One row per issue with a Fix button.
       const rows = card.getByRole('listitem')
@@ -173,10 +207,13 @@ test.describe('Problem 7: Ready check Option 1 slim pill + upward card', () => {
       await expect(pill).toContainText('Ready check · All good')
       await expect(pill).toBeFocused()
 
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      )
-      expect(overflow).toBe(false)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(false)
     })
   }
 
@@ -220,9 +257,17 @@ test.describe('Problem 7: Ready check Option 1 slim pill + upward card', () => {
     await expect(region.getByText('2 to fix (1 blocking)')).toHaveCount(1)
     await expect(mobileCard.getByRole('listitem')).toHaveCount(2)
 
-    const navBox = await boxOf(page.locator('nav[data-tab-bar]'))
-    const mobileCardBox = await boxOf(mobileCard)
-    expect(mobileCardBox.y + mobileCardBox.height).toBeLessThanOrEqual(navBox.y)
-    expect(intersects(mobileCardBox, navBox)).toBe(false)
+    await expect
+      .poll(async () => {
+        const navBox = await page.locator('nav[data-tab-bar]').boundingBox()
+        const mobileCardBox = await mobileCard.boundingBox()
+        if (!navBox || !mobileCardBox) return { ready: false }
+        return {
+          ready: true,
+          aboveNav: mobileCardBox.y + mobileCardBox.height <= navBox.y,
+          noOverlap: !intersects(mobileCardBox, navBox),
+        }
+      })
+      .toMatchObject({ ready: true, aboveNav: true, noOverlap: true })
   })
 })

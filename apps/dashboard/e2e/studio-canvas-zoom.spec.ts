@@ -21,7 +21,7 @@ async function boxMetrics(page: Page) {
   return page.evaluate(() => {
     const box = document.querySelector('[data-canvas-box]')
     const stage = box?.parentElement
-    if (!box || !stage) throw new Error('canvas box not mounted')
+    if (!box || !stage) return null
     const b = box.getBoundingClientRect()
     const s = stage.getBoundingClientRect()
     return {
@@ -46,9 +46,18 @@ test.describe('Studio canvas zoom buttons (U1)', () => {
     const pct50 = page.getByRole('button', { name: 'Zoom 50%' })
     const pct100 = page.getByRole('button', { name: 'Zoom 100%, canvas pixels' })
 
-    const fitBase = await boxMetrics(page)
-    expect(Math.abs(fitBase.offsetX)).toBeLessThan(1)
-    expect(Math.abs(fitBase.offsetY)).toBeLessThan(1)
+    await expect
+      .poll(async () => {
+        const m = await boxMetrics(page)
+        if (!m) return { ready: false }
+        return {
+          ready: true,
+          centeredX: Math.abs(m.offsetX) < 1,
+          centeredY: Math.abs(m.offsetY) < 1,
+        }
+      })
+      .toEqual({ ready: true, centeredX: true, centeredY: true })
+    const fitBase = (await boxMetrics(page))!
 
     for (const [label, btn, expectedWidth] of [
       ['100%', pct100, 1920],
@@ -60,23 +69,63 @@ test.describe('Studio canvas zoom buttons (U1)', () => {
       for (let i = 1; i <= 5; i++) {
         await btn.click()
       }
-      const after5 = await boxMetrics(page)
-      expect(after5.width, `${label} width after 5 rapid clicks`).toBeCloseTo(expectedWidth, 0)
-      expect(Math.abs(after5.offsetX), `${label} centered X`).toBeLessThan(1)
-      expect(Math.abs(after5.offsetY), `${label} centered Y`).toBeLessThan(1)
+      await expect
+        .poll(async () => {
+          const m = await boxMetrics(page)
+          if (!m) return { ready: false }
+          return {
+            ready: true,
+            widthOk: Math.abs(m.width - expectedWidth) < 0.5,
+            centeredX: Math.abs(m.offsetX) < 1,
+            centeredY: Math.abs(m.offsetY) < 1,
+            width: m.width,
+            expectedWidth,
+            offsetX: m.offsetX,
+            offsetY: m.offsetY,
+          }
+        }, `${label} after 5 rapid clicks`)
+        .toMatchObject({ ready: true, widthOk: true, centeredX: true, centeredY: true })
       await expect(btn).toHaveAttribute('aria-pressed', 'true')
 
       // Check step-by-step clicks 1..5 produce identical measurements.
       await fit.click()
       await btn.click()
-      const first = await boxMetrics(page)
+      await expect
+        .poll(async () => {
+          const m = await boxMetrics(page)
+          if (!m) return { ready: false }
+          return {
+            ready: true,
+            widthOk: Math.abs(m.width - expectedWidth) < 0.5,
+            centeredX: Math.abs(m.offsetX) < 1,
+            centeredY: Math.abs(m.offsetY) < 1,
+          }
+        }, `${label} click 1 settle`)
+        .toMatchObject({ ready: true, widthOk: true, centeredX: true, centeredY: true })
+      const first = (await boxMetrics(page))!
       for (let i = 2; i <= 5; i++) {
         await btn.click()
-        const next = await boxMetrics(page)
-        expect(next.width, `${label} width on click ${i}`).toBeCloseTo(first.width, 1)
-        expect(next.height, `${label} height on click ${i}`).toBeCloseTo(first.height, 1)
-        expect(next.offsetX, `${label} offsetX on click ${i}`).toBeCloseTo(first.offsetX, 1)
-        expect(next.offsetY, `${label} offsetY on click ${i}`).toBeCloseTo(first.offsetY, 1)
+        await expect
+          .poll(async () => {
+            const next = await boxMetrics(page)
+            if (!next) return { ready: false }
+            return {
+              ready: true,
+              widthOk: Math.abs(next.width - first.width) < 0.05,
+              heightOk: Math.abs(next.height - first.height) < 0.05,
+              offsetXOk: Math.abs(next.offsetX - first.offsetX) < 0.05,
+              offsetYOk: Math.abs(next.offsetY - first.offsetY) < 0.05,
+              next,
+              first,
+            }
+          }, `${label} measurements on click ${i}`)
+          .toMatchObject({
+            ready: true,
+            widthOk: true,
+            heightOk: true,
+            offsetXOk: true,
+            offsetYOk: true,
+          })
       }
     }
   })
@@ -88,8 +137,9 @@ test.describe('Studio canvas zoom buttons (U1)', () => {
     const pct100 = page.getByRole('button', { name: 'Zoom 100%, canvas pixels' })
     const fit = page.getByRole('button', { name: /^Fit the canvas/ })
     await pct100.click()
+    await expect.poll(async () => (await boxMetrics(page))?.width ?? 0).toBeCloseTo(1920, 0)
 
-    const before = await boxMetrics(page)
+    const before = (await boxMetrics(page))!
     const stageCenter = await page.evaluate(() => {
       const s = document.querySelector('[data-canvas-box]')?.parentElement?.getBoundingClientRect()
       if (!s) throw new Error('no stage')
@@ -98,16 +148,33 @@ test.describe('Studio canvas zoom buttons (U1)', () => {
 
     await page.mouse.move(stageCenter.x, stageCenter.y)
     await page.mouse.wheel(120, 90)
-    const panned = await boxMetrics(page)
-    expect(panned.offsetX).toBeLessThan(before.offsetX - 10)
-    expect(panned.offsetY).toBeLessThan(before.offsetY - 10)
-    expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    await expect
+      .poll(async () => {
+        const panned = await boxMetrics(page)
+        if (!panned) return { ready: false }
+        return {
+          ready: true,
+          pannedX: panned.offsetX < before.offsetX - 10,
+          pannedY: panned.offsetY < before.offsetY - 10,
+          scrollY: await page.evaluate(() => window.scrollY),
+          panned,
+        }
+      })
+      .toMatchObject({ ready: true, pannedX: true, pannedY: true, scrollY: 0 })
 
     // Returning to Fit clears offset and fits cleanly.
     await fit.click()
-    const reset = await boxMetrics(page)
-    expect(Math.abs(reset.offsetX)).toBeLessThan(1)
-    expect(Math.abs(reset.offsetY)).toBeLessThan(1)
+    await expect
+      .poll(async () => {
+        const reset = await boxMetrics(page)
+        if (!reset) return { ready: false }
+        return {
+          ready: true,
+          centeredX: Math.abs(reset.offsetX) < 1,
+          centeredY: Math.abs(reset.offsetY) < 1,
+        }
+      })
+      .toMatchObject({ ready: true, centeredX: true, centeredY: true })
   })
 
   for (const vp of [
@@ -117,10 +184,12 @@ test.describe('Studio canvas zoom buttons (U1)', () => {
   ]) {
     test(`works at ${vp.width} px with no sideways scroll`, async ({ page }) => {
       await openStudioDesk(page, vp)
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > window.innerWidth,
-      )
-      expect(overflow, `overflow at ${vp.width}`).toBe(false)
+      await expect
+        .poll(
+          () => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+          `overflow at ${vp.width}`,
+        )
+        .toBe(false)
     })
   }
 

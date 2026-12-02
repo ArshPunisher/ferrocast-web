@@ -39,12 +39,21 @@ test.describe('Problem 11.4: Unified 3.4.x demo versions and unobstructed Settin
         const versionLink = page.getByTestId('app-version')
         await expect(versionLink).toContainText('Version 3.4.0')
         const statusBar = page.locator('footer[aria-label="Studio status"]')
-        const statusBox = (await statusBar.boundingBox())!
-        const navBox = (await nav.boundingBox())!
-        expect(intersects(navBox, statusBox)).toBe(false)
+        await expect
+          .poll(async () => {
+            const statusBox = await statusBar.boundingBox()
+            const navBox = await nav.boundingBox()
+            return statusBox && navBox ? intersects(navBox, statusBox) : true
+          })
+          .toBe(false)
         await versionLink.scrollIntoViewIfNeeded()
-        const verBox = (await versionLink.boundingBox())!
-        expect(intersects(verBox, statusBox)).toBe(false)
+        await expect
+          .poll(async () => {
+            const statusBox = await statusBar.boundingBox()
+            const verBox = await versionLink.boundingBox()
+            return statusBox && verBox ? intersects(verBox, statusBox) : true
+          })
+          .toBe(false)
 
         await expect(page.locator('aside').getByTestId('update-nav')).toHaveAttribute(
           'aria-label',
@@ -56,10 +65,13 @@ test.describe('Problem 11.4: Unified 3.4.x demo versions and unobstructed Settin
         await page.keyboard.press('Escape')
       }
 
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      )
-      expect(overflow).toBe(false)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(false)
     })
   }
 })

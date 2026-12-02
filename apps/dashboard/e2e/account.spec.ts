@@ -95,8 +95,9 @@ test.describe('Ferrocast account', () => {
     await expect(pageEl.getByText('Free plan')).toBeVisible()
     await expect(pageEl.getByRole('link', { name: 'See Pro plans' })).toBeVisible()
     await expect(pageEl.getByRole('heading', { name: 'Plan and billing' })).toHaveCount(0)
-    const sideways = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
-    expect(sideways).toBe(false)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth > innerWidth))
+      .toBe(false)
   })
 
   test('signed out, the Account page offers sign-in', async ({ page }) => {

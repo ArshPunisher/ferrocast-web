@@ -392,10 +392,13 @@ for (const [name, size] of [
       await expect(
         page.getByRole('button', { name: 'Camera', exact: true }).getByRole('img'),
       ).toHaveCount(0)
-      const over = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      )
-      expect(over, 'nothing overflows sideways').toBe(false)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(false)
       await page.screenshot({ path: `test-results/selective-list-${size.width}.png` })
       expect(errors).toEqual([])
     })
@@ -409,8 +412,12 @@ for (const [name, size] of [
       await expect(group).toBeVisible()
       await expect(group.getByRole('radio', { name: 'Both' })).toBeChecked()
       // The words are single, so the control fits a 375 px drawer.
-      const box = await group.boundingBox()
-      expect(box && box.x >= 0 && box.x + box.width <= size.width).toBe(true)
+      await expect
+        .poll(async () => {
+          const box = await group.boundingBox()
+          return Boolean(box && box.x >= 0 && box.x + box.width <= size.width)
+        })
+        .toBe(true)
       await group.getByText('Recording', { exact: true }).click()
       await expect.poll(() => edits).toEqual([{ id: 5, do: 'recording_only' }])
       expect(shown[5]).toBe('recording')

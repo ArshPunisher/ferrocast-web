@@ -51,15 +51,19 @@ async function injectUnbrokenChatAndEvent(page: Page) {
 }
 
 async function assertNoViewportOverflow(page: Page, width: number) {
-  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth)
-  expect(scrollWidth).toBeLessThanOrEqual(width)
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(width)
 }
 
 async function assertInsideViewport(locator: ReturnType<Page['locator']>, width: number) {
-  const box = await locator.boundingBox()
-  expect(box).not.toBeNull()
-  expect(box!.x).toBeGreaterThanOrEqual(0)
-  expect(box!.x + box!.width).toBeLessThanOrEqual(width + 0.5)
+  await expect
+    .poll(async () => {
+      const box = await locator.boundingBox()
+      if (!box) return { ok: false, box: null }
+      return { ok: box.x >= 0 && box.x + box.width <= width + 0.5, box }
+    })
+    .toMatchObject({ ok: true })
 }
 
 for (const vp of [
@@ -93,18 +97,22 @@ for (const vp of [
       const msgEl = banner.getByText('StreamCheckStreamCheck')
       await expect(msgEl).toBeVisible()
 
-      const bannerMetrics = await banner.evaluate((el) => ({
-        elScrollW: el.scrollWidth,
-        elClientW: el.clientWidth,
-      }))
-      const msgMetrics = await msgEl.evaluate((el) => ({
-        scrollW: el.scrollWidth,
-        clientW: el.clientWidth,
-        height: el.getBoundingClientRect().height,
-      }))
-      expect(bannerMetrics.elScrollW).toBeLessThanOrEqual(bannerMetrics.elClientW + 1)
-      expect(msgMetrics.scrollW).toBeLessThanOrEqual(msgMetrics.clientW + 1)
-      expect(msgMetrics.height).toBeGreaterThan(28)
+      await expect
+        .poll(() => banner.evaluate((el) => el.scrollWidth - el.clientWidth))
+        .toBeLessThanOrEqual(1)
+      await expect
+        .poll(() =>
+          msgEl.evaluate((el) => {
+            const height = el.getBoundingClientRect().height
+            return {
+              ok: el.scrollWidth <= el.clientWidth + 1 && height > 28,
+              scrollW: el.scrollWidth,
+              clientW: el.clientWidth,
+              height,
+            }
+          }),
+        )
+        .toMatchObject({ ok: true })
 
       await assertNoViewportOverflow(page, vp.width)
       await assertInsideViewport(banner.getByRole('button', { name: 'Remove' }), vp.width)

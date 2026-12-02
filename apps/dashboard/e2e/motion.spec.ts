@@ -90,9 +90,9 @@ test.describe('Motion area', () => {
   test('copies the motion from another alert', async ({ page }) => {
     await motionTab(page)
     const copy = page.getByLabel('Copy motion from another alert')
-    const first = await copy.locator('option').nth(1).getAttribute('value')
-    expect(first).toBeTruthy()
-    await copy.selectOption(first as string)
+    await expect.poll(() => copy.locator('option').nth(1).getAttribute('value')).toBeTruthy()
+    const first = (await copy.locator('option').nth(1).getAttribute('value'))!
+    await copy.selectOption(first)
     await expect(page.getByText(/Copied the motion from your/)).toBeVisible()
   })
 
@@ -159,9 +159,12 @@ test.describe('Motion area', () => {
     await open(page, 'designer/builtin.molten-plate')
     await page.locator('#tab-motion').click()
     await expect(page.getByRole('button', { name: 'Play alert' })).toBeVisible()
-    const over = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    )
-    expect(over).toBeLessThanOrEqual(0)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      )
+      .toBeLessThanOrEqual(0)
   })
 })

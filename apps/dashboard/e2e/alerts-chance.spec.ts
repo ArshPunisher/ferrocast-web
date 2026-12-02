@@ -99,8 +99,9 @@ function suite() {
       .disableRules(['heading-order'])
       .analyze()
     expect(r.violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([])
-    const over = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
-    expect(over).toBe(false)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth > innerWidth))
+      .toBe(false)
   })
 }
 

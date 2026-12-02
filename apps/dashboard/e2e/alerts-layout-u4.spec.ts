@@ -3,14 +3,18 @@ import { expect, test, type Page } from '@playwright/test'
 import { noMotion, open, settled } from './helpers'
 
 async function verifyEditorViewport(page: Page, width: number, height: number) {
-  const scroll = await page.evaluate(() => ({
-    sw: document.documentElement.scrollWidth,
-    iw: window.innerWidth,
-    sh: document.documentElement.scrollHeight,
-    ih: window.innerHeight,
-  }))
-  expect(scroll.sw, `no horizontal overflow at ${width}x${height}`).toBeLessThanOrEqual(scroll.iw)
-  expect(scroll.sh, `no page vertical scroll at ${width}x${height}`).toBeLessThanOrEqual(scroll.ih)
+  await expect
+    .poll(
+      () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+      `no horizontal overflow at ${width}x${height}`,
+    )
+    .toBeLessThanOrEqual(0)
+  await expect
+    .poll(
+      () => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight),
+      `no page vertical scroll at ${width}x${height}`,
+    )
+    .toBeLessThanOrEqual(0)
 
   const timeline = page
     .locator('[aria-label="Live preview"]')
@@ -21,21 +25,25 @@ async function verifyEditorViewport(page: Page, width: number, height: number) {
   await expect(entrance).toBeVisible()
   await expect(exitSelect).toBeVisible()
 
-  const exitBox = await exitSelect.boundingBox()
-  expect(exitBox).not.toBeNull()
-  expect(
-    exitBox!.y + exitBox!.height,
-    `bottom timeline controls pushed below ${height}px viewport`,
-  ).toBeLessThanOrEqual(height)
+  await expect
+    .poll(async () => {
+      const exitBox = await exitSelect.boundingBox()
+      return exitBox ? exitBox.y + exitBox.height : Number.POSITIVE_INFINITY
+    }, `bottom timeline controls pushed below ${height}px viewport`)
+    .toBeLessThanOrEqual(height)
 
-  const previewOverflow = await page.evaluate(() => {
-    const sec = document.querySelector('section[aria-label="Live preview"]') as HTMLElement | null
-    return sec ? sec.scrollHeight - sec.clientHeight : 0
-  })
-  expect(
-    previewOverflow,
-    `live preview overflowed vertically at ${width}x${height}`,
-  ).toBeLessThanOrEqual(2)
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const sec = document.querySelector(
+            'section[aria-label="Live preview"]',
+          ) as HTMLElement | null
+          return sec ? sec.scrollHeight - sec.clientHeight : Number.POSITIVE_INFINITY
+        }),
+      `live preview overflowed vertically at ${width}x${height}`,
+    )
+    .toBeLessThanOrEqual(2)
 }
 
 test.describe('Alert editor toolbar and layout (U4)', () => {
@@ -46,50 +54,79 @@ test.describe('Alert editor toolbar and layout (U4)', () => {
     await open(page, 'alerts/sub')
     await expect(page.getByTestId('alert-editor')).toBeVisible()
 
-    const ruleAlignment = await page.evaluate(() => {
-      const header = document.querySelector('[data-testid="alert-editor"] header')
-      const sw = header?.querySelector('[role="switch"]') as HTMLElement | null
-      const label = Array.from(header?.querySelectorAll('label') ?? []).find(
-        (l) => l.textContent?.trim() === 'Rule',
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const header = document.querySelector('[data-testid="alert-editor"] header')
+          const sw = header?.querySelector('[role="switch"]') as HTMLElement | null
+          const label = Array.from(header?.querySelectorAll('label') ?? []).find(
+            (l) => l.textContent?.trim() === 'Rule',
+          )
+          const pill = label?.closest('.rounded-full') as HTMLElement | null
+          if (!header || !sw || !label || !pill) return { ready: false }
+          const hR = header.getBoundingClientRect()
+          const pR = pill.getBoundingClientRect()
+          const lR = label.getBoundingClientRect()
+          const sR = sw.getBoundingClientRect()
+          const labelVsSwitchDiff = Math.abs(lR.top + lR.height / 2 - (sR.top + sR.height / 2))
+          const pillVsHeaderDiff = Math.abs(pR.top + pR.height / 2 - (hR.top + hR.height / 2))
+          const switchMarginTop = parseFloat(getComputedStyle(sw).marginTop)
+          return {
+            ready: true,
+            labelVsSwitchDiffOk: labelVsSwitchDiff <= 2,
+            pillVsHeaderDiffOk: pillVsHeaderDiff <= 3,
+            switchMarginTopOk: switchMarginTop === 0,
+            labelVsSwitchDiff,
+            pillVsHeaderDiff,
+            switchMarginTop,
+          }
+        }),
       )
-      const pill = label?.closest('.rounded-full') as HTMLElement | null
-      if (!header || !sw || !label || !pill) throw new Error('Rule switch elements missing')
-      const hR = header.getBoundingClientRect()
-      const pR = pill.getBoundingClientRect()
-      const lR = label.getBoundingClientRect()
-      const sR = sw.getBoundingClientRect()
-      return {
-        labelVsSwitchDiff: Math.abs(lR.top + lR.height / 2 - (sR.top + sR.height / 2)),
-        pillVsHeaderDiff: Math.abs(pR.top + pR.height / 2 - (hR.top + hR.height / 2)),
-        switchMarginTop: parseFloat(getComputedStyle(sw).marginTop),
-      }
-    })
-    expect(ruleAlignment.labelVsSwitchDiff).toBeLessThanOrEqual(2)
-    expect(ruleAlignment.pillVsHeaderDiff).toBeLessThanOrEqual(3)
-    expect(ruleAlignment.switchMarginTop).toBe(0)
+      .toMatchObject({
+        ready: true,
+        labelVsSwitchDiffOk: true,
+        pillVsHeaderDiffOk: true,
+        switchMarginTopOk: true,
+      })
 
-    const previewStyles = await page.evaluate(() => {
-      const replay = Array.from(document.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Replay',
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const replay = Array.from(document.querySelectorAll('button')).find(
+            (b) => b.textContent?.trim() === 'Replay',
+          )
+          const group = document.querySelector('[role="group"][aria-label="Preview"]')
+          if (!replay || !group) return { ready: false }
+          const rCs = getComputedStyle(replay)
+          const gCs = getComputedStyle(group)
+          const replayBg = rCs.backgroundColor
+          const replayColor = rCs.color
+          const replayBorderWidth = parseFloat(rCs.borderTopWidth)
+          const groupBg = gCs.backgroundColor
+          const groupBorderWidth = parseFloat(gCs.borderTopWidth)
+          return {
+            ready: true,
+            replayBgOk: replayBg !== 'rgba(0, 0, 0, 0.6)',
+            groupBgOk: groupBg !== 'rgba(0, 0, 0, 0.6)',
+            replayColorOk: replayColor !== 'rgb(255, 255, 255)',
+            replayBorderOk: replayBorderWidth >= 1,
+            groupBorderOk: groupBorderWidth >= 1,
+            replayBg,
+            groupBg,
+            replayColor,
+            replayBorderWidth,
+            groupBorderWidth,
+          }
+        }),
       )
-      const group = document.querySelector('[role="group"][aria-label="Preview"]')
-      if (!replay || !group) throw new Error('Preview toolbar controls missing')
-      const rCs = getComputedStyle(replay)
-      const gCs = getComputedStyle(group)
-      return {
-        replayBg: rCs.backgroundColor,
-        replayColor: rCs.color,
-        replayBorderWidth: parseFloat(rCs.borderTopWidth),
-        groupBg: gCs.backgroundColor,
-        groupColor: gCs.color,
-        groupBorderWidth: parseFloat(gCs.borderTopWidth),
-      }
-    })
-    expect(previewStyles.replayBg).not.toBe('rgba(0, 0, 0, 0.6)')
-    expect(previewStyles.groupBg).not.toBe('rgba(0, 0, 0, 0.6)')
-    expect(previewStyles.replayColor).not.toBe('rgb(255, 255, 255)')
-    expect(previewStyles.replayBorderWidth).toBeGreaterThanOrEqual(1)
-    expect(previewStyles.groupBorderWidth).toBeGreaterThanOrEqual(1)
+      .toMatchObject({
+        ready: true,
+        replayBgOk: true,
+        groupBgOk: true,
+        replayColorOk: true,
+        replayBorderOk: true,
+        groupBorderOk: true,
+      })
   })
 
   for (const [width, height] of [
@@ -122,34 +159,38 @@ test.describe('Alert editor toolbar and layout (U4)', () => {
       await verifyEditorViewport(page, width, height)
 
       // Verify Preview chips, Replay and Mute fit cleanly inside stage bounds without overlapping.
-      const overlapOrClip = await page.evaluate(() => {
-        const stage = document
-          .querySelector('[aria-label="Alert preview"]')
-          ?.getBoundingClientRect()
-        const g = document
-          .querySelector('[role="group"][aria-label="Preview"]')
-          ?.getBoundingClientRect()
-        const r = Array.from(document.querySelectorAll('button'))
-          .find((b) => b.textContent?.trim() === 'Replay')
-          ?.getBoundingClientRect()
-        const m = Array.from(document.querySelectorAll('button'))
-          .find((b) => b.textContent?.trim() === 'Mute' || b.textContent?.trim() === 'Sound off')
-          ?.getBoundingClientRect()
-        if (!stage || !g || !r || !m) return true
-        for (const rect of [g, r, m]) {
-          if (rect.left < stage.left - 1 || rect.right > stage.right + 1) return true
-        }
-        const hit = (a: DOMRect, b: DOMRect) =>
-          a.right > b.left + 1 &&
-          b.right > a.left + 1 &&
-          a.bottom > b.top + 1 &&
-          b.bottom > a.top + 1
-        return hit(g, r) || hit(g, m) || hit(r, m)
-      })
-      expect(
-        overlapOrClip,
-        `preview controls overlap or clip at max dock (${width}x${height})`,
-      ).toBe(false)
+      await expect
+        .poll(
+          () =>
+            page.evaluate(() => {
+              const stage = document
+                .querySelector('[aria-label="Alert preview"]')
+                ?.getBoundingClientRect()
+              const g = document
+                .querySelector('[role="group"][aria-label="Preview"]')
+                ?.getBoundingClientRect()
+              const r = Array.from(document.querySelectorAll('button'))
+                .find((b) => b.textContent?.trim() === 'Replay')
+                ?.getBoundingClientRect()
+              const m = Array.from(document.querySelectorAll('button'))
+                .find(
+                  (b) => b.textContent?.trim() === 'Mute' || b.textContent?.trim() === 'Sound off',
+                )
+                ?.getBoundingClientRect()
+              if (!stage || !g || !r || !m) return true
+              for (const rect of [g, r, m]) {
+                if (rect.left < stage.left - 1 || rect.right > stage.right + 1) return true
+              }
+              const hit = (a: DOMRect, b: DOMRect) =>
+                a.right > b.left + 1 &&
+                b.right > a.left + 1 &&
+                a.bottom > b.top + 1 &&
+                b.bottom > a.top + 1
+              return hit(g, r) || hit(g, m) || hit(r, m)
+            }),
+          `preview controls overlap or clip at max dock (${width}x${height})`,
+        )
+        .toBe(false)
     })
   }
 
@@ -178,9 +219,9 @@ test.describe('Alert editor toolbar and layout (U4)', () => {
 
     await page.setViewportSize({ width: 375, height: 812 })
     await settled(page)
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    ).toBe(true)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true)
     const docks = await page.evaluate(() => ({
       left: localStorage.getItem('fc-alerts-dock-left'),
       right: localStorage.getItem('fc-alerts-dock-right'),
@@ -196,41 +237,48 @@ test.describe('Alert editor toolbar and layout (U4)', () => {
     await expect(page.getByTestId('alert-editor')).toBeVisible()
 
     // Below md/lg at 375 px, the preview toolbar sits above the AlertStage so it never covers it.
-    const placement = await page.evaluate(() => {
-      const stage = document.querySelector('[aria-label="Alert preview"]')?.getBoundingClientRect()
-      const group = document
-        .querySelector('[role="group"][aria-label="Preview"]')
-        ?.getBoundingClientRect()
-      const replay = Array.from(document.querySelectorAll('button'))
-        .find((b) => b.textContent?.trim() === 'Replay')
-        ?.getBoundingClientRect()
-      if (!stage || !group || !replay) throw new Error('missing stage or toolbar')
-      return {
-        stageTop: stage.top,
-        groupBottom: group.bottom,
-        replayBottom: replay.bottom,
-      }
-    })
-    expect(placement.groupBottom, 'preview chips sit above stage at 375px').toBeLessThanOrEqual(
-      placement.stageTop + 1,
-    )
-    expect(placement.replayBottom, 'Replay button sits above stage at 375px').toBeLessThanOrEqual(
-      placement.stageTop + 1,
-    )
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const stage = document
+            .querySelector('[aria-label="Alert preview"]')
+            ?.getBoundingClientRect()
+          const group = document
+            .querySelector('[role="group"][aria-label="Preview"]')
+            ?.getBoundingClientRect()
+          const replay = Array.from(document.querySelectorAll('button'))
+            .find((b) => b.textContent?.trim() === 'Replay')
+            ?.getBoundingClientRect()
+          if (!stage || !group || !replay) return { ready: false }
+          return {
+            ready: true,
+            groupAboveStage: group.bottom <= stage.top + 1,
+            replayAboveStage: replay.bottom <= stage.top + 1,
+            stageTop: stage.top,
+            groupBottom: group.bottom,
+            replayBottom: replay.bottom,
+          }
+        }),
+      )
+      .toMatchObject({ ready: true, groupAboveStage: true, replayAboveStage: true })
 
     // Touch targets inside the preview toolbar must be at least 32px on phones too.
-    const smallButtons = await page.evaluate(() => {
-      const chips = Array.from(document.querySelectorAll('[data-platform-test]'))
-      return chips.map((el) => {
-        const r = el.getBoundingClientRect()
-        return { width: r.width, height: r.height }
-      })
-    })
-    expect(smallButtons.length).toBeGreaterThanOrEqual(3)
-    for (const box of smallButtons) {
-      expect(box.width, 'platform test width >= 32 at 375px').toBeGreaterThanOrEqual(32)
-      expect(box.height, 'platform test height >= 32 at 375px').toBeGreaterThanOrEqual(32)
-    }
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const chips = Array.from(document.querySelectorAll('[data-platform-test]'))
+          const boxes = chips.map((el) => {
+            const r = el.getBoundingClientRect()
+            return { width: r.width, height: r.height }
+          })
+          return {
+            countOk: boxes.length >= 3,
+            badButtons: boxes.filter((b) => b.width < 32 || b.height < 32),
+            count: boxes.length,
+          }
+        }),
+      )
+      .toMatchObject({ countOk: true, badButtons: [] })
 
     // Make the preview silent so the "No sound" chip renders alongside Replay.
     const soundSelect = page.getByLabel('Sound', { exact: true })
@@ -246,29 +294,38 @@ test.describe('Alert editor toolbar and layout (U4)', () => {
 
     const noSound = page.locator('section[aria-label="Live preview"]').getByText('No sound')
     await expect(noSound).toBeVisible()
-    const chipMetrics = await page.evaluate(() => {
-      const replay = Array.from(document.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Replay',
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const replay = Array.from(document.querySelectorAll('button')).find(
+            (b) => b.textContent?.trim() === 'Replay',
+          )
+          const chip = Array.from(
+            document.querySelectorAll('section[aria-label="Live preview"] span'),
+          ).find((s) => s.textContent?.trim() === 'No sound')
+          if (!replay || !chip) return { ready: false }
+          const rR = replay.getBoundingClientRect()
+          const cR = chip.getBoundingClientRect()
+          const cCs = getComputedStyle(chip)
+          const replayH = rR.height
+          const chipH = cR.height
+          const chipBg = cCs.backgroundColor
+          const chipBorder = parseFloat(cCs.borderTopWidth)
+          return {
+            ready: true,
+            chipBgOk: chipBg !== 'rgba(0, 0, 0, 0.6)',
+            chipBorderOk: chipBorder >= 1,
+            heightMatchOk: Math.abs(chipH - replayH) <= 1,
+            replayH,
+            chipH,
+            chipBg,
+            chipBorder,
+          }
+        }),
       )
-      const chip = Array.from(
-        document.querySelectorAll('section[aria-label="Live preview"] span'),
-      ).find((s) => s.textContent?.trim() === 'No sound')
-      if (!replay || !chip) throw new Error('Replay or No sound chip missing')
-      const rR = replay.getBoundingClientRect()
-      const cR = chip.getBoundingClientRect()
-      const cCs = getComputedStyle(chip)
-      return {
-        replayH: rR.height,
-        chipH: cR.height,
-        chipBg: cCs.backgroundColor,
-        chipBorder: parseFloat(cCs.borderTopWidth),
-      }
-    })
-    expect(chipMetrics.chipBg).not.toBe('rgba(0, 0, 0, 0.6)')
-    expect(chipMetrics.chipBorder).toBeGreaterThanOrEqual(1)
-    expect(Math.abs(chipMetrics.chipH - chipMetrics.replayH)).toBeLessThanOrEqual(1)
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    ).toBe(true)
+      .toMatchObject({ ready: true, chipBgOk: true, chipBorderOk: true, heightMatchOk: true })
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true)
   })
 })

@@ -23,21 +23,27 @@ test.describe('Problem 11.1: Studio More tools popup buttons have visible text l
       const panel = page.getByRole('group', { name: 'More tools' })
       await expect(panel).toBeVisible()
 
-      const unlabeled = await panel.evaluate((el) => {
-        return Array.from(el.querySelectorAll<HTMLButtonElement>('button'))
-          .filter((btn) => {
-            const style = getComputedStyle(btn)
-            if (style.display === 'none' || style.visibility === 'hidden') return false
-            return (btn.textContent ?? '').trim().length === 0
-          })
-          .map((btn) => btn.getAttribute('aria-label') || '(no aria-label)')
-      })
-      expect(unlabeled).toEqual([])
+      await expect
+        .poll(() =>
+          panel.evaluate((el) => {
+            return Array.from(el.querySelectorAll<HTMLButtonElement>('button'))
+              .filter((btn) => {
+                const style = getComputedStyle(btn)
+                if (style.display === 'none' || style.visibility === 'hidden') return false
+                return (btn.textContent ?? '').trim().length === 0
+              })
+              .map((btn) => btn.getAttribute('aria-label') || '(no aria-label)')
+          }),
+        )
+        .toEqual([])
 
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      )
-      expect(overflow).toBe(false)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(false)
     })
   }
 })

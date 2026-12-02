@@ -91,10 +91,9 @@ test.describe('Chat TTS settings and Panic pause', () => {
     await open(page, 'settings/tts', 'autoplay=0&latency=0')
     await enableChatTtsCommand(page)
 
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    )
-    expect(overflow).toBeLessThanOrEqual(0)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(0)
 
     if (SHOTS) {
       await page.screenshot({ path: `${SHOTS}/chat-tts-375px.png`, fullPage: true })

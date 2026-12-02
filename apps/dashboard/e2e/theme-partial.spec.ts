@@ -162,11 +162,13 @@ test.describe('partial theme import (Group D)', () => {
     const dialog = page.getByRole('dialog', { name: 'Use Lo-fi loft' })
     await expect(dialog.getByText('Already added')).toHaveCount(2)
     // "Already added" fits cleanly without horizontal text truncation at desktop width.
-    expect(
-      await dialog
-        .getByText('Already added')
-        .evaluateAll((els) => els.every((e) => e.scrollWidth <= e.clientWidth + 1)),
-    ).toBe(true)
+    await expect
+      .poll(() =>
+        dialog
+          .getByText('Already added')
+          .evaluateAll((els) => els.every((e) => e.scrollWidth <= e.clientWidth + 1)),
+      )
+      .toBe(true)
     await expect(dialog.getByText('Screens (3 of 5)')).toBeVisible()
     await expect(dialog.getByRole('button', { name: 'In game' })).toHaveAttribute(
       'aria-pressed',
@@ -252,8 +254,12 @@ test.describe('partial theme import (Group D)', () => {
     const partDialog = page.getByRole('dialog', { name: 'Use Lo-fi loft' })
     await settled(page)
     await partDialog.getByText('One part', { exact: true }).click()
-    const partOptions = await partDialog.getByLabel('Part').locator('option').allTextContents()
-    expect(partOptions.some((o) => o.includes('Alert box'))).toBe(false)
+    await expect
+      .poll(async () => {
+        const partOptions = await partDialog.getByLabel('Part').locator('option').allTextContents()
+        return partOptions.length > 0 && !partOptions.some((o) => o.includes('Alert box'))
+      })
+      .toBe(true)
     await partDialog.getByLabel('Add to overlay').selectOption({ index: 1 })
     await partDialog.getByRole('button', { name: 'Add part' }).click()
     await expect(page).toHaveURL(/#\/overlays\//)
@@ -297,15 +303,19 @@ test.describe('partial theme import (Group D)', () => {
     await tile(page, 'Lo-fi loft').getByRole('button', { name: 'Preview' }).click()
     const sheet = page.getByRole('dialog', { name: 'Lo-fi loft' })
     await expect(sheet.getByRole('button', { name: 'Use just this screen' })).toBeVisible()
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
-    ).toBe(true)
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+      )
+      .toBe(true)
 
     await sheet.getByRole('button', { name: 'Use just this screen' }).click()
     const dialog = page.getByRole('dialog', { name: 'Use Lo-fi loft' })
     await expect(dialog.getByText('Screens (1 of 5)')).toBeVisible()
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
-    ).toBe(true)
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+      )
+      .toBe(true)
   })
 })

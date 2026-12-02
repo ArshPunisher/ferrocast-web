@@ -76,11 +76,8 @@ test('the page background is transparent', async ({ page }) => {
     return [ctx.getImageData(4, 4, 1, 1).data[3], ctx.getImageData(960, 520, 1, 1).data[3]]
   }, png.toString('base64'))
   expect(alpha).toEqual([0, 0])
-  const bg = await page.evaluate(() => [
-    getComputedStyle(document.body).backgroundColor,
-    getComputedStyle(document.documentElement).backgroundColor,
-  ])
-  expect(bg).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'])
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(page.locator('html')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 })
 
 test('a test alert rises, holds and leaves', async ({ page }) => {
@@ -99,11 +96,16 @@ test('reduced motion turns the alert into a fade', async ({ page }) => {
     (window as unknown as { __ferroDemo: Demo }).__ferroDemo.client.test('tip'),
   )
   await expect.poll(() => alertText(page)).toContain('tipped')
-  const anim = await page.evaluate(() => {
-    const inner = document.querySelector('.fc-alert-host')?.shadowRoot?.querySelector('.al-inner')
-    return inner ? getComputedStyle(inner).animationName : null
-  })
-  expect(anim).toBe('al-fade-in')
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const inner = document
+          .querySelector('.fc-alert-host')
+          ?.shadowRoot?.querySelector('.al-inner')
+        return inner ? getComputedStyle(inner).animationName : null
+      }),
+    )
+    .toBe('al-fade-in')
 })
 
 test('?lowmotion forces fades only', async ({ page }) => {
@@ -152,10 +154,14 @@ for (const theme of ['molten', 'daylight', 'arcade', 'minimal', 'sticker']) {
     })
     mkdirSync(SHOTS, { recursive: true })
     await page.screenshot({ path: join(SHOTS, `overlay-${theme}.jpg`), type: 'jpeg', quality: 72 })
-    const themes = await page
-      .locator('.fc-w')
-      .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.theme))
-    expect(new Set(themes)).toEqual(new Set([theme]))
+    await expect
+      .poll(async () => {
+        const themes = await page
+          .locator('.fc-w')
+          .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.theme))
+        return new Set(themes)
+      })
+      .toEqual(new Set([theme]))
   })
 }
 
@@ -201,21 +207,33 @@ test('custom alert CSS cannot move the alert out of its box', async ({ page }) =
   })
   await expect.poll(() => alertText(page)).toContain('followed')
   await settled(page)
-  const geo = await page.evaluate(() => {
-    const box = document.querySelector('.fc-w-alerts')?.getBoundingClientRect()
-    const card = document
-      .querySelector('.fc-alert-host')
-      ?.shadowRoot?.querySelector('.al-inner')
-      ?.getBoundingClientRect()
-    return box && card ? { box: box.toJSON() as DOMRect, card: card.toJSON() as DOMRect } : null
-  })
-  expect(geo).not.toBeNull()
-  if (!geo) return
-  const cx = Math.round(geo.card.left + geo.card.width / 2)
-  const cy = Math.round(geo.card.top + geo.card.height / 2)
-  const outside = cx < geo.box.left || cx > geo.box.right || cy < geo.box.top || cy > geo.box.bottom
+  const readGeo = () =>
+    page.evaluate(() => {
+      const box = document.querySelector('.fc-w-alerts')?.getBoundingClientRect()
+      const card = document
+        .querySelector('.fc-alert-host')
+        ?.shadowRoot?.querySelector('.al-inner')
+        ?.getBoundingClientRect()
+      return box && card ? { box: box.toJSON() as DOMRect, card: card.toJSON() as DOMRect } : null
+    })
   // The streamer's CSS really did push it out; what matters is that nothing is painted there.
-  expect(outside).toBe(true)
+  let geo: Awaited<ReturnType<typeof readGeo>> = null
+  await expect
+    .poll(async () => {
+      const cur = await readGeo()
+      if (!cur) return false
+      const cx = Math.round(cur.card.left + cur.card.width / 2)
+      const cy = Math.round(cur.card.top + cur.card.height / 2)
+      const outside =
+        cx < cur.box.left || cx > cur.box.right || cy < cur.box.top || cy > cur.box.bottom
+      if (outside) geo = cur
+      return outside
+    })
+    .toBe(true)
+  expect(geo).not.toBeNull()
+  const { card } = geo!
+  const cx = Math.round(card.left + card.width / 2)
+  const cy = Math.round(card.top + card.height / 2)
   const png = await page.screenshot({
     clip: { x: cx - 2, y: cy - 2, width: 4, height: 4 },
     omitBackground: true,

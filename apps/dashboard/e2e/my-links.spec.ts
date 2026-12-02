@@ -130,10 +130,13 @@ test.describe('My links, real labels, and token resolution', () => {
     await group.getByRole('button', { name: 'Add custom link' }).click()
     await expect(group.getByLabel('Label 1')).toBeVisible()
 
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    )
-    expect(overflow).toBe(false)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        ),
+      )
+      .toBe(false)
     await settled(page)
     expect(await seriousA11y(page)).toEqual([])
   })

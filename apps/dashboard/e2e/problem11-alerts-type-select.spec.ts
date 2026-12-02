@@ -20,34 +20,45 @@ test.describe('Problem 11.2: Field schema Type select does not truncate Colour/D
       const typeSelect = colorFieldRow.getByLabel('Type')
       const removeBtn = colorFieldRow.getByRole('button', { name: /Remove field/ })
 
-      const metrics = await typeSelect.evaluate((sel) => {
-        const el = sel as HTMLSelectElement
-        const cs = getComputedStyle(el)
-        const canvas = document.createElement('canvas')
-        const ctx = canvas.getContext('2d')!
-        ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
-        const longestText = Array.from(el.options).reduce(
-          (max, o) => Math.max(max, ctx.measureText(o.textContent ?? '').width),
-          0,
+      await expect
+        .poll(() =>
+          typeSelect.evaluate((sel) => {
+            const el = sel as HTMLSelectElement
+            const cs = getComputedStyle(el)
+            const canvas = document.createElement('canvas')
+            const ctx = canvas.getContext('2d')!
+            ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+            const longestText = Array.from(el.options).reduce(
+              (max, o) => Math.max(max, ctx.measureText(o.textContent ?? '').width),
+              0,
+            )
+            const pl = parseFloat(cs.paddingLeft) || 0
+            const pr = parseFloat(cs.paddingRight) || 0
+            const neededWidth = Math.ceil(longestText + pl + pr)
+            return {
+              ok: el.clientWidth >= neededWidth,
+              clientWidth: el.clientWidth,
+              neededWidth,
+            }
+          }),
         )
-        const pl = parseFloat(cs.paddingLeft) || 0
-        const pr = parseFloat(cs.paddingRight) || 0
-        return {
-          clientWidth: el.clientWidth,
-          neededWidth: Math.ceil(longestText + pl + pr),
-        }
-      })
+        .toMatchObject({ ok: true })
 
-      expect(metrics.clientWidth).toBeGreaterThanOrEqual(metrics.neededWidth)
+      await expect
+        .poll(async () => {
+          const selBox = await typeSelect.boundingBox()
+          const btnBox = await removeBtn.boundingBox()
+          return selBox && btnBox ? selBox.x + selBox.width - btnBox.x : Number.POSITIVE_INFINITY
+        })
+        .toBeLessThanOrEqual(0)
 
-      const selBox = (await typeSelect.boundingBox())!
-      const btnBox = (await removeBtn.boundingBox())!
-      expect(selBox.x + selBox.width).toBeLessThanOrEqual(btnBox.x)
-
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      )
-      expect(overflow).toBe(false)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(false)
     })
   }
 })

@@ -94,12 +94,19 @@ test.describe('Your platforms: one Apply', () => {
     await expect(modal.locator('[data-row-quality="twitch"]')).not.toContainText('1080p60 · 6 Mbps')
     await snap(page, `after-platforms-${phone ? 375 : 1280}-edited.png`)
     // Apply reaches the phone on its list step, inside the screen.
-    const box = (await apply.boundingBox())!
-    expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height)
-    const over = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    )
-    expect(over).toBe(false)
+    await expect
+      .poll(async () => {
+        const box = await apply.boundingBox()
+        return box ? box.y + box.height : Number.POSITIVE_INFINITY
+      })
+      .toBeLessThanOrEqual(page.viewportSize()!.height)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        ),
+      )
+      .toBe(false)
 
     await apply.click()
     await expect(modal.locator('[data-row-quality="twitch"]')).toContainText('1080p60 · 6 Mbps')

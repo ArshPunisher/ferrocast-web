@@ -107,14 +107,15 @@ test.describe('Quiet-mic warning toast, +6 dB boost cap, and stream dismiss (#9)
     await expect(toast.getByRole('button', { name: 'Dismiss' })).toBeVisible()
 
     await settled(page)
-    const box = await toast.boundingBox()
-    expect(box).not.toBeNull()
-    expect(box!.x).toBeGreaterThanOrEqual(0)
-    expect(box!.x + box!.width).toBeLessThanOrEqual(375)
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    )
-    expect(overflow).toBeLessThanOrEqual(0)
+    await expect
+      .poll(async () => {
+        const box = await toast.boundingBox()
+        return Boolean(box && box.x >= 0 && box.x + box.width <= 375)
+      })
+      .toBe(true)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(0)
     await snap(page, 'quiet-mic-alert-375.png')
 
     // Closing via toast × also silences mic:quiet for the rest of the stream without re-opening a toast.

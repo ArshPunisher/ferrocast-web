@@ -54,10 +54,13 @@ for (const [label, size] of [
       // Still live: the status strip still says so.
       expect(await demo<boolean>(page, '(d) => d.studio.obs.streaming')).toBe(true)
       if (size.width <= 400) {
-        const over = await page.evaluate(
-          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        )
-        expect(over).toBeLessThanOrEqual(1)
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            ),
+          )
+          .toBeLessThanOrEqual(1)
       }
     })
 

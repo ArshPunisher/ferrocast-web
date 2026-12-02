@@ -33,11 +33,15 @@ for (const size of SIZES) {
       await expect(page.getByRole('button', { name: 'New overlay' })).toBeVisible()
       const list = page.locator('main ul').first()
       await expect(list).toBeVisible()
-      const box = await list.boundingBox()
-      const main = await page.locator('#main').boundingBox()
       // The grid uses the page's whole width, not a centred column.
-      expect(box!.width).toBeGreaterThanOrEqual(main!.width - 72)
-      expect(await noSidewaysScroll(page)).toBe(true)
+      await expect
+        .poll(async () => {
+          const box = await list.boundingBox()
+          const main = await page.locator('#main').boundingBox()
+          return box && main ? box.width - main.width : Number.NEGATIVE_INFINITY
+        })
+        .toBeGreaterThanOrEqual(-72)
+      await expect.poll(() => noSidewaysScroll(page)).toBe(true)
       await page.screenshot({ path: `../../../notes/design/redesign/built/B1-${size.name}.png` })
     })
 
@@ -51,17 +55,21 @@ for (const size of SIZES) {
       await expect(style.getByRole('button', { name: /^All styles/ }).first()).toBeVisible()
       await expect(page.getByRole('radiogroup', { name: 'Motion' })).toBeVisible()
       await page.locator('main [aria-live="polite"] > *').first().waitFor()
-      const row = await firstRow(page, 'main [aria-live="polite"] > *')
-      if (size.width === 1440) expect(row).toBe(4)
-      if (size.width === 1280) expect(row).toBe(3)
-      if (size.width === 375) expect(row).toBe(1)
+      const expectedDesignsCols = size.width === 1440 ? 4 : size.width === 1280 ? 3 : 1
+      await expect
+        .poll(() => firstRow(page, 'main [aria-live="polite"] > *'))
+        .toBe(expectedDesignsCols)
       if (size.width >= 1024) {
         // The rail is a column beside the gallery.
-        const r = await rail.boundingBox()
-        const g = await page.locator('main [aria-live="polite"]').boundingBox()
-        expect(r!.x + r!.width).toBeLessThanOrEqual(g!.x)
+        await expect
+          .poll(async () => {
+            const r = await rail.boundingBox()
+            const g = await page.locator('main [aria-live="polite"]').boundingBox()
+            return r && g ? r.x + r.width - g.x : Number.POSITIVE_INFINITY
+          })
+          .toBeLessThanOrEqual(0)
       }
-      expect(await noSidewaysScroll(page)).toBe(true)
+      await expect.poll(() => noSidewaysScroll(page)).toBe(true)
       await page.screenshot({ path: `../../../notes/design/redesign/built/C1-${size.name}.png` })
     })
 
@@ -73,10 +81,15 @@ for (const size of SIZES) {
       await expect(rail).toBeVisible()
       await expect(rail.getByRole('group', { name: 'Store categories' })).toBeVisible()
       await expect(rail.getByText('Pure data')).toBeVisible()
-      const row = await firstRow(page, '[data-testid^="store-card-"]')
-      if (size.width >= 1280) expect(row).toBeGreaterThanOrEqual(3)
-      if (size.width === 375) expect(row).toBe(1)
-      expect(await noSidewaysScroll(page)).toBe(true)
+      if (size.width >= 1280) {
+        await expect
+          .poll(() => firstRow(page, '[data-testid^="store-card-"]'))
+          .toBeGreaterThanOrEqual(3)
+      }
+      if (size.width === 375) {
+        await expect.poll(() => firstRow(page, '[data-testid^="store-card-"]')).toBe(1)
+      }
+      await expect.poll(() => noSidewaysScroll(page)).toBe(true)
       await page.screenshot({ path: `../../../notes/design/redesign/built/D1-${size.name}.png` })
     })
 
@@ -96,7 +109,7 @@ for (const size of SIZES) {
       await expect(note).not.toContainText('ferrocast://')
       await expect(note.getByRole('button', { name: 'Check again' })).toBeVisible()
       await expect(note.getByRole('link', { name: 'Browse built-in designs' })).toBeVisible()
-      expect(await noSidewaysScroll(page)).toBe(true)
+      await expect.poll(() => noSidewaysScroll(page)).toBe(true)
       // A real outage still says to check the connection.
       await page.evaluate(() => window.__ferrocastDemo?.setStoreFault('unreachable'))
       await note.getByRole('button', { name: 'Check again' }).click()
