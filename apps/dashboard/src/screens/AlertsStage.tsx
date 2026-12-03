@@ -983,9 +983,8 @@ export function AlertsStage() {
       for (const slot of [...syncedRuleRevs.current.keys()]) {
         if (!(slot in kept)) syncedRuleRevs.current.delete(slot)
       }
-      for (const [slot, entry] of written) {
-        if (syncedRuleRevs.current.has(slot)) syncedRuleRevs.current.set(slot, entry.rev)
-      }
+      // The marker of a slot stays what its rule really holds: a kept edit that is newer than
+      // that (its rule write failed) is written by the next Save, not skipped as done.
       setDirtySlots(kept)
       setSaveError(
         `${written.length === 1 ? 'One change' : `${written.length} changes`} already took effect in your alert rules, so Discard kept ${written.length === 1 ? 'it' : 'them'}. Press Save to finish updating the design.`,

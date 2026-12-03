@@ -1704,6 +1704,61 @@ describe('AlertsStage (S4) platform rail filtering, clone-on-write, and Test vs 
     expect(headline(host).value).toBe('First {name}')
   })
 
+  it('Discard after a failed retry keeps the older rule revision marked as written, so Save writes the newer one', async () => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0, setupDone: true })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    await client.setActiveAlertDesign(null)
+    const host = await mountStage(client)
+    const raidRow = () => host.querySelector<HTMLButtonElement>('[data-event-row="raid"] button')!
+    // A first Save makes the user's own design, so the next ones update it.
+    await act(async () => buttonByText(host, 'Message').click())
+    await act(async () => typeInto(headline(host), 'F0 {name}'))
+    await act(async () => buttonByText(host, 'Save').click())
+    await flushTicks(40, () => host.textContent?.includes('Alerts saved') ?? false)
+    await flushTicks(5)
+
+    // Two edits: Follow (A) then Raid (B). The rule of Raid can't be written.
+    const realSave = client.saveAlertRule.bind(client)
+    const fail = new Set(['raid'])
+    vi.spyOn(client, 'saveAlertRule').mockImplementation(async (r) => {
+      if (r.kinds.some((k) => fail.has(k))) throw new Error('rule store is busy')
+      return realSave(r)
+    })
+    // A rule shared by several platforms is split by a clone instead of being saved in place.
+    const realClone = client.cloneRulePlatform.bind(client)
+    vi.spyOn(client, 'cloneRulePlatform').mockImplementation(async (id, body) => {
+      if (body.rule.kinds.some((k) => fail.has(k))) throw new Error('rule store is busy')
+      return realClone(id, body)
+    })
+    await act(async () => typeInto(headline(host), 'F1 {name}'))
+    await act(async () => raidRow().click())
+    await act(async () => typeInto(headline(host), 'R1 {name}'))
+    await act(async () => buttonByText(host, 'Save').click())
+    await flushTicks(40, () => host.textContent?.includes('rule store is busy') ?? false)
+    expect(enginePlatformRule(await client.alertRules(), 'twitch', 'follow')!.variations[0]!.title).toBe('F1 {name}')
+
+    // Follow is edited again and its write fails as well; Discard keeps the drafts.
+    fail.add('follow')
+    const followRow = host.querySelector<HTMLButtonElement>('[data-event-row="follow"] button')!
+    await act(async () => followRow.click())
+    await act(async () => typeInto(headline(host), 'F2 {name}'))
+    await act(async () => buttonByText(host, 'Save').click())
+    await flushTicks(40, () => host.textContent?.includes('rule store is busy') ?? false)
+    await flushTicks(5)
+    await act(async () => buttonByText(host, 'Discard').click())
+    await flushTicks(10)
+    expect(host.textContent).toMatch(/already took effect/i)
+
+    // Once the store works again, Save writes Follow's newer headline too (it was never written).
+    fail.clear()
+    await act(async () => buttonByText(host, 'Save').click())
+    await flushTicks(40, () => host.textContent?.includes('Alerts saved') ?? false)
+    await flushTicks(5)
+    const rules = await client.alertRules()
+    expect(enginePlatformRule(rules, 'twitch', 'follow')!.variations[0]!.title).toBe('F2 {name}')
+    expect(enginePlatformRule(rules, 'twitch', 'raid')!.variations[0]!.title).toBe('R1 {name}')
+  })
+
   it('Discard in the leave dialog keeps the page when it had to keep a draft', async () => {
     engine = new DemoEngine({ autoplay: false, latencyMs: 0, setupDone: true })
     const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
