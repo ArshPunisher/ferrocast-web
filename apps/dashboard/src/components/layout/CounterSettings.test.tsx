@@ -241,6 +241,16 @@ describe('CounterSettings: Count', () => {
 })
 
 describe('CounterSettings: Look and Motion', () => {
+  it('starts a goal at 100 when no total is known yet', async () => {
+    const { el, onSpy } = await mount(
+      counter(),
+      async () => ({ totals: {} }) as ChannelTotalsResponse,
+    )
+    await click(tab(el, 'Look'))
+    await click(el.querySelector<HTMLElement>('button[role="switch"]')!)
+    expect(lastConfig(onSpy).goal).toBe(100)
+  })
+
   it('sets the look, the label (empty means none), the goal and the theme', async () => {
     const { el, onSpy } = await mount(counter(), async () => ALL)
     await click(tab(el, 'Look'))
