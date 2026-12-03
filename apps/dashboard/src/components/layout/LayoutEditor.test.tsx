@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import type { Media, OverlayState, Widget } from '@ferrocast/api'
+import type { CountdownLook, Media, OverlayState, Widget } from '@ferrocast/api'
 import { Toaster, currentToasts, dismissToast } from '@ferrocast/ui'
 import { useHistory, useUndoKeys } from '../../lib/history'
 import { useLive } from '../../lib/store'
@@ -1215,6 +1215,67 @@ describe('Video layer & Text motion controls', () => {
     })
     const nextWidgets = onWidgets.mock.calls.at(-1)?.[0] as Widget[]
     expect(nextWidgets[0]?.config).toMatchObject({ type: 'text', text_anim: 'decode' })
+  })
+
+  it('Text motion is off for the flip and roll timers (they have their own motion) and on for the others', async () => {
+    const motionSelect = async (look: CountdownLook | undefined) => {
+      const layer: Widget = {
+        id: 'l-cd',
+        kind: 'layer',
+        x: 100,
+        y: 100,
+        w: 600,
+        h: 120,
+        config: {
+          type: 'text',
+          text: '{time}',
+          countdown: 600,
+          ...(look ? { countdown_look: look } : {}),
+        },
+      }
+      useLive.setState({
+        conn: { client: { request: vi.fn(async () => undefined), mediaUrl } } as never,
+      })
+      const host = document.body.appendChild(document.createElement('div'))
+      root = createRoot(host)
+      await act(async () =>
+        root!.render(
+          <LayoutEditor
+            layout={{ name: 'Main', width: 1920, height: 1080, widgets: [layer] }}
+            onWidgets={vi.fn()}
+            state={EMPTY_STATE}
+            themes={[]}
+            goals={[]}
+            onGoalCreated={vi.fn()}
+            preview={false}
+            media={[]}
+            onUploaded={vi.fn()}
+          />,
+        ),
+      )
+      const box = host.querySelector<HTMLElement>('[role="button"][aria-label^="Text:"]')!
+      await act(async () => {
+        box.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+      })
+      const inspector = host.querySelector('aside[aria-label="Inspector"]')!
+      const label = [...inspector.querySelectorAll('label')].find(
+        (l) => l.textContent === 'Text motion',
+      )!
+      const select = document.getElementById(label.getAttribute('for')!) as HTMLSelectElement
+      const out = { disabled: select.disabled, note: inspector.textContent ?? '' }
+      await act(async () => root!.unmount())
+      root = null
+      host.remove()
+      return out
+    }
+    for (const look of ['flip', 'roll'] as const) {
+      const r = await motionSelect(look)
+      expect(r.disabled).toBe(true)
+      expect(r.note).toContain('each have their own motion')
+    }
+    for (const look of [undefined, 'ring', 'bar', 'words'] as const) {
+      expect((await motionSelect(look)).disabled).toBe(false)
+    }
   })
 
   it('applies a slow MediaPicker upload onto the latest layout without undoing Loop toggles or dropping newly added layers', async () => {

@@ -1893,6 +1893,11 @@ export interface OverlayState {
   chat_highlight?: ChatHighlight | null
   /** Follower and subscriber totals of the connected channels (`counter` widgets). */
   channel_totals?: ChannelTotals | null
+  /**
+   * The dashboard's previews only: numbers a counter draws while it has none of its own (nothing
+   * connected yet), so the Stage shows what the widget looks like. Never sent by the engine.
+   */
+  sample_totals?: ChannelTotals | null
   /** Start show: when its countdown ends (ms), so timers on screen reach zero with it. */
   show?: { countdown_ends_at: number | null }
   /** The music OBS hears (overlays with a music, motion or sound layer). */
@@ -2083,6 +2088,7 @@ export type OverlayServerFrame =
           | 'credits'
           | 'chat_highlight'
           | 'channel_totals'
+          | 'sample_totals'
           | 'show'
           | 'links'
         >

@@ -273,6 +273,7 @@ export function OverlayPreview({
             credits: st.credits ?? null,
             chat_highlight: st.chat_highlight ?? null,
             channel_totals: st.channel_totals ?? null,
+            sample_totals: st.sample_totals ?? null,
             ...(st.show
               ? { show: st.show }
               : prev?.state.show

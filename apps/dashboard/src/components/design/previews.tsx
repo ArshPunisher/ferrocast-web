@@ -6,6 +6,7 @@ import {
   anySample,
   namedActor,
   renderSafeTemplate,
+  type ChannelTotals,
   type Design,
   type FerroEvent,
   type Goal,
@@ -130,7 +131,7 @@ export function useCreatorPreview(): {
   return { links, labels }
 }
 
-function sampleEvents(): FerroEvent[] {
+export function sampleEvents(): FerroEvent[] {
   const out: FerroEvent[] = []
   for (const [i, k] of (
     ['follow', 'tip', 'subscription', 'raid', 'gift_batch'] as const
@@ -141,7 +142,7 @@ function sampleEvents(): FerroEvent[] {
   return out
 }
 
-function sampleChat(): FerroEvent[] {
+export function sampleChat(): FerroEvent[] {
   const lines: [string, string][] = [
     ['Tarun.exe', 'that clutch was unreal'],
     ['pixel_paratha', 'hi from Pune!'],
@@ -166,6 +167,19 @@ function sampleChat(): FerroEvent[] {
       is_action: false,
     },
   }))
+}
+
+/** Numbers for a counter that has none of its own (a preview with nothing connected). */
+export const SAMPLE_TOTALS: ChannelTotals = {
+  twitch: {
+    followers: { value: 2840, status: 'ok', rounded: false, since_connected: false },
+    paid_subs: { value: 87, status: 'ok', rounded: false, since_connected: false },
+  },
+  youtube: { followers: { value: 4250, status: 'ok', rounded: true, since_connected: false } },
+  kick: {
+    followers: { value: 310, status: 'ok', rounded: false, since_connected: true },
+    paid_subs: { value: 41, status: 'ok', rounded: false, since_connected: false },
+  },
 }
 
 /** Snapshot state that fills every widget in `widgets`, preferring real creator links and labels. */
@@ -196,6 +210,7 @@ export function useSampleState(
       chat,
       credits: SAMPLE_CREDITS,
       chat_highlight: SAMPLE_HIGHLIGHT,
+      sample_totals: SAMPLE_TOTALS,
       links: realLinks ?? null,
     }
   }, [labelKey, realLabels, realLinks, events, chat])

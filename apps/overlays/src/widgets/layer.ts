@@ -156,6 +156,8 @@ export class LayerWidget implements WidgetView {
   private id = ''
   private box = { w: 0, h: 0 }
   private visible = true
+  /** The countdown is drawn as letters because a text motion is set. */
+  private clockLetters = false
   /** The rotator's and countdown's ticking. */
   private timer: ReturnType<typeof setInterval> | null = null
   private textEl: HTMLElement | null = null
@@ -618,6 +620,8 @@ export class LayerWidget implements WidgetView {
       }
       this.total = this.countFrom
       this.totalFor = 0
+      // A text motion needs the clock drawn as letters; flip cards and rolling digits have their own.
+      this.clockLetters = this.wantsClockLetters(c)
       this.paint(this.countFrom)
     } else if (this.items.length > 1) this.setText(this.items[0] ?? '')
     else if ((split || splitLetters) && base && Array.from(base).length <= MAX_CHARS_SPLIT) {
@@ -755,8 +759,50 @@ export class LayerWidget implements WidgetView {
     node.dataset.text = text
   }
 
+  private wantsClockLetters(c: LayerConfig | null): boolean {
+    if (!c || c.type !== 'text') return false
+    const anim = opt<TextAnim>(c.text_anim, TEXT_ANIMS)
+    return (
+      anim !== null &&
+      anim !== 'none' &&
+      this.look !== 'flip' &&
+      this.look !== 'roll' &&
+      !this.ctx.lowMotion()
+    )
+  }
+
+  /**
+   * The countdown as letters (`.ch`) so slice, flow, liquid, decode and the rest can run on it.
+   * A tick that only changes digits rewrites them in place, so the letters and their motion are
+   * kept; a clock that changes shape (1:00:00 to 59:59, the "done" words) is drawn again and its
+   * motion starts over.
+   */
+  private setClockLetters(s: string): void {
+    const inner = this.textEl
+    if (!inner) return
+    const sig = s.replace(/\d/g, '0')
+    const chars = Array.from(s).filter((x) => !/\s/.test(x))
+    const spans = inner.dataset.sig === sig ? inner.querySelectorAll('.ch') : []
+    if (spans.length === chars.length && spans.length > 0) {
+      spans.forEach((e, i) => {
+        const next = chars[i] ?? ''
+        if (e.textContent !== next) e.textContent = next
+      })
+    } else {
+      inner.replaceChildren()
+      appendSplitWords(inner, s, { wordClass: 'w', letters: true, dataIndex: true })
+      inner.dataset.sig = sig
+      if (this.shown) this.startTextMotion(this.config())
+    }
+    inner.dataset.text = s
+  }
+
   private setText(s: string): void {
     if (!this.textEl) return
+    if (this.clockLetters && this.countFrom > 0) {
+      this.setClockLetters(s)
+      return
+    }
     this.textEl.textContent = s
     delete this.textEl.dataset.rolled
     // The glitch and stamp effects draw copies of the text from this attribute.
@@ -948,6 +994,17 @@ export class LayerWidget implements WidgetView {
     if (c?.type === 'video') this.syncVideo(c)
     if (!this.shown) return
     this.applyMotion()
+    // Reduced motion switched on or off while the timer runs: draw the clock as letters (or plain
+    // text) to match, keeping the time it has reached.
+    if (
+      c?.type === 'text' &&
+      this.countFrom > 0 &&
+      this.wantsClockLetters(c) !== this.clockLetters
+    ) {
+      this.clockLetters = !this.clockLetters
+      if (this.textEl) delete this.textEl.dataset.sig
+      if (this.visible) this.tick()
+    }
     if (c?.type === 'text') this.startTextMotion(c)
   }
 
