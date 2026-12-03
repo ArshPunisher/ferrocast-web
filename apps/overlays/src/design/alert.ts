@@ -9,6 +9,7 @@ import type { AlertLook, BrandSpot, RenderedAlert, TextPart } from '@ferrocast/a
 import { EVENT_ICON_PATHS, EVENT_ICON_VIEWBOX } from '@ferrocast/ui/event-icons'
 import designCss from '../styles/design-alert.css?inline'
 import { el, mediaRef, safeText, warnOnce } from '../dom'
+import { videoSources } from '../widgets/video-sources'
 import { fontStack } from './fonts'
 import { EASE_IN, EASE_OUT, IN, OUT, appendSplitWords, textAnimation, type Animate } from './motion'
 import { isMotionIn, isMotionOut, isMotionText, motionOf, motionPlan } from '@ferrocast/api/motion'
@@ -139,10 +140,13 @@ function mediaNode(
   const kind = look.media?.kind
   if (kind === 'image' || kind === 'video') {
     const ref = look.media.ref
-    let url: string | null = null
-    if (typeof ref === 'string' && ref.startsWith('asset:') && isMediaRef(ref))
-      url = `${opts.assetBase ?? 'designs/assets/'}${ref.slice(6)}`
-    else if (a.image) url = opts.mediaUrl ? opts.mediaUrl(a.image) : mediaRef(a.image)
+    // A bundled `asset:` file, or a library id the engine sent as the alert's image.
+    const urlFor = (r: unknown, id: string | null | undefined): string | null => {
+      if (typeof r === 'string' && r.startsWith('asset:') && isMediaRef(r))
+        return `${opts.assetBase ?? 'designs/assets/'}${r.slice(6)}`
+      return id ? (opts.mediaUrl ? opts.mediaUrl(id) : mediaRef(id)) : null
+    }
+    const url = urlFor(ref, a.image)
     if (url) {
       if (isVideo(url, kind)) {
         const v = el('video')
@@ -151,7 +155,31 @@ function mediaNode(
         v.autoplay = true
         v.playsInline = true
         v.setAttribute('playsinline', '')
-        v.src = url
+        // A see-through video may come with a Mac copy (HEVC with alpha); which file plays
+        // first depends on the browser, like a video layer (see widgets/video-sources.ts).
+        const altRef = kind === 'video' ? look.media.alt_ref : null
+        const altUrl = altRef ? urlFor(altRef, altRef) : null
+        if (altUrl) {
+          // Errors on `<source>` elements do not reach the video: with every file failed, show
+          // the event art (as a single failing `src` does).
+          let failed = 0
+          const sources = videoSources(url, altUrl, {
+            userAgent: typeof navigator === 'object' ? navigator.userAgent : '',
+            canPlayType: (t) => (typeof v.canPlayType === 'function' ? v.canPlayType(t) : 'maybe'),
+          })
+          for (const s of sources) {
+            const source = el('source')
+            source.src = s.url
+            if (s.type) source.type = s.type
+            source.addEventListener('error', () => {
+              failed += 1
+              if (failed >= sources.length) m.replaceChildren(emblem(key))
+            })
+            v.appendChild(source)
+          }
+        } else {
+          v.src = url
+        }
         v.addEventListener('error', () => m.replaceChildren(emblem(key)))
         m.appendChild(v)
       } else {

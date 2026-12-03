@@ -1094,7 +1094,12 @@ export type SceneKey =
 export interface AlertLook {
   frame: Frame
   layout: LookLayout
-  media: { kind: 'none' | 'emblem' | 'image' | 'video'; ref: string | null }
+  media: {
+    kind: 'none' | 'emblem' | 'image' | 'video'
+    ref: string | null
+    /** A video's Mac copy (HEVC MP4 with alpha) for Safari and the Mac app; older apps ignore it. */
+    alt_ref?: string | null
+  }
   media_size: number
   offsets: { text_x: number; text_y: number; media_x: number; media_y: number }
   title: string

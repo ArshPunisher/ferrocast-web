@@ -37,6 +37,8 @@ import {
 } from '@ferrocast/api'
 import { DESIGN_FONTS, GOOGLE_FONTS, SYSTEM_FONTS } from '@ferrocast/overlays'
 import { SoundPicker } from './SoundPicker'
+import { MediaPicker } from '../MediaPicker'
+import { mp4Codec, type Mp4Codec } from '../../lib/mp4-codec'
 import {
   Button,
   Field,
@@ -312,6 +314,42 @@ function LayoutArt({ layout }: { layout: AlertLook['layout'] }) {
   }
 }
 
+/** A see-through alert video comes as a WebM plus a Mac copy: an HEVC MP4 with alpha. */
+function MacCopy({
+  look,
+  set,
+  media,
+  onUploaded,
+}: Pick<SectionProps, 'look' | 'set' | 'media' | 'onUploaded'>) {
+  const [codec, setCodec] = useState<Record<string, Mp4Codec>>({})
+  const alt = look.media.alt_ref ?? null
+  return (
+    <>
+      <MediaPicker
+        kind="video"
+        label="Mac copy"
+        hint="Safari and the Mac app need an HEVC MP4 with alpha for see-through video"
+        optional
+        emptyLabel="None"
+        accept="video/mp4,.mp4"
+        value={alt}
+        media={media}
+        onChange={(id) => set({ media: { ...look.media, alt_ref: id } })}
+        onUploaded={onUploaded}
+        onFile={(f, m) => {
+          void mp4Codec(f).then((k) => setCodec((prev) => ({ ...prev, [m.id]: k })))
+        }}
+      />
+      {alt && codec[alt] === 'h264' && (
+        <p data-mac-copy-note className="-mt-1.5 text-[13px] text-text-3">
+          This MP4 is plain H.264, so on a Mac it plays with a solid back. Export it as HEVC with
+          alpha (Final Cut, Compressor, or ffmpeg with hevc_videotoolbox).
+        </p>
+      )}
+    </>
+  )
+}
+
 /** Library media of one kind, or an upload. */
 function MediaChoice({
   kind,
@@ -450,11 +488,14 @@ export function LookSection({ look, set, advanced, ev, media, onUploaded }: Sect
             onPick={(m) =>
               set({
                 media: m
-                  ? { kind: m.kind === 'video' ? 'video' : 'image', ref: m.id }
+                  ? { kind: m.kind === 'video' ? 'video' : 'image', ref: m.id, alt_ref: null }
                   : { kind: 'emblem', ref: null },
               })
             }
           />
+        )}
+        {look.media.kind === 'video' && (
+          <MacCopy look={look} set={set} media={media} onUploaded={onUploaded} />
         )}
       </Group>
       {look.layout !== 'text' && look.media.kind !== 'none' && (

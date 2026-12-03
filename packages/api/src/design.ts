@@ -1022,6 +1022,7 @@ export function designMediaIds(d: Design): string[] {
     for (const l of alertLooksList(d.content))
       for (const v of l?.variations ?? []) {
         push(v.look.media.ref)
+        push(v.look.media.alt_ref)
         push(v.look.sound.ref)
       }
   const layers =
@@ -1045,6 +1046,7 @@ export function remapMedia<T extends Design>(d: T, map: Record<string, string>):
     for (const l of alertLooksList(c.content))
       for (const v of l?.variations ?? []) {
         v.look.media.ref = swap(v.look.media.ref)
+        if (v.look.media.alt_ref) v.look.media.alt_ref = swap(v.look.media.alt_ref)
         v.look.sound.ref = swap(v.look.sound.ref)
       }
   const layers =
@@ -1809,6 +1811,12 @@ export function validateLook(path: string, l: AlertLook): string | null {
       : null,
     l.media.ref !== null && !isMediaRef(l.media.ref)
       ? `${path}.media.ref: "${clip(l.media.ref)}" isn't a file from your media library.`
+      : null,
+    l.media.alt_ref && l.media.kind !== 'video'
+      ? `${path}.media.alt_ref: a Mac copy is only for a video.`
+      : null,
+    l.media.alt_ref && !isMediaRef(l.media.alt_ref)
+      ? `${path}.media.alt_ref: "${clip(l.media.alt_ref)}" isn't a file from your media library.`
       : null,
     ...(['text_x', 'text_y', 'media_x', 'media_y'] as const).map((k) =>
       within(`${path}.offsets.${k}`, l.offsets[k], -400, 400, ' px'),
