@@ -236,7 +236,9 @@ export function readableStoreVersion(v: string): boolean {
 
 /** Whether `a` is a newer version than `b`: the engine's comparison. What can't be read is never newer. */
 /** "Needs Ferrocast 4.0.0 or later" for an item this Ferrocast is too old for, else null. */
-export function storeNeedsAppText(item: Pick<StoreItem, 'needs_newer_app' | 'min_app_version'>): string | null {
+export function storeNeedsAppText(
+  item: Pick<StoreItem, 'needs_newer_app' | 'min_app_version'>,
+): string | null {
   if (!item.needs_newer_app) return null
   return item.min_app_version
     ? `Needs Ferrocast ${item.min_app_version} or later`
