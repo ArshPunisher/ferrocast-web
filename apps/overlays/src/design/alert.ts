@@ -11,6 +11,7 @@ import designCss from '../styles/design-alert.css?inline'
 import { el, mediaRef, safeText, warnOnce } from '../dom'
 import { fontStack } from './fonts'
 import { EASE_IN, EASE_OUT, IN, OUT, appendSplitWords, textAnimation, type Animate } from './motion'
+import { isTextLoop, runTextLoop } from './text-motion'
 import { isMotionIn, isMotionOut, isMotionText, motionOf, motionPlan } from '@ferrocast/api/motion'
 import {
   Clock,
@@ -473,6 +474,14 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
           t0,
           A,
         )
+      // 4.1: the letters' loop starts once the headline has arrived and runs until the exit.
+      const loop = look.anim?.text_loop
+      if (!low && loop && loop !== 'none' && isTextLoop(loop)) {
+        const saved = ctx.off
+        ctx.off = 0
+        runTextLoop(loop, ctx, (plan.textAt + plan.text) * ctx.speed)
+        ctx.off = saved
+      }
       if (!low && motion.idle !== 'none')
         enterClock.at(wait + plan.enter, () => (idle = runIdle(motion.idle, ctx)))
       const shard = text.querySelector('.spot-corner .sh, .spot-edge .sh, .spot-badge .sh')

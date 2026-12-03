@@ -11,6 +11,7 @@ import type {
   MotionParticles,
   MotionRecipe,
   TextAnim,
+  TextLoop,
 } from '@ferrocast/api/types'
 import { EXIT_MS, RECIPES, entranceTiming, motionOf, springOf } from '@ferrocast/api/motion'
 import {
@@ -23,9 +24,10 @@ import {
   type MotionHost,
   type MotionView,
 } from './motion-engine'
+import { isTextLoop, runTextLoop } from './text-motion'
 import { Particles } from './motion-fx'
 
-export type SwatchKind = 'in' | 'text' | 'out' | 'idle' | 'parts' | 'recipe'
+export type SwatchKind = 'in' | 'text' | 'loop' | 'out' | 'idle' | 'parts' | 'recipe'
 
 export interface MotionSwatch {
   start(): void
@@ -61,6 +63,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .fa-ghost,.fa-ghost *{background:transparent!important;box-shadow:none!important;color:var(--gc)!important;border-color:var(--gc)!important}
 .fa-ring{inset:auto;left:50%;top:50%;border-radius:50%;border:1px solid color-mix(in srgb,var(--ring,#33d4ff) 55%,#fff);box-shadow:0 0 6px var(--ring,#33d4ff)}
 .fa-pour{border-radius:5px;background:linear-gradient(180deg,#fff1c2 0%,#ffc04d 18%,#ff9a1a 55%,#d95f00 100%)}
+.ch.fa-halo{position:relative}.ch.fa-halo::after{content:attr(data-halo) / '';position:absolute;inset:0;color:transparent;text-shadow:0 0 .28em var(--fa-halo),0 0 .7em var(--fa-halo);opacity:.15}
 .fa-caret{display:inline-block;width:.09em;height:.95em;margin-left:.06em;vertical-align:-.1em;background:var(--hl)}
 `
 
@@ -230,6 +233,9 @@ export function mountMotionSwatch(
       const ctx = ctxFor(m)
       const T = runText(id as TextAnim, ctx, 0)
       next = T / speed + 900
+    } else if (kind === 'loop') {
+      if (isTextLoop(id)) runTextLoop(id as TextLoop, ctxFor(m), 0)
+      next = 3600
     } else if (kind === 'out') {
       clock.at(450, () => runExit(id as MotionOut, ctxFor(m)))
       next = 450 + EXIT_MS[id as MotionOut] / speed + 350

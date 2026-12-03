@@ -28,6 +28,7 @@ import {
 } from '@ferrocast/api/motion'
 import { textAnimation, type Animate } from './motion'
 import { Particles } from './motion-fx'
+import { QUICK_TEXT, runQuickText } from './text-motion'
 import { playImpact, type ImpactSound } from './impact-sound'
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
@@ -1384,7 +1385,7 @@ export function runText(id: TextAnim, c: Ctx, d0: number): number {
       return end - d0 + 40
     }
     default:
-      return 0
+      return QUICK_TEXT.has(id) ? runQuickText(id, c, d0) : 0
   }
 }
 
