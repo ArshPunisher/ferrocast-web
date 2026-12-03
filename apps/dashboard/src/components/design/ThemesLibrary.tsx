@@ -13,7 +13,12 @@ import {
   Sparkle,
   Storefront,
 } from '@phosphor-icons/react'
-import type { Design, StoreUndoSummary, ThemeDesign } from '@ferrocast/api'
+import {
+  storeNeedsAppText,
+  type Design,
+  type StoreUndoSummary,
+  type ThemeDesign,
+} from '@ferrocast/api'
 import { Badge, Button, Input, Select, Skeleton, cx } from '@ferrocast/ui'
 import { LoadError } from '../Panel'
 import { useThemeStore } from '../../lib/theme-store'
@@ -118,6 +123,8 @@ function Card({
 }) {
   const titleId = `lib-${entry.key.replace(/[^a-z0-9_-]/gi, '_')}`
   const action = actionOf(entry)
+  // A pack for a newer Ferrocast is listed, but can't be installed or updated yet.
+  const needsApp = action !== 'use' && entry.store ? storeNeedsAppText(entry.store) : null
   const undo = undoOf(entry, lastUndo)
   const badges = badgeOf(entry)
   const genre = entry.pills.find((p) => p !== 'animated' && p !== 'vertical')
@@ -183,15 +190,18 @@ function Card({
           size="sm"
           variant="primary"
           busy={busy}
+          disabled={!!needsApp}
           icon={action === 'use' ? undefined : <DownloadSimple size={14} />}
           onClick={onPrimary}
           className="flex-[2]"
         >
-          {action === 'install'
-            ? 'Install'
-            : action === 'update'
-              ? `Update to ${entry.store?.version ?? ''}`.trim()
-              : 'Use theme'}
+          {needsApp
+            ? needsApp
+            : action === 'install'
+              ? 'Install'
+              : action === 'update'
+                ? `Update to ${entry.store?.version ?? ''}`.trim()
+                : 'Use theme'}
         </Button>
         {undo && (
           <Button
@@ -283,6 +293,7 @@ export function ThemesLibrary({
 
   const primary = (e: LibraryEntry) => {
     const action = actionOf(e)
+    if (action !== 'use' && e.store && storeNeedsAppText(e.store)) return
     if (action === 'install' && e.store) return void store.install(e.store)
     if (action === 'update' && e.store) return void store.update(e.store)
     if (e.design && e.local) return startUse(e)
@@ -311,8 +322,11 @@ export function ThemesLibrary({
   const sheetPrimary =
     open && open.store && actionOf(open) !== 'use'
       ? {
-          label: actionOf(open) === 'install' ? 'Install' : `Update to ${open.store.version}`,
+          label:
+            storeNeedsAppText(open.store) ??
+            (actionOf(open) === 'install' ? 'Install' : `Update to ${open.store.version}`),
           busy: busyOf(open),
+          disabled: !!storeNeedsAppText(open.store),
           onClick: () => primary(open),
         }
       : undefined
