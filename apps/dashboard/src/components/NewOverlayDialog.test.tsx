@@ -42,12 +42,18 @@ const click = (el: HTMLElement) => act(async () => el.click())
 type Setup = {
   client: FerroClient
   create: ReturnType<typeof vi.spyOn>
+  request: ReturnType<typeof vi.spyOn>
   created: Overlay[]
   closed: { n: number }
 }
 
 async function mount(
-  opts: { overlays?: Overlay[]; studio?: boolean; studioSize?: [number, number] } = {},
+  opts: {
+    overlays?: Overlay[]
+    studio?: boolean
+    studioSize?: [number, number]
+    headless?: boolean
+  } = {},
 ): Promise<Setup> {
   // A browser tab has no Studio; the app's window has (`?studioEngine=1` in demo mode).
   engine = new DemoEngine({
@@ -62,7 +68,11 @@ async function mount(
     await api.setStudioSettings({ ...saved, width: opts.studioSize[0], height: opts.studioSize[1] })
   }
   const create = vi.spyOn(client, 'createOverlay')
-  useLive.setState({ conn: { client } as never })
+  const request = vi.spyOn(client, 'request')
+  useLive.setState({
+    conn: { client } as never,
+    status: (opts.headless ? { headless: true } : null) as never,
+  })
   const created: Overlay[] = []
   const closed = { n: 0 }
   const host = document.body.appendChild(document.createElement('div'))
@@ -81,7 +91,7 @@ async function mount(
     )
   })
   await flush()
-  return { client, create, created, closed }
+  return { client, create, request, created, closed }
 }
 
 beforeEach(() => {
@@ -101,7 +111,7 @@ afterEach(async () => {
   engine = null
   vi.restoreAllMocks()
   document.body.innerHTML = ''
-  useLive.setState({ conn: null, connectors: null })
+  useLive.setState({ conn: null, connectors: null, status: null })
   currentToasts().forEach((t) => dismissToast(t.id))
   location.hash = ''
 })
@@ -190,6 +200,17 @@ describe('NewOverlayDialog (S6: size first)', () => {
     await mount()
     expect(dialog().querySelector('input[value="studio"]')).toBeNull()
     expect(dialog().textContent).not.toContain('Your Studio is')
+    expect(dialog().textContent).toContain('Pick its size.')
+  })
+
+  it('on the headless server the Studio canvas is not asked for', async () => {
+    const { request } = await mount({ headless: true })
+    expect(
+      request.mock.calls.some(([, path]: unknown[]) =>
+        String(path).includes('/studio/engine/settings'),
+      ),
+    ).toBe(false)
+    expect(dialog().querySelector('input[value="studio"]')).toBeNull()
     expect(dialog().textContent).toContain('Pick its size.')
   })
 

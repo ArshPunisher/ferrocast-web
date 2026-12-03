@@ -22,6 +22,7 @@ import {
 import { Button, Dialog, Field, Input, Select, cx, toast } from '@ferrocast/ui'
 import { useClient } from '../lib/hooks'
 import { go } from '../lib/router'
+import { useLive } from '../lib/store'
 import { useEngine } from './studio/desk/common'
 
 type SizeKey = (typeof OVERLAY_SIZES)[number]['key'] | 'studio' | 'custom'
@@ -115,6 +116,8 @@ export function NewOverlayDialog({
 }) {
   const client = useClient()
   const engine = useEngine()
+  // The headless server has no Studio: its canvas is not asked for (the answer is always a 422).
+  const headless = useLive((s) => s.status?.headless === true)
   const uid = useId()
   const [name, setName] = useState('')
   const [size, setSize] = useState<SizeKey>('1080p')
@@ -145,6 +148,7 @@ export function NewOverlayDialog({
     // Whatever the last opening learned is stale: the card stays out until this lookup
     // answers with a size the engine accepts, so a quick click never sends an old size.
     setStudio(null)
+    if (headless) return
     let live = true
     void engine
       .studioSettings()
@@ -162,7 +166,7 @@ export function NewOverlayDialog({
     return () => {
       live = false
     }
-  }, [open, engine])
+  }, [open, engine, headless])
 
   // The studio card can disappear while it is picked (a late answer never picks it for you).
   const effectiveSize: SizeKey = size === 'studio' && !studio ? '1080p' : size
