@@ -1094,6 +1094,11 @@ export function LayerSettings({
   const c = w.config
   const widgetId = w.id
   const expectedType = c.type
+  // The flip cards and rolling digits draw the clock themselves: a text motion cannot run on them.
+  const ownTimerMotion =
+    c.type === 'text' &&
+    !!c.countdown &&
+    (c.countdown_look === 'flip' || c.countdown_look === 'roll')
   const set = (p: Partial<LayerConfig>, merge = false) =>
     onPatch(
       widgetId,
@@ -1234,11 +1239,20 @@ export function LayerSettings({
             onChange={(v) => set({ color2: v }, true)}
           />
         )}
-        <Field label="Text motion">
+        <Field
+          label="Text motion"
+          hint={
+            ownTimerMotion
+              ? 'The flip and roll timers each have their own motion, so a text motion is off here.'
+              : undefined
+          }
+          hintVisible
+        >
           {(p) => (
             <Select
               {...p}
-              value={c.text_anim ?? 'none'}
+              disabled={ownTimerMotion}
+              value={ownTimerMotion ? 'none' : (c.text_anim ?? 'none')}
               onChange={(e) => opt('text_anim', e.target.value === 'none' ? '' : e.target.value)}
             >
               {TEXT_ANIMS.map((id) => (

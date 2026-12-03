@@ -270,3 +270,93 @@ describe('drift: a slow camera move on a layer', () => {
     expect(frames).toMatch(/0%,\s*100%\s*\{[^}]*scale\(1\)/)
   })
 })
+
+describe('countdown text takes the text motions', () => {
+  const countdown = (anim: string, extra: Record<string, unknown> = {}) =>
+    layer('cd', { type: 'text', text: '', countdown: 90, text_anim: anim, ...extra })
+  const timeEl = () => deepAll(root, '.fc-layer-text')[0]!
+
+  for (const anim of ['slice', 'flow', 'liquid', 'decode']) {
+    it(`${anim}: the clock is drawn as letters and the motion runs on them`, () => {
+      rt.apply(snapshot({}, overlay([countdown(anim)])))
+      vi.advanceTimersByTime(50)
+      const chars = letters()
+      expect(chars).toHaveLength(5)
+      // Decode scrambles the letters at first; the others show the clock straight away.
+      if (anim !== 'decode') expect(chars.map((c) => c.textContent).join('')).toBe('01:30')
+      expect(callsOn(chars).length).toBeGreaterThan(0)
+      vi.advanceTimersByTime(1000)
+      expect(timeEl().textContent).toBe('01:29')
+    })
+  }
+
+  it('a tick changes the digits in place: the letters (and their motion) are kept', () => {
+    rt.apply(snapshot({}, overlay([countdown('flow')])))
+    vi.advanceTimersByTime(50)
+    const before = letters()
+    vi.advanceTimersByTime(2000)
+    const after = letters()
+    expect(after).toHaveLength(5)
+    expect(after.every((c, i) => c === before[i])).toBe(true)
+    expect(timeEl().textContent).toBe('01:28')
+  })
+
+  it('a clock that changes width (1:00:00 to 59:59) is rebuilt and still readable', () => {
+    rt.apply(snapshot({}, overlay([countdown('flow', { countdown: 3601 })])))
+    vi.advanceTimersByTime(50)
+    expect(timeEl().textContent).toBe('1:00:01')
+    vi.advanceTimersByTime(2000)
+    expect(timeEl().textContent).toBe('59:59')
+    expect(
+      letters()
+        .map((c) => c.textContent)
+        .join(''),
+    ).toBe('59:59')
+  })
+
+  it('the system turning reduced motion off (or on) while it runs redraws the clock to match', () => {
+    let reduce = true
+    const listeners: (() => void)[] = []
+    vi.stubGlobal('matchMedia', () => ({
+      get matches() {
+        return reduce
+      },
+      addEventListener: (_: string, fn: () => void) => listeners.push(fn),
+      removeEventListener: () => undefined,
+    }))
+    try {
+      start(false)
+      rt.apply(snapshot({}, overlay([countdown('slice')])))
+      vi.advanceTimersByTime(1050)
+      expect(letters()).toHaveLength(0)
+      expect(timeEl().textContent).toBe('01:29')
+      reduce = false
+      listeners.forEach((f) => f())
+      expect(
+        letters()
+          .map((c) => c.textContent)
+          .join(''),
+      ).toBe('01:29')
+      vi.advanceTimersByTime(1000)
+      expect(
+        letters()
+          .map((c) => c.textContent)
+          .join(''),
+      ).toBe('01:28')
+      reduce = true
+      listeners.forEach((f) => f())
+      expect(letters()).toHaveLength(0)
+      expect(timeEl().textContent).toBe('01:28')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('reduced motion keeps the plain clock', () => {
+    start(true)
+    rt.apply(snapshot({}, overlay([countdown('slice')])))
+    vi.advanceTimersByTime(2050)
+    expect(timeEl().textContent).toBe('01:28')
+    expect(callsOn(letters())).toHaveLength(0)
+  })
+})
