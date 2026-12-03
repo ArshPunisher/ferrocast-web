@@ -1644,4 +1644,33 @@ describe('AlertsStage (S4) platform rail filtering, clone-on-write, and Test vs 
       'Local draft {name}',
     )
   })
+  it('a Save from a built-in design is refused when another screen switched the active design', async () => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0, setupDone: true })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    await client.setActiveAlertDesign(null)
+    const host = await mountStage(client)
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[data-event-row="sub"] button')!.click(),
+    )
+    await act(async () => buttonByText(host, 'Message').click())
+    await act(async () => typeInto(headline(host), 'Mine {name}'))
+
+    // Another screen makes its own design the active one.
+    const other = (await client.createDesign(newAlertDesign('Other screen'))) as AlertDesign
+    await client.useDesign(other.id)
+    await act(async () => {
+      useLive.setState((s) => ({ resyncs: s.resyncs + 1 }))
+    })
+    await flushTicks(40, () => !!host.querySelector('[data-testid="design-stale"]'))
+
+    const before = (await client.designs('alert')).length
+    await act(async () => buttonByText(host, 'Save').click())
+    await flushTicks(40)
+
+    // Nothing was made or switched: the other screen's design is still the active one.
+    expect((await client.activeAlertDesign()).design_id).toBe(other.id)
+    expect((await client.designs('alert')).length).toBe(before)
+    expect(host.textContent).toContain('Unsaved changes')
+    expect(headline(host).value).toBe('Mine {name}')
+  })
 })
