@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowCounterClockwise, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react'
 import {
   createOverlay,
@@ -9,6 +9,7 @@ import {
 import overlayCss from '@ferrocast/overlays/styles.css?inline'
 import type { Overlay, OverlayState, RenderedAlert } from '@ferrocast/api'
 import { IconButton, cx } from '@ferrocast/ui'
+import type { PreviewMedia } from '../lib/media-url'
 
 /** A Shadow DOM host with the overlay stylesheet, so overlay CSS and streamer CSS never leak. */
 function useShadowRoot(): [React.RefObject<HTMLDivElement | null>, HTMLElement | null] {
@@ -192,16 +193,24 @@ export function OverlayPreview({
   state,
   className,
   live = false,
+  media,
 }: {
   overlay: Overlay
   state: OverlayState
   className?: string
   live?: boolean
+  /** Where the streamer's own files load from (see `usePreviewMedia`). */
+  media?: PreviewMedia | undefined
 }) {
   const [host, root] = useShadowRoot()
   const rt = useRef<OverlayRuntime | null>(null)
   const latest = useRef({ overlay, state })
-  latest.current = { overlay, state }
+  const mediaProps = useRef(media)
+  const appliedMediaKey = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    latest.current = { overlay, state }
+    mediaProps.current = media
+  })
   const applied = useRef<{ overlay: Overlay; state: OverlayState } | null>(null)
   const seq = useRef(0)
   const frame = useRef(0)
@@ -277,9 +286,19 @@ export function OverlayPreview({
       }
     })
   }
+  // Recreate the runtime only on mount or `live` switch; media URL updates refresh layers in place
+  // so playing videos are not restarted when another layer's media or poster changes.
+  const mediaKey = media ? `r:${media.key}` : ''
   useEffect(() => {
     if (!root) return
-    const r = createOverlay(root, { audio: false, fit: 'contain', lowMotion: !live })
+    const curMedia = mediaProps.current
+    appliedMediaKey.current = curMedia ? `r:${curMedia.key}` : ''
+    const r = createOverlay(root, {
+      audio: false,
+      fit: 'contain',
+      lowMotion: !live,
+      ...(curMedia ? { mediaUrl: (id: string) => mediaProps.current?.resolve(id) ?? null } : {}),
+    })
     rt.current = r
     applied.current = { ...latest.current }
     pending.current = { config: false, state: false, snapshot: false }
@@ -290,10 +309,18 @@ export function OverlayPreview({
       frame.current = 0
       pending.current = { config: false, state: false, snapshot: false }
       applied.current = null
+      appliedMediaKey.current = null
       r.destroy()
       rt.current = null
     }
   }, [root, live])
+  useEffect(() => {
+    if (!rt.current || appliedMediaKey.current === mediaKey) return
+    appliedMediaKey.current = mediaKey
+    rt.current.setMediaUrl(
+      mediaProps.current ? (id: string) => mediaProps.current?.resolve(id) ?? null : null,
+    )
+  }, [mediaKey])
   useEffect(() => {
     if (!rt.current || overlay === applied.current?.overlay) return
     schedule('config')

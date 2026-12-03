@@ -8,6 +8,7 @@ import {
   formatMoney,
   isAlertable,
 } from '@ferrocast/api/format'
+import { TEXT_ANIMS } from '@ferrocast/api/design'
 import { renderSafeTemplate } from '@ferrocast/api/template'
 import type {
   EventsConfig,
@@ -17,9 +18,12 @@ import type {
   LabelSource,
   LabelTrainView,
   Platform,
+  TextAnim,
   ViewersConfig,
   Widget,
 } from '@ferrocast/api/types'
+import { appendSplitWords } from '../design/motion'
+import { playTextMotion, type TextMotionHandle } from '../design/motion-engine'
 import { el, platformGlyph, safeText, textSpan, themeOf } from '../dom'
 import { place, type WidgetContext, type WidgetView } from '../widget'
 
@@ -180,6 +184,12 @@ export class LabelWidget implements WidgetView {
   private id = ''
   private source: LabelSource = 'latest_follower'
   private template = '{value}'
+  private textAnim: TextAnim = 'none'
+  private lastText = ''
+  /** What the entrance animation last played for; `null` while hidden. */
+  private lastAnimKey: string | null = null
+  private textMotion: TextMotionHandle | null = null
+  private visible = true
   private readonly text = textSpan('fc-label-text', '')
   private train: LabelTrainView | null = null
   /** The train whose countdown ran out; it stays hidden until a different one arrives. */
@@ -191,6 +201,7 @@ export class LabelWidget implements WidgetView {
     w: Widget & { kind: 'label' },
     private readonly ctx: WidgetContext,
   ) {
+    this.visible = ctx.visible?.() ?? true
     this.el = el('section', 'fc-w fc-w-label')
     this.el.appendChild(this.text)
     this.update(w)
@@ -202,27 +213,33 @@ export class LabelWidget implements WidgetView {
     const cfg = w.config as LabelConfig | undefined
     this.source = cfg?.source ?? 'latest_follower'
     this.template = typeof cfg?.template === 'string' && cfg.template ? cfg.template : '{value}'
+    const nextAnim: TextAnim =
+      typeof cfg?.text_anim === 'string' && TEXT_ANIMS.includes(cfg.text_anim)
+        ? cfg.text_anim
+        : 'none'
+    const animChanged = nextAnim !== this.textAnim
+    this.textAnim = nextAnim
     this.el.dataset.theme = themeOf(cfg?.theme)
     place(this.el, w)
-    this.onState()
+    this.onState(animChanged)
   }
 
   onSnapshot(): void {
     this.onState()
   }
 
-  onState(): void {
+  onState(forceAnim = false): void {
     const tr = this.ctx.state.label_trains?.[this.id]
     if (this.source === 'hype_train' && tr && typeof tr === 'object') {
       if (!tr.active || tr.remaining_ms <= 0) {
         this.clearTrain()
-        this.setText('')
+        this.setText('', forceAnim)
         return
       }
       if (tr === this.expiredTrain) {
         // The countdown already ran out: the state still holds that same train until a new one
         // arrives, and an unrelated frame must not start it again.
-        this.setText('')
+        this.setText('', forceAnim)
         return
       }
       if (tr !== this.train) {
@@ -231,19 +248,94 @@ export class LabelWidget implements WidgetView {
         this.trainDeadlineMs = Date.now() + Math.max(0, tr.remaining_ms)
       }
       this.ensureClock()
-      this.renderTrain()
+      this.renderTrain(forceAnim)
       return
     }
 
     this.clearTrain()
     const v = this.ctx.state.labels?.[this.id]
-    this.setText(typeof v === 'string' ? v : '')
+    this.setText(typeof v === 'string' ? v : '', forceAnim)
   }
 
-  private setText(raw: string): void {
+  /**
+   * `animKey` says when the text "really changed" for the entrance animation. It defaults to the
+   * text itself; the hype train passes the text without its countdown so a tick does not replay it.
+   */
+  private setText(raw: string, forceAnim = false, animKey?: string): void {
     const t = safeText(raw, 200)
-    if (this.text.textContent !== t) this.text.textContent = t
-    this.el.hidden = t.trim() === ''
+    const key = animKey ?? t
+    const changed = this.lastAnimKey !== key
+    this.lastText = t
+    const hidden = t.trim() === ''
+    this.el.hidden = hidden
+    if (hidden) {
+      this.lastAnimKey = null
+      this.stopTextMotion()
+      if (this.text.textContent !== '') this.text.textContent = ''
+      return
+    }
+    if (this.textAnim === 'none' || this.ctx.lowMotion()) {
+      this.lastAnimKey = key
+      this.stopTextMotion()
+      if (this.text.textContent !== t || this.text.childElementCount > 0) this.text.textContent = t
+      return
+    }
+    if (!changed && !forceAnim && this.text.childElementCount > 0) {
+      // Same meaning, new digits (a countdown tick): keep the playing animation and its nodes
+      // when word lengths match; when width changes, rebuild the letters without replaying.
+      if (!this.patchLetters(t)) {
+        this.stopTextMotion()
+        this.text.replaceChildren()
+        appendSplitWords(this.text, t, { wordClass: 'w', letters: true })
+      }
+      return
+    }
+    this.lastAnimKey = key
+    this.stopTextMotion()
+    this.text.replaceChildren()
+    appendSplitWords(this.text, t, { wordClass: 'w', letters: true })
+    this.textMotion = playTextMotion({
+      textId: this.textAnim,
+      chars: () => Array.from(this.text.querySelectorAll<HTMLElement>('.ch')),
+      highlights: () => [this.text],
+      lowMotion: this.ctx.lowMotion(),
+    })
+    if (!this.visible) this.textMotion.pause()
+  }
+
+  /** Rewrites the letters in place; false when the word layout differs and a rebuild is needed. */
+  private patchLetters(t: string): boolean {
+    const words = t.split(/\s+/).filter((w) => w !== '')
+    const spans = Array.from(this.text.querySelectorAll<HTMLElement>(':scope > .w'))
+    if (words.length !== spans.length) return false
+    const next = words.map((w) => Array.from(w))
+    for (const [i, span] of spans.entries()) {
+      if (span.querySelectorAll('.ch').length !== (next[i]?.length ?? -1)) return false
+    }
+    for (const [i, span] of spans.entries()) {
+      const chars = span.querySelectorAll<HTMLElement>('.ch')
+      for (const [j, ch] of chars.entries()) {
+        const c = next[i]?.[j] ?? ''
+        if (ch.textContent !== c) ch.textContent = c
+      }
+    }
+    return true
+  }
+
+  private stopTextMotion(): void {
+    this.textMotion?.stop()
+    this.textMotion = null
+  }
+
+  onVisibility(visible: boolean): void {
+    this.visible = visible
+    if (visible) this.textMotion?.resume()
+    else this.textMotion?.pause()
+  }
+
+  onMotion(): void {
+    if (this.lastText.trim() !== '')
+      this.setText(this.lastText, true, this.lastAnimKey ?? undefined)
   }
 
   private ensureClock(): void {
@@ -260,38 +352,50 @@ export class LabelWidget implements WidgetView {
     delete this.el.dataset.train
   }
 
-  private renderTrain(): void {
+  private renderTrain(forceAnim = false): void {
     const tr = this.train
     if (!tr || !tr.active) {
       this.clearTrain()
-      this.setText('')
+      this.setText('', forceAnim)
       return
     }
     const remMs = Math.max(0, this.trainDeadlineMs - Date.now())
     if (remMs <= 0) {
       this.expiredTrain = tr
       this.clearTrain()
-      this.setText('')
+      this.setText('', forceAnim)
       return
     }
     const timer = formatCountdown(remMs)
-    const summary = `Lv.${tr.level} · ${tr.events} events · ${timer}`
     const latest = tr.latest_actor ?? ''
-    const rendered = renderSafeTemplate(this.template, {
-      value: summary,
-      name: summary,
-      level: String(tr.level),
-      count: String(tr.events),
-      events: String(tr.events),
-      contributors: String(tr.contributors),
-      timer,
+    const vars = (clock: string) => {
+      const summary = `Lv.${tr.level} · ${tr.events} events${clock ? ` · ${clock}` : ''}`
+      return {
+        value: summary,
+        name: summary,
+        level: String(tr.level),
+        count: String(tr.events),
+        events: String(tr.events),
+        contributors: String(tr.contributors),
+        timer: clock,
+        latest,
+      }
+    }
+    const rendered = renderSafeTemplate(this.template, vars(timer))
+    // The entrance animation replays when the train changes (level, events, who), never on a
+    // countdown tick, so include those train fields alongside the clockless rendered text.
+    const animKey = JSON.stringify([
+      renderSafeTemplate(this.template, vars('')),
+      tr.level,
+      tr.events,
       latest,
-    })
+    ])
     this.el.dataset.train = 'active'
-    this.setText(rendered)
+    this.setText(rendered, forceAnim, animKey)
   }
 
   destroy(): void {
+    this.stopTextMotion()
     this.clearTrain()
     this.el.remove()
   }

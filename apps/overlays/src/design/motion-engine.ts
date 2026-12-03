@@ -17,13 +17,16 @@ import type {
   TextAnim,
 } from '@ferrocast/api/types'
 import {
+  DEFAULT_MOTION,
   PALETTES,
   entranceTiming,
+  isMotionText,
   springOf,
   staggerFor,
   typeStep,
   type Spring,
 } from '@ferrocast/api/motion'
+import { textAnimation, type Animate } from './motion'
 import { Particles } from './motion-fx'
 import { playImpact, type ImpactSound } from './impact-sound'
 
@@ -1260,6 +1263,152 @@ export function runText(id: TextAnim, c: Ctx, d0: number): number {
       return (n - 1) * stg + sp.dur
     default:
       return 0
+  }
+}
+
+export interface TextMotionHandle {
+  pause(): void
+  resume(): void
+  stop(): void
+}
+
+/**
+ * Runs any `TextAnim` (1.0 or 1.1) against an arbitrary set of `.ch` spans / highlight elements
+ * (used by text layers and live labels, reusing the alert text animation implementation).
+ */
+export function playTextMotion(opts: {
+  textId: TextAnim
+  chars: () => HTMLElement[]
+  highlights?: () => HTMLElement[]
+  colors?: { accent?: string; highlight?: string; text?: string }
+  delayMs?: number
+  lowMotion?: boolean
+}): TextMotionHandle {
+  const noop: TextMotionHandle = { pause() {}, resume() {}, stop() {} }
+  if (opts.lowMotion || opts.textId === 'none') return noop
+
+  const clock = new Clock()
+  const anims: Animation[] = []
+  // Track only animations still running when paused so finished ones are not rewound on resume.
+  const pausedAnims = new Set<Animation>()
+  const tidy: (() => void)[] = []
+  let paused = false
+  let stopped = false
+  const delay = Number.isFinite(opts.delayMs) ? Math.max(0, opts.delayMs ?? 0) : 0
+
+  const isInProgress = (an: Animation): boolean => {
+    try {
+      const state: string | undefined = an.playState
+      return state === 'running' || state === undefined
+    } catch {
+      return false
+    }
+  }
+
+  const pauseIfRunning = (an: Animation): void => {
+    if (!isInProgress(an)) return
+    pausedAnims.add(an)
+    try {
+      an.pause()
+    } catch {
+      /* ignore mock */
+    }
+  }
+
+  const track = (an: Animation): Animation => {
+    anims.push(an)
+    if (paused) pauseIfRunning(an)
+    return an
+  }
+
+  if (isMotionText(opts.textId)) {
+    const noopEl = document.createElement('div')
+    const view: MotionView = {
+      W: 800,
+      H: 450,
+      stage: noopEl,
+      punch: noopEl,
+      shk: noopEl,
+      wrap: noopEl,
+      card: noopEl,
+      chars: opts.chars,
+      sheen: null,
+      flash: noopEl,
+      vig: noopEl,
+      fx: null as unknown as Particles,
+      colors: {
+        accent: opts.colors?.accent ?? '#33d4ff',
+        highlight: opts.colors?.highlight ?? '#ffa424',
+        text: opts.colors?.text ?? '#eef0f4',
+      },
+      mini: true,
+      clone: () => noopEl,
+    }
+    const host: MotionHost = {
+      clock,
+      track,
+      sound: false,
+      ownSound: false,
+      volume: 0,
+      onEnd: (fn) => void tidy.push(fn),
+    }
+    const ctx = new Ctx(view, DEFAULT_MOTION, host, 1)
+    runText(opts.textId, ctx, delay * ctx.speed)
+  } else {
+    const animateFn: Animate = (node, kf, animOpts) => {
+      if (!kf.length || typeof (node as HTMLElement).animate !== 'function') return null
+      try {
+        return track((node as HTMLElement).animate(kf, animOpts))
+      } catch {
+        return null
+      }
+    }
+    const ch = opts.chars()
+    const hl = opts.highlights?.() ?? ch
+    textAnimation(opts.textId, ch, hl, delay, animateFn)
+  }
+
+  return {
+    pause() {
+      if (stopped || paused) return
+      paused = true
+      clock.pause()
+      for (const a of anims) pauseIfRunning(a)
+    },
+    resume() {
+      if (stopped || !paused) return
+      paused = false
+      clock.resume()
+      for (const a of pausedAnims) {
+        try {
+          const state: string | undefined = a.playState
+          if (state !== 'finished' && state !== 'idle') a.play()
+        } catch {
+          /* ignore */
+        }
+      }
+      pausedAnims.clear()
+    },
+    stop() {
+      if (stopped) return
+      stopped = true
+      pausedAnims.clear()
+      clock.kill()
+      for (const fn of tidy.splice(0)) {
+        try {
+          fn()
+        } catch {
+          /* already gone */
+        }
+      }
+      for (const a of anims.splice(0)) {
+        try {
+          a.cancel()
+        } catch {
+          /* ignore */
+        }
+      }
+    },
   }
 }
 

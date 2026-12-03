@@ -169,6 +169,8 @@ export class FerroClient {
   private readonly guard: ClientOptions['guard']
   private readonly ticket: ClientOptions['ticket']
   private mediaTicket: { ticket: string; until: number } | null = null
+  private mediaAuthGen = 0
+  private readonly mediaAuthListeners = new Set<() => void>()
 
   constructor(opts: ClientOptions) {
     this.base = opts.base.replace(/\/+$/, '')
@@ -205,8 +207,28 @@ export class FerroClient {
     return this.token
   }
 
+  /** Subscribes to changes in the session token or phone media ticket used by `mediaUrl`. */
+  subscribeMediaAuth(listener: () => void): () => void {
+    this.mediaAuthListeners.add(listener)
+    return () => {
+      this.mediaAuthListeners.delete(listener)
+    }
+  }
+
+  /** Monotonic version incremented whenever `setToken` or `refreshMediaTicket` updates media URL auth. */
+  get mediaAuthVersion(): number {
+    return this.mediaAuthGen
+  }
+
+  private notifyMediaAuth(): void {
+    this.mediaAuthGen += 1
+    for (const listener of this.mediaAuthListeners) listener()
+  }
+
   setToken(token: string | null): void {
+    if (this.token === token) return
     this.token = token
+    this.notifyMediaAuth()
   }
 
   /** WebSocket URL for the live socket (API.md §5), with the session in the query. */
@@ -236,7 +258,9 @@ export class FerroClient {
   async refreshMediaTicket(now = Date.now()): Promise<void> {
     if (!this.ticket || (this.mediaTicket && this.mediaTicket.until - now > 60_000)) return
     const t = await this.ticket('media')
+    const prev = this.mediaTicket?.ticket ?? null
     this.mediaTicket = { ticket: t.ticket, until: now + t.expires_in * 1000 }
+    if (prev !== t.ticket) this.notifyMediaAuth()
   }
 
   /**

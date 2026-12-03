@@ -95,6 +95,7 @@ export class EmoteWallWidget implements WidgetView {
     private readonly ctx: WidgetContext,
     private readonly preview = false,
   ) {
+    this.visible = ctx.visible?.() ?? true
     this.cfg = parseConfig((w.config ?? {}) as unknown as Record<string, unknown>)
     this.tokens = Math.min(this.cfg.maxEmotes, MAX_SPAWN_PER_SEC)
     this.boxW = w.w

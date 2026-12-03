@@ -43,9 +43,15 @@ export const FX_PALETTE: Record<FxPreset, Palette> = {
   coderain: { a: '#3cff8c', b: '#d7ffe6', bg: '#020806' },
   orbit: { a: '#ffb070', b: '#5a1f4a', bg: '#04040a' },
   sonar: { a: '#50dcff', b: '#a0f0ff', bg: '#010a10' },
+  confetti: { a: '#ff4fa3', b: '#33d4ff', bg: '#0a0d14' },
+  embers: { a: '#ff6a00', b: '#ffd23f', bg: '#0d0604' },
+  snow: { a: '#e9f4ff', b: '#7ec8ff', bg: '#07111e' },
+  sparkles: { a: '#ffd86b', b: '#33d4ff', bg: '#080b14' },
 }
 
 const TAU = Math.PI * 2
+/** Positive modulo in `[0, m)` so negative drift never wraps particles off-canvas. */
+const wrap = (v: number, m: number): number => ((v % m) + m) % m
 /** A seeded random, so a preset draws the same world every frame. */
 export const rnd = (seed: number) => {
   let s = seed % 2147483647 || 1
@@ -64,6 +70,57 @@ export function alpha(hex: string, a: number): string {
 const fill = (f: Frame) => {
   f.g.fillStyle = f.p.bg
   f.g.fillRect(0, 0, f.w, f.h)
+}
+
+const glowCache = new Map<string, HTMLCanvasElement>()
+
+/** Draws a cached radial glow halo without per-particle canvas shadow filtering. */
+function drawGlow(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  color: string,
+  radius: number,
+  strength = 1,
+): void {
+  const r = Math.max(4, Math.min(180, Math.round(radius)))
+  if (typeof document !== 'undefined') {
+    const bucket = Math.max(8, Math.round(r / 4) * 4)
+    const key = `${color}:${bucket}`
+    let sprite = glowCache.get(key)
+    if (!sprite) {
+      sprite = document.createElement('canvas')
+      sprite.width = bucket * 2
+      sprite.height = bucket * 2
+      const sg = sprite.getContext('2d')
+      if (sg) {
+        const grad = sg.createRadialGradient(bucket, bucket, bucket * 0.1, bucket, bucket, bucket)
+        grad.addColorStop(0, alpha(color, 0.72))
+        grad.addColorStop(0.45, alpha(color, 0.24))
+        grad.addColorStop(1, alpha(color, 0))
+        sg.fillStyle = grad
+        sg.fillRect(0, 0, sprite.width, sprite.height)
+        if (glowCache.size >= 64) {
+          const oldest = glowCache.keys().next().value
+          if (oldest !== undefined) glowCache.delete(oldest)
+        }
+        glowCache.set(key, sprite)
+      } else {
+        sprite = undefined
+      }
+    }
+    if (sprite) {
+      const prev = g.globalAlpha
+      g.globalAlpha = prev * Math.max(0, Math.min(1, strength))
+      g.drawImage(sprite, x - r, y - r, r * 2, r * 2)
+      g.globalAlpha = prev
+      return
+    }
+  }
+  g.fillStyle = alpha(color, 0.22 * strength)
+  g.beginPath()
+  g.arc(x, y, r, 0, TAU)
+  g.fill()
 }
 
 const DRAW: Record<FxPreset, (f: Frame) => void> = {
@@ -113,24 +170,23 @@ const DRAW: Record<FxPreset, (f: Frame) => void> = {
     }
     g.fillStyle = '#05020c'
     g.fillRect(0, h * 0.6, w, h)
-    g.strokeStyle = p.a
-    g.lineWidth = Math.max(1.5, h / 400) * (1 + beat * 0.6)
-    g.shadowColor = p.a
-    g.shadowBlur = 8 + beat * 18
+    const gridW = Math.max(1.5, h / 400) * (1 + beat * 0.6)
+    g.beginPath()
     for (let i = -8; i <= 8; i++) {
-      g.beginPath()
       g.moveTo(w / 2, h * 0.6)
       g.lineTo(w / 2 + i * w * 0.14, h)
-      g.stroke()
     }
     for (let k = 0; k < 9; k++) {
       const q = ((k + ((t * 1.4) % 1)) / 9) ** 2
-      g.beginPath()
       g.moveTo(0, h * 0.6 + q * h * 0.4)
       g.lineTo(w, h * 0.6 + q * h * 0.4)
-      g.stroke()
     }
-    g.shadowBlur = 0
+    g.strokeStyle = alpha(p.a, 0.2 + beat * 0.18)
+    g.lineWidth = gridW * (3.2 + beat * 1.8)
+    g.stroke()
+    g.strokeStyle = p.a
+    g.lineWidth = gridW
+    g.stroke()
   },
   wasteland(f) {
     const { g, w, h, t, p, bands } = f
@@ -195,13 +251,14 @@ const DRAW: Record<FxPreset, (f: Frame) => void> = {
       const fr = at - k
       const [ax, ay] = pts[k] as [number, number]
       const [bx, by] = pts[k + 1] as [number, number]
+      const px = ax + (bx - ax) * fr
+      const py = ay + (by - ay) * fr
+      const dotR = Math.max(2.4, h / 300)
+      drawGlow(g, px, py, p.b, dotR * 3.8, 0.9)
       g.fillStyle = p.b
-      g.shadowColor = p.b
-      g.shadowBlur = 14
       g.beginPath()
-      g.arc(ax + (bx - ax) * fr, ay + (by - ay) * fr, Math.max(2.4, h / 300), 0, TAU)
+      g.arc(px, py, dotR, 0, TAU)
       g.fill()
-      g.shadowBlur = 0
       const [ex, ey] = pts[pts.length - 1] as [number, number]
       g.fillStyle = alpha(p.a, 0.5)
       g.fillRect(ex - h / 180, ey - h / 180, h / 90, h / 90)
@@ -235,14 +292,15 @@ const DRAW: Record<FxPreset, (f: Frame) => void> = {
       g.fillStyle = `rgba(255,255,255,${0.3 + 0.6 * Math.abs(Math.sin(t * 1.5 + i))})`
       g.fillRect(st() * w, st() * h * 0.55, Math.max(1.4, w / 1300), Math.max(1.4, w / 1300))
     }
+    const moonX = w * 0.88
+    const moonY = h * 0.13
+    const moonR = h * 0.06
+    drawGlow(g, moonX, moonY, p.a, moonR * 2.4, 0.85)
     g.fillStyle = p.a
-    g.shadowColor = p.a
-    g.shadowBlur = 28
     g.beginPath()
     // The moon sits in the top corner, clear of a centred title.
-    g.arc(w * 0.88, h * 0.13, h * 0.06, 0, TAU)
+    g.arc(moonX, moonY, moonR, 0, TAU)
     g.fill()
-    g.shadowBlur = 0
     ;['#2b2547', '#1d1834', '#120f22'].forEach((c, k) => {
       g.fillStyle = c
       g.beginPath()
@@ -269,14 +327,12 @@ const DRAW: Record<FxPreset, (f: Frame) => void> = {
     const { g, w, h, t, p, beat } = f
     fill(f)
     const r = rnd(41)
-    g.lineWidth = Math.max(2, h / 400)
+    const veinW = Math.max(2, h / 400)
     for (let i = 0; i < 16; i++) {
       let x = r() * w
       let y = h * (0.55 + r() * 0.45)
       const glow = 0.5 + 0.5 * Math.sin(t * 2 + i)
-      g.strokeStyle = alpha(p.a, 0.5 + glow * 0.5 * (0.6 + beat * 0.4))
-      g.shadowColor = p.a
-      g.shadowBlur = 12
+      const pulse = 0.6 + beat * 0.4
       g.beginPath()
       g.moveTo(x, y)
       for (let k = 0; k < 6; k++) {
@@ -284,9 +340,13 @@ const DRAW: Record<FxPreset, (f: Frame) => void> = {
         y += (r() - 0.6) * h * 0.05
         g.lineTo(x, y)
       }
+      g.strokeStyle = alpha(p.a, (0.18 + glow * 0.22) * pulse)
+      g.lineWidth = veinW * 3.2
+      g.stroke()
+      g.strokeStyle = alpha(p.a, 0.5 + glow * 0.5 * pulse)
+      g.lineWidth = veinW
       g.stroke()
     }
-    g.shadowBlur = 0
     const e = rnd(6)
     for (let i = 0; i < 80 * f.density; i++) {
       const x = e() * w + Math.sin(t + i) * w * 0.006
@@ -414,6 +474,133 @@ const DRAW: Record<FxPreset, (f: Frame) => void> = {
       g.beginPath()
       g.arc(x, y, (1.5 + b() * 2) * (h / 540), 0, TAU)
       g.stroke()
+    }
+  },
+  confetti(f) {
+    const { g, w, h, t, p, beat } = f
+    fill(f)
+    const count = Math.min(120, Math.round(70 * f.density))
+    const colors = [p.a, p.b, '#ffd23f', '#5dff9c', '#ffffff']
+    const r = rnd(51)
+    const spanY = h + 40
+    for (let i = 0; i < count; i++) {
+      const x0 = r() * w
+      const y0 = r() * spanY
+      const vy = h * (0.09 + r() * 0.14)
+      const phase = r() * TAU
+      const tumble = Math.cos(t * (2.6 + r() * 2.4) + phase)
+      const tilt = (r() - 0.5) * 1.4 + Math.sin(t * 1.8 + phase) * 0.45
+      const pw = Math.max(5, w * (0.006 + r() * 0.005)) * (1 + beat * 0.18)
+      const ph = pw * (0.45 + r() * 0.35)
+      const x = wrap(x0 + Math.sin(t * 1.7 + phase) * w * 0.018, w)
+      const y = ((y0 + t * vy) % spanY) - 20
+      g.save()
+      g.translate(x, y)
+      g.rotate(tilt)
+      g.scale(1, Math.max(0.18, Math.abs(tumble)))
+      g.fillStyle = alpha(colors[i % colors.length] as string, 0.68 + Math.abs(tumble) * 0.28)
+      g.fillRect(-pw / 2, -ph / 2, pw, ph)
+      g.restore()
+    }
+  },
+  embers(f) {
+    const { g, w, h, t, p, beat } = f
+    const sky = g.createLinearGradient(0, 0, 0, h)
+    sky.addColorStop(0, p.bg)
+    sky.addColorStop(1, alpha(p.a, 0.16 + beat * 0.08))
+    g.fillStyle = sky
+    g.fillRect(0, 0, w, h)
+    const count = Math.min(120, Math.round(72 * f.density))
+    const r = rnd(67)
+    const spanY = h + 40
+    for (let i = 0; i < count; i++) {
+      const x0 = r() * w
+      const y0 = r() * spanY
+      const rise = h * (0.07 + r() * 0.13)
+      const phase = r() * TAU
+      const y = h + 20 - ((y0 + t * rise) % spanY)
+      const x = wrap(
+        x0 + Math.sin(t * 1.5 + phase) * w * 0.02 + Math.cos(t * 0.7 + i) * w * 0.01,
+        w,
+      )
+      const fadeY = Math.max(0, Math.min(1, y / (h * 0.85)))
+      const flicker = 0.45 + 0.55 * Math.abs(Math.sin(t * 3.4 + phase))
+      const a = fadeY * flicker * (0.75 + beat * 0.25)
+      const sz = Math.max(1.8, h * (0.002 + r() * 0.003))
+      const col = i % 3 === 0 ? p.b : p.a
+      drawGlow(g, x, y, col, sz * 3.6, a * 0.55)
+      g.fillStyle = alpha(col, a)
+      g.beginPath()
+      g.arc(x, y, sz, 0, TAU)
+      g.fill()
+    }
+  },
+  snow(f) {
+    const { g, w, h, t, p, beat } = f
+    const sky = g.createLinearGradient(0, 0, 0, h)
+    sky.addColorStop(0, p.bg)
+    sky.addColorStop(1, alpha(p.b, 0.2))
+    g.fillStyle = sky
+    g.fillRect(0, 0, w, h)
+    const count = Math.min(160, Math.round(96 * f.density))
+    const r = rnd(73)
+    const spanY = h + 32
+    for (let i = 0; i < count; i++) {
+      const depth = 0.35 + r() * 0.65
+      const x0 = r() * w
+      const y0 = r() * spanY
+      const phase = r() * TAU
+      const y = ((y0 + t * h * (0.03 + depth * 0.08)) % spanY) - 16
+      const x = wrap(
+        x0 + t * w * 0.012 * depth + Math.sin(t * (0.7 + depth) + phase) * w * 0.016,
+        w,
+      )
+      const rad = (1.1 + depth * 2.4) * (h / 720)
+      g.fillStyle = alpha(i % 4 === 0 ? p.b : p.a, Math.min(1, 0.24 + depth * 0.62 + beat * 0.14))
+      if (rad < 2) {
+        g.fillRect(x, y, rad * 2, rad * 2)
+      } else {
+        g.beginPath()
+        g.arc(x, y, rad, 0, TAU)
+        g.fill()
+      }
+    }
+  },
+  sparkles(f) {
+    const { g, w, h, t, p, beat } = f
+    const bg = g.createLinearGradient(0, 0, 0, h)
+    bg.addColorStop(0, p.bg)
+    bg.addColorStop(1, alpha(p.b, 0.14))
+    g.fillStyle = bg
+    g.fillRect(0, 0, w, h)
+    const count = Math.min(96, Math.round(54 * f.density))
+    const r = rnd(89)
+    for (let i = 0; i < count; i++) {
+      const x = wrap(r() * w + Math.sin(t * 0.4 + i) * w * 0.008, w)
+      const y = wrap(r() * h - t * h * (0.008 + r() * 0.012), h)
+      const rate = 1.2 + r() * 2.2
+      const phase = r() * TAU
+      // Every random draw happens before the skip below, so one sparkle going dark never
+      // shifts the others.
+      const size = 4 + r() * 8
+      const tw = Math.max(0, Math.sin(t * rate + phase)) ** 3
+      if (tw < 0.06) continue
+      const arm = size * (0.6 + tw * 0.65 + beat * 0.25) * (h / 720)
+      const col = i % 3 === 0 ? p.b : i % 5 === 0 ? '#ffffff' : p.a
+      drawGlow(g, x, y, col, arm * 1.9, tw * 0.5)
+      g.fillStyle = alpha(col, Math.min(1, tw * 0.95))
+      g.beginPath()
+      const waist = arm * 0.22
+      g.moveTo(x, y - arm)
+      g.lineTo(x + waist, y - waist)
+      g.lineTo(x + arm, y)
+      g.lineTo(x + waist, y + waist)
+      g.lineTo(x, y + arm)
+      g.lineTo(x - waist, y + waist)
+      g.lineTo(x - arm, y)
+      g.lineTo(x - waist, y - waist)
+      g.closePath()
+      g.fill()
     }
   },
 }

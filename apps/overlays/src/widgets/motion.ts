@@ -85,6 +85,7 @@ abstract class CanvasLayer implements WidgetView {
     protected readonly preview: boolean,
     cls: string,
   ) {
+    this.visible = ctx.visible?.() ?? true
     this.el = el('div', `fc-w fc-w-layer ${cls}`)
     this.el.setAttribute('aria-hidden', 'true')
     this.canvas = document.createElement('canvas')
@@ -310,14 +311,10 @@ export class MusicLayer extends CanvasLayer {
     } else {
       // The heartbeat: a flat line with a beat in the middle that jumps with the music.
       const mid = h * 0.55
-      g.strokeStyle = this.color
-      g.shadowColor = this.color
-      g.shadowBlur = Math.max(6, h / 12)
-      g.lineWidth = Math.max(1.6, h / 50)
-      g.beginPath()
-      g.moveTo(0, mid)
       const c = w / 2
       const span = Math.max(30, w * 0.06)
+      g.beginPath()
+      g.moveTo(0, mid)
       for (let x = 0; x <= w; x += 2) {
         const d = x - c
         const spike =
@@ -330,13 +327,26 @@ export class MusicLayer extends CanvasLayer {
             : 0
         g.lineTo(x, mid - spike)
       }
+      const coreWidth = Math.max(1.6, h / 50)
+      g.strokeStyle = alpha(this.color, 0.2)
+      g.lineWidth = Math.max(6, h / 14)
+      g.stroke()
+      g.strokeStyle = alpha(this.color, 0.45)
+      g.lineWidth = coreWidth * 2.2
+      g.stroke()
+      g.strokeStyle = this.color
+      g.lineWidth = coreWidth
       g.stroke()
       // the dot that travels along the line
       const dotX = ((this.t * 0.47) % 1) * w
-      g.shadowBlur = 0
+      const dotR = Math.max(2, h / 40)
+      g.fillStyle = alpha(this.color2, 0.3)
+      g.beginPath()
+      g.arc(dotX, mid, dotR * 2.1, 0, TAU)
+      g.fill()
       g.fillStyle = this.color2
       g.beginPath()
-      g.arc(dotX, mid, Math.max(2, h / 40), 0, TAU)
+      g.arc(dotX, mid, dotR, 0, TAU)
       g.fill()
     }
     g.restore()
@@ -361,6 +371,7 @@ export class SoundLayer implements WidgetView {
     w: Widget & { kind: 'layer' },
     private readonly ctx: WidgetContext,
   ) {
+    this.visible = ctx.visible?.() ?? true
     this.el = el('div', 'fc-w fc-w-layer fc-w-sound')
     this.el.setAttribute('aria-hidden', 'true')
     this.update(w)

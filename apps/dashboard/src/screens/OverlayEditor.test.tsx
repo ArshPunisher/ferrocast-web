@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { FerroClient, type Overlay } from '@ferrocast/api'
+import { FerroClient, type Media, type Overlay, type SceneDesign } from '@ferrocast/api'
 import { DEMO_TOKEN, DemoEngine } from '@ferrocast/api/demo'
 import { Toaster, currentToasts, dismissToast } from '@ferrocast/ui'
+import { SceneDesigner } from '../components/design/LayoutDesigners'
 import { useLive } from '../lib/store'
 import { OverlayEditor } from './OverlayEditor'
 
@@ -630,5 +631,253 @@ describe('OverlayEditor save preserves undo stack (Extra bug #9)', () => {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerW })
       Object.defineProperty(window, 'innerHeight', { configurable: true, value: origInnerH })
     }
+  })
+
+  it('ignores an upload from overlay A that resolves after switching to overlay B', async () => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    const list = await client.overlays()
+    const base = list[0]!
+
+    const ovA: Overlay = {
+      ...base,
+      id: 'ov-upload-a',
+      name: 'Upload Overlay A',
+      design: null,
+      widgets: [
+        {
+          id: 'l-shared-vid',
+          kind: 'layer',
+          x: 40,
+          y: 40,
+          w: 640,
+          h: 360,
+          config: { type: 'video', media: 'vid-a-orig' },
+        },
+      ],
+    }
+    const ovB: Overlay = {
+      ...base,
+      id: 'ov-upload-b',
+      name: 'Upload Overlay B',
+      design: null,
+      widgets: [
+        {
+          id: 'l-shared-vid',
+          kind: 'layer',
+          x: 80,
+          y: 80,
+          w: 640,
+          h: 360,
+          config: { type: 'video', media: 'vid-b-orig' },
+        },
+      ],
+    }
+
+    vi.spyOn(client, 'overlay').mockImplementation(async (oid) => {
+      if (oid === 'ov-upload-a') return structuredClone(ovA)
+      if (oid === 'ov-upload-b') return structuredClone(ovB)
+      throw new Error(`Unexpected overlay ${oid}`)
+    })
+    vi.spyOn(client, 'media').mockResolvedValue([
+      { id: 'vid-a-orig', kind: 'video', name: 'a-orig.webm', bytes: 100, url: '/m/a' },
+      { id: 'vid-b-orig', kind: 'video', name: 'b-orig.webm', bytes: 100, url: '/m/b' },
+    ])
+
+    let resolveUpload!: (m: Media) => void
+    const uploadSpy = vi.spyOn(client, 'upload').mockImplementation(
+      () =>
+        new Promise<Media>((resolve) => {
+          resolveUpload = resolve
+        }),
+    )
+
+    const host = await mountEditor('ov-upload-a', client)
+    expect(host.querySelector('h1')?.textContent?.trim()).toBe('Upload Overlay A')
+
+    const vidBoxA = host.querySelector<HTMLElement>('[role="button"][aria-label^="Video layer"]')!
+    await act(async () => {
+      vidBoxA.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+
+    const inspectorA = host.querySelector('aside[aria-label="Inspector"]')!
+    const videoLabelA = [...inspectorA.querySelectorAll('label')].find(
+      (l) => l.textContent?.trim() === 'Video',
+    )!
+    const videoSelectA = document.getElementById(
+      videoLabelA.getAttribute('for')!,
+    ) as HTMLSelectElement
+    const fileInputA = videoSelectA.parentElement!.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement
+    const file = new File(['video'], 'a-new.webm', { type: 'video/webm' })
+    Object.defineProperty(fileInputA, 'files', { value: [file], configurable: true })
+
+    await act(async () => {
+      fileInputA.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(uploadSpy).toHaveBeenCalledTimes(1)
+
+    // Switch to overlay B (same widget id "l-shared-vid") before upload finishes.
+    await act(async () => {
+      root!.render(
+        <>
+          <OverlayEditor id="ov-upload-b" />
+          <Toaster />
+        </>,
+      )
+    })
+    await flushTicks(40, () => host.querySelector('h1')?.textContent?.trim() === 'Upload Overlay B')
+    expect(host.querySelector('h1')?.textContent?.trim()).toBe('Upload Overlay B')
+
+    const vidBoxB = host.querySelector<HTMLElement>('[role="button"][aria-label^="Video layer"]')!
+    await act(async () => {
+      vidBoxB.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    const getBVideoValue = () => {
+      const insp = host.querySelector('aside[aria-label="Inspector"]')!
+      const lbl = [...insp.querySelectorAll('label')].find(
+        (l) => l.textContent?.trim() === 'Video',
+      )!
+      return (document.getElementById(lbl.getAttribute('for')!) as HTMLSelectElement).value
+    }
+    expect(getBVideoValue()).toBe('vid-b-orig')
+
+    // Resolving the upload started in A must NOT alter B's video layer or dirty/undo state.
+    await act(async () => {
+      resolveUpload({
+        id: 'vid-from-a',
+        kind: 'video',
+        name: 'a-new.webm',
+        bytes: 5,
+        url: '/m/from-a',
+      })
+    })
+    await flushTicks(10)
+
+    expect(getBVideoValue()).toBe('vid-b-orig')
+    expect(maybeButton(host, 'Save')).toBeUndefined()
+    expect(findButton(host, 'Undo').disabled).toBe(true)
+    const statusBar = host.querySelector('[data-testid="overlay-status-bar"]')
+    expect(statusBar?.textContent).toContain('Saved')
+  })
+
+  it('does not mount http engine URLs on first paint in Demo mode while OverlayEditor or SceneDesigner media list is loading', async () => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    const clientA = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    const list = await clientA.overlays()
+    const base = list[0]!
+
+    const ovWithImage: Overlay = {
+      ...base,
+      id: 'ov-demo-img',
+      name: 'Demo Picture Overlay',
+      design: null,
+      widgets: [
+        {
+          id: 'l-pic',
+          kind: 'layer',
+          x: 40,
+          y: 40,
+          w: 320,
+          h: 180,
+          config: { type: 'image', media: 'mdemo1' },
+        },
+      ],
+    }
+    vi.spyOn(clientA, 'overlay').mockResolvedValue(structuredClone(ovWithImage))
+    let resolveMediaA!: (m: Media[]) => void
+    const mediaSpyA = vi.spyOn(clientA, 'media').mockImplementation(
+      () =>
+        new Promise<Media[]>((resolve) => {
+          resolveMediaA = resolve
+        }),
+    )
+
+    const host = await mountEditor('ov-demo-img', clientA)
+    expect(mediaSpyA).toHaveBeenCalledTimes(1)
+    const shadowA = host.querySelector('[data-overlay-preview] > div')?.shadowRoot
+    expect(shadowA).toBeTruthy()
+    // While Demo media list is still pending, no failing http://127.0.0.1:47820/... <img> is mounted.
+    expect(shadowA!.querySelectorAll('img')).toHaveLength(0)
+
+    await act(async () => {
+      resolveMediaA([
+        { id: 'mdemo1', kind: 'image', name: 'pic.png', bytes: 10, url: 'blob:demo/pic1' },
+      ])
+    })
+    await flushTicks(
+      20,
+      () => shadowA!.querySelector('img')?.getAttribute('src') === 'blob:demo/pic1',
+    )
+    expect(shadowA!.querySelector('img')?.getAttribute('src')).toBe('blob:demo/pic1')
+
+    await act(async () => root?.unmount())
+    root = null
+    document.body.innerHTML = ''
+
+    // SceneDesigner renders LayoutEditor on its very first frame while media.data is still null.
+    const clientB = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    let resolveMediaB!: (m: Media[]) => void
+    const mediaSpyB = vi.spyOn(clientB, 'media').mockImplementation(
+      () =>
+        new Promise<Media[]>((resolve) => {
+          resolveMediaB = resolve
+        }),
+    )
+    const sceneDesign: SceneDesign = {
+      schema: 1,
+      id: 'sc-demo-img',
+      name: 'Demo Scene',
+      description: '',
+      tags: { style: 'minimal', motion: 'still' },
+      pro: false,
+      built_in: false,
+      branded: false,
+      origin: { type: 'scratch', from: null },
+      created_at: 0,
+      updated_at: 0,
+      kind: 'scene',
+      content: {
+        key: 'in_game',
+        name: 'In game',
+        width: 1920,
+        height: 1080,
+        background: null,
+        layers: [
+          {
+            id: 'l-pic',
+            kind: 'layer',
+            x: 40,
+            y: 40,
+            w: 320,
+            h: 180,
+            config: { type: 'image', media: 'mdemo1' },
+          },
+        ],
+      },
+    }
+    useLive.setState({ conn: { client: clientB } as never })
+    const hostB = document.body.appendChild(document.createElement('div'))
+    root = createRoot(hostB)
+    await act(async () => {
+      root!.render(<SceneDesigner design={sceneDesign} onSaved={vi.fn()} />)
+    })
+    await flushTicks(5)
+    expect(mediaSpyB).toHaveBeenCalledTimes(1)
+    const shadowB = hostB.querySelector('[data-overlay-preview] > div')?.shadowRoot
+    expect(shadowB).toBeTruthy()
+    expect(shadowB!.querySelectorAll('img')).toHaveLength(0)
+
+    await act(async () => {
+      resolveMediaB([
+        { id: 'mdemo1', kind: 'image', name: 'pic.png', bytes: 10, url: 'blob:demo/pic2' },
+      ])
+    })
+    await flushTicks(
+      20,
+      () => shadowB!.querySelector('img')?.getAttribute('src') === 'blob:demo/pic2',
+    )
+    expect(shadowB!.querySelector('img')?.getAttribute('src')).toBe('blob:demo/pic2')
   })
 })

@@ -393,11 +393,10 @@
   rotate: 4deg;
 }
 
-/* Glass card: frosted, light border, calm. The blur is small (OBS on Linux). */
+/* Glass card: solid surface from tokens, crisp highlight border (no compositor blur). */
 .f-glass .fa-text {
-  background: color-mix(in srgb, var(--plate) 14%, rgb(12 14 20 / 0.35));
+  background: color-mix(in srgb, var(--plate) 16%, var(--fc-surface-1, #1d2833));
   border: 1px solid rgb(255 255 255 / 0.32);
-  backdrop-filter: blur(10px) saturate(1.25);
   border-radius: 22px;
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.35),
@@ -408,15 +407,14 @@
   border: 1px solid rgb(255 255 255 / 0.35);
 }
 .f-glass.plate-light .fa-text {
-  background: color-mix(in srgb, var(--plate) 82%, transparent);
+  background: color-mix(in srgb, var(--plate) 92%, var(--fc-surface-2, #24313d));
   border-color: rgb(0 0 0 / 0.14);
 }
 .low .f-glass .fa-text {
-  backdrop-filter: none;
-  background: color-mix(in srgb, var(--plate) 10%, rgb(12 14 20 / 0.8));
+  background: color-mix(in srgb, var(--plate) 12%, var(--fc-surface-inset, #121a22));
 }
 .low .f-glass.plate-light .fa-text {
-  background: color-mix(in srgb, var(--plate) 92%, transparent);
+  background: color-mix(in srgb, var(--plate) 95%, var(--fc-surface-2, #24313d));
 }
 
 /* Pixel arcade: stepped corners, a hard pixel shadow, pixelated art. */

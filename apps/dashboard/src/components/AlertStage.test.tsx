@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { FerroEvent, Overlay, OverlayState } from '@ferrocast/api'
+import type { PreviewMedia } from '../lib/media-url'
 import { AlertStage, OverlayPreview } from './AlertStage'
 
 let root: Root | null = null
@@ -360,6 +361,141 @@ describe('OverlayPreview incremental state updates (Finding #6)', () => {
     } finally {
       rafSpy.mockRestore()
       cancelSpy.mockRestore()
+    }
+  })
+
+  it('keeps playing video element and currentTime untouched when an unrelated layer or poster media changes', async () => {
+    const canPlaySpy = vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('maybe')
+    const uaSpy = vi
+      .spyOn(navigator, 'userAgent', 'get')
+      .mockReturnValue(
+        'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36',
+      )
+
+    const emptyState: OverlayState = {
+      goals: [],
+      labels: {},
+      viewers: {},
+      events: [],
+      chat: [],
+      poll: null,
+      giveaway: null,
+    }
+    const baseOverlay: Overlay = {
+      id: 'ov-vid',
+      name: 'Video Overlay',
+      url: '',
+      width: 1920,
+      height: 1080,
+      updated_at: 0,
+      widgets: [
+        {
+          id: 'vid1',
+          kind: 'layer',
+          x: 0,
+          y: 0,
+          w: 1920,
+          h: 1080,
+          config: { type: 'video', media: 'mwebm1' },
+        },
+      ],
+    }
+    const urls: Record<string, string> = {
+      mwebm1: 'blob:demo/vid1',
+      mpic2: 'blob:demo/pic2',
+      mpost1: 'blob:demo/post1',
+    }
+    const mediaFor = (ids: string[]): PreviewMedia => ({
+      resolve: (id) => urls[id] ?? null,
+      key: ids.map((id) => `${id}=${urls[id] ?? ''}`).join('|'),
+    })
+
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    try {
+      await act(async () => {
+        root!.render(
+          <OverlayPreview
+            overlay={baseOverlay}
+            state={emptyState}
+            live
+            media={mediaFor(['mwebm1'])}
+          />,
+        )
+      })
+      const shadow = host.querySelector('[data-overlay-preview] > div')?.shadowRoot
+      expect(shadow).toBeTruthy()
+      const videoBefore = shadow!.querySelector('video')!
+      expect(videoBefore).toBeTruthy()
+      videoBefore.currentTime = 12.5
+
+      // Adding an unrelated image layer changes PreviewMedia.key without recreating the video.
+      const withImage: Overlay = {
+        ...baseOverlay,
+        widgets: [
+          ...baseOverlay.widgets,
+          {
+            id: 'pic2',
+            kind: 'layer',
+            x: 40,
+            y: 40,
+            w: 320,
+            h: 180,
+            config: { type: 'image', media: 'mpic2' },
+          },
+        ],
+      }
+      await act(async () => {
+        root!.render(
+          <OverlayPreview
+            overlay={withImage}
+            state={emptyState}
+            live
+            media={mediaFor(['mwebm1', 'mpic2'])}
+          />,
+        )
+      })
+      await act(async () => {
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        )
+      })
+      const videoAfterAdd = shadow!.querySelector('video')!
+      expect(videoAfterAdd).toBe(videoBefore)
+      expect(videoAfterAdd.currentTime).toBe(12.5)
+      expect(shadow!.querySelector('img')?.getAttribute('src')).toBe('blob:demo/pic2')
+
+      // Adding a poster on the video layer updates the poster attribute in place too.
+      const withPoster: Overlay = {
+        ...withImage,
+        widgets: withImage.widgets.map((w) =>
+          w.id === 'vid1' && w.kind === 'layer' && w.config.type === 'video'
+            ? { ...w, config: { ...w.config, poster: 'mpost1' } }
+            : w,
+        ),
+      }
+      await act(async () => {
+        root!.render(
+          <OverlayPreview
+            overlay={withPoster}
+            state={emptyState}
+            live
+            media={mediaFor(['mwebm1', 'mpost1', 'mpic2'])}
+          />,
+        )
+      })
+      await act(async () => {
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        )
+      })
+      const videoAfterPoster = shadow!.querySelector('video')!
+      expect(videoAfterPoster).toBe(videoBefore)
+      expect(videoAfterPoster.currentTime).toBe(12.5)
+      expect(videoAfterPoster.getAttribute('poster')).toBe('blob:demo/post1')
+    } finally {
+      canPlaySpy.mockRestore()
+      uaSpy.mockRestore()
     }
   })
 })

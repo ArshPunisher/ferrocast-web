@@ -10,7 +10,7 @@ import { EVENT_ICON_PATHS, EVENT_ICON_VIEWBOX } from '@ferrocast/ui/event-icons'
 import designCss from '../styles/design-alert.css?inline'
 import { el, mediaRef, safeText, warnOnce } from '../dom'
 import { fontStack } from './fonts'
-import { EASE_IN, EASE_OUT, IN, OUT, textAnimation, type Animate } from './motion'
+import { EASE_IN, EASE_OUT, IN, OUT, appendSplitWords, textAnimation, type Animate } from './motion'
 import { isMotionIn, isMotionOut, isMotionText, motionOf, motionPlan } from '@ferrocast/api/motion'
 import {
   Clock,
@@ -93,16 +93,7 @@ function titleNode(parts: TextPart[]): HTMLElement {
     if (budget <= 0) break
     const text = safeText(part.text, budget)
     budget -= Array.from(text).length
-    for (const p of text.split(/(\s+)/)) {
-      if (!p) continue
-      if (/^\s+$/.test(p)) {
-        h.append(document.createTextNode(' '))
-        continue
-      }
-      const w = el('span', part.hl ? 'w hl' : 'w')
-      for (const c of Array.from(p)) w.append(el('span', 'ch', c))
-      h.append(w)
-    }
+    appendSplitWords(h, text, { wordClass: part.hl ? 'w hl' : 'w', letters: true })
   }
   return h
 }

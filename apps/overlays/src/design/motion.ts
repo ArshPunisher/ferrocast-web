@@ -123,6 +123,40 @@ export type Animate = (
 ) => Animation | null
 
 /**
+ * Appends `text` into `parent` wrapped as `.w` words (and `.ch` spans when `letters` is true),
+ * preserving whitespace without using innerHTML (R-37).
+ */
+export function appendSplitWords(
+  parent: HTMLElement,
+  text: string,
+  opts: { wordClass?: string; letters?: boolean; dataIndex?: boolean } = {},
+): void {
+  const wordClass = opts.wordClass ?? 'w'
+  const letters = opts.letters !== false
+  for (const [i, p] of text.split(/(\s+)/).entries()) {
+    if (!p) continue
+    if (/^\s+$/.test(p)) {
+      parent.append(document.createTextNode(p.includes('\n') ? p : ' '))
+      continue
+    }
+    const w = document.createElement('span')
+    w.className = wordClass
+    if (opts.dataIndex) w.dataset.i = String(i)
+    if (letters) {
+      for (const c of Array.from(p)) {
+        const ch = document.createElement('span')
+        ch.className = 'ch'
+        ch.textContent = c
+        w.append(ch)
+      }
+    } else {
+      w.textContent = p
+    }
+    parent.append(w)
+  }
+}
+
+/**
  * Per-letter animation of the headline. Looping ones (wave, wiggle, glow) only run while the
  * alert holds; the caller cancels them before the exit.
  */

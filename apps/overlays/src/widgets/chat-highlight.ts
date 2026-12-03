@@ -66,6 +66,7 @@ export class ChatHighlightWidget implements WidgetView {
     w: Widget & { kind: 'chat_highlight' },
     private readonly ctx: WidgetContext,
   ) {
+    this.visible = ctx.visible?.() ?? true
     this.cfg = parseConfig((w.config ?? {}) as unknown as Record<string, unknown>)
     this.el = el('section', 'fc-w fc-w-chat-highlight')
     this.el.setAttribute('role', 'region')

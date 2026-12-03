@@ -16,6 +16,7 @@ import {
 } from '@ferrocast/api'
 import { beginLabelsLoad, beginLinksLoad, useLive } from '../../lib/store'
 import { OverlayPreview } from '../AlertStage'
+import { usePreviewMedia } from '../../lib/media-url'
 import { SAMPLE_CREDITS, SAMPLE_HIGHLIGHT } from '../community/preview'
 
 const GOAL: Goal = {
@@ -260,6 +261,7 @@ export const ScenePreview = memo(function ScenePreview({
         : null
   const widgets = useMemo(() => scene?.layers ?? [], [scene])
   const state = useSampleState(widgets)
+  const previewMedia = usePreviewMedia(widgets)
   const overlay = useMemo<Overlay | null>(
     () =>
       scene
@@ -284,7 +286,13 @@ export const ScenePreview = memo(function ScenePreview({
         className="absolute inset-0 bg-[radial-gradient(circle_at_30%_30%,#2a3550,#0d1016_70%)]"
       />
       {near && (
-        <OverlayPreview overlay={overlay} state={state} live={live} className="absolute inset-0" />
+        <OverlayPreview
+          overlay={overlay}
+          state={state}
+          media={previewMedia}
+          live={live}
+          className="absolute inset-0"
+        />
       )}
     </div>
   )
@@ -300,13 +308,21 @@ export function SavedOverlayPreview({
 }) {
   const [box, near] = useNear<HTMLDivElement>(true)
   const state = useSampleState(overlay.widgets)
+  const previewMedia = usePreviewMedia(overlay.widgets)
   return (
     <div ref={box} className={className ?? 'relative aspect-video w-full'}>
       <div
         aria-hidden="true"
         className="absolute inset-0 bg-[radial-gradient(circle_at_30%_30%,#2a3550,#0d1016_70%)]"
       />
-      {near && <OverlayPreview overlay={overlay} state={state} className="absolute inset-0" />}
+      {near && (
+        <OverlayPreview
+          overlay={overlay}
+          state={state}
+          media={previewMedia}
+          className="absolute inset-0"
+        />
+      )}
     </div>
   )
 }

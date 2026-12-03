@@ -434,6 +434,7 @@ export class AlertsWidget implements WidgetView {
     private readonly ctx: WidgetContext,
     private readonly onAudioIdle?: () => void,
   ) {
+    this.paused = !(ctx.visible?.() ?? true)
     this.el = el('section', 'fc-w fc-w-alerts')
     this.el.setAttribute('aria-live', 'polite')
     this.cfg = w.config
