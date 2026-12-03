@@ -42,14 +42,14 @@ describe("overlay size helpers (the engine's scale_widgets and size range)", () 
     expect(checkOverlaySize('1920', 1080)).not.toBeNull()
   })
 
-  it('scales each axis in proportion and keeps the settings', () => {
+  it('scales each axis in proportion; the text size follows the smaller factor', () => {
     const [half] = scaleWidgets(
       [chat()],
       { width: 1920, height: 1080 },
       { width: 960, height: 540 },
     )
     expect([half!.x, half!.y, half!.w, half!.h]).toEqual([20, 280, 260, 240])
-    expect(half!.config).toEqual({ font_size: 20 })
+    expect(half!.config).toEqual({ font_size: 10 })
     const [tall] = scaleWidgets(
       [chat()],
       { width: 1920, height: 1080 },
@@ -57,6 +57,81 @@ describe("overlay size helpers (the engine's scale_widgets and size range)", () 
     )
     // The same numbers the engine's test pins for this widget.
     expect([tall!.x, tall!.w, tall!.y, tall!.h]).toEqual([23, 292, 996, 853])
+  })
+
+  const layer = (id: string, x: number, y: number, w: number, h: number, config: object): Widget =>
+    ({ id, kind: 'layer', x, y, w, h, config }) as unknown as Widget
+  const widget = (id: string, kind: string, config: object): Widget =>
+    ({ id, kind, x: 0, y: 0, w: 400, h: 100, config }) as unknown as Widget
+  const to1080x1920 = { width: 1080, height: 1920 }
+  const from1080p = { width: 1920, height: 1080 }
+
+  it('a picture keeps its shape when the canvas changes shape (as the engine does)', () => {
+    const out = scaleWidgets(
+      [
+        layer('logo', 1700, 900, 160, 160, { type: 'image', media: 'm1' }),
+        layer('cam', 40, 700, 640, 360, { type: 'webcam' }),
+        layer('clip', 100, 100, 480, 270, { type: 'video', media: 'm2' }),
+        layer('mark', 1800, 20, 100, 100, { type: 'brand' }),
+      ],
+      from1080p,
+      to1080x1920,
+    )
+    // The numbers the engine's test pins: 90x284 scaled box, a 90x90 logo centred in it.
+    expect([out[0]!.x, out[0]!.y, out[0]!.w, out[0]!.h]).toEqual([956, 1697, 90, 90])
+    for (const [i, r] of [
+      [1, 16 / 9],
+      [2, 16 / 9],
+      [3, 1],
+    ] as const)
+      expect(Math.abs(out[i]!.w / out[i]!.h - r), out[i]!.id).toBeLessThan(0.03)
+    const [up] = scaleWidgets(
+      [layer('l', 1700, 900, 160, 160, { type: 'image', media: 'm1' })],
+      from1080p,
+      { width: 3840, height: 2160 },
+    )
+    expect([up!.x, up!.y, up!.w, up!.h]).toEqual([3400, 1800, 320, 320])
+  })
+
+  it('shapes and a full-canvas picture still fill their scaled box', () => {
+    const out = scaleWidgets(
+      [
+        layer('bg', 0, 0, 1920, 1080, { type: 'image', media: 'm1', fit: 'cover' }),
+        layer('s', 0, 900, 1920, 180, { type: 'shape', shape: 'rect' }),
+      ],
+      from1080p,
+      to1080x1920,
+    )
+    expect([out[0]!.x, out[0]!.y, out[0]!.w, out[0]!.h]).toEqual([0, 0, 1080, 1920])
+    expect([out[1]!.x, out[1]!.y, out[1]!.w, out[1]!.h]).toEqual([0, 1600, 1080, 320])
+  })
+
+  it('scales text sizes by the smaller factor inside each size range', () => {
+    const all = () => [
+      layer('t', 40, 30, 700, 100, { type: 'text', text: 'Hi', size: 96 }),
+      layer('m', 0, 0, 400, 200, { type: 'music', title_size: 28 }),
+      widget('c', 'chat', { font_size: 20 }),
+      widget('h', 'chat_highlight', { font_size: 24 }),
+      widget('e', 'emote_wall', { size: 56 }),
+      widget('g', 'goal', { style: { font_size: 22 } }),
+      widget('n', 'chat', { theme: 'molten' }),
+    ]
+    const v = scaleWidgets(all(), from1080p, to1080x1920)
+    expect(
+      v.map(
+        (w) =>
+          (w.config as unknown as Record<string, unknown>).size ??
+          (w.config as unknown as Record<string, unknown>).title_size ??
+          (w.config as unknown as Record<string, unknown>).font_size,
+      ),
+    ).toEqual([54, 16, 11, 14, 32, undefined, undefined])
+    expect((v[5]!.config as { style: { font_size: number } }).style.font_size).toBe(12)
+    expect(v[6]!.config).toEqual({ theme: 'molten' })
+    const b = scaleWidgets(all(), from1080p, { width: 2560, height: 1440 })
+    expect((b[0]!.config as { size: number }).size).toBe(128)
+    expect((b[2]!.config as { font_size: number }).font_size).toBe(27)
+    // Same canvas: nothing changes.
+    expect(scaleWidgets(all(), from1080p, from1080p)).toEqual(all())
   })
 
   it('keeps every widget inside any allowed canvas and does not touch the input', () => {
@@ -132,6 +207,9 @@ describe('demo engine POST /overlays with a size and a copy', () => {
     expect(half.widgets).toHaveLength(src.widgets.length)
     const c = half.widgets.find((w) => w.kind === 'chat')!
     expect([c.x, c.y, c.w, c.h]).toEqual([20, 280, 260, 240])
+    const before = (src.widgets.find((w) => w.kind === 'chat')!.config as { font_size: number })
+      .font_size
+    expect((c.config as { font_size: number }).font_size).toBe(Math.max(10, Math.round(before / 2)))
     demo.dispose()
   })
 
