@@ -36,6 +36,7 @@ import {
 } from '../../lib/themes-library'
 import { BrandChip } from './brand-chip'
 import { ThemeSheet } from './gallery'
+import { useStoreUndoConfirm } from './store-undo'
 import { ScenePreview } from './previews'
 import { MakeItYoursDialog } from './theme-obs'
 
@@ -269,6 +270,11 @@ export function ThemesLibrary({
   const creatorName = (e: LibraryEntry) =>
     e.creatorId ? (store.creators.get(e.creatorId)?.name ?? null) : null
 
+  // An Undo of an install that would also take overlays or the alert asks first.
+  const undoConfirm = useStoreUndoConfirm(store.undo)
+  const askUndo = (u: StoreUndoSummary) =>
+    void undoConfirm.ask(u, store.installed.find((r) => r.item_id === u.item_id) ?? null)
+
   const startUse = (e: LibraryEntry, scenes?: string[]) => {
     if (!e.design) return
     if (scenes) return onUse(e.design, scenes)
@@ -427,7 +433,7 @@ export function ThemesLibrary({
               variant="primary"
               disabled={store.busyId !== null}
               icon={<ArrowCounterClockwise size={14} />}
-              onClick={() => store.lastUndo && void store.undo(store.lastUndo)}
+              onClick={() => store.lastUndo && askUndo(store.lastUndo)}
             >
               Undo
             </Button>
@@ -505,7 +511,7 @@ export function ThemesLibrary({
                   onHover={(on) => setHover((cur) => (on ? e.key : cur === e.key ? null : cur))}
                   onOpen={() => setOpenKey(e.key)}
                   onPrimary={() => primary(e)}
-                  onUndo={(u) => void store.undo(u)}
+                  onUndo={askUndo}
                 />
               ))}
               {store.status === 'loading' && (
@@ -526,6 +532,7 @@ export function ThemesLibrary({
         )}
       </div>
 
+      {undoConfirm.dialog}
       <ThemeSheet
         key={`sheet-${open?.key ?? 'none'}`}
         theme={open?.design ?? null}

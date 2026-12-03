@@ -58,6 +58,7 @@ import { useMode } from '../../lib/mode'
 import { useLive } from '../../lib/store'
 import { isCloud } from '../../lib/boot'
 import { go, href } from '../../lib/router'
+import { rememberPrevAlert } from '../../lib/store-undo'
 import { layoutOf } from '../../lib/themes-library'
 
 export function useThemeObs() {
@@ -256,10 +257,17 @@ export function ThemeUseDialog({
     const alertId = design.content.alert_design
     if (!alertId || !alertOnly || busy !== null) return
     const seq = ++opRef.current
-    void run('alert', () => client.useDesign(alertId), {
-      once: true,
-      success: `${design.name}’s alert style now plays your alerts.`,
-    }).then((r) => {
+    void run(
+      'alert',
+      async () => {
+        await rememberPrevAlert(client, design)
+        return client.useDesign(alertId)
+      },
+      {
+        once: true,
+        success: `${design.name}’s alert style now plays your alerts.`,
+      },
+    ).then((r) => {
       if (!r || !aliveRef.current || opRef.current !== seq) return
       onAlertApplied?.(r.alert_design)
       closeDialog()
@@ -708,6 +716,7 @@ function PlanForm({
   onDone: (r: { steps: ShowStep[]; applied: ObsTheme | null }) => void
   api: ReturnType<typeof obsThemeApi>
 }) {
+  const client = useClient()
   const [mode] = useMode('theme-obs')
   const [selectionEdited, setSelectionEdited] = useState(false)
   const [plan, setPlan] = useState<ThemePlan>(() => {
@@ -784,7 +793,10 @@ function PlanForm({
           ? `Add ${counts.added} scene${counts.added === 1 ? '' : 's'}, change ${counts.changed}${out}`
           : `Add ${counts.added} scene${counts.added === 1 ? '' : 's'} to OBS${out}`
   const submit = () =>
-    void run('apply', () => api.apply(design.id, plan)).then((r) => r && onDone(r))
+    void run('apply', async () => {
+      if (plan.alert_style !== false) await rememberPrevAlert(client, design)
+      return api.apply(design.id, plan)
+    }).then((r) => r && onDone(r))
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
