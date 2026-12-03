@@ -11,6 +11,22 @@ export const FERRODESIGN_EXT = '.ferrodesign' as const
 export const MAX_FERRODESIGN_BYTES = 100 * 1024 * 1024
 export const MAX_FERRODESIGN_DESIGNS = 10
 export const MAX_FERRODESIGN_JSON_BYTES = 2 * 1024 * 1024
+/** One picture, sound or video inside a design file (the Store's own limit, `store-add.py`). */
+export const MAX_FERRODESIGN_MEDIA_BYTES = 50 * 1024 * 1024
+export const MAX_FERRODESIGN_ENTRIES = 300
+
+/** The file types a design file may carry (`crates/store/src/designfile.rs` MEDIA_EXTS). */
+const MEDIA_EXT_FOR_MIME: Readonly<Record<string, string>> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'audio/wav': 'wav',
+  'audio/ogg': 'ogg',
+  'audio/mpeg': 'mp3',
+  'video/webm': 'webm',
+  'video/mp4': 'mp4',
+}
 function defaultFerrodesignMtime(): Date {
   return new Date(1980, 0, 1, 0, 0, 0)
 }
@@ -34,6 +50,18 @@ export interface FerrodesignManifest {
   files: Record<string, FerrodesignFileEntry>
 }
 
+/**
+ * A file a design uses, bundled in the archive. A design points at it with `ref` = the file's
+ * lowercase SHA-256 hex digest (the id the engine gives a media file it imports). The caller
+ * computes the digest; `buildFerrodesignArchive` only checks its shape (this package also runs
+ * in the browser, where `node:crypto` isn't there).
+ */
+export interface BundledMedia {
+  sha256: string
+  mime: string
+  bytes: Uint8Array
+}
+
 export interface BuildFerrodesignInput {
   name: string
   kind: DesignKind
@@ -43,6 +71,8 @@ export interface BuildFerrodesignInput {
   mtime?: Date | string | number
   /** Keep each design's own id inside `designs/<n>.json` (default true, matching Store packages). */
   preserveIds?: boolean
+  /** Pictures, sounds and videos the designs use (by digest). Every library id must be here. */
+  media?: readonly BundledMedia[]
 }
 
 export interface BuiltFerrodesignArchive {
@@ -96,6 +126,27 @@ export function buildFerrodesignArchive(input: BuildFerrodesignInput): BuiltFerr
     )
   }
 
+  const bundled = new Map<string, BundledMedia>()
+  for (const m of input.media ?? []) {
+    if (!/^[0-9a-f]{64}$/.test(m.sha256)) {
+      throw new Error(
+        `media ${m.sha256.slice(0, 16)}…: the id must be a lowercase SHA-256 hex digest`,
+      )
+    }
+    if (!MEDIA_EXT_FOR_MIME[m.mime]) {
+      throw new Error(
+        `media ${m.sha256.slice(0, 12)}…: "${m.mime}" isn't a type a design file carries`,
+      )
+    }
+    if (m.bytes.length === 0 || m.bytes.length > MAX_FERRODESIGN_MEDIA_BYTES) {
+      throw new Error(
+        `media ${m.sha256.slice(0, 12)}…: ${m.bytes.length} bytes is outside 1..=${MAX_FERRODESIGN_MEDIA_BYTES}`,
+      )
+    }
+    if (bundled.has(m.sha256)) throw new Error(`media ${m.sha256.slice(0, 12)}…: listed twice`)
+    bundled.set(m.sha256, m)
+  }
+  const usedMedia = new Set<string>()
   const preserveIds = input.preserveIds ?? true
   const idMap = new Map<string, string>()
   input.designs.forEach((d, i) => {
@@ -106,9 +157,11 @@ export function buildFerrodesignArchive(input: BuildFerrodesignInput): BuiltFerr
   const seenIds = new Set<string>()
   for (const [index, source] of input.designs.entries()) {
     const mediaRefs = designMediaIds(source)
-    if (mediaRefs.length > 0) {
+    for (const ref of mediaRefs) usedMedia.add(ref)
+    const missing = mediaRefs.filter((ref) => !bundled.has(ref))
+    if (missing.length > 0) {
       throw new Error(
-        `designs/${index + 1}.json (${source.id}): unbundled media reference(s) ${mediaRefs.join(', ')}`,
+        `designs/${index + 1}.json (${source.id}): unbundled media reference(s) ${missing.join(', ')}`,
       )
     }
     // The Ferrocast mark belongs to built-in designs only: a copy leaves it behind.
@@ -141,6 +194,13 @@ export function buildFerrodesignArchive(input: BuildFerrodesignInput): BuiltFerr
     prepared.push(clean)
   }
 
+  const unused = [...bundled.keys()].filter((id) => !usedMedia.has(id))
+  if (unused.length > 0) {
+    throw new Error(
+      `bundled media no design uses: ${unused.map((id) => id.slice(0, 12)).join(', ')}`,
+    )
+  }
+
   const manifest: FerrodesignManifest = {
     format: FERRODESIGN_FORMAT,
     version: FERRODESIGN_VERSION,
@@ -151,6 +211,12 @@ export function buildFerrodesignArchive(input: BuildFerrodesignInput): BuiltFerr
     designs: prepared.length,
     files: {},
   }
+  const mediaEntries: Record<string, Uint8Array> = {}
+  for (const m of [...bundled.values()].sort((a, b) => (a.sha256 < b.sha256 ? -1 : 1))) {
+    const name = `media/${m.sha256}.${MEDIA_EXT_FOR_MIME[m.mime]}`
+    manifest.files[name] = { sha256: m.sha256, bytes: m.bytes.length, mime: m.mime }
+    mediaEntries[name] = m.bytes
+  }
 
   const entries: Record<string, Uint8Array> = {
     'manifest.json': encodeBoundedJson(manifest, 'manifest.json'),
@@ -160,7 +226,13 @@ export function buildFerrodesignArchive(input: BuildFerrodesignInput): BuiltFerr
     entries[entryName] = encodeBoundedJson(design, entryName)
   })
 
-  const bytes = zipSync(entries, { mtime: input.mtime ?? defaultFerrodesignMtime() })
+  if (Object.keys(entries).length + Object.keys(mediaEntries).length > MAX_FERRODESIGN_ENTRIES) {
+    throw new Error(`a design file holds at most ${MAX_FERRODESIGN_ENTRIES} files`)
+  }
+  // Pictures, sounds and videos are already compressed: stored as they are.
+  const zipInput: Record<string, Uint8Array | [Uint8Array, { level: 0 }]> = { ...entries }
+  for (const [name, data] of Object.entries(mediaEntries)) zipInput[name] = [data, { level: 0 }]
+  const bytes = zipSync(zipInput, { mtime: input.mtime ?? defaultFerrodesignMtime() })
   if (bytes.length === 0 || bytes.length > MAX_FERRODESIGN_BYTES) {
     throw new Error(
       `ferrodesign archive size ${bytes.length} bytes is outside 1..=${MAX_FERRODESIGN_BYTES}`,
@@ -170,7 +242,7 @@ export function buildFerrodesignArchive(input: BuildFerrodesignInput): BuiltFerr
   return {
     manifest,
     designs: prepared,
-    entries,
+    entries: { ...entries, ...mediaEntries },
     bytes,
   }
 }

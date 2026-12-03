@@ -311,4 +311,49 @@ describe('ferrodesign archive builder & reader', () => {
     expect(() => parseFerrodesignEntries(new Uint8Array())).toThrow(/outside/)
     expect(() => parseFerrodesignEntries(strToU8('not-a-zip'))).toThrow()
   })
+
+  it('bundles the media a design uses, by digest, and refuses what it cannot carry', () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4])
+    const sha = 'ab'.repeat(32)
+    const alert = sampleAlert('with-pic')
+    if (alert.kind !== 'alert') throw new Error('expected alert')
+    alert.content.events.follow!.variations[0]!.look.media = { kind: 'image', ref: sha }
+    const built = buildFerrodesignArchive({
+      name: 'Pic',
+      kind: 'alert',
+      designs: [alert],
+      media: [{ sha256: sha, mime: 'image/png', bytes: png }],
+    })
+    const name = `media/${sha}.png`
+    expect(built.manifest.files[name]).toEqual({
+      sha256: sha,
+      bytes: png.length,
+      mime: 'image/png',
+    })
+    const entries = parseFerrodesignEntries(built.bytes)
+    expect(Object.keys(entries).sort()).toEqual(['designs/1.json', 'manifest.json', name])
+    expect([...entries[name]!]).toEqual([...png])
+
+    const again = buildFerrodesignArchive({
+      name: 'Pic',
+      kind: 'alert',
+      designs: [alert],
+      media: [{ sha256: sha, mime: 'image/png', bytes: png }],
+    })
+    expect(again.bytes).toEqual(built.bytes)
+
+    const bundle = (m: { sha256: string; mime: string; bytes: Uint8Array }[]) => () =>
+      buildFerrodesignArchive({ name: 'Pic', kind: 'alert', designs: [alert], media: m })
+    expect(bundle([])).toThrow(/unbundled media reference/)
+    expect(bundle([{ sha256: 'ZZ', mime: 'image/png', bytes: png }])).toThrow(/SHA-256/)
+    expect(bundle([{ sha256: sha, mime: 'image/svg+xml', bytes: png }])).toThrow(/isn't a type/)
+    expect(bundle([{ sha256: sha, mime: 'image/png', bytes: new Uint8Array() }])).toThrow(/outside/)
+    const other = 'cd'.repeat(32)
+    expect(
+      bundle([
+        { sha256: sha, mime: 'image/png', bytes: png },
+        { sha256: other, mime: 'image/png', bytes: png },
+      ]),
+    ).toThrow(/no design uses/)
+  })
 })
