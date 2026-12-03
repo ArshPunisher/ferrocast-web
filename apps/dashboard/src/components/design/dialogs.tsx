@@ -14,6 +14,7 @@ import {
 import { Button, Dialog, Field, Select, Switch, toast } from '@ferrocast/ui'
 import { useAction, useClient, useResource } from '../../lib/hooks'
 import { go, href } from '../../lib/router'
+import { rememberPrevAlert } from '../../lib/store-undo'
 import { pickLayout } from '../../lib/themes-library'
 import { ThemeUseDialog } from './theme-obs'
 import { themeIntoStudio } from './theme-studio'
@@ -166,8 +167,9 @@ function ClassicUseDialog({
   const submit = () =>
     void run(
       'use',
-      () =>
-        client.useDesign(design.id, {
+      async () => {
+        if (theme && alertStyle) await rememberPrevAlert(client, design)
+        return client.useDesign(design.id, {
           ...(target !== 'new' ? { overlay_id: target } : {}),
           ...(theme
             ? {
@@ -175,7 +177,8 @@ function ClassicUseDialog({
                 alert_style: alertStyle,
               }
             : {}),
-        }),
+        })
+      },
       {
         success: (r) =>
           design.kind === 'widget'

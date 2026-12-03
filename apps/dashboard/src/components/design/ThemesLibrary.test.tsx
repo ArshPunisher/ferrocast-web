@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, useEffect, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { BUILTINS } from '@ferrocast/designs'
-import { FerroClient, type Design, type ThemeDesign } from '@ferrocast/api'
+import { FerroClient, newAlertDesign, type Design, type ThemeDesign } from '@ferrocast/api'
 import { DEMO_TOKEN, DemoEngine } from '@ferrocast/api/demo'
 import { Toaster } from '@ferrocast/ui'
+import { rememberPrevAlert } from '../../lib/store-undo'
 import { useLive } from '../../lib/store'
 import { ThemesLibrary } from './ThemesLibrary'
 
@@ -287,6 +288,69 @@ describe('the Store', () => {
     await click(button(card(el, 'Tracer Grid'), 'Install'))
     await click(button(card(el, 'Tracer Grid'), 'Use theme'))
     expect(used[1]).toEqual({ name: 'Tracer Grid', layouts: undefined })
+  })
+
+  describe('Undo after Use theme', () => {
+    // The page's own client, to do what the Use dialog does (remember the alert, then use).
+    const pageClient = () =>
+      new FerroClient({
+        base: demo.base,
+        token: DEMO_TOKEN,
+        fetch: demo.fetch,
+        sleep: async () => {},
+      })
+    let mine: Design
+
+    async function installAndUse(remember: boolean) {
+      const el = await mount()
+      const c = pageClient()
+      mine = await c.createDesign(newAlertDesign('My own alert'))
+      await c.setActiveAlertDesign(mine.id)
+      await click(button(card(el, 'Aurora Pulse'), 'Install'))
+      const theme = (await c.designs('theme')).find((d) => d.origin.from === 'store:aurora-pulse')!
+      if (remember) await rememberPrevAlert(c, theme)
+      const res = await c.useDesign(theme.id, { alert_style: true })
+      expect(res.overlays.length).toBeGreaterThan(0)
+      expect((await c.activeAlertDesign()).design_id).not.toBe(mine.id)
+      return { el, c, made: res.overlays }
+    }
+    // The demo has overlays of its own; the ones made from a design are the pack's.
+    const fromPack = async (c: FerroClient) => (await c.overlays()).filter((o) => o.design)
+    const dialogText = () =>
+      document.body.querySelector('[data-testid="store-undo-detail"]')?.textContent ?? ''
+
+    it('asks first, lists the overlays and the earlier alert, then removes the overlays and puts the alert back', async () => {
+      const { el, c, made } = await installAndUse(true)
+      await click(button(card(el, 'Aurora Pulse'), /^Undo/))
+      // Nothing happened yet.
+      expect(await fromPack(c)).toHaveLength(made.length)
+      expect(button(card(el, 'Aurora Pulse'), /^Undo/)).toBeTruthy()
+      const text = dialogText()
+      for (const o of made) expect(text).toContain(o.name)
+      expect(text).toContain('will also be removed')
+      expect(text).toContain(`goes back to ${mine.name}`)
+      await click(button(document.body, /^Undo and remove/))
+      expect(await fromPack(c)).toEqual([])
+      expect((await c.activeAlertDesign()).design_id).toBe(mine.id)
+      expect(button(card(el, 'Aurora Pulse'), 'Install')).toBeTruthy()
+    })
+
+    it('says the alert is left unset when nothing was remembered, and leaves it unset', async () => {
+      const { el, c } = await installAndUse(false)
+      await click(button(card(el, 'Aurora Pulse'), /^Undo/))
+      expect(dialogText()).toContain('left unset')
+      await click(button(document.body, /^Undo and remove/))
+      expect((await c.activeAlertDesign()).design_id).toBeNull()
+      expect(await fromPack(c)).toEqual([])
+    })
+
+    it('Keep leaves the install, the overlays and the alert as they are', async () => {
+      const { el, c, made } = await installAndUse(true)
+      await click(button(card(el, 'Aurora Pulse'), /^Undo/))
+      await click(button(document.body, 'Keep'))
+      expect(await fromPack(c)).toHaveLength(made.length)
+      expect(button(card(el, 'Aurora Pulse'), 'Use theme')).toBeTruthy()
+    })
   })
 
   it('an update shows Update and updates', async () => {

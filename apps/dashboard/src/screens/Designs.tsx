@@ -59,6 +59,7 @@ import { ThemeCard, ThemeSheet, galleryTab, isTheme } from '../components/design
 import { ThemesLibrary } from '../components/design/ThemesLibrary'
 import { MakeItYoursDialog } from '../components/design/theme-obs'
 import { useAction, useClient, useResource } from '../lib/hooks'
+import { rememberPrevAlert } from '../lib/store-undo'
 import { go, href, type GalleryTab } from '../lib/router'
 import type { PillId } from '../lib/themes-library'
 import { isCloud } from '../lib/boot'
@@ -321,9 +322,16 @@ export function Designs({
   }
   const use = (d: Design) => {
     if (d.kind !== 'alert') return setUsing({ design: d })
-    void run('use', () => client.useDesign(d.id), {
-      success: `${d.name} now plays your alerts.${d.built_in ? ' It is a built-in, so it keeps the small Ferrocast mark.' : ''}`,
-    }).then((r) => r && active.set({ design_id: r.alert_design }))
+    void run(
+      'use',
+      async () => {
+        await rememberPrevAlert(client, d)
+        return client.useDesign(d.id)
+      },
+      {
+        success: `${d.name} now plays your alerts.${d.built_in ? ' It is a built-in, so it keeps the small Ferrocast mark.' : ''}`,
+      },
+    ).then((r) => r && active.set({ design_id: r.alert_design }))
   }
   const duplicate = (d: Design) =>
     void run('dup', () => client.duplicateDesign(d.id), {

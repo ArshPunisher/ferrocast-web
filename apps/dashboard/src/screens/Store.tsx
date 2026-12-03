@@ -52,6 +52,7 @@ import {
 import { LoadError, PageHeader, Panel } from '../components/Panel'
 import { StoreCardPreview, StoreDetailPreview } from '../components/store/StorePreviews'
 import { canWords } from '../components/plugins-settings'
+import { useStoreUndoConfirm } from '../components/design/store-undo'
 import { externalLink } from '../lib/external'
 import { useClient } from '../lib/hooks'
 import { useWidePage } from '../lib/wide'
@@ -608,22 +609,32 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
     }
   }
 
-  const doUndo = async () => {
-    if (!lastUndo) return
+  const performUndo = async (u: StoreUndoSummary): Promise<boolean> => {
     setUndoBusy(true)
     try {
-      const res = await api.undo(lastUndo.token)
+      const res = await api.undo(u.token)
       toast({
         tone: 'ok',
         message: `Undid ${res.reverted_action} for ${res.item_title}.`,
       })
       await loadAll(false)
+      return true
     } catch (e) {
       const d = describeError(e)
       toast({ tone: 'error', message: d.message, hint: d.hint })
+      return false
     } finally {
       setUndoBusy(false)
     }
+  }
+  // An Undo of an install that would also take overlays or the alert asks first.
+  const undoConfirm = useStoreUndoConfirm(performUndo)
+  const doUndo = async () => {
+    if (!lastUndo) return
+    await undoConfirm.ask(
+      lastUndo,
+      installedFallback.find((r) => r.item_id === lastUndo.item_id) ?? null,
+    )
   }
 
   const creatorsById = useMemo(() => {
@@ -718,6 +729,7 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
         }
       />
 
+      {undoConfirm.dialog}
       {lastUndo && (
         <div
           role="status"
