@@ -739,6 +739,14 @@ export function AlertsStage() {
           const madeNow = madeDesignId.current
             ? alertDesigns.find((d) => d.id === madeDesignId.current)
             : undefined
+          // A built-in or missing design has no revision for the engine to check, so the notice is
+          // the only guard: Saving now would make a copy and switch to it, replacing the design
+          // another screen made active.
+          if (designStale && !madeNow && (!savedActiveDesign || savedActiveDesign.built_in)) {
+            throw new Error(
+              'Not saved: the alert design was changed in another screen. Reload, then press Save again.',
+            )
+          }
           let nextDesign: AlertDesign = madeNow ?? savedActiveDesign ?? templateDesign
           for (const entry of Object.values(saving)) {
             const existingRule = resolvePlatformRule(current, entry.platform, entry.spec.ruleKind)
