@@ -8,6 +8,13 @@ type Demo = {
     testAlert(r: { kind: string; design_id?: string }): Promise<unknown>
     setActiveAlertDesign(id: string | null): Promise<unknown>
     duplicateDesign(id: string): Promise<{ id: string }>
+    design(id: string): Promise<{
+      schema: number
+      content: {
+        events: Record<string, { variations: { look: { anim: Record<string, unknown> } }[] }>
+      }
+    }>
+    saveDesign(d: unknown): Promise<{ schema: number }>
     useDesign(id: string, r?: unknown): Promise<{ overlays: { id: string }[] }>
   }
   overlay: { id: string }
@@ -121,4 +128,80 @@ test('a long name with no spaces wraps inside the alert instead of running off',
       }),
     )
     .toBe(true)
+})
+
+// 4.1: an entrance and a loop on the headline, in real Chromium.
+async function ownLoopDesign(page: Page, text: string, loop: string): Promise<string> {
+  return page.evaluate(
+    async ([t, l]) => {
+      const d = (window as unknown as { __ferroDemo: Demo }).__ferroDemo
+      const mine = await d.client.duplicateDesign('builtin.molten-plate')
+      const full = await d.client.design(mine.id)
+      for (const ev of Object.values(full.content.events))
+        for (const v of ev.variations) {
+          v.look.anim.text = t
+          v.look.anim.text_loop = l
+        }
+      const saved = await d.client.saveDesign(full)
+      if (saved.schema !== 3) throw new Error(`schema ${saved.schema}`)
+      return mine.id
+    },
+    [text, loop],
+  )
+}
+const loopsOnLetters = (page: Page) =>
+  page.evaluate(() => {
+    const host = document.querySelector('.fc-design-host')
+    const letters = Array.from(host?.shadowRoot?.querySelectorAll('.fa-title .ch') ?? [])
+    const loops = letters.flatMap((c) =>
+      c
+        .getAnimations()
+        .filter((a) => a.effect?.getTiming().iterations === Infinity && !a.pseudoElement),
+    )
+    const opacities = letters.map((c) => getComputedStyle(c).opacity)
+    return { letters: letters.length, loops: loops.length, opacities }
+  })
+
+test('a text loop keeps playing on the letters while the alert shows', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  await open(page)
+  const id = await ownLoopDesign(page, 'fade_up', 'jello')
+  await page.evaluate(
+    (i) =>
+      (window as unknown as { __ferroDemo: Demo }).__ferroDemo.client.testAlert({
+        kind: 'tip',
+        design_id: i,
+      }),
+    id,
+  )
+  await expect.poll(() => inAlert(page, '.fa-title .ch')).toBeGreaterThan(0)
+  // Within a second every letter is on screen, and the loop is running on each of them.
+  await page.waitForTimeout(1500)
+  const a = await loopsOnLetters(page)
+  expect(a.loops).toBe(a.letters)
+  expect(a.opacities.every((o) => o === '1')).toBe(true)
+  await page.waitForTimeout(800)
+  const b = await loopsOnLetters(page)
+  expect(b.loops).toBe(b.letters)
+  expect(errors).toEqual([])
+})
+
+test('reduced motion plays neither the entrance effect nor the loop', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await open(page)
+  const id = await ownLoopDesign(page, 'zoom_in', 'tada')
+  await page.evaluate(
+    (i) =>
+      (window as unknown as { __ferroDemo: Demo }).__ferroDemo.client.testAlert({
+        kind: 'tip',
+        design_id: i,
+      }),
+    id,
+  )
+  await expect.poll(() => inAlert(page, '.fa-title .ch')).toBeGreaterThan(0)
+  await page.waitForTimeout(600)
+  const r = await loopsOnLetters(page)
+  expect(r.loops).toBe(0)
+  expect(r.opacities.every((o) => o === '1')).toBe(true)
 })
