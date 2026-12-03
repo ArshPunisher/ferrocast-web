@@ -14,6 +14,7 @@ import {
 import { Button, Dialog, Field, Select, Switch, toast } from '@ferrocast/ui'
 import { useAction, useClient, useResource } from '../../lib/hooks'
 import { go, href } from '../../lib/router'
+import { useLive } from '../../lib/store'
 import { rememberPrevAlert } from '../../lib/store-undo'
 import { pickLayout } from '../../lib/themes-library'
 import { ThemeUseDialog } from './theme-obs'
@@ -64,11 +65,13 @@ function UseDialogBody({
 }) {
   const client = useClient()
   const [classic, setClassic] = useState<{ intoStudio: boolean; scenes: string[] } | null>(null)
+  // The headless server has no Studio: its canvas is not asked for (the answer is always a 422).
+  const noStudio = useLive((s) => s.status?.headless === true)
   const offered = design?.kind === 'theme' && !initialScenes && layouts && layouts.length > 1
   // The canvas decides which layout the dialog starts on. It is read once; until it answers the
   // dialog waits (a moment), and when it cannot be read the start is landscape.
   const [canvas, setCanvas] = useState<'loading' | { width: number; height: number } | null>(
-    offered ? 'loading' : null,
+    offered && !noStudio ? 'loading' : null,
   )
   const [pickedId, setPickedId] = useState<string | null>(null)
   // Where it goes (OBS, the Studio) is the person's choice and stays when the layout changes.
@@ -77,6 +80,10 @@ function UseDialogBody({
   )
   useEffect(() => {
     if (!offered) return
+    if (noStudio) {
+      setCanvas(null)
+      return
+    }
     // The lookup settles once: an answer in time sets the start; after the wait ran out and the
     // dialog opened on landscape, a late answer is ignored (it must not swap the layout under
     // the person's hands).
@@ -95,7 +102,7 @@ function UseDialogBody({
       settled = true
       clearTimeout(stop)
     }
-  }, [offered, client])
+  }, [offered, noStudio, client])
   if (!design || design.kind === 'alert') return null
   if (offered && canvas === 'loading') return null
   const choice = offered
