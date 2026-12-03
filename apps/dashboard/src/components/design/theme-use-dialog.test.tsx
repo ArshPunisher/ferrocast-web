@@ -80,7 +80,11 @@ async function flushMicrotasks() {
   })
 }
 
-async function mountNode(node: React.ReactNode, clientOverrides: Record<string, unknown> = {}) {
+async function mountNode(
+  node: React.ReactNode,
+  clientOverrides: Record<string, unknown> = {},
+  status: Record<string, unknown> | null = null,
+) {
   const calls = {
     useDesign: [] as { id: string; req: UseDesignRequest | undefined }[],
     addScene: [] as string[],
@@ -140,7 +144,11 @@ async function mountNode(node: React.ReactNode, clientOverrides: Record<string, 
     }),
     ...clientOverrides,
   }
-  useLive.setState({ conn: { client } as never, connectors: {} as never })
+  useLive.setState({
+    conn: { client } as never,
+    connectors: {} as never,
+    status: status as never,
+  })
   const host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -1024,6 +1032,19 @@ describe('UseDialog with a landscape and a vertical layout', () => {
       expect(host.textContent).toContain('Use Pack vertical')
       expect(byText(host, 'button', 'Next')).toBeTruthy()
     })
+  })
+
+  it('on the headless server the canvas is not asked for at all, and the start is landscape', async () => {
+    const request = vi.fn(settings(1080, 1920))
+    const { host } = await mountNode(
+      <UseDialog design={land} layouts={[land, vert]} onClose={() => {}} />,
+      { request },
+      { headless: true },
+    )
+    expect(
+      request.mock.calls.some(([, path]) => String(path).includes('/studio/engine/settings')),
+    ).toBe(false)
+    expect(isOn(host, 'Landscape')).toBe(true)
   })
 
   it('offers no layout choice for a theme with one layout', async () => {
