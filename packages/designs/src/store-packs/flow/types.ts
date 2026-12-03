@@ -1,0 +1,99 @@
+import type {
+  AlertLook,
+  LayerShadow,
+  MotionTag,
+  StyleTag,
+  TextAnim,
+  TextEffect,
+} from '@ferrocast/api'
+
+/** A file in `packages/designs/store-media/`, named by its digest (the id a design uses for it). */
+export interface MediaFile {
+  /** Lowercase SHA-256 hex of the file: the media id inside the design. */
+  readonly sha256: string
+  readonly mime: 'video/webm' | 'video/mp4' | 'image/jpeg' | 'image/png' | 'image/webp'
+  readonly bytes: number
+  /** Path under `store-media/`: `<pack id>/<sha256>.<ext>`. */
+  readonly file: string
+}
+
+/** One looping Flow clip: VP9 webm, an H.264 mp4 for engines without VP9, and its first frame. */
+export interface MediaVideo {
+  readonly webm: MediaFile
+  readonly mp4?: MediaFile
+  readonly poster: MediaFile
+}
+
+export type FlowSceneName = 'starting_soon' | 'brb' | 'ending'
+
+export interface FlowPalette {
+  readonly bg: string
+  readonly text: string
+  readonly muted: string
+  readonly accent: string
+  readonly accent2: string
+  /** A dark (or light) plate behind small text, with alpha. */
+  readonly panel: string
+}
+
+export interface FlowAlertSpec {
+  readonly frame: AlertLook['frame']
+  readonly layout: AlertLook['layout']
+  readonly anim: AlertLook['anim']
+  readonly fontSize: number
+  readonly weight: number
+  readonly uppercase?: boolean
+  readonly letterSpacing?: number
+  readonly shadow?: AlertLook['shadow']
+  readonly plate?: string
+  /** Card size of the clip (px) when the pack has one. */
+  readonly mediaSize?: number
+  readonly sound?: AlertLook['sound']['builtin']
+  readonly css?: string
+  readonly followTitle: string
+  readonly followBody: string
+}
+
+export interface FlowPackSpec {
+  readonly id: string
+  readonly name: string
+  readonly description: string
+  readonly tags: { readonly style: StyleTag; readonly motion: MotionTag }
+  /** Lowest Ferrocast the pack runs right on (a font that ships later raises it). */
+  readonly minAppVersion?: string
+  readonly palette: FlowPalette
+  readonly fonts: { readonly display: string; readonly body: string }
+  readonly title: {
+    readonly effect?: TextEffect
+    readonly color2?: string
+    readonly textAnim?: TextAnim
+    readonly split?: 'letters' | 'words'
+    readonly weight: number
+    readonly uppercase?: boolean
+    readonly letterSpacing?: number
+    readonly shadow?: LayerShadow
+    readonly outline?: number
+    readonly outlineColor?: string
+  }
+  readonly copy: Readonly<Record<FlowSceneName, readonly [title: string, sub: string]>>
+  readonly media: {
+    readonly loop: MediaVideo
+    /** Another clip for one scene (a calmer BRB, say); the rest use `loop`. */
+    readonly scenes?: Partial<Record<FlowSceneName, MediaVideo>>
+    /** The emblem's alert clip: a 4 s loop on pure black, shown inside the alert card. */
+    readonly alert?: MediaFile
+  }
+  /** How much of the pack's background colour washes over the clip, per scene (0 to 1). */
+  readonly shade: Readonly<Record<FlowSceneName | 'just_chatting', number>>
+  /** Layout maps (see grid.ts), one per scene kind. */
+  readonly layout: {
+    readonly start: string
+    readonly brb: string
+    readonly end: string
+    readonly chat: string
+    readonly game: string
+    readonly alert: string
+  }
+  readonly camVariant?: 'hud' | 'tube' | 'sketch' | 'film' | 'holo' | 'vhs' | 'circle' | 'deco'
+  readonly alert: FlowAlertSpec
+}

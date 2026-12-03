@@ -3,6 +3,7 @@ import { isAbsolute, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   ALL_STORE_PACKS,
+  RELEASE_STORE_PACKS,
   PREVIEW_SCENES,
   STORE_PACK_VERSION,
   storePackVersion,
@@ -22,6 +23,7 @@ import {
 
 export {
   ALL_STORE_PACKS,
+  RELEASE_STORE_PACKS,
   PREVIEW_SCENES,
   STORE_PACK_VERSION,
   storePackVersion,
@@ -91,6 +93,9 @@ function formatStoreAddCommand(item: StorePackExport, outputDir: string): string
     shellQuote(metadata.description),
     '--version',
     shellQuote(metadata.version),
+    ...(metadata.min_app_version
+      ? ['--min-app-version', shellQuote(metadata.min_app_version)]
+      : []),
     '--kind',
     shellQuote(metadata.kind),
     '--tags',
@@ -107,7 +112,7 @@ function formatStoreAddCommand(item: StorePackExport, outputDir: string): string
 
 export function runCli(argv: readonly string[] = process.argv.slice(2)): WrittenStoreExport {
   const outputDir = parseOutputDirArg(argv)
-  const result = writeStorePackExports(outputDir)
+  const result = writeStorePackExports(outputDir, RELEASE_STORE_PACKS)
 
   console.log(`Exported ${result.packs.length} store pack(s) to ${result.outputDir}:`)
   for (const item of result.packs) {

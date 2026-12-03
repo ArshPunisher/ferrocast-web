@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import {
   ALERT_CANVAS,
   FERRODESIGN_EXT,
@@ -8,13 +9,18 @@ import {
   buildFerrodesignArchive,
   isColor,
   type BuiltFerrodesignArchive,
+  type BundledMedia,
   type Design,
   type DesignKind,
   type MotionTag,
   type Scene,
   type StyleTag,
 } from '@ferrocast/api'
+import { FLOW_STORE_PACKS, type FlowStorePack } from './flow'
 import { STORE_PACKS, THEME_STORE_PACKS, type AlertStorePack, type ThemeStorePack } from './index'
+
+/** Where the pictures and clips of packs with media live (`<pack id>/<sha256>.<ext>`). */
+export const STORE_MEDIA_DIR = fileURLToPath(new URL('../../store-media/', import.meta.url))
 
 /** The version a pack ships at unless it names its own (`pack.version`). */
 export const STORE_PACK_VERSION = '1.0.0' as const
@@ -30,7 +36,7 @@ export const MAX_STORE_SUMMARY_LEN = 200
 const STORE_ID_RE = /^[a-z0-9][a-z0-9._-]{2,79}$/
 const STORE_TAG_RE = /^[a-z0-9-]{1,24}$/
 
-export type StorePackSource = AlertStorePack | ThemeStorePack
+export type StorePackSource = AlertStorePack | ThemeStorePack | FlowStorePack
 export type StorePackKind = 'alert' | 'theme'
 export type PreviewSceneKey = Scene['key'] | 'alert'
 
@@ -60,6 +66,8 @@ export interface StorePackMetadata {
   readonly description: string
   readonly tags: readonly string[]
   readonly version: string
+  /** The oldest Ferrocast the pack runs right on (a pack with a newer font or feature names it). */
+  readonly min_app_version?: string
   readonly format: typeof FERRODESIGN_FORMAT
   readonly package: {
     readonly format: typeof FERRODESIGN_FORMAT
@@ -98,6 +106,27 @@ export interface WrittenStoreExport {
 }
 
 export const ALL_STORE_PACKS: readonly StorePackSource[] = [...STORE_PACKS, ...THEME_STORE_PACKS]
+
+/** Every pack the store ships: the classic packs plus the Flow packs that bundle video. */
+export const RELEASE_STORE_PACKS: readonly StorePackSource[] = [
+  ...ALL_STORE_PACKS,
+  ...FLOW_STORE_PACKS,
+]
+
+/** The files a pack bundles, read from `store-media/` and checked against their digests. */
+export function readPackMedia(pack: StorePackSource): BundledMedia[] {
+  if (!('media' in pack)) return []
+  return pack.media.map((m) => {
+    const bytes = new Uint8Array(readFileSync(join(STORE_MEDIA_DIR, m.file)))
+    const sha = createHash('sha256').update(bytes).digest('hex')
+    if (sha !== m.sha256 || bytes.length !== m.bytes) {
+      throw new Error(
+        `store pack "${pack.id}": ${m.file} doesn't match its digest (run prepare-flow-media again)`,
+      )
+    }
+    return { sha256: m.sha256, mime: m.mime, bytes }
+  })
+}
 
 function validateStoreId(id: string): void {
   if (!STORE_ID_RE.test(id) || id.includes('..')) {
@@ -182,6 +211,13 @@ function extractPackPalette(pack: StorePackSource): readonly [string, string, st
     throw new Error(`store pack "${pack.id}": missing token palette object`)
   }
   const obj = tokens as Record<string, unknown>
+  // A pack that names its three preview colours says so.
+  if (Array.isArray(obj['palette']) && obj['palette'].length === 3) {
+    const named = obj['palette'] as unknown[]
+    if (named.every((v): v is string => typeof v === 'string' && isColor(v))) {
+      return [named[0], named[1], named[2]] as unknown as readonly [string, string, string]
+    }
+  }
 
   const tryColors = (values: readonly unknown[]): readonly [string, string, string] | null => {
     const valid = values.filter((v): v is string => typeof v === 'string' && isColor(v))
@@ -386,6 +422,7 @@ export function buildStorePackExport(pack: StorePackSource): StorePackExport {
     appVersion: '4.0.0',
     createdAt: 0,
     preserveIds: true,
+    media: readPackMedia(pack),
   })
 
   const sha256 = createHash('sha256').update(archive.bytes).digest('hex')
@@ -402,6 +439,7 @@ export function buildStorePackExport(pack: StorePackSource): StorePackExport {
     description,
     tags,
     version,
+    ...('minAppVersion' in pack ? { min_app_version: pack.minAppVersion } : {}),
     format: FERRODESIGN_FORMAT,
     package: {
       format: FERRODESIGN_FORMAT,

@@ -1,0 +1,203 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  MAX_FERRODESIGN_BYTES,
+  MAX_FERRODESIGN_MEDIA_BYTES,
+  designMediaIds,
+  type Design,
+  type Media,
+  parseFerrodesignEntries,
+  validateDesign,
+  type Scene,
+  type Widget,
+} from '@ferrocast/api'
+import { importEntries } from '@ferrocast/api/demo'
+import { describe, expect, it } from 'vitest'
+import { FLOW_STORE_PACKS } from '../src/store-packs/flow'
+import { SHIPPED_FONTS, fitSize } from '../src/store-packs/flow/build'
+import { parseGrid, subtract } from '../src/store-packs/flow/grid'
+import { STORE_MEDIA_DIR, buildStorePackExport } from '../src/store-packs/export'
+
+const REQUIRED_SCENES = ['starting_soon', 'in_game', 'just_chatting', 'brb', 'ending'] as const
+
+const cfg = (w: Widget): Record<string, unknown> => w.config as unknown as Record<string, unknown>
+const isCam = (w: Widget): boolean => w.kind === 'layer' && cfg(w)['type'] === 'webcam'
+const overlaps = (a: Widget, b: Widget): boolean =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+
+/** A layer that hides what is under it (a picture, a clip, a filled shape) rather than a stroke. */
+function isOpaque(w: Widget): boolean {
+  if (w.kind !== 'layer') return false
+  const c = cfg(w)
+  if (c['type'] === 'video' || c['type'] === 'image') return true
+  if (c['type'] !== 'shape') return false
+  const fill = c['fill']
+  if (typeof fill !== 'string' || fill === 'transparent') return false
+  // `#rrggbbaa` with alpha 0 draws nothing.
+  return !(fill.length === 9 && fill.endsWith('00'))
+}
+
+/** Layers that hide a camera: opaque and over it, or opaque and under it (except its own mat). */
+function cameraHits(s: Scene): string[] {
+  const hits: string[] = []
+  for (const cam of s.layers.filter(isCam)) {
+    for (const w of s.layers) {
+      if (w === cam || !isOpaque(w) || !overlaps(w, cam) || w.id === 'cam-mat') continue
+      hits.push(`${w.id} hides camera ${cam.id}`)
+    }
+  }
+  return hits
+}
+
+describe('grid layout maps', () => {
+  it('turns cells into 1920x1080 boxes and refuses bad maps', () => {
+    const g = parseGrid('T 0 0 15 1;C 16 2 31 8')
+    expect(g.T[0]).toEqual([0, 0, 960, 240])
+    expect(g.C[0]).toEqual([960, 240, 960, 840])
+    expect(() => parseGrid('T 0 0 32 1')).toThrow(/outside/)
+    expect(() => parseGrid('Q 0 0 1 1')).toThrow(/bad rectangle/)
+    expect(() => parseGrid('T 0 0 1')).toThrow(/bad rectangle/)
+  })
+
+  it('cuts a hole out of a box', () => {
+    const parts = subtract([0, 0, 100, 100], [40, 40, 20, 20])
+    expect(parts.reduce((s, r) => s + r[2] * r[3], 0)).toBe(100 * 100 - 20 * 20)
+    expect(subtract([0, 0, 10, 10], [50, 50, 5, 5])).toEqual([[0, 0, 10, 10]])
+  })
+
+  it('the camera check catches a layer over the camera (self check)', () => {
+    const cam = {
+      id: 'cam',
+      kind: 'layer',
+      x: 100,
+      y: 100,
+      w: 400,
+      h: 300,
+      config: { type: 'webcam' },
+    }
+    const band = {
+      id: 'band',
+      kind: 'layer',
+      x: 0,
+      y: 350,
+      w: 800,
+      h: 100,
+      config: { type: 'shape', fill: '#000' },
+    }
+    const frame = {
+      id: 'frame',
+      kind: 'layer',
+      x: 90,
+      y: 90,
+      w: 420,
+      h: 320,
+      config: { type: 'shape', fill: 'transparent' },
+    }
+    expect(cameraHits({ layers: [cam, band, frame] } as unknown as Scene)).toEqual([
+      'band hides camera cam',
+    ])
+  })
+
+  it('fits a title in its box', () => {
+    const size = fitSize('Stream starting', [0, 0, 900, 240], 200, true)
+    expect(size).toBeGreaterThan(40)
+    expect(size).toBeLessThanOrEqual(200)
+  })
+})
+
+describe('Flow store packs', () => {
+  it('has at least one pack, with unique ids', () => {
+    expect(FLOW_STORE_PACKS.length).toBeGreaterThan(0)
+    expect(new Set(FLOW_STORE_PACKS.map((p) => p.id)).size).toBe(FLOW_STORE_PACKS.length)
+  })
+
+  for (const pack of FLOW_STORE_PACKS) {
+    describe(pack.id, () => {
+      const theme = pack.layouts.landscape
+      const scenes: Scene[] = theme.content.scenes
+
+      it('draws every scene a theme needs, 1920x1080', () => {
+        for (const key of REQUIRED_SCENES) expect(scenes.some((s) => s.key === key)).toBe(true)
+        for (const s of scenes) expect([s.width, s.height]).toEqual([1920, 1080])
+      })
+
+      it('passes the engine checks and every file it uses is bundled and exact', () => {
+        for (const d of pack.designs) expect(validateDesign(d)).toBeNull()
+        const ids = new Set(pack.designs.flatMap((d) => designMediaIds(d)))
+        expect(ids.size).toBeGreaterThan(0)
+        expect(new Set(pack.media.map((m) => m.sha256))).toEqual(ids)
+        for (const m of pack.media) {
+          const bytes = readFileSync(join(STORE_MEDIA_DIR, m.file))
+          expect(createHash('sha256').update(bytes).digest('hex')).toBe(m.sha256)
+          expect(bytes.length).toBe(m.bytes)
+          expect(bytes.length).toBeLessThanOrEqual(MAX_FERRODESIGN_MEDIA_BYTES)
+          expect(m.file).toBe(
+            `${pack.id}/${m.sha256}.${m.mime === 'image/jpeg' ? 'jpg' : m.mime.split('/')[1]}`,
+          )
+        }
+      })
+
+      it('stays inside the store limits', () => {
+        const built = buildStorePackExport(pack)
+        expect(built.archiveBytes.length).toBeLessThanOrEqual(MAX_FERRODESIGN_BYTES)
+        const entries = parseFerrodesignEntries(built.archiveBytes)
+        expect(Object.keys(entries).length).toBeLessThanOrEqual(300)
+        for (const d of built.archive.designs) {
+          expect(JSON.stringify(d).length).toBeLessThanOrEqual(64 * 1024)
+        }
+        for (const s of scenes) {
+          expect(s.layers.length).toBeLessThanOrEqual(40)
+          expect(
+            s.layers.filter((l) => l.kind === 'layer' && cfg(l)['type'] === 'video').length,
+          ).toBeLessThanOrEqual(2)
+        }
+      })
+
+      it('imports like a user would: every design saves, and the clips land in the media library', async () => {
+        const built = buildStorePackExport(pack)
+        const entries = parseFerrodesignEntries(built.archiveBytes)
+        const saved: Design[] = []
+        const added: Media['kind'][] = []
+        let n = 0
+        const report = await importEntries(entries, {
+          newId: () => `imp-${++n}`,
+          now: () => 1_700_000_000_000,
+          addMedia: (name, blob, kind) => {
+            added.push(kind)
+            return { id: `m-${added.length}`, name, kind, size: blob.size } as unknown as Media
+          },
+          save: (d) => {
+            saved.push(d)
+          },
+        })
+        expect(report.notes).toEqual([])
+        expect(report.media_files).toBe(pack.media.length)
+        expect(saved).toHaveLength(pack.designs.length)
+        expect(added.length).toBe(pack.media.length)
+        // The saved designs name the library's ids, not the bundled digests.
+        const left = saved
+          .flatMap((d) => designMediaIds(d))
+          .filter((id) => /^[0-9a-f]{64}$/.test(id))
+        expect(left).toEqual([])
+      })
+
+      it('never puts anything opaque over a camera frame', () => {
+        for (const s of scenes) expect(cameraHits(s), `${pack.id}/${s.key}`).toEqual([])
+      })
+
+      it('uses shipped fonts, or asks for the version that ships them', () => {
+        const used = new Set<string>()
+        for (const s of scenes)
+          for (const w of s.layers) {
+            const f = w.kind === 'layer' ? cfg(w)['font'] : undefined
+            if (typeof f === 'string') used.add(f)
+          }
+        const missing = [...used].filter((f) => !SHIPPED_FONTS.includes(f))
+        const min = buildStorePackExport(pack).metadata.min_app_version
+        if (missing.length > 0) expect(min).toBe('4.1.0')
+        else expect(min).toBe('4.0.0')
+      })
+    })
+  }
+})

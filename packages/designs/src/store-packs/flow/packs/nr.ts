@@ -1,0 +1,60 @@
+import { motion } from '../../../kit'
+import { nightRavenMedia } from '../media/night-raven'
+import type { FlowPackSpec } from '../types'
+
+/** Night Raven: a raven in teal and violet spray over rainy rooftops and lightning. */
+export const NIGHT_RAVEN: FlowPackSpec = {
+  id: 'night-raven',
+  name: 'Night Raven',
+  description:
+    'A raven in teal and violet spray paint over rainy rooftops and distant lightning. Moving scenes and alerts.',
+  tags: { style: 'bold', motion: 'lively' },
+  palette: {
+    bg: '#070a10',
+    text: '#e9fffb',
+    muted: '#a9dcd5',
+    accent: '#2ef2dc',
+    accent2: '#b57bff',
+    panel: '#070a10e6',
+  },
+  fonts: { display: 'Cinzel', body: 'Oswald' },
+  title: {
+    effect: 'gradient',
+    color2: '#b57bff',
+    textAnim: 'cascade',
+    weight: 800,
+    letterSpacing: 0.06,
+    shadow: 'glow',
+  },
+  copy: {
+    starting_soon: ['Starting soon', 'The night shift begins.'],
+    brb: ['Back shortly', 'Perched and waiting.'],
+    ending: ['Night is over', 'Thanks for watching.'],
+  },
+  media: { loop: nightRavenMedia.loop, alert: nightRavenMedia.alert },
+  shade: { starting_soon: 0.12, brb: 0.45, ending: 0.6, just_chatting: 0.55 },
+  layout: {
+    start: 'T 4 1 17 3;t 4 4 17 4;R 6 5 15 6;S 6 8 27 8',
+    brb: 'T 4 2 17 4;t 4 5 17 5;S 6 8 27 8',
+    end: 'T 4 2 17 4;t 4 5 17 5;S 6 8 27 8',
+    chat: 'C 10 1 31 7;H 1 1 8 7;S 10 8 29 8',
+    game: 'B 0 8 31 8;E 8 0 17 0;R 0 0 7 0;S 10 8 25 8;C 0 5 8 8',
+    alert: 'A 7 5 24 7',
+  },
+  camVariant: 'hud',
+  alert: {
+    frame: 'plate',
+    layout: 'right',
+    anim: motion('rise', 'slide_left', 'cascade', 600, 420, 220),
+    fontSize: 40,
+    weight: 800,
+    uppercase: true,
+    letterSpacing: 0.05,
+    shadow: 'glow',
+    plate: '#000000',
+    mediaSize: 240,
+    sound: 'feather',
+    followTitle: '{name} landed',
+    followBody: 'The raven nods.',
+  },
+}

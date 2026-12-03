@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STORE_PACKS, THEME_STORE_PACKS } from '../src/store-packs'
+import { FLOW_STORE_PACKS } from '../src/store-packs/flow'
 
 // Owner rule (hard): no store pack ever shows a moving light sweep, sheen, shine, shimmer
 // or scan bar crossing an element. Calm alternatives only (soft glow pulse, still, a
@@ -9,6 +10,7 @@ import { STORE_PACKS, THEME_STORE_PACKS } from '../src/store-packs'
 const PACKS: readonly { readonly id: string; readonly data: unknown }[] = [
   ...STORE_PACKS.map((p) => ({ id: p.id, data: p })),
   ...THEME_STORE_PACKS.map((p) => ({ id: p.id, data: p })),
+  ...FLOW_STORE_PACKS.map((p) => ({ id: p.id, data: p })),
 ]
 
 /** Words that name a travelling light, in ids, keys, CSS and the text people read. */
@@ -109,9 +111,16 @@ function scan(data: unknown, pack: string): Hit[] {
 }
 
 describe('store packs never use a moving light sweep', () => {
-  it('covers all five original packs', () => {
+  it('covers the five original packs and every Flow pack', () => {
     expect(PACKS.map((p) => p.id).sort()).toEqual(
-      ['liquid-chrome', 'minimal-ink', 'neon-grid-night', 'paper-cut-spring', 'pixel-pop'].sort(),
+      [
+        'liquid-chrome',
+        'minimal-ink',
+        'neon-grid-night',
+        'paper-cut-spring',
+        'pixel-pop',
+        ...FLOW_STORE_PACKS.map((p) => p.id),
+      ].sort(),
     )
   })
 
