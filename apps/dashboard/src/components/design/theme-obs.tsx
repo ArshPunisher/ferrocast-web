@@ -3,7 +3,7 @@
 // (Advanced); then a checklist of what happened. "Make it yours" restyles a theme's colour,
 // font, name and logo on every screen; "Your theme in OBS" sits on Studio's OBS tab.
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowCounterClockwise,
   Check,
@@ -93,10 +93,15 @@ export function ThemeUseDialog({
   onClassic,
   initialScenes,
   layoutChoice,
+  destination,
+  onDestination,
   onAlertApplied,
 }: {
   design: ThemeDesign
   onClose: () => void
+  /** Where the person chose to put it, kept by the caller across a change of layout. */
+  destination?: { intoObs: boolean; intoStudio: boolean } | null | undefined
+  onDestination?: ((d: { intoObs: boolean; intoStudio: boolean }) => void) | undefined
   /** The theme's other layout (a landscape and a vertical one): the picker above the screens. */
   layoutChoice?: { layouts: readonly ThemeDesign[]; onPick: (designId: string) => void } | undefined
   /** Use without OBS (today's dialog: new overlays, or one screen on an overlay); `true`
@@ -114,8 +119,11 @@ export function ThemeUseDialog({
   const overlays = useResource((c) => c.overlays(), [design.id])
   const allKeys = useMemo(() => design.content.scenes.map((s) => s.key), [design])
   const parts = useMemo(() => extractThemeParts(design), [design])
-  const [intoObs, setIntoObs] = useState(reach.ok && usesObs)
-  const [intoStudio, setIntoStudio] = useState(!usesObs)
+  const [intoObs, setIntoObs] = useState(destination?.intoObs ?? (reach.ok && usesObs))
+  const [intoStudio, setIntoStudio] = useState(destination?.intoStudio ?? !usesObs)
+  useEffect(() => {
+    onDestination?.({ intoObs, intoStudio })
+  }, [intoObs, intoStudio, onDestination])
   const [importTab, setImportTab] = useState<'screens' | 'part'>('screens')
   const [alertOnly, setAlertOnly] = useState(true)
   const [partKey, setPartKey] = useState(() => parts[0]?.key ?? '')
@@ -185,11 +193,26 @@ export function ThemeUseDialog({
         onUndone={closeDialog}
       />
     )
+  const layoutPicker = layoutChoice ? (
+    <Segmented<string>
+      label="Layout"
+      even
+      disabled={busy !== null}
+      value={design.id}
+      onChange={(v) => {
+        if (busy !== null) return
+        opRef.current += 1
+        layoutChoice.onPick(v)
+      }}
+      options={layoutOptions(layoutChoice.layouts)}
+    />
+  ) : null
   if (intoObs && reach.ok) {
     const obsSelection = userTouched || initialScenes !== undefined ? effectivePicked : undefined
     return (
       <IntoObsDialog
         design={design}
+        above={layoutPicker}
         initialScenes={obsSelection}
         mergeApplied={!userTouched && initialScenes !== undefined}
         onClose={closeDialog}
@@ -309,20 +332,7 @@ export function ThemeUseDialog({
       }
     >
       <div className="flex flex-col gap-4">
-        {layoutChoice && (
-          <Segmented<string>
-            label="Layout"
-            even
-            disabled={busy !== null}
-            value={design.id}
-            onChange={(v) => {
-              if (busy !== null) return
-              opRef.current += 1
-              layoutChoice.onPick(v)
-            }}
-            options={layoutOptions(layoutChoice.layouts)}
-          />
-        )}
+        {layoutPicker}
         {parts.length > 0 && initialScenes === undefined && (
           <Segmented<'screens' | 'part'>
             label="What to import"
@@ -623,6 +633,7 @@ function Screens({
 
 function IntoObsDialog({
   design,
+  above,
   initialScenes,
   mergeApplied,
   onClose,
@@ -631,6 +642,8 @@ function IntoObsDialog({
   api,
 }: {
   design: ThemeDesign
+  /** The layout picker, when the theme has two. */
+  above?: ReactNode
   initialScenes?: string[] | undefined
   mergeApplied?: boolean
   onClose: () => void
@@ -641,6 +654,7 @@ function IntoObsDialog({
   const guess = useResource(() => api.plan(design.id), [design.id])
   return (
     <Dialog open onClose={onClose} size="lg" title={`Use ${design.name}`} footer={null}>
+      {above && <div className="mb-4">{above}</div>}
       {guess.error && !guess.data ? (
         <LoadError error={guess.error} onRetry={guess.reload} />
       ) : !guess.data ? (

@@ -588,13 +588,16 @@ describe('layouts', () => {
     expect(layoutOf(vert)).toBe('vertical')
   })
   it('defaults to the layout that matches the canvas, landscape when it is not known', () => {
-    expect(pickLayout([land, vert], { width: 1080, height: 1920 }).id).toBe('v')
-    expect(pickLayout([land, vert], { width: 1920, height: 1080 }).id).toBe('l')
-    expect(pickLayout([land, vert], { width: 1080, height: 1080 }).id).toBe('l')
-    expect(pickLayout([land, vert], null).id).toBe('l')
-    expect(pickLayout([vert, land], null).id).toBe('l')
+    expect(pickLayout([land, vert], { width: 1080, height: 1920 })?.id).toBe('v')
+    expect(pickLayout([land, vert], { width: 1920, height: 1080 })?.id).toBe('l')
+    expect(pickLayout([land, vert], { width: 1080, height: 1080 })?.id).toBe('l')
+    expect(pickLayout([land, vert], null)?.id).toBe('l')
+    expect(pickLayout([vert, land], null)?.id).toBe('l')
   })
   it('with only one layout, it is that one', () => {
-    expect(pickLayout([vert], { width: 1920, height: 1080 }).id).toBe('v')
+    expect(pickLayout([vert], { width: 1920, height: 1080 })?.id).toBe('v')
+  })
+  it('with none, there is none', () => {
+    expect(pickLayout([], null)).toBeNull()
   })
 })

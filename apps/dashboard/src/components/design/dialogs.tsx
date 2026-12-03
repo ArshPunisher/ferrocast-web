@@ -70,16 +70,28 @@ function UseDialogBody({
     offered ? 'loading' : null,
   )
   const [pickedId, setPickedId] = useState<string | null>(null)
+  // Where it goes (OBS, the Studio) is the person's choice and stays when the layout changes.
+  const [destination, setDestination] = useState<{ intoObs: boolean; intoStudio: boolean } | null>(
+    null,
+  )
   useEffect(() => {
     if (!offered) return
-    let live = true
-    const stop = setTimeout(() => live && setCanvas((c) => (c === 'loading' ? null : c)), 1500)
+    // The lookup settles once: an answer in time sets the start; after the wait ran out and the
+    // dialog opened on landscape, a late answer is ignored (it must not swap the layout under
+    // the person's hands).
+    let settled = false
+    const settle = (c: { width: number; height: number } | null) => {
+      if (settled) return
+      settled = true
+      setCanvas(c)
+    }
+    const stop = setTimeout(() => settle(null), 1500)
     studioEngineApi(client)
       .studioSettings()
-      .then((s) => live && setCanvas({ width: s.width, height: s.height }))
-      .catch(() => live && setCanvas(null))
+      .then((s) => settle({ width: s.width, height: s.height }))
+      .catch(() => settle(null))
     return () => {
-      live = false
+      settled = true
       clearTimeout(stop)
     }
   }, [offered, client])
@@ -98,6 +110,8 @@ function UseDialogBody({
         key={design.id}
         design={design}
         initialScenes={initialScenes}
+        destination={destination}
+        onDestination={setDestination}
         {...(offered && layouts
           ? { layoutChoice: { layouts, onPick: (id: string) => setPickedId(id) } }
           : {})}

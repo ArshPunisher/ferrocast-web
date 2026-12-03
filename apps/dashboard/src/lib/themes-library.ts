@@ -171,10 +171,10 @@ function orderLayouts(themes: readonly ThemeDesign[]): ThemeDesign[] {
 export function pickLayout(
   layouts: readonly ThemeDesign[],
   canvas: { width: number; height: number } | null,
-): ThemeDesign {
+): ThemeDesign | null {
   const want: ThemeLayout = canvas && canvas.height > canvas.width ? 'vertical' : 'landscape'
   const ordered = orderLayouts(layouts)
-  return ordered.find((d) => layoutOf(d) === want) ?? (ordered[0] as ThemeDesign)
+  return ordered.find((d) => layoutOf(d) === want) ?? ordered[0] ?? null
 }
 
 /** The pills a theme belongs to, from its own tags and what it holds. */
