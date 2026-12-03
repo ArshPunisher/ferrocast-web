@@ -50,6 +50,11 @@ function cameraHits(s: Scene): string[] {
   return hits
 }
 
+function hasAltRef(d: Design): boolean {
+  if (d.kind !== 'alert') return false
+  return JSON.stringify(d.content).includes('"alt_ref"')
+}
+
 describe('grid layout maps', () => {
   it('turns cells into 1920x1080 boxes and refuses bad maps', () => {
     const g = parseGrid('T 0 0 15 1;C 16 2 31 8')
@@ -195,8 +200,9 @@ describe('Flow store packs', () => {
           }
         const missing = [...used].filter((f) => !SHIPPED_FONTS.includes(f))
         const min = buildStorePackExport(pack).metadata.min_app_version
-        if (missing.length > 0) expect(min).toBe('4.1.0')
-        else expect(min).toBe('4.0.0')
+        // The alert's Mac copy (`alt_ref`) needs 4.1 too: older apps would show a black box.
+        const needsNew = missing.length > 0 || pack.designs.some((d) => hasAltRef(d))
+        expect(min).toBe(needsNew ? '4.1.0' : '4.0.0')
       })
     })
   }

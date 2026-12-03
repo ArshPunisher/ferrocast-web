@@ -3,6 +3,9 @@
 // under `store-media/<pack>/` and listed in `src/store-packs/flow/media/<pack>.ts`.
 //
 //   node scripts/prepare-flow-media.mjs <pack-id> --loop <starting.mp4> [--alert <alert.mp4>]
+//        [--alert-crop <w>:<h>:<x>:<y>]     trim the alert clip before keying it
+//        [--crop <scene>=<w>:<h>:<x>:<y>]   a cut of the loop (source pixels) for one scene,
+//                                           e.g. just_chatting=440:720:140:0 for a tall art panel
 //
 // Needs ffmpeg on the PATH. Re-running replaces the pack's files.
 
@@ -22,6 +25,8 @@ const opt = (name) => {
 }
 const loop = opt('--loop')
 const alert = opt('--alert')
+const crop = opt('--crop')
+const alertCrop = opt('--alert-crop')
 if (!id || !/^[a-z0-9][a-z0-9-]{1,40}$/.test(id) || !loop) {
   console.error(
     'usage: prepare-flow-media.mjs <pack-id> --loop <starting.mp4> [--alert <alert.mp4>]',
@@ -91,9 +96,100 @@ manifest.loop = {
   webm: keep(join(tmp, 'loop.webm'), 'webm', 'video/webm'),
   poster: keep(join(tmp, 'poster.jpg'), 'jpg', 'image/jpeg'),
 }
+if (crop) {
+  const m = /^(starting_soon|brb|ending|just_chatting)=(\d+):(\d+):(\d+):(\d+)$/.exec(crop)
+  if (!m) throw new Error('--crop wants <scene>=<w>:<h>:<x>:<y>')
+  const [, scene, w, h, x, y] = m
+  const vf = `crop=${w}:${h}:${x}:${y}`
+  const cut = join(tmp, 'cut.mp4')
+  ff(
+    '-i',
+    resolve(loop),
+    '-vf',
+    vf,
+    '-an',
+    '-c:v',
+    'libx264',
+    '-crf',
+    '12',
+    '-pix_fmt',
+    'yuv420p',
+    cut,
+  )
+  vp9(cut, join(tmp, 'scene.webm'), 36)
+  ff('-i', cut, '-frames:v', '1', '-q:v', '4', join(tmp, 'scene.jpg'))
+  manifest.scenes = {
+    [scene]: {
+      webm: keep(join(tmp, 'scene.webm'), 'webm', 'video/webm'),
+      poster: keep(join(tmp, 'scene.jpg'), 'jpg', 'image/jpeg'),
+    },
+  }
+}
 if (alert) {
-  vp9(resolve(alert), join(tmp, 'alert.webm'), 33)
-  manifest.alert = keep(join(tmp, 'alert.webm'), 'webm', 'video/webm')
+  // The alert clips sit on black: key them to alpha. The see-through part is the brightest
+  // channel (smoke and sparks fade out), and a closed mask keeps the dark parts of the emblem
+  // solid. Chrome, Firefox and OBS play the VP9 alpha WebM (straight colour); Safari and the
+  // Mac app play the HEVC alpha copy (premultiplied colour, which is how the clip was made).
+  const trim = alertCrop
+    ? (() => {
+        const m = /^(\d+):(\d+):(\d+):(\d+)$/.exec(alertCrop)
+        if (!m) throw new Error('--alert-crop wants <w>:<h>:<x>:<y>')
+        return `crop=${m[1]}:${m[2]}:${m[3]}:${m[4]},`
+      })()
+    : ''
+  const FLOOR = 30
+  const MASK = 36
+  const grow = Array(14).fill('dilation').join(',')
+  const shrink = Array(18).fill('erosion').join(',')
+  const alpha =
+    `[p]extractplanes=g+b+r[g][b][r];[g][b]blend=all_mode=lighten[gb];` +
+    `[gb][r]blend=all_mode=lighten,format=gray,split=2[s][t];` +
+    `[s]lut=y='if(lt(val,${FLOOR}),0,min(255,(val-${FLOOR})*255/(255-${FLOOR})))'[soft];` +
+    `[t]lut=y='if(gt(val,${MASK}),255,0)',${grow},${shrink},gblur=sigma=3[closed];` +
+    `[soft][closed]blend=all_mode=lighten`
+  ff(
+    '-i',
+    resolve(alert),
+    '-filter_complex',
+    `[0:v]${trim}format=gbrp,split=2[c][p];${alpha},split=2[a1][a2];` +
+      `[c][a1]unpremultiply[u];[u][a2]alphamerge,format=yuva420p`,
+    '-an',
+    '-c:v',
+    'libvpx-vp9',
+    '-b:v',
+    '0',
+    '-crf',
+    '33',
+    '-row-mt',
+    '1',
+    '-pix_fmt',
+    'yuva420p',
+    '-auto-alt-ref',
+    '0',
+    join(tmp, 'alert.webm'),
+  )
+  ff(
+    '-i',
+    resolve(alert),
+    '-filter_complex',
+    `[0:v]${trim}format=gbrp,split=2[c][p];${alpha}[al];[c][al]alphamerge,format=bgra`,
+    '-an',
+    '-c:v',
+    'hevc_videotoolbox',
+    '-alpha_quality',
+    '0.8',
+    '-b:v',
+    '3M',
+    '-tag:v',
+    'hvc1',
+    '-movflags',
+    '+faststart',
+    join(tmp, 'alert-mac.mp4'),
+  )
+  manifest.alert = {
+    webm: keep(join(tmp, 'alert.webm'), 'webm', 'video/webm'),
+    mac: keep(join(tmp, 'alert-mac.mp4'), 'mp4', 'video/mp4'),
+  }
 }
 rmSync(tmp, { recursive: true, force: true })
 rmSync(outDir, { recursive: true, force: true })
@@ -101,9 +197,15 @@ renameSync(stage, outDir)
 const name = id.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase())
 writeFileSync(
   join(root, 'src/store-packs/flow/media', `${id}.ts`),
-  `// Written by scripts/prepare-flow-media.mjs: do not edit.\nimport type { MediaFile } from '../types'\n\nexport const ${name}Media = ${JSON.stringify(manifest, null, 2)} as const satisfies {\n  loop: { webm: MediaFile; poster: MediaFile }\n  alert?: MediaFile\n}\n`,
+  `// Written by scripts/prepare-flow-media.mjs: do not edit.\nimport type { MediaFile } from '../types'\n\nexport const ${name}Media = ${JSON.stringify(manifest, null, 2)} as const satisfies {\n  loop: { webm: MediaFile; poster: MediaFile }\n  scenes?: Partial<Record<'starting_soon' | 'brb' | 'ending' | 'just_chatting', { webm: MediaFile; poster: MediaFile }>>\n  alert?: { webm: MediaFile; mac: MediaFile }\n}\n`,
 )
-const total = Object.values(manifest).flatMap((v) => (v.sha256 ? [v] : Object.values(v)))
+const total = [
+  manifest.loop.webm,
+  manifest.loop.poster,
+  manifest.alert?.webm,
+  manifest.alert?.mac,
+  ...Object.values(manifest.scenes ?? {}).flatMap((v) => [v.webm, v.poster]),
+].filter(Boolean)
 console.log(
   `${id}: ${total.map((f) => `${f.file.split('.').pop()} ${(f.bytes / 1e6).toFixed(2)} MB`).join(', ')}`,
 )

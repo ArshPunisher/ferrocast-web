@@ -79,9 +79,9 @@ export interface FlowPackSpec {
   readonly media: {
     readonly loop: MediaVideo
     /** Another clip for one scene (a calmer BRB, say); the rest use `loop`. */
-    readonly scenes?: Partial<Record<FlowSceneName, MediaVideo>>
-    /** The emblem's alert clip: a 4 s loop on pure black, shown inside the alert card. */
-    readonly alert?: MediaFile
+    readonly scenes?: Partial<Record<FlowSceneName | 'just_chatting', MediaVideo>>
+    /** The emblem's alert clip: a 4 s loop keyed to alpha (a VP9 WebM, plus the HEVC alpha Mac copy). */
+    readonly alert?: { readonly webm: MediaFile; readonly mac?: MediaFile }
   }
   /** How much of the pack's background colour washes over the clip, per scene (0 to 1). */
   readonly shade: Readonly<Record<FlowSceneName | 'just_chatting', number>>

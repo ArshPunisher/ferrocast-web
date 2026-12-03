@@ -55,6 +55,7 @@ export const SHIPPED_FONTS: readonly string[] = [
 ]
 
 export const FLOW_PACK_MIN_APP = '4.0.0'
+/** The first app with fonts bundled per pack and the alert Mac copy. */
 export const FLOW_PACK_FONT_MIN_APP = '4.1.0'
 
 const SOCIALS = ['{socials}'] as const
@@ -68,7 +69,9 @@ const designId = (id: string, part: string) => `store.${id}.${part}`
 export function minAppFor(spec: FlowPackSpec): string {
   if (spec.minAppVersion) return spec.minAppVersion
   const needsFont = [spec.fonts.display, spec.fonts.body].some((f) => !SHIPPED_FONTS.includes(f))
-  return needsFont ? FLOW_PACK_FONT_MIN_APP : FLOW_PACK_MIN_APP
+  // The alert's Mac copy (`alt_ref`) is read by 4.1 and newer; older apps would show a black box.
+  const needsAltRef = Boolean(spec.media.alert?.mac)
+  return needsFont || needsAltRef ? FLOW_PACK_FONT_MIN_APP : FLOW_PACK_MIN_APP
 }
 
 /** Every file the pack bundles, once each. */
@@ -80,7 +83,7 @@ export function packMedia(spec: FlowPackSpec): MediaFile[] {
   }
   add(spec.media.loop)
   for (const v of Object.values(spec.media.scenes ?? {})) add(v)
-  if (spec.media.alert) out.set(spec.media.alert.sha256, spec.media.alert)
+  for (const f of [spec.media.alert?.webm, spec.media.alert?.mac]) if (f) out.set(f.sha256, f)
   return [...out.values()]
 }
 
@@ -241,7 +244,8 @@ function camLayers(spec: FlowPackSpec, hole: Box, label: string): Widget[] {
 
 function chatScene(spec: FlowPackSpec, g: Grid): Scene {
   const hole = last(g, 'C') ?? ([60, 120, 1200, 840] as Box)
-  const side = biggestSide(hole)
+  // The art goes where the layout map says (G); else in the largest free side of the camera.
+  const side = last(g, 'G') ?? biggestSide(hole)
   const chat = last(g, 'H') ?? ([1332, 44, 552, 780] as Box)
   // Plain colour round the camera (the overlay sits above it in OBS: the hole stays clear).
   const [hx, hy, hw, hh] = hole
@@ -256,19 +260,19 @@ function chatScene(spec: FlowPackSpec, g: Grid): Scene {
     .map(([id, b]) => box(id, b, { shape: 'rect', fill: spec.palette.bg }))
   // The clip plays in the largest free side, and never over the camera.
   if (area(side) > 0) {
-    layers.push(videoLayer('side-art', side, spec.media.scenes?.starting_soon ?? spec.media.loop))
+    layers.push(videoLayer('side-art', side, spec.media.scenes?.just_chatting ?? spec.media.loop))
     layers.push(shade(spec, side, spec.shade.just_chatting))
   }
   layers.push(...camLayers(spec, hole, 'Chat'))
   layers.push(
-    box('chat-plate', inset(chat, -10, -10), {
+    box('chat-plate', chat, {
       shape: 'rect',
       fill: spec.palette.panel,
       stroke: spec.palette.accent,
       stroke_width: 2,
       radius: 14,
     }),
-    widget('chat', 'chat', chat, {
+    widget('chat', 'chat', inset(chat, 10, 10), {
       ...live.chat({
         variant: 'neon',
         font: spec.fonts.body,
@@ -429,7 +433,11 @@ export function buildFlowAlert(spec: FlowPackSpec): AlertDesign {
     frame: a.frame,
     layout: a.layout,
     media: spec.media.alert
-      ? { kind: 'video', ref: spec.media.alert.sha256 }
+      ? {
+          kind: 'video',
+          ref: spec.media.alert.webm.sha256,
+          ...(spec.media.alert.mac ? { alt_ref: spec.media.alert.mac.sha256 } : {}),
+        }
       : { kind: 'none', ref: null },
     media_size: a.mediaSize ?? 220,
     font: alertFont(spec.fonts.display, a.fontSize, a.weight, {
