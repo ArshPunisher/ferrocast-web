@@ -27,10 +27,13 @@ export const OVERLAY_SIZES = [
 ] as const
 
 /**
- * Moves and resizes widgets from a `from` canvas to a `to` canvas, each axis in proportion
- * (the engine's `scale_widgets`, same rounding). Both edges are scaled and rounded so
- * neighbours that touched still touch; a widget keeps at least 1 px and stays inside the
- * canvas. Only the box changes: text sizes and other settings stay.
+ * Moves and resizes widgets from a `from` canvas to a `to` canvas (the engine's
+ * `scale_widgets`, same rounding). The box scales on each axis in proportion; both edges are
+ * rounded so neighbours that touched still touch; a widget keeps at least 1 px and stays inside
+ * the canvas. An image, video, webcam or brand layer keeps its own proportions (fitted inside
+ * its scaled box and centred in it; a layer that covers the whole canvas is a background and
+ * still fills it). Text sizes scale by the smaller of the two axis factors, inside the range
+ * each allows. Everything else in `config` stays.
  */
 export function scaleWidgets(
   widgets: Widget[],
@@ -51,9 +54,69 @@ export function scaleWidgets(
     const b = Math.min(Math.max(edge(start + len), a + 1), t)
     return [a, b - a]
   }
+  const factor = Math.min(to.width / from.width, to.height / from.height)
   return widgets.map((w) => {
-    const [x, nw] = axis(w.x, w.w, from.width, to.width)
-    const [y, nh] = axis(w.y, w.h, from.height, to.height)
-    return { ...structuredClone(w), x, y, w: nw, h: nh }
+    let [x, nw] = axis(w.x, w.w, from.width, to.width)
+    let [y, nh] = axis(w.y, w.h, from.height, to.height)
+    if (keepsItsShape(w, from) && w.w > 0 && w.h > 0) {
+      // The largest box of the original proportions that fits the scaled one.
+      let fw: number
+      let fh: number
+      if (nw * w.h <= nh * w.w) {
+        fw = nw
+        fh = Math.max(Math.floor((nw * w.h + Math.floor(w.w / 2)) / w.w), 1)
+      } else {
+        fh = nh
+        fw = Math.max(Math.floor((nh * w.w + Math.floor(w.h / 2)) / w.h), 1)
+      }
+      x += Math.floor((nw - fw) / 2)
+      y += Math.floor((nh - fh) / 2)
+      nw = fw
+      nh = fh
+    }
+    const out = { ...structuredClone(w), x, y, w: nw, h: nh } as Widget
+    scaleTextSizes(out, factor)
+    return out
   })
+}
+
+/** A picture-like layer that is not a full-canvas background. */
+function keepsItsShape(w: Widget, from: { width: number; height: number }): boolean {
+  if (w.kind !== 'layer') return false
+  const type = (w.config as { type?: unknown }).type
+  const picture = type === 'image' || type === 'video' || type === 'webcam' || type === 'brand'
+  const background = w.w * 100 >= from.width * 95 && w.h * 100 >= from.height * 95
+  return picture && !background
+}
+
+/** Multiplies the text sizes in a widget's config by `factor`, inside the range each allows. */
+function scaleTextSizes(w: Widget, factor: number): void {
+  const config = w.config as unknown as Record<string, unknown>
+  const type = typeof config.type === 'string' ? config.type : null
+  let top: [string, number, number] | null
+  if (w.kind === 'layer') {
+    top = type === 'text' ? ['size', 6, 400] : type === 'music' ? ['title_size', 8, 160] : null
+  } else if (w.kind === 'chat') top = ['font_size', 10, 72]
+  else if (w.kind === 'chat_highlight') top = ['font_size', 14, 48]
+  else if (w.kind === 'emote_wall') top = ['size', 24, 128]
+  else top = ['font_size', 8, 120]
+  if (top) scaleNumber(config, top[0], factor, top[1], top[2])
+  const style = config.style
+  if (style && typeof style === 'object' && !Array.isArray(style))
+    scaleNumber(style as Record<string, unknown>, 'font_size', factor, 8, 120)
+}
+
+/** `obj[key] = clamp(obj[key] × factor)` for a number that is there; a whole number stays whole. */
+function scaleNumber(
+  obj: Record<string, unknown>,
+  key: string,
+  factor: number,
+  lo: number,
+  hi: number,
+): void {
+  const n = obj[key]
+  // A size already outside the range is left alone rather than pulled in.
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < lo || n > hi) return
+  const scaled = Math.min(Math.max(n * factor, lo), hi)
+  obj[key] = Number.isInteger(n) ? Math.round(scaled) : Math.round(scaled * 10) / 10
 }

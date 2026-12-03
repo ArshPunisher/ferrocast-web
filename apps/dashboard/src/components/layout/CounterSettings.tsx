@@ -40,6 +40,7 @@ import {
   Switch,
 } from '@ferrocast/ui'
 import { useChannelTotals } from '../../lib/channel-totals'
+import { defaultGoal } from '../../lib/counter-goal'
 
 type Tab = 'count' | 'look' | 'motion'
 
@@ -374,11 +375,7 @@ export function CounterSettings({
             label="Show a goal"
             description="Adds “of 5,000” and a thin bar that fills as you grow."
             checked={goal !== null}
-            onChange={(v) =>
-              set({
-                goal: v ? Math.max(100, Math.ceil(((reading.total ?? 0) + 1) / 100) * 100) : null,
-              })
-            }
+            onChange={(v) => set({ goal: v ? defaultGoal(reading.total) : null })}
           />
           {goal !== null && (
             <Field label="Goal">

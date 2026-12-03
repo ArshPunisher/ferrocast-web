@@ -149,6 +149,7 @@ export class CounterWidget implements WidgetView {
       ...list.map((n) => {
         const li = el('li', `fc-counter-note is-${n.level}`, safeText(n.text, 90))
         li.dataset.platform = n.platform
+        li.title = li.textContent ?? ''
         return li
       }),
     )
