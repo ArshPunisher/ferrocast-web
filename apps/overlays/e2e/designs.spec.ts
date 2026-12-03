@@ -156,7 +156,11 @@ const loopsOnLetters = (page: Page) =>
     const loops = letters.flatMap((c) =>
       c
         .getAnimations()
-        .filter((a) => a.effect?.getTiming().iterations === Infinity && !a.pseudoElement),
+        .filter(
+          (a) =>
+            a.effect?.getTiming().iterations === Infinity &&
+            !(a.effect as KeyframeEffect).pseudoElement,
+        ),
     )
     const opacities = letters.map((c) => getComputedStyle(c).opacity)
     return { letters: letters.length, loops: loops.length, opacities }
@@ -179,10 +183,12 @@ test('a text loop keeps playing on the letters while the alert shows', async ({ 
   // Within a second every letter is on screen, and the loop is running on each of them.
   await page.waitForTimeout(1500)
   const a = await loopsOnLetters(page)
+  expect(a.letters).toBeGreaterThan(0)
   expect(a.loops).toBe(a.letters)
   expect(a.opacities.every((o) => o === '1')).toBe(true)
   await page.waitForTimeout(800)
   const b = await loopsOnLetters(page)
+  expect(b.letters).toBeGreaterThan(0)
   expect(b.loops).toBe(b.letters)
   expect(errors).toEqual([])
 })
