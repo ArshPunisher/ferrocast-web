@@ -82,6 +82,24 @@ describe('rememberPrevAlert', () => {
   })
 })
 
+describe('which alert comes back', () => {
+  it('the one that was playing before the latest use, when the person changed it in between', async () => {
+    const s = {
+      active: 'a' as string | null,
+      alerts: [alertDesign('a', 'Alert A'), alertDesign('b', 'Alert B')],
+    }
+    const { client } = fake(s)
+    await rememberPrevAlert(client, theme('th-land')) // A was playing
+    s.active = 'pack-alert'
+    await new Promise((r) => setTimeout(r, 2))
+    s.active = 'b' // the person picks B
+    await rememberPrevAlert(client, theme('th-vert')) // then uses the vertical layout
+    s.active = 'pack-alert'
+    const plan = await planStoreUndo(client, undo, rec)
+    expect(plan?.alert).toEqual({ kind: 'restore', id: 'b', name: 'Alert B' })
+  })
+})
+
 describe('planStoreUndo', () => {
   it('lists the overlays made from the pack and nothing else', async () => {
     const { client } = fake({
@@ -197,6 +215,22 @@ describe('runStoreUndo', () => {
       plan,
       rec,
     )
+    expect(res.ok).toBe(true)
+    expect(calls).toEqual(['del:a'])
+  })
+
+  it('puts nothing back when the person switched the pack alert off while the question was open', async () => {
+    const s = {
+      active: 'mine' as string | null,
+      alerts: [alertDesign('mine')],
+      overlays: [overlay('a', 'th-land')],
+    }
+    const { client, calls } = fake(s)
+    await rememberPrevAlert(client, theme('th-land'))
+    s.active = 'pack-alert'
+    const plan = (await planStoreUndo(client, undo, rec))!
+    s.active = null // switched off after the plan was made
+    const res = await runStoreUndo(client, async () => true, plan, rec)
     expect(res.ok).toBe(true)
     expect(calls).toEqual(['del:a'])
   })

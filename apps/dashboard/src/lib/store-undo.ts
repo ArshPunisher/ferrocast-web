@@ -84,7 +84,7 @@ function recall(ids: ReadonlySet<string>): Memory | null {
     .filter(
       (x): x is Memory => !!x && typeof x.at === 'number' && (x.prev === null || !ids.has(x.prev)),
     )
-    .sort((a, b) => a.at - b.at)
+    .sort((a, b) => b.at - a.at)
   return found[0] ?? null
 }
 
@@ -156,6 +156,14 @@ export async function runStoreUndo(
   plan: UndoPlan,
   rec: StoreInstalledItem,
 ): Promise<UndoResult> {
+  // Only an alert that is the pack's now is put back: one the person switched off or changed
+  // while the question was open is theirs.
+  const ids = new Set(rec.design_ids)
+  const before = await client.activeAlertDesign().then(
+    (a) => a.design_id,
+    () => null,
+  )
+  const packPlaying = before !== null && ids.has(before)
   if (!(await perform())) return { ok: false, failed: [] }
   const failed: string[] = []
   for (const o of plan.overlays) {
@@ -165,7 +173,7 @@ export async function runStoreUndo(
       failed.push(o.name)
     }
   }
-  if (plan.alert?.kind === 'restore' && plan.alert.id !== null) {
+  if (packPlaying && plan.alert?.kind === 'restore' && plan.alert.id !== null) {
     try {
       if ((await client.activeAlertDesign()).design_id === null) {
         await client.setActiveAlertDesign(plan.alert.id)
@@ -174,6 +182,6 @@ export async function runStoreUndo(
       failed.push(plan.alert.name ?? 'Your earlier alert')
     }
   }
-  forget(new Set(rec.design_ids))
+  forget(ids)
   return { ok: true, failed }
 }
