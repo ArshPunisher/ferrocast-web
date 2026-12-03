@@ -34,6 +34,8 @@ export interface OverlayRuntime {
   /** True after a `revoked` frame: the page stays empty and stops reconnecting. */
   readonly revoked: boolean
   setVisible(v: boolean): void
+  /** Updates the library media resolver without tearing down the runtime or playing videos. */
+  setMediaUrl(fn?: ((id: string) => string | null) | null): void
   destroy(): void
 }
 
@@ -46,6 +48,12 @@ export interface OverlayOptions {
   lowMotion?: boolean
   /** `contain` scales the canvas into the root element (dashboard previews). */
   fit?: 'none' | 'contain'
+  /**
+   * Turns a library media id into a URL the page can load. The overlay page itself leaves this
+   * out and uses its relative `media/<id>`; the dashboard's previews pass one, because the
+   * engine's media route needs the session.
+   */
+  mediaUrl?: (id: string) => string | null
 }
 
 const MAX_WIDGETS = 50
@@ -183,11 +191,14 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
   }
   syncMotion()
   mq?.addEventListener?.('change', syncMotion)
+  let mediaUrlFn: ((id: string) => string | null) | undefined = opts.mediaUrl
   const ctx: WidgetContext = {
     send: (d) => opts.send?.(d),
     audio: opts.audio ?? true,
     preview: !opts.send,
     lowMotion: low,
+    visible: () => visible,
+    ...(mediaUrlFn ? { mediaUrl: (id: string) => mediaUrlFn?.(id) ?? null } : {}),
     get state() {
       return state
     },
@@ -264,6 +275,7 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
       if (node !== expected) {
         canvas.insertBefore(node, expected)
       }
+      if (builtView && !visible) builtView.onVisibility?.(false)
       if (builtView && !fresh) builtView.onSnapshot?.()
       idx += 1
     }
@@ -416,7 +428,10 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
         ...(obj(s?.links) ? { links: s.links as unknown as ResolvedLinks } : {}),
       }
       layout(frame.data.overlay, true)
-      each((v) => v.onSnapshot?.())
+      each((v) => {
+        if (!visible) v.onVisibility?.(false)
+        v.onSnapshot?.()
+      })
       ready = true
       return
     }
@@ -535,6 +550,16 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
       else pumpTts()
       shell.classList.toggle('is-hidden', !v)
       each((w) => w.onVisibility?.(v))
+    },
+    setMediaUrl(fn) {
+      if (fn) {
+        mediaUrlFn = fn
+        ctx.mediaUrl = (id: string) => mediaUrlFn?.(id) ?? null
+      } else {
+        mediaUrlFn = undefined
+        delete ctx.mediaUrl
+      }
+      each((w) => w.onMedia?.())
     },
     destroy() {
       stopTts()

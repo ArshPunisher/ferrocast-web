@@ -1033,17 +1033,28 @@
 }
 .fc-ov .fx-gradient .fc-lt,
 .fc-ov .fx-chrome .fc-lt {
+  filter: drop-shadow(0 6px 18px rgb(0 0 0 / 0.45));
+}
+.fc-ov .fx-gradient .fc-lt:not([data-split]),
+.fc-ov .fx-gradient .fc-lt[data-split='words'] .w,
+.fc-ov .fx-gradient .fc-lt[data-split='letters'] .ch,
+.fc-ov .fx-chrome .fc-lt:not([data-split]),
+.fc-ov .fx-chrome .fc-lt[data-split='words'] .w,
+.fc-ov .fx-chrome .fc-lt[data-split='letters'] .ch {
   color: transparent;
   -webkit-text-fill-color: transparent;
   -webkit-background-clip: text;
   background-clip: text;
   padding-bottom: 0.08em;
-  filter: drop-shadow(0 6px 18px rgb(0 0 0 / 0.45));
 }
-.fc-ov .fx-gradient .fc-lt {
+.fc-ov .fx-gradient .fc-lt:not([data-split]),
+.fc-ov .fx-gradient .fc-lt[data-split='words'] .w,
+.fc-ov .fx-gradient .fc-lt[data-split='letters'] .ch {
   background-image: linear-gradient(180deg, var(--fx1) 10%, var(--fx2) 90%);
 }
-.fc-ov .fx-chrome .fc-lt {
+.fc-ov .fx-chrome .fc-lt:not([data-split]),
+.fc-ov .fx-chrome .fc-lt[data-split='words'] .w,
+.fc-ov .fx-chrome .fc-lt[data-split='letters'] .ch {
   background-image: linear-gradient(
     180deg,
     #ffffff 0%,

@@ -13,6 +13,10 @@ export interface WidgetContext {
   readonly audio: boolean
   readonly preview?: boolean
   lowMotion(): boolean
+  /** Whether the overlay source is currently visible (defaults to true when omitted). */
+  visible?(): boolean
+  /** Where a library media id loads from, when the page cannot use the overlay's own `media/<id>`. */
+  mediaUrl?(id: string): string | null
   /** The latest merged state from snapshot + `state` frames. */
   readonly state: OverlayState
 }
@@ -38,6 +42,8 @@ export interface WidgetView {
   onVisibility?(visible: boolean): void
   /** `prefers-reduced-motion` changed dynamically. */
   onMotion?(): void
+  /** The dashboard's media URL resolver or ticket updated; sync media in place. */
+  onMedia?(): void
   /** Called when a fresh snapshot replaces everything. */
   onSnapshot?(): void
   /** `silent`: the page was revoked, send nothing. */

@@ -478,6 +478,14 @@
   letter-spacing: -0.01em;
   text-transform: var(--t-case);
 }
+.fc-ov .fc-label-text .w {
+  display: inline-block;
+  white-space: nowrap;
+}
+.fc-ov .fc-label-text .ch {
+  display: inline-block;
+  white-space: pre;
+}
 
 /* ------------------------------------------------------------------ viewers */
 
@@ -564,13 +572,23 @@
   overflow: visible;
   pointer-events: none;
 }
-.fc-ov .fc-w-layer[data-type='image'] {
+.fc-ov .fc-w-layer[data-type='image'],
+.fc-ov .fc-w-layer[data-type='video'] {
   overflow: hidden;
 }
-.fc-ov .fc-layer-img {
+.fc-ov .fc-layer-img,
+.fc-ov .fc-layer-video {
   display: block;
   width: 100%;
   height: 100%;
+}
+.fc-ov .fa-caret {
+  display: inline-block;
+  width: 0.09em;
+  height: 0.95em;
+  margin-left: 0.06em;
+  vertical-align: -0.1em;
+  background: currentColor;
 }
 .fc-ov .fc-layer-text {
   display: flex;

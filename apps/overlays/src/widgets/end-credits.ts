@@ -109,6 +109,7 @@ export class EndCreditsWidget implements WidgetView {
     private readonly ctx: WidgetContext,
     private readonly preview = false,
   ) {
+    this.visible = ctx.visible?.() ?? true
     this.cfg = parseConfig((w.config ?? {}) as unknown as Record<string, unknown>)
     this.boxW = w.w
     this.boxH = w.h
