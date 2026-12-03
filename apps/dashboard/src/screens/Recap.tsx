@@ -240,7 +240,12 @@ export function Recap() {
       {recap.error ? (
         <LoadError error={recap.error} onRetry={recap.reload} />
       ) : !recap.data ? (
-        <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading the recap">
+        <div
+          role="status"
+          className="flex flex-col gap-4"
+          aria-busy="true"
+          aria-label="Loading the recap"
+        >
           <Skeleton className="h-20" />
           <Skeleton className="h-32" />
           <Skeleton className="h-64" />

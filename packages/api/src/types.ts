@@ -1139,6 +1139,14 @@ export interface TestAlertRequest {
 
 export type OverlayPreset = 'starter' | 'alerts_only' | 'chat_only' | 'blank'
 
+/** What `POST /overlays` also takes: a canvas size (both sides, or neither for 1920×1080) and
+ * an overlay to copy, scaled to that size (API.md §Overlays). */
+export interface NewOverlayExtra {
+  width?: number
+  height?: number
+  copyFromId?: string
+}
+
 export type GoalKind = 'follows' | 'subs' | 'tips' | 'bits' | 'custom'
 export interface Goal {
   id: string
