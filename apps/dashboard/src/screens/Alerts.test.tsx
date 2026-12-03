@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { FerroClient } from '@ferrocast/api'
+import { FerroClient, type Media } from '@ferrocast/api'
 import { DEMO_TOKEN, DemoEngine } from '@ferrocast/api/demo'
 import { BUILTINS } from '@ferrocast/designs'
 import { currentToasts, dismissToast } from '@ferrocast/ui'
@@ -139,5 +139,112 @@ describe('Alerts Discard look switch', () => {
     const saved = (await client.alertRules()).find((r) => r.id === 'sub')
     expect(saved?.variations).toHaveLength(2)
     expect(saved?.variations[0]?.title).toBe('{name} again')
+  })
+
+  it('keeps headline edits and ignores removed looks when a slow MediaPicker upload resolves', async () => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0, designs: BUILTINS })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    let resolveFirst!: (m: Media) => void
+    let resolveSecond!: (m: Media) => void
+    const uploadSpy = vi
+      .spyOn(client, 'upload')
+      .mockImplementationOnce(
+        () =>
+          new Promise<Media>((resolve) => {
+            resolveFirst = resolve
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<Media>((resolve) => {
+            resolveSecond = resolve
+          }),
+      )
+    useLive.setState({ conn: { client, mode: 'demo' } as never })
+
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(<Alerts ruleId="sub" />)
+    })
+    await flushUntil(() => !!host.querySelector('[data-testid="alert-editor"]'))
+
+    const findMediaInput = () => {
+      const imgLabel = [...host.querySelectorAll('label')].find(
+        (el) => el.textContent?.trim() === 'Image or video',
+      )!
+      const imgSelect = document.getElementById(imgLabel.getAttribute('for')!) as HTMLSelectElement
+      const imgInput = imgSelect.parentElement!.querySelector(
+        'input[type="file"]',
+      ) as HTMLInputElement
+      return { imgSelect, imgInput }
+    }
+
+    // 1. Start slow image upload on Default look, then edit Headline while in flight.
+    const { imgInput: firstInput } = findMediaInput()
+    const file1 = new File(['png'], 'badge.png', { type: 'image/png' })
+    Object.defineProperty(firstInput, 'files', { value: [file1], configurable: true })
+    await act(async () => {
+      firstInput.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(uploadSpy).toHaveBeenCalledTimes(1)
+
+    const headline = inputByLabel(host, 'Headline')!
+    await act(async () => {
+      setInputValue(headline, '{name} edited while uploading')
+    })
+
+    await act(async () => {
+      resolveFirst({
+        id: 'img-slow-1',
+        kind: 'image',
+        name: 'badge.png',
+        bytes: 3,
+        url: '/m/badge',
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+
+    expect(inputByLabel(host, 'Headline')?.value).toBe('{name} edited while uploading')
+    expect(findMediaInput().imgSelect.value).toBe('img-slow-1')
+
+    // 2. Add a custom look, start a slow image upload on it, then delete that look before resolution.
+    await act(async () => {
+      findButton(host, 'Add a look').click()
+    })
+    await flushFramesUntil(() => !!inputByLabel(host, 'Look name'))
+    expect(host.querySelectorAll('[data-variation-card]')).toHaveLength(3)
+
+    const { imgInput: secondInput } = findMediaInput()
+    const file2 = new File(['png'], 'deleted.png', { type: 'image/png' })
+    Object.defineProperty(secondInput, 'files', { value: [file2], configurable: true })
+    await act(async () => {
+      secondInput.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(uploadSpy).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      findButton(host, 'Delete this look').click()
+    })
+    await flushFramesUntil(() => !inputByLabel(host, 'Look name'))
+    expect(host.querySelectorAll('[data-variation-card]')).toHaveLength(2)
+
+    await act(async () => {
+      resolveSecond({
+        id: 'img-deleted-2',
+        kind: 'image',
+        name: 'deleted.png',
+        bytes: 3,
+        url: '/m/deleted',
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+
+    expect(host.querySelectorAll('[data-variation-card]')).toHaveLength(2)
+    expect(findMediaInput().imgSelect.value).toBe('img-slow-1')
   })
 })

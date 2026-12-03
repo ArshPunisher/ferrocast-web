@@ -26,6 +26,7 @@ import {
   DotsThree,
   Eye,
   EyeSlash,
+  FilmStrip,
   FrameCorners,
   ImageSquare,
   Lock,
@@ -50,6 +51,8 @@ import {
   STINGERS,
   FRAME_VARIANT_LABEL,
   PATTERN_LABEL,
+  TEXT_ANIMS,
+  TEXT_ANIM_LABEL,
   TEXT_EFFECT_LABEL,
   describeError,
   hasConfiguredLinks,
@@ -89,6 +92,7 @@ import {
   toast,
 } from '@ferrocast/ui'
 import { Menu } from '../Menu'
+import { MediaPicker } from '../MediaPicker'
 import { OverlayPreview } from '../AlertStage'
 import { ColorField, Range } from '../design/inspector'
 import {
@@ -102,6 +106,8 @@ import {
   snap,
 } from './widget-settings'
 import { useClient } from '../../lib/hooks'
+import { usePreviewMedia } from '../../lib/media-url'
+import { mp4Codec, type Mp4Codec } from '../../lib/mp4-codec'
 import { hasOpenDialog, isEditableElement, isTextEditingElement } from '../../lib/keys'
 
 export interface Layout {
@@ -117,6 +123,7 @@ const SNAP = 8
 type LayerKind = LayerConfig['type']
 const LAYER_LABEL: Record<LayerKind, string> = {
   image: 'Picture',
+  video: 'Video',
   text: 'Text',
   shape: 'Shape',
   frame: 'Frame',
@@ -128,6 +135,7 @@ const LAYER_LABEL: Record<LayerKind, string> = {
 }
 const LAYER_ICON: Record<LayerKind, typeof TextT> = {
   image: ImageSquare,
+  video: FilmStrip,
   text: TextT,
   shape: Shapes,
   frame: FrameCorners,
@@ -204,6 +212,23 @@ function newLayer(
         kind: 'layer',
         ...box(480, 320),
         config: { type: 'image', media: media ?? '', fit: 'cover', radius: 12 },
+      }
+    case 'video':
+      return {
+        id,
+        kind: 'layer',
+        ...box(640, 360),
+        config: {
+          type: 'video',
+          media: media ?? '',
+          fit: 'contain',
+          radius: 0,
+          loop: true,
+          muted: true,
+          volume: 1,
+          playback_rate: 1,
+          hue: 0,
+        },
       }
     case 'shape':
       return {
@@ -323,25 +348,29 @@ function Canvas({
   layout,
   selected,
   onSelect,
-  onChange,
+  onPatch,
   preview,
   state,
   readOnly,
   brandLocked,
   fitViewport = false,
   canvasRef,
+  media,
 }: {
   layout: Layout
   selected: string | null
   onSelect: (id: string | null) => void
-  onChange: (w: Widget, opts?: { merge?: boolean }) => void
+  onPatch: (id: string, fn: (w: Widget) => Widget, opts?: { merge?: boolean }) => void
   preview: boolean
   state: OverlayState
   readOnly: boolean
   brandLocked: boolean
   fitViewport?: boolean
   canvasRef?: React.RefObject<HTMLDivElement | null>
+  /** The streamer's library, for the live view's pictures and videos (`null` while still loading). */
+  media?: Media[] | null | undefined
 }) {
+  const previewMedia = usePreviewMedia(layout.widgets, media)
   /** The mark of a built-in can't be moved either (it's kept, as placed by the design). */
   const fixed = (w: Widget) => readOnly || !!w.locked || (brandLocked && isBrandLayer(w))
   const stageRef = useRef<HTMLDivElement>(null)
@@ -355,7 +384,7 @@ function Canvas({
     mode: 'move' | 'resize'
     sx: number
     sy: number
-    start: Widget
+    start: { x: number; y: number; w: number; h: number }
   } | null>(null)
   const [guides, setGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] })
 
@@ -469,14 +498,19 @@ function Canvas({
     onSelect(w.id)
     if (fixed(w)) return
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-    drag.current = { id: w.id, mode, sx: e.clientX, sy: e.clientY, start: w }
+    drag.current = {
+      id: w.id,
+      mode,
+      sx: e.clientX,
+      sy: e.clientY,
+      start: { x: w.x, y: w.y, w: w.w, h: w.h },
+    }
   }
   const onMove = (e: ReactPointerEvent) => {
     const d = drag.current
     if (!d) return
     const dx = (e.clientX - d.sx) / scale
     const dy = (e.clientY - d.sy) / scale
-    let next: Widget
     if (d.mode === 'move') {
       let x = snap(d.start.x + dx)
       let y = snap(d.start.y + dy)
@@ -492,9 +526,12 @@ function Canvas({
       if (sx) x = Math.round(d.start.x + dx + sx.shift)
       if (sy) y = Math.round(d.start.y + dy + sy.shift)
       setGuides({ x: sx ? [sx.at] : [], y: sy ? [sy.at] : [] })
-      next = { ...d.start, x, y }
-    } else next = { ...d.start, w: snap(d.start.w + dx), h: snap(d.start.h + dy) }
-    onChange(clampWidget(next, layout), { merge: true })
+      onPatch(d.id, (cur) => ({ ...cur, x, y }), { merge: true })
+    } else {
+      const w = snap(d.start.w + dx)
+      const h = snap(d.start.h + dy)
+      onPatch(d.id, (cur) => ({ ...cur, w, h }), { merge: true })
+    }
   }
   const onUp = () => {
     drag.current = null
@@ -540,6 +577,7 @@ function Canvas({
           <OverlayPreview
             overlay={previewOverlay}
             state={state}
+            media={previewMedia}
             live
             className="pointer-events-none absolute inset-0"
           />
@@ -587,13 +625,10 @@ function Canvas({
                 const m = map[e.key]
                 if (!m) return
                 e.preventDefault()
-                onChange(
-                  clampWidget(
-                    e.altKey
-                      ? { ...w, w: w.w + m[0], h: w.h + m[1] }
-                      : { ...w, x: w.x + m[0], y: w.y + m[1] },
-                    layout,
-                  ),
+                onPatch(w.id, (cur) =>
+                  e.altKey
+                    ? { ...cur, w: cur.w + m[0], h: cur.h + m[1] }
+                    : { ...cur, x: cur.x + m[0], y: cur.y + m[1] },
                 )
               }}
               className={cx(
@@ -907,25 +942,44 @@ function SoundPick<T extends string>({
 
 function LayerSettings({
   w,
-  onChange,
+  onPatch,
   media,
+  onUploaded,
   links,
 }: {
   w: Widget & { kind: 'layer' }
-  onChange: (w: Widget, opts?: { merge?: boolean }) => void
+  onPatch: (id: string, fn: (w: Widget) => Widget, opts?: { merge?: boolean }) => void
   media: Media[]
+  onUploaded: (m: Media) => void
   links: ResolvedLinks | null
 }) {
+  // What the Mac copies uploaded here hold (the engine keeps no codec for a file).
+  const [macCodec, setMacCodec] = useState<Record<string, Mp4Codec>>({})
   const c = w.config
+  const widgetId = w.id
+  const expectedType = c.type
   const set = (p: Partial<LayerConfig>, merge = false) =>
-    onChange({ ...w, config: { ...c, ...p } as LayerConfig }, { merge })
+    onPatch(
+      widgetId,
+      (cur) =>
+        cur.kind === 'layer' && cur.config.type === expectedType
+          ? { ...cur, config: { ...cur.config, ...p } as LayerConfig }
+          : cur,
+      { merge },
+    )
   /** Sets one optional field, or removes it when the value is empty. */
-  const opt = (key: string, value: unknown, merge = false) => {
-    const next: Record<string, unknown> = { ...c }
-    if (value === '' || value === null || value === undefined) delete next[key]
-    else next[key] = value
-    onChange({ ...w, config: next as unknown as LayerConfig }, { merge })
-  }
+  const opt = (key: string, value: unknown, merge = false) =>
+    onPatch(
+      widgetId,
+      (cur) => {
+        if (cur.kind !== 'layer' || cur.config.type !== expectedType) return cur
+        const next: Record<string, unknown> = { ...cur.config }
+        if (value === '' || value === null || value === undefined) delete next[key]
+        else next[key] = value
+        return { ...cur, config: next as unknown as LayerConfig }
+      },
+      { merge },
+    )
   if (c.type === 'text') {
     const showLinkHint = hasLinkToken([c.text, ...(c.rotate ?? [])].join('\n'))
     const livePreview = showLinkHint ? resolveLayerItems(c.text, c.rotate, links, true) : []
@@ -1044,6 +1098,21 @@ function LayerSettings({
             onChange={(v) => set({ color2: v }, true)}
           />
         )}
+        <Field label="Text motion">
+          {(p) => (
+            <Select
+              {...p}
+              value={c.text_anim ?? 'none'}
+              onChange={(e) => opt('text_anim', e.target.value === 'none' ? '' : e.target.value)}
+            >
+              {TEXT_ANIMS.map((id) => (
+                <option key={id} value={id}>
+                  {TEXT_ANIM_LABEL[id]}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
         <Switch
           checked={c.split === 'letters'}
           onChange={(on) => opt('split', on ? 'letters' : '')}
@@ -1388,6 +1457,108 @@ function LayerSettings({
         />
       </div>
     )
+  if (c.type === 'video')
+    return (
+      <div className="flex flex-col gap-3">
+        <MediaPicker
+          kind="video"
+          label="Video"
+          emptyLabel="Choose a video"
+          accept="video/webm,video/mp4,.webm,.mp4"
+          value={c.media || null}
+          media={media}
+          onChange={(id) => set({ media: id ?? '' })}
+          onUploaded={onUploaded}
+        />
+        <MediaPicker
+          kind="video"
+          label="Mac copy"
+          hint="Safari and the Mac app need an HEVC MP4 with alpha for see-through video"
+          optional
+          emptyLabel="None"
+          accept="video/mp4,.mp4"
+          value={c.alt_media ?? null}
+          media={media}
+          onChange={(id) => opt('alt_media', id ?? '')}
+          onUploaded={onUploaded}
+          onFile={(f, m) => {
+            void mp4Codec(f).then((k) => setMacCodec((prev) => ({ ...prev, [m.id]: k })))
+          }}
+        />
+        {c.alt_media && macCodec[c.alt_media] === 'h264' && (
+          <p
+            data-mac-copy-note
+            className="-mt-1.5 flex items-start gap-1.5 text-[13px] text-text-3"
+          >
+            <span>This MP4 is plain H.264, so on a Mac it plays with a solid back.</span>
+            <InfoTip label="Why the Mac copy needs HEVC">
+              H.264 cannot hold see-through video. Export the Mac copy as HEVC with alpha (in Final
+              Cut, Compressor or ffmpeg with hevc_videotoolbox) so it stays see-through in Safari
+              and the Mac app. Other browsers and OBS use the WebM and ignore this file.
+            </InfoTip>
+          </p>
+        )}
+        <MediaPicker
+          kind="imageOnly"
+          label="Poster"
+          optional
+          emptyLabel="None"
+          accept="image/png,image/jpeg,image/gif,image/webp"
+          value={c.poster ?? null}
+          media={media}
+          onChange={(id) => opt('poster', id ?? '')}
+          onUploaded={onUploaded}
+        />
+        <Segmented
+          label="Fit"
+          size="sm"
+          value={c.fit ?? 'contain'}
+          options={[
+            { value: 'contain', label: 'Fit' },
+            { value: 'cover', label: 'Fill' },
+            { value: 'fill', label: 'Stretch' },
+          ]}
+          onChange={(fit) => set({ fit })}
+        />
+        <Range
+          label="Corner radius"
+          value={c.radius ?? 0}
+          min={0}
+          max={400}
+          unit="px"
+          onChange={(v, m) => set({ radius: v }, m)}
+        />
+        <Switch label="Loop" checked={c.loop !== false} onChange={(v) => set({ loop: v })} />
+        <Switch label="Muted" checked={c.muted !== false} onChange={(v) => set({ muted: v })} />
+        <Range
+          label="Volume"
+          value={Math.round((c.volume ?? 1) * 100)}
+          min={0}
+          max={100}
+          unit="%"
+          onChange={(v, m) => set({ volume: v / 100 }, m)}
+        />
+        <div className="grid grid-cols-2 gap-3">
+          <Range
+            label="Speed"
+            value={c.playback_rate ?? 1}
+            min={0.25}
+            max={4}
+            step={0.25}
+            format={(v) => `${v}×`}
+            onChange={(v, m) => set({ playback_rate: v }, m)}
+          />
+          <Range
+            label="Hue"
+            value={c.hue ?? 0}
+            min={-180}
+            max={180}
+            unit="°"
+            onChange={(v, m) => set({ hue: v }, m)}
+          />
+        </div>
+      </div>
+    )
   if (c.type === 'shape')
     return (
       <div className="flex flex-col gap-3">
@@ -1561,6 +1732,7 @@ function LayerSettings({
 export function LayoutEditor({
   layout,
   onWidgets,
+  onUpdateWidgets,
   readOnly = false,
   brandLocked = false,
   state,
@@ -1578,6 +1750,8 @@ export function LayoutEditor({
 }: {
   layout: Layout
   onWidgets: (widgets: Widget[], opts?: { merge?: boolean }) => void
+  /** Optional functional updater so async completions (uploads) patch the latest widgets. */
+  onUpdateWidgets?: (fn: (widgets: Widget[]) => Widget[], opts?: { merge?: boolean }) => void
   readOnly?: boolean
   brandLocked?: boolean
   state: OverlayState
@@ -1585,7 +1759,7 @@ export function LayoutEditor({
   goals: Goal[]
   onGoalCreated: (g: Goal) => void
   preview: boolean
-  media: Media[]
+  media?: Media[] | null | undefined
   onUploaded: (m: Media) => void
   /** Shows the live-view switch in the canvas toolbar. */
   onPreview?: (on: boolean) => void
@@ -1599,6 +1773,7 @@ export function LayoutEditor({
   footer?: ReactNode
 }) {
   const client = useClient()
+  const mediaList = media ?? []
   const [selected, setSelected] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState<{ seq: number; text: string } | null>(null)
   const file = useRef<HTMLInputElement>(null)
@@ -1607,35 +1782,94 @@ export function LayoutEditor({
   const layersHeadingRef = useRef<HTMLHeadingElement>(null)
   const onWidgetsRef = useRef(onWidgets)
   onWidgetsRef.current = onWidgets
+  const onUpdateWidgetsRef = useRef(onUpdateWidgets)
+  onUpdateWidgetsRef.current = onUpdateWidgets
+  const onUploadedRef = useRef(onUploaded)
+  onUploadedRef.current = onUploaded
+  const layoutRef = useRef(layout)
+  layoutRef.current = layout
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
   const sel = layout.widgets.find((w) => w.id === selected) ?? null
-  const update = (w: Widget, opts?: { merge?: boolean }) =>
+  const update = (w: Widget, opts?: { merge?: boolean }) => {
+    const cur = layoutRef.current
     onWidgetsRef.current(
-      layout.widgets.map((x) => (x.id === w.id ? clampWidget(w, layout) : x)),
+      cur.widgets.map((x) => (x.id === w.id ? clampWidget(w, cur) : x)),
       opts,
     )
-  /** Adds a layer on top, or under everything (`bottom`: a background). */
-  const add = (w: Widget, opts: { bottom?: boolean } = {}) => {
-    if (layout.widgets.length >= 40) {
-      toast({
-        tone: 'warn',
-        message: 'A layout can hold up to 40 layers.',
-        hint: 'Remove one first.',
-      })
+  }
+  const writeWidgets = (fn: (widgets: Widget[]) => Widget[], opts?: { merge?: boolean }) => {
+    if (onUpdateWidgetsRef.current) {
+      onUpdateWidgetsRef.current(fn, opts)
       return
     }
-    if (
-      typeof document !== 'undefined' &&
-      isEditableElement(document.activeElement) &&
-      document.activeElement instanceof HTMLElement
-    ) {
-      document.activeElement.blur()
+    const cur = layoutRef.current
+    const next = fn(cur.widgets)
+    if (next === cur.widgets) return
+    layoutRef.current = { ...cur, widgets: next }
+    onWidgetsRef.current(next, opts)
+  }
+  const patchWidget = (id: string, fn: (w: Widget) => Widget, opts?: { merge?: boolean }) => {
+    writeWidgets((widgets) => {
+      if (!widgets.some((x) => x.id === id)) return widgets
+      const cur = layoutRef.current
+      return widgets.map((x) => (x.id === id ? clampWidget(fn(x), cur) : x))
+    }, opts)
+  }
+  /** Adds a layer on top, or under everything (`bottom`: a background). */
+  const add = (make: (widgets: Widget[]) => Widget, opts: { bottom?: boolean } = {}) => {
+    const res: { outcome: { kind: 'limit' } | { kind: 'added'; id: string } | null } = {
+      outcome: null,
     }
-    onWidgetsRef.current(opts.bottom ? [w, ...layout.widgets] : [...layout.widgets, w])
-    setSelected(w.id)
+    let scheduled = false
+    let finished = false
+    const finish = () => {
+      const o = res.outcome
+      if (finished || !o || !mountedRef.current) return
+      finished = true
+      if (o.kind === 'limit') {
+        toast({
+          tone: 'warn',
+          message: 'A layout can hold up to 40 layers.',
+          hint: 'Remove one first.',
+        })
+        return
+      }
+      if (
+        typeof document !== 'undefined' &&
+        isEditableElement(document.activeElement) &&
+        document.activeElement instanceof HTMLElement
+      ) {
+        document.activeElement.blur()
+      }
+      setSelected(o.id)
+    }
+    const usesUpdater = Boolean(onUpdateWidgetsRef.current)
+    writeWidgets((widgets) => {
+      // Schedule finish for both added and limit outcomes when an async functional updater runs.
+      if (usesUpdater && !scheduled) {
+        scheduled = true
+        queueMicrotask(finish)
+      }
+      if (widgets.length >= 40) {
+        res.outcome = { kind: 'limit' }
+        return widgets
+      }
+      const w = make(widgets)
+      res.outcome = { kind: 'added', id: w.id }
+      return opts.bottom ? [w, ...widgets] : [...widgets, w]
+    })
+    if (res.outcome) finish()
   }
   const remove = (id: string) => {
-    const target = layout.widgets.find((x) => x.id === id)
-    onWidgetsRef.current(layout.widgets.filter((x) => x.id !== id))
+    const cur = layoutRef.current
+    const target = cur.widgets.find((x) => x.id === id)
+    onWidgetsRef.current(cur.widgets.filter((x) => x.id !== id))
     setSelected(null)
     if (target) {
       setAnnouncement((prev) => ({
@@ -1710,48 +1944,58 @@ export function LayoutEditor({
       key: k.kind,
       label: k.label,
       icon: <k.icon size={15} />,
-      onSelect: () => add(newWidget(k.kind, layout, goals, layout.widgets)),
+      onSelect: () => add((widgets) => newWidget(k.kind, layoutRef.current, goals, widgets)),
     })),
+    {
+      key: 'video',
+      label: 'Video',
+      icon: <FilmStrip size={15} />,
+      onSelect: () => {
+        const videoId = mediaList.find((m) => m.kind === 'video')?.id
+        add((widgets) => newLayer('video', layoutRef.current, videoId, widgets))
+      },
+    },
     {
       key: 'shape',
       label: 'Shape',
       icon: <Shapes size={15} />,
-      onSelect: () => add(newLayer('shape', layout, undefined, layout.widgets)),
+      onSelect: () => add((widgets) => newLayer('shape', layoutRef.current, undefined, widgets)),
     },
     {
       key: 'frame',
       label: 'Frame',
       icon: <FrameCorners size={15} />,
-      onSelect: () => add(newLayer('frame', layout, undefined, layout.widgets)),
+      onSelect: () => add((widgets) => newLayer('frame', layoutRef.current, undefined, widgets)),
     },
     {
       key: 'webcam',
       label: 'Webcam frame',
       icon: <VideoCamera size={15} />,
-      onSelect: () => add(newLayer('webcam', layout, undefined, layout.widgets)),
+      onSelect: () => add((widgets) => newLayer('webcam', layoutRef.current, undefined, widgets)),
     },
     {
       key: 'fx',
       label: 'Motion background',
       icon: <Sparkle size={15} />,
-      onSelect: () => add(newLayer('fx', layout, undefined, layout.widgets), { bottom: true }),
+      onSelect: () =>
+        add((widgets) => newLayer('fx', layoutRef.current, undefined, widgets), { bottom: true }),
     },
     {
       key: 'music',
       label: 'Music',
       icon: <Waveform size={15} />,
-      onSelect: () => add(newLayer('music', layout, undefined, layout.widgets)),
+      onSelect: () => add((widgets) => newLayer('music', layoutRef.current, undefined, widgets)),
     },
     {
       key: 'sound',
       label: 'Sound',
       icon: <SpeakerHigh size={15} />,
-      onSelect: () => add(newLayer('sound', layout, undefined, layout.widgets)),
+      onSelect: () => add((widgets) => newLayer('sound', layoutRef.current, undefined, widgets)),
     },
   ]
   const addPicture = () => {
-    const first = media.find((m) => m.kind === 'image')
-    if (first) add(newLayer('image', layout, first.id, layout.widgets))
+    const first = mediaList.find((m) => m.kind === 'image')
+    if (first) add((widgets) => newLayer('image', layoutRef.current, first.id, widgets))
     else file.current?.click()
   }
   const layers = (
@@ -1771,7 +2015,7 @@ export function LayoutEditor({
         layout={layout}
         selected={selected}
         onSelect={setSelected}
-        onChange={(ws) => onWidgets(ws)}
+        onChange={(ws) => onWidgetsRef.current(ws)}
         readOnly={readOnly}
         brandLocked={brandLocked}
       />
@@ -1813,13 +2057,14 @@ export function LayoutEditor({
             layout={layout}
             selected={selected}
             onSelect={setSelected}
-            onChange={update}
+            onPatch={patchWidget}
             preview={preview}
             state={state}
             readOnly={readOnly}
             brandLocked={brandLocked}
             fitViewport={fitViewport}
             canvasRef={canvasRef}
+            media={media}
           />
         </div>
         <div
@@ -1835,7 +2080,9 @@ export function LayoutEditor({
               <Button
                 size="sm"
                 icon={<TextT size={15} />}
-                onClick={() => add(newLayer('text', layout, undefined, layout.widgets))}
+                onClick={() =>
+                  add((widgets) => newLayer('text', layoutRef.current, undefined, widgets))
+                }
               >
                 Text
               </Button>
@@ -1849,7 +2096,9 @@ export function LayoutEditor({
                     key={k}
                     size="sm"
                     icon={<info.icon size={15} />}
-                    onClick={() => add(newWidget(k, layout, goals, layout.widgets))}
+                    onClick={() =>
+                      add((widgets) => newWidget(k, layoutRef.current, goals, widgets))
+                    }
                   >
                     {info.label}
                   </Button>
@@ -1896,8 +2145,9 @@ export function LayoutEditor({
               client
                 .upload(f, f.name)
                 .then((m) => {
-                  onUploaded(m)
-                  add(newLayer('image', layout, m.id, layout.widgets))
+                  onUploadedRef.current(m)
+                  if (!mountedRef.current) return
+                  add((widgets) => newLayer('image', layoutRef.current, m.id, widgets))
                 })
                 .catch((err: unknown) => {
                   const d = describeError(err)
@@ -1971,13 +2221,15 @@ export function LayoutEditor({
                     size="sm"
                     label="Duplicate"
                     onClick={() =>
-                      add({
-                        ...sel,
-                        id: nextWidgetId(sel.kind === 'layer' ? 'l' : 'w', layout.widgets),
-                        x: Math.min(sel.x + 24, layout.width - sel.w),
-                        y: Math.min(sel.y + 24, layout.height - sel.h),
-                        locked: false,
-                      } as Widget)
+                      add((widgets) => {
+                        return {
+                          ...sel,
+                          id: nextWidgetId(sel.kind === 'layer' ? 'l' : 'w', widgets),
+                          x: Math.min(sel.x + 24, layoutRef.current.width - sel.w),
+                          y: Math.min(sel.y + 24, layoutRef.current.height - sel.h),
+                          locked: false,
+                        } as Widget
+                      })
                     }
                   >
                     <CopySimple size={16} />
@@ -2027,9 +2279,11 @@ export function LayoutEditor({
             {sel.kind === 'layer' ? (
               !lockedSel ? (
                 <LayerSettings
+                  key={sel.id}
                   w={sel}
-                  onChange={update}
-                  media={media}
+                  onPatch={patchWidget}
+                  media={mediaList}
+                  onUploaded={onUploaded}
                   links={state.links ?? null}
                 />
               ) : (

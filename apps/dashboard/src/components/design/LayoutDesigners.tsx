@@ -16,7 +16,8 @@ import {
 import { Button, Dialog, Field, Select, Switch, cx } from '@ferrocast/ui'
 import { LayoutEditor } from '../layout/LayoutEditor'
 import { useHistory, useUndoKeys } from '../../lib/history'
-import { useResource } from '../../lib/hooks'
+import { useClient, useResource } from '../../lib/hooks'
+import { recordUploadedMedia, refreshClientMedia } from '../../lib/media-url'
 import { go } from '../../lib/router'
 import { useLeaveGuard } from '../../lib/unsaved'
 import { DesignerHeader, DuplicateDialog, useDesignSave } from '../../screens/Designer'
@@ -119,6 +120,7 @@ export function SceneDesigner({
   design: ThemeDesign | SceneDesign
   onSaved: (d: Design) => void
 }) {
+  const client = useClient()
   const h = useHistory<ThemeDesign | SceneDesign>(design)
   useUndoKeys(h)
   const draft = h.value
@@ -127,7 +129,7 @@ export function SceneDesigner({
   const scene = scenes.find((s) => s.key === key) ?? scenes[0]
   const themes = useResource((c) => c.themes())
   const goals = useResource((c) => c.goals())
-  const media = useResource((c) => c.media())
+  const media = useResource((c) => refreshClientMedia(c))
   const alerts = useResource((c) => c.designs('alert'))
   const state = useSampleState(scene?.layers ?? [])
   const [preview, setPreview] = useState(true)
@@ -140,20 +142,28 @@ export function SceneDesigner({
   const dirty = JSON.stringify(draft) !== JSON.stringify(design)
   const leaving = useLeaveGuard(dirty)
   if (!scene) return null
-  const setScene = (next: Scene, opts?: { merge?: boolean }) =>
-    h.set(
-      (d) =>
-        (d.kind === 'theme'
-          ? {
-              ...d,
-              content: {
-                ...d.content,
-                scenes: d.content.scenes.map((s) => (s.key === next.key ? next : s)),
-              },
-            }
-          : { ...d, content: next }) as ThemeDesign | SceneDesign,
-      opts,
-    )
+  const sceneKey = scene.key
+  const updateSceneLayers = (
+    fn: (layers: Scene['layers']) => Scene['layers'],
+    opts?: { merge?: boolean },
+  ) =>
+    h.set((d) => {
+      if (d.kind === 'theme') {
+        let changed = false
+        const scenes = d.content.scenes.map((s) => {
+          if (s.key !== sceneKey) return s
+          const layers = fn(s.layers)
+          if (layers === s.layers) return s
+          changed = true
+          return { ...s, layers }
+        })
+        return changed ? { ...d, content: { ...d.content, scenes } } : d
+      }
+      const layers = fn(d.content.layers)
+      return layers === d.content.layers
+        ? d
+        : ({ ...d, content: { ...d.content, layers } } as SceneDesign)
+    }, opts)
   return (
     <div className="flex flex-col gap-4">
       <DesignerHeader
@@ -173,13 +183,15 @@ export function SceneDesigner({
         </p>
       )}
       <LayoutEditor
+        key={sceneKey}
         layout={{
           name: scene.name,
           width: scene.width,
           height: scene.height,
           widgets: scene.layers,
         }}
-        onWidgets={(layers, opts) => setScene({ ...scene, layers }, opts)}
+        onWidgets={(layers, opts) => updateSceneLayers(() => layers, opts)}
+        onUpdateWidgets={updateSceneLayers}
         brandLocked={design.built_in}
         state={state}
         themes={themes.data ?? [{ id: DEFAULT_THEME, name: 'Molten', description: '', pro: false }]}
@@ -187,8 +199,11 @@ export function SceneDesigner({
         onGoalCreated={(g) => goals.set((p) => [...(p ?? []), g])}
         preview={preview}
         onPreview={setPreview}
-        media={media.data ?? []}
-        onUploaded={(m: Media) => media.set((p) => [...(p ?? []), m])}
+        media={media.data}
+        onUploaded={(m: Media) => {
+          recordUploadedMedia(client, m)
+          media.set((p) => [...(p ?? []), m])
+        }}
         rail={
           draft.kind === 'theme' ? (
             <div

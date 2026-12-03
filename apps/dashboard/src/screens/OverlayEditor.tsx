@@ -11,6 +11,7 @@ import { LayoutEditor } from '../components/layout/LayoutEditor'
 import { resolvePreviewLabelMap } from '../components/design/previews'
 import { useHistory, useUndoKeys } from '../lib/history'
 import { useAction, useClient, useResource } from '../lib/hooks'
+import { recordUploadedMedia, refreshClientMedia } from '../lib/media-url'
 import { href } from '../lib/router'
 import { beginLabelsLoad, beginLinksLoad, useLive } from '../lib/store'
 import { useLeaveGuard } from '../lib/unsaved'
@@ -80,7 +81,7 @@ export function OverlayEditor({ id }: { id: string }) {
   const [savedBaseline, setSavedBaseline] = useState<Overlay | null>(null)
   const setDraft = (o: Overlay) => history.reset(o)
   useUndoKeys(history)
-  const media = useResource((c) => c.media())
+  const media = useResource((c) => refreshClientMedia(c))
   const [preview, setPreview] = useState(true)
   const loadedId = useRef<string | null>(null)
   const workspaceRef = useRef<HTMLDivElement>(null)
@@ -435,15 +436,29 @@ export function OverlayEditor({ id }: { id: string }) {
         key={draft.id}
         fitViewport
         layout={draft}
-        onWidgets={(widgets, opts) => history.set((d) => (d ? { ...d, widgets } : d), opts)}
+        onWidgets={(widgets, opts) => {
+          const originId = draft.id
+          history.set((d) => (d && d.id === originId ? { ...d, widgets } : d), opts)
+        }}
+        onUpdateWidgets={(fn, opts) => {
+          const originId = draft.id
+          history.set((d) => {
+            if (!d || d.id !== originId) return d
+            const widgets = fn(d.widgets)
+            return widgets === d.widgets ? d : { ...d, widgets }
+          }, opts)
+        }}
         brandLocked={brandLocked}
         state={state}
         themes={themes.data ?? [{ id: DEFAULT_THEME, name: 'Molten', description: '', pro: false }]}
         goals={goals.data ?? []}
         onGoalCreated={(g) => goals.set((prev) => [...(prev ?? []), g])}
         preview={preview}
-        media={media.data ?? []}
-        onUploaded={(m) => media.set((prev) => [...(prev ?? []), m])}
+        media={media.data}
+        onUploaded={(m) => {
+          recordUploadedMedia(client, m)
+          media.set((prev) => [...(prev ?? []), m])
+        }}
         footer={statusFooter}
       />
       {guide}

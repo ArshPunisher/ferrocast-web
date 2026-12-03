@@ -10,22 +10,17 @@ import {
   Heart,
   Lightning,
   PaintBrushBroad,
-  Play,
   RocketLaunch,
   Sparkle,
   SpeakerHigh,
   SpeakerSlash,
   Star,
   Trash,
-  UploadSimple,
   type Icon,
 } from '@phosphor-icons/react'
 import {
-  BUILTIN_SOUND_PREFIX,
   KNOWN_VARS,
   PLATFORM_LABEL,
-  SOUND_GROUPS,
-  SOUND_LABEL,
   defaultAlertAnim,
   defaultRules,
   describeError,
@@ -60,7 +55,6 @@ import {
   Skeleton,
   Switch,
   cx,
-  toast,
 } from '@ferrocast/ui'
 import { LoadError, PageHeader } from '../components/Panel'
 import { TestAlertMenu } from '../components/alerts-live'
@@ -77,7 +71,8 @@ import { href } from '../lib/router'
 import { useUnsavedWarning } from '../lib/unsaved'
 import { useLive } from '../lib/store'
 import { previewMediaUrl } from '../lib/media-url'
-import { builtinSoundUrl, playBuiltin, unlockAudio } from '@ferrocast/overlays'
+import { MediaPicker } from '../components/MediaPicker'
+import { builtinSoundUrl, unlockAudio } from '@ferrocast/overlays'
 
 type CondType = Exclude<Condition['type'], 'all' | 'any'>
 
@@ -147,154 +142,6 @@ function supportedStreamTestPlatform(rule: AlertRule, preferred: Platform): Plat
 function ruleStatus(r: AlertRule): string {
   if (!r.enabled) return 'Off'
   return r.variations.length > 1 ? `${r.variations.length} looks` : 'On'
-}
-
-const MB = 1024 * 1024
-/**
- * The engine's limits (API.md, Media), checked before uploading so a big file gets the
- * same clear 413/415 message even if the connection would be cut mid-upload.
- */
-function checkUpload(f: File): { message: string; hint: string } | null {
-  const type = f.type || ''
-  if (type === 'image/svg+xml' || /\.svg$/i.test(f.name))
-    return {
-      message: 'SVG images aren’t allowed, because they can carry scripts.',
-      hint: 'Export it as PNG or WebP instead.',
-    }
-  const kinds: [RegExp, number, string][] = [
-    [/^image\/(png|jpeg|gif|webp)$/, 10 * MB, 'Images can be up to 10 MB.'],
-    [/^audio\/(mpeg|ogg|wav|x-wav|wave)$/, 5 * MB, 'Sounds can be up to 5 MB.'],
-    [/^video\/(webm|mp4)$/, 50 * MB, 'Videos can be up to 50 MB.'],
-  ]
-  const k = kinds.find(([re]) => re.test(type))
-  if (!k) return null // unknown type: let the engine decide and explain (415)
-  if (f.size > k[1]) return { message: k[2], hint: 'Trim or compress it, then try again.' }
-  return null
-}
-
-function MediaPicker({
-  kind,
-  value,
-  media,
-  onChange,
-  onUploaded,
-  volume,
-}: {
-  kind: 'sound' | 'image'
-  value: string | null
-  /** For the built-in sound preview. */
-  volume?: number
-  media: Media[]
-  onChange: (id: string | null) => void
-  onUploaded: (m: Media) => void
-}) {
-  const client = useClient()
-  const file = useRef<HTMLInputElement>(null)
-  const { run, busy } = useAction()
-  const list = media.filter((m) =>
-    kind === 'image' ? m.kind === 'image' || m.kind === 'video' : m.kind === 'sound',
-  )
-  const accept =
-    kind === 'sound'
-      ? 'audio/mpeg,audio/ogg,audio/wav,.mp3,.ogg,.wav'
-      : 'image/png,image/jpeg,image/gif,image/webp,video/webm,video/mp4'
-  const limits =
-    kind === 'sound'
-      ? 'MP3, OGG or WAV, up to 5 MB'
-      : 'PNG, JPEG, GIF or WebP up to 10 MB, WebM or MP4 up to 50 MB'
-  return (
-    <Field label={kind === 'sound' ? 'Sound' : 'Image or video'}>
-      {(p) => (
-        <div className="flex gap-2">
-          <Select
-            {...p}
-            value={value ?? ''}
-            onChange={(e) => onChange(e.target.value || null)}
-            className="min-w-0 flex-1"
-          >
-            <option value="">{kind === 'sound' ? 'No sound' : 'No image'}</option>
-            {kind === 'sound' ? (
-              <>
-                {SOUND_GROUPS.map((g) => (
-                  <optgroup key={g.label} label={g.label}>
-                    {g.sounds.map((id) => (
-                      <option key={id} value={`${BUILTIN_SOUND_PREFIX}${id}`}>
-                        {SOUND_LABEL[id]}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-                {(list.length > 0 || (value && !ruleBuiltinSound(value))) && (
-                  <optgroup label="Your sounds">
-                    {list.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </>
-            ) : (
-              list.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))
-            )}
-          </Select>
-          {kind === 'sound' && ruleBuiltinSound(value) && (
-            <IconButton
-              variant="secondary"
-              label={`Play ${SOUND_LABEL[ruleBuiltinSound(value) ?? 'none']}`}
-              onClick={() => {
-                unlockAudio()
-                const b = ruleBuiltinSound(value)
-                if (b) playBuiltin(b, volume ?? 70, true)
-              }}
-            >
-              <Play size={16} />
-            </IconButton>
-          )}
-          <input
-            ref={file}
-            type="file"
-            accept={accept}
-            className="sr-only"
-            tabIndex={-1}
-            aria-hidden="true"
-            onChange={(e) => {
-              const f = e.target.files?.[0]
-              e.target.value = ''
-              if (!f) return
-              const problem = checkUpload(f)
-              if (problem) {
-                toast({ tone: 'error', message: problem.message, hint: problem.hint })
-                return
-              }
-              void run('upload', () => client.upload(f, f.name), {
-                success: (m) => `${m.name} uploaded.`,
-              }).then((m) => {
-                if (m) {
-                  onUploaded(m)
-                  onChange(m.id)
-                }
-              })
-            }}
-          />
-          <Button
-            type="button"
-            icon={<UploadSimple size={16} />}
-            busy={busy === 'upload'}
-            title={limits}
-            aria-label={`Upload ${kind === 'sound' ? 'a sound' : 'an image or video'} (${limits})`}
-            onClick={() => file.current?.click()}
-          >
-            Upload
-          </Button>
-        </div>
-      )}
-    </Field>
-  )
 }
 
 function ConditionEditor({
@@ -426,6 +273,7 @@ function VariationEditor({
   media,
   event,
   onChange,
+  onPatch,
   onUploaded,
   onDelete,
 }: {
@@ -437,6 +285,7 @@ function VariationEditor({
   media: Media[]
   event: FerroEvent | null
   onChange: (v: Variation) => void
+  onPatch: (variationId: string, fn: (cur: Variation) => Variation) => void
   onUploaded: (m: Media) => void
   onDelete: () => void
 }) {
@@ -547,14 +396,14 @@ function VariationEditor({
           value={v.sound}
           volume={v.volume}
           media={media}
-          onChange={(sound) => onChange({ ...v, sound })}
+          onChange={(sound) => onPatch(v.id, (cur) => ({ ...cur, sound }))}
           onUploaded={onUploaded}
         />
         <MediaPicker
           kind="image"
           value={v.image}
           media={media}
-          onChange={(image) => onChange({ ...v, image })}
+          onChange={(image) => onPatch(v.id, (cur) => ({ ...cur, image }))}
           onUploaded={onUploaded}
         />
         <Field label={`Volume ${v.volume}%`}>
@@ -664,6 +513,8 @@ function RuleEditor({
   const client = useClient()
   const { run, busy } = useAction()
   const [draft, setDraft] = useState(rule)
+  const draftRef = useRef(draft)
+  draftRef.current = draft
   const [vi, setVi] = useState(0)
   const { left: leftDock, right: rightDock } = useDockPair(LEFT_DOCK, RIGHT_DOCK)
   const [previewPlatform, setPreviewPlatform] = useState<Platform>(() =>
@@ -737,6 +588,23 @@ function RuleEditor({
       ...d,
       variations: d.variations.map((x, i) => (i === vi && x.id === nv.id ? nv : x)),
     }))
+  }
+  const patchV = (variationId: string, fn: (cur: Variation) => Variation) => {
+    const ruleId = draft.id
+    if (
+      lastRule.current.id === ruleId &&
+      draftRef.current.id === ruleId &&
+      draftRef.current.variations.some((x) => x.id === variationId)
+    ) {
+      setSaveError(null)
+    }
+    setDraft((d) => {
+      if (d.id !== ruleId || !d.variations.some((x) => x.id === variationId)) return d
+      return {
+        ...d,
+        variations: d.variations.map((x) => (x.id === variationId ? fn(x) : x)),
+      }
+    })
   }
   const addVariation = () => {
     const nv: Variation = {
@@ -1106,6 +974,7 @@ function RuleEditor({
                 media={media}
                 event={event}
                 onChange={setV}
+                onPatch={patchV}
                 onUploaded={onUploaded}
                 onDelete={() => {
                   setDraft({ ...draft, variations: draft.variations.filter((_, i) => i !== vi) })
