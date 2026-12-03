@@ -178,7 +178,7 @@ function OpenInBrowser() {
       disabled={busy}
       className="fc-press flex h-9 items-center gap-2.5 rounded-control px-2 text-[14.5px] font-medium text-text-3 hover:bg-surface-2 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none disabled:opacity-60"
     >
-      <ArrowSquareOut size={17} />
+      <ArrowSquareOut size={17} className="shrink-0 text-icon" />
       Open in browser
     </button>
   )
@@ -279,7 +279,7 @@ function NavLink({
       <Icon
         size={19}
         weight={active ? 'fill' : 'regular'}
-        className={cx('shrink-0', active && 'text-[var(--fc-molten-text)]')}
+        className={cx('shrink-0', active ? 'text-[var(--fc-molten-text)]' : 'text-icon')}
       />
       <span className={cx(rail ? 'sr-only' : 'min-w-0 truncate')} title={item.label}>
         {item.label}
@@ -582,11 +582,7 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
             ) : (
               <>
                 <Wordmark size="sm" />
-                <SidebarSimple
-                  size={17}
-                  aria-hidden
-                  className="ml-auto shrink-0 text-text-3 group-hover:text-text"
-                />
+                <SidebarSimple size={17} aria-hidden className="ml-auto shrink-0 text-icon" />
               </>
             )}
           </button>
@@ -620,7 +616,7 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Light theme' : 'Dark theme'}
               title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
-              className="fc-press grid size-10 place-items-center rounded-[6px] text-text-3 hover:bg-surface-2 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+              className="fc-press grid size-10 place-items-center rounded-[6px] text-icon hover:bg-surface-2 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
             >
               <ThemeIcon size={18} />
             </button>
@@ -630,7 +626,7 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
               onClick={flipNav}
               aria-label={account?.state === 'signed_in' ? 'Your account' : 'Sign in and Pro'}
               title={account?.state === 'signed_in' ? 'Your account' : 'Sign in and Pro'}
-              className="fc-press grid size-10 place-items-center rounded-[6px] text-text-3 hover:bg-surface-2 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+              className="fc-press grid size-10 place-items-center rounded-[6px] text-icon hover:bg-surface-2 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
             >
               {account?.state === 'signed_in' ? (
                 <AccountAvatar view={account} pro={isPro} />
@@ -659,7 +655,7 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
                   onClick={toggleTheme}
                   className="fc-press flex h-9 items-center gap-2.5 rounded-control px-2 text-[14.5px] font-medium text-text-3 hover:bg-surface-2 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
                 >
-                  <ThemeIcon size={17} />
+                  <ThemeIcon size={17} className="shrink-0 text-icon" />
                   {theme === 'dark' ? 'Light theme' : 'Dark theme'}
                 </button>
               </>
@@ -711,7 +707,7 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="fc-press hidden size-9 items-center justify-center rounded-control text-text-3 hover:bg-surface-2 hover:text-text sm:inline-flex lg:hidden"
+              className="fc-press hidden size-9 items-center justify-center rounded-control text-icon hover:bg-surface-2 hover:text-text sm:inline-flex lg:hidden"
             >
               <ThemeIcon size={18} />
             </button>
@@ -786,7 +782,7 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
                   <Icon
                     size={22}
                     weight={active ? 'fill' : 'regular'}
-                    className={active ? 'text-[var(--fc-molten-text)]' : ''}
+                    className={active ? 'text-[var(--fc-molten-text)]' : 'text-icon'}
                   />
                   {i.label === 'Moderation' ? 'Mod' : i.label}
                 </a>
@@ -815,7 +811,24 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
                   : 'text-text-3',
               )}
             >
-              <DotsThreeOutline size={22} />
+              <DotsThreeOutline
+                size={22}
+                className={
+                  [
+                    'overlays',
+                    'overlay',
+                    'bot',
+                    'community',
+                    'store',
+                    'tips',
+                    'history',
+                    'settings',
+                    'import',
+                  ].includes(route.name)
+                    ? undefined
+                    : 'text-icon'
+                }
+              />
               More
             </button>
           </li>
@@ -850,7 +863,7 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
             onClick={toggleTheme}
             className="flex h-10 items-center gap-3 rounded-control px-3 text-sm font-medium text-text-3 hover:bg-surface-2 hover:text-text"
           >
-            <ThemeIcon size={19} />
+            <ThemeIcon size={19} className="shrink-0 text-icon" />
             {theme === 'dark' ? 'Light theme' : 'Dark theme'}
           </button>
           {demo && (

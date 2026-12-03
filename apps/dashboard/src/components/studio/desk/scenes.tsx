@@ -1088,7 +1088,7 @@ export function ScenesDock() {
                             <span
                               aria-hidden
                               data-drag-handle
-                              className="flex shrink-0 touch-none items-center justify-center rounded-[4px] py-1 text-text-3 opacity-60 transition-opacity group-hover:opacity-100 cursor-grab active:cursor-grabbing [@media(pointer:coarse)]:-my-1 [@media(pointer:coarse)]:-ml-1 [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px]"
+                              className="flex shrink-0 touch-none items-center justify-center rounded-[4px] py-1 text-icon cursor-grab active:cursor-grabbing [@media(pointer:coarse)]:-my-1 [@media(pointer:coarse)]:-ml-1 [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px]"
                             >
                               <DotsSixVertical size={14} weight="bold" />
                             </span>

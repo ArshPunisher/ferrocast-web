@@ -168,7 +168,7 @@ function Section({
   return (
     <section className="flex flex-col gap-2.5 rounded-[12px] border border-line bg-surface-2 p-3.5">
       <h3 className="m-0 flex items-center gap-2 font-display text-[15px] font-extrabold text-text">
-        <Icon size={17} weight="bold" className="text-accent-text" aria-hidden />
+        <Icon size={17} weight="bold" className="text-icon" aria-hidden />
         {title}
         {tip && <InfoTip label={`About ${title.toLowerCase()}`}>{tip}</InfoTip>}
       </h3>

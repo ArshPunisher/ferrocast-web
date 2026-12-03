@@ -467,7 +467,7 @@ export function LibraryBar({ compact = false }: { compact?: boolean } = {}) {
                 aria-hidden
               />
             ) : (
-              <CaretDown size={13} weight="bold" className="shrink-0 text-text-3" aria-hidden />
+              <CaretDown size={13} weight="bold" className="shrink-0 text-icon" aria-hidden />
             )}
           </button>
         )

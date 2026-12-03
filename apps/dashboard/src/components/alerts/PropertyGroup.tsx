@@ -50,7 +50,7 @@ export function PropertyGroup({
             weight="bold"
             aria-hidden="true"
             className={cx(
-              'shrink-0 text-text-3 transition-transform duration-200 motion-reduce:transition-none',
+              'shrink-0 text-icon transition-transform duration-200 motion-reduce:transition-none',
               open && 'rotate-180',
               open || !summary ? 'ml-auto' : '',
             )}

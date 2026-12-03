@@ -26,6 +26,13 @@ const variants: Record<Variant, string> = {
   'danger-ghost': 'text-danger hover:bg-danger-soft',
 }
 
+// Idle icons follow the full text colour (--fc-icon -> --fc-text) rather than muted grey.
+const iconVariants: Record<Variant, string> = {
+  ...variants,
+  outline: 'border border-line-strong bg-surface-1 text-icon hover:bg-surface-2 hover:text-text',
+  ghost: 'text-icon hover:text-text hover:bg-surface-3',
+}
+
 const sizes: Record<Size, string> = {
   // The compact Studio's bars and panels (owner's pick "A joined", 10 Nov).
   xs: 'h-7 px-2.5 text-[13px] gap-1.5 rounded-[6px]!',
@@ -84,7 +91,15 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       className={buttonStyle({ variant, size, disabled: !!disabled, busy: !!busy, className })}
       {...rest}
     >
-      {busy ? <span className="fc-busy" aria-hidden="true" /> : icon}
+      {busy ? (
+        <span className="fc-busy" aria-hidden="true" />
+      ) : icon && variant === 'ghost' ? (
+        <span className="inline-flex shrink-0 text-icon [[aria-pressed=true]>&]:text-current">
+          {icon}
+        </span>
+      ) : (
+        icon
+      )}
       {children}
     </button>
   )
@@ -119,7 +134,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
         'fc-press inline-flex shrink-0 items-center justify-center rounded-control',
         'transition-[background-color,color,transform] duration-150 ease-out',
         'focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none disabled:opacity-40',
-        variants[variant],
+        iconVariants[variant],
         dim,
         className,
       )}

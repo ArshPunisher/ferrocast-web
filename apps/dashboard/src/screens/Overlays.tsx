@@ -159,7 +159,7 @@ export function Overlays() {
                 <span className="sr-only">Search overlays</span>
                 <MagnifyingGlass
                   size={16}
-                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-3"
+                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-icon"
                   aria-hidden="true"
                 />
                 <Input

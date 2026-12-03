@@ -240,7 +240,7 @@ export function Dialog({
                 onClick={onClose}
                 aria-label="Close"
                 className={cx(
-                  'fc-press inline-flex shrink-0 items-center justify-center text-text-3 hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
+                  'fc-press inline-flex shrink-0 items-center justify-center text-icon hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
                   compact ? 'size-7 rounded-[5px]' : '-mt-1 -mr-2 size-9 rounded-control',
                 )}
               >
@@ -464,7 +464,7 @@ export function Sheet({ open, onClose, title, tools, children, footer }: SheetPr
                 type="button"
                 onClick={onClose}
                 aria-label="Close"
-                className="fc-press inline-flex size-9 shrink-0 items-center justify-center rounded-control border border-line-strong text-text-2 hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+                className="fc-press inline-flex size-9 shrink-0 items-center justify-center rounded-control border border-line-strong text-icon hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
               >
                 <X size={18} />
               </button>
@@ -993,7 +993,7 @@ const ToastCard = forwardRef<
           t.onDismiss?.()
           dismissToast(t.id)
         }}
-        className="inline-flex size-7 shrink-0 items-center justify-center rounded-[8px] text-text-3 hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+        className="inline-flex size-7 shrink-0 items-center justify-center rounded-[8px] text-icon hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
       >
         <X size={14} />
       </button>

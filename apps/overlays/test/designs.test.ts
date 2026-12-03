@@ -541,18 +541,23 @@ describe('library layers', () => {
     expect(calls.filter((c) => c.el.classList.contains('ch')).length).toBe(7)
   })
 
-  it('every built-in scene renders without errors in low motion too', () => {
-    const errors = vi.spyOn(console, 'warn')
+  describe('every built-in scene renders without errors in low motion too', () => {
     for (const d of [...themes, ...sceneDesigns])
-      for (const s of d.kind === 'theme' ? d.content.scenes : [d.content]) {
-        rt.destroy()
-        root.replaceChildren()
-        rt = createOverlay(root, { send: () => undefined, audio: false, lowMotion: true })
-        scenePage(s.layers)
-        expect(deepAll(root, '.is-moving'), `${d.id}/${s.key}`).toHaveLength(0)
-      }
-    expect(errors).not.toHaveBeenCalled()
-    errors.mockRestore()
+      it(`${d.name} renders without errors in low motion`, () => {
+        const errors = vi.spyOn(console, 'warn')
+        try {
+          for (const s of d.kind === 'theme' ? d.content.scenes : [d.content]) {
+            rt.destroy()
+            root.replaceChildren()
+            rt = createOverlay(root, { send: () => undefined, audio: false, lowMotion: true })
+            scenePage(s.layers)
+            expect(deepAll(root, '.is-moving'), `${d.id}/${s.key}`).toHaveLength(0)
+          }
+          expect(errors).not.toHaveBeenCalled()
+        } finally {
+          errors.mockRestore()
+        }
+      })
   })
 })
 

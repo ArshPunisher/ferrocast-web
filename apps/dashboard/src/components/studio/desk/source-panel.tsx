@@ -517,7 +517,7 @@ function Panel({
               {!MIC_KINDS.has(kind) && <Duck name={name} list={filters} />}
             </section>
             <section aria-label="Plays in" className="flex flex-col">
-              <Band icon={SquaresFour} tone="var(--fc-accent-text)" title="Plays in" />
+              <Band icon={SquaresFour} tone="var(--fc-icon)" title="Plays in" />
               <Pad>{a.channel ? <GlobalPlays sound={a} /> : <PlaysIn name={name} />}</Pad>
             </section>
             {MIC_KINDS.has(kind) && (
@@ -1479,7 +1479,7 @@ function Filters({
                       // Not disabled while a move is sent: that would drop the keyboard's
                       // place on it after each step (CodeRabbit).
                       aria-disabled={busy !== null || undefined}
-                      className="grid h-8 w-5 shrink-0 cursor-grab touch-none place-items-center rounded-[5px] text-text-3 outline-none hover:text-text focus-visible:shadow-[var(--fc-focus)] active:cursor-grabbing"
+                      className="grid h-8 w-5 shrink-0 cursor-grab touch-none place-items-center rounded-[5px] text-icon outline-none hover:text-text focus-visible:shadow-[var(--fc-focus)] active:cursor-grabbing"
                       onKeyDown={(e) => {
                         const by = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
                         if (!by || i + by < 0 || i + by >= filters.length) return
@@ -1538,7 +1538,7 @@ function Filters({
                             weight="bold"
                             aria-hidden
                             className={cx(
-                              'shrink-0 text-text-3 transition-transform duration-150',
+                              'shrink-0 text-icon transition-transform duration-150',
                               open === f.name ? 'rotate-180' : '',
                             )}
                           />
@@ -1592,7 +1592,7 @@ function Filters({
                       variant="ghost"
                       label={`Remove ${f.name}`}
                       disabled={busy !== null}
-                      className="text-text-3 hover:bg-danger-soft hover:text-danger"
+                      className="text-icon hover:bg-danger-soft hover:text-danger"
                       onClick={() => void remove(f, i)}
                     >
                       <Trash size={14} aria-hidden />
@@ -2104,7 +2104,7 @@ function Settings({ name, kind }: { name: string; kind: string }) {
   if (kind === 'screen_capture')
     return (
       <section aria-label="What to show" className="flex flex-col">
-        <Band icon={Monitor} tone="var(--fc-accent-text)" title="What to show" />
+        <Band icon={Monitor} tone="var(--fc-icon)" title="What to show" />
         <CaptureForm name={name} opts={loaded.data[0]} values={values} onChange={set} />
       </section>
     )

@@ -1517,7 +1517,7 @@ function PictureViewPick() {
             'grid size-[26px] place-items-center rounded-[5px] outline-none focus-visible:shadow-[var(--fc-focus)]',
             pv.view === v
               ? 'bg-accent-soft text-accent-text shadow-[inset_0_0_0_1px_var(--fc-accent-line)]'
-              : 'text-text-2 hover:bg-surface-3 hover:text-text',
+              : 'text-icon hover:bg-surface-3 hover:text-text',
           )}
         >
           <Shapes wide={v !== 'vertical'} tall={v !== 'wide'} />
@@ -1558,7 +1558,7 @@ function VerticalToggle() {
         'gap-1.5',
         on
           ? 'bg-accent-soft! text-accent-text! shadow-[inset_0_0_0_1px_var(--fc-accent-line)]!'
-          : 'text-text-2',
+          : 'text-text-2 [&_svg]:text-icon',
       )}
       onClick={flip}
     >
@@ -3181,7 +3181,7 @@ function ToolButton({
         variant="ghost"
         aria-label={label}
         title={rest.title ?? label}
-        className={cx('text-text-2', className)}
+        className={cx('text-text-2 [&_svg]:text-icon', className)}
         {...rest}
       >
         {children}
@@ -3308,9 +3308,8 @@ function ViewControls({ panel = false }: { panel?: boolean }) {
         label={pv.frames ? 'Hide source outlines' : 'Show every source’s outline'}
         aria-pressed={pv.frames}
         className={cx(
-          pv.frames
-            ? 'bg-accent-soft! text-accent-text! shadow-[inset_0_0_0_1px_var(--fc-accent-line)]!'
-            : 'text-text-2',
+          pv.frames &&
+            'bg-accent-soft! text-accent-text! shadow-[inset_0_0_0_1px_var(--fc-accent-line)]!',
         )}
         onClick={() => setPv({ frames: !pv.frames })}
       >
@@ -3327,9 +3326,8 @@ function ViewControls({ panel = false }: { panel?: boolean }) {
         }
         aria-pressed={pv.keep}
         className={cx(
-          pv.keep
-            ? 'bg-accent-soft! text-accent-text! shadow-[inset_0_0_0_1px_var(--fc-accent-line)]!'
-            : 'text-text-2',
+          pv.keep &&
+            'bg-accent-soft! text-accent-text! shadow-[inset_0_0_0_1px_var(--fc-accent-line)]!',
         )}
         onClick={() => setPv({ keep: !pv.keep })}
       >
@@ -3574,9 +3572,8 @@ export function StageBar() {
           }
           aria-pressed={pv.locked}
           className={cx(
-            pv.locked
-              ? 'bg-accent-soft! text-accent-text! shadow-[inset_0_0_0_1px_var(--fc-accent-line)]!'
-              : 'text-text-2',
+            pv.locked &&
+              'bg-accent-soft! text-accent-text! shadow-[inset_0_0_0_1px_var(--fc-accent-line)]!',
           )}
           onClick={() => setPv({ locked: !pv.locked })}
         >
@@ -3609,9 +3606,8 @@ export function StageBar() {
                 pv.safe.action || pv.safe.title || pv.safe.cross || pv.overflow === 'hide'
               }
               className={cx(
-                pv.safe.action || pv.safe.title || pv.safe.cross || pv.overflow === 'hide'
-                  ? 'bg-accent-soft! text-accent-text! shadow-[inset_0_0_0_1px_var(--fc-accent-line)]!'
-                  : 'text-text-2',
+                (pv.safe.action || pv.safe.title || pv.safe.cross || pv.overflow === 'hide') &&
+                  'bg-accent-soft! text-accent-text! shadow-[inset_0_0_0_1px_var(--fc-accent-line)]!',
               )}
               onClick={(e) => open(e, 'Guides', guideItems)}
             >
@@ -3752,9 +3748,8 @@ export function StageBar() {
           }
           aria-pressed={!!scenes.data?.preview}
           className={cx(
-            scenes.data?.preview
-              ? 'bg-accent-soft! text-accent-text! shadow-[inset_0_0_0_1px_var(--fc-accent-line)]!'
-              : 'text-text-2',
+            scenes.data?.preview &&
+              'bg-accent-soft! text-accent-text! shadow-[inset_0_0_0_1px_var(--fc-accent-line)]!',
           )}
           onClick={() =>
             void run('studio', () => done(api.studioMode(!scenes.data?.preview))).then(

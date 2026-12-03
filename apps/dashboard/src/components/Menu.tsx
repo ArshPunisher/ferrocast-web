@@ -148,7 +148,7 @@ export function Menu({
               {it.icon && (
                 <span
                   className={cx(
-                    'shrink-0 text-text-3 group-enabled:group-hover:text-inherit group-focus-visible:text-inherit',
+                    'shrink-0 text-icon group-enabled:group-hover:text-inherit group-focus-visible:text-inherit',
                     it.description ? 'mt-0.5' : null,
                   )}
                 >

@@ -643,7 +643,7 @@ export function Platforms({
                 <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center sm:gap-3">
                   <button
                     type="button"
-                    className="grid size-8 shrink-0 cursor-grab place-items-center rounded-[calc(var(--fc-radius-control)-2px)] text-text-2 hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+                    className="grid size-8 shrink-0 cursor-grab place-items-center rounded-[calc(var(--fc-radius-control)-2px)] text-icon hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
                     aria-label={`Move ${d.name}: arrow up or down`}
                     onKeyDown={ctrl.onGripKey(i)}
                   >
@@ -1005,7 +1005,7 @@ function RowAlerts({
         <Info
           size={12}
           weight={open ? 'fill' : 'bold'}
-          className="shrink-0 text-text-3"
+          className="shrink-0 text-icon"
           aria-hidden
         />
       </button>

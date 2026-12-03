@@ -132,7 +132,6 @@ export function WelcomePanel() {
       id="community-welcome"
       title="New faces"
       icon={<HandWaving weight="fill" />}
-      tone="var(--fc-arc)"
       className="h-full scroll-mt-20"
       description="First-ever messages are highlighted in chat."
       actions={

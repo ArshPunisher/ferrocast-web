@@ -1165,7 +1165,7 @@ function RuleList({ list, selectedId }: { list: AlertRule[]; selectedId: string 
                 size={17}
                 weight={active ? 'fill' : 'regular'}
                 aria-hidden="true"
-                className={cx('shrink-0', active || r.enabled ? 'text-accent-text' : 'text-text-3')}
+                className={cx('shrink-0', active ? 'text-accent-text' : 'text-icon')}
               />
               <span
                 className={cx('min-w-0 truncate', !r.enabled && !active && 'text-text-3')}

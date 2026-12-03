@@ -1150,7 +1150,7 @@ export function PlatformsQualityModal({
                         <div className="flex min-w-0 items-center gap-1.5">
                           <button
                             type="button"
-                            className="grid size-7 shrink-0 cursor-grab place-items-center rounded-[6px] text-text-3 hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+                            className="grid size-7 shrink-0 cursor-grab place-items-center rounded-[6px] text-icon hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
                             aria-label={`Move ${d.name}: arrow up or down`}
                             onKeyDown={(e) => {
                               if (e.key === 'ArrowUp' || e.key === 'ArrowDown') edited()
@@ -1689,7 +1689,7 @@ export function PlatformsQualityModal({
                                   </div>
                                   <ArrowRight
                                     size={16}
-                                    className="shrink-0 text-text-3"
+                                    className="shrink-0 text-icon"
                                     aria-hidden
                                   />
                                   <div className="fc-om-cmp-c">

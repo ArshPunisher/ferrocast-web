@@ -39,6 +39,7 @@
   /* Text. All pass WCAG AA on --fc-bg and --fc-surface-2; the quieter two stay close to the
      main one so nothing reads faint (owner, 26 Oct). */
   --fc-text: #e9eff5;
+  --fc-icon: var(--fc-text);
   --fc-text-2: #bccad8;
   --fc-text-3: #96a6b6;
 
@@ -161,6 +162,7 @@
   --fc-line-strong: #454b57;
   --fc-dock-head: #2e333c;
   --fc-text: #eceef2;
+  --fc-icon: var(--fc-text);
   --fc-text-2: #c3c8d1;
   --fc-text-3: #9ba2ae;
   --fc-accent: #ffa424;
@@ -192,6 +194,7 @@
   --fc-line-strong: #3d4e60;
   --fc-dock-head: #283643;
   --fc-text: #e9eff5;
+  --fc-icon: var(--fc-text);
   --fc-text-2: #bccad8;
   --fc-text-3: #96a6b6;
   --fc-accent: #ffa424;
@@ -224,6 +227,7 @@
   --fc-line-strong: #4a4c69;
   --fc-dock-head: #303248;
   --fc-text: #eeedf7;
+  --fc-icon: var(--fc-text);
   --fc-text-2: #c6c5da;
   --fc-text-3: #a1a0ba;
   --fc-accent: #ffb04a;
@@ -256,6 +260,7 @@
   --fc-line-strong: #3e4f45;
   --fc-dock-head: #2a362f;
   --fc-text: #e9f0ec;
+  --fc-icon: var(--fc-text);
   --fc-text-2: #bfcdc5;
   --fc-text-3: #96a69d;
   --fc-accent: #ffa424;
@@ -288,6 +293,7 @@
   --fc-line-strong: #4e433b;
   --fc-dock-head: #362e29;
   --fc-text: #f3ede8;
+  --fc-icon: var(--fc-text);
   --fc-text-2: #d2c7be;
   --fc-text-3: #a89a8f;
   --fc-accent: #ffab3d;
@@ -322,6 +328,7 @@
   --fc-line-strong: #343a44;
   --fc-dock-head: #191c22;
   --fc-text: #eef0f4;
+  --fc-icon: var(--fc-text);
   --fc-text-2: #e0e4ec;
   --fc-text-3: #bac1cc;
   --fc-accent: #ffa424;
@@ -352,6 +359,7 @@
     --fc-line-strong: #343a44;
     --fc-dock-head: #191c22;
     --fc-text: #eef0f4;
+    --fc-icon: var(--fc-text);
     --fc-text-2: #e0e4ec;
     --fc-text-3: #bac1cc;
     --fc-accent: #ffa424;
@@ -442,6 +450,7 @@
   --fc-line-strong: #c9ced7;
   --fc-dock-head: #eaedf3;
   --fc-text: #0e1014;
+  --fc-icon: var(--fc-text);
   --fc-text-2: #181d25;
   --fc-text-3: #2f3641;
   --fc-accent: #cf7400;
@@ -471,6 +480,7 @@
   --fc-line-strong: #a3b0c1;
   --fc-dock-head: #d2dae5;
   --fc-text: #121a24;
+  --fc-icon: var(--fc-text);
   --fc-text-2: #2b3746;
   --fc-text-3: #495667;
   --fc-accent: #c46b00;
@@ -507,6 +517,7 @@
   --fc-line-strong: #c9c0b2;
   --fc-dock-head: #eeeae2;
   --fc-text: #1d1a16;
+  --fc-icon: var(--fc-text);
   --fc-text-2: #3a352e;
   --fc-text-3: #5c554b;
   --fc-accent: #c46b00;
@@ -542,6 +553,7 @@
   --fc-line-strong: #000000;
   --fc-dock-head: #ececec;
   --fc-text: #000000;
+  --fc-icon: var(--fc-text);
   --fc-text-2: #111111;
   --fc-text-3: #2a2a2a;
   --fc-accent: #b35c00;
@@ -622,6 +634,7 @@
     --fc-line-strong: #c9ced7;
     --fc-dock-head: #eaedf3;
     --fc-text: #0e1014;
+    --fc-icon: var(--fc-text);
     --fc-text-2: #181d25;
     --fc-text-3: #2f3641;
     --fc-accent: #cf7400;

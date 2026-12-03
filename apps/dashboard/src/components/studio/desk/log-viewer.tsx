@@ -139,7 +139,7 @@ export function LogBody() {
         <label className="relative min-w-40 flex-1">
           <MagnifyingGlass
             size={16}
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-3"
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-icon"
             aria-hidden
           />
           <Input

@@ -126,11 +126,11 @@ export function InfoTip({
           }
         }}
         className={cx(
-          'relative inline-grid size-6 shrink-0 place-items-center rounded-full align-middle text-text-3 transition-colors',
-          'hover:text-text-2 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
+          'relative inline-grid size-6 shrink-0 place-items-center rounded-full align-middle text-icon transition-colors',
+          'hover:bg-surface-3 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
           // A bigger touch target than the icon.
           'after:absolute after:-inset-1.5 after:content-[""]',
-          open && 'text-text-2',
+          open && 'bg-surface-3',
           className,
         )}
       >
@@ -195,10 +195,10 @@ export function InfoLine({
           aria-controls={id}
           onClick={() => setOpen((o) => !o)}
           className={cx(
-            'relative -my-0.5 inline-grid size-6 shrink-0 place-items-center rounded-full text-text-3 transition-colors',
-            'hover:text-text-2 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
+            'relative -my-0.5 inline-grid size-6 shrink-0 place-items-center rounded-full text-icon transition-colors',
+            'hover:bg-surface-3 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
             'after:absolute after:-inset-1.5 after:content-[""]',
-            open && 'text-text-2',
+            open && 'bg-surface-3',
           )}
         >
           <Info size={16} weight={open ? 'fill' : 'bold'} aria-hidden />

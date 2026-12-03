@@ -257,7 +257,7 @@ function Section({
             size={15}
             aria-hidden="true"
             className={cx(
-              'text-text-3 transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none',
+              'text-icon transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none',
               open && 'rotate-180',
             )}
           />

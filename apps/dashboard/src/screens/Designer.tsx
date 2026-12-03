@@ -673,7 +673,7 @@ export function DesignerHeader({
             name: 'designs',
             tab: design.built_in ? galleryTab(design) : 'mine',
           })}
-          className="fc-press inline-flex size-10 items-center justify-center rounded-control text-text-3 hover:bg-surface-2 hover:text-text"
+          className="fc-press inline-flex size-10 items-center justify-center rounded-control text-icon hover:bg-surface-2 hover:text-text"
           aria-label="Back to designs"
         >
           <CaretLeft size={18} />
@@ -699,7 +699,7 @@ export function DesignerHeader({
             <PencilSimple
               size={16}
               aria-hidden="true"
-              className="shrink-0 text-text-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-0"
+              className="shrink-0 text-icon opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-0"
             />
           </label>
         )}
@@ -906,7 +906,7 @@ function StageView({
             'flex min-h-12 flex-1 shrink-0 flex-col items-center justify-center gap-0.5 rounded-[9px] px-2 text-[13.5px] font-semibold',
             t.id === tab
               ? 'bg-surface-3 text-text [&_svg]:text-accent-text'
-              : 'text-text-3 hover:bg-surface-2 hover:text-text',
+              : 'text-text-3 hover:bg-surface-2 hover:text-text [&_svg]:text-icon',
           )}
         >
           <t.icon size={18} />
@@ -918,7 +918,7 @@ function StageView({
   return (
     <div className="flex flex-col overflow-hidden rounded-panel border border-line bg-surface-1 max-[899px]:pb-[calc(64px+env(safe-area-inset-bottom))]">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
-        <Icon size={18} className="shrink-0 text-accent-text" aria-hidden="true" />
+        <Icon size={18} className="shrink-0 text-icon" aria-hidden="true" />
         {eventSelect}
         <div className="min-w-0 flex-1 max-[899px]:order-5 max-[899px]:basis-full">
           {variationTabs}

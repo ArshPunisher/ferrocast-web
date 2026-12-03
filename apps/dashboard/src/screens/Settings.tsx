@@ -1288,7 +1288,12 @@ export function Settings({ section }: { section?: string | undefined }) {
                         : 'text-text-2 hover:bg-surface-2 hover:text-text',
                     )}
                   >
-                    <SectionIcon size={18} weight={at === id ? 'fill' : 'regular'} aria-hidden />
+                    <SectionIcon
+                      size={18}
+                      weight={at === id ? 'fill' : 'regular'}
+                      className={at === id ? undefined : 'text-icon'}
+                      aria-hidden
+                    />
                     {label}
                   </a>
                 ))}
