@@ -318,6 +318,36 @@ describe('usePreviewMedia', () => {
     expect(media).toHaveBeenCalledTimes(2)
   })
 
+  it('a mounted preview follows a library refresh and an upload by itself', async () => {
+    const media = vi
+      .fn<() => Promise<Media[]>>()
+      .mockResolvedValueOnce([file('pic', 'blob:demo/old')])
+      .mockResolvedValueOnce([file('pic', 'blob:demo/new')])
+    const c = {
+      media,
+      mediaUrl: (id: string) => `http://engine/api/v1/media/${id}?session=s`,
+    }
+    connect(c)
+    const probe = renderHook(() => usePreviewMedia([layer('pic'), layer('up')]), {
+      initialProps: null,
+    })
+    await waitFor(() => expect(probe.result.current?.resolve('pic')).toBe('blob:demo/old'))
+    const firstKey = probe.result.current?.key
+
+    // Another screen refreshes the library: nothing re-renders the probe but the refresh itself.
+    await act(async () => {
+      await refreshClientMedia(c)
+    })
+    expect(probe.result.current?.resolve('pic')).toBe('blob:demo/new')
+    expect(probe.result.current?.key).not.toBe(firstKey)
+
+    // An upload is shown as it is recorded.
+    await act(async () => {
+      recordUploadedMedia(c, file('up', 'blob:demo/up'))
+    })
+    expect(probe.result.current?.resolve('up')).toBe('blob:demo/up')
+  })
+
   it('preserves uploads recorded while a library request is in flight', async () => {
     let resolveList!: (list: Media[]) => void
     const media = vi.fn<() => Promise<Media[]>>(

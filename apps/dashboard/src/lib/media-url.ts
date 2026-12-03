@@ -67,6 +67,9 @@ interface LibraryEntry {
   publishedSeq: number
   /** Uploads recorded while an older fetch may still resolve with a pre-upload snapshot. */
   uploads: Map<string, { seq: number; media: Media }>
+  /** Bumped when `list` changes, so a mounted preview reads the new list. */
+  version: number
+  listeners: Set<() => void>
 }
 const libraries = new WeakMap<object, LibraryEntry>()
 
@@ -82,10 +85,18 @@ function getEntry(client: object): LibraryEntry {
       seq: 0,
       publishedSeq: 0,
       uploads: new Map(),
+      version: 0,
+      listeners: new Set(),
     }
     libraries.set(client, entry)
   }
   return entry
+}
+
+/** Tells the previews that read this entry that its list changed. */
+function publish(entry: LibraryEntry): void {
+  entry.version += 1
+  for (const fn of [...entry.listeners]) fn()
 }
 
 function upsertMedia(list: readonly Media[], media: Media): readonly Media[] {
@@ -141,6 +152,7 @@ function startLibraryRequest(
         entry.list = merged
         for (const id of requested) entry.checked.add(id)
         for (const item of merged) entry.checked.add(item.id)
+        publish(entry)
         return merged
       },
       (err) => {
@@ -213,6 +225,7 @@ export function recordUploadedMedia(client: object, media: Media): void {
   entry.checked.add(media.id)
   if (entry.list) {
     entry.list = upsertMedia(entry.list, media)
+    publish(entry)
   }
 }
 
@@ -268,6 +281,23 @@ export function usePreviewMedia(
     [mediaAuthClient],
   )
   const authGen = useSyncExternalStore(subscribeAuth, getAuthSnapshot, () => 0)
+  // The shared list can change under a mounted preview (a refresh, an upload): follow it.
+  const sharedEntry = !known && client ? getEntry(client) : null
+  const subscribeLibrary = useCallback(
+    (onStoreChange: () => void) => {
+      if (!sharedEntry) return () => {}
+      sharedEntry.listeners.add(onStoreChange)
+      return () => {
+        sharedEntry.listeners.delete(onStoreChange)
+      }
+    },
+    [sharedEntry],
+  )
+  useSyncExternalStore(
+    subscribeLibrary,
+    () => sharedEntry?.version ?? 0,
+    () => 0,
+  )
   const idsKey = libraryMediaIds(widgets).join(',')
   const ids = useMemo(() => (idsKey ? idsKey.split(',') : []), [idsKey])
   const needed = !known && ids.length > 0
@@ -294,7 +324,8 @@ export function usePreviewMedia(
     }
   }, [needed, client, fresh, ids, idsKey])
   const cached = !known && client ? (libraries.get(client)?.list ?? null) : null
-  const list = known ?? (loaded && loaded.client === client ? loaded.list : null) ?? cached
+  // The shared list is the newest: what this hook loaded earlier is only a fallback.
+  const list = known ?? cached ?? (loaded && loaded.client === client ? loaded.list : null)
   const canFetch = typeof (client as { media?: unknown } | null)?.media === 'function'
   const waitingForList = needed && list === null && canFetch && !fresh?.failed
   const listRef = useRef(list)
