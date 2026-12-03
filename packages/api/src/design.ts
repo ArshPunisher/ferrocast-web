@@ -182,6 +182,9 @@ export const TEXT_ANIMS: readonly TextAnim[] = [
   'rgb',
   'stretch',
   'spin',
+  'slice',
+  'flow',
+  'liquid',
 ]
 /** The sound groups the picker shows, in order (Crystal, Felt, then Sparkle classic). */
 export const SOUND_GROUPS: readonly { label: string; sounds: readonly PlayableSound[] }[] = [
@@ -308,6 +311,7 @@ export const COUNTDOWN_LOOKS: readonly CountdownLook[] = [
   'ring',
   'bar',
   'flip',
+  'roll',
   'words',
 ]
 export const COUNTDOWN_LOOK_LABEL: Record<CountdownLook, string> = {
@@ -316,10 +320,11 @@ export const COUNTDOWN_LOOK_LABEL: Record<CountdownLook, string> = {
   ring: 'Ring',
   bar: 'Bar',
   flip: 'Flip',
+  roll: 'Roll',
   words: 'Words',
 }
 const SHADOWS = ['none', 'soft', 'hard', 'glow'] as const
-const LOOPS = ['none', 'float', 'pulse', 'shimmer'] as const
+const LOOPS = ['none', 'float', 'pulse', 'shimmer', 'drift'] as const
 /** Richer layer options (API-REQUESTS R20). The engine passes them through untouched. */
 export const SHAPE_CLIPS: readonly ShapeClip[] = [
   'chevron',
@@ -514,7 +519,12 @@ export const TEXT_ANIM_LABEL: Record<TextAnim, string> = {
   rgb: 'RGB glitch',
   stretch: 'Rubber stretch',
   spin: 'Spin in',
+  slice: 'Slice in',
+  flow: 'Colour flow',
+  liquid: 'Liquid form-in',
 }
+/** Headline motions new in 4.0: an alert that uses one is schema 2 (3.8.x refuses them). */
+export const NEW_TEXT_ANIMS: readonly TextAnim[] = ['slice', 'flow', 'liquid']
 const PLAYABLE_LABEL: Record<PlayableSound | 'none', string> = {
   none: 'No sound',
   sparkle: 'Sparkle',
@@ -936,12 +946,30 @@ function conditionUsesV2(c: Condition): boolean {
 }
 
 /** True when a design uses 4.0-only fields (`platform_events`, `jewels`, `tier_is`). */
+/** Scene layers use a 4.0-only value 3.8.x validation refuses (`roll`, `drift`). */
+function layersUseV2(layers: readonly Widget[]): boolean {
+  return layers.some((w) => {
+    if (w.kind !== 'layer') return false
+    const c = w.config as { countdown_look?: unknown; anim?: { loop?: unknown } }
+    return c.countdown_look === 'roll' || c.anim?.loop === 'drift'
+  })
+}
+
+/**
+ * core::design::Design::uses_v2_features: 4.0-only fields, so a 3.x engine says "made by a newer
+ * Ferrocast". An alert's `slice`, `flow` or `liquid` headline motion, and on a scene layer the `roll` countdown look
+ * or the `drift` loop (3.8.x refuses them). A layer's `slice` text motion stays schema 1: 3.8.x
+ * ignores it.
+ */
 export function usesV2DesignFeatures(d: Design): boolean {
+  if (d.kind === 'theme') return d.content.scenes.some((s) => layersUseV2(s.layers))
+  if (d.kind === 'scene') return layersUseV2(d.content.layers)
   if (d.kind !== 'alert') return false
   const platKeys = Object.keys(d.content.platform_events ?? {})
   if (platKeys.length > 0 || d.content.events.jewels !== undefined) return true
   for (const looks of Object.values(d.content.events)) {
     for (const v of looks?.variations ?? []) {
+      if (NEW_TEXT_ANIMS.includes(v.look.anim.text)) return true
       if (v.condition && conditionUsesV2(v.condition)) return true
     }
   }

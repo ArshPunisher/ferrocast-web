@@ -816,6 +816,83 @@ describe('demo engine: design routes', () => {
     expect(requiredDesignSchema(d)).toBe(2)
   })
 
+  it('accepts the 4.0 motion (slice, roll, drift) and refuses made-up values', () => {
+    expect(
+      validateLayer({ type: 'text', text: 'a', text_anim: 'slice', split: 'letters' }),
+    ).toBeNull()
+    expect(
+      validateLayer({ type: 'text', text: '{time}', countdown: 60, countdown_look: 'roll' }),
+    ).toBeNull()
+    expect(
+      validateLayer({
+        type: 'image',
+        media: 'abc',
+        anim: { in: 'none', delay_ms: 0, loop: 'drift' },
+      }),
+    ).toBeNull()
+    expect(validateLayer({ type: 'text', text: 'a', countdown_look: 'sundial' })).toMatch(
+      /^config\.countdown_look/,
+    )
+    expect(
+      validateLayer({
+        type: 'image',
+        media: 'abc',
+        anim: { in: 'none', delay_ms: 0, loop: 'sway' },
+      }),
+    ).toMatch(/^config\.anim\.loop/)
+  })
+
+  it('needs schema 2 for what 3.8.x refuses (roll, drift, slice on an alert) and not for what it ignores', () => {
+    const themeWith = (config: Record<string, unknown>): Design => {
+      const t = builtinTheme()
+      if (t.kind !== 'theme') throw new Error()
+      const scene = t.content.scenes[0]!
+      scene.layers = [
+        { id: 'l', kind: 'layer', x: 0, y: 0, w: 100, h: 100, config } as unknown as Widget,
+      ]
+      return t
+    }
+    expect(requiredDesignSchema(themeWith({ type: 'text', text: 'a', text_anim: 'cascade' }))).toBe(
+      1,
+    )
+    // 3.8.x never reads a layer's text_anim, so slice there is harmless.
+    expect(
+      requiredDesignSchema(
+        themeWith({ type: 'text', text: 'a', text_anim: 'slice', split: 'letters' }),
+      ),
+    ).toBe(1)
+    expect(
+      requiredDesignSchema(
+        themeWith({ type: 'text', text: '{time}', countdown: 9, countdown_look: 'flip' }),
+      ),
+    ).toBe(1)
+    expect(
+      requiredDesignSchema(
+        themeWith({ type: 'text', text: '{time}', countdown: 9, countdown_look: 'roll' }),
+      ),
+    ).toBe(2)
+    expect(
+      requiredDesignSchema(
+        themeWith({ type: 'image', media: 'a', anim: { in: 'none', delay_ms: 0, loop: 'float' } }),
+      ),
+    ).toBe(1)
+    expect(
+      requiredDesignSchema(
+        themeWith({ type: 'image', media: 'a', anim: { in: 'none', delay_ms: 0, loop: 'drift' } }),
+      ),
+    ).toBe(2)
+    const alert = newAlertDesign('Slice')
+    expect(requiredDesignSchema(alert)).toBe(1)
+    if (alert.kind !== 'alert') throw new Error()
+    for (const t of ['slice', 'flow', 'liquid'] as const) {
+      alert.content.events.follow!.variations[0]!.look.anim.text = 'cascade'
+      expect(requiredDesignSchema(alert), t).toBe(1)
+      alert.content.events.follow!.variations[0]!.look.anim.text = t
+      expect(requiredDesignSchema(alert), t).toBe(2)
+    }
+    expect(intoUser(alert, 'x', { type: 'scratch', from: null }, 1).schema).toBe(2)
+  })
+
   it('keeps schema 1 unless 4.0-only fields are used, and clones rules per platform atomically', async () => {
     const plain = newAlertDesign('Compat')
     expect(requiredDesignSchema(plain)).toBe(1)
