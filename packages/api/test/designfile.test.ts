@@ -187,6 +187,45 @@ describe('ferrodesign archive builder & reader', () => {
     expect(istArchive.bytes).toEqual(westArchive.bytes)
   })
 
+  it('exports a built-in scene that carries the Ferrocast mark without its mark layer', () => {
+    const scene: Design = {
+      schema: 1,
+      id: 'builtin.brb',
+      name: 'BRB',
+      description: 'A built-in screen with the mark.',
+      tags: { style: 'bold', motion: 'smooth' },
+      pro: false,
+      built_in: true,
+      branded: true,
+      origin: { type: 'built_in', from: null },
+      created_at: 0,
+      updated_at: 0,
+      kind: 'scene',
+      content: {
+        key: 'brb',
+        name: 'Be right back',
+        width: 1920,
+        height: 1080,
+        background: '#101216',
+        layers: [
+          {
+            id: 'mark',
+            kind: 'layer',
+            x: 1700,
+            y: 940,
+            w: 160,
+            h: 80,
+            config: { type: 'brand', variant: 'mark' },
+          },
+        ],
+      },
+    }
+    const archive = buildFerrodesignArchive({ name: 'Copy', kind: 'scene', designs: [scene] })
+    const out = archive.designs[0]!
+    expect(out.branded).toBe(false)
+    expect(out.kind === 'scene' && out.content.layers).toEqual([])
+  })
+
   it('keeps FERRODESIGN_FIXED_MTIME at local 1980-01-01 00:00:00 and normalizes archive fields', () => {
     expect(FERRODESIGN_FIXED_MTIME.getFullYear()).toBe(1980)
     expect(FERRODESIGN_FIXED_MTIME.getMonth()).toBe(0)
