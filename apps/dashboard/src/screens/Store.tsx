@@ -29,6 +29,7 @@ import {
   parseFerrocastStoreLink,
   safeCreatorLinkUrl,
   storeApi,
+  storeNeedsAppText,
   type StoreCatalogResponse,
   type StoreCategory,
   type StoreCreator,
@@ -270,6 +271,7 @@ function StoreItemCard({
   onUninstall: () => void
 }) {
   const isInstalled = item.installed_version !== null
+  const needsApp = storeNeedsAppText(item)
   return (
     <article
       aria-label={item.title}
@@ -339,7 +341,11 @@ function StoreItemCard({
           <Button size="sm" variant="secondary" onClick={onOpen} className="flex-1">
             Preview
           </Button>
-          {item.update_available ? (
+          {needsApp && (!isInstalled || item.update_available) ? (
+            <Button size="sm" variant="secondary" disabled className="flex-1">
+              {needsApp}
+            </Button>
+          ) : item.update_available ? (
             <Button
               size="sm"
               variant="primary"
@@ -971,16 +977,30 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                             </p>
                           </div>
                           <div className="flex items-center gap-2">
-                            {rec.update_available && !catalogError && (
-                              <Button
-                                size="sm"
-                                variant="primary"
-                                disabled={busyId === rec.item_id}
-                                onClick={() => void doUpdate(rec.item_id)}
-                              >
-                                Update
-                              </Button>
-                            )}
+                            {rec.update_available &&
+                              !catalogError &&
+                              (() => {
+                                const needsApp = storeNeedsAppText(
+                                  catalog?.items.find((i) => i.id === rec.item_id) ?? {
+                                    needs_newer_app: false,
+                                    min_app_version: null,
+                                  },
+                                )
+                                return needsApp ? (
+                                  <Button size="sm" variant="secondary" disabled>
+                                    {needsApp}
+                                  </Button>
+                                ) : (
+                                  <Button
+                                    size="sm"
+                                    variant="primary"
+                                    disabled={busyId === rec.item_id}
+                                    onClick={() => void doUpdate(rec.item_id)}
+                                  >
+                                    Update
+                                  </Button>
+                                )
+                              })()}
                             <Button
                               size="sm"
                               variant="ghost"
@@ -1078,7 +1098,12 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                 Copy ferrocast:// link
               </Button>
               <div className="flex items-center gap-2">
-                {selectedItem.installed_version ? (
+                {storeNeedsAppText(selectedItem) &&
+                (!selectedItem.installed_version || selectedItem.update_available) ? (
+                  <Button variant="secondary" disabled>
+                    {storeNeedsAppText(selectedItem)}
+                  </Button>
+                ) : selectedItem.installed_version ? (
                   <>
                     {selectedItem.update_available && (
                       <Button
@@ -1212,14 +1237,17 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                     <Button
                       size="sm"
                       variant="primary"
-                      disabled={busyId === linkPreview.item.id || !!linkPreview.installed}
+                      disabled={
+                        busyId === linkPreview.item.id ||
+                        !!linkPreview.installed ||
+                        !!storeNeedsAppText(linkPreview.item)
+                      }
                       onClick={() => void doInstall(linkPreview.item.id)}
                     >
                       {linkPreview.installed
                         ? `Already installed (v${linkPreview.installed.version})`
-                        : busyId === linkPreview.item.id
-                          ? 'Installing…'
-                          : 'Confirm & Install'}
+                        : (storeNeedsAppText(linkPreview.item) ??
+                          (busyId === linkPreview.item.id ? 'Installing…' : 'Confirm & Install'))}
                     </Button>
                   )}
                 </div>

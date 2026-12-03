@@ -371,6 +371,29 @@ describe('the Store', () => {
     expect(button(card(el, 'Tracer Grid'), 'Use theme')).toBeTruthy()
   })
 
+  it('a pack that needs a newer Ferrocast stays listed, says so, and cannot be installed', async () => {
+    const first = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    first.setStoreItemMinApp('tracer-grid', '99.0.0')
+    const el = await mount({}, null, first)
+    const c = card(el, 'Tracer Grid')
+    expect(c).toBeTruthy()
+    const b = button(c, 'Needs Ferrocast 99.0.0 or later') as HTMLButtonElement
+    expect(b).toBeTruthy()
+    expect(b.disabled).toBe(true)
+    expect(button(c, 'Install')).toBeUndefined()
+    // Its detail sheet says the same and offers no Install.
+    await click(button(c, 'Preview'))
+    const d = document.querySelector('dialog')!
+    const sheetBtn = button(d, 'Needs Ferrocast 99.0.0 or later') as HTMLButtonElement
+    expect(sheetBtn.disabled).toBe(true)
+    expect(button(d, 'Install')).toBeUndefined()
+    // Nothing was installed.
+    const inst = await first.fetch('/api/v1/store/installed', {
+      headers: { authorization: `Bearer ${DEMO_TOKEN}` },
+    })
+    expect((await inst.json()).installed).toEqual([])
+  })
+
   it('after an uninstall the card is not Installed any more (the last action is only for Undo)', async () => {
     const el = await mount()
     await click(button(card(el, 'Tracer Grid'), 'Install'))

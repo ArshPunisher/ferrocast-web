@@ -286,7 +286,7 @@ export function ThemeSheet({
   /** "Make it yours": colour, font and logo, promoted next to Use theme. */
   onMakeYours?: (t: Theme) => void
   /** Replaces "Use theme" as the main button (Install, Update). */
-  primary?: { label: string; busy?: boolean; onClick: () => void }
+  primary?: { label: string; busy?: boolean; disabled?: boolean; onClick: () => void }
   /** Takes an installed Store pack off this PC (it can be undone). */
   onUninstall?: () => void
 }) {
@@ -362,7 +362,12 @@ export function ThemeSheet({
             </Button>
           )}
           {primary ? (
-            <Button variant="primary" busy={!!primary.busy} onClick={primary.onClick}>
+            <Button
+              variant="primary"
+              busy={!!primary.busy}
+              disabled={!!primary.disabled}
+              onClick={primary.onClick}
+            >
               {primary.label}
             </Button>
           ) : (
