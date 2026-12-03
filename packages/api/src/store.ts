@@ -110,6 +110,11 @@ export interface StoreItem {
   plugin_actions: string[]
   alert_events: EventKey[]
   featured: boolean
+  /** The oldest Ferrocast that can use the item; null means any. */
+  min_app_version: string | null
+  /** This Ferrocast is older than `min_app_version`: listed, but install and update are refused
+   * (409 `store_needs_newer_app`) until Ferrocast is updated. */
+  needs_newer_app: boolean
   created_at: number
   updated_at: number
   package: StorePackage
@@ -230,6 +235,14 @@ export function readableStoreVersion(v: string): boolean {
 }
 
 /** Whether `a` is a newer version than `b`: the engine's comparison. What can't be read is never newer. */
+/** "Needs Ferrocast 4.0.0 or later" for an item this Ferrocast is too old for, else null. */
+export function storeNeedsAppText(item: Pick<StoreItem, 'needs_newer_app' | 'min_app_version'>): string | null {
+  if (!item.needs_newer_app) return null
+  return item.min_app_version
+    ? `Needs Ferrocast ${item.min_app_version} or later`
+    : 'Needs a newer Ferrocast'
+}
+
 export function storeVersionNewer(a: string, b: string): boolean {
   const x = parseStoreVersion(a)
   const y = parseStoreVersion(b)

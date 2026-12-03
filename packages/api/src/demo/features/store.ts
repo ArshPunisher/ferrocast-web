@@ -50,7 +50,11 @@ export interface DemoStoreHost {
   newId(): string
 }
 
-interface InternalItem extends StoreItem {
+/** The Ferrocast version the demo pretends to be (store items may ask for a newer one). */
+const DEMO_APP_VERSION = '4.0.0'
+
+interface InternalItem extends Omit<StoreItem, 'min_app_version' | 'needs_newer_app'> {
+  min_app_version?: string | null
   bundle_designs?: Design[]
   bundle_alert?: { events: ('follow' | 'sub')[]; variation: Variation }
   bundle_plugin?: Omit<Plugin, 'on' | 'problem'>
@@ -941,6 +945,12 @@ export class DemoStore implements DemoFeature {
     it.updated_at = this.host.now()
   }
 
+  /** Test helper: makes a catalog item ask for a newer Ferrocast than the demo is. */
+  setMinAppVersion(id: string, version: string | null): void {
+    const it = this.items.find((i) => i.id === id)
+    if (it) it.min_app_version = version
+  }
+
   private lastUndo(): StoreUndoSummary | null {
     const u = this.undos[0]
     if (!u) return null
@@ -956,8 +966,11 @@ export class DemoStore implements DemoFeature {
   private toPublicItem(it: InternalItem): StoreItem {
     const { bundle_designs: _d, bundle_alert: _a, bundle_plugin: _p, ...rest } = it
     const inst = this.installs.get(it.id)
+    const min = it.min_app_version ?? null
     return {
       ...clone(rest),
+      min_app_version: min,
+      needs_newer_app: min !== null && newer(min, DEMO_APP_VERSION),
       installed_version: inst?.version ?? null,
       update_available: inst ? newer(it.version, inst.version) : false,
     }
@@ -1058,6 +1071,14 @@ export class DemoStore implements DemoFeature {
         'store_item_not_found',
         `The catalog has no item called "${id}".`,
         'Refresh the Store.',
+      )
+    }
+    if (item.min_app_version && newer(item.min_app_version, DEMO_APP_VERSION)) {
+      throw new HttpError(
+        409,
+        'store_needs_newer_app',
+        `${item.title} needs Ferrocast ${item.min_app_version} or later. This is Ferrocast ${DEMO_APP_VERSION}.`,
+        'Update Ferrocast in Settings > Updates, then try again.',
       )
     }
     const existing = this.installs.get(id) ?? null

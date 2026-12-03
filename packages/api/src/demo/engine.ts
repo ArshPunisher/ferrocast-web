@@ -1000,6 +1000,11 @@ export class DemoEngine {
     this.storeCatalog.bumpVersion(id, version)
   }
 
+  /** Makes a catalog item ask for a newer Ferrocast than the demo is (tests). */
+  setStoreItemMinApp(id: string, version: string | null): void {
+    this.storeCatalog.setMinAppVersion(id, version)
+  }
+
   /** Ferrocast voices: the relay-wide cap reached (`resting`), or this month's characters. */
   setTtsVoices(state: { resting?: boolean; used?: number }): void {
     this.ttsVoices.setState(state)

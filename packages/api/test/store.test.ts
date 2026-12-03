@@ -4,6 +4,7 @@ import {
   parseFerrocastStoreLink,
   safeCreatorLinkUrl,
   storeApi,
+  storeNeedsAppText,
   type ApiError,
 } from '../src'
 import { DEMO_TOKEN, DemoEngine } from '../src/demo'
@@ -31,6 +32,27 @@ describe('Community Store client & demo engine (R37)', () => {
     const inst = await store.install('intermission-slate')
     expect(inst.designs.length).toBeGreaterThan(0)
     for (const d of inst.designs) expect(d.updated_at, d.id).toBe(d.created_at)
+  })
+
+  it('an item that asks for a newer Ferrocast is listed, marked, and refused with 409 on install', async () => {
+    const { demo, store } = setup()
+    demo.setStoreItemMinApp('aurora-pulse', '99.0.0')
+    demo.setStoreItemMinApp('intermission-slate', '0.0.1')
+    const items = (await store.catalog()).items
+    const aurora = items.find((i) => i.id === 'aurora-pulse')!
+    expect(aurora.min_app_version).toBe('99.0.0')
+    expect(aurora.needs_newer_app).toBe(true)
+    expect(storeNeedsAppText(aurora)).toBe('Needs Ferrocast 99.0.0 or later')
+    const ok = items.find((i) => i.id === 'intermission-slate')!
+    expect(ok.needs_newer_app).toBe(false)
+    expect(storeNeedsAppText(ok)).toBeNull()
+    expect(items.find((i) => i.id === 'foundry-goal-widget')!.min_app_version).toBeNull()
+    await expect(store.install('aurora-pulse')).rejects.toMatchObject({
+      status: 409,
+      code: 'store_needs_newer_app',
+    })
+    expect((await store.installed()).installed).toEqual([])
+    await store.install('intermission-slate')
   })
 
   it('validates ferrocast:// install links and safe creator URLs strictly', () => {
