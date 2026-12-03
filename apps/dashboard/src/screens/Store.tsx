@@ -341,11 +341,11 @@ function StoreItemCard({
           <Button size="sm" variant="secondary" onClick={onOpen} className="flex-1">
             Preview
           </Button>
-          {needsApp && (!isInstalled || item.update_available) ? (
+          {needsApp && !isInstalled ? (
             <Button size="sm" variant="secondary" disabled className="flex-1">
               {needsApp}
             </Button>
-          ) : item.update_available ? (
+          ) : item.update_available && !needsApp ? (
             <Button
               size="sm"
               variant="primary"
@@ -1098,14 +1098,13 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                 Copy ferrocast:// link
               </Button>
               <div className="flex items-center gap-2">
-                {storeNeedsAppText(selectedItem) &&
-                (!selectedItem.installed_version || selectedItem.update_available) ? (
-                  <Button variant="secondary" disabled>
-                    {storeNeedsAppText(selectedItem)}
-                  </Button>
-                ) : selectedItem.installed_version ? (
+                {selectedItem.installed_version ? (
                   <>
-                    {selectedItem.update_available && (
+                    {selectedItem.update_available && storeNeedsAppText(selectedItem) ? (
+                      <Button variant="secondary" disabled>
+                        {storeNeedsAppText(selectedItem)}
+                      </Button>
+                    ) : selectedItem.update_available ? (
                       <Button
                         variant="primary"
                         disabled={busyId === selectedItem.id}
@@ -1113,7 +1112,7 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                       >
                         Update to v{selectedItem.version}
                       </Button>
-                    )}
+                    ) : null}
                     <Button
                       variant="danger"
                       disabled={busyId === selectedItem.id}
@@ -1122,6 +1121,10 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                       Uninstall
                     </Button>
                   </>
+                ) : storeNeedsAppText(selectedItem) ? (
+                  <Button variant="secondary" disabled>
+                    {storeNeedsAppText(selectedItem)}
+                  </Button>
                 ) : (
                   <Button
                     variant="primary"

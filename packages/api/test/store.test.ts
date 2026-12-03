@@ -55,6 +55,17 @@ describe('Community Store client & demo engine (R37)', () => {
     await store.install('intermission-slate')
   })
 
+  it("the demo compares an item's minimum with the version its own status reports", async () => {
+    const { demo, client, store } = setup()
+    const current = (await client.updates()).current
+    demo.setStoreItemMinApp('aurora-pulse', current)
+    demo.setStoreItemMinApp('foundry-goal-widget', '3.9.0')
+    const items = (await store.catalog()).items
+    expect(items.find((i) => i.id === 'aurora-pulse')!.needs_newer_app).toBe(false)
+    expect(items.find((i) => i.id === 'foundry-goal-widget')!.needs_newer_app).toBe(true)
+    await store.install('aurora-pulse')
+  })
+
   it('validates ferrocast:// install links and safe creator URLs strictly', () => {
     expect(parseFerrocastStoreLink('ferrocast://store/install/aurora-pulse')).toEqual({
       action: 'install',
