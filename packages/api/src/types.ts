@@ -1008,6 +1008,31 @@ export type TextAnim =
   | 'slice'
   | 'flow'
   | 'liquid'
+  // 4.1: letter-by-letter and word entrances that are quick and always readable.
+  | 'fade_up'
+  | 'zoom_in'
+  | 'flip_in'
+  | 'slide_in'
+  | 'word_rise'
+/**
+ * 4.1: what the letters do while the headline shows, after it has arrived (Streamlabs' "Text
+ * Animation"). Transform and opacity only; `halo` is a soft glow that breathes.
+ */
+export type TextLoop =
+  | 'none'
+  | 'wave'
+  | 'wiggle'
+  | 'bounce'
+  | 'jello'
+  | 'rubberband'
+  | 'swing'
+  | 'tada'
+  | 'heartbeat'
+  | 'pulse'
+  | 'wobble'
+  | 'shake'
+  | 'float'
+  | 'halo'
 /** The motion designer's entrances (1.1); scene layers take only `AnimIn`. */
 export type MotionIn =
   | 'slam'
@@ -1116,6 +1141,8 @@ export interface AlertLook {
     in: AlertIn
     out: AlertOut
     text: TextAnim
+    /** 4.1: the letters' loop while the headline shows (absent = none; makes the design schema 3). */
+    text_loop?: TextLoop
     in_ms: number
     out_ms: number
     text_delay_ms: number
@@ -1167,7 +1194,7 @@ export interface WidgetContent {
 }
 
 interface DesignBase {
-  schema: 1 | 2
+  schema: 1 | 2 | 3
   id: string
   name: string
   description: string

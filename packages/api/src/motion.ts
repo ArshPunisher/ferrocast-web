@@ -20,6 +20,7 @@ import type {
   MotionSpot,
   ParticleColors,
   TextAnim,
+  TextLoop,
 } from './types'
 import { majorUnits } from './format'
 
@@ -68,6 +69,11 @@ export const MOTION_TEXT: readonly TextAnim[] = [
   'slice',
   'flow',
   'liquid',
+  'fade_up',
+  'zoom_in',
+  'flip_in',
+  'slide_in',
+  'word_rise',
   'none',
 ]
 /** 1.0's entrances, exits and text effects, offered as "Simple" so every saved look stays. */
@@ -186,12 +192,34 @@ export const TEXT_INFO: Record<TextAnim, MotionInfo> = {
   slice: { name: 'Slice in', desc: 'Each letter is revealed by a sharp angled cut' },
   flow: { name: 'Colour flow', desc: 'A colour gradient flows through the letters' },
   liquid: { name: 'Liquid form-in', desc: 'The words ripple out of liquid and settle sharp' },
+  fade_up: { name: 'Fade up', desc: 'Letters rise a little and fade in, one by one' },
+  zoom_in: { name: 'Zoom in', desc: 'Each letter shrinks down from big into place' },
+  flip_in: { name: 'Flip in', desc: 'Each letter flips up to face you' },
+  slide_in: { name: 'Slide in', desc: 'Letters slide in from the left and fade in' },
+  word_rise: { name: 'Words rise', desc: 'Whole words lift into place, one after another' },
   none: { name: 'None', desc: 'The words arrive with the card' },
   wave: { name: 'Wave', desc: 'A wave runs through the letters' },
   wiggle: { name: 'Wiggle', desc: 'The letters wiggle' },
   bounce: { name: 'Bounce in', desc: 'Letters drop in and bounce' },
   pop: { name: 'Pop letters', desc: 'Letters pop in one by one' },
   glow: { name: 'Glow pulse', desc: 'The name and amount glow' },
+}
+/** 4.1: the letters' loop while the headline shows, in the designer's words. */
+export const TEXT_LOOP_INFO: Record<TextLoop, MotionInfo> = {
+  none: { name: 'Still', desc: 'The letters hold steady' },
+  wave: { name: 'Wave', desc: 'A wave runs through the letters, again and again' },
+  wiggle: { name: 'Wiggle', desc: 'The letters wiggle side to side' },
+  bounce: { name: 'Bounce', desc: 'The letters hop one after another' },
+  jello: { name: 'Jello', desc: 'The letters wobble like jelly' },
+  rubberband: { name: 'Rubber band', desc: 'The letters stretch wide, squash, and spring back' },
+  swing: { name: 'Swing', desc: 'The letters swing like they hang from a hook' },
+  tada: { name: 'Tada', desc: 'A big pop and a little shake, over and over' },
+  heartbeat: { name: 'Heartbeat', desc: 'A double thump, like a pulse' },
+  pulse: { name: 'Pulse', desc: 'The letters swell and settle' },
+  wobble: { name: 'Wobble', desc: 'The letters rock and slide a little' },
+  shake: { name: 'Shake', desc: 'A quick shake, then a rest' },
+  float: { name: 'Float', desc: 'The letters bob gently, like they are hovering' },
+  halo: { name: 'Halo', desc: 'A soft glow that slowly breathes, no flicker' },
 }
 export const IDLE_INFO: Record<MotionIdle, MotionInfo> = {
   none: { name: 'Still', desc: 'Holds steady until it leaves' },
@@ -252,6 +280,11 @@ const MOTION_TEXT_ONLY = new Set<string>([
   'slice',
   'flow',
   'liquid',
+  'fade_up',
+  'zoom_in',
+  'flip_in',
+  'slide_in',
+  'word_rise',
 ])
 /** The 1.1 text effects (Typewriter included, it times like them). */
 export const isMotionText = (v: unknown): boolean => MOTION_TEXT_ONLY.has(String(v)) || v === 'type'
@@ -527,6 +560,21 @@ export function staggerFor(m: Motion, chars: number): number {
   return Math.min(m.stagger, 1200 / Math.max(1, chars - 1))
 }
 
+/** How long one 4.1 entrance step takes, design ms. */
+export const QUICK_MS = 380
+/** The longest a 4.1 entrance may take until the last letter has landed, at any speed (real ms). */
+export const QUICK_TOTAL_MS = 1000
+
+/**
+ * The gap between letters (design ms) for the 4.1 entrances: the look's stagger, squeezed so the
+ * last letter has landed within a second of real time, even at the slowest speed (60 %).
+ */
+export function quickStagger(m: Motion, chars: number): number {
+  const speed = Math.min(1.6, Math.max(0.6, m.speed / 100))
+  const room = Math.max(0, QUICK_TOTAL_MS * speed - QUICK_MS)
+  return Math.min(m.stagger, room / Math.max(1, chars - 1))
+}
+
 /** A per-letter step that types a long headline in under 1.4 s. */
 export function typeStep(m: Motion, chars: number, min: number, k: number): number {
   return Math.min(Math.max(min, m.stagger * k), 1400 / Math.max(1, chars))
@@ -554,6 +602,14 @@ export function textLength(id: TextAnim, m: Motion, chars: number): number {
       return n * stg * 0.8 + 860
     case 'rgb':
       return 580 + n * stg * 0.3
+    case 'fade_up':
+    case 'zoom_in':
+    case 'flip_in':
+    case 'slide_in':
+      return (n - 1) * quickStagger(m, n) + QUICK_MS
+    case 'word_rise':
+      // By words, so the exact length depends on the word count; this is the most it can take.
+      return QUICK_TOTAL_MS * Math.min(1.6, Math.max(0.6, m.speed / 100))
     default:
       return 0
   }

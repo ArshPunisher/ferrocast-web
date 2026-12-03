@@ -60,6 +60,7 @@ import type {
   Stinger,
   StyleTag,
   TextAnim,
+  TextLoop,
   TextEffect,
   TextPart,
   Widget,
@@ -67,7 +68,7 @@ import type {
 } from './types'
 
 export const DESIGN_SCHEMA = 1
-export const MAX_DESIGN_SCHEMA = 2
+export const MAX_DESIGN_SCHEMA = 3
 export const MAX_DESIGN_NAME = 60
 export const MAX_DESCRIPTION = 200
 export const MAX_VARIATIONS = 10
@@ -185,6 +186,28 @@ export const TEXT_ANIMS: readonly TextAnim[] = [
   'slice',
   'flow',
   'liquid',
+  'fade_up',
+  'zoom_in',
+  'flip_in',
+  'slide_in',
+  'word_rise',
+]
+/** What the letters do while the headline shows (4.1), in the picker's order. */
+export const TEXT_LOOPS: readonly TextLoop[] = [
+  'none',
+  'wave',
+  'wiggle',
+  'bounce',
+  'jello',
+  'rubberband',
+  'swing',
+  'tada',
+  'heartbeat',
+  'pulse',
+  'wobble',
+  'shake',
+  'float',
+  'halo',
 ]
 /** The sound groups the picker shows, in order (Crystal, Felt, then Sparkle classic). */
 export const SOUND_GROUPS: readonly { label: string; sounds: readonly PlayableSound[] }[] = [
@@ -522,9 +545,25 @@ export const TEXT_ANIM_LABEL: Record<TextAnim, string> = {
   slice: 'Slice in',
   flow: 'Colour flow',
   liquid: 'Liquid form-in',
+  fade_up: 'Fade up',
+  zoom_in: 'Zoom in',
+  flip_in: 'Flip in',
+  slide_in: 'Slide in',
+  word_rise: 'Words rise',
 }
 /** Headline motions new in 4.0: an alert that uses one is schema 2 (3.8.x refuses them). */
 export const NEW_TEXT_ANIMS: readonly TextAnim[] = ['slice', 'flow', 'liquid']
+/**
+ * Text entrances new in 4.1 (4.0.x refuses them on alert looks and on scene layers). Using one,
+ * or a `text_loop`, makes the design schema 3.
+ */
+export const NEW_TEXT_ANIMS_4_1: readonly TextAnim[] = [
+  'fade_up',
+  'zoom_in',
+  'flip_in',
+  'slide_in',
+  'word_rise',
+]
 const PLAYABLE_LABEL: Record<PlayableSound | 'none', string> = {
   none: 'No sound',
   sparkle: 'Sparkle',
@@ -976,8 +1015,40 @@ export function usesV2DesignFeatures(d: Design): boolean {
   return false
 }
 
-/** Minimum design schema (`1` compatible with 3.x, `2` when 4.0-only fields are used). */
-export function requiredDesignSchema(d: Design): 1 | 2 {
+/** A scene layer's text uses a 4.1-only entrance (4.0.x refuses it on a layer). */
+function layersUseV3(layers: readonly Widget[]): boolean {
+  return layers.some((w) => {
+    if (w.kind !== 'layer') return false
+    const c = w.config as { type?: unknown; text_anim?: unknown }
+    return c.type === 'text' && NEW_TEXT_ANIMS_4_1.includes(c.text_anim as TextAnim)
+  })
+}
+
+/**
+ * core::design::Design::uses_v3_features: 4.1-only fields, so a 4.0.x engine says "made by a newer
+ * Ferrocast" instead of refusing the entrance or silently dropping the loop: an alert look's
+ * `fade_up`, `zoom_in`, `flip_in`, `slide_in` or `word_rise` headline, or any `text_loop`; and a
+ * scene layer's text with one of those entrances.
+ */
+export function usesV3DesignFeatures(d: Design): boolean {
+  if (d.kind === 'theme') return d.content.scenes.some((s) => layersUseV3(s.layers))
+  if (d.kind === 'scene') return layersUseV3(d.content.layers)
+  if (d.kind !== 'alert') return false
+  for (const looks of alertLooksList(d.content))
+    for (const v of looks?.variations ?? []) {
+      if (NEW_TEXT_ANIMS_4_1.includes(v.look.anim.text)) return true
+      const loop = v.look.anim.text_loop
+      if (loop !== undefined && loop !== 'none') return true
+    }
+  return false
+}
+
+/**
+ * Minimum design schema: `1` compatible with 3.x, `2` when 4.0-only fields are used, `3` when
+ * 4.1-only fields are used.
+ */
+export function requiredDesignSchema(d: Design): 1 | 2 | 3 {
+  if (usesV3DesignFeatures(d)) return 3
   return usesV2DesignFeatures(d) ? 2 : 1
 }
 
@@ -1830,6 +1901,9 @@ export function validateLook(path: string, l: AlertLook): string | null {
     within(`${path}.anim.in_ms`, l.anim.in_ms, 0, 3000, ' ms'),
     within(`${path}.anim.out_ms`, l.anim.out_ms, 0, 3000, ' ms'),
     within(`${path}.anim.text_delay_ms`, l.anim.text_delay_ms, 0, 10_000, ' ms'),
+    l.anim.text_loop === undefined || (TEXT_LOOPS as readonly unknown[]).includes(l.anim.text_loop)
+      ? null
+      : `${path}.anim.text_loop: "${clip(String(l.anim.text_loop))}" isn't one of ${TEXT_LOOPS.join(', ')}.`,
     validateMotion(`${path}.motion`, l),
     l.sound.ref !== null && !isMediaRef(l.sound.ref)
       ? `${path}.sound.ref: "${clip(l.sound.ref)}" isn't a file from your media library.`

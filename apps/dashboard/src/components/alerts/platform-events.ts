@@ -651,7 +651,7 @@ export function withPlatformEventVariations(
   platform: AlertPlatform,
   key: EventKey,
   variations: readonly DesignVariation[],
-  requiredSchemaFn: (d: Design) => 1 | 2,
+  requiredSchemaFn: (d: Design) => 1 | 2 | 3,
   rule?: AlertRule | null,
 ): AlertDesign {
   // Conditioned Resub looks the editor never showed (a full Sub rule left no room for them) are
