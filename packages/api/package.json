@@ -14,6 +14,7 @@
     "./samples": "./src/samples.ts",
     "./demo": "./src/demo/index.ts",
     "./design": "./src/design.ts",
+    "./designfile": "./src/designfile.ts",
     "./motion": "./src/motion.ts"
   },
   "scripts": {
