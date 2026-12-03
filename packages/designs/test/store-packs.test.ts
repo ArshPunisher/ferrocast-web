@@ -671,11 +671,11 @@ describe('store-packs', () => {
         }
 
         checkPair(pack.tokens['text'], pack.tokens['plate'], 'text/plate')
-        checkPair(pack.tokens['text'], pack.tokens['plateSheen'], 'text/plateSheen')
+        checkPair(pack.tokens['text'], pack.tokens['plateTint'], 'text/plateTint')
         if (isRecord(pack.tokens['highlights'])) {
           for (const [name, hex] of Object.entries(pack.tokens['highlights'])) {
             checkPair(hex, pack.tokens['plate'], `highlights.${name}/plate`)
-            checkPair(hex, pack.tokens['plateSheen'], `highlights.${name}/plateSheen`)
+            checkPair(hex, pack.tokens['plateTint'], `highlights.${name}/plateTint`)
           }
         }
         if (isRecord(pack.tokens['paper'])) {

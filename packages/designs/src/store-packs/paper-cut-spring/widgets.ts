@@ -37,7 +37,7 @@ function storeWidget(
 export const paperCutSpringGoal: WidgetDesign = storeWidget(
   PAPER_DESIGN_IDS.goal,
   'Paper Cut Spring Goal',
-  'Glossy botanical liquid meter over a soft cream cardstock surface.',
+  'Botanical liquid meter over a soft cream cardstock surface.',
   'goal',
   { w: 540, h: 96 },
   live.goal(),
