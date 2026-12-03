@@ -54,7 +54,7 @@ export interface PlatformEventSpec {
  * Per-platform event catalog (NEON-400 S4).
  * - Twitch: Follow, Sub & Resub, Gifted subs, Bits, Raid, Channel points.
  * - YouTube: Member, Gifted members, Super Chat & Stickers, Jewels (NO new-subscriber event).
- * - Kick: Follow, Sub, Gifted subs, KICKs, Host / Raid.
+ * - Kick: Follow, Sub, Gifted subs, KICKs (Kick sends no raid events, so there is no Raid row).
  * - Tips: Tip.
  * - Facebook is excluded completely (chat only).
  */
@@ -78,7 +78,6 @@ export const PLATFORM_EVENTS: Record<AlertPlatform, readonly PlatformEventSpec[]
     { key: 'sub', ruleKind: 'subscription', label: 'Sub' },
     { key: 'gift', ruleKind: 'gift_batch', label: 'Gifted subs' },
     { key: 'bits', ruleKind: 'platform_gift', label: 'KICKs' },
-    { key: 'raid', ruleKind: 'raid', label: 'Host / Raid' },
   ],
   tips: [{ key: 'tip', ruleKind: 'tip', label: 'Tip' }],
 }

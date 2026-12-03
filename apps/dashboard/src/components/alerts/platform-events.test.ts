@@ -35,6 +35,14 @@ import {
   withPlatformEventVariations,
 } from './platform-events'
 
+describe('the per-platform event list', () => {
+  it('has no Raid for Kick (Kick sends no raid events), but keeps it for Twitch', () => {
+    expect(PLATFORM_EVENTS.kick.map((e) => e.key)).toEqual(['follow', 'sub', 'gift', 'bits'])
+    expect(PLATFORM_EVENTS.kick.some((e) => e.ruleKind === 'raid')).toBe(false)
+    expect(PLATFORM_EVENTS.twitch.some((e) => e.ruleKind === 'raid')).toBe(true)
+  })
+})
+
 function ruleVariation(over: Partial<Variation>): Variation {
   return {
     id: 'v1',
