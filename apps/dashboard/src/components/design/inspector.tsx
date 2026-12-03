@@ -36,6 +36,7 @@ import {
   type Platform,
 } from '@ferrocast/api'
 import { DESIGN_FONTS, GOOGLE_FONTS, SYSTEM_FONTS } from '@ferrocast/overlays'
+import { FontPicker } from './FontPicker'
 import { SoundPicker } from './SoundPicker'
 import {
   Button,
@@ -635,24 +636,19 @@ export function TextSection({ look, set, advanced }: SectionProps) {
             </button>
           ))}
         </div>
+        <FontPicker value={look.font.family} onPick={font} />
         {advanced && (
           <Select
-            aria-label="More fonts"
+            aria-label="Fonts on this computer"
             value={
-              (BUNDLED_FONTS as readonly string[]).includes(look.font.family)
+              (BUNDLED_FONTS as readonly string[]).includes(look.font.family) ||
+              DESIGN_FONTS.includes(look.font.family)
                 ? ''
                 : look.font.family
             }
             onChange={(e) => e.target.value && font(e.target.value)}
           >
-            <option value="">More fonts…</option>
-            <optgroup label="Comes with Ferrocast (open licence)">
-              {DESIGN_FONTS.map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
-            </optgroup>
+            <option value="">Fonts on this computer…</option>
             <optgroup label="Google Fonts (if installed)">
               {Object.keys(GOOGLE_FONTS)
                 .filter((f) => !DESIGN_FONTS.includes(f))
