@@ -1,7 +1,7 @@
 // Designers for theme, scene and widget designs. A theme's scenes are edited with the same
 // layout editor as overlays (layers, align, snapping, undo); a widget design is a style.
 
-import { memo, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import {
   DEFAULT_THEME,
   SCENE_LABEL,
@@ -19,7 +19,12 @@ import { useHistory, useUndoKeys } from '../../lib/history'
 import { useResource } from '../../lib/hooks'
 import { go } from '../../lib/router'
 import { useLeaveGuard } from '../../lib/unsaved'
-import { DesignerHeader, DuplicateDialog, useDesignSave } from '../../screens/Designer'
+import {
+  DesignerHeader,
+  DuplicateDialog,
+  applySavedDraft,
+  useDesignSave,
+} from '../../screens/Designer'
 import { ColorField, Range } from './inspector'
 import { UseDialog } from './dialogs'
 import { ScenePreview, useSampleState, WidgetPreview } from './previews'
@@ -115,13 +120,17 @@ const SceneTab = memo(function SceneTab({
 export function SceneDesigner({
   design,
   onSaved,
+  onReload,
 }: {
   design: ThemeDesign | SceneDesign
   onSaved: (d: Design) => void
+  onReload: () => Promise<unknown>
 }) {
   const h = useHistory<ThemeDesign | SceneDesign>(design)
   useUndoKeys(h)
   const draft = h.value
+  const draftRef = useRef(draft)
+  draftRef.current = draft
   const scenes: Scene[] = draft.kind === 'theme' ? draft.content.scenes : [draft.content]
   const [key, setKey] = useState(scenes[0]?.key ?? 'in_game')
   const scene = scenes.find((s) => s.key === key) ?? scenes[0]
@@ -133,10 +142,14 @@ export function SceneDesigner({
   const [preview, setPreview] = useState(true)
   const [using, setUsing] = useState(false)
   const [askDuplicate, setAskDuplicate] = useState(false)
-  const { save, busy } = useDesignSave(design, (d) => {
-    onSaved(d)
-    if (d.kind === 'theme' || d.kind === 'scene') h.reset(d)
-  })
+  const { save, busy, notice } = useDesignSave(
+    design,
+    (d, sent) => {
+      onSaved(d)
+      applySavedDraft(h, draftRef.current, d, sent)
+    },
+    onReload,
+  )
   const dirty = JSON.stringify(draft) !== JSON.stringify(design)
   const leaving = useLeaveGuard(dirty)
   if (!scene) return null
@@ -166,6 +179,7 @@ export function SceneDesigner({
         onSave={() => void save(draft)}
         onUse={() => setUsing(true)}
         onDuplicate={() => setAskDuplicate(true)}
+        notice={notice}
       />
       {design.built_in && (
         <p className="rounded-control bg-surface-2 px-3 py-2 text-[14.5px] font-medium text-text-2">
@@ -274,13 +288,17 @@ const VARIANTS: Record<string, { value: string; label: string }[]> = {
 export function WidgetDesigner({
   design,
   onSaved,
+  onReload,
 }: {
   design: WidgetDesign
   onSaved: (d: Design) => void
+  onReload: () => Promise<unknown>
 }) {
   const h = useHistory<WidgetDesign>(design)
   useUndoKeys(h)
   const draft = h.value
+  const draftRef = useRef(draft)
+  draftRef.current = draft
   const style = draft.content.style
   const set = (p: Partial<WidgetStyle>, merge = false) =>
     h.set((d) => ({ ...d, content: { ...d.content, style: { ...d.content.style, ...p } } }), {
@@ -288,10 +306,14 @@ export function WidgetDesigner({
     })
   const [using, setUsing] = useState(false)
   const [askDuplicate, setAskDuplicate] = useState(false)
-  const { save, busy } = useDesignSave(design, (d) => {
-    onSaved(d)
-    if (d.kind === 'widget') h.reset(d)
-  })
+  const { save, busy, notice } = useDesignSave(
+    design,
+    (d, sent) => {
+      onSaved(d)
+      applySavedDraft(h, draftRef.current, d, sent)
+    },
+    onReload,
+  )
   const dirty = JSON.stringify(draft) !== JSON.stringify(design)
   const leaving = useLeaveGuard(dirty)
   const variants = VARIANTS[draft.content.widget] ?? []
@@ -307,6 +329,7 @@ export function WidgetDesigner({
         onSave={() => void save(draft)}
         onUse={() => setUsing(true)}
         onDuplicate={() => setAskDuplicate(true)}
+        notice={notice}
       />
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
         <WidgetPreview

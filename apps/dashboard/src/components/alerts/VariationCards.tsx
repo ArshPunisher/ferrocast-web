@@ -11,6 +11,8 @@ export function describeCondition(c: Condition | null): string {
       return c.currency ? `Amount < ${c.currency} ${c.value}` : `Amount < ${c.value}`
     case 'tier_at_least':
       return `Tier ${c.tier} or higher`
+    case 'tier_is':
+      return `Tier ${c.tier}`
     case 'months_at_least':
       return `${c.months}+ months`
     case 'platform_is':
@@ -104,12 +106,12 @@ export function VariationCards({
                     {label}
                   </span>
                   {!isDefault && v.priority !== 0 && (
-                    <span className="rounded-full border border-line bg-surface-1 px-2 py-0.5 font-mono text-[11px] font-semibold text-text-2 tabular-nums">
+                    <span className="rounded-full border border-line bg-surface-1 px-2 py-0.5 font-mono text-[12px] font-semibold text-text-2 tabular-nums">
                       P{v.priority}
                     </span>
                   )}
                   {v.custom_enabled && (
-                    <span className="rounded-full border border-accent-line bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-text">
+                    <span className="rounded-full border border-accent-line bg-accent-soft px-2 py-0.5 text-[12px] font-semibold text-text">
                       Custom HTML
                     </span>
                   )}
@@ -129,7 +131,7 @@ export function VariationCards({
                     Used when no other look matches · {(v.duration_ms / 1000).toFixed(1)} s
                   </p>
                 ) : (
-                  <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-[11.5px] text-text-3 tabular-nums">
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-[12px] text-text-3 tabular-nums">
                     <span data-variation-weight={w}>
                       {w === 0 && pct === 0
                         ? 'Weight: 0 (paused)'

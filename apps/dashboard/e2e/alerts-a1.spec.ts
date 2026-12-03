@@ -176,8 +176,9 @@ test.describe('A1 partial restore of the starter rules', () => {
     )
     await page.evaluate(() => (location.hash = '#/alerts'))
     await page.getByRole('button', { name: 'Restore default rules' }).click()
-    // The other rules came back, so the editor is open, and the retry is still there.
-    await expect(page.getByTestId('alert-editor')).toBeVisible()
+    // The other rules came back, so the stage is open (not the empty state), and the retry is still there.
+    await expect(page.getByTestId('alerts-stage')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'No alert rules' })).toHaveCount(0)
     const retry = page.getByRole('button', { name: 'Restore the rest' })
     await expect(retry).toBeVisible()
     await retry.click()

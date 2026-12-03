@@ -24,6 +24,7 @@ import {
   IDLES,
   IDLE_INFO,
   IN_INFO,
+  MAX_DURATION_MS,
   MOTION_IN,
   MOTION_OUT,
   MOTION_TEXT,
@@ -953,7 +954,7 @@ export function MotionSection({
             label="Alert length"
             value={look.duration_ms}
             min={2000}
-            max={20_000}
+            max={MAX_DURATION_MS}
             step={500}
             format={(v) => `${(v / 1000).toFixed(1)} s`}
             onChange={(v, merge) =>

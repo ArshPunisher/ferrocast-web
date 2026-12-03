@@ -138,7 +138,7 @@ test.describe('alerts', () => {
   })
 
   test('turning a rule off is one click from its editor', async ({ page }) => {
-    await open(page, 'alerts')
+    await open(page, 'alerts/legacy')
     await page
       .getByRole('navigation', { name: 'Alert rules' })
       .getByRole('link', { name: /Raids/ })

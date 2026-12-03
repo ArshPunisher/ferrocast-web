@@ -62,6 +62,7 @@ export const EVENT_ICON: Record<EventKey, typeof Heart> = {
   member: Crown,
   bits: Diamond,
   kicks: Lightning,
+  jewels: Sparkle,
   tip: HandCoins,
   superchat: ChatCircleText,
   raid: RocketLaunch,
@@ -802,7 +803,8 @@ export function SoundSection({
   onUploaded,
   onSuggestSounds,
 }: SectionProps) {
-  const paid = ev === 'tip' || ev === 'superchat' || ev === 'bits' || ev === 'kicks'
+  const paid =
+    ev === 'tip' || ev === 'superchat' || ev === 'bits' || ev === 'kicks' || ev === 'jewels'
   return (
     <div className="flex flex-col gap-4">
       <SoundPicker
@@ -916,6 +918,8 @@ export function conditionText(c: Condition | null): string {
       return 'Has a message'
     case 'tier_at_least':
       return `Tier ${c.tier}+`
+    case 'tier_is':
+      return `Tier ${c.tier}`
     case 'platform_is':
       return `On ${c.platform}`
     default:
