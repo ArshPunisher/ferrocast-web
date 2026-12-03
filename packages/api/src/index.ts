@@ -61,6 +61,7 @@ export {
   ALLOWED_ASSET_HOSTS,
 } from './alert'
 export * from './design'
+export * from './designfile'
 export * from './motion'
 export * from './discord-pro'
 export * from './remote'

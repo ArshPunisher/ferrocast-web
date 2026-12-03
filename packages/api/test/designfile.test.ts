@@ -1,0 +1,275 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { strToU8 } from 'fflate'
+import { newAlertDesign } from '../src/design'
+import {
+  FERRODESIGN_FIXED_MTIME,
+  FERRODESIGN_FORMAT,
+  FERRODESIGN_VERSION,
+  MAX_FERRODESIGN_DESIGNS,
+  buildFerrodesignArchive,
+  parseFerrodesignEntries,
+} from '../src/designfile'
+import type { Design } from '../src/types'
+
+const RealDate = Date
+
+function stubTimezoneOffset(offsetMinutes: number): void {
+  class TzDate extends RealDate {
+    constructor(
+      yearOrValue?: number | string | Date,
+      monthIndex?: number,
+      date?: number,
+      hours?: number,
+      minutes?: number,
+      seconds?: number,
+      ms?: number,
+    ) {
+      if (arguments.length === 0) {
+        super()
+      } else if (arguments.length === 1) {
+        super(
+          yearOrValue instanceof RealDate
+            ? yearOrValue.getTime()
+            : (yearOrValue as string | number),
+        )
+      } else {
+        super(
+          RealDate.UTC(
+            Number(yearOrValue),
+            Number(monthIndex ?? 0),
+            Number(date ?? 1),
+            Number(hours ?? 0),
+            Number(minutes ?? 0),
+            Number(seconds ?? 0),
+            Number(ms ?? 0),
+          ) -
+            offsetMinutes * 60_000,
+        )
+      }
+    }
+
+    private shiftedUtc(): Date {
+      return new RealDate(this.getTime() + offsetMinutes * 60_000)
+    }
+
+    override getTimezoneOffset(): number {
+      return -offsetMinutes
+    }
+
+    override getFullYear(): number {
+      return this.shiftedUtc().getUTCFullYear()
+    }
+
+    override getMonth(): number {
+      return this.shiftedUtc().getUTCMonth()
+    }
+
+    override getDate(): number {
+      return this.shiftedUtc().getUTCDate()
+    }
+
+    override getDay(): number {
+      return this.shiftedUtc().getUTCDay()
+    }
+
+    override getHours(): number {
+      return this.shiftedUtc().getUTCHours()
+    }
+
+    override getMinutes(): number {
+      return this.shiftedUtc().getUTCMinutes()
+    }
+
+    override getSeconds(): number {
+      return this.shiftedUtc().getUTCSeconds()
+    }
+  }
+
+  vi.stubGlobal('Date', TzDate)
+}
+
+function sampleAlert(id = 'pack-alert'): Design {
+  const base = newAlertDesign('Pack Alert')
+  return { ...base, id }
+}
+
+function sampleTheme(id = 'pack-theme', alertDesign: string | null = 'pack-alert'): Design {
+  return {
+    schema: 1,
+    id,
+    name: 'Pack Theme',
+    description: 'Sample theme for archive tests.',
+    tags: { style: 'bold', motion: 'smooth' },
+    pro: false,
+    built_in: false,
+    branded: false,
+    origin: { type: 'import', from: 'store:test' },
+    created_at: 0,
+    updated_at: 0,
+    kind: 'theme',
+    content: {
+      scenes: [
+        {
+          key: 'starting_soon',
+          name: 'Starting soon',
+          width: 1920,
+          height: 1080,
+          background: '#101216',
+          layers: [],
+        },
+      ],
+      alert_design: alertDesign,
+    },
+  }
+}
+
+describe('ferrodesign archive builder & reader', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.resetModules()
+  })
+
+  it('builds default-mtime archives in time zones west of UTC with DOS date 1980-01-01 00:00', async () => {
+    // UTC-8 (America/Los_Angeles standard time): 1980-01-01T00:00:00Z is 1979-12-31 16:00 local.
+    stubTimezoneOffset(-480)
+    vi.resetModules()
+    const westMod = await import('../src/designfile')
+
+    expect(westMod.FERRODESIGN_FIXED_MTIME.getFullYear()).toBe(1980)
+    expect(westMod.FERRODESIGN_FIXED_MTIME.getMonth()).toBe(0)
+    expect(westMod.FERRODESIGN_FIXED_MTIME.getDate()).toBe(1)
+    expect(westMod.FERRODESIGN_FIXED_MTIME.getHours()).toBe(0)
+    expect(westMod.FERRODESIGN_FIXED_MTIME.getMinutes()).toBe(0)
+
+    // Passing the old UTC midnight instant reproduces the pre-1980 DOS date failure west of UTC.
+    expect(() =>
+      westMod.buildFerrodesignArchive({
+        name: 'West TZ Failure Check',
+        kind: 'alert',
+        designs: [sampleAlert()],
+        mtime: new RealDate(RealDate.UTC(1980, 0, 1)),
+      }),
+    ).toThrow(/date not in range 1980-2099/)
+
+    const westArchive = westMod.buildFerrodesignArchive({
+      name: 'West TZ Default',
+      kind: 'alert',
+      designs: [sampleAlert()],
+    })
+    const header = new DataView(
+      westArchive.bytes.buffer,
+      westArchive.bytes.byteOffset,
+      westArchive.bytes.byteLength,
+    )
+    expect(header.getUint32(0, true)).toBe(0x04034b50)
+    expect(header.getUint16(10, true)).toBe(0x0000)
+    expect(header.getUint16(12, true)).toBe(0x0021)
+    expect(Object.keys(westMod.parseFerrodesignEntries(westArchive.bytes)).sort()).toEqual([
+      'designs/1.json',
+      'manifest.json',
+    ])
+
+    // Default buildFerrodesignArchive must also succeed when TZ changes at runtime without reloading.
+    stubTimezoneOffset(-300) // UTC-5
+    const nyArchive = westMod.buildFerrodesignArchive({
+      name: 'West TZ Default',
+      kind: 'alert',
+      designs: [sampleAlert()],
+    })
+    expect(nyArchive.bytes).toEqual(westArchive.bytes)
+
+    stubTimezoneOffset(330) // UTC+5:30
+    const istArchive = westMod.buildFerrodesignArchive({
+      name: 'West TZ Default',
+      kind: 'alert',
+      designs: [sampleAlert()],
+    })
+    expect(istArchive.bytes).toEqual(westArchive.bytes)
+  })
+
+  it('keeps FERRODESIGN_FIXED_MTIME at local 1980-01-01 00:00:00 and normalizes archive fields', () => {
+    expect(FERRODESIGN_FIXED_MTIME.getFullYear()).toBe(1980)
+    expect(FERRODESIGN_FIXED_MTIME.getMonth()).toBe(0)
+    expect(FERRODESIGN_FIXED_MTIME.getDate()).toBe(1)
+    expect(FERRODESIGN_FIXED_MTIME.getHours()).toBe(0)
+    expect(FERRODESIGN_FIXED_MTIME.getMinutes()).toBe(0)
+
+    const builtInAlert: Design = {
+      ...sampleAlert('builtin.pack-alert'),
+      built_in: true,
+      branded: true,
+      pro: true,
+    }
+    const theme = sampleTheme('pack-theme', 'builtin.pack-alert')
+    const archive = buildFerrodesignArchive({
+      name: 'Bundle',
+      kind: 'theme',
+      designs: [theme, builtInAlert],
+      preserveIds: false,
+    })
+
+    expect(archive.manifest).toEqual({
+      format: FERRODESIGN_FORMAT,
+      version: FERRODESIGN_VERSION,
+      app_version: '4.0.0',
+      created_at: 0,
+      name: 'Bundle',
+      kind: 'theme',
+      designs: 2,
+      files: {},
+    })
+    expect(archive.designs.map((d) => d.id)).toEqual(['d1', 'd2'])
+    expect(archive.designs[0]?.kind === 'theme' && archive.designs[0].content.alert_design).toBe(
+      'd2',
+    )
+    expect(archive.designs.every((d) => !d.built_in && !d.branded && !d.pro)).toBe(true)
+
+    const unzipped = parseFerrodesignEntries(archive.bytes)
+    expect(Object.keys(unzipped).sort()).toEqual([
+      'designs/1.json',
+      'designs/2.json',
+      'manifest.json',
+    ])
+  })
+
+  it('rejects empty, oversized, duplicate, unbundled-media, and non-finite inputs', () => {
+    expect(() => buildFerrodesignArchive({ name: 'Empty', kind: 'alert', designs: [] })).toThrow(
+      /1 to 10 designs/,
+    )
+
+    const tooMany = Array.from({ length: MAX_FERRODESIGN_DESIGNS + 1 }, (_, i) =>
+      sampleAlert(`d-${i}`),
+    )
+    expect(() =>
+      buildFerrodesignArchive({ name: 'Too Many', kind: 'alert', designs: tooMany }),
+    ).toThrow(/1 to 10 designs/)
+
+    expect(() =>
+      buildFerrodesignArchive({
+        name: 'Dupes',
+        kind: 'alert',
+        designs: [sampleAlert('same'), sampleAlert('same')],
+      }),
+    ).toThrow(/duplicate design id/)
+
+    const mediaAlert = sampleAlert('with-media')
+    if (mediaAlert.kind !== 'alert') throw new Error('expected alert')
+    mediaAlert.content.events.follow!.variations[0]!.look.media = {
+      kind: 'image',
+      ref: 'm123abc',
+    }
+    expect(() =>
+      buildFerrodesignArchive({ name: 'Media', kind: 'alert', designs: [mediaAlert] }),
+    ).toThrow(/unbundled media reference/)
+
+    const badTheme = sampleTheme('bad-theme', null)
+    if (badTheme.kind !== 'theme') throw new Error('expected theme')
+    badTheme.content.scenes[0]!.width = Number.NaN
+    expect(() =>
+      buildFerrodesignArchive({ name: 'Bad', kind: 'theme', designs: [badTheme] }),
+    ).toThrow()
+
+    expect(() => parseFerrodesignEntries(new Uint8Array())).toThrow(/outside/)
+    expect(() => parseFerrodesignEntries(strToU8('not-a-zip'))).toThrow()
+  })
+})
