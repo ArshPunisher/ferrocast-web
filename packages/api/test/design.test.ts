@@ -638,6 +638,44 @@ describe('demo engine: design routes', () => {
     expect((await err(client.deleteMedia(up.id))).code).toBe('in_use')
   })
 
+  it('a file an overlay layer uses (media, Mac copy or poster) cannot be deleted', async () => {
+    const webm = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3])
+    const mp4 = new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d])
+    const webp = new Uint8Array([
+      0x52, 0x49, 0x46, 0x46, 12, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 1, 2, 3,
+    ])
+    const uWebm = await client.upload(new Blob([webm], { type: 'video/webm' }), 'loop.webm')
+    const uMp4 = await client.upload(new Blob([mp4], { type: 'video/mp4' }), 'loop.mp4')
+    const uPoster = await client.upload(new Blob([webp], { type: 'image/webp' }), 'poster.webp')
+    const ov = await client.createOverlay('Clip screen', 'blank')
+    await client.saveOverlay({
+      ...ov,
+      widgets: [
+        {
+          id: 'vid',
+          kind: 'layer',
+          x: 0,
+          y: 0,
+          w: 320,
+          h: 180,
+          config: {
+            type: 'video',
+            media: uWebm.id,
+            alt_media: uMp4.id,
+            poster: uPoster.id,
+          },
+        },
+      ],
+    })
+    for (const id of [uWebm.id, uMp4.id, uPoster.id]) {
+      const e = await err(client.deleteMedia(id))
+      expect(e.code).toBe('in_use')
+      expect(e.message).toContain('Clip screen')
+    }
+    await client.saveOverlay({ ...ov, widgets: [] })
+    for (const id of [uWebm.id, uMp4.id, uPoster.id]) await client.deleteMedia(id)
+  })
+
   it('.ferrodesign export and import round trip with video and sound layers', async () => {
     const webm = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3])
     const mp4 = new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d])

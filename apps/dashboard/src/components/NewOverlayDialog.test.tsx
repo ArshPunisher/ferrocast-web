@@ -288,6 +288,23 @@ describe('NewOverlayDialog (S6: size first)', () => {
     expect(location.hash).toContain('designs')
   })
 
+  it('From a theme opens the gallery on Vertical when the size is vertical', async () => {
+    const { closed } = await mount()
+    await click(radio('vertical'))
+    await click(radio('theme'))
+    await click(button('Choose a theme'))
+    expect(closed.n).toBe(1)
+    expect(location.hash).toBe('#/designs?orientation=vertical')
+  })
+
+  it('From a theme opens the plain gallery for a wide size', async () => {
+    await mount()
+    await click(radio('720p'))
+    await click(radio('theme'))
+    await click(button('Choose a theme'))
+    expect(location.hash).toBe('#/designs')
+  })
+
   it("asks for a name and shows the engine's name clash under the name", async () => {
     const list = await (async () => {
       engine = new DemoEngine({ autoplay: false, latencyMs: 0 })

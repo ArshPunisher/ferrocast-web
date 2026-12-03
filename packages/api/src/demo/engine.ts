@@ -1787,12 +1787,26 @@ export class DemoEngine {
           'Pick another sound or image there first.',
         )
       const designs = this.designs.usedBy(b ?? '')
-      if (designs.length)
+      // An overlay layer names its files in these config keys (a picture, a video, its Mac copy,
+      // its poster, a sound).
+      const layerKeys = ['media', 'alt_media', 'poster', 'on_show_media', 'loop_media']
+      const overlays = this.overlays.filter((o) =>
+        o.widgets.some(
+          (w) =>
+            w.kind === 'layer' &&
+            layerKeys.some((k) => (w.config as unknown as Record<string, unknown>)[k] === b),
+        ),
+      )
+      const where = [
+        ...designs.map((d) => `the design ${d}`),
+        ...overlays.map((o) => `the overlay ${o.name}`),
+      ]
+      if (where.length)
         throw new HttpError(
           409,
           'in_use',
-          `This file is used by: ${designs.map((d) => `the design ${d}`).join(', ')}.`,
-          'Change those alerts or designs to another file first.',
+          `This file is used by: ${where.join(', ')}.`,
+          'Change those alerts, designs or overlay layers to another file first.',
         )
       const gone = this.media.find((m) => m.id === b)
       if (gone) revokeBlobUrl(gone.url)
