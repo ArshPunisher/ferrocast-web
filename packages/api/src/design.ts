@@ -149,6 +149,14 @@ export const TEXT_ANIMS: readonly TextAnim[] = [
   'pop',
   'type',
   'glow',
+  'cascade',
+  'pop_wave',
+  'decode',
+  'shine',
+  'neon',
+  'rgb',
+  'stretch',
+  'spin',
 ]
 /** The sound groups the picker shows, in order (Crystal, Felt, then Sparkle classic). */
 export const SOUND_GROUPS: readonly { label: string; sounds: readonly PlayableSound[] }[] = [
@@ -208,6 +216,7 @@ export const MOTION_TAGS: readonly MotionTag[] = ['still', 'smooth', 'lively', '
 export const DESIGN_KINDS: readonly DesignKind[] = ['alert', 'theme', 'scene', 'widget']
 export const LAYER_TYPES = [
   'image',
+  'video',
   'text',
   'shape',
   'frame',
@@ -230,6 +239,10 @@ export const FX_PRESETS: readonly FxPreset[] = [
   'coderain',
   'orbit',
   'sonar',
+  'confetti',
+  'embers',
+  'snow',
+  'sparkles',
 ]
 export const FX_LABEL: Record<FxPreset, string> = {
   hex: 'Hex pulse',
@@ -243,6 +256,10 @@ export const FX_LABEL: Record<FxPreset, string> = {
   coderain: 'Code rain city',
   orbit: 'Orbit',
   sonar: 'Deep sonar',
+  confetti: 'Confetti',
+  embers: 'Embers',
+  snow: 'Snow',
+  sparkles: 'Sparkles',
 }
 /** core::layer::STINGERS and SOUND_LOOPS: sounds the overlay page makes itself. */
 export const STINGERS: readonly Stinger[] = ['whoosh', 'riser', 'impact', 'tick', 'chime', 'glitch']
@@ -867,6 +884,8 @@ export function intoUser<T extends Design>(
   }
 }
 
+const LAYER_MEDIA_KEYS = ['media', 'alt_media', 'poster', 'on_show_media', 'loop_media'] as const
+
 /** Library media ids a design uses (not bundled `asset:` files). */
 export function designMediaIds(d: Design): string[] {
   const out: string[] = []
@@ -885,7 +904,11 @@ export function designMediaIds(d: Design): string[] {
       : d.kind === 'scene'
         ? d.content.layers
         : []
-  for (const l of layers) if (l.kind === 'layer' && l.config.type === 'image') push(l.config.media)
+  for (const l of layers) {
+    if (l.kind !== 'layer') continue
+    const cfg = l.config as unknown as Record<string, unknown>
+    for (const k of LAYER_MEDIA_KEYS) push(cfg[k])
+  }
   return out
 }
 
@@ -904,8 +927,13 @@ export function remapMedia<T extends Design>(d: T, map: Record<string, string>):
       : c.kind === 'scene'
         ? c.content.layers
         : []
-  for (const l of layers)
-    if (l.kind === 'layer' && l.config.type === 'image') l.config.media = swap(l.config.media) ?? ''
+  for (const l of layers) {
+    if (l.kind !== 'layer') continue
+    const cfg = l.config as unknown as Record<string, unknown>
+    for (const k of LAYER_MEDIA_KEYS) {
+      if (typeof cfg[k] === 'string') cfg[k] = swap(cfg[k] as string) ?? cfg[k]
+    }
+  }
   return c
 }
 
@@ -1013,6 +1041,30 @@ export function validateLayer(config: unknown): string | null {
       )
       break
     }
+    case 'video': {
+      const m = optStr(config, path, 'media')
+      if (m === null) return 'config.media: pick a video for this layer.'
+      if (typeof m !== 'string') return m.err
+      if (!isMediaRef(m)) return `config.media: "${clip(m)}" isn't a file from your media library.`
+      e = first(
+        ...(['alt_media', 'poster'] as const).map((k) => {
+          const v = optStr(config, path, k)
+          if (v === null) return null
+          if (typeof v !== 'string') return v.err
+          return isMediaRef(v)
+            ? null
+            : `config.${k}: "${clip(v)}" isn't a file from your media library.`
+        }),
+        oneOf(config, path, 'fit', ['contain', 'cover', 'fill']),
+        numIn(config, path, 'radius', 0, 400),
+        optBool(config, path, 'loop'),
+        optBool(config, path, 'muted'),
+        numIn(config, path, 'volume', 0, 1),
+        numIn(config, path, 'playback_rate', 0.25, 4),
+        numIn(config, path, 'hue', -180, 180),
+      )
+      break
+    }
     case 'text': {
       const f = optStr(config, path, 'font')
       if (f !== null && typeof f !== 'string') return f.err
@@ -1032,6 +1084,7 @@ export function validateLayer(config: unknown): string | null {
         optColor(config, path, 'outline_color'),
         oneOf(config, path, 'effect', TEXT_EFFECTS),
         optColor(config, path, 'color2'),
+        oneOf(config, path, 'text_anim', TEXT_ANIMS),
         oneOf(config, path, 'split', ['letters', 'words']),
         rotateItems(config, path),
         numIn(config, path, 'rotate_s', 2, 60),
@@ -1242,6 +1295,8 @@ export function validateLabelConfig(config: unknown): string | null {
     if (typeof th !== 'number' || !Number.isInteger(th) || th < 1 || th > 50)
       return 'config.train_threshold: must be 1 to 50 events.'
   }
+  const ta = oneOf(config, 'config', 'text_anim', TEXT_ANIMS)
+  if (ta) return ta
   return null
 }
 

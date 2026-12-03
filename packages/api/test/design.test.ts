@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import {
   EVENT_KEYS,
+  FX_PRESETS,
+  TEXT_ANIMS,
   Template,
   baseLook,
   checkCss,
@@ -23,6 +25,7 @@ import {
   previewAlert,
   remapMedia,
   validateDesign,
+  validateLabelConfig,
   validateLayer,
   withAmount,
   type Design,
@@ -322,6 +325,108 @@ describe('checks (same messages as the engine)', () => {
     )
     expect(validateLayer({ type: 'text', text: '{time}', countdown: 300 })).toBeNull()
     expect(validateLayer({ type: 'text', text: 'a', countdown: 0 })).toMatch(/^config\.countdown/)
+    for (const anim of TEXT_ANIMS) {
+      expect(validateLayer({ type: 'text', text: 'a', text_anim: anim }), anim).toBeNull()
+      expect(
+        validateLabelConfig({ source: 'latest_follower', text_anim: anim }),
+        `label:${anim}`,
+      ).toBeNull()
+    }
+    expect(validateLayer({ type: 'text', text: 'a', text_anim: 'explode' })).toMatch(
+      /^config\.text_anim/,
+    )
+    expect(validateLabelConfig({ source: 'latest_follower', text_anim: 'explode' })).toMatch(
+      /^config\.text_anim/,
+    )
+    for (const preset of FX_PRESETS) {
+      expect(validateLayer({ type: 'fx', preset }), preset).toBeNull()
+    }
+    expect(FX_PRESETS).toEqual(expect.arrayContaining(['confetti', 'embers', 'snow', 'sparkles']))
+
+    // Video layers: required WebM media, optional alt_media/poster, ranges and booleans.
+    expect(validateLayer({ type: 'video', media: '01hx2k3m4n5p6q7r8s9t0vwxyz' })).toBeNull()
+    expect(
+      validateLayer({
+        type: 'video',
+        media: '01hx2k3m4n5p6q7r8s9t0vwxyz',
+        alt_media: '01hx2k3m4n5p6q7r8s9t0vwxy0',
+        poster: '01hx2k3m4n5p6q7r8s9t0vwxy1',
+        fit: 'contain',
+        radius: 400,
+        loop: false,
+        muted: false,
+        volume: 0.5,
+        playback_rate: 4,
+        hue: -180,
+      }),
+    ).toBeNull()
+    expect(validateLayer({ type: 'video' })).toMatch(/^config\.media/)
+    expect(validateLayer({ type: 'video', media: 'https://x.test/a.webm' })).toMatch(
+      /^config\.media/,
+    )
+    expect(
+      validateLayer({
+        type: 'video',
+        media: '01hx2k3m4n5p6q7r8s9t0vwxyz',
+        alt_media: '../bad',
+      }),
+    ).toMatch(/^config\.alt_media/)
+    expect(
+      validateLayer({
+        type: 'video',
+        media: '01hx2k3m4n5p6q7r8s9t0vwxyz',
+        poster: 123,
+      }),
+    ).toMatch(/^config\.poster/)
+    expect(
+      validateLayer({
+        type: 'video',
+        media: '01hx2k3m4n5p6q7r8s9t0vwxyz',
+        fit: 'stretch',
+      }),
+    ).toMatch(/^config\.fit/)
+    expect(
+      validateLayer({
+        type: 'video',
+        media: '01hx2k3m4n5p6q7r8s9t0vwxyz',
+        radius: 401,
+      }),
+    ).toMatch(/^config\.radius/)
+    expect(
+      validateLayer({
+        type: 'video',
+        media: '01hx2k3m4n5p6q7r8s9t0vwxyz',
+        loop: 'yes',
+      }),
+    ).toMatch(/^config\.loop/)
+    expect(
+      validateLayer({
+        type: 'video',
+        media: '01hx2k3m4n5p6q7r8s9t0vwxyz',
+        muted: 0,
+      }),
+    ).toMatch(/^config\.muted/)
+    expect(
+      validateLayer({
+        type: 'video',
+        media: '01hx2k3m4n5p6q7r8s9t0vwxyz',
+        volume: 1.5,
+      }),
+    ).toMatch(/^config\.volume/)
+    expect(
+      validateLayer({
+        type: 'video',
+        media: '01hx2k3m4n5p6q7r8s9t0vwxyz',
+        playback_rate: 0.2,
+      }),
+    ).toMatch(/^config\.playback_rate/)
+    expect(
+      validateLayer({
+        type: 'video',
+        media: '01hx2k3m4n5p6q7r8s9t0vwxyz',
+        hue: 181,
+      }),
+    ).toMatch(/^config\.hue/)
   })
 
   it('layers and scenes are checked like overlays', () => {
@@ -349,6 +454,61 @@ describe('checks (same messages as the engine)', () => {
     d.content.events.tip!.variations[0]!.look.sound.ref = 'asset:sounds/coin.mp3'
     expect(designMediaIds(d)).toEqual(['old1'])
     expect(designMediaIds(remapMedia(d, { old1: 'new1' }))).toEqual(['new1'])
+
+    const t = builtinTheme()
+    if (t.kind !== 'theme') throw new Error()
+    t.content.scenes[0]!.layers.push(
+      {
+        id: 'vid',
+        kind: 'layer',
+        x: 0,
+        y: 0,
+        w: 640,
+        h: 360,
+        config: {
+          type: 'video',
+          media: 'vwebm',
+          alt_media: 'vmp4',
+          poster: 'vposter',
+        },
+      },
+      {
+        id: 'vid-asset',
+        kind: 'layer',
+        x: 0,
+        y: 0,
+        w: 320,
+        h: 180,
+        config: {
+          type: 'video',
+          media: 'asset:themes/bg.webm',
+          alt_media: 'asset:themes/bg.mp4',
+          poster: 'asset:themes/bg.webp',
+        },
+      },
+      {
+        id: 'snd',
+        kind: 'layer',
+        x: 0,
+        y: 0,
+        w: 8,
+        h: 8,
+        config: {
+          type: 'sound',
+          on_show_media: 'sfx1',
+          loop_media: 'loop1',
+        },
+      },
+    )
+    expect(designMediaIds(t)).toEqual(['vwebm', 'vmp4', 'vposter', 'sfx1', 'loop1'])
+    const remapped = remapMedia(t, {
+      vwebm: 'vwebm2',
+      vmp4: 'vmp42',
+      vposter: 'vposter2',
+      sfx1: 'sfx2',
+      loop1: 'loop2',
+    })
+    expect(designMediaIds(remapped)).toEqual(['vwebm2', 'vmp42', 'vposter2', 'sfx2', 'loop2'])
   })
 })
 
@@ -469,6 +629,65 @@ describe('demo engine: design routes', () => {
     expect(r.designs[0]?.id).not.toBe(mine.id)
     expect(designMediaIds(r.designs[0]!)[0]).not.toBe(up.id)
     expect((await err(client.deleteMedia(up.id))).code).toBe('in_use')
+  })
+
+  it('.ferrodesign export and import round trip with video and sound layers', async () => {
+    const webm = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3])
+    const mp4 = new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d])
+    const webp = new Uint8Array([
+      0x52, 0x49, 0x46, 0x46, 12, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 1, 2, 3,
+    ])
+    const wav = new Uint8Array([
+      0x52, 0x49, 0x46, 0x46, 12, 0, 0, 0, 0x57, 0x41, 0x56, 0x45, 1, 2, 3,
+    ])
+    const uWebm = await client.upload(new Blob([webm], { type: 'video/webm' }), 'intro.webm')
+    const uMp4 = await client.upload(new Blob([mp4], { type: 'video/mp4' }), 'intro.mp4')
+    const uPoster = await client.upload(new Blob([webp], { type: 'image/webp' }), 'poster.webp')
+    const uWav = await client.upload(new Blob([wav], { type: 'audio/wav' }), 'sting.wav')
+
+    const base = builtinTheme()
+    if (base.kind !== 'theme') throw new Error()
+    const mineSrc = intoUser(base, 't-video', { type: 'scratch', from: null }, Date.now())
+    if (mineSrc.kind !== 'theme') throw new Error()
+    mineSrc.content.scenes[0]!.layers.push(
+      {
+        id: 'vid',
+        kind: 'layer',
+        x: 0,
+        y: 0,
+        w: 640,
+        h: 360,
+        config: {
+          type: 'video',
+          media: uWebm.id,
+          alt_media: uMp4.id,
+          poster: uPoster.id,
+          fit: 'contain',
+          radius: 12,
+        },
+      },
+      {
+        id: 'snd',
+        kind: 'layer',
+        x: 0,
+        y: 0,
+        w: 8,
+        h: 8,
+        config: { type: 'sound', on_show_media: uWav.id, volume: 0.5 },
+      },
+    )
+    const created = await client.createDesign(mineSrc)
+    for (const id of [uWebm.id, uMp4.id, uPoster.id, uWav.id]) {
+      expect((await err(client.deleteMedia(id))).code).toBe('in_use')
+    }
+    const file = await client.exportDesign(created.id)
+    const rep = await client.importDesign(file, 'video-theme.ferrodesign')
+    expect(rep.media_files).toBe(4)
+    const importedIds = designMediaIds(rep.designs[0]!)
+    expect(importedIds).toHaveLength(4)
+    for (const oldId of [uWebm.id, uMp4.id, uPoster.id, uWav.id]) {
+      expect(importedIds).not.toContain(oldId)
+    }
   })
 
   it('hostile design files get the right status', async () => {

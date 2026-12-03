@@ -85,6 +85,38 @@ describe('a phone never puts its device token in a URL', () => {
     expect(c.mediaUrl('m1')).toBe('http://127.0.0.1:1/api/v1/media/m1?session=tok')
   })
 
+  it('notifies media-auth subscribers when a phone media ticket or session token changes', async () => {
+    const c = phoneClient('owner', [])
+    const calls = vi.fn()
+    const stop = c.subscribeMediaAuth(calls)
+    expect(c.mediaAuthVersion).toBe(0)
+
+    await c.refreshMediaTicket(0)
+    expect(c.mediaAuthVersion).toBe(1)
+    expect(calls).toHaveBeenCalledTimes(1)
+
+    // Still plenty of lifetime left: no-op does not notify.
+    await c.refreshMediaTicket(200_000)
+    expect(c.mediaAuthVersion).toBe(1)
+    expect(calls).toHaveBeenCalledTimes(1)
+
+    // Near expiry: rotates ticket and notifies.
+    await c.refreshMediaTicket(250_000)
+    expect(c.mediaAuthVersion).toBe(2)
+    expect(calls).toHaveBeenCalledTimes(2)
+
+    // Same token is a no-op; new token notifies.
+    c.setToken(TOKEN)
+    expect(c.mediaAuthVersion).toBe(2)
+    c.setToken('fcr_dv_2.next')
+    expect(c.mediaAuthVersion).toBe(3)
+    expect(calls).toHaveBeenCalledTimes(3)
+
+    stop()
+    c.setToken('fcr_dv_3.after-stop')
+    expect(calls).toHaveBeenCalledTimes(3)
+  })
+
   it('asks the relay for tickets with the token in Authorization only', async () => {
     const seen: { url: string; init: RequestInit | undefined }[] = []
     const api = phoneApi('https://remote.example/r', async (url, init) => {

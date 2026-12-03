@@ -501,6 +501,7 @@ export interface LabelConfig {
   train_step_s?: number
   train_max_s?: number
   train_threshold?: number
+  text_anim?: TextAnim
 }
 
 export interface LabelTrainView {
@@ -574,7 +575,8 @@ export interface StyledConfig {
   branded?: boolean
 }
 
-export type LayerType = 'image' | 'text' | 'shape' | 'frame' | 'webcam' | 'brand'
+export type LayerType =
+  'image' | 'video' | 'text' | 'shape' | 'frame' | 'webcam' | 'brand' | 'fx' | 'music' | 'sound'
 export type LayerLoop = 'none' | 'float' | 'pulse' | 'shimmer'
 export interface LayerAnim {
   in: AnimIn
@@ -690,6 +692,10 @@ export type FxPreset =
   | 'coderain'
   | 'orbit'
   | 'sonar'
+  | 'confetti'
+  | 'embers'
+  | 'snow'
+  | 'sparkles'
 /** A short sound a `sound` layer plays once. */
 export type Stinger = 'whoosh' | 'riser' | 'impact' | 'tick' | 'chime' | 'glitch'
 /** A sound a `sound` layer loops behind the screen. */
@@ -701,6 +707,19 @@ export type LayerConfig =
       media: string
       fit?: 'cover' | 'contain' | 'fill'
       radius?: number
+    })
+  | (LayerBase & {
+      type: 'video'
+      media: string
+      alt_media?: string
+      poster?: string
+      fit?: 'contain' | 'cover' | 'fill'
+      radius?: number
+      loop?: boolean
+      muted?: boolean
+      volume?: number
+      playback_rate?: number
+      hue?: number
     })
   | (LayerBase & {
       type: 'text'
@@ -719,6 +738,8 @@ export type LayerConfig =
       /** A text treatment; `color2` is its second colour (gradients, extrusion, marker). */
       effect?: TextEffect
       color2?: string
+      /** Per-letter/headline text motion (`TextAnim`). */
+      text_anim?: TextAnim
       /** The entrance plays per letter or per word instead of on the whole block. */
       split?: 'letters' | 'words'
       /** More lines shown in turn after `text` (a social rotator), every `rotate_s` seconds. */
