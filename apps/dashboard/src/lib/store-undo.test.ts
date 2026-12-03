@@ -150,7 +150,10 @@ describe('planStoreUndo', () => {
   })
 
   it('a failed alert list is an error, not a deleted alert: Undo is not planned and the memory stays', async () => {
-    const s = { active: 'prev-alert' as string | null, alerts: [{ id: 'prev-alert', name: 'Mine' }] as Design[] }
+    const s = {
+      active: 'prev-alert' as string | null,
+      alerts: [{ id: 'prev-alert', name: 'Mine' }] as Design[],
+    }
     const { client } = fake(s)
     await rememberPrevAlert(client, theme('th-land'))
     s.active = 'pack-alert'

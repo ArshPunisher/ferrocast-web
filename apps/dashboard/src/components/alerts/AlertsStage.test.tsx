@@ -1735,7 +1735,9 @@ describe('AlertsStage (S4) platform rail filtering, clone-on-write, and Test vs 
     await act(async () => typeInto(headline(host), 'R1 {name}'))
     await act(async () => buttonByText(host, 'Save').click())
     await flushTicks(40, () => host.textContent?.includes('rule store is busy') ?? false)
-    expect(enginePlatformRule(await client.alertRules(), 'twitch', 'follow')!.variations[0]!.title).toBe('F1 {name}')
+    expect(
+      enginePlatformRule(await client.alertRules(), 'twitch', 'follow')!.variations[0]!.title,
+    ).toBe('F1 {name}')
 
     // Follow is edited again and its write fails as well; Discard keeps the drafts.
     fail.add('follow')
