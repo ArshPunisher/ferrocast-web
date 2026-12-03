@@ -211,7 +211,7 @@ test.describe('overlays', () => {
     await w.focus()
     await w.press('ArrowRight')
     await w.press('Shift+ArrowDown')
-    await expect(w).toHaveAccessibleName(/at 568, 120/)
+    await expect(w).toHaveAccessibleName(/at 561, 90/)
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText('Overlay saved. Your stream updates by itself.')).toBeVisible()
   })
@@ -240,7 +240,7 @@ test.describe('overlays', () => {
     await page.mouse.down()
     await page.mouse.move(box.x + 130, box.y + 80, { steps: 5 })
     await page.mouse.up()
-    await expect(page.getByText(/Unsaved layout/)).toBeVisible()
+    await expect(page.getByTestId('overlay-status-bar')).toContainText('Unsaved')
   })
 })
 

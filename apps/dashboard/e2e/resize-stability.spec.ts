@@ -554,7 +554,7 @@ test.describe('Overlay editor below its viewport lock', () => {
     await openSidebar(page)
     await page.setViewportSize({ width: 1280, height: 800 })
     await open(page, 'overlays/ov-main', 'autoplay=0&latency=0&studioEngine=1')
-    await expect(page.locator('.fc-overlay-grid')).toBeVisible()
+    await expect(page.locator('.fc-overlay-workspace')).toBeVisible()
     await layoutSettled(page)
     await expect
       .poll(
@@ -573,7 +573,7 @@ test.describe('Overlay editor below its viewport lock', () => {
         page.evaluate(() => {
           const scrollH = document.documentElement.scrollHeight
           const innerH = window.innerHeight
-          const gridEl = document.querySelector('.fc-overlay-grid')
+          const gridEl = document.querySelector('.fc-overlay-workspace')
           return {
             ok: scrollH <= innerH + 2,
             scrollH,

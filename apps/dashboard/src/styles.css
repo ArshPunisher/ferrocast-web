@@ -110,6 +110,25 @@ textarea:not([data-keep-placeholder])::placeholder {
   }
 }
 
+@media (min-width: 1024px) and (max-height: 639px) {
+  /* Below the 640 px lock, Stage fit mode sizes from CSS before ResizeObserver catches up. */
+  .fc-stage-fit-wrap {
+    width: 100%;
+    min-width: 0;
+    flex-shrink: 1;
+  }
+  .fc-stage-fit-canvas {
+    width: 100% !important;
+    height: auto !important;
+  }
+}
+
+@media (min-width: 1024px) and (max-height: 599px) {
+  .fc-stage-board {
+    min-height: 400px;
+  }
+}
+
 input[type='range'] {
   accent-color: var(--fc-accent);
 }

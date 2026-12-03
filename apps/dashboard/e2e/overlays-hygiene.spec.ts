@@ -43,11 +43,15 @@ test.describe('Overlays validation and unique widget IDs (Extra bugs #5, #6)', (
     await open(page, 'overlays/ov-main')
     await settled(page)
 
-    const textBtn = page
-      .getByRole('toolbar', { name: 'Canvas' })
-      .getByRole('button', { name: 'Text', exact: true })
-    await textBtn.click()
-    await textBtn.click()
+    const addText = async () => {
+      await page.getByRole('button', { name: /^Add layer/ }).click()
+      await page
+        .getByRole('dialog', { name: 'Add widget' })
+        .getByRole('option', { name: /^Text\b/ })
+        .click()
+    }
+    await addText()
+    await addText()
 
     const dupBtn = page.getByRole('button', { name: 'Duplicate', exact: true })
     await dupBtn.click()

@@ -19,14 +19,19 @@ test.describe('Problem 11.3: Unsaved layout bar and selection tag avoid covering
       await open(page, 'overlays/ov-main')
       await expect(page.locator('#main')).toBeVisible()
 
-      await page.getByRole('button', { name: 'More to add' }).click()
-      await page.getByRole('menuitem', { name: 'Label' }).click()
+      if (vp.width < 1024) {
+        await page.getByRole('button', { name: 'Layers', exact: true }).click()
+      }
+      await page.getByRole('button', { name: /^Add layer/ }).click()
+      await page
+        .getByRole('dialog', { name: 'Add widget' })
+        .getByRole('option', { name: /^Stream label\b/ })
+        .click()
       await settled(page)
 
-      const unsavedBanner = page.getByText(
-        'Unsaved layout. Your stream keeps the old one until you save.',
-      )
-      await expect(unsavedBanner).toBeVisible()
+      const statusBar = page.getByTestId('overlay-status-bar')
+      await expect(statusBar).toContainText('Unsaved')
+      await expect(statusBar.getByRole('button', { name: 'Save', exact: true })).toBeVisible()
 
       const labelBtn = page.locator(
         '[role="button"][aria-label^="Label widget"][aria-pressed="true"]',
@@ -44,17 +49,15 @@ test.describe('Problem 11.3: Unsaved layout bar and selection tag avoid covering
         .toBeLessThanOrEqual(1)
 
       if (vp.width >= 1024) {
-        const layers = page.locator('aside[aria-label="Inspector"]').getByRole('region', {
+        const layers = page.locator('aside[aria-label="Layers dock"]').getByRole('region', {
           name: 'Layers',
         })
         await expect(layers).toBeVisible()
-        await page.evaluate(() => window.scrollBy(0, 120))
-        const bannerContainer = unsavedBanner.locator('..')
         await expect
           .poll(async () => {
             const layersBox = await layers.boundingBox()
-            const bannerBox = await bannerContainer.boundingBox()
-            return layersBox && bannerBox ? intersects(bannerBox, layersBox) : true
+            const barBox = await statusBar.boundingBox()
+            return layersBox && barBox ? intersects(barBox, layersBox) : true
           })
           .toBe(false)
       }

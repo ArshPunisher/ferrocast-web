@@ -113,25 +113,28 @@ describe('OverlayEditor save preserves undo stack (Extra bug #9)', () => {
 
     const host = await mountEditor(initialOverlay.id, client)
     const startCount = layerCount(host)
-    const toolbar = host.querySelector<HTMLElement>('[role="toolbar"][aria-label="Canvas"]')
-    if (!toolbar) throw new Error('Missing canvas toolbar')
+    const canvasSurface = host.querySelector<HTMLElement>('[data-canvas-surface]')
+    if (!canvasSurface) throw new Error('Missing canvas surface')
 
     expect(findButton(host, 'Undo').disabled).toBe(true)
     expect(maybeButton(host, 'Save')).toBeUndefined()
 
-    // Edit 1: add a Text layer.
+    // Edit 1: select a canvas layer and duplicate it (Stage replaces old canvas add toolbar with AddPanel slot).
+    const firstLayer = canvasSurface.querySelector<HTMLElement>('[role="button"]')
+    if (!firstLayer) throw new Error('Missing canvas layer button')
     await act(async () => {
-      findButton(toolbar, 'Text').click()
+      firstLayer.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    await act(async () => {
+      findButton(host, 'Duplicate').click()
     })
     expect(layerCount(host)).toBe(startCount + 1)
     expect(findButton(host, 'Undo').disabled).toBe(false)
     expect(maybeButton(host, 'Save')).toBeTruthy()
 
-    // Edit 2: add a quick widget (different kind/prefix).
-    const quickBtn = toolbar.querySelectorAll<HTMLButtonElement>('button')[2]
-    if (!quickBtn) throw new Error('Missing third toolbar button')
+    // Edit 2: duplicate the newly selected layer copy cleanly.
     await act(async () => {
-      quickBtn.click()
+      findButton(host, 'Duplicate').click()
     })
     expect(layerCount(host)).toBe(startCount + 2)
 
@@ -231,7 +234,6 @@ describe('OverlayEditor save preserves undo stack (Extra bug #9)', () => {
     })
 
     const host = await mountEditor(initialOverlay.id, client)
-    const toolbar = host.querySelector<HTMLElement>('[role="toolbar"][aria-label="Canvas"]')!
 
     // Unlock and unhide the layer (writes explicit locked: false / hidden: false) and duplicate (writes locked: false).
     await act(async () => {
@@ -239,9 +241,6 @@ describe('OverlayEditor save preserves undo stack (Extra bug #9)', () => {
     })
     await act(async () => {
       findButton(host, 'Show Text: Alpha').click()
-    })
-    await act(async () => {
-      findButton(toolbar, 'Text').click()
     })
     const textLayerBtn = host.querySelector<HTMLElement>(
       '[role="button"][aria-label^="Text: Alpha"]',
@@ -290,9 +289,12 @@ describe('OverlayEditor save preserves undo stack (Extra bug #9)', () => {
     )
 
     const host = await mountEditor(base.id, client)
-    const toolbar = host.querySelector<HTMLElement>('[role="toolbar"][aria-label="Canvas"]')!
+    const firstLayer = host.querySelector<HTMLElement>('[data-canvas-surface] [role="button"]')!
     await act(async () => {
-      findButton(toolbar, 'Text').click()
+      firstLayer.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    await act(async () => {
+      findButton(host, 'Duplicate').click()
     })
     const startCount = layerCount(host)
 
@@ -302,7 +304,7 @@ describe('OverlayEditor save preserves undo stack (Extra bug #9)', () => {
 
     // Edit again while Save is still in flight.
     await act(async () => {
-      findButton(toolbar, 'Text').click()
+      findButton(host, 'Duplicate').click()
     })
     expect(layerCount(host)).toBe(startCount + 1)
 
@@ -326,12 +328,14 @@ describe('OverlayEditor save preserves undo stack (Extra bug #9)', () => {
     if (!first || !second) throw new Error('Need at least two overlays in demo seed')
 
     const host = await mountEditor(first.id, client)
-    const toolbar = host.querySelector<HTMLElement>('[role="toolbar"][aria-label="Canvas"]')
-    if (!toolbar) throw new Error('Missing canvas toolbar')
     const startCount = layerCount(host)
+    const firstLayer = host.querySelector<HTMLElement>('[data-canvas-surface] [role="button"]')!
 
     await act(async () => {
-      findButton(toolbar, 'Text').click()
+      firstLayer.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    await act(async () => {
+      findButton(host, 'Duplicate').click()
     })
     expect(layerCount(host)).toBe(startCount + 1)
     expect(findButton(host, 'Undo').disabled).toBe(false)
@@ -344,8 +348,12 @@ describe('OverlayEditor save preserves undo stack (Extra bug #9)', () => {
     expect(findButton(host, 'Undo').disabled).toBe(true)
 
     // Make an edit, then switch to the second overlay id: history must reset to the second overlay.
+    const nextLayer = host.querySelector<HTMLElement>('[data-canvas-surface] [role="button"]')!
     await act(async () => {
-      findButton(toolbar, 'Text').click()
+      nextLayer.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    await act(async () => {
+      findButton(host, 'Duplicate').click()
     })
     expect(findButton(host, 'Undo').disabled).toBe(false)
 
@@ -446,59 +454,20 @@ describe('OverlayEditor save preserves undo stack (Extra bug #9)', () => {
     expect(findButton(host, 'Undo').disabled).toBe(true)
   })
 
-  it('sets --fc-toast-offset above overlay-status-bar so Toaster clears Discard/Save and removes it on unmount', async () => {
+  it('leaves --fc-toast-offset unset when StageTopBar sits at the top of the workspace', async () => {
     engine = new DemoEngine({ autoplay: false, latencyMs: 0 })
     const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
     const list = await client.overlays()
     const base = list[0]!
 
-    const origInnerW = window.innerWidth
-    const origInnerH = window.innerHeight
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 })
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 })
-    const rectSpy = vi
-      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      .mockImplementation(function (this: HTMLElement) {
-        if (this.dataset.testid === 'overlay-status-bar') {
-          return {
-            x: 80,
-            y: 740,
-            width: 800,
-            height: 48,
-            top: 740,
-            right: 880,
-            bottom: 788,
-            left: 80,
-            toJSON: () => ({}),
-          } as DOMRect
-        }
-        return {
-          x: 0,
-          y: 0,
-          width: 0,
-          height: 0,
-          top: 0,
-          right: 0,
-          bottom: 0,
-          left: 0,
-          toJSON: () => ({}),
-        } as DOMRect
-      })
+    const host = await mountEditor(base.id, client)
+    const statusBar = host.querySelector<HTMLElement>('[data-testid="overlay-status-bar"]')!
+    expect(statusBar).toBeTruthy()
+    expect(document.documentElement.style.getPropertyValue('--fc-toast-offset')).toBe('')
 
-    try {
-      await mountEditor(base.id, client)
-      const toaster = document.querySelector('section[aria-label="Notifications"]')
-      expect(toaster?.className).toContain('var(--fc-toast-offset,0px)')
-      expect(document.documentElement.style.getPropertyValue('--fc-toast-offset')).toBe('52px')
-
-      await act(async () => root?.unmount())
-      root = null
-      expect(document.documentElement.style.getPropertyValue('--fc-toast-offset')).toBe('')
-    } finally {
-      rectSpy.mockRestore()
-      Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerW })
-      Object.defineProperty(window, 'innerHeight', { configurable: true, value: origInnerH })
-    }
+    await act(async () => root?.unmount())
+    root = null
+    expect(document.documentElement.style.getPropertyValue('--fc-toast-offset')).toBe('')
   })
 
   it('updates stale useLive.links when fresh /api/v1/links resolves on mount', async () => {
@@ -549,86 +518,103 @@ describe('OverlayEditor save preserves undo stack (Extra bug #9)', () => {
     expect(shadow?.textContent).toContain('twitch.tv/freshmount')
   })
 
-  it('reacts to fc:statusbar-change via rAF without observing html.style mutations', async () => {
+  it('plays real shadow-DOM alert when Test is clicked with Preview off and does not replay on toggle', async () => {
     engine = new DemoEngine({ autoplay: false, latencyMs: 0 })
     const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
     const list = await client.overlays()
-    const base = list[0]!
+    const base = list.find((o) => o.widgets.some((w) => w.kind === 'alerts')) ?? list[0]!
 
-    const htmlStyleObserved: Array<MutationObserverInit | undefined> = []
-    const origObserve = MutationObserver.prototype.observe
-    const observeSpy = vi.spyOn(MutationObserver.prototype, 'observe').mockImplementation(function (
-      this: MutationObserver,
-      target: Node,
-      options?: MutationObserverInit,
-    ) {
-      if (target === document.documentElement && options?.attributeFilter?.includes('style')) {
-        htmlStyleObserved.push(options)
-      }
-      return origObserve.call(this, target, options)
+    const host = await mountEditor(base.id, client)
+    const previewToggle = findButton(host, 'Preview on')
+    await act(async () => previewToggle.click())
+    expect(host.querySelector('[data-overlay-preview]')).toBeNull()
+
+    await act(async () => findButton(host, 'Test').click())
+    await flushTicks(20, () => !!host.querySelector('[data-overlay-preview] > div')?.shadowRoot)
+
+    const shadow = host.querySelector('[data-overlay-preview] > div')?.shadowRoot
+    expect(shadow).toBeTruthy()
+    expect(shadow!.querySelectorAll('.fc-alert-host')).toHaveLength(1)
+    const alertHost = shadow!.querySelector('.fc-alert-host')
+    expect(alertHost?.shadowRoot?.querySelector('.al, .fa')).toBeTruthy()
+
+    // Toggling Preview off clears testAlert so toggling it back on does not replay the alert
+    await act(async () => findButton(host, 'Preview on').click())
+    expect(host.querySelector('[data-overlay-preview]')).toBeNull()
+    await act(async () => findButton(host, 'Preview off').click())
+    await flushTicks(10)
+    const remountShadow = host.querySelector('[data-overlay-preview] > div')?.shadowRoot
+    expect(remountShadow).toBeTruthy()
+    expect(remountShadow!.querySelector('.fc-ov')).toBeTruthy()
+    expect(remountShadow!.querySelector('.fc-alert-host')).toBeNull()
+  })
+
+  it('disables Discard while Save is in flight and ignores stale save rejection after switching overlay', async () => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    const list = await client.overlays()
+    const ovA = list[0]!
+    const ovB = list[1] ?? { ...ovA, id: 'ov-b-switch', name: 'Other Scene' }
+
+    let rejectSave!: (err: Error) => void
+    vi.spyOn(client, 'overlay').mockImplementation(async (reqId: string) =>
+      structuredClone(reqId === ovB.id ? ovB : ovA),
+    )
+    vi.spyOn(client, 'saveOverlay').mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          rejectSave = reject
+        }),
+    )
+
+    const host = await mountEditor(ovA.id, client)
+    const widget = host.querySelector<HTMLElement>('[role="button"][aria-pressed]')!
+    await act(async () => {
+      widget.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
     })
 
-    const origInnerW = window.innerWidth
-    const origInnerH = window.innerHeight
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 })
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 })
-    const rectSpy = vi
-      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      .mockImplementation(function (this: HTMLElement) {
-        if (this.dataset.testid === 'overlay-status-bar') {
-          return {
-            x: 80,
-            y: 740,
-            width: 800,
-            height: 48,
-            top: 740,
-            right: 880,
-            bottom: 788,
-            left: 80,
-            toJSON: () => ({}),
-          } as DOMRect
-        }
-        return {
-          x: 0,
-          y: 0,
-          width: 0,
-          height: 0,
-          top: 0,
-          right: 0,
-          bottom: 0,
-          left: 0,
-          toJSON: () => ({}),
-        } as DOMRect
-      })
+    const statusBar = host.querySelector<HTMLElement>('[data-testid="overlay-status-bar"]')!
+    expect(statusBar.textContent).toContain('Unsaved')
+    await act(async () => findButton(statusBar, 'Save').click())
 
-    try {
-      await mountEditor(base.id, client)
-      expect(htmlStyleObserved).toEqual([])
-      expect(document.documentElement.style.getPropertyValue('--fc-toast-offset')).toBe('52px')
+    const discardBtn = maybeButton(statusBar, 'Discard')
+    expect(discardBtn?.disabled).toBe(true)
 
-      await act(async () => {
-        document.documentElement.style.setProperty('--fc-statusbar', '28px')
-        window.dispatchEvent(new CustomEvent('fc:statusbar-change'))
-        await new Promise<void>((r) => requestAnimationFrame(() => r()))
-      })
-      expect(document.documentElement.style.getPropertyValue('--fc-toast-offset')).toBe('24px')
+    // Switch overlay while ovA's PUT is still pending, then reject ovA's request
+    await act(async () => {
+      root!.render(
+        <>
+          <OverlayEditor id={ovB.id} />
+          <Toaster />
+        </>,
+      )
+    })
+    await flushTicks(20, () => host.querySelector('h1')?.textContent?.trim() === ovB.name)
 
-      // Tablet (< 1024 px): bottom tab bar replaces statusbar, so --fc-bottomnav is subtracted instead.
-      await act(async () => {
-        document.documentElement.style.removeProperty('--fc-statusbar')
-        document.documentElement.style.setProperty('--fc-bottomnav', '65px')
-        window.dispatchEvent(new CustomEvent('fc:statusbar-change'))
-        window.dispatchEvent(new CustomEvent('fc:bottomnav-change'))
-        await new Promise<void>((r) => requestAnimationFrame(() => r()))
-      })
-      expect(document.documentElement.style.getPropertyValue('--fc-toast-offset')).toBe('')
-    } finally {
-      observeSpy.mockRestore()
-      rectSpy.mockRestore()
-      document.documentElement.style.removeProperty('--fc-statusbar')
-      document.documentElement.style.removeProperty('--fc-bottomnav')
-      Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerW })
-      Object.defineProperty(window, 'innerHeight', { configurable: true, value: origInnerH })
-    }
+    await act(async () => {
+      rejectSave(new Error('Stale network failure'))
+    })
+    await flushTicks(10)
+
+    const barB = host.querySelector<HTMLElement>('[data-testid="overlay-status-bar"]')!
+    expect(barB.querySelector('[role="alert"]')).toBeNull()
+    expect(barB.textContent).toContain('Saved')
+  })
+
+  it('offers a Back to overlays link beside the error when the overlay cannot load (R4-3)', async () => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    useLive.setState({ conn: { client } as never })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(<OverlayEditor id="does-not-exist" />)
+    })
+    await flushTicks(40, () => !!host.querySelector('[role="alert"]'))
+    expect(host.querySelector('[role="alert"]')).not.toBeNull()
+    const back = [...host.querySelectorAll<HTMLAnchorElement>('a[href]')].find(
+      (a) => a.textContent?.trim() === 'Back to overlays',
+    )
+    expect(back?.getAttribute('href')).toBe('#/overlays')
   })
 })

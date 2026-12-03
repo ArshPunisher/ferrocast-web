@@ -15,25 +15,29 @@ test.describe('interactive widgets on desktop (1280 px)', () => {
     await open(page, 'overlays/ov-main')
 
     const inspector = page.getByRole('complementary', { name: 'Inspector' })
+    const addLayer = async (name: string) => {
+      await page.getByRole('button', { name: /^Add layer/ }).click()
+      await page
+        .getByRole('dialog', { name: 'Add widget' })
+        .getByRole('option', { name: new RegExp(`^${name}\\b`) })
+        .click()
+    }
 
-    // End credits: add from "More to add" menu and configure settings
-    await page.getByRole('button', { name: 'More to add' }).click()
-    await page.getByRole('menuitem', { name: 'End credits' }).click()
-    await expect(inspector.getByRole('heading', { name: 'End credits', level: 3 })).toBeVisible()
+    // End credits: add from Add layer dialog and configure settings
+    await addLayer('End credits')
+    await expect(inspector.getByRole('heading', { name: 'End credits', level: 2 })).toBeVisible()
     await page.getByLabel('Heading').fill('Stream Roll Call')
     await page.getByRole('checkbox', { name: 'Followers' }).uncheck()
     await page.getByLabel('Loop continuously').uncheck()
 
     // Emote wall: add and adjust physics + cap
-    await page.getByRole('button', { name: 'More to add' }).click()
-    await page.getByRole('menuitem', { name: 'Emote wall' }).click()
-    await expect(inspector.getByRole('heading', { name: 'Emote wall', level: 3 })).toBeVisible()
+    await addLayer('Emote wall')
+    await expect(inspector.getByRole('heading', { name: 'Emote wall', level: 2 })).toBeVisible()
     await page.getByLabel('Physics').selectOption('fountain')
 
     // Chat highlight: add and set auto-hide duration
-    await page.getByRole('button', { name: 'More to add' }).click()
-    await page.getByRole('menuitem', { name: 'Chat highlight' }).click()
-    await expect(inspector.getByRole('heading', { name: 'Chat highlight', level: 3 })).toBeVisible()
+    await addLayer('Chat highlight')
+    await expect(inspector.getByRole('heading', { name: 'Chat highlight', level: 2 })).toBeVisible()
     await page.getByLabel('Auto-hide after').selectOption('30')
 
     // Save overlay and verify clean WCAG AA compliance
@@ -97,10 +101,13 @@ test.describe('interactive widgets on phone (375 px)', () => {
     page,
   }) => {
     await open(page, 'overlays/ov-main')
-    const more = page.getByRole('button', { name: 'More to add' })
-    await more.scrollIntoViewIfNeeded()
-    await more.click()
-    await page.getByRole('menuitem', { name: 'End credits' }).click()
+    await page.getByRole('button', { name: 'Layers', exact: true }).click()
+    await page.getByRole('button', { name: /^Add layer/ }).click()
+    await page
+      .getByRole('dialog', { name: 'Add widget' })
+      .getByRole('option', { name: /^End credits\b/ })
+      .click()
+    await page.getByRole('button', { name: 'Inspector', exact: true }).click()
     await expect(page.getByLabel('Heading')).toBeVisible()
     await layoutSettled(page)
     await expect.poll(() => overflow(page)).toBeLessThanOrEqual(0)

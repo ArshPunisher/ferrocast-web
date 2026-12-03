@@ -1,0 +1,1103 @@
+import { act, useState } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  ApiError,
+  FerroClient,
+  type Overlay,
+  type OverlayState,
+  type RenderedAlert,
+  type Widget,
+} from '@ferrocast/api'
+import { Toaster, currentToasts, dismissToast } from '@ferrocast/ui'
+import { useLive } from '../../lib/store'
+import { OverlayEditor } from '../../screens/OverlayEditor'
+import { StageEditor } from './StageEditor'
+
+const previewFrames: Array<{ key: number; alert: RenderedAlert }> = []
+
+vi.mock('../AlertStage', () => ({
+  OverlayPreview: ({ testAlert }: { testAlert?: { key: number; alert: RenderedAlert } | null }) => {
+    if (testAlert && !previewFrames.some((f) => f.key === testAlert.key)) {
+      previewFrames.push(testAlert)
+    }
+    return (
+      <div
+        data-overlay-preview
+        data-test-alert-key={testAlert?.key ?? ''}
+        data-test-alert-title={testAlert?.alert.title ?? ''}
+      />
+    )
+  },
+}))
+
+let root: Root | null = null
+const originalInnerWidth = window.innerWidth
+const originalMatchMedia = window.matchMedia
+
+function setViewportWidth(width: number) {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
+  window.matchMedia = ((query: string) => {
+    const compact = width < 1024
+    const matches = query.includes('max-width: 1023px')
+      ? compact
+      : query.includes('min-width: 1024px')
+        ? !compact
+        : false
+    return {
+      matches,
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+      onchange: null,
+    }
+  }) as typeof window.matchMedia
+}
+
+function makeOverlay(widgets?: Widget[]): Overlay {
+  const defaultWidgets: Widget[] = [
+    {
+      id: 'w-alerts',
+      kind: 'alerts',
+      x: 660,
+      y: 120,
+      w: 600,
+      h: 220,
+      config: { theme: 'molten', rule_ids: null },
+    },
+    {
+      id: 'l-title',
+      kind: 'layer',
+      x: 200,
+      y: 120,
+      w: 320,
+      h: 80,
+      config: { type: 'text', text: 'Live Now', color: '#ffffff' },
+    },
+  ]
+  return {
+    id: 'ov-stage-test',
+    name: 'Main Stream',
+    width: 1920,
+    height: 1080,
+    url: 'http://127.0.0.1:4100/overlay/ov-stage-test',
+    updated_at: 1000,
+    design: null,
+    widgets: widgets ?? defaultWidgets,
+  }
+}
+
+const sampleState: OverlayState = {
+  goals: [],
+  labels: {},
+  viewers: {},
+  events: [],
+  chat: [],
+  poll: null,
+  giveaway: null,
+  credits: null,
+  chat_highlight: null,
+  links: null,
+}
+
+async function flush(turns = 12): Promise<void> {
+  for (let i = 0; i < turns; i += 1) {
+    await act(async () => {
+      await Promise.resolve()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+  }
+}
+
+function findButton(rootEl: HTMLElement, matcher: string | RegExp): HTMLButtonElement {
+  const btns = [...rootEl.querySelectorAll<HTMLButtonElement>('button')]
+  const hit = btns.find((b) => {
+    const aria = b.getAttribute('aria-label') ?? ''
+    const txt = b.textContent?.trim() ?? ''
+    return typeof matcher === 'string'
+      ? aria === matcher || txt === matcher
+      : matcher.test(aria) || matcher.test(txt)
+  })
+  if (!hit) throw new Error(`Missing button matching ${String(matcher)}`)
+  return hit
+}
+
+function renderStageHarness({
+  initialOverlay = makeOverlay(),
+  clientOverrides = {},
+}: {
+  initialOverlay?: Overlay
+  clientOverrides?: Partial<FerroClient>
+} = {}) {
+  const client = {
+    alertRules: vi.fn().mockResolvedValue([]),
+    test: vi.fn().mockResolvedValue({ ok: true, event_id: 'ev-1' }),
+    queueClear: vi.fn().mockResolvedValue({
+      paused: false,
+      muted: false,
+      playing: null,
+      waiting: [],
+    }),
+    ...clientOverrides,
+  } as unknown as FerroClient
+
+  useLive.setState({
+    conn: { client } as never,
+    queue: {
+      paused: false,
+      muted: false,
+      playing: null,
+      waiting: [
+        {
+          priority: 0,
+          enqueued_at: 1,
+          alert: {
+            alert_id: 'a1',
+            event_id: 'ev-a1',
+            rule_id: 'r1',
+            variation_id: 'v1',
+            kind: 'follow',
+            platform: 'twitch',
+            title: 'Queued follow',
+            body: '',
+            image: null,
+            sound: null,
+            volume: 80,
+            duration_ms: 4000,
+            layout: 'below',
+            css: '',
+            tts_text: null,
+            tts_audio: null,
+            test: true,
+            anim: {
+              in: 'fade',
+              out: 'fade',
+              text: 'none',
+              in_ms: 300,
+              out_ms: 300,
+              text_delay_ms: 0,
+            },
+          } satisfies RenderedAlert,
+        },
+      ],
+    },
+  })
+
+  function Harness() {
+    const [ov, setOv] = useState(initialOverlay)
+    return (
+      <>
+        <StageEditor
+          overlay={ov}
+          dirty={false}
+          saving={false}
+          saveError={null}
+          canUndo={false}
+          canRedo={false}
+          onUndo={vi.fn()}
+          onRedo={vi.fn()}
+          onSave={vi.fn()}
+          onDiscard={vi.fn()}
+          onWidgets={(widgets) => setOv((prev) => ({ ...prev, widgets }))}
+          brandLocked={false}
+          state={sampleState}
+          themes={[{ id: 'molten', name: 'Molten', description: '', pro: false }]}
+          goals={[]}
+          media={[]}
+          onGoalCreated={vi.fn()}
+          usesObs={true}
+          addingToObs={false}
+          onAddToObs={vi.fn()}
+          onAddToStudio={vi.fn()}
+        />
+        <Toaster />
+      </>
+    )
+  }
+
+  const host = document.body.appendChild(document.createElement('div'))
+  root = createRoot(host)
+  return { host, client, Harness }
+}
+
+describe('StageEditor', () => {
+  beforeEach(() => {
+    previewFrames.length = 0
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    ;(globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    HTMLElement.prototype.setPointerCapture = vi.fn()
+    HTMLElement.prototype.scrollIntoView = vi.fn()
+    setViewportWidth(1280)
+  })
+
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    document.body.innerHTML = ''
+    useLive.setState({ conn: null, queue: null, links: null, labels: null })
+    currentToasts().forEach((t) => dismissToast(t.id))
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalInnerWidth })
+    window.matchMedia = originalMatchMedia
+    vi.restoreAllMocks()
+  })
+
+  it('supports zoom presets (Fit, 50%, 100%, 200%) and Ctrl/Cmd +/-/0 shortcuts while skipping inputs', async () => {
+    const { host, Harness } = renderStageHarness()
+    await act(async () => root!.render(<Harness />))
+
+    expect(host.querySelector('[data-testid="stage-size-chip"]')?.textContent).toBe('1920 × 1080')
+    const surface = () => host.querySelector<HTMLElement>('[data-canvas-surface]')!
+    const zoomReadout = () => host.querySelector('[data-testid="stage-zoom-percent"]')?.textContent
+    expect(surface().className).toContain('fc-stage-fit-canvas')
+    expect(surface().closest('.fc-stage-fit-wrap')).not.toBeNull()
+    expect(surface().style.aspectRatio).toMatch(/1920\s*\/\s*1080/)
+
+    // Click explicit presets: 50%, 100%, 200%, Fit
+    await act(async () => findButton(host, '50%').click())
+    expect(surface().className).not.toContain('fc-stage-fit-canvas')
+    expect(surface().closest('.fc-stage-fit-wrap')).toBeNull()
+    expect(surface().style.width).toBe('960px')
+    expect(surface().style.height).toBe('540px')
+    expect(zoomReadout()).toBe('50%')
+
+    await act(async () => findButton(host, '100%').click())
+    expect(surface().style.width).toBe('1920px')
+    expect(surface().style.height).toBe('1080px')
+    expect(zoomReadout()).toBe('100%')
+
+    await act(async () => findButton(host, '200%').click())
+    expect(surface().style.width).toBe('3840px')
+    expect(surface().style.height).toBe('2160px')
+    expect(zoomReadout()).toBe('200%')
+
+    await act(async () => findButton(host, 'Fit').click())
+    expect(findButton(host, 'Fit').getAttribute('aria-pressed')).toBe('true')
+
+    // Ctrl/Cmd +/-/0 keyboard shortcuts
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '=', ctrlKey: true, bubbles: true }))
+    })
+    expect(zoomReadout()).toBe('50%')
+
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: '+', metaKey: true, shiftKey: true, bubbles: true }),
+      )
+    })
+    expect(zoomReadout()).toBe('67%')
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '-', ctrlKey: true, bubbles: true }))
+    })
+    expect(zoomReadout()).toBe('50%')
+
+    // Should ignore zoom shortcuts when focus is inside an editable input
+    await act(async () => {
+      const layer = host.querySelector<HTMLElement>(
+        '[role="button"][aria-label^="Text: Live Now"]',
+      )!
+      layer.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    const input = host.querySelector<HTMLInputElement>('input[type="number"]')!
+    await act(async () => {
+      input.focus()
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: '=', ctrlKey: true, bubbles: true }))
+    })
+    expect(zoomReadout()).toBe('50%')
+
+    // Blur input and press Meta+0 to reset back to Fit
+    await act(async () => {
+      input.blur()
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', metaKey: true, bubbles: true }))
+    })
+    expect(findButton(host, 'Fit').getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('nudges selected layers by 1 px normally and 10 px with Shift, and renders snap guides on drag', async () => {
+    const { host, Harness } = renderStageHarness()
+    await act(async () => root!.render(<Harness />))
+
+    const getLayer = () =>
+      host.querySelector<HTMLElement>('[role="button"][aria-label^="Text: Live Now"]')!
+
+    await act(async () => {
+      getLayer().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    })
+    expect(getLayer().getAttribute('aria-label')).toContain('at 201, 120,')
+
+    await act(async () => {
+      getLayer().dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', shiftKey: true, bubbles: true }),
+      )
+    })
+    expect(getLayer().getAttribute('aria-label')).toContain('at 201, 130,')
+
+    // Drag left onto x = 0 canvas edge and verify snap guide mounts during drag and clears on pointerup
+    await act(async () => findButton(host, '100%').click())
+    const surface = host.querySelector<HTMLElement>('[data-canvas-surface]')!
+    await act(async () => {
+      getLayer().dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 201, clientY: 130 }),
+      )
+    })
+    await act(async () => {
+      surface.dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, clientX: 4, clientY: 120 }),
+      )
+    })
+    expect(host.querySelector('[data-snap-guide="x"]')).not.toBeNull()
+    expect(getLayer().getAttribute('aria-label')).toContain('at 0, 120,')
+
+    await act(async () => {
+      surface.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+    })
+    expect(host.querySelector('[data-snap-guide="x"]')).toBeNull()
+  })
+
+  it('converts dock and inspector into focus-trapped Escape-closable drawers below 1024 px (including 375 px)', async () => {
+    setViewportWidth(375)
+    const { host, Harness } = renderStageHarness()
+    await act(async () => root!.render(<Harness />))
+
+    // Desktop dock and inspector are omitted inline so canvas uses full width
+    expect(host.querySelector('aside[aria-label="Layers dock"]')).toBeNull()
+    expect(host.querySelector('aside[aria-label="Inspector"]')).toBeNull()
+
+    const layersToggle = findButton(host, 'Layers')
+    const inspectorToggle = findButton(host, 'Inspector')
+    expect(layersToggle.getAttribute('aria-expanded')).toBe('false')
+
+    // Open Layers drawer
+    await act(async () => layersToggle.click())
+    const drawer = document.body.querySelector<HTMLElement>(
+      '[role="dialog"][aria-modal="true"][aria-label="Layers"]',
+    )!
+    expect(drawer).toBeTruthy()
+    expect(drawer.contains(document.activeElement)).toBe(true)
+
+    // Tab wraps within drawer instead of leaving into canvas behind
+    const focusables = [
+      ...drawer.querySelectorAll<HTMLElement>(
+        'a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])',
+      ),
+    ]
+    expect(focusables.length).toBeGreaterThan(1)
+    const last = focusables[focusables.length - 1]!
+    await act(async () => {
+      last.focus()
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    })
+    expect(document.activeElement).toBe(focusables[0])
+
+    // Escape closes drawer and restores focus to Layers toggle button
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(document.body.querySelector('[role="dialog"][aria-label="Layers"]')).toBeNull()
+    expect(document.activeElement).toBe(layersToggle)
+
+    // Open Inspector drawer and close with Escape restoring focus to Inspector toggle
+    await act(async () => inspectorToggle.click())
+    expect(document.body.querySelector('[role="dialog"][aria-label="Inspector"]')).toBeTruthy()
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(document.body.querySelector('[role="dialog"][aria-label="Inspector"]')).toBeNull()
+    expect(document.activeElement).toBe(inspectorToggle)
+  })
+
+  it('keeps Test in-editor only while Send to stream calls client.test and Clear queue calls client.queueClear', async () => {
+    const { host, client, Harness } = renderStageHarness()
+    await act(async () => root!.render(<Harness />))
+
+    // InfoTip accessible label must not collide with Test or Send to stream buttons
+    expect(findButton(host, 'About editor vs live broadcast')).toBeTruthy()
+    const streamNamedBtns = [...host.querySelectorAll<HTMLButtonElement>('button')].filter((b) =>
+      /send to stream/i.test(b.getAttribute('aria-label') ?? b.textContent ?? ''),
+    )
+    expect(streamNamedBtns).toHaveLength(1)
+    const testNamedBtns = [...host.querySelectorAll<HTMLButtonElement>('button')].filter((b) =>
+      /\btest\b/i.test(b.getAttribute('aria-label') ?? b.textContent ?? ''),
+    )
+    expect(testNamedBtns).toHaveLength(1)
+
+    // Test (editor-only preview)
+    await act(async () => findButton(host, 'Test').click())
+    expect(client.test).not.toHaveBeenCalled()
+    expect(previewFrames).toHaveLength(1)
+    expect(previewFrames[0]?.alert.kind).toBe('follow')
+
+    // Pick another kind and click Send to stream
+    const select = host.querySelector<HTMLSelectElement>('select[aria-label="Test alert kind"]')!
+    await act(async () => {
+      select.value = 'subscription'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await act(async () => findButton(host, 'Send to stream').click())
+    await flush()
+    expect(client.test).toHaveBeenCalledTimes(1)
+    expect(client.test).toHaveBeenCalledWith('subscription')
+
+    // Clear queue
+    await act(async () => findButton(host, /^Clear queue/).click())
+    await flush()
+    expect(client.queueClear).toHaveBeenCalledTimes(1)
+    expect(useLive.getState().queue?.waiting).toEqual([])
+  })
+
+  it('renders empty card outside viewport, opens AddPanel with search focus, restores focus on Escape, inserts via search+Enter, and caps at 40 layers', async () => {
+    const { host, Harness } = renderStageHarness({
+      initialOverlay: makeOverlay([]),
+    })
+    await act(async () => root!.render(<Harness />))
+
+    const viewport = host.querySelector<HTMLElement>('[data-stage-viewport]')!
+    const emptyRegion = host.querySelector<HTMLElement>(
+      '[role="region"][aria-label="Empty overlay"]',
+    )!
+    expect(emptyRegion).toBeTruthy()
+    expect(viewport.contains(emptyRegion)).toBe(false)
+
+    const addButtons = [...host.querySelectorAll<HTMLButtonElement>('button')].filter((b) =>
+      /^Add layer/.test(b.getAttribute('aria-label') ?? b.textContent?.trim() ?? ''),
+    )
+    expect(addButtons).toHaveLength(1)
+    const addBtn = addButtons[0]!
+    expect(addBtn.disabled).toBe(false)
+    expect(findButton(host, 'About adding layers')).toBeTruthy()
+
+    // Opening from empty overlay card opens AddPanel popover and focuses Search widgets
+    await act(async () => findButton(host, 'Add your first layer').click())
+    const addDialog = document.body.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Add widget"]',
+    )!
+    expect(addDialog).toBeTruthy()
+    const search = addDialog.querySelector<HTMLInputElement>('input[aria-label="Search widgets"]')!
+    expect(search).toBeTruthy()
+    expect(document.activeElement).toBe(search)
+
+    // Escape closes AddPanel and returns focus to the dock Add button
+    await act(async () => {
+      search.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      )
+    })
+    expect(document.body.querySelector('[role="dialog"][aria-label="Add widget"]')).toBeNull()
+    expect(document.activeElement).toBe(addBtn)
+
+    // Reopen via dock Add button, search "text", and press Enter to insert and select it
+    await act(async () => addBtn.click())
+    const openDialog = document.body.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Add widget"]',
+    )!
+    const openSearch = openDialog.querySelector<HTMLInputElement>(
+      'input[aria-label="Search widgets"]',
+    )!
+    expect(document.activeElement).toBe(openSearch)
+
+    const setVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => {
+      setVal.call(openSearch, 'text')
+      openSearch.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      openSearch.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      )
+    })
+
+    expect(host.querySelector('[role="region"][aria-label="Empty overlay"]')).toBeNull()
+    expect(document.body.querySelector('[role="dialog"][aria-label="Add widget"]')).toBeNull()
+    expect(
+      host.querySelector('[role="button"][aria-label^="Text:"]')?.getAttribute('aria-pressed'),
+    ).toBe('true')
+
+    // Motion background inserts at the bottom of the layer stack
+    await act(async () => findButton(host, /^Add layer/).click())
+    const nextDialog = document.body.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Add widget"]',
+    )!
+    const nextSearch = nextDialog.querySelector<HTMLInputElement>(
+      'input[aria-label="Search widgets"]',
+    )!
+    await act(async () => {
+      setVal.call(nextSearch, 'motion background')
+      nextSearch.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      nextSearch.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      )
+    })
+    const layerItems = [...host.querySelectorAll('section[aria-label="Layers"] ul > li')]
+    expect(layerItems).toHaveLength(2)
+    expect(layerItems[0]?.textContent).toContain('Text: Your text here')
+    expect(layerItems[1]?.textContent).toContain('Hex pulse')
+
+    await act(async () => root?.unmount())
+    root = null
+    document.body.innerHTML = ''
+
+    // 40-layer cap prevents inserting a 41st layer and displays the exact limit message
+    const fullWidgets: Widget[] = Array.from({ length: 40 }, (_, i) => ({
+      id: `l-${i}`,
+      kind: 'layer',
+      x: 40,
+      y: 40,
+      w: 160,
+      h: 48,
+      config: { type: 'text', text: `Layer ${i}`, color: '#ffffff' },
+    }))
+    const fullHarness = renderStageHarness({
+      initialOverlay: makeOverlay(fullWidgets),
+    })
+    await act(async () => root!.render(<fullHarness.Harness />))
+    await act(async () => findButton(fullHarness.host, /^Add layer/).click())
+    const fullDialog = document.body.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Add widget"]',
+    )!
+    expect(fullDialog.textContent).toContain('A layout can hold up to 40 layers.')
+    expect(fullDialog.textContent).toContain('Remove one first.')
+    const fullSearch = fullDialog.querySelector<HTMLInputElement>(
+      'input[aria-label="Search widgets"]',
+    )!
+    await act(async () => {
+      fullSearch.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      )
+    })
+    expect(fullHarness.host.querySelectorAll('section[aria-label="Layers"] ul > li')).toHaveLength(
+      40,
+    )
+  })
+
+  it('disables Zoom out at Fit below 25%, disables Zoom in at 300%, and skips Ctrl/Cmd+Arrow on canvas', async () => {
+    setViewportWidth(375)
+    const cwSpy = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+    cwSpy.mockImplementation(function (this: HTMLElement) {
+      return this.dataset.stageViewport !== undefined ? 343 : 0
+    })
+    const chSpy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+    chSpy.mockImplementation(function (this: HTMLElement) {
+      return this.dataset.stageViewport !== undefined ? 500 : 0
+    })
+
+    try {
+      const { host, Harness } = renderStageHarness()
+      await act(async () => root!.render(<Harness />))
+
+      const zoomOutBtn = findButton(host, 'Zoom out')
+      const zoomInBtn = findButton(host, 'Zoom in')
+      expect(host.querySelector('[data-testid="stage-zoom-percent"]')?.textContent).toBe('16%')
+      expect(findButton(host, 'Fit').getAttribute('aria-pressed')).toBe('true')
+      expect(zoomOutBtn.disabled).toBe(true)
+      expect(zoomInBtn.disabled).toBe(false)
+
+      // Ctrl+- does not zoom IN to 25% when already at 16% Fit
+      await act(async () => {
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: '-', ctrlKey: true, bubbles: true }),
+        )
+      })
+      expect(host.querySelector('[data-testid="stage-zoom-percent"]')?.textContent).toBe('16%')
+      expect(findButton(host, 'Fit').getAttribute('aria-pressed')).toBe('true')
+
+      // Zoom in goes to 25%, enabling Zoom out back to 16% Fit
+      await act(async () => zoomInBtn.click())
+      expect(host.querySelector('[data-testid="stage-zoom-percent"]')?.textContent).toBe('25%')
+      expect(zoomOutBtn.disabled).toBe(false)
+      await act(async () => zoomOutBtn.click())
+      expect(host.querySelector('[data-testid="stage-zoom-percent"]')?.textContent).toBe('16%')
+      expect(findButton(host, 'Fit').getAttribute('aria-pressed')).toBe('true')
+
+      // Step to 300% and verify Zoom in disables at ceiling
+      for (let i = 0; i < 12; i += 1) {
+        if (zoomInBtn.disabled) break
+        await act(async () => zoomInBtn.click())
+      }
+      expect(host.querySelector('[data-testid="stage-zoom-percent"]')?.textContent).toBe('300%')
+      expect(zoomInBtn.disabled).toBe(true)
+
+      // Ctrl/Cmd+Arrow must not nudge selected canvas layer
+      const layer = host.querySelector<HTMLElement>(
+        '[role="button"][aria-label^="Text: Live Now"]',
+      )!
+      await act(async () => {
+        layer.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true, bubbles: true }),
+        )
+        layer.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowDown', metaKey: true, bubbles: true }),
+        )
+      })
+      expect(layer.getAttribute('aria-label')).toContain('at 200, 120,')
+    } finally {
+      cwSpy.mockRestore()
+      chSpy.mockRestore()
+    }
+  })
+
+  it('mounts AddPanel inside compact Layers drawer below 1024 px, restores focus on Escape, and keeps focus in Inspector drawer on remove', async () => {
+    setViewportWidth(375)
+    const { host, Harness } = renderStageHarness()
+    await act(async () => root!.render(<Harness />))
+
+    // Open compact Layers drawer and launch inline AddPanel inside drawer
+    const layersBtn = findButton(host, 'Layers')
+    await act(async () => layersBtn.click())
+    const layersDrawer = document.body.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Layers"]',
+    )!
+    const drawerButtons = [...layersDrawer.querySelectorAll<HTMLButtonElement>('button')]
+    const drawerAddButtons = drawerButtons.filter((b) =>
+      /^Add layer/.test(b.getAttribute('aria-label') ?? b.textContent?.trim() ?? ''),
+    )
+    expect(drawerAddButtons).toHaveLength(1)
+    const addBtn = drawerAddButtons[0]!
+    await act(async () => addBtn.click())
+
+    const addDialog = layersDrawer.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Add widget"]',
+    )!
+    expect(addDialog).toBeTruthy()
+    const search = addDialog.querySelector<HTMLInputElement>('input[aria-label="Search widgets"]')!
+    expect(document.activeElement).toBe(search)
+
+    // Tab inside inline AddPanel stays trapped inside Layers drawer
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    })
+    expect(layersDrawer.contains(document.activeElement)).toBe(true)
+
+    // First Escape closes only AddPanel, keeping Layers drawer open and restoring focus to Add
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(layersDrawer.querySelector('[role="dialog"][aria-label="Add widget"]')).toBeNull()
+    expect(document.body.querySelector('[role="dialog"][aria-label="Layers"]')).toBeTruthy()
+    expect(document.activeElement).toBe(addBtn)
+
+    // Second Escape closes Layers drawer and restores focus to Layers toggle button
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(document.body.querySelector('[role="dialog"][aria-label="Layers"]')).toBeNull()
+    expect(document.activeElement).toBe(layersBtn)
+
+    // Empty overlay card at 375 px opens Layers drawer with AddPanel inside and focuses search
+    await act(async () => root?.unmount())
+    root = null
+    document.body.innerHTML = ''
+    const emptyHarness = renderStageHarness({ initialOverlay: makeOverlay([]) })
+    await act(async () => root!.render(<emptyHarness.Harness />))
+    await act(async () => findButton(emptyHarness.host, 'Add your first layer').click())
+    const emptyDrawer = document.body.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Layers"]',
+    )!
+    const emptyAddDialog = emptyDrawer.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Add widget"]',
+    )!
+    expect(emptyAddDialog).toBeTruthy()
+    const emptySearch = emptyAddDialog.querySelector<HTMLInputElement>(
+      'input[aria-label="Search widgets"]',
+    )!
+    expect(document.activeElement).toBe(emptySearch)
+
+    await act(async () => root?.unmount())
+    root = null
+    document.body.innerHTML = ''
+    const nextHarness = renderStageHarness()
+    await act(async () => root!.render(<nextHarness.Harness />))
+
+    // Select Text layer, open Inspector drawer, verify delete keeps focus inside drawer
+    const layer = nextHarness.host.querySelector<HTMLElement>(
+      '[role="button"][aria-label^="Text: Live Now"]',
+    )!
+    await act(async () => {
+      layer.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    await act(async () => findButton(nextHarness.host, 'Inspector').click())
+    const inspectorDrawer = document.body.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Inspector"]',
+    )!
+    const removeBtn = findButton(inspectorDrawer, 'Remove layer')
+    await act(async () => removeBtn.click())
+
+    expect(document.body.querySelector('[role="dialog"][aria-label="Inspector"]')).toBeTruthy()
+    expect(inspectorDrawer.contains(document.activeElement)).toBe(true)
+    expect(document.activeElement).not.toBe(document.body)
+  })
+
+  it('edits Position X/Y/W/H once without live clamping, supports Enter/Escape, disables controls when locked, and keeps exact <0.01 scale', async () => {
+    const cwSpy = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+    cwSpy.mockImplementation(function (this: HTMLElement) {
+      return this.dataset.stageViewport !== undefined ? 60 : 0
+    })
+    const chSpy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+    chSpy.mockImplementation(function (this: HTMLElement) {
+      return this.dataset.stageViewport !== undefined ? 50 : 0
+    })
+
+    try {
+      const largeOverlay: Overlay = {
+        ...makeOverlay(),
+        width: 7680,
+        height: 4320,
+      }
+      const { host, Harness } = renderStageHarness({ initialOverlay: largeOverlay })
+      await act(async () => root!.render(<Harness />))
+
+      // Canvas surface uses exact fit scale (< 0.01) instead of clamping to 0.01
+      const surface = host.querySelector<HTMLElement>('[data-canvas-surface]')!
+      expect(Number.parseFloat(surface.style.width)).toBeLessThan(70)
+
+      const layer = host.querySelector<HTMLElement>(
+        '[role="button"][aria-label^="Text: Live Now"]',
+      )!
+      await act(async () => {
+        layer.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+      })
+      expect(layer.querySelector('[data-dimension-badge]')).toBeNull()
+      expect(surface.querySelector('[data-dimension-badge="l-title"]')?.textContent).toBe(
+        '320 × 80',
+      )
+
+      const inspector = host.querySelector<HTMLElement>('aside[aria-label="Inspector"]')!
+      expect(inspector.querySelectorAll('h3')).toHaveLength(0)
+      expect(inspector.textContent).not.toContain('Exact position')
+      const labelTexts = [...inspector.querySelectorAll('label')].map((l) => l.textContent?.trim())
+      expect(labelTexts.filter((t) => t === 'X')).toHaveLength(1)
+      expect(labelTexts.filter((t) => t === 'W')).toHaveLength(1)
+
+      const inputFor = (name: string) => {
+        const lbl = [...inspector.querySelectorAll('label')].find(
+          (l) => l.textContent?.trim() === name,
+        )!
+        return inspector.querySelector<HTMLInputElement>(`#${lbl.getAttribute('for')!}`)!
+      }
+      const setVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      const typeIn = async (input: HTMLInputElement, val: string) => {
+        await act(async () => {
+          input.focus()
+          setVal.call(input, val)
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+      }
+
+      const wInput = inputFor('W')
+      await typeIn(wInput, '2')
+      expect(wInput.value).toBe('2')
+      await act(async () => {
+        wInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      })
+      expect(wInput.value).toBe('40')
+      expect(layer.getAttribute('aria-label')).toContain('40 by 80')
+
+      await typeIn(wInput, '999')
+      await act(async () => {
+        wInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      })
+      expect(wInput.value).toBe('40')
+
+      // Locking layer disables inspector buttons, inputs, and settings fieldset
+      await act(async () => findButton(host, /^Lock Text: Live Now|^Lock Live Now/).click())
+      expect(findButton(inspector, 'Duplicate').disabled).toBe(true)
+      expect(findButton(inspector, 'Remove layer').disabled).toBe(true)
+      expect(inputFor('W').disabled).toBe(true)
+      expect(inspector.querySelector('fieldset')?.disabled).toBe(true)
+    } finally {
+      cwSpy.mockRestore()
+      chSpy.mockRestore()
+    }
+  })
+
+  it('renders loading, load error with Retry, save failure with Retry, and Saved state in OverlayEditor', async () => {
+    let resolveLoad!: (o: Overlay) => void
+    let failNextLoad = true
+    const ov = makeOverlay()
+    const overlaySpy = vi.fn().mockImplementation((id: string) => {
+      if (failNextLoad) {
+        return Promise.reject(
+          new ApiError(500, 'load_failed', `Load failed for ${id}`, 'Try again in a moment.'),
+        )
+      }
+      return new Promise<Overlay>((resolve) => {
+        resolveLoad = resolve
+      })
+    })
+    const saveOverlaySpy = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new ApiError(500, 'disk_full', 'Disk full', 'Free space and try again.'),
+      )
+      .mockResolvedValueOnce({ ...ov, updated_at: 2000 })
+
+    const client = {
+      overlay: overlaySpy,
+      saveOverlay: saveOverlaySpy,
+      themes: vi
+        .fn()
+        .mockResolvedValue([{ id: 'molten', name: 'Molten', description: '', pro: false }]),
+      goals: vi.fn().mockResolvedValue([]),
+      credits: vi.fn().mockResolvedValue({
+        followers: [],
+        subs: [],
+        gifters: [],
+        tippers: [],
+        raiders: [],
+        mods: [],
+      }),
+      chatHighlight: vi.fn().mockResolvedValue(null),
+      media: vi.fn().mockResolvedValue([]),
+      links: vi.fn().mockResolvedValue(null),
+      labels: vi.fn().mockResolvedValue(null),
+      alertRules: vi.fn().mockResolvedValue([]),
+      test: vi.fn(),
+      queueClear: vi.fn(),
+    } as unknown as FerroClient
+
+    useLive.setState({ conn: { client } as never })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+
+    await act(async () => {
+      root!.render(
+        <>
+          <OverlayEditor id={ov.id} />
+          <Toaster />
+        </>,
+      )
+    })
+    await flush()
+
+    // Load error state + Retry
+    expect(host.textContent).toContain('Load failed')
+    failNextLoad = false
+    await act(async () => findButton(host, 'Try again').click())
+
+    // Loading state while overlay promise is pending
+    expect(host.querySelector('[role="status"][aria-label="Loading overlay editor"]')).toBeTruthy()
+    await act(async () => resolveLoad(structuredClone(ov)))
+    await flush()
+
+    // Saved initial state
+    const statusBar = host.querySelector<HTMLElement>('[data-testid="overlay-status-bar"]')!
+    expect(statusBar.textContent).toContain('Saved')
+
+    // Dirty + Save failure -> inline error & Retry -> succeeds cleanly to Saved
+    const layer = host.querySelector<HTMLElement>('[role="button"][aria-label^="Text: Live Now"]')!
+    await act(async () => {
+      layer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    })
+    await act(async () => findButton(statusBar, 'Save').click())
+    await flush()
+
+    expect(statusBar.querySelector('[role="alert"]')).toBeTruthy()
+    expect(findButton(statusBar, 'Retry')).toBeTruthy()
+
+    await act(async () => findButton(statusBar, 'Retry').click())
+    await flush()
+    expect(saveOverlaySpy).toHaveBeenCalledTimes(2)
+    expect(statusBar.textContent).toContain('Saved')
+  })
+
+  it('inserts from AddPanel through OverlayEditor, selects the widget, and supports Undo/Redo', async () => {
+    const ov = makeOverlay()
+    const client = {
+      overlay: vi.fn().mockResolvedValue(structuredClone(ov)),
+      saveOverlay: vi.fn().mockResolvedValue(ov),
+      themes: vi
+        .fn()
+        .mockResolvedValue([{ id: 'molten', name: 'Molten', description: '', pro: false }]),
+      goals: vi.fn().mockResolvedValue([]),
+      credits: vi.fn().mockResolvedValue({
+        followers: [],
+        subs: [],
+        gifters: [],
+        tippers: [],
+        raiders: [],
+        mods: [],
+      }),
+      chatHighlight: vi.fn().mockResolvedValue(null),
+      media: vi.fn().mockResolvedValue([]),
+      links: vi.fn().mockResolvedValue(null),
+      labels: vi.fn().mockResolvedValue(null),
+      alertRules: vi.fn().mockResolvedValue([]),
+      test: vi.fn(),
+      queueClear: vi.fn(),
+    } as unknown as FerroClient
+
+    useLive.setState({ conn: { client } as never })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+
+    await act(async () => {
+      root!.render(
+        <>
+          <OverlayEditor id={ov.id} />
+          <Toaster />
+        </>,
+      )
+    })
+    await flush()
+
+    const statusBar = host.querySelector<HTMLElement>('[data-testid="overlay-status-bar"]')!
+    expect(statusBar.textContent).toContain('Saved')
+    expect(host.querySelectorAll('section[aria-label="Layers"] ul > li')).toHaveLength(2)
+
+    await act(async () => findButton(host, /^Add layer/).click())
+    const addDialog = document.body.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Add widget"]',
+    )!
+    expect(addDialog).toBeTruthy()
+    const search = addDialog.querySelector<HTMLInputElement>('input[aria-label="Search widgets"]')!
+    expect(document.activeElement).toBe(search)
+
+    const setVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => {
+      setVal.call(search, 'chat box')
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      search.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      )
+    })
+
+    expect(document.body.querySelector('[role="dialog"][aria-label="Add widget"]')).toBeNull()
+    expect(host.querySelectorAll('section[aria-label="Layers"] ul > li')).toHaveLength(3)
+    expect(statusBar.textContent).toContain('Unsaved')
+    const selectedBtn = host.querySelector<HTMLElement>(
+      '[data-canvas-surface] [role="button"][aria-pressed="true"]',
+    )
+    expect(selectedBtn?.getAttribute('aria-label')).toContain('Chat')
+
+    await act(async () => findButton(host, 'Undo').click())
+    expect(host.querySelectorAll('section[aria-label="Layers"] ul > li')).toHaveLength(2)
+    expect(statusBar.textContent).toContain('Saved')
+
+    await act(async () => findButton(host, 'Redo').click())
+    expect(host.querySelectorAll('section[aria-label="Layers"] ul > li')).toHaveLength(3)
+    expect(statusBar.textContent).toContain('Unsaved')
+  })
+
+  it('Escape deselects the selected layer unless focus is in a field or a dialog is open (R4-2)', async () => {
+    const { host, Harness } = renderStageHarness()
+    await act(async () => root!.render(<Harness />))
+    const selectedLayer = () =>
+      host.querySelector<HTMLElement>('[data-canvas-surface] [role="button"][aria-pressed="true"]')
+
+    const row = [
+      ...host.querySelectorAll<HTMLButtonElement>('section[aria-label="Layers"] ul > li > button'),
+    ].find((b) => b.textContent?.includes('Live Now') || b.textContent?.includes('Text'))!
+    await act(async () => row.click())
+    expect(selectedLayer()).not.toBeNull()
+
+    // Escape inside an inspector field must not drop the selection (it cancels the edit)
+    const field = host.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+      'aside[aria-label="Inspector"] input, aside[aria-label="Inspector"] textarea',
+    )!
+    await act(async () => {
+      field.focus()
+      field.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      )
+    })
+    expect(selectedLayer()).not.toBeNull()
+
+    // Escape from the layers list or the canvas clears the selection
+    await act(async () => {
+      row.focus()
+      row.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      )
+    })
+    expect(selectedLayer()).toBeNull()
+    expect(host.querySelector('aside[aria-label="Inspector"]')?.textContent).toContain(
+      'Select a layer',
+    )
+  })
+
+  it('focuses the new layer on the canvas after inserting from Add, at desktop and compact widths (R4-4)', async () => {
+    const insertViaSearch = async (host: HTMLElement) => {
+      const dialog = document.body.querySelector<HTMLElement>(
+        '[role="dialog"][aria-label="Add widget"]',
+      )!
+      const search = dialog.querySelector<HTMLInputElement>('input[aria-label="Search widgets"]')!
+      const setVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      await act(async () => {
+        setVal.call(search, 'text')
+        search.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await act(async () => {
+        search.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+        )
+      })
+      await flush(6)
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 60))
+      })
+      return host
+    }
+
+    // Desktop
+    {
+      const { host, Harness } = renderStageHarness()
+      await act(async () => root!.render(<Harness />))
+      await act(async () => findButton(host, /^Add layer/).click())
+      await insertViaSearch(host)
+      const active = document.activeElement as HTMLElement | null
+      expect(active?.getAttribute('role')).toBe('button')
+      expect(active?.getAttribute('aria-pressed')).toBe('true')
+      expect(active?.getAttribute('aria-label') ?? '').toMatch(/^Text: Your text here layer at/)
+      expect(host.querySelector('aside[aria-label="Inspector"]')?.textContent).toContain('Text')
+      await act(async () => root?.unmount())
+      root = null
+      document.body.innerHTML = ''
+    }
+
+    // Compact: Layers drawer closes after insert; focus must land on the new layer, not the toggle
+    setViewportWidth(375)
+    const { host, Harness } = renderStageHarness()
+    await act(async () => root!.render(<Harness />))
+    await act(async () => findButton(host, 'Layers').click())
+    await act(async () => findButton(document.body, /^Add layer/).click())
+    await insertViaSearch(host)
+    expect(document.body.querySelector('[role="dialog"][aria-label="Layers"]')).toBeNull()
+    const active = document.activeElement as HTMLElement | null
+    expect(active?.getAttribute('aria-label') ?? '').toMatch(/^Text: Your text here layer at/)
+  })
+
+  it('closes the Layers drawer on one Escape even while an unrelated info tip is still fading out (R4-5)', async () => {
+    setViewportWidth(375)
+    const { host, Harness } = renderStageHarness()
+    await act(async () => root!.render(<Harness />))
+    await act(async () => findButton(host, 'Layers').click())
+    const drawer = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Layers"]')!
+
+    // Tab through the (i) tip, which opens its bubble on focus and hides it ~120 ms after blur
+    const tipBtn = findButton(drawer, 'About adding layers')
+    await act(async () => tipBtn.focus())
+    expect(document.body.querySelector('[role="tooltip"]')).not.toBeNull()
+    const row = drawer.querySelector<HTMLButtonElement>(
+      'section[aria-label="Layers"] ul > li > button',
+    )!
+    await act(async () => row.focus())
+    expect(document.body.querySelector('[role="tooltip"]')).not.toBeNull()
+
+    await act(async () => {
+      row.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      )
+    })
+    expect(document.body.querySelector('[role="dialog"][aria-label="Layers"]')).toBeNull()
+  })
+})

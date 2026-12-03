@@ -44,55 +44,59 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
     await open(page, 'overlays/ov-main')
     await settled(page)
 
-    const textBtn = page.getByRole('toolbar', { name: 'Canvas' }).getByRole('button', {
-      name: 'Text',
-      exact: true,
-    })
+    const addText = async () => {
+      await page.getByRole('button', { name: /^Add layer/ }).click()
+      await page
+        .getByRole('dialog', { name: 'Add widget' })
+        .getByRole('option', { name: /^Text\b/ })
+        .click()
+    }
     for (let i = 0; i < 6; i++) {
-      await textBtn.click()
+      await addText()
     }
     await settled(page)
 
     const layersRegion = page
-      .locator('aside[aria-label="Inspector"]')
+      .locator('aside[aria-label="Layers dock"]')
       .getByRole('region', { name: 'Layers' })
     await expect(layersRegion).toBeVisible()
 
     await expect
       .poll(() =>
         page.evaluate(() => {
-          const aside = document.querySelector('aside[aria-label="Inspector"]')
-          const list = aside?.querySelector('ul[aria-label="Layers, top first"]')
-          if (!aside || !list) return { ready: false }
+          const dock = document.querySelector('aside[aria-label="Layers dock"]')
+          const insp = document.querySelector('aside[aria-label="Inspector"]')
+          const list = dock?.querySelector('ul[aria-label="Layers, top first"]')
+          if (!dock || !insp || !list) return { ready: false }
+          const hasInnerScroller = (root: Element) =>
+            [...root.querySelectorAll('*')].some((el) => {
+              const s = getComputedStyle(el)
+              return (
+                (s.overflowY === 'auto' || s.overflowY === 'scroll') &&
+                el.scrollHeight > el.clientHeight + 1
+              )
+            })
           const listStyle = getComputedStyle(list)
-          const asideStyle = getComputedStyle(aside)
-          const scrollableDescendants = [...aside.querySelectorAll('*')].filter((el) => {
-            const s = getComputedStyle(el)
-            return (
-              (s.overflowY === 'auto' || s.overflowY === 'scroll') &&
-              el.scrollHeight > el.clientHeight + 1
-            )
-          })
           return {
             ready: true,
-            asideOverflowY: asideStyle.overflowY,
+            dockOverflowY: getComputedStyle(dock).overflowY,
+            inspOverflowY: getComputedStyle(insp).overflowY,
             listOverflowY: listStyle.overflowY,
             listFits: list.scrollHeight <= list.clientHeight + 1,
-            scrollableDescendants: scrollableDescendants.length,
+            dockNestedScrollers: hasInnerScroller(dock),
+            inspNestedScrollers: hasInnerScroller(insp),
             docFits: document.documentElement.scrollHeight <= window.innerHeight + 1,
-            listScrollH: list.scrollHeight,
-            listClientH: list.clientHeight,
-            docScrollH: document.documentElement.scrollHeight,
-            innerH: window.innerHeight,
           }
         }),
       )
       .toMatchObject({
         ready: true,
-        asideOverflowY: 'auto',
+        dockOverflowY: 'auto',
+        inspOverflowY: 'auto',
         listOverflowY: 'visible',
         listFits: true,
-        scrollableDescendants: 0,
+        dockNestedScrollers: false,
+        inspNestedScrollers: false,
         docFits: true,
       })
   })
@@ -105,9 +109,10 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
     await settled(page)
 
     const canvas = page.locator('[role="group"][aria-label$="layout, 1920 by 1080"]')
-    const toolbar = page.getByRole('toolbar', { name: 'Canvas' })
+    const sizeChip = page.getByTestId('stage-size-chip')
     const statusBar = page.getByTestId('overlay-status-bar')
     await expect(canvas).toBeVisible()
+    await expect(sizeChip).toBeVisible()
     await expect(statusBar).toBeVisible()
     await expect(statusBar).toContainText('Saved')
 
@@ -132,11 +137,6 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
             yDiffOk: Math.abs(curCanvas.y - beforeCanvas.y) <= 1,
             barHeightDiffOk: Math.abs(curBar.height - beforeBar.height) <= 1,
             docScrollOk: doc.scrollH <= doc.innerH + 1,
-            curCanvas,
-            beforeCanvas,
-            curBarHeight: curBar.height,
-            beforeBarHeight: beforeBar.height,
-            doc,
           }
         })
         .toMatchObject({
@@ -150,20 +150,21 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
         })
     }
 
-    // Add a Text layer (first edit brings up Unsaved layout bar).
-    await toolbar.getByRole('button', { name: 'Text', exact: true }).click()
-    await expect(
-      page.getByText('Unsaved layout. Your stream keeps the old one until you save.'),
-    ).toBeVisible()
+    // Add a Text layer (first edit brings up Unsaved actions in the top status bar).
+    await page.getByRole('button', { name: /^Add layer/ }).click()
+    await page
+      .getByRole('dialog', { name: 'Add widget' })
+      .getByRole('option', { name: /^Text\b/ })
+      .click()
+    await expect(statusBar).toContainText('Unsaved')
     await assertSteady()
 
     await expect
       .poll(async () => {
-        const toolbarBox = await toolbar.boundingBox()
+        const chipBox = await sizeChip.boundingBox()
         const barBox = await statusBar.boundingBox()
-        if (!toolbarBox || !barBox) return false
-        const gap = barBox.y - (toolbarBox.y + toolbarBox.height)
-        return gap >= 0 && gap <= 24
+        if (!chipBox || !barBox) return false
+        return Math.abs(barBox.y - chipBox.y) <= 24
       })
       .toBe(true)
 
@@ -237,17 +238,14 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
       await expect(canvas).toBeVisible()
       await expect.poll(async () => (await canvas.boundingBox())?.height ?? 0).toBeGreaterThan(150)
 
+      await page.getByRole('button', { name: 'Layers', exact: true }).click()
+      await page.getByRole('button', { name: /^Add layer/ }).click()
       await page
-        .getByRole('toolbar', { name: 'Canvas' })
-        .getByRole('button', {
-          name: 'Text',
-          exact: true,
-        })
+        .getByRole('dialog', { name: 'Add widget' })
+        .getByRole('option', { name: /^Text\b/ })
         .click()
-      const unsaved = page.getByText(
-        'Unsaved layout. Your stream keeps the old one until you save.',
-      )
-      await expect(unsaved).toBeVisible()
+      const statusBar = page.getByTestId('overlay-status-bar')
+      await expect(statusBar).toContainText('Unsaved')
 
       await expect
         .poll(() =>
@@ -258,7 +256,7 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
       if (vp.width === 375) {
         await expect
           .poll(async () => {
-            const barBox = await page.getByTestId('overlay-status-bar').boundingBox()
+            const barBox = await statusBar.boundingBox()
             const tabBox = await page.locator('[data-tab-bar]').boundingBox()
             if (!barBox || !tabBox) return Number.POSITIVE_INFINITY
             return barBox.y + barBox.height - tabBox.y
@@ -278,27 +276,11 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
     await expect(canvas).toBeVisible()
     await expect.poll(async () => (await canvas.boundingBox())?.height ?? 0).toBeGreaterThan(280)
 
-    // Select a widget so the inspector mini-header renders, then jump to Layers and scroll.
-    await page
-      .getByRole('button', { name: /Goal widget/ })
-      .first()
-      .click()
-    const jumpBtn = page.locator('aside[aria-label="Inspector"] button', {
-      hasText: /^Layers \(/,
-    })
-    await jumpBtn.click()
-    await expect
-      .poll(async () => {
-        const headerBox = await page.locator('header').first().boundingBox()
-        const layersHeadingBox = await page
-          .locator('aside[aria-label="Inspector"]')
-          .getByRole('heading', { name: 'Layers', level: 2 })
-          .boundingBox()
-        if (!headerBox || !layersHeadingBox) return Number.NEGATIVE_INFINITY
-        return layersHeadingBox.y - (headerBox.y + headerBox.height)
-      })
-      .toBeGreaterThanOrEqual(-1)
-    await expect(page.locator('.fc-overlay-inspector-head')).toHaveCSS('position', 'static')
+    const layersHeading = page
+      .locator('aside[aria-label="Layers dock"]')
+      .getByRole('heading', { name: 'Layers', level: 2 })
+    await expect(layersHeading).toBeVisible()
+    await expect(page.locator('.fc-overlay-workspace')).toHaveCSS('overflow', 'visible')
   })
 
   for (const vp of [
@@ -330,7 +312,7 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
         return id
       })
       expect(createdId).toBeTruthy()
-      await expect(page.getByText(/Made from a built-in design/)).toBeVisible()
+      await expect(page.getByText(/Built-in design: keeps a small Ferrocast mark/)).toBeVisible()
       await demo(
         page,
         `(d) => d.broadcastLive({ v: 1, type: 'notice', data: { key: 'narrow-banner', level: 'warn', message: 'Encoder warning for narrow desktop check.' } })`,
@@ -342,9 +324,10 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
       ).toBeVisible()
       await expect(page.locator('[data-banners-wrap="true"]')).toHaveCount(0)
 
+      await page.getByRole('button', { name: /^Add layer/ }).click()
       await page
-        .getByRole('toolbar', { name: 'Canvas' })
-        .getByRole('button', { name: 'Text', exact: true })
+        .getByRole('dialog', { name: 'Add widget' })
+        .getByRole('option', { name: /^Text\b/ })
         .click()
 
       const statusBar = page.getByTestId('overlay-status-bar')
@@ -380,9 +363,10 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
       await open(page, 'overlays/ov-main')
       await settled(page)
 
+      await page.getByRole('button', { name: /^Add layer/ }).click()
       await page
-        .getByRole('toolbar', { name: 'Canvas' })
-        .getByRole('button', { name: 'Text', exact: true })
+        .getByRole('dialog', { name: 'Add widget' })
+        .getByRole('option', { name: /^Text\b/ })
         .click()
 
       const statusBar = page.getByTestId('overlay-status-bar')
@@ -404,7 +388,7 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
           const insetBottomRight =
             toastBox.x + toastBox.width > cfg.width / 2 &&
             toastBox.x + toastBox.width <= cfg.width - 8
-          return insetBottomRight && toastBox.y + toastBox.height - discardBox.y <= 1
+          return insetBottomRight && toastBox.y >= discardBox.y + discardBox.height
         })
         .toBe(true)
 

@@ -192,11 +192,13 @@ export function OverlayPreview({
   state,
   className,
   live = false,
+  testAlert,
 }: {
   overlay: Overlay
   state: OverlayState
-  className?: string
-  live?: boolean
+  className?: string | undefined
+  live?: boolean | undefined
+  testAlert?: { key: number; alert: RenderedAlert } | null | undefined
 }) {
   const [host, root] = useShadowRoot()
   const rt = useRef<OverlayRuntime | null>(null)
@@ -297,6 +299,13 @@ export function OverlayPreview({
     if (!rt.current || overlay === applied.current?.overlay) return
     schedule('config')
   }, [overlay])
+  const lastTestKey = useRef<number | null>(null)
+  useEffect(() => {
+    if (!rt.current || !testAlert || testAlert.key === lastTestKey.current) return
+    lastTestKey.current = testAlert.key
+    seq.current += 1
+    rt.current.apply({ v: 1, seq: seq.current, type: 'alert', data: testAlert.alert })
+  }, [testAlert, root, live])
   useEffect(() => {
     const prev = applied.current?.state
     if (!rt.current || !prev || state === prev) return

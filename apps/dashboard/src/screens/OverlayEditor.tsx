@@ -1,18 +1,18 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowArcLeft, ArrowArcRight, CaretLeft, Eye, EyeSlash } from '@phosphor-icons/react'
-import { DEFAULT_THEME, type Overlay, type OverlayState } from '@ferrocast/api'
-import { Button, Dialog, IconButton, Skeleton, cx, useToastAvoid } from '@ferrocast/ui'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { CaretLeft } from '@phosphor-icons/react'
+import { DEFAULT_THEME, describeError, type Overlay, type OverlayState } from '@ferrocast/api'
+import { builtin } from '@ferrocast/designs'
+import { Button, Dialog, Skeleton, toast, useToastAvoid } from '@ferrocast/ui'
 import { LoadError } from '../components/Panel'
-import { ObsIcon, SecretUrl, useAddToObs } from '../components/obs'
-import { TestAlertMenu } from '../components/alerts-live'
+import { useAddToObs } from '../components/obs'
 import { useUsesObs } from '../lib/picture'
 import { AddToStudioDialog } from '../components/studio/desk/add-to-studio'
-import { LayoutEditor } from '../components/layout/LayoutEditor'
+import { StageEditor } from '../components/stage/StageEditor'
 import { resolvePreviewLabelMap } from '../components/design/previews'
 import { useHistory, useUndoKeys } from '../lib/history'
-import { useAction, useClient, useResource } from '../lib/hooks'
-import { href } from '../lib/router'
+import { useClient, useResource } from '../lib/hooks'
 import { beginLabelsLoad, beginLinksLoad, useLive } from '../lib/store'
+import { href } from '../lib/router'
 import { useLeaveGuard } from '../lib/unsaved'
 import { useFlushPage, useWidePage } from '../lib/wide'
 import {
@@ -71,21 +71,51 @@ export function OverlayEditor({ id }: { id: string }) {
   const livePoll = useLive((s) => s.poll)
   const liveGiveaway = useLive((s) => s.giveaway)
   const liveHighlight = useLive((s) => s.chatHighlight)
-  const { run, busy } = useAction()
   const { add, busy: adding, guide } = useAddToObs()
   const usesObs = useUsesObs()
   const [toStudio, setToStudio] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const savingRef = useRef(false)
+
   const history = useHistory<Overlay | null>(null)
   const draft = history.value
   const [savedBaseline, setSavedBaseline] = useState<Overlay | null>(null)
   const setDraft = (o: Overlay) => history.reset(o)
   useUndoKeys(history)
   const media = useResource((c) => c.media())
-  const [preview, setPreview] = useState(true)
+  const designId = ov.data?.id === id ? (ov.data.design?.id ?? null) : null
+  const builtinDesign = designId ? builtin(designId) : undefined
+  const activeDesignRes = useResource(
+    (c) =>
+      designId && typeof c.design === 'function'
+        ? c.design(designId).catch(() => null)
+        : Promise.resolve(null),
+    [designId],
+    { enabled: Boolean(designId) && !builtinDesign },
+  )
+  const activeDesign =
+    builtinDesign ??
+    (designId && activeDesignRes.data?.id === designId ? activeDesignRes.data : null)
   const loadedId = useRef<string | null>(null)
-  const workspaceRef = useRef<HTMLDivElement>(null)
-  const footerRef = useRef<HTMLDivElement>(null)
+  const activeIdRef = useRef(id)
+  activeIdRef.current = id
+  const saveGenRef = useRef(0)
+  const statusBarRef = useRef<HTMLDivElement>(null)
+  const prevIdRef = useRef(id)
+
   useEffect(() => {
+    if (prevIdRef.current !== id) {
+      prevIdRef.current = id
+      saveGenRef.current += 1
+      savingRef.current = false
+      setSaving(false)
+      setSaveError(null)
+    }
+  }, [id])
+
+  useEffect(() => {
+    setSaveError(null)
     if (!ov.data || ov.data.id !== id) {
       loadedId.current = null
       history.reset(null)
@@ -99,83 +129,12 @@ export function OverlayEditor({ id }: { id: string }) {
     setSavedBaseline(ov.data)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, ov.data])
+
   const currentDraft = draft && draft.id === id && ov.data?.id === id ? draft : null
   const dirty = layoutDirty(currentDraft, savedBaseline ?? ov.data)
   const leaving = useLeaveGuard(dirty)
 
-  useToastAvoid(footerRef, dirty, [currentDraft?.id])
-
-  // Keep bottom-right desktop/tablet toasts clear of the status / Unsaved bar without shifting
-  // toasts on any other screen.
-  useLayoutEffect(() => {
-    const root = document.documentElement
-    const setOffset = (next: string) => {
-      const cur = root.style.getPropertyValue('--fc-toast-offset')
-      if (next) {
-        if (cur !== next) root.style.setProperty('--fc-toast-offset', next)
-      } else if (cur) {
-        root.style.removeProperty('--fc-toast-offset')
-      }
-    }
-    const sync = () => {
-      const el = footerRef.current
-      if (!el) {
-        setOffset('')
-        return
-      }
-      const rect = el.getBoundingClientRect()
-      const vh = window.innerHeight
-      if (
-        window.innerWidth < 640 ||
-        rect.height <= 0 ||
-        rect.top >= vh ||
-        rect.bottom <= vh - 240
-      ) {
-        setOffset('')
-        return
-      }
-      const cs = getComputedStyle(root)
-      const rem = parseFloat(cs.fontSize) || 16
-      const statusbar = parseFloat(cs.getPropertyValue('--fc-statusbar') || '0') || 0
-      const bottomnav = parseFloat(cs.getPropertyValue('--fc-bottomnav') || '0') || 0
-      const bottomChrome = statusbar + bottomnav
-      const needed = Math.ceil(vh - rect.top - bottomChrome - rem + 8)
-      const maxOffset = Math.max(0, vh - bottomChrome - rem - 140)
-      const offset = Math.max(0, Math.min(needed, maxOffset))
-      setOffset(offset > 0 ? `${offset}px` : '')
-    }
-    sync()
-    let raf = 0
-    const schedule = () => {
-      if (raf) return
-      if (typeof requestAnimationFrame !== 'function') {
-        sync()
-        return
-      }
-      raf = requestAnimationFrame(() => {
-        raf = 0
-        sync()
-      })
-    }
-    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null
-    if (ro) {
-      if (workspaceRef.current) ro.observe(workspaceRef.current)
-      if (footerRef.current) ro.observe(footerRef.current)
-    }
-    window.addEventListener('fc:statusbar-change', schedule)
-    window.addEventListener('fc:bottomnav-change', schedule)
-    window.addEventListener('resize', schedule)
-    window.addEventListener('scroll', schedule, { passive: true })
-    return () => {
-      if (raf) cancelAnimationFrame(raf)
-      ro?.disconnect()
-      window.removeEventListener('fc:statusbar-change', schedule)
-      window.removeEventListener('fc:bottomnav-change', schedule)
-      window.removeEventListener('resize', schedule)
-      window.removeEventListener('scroll', schedule)
-      root.style.removeProperty('--fc-toast-offset')
-    }
-  }, [dirty, currentDraft?.id])
+  useToastAvoid(statusBarRef, dirty, [currentDraft?.id])
 
   // Labels depend only on label widgets' source/template, not on where widgets sit, so dragging
   // doesn't rebuild the preview state.
@@ -207,6 +166,7 @@ export function OverlayEditor({ id }: { id: string }) {
       active = false
     }
   }, [client])
+
   const resolvedCredits =
     credits.data &&
     (credits.data.followers.length > 0 ||
@@ -222,9 +182,9 @@ export function OverlayEditor({ id }: { id: string }) {
 
   const state: OverlayState = useMemo(() => {
     const labelWidgets = (JSON.parse(labelKey) as [string, string, string][]).map(
-      ([id, source, template]) =>
+      ([widgetId, source, template]) =>
         ({
-          id,
+          id: widgetId,
           kind: 'label',
           x: 0,
           y: 0,
@@ -241,8 +201,8 @@ export function OverlayEditor({ id }: { id: string }) {
             label_trains: Object.fromEntries(
               (JSON.parse(labelKey) as [string, string, string][])
                 .filter(([, source]) => source === 'hype_train')
-                .map(([id]) => [
-                  id,
+                .map(([widgetId]) => [
+                  widgetId,
                   {
                     active: true,
                     level: 2,
@@ -261,7 +221,6 @@ export function OverlayEditor({ id }: { id: string }) {
       viewers,
       events: recentEvents,
       chat: recentChat,
-      // The real poll, giveaway, credits and highlight when present, else samples to place them by.
       poll: livePoll ?? SAMPLE_POLL,
       giveaway: liveGiveaway ? giveawayCard(liveGiveaway) : SAMPLE_GIVEAWAY,
       credits: resolvedCredits,
@@ -283,16 +242,40 @@ export function OverlayEditor({ id }: { id: string }) {
     effectiveLinks,
   ])
 
-  if (ov.error) return <LoadError error={ov.error} onRetry={ov.reload} />
-  if (!draft || draft.id !== id || ov.data?.id !== id)
+  if (ov.error && !ov.loading)
     return (
-      <div className="flex flex-col gap-4">
-        <Skeleton className="h-10 w-64" />
-        <Skeleton className="aspect-video w-full" />
+      <div className="flex flex-col gap-3">
+        <a
+          href={href({ name: 'overlays' })}
+          className="fc-press inline-flex items-center gap-1.5 self-start rounded-control px-2 py-1.5 text-[14px] font-semibold text-text-2 hover:bg-surface-2 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+        >
+          <CaretLeft size={16} aria-hidden />
+          Back to overlays
+        </a>
+        <LoadError error={ov.error} onRetry={ov.reload} />
       </div>
     )
+  if (!draft || draft.id !== id || ov.data?.id !== id) {
+    return (
+      <div role="status" aria-label="Loading overlay editor" className="flex flex-col gap-3">
+        <Skeleton className="h-12 w-full rounded-panel" />
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-[15rem_minmax(0,1fr)_18rem]">
+          <Skeleton className="hidden h-[28rem] rounded-panel lg:block" />
+          <Skeleton className="aspect-video w-full rounded-panel lg:h-[28rem] lg:aspect-auto" />
+          <Skeleton className="hidden h-[28rem] rounded-panel lg:block" />
+        </div>
+      </div>
+    )
+  }
+
   const brandLocked = draft.design?.branded === true
-  const saveNow = () => {
+
+  const saveNow = async () => {
+    if (savingRef.current) return undefined
+    savingRef.current = true
+    setSaving(true)
+    setSaveError(null)
+    const gen = saveGenRef.current
     const sent = draft
     const payload: Overlay = {
       ...(ov.data ?? sent),
@@ -301,23 +284,51 @@ export function OverlayEditor({ id }: { id: string }) {
       height: sent.height,
       widgets: sent.widgets,
     }
-    return run('save', () => client.saveOverlay(payload), {
-      once: true,
-      success: 'Overlay saved. Your stream updates by itself.',
-    }).then((o) => {
-      if (o) {
-        ov.set(o)
-        setSavedBaseline(sent)
+    try {
+      const o = await client.saveOverlay(payload)
+      if (
+        saveGenRef.current !== gen ||
+        activeIdRef.current !== sent.id ||
+        loadedId.current !== sent.id
+      ) {
+        return undefined
       }
+      ov.set(o)
+      setSavedBaseline(sent)
+      toast({ tone: 'ok', message: 'Overlay saved. Your stream updates by itself.' })
       return o
-    })
+    } catch (err: unknown) {
+      if (
+        saveGenRef.current !== gen ||
+        activeIdRef.current !== sent.id ||
+        loadedId.current !== sent.id
+      ) {
+        return undefined
+      }
+      const d = describeError(err)
+      setSaveError(d.message)
+      toast({ tone: 'error', message: d.message, hint: d.hint })
+      return undefined
+    } finally {
+      if (saveGenRef.current === gen) {
+        savingRef.current = false
+        setSaving(false)
+      }
+    }
   }
-  const save = () => void saveNow()
+
+  const save = () => {
+    void saveNow()
+  }
+
   const discardChanges = () => {
-    if (!ov.data) return
+    if (savingRef.current || !ov.data) return
+    saveGenRef.current += 1
+    setSaveError(null)
     setSavedBaseline(ov.data)
     setDraft(ov.data)
   }
+
   const studioOverlay: Overlay = ov.data
     ? {
         ...ov.data,
@@ -327,124 +338,38 @@ export function OverlayEditor({ id }: { id: string }) {
         widgets: draft.widgets,
       }
     : draft
-  const statusFooter = (
-    <div
-      ref={footerRef}
-      data-testid="overlay-status-bar"
-      className={cx(
-        'flex items-center gap-3 rounded-panel border px-3.5 transition-colors duration-150 lg:h-12 lg:min-h-[48px] lg:flex-nowrap',
-        dirty
-          ? 'flex-wrap border-line-strong bg-surface-1 py-2.5 shadow-pop lg:py-0 lg:shadow-none'
-          : 'hidden border-line bg-surface-1/70 lg:flex',
-      )}
-    >
-      {dirty ? (
-        <>
-          <p
-            role="status"
-            aria-live="polite"
-            title="Unsaved layout. Your stream keeps the old one until you save."
-            className="min-w-0 flex-1 text-[13.5px] font-medium text-text-2 lg:truncate"
-          >
-            Unsaved layout. Your stream keeps the old one until you save.
-          </p>
-          <Button size="sm" variant="ghost" onClick={discardChanges}>
-            Discard
-          </Button>
-          <Button size="sm" variant="primary" busy={busy === 'save'} onClick={save}>
-            Save
-          </Button>
-        </>
-      ) : (
-        <>
-          <p
-            role="status"
-            aria-live="polite"
-            className="min-w-0 flex-1 truncate text-[13.5px] text-text-3 tabular-nums"
-          >
-            {draft.width} × {draft.height} · {draft.widgets.length}{' '}
-            {draft.widgets.length === 1 ? 'layer' : 'layers'} · Saved
-          </p>
-          <span className="hidden shrink-0 text-[12.5px] text-text-3 xl:inline">
-            Arrows nudge · Del removes
-          </span>
-        </>
-      )}
-    </div>
-  )
 
   return (
-    <div ref={workspaceRef} className="fc-overlay-workspace flex flex-col gap-2.5">
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <a
-          href={href({ name: 'overlays' })}
-          className="fc-press inline-flex size-9 items-center justify-center rounded-control text-icon hover:bg-surface-2 hover:text-text sm:size-10"
-          aria-label="Back to overlays"
-        >
-          <CaretLeft size={18} />
-        </a>
-        <h1
-          title={draft.name}
-          className="mr-auto min-w-0 truncate font-display text-xl font-extrabold tracking-tight sm:text-2xl lg:mr-0 lg:min-w-[6rem] lg:flex-1"
-        >
-          {draft.name}
-        </h1>
-        <SecretUrl url={draft.url} className="max-w-xl basis-full lg:w-56 lg:basis-auto xl:w-72" />
-        <IconButton size="sm" label="Undo" disabled={!history.canUndo} onClick={history.undo}>
-          <ArrowArcLeft size={16} />
-        </IconButton>
-        <IconButton size="sm" label="Redo" disabled={!history.canRedo} onClick={history.redo}>
-          <ArrowArcRight size={16} />
-        </IconButton>
-        <Button
-          size="sm"
-          variant="ghost"
-          icon={preview ? <EyeSlash size={15} /> : <Eye size={15} />}
-          onClick={() => setPreview((p) => !p)}
-          aria-pressed={preview}
-        >
-          {preview ? 'Hide live view' : 'Live view'}
-        </Button>
-        <TestAlertMenu size="sm" />
-        {usesObs ? (
-          <Button
-            size="sm"
-            variant="primary"
-            icon={<ObsIcon size={14} />}
-            busy={adding === draft.id}
-            onClick={() => void add(draft)}
-          >
-            Add to OBS
-          </Button>
-        ) : (
-          <Button size="sm" variant="primary" onClick={() => setToStudio(true)}>
-            Add to Studio
-          </Button>
-        )}
-      </div>
-      {brandLocked && (
-        <p
-          className="shrink-0 text-[13px] text-text-3 lg:truncate"
-          title="Made from a built-in design: it keeps a small Ferrocast mark. Duplicate the design in Designs to make an unbranded copy."
-        >
-          Made from a built-in design: it keeps a small Ferrocast mark. Duplicate the design in
-          Designs to make an unbranded copy.
-        </p>
-      )}
-      <LayoutEditor
+    <div className="flex min-h-0 flex-col">
+      <StageEditor
         key={draft.id}
-        fitViewport
-        layout={draft}
-        onWidgets={(widgets, opts) => history.set((d) => (d ? { ...d, widgets } : d), opts)}
+        overlay={draft}
+        dirty={dirty}
+        saving={saving}
+        saveError={saveError}
+        canUndo={history.canUndo}
+        canRedo={history.canRedo}
+        onUndo={history.undo}
+        onRedo={history.redo}
+        onSave={save}
+        onDiscard={discardChanges}
+        onWidgets={(widgets, opts) => {
+          setSaveError(null)
+          history.set((d) => (d ? { ...d, widgets } : d), opts)
+        }}
         brandLocked={brandLocked}
         state={state}
         themes={themes.data ?? [{ id: DEFAULT_THEME, name: 'Molten', description: '', pro: false }]}
         goals={goals.data ?? []}
-        onGoalCreated={(g) => goals.set((prev) => [...(prev ?? []), g])}
-        preview={preview}
         media={media.data ?? []}
+        onGoalCreated={(g) => goals.set((prev) => [...(prev ?? []), g])}
         onUploaded={(m) => media.set((prev) => [...(prev ?? []), m])}
-        footer={statusFooter}
+        usesObs={usesObs}
+        addingToObs={adding === draft.id}
+        onAddToObs={() => void add(draft)}
+        onAddToStudio={() => setToStudio(true)}
+        statusBarRef={statusBarRef}
+        design={activeDesign}
       />
       {guide}
       <AddToStudioDialog
@@ -464,6 +389,7 @@ export function OverlayEditor({ id }: { id: string }) {
             </Button>
             <Button
               variant="secondary"
+              disabled={saving}
               onClick={() => {
                 discardChanges()
                 leaving.leave()
@@ -473,7 +399,7 @@ export function OverlayEditor({ id }: { id: string }) {
             </Button>
             <Button
               variant="primary"
-              busy={busy === 'save'}
+              busy={saving}
               onClick={() => void saveNow().then((o) => o && leaving.leave())}
             >
               Save and leave

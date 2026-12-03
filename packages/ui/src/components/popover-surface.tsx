@@ -657,6 +657,7 @@ export function PopoverSurface({
       {...rest}
       ref={setSurfaceRefs as never}
       role={role}
+      data-popover-surface=""
       data-over-preview={disableHole ? undefined : ''}
       data-popover-side={pos?.placedSide}
       style={mergedStyle}
