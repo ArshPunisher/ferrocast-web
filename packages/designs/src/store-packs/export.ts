@@ -16,7 +16,13 @@ import {
 } from '@ferrocast/api'
 import { STORE_PACKS, THEME_STORE_PACKS, type AlertStorePack, type ThemeStorePack } from './index'
 
+/** The version a pack ships at unless it names its own (`pack.version`). */
 export const STORE_PACK_VERSION = '1.0.0' as const
+
+/** A pack's own version (alert packs name one), else the store default. */
+export function storePackVersion(pack: StorePackSource): string {
+  return 'version' in pack ? pack.version : STORE_PACK_VERSION
+}
 export const MAX_STORE_TAGS = 8
 export const MAX_STORE_TITLE_LEN = 60
 export const MAX_STORE_SUMMARY_LEN = 200
@@ -53,7 +59,7 @@ export interface StorePackMetadata {
   readonly kind: StorePackKind
   readonly description: string
   readonly tags: readonly string[]
-  readonly version: typeof STORE_PACK_VERSION
+  readonly version: string
   readonly format: typeof FERRODESIGN_FORMAT
   readonly package: {
     readonly format: typeof FERRODESIGN_FORMAT
@@ -383,7 +389,8 @@ export function buildStorePackExport(pack: StorePackSource): StorePackExport {
   })
 
   const sha256 = createHash('sha256').update(archive.bytes).digest('hex')
-  const packageFileName = `${pack.id}-${STORE_PACK_VERSION}${FERRODESIGN_EXT}`
+  const version = storePackVersion(pack)
+  const packageFileName = `${pack.id}-${version}${FERRODESIGN_EXT}`
   const packageRelPath = `packages/${packageFileName}`
   const metadataFileName = `${pack.id}.json`
   const metadataRelPath = `metadata/${metadataFileName}`
@@ -394,7 +401,7 @@ export function buildStorePackExport(pack: StorePackSource): StorePackExport {
     kind,
     description,
     tags,
-    version: STORE_PACK_VERSION,
+    version,
     format: FERRODESIGN_FORMAT,
     package: {
       format: FERRODESIGN_FORMAT,

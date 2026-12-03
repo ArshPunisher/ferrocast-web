@@ -8,7 +8,7 @@ export interface MinimalInkPack {
   readonly kind: 'alert'
   readonly name: 'Minimal Ink'
   readonly description: string
-  readonly version: '1.0.0'
+  readonly version: '1.0.1'
   readonly tags: {
     readonly style: StyleTag
     readonly motion: MotionTag
@@ -26,7 +26,7 @@ export const minimalInk: MinimalInkPack = {
   kind: 'alert',
   name: 'Minimal Ink',
   description: 'Monochrome black-and-white editorial typography with clean architectural motion.',
-  version: '1.0.0',
+  version: '1.0.1',
   tags: {
     style: 'minimal',
     motion: 'smooth',
