@@ -24,8 +24,14 @@ export type PackFormFactor = 'landscape' | 'vertical'
 
 const FRAME = 'none' as const
 
-function buildInkCss(form: PackFormFactor, indexTag: string): string {
+function buildInkCss(form: PackFormFactor, indexTag: string, polarity: InkPolarity): string {
   const isVertical = form === 'vertical'
+  // The emblem is always a dark box with a light glyph, so it shows on a light stream too
+  // (on ink the plate is the dark one, on paper the text is).
+  const emblem =
+    polarity === 'ink'
+      ? 'background: var(--plate); color: var(--c);'
+      : 'background: var(--c); color: var(--plate);'
   const raw = css(`
     @keyframes fc-mi-rule {
       from {
@@ -98,10 +104,11 @@ function buildInkCss(form: PackFormFactor, indexTag: string): string {
       box-shadow: none;
     }
     .fa-emblem {
-      background: var(--c);
-      color: var(--plate);
+      ${emblem}
     }
     .fa-emblem svg {
+      width: 62%;
+      height: 62%;
       filter: none;
     }
   `)
@@ -158,7 +165,7 @@ function makeLook(
     ...base,
     layout: isVertical ? 'above' : 'left',
     frame: FRAME,
-    media_size: isVertical ? 88 : 92,
+    media_size: isVertical ? 96 : 104,
     title: options?.title ?? preset.title,
     body: options?.body ?? preset.body,
     font: font(MINIMAL_INK_TOKENS.fonts.display, isVertical ? 32 : 34, 700, {
@@ -172,7 +179,7 @@ function makeLook(
     motion: motionCfg,
     duration_ms: isVertical ? 4500 : 4800,
     sound: { ref: null, builtin: options?.sound ?? preset.sound, volume: 60 },
-    css: buildInkCss(form, options?.indexTag ?? preset.indexTag),
+    css: buildInkCss(form, options?.indexTag ?? preset.indexTag, polarity),
   })
 }
 

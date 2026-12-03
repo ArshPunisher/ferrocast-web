@@ -20,7 +20,7 @@ import { describe, expect, it } from 'vitest'
 import {
   ALL_STORE_PACKS,
   PREVIEW_SCENES,
-  STORE_PACK_VERSION,
+  storePackVersion,
   buildAllStorePackExports,
   buildStorePackExport,
   writeStorePackExports,
@@ -103,7 +103,7 @@ describe('store pack export and @ferrocast/api validation', () => {
       expect(metadata.name.length).toBeLessThanOrEqual(60)
       expect(metadata.description.trim().length).toBeGreaterThanOrEqual(1)
       expect(metadata.description.length).toBeLessThanOrEqual(200)
-      expect(metadata.version).toBe(STORE_PACK_VERSION)
+      expect(metadata.version).toBe(storePackVersion(pack as NonNullable<typeof pack>))
       expect(['alert', 'theme']).toContain(metadata.kind)
 
       expect(metadata.tags).toContain('vertical')
@@ -115,7 +115,7 @@ describe('store pack export and @ferrocast/api validation', () => {
 
       expect(metadata.format).toBe(FERRODESIGN_FORMAT)
       expect(metadata.package.format).toBe(FERRODESIGN_FORMAT)
-      expect(metadata.package.url).toBe(`packages/${item.id}-${STORE_PACK_VERSION}.ferrodesign`)
+      expect(metadata.package.url).toBe(`packages/${item.id}-${metadata.version}.ferrodesign`)
       expect(metadata.package.size).toBe(item.archiveBytes.length)
       expect(metadata.package.sha256).toBe(sha256Hex(item.archiveBytes))
 
