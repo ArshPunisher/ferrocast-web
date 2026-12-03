@@ -209,16 +209,16 @@
   flex-direction: row;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 1.2cqw;
+  gap: 0.8cqw;
   margin: 0;
-  padding: 0 2cqw 2cqh;
+  padding: 0 1.5cqw 2cqh;
   overflow: hidden;
   list-style: none;
   pointer-events: none;
   text-shadow: none;
   text-align: left;
   font-size: 10px;
-  font-size: clamp(10px, 9cqh, 16px);
+  font-size: clamp(10px, 7.5cqh, 14px);
   font-family:
     'Hanken Grotesk Variable',
     ui-sans-serif,
@@ -242,7 +242,7 @@
 }
 @container (min-height: 90px) and (min-width: 220px) {
   .fc-ov .fc-w-counter:has(.fc-counter-notes:not([hidden])) .fc-counter-inner {
-    padding-bottom: calc(6cqh + clamp(10px, 9cqh, 16px) * 2.3);
+    padding-bottom: calc(6cqh + clamp(10px, 7.5cqh, 14px) * 2.3);
   }
 }
 .fc-ov .fc-counter-note {
@@ -251,7 +251,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 0.25em 0.8em;
+  padding: 0.2em 0.6em;
   border-radius: 999px;
   background: #101216;
   border: 1px solid #343a44;

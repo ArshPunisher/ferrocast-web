@@ -200,6 +200,14 @@ describe('counter notes (the editor only)', () => {
     expect(root.querySelector('.fc-counter-bar')!.getAttribute('aria-hidden')).toBe('true')
   })
 
+  it('carry their full words as a tooltip, for when a small box cuts one short', () => {
+    rt = preview()
+    rt.apply(snapshot({ channel_totals: TOTALS }, overlay([counter()])))
+    const lis = [...root.querySelectorAll<HTMLElement>('.fc-counter-note')]
+    expect(lis.length).toBeGreaterThan(0)
+    for (const li of lis) expect(li.title).toBe(li.textContent)
+  })
+
   it('say what is rounded and what is counted since connected', () => {
     rt = preview()
     rt.apply(snapshot({ channel_totals: TOTALS }, overlay([counter()])))
