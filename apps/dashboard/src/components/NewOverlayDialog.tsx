@@ -191,7 +191,9 @@ export function NewOverlayDialog({
     if (busy) return
     if (mode === 'theme') {
       onClose()
-      go({ name: 'designs' })
+      // A portrait canvas opens the gallery on its Vertical filter.
+      const vertical = resolved !== null && resolved.height > resolved.width
+      go(vertical ? { name: 'designs', orientation: 'vertical' } : { name: 'designs' })
       return
     }
     const n = name.trim()
