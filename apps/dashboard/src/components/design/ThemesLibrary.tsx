@@ -3,7 +3,7 @@
 // plays for the one card the pointer is on, and in the preview sheet. Install, Update, Installed
 // and Undo come from the Store API; an empty or unreachable Store never hides the built-ins.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type FocusEvent } from 'react'
 import {
   ArrowClockwise,
   ArrowCounterClockwise,
@@ -278,6 +278,10 @@ export function ThemesLibrary({
   }
   const busyOf = (e: LibraryEntry) => !!e.store && store.busyId === e.store.id
 
+  // The genre row scrolls sideways on a phone and a browser leaves a half-hidden chip where it is
+  // when it takes keyboard focus: bring it fully into view.
+  const keepInView = (e: FocusEvent<HTMLElement>) =>
+    e.currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   const chip = (on: boolean) =>
     cx(
       'fc-press inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[14px] font-medium',
@@ -352,6 +356,7 @@ export function ThemesLibrary({
               type="button"
               aria-pressed={pill === 'all'}
               onClick={() => setPill('all')}
+              onFocus={keepInView}
               className={cx(chip(pill === 'all'), 'lg:hidden')}
             >
               All
@@ -378,6 +383,7 @@ export function ThemesLibrary({
                 type="button"
                 aria-pressed={pill === p.id}
                 onClick={() => setPill(pill === p.id ? 'all' : p.id)}
+                onFocus={keepInView}
                 className={cx(
                   railRow(pill === p.id),
                   'max-lg:h-8 max-lg:w-auto max-lg:rounded-full max-lg:border max-lg:px-3',

@@ -220,6 +220,21 @@ describe('filters', () => {
     expect(names().length).toBeGreaterThan(10)
   })
 
+  it('a genre chip that takes keyboard focus is scrolled fully into view (the row scrolls sideways on a phone)', async () => {
+    const el = await mount()
+    const spy = vi.fn()
+    const real = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = spy
+    try {
+      const chip = button(el, /^Racing/) as HTMLButtonElement
+      await act(async () => chip.focus())
+      expect(spy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' })
+      expect(spy.mock.instances[0]).toBe(chip)
+    } finally {
+      Element.prototype.scrollIntoView = real
+    }
+  })
+
   it('opens on Vertical when the route says so, and says plainly when none has a vertical layout', async () => {
     const el = await mount({ initialPill: 'vertical' })
     const names = [...el.querySelectorAll('[aria-live="polite"] > article h3')].map(
