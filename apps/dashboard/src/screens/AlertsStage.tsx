@@ -241,6 +241,19 @@ export function AlertsStage() {
   const [designStale, setDesignStale] = useState(false)
   // Revisions already saved to server rules so a failed Design retry doesn't double-write rules.
   const syncedRuleRevs = useRef(new Map<string, number>())
+  // The edit each slot had when part of a Save took effect (a rule written, or the design saved)
+  // but the Save did not finish: Discard keeps these, because they are already live.
+  const keptEntries = useRef(
+    new Map<
+      string,
+      {
+        platform: AlertPlatform
+        spec: PlatformEventSpec
+        variations: DesignVariation[]
+        rev: number
+      }
+    >(),
+  )
   const ruleQueueRef = useRef<Promise<void>>(Promise.resolve())
 
   const nextUniqueId = useCallback((prefix: string, takenIds: readonly string[]) => {
@@ -708,17 +721,21 @@ export function AlertsStage() {
   const restoreDefaults = () => {
     void run(
       'restore',
-      async () => {
-        const have = new Set(rules.map((r) => r.id))
-        const todo = defaultRules().filter((r) => !have.has(r.id))
-        const results = await Promise.allSettled(todo.map((r) => client.createAlertRule(r)))
-        const created = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
-        if (created.length > 0) rulesRes.set((prev) => [...(prev ?? []), ...created])
-        const failed = results.length - created.length
-        setRestoreLeft(failed)
-        const firstFailure = results.find((r) => r.status === 'rejected')
-        if (failed > 0 && firstFailure?.status === 'rejected') throw firstFailure.reason
-      },
+      () =>
+        // One rule write at a time, and from the newest list: a switch or another screen may have
+        // changed the rules since this screen read them.
+        serializeRuleWork(async () => {
+          const current = await client.alertRules()
+          const have = new Set(current.map((r) => r.id))
+          const todo = defaultRules().filter((r) => !have.has(r.id))
+          const results = await Promise.allSettled(todo.map((r) => client.createAlertRule(r)))
+          const created = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
+          rulesRes.set([...current, ...created])
+          const failed = results.length - created.length
+          setRestoreLeft(failed)
+          const firstFailure = results.find((r) => r.status === 'rejected')
+          if (failed > 0 && firstFailure?.status === 'rejected') throw firstFailure.reason
+        }),
       { success: 'Starter alert rules restored.' },
     )
   }
@@ -824,6 +841,7 @@ export function AlertsStage() {
                   )
                 }
                 syncedRuleRevs.current.set(slot, entry.rev)
+                keptEntries.current.set(slot, entry)
               }
             } catch (e) {
               ruleFailure = e
@@ -894,9 +912,13 @@ export function AlertsStage() {
               (prev ?? []).map((d) => (d.id === savedDesign.id ? savedDesign : d)),
             )
             setDesignStale(false)
+            // The design now holds these edits: if the rule writes fail, Discard keeps them.
+            for (const [slot, entry] of Object.entries(saving)) keptEntries.current.set(slot, entry)
             await syncRules()
           }
 
+          // The Save finished: nothing of it is half-done any more.
+          for (const slot of Object.keys(saving)) keptEntries.current.delete(slot)
           setDirtySlots((now) => {
             const next: typeof now = {}
             for (const [key, e] of Object.entries(now)) {
@@ -948,30 +970,34 @@ export function AlertsStage() {
       { once: true },
     )
 
-  const handleDiscard = () => {
-    if (busy === 'save') return
-    // A Save that wrote some alert rules and then failed on the design: those rule changes are
-    // live, and Discard cannot undo them. They stay as unsaved edits so Save can finish the
-    // design, and the creator is told, instead of the draft vanishing while the rules changed.
-    const written = Object.entries(dirtySlots).filter(
-      ([slot, entry]) => syncedRuleRevs.current.get(slot) === entry.rev,
-    )
+  /** Drops the draft. False when part of a Save is already live: that draft stays, so Save can finish it. */
+  const handleDiscard = (): boolean => {
+    if (busy === 'save') return false
+    // A Save that wrote some alert rules (or the design) and then failed: those changes are
+    // live, and Discard cannot undo them. They stay as unsaved edits, as they were written (not as
+    // edited again meanwhile), so Save can finish the job, and the creator is told, instead of the
+    // draft vanishing while the rules changed.
+    const written = [...keptEntries.current.entries()]
     if (written.length > 0) {
       const kept = Object.fromEntries(written)
       for (const slot of [...syncedRuleRevs.current.keys()]) {
         if (!(slot in kept)) syncedRuleRevs.current.delete(slot)
+      }
+      for (const [slot, entry] of written) {
+        if (syncedRuleRevs.current.has(slot)) syncedRuleRevs.current.set(slot, entry.rev)
       }
       setDirtySlots(kept)
       setSaveError(
         `${written.length === 1 ? 'One change' : `${written.length} changes`} already took effect in your alert rules, so Discard kept ${written.length === 1 ? 'it' : 'them'}. Press Save to finish updating the design.`,
       )
       setSelectedVarId('')
-      return
+      return false
     }
     madeDesignId.current = null
     madeDesignRev.current = null
     setDesignStale(false)
     syncedRuleRevs.current.clear()
+    keptEntries.current.clear()
     setDirtySlots({})
     setSaveError(null)
     setSelectedVarId('')
@@ -979,6 +1005,7 @@ export function AlertsStage() {
       missedResyncRef.current = false
       setDesignSyncRev((n) => n + 1)
     }
+    return true
   }
 
   const handleTestInEditor = () => {
@@ -1221,7 +1248,7 @@ export function AlertsStage() {
               variant="ghost"
               className="max-lg:h-11 max-lg:min-w-24"
               disabled={!dirty || busy === 'save'}
-              onClick={handleDiscard}
+              onClick={() => void handleDiscard()}
             >
               Discard
             </Button>
@@ -1765,8 +1792,8 @@ export function AlertsStage() {
               variant="secondary"
               disabled={busy === 'save'}
               onClick={() => {
-                handleDiscard()
-                leaving.leave()
+                if (handleDiscard()) leaving.leave()
+                else leaving.stay()
               }}
             >
               Discard

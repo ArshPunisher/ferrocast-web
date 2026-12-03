@@ -1673,4 +1673,104 @@ describe('AlertsStage (S4) platform rail filtering, clone-on-write, and Test vs 
     expect(host.textContent).toContain('Unsaved changes')
     expect(headline(host).value).toBe('Mine {name}')
   })
+  it('Discard keeps the draft that a half-done Save wrote, even when it was edited again while saving', async () => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0, setupDone: true })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    await client.setActiveAlertDesign(null)
+    let release: () => void = () => {}
+    const gate = new Promise<void>((r) => (release = r))
+    let writing: () => void = () => {}
+    const writeStarted = new Promise<void>((r) => (writing = r))
+    vi.spyOn(client, 'createDesign').mockImplementation(async () => {
+      writing()
+      await gate
+      throw new Error('design store is full')
+    })
+    const host = await mountStage(client)
+    await act(async () => buttonByText(host, 'Message').click())
+    await act(async () => typeInto(headline(host), 'First {name}'))
+    await act(async () => buttonByText(host, 'Save').click())
+    await act(async () => writeStarted)
+    // The rule was written; while the design write waits, the headline is edited again.
+    await act(async () => typeInto(headline(host), 'Second {name}'))
+    await act(async () => release())
+    await flushTicks(40, () => host.textContent?.includes('design store is full') ?? false)
+
+    await act(async () => buttonByText(host, 'Discard').click())
+    await flushTicks(10)
+    // The second edit is dropped, but the first is live in the rules: its draft stays, to finish.
+    expect(host.textContent).toContain('Unsaved changes')
+    expect(host.textContent).toMatch(/already took effect/i)
+    expect(headline(host).value).toBe('First {name}')
+  })
+
+  it('Discard in the leave dialog keeps the page when it had to keep a draft', async () => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0, setupDone: true })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    await client.setActiveAlertDesign(null)
+    vi.spyOn(client, 'createDesign').mockRejectedValue(new Error('design store is full'))
+    const host = await mountStage(client)
+    window.location.hash = '#/alerts'
+    await act(async () => buttonByText(host, 'Message').click())
+    await act(async () => typeInto(headline(host), 'Kept {name}'))
+    await act(async () => buttonByText(host, 'Save').click())
+    await flushTicks(40, () => host.textContent?.includes('design store is full') ?? false)
+
+    await act(async () => {
+      window.history.pushState(null, '', '#/home')
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    await act(async () => {
+      const dlg = host.querySelector('dialog[open]')!
+      const discard = [...dlg.querySelectorAll<HTMLButtonElement>('button')].find(
+        (b) => b.textContent?.trim() === 'Discard',
+      )!
+      discard.click()
+    })
+    await flushTicks(10)
+    // The draft was kept (a rule change is live), so the page was not left.
+    expect(window.location.hash).toBe('#/alerts')
+    expect(host.textContent).toContain('Unsaved changes')
+    expect(host.textContent).toMatch(/already took effect/i)
+  })
+
+  it('Discard keeps the draft when the design was saved but the first rule write failed', async () => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0, setupDone: true })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    await useOwnDesign(client)
+    vi.spyOn(client, 'cloneRulePlatform').mockRejectedValue(new Error('rules are locked'))
+    vi.spyOn(client, 'saveAlertRule').mockRejectedValue(new Error('rules are locked'))
+    const host = await mountStage(client)
+    await act(async () => buttonByText(host, 'Message').click())
+    await act(async () => typeInto(headline(host), 'Mine {name}'))
+    await act(async () => buttonByText(host, 'Save').click())
+    await flushTicks(40, () => host.textContent?.includes('rules are locked') ?? false)
+
+    await act(async () => buttonByText(host, 'Discard').click())
+    await flushTicks(10)
+    // The design now holds the edit; dropping the draft would leave rules and design apart.
+    expect(host.textContent).toContain('Unsaved changes')
+    expect(host.textContent).toMatch(/already took effect/i)
+    expect(headline(host).value).toBe('Mine {name}')
+  })
+
+  it('Restore starter rules reads the newest rules, so a rule made meanwhile is not made twice', async () => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0, setupDone: true })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    const starter = (await client.alertRules()).find((r) => r.id === 'follow')!
+    for (const r of await client.alertRules()) await client.deleteAlertRule(r.id)
+    const host = await mountStage(client)
+    expect(host.textContent).toContain('No alert rules')
+    // Another screen makes the Follow starter rule after this screen last read the list.
+    await client.createAlertRule(structuredClone(starter))
+    const restore = [...host.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Restore default rules'),
+    )!
+    await act(async () => restore.click())
+    await flushTicks(60, () => !host.textContent?.includes('No alert rules'))
+    // Nothing failed, and Follow exists once.
+    expect(host.textContent).not.toContain('could not be restored')
+    expect((await client.alertRules()).filter((r) => r.id === 'follow')).toHaveLength(1)
+    expect((await client.alertRules()).length).toBeGreaterThan(1)
+  })
 })
