@@ -454,6 +454,28 @@ describe('checks (same messages as the engine)', () => {
     expect(validateDesign(widgetDesign())).toBeNull()
   })
 
+  it('an alert video can name a Mac copy: kept, remapped, and checked like a video layer', () => {
+    const d = newAlertDesign('x')
+    if (d.kind !== 'alert') throw new Error()
+    const look = d.content.events.tip!.variations[0]!.look
+    look.media = { kind: 'video', ref: 'webm1', alt_ref: 'mp41' }
+    expect(validateDesign(d)).toBeNull()
+    expect(designMediaIds(d)).toEqual(['webm1', 'mp41'])
+    const moved = remapMedia(d, { webm1: 'webm2', mp41: 'mp42' })
+    expect(designMediaIds(moved)).toEqual(['webm2', 'mp42'])
+    // Bundled app files are not library ids.
+    look.media = { kind: 'video', ref: 'asset:a.webm', alt_ref: 'asset:a.mp4' }
+    expect(validateDesign(d)).toBeNull()
+    expect(designMediaIds(d)).toEqual([])
+    // Only a video has one, and it must be a library file.
+    look.media = { kind: 'video', ref: 'webm1', alt_ref: '../x' }
+    expect(validateDesign(d)).toMatch(/look\.media\.alt_ref/)
+    look.media = { kind: 'image', ref: 'img1', alt_ref: 'mp41' }
+    expect(validateDesign(d)).toMatch(/look\.media\.alt_ref/)
+    look.media = { kind: 'emblem', ref: null, alt_ref: 'mp41' }
+    expect(validateDesign(d)).toMatch(/look\.media\.alt_ref/)
+  })
+
   it('media ids skip bundled files and remap', () => {
     const d = newAlertDesign('x')
     if (d.kind !== 'alert') throw new Error()
