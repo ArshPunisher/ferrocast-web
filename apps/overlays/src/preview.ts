@@ -22,6 +22,7 @@ import {
   type Widget,
 } from '@ferrocast/api'
 import { BUILTINS } from '@ferrocast/designs'
+import { ALL_PACKS_FOR_PREVIEW } from './preview-packs'
 import { createOverlay } from './runtime'
 import { buildDesignAlert } from './design/alert'
 import { registerDesignFonts } from './design/font-files'
@@ -131,6 +132,9 @@ function box(w: number, h: number, label?: string): HTMLElement {
   return fig
 }
 
+/** Set by the pack sheets: where a pack's bundled media (by digest) is served in development. */
+let PACK_MEDIA: ((id: string) => string | null) | null = null
+
 /** One scene drawn into a box, scaled to fit. */
 function drawScene(scene: Scene, w: number, label: string, branded = true): HTMLElement {
   const h = Math.round((w * scene.height) / scene.width)
@@ -147,7 +151,12 @@ function drawScene(scene: Scene, w: number, label: string, branded = true): HTML
   const root = document.createElement('div')
   root.style.cssText = 'position:absolute;inset:0'
   stage.appendChild(root)
-  const rt = createOverlay(root, { audio: false, fit: 'contain', lowMotion: low })
+  const rt = createOverlay(root, {
+    audio: false,
+    fit: 'contain',
+    lowMotion: low,
+    ...(PACK_MEDIA ? { mediaUrl: PACK_MEDIA } : {}),
+  })
   const overlay: Overlay = {
     id: `p-${label}`,
     name: scene.name,
@@ -257,7 +266,10 @@ function drawAlert(d: Design, key: EventKey, w: number, label: string): HTMLElem
   shell.className = 'fc-ov'
   shell.style.cssText = 'position:absolute;inset:0'
   stage.appendChild(shell)
-  const alert = buildDesignAlert(a, { lowMotion: low })
+  const alert = buildDesignAlert(a, {
+    lowMotion: low,
+    ...(PACK_MEDIA ? { mediaUrl: PACK_MEDIA } : {}),
+  })
   alert.host.style.cssText = 'position:absolute;inset:0'
   shell.appendChild(alert.host)
   requestAnimationFrame(() => alert.start())
@@ -305,6 +317,32 @@ function render(): void {
   } else if (sheet === 'alert' && d?.kind === 'alert') {
     const g = grid(4)
     for (const k of EVENT_KEYS) g.appendChild(drawAlert(d, k, 440, `${d.name} · ${EVENT_LABEL[k]}`))
+  } else if ((sheet === 'pack' || sheet === 'packscene') && id) {
+    // A store pack (not a built-in): its theme scenes and alert, with its bundled media served
+    // by the dev server from packages/designs/store-media (see vite.config.ts).
+    PACK_MEDIA = (ref) => (/^[0-9a-f]{64}$/.test(ref) ? `/store-media/${ref}` : null)
+    const pack = ALL_PACKS_FOR_PREVIEW.find((x) => x.id === id)
+    const theme = pack?.designs.find((x) => x.kind === 'theme')
+    const alertDesign = pack?.designs.find((x) => x.kind === 'alert')
+    if (theme?.kind === 'theme') {
+      if (sheet === 'pack') {
+        const g = grid(2)
+        for (const s of theme.content.scenes)
+          g.appendChild(drawScene(s, 940, `${theme.name} · ${s.name}`))
+        if (alertDesign)
+          g.appendChild(drawAlert(alertDesign, 'follow', 940, `${alertDesign.name} · Follow`))
+      } else {
+        const key = q.get('key') ?? 'starting_soon'
+        const s = theme.content.scenes.find((x) => x.key === key)
+        if (s) main.appendChild(drawScene(s, s.width, `${theme.name} · ${s.name}`))
+        else if (key === 'alert' && alertDesign) {
+          const w = Number(q.get('w') ?? 1920)
+          main.appendChild(
+            drawAlert(alertDesign, (q.get('event') ?? 'follow') as EventKey, w, 'alert'),
+          )
+        }
+      }
+    }
   } else if (sheet === 'widgets') {
     heading('Widget designs')
     const g = grid(4)
