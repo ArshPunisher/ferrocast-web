@@ -51,9 +51,16 @@ function cssHits(css: string): string[] {
     const body = css.slice(start, i - 1)
     if (/background-position/i.test(body))
       hits.push(`@keyframes ${name} animates background-position`)
-    for (const t of body.matchAll(/translate(?:X|3d)?\(\s*(-?[\d.]+)%/gi)) {
-      if (Math.abs(Number(t[1])) >= 100) {
-        hits.push(`@keyframes ${name} slides an element by ${t[1]}% (a band crossing it)`)
+    const shifts = [...body.matchAll(/translate(?:X|3d)?\(\s*(-?[\d.]+)%/gi)].map((t) =>
+      Number(t[1]),
+    )
+    if (shifts.length > 0) {
+      const travel = Math.max(...shifts) - Math.min(...shifts)
+      const far = Math.max(...shifts.map(Math.abs))
+      if (far >= 100 || travel >= 100) {
+        hits.push(
+          `@keyframes ${name} slides an element by ${Math.max(far, travel)}% (a band crossing it)`,
+        )
       }
     }
   }
@@ -122,7 +129,14 @@ describe('store packs never use a moving light sweep', () => {
     expect(why.some((w) => w.includes('flip_shine'))).toBe(true)
     expect(why.some((w) => w.includes('"shimmer"'))).toBe(true)
     expect(why.some((w) => w.includes('sweep word'))).toBe(true)
-    expect(why.some((w) => w.includes('-110%'))).toBe(true)
+    expect(why.some((w) => w.includes('slides an element'))).toBe(true)
+    // A band that starts and ends inside the element still crosses it.
+    expect(
+      scan(
+        { css: '@keyframes y{from{transform:translateX(-60%)}to{transform:translateX(60%)}}' },
+        'demo',
+      ).length,
+    ).toBe(1)
     expect(why.some((w) => w.includes('scanlines'))).toBe(true)
     expect(why.some((w) => w.includes('"gold"'))).toBe(true)
     expect(why.some((w) => w.includes('"arena"'))).toBe(true)
