@@ -698,6 +698,7 @@
   position: relative;
 }
 .ch.fa-halo::after {
+  content: attr(data-halo);
   content: attr(data-halo) / '';
   position: absolute;
   inset: 0;

@@ -73,8 +73,6 @@ interface Loop {
   step: number
   frames: Step
   easing?: string
-  /** The transform origin the loop needs (restored when it ends). */
-  origin?: string
 }
 
 const T = (offset: number, transform: string, easing?: string): Keyframe => ({
@@ -82,6 +80,8 @@ const T = (offset: number, transform: string, easing?: string): Keyframe => ({
   transform,
   ...(easing ? { easing } : {}),
 })
+
+const hang = (deg: number) => `translateY(-0.5em) rotate(${deg}deg) translateY(0.5em)`
 
 /** animate.css's jello, scaled down for letters. */
 const JELLO: Step = [
@@ -139,13 +139,14 @@ export const LOOPS: Record<Exclude<TextLoop, 'none' | 'halo'>, Loop> = {
   swing: {
     period: 2400,
     step: 50,
-    origin: '50% 0%',
+    // Hangs from the top edge: the rotation is wrapped in a shift of half the letter's height
+    // (instead of a transform-origin, which would also change how the entrance moved).
     frames: [
       T(0, 'none'),
-      T(0.2, 'rotate(14deg)'),
-      T(0.4, 'rotate(-10deg)'),
-      T(0.6, 'rotate(5deg)'),
-      T(0.8, 'rotate(-5deg)'),
+      T(0.2, hang(14)),
+      T(0.4, hang(-10)),
+      T(0.6, hang(5)),
+      T(0.8, hang(-5)),
       T(0.92, 'none'),
       T(1, 'none'),
     ],
@@ -223,13 +224,46 @@ export const LOOPS: Record<Exclude<TextLoop, 'none' | 'halo'>, Loop> = {
   },
 }
 
+/**
+ * How long the older, simple text effects (the `textAnimation` path) take on `n` letters, real
+ * ms. A loop starts after them. `wave`, `wiggle` and `glow` are themselves timed motions that
+ * play for several seconds.
+ */
+export function simpleTextMs(kind: string, n: number): number {
+  const k = Math.max(1, n) - 1
+  switch (kind) {
+    case 'wave':
+      return 300 + k * 55 + 1400 * 3
+    case 'wiggle':
+      return 3 * 40 + 260 * 12
+    case 'bounce':
+      return k * 32 + 560
+    case 'pop':
+      return k * 28 + 380
+    case 'type':
+      return k * Math.min(55, 1400 / Math.max(1, n)) + 1
+    case 'glow':
+      return 1500 * 3
+    default:
+      return 0
+  }
+}
+
 export const isTextLoop = (v: unknown): v is TextLoop =>
   v === 'none' || v === 'halo' || (typeof v === 'string' && v in LOOPS)
 
+/** Real ms of quiet between the entrance's end and the loop's start (see `runTextLoop`). */
+export const LOOP_GAP_MS = 120
+
 /**
- * Starts a loop on the headline's letters at design ms `d0`. It runs until the alert cancels it.
- * The animations add to whatever the entrance still holds (`composite: 'add'`), so a loop never
- * fights an entrance for the same property.
+ * Starts a loop on the headline's letters once design ms `d0` (the end of the entrance) has
+ * passed. It runs until the alert cancels it.
+ *
+ * Chromium keeps an animation on the compositor thread only if it is a replace-composite one
+ * and no other animation is playing on the same element's transform. So the loop is created
+ * when the entrance is over (not queued up with a delay beside it) and replaces the
+ * transform rather than adding to it. Measured with a trace: queued beside the entrance, or
+ * with `composite: 'add'`, all fourteen letters' loops fell back to the main thread.
  */
 export function runTextLoop(id: TextLoop, c: Ctx, d0: number): void {
   if (id === 'none') return
@@ -237,22 +271,16 @@ export function runTextLoop(id: TextLoop, c: Ctx, d0: number): void {
   if (ch.length === 0) return
   if (id === 'halo') return runHalo(c, ch, d0)
   const loop = LOOPS[id]
-  if (loop.origin) {
-    const o = loop.origin
-    for (const e of ch) e.style.transformOrigin = o
-    c.host.onEnd?.(() => {
-      for (const e of ch) e.style.removeProperty('transform-origin')
-    })
-  }
-  ch.forEach((e, i) => {
-    // Wiggle runs in small groups so neighbours don't move in lockstep; the rest travel along.
-    const lag = id === 'wiggle' ? (i % 4) * loop.step : i * loop.step
-    c.animate(e, loop.frames, {
-      duration: loop.period / c.speed,
-      delay: c.off + (d0 + lag) / c.speed,
-      iterations: Infinity,
-      easing: loop.easing ?? 'linear',
-      composite: 'add',
+  c.at(d0 + LOOP_GAP_MS * c.speed, () => {
+    ch.forEach((e, i) => {
+      // Wiggle runs in small groups so neighbours don't move in lockstep; the rest travel along.
+      const lag = id === 'wiggle' ? (i % 4) * loop.step : i * loop.step
+      c.animate(e, loop.frames, {
+        duration: loop.period / c.speed,
+        delay: lag / c.speed,
+        iterations: Infinity,
+        easing: loop.easing ?? 'linear',
+      })
     })
   })
 }

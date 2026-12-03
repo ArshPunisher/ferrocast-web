@@ -15,8 +15,9 @@ import {
   type TextLoop,
 } from '@ferrocast/api'
 import { Clock, Ctx, runText, type MotionHost, type MotionView } from '../src/design/motion-engine'
-import { LOOPS, runTextLoop, isTextLoop } from '../src/design/text-motion'
+import { LOOP_GAP_MS, LOOPS, runTextLoop, isTextLoop } from '../src/design/text-motion'
 import { buildDesignAlert } from '../src/design/alert'
+import { mountMotionSwatch } from '../src/design/motion-swatch'
 
 interface Call {
   el: Element
@@ -172,6 +173,12 @@ describe('quick entrances', () => {
   })
 })
 
+/** Starts a loop whose entrance ends at design ms `d0` and lets its start time come. */
+function playLoop(id: TextLoop, ctx: Ctx, d0: number) {
+  runTextLoop(id, ctx, d0)
+  vi.advanceTimersByTime(d0 / ctx.speed + LOOP_GAP_MS + 1)
+}
+
 describe('letter loops', () => {
   const ids = TEXT_LOOPS.filter((l): l is Exclude<TextLoop, 'none'> => l !== 'none')
 
@@ -188,15 +195,18 @@ describe('letter loops', () => {
       const chars = headline()
       const { ctx } = ctxFor(chars)
       runTextLoop(id, ctx, 500)
+      // Created when the entrance is over, not queued beside it (see runTextLoop).
+      expect(calls).toHaveLength(0)
+      vi.advanceTimersByTime(500 + LOOP_GAP_MS + 1)
       const mine = calls.filter((c) => chars.includes(c.el as HTMLElement))
       expect(new Set(mine.map((c) => c.el)).size).toBe(chars.length)
       for (const c of mine) {
         expect(c.opts.iterations).toBe(Infinity)
-        // It adds to what the entrance holds instead of fighting it for the property.
-        expect(c.opts.composite).toBe('add')
-        // Nothing before its turn, so the entrance keeps the letter until then.
+        // Replace, never add: Chromium keeps only replace-composite animations on the
+        // compositor, so an `add` loop would run every letter on the main thread.
+        expect(c.opts.composite ?? 'replace').toBe('replace')
+        // No fill, so nothing shows before the loop's own turn.
         expect(c.opts.fill ?? 'none').toBe('none')
-        expect(Number(c.opts.delay)).toBeGreaterThanOrEqual(500)
         // Only transform: opacity is never touched, so the words stay readable.
         expect([...props(c.kf)]).toEqual(['transform'])
         expect(c.kf[0]!.transform).toBe('none')
@@ -211,7 +221,7 @@ describe('letter loops', () => {
 
   it('wave and the others travel along the word: each letter starts a step later', () => {
     const chars = headline()
-    runTextLoop('wave', ctxFor(chars).ctx, 0)
+    playLoop('wave', ctxFor(chars).ctx, 0)
     const delays = calls.map((c) => Number(c.opts.delay))
     expect(delays).toEqual([...delays].sort((a, b) => a - b))
     expect(new Set(delays).size).toBe(chars.length)
@@ -219,32 +229,33 @@ describe('letter loops', () => {
 
   it('wiggle works in small groups, so neighbours differ but the delay stays short', () => {
     const chars = headline()
-    runTextLoop('wiggle', ctxFor(chars).ctx, 0)
+    playLoop('wiggle', ctxFor(chars).ctx, 0)
     expect(Math.max(...calls.map((c) => Number(c.opts.delay)))).toBeLessThan(200)
   })
 
   it('the look speed shortens or lengthens a cycle', () => {
     const slow = headline('A')
-    runTextLoop('pulse', ctxFor(slow, { speed: 60 }).ctx, 0)
+    playLoop('pulse', ctxFor(slow, { speed: 60 }).ctx, 0)
     const fast = headline('A')
-    runTextLoop('pulse', ctxFor(fast, { speed: 160 }).ctx, 0)
+    playLoop('pulse', ctxFor(fast, { speed: 160 }).ctx, 0)
     const dur = (el: HTMLElement) => Number(calls.find((c) => c.el === el)!.opts.duration)
     expect(dur(slow[0]!)).toBeGreaterThan(dur(fast[0]!))
   })
 
-  it('swing hangs from the top and gives the origin back when the alert leaves', () => {
+  it('swing hangs from the top edge without touching transform-origin', () => {
     const chars = headline('Hi')
-    const { ctx, ends } = ctxFor(chars)
+    const { ctx } = ctxFor(chars)
     chars[0]!.style.transformOrigin = '0% 70%'
-    runTextLoop('swing', ctx, 0)
-    expect(chars.every((c) => c.style.transformOrigin === '50% 0%')).toBe(true)
-    for (const fn of ends) fn()
-    expect(chars.every((c) => c.style.transformOrigin === '')).toBe(true)
+    playLoop('swing', ctx, 0)
+    // The letter keeps whatever origin the entrance gave it.
+    expect(chars[0]!.style.transformOrigin).toBe('0% 70%')
+    const kf = calls[0]!.kf as Keyframe[]
+    expect(kf.some((f) => String(f.transform).startsWith('translateY(-0.5em) rotate('))).toBe(true)
   })
 
   it('"none" and an empty headline start nothing', () => {
-    runTextLoop('none', ctxFor(headline()).ctx, 0)
-    runTextLoop('wave', ctxFor([]).ctx, 0)
+    playLoop('none', ctxFor(headline()).ctx, 0)
+    playLoop('wave', ctxFor([]).ctx, 0)
     expect(calls).toHaveLength(0)
   })
 })
@@ -278,6 +289,28 @@ describe('halo', () => {
   })
 })
 
+describe('the designer swatch', () => {
+  it('word_rise lifts each word of a two-word name on its own', () => {
+    const d = newAlertDesign('Swatch', baseLook({}))
+    if (d.kind !== 'alert') throw new Error('not an alert')
+    const look = d.content.events.tip!.variations[0]!.look
+    const box = document.createElement('div')
+    document.body.append(box)
+    const sw = mountMotionSwatch(box, 'text', 'word_rise', look, { name: 'Ada Lovelace' })
+    sw.start()
+    vi.advanceTimersByTime(500)
+    const letters = Array.from(
+      box.firstElementChild!.shadowRoot!.querySelectorAll<HTMLElement>('.n .ch'),
+    )
+    expect(letters.map((l) => l.textContent).join('')).toBe('AdaLovelace')
+    const delayOf = (el: HTMLElement) => Number(calls.find((c) => c.el === el)!.opts.delay)
+    // Letters of one word share a start; the second word starts later.
+    expect(delayOf(letters[0]!)).toBe(delayOf(letters[2]!))
+    expect(delayOf(letters[3]!)).toBeGreaterThan(delayOf(letters[0]!))
+    sw.destroy()
+  })
+})
+
 describe('in an alert', () => {
   function alertWith(text_loop: TextLoop | undefined, text: TextAnim = 'none') {
     const d: Design = newAlertDesign('Letters', baseLook({}))
@@ -291,19 +324,32 @@ describe('in an alert', () => {
   }
   const infinite = () => calls.filter((c) => c.opts.iterations === Infinity)
 
-  it('starts the loop once the entrance is under way, on the headline letters', () => {
+  it('starts the loop once the entrance has finished, on the headline letters', () => {
     const a = buildDesignAlert(alertWith('jello', 'fade_up'), { lowMotion: false })
     document.body.append(a.host)
     a.start()
-    const loops = infinite().filter((c) => c.opts.composite === 'add')
-    expect(loops.length).toBeGreaterThan(0)
     const letters = Array.from(a.host.shadowRoot!.querySelectorAll('.fa-title .ch'))
-    expect(loops.every((c) => letters.includes(c.el))).toBe(true)
-    // The loop begins after the entrance has landed (its delay is past the entrance's last start).
-    const entrance = calls.filter((c) => c.opts.fill === 'both' && letters.includes(c.el))
-    const lastStart = Math.max(...entrance.map((c) => Number(c.opts.delay)))
-    expect(Math.min(...loops.map((c) => Number(c.opts.delay)))).toBeGreaterThan(lastStart)
+    const entrance = calls.filter((c) => letters.includes(c.el))
+    expect(entrance.length).toBeGreaterThan(0)
+    const lastEnd = Math.max(...entrance.map((c) => Number(c.opts.delay) + Number(c.opts.duration)))
+    // Not queued beside the entrance: nothing loops while the last letter is still landing...
+    vi.advanceTimersByTime(lastEnd - 50)
+    expect(infinite()).toHaveLength(0)
+    // ...and every letter loops once it has landed (replace composite, no fill).
+    vi.advanceTimersByTime(50 + LOOP_GAP_MS + 5)
+    const loops = infinite()
+    expect(loops.map((c) => c.el)).toEqual(letters)
+    expect(loops.every((c) => (c.opts.composite ?? 'replace') === 'replace')).toBe(true)
     a.destroy()
+  })
+
+  it('a loop still queued when the alert is torn down never starts', () => {
+    const a = buildDesignAlert(alertWith('wave', 'fade_up'), { lowMotion: false })
+    document.body.append(a.host)
+    a.start()
+    a.destroy()
+    vi.advanceTimersByTime(10_000)
+    expect(infinite()).toHaveLength(0)
   })
 
   it('plays no loop at all with reduced motion', () => {
@@ -311,7 +357,6 @@ describe('in an alert', () => {
     document.body.append(a.host)
     a.start()
     expect(infinite()).toHaveLength(0)
-    expect(calls.every((c) => c.opts.composite !== 'add')).toBe(true)
     a.destroy()
   })
 
@@ -334,6 +379,7 @@ describe('in an alert', () => {
       const a = buildDesignAlert(alertWith(id), { lowMotion: false })
       document.body.append(a.host)
       a.start()
+      vi.advanceTimersByTime(4000)
       expect(infinite().length, id).toBeGreaterThan(0)
       a.destroy()
     }
