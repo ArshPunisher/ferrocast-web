@@ -428,6 +428,7 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
         credits: obj(s?.credits) ? (s.credits as Credits) : null,
         chat_highlight: obj(s?.chat_highlight) ? (s.chat_highlight as ChatHighlight) : null,
         channel_totals: obj(s?.channel_totals) ? (s.channel_totals as ChannelTotals) : null,
+        ...(obj(s?.sample_totals) ? { sample_totals: s.sample_totals as ChannelTotals } : {}),
         show: { countdown_ends_at: showEnds(s?.show) },
         ...(parseMusic(s?.music) ? { music: parseMusic(s?.music) as MusicNow } : {}),
         ...(obj(s?.links) ? { links: s.links as unknown as ResolvedLinks } : {}),
@@ -482,6 +483,8 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
         if ('credits' in d) state.credits = obj(d.credits) ? (d.credits as Credits) : null
         if ('chat_highlight' in d)
           state.chat_highlight = obj(d.chat_highlight) ? (d.chat_highlight as ChatHighlight) : null
+        if ('sample_totals' in d)
+          state.sample_totals = obj(d.sample_totals) ? (d.sample_totals as ChannelTotals) : null
         if ('channel_totals' in d)
           state.channel_totals = obj(d.channel_totals) ? (d.channel_totals as ChannelTotals) : null
         if ('show' in d) state.show = { countdown_ends_at: showEnds(d.show) }

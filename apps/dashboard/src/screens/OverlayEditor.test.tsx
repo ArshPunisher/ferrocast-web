@@ -550,6 +550,41 @@ describe('OverlayEditor save preserves undo stack (Extra bug #9)', () => {
     expect(remountShadow!.querySelector('.fc-alert-host')).toBeNull()
   })
 
+  it('draws sample chat, events and counter numbers on the Stage when nothing is live yet', async () => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    // A fresh install: no chat, no events, no connected platform (no totals).
+    client.channelTotals = vi.fn().mockResolvedValue({ totals: {} })
+    const list = await client.overlays()
+    const base = list[0]!
+    const widget = (id: string, kind: string, config: Record<string, unknown>, y: number) =>
+      ({ id, kind, x: 20, y, w: 600, h: 200, config }) as unknown as Overlay['widgets'][number]
+    const saved = await client.saveOverlay({
+      ...base,
+      widgets: [
+        widget('w-chat', 'chat', {}, 20),
+        widget('w-events', 'events', {}, 240),
+        widget('w-counter', 'counter', { theme: 'molten' }, 460),
+      ],
+    })
+    const host = await mountEditor(saved.id, client)
+    await flushTicks(
+      30,
+      () =>
+        !!host
+          .querySelector('[data-overlay-preview] > div')
+          ?.shadowRoot?.querySelector('.fc-w-chat'),
+    )
+    const shadow = host.querySelector('[data-overlay-preview] > div')!.shadowRoot!
+    expect(shadow.querySelectorAll('.fc-w-chat .fc-chat-list > *').length).toBeGreaterThan(0)
+    expect(
+      shadow.querySelectorAll('.fc-w-events li, .fc-w-events [class*="row"]').length,
+    ).toBeGreaterThan(0)
+    const counterValue = shadow.querySelector('.fc-counter-value')
+    expect(counterValue).not.toBeNull()
+    expect(counterValue!.textContent).toMatch(/\d/)
+  })
+
   it('disables Discard while Save is in flight and ignores stale save rejection after switching overlay', async () => {
     engine = new DemoEngine({ autoplay: false, latencyMs: 0 })
     const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })

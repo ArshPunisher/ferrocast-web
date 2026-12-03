@@ -8,7 +8,12 @@ import { useAddToObs } from '../components/obs'
 import { useUsesObs } from '../lib/picture'
 import { AddToStudioDialog } from '../components/studio/desk/add-to-studio'
 import { StageEditor } from '../components/stage/StageEditor'
-import { resolvePreviewLabelMap } from '../components/design/previews'
+import {
+  resolvePreviewLabelMap,
+  SAMPLE_TOTALS,
+  sampleChat,
+  sampleEvents,
+} from '../components/design/previews'
 import { useHistory, useUndoKeys } from '../lib/history'
 import { useChannelTotals } from '../lib/channel-totals'
 import { useClient, useResource } from '../lib/hooks'
@@ -151,8 +156,14 @@ export function OverlayEditor({ id }: { id: string }) {
   // Real numbers for a counter on the canvas (only asked for while the overlay has one).
   const hasCounter = (draft?.widgets ?? []).some((w) => w.kind === 'counter')
   const channelTotals = useChannelTotals(20_000, hasCounter).data?.totals
-  const recentChat = useMemo(() => chat.slice(-30), [chat])
-  const recentEvents = useMemo(() => events.slice(-25), [events])
+  // Nothing live yet (a fresh install): the Stage shows sample chat and events, like the cards do.
+  const fillerChat = useMemo(() => sampleChat(), [])
+  const fillerEvents = useMemo(() => sampleEvents(), [])
+  const recentChat = useMemo(() => (chat.length ? chat.slice(-30) : fillerChat), [chat, fillerChat])
+  const recentEvents = useMemo(
+    () => (events.length ? events.slice(-25) : fillerEvents),
+    [events, fillerEvents],
+  )
   const effectiveLabels = useLive((s) => s.labels)
   const effectiveLinks = useLive((s) => s.links)
   useEffect(() => {
@@ -232,6 +243,7 @@ export function OverlayEditor({ id }: { id: string }) {
       chat_highlight: resolvedHighlight,
       links: effectiveLinks,
       channel_totals: channelTotals ?? null,
+      sample_totals: SAMPLE_TOTALS,
     }
   }, [
     goals.data,

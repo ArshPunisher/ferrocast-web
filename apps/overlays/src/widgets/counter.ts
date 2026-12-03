@@ -78,7 +78,10 @@ export class CounterWidget implements WidgetView {
   }
 
   private render(animate: boolean): void {
-    const reading = readCounter(this.cfg, this.ctx.state.channel_totals)
+    let reading = readCounter(this.cfg, this.ctx.state.channel_totals)
+    // The editor's preview with nothing connected: draw sample numbers (the notes still say so).
+    if (reading.total === null && this.ctx.preview && this.ctx.state.sample_totals)
+      reading = readCounter(this.cfg, this.ctx.state.sample_totals)
     const label = safeText(counterLabel(this.cfg), 40)
     if (this.label.textContent !== label) this.label.textContent = label
     this.label.hidden = label === ''

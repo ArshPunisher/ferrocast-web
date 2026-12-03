@@ -326,3 +326,30 @@ describe('counter safety', () => {
     expect(widget().dataset.look).toBe('big_number')
   })
 })
+
+describe('sample numbers (the dashboard preview only)', () => {
+  it('a preview with nothing connected draws the sample numbers; the notes still say so', () => {
+    rt = preview()
+    rt.apply(snapshot({ channel_totals: {}, sample_totals: TOTALS }, overlay([counter()])))
+    expect(number()).not.toBe('—')
+    expect(widget().textContent).toContain('isn’t connected')
+  })
+
+  it('on stream they are never used', () => {
+    rt = live()
+    rt.apply(snapshot({ channel_totals: {}, sample_totals: TOTALS }, overlay([counter()])))
+    expect(number()).toBe('—')
+    expect(widget().hidden).toBe(true)
+  })
+
+  it('real numbers win over the sample ones', () => {
+    rt = preview()
+    rt.apply(
+      snapshot(
+        { channel_totals: { twitch: { followers: total(5) } }, sample_totals: TOTALS },
+        overlay([counter({ platforms: ['twitch'] })]),
+      ),
+    )
+    expect(number()).toBe('5')
+  })
+})
