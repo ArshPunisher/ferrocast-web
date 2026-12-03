@@ -70,7 +70,6 @@ export function FontPicker({
             key={f}
             type="button"
             aria-pressed={value === f}
-            aria-label={f}
             onClick={() => onPick(f)}
             className={cx(
               'fc-press flex min-h-[60px] min-w-0 flex-col items-start justify-center gap-1 rounded-[12px] border px-3 py-2 text-left focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
@@ -81,12 +80,13 @@ export function FontPicker({
           >
             <span
               aria-hidden="true"
+              translate="no"
               className="w-full truncate text-[22px] leading-tight text-text"
               style={{ fontFamily: fontStack(f) }}
             >
               {sample}
             </span>
-            <span aria-hidden="true" className="w-full truncate text-[13px] text-text-3">
+            <span translate="no" title={f} className="w-full truncate text-[13px] text-text-3">
               {f}
             </span>
           </button>

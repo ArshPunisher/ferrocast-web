@@ -27,6 +27,8 @@ async function show(value: string, onPick = vi.fn(), shownElsewhere: readonly st
 const styleButtons = () => [
   ...host.querySelectorAll<HTMLButtonElement>('[data-testid="font-styles"] button'),
 ]
+/** The tile's accessible name: its visible family label (the sample is aria-hidden). */
+const nameOf = (t: HTMLElement) => t.querySelector('span:not([aria-hidden])')!.textContent
 const tiles = () => [
   ...host.querySelectorAll<HTMLButtonElement>('[data-testid="font-tiles"] button'),
 ]
@@ -60,15 +62,15 @@ describe('FontPicker', () => {
       'Horror',
     )
     const pressed = tiles().filter((t) => t.getAttribute('aria-pressed') === 'true')
-    expect(pressed.map((t) => t.getAttribute('aria-label'))).toEqual(['Nosifer'])
+    expect(pressed.map((t) => nameOf(t))).toEqual(['Nosifer'])
   })
 
   it('shows each tile in its own font, and only the open style draws its faces', async () => {
     await show('Pacifico')
     const script = FONT_GROUPS.find((g) => g.id === 'script')!
-    expect(tiles().map((t) => t.getAttribute('aria-label'))).toEqual(script.fonts)
+    expect(tiles().map((t) => nameOf(t))).toEqual(script.fonts)
     for (const t of tiles()) {
-      const family = t.getAttribute('aria-label')!
+      const family = nameOf(t)
       const preview = t.querySelector<HTMLElement>('span')!
       expect(preview.style.fontFamily).toContain(family)
     }
@@ -79,13 +81,13 @@ describe('FontPicker', () => {
         .find((b) => b.textContent === 'Pixel')!
         .click(),
     )
-    expect(tiles().map((t) => t.getAttribute('aria-label'))).toContain('Press Start 2P')
+    expect(tiles().map((t) => nameOf(t))).toContain('Press Start 2P')
     expect(host.innerHTML).not.toContain('Dancing Script')
   })
 
   it('picking a tile calls back with the family; it works from the keyboard (button click)', async () => {
     const onPick = await show('Anton')
-    const bebas = tiles().find((t) => t.getAttribute('aria-label') === 'Bebas Neue')!
+    const bebas = tiles().find((t) => nameOf(t) === 'Bebas Neue')!
     expect(bebas.tagName).toBe('BUTTON')
     expect(bebas.type).toBe('button')
     await act(async () => bebas.click())
@@ -97,11 +99,12 @@ describe('FontPicker', () => {
     const seen: string[] = []
     for (const b of styleButtons()) {
       await act(async () => b.click())
-      seen.push(...tiles().map((t) => t.getAttribute('aria-label')!))
+      seen.push(...tiles().map((t) => nameOf(t)))
       for (const t of tiles()) {
-        // The accessible name is the family alone, not the sample text drawn in it.
-        expect(t.getAttribute('aria-label')).toBeTruthy()
-        expect(t.querySelectorAll('[aria-hidden="true"]').length).toBe(2)
+        // The accessible name is the family alone, not the sample text drawn in it (and it is
+        // visible text, so it matches the label: WCAG 2.5.3).
+        expect(nameOf(t)).toBeTruthy()
+        expect(t.querySelectorAll('[aria-hidden="true"]').length).toBe(1)
       }
     }
     expect(seen.sort()).toEqual([...DESIGN_FONTS].sort())
