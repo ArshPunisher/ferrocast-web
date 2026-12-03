@@ -1577,7 +1577,11 @@ export class DemoEngine {
     if (is('GET', 'alert-rules')) return clone(this.rules)
     if (is('POST', 'alert-rules')) return this.saveRule(null, body)
     if (is('POST', 'alert-rules', null, 'clone-platform'))
-      return this.cloneRulePlatform(b ?? '', body)
+      // Like the engine and its OpenAPI: a split makes a rule, so it is 201.
+      return new Response(JSON.stringify(this.cloneRulePlatform(b ?? '', body)), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      })
     if (is('PUT', 'alert-rules', null)) return this.saveRule(b ?? '', body)
     if (is('DELETE', 'alert-rules', null)) {
       if (!this.rules.some((r) => r.id === b))
