@@ -503,6 +503,17 @@ describe('demo engine: alerts and events', () => {
     expect(subAlert?.tts_text).toBeNull()
   })
 
+  it('answers a platform split with 201 like the engine (and the spec) do', async () => {
+    const r = await engine.fetch(`${engine.base}/api/v1/alert-rules/follow/clone-platform`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${DEMO_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ platform: 'twitch' }),
+    })
+    expect(r.status).toBe(201)
+    const body = (await r.json()) as { created: { id: string } }
+    expect(body.created.id).toBeTruthy()
+  })
+
   it('explains turned-off covering rule accurately in why after splitting a platform off', async () => {
     const res = await client.cloneRulePlatform('follow', {
       platform: 'twitch',
