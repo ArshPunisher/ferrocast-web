@@ -22,7 +22,14 @@ export {
   stopBuiltin,
   unlockAudio,
 } from './design/sounds'
-export { fontStack, DESIGN_FONTS, GOOGLE_FONTS, SYSTEM_FONTS } from './design/fonts'
+export {
+  fontStack,
+  DESIGN_FONTS,
+  FONT_GROUPS,
+  GOOGLE_FONTS,
+  SYSTEM_FONTS,
+  type FontGroup,
+} from './design/fonts'
 export { registerDesignFonts } from './design/font-files'
 export { IN as ANIM_IN_FRAMES, OUT as ANIM_OUT_FRAMES, textAnimation } from './design/motion'
 export { sparkSvg } from './design/spark'

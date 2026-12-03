@@ -27,6 +27,26 @@ import spaceGrotesk from '../fonts/space-grotesk/space-grotesk-latin-wght-normal
 import teko from '../fonts/teko/teko-latin-wght-normal.woff2?url'
 import tekoDeva from '../fonts/teko/teko-devanagari-wght-normal.woff2?url'
 import vt323 from '../fonts/vt323/vt323-latin-400-normal.woff2?url'
+import abril from '../fonts/abril-fatface/abril-fatface-latin-400-normal.woff2?url'
+import alfaSlab from '../fonts/alfa-slab-one/alfa-slab-one-latin-400-normal.woff2?url'
+import archivoBlack from '../fonts/archivo-black/archivo-black-latin-400-normal.woff2?url'
+import blackOps from '../fonts/black-ops-one/black-ops-one-latin-400-normal.woff2?url'
+import bubblegum from '../fonts/bubblegum-sans/bubblegum-sans-latin-400-normal.woff2?url'
+import bungee from '../fonts/bungee/bungee-latin-400-normal.woff2?url'
+import chakra from '../fonts/chakra-petch/chakra-petch-latin-400-normal.woff2?url'
+import chakraBold from '../fonts/chakra-petch/chakra-petch-latin-700-normal.woff2?url'
+import cormorant from '../fonts/cormorant-garamond/cormorant-garamond-latin-wght-normal.woff2?url'
+import dancing from '../fonts/dancing-script/dancing-script-latin-wght-normal.woff2?url'
+import kaushan from '../fonts/kaushan-script/kaushan-script-latin-400-normal.woff2?url'
+import lilita from '../fonts/lilita-one/lilita-one-latin-400-normal.woff2?url'
+import lobster from '../fonts/lobster/lobster-latin-400-normal.woff2?url'
+import nosifer from '../fonts/nosifer/nosifer-latin-400-normal.woff2?url'
+import pirata from '../fonts/pirata-one/pirata-one-latin-400-normal.woff2?url'
+import pixelify from '../fonts/pixelify-sans/pixelify-sans-latin-wght-normal.woff2?url'
+import rajdhani from '../fonts/rajdhani/rajdhani-latin-400-normal.woff2?url'
+import rajdhaniBold from '../fonts/rajdhani/rajdhani-latin-700-normal.woff2?url'
+import shrikhand from '../fonts/shrikhand/shrikhand-latin-400-normal.woff2?url'
+import sniglet from '../fonts/sniglet/sniglet-latin-400-normal.woff2?url'
 
 const LATIN =
   'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'
@@ -66,6 +86,27 @@ export const DESIGN_FONT_FACES: readonly Face[] = [
   { family: 'Teko', url: teko, weight: '300 700', range: LATIN },
   { family: 'Teko', url: tekoDeva, weight: '300 700', range: DEVANAGARI },
   { family: 'VT323', url: vt323, weight: '400' },
+  // 4.1 additions
+  { family: 'Abril Fatface', url: abril, weight: '400' },
+  { family: 'Alfa Slab One', url: alfaSlab, weight: '400' },
+  { family: 'Archivo Black', url: archivoBlack, weight: '400' },
+  { family: 'Black Ops One', url: blackOps, weight: '400' },
+  { family: 'Bubblegum Sans', url: bubblegum, weight: '400' },
+  { family: 'Bungee', url: bungee, weight: '400' },
+  { family: 'Chakra Petch', url: chakra, weight: '400' },
+  { family: 'Chakra Petch', url: chakraBold, weight: '700' },
+  { family: 'Cormorant Garamond', url: cormorant, weight: '300 700' },
+  { family: 'Dancing Script', url: dancing, weight: '400 700' },
+  { family: 'Kaushan Script', url: kaushan, weight: '400' },
+  { family: 'Lilita One', url: lilita, weight: '400' },
+  { family: 'Lobster', url: lobster, weight: '400' },
+  { family: 'Nosifer', url: nosifer, weight: '400' },
+  { family: 'Pirata One', url: pirata, weight: '400' },
+  { family: 'Pixelify Sans', url: pixelify, weight: '400 700' },
+  { family: 'Rajdhani', url: rajdhani, weight: '400' },
+  { family: 'Rajdhani', url: rajdhaniBold, weight: '700' },
+  { family: 'Shrikhand', url: shrikhand, weight: '400' },
+  { family: 'Sniglet', url: sniglet, weight: '400' },
 ]
 
 let done = false

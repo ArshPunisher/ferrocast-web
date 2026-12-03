@@ -53,6 +53,25 @@ export const GOOGLE_FONTS: Record<string, string> = {
   Teko: `${CONDENSED}, 'Kohinoor Devanagari'`,
   'Noto Sans Devanagari': `'Noto Sans Devanagari', 'Kohinoor Devanagari', ${SANS}`,
   Mukta: SANS,
+  // 4.1 additions (all bundled, see DESIGN_FONTS).
+  'Archivo Black': DISPLAY,
+  'Black Ops One': DISPLAY,
+  'Lilita One': ROUNDED,
+  'Alfa Slab One': SERIF,
+  'Dancing Script': HAND,
+  Lobster: HAND,
+  'Kaushan Script': HAND,
+  Bungee: DISPLAY,
+  Shrikhand: DISPLAY,
+  'Pixelify Sans': MONO,
+  Nosifer: DISPLAY,
+  'Pirata One': SERIF,
+  Sniglet: ROUNDED,
+  'Bubblegum Sans': ROUNDED,
+  'Chakra Petch': SANS,
+  Rajdhani: CONDENSED,
+  'Cormorant Garamond': SERIF,
+  'Abril Fatface': SERIF,
 }
 
 /**
@@ -60,6 +79,24 @@ export const GOOGLE_FONTS: Record<string, string> = {
  * use them look the same offline. The rest fall back when the computer lacks them.
  */
 export const DESIGN_FONTS: readonly string[] = [
+  'Abril Fatface',
+  'Alfa Slab One',
+  'Archivo Black',
+  'Black Ops One',
+  'Bubblegum Sans',
+  'Bungee',
+  'Chakra Petch',
+  'Cormorant Garamond',
+  'Dancing Script',
+  'Kaushan Script',
+  'Lilita One',
+  'Lobster',
+  'Nosifer',
+  'Pirata One',
+  'Pixelify Sans',
+  'Rajdhani',
+  'Shrikhand',
+  'Sniglet',
   'Anton',
   'Audiowide',
   'Baloo 2',
@@ -102,3 +139,59 @@ export function fontStack(family: unknown): string {
   // The name itself first: installed on this computer, it wins.
   return `'${family}', ${fallback}`
 }
+
+/** One style group of the font picker. */
+export interface FontGroup {
+  id: string
+  label: string
+  fonts: readonly string[]
+}
+
+/**
+ * The bundled design fonts (all SIL Open Font License) as the picker groups them. Every entry of
+ * `DESIGN_FONTS` is in exactly one group, so a font that ships is a font that can be picked.
+ */
+export const FONT_GROUPS: readonly FontGroup[] = [
+  {
+    id: 'bold',
+    label: 'Bold',
+    fonts: [
+      'Anton',
+      'Bebas Neue',
+      'Bangers',
+      'Oswald',
+      'Russo One',
+      'Archivo Black',
+      'Black Ops One',
+      'Lilita One',
+      'Alfa Slab One',
+    ],
+  },
+  {
+    id: 'script',
+    label: 'Script',
+    fonts: ['Pacifico', 'Caveat', 'Caveat Brush', 'Dancing Script', 'Lobster', 'Kaushan Script'],
+  },
+  { id: 'retro', label: 'Retro', fonts: ['Monoton', 'Righteous', 'Bungee', 'Shrikhand'] },
+  {
+    id: 'pixel',
+    label: 'Pixel',
+    fonts: ['Press Start 2P', 'Silkscreen', 'VT323', 'Pixelify Sans'],
+  },
+  { id: 'horror', label: 'Horror', fonts: ['Creepster', 'Nosifer', 'Pirata One'] },
+  {
+    id: 'cute',
+    label: 'Cute',
+    fonts: ['Fredoka', 'Baloo 2', 'Sniglet', 'Bubblegum Sans'],
+  },
+  {
+    id: 'tech',
+    label: 'Tech',
+    fonts: ['Orbitron', 'Audiowide', 'Space Grotesk', 'Teko', 'Chakra Petch', 'Rajdhani'],
+  },
+  {
+    id: 'elegant',
+    label: 'Elegant',
+    fonts: ['Playfair Display', 'Cinzel', 'Cormorant Garamond', 'Abril Fatface'],
+  },
+]
