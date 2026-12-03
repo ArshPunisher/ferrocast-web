@@ -1727,7 +1727,7 @@ describe('AlertsStage (S4) platform rail filtering, clone-on-write, and Test vs 
     // A rule shared by several platforms is split by a clone instead of being saved in place.
     const realClone = client.cloneRulePlatform.bind(client)
     vi.spyOn(client, 'cloneRulePlatform').mockImplementation(async (id, body) => {
-      if (body.rule.kinds.some((k) => fail.has(k))) throw new Error('rule store is busy')
+      if (body.rule?.kinds.some((k) => fail.has(k))) throw new Error('rule store is busy')
       return realClone(id, body)
     })
     await act(async () => typeInto(headline(host), 'F1 {name}'))
