@@ -1015,12 +1015,19 @@ export function usesV2DesignFeatures(d: Design): boolean {
   return false
 }
 
-/** A scene layer's text uses a 4.1-only entrance (4.0.x refuses it on a layer). */
+/** A widget config that names a 4.1-only text entrance. */
+const configUsesNewTextAnim = (config: unknown): boolean =>
+  NEW_TEXT_ANIMS_4_1.includes((config as { text_anim?: unknown } | null)?.text_anim as TextAnim)
+
+/**
+ * A scene's layers use a 4.1-only entrance that 4.0.x refuses: a text layer's `text_anim`, or a
+ * live label's (core::design::layers_use_v3).
+ */
 function layersUseV3(layers: readonly Widget[]): boolean {
   return layers.some((w) => {
-    if (w.kind !== 'layer') return false
-    const c = w.config as { type?: unknown; text_anim?: unknown }
-    return c.type === 'text' && NEW_TEXT_ANIMS_4_1.includes(c.text_anim as TextAnim)
+    if (w.kind === 'layer')
+      return (w.config as { type?: unknown }).type === 'text' && configUsesNewTextAnim(w.config)
+    return w.kind === 'label' && configUsesNewTextAnim(w.config)
   })
 }
 
@@ -1028,11 +1035,13 @@ function layersUseV3(layers: readonly Widget[]): boolean {
  * core::design::Design::uses_v3_features: 4.1-only fields, so a 4.0.x engine says "made by a newer
  * Ferrocast" instead of refusing the entrance or silently dropping the loop: an alert look's
  * `fade_up`, `zoom_in`, `flip_in`, `slide_in` or `word_rise` headline, or any `text_loop`; and a
- * scene layer's text with one of those entrances.
+ * scene layer's text or live label with one of those entrances, and a label widget design with one.
  */
 export function usesV3DesignFeatures(d: Design): boolean {
   if (d.kind === 'theme') return d.content.scenes.some((s) => layersUseV3(s.layers))
   if (d.kind === 'scene') return layersUseV3(d.content.layers)
+  if (d.kind === 'widget')
+    return d.content.widget === 'label' && configUsesNewTextAnim(d.content.config)
   if (d.kind !== 'alert') return false
   for (const looks of alertLooksList(d.content))
     for (const v of looks?.variations ?? []) {

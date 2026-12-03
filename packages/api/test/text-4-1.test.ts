@@ -105,11 +105,24 @@ describe('design schema 3', () => {
       requiredDesignSchema(newThemeWithLayer({ type: 'text', text: 'Hi', text_anim: 'slice' })),
     ).toBe(1)
   })
+
+  it('a live label in a scene or a label widget design counts as well', () => {
+    const label = (text_anim: string) => ({ source: 'latest_follower', text_anim })
+    expect(requiredDesignSchema(newThemeWithLayer(label('slide_in'), 'label'))).toBe(3)
+    expect(requiredDesignSchema(newThemeWithLayer(label('wave'), 'label'))).toBe(1)
+    const widget = (text_anim: string) =>
+      ({
+        kind: 'widget',
+        content: { widget: 'label', w: 300, h: 60, config: label(text_anim), style: {} },
+      }) as unknown as Design
+    expect(requiredDesignSchema(widget('word_rise'))).toBe(3)
+    expect(requiredDesignSchema(widget('cascade'))).toBe(1)
+  })
 })
 
 /** Only `kind` and the scenes' layers matter to the schema check. */
-function newThemeWithLayer(config: Record<string, unknown>): Design {
-  const layer = { id: 'l', kind: 'layer', x: 0, y: 0, w: 100, h: 100, config } as unknown as Widget
+function newThemeWithLayer(config: Record<string, unknown>, kind = 'layer'): Design {
+  const layer = { id: 'l', kind, x: 0, y: 0, w: 100, h: 100, config } as unknown as Widget
   return { kind: 'theme', content: { scenes: [{ layers: [layer] }] } } as unknown as Design
 }
 
