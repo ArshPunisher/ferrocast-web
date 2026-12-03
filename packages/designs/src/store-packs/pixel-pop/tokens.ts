@@ -106,7 +106,7 @@ const CLIP_STEPPED_BOLT = 'polygon(32% 0%,78% 0%,60% 38%,92% 38%,38% 100%,48% 58
 
 export const PIXEL_CREST_JEWEL = CLIP_STEPPED_DIAMOND
 
-export const PIXEL_EVENT_PRESETS: Record<EventKey, PixelEventPreset> = {
+export const PIXEL_EVENT_PRESETS: Record<Exclude<EventKey, 'jewels'>, PixelEventPreset> = {
   follow: {
     highlight: 'cyan',
     accent: 'cyan',

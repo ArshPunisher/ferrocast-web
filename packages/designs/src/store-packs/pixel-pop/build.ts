@@ -1,6 +1,6 @@
 import {
   DEFAULT_MOTION,
-  EVENT_KEYS,
+  BASE_EVENT_KEYS,
   EVENT_LABEL,
   baseLook,
   withMotionTiming,
@@ -198,8 +198,8 @@ export function buildPixelPopDesign(form: PackFormFactor): AlertDesign {
   const isVertical = form === 'vertical'
   const events: Partial<Record<EventKey, { variations: DesignVariation[] }>> = {}
 
-  for (const key of EVENT_KEYS) {
-    const preset = PIXEL_EVENT_PRESETS[key]
+  for (const key of BASE_EVENT_KEYS) {
+    const preset = PIXEL_EVENT_PRESETS[key as keyof typeof PIXEL_EVENT_PRESETS]
     const variations: DesignVariation[] = [
       {
         id: 'default',

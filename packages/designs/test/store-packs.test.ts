@@ -1,5 +1,5 @@
 import {
-  EVENT_KEYS,
+  BASE_EVENT_KEYS,
   FX_PRESETS,
   validateDesign,
   type Design,
@@ -862,7 +862,7 @@ describe('store-packs', () => {
         expect(design?.kind).toBe('alert')
         if (!design || design.kind !== 'alert') continue
 
-        for (const key of EVENT_KEYS) {
+        for (const key of BASE_EVENT_KEYS) {
           const variations = design.content.events[key]?.variations ?? []
           expect(variations.length, `${design.id} missing event "${key}"`).toBeGreaterThan(0)
           expect(variations.some((v) => v.condition === null)).toBe(true)
@@ -873,6 +873,10 @@ describe('store-packs', () => {
             expect(variation.look.body).not.toMatch(/[—–]/)
           }
         }
+
+        // Packs stay on design schema 1 so 3.x apps can import them: no 4.0-only 'jewels' key.
+        expect(design.schema).toBe(1)
+        expect(design.content.events.jewels).toBeUndefined()
 
         const bitsVariations = design.content.events.bits?.variations ?? []
         const jewelsVariation = bitsVariations.find(

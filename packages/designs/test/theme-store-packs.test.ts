@@ -1,7 +1,7 @@
 import {
   ANIM_IN,
   ANIM_OUT,
-  EVENT_KEYS,
+  BASE_EVENT_KEYS,
   FX_PRESETS,
   TEXT_ANIMS,
   isBrandLayer,
@@ -423,7 +423,7 @@ function checkLookMotion(look: AlertLook, label: string): void {
 }
 
 function checkAlertDesign(alert: AlertDesign): void {
-  for (const key of EVENT_KEYS) {
+  for (const key of BASE_EVENT_KEYS) {
     const group = alert.content.events[key]
     expect(group, `${alert.id} missing event "${key}"`).toBeDefined()
     const variations = group?.variations ?? []

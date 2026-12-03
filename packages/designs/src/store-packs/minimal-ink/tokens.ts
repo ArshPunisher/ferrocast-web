@@ -84,7 +84,7 @@ export interface InkEventPreset {
 
 export const INK_JEWELS_TAG = '06 / JEWELS'
 
-export const INK_EVENT_PRESETS: Record<EventKey, InkEventPreset> = {
+export const INK_EVENT_PRESETS: Record<Exclude<EventKey, 'jewels'>, InkEventPreset> = {
   follow: {
     polarity: 'paper',
     title: '{name} followed',

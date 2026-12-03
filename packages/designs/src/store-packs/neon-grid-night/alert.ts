@@ -1,6 +1,6 @@
 import {
   DEFAULT_MOTION,
-  EVENT_KEYS,
+  BASE_EVENT_KEYS,
   EVENT_LABEL,
   EVENT_TEXT,
   baseLook,
@@ -215,7 +215,7 @@ function buildLook(look: AlertLook): AlertLook {
 
 function buildEvents(): AlertDesign['content']['events'] {
   const events: Partial<Record<EventKey, { variations: DesignVariation[] }>> = {}
-  for (const key of EVENT_KEYS) {
+  for (const key of BASE_EVENT_KEYS) {
     const base: AlertLook = {
       ...structuredClone(neonBaseLook),
       ...EVENT_TEXT[key],

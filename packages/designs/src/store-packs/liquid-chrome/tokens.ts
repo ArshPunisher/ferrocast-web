@@ -99,7 +99,7 @@ const ORB_FACET = '30% 70% 66% 34% / 38% 36% 64% 62%'
 
 export const CHROME_ORB_JEWEL = ORB_FACET
 
-export const CHROME_EVENT_PRESETS: Record<EventKey, ChromeEventPreset> = {
+export const CHROME_EVENT_PRESETS: Record<Exclude<EventKey, 'jewels'>, ChromeEventPreset> = {
   follow: {
     highlight: 'cyan',
     accent: 'silver',
