@@ -36,17 +36,15 @@ function buildChromeCss(form: PackFormFactor, orbShape: string): string {
         transform: scale(1) rotate(0deg);
       }
     }
-    @keyframes fc-lc-sweep {
+    @keyframes fc-lc-glow {
       from {
         opacity: 0;
-        transform: translateX(-110%) skewX(-18deg);
       }
       45% {
-        opacity: 0.2;
+        opacity: 1;
       }
       to {
         opacity: 0;
-        transform: translateX(220%) skewX(-18deg);
       }
     }
     .fa {
@@ -94,17 +92,12 @@ function buildChromeCss(form: PackFormFactor, orbShape: string): string {
     .f-plate .fa-text::after {
       content: '';
       position: absolute;
-      inset: 0 auto 0 -30%;
-      width: 48%;
+      inset: 0;
+      border-radius: inherit;
       opacity: 0;
       pointer-events: none;
-      background: linear-gradient(
-        90deg,
-        transparent 0%,
-        color-mix(in srgb, var(--c) 32%, transparent) 50%,
-        transparent 100%
-      );
-      animation: fc-lc-sweep 1.05s cubic-bezier(0.22, 1, 0.36, 1) 0.16s 1 both;
+      box-shadow: inset 0 0 30px color-mix(in srgb, var(--hl) 26%, transparent);
+      animation: fc-lc-glow 1.2s ease-in-out 0.16s 1 both;
     }
     .fa-title {
       color: var(--c);
@@ -281,8 +274,8 @@ export function buildLiquidChromeDesign(form: PackFormFactor): AlertDesign {
     id: isVertical ? 'liquid-chrome-vertical' : 'liquid-chrome',
     name: isVertical ? 'Liquid Chrome (Vertical)' : 'Liquid Chrome',
     description: isVertical
-      ? 'Metallic chrome gradients and fluid specular motion for vertical streams.'
-      : 'Metallic chrome gradients with liquid specular sweeps and fluid motion.',
+      ? 'Metallic chrome gradients and calm, fluid motion for vertical streams.'
+      : 'Metallic chrome gradients with a soft glow and calm, fluid motion.',
     kind: 'alert',
     built_in: false,
     branded: false,

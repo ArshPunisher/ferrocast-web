@@ -99,7 +99,7 @@ const perEvent: PerEventLook = {
     sound: { ref: null, builtin: 'marimba', volume: 64 },
   },
   gift: {
-    anim: motion('flip_shine', 'dissolve', 'shine', 760, 480, 260),
+    anim: motion('confetti_pop', 'dissolve', 'pop_wave', 760, 480, 260),
     sound: { ref: null, builtin: 'cascade', volume: 64 },
     duration_ms: 7400,
   },
@@ -113,12 +113,12 @@ const perEvent: PerEventLook = {
     sound: { ref: null, builtin: 'pebble', volume: 60 },
   },
   tip: {
-    anim: motion('flip_shine', 'fold', 'shine', 780, 480, 280),
+    anim: motion('elastic', 'fold', 'pop_wave', 780, 480, 280),
     sound: { ref: null, builtin: 'bloom', volume: 66 },
     duration_ms: 7400,
   },
   superchat: {
-    anim: motion('flip_shine', 'fold', 'shine', 780, 480, 280),
+    anim: motion('elastic', 'fold', 'pop_wave', 780, 480, 280),
     sound: { ref: null, builtin: 'bloom', volume: 66 },
     duration_ms: 7400,
   },

@@ -101,7 +101,7 @@ const perEvent: PerEventLook = {
     sound: { ref: null, builtin: 'halo', volume: 70 },
   },
   gift: {
-    anim: motion('bolt', 'zip', 'shine', 650, 420, 240),
+    anim: motion('bolt', 'zip', 'neon', 650, 420, 240),
     sound: { ref: null, builtin: 'cascade', volume: 72 },
     duration_ms: 7200,
   },
@@ -146,7 +146,7 @@ const perEvent: PerEventLook = {
     duration_ms: 8200,
   },
   redeem: {
-    anim: motion('dash', 'zip', 'shine', 580, 380, 220),
+    anim: motion('dash', 'zip', 'neon', 580, 380, 220),
     sound: { ref: null, builtin: 'glint', volume: 62 },
   },
 }

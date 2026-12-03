@@ -25,7 +25,7 @@ export const liquidChrome: LiquidChromePack = {
   id: 'liquid-chrome',
   kind: 'alert',
   name: 'Liquid Chrome',
-  description: 'Metallic chrome gradients with liquid specular sweeps and smooth motion.',
+  description: 'Metallic chrome gradients with a soft glow and smooth, calm motion.',
   version: '1.0.0',
   tags: {
     style: 'tech',

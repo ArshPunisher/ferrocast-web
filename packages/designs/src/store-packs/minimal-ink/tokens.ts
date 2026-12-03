@@ -144,7 +144,7 @@ export const INK_EVENT_PRESETS: Record<Exclude<EventKey, 'jewels'>, InkEventPres
     title: '{name} gifted {count_text}',
     body: 'THANK YOU',
     recipe: 'clean',
-    inAnim: 'flip_shine',
+    inAnim: 'dash',
     outAnim: 'dissolve',
     textAnim: 'cascade',
     idleAnim: 'none',
