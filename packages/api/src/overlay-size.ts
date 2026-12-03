@@ -32,7 +32,7 @@ export const OVERLAY_SIZES = [
  * rounded so neighbours that touched still touch; a widget keeps at least 1 px and stays inside
  * the canvas. An image, video, webcam or brand layer keeps its own proportions (fitted inside
  * its scaled box and centred in it; a layer that covers the whole canvas is a background and
- * still fills it). Text sizes scale by the smaller of the two axis factors, inside the range
+ * still fills it; a rotated one is fitted by its rotated outline). Text sizes scale by the smaller of the two axis factors, inside the range
  * each allows. Everything else in `config` stays.
  */
 export function scaleWidgets(
@@ -59,25 +59,60 @@ export function scaleWidgets(
     let [x, nw] = axis(w.x, w.w, from.width, to.width)
     let [y, nh] = axis(w.y, w.h, from.height, to.height)
     if (keepsItsShape(w, from) && w.w > 0 && w.h > 0) {
-      // The largest box of the original proportions that fits the scaled one.
-      let fw: number
-      let fh: number
-      if (nw * w.h <= nh * w.w) {
-        fw = nw
-        fh = Math.max(Math.floor((nw * w.h + Math.floor(w.w / 2)) / w.w), 1)
-      } else {
-        fh = nh
-        fw = Math.max(Math.floor((nh * w.w + Math.floor(w.h / 2)) / w.h), 1)
+      const turned = fitTurned(w, [x, y, nw, nh], to)
+      if (turned) [x, y, nw, nh] = turned
+      else {
+        // The largest box of the original proportions that fits the scaled one.
+        let fw: number
+        let fh: number
+        if (nw * w.h <= nh * w.w) {
+          fw = nw
+          fh = Math.max(Math.floor((nw * w.h + Math.floor(w.w / 2)) / w.w), 1)
+        } else {
+          fh = nh
+          fw = Math.max(Math.floor((nh * w.w + Math.floor(w.h / 2)) / w.h), 1)
+        }
+        x += Math.floor((nw - fw) / 2)
+        y += Math.floor((nh - fh) / 2)
+        nw = fw
+        nh = fh
       }
-      x += Math.floor((nw - fw) / 2)
-      y += Math.floor((nh - fh) / 2)
-      nw = fw
-      nh = fh
     }
     const out = { ...structuredClone(w), x, y, w: nw, h: nh } as Widget
     scaleTextSizes(out, factor)
     return out
   })
+}
+
+/**
+ * A turned picture (rotation not a half-turn multiple): the box at its own proportions, centred
+ * in the scaled box `[x, y, w, h]`, as large as it can be while the turned outline stays inside
+ * the scaled box and the unturned box inside the canvas. `null` for a widget not turned this way.
+ */
+function fitTurned(
+  w: Widget,
+  [x, y, nw, nh]: [number, number, number, number],
+  to: { width: number; height: number },
+): [number, number, number, number] | null {
+  const t = ((w.rotation ?? 0) * Math.PI) / 180
+  const c = Math.abs(Math.cos(t))
+  const s = Math.abs(Math.sin(t))
+  if (!Number.isFinite(t) || s < 1e-6) return null
+  const bw = w.w * c + w.h * s
+  const bh = w.w * s + w.h * c
+  const cx = x + nw / 2
+  const cy = y + nh / 2
+  const scale = Math.min(
+    nw / bw,
+    nh / bh,
+    (2 * Math.min(cx, to.width - cx)) / w.w,
+    (2 * Math.min(cy, to.height - cy)) / w.h,
+  )
+  const fw = Math.max(Math.round(w.w * scale), 1)
+  const fh = Math.max(Math.round(w.h * scale), 1)
+  const fx = Math.min(Math.max(Math.round(cx - fw / 2), 0), to.width - fw)
+  const fy = Math.min(Math.max(Math.round(cy - fh / 2), 0), to.height - fh)
+  return [fx, fy, fw, fh]
 }
 
 /** A picture-like layer that is not a full-canvas background. */

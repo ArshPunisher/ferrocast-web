@@ -93,6 +93,52 @@ describe("overlay size helpers (the engine's scale_widgets and size range)", () 
     expect([up!.x, up!.y, up!.w, up!.h]).toEqual([3400, 1800, 320, 320])
   })
 
+  it('a rotated picture still fits its scaled box (as the engine does)', () => {
+    const from = { width: 1920, height: 1080 }
+    const to = { width: 1080, height: 1920 }
+    for (const rot of [15, 45, 90, 135, 180, 270, -30])
+      for (const b of [
+        [1700, 900, 160, 160],
+        [40, 700, 640, 360],
+        [1800, 20, 100, 100],
+        [900, 400, 300, 120],
+      ] as const) {
+        const src = {
+          ...layer('r', b[0], b[1], b[2], b[3], { type: 'image', media: 'm1' }),
+          rotation: rot,
+        } as Widget
+        const [o] = scaleWidgets([src], from, to)
+        const t = (rot * Math.PI) / 180
+        const [c, sn] = [Math.abs(Math.cos(t)), Math.abs(Math.sin(t))]
+        const bw = o!.w * c + o!.h * sn
+        const bh = o!.w * sn + o!.h * c
+        const cx = o!.x + o!.w / 2
+        const cy = o!.y + o!.h / 2
+        const [sx, sy] = [to.width / from.width, to.height / from.height]
+        const msg = `${rot} ${b}: ${JSON.stringify(o)}`
+        expect(cx - bw / 2, msg).toBeGreaterThanOrEqual(b[0] * sx - 2)
+        expect(cx + bw / 2, msg).toBeLessThanOrEqual((b[0] + b[2]) * sx + 2)
+        expect(cy - bh / 2, msg).toBeGreaterThanOrEqual(b[1] * sy - 2)
+        expect(cy + bh / 2, msg).toBeLessThanOrEqual((b[1] + b[3]) * sy + 2)
+        expect(Math.abs(o!.w / o!.h / (b[2] / b[3]) - 1), msg).toBeLessThan(0.12)
+        expect(o!.x, msg).toBeGreaterThanOrEqual(0)
+        expect(o!.y, msg).toBeGreaterThanOrEqual(0)
+        expect(o!.x + o!.w, msg).toBeLessThanOrEqual(to.width)
+        expect(o!.y + o!.h, msg).toBeLessThanOrEqual(to.height)
+      }
+    const at = (r: number) => {
+      const w = {
+        ...layer('r', 1700, 900, 160, 160, { type: 'image', media: 'm1' }),
+        rotation: r,
+      } as Widget
+      const [o] = scaleWidgets([w], from, to)
+      return [o!.x, o!.y, o!.w, o!.h]
+    }
+    expect(at(0)).toEqual([956, 1697, 90, 90])
+    expect(at(180)).toEqual(at(0))
+    expect(at(45)).not.toEqual(at(0))
+  })
+
   it('shapes and a full-canvas picture still fill their scaled box', () => {
     const out = scaleWidgets(
       [
