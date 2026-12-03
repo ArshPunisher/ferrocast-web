@@ -2,7 +2,7 @@
 // `packages/api/src/demo/features/designs.ts`.
 
 import { strToU8, unzipSync, zipSync } from 'fflate'
-import { BUILTIN_PREFIX, designMediaIds, validateDesign } from './design'
+import { BUILTIN_PREFIX, designMediaIds, stripBrand, validateDesign } from './design'
 import type { Design, DesignKind } from './types'
 
 export const FERRODESIGN_FORMAT = 'ferrodesign' as const
@@ -111,7 +111,8 @@ export function buildFerrodesignArchive(input: BuildFerrodesignInput): BuiltFerr
         `designs/${index + 1}.json (${source.id}): unbundled media reference(s) ${mediaRefs.join(', ')}`,
       )
     }
-    const clean = structuredClone(source)
+    // The Ferrocast mark belongs to built-in designs only: a copy leaves it behind.
+    const clean = stripBrand(source)
     const nextId = idMap.get(source.id) ?? source.id
     if (seenIds.has(nextId)) {
       throw new Error(`ferrodesign archive contains duplicate design id "${nextId}"`)
