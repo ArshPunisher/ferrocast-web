@@ -21,7 +21,7 @@ import { buildDesignAlert } from '../src/design/alert'
 interface Call {
   el: Element
   kf: Keyframe[]
-  opts: KeyframeAnimationOptions & { pseudoElement?: string }
+  opts: KeyframeAnimationOptions
 }
 let calls: Call[]
 const realAnimate = Element.prototype.animate
@@ -284,7 +284,8 @@ describe('in an alert', () => {
     if (d.kind !== 'alert') throw new Error('not an alert')
     for (const v of d.content.events.tip?.variations ?? []) {
       v.look.anim.text = text
-      v.look.anim.text_loop = text_loop
+      if (text_loop) v.look.anim.text_loop = text_loop
+      else delete v.look.anim.text_loop
     }
     return previewAlert(d, 'tip')!
   }

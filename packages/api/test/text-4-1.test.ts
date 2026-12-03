@@ -34,7 +34,7 @@ function alertWith(patch: { text?: string; text_loop?: TextLoop | undefined }): 
   if (d.kind !== 'alert') throw new Error('not an alert')
   const anim = d.content.events.follow!.variations[0]!.look.anim
   if (patch.text) anim.text = patch.text as never
-  if ('text_loop' in patch) anim.text_loop = patch.text_loop
+  if (patch.text_loop !== undefined) anim.text_loop = patch.text_loop
   return d
 }
 

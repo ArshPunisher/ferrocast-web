@@ -47,6 +47,36 @@ import rajdhani from '../fonts/rajdhani/rajdhani-latin-400-normal.woff2?url'
 import rajdhaniBold from '../fonts/rajdhani/rajdhani-latin-700-normal.woff2?url'
 import shrikhand from '../fonts/shrikhand/shrikhand-latin-400-normal.woff2?url'
 import sniglet from '../fonts/sniglet/sniglet-latin-400-normal.woff2?url'
+import gaegu from '../fonts/gaegu/gaegu-latin-400-normal.woff2?url'
+import gaeguBold from '../fonts/gaegu/gaegu-latin-700-normal.woff2?url'
+import imFell from '../fonts/im-fell-english-sc/im-fell-english-sc-latin-400-normal.woff2?url'
+import dela from '../fonts/dela-gothic-one/dela-gothic-one-latin-400-normal.woff2?url'
+import zenMaru from '../fonts/zen-maru-gothic/zen-maru-gothic-latin-400-normal.woff2?url'
+import zenMaruBold from '../fonts/zen-maru-gothic/zen-maru-gothic-latin-700-normal.woff2?url'
+import shareTech from '../fonts/share-tech-mono/share-tech-mono-latin-400-normal.woff2?url'
+import quicksand from '../fonts/quicksand/quicksand-latin-wght-normal.woff2?url'
+import patrick from '../fonts/patrick-hand/patrick-hand-latin-400-normal.woff2?url'
+import cinzelDeco from '../fonts/cinzel-decorative/cinzel-decorative-latin-400-normal.woff2?url'
+import cinzelDecoBold from '../fonts/cinzel-decorative/cinzel-decorative-latin-700-normal.woff2?url'
+import medieval from '../fonts/medievalsharp/medievalsharp-latin-400-normal.woff2?url'
+import uncial from '../fonts/uncial-antiqua/uncial-antiqua-latin-400-normal.woff2?url'
+import michroma from '../fonts/michroma/michroma-latin-400-normal.woff2?url'
+import exo2 from '../fonts/exo-2/exo-2-latin-wght-normal.woff2?url'
+import rubikSpray from '../fonts/rubik-spray-paint/rubik-spray-paint-latin-400-normal.woff2?url'
+import sedgwick from '../fonts/sedgwick-ave-display/sedgwick-ave-display-latin-400-normal.woff2?url'
+import rubikMono from '../fonts/rubik-mono-one/rubik-mono-one-latin-400-normal.woff2?url'
+import shippori from '../fonts/shippori-mincho/shippori-mincho-latin-400-normal.woff2?url'
+import shipporiBold from '../fonts/shippori-mincho/shippori-mincho-latin-700-normal.woff2?url'
+import zenKurenaido from '../fonts/zen-kurenaido/zen-kurenaido-latin-400-normal.woff2?url'
+import zenAntique from '../fonts/zen-antique/zen-antique-latin-400-normal.woff2?url'
+import krona from '../fonts/krona-one/krona-one-latin-400-normal.woff2?url'
+import majorMono from '../fonts/major-mono-display/major-mono-display-latin-400-normal.woff2?url'
+import racing from '../fonts/racing-sans-one/racing-sans-one-latin-400-normal.woff2?url'
+import saira from '../fonts/saira-condensed/saira-condensed-latin-400-normal.woff2?url'
+import sairaBold from '../fonts/saira-condensed/saira-condensed-latin-700-normal.woff2?url'
+import nunito from '../fonts/nunito/nunito-latin-wght-normal.woff2?url'
+import italiana from '../fonts/italiana/italiana-latin-400-normal.woff2?url'
+import jost from '../fonts/jost/jost-latin-wght-normal.woff2?url'
 
 const LATIN =
   'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'
@@ -107,6 +137,37 @@ export const DESIGN_FONT_FACES: readonly Face[] = [
   { family: 'Rajdhani', url: rajdhaniBold, weight: '700' },
   { family: 'Shrikhand', url: shrikhand, weight: '400' },
   { family: 'Sniglet', url: sniglet, weight: '400' },
+  // Fonts the 4.1 store packs name
+  { family: 'Gaegu', url: gaegu, weight: '400' },
+  { family: 'Gaegu', url: gaeguBold, weight: '700' },
+  { family: 'IM Fell English SC', url: imFell, weight: '400' },
+  { family: 'Dela Gothic One', url: dela, weight: '400' },
+  { family: 'Zen Maru Gothic', url: zenMaru, weight: '400' },
+  { family: 'Zen Maru Gothic', url: zenMaruBold, weight: '700' },
+  { family: 'Share Tech Mono', url: shareTech, weight: '400' },
+  { family: 'Quicksand', url: quicksand, weight: '300 700' },
+  { family: 'Patrick Hand', url: patrick, weight: '400' },
+  { family: 'Cinzel Decorative', url: cinzelDeco, weight: '400' },
+  { family: 'Cinzel Decorative', url: cinzelDecoBold, weight: '700' },
+  { family: 'MedievalSharp', url: medieval, weight: '400' },
+  { family: 'Uncial Antiqua', url: uncial, weight: '400' },
+  { family: 'Michroma', url: michroma, weight: '400' },
+  { family: 'Exo 2', url: exo2, weight: '100 900' },
+  { family: 'Rubik Spray Paint', url: rubikSpray, weight: '400' },
+  { family: 'Sedgwick Ave Display', url: sedgwick, weight: '400' },
+  { family: 'Rubik Mono One', url: rubikMono, weight: '400' },
+  { family: 'Shippori Mincho', url: shippori, weight: '400' },
+  { family: 'Shippori Mincho', url: shipporiBold, weight: '700' },
+  { family: 'Zen Kurenaido', url: zenKurenaido, weight: '400' },
+  { family: 'Zen Antique', url: zenAntique, weight: '400' },
+  { family: 'Krona One', url: krona, weight: '400' },
+  { family: 'Major Mono Display', url: majorMono, weight: '400' },
+  { family: 'Racing Sans One', url: racing, weight: '400' },
+  { family: 'Saira Condensed', url: saira, weight: '400' },
+  { family: 'Saira Condensed', url: sairaBold, weight: '700' },
+  { family: 'Nunito', url: nunito, weight: '200 1000' },
+  { family: 'Italiana', url: italiana, weight: '400' },
+  { family: 'Jost', url: jost, weight: '100 900' },
 ]
 
 let done = false
