@@ -281,7 +281,11 @@ export function Designs({
   const [style, setStyle] = useState<StyleTag | ''>('')
   const [motion, setMotion] = useState<'' | 'calm' | 'lively'>('')
   const [q, setQ] = useState('')
-  const [using, setUsing] = useState<{ design: Design; scenes?: string[] } | null>(null)
+  const [using, setUsing] = useState<{
+    design: Design
+    scenes?: string[]
+    layouts?: ThemeDesign[]
+  } | null>(null)
   const [sheet, setSheet] = useState<Design | null>(null)
   const [deleting, setDeleting] = useState<Design | null>(null)
   const [dialog, setDialog] = useState<'file' | 'pack' | 'obs' | null>(null)
@@ -431,7 +435,13 @@ export function Designs({
           error={list.error}
           onRetry={list.reload}
           onChanged={list.reload}
-          onUse={(d, scenes) => setUsing({ design: d, ...(scenes ? { scenes } : {}) })}
+          onUse={(d, scenes, layouts) =>
+            setUsing({
+              design: d,
+              ...(scenes ? { scenes } : {}),
+              ...(layouts ? { layouts } : {}),
+            })
+          }
           onUseAlert={use}
           onDuplicate={duplicate}
           onCount={setLibraryCount}
@@ -655,6 +665,7 @@ export function Designs({
         key={`use-${using?.design.id ?? 'none'}-${using?.scenes?.join(',') ?? 'all'}`}
         design={using?.design ?? null}
         {...(using?.scenes ? { initialScenes: using.scenes } : {})}
+        {...(using?.layouts ? { layouts: using.layouts } : {})}
         onAlertApplied={(id) => active.set({ design_id: id })}
         onClose={() => setUsing(null)}
       />

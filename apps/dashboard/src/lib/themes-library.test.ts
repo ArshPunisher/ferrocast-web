@@ -15,6 +15,8 @@ import {
   canSortByUse,
   filterEntries,
   hasVerticalScene,
+  layoutOf,
+  pickLayout,
   pillCounts,
   posterOf,
   sortEntries,
@@ -169,6 +171,36 @@ describe('merging', () => {
     })
     expect(full.every((e) => e.source === 'store')).toBe(true)
     expect(full).toHaveLength(2)
+  })
+
+  it('a Store pack with a landscape and a vertical theme shows the landscape one, whatever order the designs come in', () => {
+    const land = theme('p-land', 'Pack landscape')
+    const vert = theme('p-vert', 'Pack vertical', {}, [1080, 1920])
+    for (const designs of [
+      [vert, land],
+      [land, vert],
+    ]) {
+      const [e] = buildLibrary({
+        designs,
+        items: [item('pack', { installed_version: '1.0.0' })],
+        installed: [installedRow('pack', ['p-vert', 'p-land'])],
+      })
+      expect(e!.design?.id).toBe('p-land')
+      expect(e!.layouts.map((d) => d.id)).toEqual(['p-land', 'p-vert'])
+      expect(e!.vertical).toBe(true)
+    }
+  })
+
+  it('a pack with one layout has one entry in layouts; an uninstalled one has none', () => {
+    const land = theme('p-land', 'Pack landscape')
+    const [one] = buildLibrary({
+      designs: [land],
+      items: [item('pack', { installed_version: '1.0.0' })],
+      installed: [installedRow('pack', ['p-land'])],
+    })
+    expect(one!.layouts.map((d) => d.id)).toEqual(['p-land'])
+    const [none] = buildLibrary({ designs: [], items: [item('pack')], installed: [] })
+    expect(none!.layouts).toEqual([])
   })
 
   it('an empty store (the real catalog today) leaves the built-ins and yours', () => {
@@ -545,5 +577,24 @@ describe('posters', () => {
     expect(posterOf(e!)).toMatchObject({ from: '#101010', accent: '#5fdcff' })
     const bare = { ...e!, store: null, design: null }
     expect(posterOf(bare).from).toMatch(/^#[0-9a-f]{6}$/)
+  })
+})
+
+describe('layouts', () => {
+  const land = theme('l', 'Land')
+  const vert = theme('v', 'Vert', {}, [1080, 1920])
+  it('tells a vertical theme from a landscape one', () => {
+    expect(layoutOf(land)).toBe('landscape')
+    expect(layoutOf(vert)).toBe('vertical')
+  })
+  it('defaults to the layout that matches the canvas, landscape when it is not known', () => {
+    expect(pickLayout([land, vert], { width: 1080, height: 1920 }).id).toBe('v')
+    expect(pickLayout([land, vert], { width: 1920, height: 1080 }).id).toBe('l')
+    expect(pickLayout([land, vert], { width: 1080, height: 1080 }).id).toBe('l')
+    expect(pickLayout([land, vert], null).id).toBe('l')
+    expect(pickLayout([vert, land], null).id).toBe('l')
+  })
+  it('with only one layout, it is that one', () => {
+    expect(pickLayout([vert], { width: 1920, height: 1080 }).id).toBe('v')
   })
 })

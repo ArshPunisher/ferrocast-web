@@ -57,6 +57,8 @@ export interface LibraryEntry {
   installs: number | null
   /** The theme to preview, use or restyle: the installed copy, else the store's preview. */
   design: ThemeDesign | null
+  /** The theme copies on this PC (landscape first), one per layout; empty when none is installed. */
+  layouts: ThemeDesign[]
   /** True when `design` is a copy on this PC (built-in, yours, or installed from the store). */
   local: boolean
   store: StoreItem | null
@@ -150,6 +152,31 @@ export function hasVerticalScene(d: ThemeDesign | null): boolean {
   return !!d && d.content.scenes.some((s) => s.height > s.width)
 }
 
+export type ThemeLayout = 'landscape' | 'vertical'
+
+/** A theme whose every screen is taller than wide is a vertical layout (as the Store packs build it). */
+export function layoutOf(d: ThemeDesign): ThemeLayout {
+  const scenes = d.content.scenes
+  return scenes.length > 0 && scenes.every((s) => s.height > s.width) ? 'vertical' : 'landscape'
+}
+
+/** Landscape layouts first, then vertical; the same order whatever order the engine lists them in. */
+function orderLayouts(themes: readonly ThemeDesign[]): ThemeDesign[] {
+  const rank = (d: ThemeDesign) => (layoutOf(d) === 'landscape' ? 0 : 1)
+  return [...themes].sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id))
+}
+
+/** The layout to start on: the one that matches the canvas (taller than wide is vertical); landscape
+ *  when the canvas is not known or is square. Falls back to the first when none matches. */
+export function pickLayout(
+  layouts: readonly ThemeDesign[],
+  canvas: { width: number; height: number } | null,
+): ThemeDesign {
+  const want: ThemeLayout = canvas && canvas.height > canvas.width ? 'vertical' : 'landscape'
+  const ordered = orderLayouts(layouts)
+  return ordered.find((d) => layoutOf(d) === want) ?? (ordered[0] as ThemeDesign)
+}
+
 /** The pills a theme belongs to, from its own tags and what it holds. */
 function derivePills(
   style: string,
@@ -199,13 +226,18 @@ export function buildLibrary({ designs, items, installed }: LibraryInput): Libra
   for (const item of items) {
     if (item.kind !== 'theme') continue
     const rec = installedBy.get(item.id) ?? null
-    const local = rec
-      ? (designs.find((d): d is ThemeDesign => isTheme(d) && rec.design_ids.includes(d.id)) ?? null)
-      : null
+    const layouts = rec
+      ? orderLayouts(
+          designs.filter((d): d is ThemeDesign => isTheme(d) && rec.design_ids.includes(d.id)),
+        )
+      : []
+    const local = layouts[0] ?? null
     const preview = isTheme(item.preview.design) ? item.preview.design : null
     const design = local ?? preview
     const vertical =
-      hasVerticalScene(design) || item.tags.some((t) => TAG_PILL[t.toLowerCase()] === 'vertical')
+      hasVerticalScene(design) ||
+      layouts.some(hasVerticalScene) ||
+      item.tags.some((t) => TAG_PILL[t.toLowerCase()] === 'vertical')
     const updating = !!rec && (item.update_available || rec.update_available)
     out.push({
       key: `store:${item.id}`,
@@ -220,6 +252,7 @@ export function buildLibrary({ designs, items, installed }: LibraryInput): Libra
       creatorId: item.creator_id,
       installs: item.stats.installs,
       design,
+      layouts,
       local: !!local,
       store: item,
       installed: rec,
@@ -250,6 +283,7 @@ export function buildLibrary({ designs, items, installed }: LibraryInput): Libra
         creatorId: null,
         installs: null,
         design: d,
+        layouts: [d],
         local: true,
         store: null,
         installed: null,
@@ -275,6 +309,7 @@ export function buildLibrary({ designs, items, installed }: LibraryInput): Libra
         creatorId: null,
         installs: null,
         design: d,
+        layouts: [d],
         local: true,
         store: null,
         installed: null,

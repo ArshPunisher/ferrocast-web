@@ -870,3 +870,76 @@ describe('ThemeSheet Use just this screen', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 })
+
+describe('UseDialog with a landscape and a vertical layout', () => {
+  const land = { ...lofi, id: 'pack-land', name: 'Pack' } as ThemeDesign
+  const vert = {
+    ...lofi,
+    id: 'pack-vert',
+    name: 'Pack vertical',
+    content: {
+      ...lofi.content,
+      scenes: lofi.content.scenes.map((s) => ({ ...s, width: 1080, height: 1920 })),
+    },
+  } as ThemeDesign
+
+  const settings =
+    (width: number, height: number | null) => async (method: string, path: string) => {
+      if (method === 'GET' && path === '/api/v1/studio/engine/settings') {
+        if (height === null) throw new Error('offline')
+        return { width, height }
+      }
+      if (method === 'GET' && path === '/api/v1/studio/engine') return { running: true }
+      if (method === 'GET') return { current: 'Main', scenes: [], inputs: [] }
+      return undefined
+    }
+  const layoutBtn = (host: Element, name: string) => {
+    const label = byText(host, 'label', name)
+    return label.querySelector<HTMLInputElement>('input[type="radio"]')!
+  }
+  const isOn = (host: Element, name: string) => layoutBtn(host, name).checked
+
+  it('starts on the layout that matches the canvas: vertical for a portrait canvas', async () => {
+    const { host } = await mountNode(
+      <UseDialog design={land} layouts={[land, vert]} onClose={() => {}} />,
+      { request: vi.fn(settings(1080, 1920)) },
+    )
+    expect(isOn(host, 'Vertical')).toBe(true)
+    expect(isOn(host, 'Landscape')).toBe(false)
+    expect(host.textContent).toContain('Use Pack vertical')
+  })
+
+  it('starts on landscape for a landscape canvas, and when the canvas is not known', async () => {
+    for (const req of [settings(1920, 1080), settings(0, null)]) {
+      const { host } = await mountNode(
+        <UseDialog design={land} layouts={[vert, land]} onClose={() => {}} />,
+        { request: vi.fn(req) },
+      )
+      expect(isOn(host, 'Landscape')).toBe(true)
+      expect(host.textContent).toContain('Use Pack')
+      expect(host.textContent).not.toContain('Use Pack vertical')
+      await act(async () => root?.unmount())
+      root = null
+      document.body.innerHTML = ''
+    }
+  })
+
+  it('switching the layout changes which theme is used', async () => {
+    const { host, client } = await mountNode(
+      <UseDialog design={land} layouts={[land, vert]} onClose={() => {}} />,
+      { request: vi.fn(settings(1920, 1080)) },
+    )
+    await act(async () => layoutBtn(host, 'Vertical').click())
+    expect(host.textContent).toContain('Use Pack vertical')
+    await act(async () => byText(host, 'button', 'Next').click())
+    await flushMicrotasks()
+    await act(async () => byText(host, 'button', 'Make 5 overlays').click())
+    await flushMicrotasks()
+    expect((client.useDesign as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toBe('pack-vert')
+  })
+
+  it('offers no layout choice for a theme with one layout', async () => {
+    const { host } = await mountNode(<UseDialog design={land} onClose={() => {}} />)
+    expect(host.textContent).not.toContain('Vertical')
+  })
+})

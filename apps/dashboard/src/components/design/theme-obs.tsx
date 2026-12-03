@@ -58,6 +58,7 @@ import { useMode } from '../../lib/mode'
 import { useLive } from '../../lib/store'
 import { isCloud } from '../../lib/boot'
 import { go, href } from '../../lib/router'
+import { layoutOf } from '../../lib/themes-library'
 
 export function useThemeObs() {
   const client = useClient()
@@ -75,16 +76,29 @@ function useObsReach(): { ok: boolean; why: string | null } {
 
 // ---------------------------------------------------------------- Use, with OBS (1A + 2B)
 
+/** "Landscape" and "Vertical"; the theme's own name when two share a shape. */
+function layoutOptions(all: readonly ThemeDesign[]) {
+  const layouts = [...all].sort(
+    (a, b) => Number(layoutOf(a) === 'vertical') - Number(layoutOf(b) === 'vertical'),
+  )
+  const labels = layouts.map((l) => (layoutOf(l) === 'vertical' ? 'Vertical' : 'Landscape'))
+  const dup = new Set(labels).size !== labels.length
+  return layouts.map((l, i) => ({ value: l.id, label: dup ? l.name : (labels[i] as string) }))
+}
+
 /** Use for a theme: new overlays, and with "Set it up in OBS too", the scenes in OBS. */
 export function ThemeUseDialog({
   design,
   onClose,
   onClassic,
   initialScenes,
+  layoutChoice,
   onAlertApplied,
 }: {
   design: ThemeDesign
   onClose: () => void
+  /** The theme's other layout (a landscape and a vertical one): the picker above the screens. */
+  layoutChoice?: { layouts: readonly ThemeDesign[]; onPick: (designId: string) => void } | undefined
   /** Use without OBS (today's dialog: new overlays, or one screen on an overlay); `true`
    * also makes them scenes in the Studio. */
   onClassic: (intoStudio: boolean, scenes: string[]) => void
@@ -295,6 +309,20 @@ export function ThemeUseDialog({
       }
     >
       <div className="flex flex-col gap-4">
+        {layoutChoice && (
+          <Segmented<string>
+            label="Layout"
+            even
+            disabled={busy !== null}
+            value={design.id}
+            onChange={(v) => {
+              if (busy !== null) return
+              opRef.current += 1
+              layoutChoice.onPick(v)
+            }}
+            options={layoutOptions(layoutChoice.layouts)}
+          />
+        )}
         {parts.length > 0 && initialScenes === undefined && (
           <Segmented<'screens' | 'part'>
             label="What to import"
