@@ -12,6 +12,19 @@ import { Toaster } from '@ferrocast/ui'
 import { useLive } from '../lib/store'
 import { Designer } from './Designer'
 
+// The preview stage, the timeline, the layout and motion editors draw a lot and take no part in saving:
+// they are left blank so these tests spend their time on the save and revision code.
+vi.mock('../components/design/DesignStage', () => ({ DesignStage: () => null }))
+vi.mock('../components/layout/LayoutEditor', async (orig) => ({
+  ...(await orig<typeof import('../components/layout/LayoutEditor')>()),
+  LayoutEditor: () => null,
+}))
+vi.mock('../components/design/Timeline', () => ({ Timeline: () => null }))
+vi.mock('../components/design/motion', async (orig) => ({
+  ...(await orig<typeof import('../components/design/motion')>()),
+  MotionSection: () => null,
+}))
+
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 async function flushTicks(turns = 40, until?: () => boolean): Promise<void> {
@@ -85,6 +98,7 @@ describe('Designer: a save that another screen got ahead of', () => {
     engine?.dispose()
     engine = null
     document.body.innerHTML = ''
+    localStorage.clear()
     useLive.setState({ conn: null, connectors: null, status: null, queue: null, resyncs: 0 })
     vi.restoreAllMocks()
   })
@@ -130,46 +144,73 @@ describe('Designer: a save that another screen got ahead of', () => {
     ],
   ]
 
-  it.each(kinds)(
-    'a %s design: the save sends the loaded copy, is refused when stale, keeps the draft, and Reload brings the latest',
-    async (_kind, make) => {
-      const made = await make()
-      const { client, host } = await open(made.id)
-      const saveSpy = vi.spyOn(client, 'saveDesign')
+  /** An editor with an unsaved rename, and another screen that saved the same design first. */
+  async function staleEditor(make: () => Promise<Design>) {
+    const made = await make()
+    const { client, host } = await open(made.id)
+    const saveSpy = vi.spyOn(client, 'saveDesign')
+    await act(async () => typeInto(nameInput(host), 'My edit'))
+    const other = await client.design(made.id)
+    await client.saveDesign({ ...other, name: 'Other screen' })
+    saveSpy.mockClear()
+    return { made, client, host, saveSpy }
+  }
+  const staleNotice = (host: HTMLElement) =>
+    host.querySelector<HTMLElement>('[data-testid="design-stale"]')
 
-      await act(async () => typeInto(nameInput(host), 'My edit'))
-      // Another screen saves the same design first.
-      const other = await client.design(made.id)
-      await client.saveDesign({ ...other, name: 'Other screen' })
-      saveSpy.mockClear()
+  it.each(kinds)(
+    'a %s design: the save sends the loaded copy and is refused when stale, keeping the draft',
+    async (_kind, make) => {
+      const { made, client, host, saveSpy } = await staleEditor(make)
 
       await act(async () => button(host, 'Save')!.click())
-      await flushTicks(40, () => !!host.querySelector('[data-testid="design-stale"]'))
+      await flushTicks(40, () => !!staleNotice(host))
       expect(saveSpy).toHaveBeenCalledTimes(1)
       expect(saveSpy.mock.calls[0]![1]).toBe(made.updated_at)
-      const notice = host.querySelector('[data-testid="design-stale"]')!
-      expect(notice.textContent).toContain('changed in another screen')
+      expect(staleNotice(host)!.textContent).toContain('changed in another screen')
       // Nothing was written, and the draft is still there.
       expect((await client.design(made.id)).name).toBe('Other screen')
       expect(nameInput(host).value).toBe('My edit')
+    },
+  )
 
-      // Reload asks first, and keeping the draft is the way out.
-      await act(async () => button(notice as HTMLElement, 'Reload')!.click())
+  it.each(kinds)(
+    'a %s design: Reload asks first, Keep editing keeps the draft, and Reload brings the latest',
+    async (_kind, make) => {
+      const { host } = await staleEditor(make)
+      await act(async () => button(host, 'Save')!.click())
+      await flushTicks(40, () => !!staleNotice(host))
+      const notice = staleNotice(host)!
+
+      await act(async () => button(notice, 'Reload')!.click())
       const dialog = host.ownerDocument.querySelector('dialog[open]')!
       expect(dialog.textContent).toContain('Your unsaved edits here will be replaced')
       await act(async () => button(dialog as HTMLElement, 'Keep editing')!.click())
-      await flushTicks(5)
+      await flushTicks(3)
       expect(nameInput(host).value).toBe('My edit')
 
-      await act(async () => button(notice as HTMLElement, 'Reload')!.click())
+      await act(async () => button(notice, 'Reload')!.click())
       await act(async () =>
         button(host.ownerDocument.querySelector('dialog[open]') as HTMLElement, 'Reload')!.click(),
       )
       await flushTicks(40, () => nameInput(host).value === 'Other screen')
       expect(nameInput(host).value).toBe('Other screen')
-      expect(host.querySelector('[data-testid="design-stale"]')).toBeNull()
+      expect(staleNotice(host)).toBeNull()
+    },
+  )
 
-      // Saved from the latest copy, the next save lands, and then another one (no self-conflict).
+  it.each(kinds)(
+    'a %s design: after Reload the next saves land one after another (no self-conflict)',
+    async (_kind, make) => {
+      const { made, client, host, saveSpy } = await staleEditor(make)
+      await act(async () => button(host, 'Save')!.click())
+      await flushTicks(40, () => !!staleNotice(host))
+      await act(async () => button(staleNotice(host)!, 'Reload')!.click())
+      await act(async () =>
+        button(host.ownerDocument.querySelector('dialog[open]') as HTMLElement, 'Reload')!.click(),
+      )
+      await flushTicks(40, () => nameInput(host).value === 'Other screen')
+
       saveSpy.mockClear()
       await act(async () => typeInto(nameInput(host), 'Second try'))
       await act(async () => button(host, 'Save')!.click())
@@ -179,27 +220,12 @@ describe('Designer: a save that another screen got ahead of', () => {
       await act(async () => button(host, 'Save')!.click())
       await flushTicks(40, () => saveSpy.mock.calls.length === 2 && button(host, 'Saved') != null)
       expect((await client.design(made.id)).name).toBe('Third try')
-      expect(host.querySelector('[data-testid="design-stale"]')).toBeNull()
+      expect(staleNotice(host)).toBeNull()
     },
   )
 
-  it('prevents concurrent saves from Guided View or Send test (no self-409)', async () => {
-    const made = await kinds[0]![1]()
-    const { client, host } = await open(made.id)
-    await act(async () => {
-      const guided = [...host.querySelectorAll<HTMLElement>('[role="radiogroup"] label')].find(
-        (r) => r.textContent?.trim() === 'Guided',
-      )!
-      guided.click()
-    })
-    await act(async () => {
-      const motionStep = [
-        ...host.querySelectorAll<HTMLButtonElement>('nav[aria-label="Steps"] button'),
-      ].find((b) => b.textContent?.includes('Motion'))!
-      motionStep.click()
-    })
-    await act(async () => typeInto(nameInput(host), 'Double-click guard'))
-
+  /** A Save whose request is held until `release()`, so a second press can come while it is in flight. */
+  function holdNextSave(client: FerroClient) {
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
     const realSave = client.saveDesign.bind(client)
@@ -207,28 +233,59 @@ describe('Designer: a save that another screen got ahead of', () => {
       await gate
       return realSave(...args)
     })
+    return { saveSpy, release }
+  }
+
+  it('Guided View: pressing Save alert twice while a save is in flight saves once (no self-409)', async () => {
+    localStorage.setItem('fc.designer.view', 'guided')
+    const made = await kinds[0]![1]()
+    const { client, host } = await open(made.id)
+    await act(async () => {
+      const motionStep = [
+        ...host.querySelectorAll<HTMLButtonElement>('nav[aria-label="Steps"] button'),
+      ].find((b) => b.textContent?.includes('Motion'))!
+      motionStep.click()
+    })
+    await act(async () => typeInto(nameInput(host), 'Double-click guard'))
+    const { saveSpy, release } = holdNextSave(client)
 
     const saveAlertBtns = [...host.querySelectorAll<HTMLButtonElement>('button')].filter(
       (b) => b.textContent?.trim() === 'Save alert',
     )
     expect(saveAlertBtns.length).toBeGreaterThanOrEqual(1)
-
     await act(async () => {
       saveAlertBtns[0]!.click()
       saveAlertBtns[0]!.click()
-      button(host, 'Send test alert')?.click()
     })
-    await flushTicks(5)
+    await flushTicks(3)
     expect(saveSpy).toHaveBeenCalledTimes(1)
-    expect(button(host, 'Send test alert')?.disabled).toBe(true)
 
-    await act(async () => {
-      release()
-    })
+    await act(async () => release())
     await flushTicks(40, () => button(host, 'Saved') != null)
     expect(saveSpy).toHaveBeenCalledTimes(1)
     expect(host.querySelector('[data-testid="design-stale"]')).toBeNull()
     expect((await client.design(made.id)).name).toBe('Double-click guard')
+  })
+
+  it('Send test while a save is in flight waits: no second save, no self-409', async () => {
+    const made = await kinds[0]![1]()
+    const { client, host } = await open(made.id)
+    await act(async () => typeInto(nameInput(host), 'Test guard'))
+    const { saveSpy, release } = holdNextSave(client)
+
+    await act(async () => {
+      button(host, 'Save')!.click()
+      button(host, 'Send test alert')?.click()
+    })
+    await flushTicks(3)
+    expect(saveSpy).toHaveBeenCalledTimes(1)
+    expect(button(host, 'Send test alert')?.disabled).toBe(true)
+
+    await act(async () => release())
+    await flushTicks(40, () => button(host, 'Saved') != null)
+    expect(saveSpy).toHaveBeenCalledTimes(1)
+    expect(host.querySelector('[data-testid="design-stale"]')).toBeNull()
+    expect((await client.design(made.id)).name).toBe('Test guard')
   })
 
   it.each(kinds)(

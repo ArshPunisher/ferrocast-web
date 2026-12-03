@@ -506,17 +506,36 @@ describe('the Clips tab', () => {
 
   it('captions: words typed while the finished captions load are kept', async () => {
     engine = new DemoEngine({ autoplay: false, latencyMs: 0, clipStepMs: 15 })
-    let slow = false
+    // Once `hold` is set every read of the captions waits until `releaseReads()`: the read that
+    // follows the finished job stays on its way for exactly as long as the test needs, however
+    // slow the machine is (a fixed delay raced the test's own polling and lost under load).
+    let hold = false
+    let reads = 0
+    let answered = 0
+    let releaseReads!: () => void
+    const released = new Promise<void>((r) => (releaseReads = r))
     const base = engine.fetch
     const client = new FerroClient({
       base: engine.base,
       token: DEMO_TOKEN,
       fetch: async (input: string, init?: RequestInit) => {
-        if (slow && /\/captions$/.test(input) && (init?.method ?? 'GET') === 'GET')
-          await new Promise((r) => setTimeout(r, 300))
+        if (hold && /\/captions$/.test(input) && (init?.method ?? 'GET') === 'GET') {
+          reads += 1
+          await released
+          const r = await base(input, init)
+          answered += 1
+          return r
+        }
         return base(input, init)
       },
     })
+    const until = async (what: string, done: () => boolean) => {
+      const end = Date.now() + 20_000
+      while (!done()) {
+        if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
+        await settle(10)
+      }
+    }
     await mountWith(client)
     await settle()
     await click(openBtn('Replay 2026-11-22 20-31-55'))
@@ -524,16 +543,18 @@ describe('the Clips tab', () => {
     await choose('Captions')
     await settle()
     await click(buttonByText('Make captions'))
-    // From here every read of the captions is slow: the one after the job is done too.
-    slow = true
-    // The job runs; the moment it is done the list is read again (slowly).
-    for (let i = 0; i < 100 && !q('[aria-label="Making captions"]'); i++) await settle(10)
-    expect(q('[aria-label="Making captions"]')).not.toBeNull()
-    for (let i = 0; i < 200 && q('[aria-label="Making captions"]'); i++) await settle(10)
+    // From here every read of the captions is held: the one after the job is done too.
+    hold = true
+    await until('the captions job to show', () => !!q('[aria-label="Making captions"]'))
+    await until('the captions job to finish', () => !q('[aria-label="Making captions"]'))
+    // The moment it is done the list is read again; that read is held.
+    await until('the read after the job', () => reads > 0)
     // While that read is on its way, the person starts writing their own.
     await click(buttonByText('Write them myself'))
     await type(byLabel<HTMLTextAreaElement>('Caption 1 words'), 'my own words')
-    await settle(900)
+    releaseReads()
+    await until('the held read to come back', () => answered > 0)
+    await settle(50)
     expect(byLabel<HTMLTextAreaElement>('Caption 1 words')?.value).toBe('my own words')
   })
 
