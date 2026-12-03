@@ -1,0 +1,97 @@
+// The designer's "Letters while showing" list: every loop is offered, picking one sets
+// `anim.text_loop` (and makes the design schema 3), "Still" removes the field again.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import {
+  TEXT_LOOPS,
+  TEXT_LOOP_INFO,
+  baseLook,
+  newAlertDesign,
+  requiredDesignSchema,
+  type AlertLook,
+} from '@ferrocast/api'
+import { MotionSection } from './motion'
+
+let root: Root | null = null
+let host: HTMLDivElement
+
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  host = document.body.appendChild(document.createElement('div'))
+})
+afterEach(async () => {
+  await act(async () => root?.unmount())
+  root = null
+  document.body.innerHTML = ''
+})
+
+async function show(look: AlertLook, set = vi.fn()) {
+  root = createRoot(host)
+  await act(async () =>
+    root!.render(
+      <MotionSection look={look} set={set} advanced ev="follow" media={[]} onUploaded={vi.fn()} />,
+    ),
+  )
+  return set
+}
+
+const header = () =>
+  [...host.querySelectorAll<HTMLButtonElement>('section[data-sec="loop"] h3 button')][0]!
+
+async function openLoop() {
+  await act(async () => header().click())
+  return [
+    ...host.querySelectorAll<HTMLButtonElement>('section[data-sec="loop"] button[aria-pressed]'),
+  ]
+}
+
+describe('Letters while showing', () => {
+  it('is a labelled, collapsible list that names the current loop', async () => {
+    await show(baseLook())
+    expect(header().textContent).toContain('Letters while showing')
+    expect(header().textContent).toContain('Still')
+    expect(header().getAttribute('aria-expanded')).toBe('false')
+    const rows = await openLoop()
+    expect(header().getAttribute('aria-expanded')).toBe('true')
+    expect(rows).toHaveLength(TEXT_LOOPS.length)
+    for (const l of TEXT_LOOPS)
+      expect(rows.map((r) => r.textContent)).toContainEqual(
+        expect.stringContaining(TEXT_LOOP_INFO[l].name),
+      )
+    // "Still" is the pressed one for a look without a loop.
+    expect(rows.filter((r) => r.getAttribute('aria-pressed') === 'true')).toHaveLength(1)
+    expect(rows[0]!.textContent).toContain('Still')
+  })
+
+  it('picking a loop sets anim.text_loop and leaves the rest of the animation alone', async () => {
+    const look = baseLook()
+    const set = await show(look)
+    const rows = await openLoop()
+    const jello = rows.find((r) => r.textContent?.includes('Jello'))!
+    await act(async () => jello.click())
+    expect(set).toHaveBeenCalledTimes(1)
+    const patch = set.mock.calls[0]![0] as { anim: AlertLook['anim'] }
+    expect(patch.anim.text_loop).toBe('jello')
+    expect(patch.anim.in).toBe(look.anim.in)
+    expect(patch.anim.text).toBe(look.anim.text)
+    // The design that carries it needs a 4.1 app.
+    const d = newAlertDesign('Letters', { ...look, anim: patch.anim })
+    expect(requiredDesignSchema(d)).toBe(3)
+  })
+
+  it('"Still" removes the field, so a plain design stays schema 1', async () => {
+    const look = baseLook()
+    look.anim = { ...look.anim, text_loop: 'tada' }
+    const set = await show(look)
+    const rows = await openLoop()
+    expect(rows.find((r) => r.getAttribute('aria-pressed') === 'true')!.textContent).toContain(
+      'Tada',
+    )
+    await act(async () => rows[0]!.click())
+    const patch = set.mock.calls[0]![0] as { anim: AlertLook['anim'] }
+    expect('text_loop' in patch.anim).toBe(false)
+    expect(requiredDesignSchema(newAlertDesign('Plain', { ...look, anim: patch.anim }))).toBe(1)
+  })
+})
