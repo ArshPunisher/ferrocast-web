@@ -51,9 +51,9 @@ for (const size of SIZES) {
       const rail = page.getByRole('complementary', { name: 'Filters' })
       await expect(rail).toBeVisible()
       await expect(page.getByRole('searchbox', { name: 'Search themes' })).toBeVisible()
-      const style = page.getByRole('group', { name: 'Style' })
-      await expect(style.getByRole('button', { name: /^All styles/ }).first()).toBeVisible()
-      await expect(page.getByRole('radiogroup', { name: 'Motion' })).toBeVisible()
+      const genre = page.getByRole('group', { name: 'Genre' })
+      await expect(genre.getByRole('button', { name: /^All/ }).first()).toBeVisible()
+      await expect(page.getByLabel('Sort by')).toBeVisible()
       await page.locator('main [aria-live="polite"] > *').first().waitFor()
       const expectedDesignsCols = size.width === 1440 ? 4 : size.width === 1280 ? 3 : 1
       await expect

@@ -434,7 +434,7 @@ export function App() {
       screen = <Import source={shown.source} demo={isDemo} />
       break
     case 'designs':
-      screen = <Designs tab={shown.tab ?? 'themes'} />
+      screen = <Designs tab={shown.tab ?? 'themes'} orientation={shown.orientation} />
       break
     case 'designer':
       screen = <Designer id={shown.id} />

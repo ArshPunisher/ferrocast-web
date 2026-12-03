@@ -123,6 +123,20 @@ describe('ThemeCard paused preview', () => {
       overlays: vi.fn(async () => [] as Overlay[]),
       request: vi.fn(async (method: string, path: string) => {
         if (method === 'GET') {
+          // An empty Store: the Themes library reads it beside the built-ins.
+          if (path.startsWith('/api/v1/store/catalog'))
+            return {
+              version: 1,
+              generated_at: 0,
+              fetched_at: 0,
+              stale: false,
+              creators: [],
+              items: [],
+              installed: [],
+              last_undo: null,
+              warnings: [],
+            }
+          if (path === '/api/v1/store/installed') return { installed: [], last_undo: null }
           if (path === '/api/v1/studio/engine') return { running: false }
           if (path === '/api/v1/studio/engine/scenes') return { current: 'Main', scenes: [] }
           if (path === '/api/v1/studio/engine/kinds') return { inputs: [] }
@@ -139,12 +153,16 @@ describe('ThemeCard paused preview', () => {
     })
     await flushMicrotasks()
 
-    const gridCard = host.querySelector<HTMLElement>(`article[aria-labelledby="theme-${lofi.id}"]`)!
+    // The library's cards are still posters; the one under the pointer plays its scene.
+    const gridCard = host.querySelector<HTMLElement>(
+      `article[aria-labelledby="lib-design_${lofi.id.replace(/[^a-z0-9_-]/gi, '_')}"]`,
+    )!
     expect(gridCard).toBeTruthy()
-    const gridPreview = () => gridCard.querySelector(`[data-testid="scene-preview-${lofi.id}"]`)!
+    const gridPreview = () => gridCard.querySelector(`[data-testid="scene-preview-${lofi.id}"]`)
+    expect(gridPreview()).toBeNull()
 
     await act(async () => dispatchPointer(gridCard, 'pointerover', 'mouse'))
-    expect(gridPreview().getAttribute('data-live')).toBe('true')
+    expect(gridPreview()?.getAttribute('data-live')).toBe('true')
 
     // Open Preview sheet dialog: ThemeCard preview behind it pauses.
     const previewBtn = [...gridCard.querySelectorAll('button')].find(
@@ -152,7 +170,7 @@ describe('ThemeCard paused preview', () => {
     )!
     await act(async () => previewBtn.click())
     await flushMicrotasks()
-    expect(gridPreview().getAttribute('data-live')).toBe('false')
+    expect(gridPreview()).toBeNull()
 
     // Closing Preview sheet restores hover state.
     const closeBtn = [...document.querySelectorAll('button')].find(
@@ -160,7 +178,7 @@ describe('ThemeCard paused preview', () => {
     )!
     await act(async () => closeBtn.click())
     await flushMicrotasks()
-    expect(gridPreview().getAttribute('data-live')).toBe('true')
+    expect(gridPreview()?.getAttribute('data-live')).toBe('true')
 
     // Open Use theme dialog: ThemeCard preview pauses again.
     const useBtn = [...gridCard.querySelectorAll('button')].find(
@@ -168,6 +186,6 @@ describe('ThemeCard paused preview', () => {
     )!
     await act(async () => useBtn.click())
     await flushMicrotasks()
-    expect(gridPreview().getAttribute('data-live')).toBe('false')
+    expect(gridPreview()).toBeNull()
   })
 })

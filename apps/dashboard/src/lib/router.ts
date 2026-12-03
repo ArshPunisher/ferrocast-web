@@ -16,7 +16,8 @@ export type Route =
   | { name: 'tips' }
   | { name: 'settings'; section?: string }
   | { name: 'import'; source?: 'streamelements' | 'streamlabs' }
-  | { name: 'designs'; tab?: GalleryTab }
+  /** `orientation=vertical`: the Themes tab opens filtered to themes with a vertical layout. */
+  | { name: 'designs'; tab?: GalleryTab; orientation?: 'vertical' }
   | { name: 'designer'; id: string }
   | { name: 'store'; creator?: string; item?: string; install?: string }
   | { name: 'studio'; section?: StudioSection }
@@ -74,10 +75,12 @@ export function parseRoute(hash: string): Route {
       return { name: 'tips' }
     case 'settings':
       return b ? { name: 'settings', section: b } : { name: 'settings' }
-    case 'designs':
-      return GALLERY_TABS.includes(b as GalleryTab) && b !== 'themes'
-        ? { name: 'designs', tab: b as GalleryTab }
-        : { name: 'designs' }
+    case 'designs': {
+      const vertical = new URLSearchParams(query).get('orientation') === 'vertical'
+      if (GALLERY_TABS.includes(b as GalleryTab) && b !== 'themes')
+        return { name: 'designs', tab: b as GalleryTab }
+      return vertical ? { name: 'designs', orientation: 'vertical' } : { name: 'designs' }
+    }
     case 'designer':
       return b ? { name: 'designer', id: b } : { name: 'designs' }
     case 'store': {
@@ -124,7 +127,8 @@ export function href(r: Route): string {
     case 'import':
       return r.source ? `#/import/${r.source}` : '#/import'
     case 'designs':
-      return r.tab && r.tab !== 'themes' ? `#/designs/${r.tab}` : '#/designs'
+      if (r.tab && r.tab !== 'themes') return `#/designs/${r.tab}`
+      return r.orientation === 'vertical' ? '#/designs?orientation=vertical' : '#/designs'
     case 'designer':
       return `#/designer/${encodeURIComponent(r.id)}`
     case 'store':
