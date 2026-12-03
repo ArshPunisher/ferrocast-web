@@ -641,6 +641,51 @@
         "required": ["source", "kind", "problem"],
         "type": "object"
       },
+      "ChannelTotal": {
+        "description": "One total. `value` is the last good number (null when hidden or unavailable). `rounded`: the platform shows 3 digits above 1,000 (YouTube). `since_connected`: counted by Ferrocast from the follows and subs it saw (Kick followers), not read from the platform.",
+        "properties": {
+          "reason": {
+            "description": "Why it is not `ok`: `hidden`, `needs_affiliate`, `not_available`, `reconnect` or `failed`.",
+            "type": "string"
+          },
+          "rounded": {
+            "type": "boolean"
+          },
+          "since_connected": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": ["ok", "hidden", "unavailable", "error"],
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "Unix ms of the platform's last answer; for a `since_connected` count, when it last moved.",
+            "type": "integer"
+          },
+          "value": {
+            "minimum": 0,
+            "type": ["integer", "null"]
+          }
+        },
+        "required": ["value", "status", "rounded", "since_connected"],
+        "type": "object"
+      },
+      "ChannelTotalsResponse": {
+        "description": "Platform (`twitch`, `youtube`, `kick`), then total (`followers`, `paid_subs`). Only connected platforms appear; YouTube has no `paid_subs`.",
+        "properties": {
+          "totals": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/ChannelTotal"
+              },
+              "type": "object"
+            },
+            "type": "object"
+          }
+        },
+        "required": ["totals"],
+        "type": "object"
+      },
       "ChatSendRequest": {
         "properties": {
           "platforms": {
@@ -674,6 +719,22 @@
           }
         },
         "required": ["text", "platforms"],
+        "type": "object"
+      },
+      "ClonePlatformRuleRequest": {
+        "properties": {
+          "platform": {
+            "description": "Alert-capable platform to clone the rule for.",
+            "enum": ["twitch", "youtube", "kick", "tips"],
+            "type": "string"
+          },
+          "rule": {
+            "additionalProperties": true,
+            "description": "Optional AlertRule override for the cloned platform rule.",
+            "type": ["object", "null"]
+          }
+        },
+        "required": ["platform"],
         "type": "object"
       },
       "CreatorLinks": {
@@ -743,10 +804,452 @@
         "required": ["label", "value"],
         "type": "object"
       },
+      "CustomQualityLimits": {
+        "properties": {
+          "codecs": {
+            "items": {
+              "enum": ["h264", "hevc", "av1", "vp9"],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "fps_choices": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "max_height": {
+            "type": "integer"
+          },
+          "max_kbps": {
+            "type": "integer"
+          },
+          "max_width": {
+            "type": "integer"
+          },
+          "min_kbps": {
+            "type": "integer"
+          },
+          "recommended_fps": {
+            "type": "integer"
+          },
+          "recommended_height": {
+            "type": "integer"
+          },
+          "recommended_kbps": {
+            "type": "integer"
+          },
+          "recommended_width": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_width",
+          "max_height",
+          "min_kbps",
+          "max_kbps",
+          "fps_choices",
+          "codecs",
+          "recommended_width",
+          "recommended_height",
+          "recommended_fps",
+          "recommended_kbps"
+        ],
+        "type": "object"
+      },
+      "DestinationQuality": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "const": "same_as_main"
+              }
+            },
+            "required": ["mode"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "codec": {
+                "oneOf": [
+                  {
+                    "enum": ["h264", "hevc", "av1", "vp9"],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "fps": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "height": {
+                "minimum": 2,
+                "type": "integer"
+              },
+              "kbps": {
+                "maximum": 60000,
+                "minimum": 500,
+                "type": "integer"
+              },
+              "mode": {
+                "const": "custom"
+              },
+              "width": {
+                "minimum": 2,
+                "type": "integer"
+              }
+            },
+            "required": ["mode", "width", "height", "fps", "kbps"],
+            "type": "object"
+          }
+        ]
+      },
+      "DestinationQualityOptions": {
+        "properties": {
+          "canvas": {
+            "enum": ["main", "vertical"],
+            "type": "string"
+          },
+          "current": {
+            "$ref": "#/components/schemas/DestinationQuality"
+          },
+          "custom_limits": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CustomQualityLimits"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "locked_reason": {
+            "type": ["string", "null"]
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/QualityOption"
+            },
+            "type": "array"
+          },
+          "resolved": {
+            "$ref": "#/components/schemas/ResolvedQuality"
+          }
+        },
+        "required": [
+          "id",
+          "canvas",
+          "locked_reason",
+          "current",
+          "resolved",
+          "options",
+          "custom_limits"
+        ],
+        "type": "object"
+      },
+      "DestinationView": {
+        "properties": {
+          "account": {
+            "type": ["string", "null"]
+          },
+          "backup_for": {
+            "type": ["string", "null"]
+          },
+          "blocked": {
+            "type": ["string", "null"]
+          },
+          "brand": {
+            "type": ["string", "null"]
+          },
+          "canvas": {
+            "enum": ["main", "vertical"],
+            "type": "string"
+          },
+          "capped": {
+            "additionalProperties": true,
+            "type": ["object", "null"]
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "direct": {
+            "enum": ["srt", "rist", "whip", null],
+            "type": ["string", "null"]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "enhanced": {
+            "type": "boolean"
+          },
+          "health": {
+            "additionalProperties": true,
+            "type": ["object", "null"]
+          },
+          "id": {
+            "type": "string"
+          },
+          "issues": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "key_note": {
+            "type": ["string", "null"]
+          },
+          "kind": {
+            "enum": ["twitch", "youtube", "kick", "custom"],
+            "type": "string"
+          },
+          "light": {
+            "type": "boolean"
+          },
+          "lighter_for_route": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/DestinationQuality"
+          },
+          "quality_note": {
+            "type": ["string", "null"]
+          },
+          "resolved_quality": {
+            "$ref": "#/components/schemas/ResolvedQuality"
+          },
+          "rules": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "standby_for": {
+            "type": ["string", "null"]
+          },
+          "switching_quality": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "canvas",
+          "name",
+          "account",
+          "enabled",
+          "connected",
+          "health",
+          "blocked",
+          "rules",
+          "issues",
+          "quality",
+          "resolved_quality",
+          "switching_quality"
+        ],
+        "type": "object"
+      },
+      "EncodeBudgetCheck": {
+        "properties": {
+          "limit_mpx_s": {
+            "type": ["number", "null"]
+          },
+          "max_sessions": {
+            "type": ["integer", "null"]
+          },
+          "note": {
+            "type": ["string", "null"]
+          },
+          "source": {
+            "enum": [
+              "apple_silicon",
+              "bench",
+              "nvenc_default",
+              "hw_default",
+              "cpu_default",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": ["ok", "limit", "over", "unknown"],
+            "type": "string"
+          },
+          "used_mpx_s": {
+            "type": "number"
+          },
+          "used_sessions": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "source",
+          "used_mpx_s",
+          "limit_mpx_s",
+          "used_sessions",
+          "max_sessions"
+        ],
+        "type": "object"
+      },
+      "EncodeBudgetRequest": {
+        "properties": {
+          "settings": {
+            "additionalProperties": true,
+            "type": "object"
+          }
+        },
+        "required": ["settings"],
+        "type": "object"
+      },
+      "EncodeBudgetResponse": {
+        "properties": {
+          "budget_mpx": {
+            "type": ["number", "null"]
+          },
+          "budget_note": {
+            "type": ["string", "null"]
+          },
+          "budget_source": {
+            "enum": [
+              "apple_silicon",
+              "bench",
+              "nvenc_default",
+              "hw_default",
+              "cpu_default",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "budget_status": {
+            "enum": ["ok", "limit", "over", "unknown"],
+            "type": "string"
+          },
+          "group_count": {
+            "type": "integer"
+          },
+          "level": {
+            "enum": ["ok", "limit", "over", "unknown"],
+            "type": "string"
+          },
+          "limit_mpx_s": {
+            "type": ["number", "null"]
+          },
+          "max_sessions": {
+            "type": ["integer", "null"]
+          },
+          "record_mpx": {
+            "type": "number"
+          },
+          "replay": {
+            "type": "boolean"
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "stream_mpx": {
+            "type": "number"
+          },
+          "used_mpx_s": {
+            "type": "number"
+          },
+          "used_sessions": {
+            "type": "integer"
+          },
+          "vertical_mpx": {
+            "type": "number"
+          },
+          "why_not_shared": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": [
+          "replay",
+          "budget_mpx",
+          "stream_mpx",
+          "record_mpx",
+          "shared",
+          "why_not_shared",
+          "level"
+        ],
+        "type": "object"
+      },
+      "EncodeGroupView": {
+        "properties": {
+          "canvas": {
+            "enum": ["main", "vertical"],
+            "type": "string"
+          },
+          "codec": {
+            "enum": ["h264", "hevc", "av1", "vp9"],
+            "type": "string"
+          },
+          "dropped_frames": {
+            "type": ["integer", "null"]
+          },
+          "encode_ms": {
+            "type": ["number", "null"]
+          },
+          "fps": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kbps": {
+            "type": "integer"
+          },
+          "live_fps": {
+            "type": ["number", "null"]
+          },
+          "live_kbps": {
+            "type": ["integer", "null"]
+          },
+          "members": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "width": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "canvas",
+          "width",
+          "height",
+          "fps",
+          "kbps",
+          "codec",
+          "members",
+          "live_fps",
+          "live_kbps",
+          "dropped_frames",
+          "encode_ms"
+        ],
+        "type": "object"
+      },
       "GoLiveDestinationCreate": {
         "properties": {
           "brand": {
-            "description": "Names a server and key pasted from that platform; changes nothing about how the stream is sent.",
+            "description": "Names a server and key pasted from that platform and applies that platform's stream limits.",
             "enum": ["x", "instagram", "facebook"],
             "type": "string"
           },
@@ -770,6 +1273,117 @@
           }
         },
         "required": ["name", "url"],
+        "type": "object"
+      },
+      "GoLiveQualityOptionsResponse": {
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/EncodeBudgetCheck"
+          },
+          "destinations": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DestinationQualityOptions"
+            },
+            "type": "object"
+          },
+          "main": {
+            "$ref": "#/components/schemas/QualityCanvasSummary"
+          },
+          "source": {
+            "enum": ["studio", "obs", "none"],
+            "type": "string"
+          },
+          "vertical": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QualityCanvasSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["source", "main", "vertical", "budget", "destinations"],
+        "type": "object"
+      },
+      "GoLiveView": {
+        "properties": {
+          "advanced": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "aitum_ok": {
+            "type": "boolean"
+          },
+          "auto_quality": {
+            "type": "boolean"
+          },
+          "cut": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "destinations": {
+            "items": {
+              "$ref": "#/components/schemas/DestinationView"
+            },
+            "type": "array"
+          },
+          "encode_budget": {
+            "$ref": "#/components/schemas/EncodeBudgetCheck"
+          },
+          "encode_groups": {
+            "items": {
+              "$ref": "#/components/schemas/EncodeGroupView"
+            },
+            "type": "array"
+          },
+          "ingest": {
+            "type": ["string", "null"]
+          },
+          "live": {
+            "type": "boolean"
+          },
+          "obs": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "protect": {
+            "type": "boolean"
+          },
+          "stats": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "upload": {
+            "additionalProperties": true,
+            "type": ["object", "null"]
+          },
+          "vertical_live": {
+            "type": "boolean"
+          },
+          "vertical_stats": {
+            "additionalProperties": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "ingest",
+          "obs",
+          "live",
+          "stats",
+          "vertical_live",
+          "vertical_stats",
+          "destinations",
+          "encode_groups",
+          "encode_budget",
+          "upload",
+          "protect",
+          "aitum_ok",
+          "cut",
+          "advanced",
+          "auto_quality"
+        ],
         "type": "object"
       },
       "LabelsMap": {
@@ -1135,6 +1749,103 @@
         "required": ["platforms"],
         "type": "object"
       },
+      "QualityCanvasSummary": {
+        "properties": {
+          "audio_kbps": {
+            "type": "integer"
+          },
+          "codec": {
+            "enum": ["h264", "hevc", "av1", "vp9"],
+            "type": "string"
+          },
+          "fps": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "kbps": {
+            "type": "integer"
+          },
+          "width": {
+            "type": "integer"
+          }
+        },
+        "required": ["width", "height", "fps", "kbps", "codec", "audio_kbps"],
+        "type": "object"
+      },
+      "QualityOption": {
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "auto_fitted": {
+            "type": "boolean"
+          },
+          "disabled_reason": {
+            "type": ["string", "null"]
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "note": {
+            "type": ["string", "null"]
+          },
+          "quality": {
+            "$ref": "#/components/schemas/DestinationQuality"
+          },
+          "recommended": {
+            "type": "boolean"
+          },
+          "resolved": {
+            "$ref": "#/components/schemas/QualityOptionResolved"
+          },
+          "shares_encoder_with": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "quality",
+          "resolved",
+          "auto_fitted",
+          "recommended",
+          "note",
+          "shares_encoder_with",
+          "allowed",
+          "disabled_reason"
+        ],
+        "type": "object"
+      },
+      "QualityOptionResolved": {
+        "properties": {
+          "codec": {
+            "enum": ["h264", "hevc", "av1", "vp9"],
+            "type": "string"
+          },
+          "fps": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "kbps": {
+            "type": "integer"
+          },
+          "width": {
+            "type": "integer"
+          }
+        },
+        "required": ["width", "height", "fps", "kbps", "codec"],
+        "type": "object"
+      },
       "ResolvedLinks": {
         "properties": {
           "channel_name": {
@@ -1196,6 +1907,57 @@
           }
         },
         "required": ["custom", "socials"],
+        "type": "object"
+      },
+      "ResolvedQuality": {
+        "properties": {
+          "audio_kbps": {
+            "type": "integer"
+          },
+          "auto_fitted": {
+            "type": "boolean"
+          },
+          "codec": {
+            "enum": ["h264", "hevc", "av1", "vp9"],
+            "type": "string"
+          },
+          "fps": {
+            "type": "integer"
+          },
+          "group_id": {
+            "type": "string"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "kbps": {
+            "type": "integer"
+          },
+          "separate_encode": {
+            "type": "boolean"
+          },
+          "shared_with": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "width": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "width",
+          "height",
+          "fps",
+          "kbps",
+          "codec",
+          "audio_kbps",
+          "auto_fitted",
+          "separate_encode",
+          "group_id",
+          "shared_with"
+        ],
         "type": "object"
       },
       "ScheduleCreate": {
@@ -1334,6 +2096,58 @@
         ],
         "type": "object"
       },
+      "SetDestinationQualityRequest": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "const": "same_as_main"
+              }
+            },
+            "required": ["mode"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "codec": {
+                "oneOf": [
+                  {
+                    "enum": ["h264", "hevc", "av1", "vp9"],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "fps": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "height": {
+                "minimum": 2,
+                "type": "integer"
+              },
+              "kbps": {
+                "maximum": 60000,
+                "minimum": 500,
+                "type": "integer"
+              },
+              "mode": {
+                "const": "custom"
+              },
+              "width": {
+                "minimum": 2,
+                "type": "integer"
+              }
+            },
+            "required": ["mode", "width", "height", "fps", "kbps"],
+            "type": "object"
+          }
+        ]
+      },
       "SettingsPatch": {
         "description": "Partial update of non-sensitive local application preferences.",
         "type": "object"
@@ -1350,6 +2164,10 @@
         "properties": {
           "connectors": {
             "type": "object"
+          },
+          "headless": {
+            "description": "true on the headless server: there is no Studio, so its stats are not asked for.",
+            "type": "boolean"
           },
           "port": {
             "type": "integer"
@@ -1592,6 +2410,7 @@
                 "member",
                 "bits",
                 "kicks",
+                "jewels",
                 "tip",
                 "superchat",
                 "raid",
@@ -1649,6 +2468,14 @@
           },
           "license": {
             "type": "string"
+          },
+          "min_app_version": {
+            "description": "The oldest Ferrocast that can use the item; null means any.",
+            "type": ["string", "null"]
+          },
+          "needs_newer_app": {
+            "description": "This Ferrocast is older than `min_app_version`: the item is listed, but install and update answer 409 `store_needs_newer_app` until Ferrocast is updated.",
+            "type": "boolean"
           },
           "package": {
             "properties": {
@@ -1787,7 +2614,9 @@
           "stats",
           "preview",
           "installed_version",
-          "update_available"
+          "update_available",
+          "min_app_version",
+          "needs_newer_app"
         ],
         "type": "object"
       },
@@ -1962,6 +2791,10 @@
             },
             "type": "array"
           },
+          "collection_id": {
+            "description": "Active scene collection ID.",
+            "type": ["string", "null"]
+          },
           "disk_free_mb": {
             "type": "integer"
           },
@@ -1988,6 +2821,14 @@
               "frames": {
                 "type": "integer"
               },
+              "gpu_pct": {
+                "description": "How busy the graphics card is, in % (0 to 100), as last looked at (about every 2 s, in the background; Stats never waits for it). Left out when this computer can't say (no tool for its make of card), and also on a supported machine on the first call and the first after a pause of more than 20 s while the sampler starts or wakes; clients should keep polling.",
+                "type": "number"
+              },
+              "gpu_warning": {
+                "description": "Said while the card is 90% busy or more: what that costs and what to do. Left out otherwise.",
+                "type": "string"
+              },
               "lagged": {
                 "type": "integer"
               },
@@ -2000,8 +2841,53 @@
               "missed_encode": {
                 "type": "integer"
               },
+              "missed_gpu": {
+                "description": "Of `missed_render`, the frames missed because the loop was waiting for the graphics card. Left out when 0.",
+                "type": "integer"
+              },
               "missed_reason": {
                 "type": ["string", "null"]
+              },
+              "missed_recent": {
+                "description": "Missed and skipped frames in the last 60 s by cause (the totals above count since the engine started). Stats colours and explains its Frame rate panel from these.",
+                "properties": {
+                  "encode": {
+                    "description": "Frames missed while the encoders held the frame loop back.",
+                    "type": "integer"
+                  },
+                  "gpu": {
+                    "description": "Of render, the frames missed waiting for the graphics card.",
+                    "type": "integer"
+                  },
+                  "per_second": {
+                    "description": "Missed plus skipped frames in each of the last 60 seconds, oldest first, now last.",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  "render": {
+                    "description": "Frames missed because drawing fell behind.",
+                    "type": "integer"
+                  },
+                  "resize": {
+                    "description": "Of render + encode, the frames missed while a window or divider was being resized.",
+                    "type": "integer"
+                  },
+                  "skipped": {
+                    "description": "Frames an encoder left out (its queue was full).",
+                    "type": "integer"
+                  },
+                  "upload_trouble": {
+                    "description": "The upload struggled at some point in the last 60 s (platforms behind, the Studio's sender behind, or a platform paused).",
+                    "type": "boolean"
+                  },
+                  "window_s": {
+                    "description": "How many seconds this covers (60).",
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
               },
               "missed_render": {
                 "type": "integer"
@@ -2031,6 +2917,10 @@
           },
           "ndi": {
             "type": ["object", "null"]
+          },
+          "profile_id": {
+            "description": "Active settings profile ID.",
+            "type": ["string", "null"]
           },
           "record": {
             "type": ["object", "null"]
@@ -2219,18 +3109,19 @@
       "TestAlertRequest": {
         "properties": {
           "amount": {
+            "description": "Major units (750 is INR 750), bits, gifted subs, raid viewers or sub months. Above 0, up to 1,000,000,000.",
             "type": "number"
+          },
+          "design_id": {
+            "description": "Show the test with this alert design instead of the one in use (404 when unknown, 400 when it is not an alert design).",
+            "type": "string"
           },
           "kind": {
             "type": "string"
           },
-          "message": {
-            "type": "string"
-          },
           "platform": {
-            "type": "string"
-          },
-          "user": {
+            "description": "Platform to send the test as. Facebook has no test alerts (400).",
+            "enum": ["twitch", "youtube", "kick", "tips"],
             "type": "string"
           }
         },
@@ -2251,7 +3142,7 @@
     "description": "Authenticate using a dashboard pairing token or a scoped local API key (`Authorization: Bearer fc_key_...`). Keys are hashed with SHA-256, rate-limited (120 req/min default), audited without storing the secret, and never permitted on PC-only secret, account, plugin, diagnostics, or key-management endpoints.",
     "summary": "Loopback HTTP API exposed by the local Ferrocast engine and desktop daemon.",
     "title": "Ferrocast Local REST API",
-    "version": "3.7.0"
+    "version": "4.0.0"
   },
   "jsonSchemaDialect": "https://spec.openapis.org/oas/3.1/dialect/base",
   "openapi": "3.1.0",
@@ -2689,6 +3580,81 @@
           }
         ],
         "summary": "Update an alert rule.",
+        "tags": ["Alerts & Overlays"],
+        "x-ferrocast-scopes": ["alerts"]
+      }
+    },
+    "/api/v1/alert-rules/{id}/clone-platform": {
+      "post": {
+        "operationId": "post_alert_rules__id__clone_platform",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClonePlatformRuleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": ["object", "array"]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing, invalid, revoked, or expired credentials."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Insufficient API key scope, forbidden origin, or PC-only endpoint."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Per-key rate limit exceeded (see Retry-After header)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Clone an alert rule for one platform and append its id to matching overlays.",
         "tags": ["Alerts & Overlays"],
         "x-ferrocast-scopes": ["alerts"]
       }
@@ -3747,6 +4713,61 @@
         "tags": ["Settings & Backups"],
         "x-ferrocast-scopes": [],
         "x-pc-only": true
+      }
+    },
+    "/api/v1/channel-totals": {
+      "get": {
+        "operationId": "get_channel_totals",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelTotalsResponse"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing, invalid, revoked, or expired credentials."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Insufficient API key scope, forbidden origin, or PC-only endpoint."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Per-key rate limit exceeded (see Retry-After header)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Last follower and paid-subscriber totals of each connected channel (the Counter widget), with how far to trust each number.",
+        "tags": ["Core"],
+        "x-ferrocast-scopes": ["read_only"]
       }
     },
     "/api/v1/chat": {
@@ -6362,6 +7383,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "The `updated_at` of the design as you loaded it. If the stored design has changed since, nothing is written and the answer is 409 `design_changed`. Leave it out to save without the check.",
+            "in": "query",
+            "name": "base_updated_at",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
           }
         ],
         "requestBody": {
@@ -6404,6 +7435,16 @@
             },
             "description": "Insufficient API key scope, forbidden origin, or PC-only endpoint."
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`design_changed`: the design changed since `base_updated_at` (reload it); `built_in` for a built-in; `conflict` when the kind would change."
+          },
           "429": {
             "content": {
               "application/json": {
@@ -6420,7 +7461,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Save edits to a design.",
+        "summary": "Save edits to a design. With `?base_updated_at=<the design's updated_at you loaded>` a design that changed since is refused (409 `design_changed`, nothing written); without it the save always lands.",
         "tags": ["Alerts & Overlays"],
         "x-ferrocast-scopes": ["alerts"]
       }
@@ -6794,6 +7835,174 @@
         "summary": "Apply a design across matching overlays.",
         "tags": ["Alerts & Overlays"],
         "x-ferrocast-scopes": ["alerts"]
+      }
+    },
+    "/api/v1/diagnostics/pending-report": {
+      "delete": {
+        "operationId": "delete_diagnostics_pending_report",
+        "responses": {
+          "204": {
+            "description": "Success (no content)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing, invalid, revoked, or expired credentials."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Insufficient API key scope, forbidden origin, or PC-only endpoint."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Per-key rate limit exceeded (see Retry-After header)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Don't send the waiting crash report: removes the local copy (204, PC only).",
+        "tags": ["Diagnostics"],
+        "x-ferrocast-scopes": [],
+        "x-pc-only": true
+      },
+      "get": {
+        "operationId": "get_diagnostics_pending_report",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": ["object", "array"]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing, invalid, revoked, or expired credentials."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Insufficient API key scope, forbidden origin, or PC-only endpoint."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Per-key rate limit exceeded (see Retry-After header)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The crash report waiting for a yes: `{ pending, kind, created_ms, preview_text }`, the text is exactly what a send uploads (PC only).",
+        "tags": ["Diagnostics"],
+        "x-ferrocast-scopes": [],
+        "x-pc-only": true
+      }
+    },
+    "/api/v1/diagnostics/pending-report/send": {
+      "post": {
+        "operationId": "post_diagnostics_pending_report_send",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": ["object", "array"]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing, invalid, revoked, or expired credentials."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Insufficient API key scope, forbidden origin, or PC-only endpoint."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Per-key rate limit exceeded (see Retry-After header)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Send the waiting crash report to Ferrocast; body `{ created_ms? }` is the report that was shown (409 if another is waiting). `{ sent: true }` or `{ sent: false, reason }` and it stays here (PC only).",
+        "tags": ["Diagnostics"],
+        "x-ferrocast-scopes": [],
+        "x-pc-only": true
       }
     },
     "/api/v1/diagnostics/preview": {
@@ -8193,7 +9402,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": ["object", "array"]
+                  "$ref": "#/components/schemas/GoLiveView"
                 }
               }
             },
@@ -8235,7 +9444,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Multistream destinations, protection, and vertical canvas configuration.",
+        "summary": "Multistream destinations, protection, encode groups/budget, and vertical canvas configuration.",
         "tags": ["Go Live"],
         "x-ferrocast-scopes": ["read_only", "go_live"]
       }
@@ -8765,6 +9974,132 @@
           }
         ],
         "summary": "Toggle low-bitrate/light output mode for a destination.",
+        "tags": ["Go Live"],
+        "x-ferrocast-scopes": [],
+        "x-pc-only": true
+      }
+    },
+    "/api/v1/golive/destinations/{id}/quality": {
+      "put": {
+        "operationId": "put_golive_destinations__id__quality",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDestinationQualityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoLiveView"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid JSON, unknown field, invalid resolution/fps/bitrate, upscale above canvas, or VP9 codec."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing, invalid, revoked, or expired credentials."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Insufficient API key scope, forbidden origin, or PC-only endpoint."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unknown destination id."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "A live quality switch is already in progress for this destination."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing or non-JSON Content-Type header."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Over platform limit, custom quality locked (Direct/Twitch EB/Vertical Cut/host codec), exceeds PC encode budget, OBS streaming mode requires restart, or live keyframe handover failed/cancelled."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Per-key rate limit exceeded (see Retry-After header)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Set per-destination stream quality (`same_as_main` or `custom`, PC only). While Studio is streaming, performs a single-destination live switch without interrupting other destinations.",
         "tags": ["Go Live"],
         "x-ferrocast-scopes": [],
         "x-pc-only": true
@@ -9333,6 +10668,61 @@
         "summary": "Enable/configure stream disconnect protection / BRB fallback.",
         "tags": ["Go Live"],
         "x-ferrocast-scopes": ["go_live"]
+      }
+    },
+    "/api/v1/golive/quality-options": {
+      "get": {
+        "operationId": "get_golive_quality_options",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoLiveQualityOptionsResponse"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing, invalid, revoked, or expired credentials."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Insufficient API key scope, forbidden origin, or PC-only endpoint."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Per-key rate limit exceeded (see Retry-After header)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Per-destination allowed resolutions, fps, bitrates, soft-limit notes, encoder sharing, and PC encode budget.",
+        "tags": ["Go Live"],
+        "x-ferrocast-scopes": ["read_only", "go_live"]
       }
     },
     "/api/v1/golive/resume/{id}": {
@@ -13855,7 +15245,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create a new overlay browser source.",
+        "summary": "Create a new overlay browser source. Optional width and height (both or neither, 320x180 to 7680x4320; default 1920x1080) set its canvas size and scale a preset to it; optional copy_from_id copies another overlay's widgets, scaled to that size (pictures keep their proportions and text sizes scale with the canvas; 404 overlay_not_found for an unknown id).",
         "tags": ["Alerts & Overlays"],
         "x-ferrocast-scopes": ["alerts"]
       }
@@ -21169,7 +22559,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Install a catalog item, checking its package first. 201 with the undo (PC only, at this computer).",
+        "summary": "Install a catalog item, checking its package first. 201 with the undo (PC only, at this computer). 409 `store_needs_newer_app` when the item asks for a newer Ferrocast.",
         "tags": ["Community Store"],
         "x-ferrocast-scopes": [],
         "x-pc-only": true
@@ -21489,7 +22879,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Update an installed item to the catalog's newer version (PC only, at this computer).",
+        "summary": "Update an installed item to the catalog's newer version (PC only, at this computer). 409 `store_needs_newer_app` when the newer version asks for a newer Ferrocast.",
         "tags": ["Community Store"],
         "x-ferrocast-scopes": [],
         "x-pc-only": true
@@ -22767,7 +24157,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Unbind a global audio channel slot.",
+        "summary": "Unbind a global audio channel slot (`?canvas=main|vertical`: off that picture only; a sound on neither is deleted).",
         "tags": ["Studio Engine"],
         "x-ferrocast-scopes": [],
         "x-pc-only": true
@@ -22840,7 +24230,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Bind a source to a global audio channel slot.",
+        "summary": "Bind a source to a global audio channel slot (`global_main`, `global_vertical`: the pictures it plays Everywhere on, both by default).",
         "tags": ["Studio Engine"],
         "x-ferrocast-scopes": [],
         "x-pc-only": true
@@ -23217,7 +24607,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": ["object", "array"]
+                  "$ref": "#/components/schemas/EncodeBudgetResponse"
                 }
               }
             },
@@ -23270,17 +24660,18 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "$ref": "#/components/schemas/EncodeBudgetRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "type": ["object", "array"]
+                  "$ref": "#/components/schemas/EncodeBudgetResponse"
                 }
               }
             },
@@ -23771,7 +25162,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Sample live peak audio levels.",
+        "summary": "Sample live peak audio levels (`canvas: \"vertical\"`: as the vertical canvas's mix would hear them, whether or not a vertical stream is live).",
         "tags": ["Studio Engine"],
         "x-ferrocast-scopes": [],
         "x-pc-only": true
@@ -26603,6 +27994,17 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "`vertical` lists each sound's volume and mute as the vertical canvas's own mix has them (its own where set, else the main ones); `main` (the default) is the main mix. Anything else is a 400.",
+            "in": "query",
+            "name": "canvas",
+            "required": false,
+            "schema": {
+              "default": "main",
+              "enum": ["main", "vertical"],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -26652,7 +28054,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Audio mixer channels used in a scene.",
+        "summary": "Audio mixer channels used in a scene (`?canvas=vertical` for the vertical canvas's mix).",
         "tags": ["Studio Engine"],
         "x-ferrocast-scopes": ["studio_control"]
       }
@@ -28784,7 +30186,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Render a PNG thumbnail of a scene.",
+        "summary": "Render a PNG thumbnail of a scene (the main canvas's shape, 9:16 for a vertical scene).",
         "tags": ["Studio Engine"],
         "x-ferrocast-scopes": [],
         "x-pc-only": true
@@ -29382,7 +30784,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Set audio gain, mute, monitor, sync offset, balance, or tracks.",
+        "summary": "Set audio gain, mute, monitor, sync offset, balance, or tracks (`canvas: \"vertical\"`: gain, mute and `vertical_linked` of the vertical canvas's mix only; `global_main` / `global_vertical`: where a global sound plays Everywhere).",
         "tags": ["Studio Engine"],
         "x-ferrocast-scopes": ["studio_control"]
       }
@@ -33818,7 +35220,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Trigger a test alert through the live queue and overlays.",
+        "summary": "Trigger a test alert through the live queue and overlays (platform: twitch, youtube, kick or tips).",
         "tags": ["Alerts & Overlays"],
         "x-ferrocast-scopes": ["alerts"]
       }

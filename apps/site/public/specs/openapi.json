@@ -641,6 +641,51 @@
         "required": ["source", "kind", "problem"],
         "type": "object"
       },
+      "ChannelTotal": {
+        "description": "One total. `value` is the last good number (null when hidden or unavailable). `rounded`: the platform shows 3 digits above 1,000 (YouTube). `since_connected`: counted by Ferrocast from the follows and subs it saw (Kick followers), not read from the platform.",
+        "properties": {
+          "reason": {
+            "description": "Why it is not `ok`: `hidden`, `needs_affiliate`, `not_available`, `reconnect` or `failed`.",
+            "type": "string"
+          },
+          "rounded": {
+            "type": "boolean"
+          },
+          "since_connected": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": ["ok", "hidden", "unavailable", "error"],
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "Unix ms of the platform's last answer; for a `since_connected` count, when it last moved.",
+            "type": "integer"
+          },
+          "value": {
+            "minimum": 0,
+            "type": ["integer", "null"]
+          }
+        },
+        "required": ["value", "status", "rounded", "since_connected"],
+        "type": "object"
+      },
+      "ChannelTotalsResponse": {
+        "description": "Platform (`twitch`, `youtube`, `kick`), then total (`followers`, `paid_subs`). Only connected platforms appear; YouTube has no `paid_subs`.",
+        "properties": {
+          "totals": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/ChannelTotal"
+              },
+              "type": "object"
+            },
+            "type": "object"
+          }
+        },
+        "required": ["totals"],
+        "type": "object"
+      },
       "ChatSendRequest": {
         "properties": {
           "platforms": {
@@ -674,6 +719,22 @@
           }
         },
         "required": ["text", "platforms"],
+        "type": "object"
+      },
+      "ClonePlatformRuleRequest": {
+        "properties": {
+          "platform": {
+            "description": "Alert-capable platform to clone the rule for.",
+            "enum": ["twitch", "youtube", "kick", "tips"],
+            "type": "string"
+          },
+          "rule": {
+            "additionalProperties": true,
+            "description": "Optional AlertRule override for the cloned platform rule.",
+            "type": ["object", "null"]
+          }
+        },
+        "required": ["platform"],
         "type": "object"
       },
       "CreatorLinks": {
@@ -2104,6 +2165,10 @@
           "connectors": {
             "type": "object"
           },
+          "headless": {
+            "description": "true on the headless server: there is no Studio, so its stats are not asked for.",
+            "type": "boolean"
+          },
           "port": {
             "type": "integer"
           },
@@ -2345,6 +2410,7 @@
                 "member",
                 "bits",
                 "kicks",
+                "jewels",
                 "tip",
                 "superchat",
                 "raid",
@@ -2402,6 +2468,14 @@
           },
           "license": {
             "type": "string"
+          },
+          "min_app_version": {
+            "description": "The oldest Ferrocast that can use the item; null means any.",
+            "type": ["string", "null"]
+          },
+          "needs_newer_app": {
+            "description": "This Ferrocast is older than `min_app_version`: the item is listed, but install and update answer 409 `store_needs_newer_app` until Ferrocast is updated.",
+            "type": "boolean"
           },
           "package": {
             "properties": {
@@ -2540,7 +2614,9 @@
           "stats",
           "preview",
           "installed_version",
-          "update_available"
+          "update_available",
+          "min_app_version",
+          "needs_newer_app"
         ],
         "type": "object"
       },
@@ -2745,6 +2821,14 @@
               "frames": {
                 "type": "integer"
               },
+              "gpu_pct": {
+                "description": "How busy the graphics card is, in % (0 to 100), as last looked at (about every 2 s, in the background; Stats never waits for it). Left out when this computer can't say (no tool for its make of card), and also on a supported machine on the first call and the first after a pause of more than 20 s while the sampler starts or wakes; clients should keep polling.",
+                "type": "number"
+              },
+              "gpu_warning": {
+                "description": "Said while the card is 90% busy or more: what that costs and what to do. Left out otherwise.",
+                "type": "string"
+              },
               "lagged": {
                 "type": "integer"
               },
@@ -2757,8 +2841,53 @@
               "missed_encode": {
                 "type": "integer"
               },
+              "missed_gpu": {
+                "description": "Of `missed_render`, the frames missed because the loop was waiting for the graphics card. Left out when 0.",
+                "type": "integer"
+              },
               "missed_reason": {
                 "type": ["string", "null"]
+              },
+              "missed_recent": {
+                "description": "Missed and skipped frames in the last 60 s by cause (the totals above count since the engine started). Stats colours and explains its Frame rate panel from these.",
+                "properties": {
+                  "encode": {
+                    "description": "Frames missed while the encoders held the frame loop back.",
+                    "type": "integer"
+                  },
+                  "gpu": {
+                    "description": "Of render, the frames missed waiting for the graphics card.",
+                    "type": "integer"
+                  },
+                  "per_second": {
+                    "description": "Missed plus skipped frames in each of the last 60 seconds, oldest first, now last.",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  "render": {
+                    "description": "Frames missed because drawing fell behind.",
+                    "type": "integer"
+                  },
+                  "resize": {
+                    "description": "Of render + encode, the frames missed while a window or divider was being resized.",
+                    "type": "integer"
+                  },
+                  "skipped": {
+                    "description": "Frames an encoder left out (its queue was full).",
+                    "type": "integer"
+                  },
+                  "upload_trouble": {
+                    "description": "The upload struggled at some point in the last 60 s (platforms behind, the Studio's sender behind, or a platform paused).",
+                    "type": "boolean"
+                  },
+                  "window_s": {
+                    "description": "How many seconds this covers (60).",
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
               },
               "missed_render": {
                 "type": "integer"
@@ -2980,18 +3109,19 @@
       "TestAlertRequest": {
         "properties": {
           "amount": {
+            "description": "Major units (750 is INR 750), bits, gifted subs, raid viewers or sub months. Above 0, up to 1,000,000,000.",
             "type": "number"
+          },
+          "design_id": {
+            "description": "Show the test with this alert design instead of the one in use (404 when unknown, 400 when it is not an alert design).",
+            "type": "string"
           },
           "kind": {
             "type": "string"
           },
-          "message": {
-            "type": "string"
-          },
           "platform": {
-            "type": "string"
-          },
-          "user": {
+            "description": "Platform to send the test as. Facebook has no test alerts (400).",
+            "enum": ["twitch", "youtube", "kick", "tips"],
             "type": "string"
           }
         },
@@ -3012,7 +3142,7 @@
     "description": "Authenticate using a dashboard pairing token or a scoped local API key (`Authorization: Bearer fc_key_...`). Keys are hashed with SHA-256, rate-limited (120 req/min default), audited without storing the secret, and never permitted on PC-only secret, account, plugin, diagnostics, or key-management endpoints.",
     "summary": "Loopback HTTP API exposed by the local Ferrocast engine and desktop daemon.",
     "title": "Ferrocast Local REST API",
-    "version": "3.8.0"
+    "version": "4.0.0"
   },
   "jsonSchemaDialect": "https://spec.openapis.org/oas/3.1/dialect/base",
   "openapi": "3.1.0",
@@ -3450,6 +3580,81 @@
           }
         ],
         "summary": "Update an alert rule.",
+        "tags": ["Alerts & Overlays"],
+        "x-ferrocast-scopes": ["alerts"]
+      }
+    },
+    "/api/v1/alert-rules/{id}/clone-platform": {
+      "post": {
+        "operationId": "post_alert_rules__id__clone_platform",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClonePlatformRuleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": ["object", "array"]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing, invalid, revoked, or expired credentials."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Insufficient API key scope, forbidden origin, or PC-only endpoint."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Per-key rate limit exceeded (see Retry-After header)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Clone an alert rule for one platform and append its id to matching overlays.",
         "tags": ["Alerts & Overlays"],
         "x-ferrocast-scopes": ["alerts"]
       }
@@ -4508,6 +4713,61 @@
         "tags": ["Settings & Backups"],
         "x-ferrocast-scopes": [],
         "x-pc-only": true
+      }
+    },
+    "/api/v1/channel-totals": {
+      "get": {
+        "operationId": "get_channel_totals",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelTotalsResponse"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing, invalid, revoked, or expired credentials."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Insufficient API key scope, forbidden origin, or PC-only endpoint."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Per-key rate limit exceeded (see Retry-After header)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Last follower and paid-subscriber totals of each connected channel (the Counter widget), with how far to trust each number.",
+        "tags": ["Core"],
+        "x-ferrocast-scopes": ["read_only"]
       }
     },
     "/api/v1/chat": {
@@ -7123,6 +7383,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "The `updated_at` of the design as you loaded it. If the stored design has changed since, nothing is written and the answer is 409 `design_changed`. Leave it out to save without the check.",
+            "in": "query",
+            "name": "base_updated_at",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
           }
         ],
         "requestBody": {
@@ -7165,6 +7435,16 @@
             },
             "description": "Insufficient API key scope, forbidden origin, or PC-only endpoint."
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`design_changed`: the design changed since `base_updated_at` (reload it); `built_in` for a built-in; `conflict` when the kind would change."
+          },
           "429": {
             "content": {
               "application/json": {
@@ -7181,7 +7461,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Save edits to a design.",
+        "summary": "Save edits to a design. With `?base_updated_at=<the design's updated_at you loaded>` a design that changed since is refused (409 `design_changed`, nothing written); without it the save always lands.",
         "tags": ["Alerts & Overlays"],
         "x-ferrocast-scopes": ["alerts"]
       }
@@ -7555,6 +7835,174 @@
         "summary": "Apply a design across matching overlays.",
         "tags": ["Alerts & Overlays"],
         "x-ferrocast-scopes": ["alerts"]
+      }
+    },
+    "/api/v1/diagnostics/pending-report": {
+      "delete": {
+        "operationId": "delete_diagnostics_pending_report",
+        "responses": {
+          "204": {
+            "description": "Success (no content)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing, invalid, revoked, or expired credentials."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Insufficient API key scope, forbidden origin, or PC-only endpoint."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Per-key rate limit exceeded (see Retry-After header)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Don't send the waiting crash report: removes the local copy (204, PC only).",
+        "tags": ["Diagnostics"],
+        "x-ferrocast-scopes": [],
+        "x-pc-only": true
+      },
+      "get": {
+        "operationId": "get_diagnostics_pending_report",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": ["object", "array"]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing, invalid, revoked, or expired credentials."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Insufficient API key scope, forbidden origin, or PC-only endpoint."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Per-key rate limit exceeded (see Retry-After header)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The crash report waiting for a yes: `{ pending, kind, created_ms, preview_text }`, the text is exactly what a send uploads (PC only).",
+        "tags": ["Diagnostics"],
+        "x-ferrocast-scopes": [],
+        "x-pc-only": true
+      }
+    },
+    "/api/v1/diagnostics/pending-report/send": {
+      "post": {
+        "operationId": "post_diagnostics_pending_report_send",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": ["object", "array"]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing, invalid, revoked, or expired credentials."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Insufficient API key scope, forbidden origin, or PC-only endpoint."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Per-key rate limit exceeded (see Retry-After header)."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Send the waiting crash report to Ferrocast; body `{ created_ms? }` is the report that was shown (409 if another is waiting). `{ sent: true }` or `{ sent: false, reason }` and it stays here (PC only).",
+        "tags": ["Diagnostics"],
+        "x-ferrocast-scopes": [],
+        "x-pc-only": true
       }
     },
     "/api/v1/diagnostics/preview": {
@@ -14797,7 +15245,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create a new overlay browser source.",
+        "summary": "Create a new overlay browser source. Optional width and height (both or neither, 320x180 to 7680x4320; default 1920x1080) set its canvas size and scale a preset to it; optional copy_from_id copies another overlay's widgets, scaled to that size (pictures keep their proportions and text sizes scale with the canvas; 404 overlay_not_found for an unknown id).",
         "tags": ["Alerts & Overlays"],
         "x-ferrocast-scopes": ["alerts"]
       }
@@ -22111,7 +22559,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Install a catalog item, checking its package first. 201 with the undo (PC only, at this computer).",
+        "summary": "Install a catalog item, checking its package first. 201 with the undo (PC only, at this computer). 409 `store_needs_newer_app` when the item asks for a newer Ferrocast.",
         "tags": ["Community Store"],
         "x-ferrocast-scopes": [],
         "x-pc-only": true
@@ -22431,7 +22879,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Update an installed item to the catalog's newer version (PC only, at this computer).",
+        "summary": "Update an installed item to the catalog's newer version (PC only, at this computer). 409 `store_needs_newer_app` when the newer version asks for a newer Ferrocast.",
         "tags": ["Community Store"],
         "x-ferrocast-scopes": [],
         "x-pc-only": true
@@ -23709,7 +24157,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Unbind a global audio channel slot.",
+        "summary": "Unbind a global audio channel slot (`?canvas=main|vertical`: off that picture only; a sound on neither is deleted).",
         "tags": ["Studio Engine"],
         "x-ferrocast-scopes": [],
         "x-pc-only": true
@@ -23782,7 +24230,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Bind a source to a global audio channel slot.",
+        "summary": "Bind a source to a global audio channel slot (`global_main`, `global_vertical`: the pictures it plays Everywhere on, both by default).",
         "tags": ["Studio Engine"],
         "x-ferrocast-scopes": [],
         "x-pc-only": true
@@ -24714,7 +25162,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Sample live peak audio levels.",
+        "summary": "Sample live peak audio levels (`canvas: \"vertical\"`: as the vertical canvas's mix would hear them, whether or not a vertical stream is live).",
         "tags": ["Studio Engine"],
         "x-ferrocast-scopes": [],
         "x-pc-only": true
@@ -27546,6 +27994,17 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "`vertical` lists each sound's volume and mute as the vertical canvas's own mix has them (its own where set, else the main ones); `main` (the default) is the main mix. Anything else is a 400.",
+            "in": "query",
+            "name": "canvas",
+            "required": false,
+            "schema": {
+              "default": "main",
+              "enum": ["main", "vertical"],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -27595,7 +28054,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Audio mixer channels used in a scene.",
+        "summary": "Audio mixer channels used in a scene (`?canvas=vertical` for the vertical canvas's mix).",
         "tags": ["Studio Engine"],
         "x-ferrocast-scopes": ["studio_control"]
       }
@@ -29727,7 +30186,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Render a PNG thumbnail of a scene.",
+        "summary": "Render a PNG thumbnail of a scene (the main canvas's shape, 9:16 for a vertical scene).",
         "tags": ["Studio Engine"],
         "x-ferrocast-scopes": [],
         "x-pc-only": true
@@ -30325,7 +30784,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Set audio gain, mute, monitor, sync offset, balance, or tracks.",
+        "summary": "Set audio gain, mute, monitor, sync offset, balance, or tracks (`canvas: \"vertical\"`: gain, mute and `vertical_linked` of the vertical canvas's mix only; `global_main` / `global_vertical`: where a global sound plays Everywhere).",
         "tags": ["Studio Engine"],
         "x-ferrocast-scopes": ["studio_control"]
       }
@@ -34761,7 +35220,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Trigger a test alert through the live queue and overlays.",
+        "summary": "Trigger a test alert through the live queue and overlays (platform: twitch, youtube, kick or tips).",
         "tags": ["Alerts & Overlays"],
         "x-ferrocast-scopes": ["alerts"]
       }
