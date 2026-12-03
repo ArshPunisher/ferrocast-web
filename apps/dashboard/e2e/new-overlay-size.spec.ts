@@ -18,7 +18,10 @@ async function openDialog(page: Page, query?: string) {
 
 /** A size or start card: the label around its radio. */
 const card = (page: Page, title: string) =>
-  page.getByRole('dialog').locator('label').filter({ has: page.getByText(title, { exact: true }) })
+  page
+    .getByRole('dialog')
+    .locator('label')
+    .filter({ has: page.getByText(title, { exact: true }) })
 
 type Saved = {
   id: string
@@ -169,7 +172,11 @@ for (const view of VIEWS) {
       const smallest = await dialog.evaluate((d) =>
         Math.min(
           ...[...d.querySelectorAll('*')]
-            .filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim()))
+            .filter(
+              (e) =>
+                e.childNodes.length &&
+                [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim()),
+            )
             .map((e) => parseFloat(getComputedStyle(e).fontSize)),
         ),
       )
@@ -179,7 +186,9 @@ for (const view of VIEWS) {
 }
 
 for (const scheme of ['dark', 'light'] as const) {
-  test(`the New overlay dialog has no serious accessibility problems (${scheme})`, async ({ page }) => {
+  test(`the New overlay dialog has no serious accessibility problems (${scheme})`, async ({
+    page,
+  }) => {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
     await openDialog(page)
     await card(page, 'Custom').click()
@@ -190,6 +199,8 @@ for (const scheme of ['dark', 'light'] as const) {
       .include('dialog[open]')
       .analyze()
     const bad = r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
-    expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
+    expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual(
+      [],
+    )
   })
 }

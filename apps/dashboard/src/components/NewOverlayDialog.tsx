@@ -1,5 +1,11 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
-import { ArrowsOutCardinal, Copy, MonitorPlay, PaintBrush, SquaresFour } from '@phosphor-icons/react'
+import {
+  ArrowsOutCardinal,
+  Copy,
+  MonitorPlay,
+  PaintBrush,
+  SquaresFour,
+} from '@phosphor-icons/react'
 import {
   ApiError,
   OVERLAY_MAX_H,
@@ -38,7 +44,10 @@ function Shape({ width, height }: { width: number; height: number }) {
     <span className="flex h-9 w-full items-center justify-center" aria-hidden="true">
       <span
         className="block rounded-[3px] border-[1.5px] border-current"
-        style={{ width: Math.max(8, Math.round(width * k)), height: Math.max(8, Math.round(height * k)) }}
+        style={{
+          width: Math.max(8, Math.round(width * k)),
+          height: Math.max(8, Math.round(height * k)),
+        }}
       />
     </span>
   )
@@ -142,7 +151,9 @@ export function NewOverlayDialog({
       .then((s) => {
         if (!live) return
         setStudio(
-          checkOverlaySize(s.width, s.height) === null ? { width: s.width, height: s.height } : null,
+          checkOverlaySize(s.width, s.height) === null
+            ? { width: s.width, height: s.height }
+            : null,
         )
       })
       .catch(() => {
@@ -307,7 +318,11 @@ export function NewOverlayDialog({
           {effectiveSize === 'custom' && (
             <div className="mt-1 flex flex-col gap-2">
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Width" hint={`${OVERLAY_MIN_W} to ${OVERLAY_MAX_W} pixels`} hintVisible>
+                <Field
+                  label="Width"
+                  hint={`${OVERLAY_MIN_W} to ${OVERLAY_MAX_W} pixels`}
+                  hintVisible
+                >
                   {(p) => (
                     <Input
                       {...p}
@@ -322,7 +337,11 @@ export function NewOverlayDialog({
                     />
                   )}
                 </Field>
-                <Field label="Height" hint={`${OVERLAY_MIN_H} to ${OVERLAY_MAX_H} pixels`} hintVisible>
+                <Field
+                  label="Height"
+                  hint={`${OVERLAY_MIN_H} to ${OVERLAY_MAX_H} pixels`}
+                  hintVisible
+                >
                   {(p) => (
                     <Input
                       {...p}
@@ -382,7 +401,11 @@ export function NewOverlayDialog({
           {mode === 'blank' && (
             <Field label="Widgets">
               {(p) => (
-                <Select {...p} value={start} onChange={(e) => setStart(e.target.value as OverlayPreset)}>
+                <Select
+                  {...p}
+                  value={start}
+                  onChange={(e) => setStart(e.target.value as OverlayPreset)}
+                >
                   {BLANK_STARTS.map((b) => (
                     <option key={b.value} value={b.value}>
                       {b.label}
@@ -399,7 +422,11 @@ export function NewOverlayDialog({
               hintVisible
             >
               {(p) => (
-                <Select {...p} value={chosenCopy?.id ?? ''} onChange={(e) => setCopyId(e.target.value)}>
+                <Select
+                  {...p}
+                  value={chosenCopy?.id ?? ''}
+                  onChange={(e) => setCopyId(e.target.value)}
+                >
                   {overlays.map((o) => (
                     <option key={o.id} value={o.id}>
                       {o.name} ({o.width} × {o.height})

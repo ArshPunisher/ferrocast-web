@@ -24,7 +24,7 @@ const chat = (): Widget =>
     config: { font_size: 20 },
   }) as unknown as Widget
 
-describe('overlay size helpers (the engine\'s scale_widgets and size range)', () => {
+describe("overlay size helpers (the engine's scale_widgets and size range)", () => {
   it('accepts 320x180 to 7680x4320 and refuses the rest', () => {
     expect(checkOverlaySize(320, 180)).toBeNull()
     expect(checkOverlaySize(7680, 4320)).toBeNull()
@@ -43,10 +43,18 @@ describe('overlay size helpers (the engine\'s scale_widgets and size range)', ()
   })
 
   it('scales each axis in proportion and keeps the settings', () => {
-    const [half] = scaleWidgets([chat()], { width: 1920, height: 1080 }, { width: 960, height: 540 })
+    const [half] = scaleWidgets(
+      [chat()],
+      { width: 1920, height: 1080 },
+      { width: 960, height: 540 },
+    )
     expect([half!.x, half!.y, half!.w, half!.h]).toEqual([20, 280, 260, 240])
     expect(half!.config).toEqual({ font_size: 20 })
-    const [tall] = scaleWidgets([chat()], { width: 1920, height: 1080 }, { width: 1080, height: 1920 })
+    const [tall] = scaleWidgets(
+      [chat()],
+      { width: 1920, height: 1080 },
+      { width: 1080, height: 1920 },
+    )
     // The same numbers the engine's test pins for this widget.
     expect([tall!.x, tall!.w, tall!.y, tall!.h]).toEqual([23, 292, 996, 853])
   })
@@ -92,7 +100,9 @@ describe('demo engine POST /overlays with a size and a copy', () => {
 
   it('refuses a size out of range or half given with a message', async () => {
     const { demo, client } = setup()
-    await expect(client.createOverlay('Tiny', 'blank', { width: 100, height: 100 })).rejects.toMatchObject({
+    await expect(
+      client.createOverlay('Tiny', 'blank', { width: 100, height: 100 }),
+    ).rejects.toMatchObject({
       status: 400,
       message: expect.stringContaining('320×180 and 7680×4320'),
     })

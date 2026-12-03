@@ -25,9 +25,12 @@ function setValue(input: HTMLInputElement, value: string) {
 }
 
 const dialog = () => document.body.querySelector<HTMLDialogElement>('dialog[open]')!
-const radio = (name: string) => dialog().querySelector<HTMLInputElement>(`input[type="radio"][value="${name}"]`)!
+const radio = (name: string) =>
+  dialog().querySelector<HTMLInputElement>(`input[type="radio"][value="${name}"]`)!
 const button = (label: string) =>
-  [...dialog().querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === label)!
+  [...dialog().querySelectorAll<HTMLButtonElement>('button')].find(
+    (b) => b.textContent?.trim() === label,
+  )!
 const field = (label: string) => {
   const l = [...dialog().querySelectorAll<HTMLLabelElement>('label')].find(
     (x) => x.textContent?.trim().startsWith(label) && x.htmlFor,
@@ -43,9 +46,15 @@ type Setup = {
   closed: { n: number }
 }
 
-async function mount(opts: { overlays?: Overlay[]; studio?: boolean; studioSize?: [number, number] } = {}): Promise<Setup> {
+async function mount(
+  opts: { overlays?: Overlay[]; studio?: boolean; studioSize?: [number, number] } = {},
+): Promise<Setup> {
   // A browser tab has no Studio; the app's window has (`?studioEngine=1` in demo mode).
-  engine = new DemoEngine({ autoplay: false, latencyMs: 0, ...(opts.studio ? { studioEngine: true } : {}) })
+  engine = new DemoEngine({
+    autoplay: false,
+    latencyMs: 0,
+    ...(opts.studio ? { studioEngine: true } : {}),
+  })
   const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
   if (opts.studioSize) {
     const api = studioEngineApi(client)
@@ -235,7 +244,11 @@ describe('NewOverlayDialog (S6: size first)', () => {
     const real = client.request.bind(client)
     let answer!: (v: unknown) => void
     let slow = true
-    vi.spyOn(client, 'request').mockImplementation(((m: string, path: string, ...rest: unknown[]) =>
+    vi.spyOn(client, 'request').mockImplementation(((
+      m: string,
+      path: string,
+      ...rest: unknown[]
+    ) =>
       slow && path.includes('studio/engine/settings')
         ? new Promise((r) => (answer = r))
         : (real as (...a: unknown[]) => unknown)(m, path, ...rest)) as never)
@@ -275,7 +288,7 @@ describe('NewOverlayDialog (S6: size first)', () => {
     expect(location.hash).toContain('designs')
   })
 
-  it('asks for a name and shows the engine\'s name clash under the name', async () => {
+  it("asks for a name and shows the engine's name clash under the name", async () => {
     const list = await (async () => {
       engine = new DemoEngine({ autoplay: false, latencyMs: 0 })
       const l = await existing()
