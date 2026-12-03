@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { zipSync, strToU8 } from 'fflate'
+import { unzipSync, zipSync, strToU8 } from 'fflate'
 import { ApiError, FerroClient, studioEngineApi } from '../src'
 import { DemoEngine, DEMO_TOKEN } from '../src/demo'
 
@@ -10,6 +10,108 @@ const PNG_1X1 = new Uint8Array([
   0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
   0x42, 0x60, 0x82,
 ])
+
+/**
+ * A zip whose second file unpacks to a little over 60 MB of zeros, built by hand: the DEFLATE
+ * stream is one fixed-Huffman block of "0, then (length 258, distance 1) repeated", about
+ * 13 bits per 258 bytes. Compressing 70 MB of zeros with a real compressor takes seconds of CPU,
+ * which made this test time out on a busy machine.
+ */
+function zeroBombZip(): Uint8Array {
+  const runs = Math.ceil((60 * 1024 * 1024) / 258)
+  const unpacked = 1 + 258 * runs
+  const out: number[] = []
+  let acc = 0
+  let nbits = 0
+  const put = (v: number, n: number) => {
+    // LSB first, as DEFLATE packs numbers.
+    for (let i = 0; i < n; i++) {
+      acc |= ((v >> i) & 1) << nbits
+      if (++nbits === 8) {
+        out.push(acc)
+        acc = 0
+        nbits = 0
+      }
+    }
+  }
+  const code = (v: number, n: number) => {
+    // Huffman codes are packed from their top bit.
+    for (let i = n - 1; i >= 0; i--) put((v >> i) & 1, 1)
+  }
+  put(1, 1) // the last block
+  put(1, 2) // fixed Huffman codes
+  code(0x30, 8) // the literal 0
+  for (let i = 0; i < runs; i++) {
+    code(0xc5, 8) // length 258
+    code(0, 5) // distance 1
+  }
+  code(0, 7) // end of block
+  if (nbits > 0) out.push(acc)
+  const bomb = Uint8Array.from(out)
+
+  const config = strToU8('{}')
+  const files = [
+    { name: 'config.json', data: config, method: 0, usize: config.length },
+    { name: 'assets/loop.webm', data: bomb, method: 8, usize: unpacked },
+  ]
+  const parts: Uint8Array[] = []
+  const central: Uint8Array[] = []
+  let offset = 0
+  const u16 = (v: number) => [v & 0xff, (v >> 8) & 0xff]
+  const u32 = (v: number) => [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff]
+  for (const f of files) {
+    const name = strToU8(f.name)
+    // The check sum is not read by the demo's unzip; the bomb's is left 0.
+    const crc = 0
+    const common = [
+      ...u16(f.method),
+      ...u16(0),
+      ...u16(0x21),
+      ...u32(crc),
+      ...u32(f.data.length),
+      ...u32(f.usize),
+      ...u16(name.length),
+      ...u16(0),
+    ]
+    const local = Uint8Array.from([...u32(0x04034b50), ...u16(20), ...u16(0), ...common, ...name])
+    central.push(
+      Uint8Array.from([
+        ...u32(0x02014b50),
+        ...u16(20),
+        ...u16(20),
+        ...u16(0),
+        ...common,
+        ...u16(0),
+        ...u16(0),
+        ...u16(0),
+        ...u32(0),
+        ...u32(offset),
+        ...name,
+      ]),
+    )
+    parts.push(local, f.data)
+    offset += local.length + f.data.length
+  }
+  const cdSize = central.reduce((n, c) => n + c.length, 0)
+  const eocd = Uint8Array.from([
+    ...u32(0x06054b50),
+    ...u16(0),
+    ...u16(0),
+    ...u16(2),
+    ...u16(2),
+    ...u32(cdSize),
+    ...u32(offset),
+    ...u16(0),
+  ])
+  const all = [...parts, ...central, eocd]
+  const zip = new Uint8Array(all.reduce((n, p) => n + p.length, 0))
+  let at = 0
+  for (const p of all) {
+    zip.set(p, at)
+    at += p.length
+  }
+  return zip
+}
 
 function setup() {
   const demo = new DemoEngine({ autoplay: false, latencyMs: 0 })
@@ -189,12 +291,10 @@ describe('.overlay theme pack preview, import, fonts, and undo in DemoEngine', (
   it('refuses a zip bomb in the demo as the engine does, even with a forged size in the header', async () => {
     const { client } = setup()
     const eng = studioEngineApi(client)
-    // 70 MB of zeros packs to a few dozen KB: past the 60 MB a single file may unpack to.
-    const bomb = zipSync({
-      'config.json': strToU8('{}'),
-      'assets/loop.webm': new Uint8Array(70 * 1024 * 1024),
-    })
-    expect(bomb.length).toBeLessThan(200 * 1024)
+    // Zeros pack to a few hundred KB: past the 60 MB a single file may unpack to.
+    const bomb = zeroBombZip()
+    expect(bomb.length).toBeLessThan(1024 * 1024)
+    expect(unzipSync(bomb)['assets/loop.webm']!.length).toBeGreaterThan(60 * 1024 * 1024)
     await expect(
       eng.previewOverlayPack(
         new File([bomb as Uint8Array<ArrayBuffer>], 'bomb.overlay'),
