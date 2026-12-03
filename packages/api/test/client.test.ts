@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FerroClient } from '../src/client'
+import { newAlertDesign } from '../src/design'
 import {
   ApiError,
   STATUS_COPY,
@@ -209,6 +210,29 @@ describe('FerroClient', () => {
       .catch((e: unknown) => e)
     expect(isAbortError(err)).toBe(true)
     expect(fn).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends base_updated_at when 0 or NaN and omits it only when null', async () => {
+    const baseDesign = {
+      ...newAlertDesign('Mine'),
+      id: 'd1',
+      created_at: 0,
+      updated_at: 0,
+    }
+    const { fn, calls } = mockFetch([
+      json(200, baseDesign),
+      json(200, baseDesign),
+      json(200, baseDesign),
+    ])
+    const c = new FerroClient({ base: 'http://x', token: 't', fetch: fn })
+
+    await c.saveDesign(baseDesign)
+    await c.saveDesign({ ...baseDesign, updated_at: Number.NaN })
+    await c.saveDesign(baseDesign, null)
+
+    expect(calls[0]?.url).toBe('http://x/api/v1/designs/d1?base_updated_at=0')
+    expect(calls[1]?.url).toBe('http://x/api/v1/designs/d1?base_updated_at=NaN')
+    expect(calls[2]?.url).toBe('http://x/api/v1/designs/d1')
   })
 })
 

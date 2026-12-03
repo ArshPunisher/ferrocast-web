@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DemoEngine, DEMO_TOKEN, DEMO_PAIR } from '../src/demo'
 import { FerroClient } from '../src/client'
+import { newVariation } from '../src'
 import { ApiError } from '../src/errors'
 import { parseOverlayFrame, ackFrame, helloFrame, visibilityFrame } from '../src/overlay-protocol'
 import type { OverlayServerFrame, Overlay, Widget } from '../src/types'
@@ -406,6 +407,118 @@ describe('demo engine: alerts and events', () => {
     await expect(client.saveAlertRule({ ...rule!, name: 'Follows!' })).resolves.toMatchObject({
       name: 'Follows!',
     })
+  })
+
+  it('custom HTML rule keeps its own duration, sound, and TTS when an active design exists', async () => {
+    await client.saveTts({ ...(await client.tts()), enabled: true, hold_for_approval: false })
+    const tipRule = (await client.alertRules()).find((r) => r.id === 'tip')!
+    await client.saveAlertRule({
+      ...tipRule,
+      variations: [
+        {
+          ...newVariation('tip-custom', '{name} tipped {amount}'),
+          body: 'custom tts',
+          duration_ms: 4500,
+          sound: null,
+          tts: true,
+          custom_enabled: true,
+          html: '<p>{name}</p>',
+        },
+      ],
+    })
+    engine.inject(
+      {
+        type: 'tip',
+        actor: {
+          platform: 'tips',
+          id: null,
+          login: 'customtipper',
+          display_name: 'CustomTipper',
+          avatar_url: null,
+          color: null,
+          roles: 0,
+          badges: [],
+          anonymous: false,
+        },
+        money: { minor: 200_000, currency: 'INR' },
+        message: 'custom tts',
+        provider: 'razorpay',
+        payment_ref: 'p-custom',
+        status: 'captured',
+      },
+      'tips',
+    )
+    const playing = (await client.queue()).playing?.alert
+    expect(playing?.custom).toBeDefined()
+    expect(playing?.design).toBeUndefined()
+    expect(playing?.duration_ms).toBe(4500)
+    expect(playing?.tts_text).toBe('custom tts')
+  })
+
+  it('enforces global TTS toggle and paid-only kinds just like core::tts::decide', async () => {
+    const tipRule = (await client.alertRules()).find((r) => r.id === 'tip')!
+    await client.saveAlertRule({
+      ...tipRule,
+      variations: tipRule.variations.map((v) => ({ ...v, tts: true })),
+    })
+    const subRule = (await client.alertRules()).find((r) => r.id === 'sub')!
+    await client.saveAlertRule({
+      ...subRule,
+      variations: subRule.variations.map((v) => ({ ...v, tts: true })),
+    })
+    // Global TTS is off by default; even with tts: true on tip + non-empty message, tts_text must be null.
+    engine.inject(
+      {
+        type: 'tip',
+        actor: {
+          platform: 'tips',
+          id: null,
+          login: 'silenttipper',
+          display_name: 'SilentTipper',
+          avatar_url: null,
+          color: null,
+          roles: 0,
+          badges: [],
+          anonymous: false,
+        },
+        money: { minor: 200_000, currency: 'INR' },
+        message: 'should stay silent',
+        provider: 'razorpay',
+        payment_ref: 'p-silent',
+        status: 'captured',
+      },
+      'tips',
+    )
+    expect((await client.queue()).playing?.alert.tts_text).toBeNull()
+    await client.queueClear()
+    await client.queueSkip()
+
+    // Even with global TTS on, subscriptions are non-paid/non-reward kinds so tts_text stays null.
+    await client.saveTts({ ...(await client.tts()), enabled: true, hold_for_approval: false })
+    engine.injectSample('subscription', 'twitch')
+    const q = await client.queue()
+    const subAlert =
+      q.playing?.alert.kind === 'subscription' ? q.playing.alert : q.waiting[0]?.alert
+    expect(subAlert?.kind).toBe('subscription')
+    expect(subAlert?.tts_text).toBeNull()
+  })
+
+  it('explains turned-off covering rule accurately in why after splitting a platform off', async () => {
+    const res = await client.cloneRulePlatform('follow', {
+      platform: 'twitch',
+    })
+    await client.saveAlertRule({ ...res.created, enabled: false })
+    const ev = engine.injectSample('follow', 'twitch')
+    const why = await client.why(ev!.id)
+    expect(why.alerted).toBe(false)
+    expect(why.reasons[0]).toMatch(/turned off/)
+
+    // When no rule covers Twitch Follow at all, say so instead of blaming Kick's rule.
+    await client.deleteAlertRule(res.created.id)
+    const evMissing = engine.injectSample('follow', 'twitch')
+    const whyMissing = await client.why(evMissing!.id)
+    expect(whyMissing.alerted).toBe(false)
+    expect(whyMissing.reasons[0]).toContain('No turned-on alert rule covers follow on Twitch')
   })
 })
 

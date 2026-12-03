@@ -6,7 +6,7 @@ export * from './components/popover-surface'
 export * from './components/preview-overlay-registry'
 export * from './components/preview-events'
 export * from './components/brand'
-export { ICON_PATHS, iconSvg, type IconName } from './platform-icons'
+export { ICON_GRID, ICON_PATHS, ICON_VIEWBOX, iconSvg, type IconName } from './platform-icons'
 export { spikePath, SPIKE_MARK_PATH, MARK_MAGNET, MARK_SPIKES } from './ferro/mark'
 export {
   SPARK,

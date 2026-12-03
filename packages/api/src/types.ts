@@ -250,6 +250,7 @@ export type Condition =
   | { type: 'amount_at_least'; value: number; currency: string | null }
   | { type: 'amount_below'; value: number; currency: string | null }
   | { type: 'tier_at_least'; tier: number }
+  | { type: 'tier_is'; tier: number }
   | { type: 'months_at_least'; months: number }
   | { type: 'platform_is'; platform: Platform }
   | { type: 'is_gifted' }
@@ -295,6 +296,20 @@ export interface AlertRule {
   variations: Variation[]
   /** A new alert from this rule ends the one playing instead of queueing. */
   interrupt: boolean
+}
+
+export interface ClonePlatformRuleRequest {
+  platform: Platform
+  rule?: AlertRule
+}
+
+export interface ClonedPlatformRule {
+  parent: AlertRule
+  created: AlertRule
+  /** The kinds of the parent that were not split off, kept on this platform (only when needed). */
+  sibling: AlertRule | null
+  updated_overlay_ids: string[]
+  updated_design_ids: string[]
 }
 
 export interface Queue {
@@ -347,6 +362,8 @@ export interface Status {
   cloud?: boolean
   /** Safe Mode state after an unclean exit or `--safe-mode` launch (M11-03). */
   safe_mode?: SafeModeStatus
+  /** The headless server: no window and no Studio, so the Studio's stats are not asked for. */
+  headless?: boolean
 }
 
 export interface Account {
@@ -875,6 +892,7 @@ export type EventKey =
   | 'member'
   | 'bits'
   | 'kicks'
+  | 'jewels'
   | 'tip'
   | 'superchat'
   | 'raid'
@@ -1052,6 +1070,9 @@ export interface DesignVariation {
 
 export interface AlertContent {
   events: Partial<Record<EventKey, { variations: DesignVariation[] }>>
+  platform_events?: Partial<
+    Record<Platform, Partial<Record<EventKey, { variations: DesignVariation[] }>>>
+  >
 }
 
 export interface Scene {
@@ -1077,7 +1098,7 @@ export interface WidgetContent {
 }
 
 interface DesignBase {
-  schema: 1
+  schema: 1 | 2
   id: string
   name: string
   description: string

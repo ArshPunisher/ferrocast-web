@@ -233,8 +233,23 @@ describe('alert rules', () => {
   it('knows which platforms have which kinds', () => {
     expect(platformsFor('follow')).toEqual(['twitch', 'kick'])
     expect(platformsFor('paid_message')).toEqual(['youtube'])
+    expect(platformsFor('platform_gift')).toEqual(['twitch', 'youtube', 'kick'])
+    expect(sample('platform_gift', 'youtube')?.kind).toMatchObject({
+      type: 'platform_gift',
+      value: { unit: 'jewels', amount: 500 },
+    })
     expect(sample('nonsense', 'twitch')).toBeNull()
     expect(sample('tip', 'kick')?.platform).toBe('tips')
+  })
+
+  it('matches exact tier_is condition on tier1/prime/tier2/tier3', () => {
+    const t2 = subWith(1)
+    if (t2.kind.type === 'subscription') t2.kind.tier = { type: 'tier2' }
+    const prime = subWith(1)
+    if (prime.kind.type === 'subscription') prime.kind.tier = { type: 'prime' }
+    expect(matches({ type: 'tier_is', tier: 2 }, t2)).toBe(true)
+    expect(matches({ type: 'tier_is', tier: 2 }, prime)).toBe(false)
+    expect(matches({ type: 'tier_is', tier: 1 }, prime)).toBe(true)
   })
 })
 

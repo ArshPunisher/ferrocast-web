@@ -3,7 +3,7 @@
 // believable stream (chat flowing, alerts firing) so the dashboard and overlays can be
 // built, screenshotted and tested with no engine. Faults can be injected per route.
 
-import { normalizeVariation, render, select, validateRule } from '../alert'
+import { normalizeVariation, platformsForKinds, render, select, validateRule } from '../alert'
 import { zipSync, strToU8 } from 'fflate'
 import { withAmount } from '../design'
 import { DemoDesigns } from './features/designs'
@@ -42,6 +42,7 @@ import type {
   BanEntry,
   AccountPlatform,
   ChatPlatform,
+  ClonedPlatformRule,
   Command,
   ConnectorName,
   ConnectorState,
@@ -1558,6 +1559,8 @@ export class DemoEngine {
     // alerts
     if (is('GET', 'alert-rules')) return clone(this.rules)
     if (is('POST', 'alert-rules')) return this.saveRule(null, body)
+    if (is('POST', 'alert-rules', null, 'clone-platform'))
+      return this.cloneRulePlatform(b ?? '', body)
     if (is('PUT', 'alert-rules', null)) return this.saveRule(b ?? '', body)
     if (is('DELETE', 'alert-rules', null)) {
       if (!this.rules.some((r) => r.id === b))
@@ -2479,6 +2482,172 @@ export class DemoEngine {
     return clone(this.rules[i])
   }
 
+  private cloneRulePlatform(parentId: string, body: unknown): ClonedPlatformRule {
+    const req = requireObj(body) as { platform?: unknown; rule?: unknown }
+    const platform = req.platform as Platform
+    if (!['twitch', 'youtube', 'kick', 'tips'].includes(String(platform)))
+      throw new HttpError(
+        400,
+        'invalid',
+        `${String(req.platform ?? '')} doesn’t have stream alerts.`,
+      )
+    const parentIdx = this.rules.findIndex((r) => r.id === parentId)
+    if (parentIdx < 0)
+      throw new HttpError(
+        404,
+        'rule_not_found',
+        'That alert rule doesn’t exist anymore.',
+        'Reload the alerts list.',
+      )
+    const parent = clone(this.rules[parentIdx]!)
+    const covered =
+      parent.platforms.length === 0 ? platformsForKinds(parent.kinds) : parent.platforms
+    if (!covered.includes(platform))
+      throw new HttpError(409, 'conflict', `${label(platform)} doesn’t have that kind of alert.`)
+    const remainingPlatforms = covered.filter((p) => p !== platform)
+    if (req.rule !== undefined && req.rule !== null) {
+      const o = req.rule as { kinds?: unknown; variations?: unknown }
+      if (typeof o !== 'object' || Array.isArray(o))
+        throw new HttpError(400, 'invalid', 'rule: must be an alert rule.')
+      if (
+        o.kinds !== undefined &&
+        (!Array.isArray(o.kinds) || o.kinds.some((k) => typeof k !== 'string'))
+      )
+        throw new HttpError(400, 'invalid', 'kinds: a list of event types.')
+      if (!Array.isArray(o.variations))
+        throw new HttpError(
+          400,
+          'invalid',
+          'variations: the rule needs a default look (a variation without a condition).',
+        )
+    }
+    const override =
+      req.rule && typeof req.rule === 'object' ? (clone(req.rule) as AlertRule) : null
+
+    // Like the engine, only the cell (platform, kinds) is split: kinds asked for must be a strict
+    // subset of the parent's, else the whole rule goes.
+    const requested = override?.kinds ?? []
+    const strictSubset =
+      requested.length > 0 &&
+      requested.every((k) => parent.kinds.includes(k)) &&
+      parent.kinds.some((k) => !requested.includes(k))
+    const splitKinds = strictSubset ? [...new Set(requested)] : [...parent.kinds]
+    const remainingKinds = strictSubset ? parent.kinds.filter((k) => !splitKinds.includes(k)) : []
+
+    // One platform, all kinds: edited in place (same id, overlays and designs).
+    if (remainingPlatforms.length === 0 && remainingKinds.length === 0) {
+      const next: AlertRule = override
+        ? {
+            ...override,
+            id: parent.id,
+            kinds: splitKinds,
+            platforms: [platform],
+            variations: override.variations.map((v) => normalizeVariation(clone(v))),
+          }
+        : { ...parent, platforms: [platform] }
+      const err = validateRule(next)
+      if (err) throw new HttpError(400, 'invalid', err)
+      this.rules[parentIdx] = next
+      return {
+        parent: clone(next),
+        created: clone(next),
+        sibling: null,
+        updated_overlay_ids: [],
+        updated_design_ids: [],
+      }
+    }
+
+    const taken = (id: string) => this.rules.some((r) => r.id === id)
+    const nextId = (tag: string, not: string | null) => {
+      const preferred = `${parent.id}_${tag}`
+      if (preferred.length <= 80 && !taken(preferred) && preferred !== not) return preferred
+      for (let n = 2; n < 1000; n += 1) {
+        const candidate = `${preferred}_${n}`
+        if (candidate.length <= 80 && !taken(candidate) && candidate !== not) return candidate
+      }
+      const prefix = parent.id.slice(0, 40)
+      for (let k = 0; k < 1000; k += 1) {
+        const suffix = (++this.alertSeq).toString(36)
+        const fallback = `${prefix}_${suffix}`.slice(0, 80)
+        if (!taken(fallback) && fallback !== not) return fallback
+      }
+      return `r_${++this.alertSeq}`
+    }
+
+    const rawCreated: AlertRule = override
+      ? {
+          ...override,
+          platforms: [platform],
+          variations: override.variations.map((v) => normalizeVariation(clone(v))),
+        }
+      : { ...clone(parent), id: '', name: `${parent.name} (${label(platform)})` }
+    const reqId = (rawCreated.id ?? '').trim()
+    const idTaken = !reqId || reqId === parent.id || taken(reqId) || reqId.length > 80
+    const created: AlertRule = {
+      ...rawCreated,
+      kinds: splitKinds,
+      platforms: [platform],
+      id: idTaken ? nextId(platform, null) : reqId,
+    }
+    const cErr = validateRule(created)
+    if (cErr) throw new HttpError(400, 'invalid', cErr)
+
+    const sibling: AlertRule | null =
+      remainingPlatforms.length > 0 && remainingKinds.length > 0
+        ? {
+            ...clone(parent),
+            id: nextId(`${platform}_rest`, created.id),
+            name: `${parent.name} (${label(platform)})`,
+            kinds: remainingKinds,
+            platforms: [platform],
+          }
+        : null
+    if (sibling) {
+      const sErr = validateRule(sibling)
+      if (sErr) throw new HttpError(400, 'invalid', sErr)
+    }
+
+    const updatedParent: AlertRule =
+      remainingPlatforms.length === 0
+        ? { ...parent, kinds: remainingKinds }
+        : { ...parent, platforms: remainingPlatforms }
+    const pErr = validateRule(updatedParent)
+    if (pErr) throw new HttpError(400, 'invalid', pErr)
+
+    // Every new rule goes right after its parent, so later rules keep their lower precedence.
+    this.rules.splice(parentIdx, 1, updatedParent, created, ...(sibling ? [sibling] : []))
+
+    // Every new id joins the parent's id wherever an Alerts widget lists it: on overlays, and in the
+    // designs those overlays follow (else refreshing an overlay from its design would put the
+    // parent-only list back).
+    const newIds = [created.id, ...(sibling ? [sibling.id] : [])]
+    const updatedDesignIds = this.designs.addRulesToAlertWidgets(parent.id, newIds)
+    const updatedOverlayIds: string[] = []
+    for (const o of this.overlays) {
+      let changed = false
+      const nextWidgets = o.widgets.map((w) => {
+        if (w.kind !== 'alerts') return w
+        const ruleIds = w.config.rule_ids
+        if (!Array.isArray(ruleIds) || !ruleIds.includes(parent.id)) return w
+        const add = newIds.filter((id) => !ruleIds.includes(id))
+        if (add.length === 0) return w
+        changed = true
+        return { ...w, config: { ...w.config, rule_ids: [...ruleIds, ...add] } }
+      })
+      if (changed) {
+        this.putOverlay({ ...o, widgets: nextWidgets })
+        updatedOverlayIds.push(o.id)
+      }
+    }
+    return {
+      parent: clone(updatedParent),
+      created: clone(created),
+      sibling: sibling ? clone(sibling) : null,
+      updated_overlay_ids: updatedOverlayIds,
+      updated_design_ids: updatedDesignIds,
+    }
+  }
+
   private test(body: unknown) {
     const o = requireObj(body) as {
       kind?: unknown
@@ -2632,17 +2801,30 @@ export class DemoEngine {
       }
     const sel = select(this.rules, { ...e, origin: e.origin === 'test' ? 'test' : 'live' })
     if (!sel) {
-      const rule = this.rules.find((r) => r.kinds.includes(e.kind.type))
-      if (!rule)
+      const covering = this.rules.find(
+        (r) =>
+          r.kinds.includes(e.kind.type) &&
+          (r.platforms.length === 0 || r.platforms.includes(e.platform)),
+      )
+      if (covering) {
+        if (!covering.enabled)
+          return { alerted: false, reasons: [`The “${covering.name}” rule is turned off.`] }
+        return {
+          alerted: false,
+          reasons: [`The “${covering.name}” rule has no matching look for this event.`],
+        }
+      }
+      const other = this.rules.find((r) => r.kinds.includes(e.kind.type))
+      if (!other)
         return {
           alerted: false,
           reasons: [`No alert rule covers ${e.kind.type.replace(/_/g, ' ')} events.`],
         }
-      if (!rule.enabled)
-        return { alerted: false, reasons: [`The “${rule.name}” rule is turned off.`] }
       return {
         alerted: false,
-        reasons: [`The “${rule.name}” rule doesn’t include ${label(e.platform)}.`],
+        reasons: [
+          `No turned-on alert rule covers ${e.kind.type.replace(/_/g, ' ')} on ${label(e.platform)}.`,
+        ],
       }
     }
     return {
@@ -3108,6 +3290,7 @@ export class DemoEngine {
           render(`al-${++this.alertSeq}`, sel.rule, sel.variation, e),
           e,
         )
+        if (!this.demoAlertAllowsTts(e)) alert.tts_text = null
         const priority = e.kind.type === 'tip' || e.kind.type === 'paid_message' ? 5 : 0
         if (alert.tts_text && this.tts.enabled && this.tts.hold_for_approval) {
           const amount =
@@ -3131,6 +3314,21 @@ export class DemoEngine {
       }
     }
     return e
+  }
+
+  private demoAlertAllowsTts(e: FerroEvent): boolean {
+    if (!this.tts.enabled || (this.panicOn && this.panicCfg.pause_tts)) return false
+    switch (e.kind.type) {
+      case 'tip':
+      case 'paid_message':
+        return majorUnits(e.kind.money) >= this.tts.min_amount
+      case 'platform_gift':
+        return e.kind.value.amount >= this.tts.min_amount
+      case 'reward_redemption':
+        return Boolean(e.kind.input?.trim())
+      default:
+        return false
+    }
   }
 
   private emitAlertsTtsStop(ids?: string[]): void {
@@ -3640,7 +3838,9 @@ export class DemoEngine {
         continue
       }
       const value = this.evalLabel(w.config.source)
-      out[w.id] = renderSafeTemplate(w.config.template, { value, name: value })
+      // Like the engine: nothing to say yet is an empty text (the overlay hides it), not "Latest: ".
+      out[w.id] =
+        value.trim() === '' ? '' : renderSafeTemplate(w.config.template, { value, name: value })
     }
     return out
   }

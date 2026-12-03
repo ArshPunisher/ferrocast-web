@@ -3,6 +3,8 @@ import type {
   CrashReportsSetting,
   Account,
   AlertRule,
+  ClonePlatformRuleRequest,
+  ClonedPlatformRule,
   Backup,
   Design,
   DesignImportReport,
@@ -361,6 +363,8 @@ export class FerroClient {
   saveAlertRule = (r: AlertRule) => this.put<AlertRule>(`/api/v1/alert-rules/${enc(r.id)}`, r)
   createAlertRule = (r: AlertRule) => this.post<AlertRule>('/api/v1/alert-rules', r)
   deleteAlertRule = (id: string) => this.del(`/api/v1/alert-rules/${enc(id)}`)
+  cloneRulePlatform = (id: string, req: ClonePlatformRuleRequest) =>
+    this.post<ClonedPlatformRule>(`/api/v1/alert-rules/${enc(id)}/clone-platform`, req)
   test = (kind: string, platform?: Platform) =>
     this.post<{ ok?: boolean; event_id?: string }>(
       '/api/v1/test',
@@ -376,7 +380,16 @@ export class FerroClient {
   design = (id: string) => this.get<Design>(`/api/v1/designs/${enc(id)}`)
   /** Saves a new design of your own (never built-in or branded). */
   createDesign = (d: Design) => this.post<Design>('/api/v1/designs', d)
-  saveDesign = (d: Design) => this.put<Design>(`/api/v1/designs/${enc(d.id)}`, d)
+  /**
+   * Saves an edit. `base` is the `updated_at` the editor loaded (the design's own by default):
+   * if the stored design changed since, the engine answers 409 `design_changed` and writes
+   * nothing (`isDesignChanged`). Pass `null` to save without the check.
+   */
+  saveDesign = (d: Design, base: number | null = d.updated_at) =>
+    this.put<Design>(
+      `/api/v1/designs/${enc(d.id)}${base != null ? `?base_updated_at=${encodeURIComponent(String(base))}` : ''}`,
+      d,
+    )
   deleteDesign = (id: string) => this.del(`/api/v1/designs/${enc(id)}`)
   /** Your own copy, without the Ferrocast mark. */
   duplicateDesign = (id: string, name?: string) =>

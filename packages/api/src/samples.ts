@@ -93,6 +93,13 @@ export function sample(kind: string, platform: Platform, at = Date.now()): Ferro
           value: { unit: 'kicks', amount: 100 },
           message: null,
         }
+      else if (platform === 'youtube')
+        k = {
+          type: 'platform_gift',
+          actor: who('Arjun'),
+          value: { unit: 'jewels', amount: 500 },
+          message: null,
+        }
       break
     case 'paid_message':
       if (platform === 'youtube')
