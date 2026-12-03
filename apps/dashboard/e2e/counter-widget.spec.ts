@@ -54,6 +54,36 @@ test.describe('Counter widget', () => {
     ])
   })
 
+  test('the notes stay inside the Counter’s own box, clear of its number and of other widgets', async ({
+    page,
+  }) => {
+    await addCounter(page)
+    const notes = counter(page).locator('.fc-counter-notes')
+    await expect(notes).toBeVisible()
+    const rect = (loc: ReturnType<typeof counter>) =>
+      loc.evaluate((e) => {
+        const r = e.getBoundingClientRect()
+        return { l: r.left, t: r.top, r: r.right, b: r.bottom }
+      })
+    const box = await rect(counter(page))
+    const n = await rect(notes)
+    expect(n.l).toBeGreaterThanOrEqual(box.l - 1)
+    expect(n.r).toBeLessThanOrEqual(box.r + 1)
+    expect(n.t).toBeGreaterThanOrEqual(box.t - 1)
+    expect(n.b).toBeLessThanOrEqual(box.b + 1)
+    const v = await rect(number(page))
+    expect(v.b).toBeLessThanOrEqual(n.t + 1)
+    // No other widget on the Stage is under the notes.
+    const others = page.locator('[data-overlay-preview] .fc-w').filter({
+      hasNot: page.locator('.fc-counter-notes'),
+    })
+    for (const o of await others.all()) {
+      const r = await rect(o)
+      const apart = r.r <= n.l || r.l >= n.r || r.b <= n.t || r.t >= n.b
+      expect(apart, 'a widget lies under the notes').toBe(true)
+    }
+  })
+
   test('Paid subs adds up Twitch and Kick subscribers and leaves YouTube out', async ({ page }) => {
     await addCounter(page)
     const ins = inspector(page)
@@ -209,7 +239,8 @@ test.describe('Counter widget', () => {
     const ins = inspector(page)
     await expect(ins.getByTestId('counter-total')).toHaveText('—')
     await expect(ins.getByRole('link', { name: 'Connect' })).toHaveCount(3)
-    await expect(number(page)).toHaveText('—')
+    // The Stage draws sample numbers (preview only) and the notes say nothing is connected.
+    await expect(number(page)).toHaveText('7,400')
     await expect(counter(page).locator('.fc-counter-note').first()).toContainText('isn’t connected')
   })
 

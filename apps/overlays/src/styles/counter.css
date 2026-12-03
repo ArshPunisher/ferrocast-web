@@ -193,21 +193,32 @@
   font-weight: 600;
 }
 
-/* The editor's notes (preview only): under the widget, on a solid chip so they read on any scene. */
+/*
+ * The editor's notes (preview only). They sit inside the widget's own box, along its bottom edge,
+ * so they never cover the widgets next to or below it, and the content leaves room for them. A
+ * box too small to hold them (under 90 px tall or 220 px wide) shows none: the Counter's panel
+ * says the same things in words.
+ */
 .fc-ov .fc-counter-notes {
   position: absolute;
   left: 0;
-  top: 100%;
+  right: 0;
+  bottom: 0;
   z-index: 2;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 8px 0 0;
-  padding: 0;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 1.2cqw;
+  margin: 0;
+  padding: 0 2cqw 2cqh;
+  overflow: hidden;
   list-style: none;
+  pointer-events: none;
   text-shadow: none;
   text-align: left;
+  font-size: 10px;
+  font-size: clamp(10px, 9cqh, 16px);
   font-family:
     'Hanken Grotesk Variable',
     ui-sans-serif,
@@ -219,14 +230,32 @@
 .fc-ov .fc-counter-notes[hidden] {
   display: none;
 }
+@container (max-height: 89px) {
+  .fc-ov .fc-counter-notes {
+    display: none;
+  }
+}
+@container (max-width: 219px) {
+  .fc-ov .fc-counter-notes {
+    display: none;
+  }
+}
+@container (min-height: 90px) and (min-width: 220px) {
+  .fc-ov .fc-w-counter:has(.fc-counter-notes:not([hidden])) .fc-counter-inner {
+    padding-bottom: calc(6cqh + clamp(10px, 9cqh, 16px) * 2.3);
+  }
+}
 .fc-ov .fc-counter-note {
-  max-width: 560px;
-  padding: 6px 12px;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.25em 0.8em;
   border-radius: 999px;
   background: #101216;
   border: 1px solid #343a44;
   color: #c3c8d1;
-  font-size: 18px;
   font-weight: 600;
   line-height: 1.2;
 }
