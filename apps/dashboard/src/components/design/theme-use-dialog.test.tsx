@@ -870,3 +870,164 @@ describe('ThemeSheet Use just this screen', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 })
+
+describe('UseDialog with a landscape and a vertical layout', () => {
+  const land = { ...lofi, id: 'pack-land', name: 'Pack' } as ThemeDesign
+  const vert = {
+    ...lofi,
+    id: 'pack-vert',
+    name: 'Pack vertical',
+    content: {
+      ...lofi.content,
+      scenes: lofi.content.scenes.map((s) => ({ ...s, width: 1080, height: 1920 })),
+    },
+  } as ThemeDesign
+
+  const settings =
+    (width: number, height: number | null) => async (method: string, path: string) => {
+      if (method === 'GET' && path === '/api/v1/studio/engine/settings') {
+        if (height === null) throw new Error('offline')
+        return { width, height }
+      }
+      if (method === 'GET' && path === '/api/v1/studio/engine') return { running: true }
+      if (method === 'GET') return { current: 'Main', scenes: [], inputs: [] }
+      return undefined
+    }
+  const layoutBtn = (host: Element, name: string) => {
+    const label = byText(host, 'label', name)
+    return label.querySelector<HTMLInputElement>('input[type="radio"]')!
+  }
+  const isOn = (host: Element, name: string) => layoutBtn(host, name).checked
+
+  it('starts on the layout that matches the canvas: vertical for a portrait canvas', async () => {
+    const { host } = await mountNode(
+      <UseDialog design={land} layouts={[land, vert]} onClose={() => {}} />,
+      { request: vi.fn(settings(1080, 1920)) },
+    )
+    expect(isOn(host, 'Vertical')).toBe(true)
+    expect(isOn(host, 'Landscape')).toBe(false)
+    expect(host.textContent).toContain('Use Pack vertical')
+  })
+
+  it('starts on landscape for a landscape canvas, and when the canvas is not known', async () => {
+    for (const req of [settings(1920, 1080), settings(0, null)]) {
+      const { host } = await mountNode(
+        <UseDialog design={land} layouts={[vert, land]} onClose={() => {}} />,
+        { request: vi.fn(req) },
+      )
+      expect(isOn(host, 'Landscape')).toBe(true)
+      expect(host.textContent).toContain('Use Pack')
+      expect(host.textContent).not.toContain('Use Pack vertical')
+      await act(async () => root?.unmount())
+      root = null
+      document.body.innerHTML = ''
+    }
+  })
+
+  it('switching the layout changes which theme is used', async () => {
+    const { host, client } = await mountNode(
+      <UseDialog design={land} layouts={[land, vert]} onClose={() => {}} />,
+      { request: vi.fn(settings(1920, 1080)) },
+    )
+    await act(async () => layoutBtn(host, 'Vertical').click())
+    expect(host.textContent).toContain('Use Pack vertical')
+    await act(async () => byText(host, 'button', 'Next').click())
+    await flushMicrotasks()
+    await act(async () => byText(host, 'button', 'Make 5 overlays').click())
+    await flushMicrotasks()
+    expect((client.useDesign as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toBe('pack-vert')
+  })
+
+  it('a canvas answer that arrives after the wait ran out does not swap the layout', async () => {
+    let late: (v: unknown) => void = () => {}
+    const { host } = await mountNode(
+      <UseDialog design={land} layouts={[land, vert]} onClose={() => {}} />,
+      {
+        request: vi.fn(async (method: string, path: string) => {
+          if (method === 'GET' && path === '/api/v1/studio/engine/settings')
+            return new Promise((r) => (late = r))
+          return settings(1920, 1080)(method, path)
+        }),
+      },
+    )
+    // Still waiting for the canvas: nothing shown yet.
+    expect(host.textContent).not.toContain('Use Pack')
+    await act(async () => vi.advanceTimersByTime(1600))
+    expect(isOn(host, 'Landscape')).toBe(true)
+    await act(async () => late({ width: 1080, height: 1920 }))
+    await flushMicrotasks()
+    expect(isOn(host, 'Landscape')).toBe(true)
+    expect(host.textContent).not.toContain('Use Pack vertical')
+  })
+
+  describe('with OBS', () => {
+    const obsPlan = (t: ThemeDesign) => ({
+      plan: {
+        prefix: t.name,
+        screens: t.content.scenes.map((s) => ({
+          key: s.key,
+          place: { kind: 'new' as const },
+          under: null,
+          role: null,
+        })),
+      },
+      screens: t.content.scenes.map((s) => ({ key: s.key, name: s.name })),
+      obs_scenes: ['Main'],
+      obs_cameras: ['Camera'],
+      old_widgets: [],
+      applied: null,
+    })
+    const req = async (method: string, path: string) => {
+      for (const t of [land, vert])
+        if (method === 'GET' && path === `/api/v1/designs/${encodeURIComponent(t.id)}/obs`)
+          return obsPlan(t)
+      return settings(1920, 1080)(method, path)
+    }
+    const connect = () =>
+      act(async () => {
+        useLive.setState({
+          connectors: {
+            obs: { state: 'connected', account: null, detail: null, last_event_at: null },
+          } as never,
+        })
+      })
+
+    it('a person who sets things up in OBS can pick the layout there too, and stays in OBS', async () => {
+      mockUsesObs = true
+      const { host } = await mountNode(
+        <UseDialog design={land} layouts={[land, vert]} onClose={() => {}} />,
+        { request: vi.fn(req) },
+      )
+      await connect()
+      await flushMicrotasks()
+      expect(isOn(host, 'Landscape')).toBe(true)
+      await act(async () => layoutBtn(host, 'Vertical').click())
+      await flushMicrotasks()
+      expect(host.textContent).toContain('Use Pack vertical')
+      expect(isOn(host, 'Vertical')).toBe(true)
+      // Still the OBS dialog (it has no Next button) and its switch is on.
+      expect(() => byText(host, 'button', 'Next')).toThrow()
+      expect(host.querySelector('button[role="switch"]')?.getAttribute('aria-checked')).toBe('true')
+    })
+
+    it('turning OBS off and then changing the layout keeps OBS off', async () => {
+      mockUsesObs = true
+      const { host } = await mountNode(
+        <UseDialog design={land} layouts={[land, vert]} onClose={() => {}} />,
+        { request: vi.fn(req) },
+      )
+      await connect()
+      await flushMicrotasks()
+      await act(async () => host.querySelector<HTMLButtonElement>('button[role="switch"]')!.click())
+      await act(async () => layoutBtn(host, 'Vertical').click())
+      await flushMicrotasks()
+      expect(host.textContent).toContain('Use Pack vertical')
+      expect(byText(host, 'button', 'Next')).toBeTruthy()
+    })
+  })
+
+  it('offers no layout choice for a theme with one layout', async () => {
+    const { host } = await mountNode(<UseDialog design={land} onClose={() => {}} />)
+    expect(host.textContent).not.toContain('Vertical')
+  })
+})

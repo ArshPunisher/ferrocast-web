@@ -411,6 +411,8 @@ interface DemoThemeSpec {
   /** Light themes get dark text. */
   light?: boolean
   vertical?: boolean
+  /** The pack also ships a landscape theme (two layouts, as the real packs do). */
+  alsoLandscape?: boolean
   installs: number
   rating: [number, number]
   featured: boolean
@@ -418,8 +420,8 @@ interface DemoThemeSpec {
 }
 
 /** A small original theme for the demo grid: two scenes, a title, an accent bar, a label. */
-function makeDemoTheme(spec: DemoThemeSpec): Design {
-  const [w, h] = spec.vertical ? [1080, 1920] : [1920, 1080]
+function makeDemoTheme(spec: DemoThemeSpec, landscapeCopy = false): Design {
+  const [w, h] = spec.vertical && !landscapeCopy ? [1080, 1920] : [1920, 1080]
   const ink = spec.light ? '#2a1f14' : '#eef2f7'
   const scene = (key: string, name: string, title: string): Scene => ({
     key,
@@ -472,8 +474,8 @@ function makeDemoTheme(spec: DemoThemeSpec): Design {
   })
   return {
     schema: 1,
-    id: `store-tpl-${spec.id}-theme`,
-    name: spec.title,
+    id: `store-tpl-${spec.id}-theme${landscapeCopy ? '-landscape' : ''}`,
+    name: landscapeCopy ? `${spec.title} landscape` : spec.title,
     description: spec.summary,
     tags: { style: spec.style, motion: spec.motion },
     pro: false,
@@ -561,6 +563,7 @@ const DEMO_THEMES: DemoThemeSpec[] = [
     motion: 'still',
     palette: ['#101010', '#2b2b2b', '#5fdcff'],
     vertical: true,
+    alsoLandscape: true,
     installs: 640,
     rating: [4.4, 19],
     featured: false,
@@ -606,7 +609,7 @@ function demoThemeItems(sha: (tag: string) => string): InternalItem[] {
       },
       installed_version: null,
       update_available: false,
-      bundle_designs: [design],
+      bundle_designs: spec.alsoLandscape ? [design, makeDemoTheme(spec, true)] : [design],
     } satisfies InternalItem
   })
 }

@@ -37,7 +37,7 @@ async function flush() {
 }
 
 function Harness(props: {
-  onUse?: (d: ThemeDesign, scenes?: string[]) => void
+  onUse?: (d: ThemeDesign, scenes?: string[], layouts?: ThemeDesign[]) => void
   initialPill?: 'all' | 'vertical'
 }) {
   const [designs, setDesigns] = useState<Design[]>([...BUILTINS])
@@ -267,6 +267,26 @@ describe('the Store', () => {
     await click(button(card(el, 'Tracer Grid'), /^Undo/))
     expect(button(card(el, 'Tracer Grid'), 'Install')).toBeTruthy()
     expect(card(el, 'Tracer Grid').textContent).not.toContain('Installed')
+  })
+
+  it('Use theme on a pack with a landscape and a vertical theme hands both layouts to the dialog, landscape first', async () => {
+    const used: { name: string; layouts: string[] | undefined }[] = []
+    const el = await mount({
+      onUse: (d, _scenes, layouts) =>
+        used.push({ name: d.name, layouts: layouts?.map((l) => l.name) }),
+    })
+    await click(button(card(el, 'Pocket Portrait'), 'Install'))
+    await click(button(card(el, 'Pocket Portrait'), 'Use theme'))
+    expect(used).toEqual([
+      {
+        name: 'Pocket Portrait landscape',
+        layouts: ['Pocket Portrait landscape', 'Pocket Portrait'],
+      },
+    ])
+    // A pack with one layout hands none over.
+    await click(button(card(el, 'Tracer Grid'), 'Install'))
+    await click(button(card(el, 'Tracer Grid'), 'Use theme'))
+    expect(used[1]).toEqual({ name: 'Tracer Grid', layouts: undefined })
   })
 
   it('an update shows Update and updates', async () => {

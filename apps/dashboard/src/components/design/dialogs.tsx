@@ -1,7 +1,7 @@
 // Gallery dialogs: Use (themes, scenes and widgets need a target), importing a .ferrodesign,
 // exporting one, and Find in OBS.
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { DownloadSimple, FileArrowUp, MonitorPlay } from '@phosphor-icons/react'
 import {
   SCENE_LABEL,
@@ -9,10 +9,12 @@ import {
   studioEngineApi,
   type Design,
   type DesignImportReport,
+  type ThemeDesign,
 } from '@ferrocast/api'
 import { Button, Dialog, Field, Select, Switch, toast } from '@ferrocast/ui'
 import { useAction, useClient, useResource } from '../../lib/hooks'
 import { go, href } from '../../lib/router'
+import { pickLayout } from '../../lib/themes-library'
 import { ThemeUseDialog } from './theme-obs'
 import { themeIntoStudio } from './theme-studio'
 
@@ -37,6 +39,9 @@ export function UseDialog(props: {
   design: Design | null
   onClose: () => void
   initialScenes?: string[] | undefined
+  /** A Store theme's layouts (landscape and vertical): the dialog offers both and starts on the
+   *  one that matches the canvas. Ignored with fewer than two, or when one screen was chosen. */
+  layouts?: readonly ThemeDesign[] | undefined
   onAlertApplied?: ((alertDesignId: string | null) => void) | undefined
 }) {
   const key = `${props.design?.id ?? 'none'}:${props.initialScenes?.join(',') ?? 'all'}`
@@ -47,22 +52,69 @@ function UseDialogBody({
   design,
   onClose,
   initialScenes,
+  layouts,
   onAlertApplied,
 }: {
   design: Design | null
   onClose: () => void
   initialScenes?: string[] | undefined
+  layouts?: readonly ThemeDesign[] | undefined
   onAlertApplied?: ((alertDesignId: string | null) => void) | undefined
 }) {
+  const client = useClient()
   const [classic, setClassic] = useState<{ intoStudio: boolean; scenes: string[] } | null>(null)
+  const offered = design?.kind === 'theme' && !initialScenes && layouts && layouts.length > 1
+  // The canvas decides which layout the dialog starts on. It is read once; until it answers the
+  // dialog waits (a moment), and when it cannot be read the start is landscape.
+  const [canvas, setCanvas] = useState<'loading' | { width: number; height: number } | null>(
+    offered ? 'loading' : null,
+  )
+  const [pickedId, setPickedId] = useState<string | null>(null)
+  // Where it goes (OBS, the Studio) is the person's choice and stays when the layout changes.
+  const [destination, setDestination] = useState<{ intoObs: boolean; intoStudio: boolean } | null>(
+    null,
+  )
+  useEffect(() => {
+    if (!offered) return
+    // The lookup settles once: an answer in time sets the start; after the wait ran out and the
+    // dialog opened on landscape, a late answer is ignored (it must not swap the layout under
+    // the person's hands).
+    let settled = false
+    const settle = (c: { width: number; height: number } | null) => {
+      if (settled) return
+      settled = true
+      setCanvas(c)
+    }
+    const stop = setTimeout(() => settle(null), 1500)
+    studioEngineApi(client)
+      .studioSettings()
+      .then((s) => settle({ width: s.width, height: s.height }))
+      .catch(() => settle(null))
+    return () => {
+      settled = true
+      clearTimeout(stop)
+    }
+  }, [offered, client])
   if (!design || design.kind === 'alert') return null
+  if (offered && canvas === 'loading') return null
+  const choice = offered
+    ? (layouts.find((l) => l.id === pickedId) ??
+      pickLayout(layouts, canvas === 'loading' ? null : canvas))
+    : null
+  if (choice) design = choice
   // A theme can go into the Studio or OBS as well (24 Oct pick 1A); "Next" without OBS is
   // today's dialog, which then makes the Studio's scenes when asked.
   if (design.kind === 'theme' && !classic)
     return (
       <ThemeUseDialog
+        key={design.id}
         design={design}
         initialScenes={initialScenes}
+        destination={destination}
+        onDestination={setDestination}
+        {...(offered && layouts
+          ? { layoutChoice: { layouts, onPick: (id: string) => setPickedId(id) } }
+          : {})}
         onAlertApplied={onAlertApplied}
         onClose={onClose}
         onClassic={(intoStudio, scenes) => setClassic({ intoStudio, scenes })}

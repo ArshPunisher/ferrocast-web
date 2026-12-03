@@ -228,8 +228,9 @@ export function ThemesLibrary({
   onRetry: () => void
   /** What is installed changed: the designs list reloads. */
   onChanged: () => void
-  /** `scenes`: only these screens ("Use just this screen"). */
-  onUse: (d: ThemeDesign, scenes?: string[]) => void
+  /** `scenes`: only these screens ("Use just this screen"). `layouts`: a pack that has a landscape
+   *  and a vertical theme gives both, and the dialog lets the person pick. */
+  onUse: (d: ThemeDesign, scenes?: string[], layouts?: ThemeDesign[]) => void
   onUseAlert: (a: Design) => void
   onDuplicate: (d: ThemeDesign) => void
   /** How many themes the library holds (the tab's number). */
@@ -268,11 +269,17 @@ export function ThemesLibrary({
   const creatorName = (e: LibraryEntry) =>
     e.creatorId ? (store.creators.get(e.creatorId)?.name ?? null) : null
 
+  const startUse = (e: LibraryEntry, scenes?: string[]) => {
+    if (!e.design) return
+    if (scenes) return onUse(e.design, scenes)
+    return e.layouts.length > 1 ? onUse(e.design, undefined, e.layouts) : onUse(e.design)
+  }
+
   const primary = (e: LibraryEntry) => {
     const action = actionOf(e)
     if (action === 'install' && e.store) return void store.install(e.store)
     if (action === 'update' && e.store) return void store.update(e.store)
-    if (e.design && e.local) return onUse(e.design)
+    if (e.design && e.local) return startUse(e)
     // An update on a pack whose copy is not found: open it, so nothing is silently skipped.
     setOpenKey(e.key)
   }
@@ -530,7 +537,8 @@ export function ThemesLibrary({
         onClose={() => setOpenKey(null)}
         onUse={(t) => {
           setOpenKey(null)
-          onUse(t)
+          if (open && open.design?.id === t.id) startUse(open)
+          else onUse(t)
         }}
         {...(open?.local
           ? {
