@@ -610,7 +610,7 @@ describe('WhenBuilder and platform-events S5 unit & UI contract', () => {
     ).toBe(true)
   })
 
-  it('computes duration minimum from text_delay_ms as well as enter/exit and clamps anim when shrunk', async () => {
+  it('computes duration minimum from text_delay_ms as well as enter/exit', async () => {
     const v = makeVariation('a', 'Look A', { type: 'has_message' }, 20)
     v.look.duration_ms = 6000
     v.look.anim = {
@@ -646,8 +646,50 @@ describe('WhenBuilder and platform-events S5 unit & UI contract', () => {
     await act(async () => setInputValue(durInput, '5'))
     const updated = onUpdate.mock.calls[0]![0] as DesignVariation
     expect(updated.look.duration_ms).toBe(5000)
-    expect(updated.look.anim.in_ms + updated.look.anim.out_ms).toBeLessThan(5000)
-    expect(updated.look.anim.text_delay_ms).toBeLessThan(5000)
+  })
+
+  it('clamps the enter, exit and text timings when a saved look is given a length too short for them', async () => {
+    // A saved look whose timings already need more than its length (older looks can): the guard
+    // minimum is 8 s, but the range starts at the saved 6 s, so 7 s can be picked and is too short
+    // for 4000 + 3500 ms of enter and exit and a 6900 ms text delay.
+    const v = makeVariation('a', 'Look A', { type: 'has_message' }, 20)
+    v.look.duration_ms = 6000
+    v.look.anim = {
+      in: 'fade',
+      out: 'fade',
+      text: 'wave',
+      in_ms: 4000,
+      out_ms: 3500,
+      text_delay_ms: 6900,
+    }
+    const d = makeVariation('d', 'Default', null, 0)
+    const onUpdate = vi.fn()
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <WhenBuilder
+          variations={[v, d]}
+          selectedId="a"
+          eventKey="sub"
+          platform="twitch"
+          onSelect={vi.fn()}
+          onUpdate={onUpdate}
+          onReorder={vi.fn()}
+          onAddLook={vi.fn()}
+          onDelete={vi.fn()}
+        />,
+      )
+    })
+    const range = host.querySelector<HTMLInputElement>('input[type="range"]')!
+    expect(Number(range.min)).toBe(6)
+    expect(range.value).toBe('6')
+    await act(async () => setInputValue(range, '7'))
+    const updated = onUpdate.mock.calls[0]![0] as DesignVariation
+    expect(updated.look.duration_ms).toBe(7000)
+    // Each stays clear of the length by the 300 ms the guard keeps, and keeps its share.
+    expect(updated.look.anim.in_ms + updated.look.anim.out_ms).toBeLessThanOrEqual(6700)
+    expect(updated.look.anim.text_delay_ms).toBeLessThanOrEqual(6700)
+    expect(updated.look.anim.in_ms).toBeGreaterThan(updated.look.anim.out_ms)
   })
 
   it('shows a saved length as it is, even below the timing guard, and applies the guard on change', async () => {
