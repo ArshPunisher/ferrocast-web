@@ -41,6 +41,7 @@ import { reportTimer } from '../design/timers'
 import { el, mediaRef, safeText } from '../dom'
 import { videoSources, type VideoEnv } from './video-sources'
 import { place, type WidgetContext, type WidgetView } from '../widget'
+import { rollInto } from './roll'
 
 const num = (v: unknown, lo: number, hi: number, d: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(Math.max(v, lo), hi) : d
@@ -245,7 +246,7 @@ export class LayerWidget implements WidgetView {
     for (const cls of Array.from(this.el.classList))
       if (cls === 'is-moving' || cls.startsWith('fc-loop-')) this.el.classList.remove(cls)
     const c = this.config()
-    const loop = opt(c?.anim?.loop, ['float', 'pulse', 'shimmer'] as const)
+    const loop = opt(c?.anim?.loop, ['float', 'pulse', 'shimmer', 'drift'] as const)
     if (!loop || this.ctx.lowMotion()) return
     const patterned = c?.type === 'shape' && typeof c.pattern === 'string'
     const framed = c?.type === 'frame' || c?.type === 'webcam'
@@ -713,6 +714,7 @@ export class LayerWidget implements WidgetView {
     }
     const text = this.countdownText(left)
     if (this.look === 'flip') this.flip(text)
+    else if (this.look === 'roll' && this.textEl) rollInto(this.textEl, text, !this.ctx.lowMotion())
     else this.setText(text)
     const frac = this.total > 0 ? Math.min(1, Math.max(0, left / this.total)) : 0
     this.ring?.setAttribute('stroke-dashoffset', String(this.ringLen * (1 - frac)))
@@ -756,6 +758,7 @@ export class LayerWidget implements WidgetView {
   private setText(s: string): void {
     if (!this.textEl) return
     this.textEl.textContent = s
+    delete this.textEl.dataset.rolled
     // The glitch and stamp effects draw copies of the text from this attribute.
     this.textEl.dataset.text = s
   }

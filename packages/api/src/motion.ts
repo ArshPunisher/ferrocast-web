@@ -65,6 +65,9 @@ export const MOTION_TEXT: readonly TextAnim[] = [
   'rgb',
   'stretch',
   'spin',
+  'slice',
+  'flow',
+  'liquid',
   'none',
 ]
 /** 1.0's entrances, exits and text effects, offered as "Simple" so every saved look stays. */
@@ -180,6 +183,9 @@ export const TEXT_INFO: Record<TextAnim, MotionInfo> = {
   rgb: { name: 'RGB glitch', desc: 'Splits into red and blue, jitters, snaps clean' },
   stretch: { name: 'Rubber stretch', desc: 'Letters snap in stretched and spring to size' },
   spin: { name: 'Spin in', desc: 'Each letter turns to face you in 3D' },
+  slice: { name: 'Slice in', desc: 'Each letter is revealed by a sharp angled cut' },
+  flow: { name: 'Colour flow', desc: 'A colour gradient flows through the letters' },
+  liquid: { name: 'Liquid form-in', desc: 'The words ripple out of liquid and settle sharp' },
   none: { name: 'None', desc: 'The words arrive with the card' },
   wave: { name: 'Wave', desc: 'A wave runs through the letters' },
   wiggle: { name: 'Wiggle', desc: 'The letters wiggle' },
@@ -243,6 +249,9 @@ const MOTION_TEXT_ONLY = new Set<string>([
   'rgb',
   'stretch',
   'spin',
+  'slice',
+  'flow',
+  'liquid',
 ])
 /** The 1.1 text effects (Typewriter included, it times like them). */
 export const isMotionText = (v: unknown): boolean => MOTION_TEXT_ONLY.has(String(v)) || v === 'type'

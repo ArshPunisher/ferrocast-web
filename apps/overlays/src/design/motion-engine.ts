@@ -1261,6 +1261,128 @@ export function runText(id: TextAnim, c: Ctx, d0: number): number {
         ),
       )
       return (n - 1) * stg + sp.dur
+    case 'slice': {
+      // Each letter is uncovered by a slanted edge that runs left to right, sliding in as it opens.
+      const D = Math.max(280, Math.round(sp.dur * 0.55))
+      const SLANT = 40
+      ch.forEach((e, i) => {
+        c.bake(
+          e,
+          D,
+          (t) => {
+            const p = eo3(clamp(t / D))
+            const edge = p * (100 + SLANT)
+            return {
+              clipPath: `polygon(0% 0%, ${+edge.toFixed(2)}% 0%, ${+(edge - SLANT).toFixed(2)}% 100%, 0% 100%)`,
+              transform: `translateX(${((1 - p) * -0.35).toFixed(3)}em)`,
+            }
+          },
+          d0 + i * stg,
+        )
+      })
+      return (n - 1) * stg + D
+    }
+    case 'flow': {
+      // A gradient of the look's colours slides through the letters; each letter is a step
+      // behind the one before, so the colour seems to run along the word. It keeps going until
+      // the text goes away, and every colour in it reads on the card.
+      const cols = [col.accent, col.highlight, col.text, col.accent]
+      const grad = `linear-gradient(90deg, ${cols.join(', ')})`
+      const PERIOD = 2600
+      ch.forEach((e, i) => {
+        e.style.backgroundImage = grad
+        e.style.backgroundSize = '3em 100%'
+        e.style.backgroundRepeat = 'repeat-x'
+        e.style.setProperty('background-clip', 'text')
+        e.style.setProperty('-webkit-background-clip', 'text')
+        e.style.setProperty('-webkit-text-fill-color', 'transparent')
+        c.animate(e, [{ backgroundPositionX: '0em' }, { backgroundPositionX: '-3em' }], {
+          duration: PERIOD / c.speed,
+          delay: -(i / Math.max(1, n)) * (PERIOD / c.speed),
+          iterations: Infinity,
+          easing: 'linear',
+        })
+      })
+      // When the text goes away (or its motion is replaced) the letters go back to plain colour.
+      c.host.onEnd?.(() => {
+        for (const e of ch) {
+          e.style.removeProperty('background-image')
+          e.style.removeProperty('background-size')
+          e.style.removeProperty('background-repeat')
+          e.style.removeProperty('background-clip')
+          e.style.removeProperty('-webkit-background-clip')
+          e.style.removeProperty('-webkit-text-fill-color')
+        }
+      })
+      return 600
+    }
+    case 'liquid': {
+      // The words form out of liquid: an SVG ripple (turbulence pushing the letters about)
+      // shrinks to nothing while the letters fade up, then the filter is taken away so the
+      // settled text is crisp.
+      const first = ch[0]
+      const host = first?.parentElement?.parentElement ?? first?.parentElement
+      if (!first || !host) return 0
+      const NS = 'http://www.w3.org/2000/svg'
+      const uid = `fc-liq-${Math.floor(R() * 1e9).toString(36)}`
+      const svg = document.createElementNS(NS, 'svg')
+      svg.setAttribute('width', '0')
+      svg.setAttribute('height', '0')
+      svg.setAttribute('aria-hidden', 'true')
+      svg.style.position = 'absolute'
+      const filter = document.createElementNS(NS, 'filter')
+      filter.setAttribute('id', uid)
+      filter.setAttribute('x', '-40%')
+      filter.setAttribute('y', '-40%')
+      filter.setAttribute('width', '180%')
+      filter.setAttribute('height', '180%')
+      const turb = document.createElementNS(NS, 'feTurbulence')
+      turb.setAttribute('type', 'fractalNoise')
+      turb.setAttribute('baseFrequency', '0.02 0.05')
+      turb.setAttribute('numOctaves', '2')
+      turb.setAttribute('seed', '7')
+      turb.setAttribute('result', 'n')
+      const disp = document.createElementNS(NS, 'feDisplacementMap')
+      disp.setAttribute('in', 'SourceGraphic')
+      disp.setAttribute('in2', 'n')
+      disp.setAttribute('scale', '48')
+      disp.setAttribute('xChannelSelector', 'R')
+      disp.setAttribute('yChannelSelector', 'G')
+      filter.append(turb, disp)
+      svg.append(filter)
+      host.appendChild(svg)
+      const T = 1100
+      const MAX = 48
+      for (const e of ch) e.style.filter = `url(#${uid})`
+      ch.forEach((e, i) =>
+        c.anim(
+          e,
+          [
+            { opacity: 0, transform: 'translateY(0.25em)' },
+            { opacity: 1, transform: 'none' },
+          ],
+          520,
+          {
+            delay: d0 + i * Math.min(60, stg),
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          },
+        ),
+      )
+      const end = d0 + (n - 1) * Math.min(60, stg) + T
+      c.every(d0, end, 40, (now) => {
+        const p = clamp((now - d0) / (end - d0))
+        disp.setAttribute('scale', ((1 - eo3(p)) * MAX).toFixed(2))
+        turb.setAttribute(
+          'baseFrequency',
+          `${(0.02 + 0.015 * p).toFixed(4)} ${(0.05 - 0.03 * p).toFixed(4)}`,
+        )
+      })
+      c.tidy(end + 30, () => {
+        for (const e of ch) e.style.removeProperty('filter')
+        svg.remove()
+      })
+      return end - d0 + 40
+    }
     default:
       return 0
   }

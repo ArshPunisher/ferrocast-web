@@ -26,6 +26,7 @@ import { appendSplitWords } from '../design/motion'
 import { playTextMotion, type TextMotionHandle } from '../design/motion-engine'
 import { el, platformGlyph, safeText, textSpan, themeOf } from '../dom'
 import { place, type WidgetContext, type WidgetView } from '../widget'
+import { rollInto } from './roll'
 
 const CHAT: Platform[] = ['twitch', 'youtube', 'kick']
 
@@ -157,7 +158,8 @@ export class GoalWidget implements WidgetView {
             currency: g.currency,
           })
         : formatCount(n)
-    this.nums.textContent = `${fmt(current)} / ${fmt(target)}`
+    // Digits that changed slide up into place (still in reduced motion, and the first time).
+    rollInto(this.nums, `${fmt(current)} / ${fmt(target)}`, !this.ctx.lowMotion())
     this.fill.style.transform = `scaleX(${pct})`
     // Round goal looks draw from this (a conic fill can't use the bar's transform).
     this.el.style.setProperty('--pct', String(Math.round(pct * 1000) / 1000))

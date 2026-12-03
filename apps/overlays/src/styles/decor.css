@@ -1233,6 +1233,15 @@
     0 0.06em 0.18em #0008;
   transform-origin: 50% 50%;
 }
+.fc-ov .fc-roll {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  white-space: pre;
+}
+.fc-ov .fc-roll-n {
+  display: inline-block;
+}
 .fc-ov .fc-flip-sep {
   display: inline-block;
   white-space: pre;

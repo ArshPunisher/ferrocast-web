@@ -787,6 +787,24 @@
 .fc-ov .fc-loop-shimmer {
   animation: fc-shimmer 3.5s ease-in-out infinite;
 }
+/* The 4.0 camera drift: the picture inside the layer zooms 2.5% and pans a little over 20 s,
+   ending where it began so the loop has no jump. The layer's box clips it. */
+@keyframes fc-cam-drift {
+  0%,
+  100% {
+    transform: scale(1) translate(0, 0);
+  }
+  50% {
+    transform: scale(1.025) translate(-0.8%, -0.5%);
+  }
+}
+.fc-ov .fc-loop-drift {
+  overflow: hidden;
+}
+.fc-ov .fc-loop-drift > * {
+  animation: fc-cam-drift 20s ease-in-out infinite;
+  will-change: transform;
+}
 .fc-ov .fc-w-layer.is-paused,
 .fc-ov.is-hidden .fc-w-layer {
   animation-play-state: paused;

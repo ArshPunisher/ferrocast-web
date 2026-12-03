@@ -101,10 +101,10 @@ describe('a look saved before 1.1', () => {
 })
 
 describe('motion ids', () => {
-  it('has the board’s 11 entrances, 9 exits and 9 text effects with names', () => {
+  it('has the board’s 11 entrances, 9 exits and 12 text effects (9 from 1.1, plus slice, flow and liquid from 4.0) with names', () => {
     expect(MOTION_IN).toHaveLength(11)
     expect(MOTION_OUT).toHaveLength(9)
-    expect(MOTION_TEXT.filter((t) => t !== 'none')).toHaveLength(9)
+    expect(MOTION_TEXT.filter((t) => t !== 'none')).toHaveLength(12)
     for (const i of MOTION_IN) expect(IN_INFO[i].desc).toBeTruthy()
     for (const o of MOTION_OUT) expect(EXIT_MS[o]).toBeGreaterThan(0)
   })

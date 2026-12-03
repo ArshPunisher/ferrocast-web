@@ -638,7 +638,7 @@ export interface StyledConfig {
 
 export type LayerType =
   'image' | 'video' | 'text' | 'shape' | 'frame' | 'webcam' | 'brand' | 'fx' | 'music' | 'sound'
-export type LayerLoop = 'none' | 'float' | 'pulse' | 'shimmer'
+export type LayerLoop = 'none' | 'float' | 'pulse' | 'shimmer' | 'drift'
 export interface LayerAnim {
   in: AnimIn
   delay_ms: number
@@ -761,7 +761,7 @@ export type FxPreset =
 export type Stinger = 'whoosh' | 'riser' | 'impact' | 'tick' | 'chime' | 'glitch'
 /** A sound a `sound` layer loops behind the screen. */
 export type SoundLoop = 'rain' | 'wind' | 'pad' | 'hum'
-export type CountdownLook = 'digital' | 'thin' | 'ring' | 'bar' | 'flip' | 'words'
+export type CountdownLook = 'digital' | 'thin' | 'ring' | 'bar' | 'flip' | 'roll' | 'words'
 export type LayerConfig =
   | (LayerBase & {
       type: 'image'
@@ -1005,6 +1005,9 @@ export type TextAnim =
   | 'rgb'
   | 'stretch'
   | 'spin'
+  | 'slice'
+  | 'flow'
+  | 'liquid'
 /** The motion designer's entrances (1.1); scene layers take only `AnimIn`. */
 export type MotionIn =
   | 'slam'
