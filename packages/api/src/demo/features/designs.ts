@@ -168,12 +168,15 @@ export class DemoDesigns {
   addStored(d: Design): Design {
     const cur = this.mine.find((x) => x.id === d.id)
     const now = this.host.now()
+    const created = cur ? cur.created_at : d.created_at > 0 ? d.created_at : now
     const saved = {
       ...clone(d),
-      created_at: cur ? cur.created_at : d.created_at > 0 ? d.created_at : now,
+      created_at: created,
+      // A new design keeps the times it came with (never older than its creation): reading the
+      // clock again here let `updated_at` run a millisecond past `created_at` on a busy machine.
       updated_at: cur
         ? Math.max(now, cur.updated_at + 1, d.updated_at + 1)
-        : Math.max(now, d.updated_at),
+        : Math.max(created, d.updated_at),
     } as Design
     this.mine = [...this.mine.filter((x) => x.id !== d.id), saved]
     if (cur) this.refreshFollowing(saved)

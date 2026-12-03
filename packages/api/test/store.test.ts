@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   FerroClient,
   parseFerrocastStoreLink,
@@ -19,7 +19,20 @@ function setup() {
   return { demo, client, store: storeApi(client) }
 }
 
+afterEach(() => vi.restoreAllMocks())
+
 describe('Community Store client & demo engine (R37)', () => {
+  it('a freshly installed design has updated_at equal to created_at even when the clock ticks between steps', async () => {
+    // Regression: the install read the clock for created_at and the design list read it again for
+    // updated_at, so a millisecond boundary between the two (a busy machine) made them differ.
+    let t = 1_800_000_000_000
+    vi.spyOn(Date, 'now').mockImplementation(() => t++)
+    const { store } = setup()
+    const inst = await store.install('intermission-slate')
+    expect(inst.designs.length).toBeGreaterThan(0)
+    for (const d of inst.designs) expect(d.updated_at, d.id).toBe(d.created_at)
+  })
+
   it('validates ferrocast:// install links and safe creator URLs strictly', () => {
     expect(parseFerrocastStoreLink('ferrocast://store/install/aurora-pulse')).toEqual({
       action: 'install',
