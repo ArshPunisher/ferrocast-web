@@ -902,6 +902,7 @@ export class DemoEngine {
       removePlugin: (id) => this.plugins.removeById(id),
       now: () => Date.now(),
       newId: () => randomToken().slice(0, 16),
+      appVersion: () => DEMO_VERSION,
     })
     this.music = new DemoMusic({
       pushMusic: (now) => {

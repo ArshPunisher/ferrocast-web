@@ -22543,6 +22543,16 @@
             },
             "description": "Insufficient API key scope, forbidden origin, or PC-only endpoint."
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`store_needs_newer_app`: the item asks for a newer Ferrocast (update Ferrocast first); also already installed (install) or up to date (update)."
+          },
           "429": {
             "content": {
               "application/json": {
@@ -22862,6 +22872,16 @@
               }
             },
             "description": "Insufficient API key scope, forbidden origin, or PC-only endpoint."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`store_needs_newer_app`: the item asks for a newer Ferrocast (update Ferrocast first); also already installed (install) or up to date (update)."
           },
           "429": {
             "content": {

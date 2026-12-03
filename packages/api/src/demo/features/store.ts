@@ -48,10 +48,9 @@ export interface DemoStoreHost {
   removePlugin(id: string): void
   now(): number
   newId(): string
+  /** The version the demo's status reports: items asking for a newer one can't be installed. */
+  appVersion(): string
 }
-
-/** The Ferrocast version the demo pretends to be (store items may ask for a newer one). */
-const DEMO_APP_VERSION = '4.0.0'
 
 interface InternalItem extends Omit<StoreItem, 'min_app_version' | 'needs_newer_app'> {
   min_app_version?: string | null
@@ -970,7 +969,7 @@ export class DemoStore implements DemoFeature {
     return {
       ...clone(rest),
       min_app_version: min,
-      needs_newer_app: min !== null && newer(min, DEMO_APP_VERSION),
+      needs_newer_app: min !== null && newer(min, this.host.appVersion()),
       installed_version: inst?.version ?? null,
       update_available: inst ? newer(it.version, inst.version) : false,
     }
@@ -1073,11 +1072,11 @@ export class DemoStore implements DemoFeature {
         'Refresh the Store.',
       )
     }
-    if (item.min_app_version && newer(item.min_app_version, DEMO_APP_VERSION)) {
+    if (item.min_app_version && newer(item.min_app_version, this.host.appVersion())) {
       throw new HttpError(
         409,
         'store_needs_newer_app',
-        `${item.title} needs Ferrocast ${item.min_app_version} or later. This is Ferrocast ${DEMO_APP_VERSION}.`,
+        `${item.title} needs Ferrocast ${item.min_app_version} or later. This is Ferrocast ${this.host.appVersion()}.`,
         'Update Ferrocast in Settings > Updates, then try again.',
       )
     }
