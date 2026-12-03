@@ -54,6 +54,10 @@ export const SHIPPED_FONTS: readonly string[] = [
   'VT323',
 ]
 
+/** A see-through alert clip: no frame or clipping round it, and it keeps its 1000:720 shape. */
+export const SEE_THROUGH_ALERT_CSS =
+  '.fa .fa-media{width:calc(var(--ms) * 1.39);box-shadow:none;border-radius:0;overflow:visible;}.fa .fa-media video{object-fit:contain;}'
+
 export const FLOW_PACK_MIN_APP = '4.0.0'
 /** The first app with fonts bundled per pack and the alert Mac copy. */
 export const FLOW_PACK_FONT_MIN_APP = '4.1.0'

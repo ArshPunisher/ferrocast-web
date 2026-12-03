@@ -1,12 +1,9 @@
 import { motion } from '../../../kit'
 import { vectorOpsMedia } from '../media/vector-ops'
+import { SEE_THROUGH_ALERT_CSS } from '../build'
 import type { FlowPackSpec } from '../types'
 
 /** Vector Ops: a red-visored helmet over a night city, ink splatter and embers. */
-/** The clip is see-through: no frame or clipping round it, and it keeps its 1000:720 shape. */
-const ALERT_CSS =
-  '.fa .fa-media{width:calc(var(--ms) * 1.39);box-shadow:none;border-radius:0;overflow:visible;}.fa .fa-media video{object-fit:contain;}'
-
 export const VECTOR_OPS: FlowPackSpec = {
   id: 'vector-ops',
   name: 'Vector Ops',
@@ -61,7 +58,7 @@ export const VECTOR_OPS: FlowPackSpec = {
     shadow: 'hard',
     plate: '#000000',
     mediaSize: 250,
-    css: ALERT_CSS,
+    css: SEE_THROUGH_ALERT_CSS,
     sound: 'ember',
     followTitle: '{name} joined the squad',
     followBody: 'Welcome in.',

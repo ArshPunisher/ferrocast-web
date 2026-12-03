@@ -1,12 +1,9 @@
 import { motion } from '../../../kit'
 import { nightRavenMedia } from '../media/night-raven'
+import { SEE_THROUGH_ALERT_CSS } from '../build'
 import type { FlowPackSpec } from '../types'
 
 /** Night Raven: a raven in teal and violet spray over rainy rooftops and lightning. */
-/** The clip is see-through: no frame or clipping round it, and it keeps its 1000:720 shape. */
-const ALERT_CSS =
-  '.fa .fa-media{width:calc(var(--ms) * 1.39);box-shadow:none;border-radius:0;overflow:visible;}.fa .fa-media video{object-fit:contain;}'
-
 export const NIGHT_RAVEN: FlowPackSpec = {
   id: 'night-raven',
   name: 'Night Raven',
@@ -63,7 +60,7 @@ export const NIGHT_RAVEN: FlowPackSpec = {
     shadow: 'glow',
     plate: '#000000',
     mediaSize: 250,
-    css: ALERT_CSS,
+    css: SEE_THROUGH_ALERT_CSS,
     sound: 'feather',
     followTitle: '{name} landed',
     followBody: 'The raven nods.',

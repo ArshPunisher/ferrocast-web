@@ -137,15 +137,22 @@ if (alert) {
         return `crop=${m[1]}:${m[2]}:${m[3]}:${m[4]},`
       })()
     : ''
-  const FLOOR = 30
-  const MASK = 36
-  const grow = Array(14).fill('dilation').join(',')
-  const shrink = Array(18).fill('erosion').join(',')
+  // Tuning per clip: KEY_FLOOR (brightness below this is clear), KEY_MASK (above this the
+  // emblem is solid) and KEY_CLOSE (how big a gap in the emblem gets filled).
+  const FLOOR = Number(process.env.KEY_FLOOR ?? 30)
+  const MASK = Number(process.env.KEY_MASK ?? 36)
+  const CLOSE = Number(process.env.KEY_CLOSE ?? 14)
+  // Dilate then erode: the emblem's gaps close, and the outer edge ends a little inside.
+  const closing = [
+    ...Array(CLOSE).fill('dilation'),
+    ...Array(CLOSE + 4).fill('erosion'),
+    'gblur=sigma=3',
+  ].join(',')
   const alpha =
     `[p]extractplanes=g+b+r[g][b][r];[g][b]blend=all_mode=lighten[gb];` +
     `[gb][r]blend=all_mode=lighten,format=gray,split=2[s][t];` +
     `[s]lut=y='if(lt(val,${FLOOR}),0,min(255,(val-${FLOOR})*255/(255-${FLOOR})))'[soft];` +
-    `[t]lut=y='if(gt(val,${MASK}),255,0)',${grow},${shrink},gblur=sigma=3[closed];` +
+    `[t]lut=y='if(gt(val,${MASK}),255,0)',${closing}[closed];` +
     `[soft][closed]blend=all_mode=lighten`
   ff(
     '-i',
