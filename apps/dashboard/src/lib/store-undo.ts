@@ -130,8 +130,9 @@ export async function planStoreUndo(
     const mem = recall(ids)
     if (mem && mem.prev === null) alert = { kind: 'restore', id: null, name: null }
     else if (mem && mem.prev !== null) {
-      // The earlier alert counts only while it still exists.
-      const found = (await client.designs('alert').catch(() => [])).find((d) => d.id === mem.prev)
+      // The earlier alert counts only while it still exists. A list that can't be read is not
+      // "it is gone": the error goes up, so the person can retry instead of losing the memory.
+      const found = (await client.designs('alert')).find((d) => d.id === mem.prev)
       if (found) alert = { kind: 'restore', id: found.id, name: found.name }
     }
   }

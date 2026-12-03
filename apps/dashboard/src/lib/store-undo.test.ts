@@ -149,6 +149,18 @@ describe('planStoreUndo', () => {
     expect(plan?.alert).toEqual({ kind: 'unset' })
   })
 
+  it('a failed alert list is an error, not a deleted alert: Undo is not planned and the memory stays', async () => {
+    const s = { active: 'prev-alert' as string | null, alerts: [{ id: 'prev-alert', name: 'Mine' }] as Design[] }
+    const { client } = fake(s)
+    await rememberPrevAlert(client, theme('th-land'))
+    s.active = 'pack-alert'
+    ;(client.designs as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('offline'))
+    await expect(planStoreUndo(client, undo, rec)).rejects.toThrow('offline')
+    // Retrying once the list can be read still finds the earlier alert.
+    const plan = await planStoreUndo(client, undo, rec)
+    expect(plan?.alert).toEqual({ kind: 'restore', id: 'prev-alert', name: 'Mine' })
+  })
+
   it('an alert that was off before is remembered as off', async () => {
     const s = { active: null as string | null, overlays: [overlay('a', 'th-land')] }
     const { client } = fake(s)
