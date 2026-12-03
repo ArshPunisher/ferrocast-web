@@ -1010,6 +1010,33 @@ describe('UseDialog with a landscape and a vertical layout', () => {
       expect(host.querySelector('button[role="switch"]')?.getAttribute('aria-checked')).toBe('true')
     })
 
+    it('the layout cannot be changed while the OBS apply is running, so its result is not lost', async () => {
+      mockUsesObs = true
+      let finish: (v: unknown) => void = () => {}
+      const { host } = await mountNode(
+        <UseDialog design={land} layouts={[land, vert]} onClose={() => {}} />,
+        {
+          request: vi.fn(async (method: string, path: string) => {
+            if (method === 'POST' && path.endsWith('/obs')) return new Promise((r) => (finish = r))
+            return req(method, path)
+          }),
+        },
+      )
+      await connect()
+      await flushMicrotasks()
+      const apply = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+        /to OBS$/.test(b.textContent ?? ''),
+      )!
+      await act(async () => apply.click())
+      await flushMicrotasks()
+      expect(layoutBtn(host, 'Vertical').disabled).toBe(true)
+      await act(async () => layoutBtn(host, 'Vertical').click())
+      expect(host.textContent).not.toContain('Use Pack vertical')
+      expect(isOn(host, 'Landscape')).toBe(true)
+      await act(async () => finish({ steps: [], applied: null }))
+      await flushMicrotasks()
+    })
+
     it('turning OBS off and then changing the layout keeps OBS off', async () => {
       mockUsesObs = true
       const { host } = await mountNode(

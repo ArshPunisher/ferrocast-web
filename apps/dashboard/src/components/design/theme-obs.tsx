@@ -131,6 +131,8 @@ export function ThemeUseDialog({
   const [targetOverlayId, setTargetOverlayId] = useState('')
   const [result, setResult] = useState<{ steps: ShowStep[]; applied: ObsTheme | null } | null>(null)
   const [styling, setStyling] = useState(false)
+  // The OBS form's own apply (it has its own action state): the layout picker waits for it.
+  const [obsApplying, setObsApplying] = useState(false)
 
   const alreadyAdded = useMemo(() => {
     const keys = new Set<string>()
@@ -198,10 +200,10 @@ export function ThemeUseDialog({
     <Segmented<string>
       label="Layout"
       even
-      disabled={busy !== null}
+      disabled={busy !== null || obsApplying}
       value={design.id}
       onChange={(v) => {
-        if (busy !== null) return
+        if (busy !== null || obsApplying) return
         opRef.current += 1
         layoutChoice.onPick(v)
       }}
@@ -225,6 +227,7 @@ export function ThemeUseDialog({
           setIntoObs(false)
         }}
         onDone={setResult}
+        onApplying={setObsApplying}
         api={api}
       />
     )
@@ -647,6 +650,7 @@ function IntoObsDialog({
   onClose,
   onOff,
   onDone,
+  onApplying,
   api,
 }: {
   design: ThemeDesign
@@ -657,6 +661,7 @@ function IntoObsDialog({
   onClose: () => void
   onOff: (selection?: string[]) => void
   onDone: (r: { steps: ShowStep[]; applied: ObsTheme | null }) => void
+  onApplying: (applying: boolean) => void
   api: ReturnType<typeof obsThemeApi>
 }) {
   const guess = useResource(() => api.plan(design.id), [design.id])
@@ -677,6 +682,7 @@ function IntoObsDialog({
           onClose={onClose}
           onOff={onOff}
           onDone={onDone}
+          onApplying={onApplying}
           api={api}
         />
       )}
@@ -705,6 +711,7 @@ function PlanForm({
   onClose,
   onOff,
   onDone,
+  onApplying,
   api,
 }: {
   design: ThemeDesign
@@ -714,6 +721,7 @@ function PlanForm({
   onClose: () => void
   onOff: (selection?: string[]) => void
   onDone: (r: { steps: ShowStep[]; applied: ObsTheme | null }) => void
+  onApplying: (applying: boolean) => void
   api: ReturnType<typeof obsThemeApi>
 }) {
   const client = useClient()
@@ -735,6 +743,11 @@ function PlanForm({
     }
   })
   const { run, busy } = useAction()
+  const applying = busy === 'apply'
+  useEffect(() => {
+    onApplying(applying)
+    return () => onApplying(false)
+  }, [applying, onApplying])
   const sources = data.obs_cameras
   const problem = checkThemePlan(plan, data.screens, data.obs_scenes, [
     ...sources,
