@@ -417,6 +417,7 @@ export type WidgetKind =
   | 'end_credits'
   | 'emote_wall'
   | 'chat_highlight'
+  | 'counter'
   | 'layer'
 /** Default overlay theme id (the engine's presets use it too). */
 export const DEFAULT_THEME = 'molten'
@@ -433,6 +434,7 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
   'end_credits',
   'emote_wall',
   'chat_highlight',
+  'counter',
 ]
 /** Live widgets (everything but static `layer`s), for "Add widget" menus. */
 export const LIVE_WIDGET_KINDS = WIDGET_KINDS
@@ -551,6 +553,48 @@ export interface ChatHighlightConfig {
   font_size: number
   show_badges: boolean
   show_platform: boolean
+}
+
+/** What a counter adds up (API.md §4 Overlays, `counter`). */
+export type CounterPreset = 'followers' | 'paid_subs' | 'custom'
+export type CounterLook = 'big_number' | 'compact_pill' | 'flip' | 'per_platform'
+export type CounterMotion = 'roll' | 'pop' | 'none'
+export type TotalMetric = 'followers' | 'paid_subs'
+export interface CounterConfig {
+  theme: string
+  preset?: CounterPreset
+  /** Custom only: the platforms to add up (all three when left out). */
+  platforms?: ChatPlatform[]
+  /** Custom only: which totals to add up (followers when left out). */
+  metrics?: TotalMetric[]
+  /** Not `style`: that key is the widget design's appearance object. */
+  look?: CounterLook
+  label?: string
+  goal?: number | null
+  /** How a number changes when someone new arrives. */
+  motion?: CounterMotion
+}
+
+/** How far to trust one total (API.md `GET /channel-totals`). */
+export type TotalStatus = 'ok' | 'hidden' | 'unavailable' | 'error'
+export interface ChannelTotal {
+  /** The last good number; null when the platform hides it or doesn't give it to this channel. */
+  value: number | null
+  status: TotalStatus
+  /** Why it isn't `ok`. */
+  reason?: 'hidden' | 'needs_affiliate' | 'not_available' | 'reconnect' | 'failed'
+  /** YouTube shows 3 digits above 1,000. */
+  rounded: boolean
+  /** Ferrocast counted the follows it saw (Kick has no follower total in its public API). */
+  since_connected: boolean
+  updated_at?: Millis
+}
+/** Platform, then total. Only connected platforms appear; YouTube has no `paid_subs`. */
+export type ChannelTotals = Partial<
+  Record<ChatPlatform, Partial<Record<TotalMetric, ChannelTotal>>>
+>
+export interface ChannelTotalsResponse {
+  totals: ChannelTotals
 }
 
 /** How a widget design styles a live widget (`config.style`, API.md §4 Overlays). */
@@ -838,6 +882,7 @@ export type Widget =
   | (WidgetBase & { kind: 'end_credits'; config: EndCreditsConfig & StyledConfig })
   | (WidgetBase & { kind: 'emote_wall'; config: EmoteWallConfig & StyledConfig })
   | (WidgetBase & { kind: 'chat_highlight'; config: ChatHighlightConfig & StyledConfig })
+  | (WidgetBase & { kind: 'counter'; config: CounterConfig & StyledConfig })
   | (WidgetBase & { kind: 'layer'; config: LayerConfig })
 
 /** The gallery design an overlay was made from. */
@@ -1801,6 +1846,8 @@ export interface OverlayState {
   credits?: Credits | null
   /** Currently pinned chat message (`chat_highlight` widgets). */
   chat_highlight?: ChatHighlight | null
+  /** Follower and subscriber totals of the connected channels (`counter` widgets). */
+  channel_totals?: ChannelTotals | null
   /** Start show: when its countdown ends (ms), so timers on screen reach zero with it. */
   show?: { countdown_ends_at: number | null }
   /** The music OBS hears (overlays with a music, motion or sound layer). */
@@ -1990,6 +2037,7 @@ export type OverlayServerFrame =
           | 'giveaway'
           | 'credits'
           | 'chat_highlight'
+          | 'channel_totals'
           | 'show'
           | 'links'
         >

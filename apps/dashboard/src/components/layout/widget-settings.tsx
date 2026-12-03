@@ -9,6 +9,7 @@ import {
   FilmStrip,
   Gift,
   ChatsCircle,
+  Hash,
   ListBullets,
   Plus,
   PushPin,
@@ -36,6 +37,7 @@ import {
 import { DESIGN_FONTS } from '@ferrocast/overlays'
 import { Button, Field, IconButton, Input, PlatformMark, Select, Switch, cx } from '@ferrocast/ui'
 import { useAction, useClient } from '../../lib/hooks'
+import { CounterSettings } from './CounterSettings'
 
 export const GRID = 8
 
@@ -51,6 +53,7 @@ export const KINDS: { kind: WidgetKind; label: string; icon: typeof Bell }[] = [
   { kind: 'end_credits', label: 'End credits', icon: FilmStrip },
   { kind: 'emote_wall', label: 'Emote wall', icon: Sparkle },
   { kind: 'chat_highlight', label: 'Chat highlight', icon: PushPin },
+  { kind: 'counter', label: 'Counter', icon: Hash },
 ]
 export const kindInfo = (k: WidgetKind) => KINDS.find((x) => x.kind === k) ?? KINDS[0]!
 
@@ -271,6 +274,13 @@ export function newWidget(
           show_platform: true,
         },
       }
+    case 'counter':
+      return {
+        id,
+        kind,
+        ...center(420, 140),
+        config: { theme: DEFAULT_THEME, preset: 'followers', look: 'big_number', motion: 'roll' },
+      }
     case 'layer':
       return {
         id,
@@ -452,8 +462,9 @@ export function WidgetSettings({
       )}
     </Field>
   )
+  // The counter has its own Look and Theme under its Look tab.
   const theme =
-    w.kind === 'layer' ? null : (
+    w.kind === 'layer' || w.kind === 'counter' ? null : (
       <Field label="Look">
         {(p) => (
           <Select
@@ -607,6 +618,13 @@ export function WidgetSettings({
         <LabelSettings
           config={w.config}
           onChange={(nextCfg) => onChange({ ...w, config: nextCfg })}
+        />
+      )}
+      {w.kind === 'counter' && (
+        <CounterSettings
+          config={w.config}
+          themes={themes}
+          onChange={(config) => onChange({ ...w, config })}
         />
       )}
       {w.kind === 'end_credits' && (

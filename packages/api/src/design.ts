@@ -4,6 +4,14 @@
 // designer preview and validate before saving, and the demo engine answer like the real one.
 
 import { amountOf, defaultRules, matches, render, select } from './alert'
+import {
+  COUNTER_LOOKS,
+  COUNTER_MAX_GOAL,
+  COUNTER_METRICS,
+  COUNTER_MOTIONS,
+  COUNTER_PLATFORMS,
+  COUNTER_PRESETS,
+} from './counter'
 import { exponent } from './format'
 import {
   DIRECTIONS,
@@ -1381,8 +1389,73 @@ export function isTrustedEmoteUrl(raw: unknown): raw is string {
   }
 }
 
+/** One of `allowed`, or left out (the engine's `check_counter_choice`). */
+function counterChoice(
+  config: Record<string, unknown>,
+  key: string,
+  allowed: readonly string[],
+): string | null {
+  const v = config[key]
+  if (v === undefined || v === null) return null
+  if (typeof v !== 'string') return `config.${key}: must be text.`
+  return allowed.includes(v) ? null : `config.${key}: choose ${allowed.join(', ')}.`
+}
+
+/** A list of distinct names from `allowed`, 1 to all of them (`check_counter_list`). */
+function counterList(
+  config: Record<string, unknown>,
+  key: string,
+  allowed: readonly string[],
+): string | null {
+  const v = config[key]
+  if (v === undefined || v === null) return null
+  if (!Array.isArray(v)) return `config.${key}: must be a list.`
+  if (v.length === 0 || v.length > allowed.length)
+    return `config.${key}: choose at least one of ${allowed.join(', ')}.`
+  const seen = new Set<string>()
+  for (const item of v) {
+    if (typeof item !== 'string') return `config.${key}: each entry must be text.`
+    if (!allowed.includes(item)) return `config.${key}: choose from ${allowed.join(', ')}.`
+    if (seen.has(item)) return `config.${key}: '${item}' is listed twice.`
+    seen.add(item)
+  }
+  return null
+}
+
+/** The engine's `check_counter`, word for word. */
+function validateCounterConfig(config: Record<string, unknown>): string | null {
+  const bad =
+    counterChoice(config, 'preset', COUNTER_PRESETS) ??
+    counterChoice(config, 'look', COUNTER_LOOKS) ??
+    counterChoice(config, 'motion', COUNTER_MOTIONS) ??
+    counterList(config, 'platforms', COUNTER_PLATFORMS) ??
+    counterList(config, 'metrics', COUNTER_METRICS)
+  if (bad) return bad
+  const label = config.label
+  if (label !== undefined && label !== null) {
+    if (typeof label !== 'string') return 'config.label: must be text.'
+    // eslint-disable-next-line no-control-regex
+    if ([...label].length > 40 || /[\x00-\x1f\x7f]/.test(label))
+      return 'config.label: keep the label on one line up to 40 characters.'
+  }
+  const goal = config.goal
+  if (goal !== undefined && goal !== null) {
+    if (typeof goal !== 'number' || !Number.isInteger(goal) || goal < 0)
+      return 'config.goal: must be a whole number, or empty for none.'
+    if (goal < 1 || goal > COUNTER_MAX_GOAL)
+      return `config.goal: must be between 1 and ${COUNTER_MAX_GOAL}, or empty for none.`
+  }
+  return null
+}
+
 export function validateWidgetConfig(kind: WidgetKind, config: unknown): string | null {
-  if (kind !== 'end_credits' && kind !== 'emote_wall' && kind !== 'chat_highlight') return null
+  if (
+    kind !== 'end_credits' &&
+    kind !== 'emote_wall' &&
+    kind !== 'chat_highlight' &&
+    kind !== 'counter'
+  )
+    return null
   if (!isObj(config)) return 'config: must be an object.'
   if (config.theme !== undefined && config.theme !== null) {
     if (typeof config.theme !== 'string' || !WIDGET_THEMES.has(config.theme))
@@ -1477,6 +1550,8 @@ export function validateWidgetConfig(kind: WidgetKind, config: unknown): string 
       )
         return 'config.physics: choose bounce, rain or fountain.'
     }
+  } else if (kind === 'counter') {
+    return validateCounterConfig(config)
   } else if (kind === 'chat_highlight') {
     if (config.duration_s !== undefined && config.duration_s !== null) {
       if (

@@ -9,6 +9,7 @@
     "./overlay-protocol": "./src/overlay-protocol.ts",
     "./socket": "./src/socket.ts",
     "./format": "./src/format.ts",
+    "./counter": "./src/counter.ts",
     "./template": "./src/template.ts",
     "./alert": "./src/alert.ts",
     "./samples": "./src/samples.ts",

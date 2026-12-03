@@ -225,10 +225,10 @@ function cleanFontFamily(rawFace?: string | null, rawCustom?: string | null): st
   return chosen
 }
 
-/** The kinds a Streamlabs or OWN3D pack can map to (not Ferrocast's own credits, emote wall, highlight or a layer). */
+/** The kinds a Streamlabs or OWN3D pack can map to (not Ferrocast's own credits, emote wall, highlight, counter or a layer). */
 type LiveOverlayKind = Exclude<
   WidgetKind,
-  'layer' | 'end_credits' | 'emote_wall' | 'chat_highlight'
+  'layer' | 'end_credits' | 'emote_wall' | 'chat_highlight' | 'counter'
 >
 
 function mapWidgetKind(raw: unknown): { kind: LiveOverlayKind; label: string } | null {
