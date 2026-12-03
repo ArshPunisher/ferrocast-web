@@ -636,7 +636,7 @@ export function TextSection({ look, set, advanced }: SectionProps) {
             </button>
           ))}
         </div>
-        <FontPicker value={look.font.family} onPick={font} />
+        <FontPicker value={look.font.family} onPick={font} shownElsewhere={BUNDLED_FONTS} />
         {advanced && (
           <Select
             aria-label="Fonts on this computer"

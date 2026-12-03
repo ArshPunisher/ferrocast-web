@@ -14,17 +14,21 @@ export function FontPicker({
   value,
   onPick,
   sample = 'Noor 123',
+  shownElsewhere = [],
 }: {
   /** The font family the look uses now. */
   value: string
   onPick: (family: string) => void
   /** What each tile writes in its own font. */
   sample?: string
+  /** Fonts the page already offers as their own tiles (the brand faces): no "not in these groups" note for them. */
+  shownElsewhere?: readonly string[]
 }) {
   const [open, setOpen] = useState<string>(() => groupOf(value))
   const stylesId = useId()
   const group = FONT_GROUPS.find((g) => g.id === open) ?? FONT_GROUPS[0]!
-  const inGroups = FONT_GROUPS.some((g) => g.fonts.includes(value))
+  const inGroups =
+    FONT_GROUPS.some((g) => g.fonts.includes(value)) || shownElsewhere.includes(value)
   return (
     <div className="flex flex-col gap-2.5">
       <div

@@ -17,9 +17,11 @@ afterEach(async () => {
   document.body.innerHTML = ''
 })
 
-async function show(value: string, onPick = vi.fn()) {
+async function show(value: string, onPick = vi.fn(), shownElsewhere: readonly string[] = []) {
   root = createRoot(host)
-  await act(async () => root!.render(<FontPicker value={value} onPick={onPick} />))
+  await act(async () =>
+    root!.render(<FontPicker value={value} onPick={onPick} shownElsewhere={shownElsewhere} />),
+  )
   return onPick
 }
 const styleButtons = () => [
@@ -109,6 +111,11 @@ describe('FontPicker', () => {
     await show('Verdana')
     expect(host.textContent).toContain('Now using Verdana')
     expect(tiles().every((t) => t.getAttribute('aria-pressed') === 'false')).toBe(true)
+  })
+
+  it('says nothing for a brand font the page already offers as its own tile', async () => {
+    await show('Bricolage Grotesque', vi.fn(), ['Bricolage Grotesque', 'Hanken Grotesk'])
+    expect(host.textContent).not.toContain('Now using')
   })
 
   it('keeps text at 12 px or more and tiles two to a row (fits 375 px)', async () => {
