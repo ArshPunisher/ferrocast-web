@@ -4,6 +4,7 @@
 
 import { useCallback, useSyncExternalStore } from 'react'
 import { type EngineStats } from '@ferrocast/api'
+import { useLive } from './store'
 
 export interface EngineReading {
   /** The latest stats, or null while the Studio isn't running. */
@@ -32,6 +33,9 @@ const EMPTY: EngineReading = {
 }
 let reading: EngineReading = EMPTY
 let read: Read | null = null
+// Counts polling sessions: a read that began in an earlier one never publishes (the same
+// reader function can come back, so comparing functions alone cannot tell them apart).
+let session = 0
 let timer = 0
 let last: { bytes: number; at: number } | null = null
 const listeners = new Set<() => void>()
@@ -44,13 +48,14 @@ function publish(next: EngineReading) {
 async function tick() {
   const r = read
   if (!r) return
+  const mine = session
   let v: EngineStats | null = null
   try {
     v = await r()
   } catch {
     // Not running (or not reachable): the bar hides; the next read tries again.
   }
-  if (read !== r) return
+  if (read !== r || session !== mine) return
   const t = Date.now()
   const st = v?.stream ?? null
   const sending = !!st && st.active && !st.failed && !st.reconnecting
@@ -76,6 +81,7 @@ async function tick() {
 
 function start(r: Read) {
   read = r
+  session += 1
   window.clearInterval(timer)
   void tick()
   timer = window.setInterval(() => void tick(), 1000)
@@ -91,11 +97,23 @@ export function resetUploadRate(): void {
  * The Studio's stats, read once a second while anything uses them. `get` is the engine's
  * stats call; the latest one passed is used.
  */
-export function useEngineReading(get: Read | null): EngineReading {
+export function useEngineReading(asked: Read | null): EngineReading {
+  // The headless server has no Studio: asking would only get a refusal every second.
+  const headless = useLive((s) => s.status?.headless === true)
+  const get = headless ? null : asked
   const subscribe = useCallback(
     (on: () => void) => {
       listeners.add(on)
-      if (get && read !== get) start(get)
+      if (get) {
+        if (read !== get) start(get)
+      } else if (read) {
+        // Told it is headless after a read began: it stops, nothing more is asked.
+        window.clearInterval(timer)
+        read = null
+        session += 1
+        last = null
+        reading = EMPTY
+      }
       return () => {
         listeners.delete(on)
         // The last one gone: stop reading (after a moment, so a part that re-renders and
@@ -104,6 +122,7 @@ export function useEngineReading(get: Read | null): EngineReading {
           if (listeners.size > 0) return
           window.clearInterval(timer)
           read = null
+          session += 1
           last = null
           reading = EMPTY
         }, 0)

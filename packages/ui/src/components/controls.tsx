@@ -187,6 +187,8 @@ export function Switch({
         onClick={() => onChange(!checked)}
         className={cx(
           'relative h-6 w-10 shrink-0 rounded-full border transition-colors duration-200',
+          // The tap area reaches 40 px tall and 48 wide though the track is 24 by 40.
+          "after:absolute after:-inset-x-1 after:-inset-y-2 after:content-['']",
           description && 'mt-0.5',
           'focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none disabled:opacity-40',
           checked ? 'border-arc bg-arc' : 'border-transparent bg-line-strong',

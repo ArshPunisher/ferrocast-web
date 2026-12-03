@@ -40,6 +40,11 @@ export class ApiError extends Error {
   }
 }
 
+/** A design save that was based on an out-of-date copy (409 `design_changed`): reload, then redo. */
+export function isDesignChanged(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 409 && e.code === 'design_changed'
+}
+
 /** Fallback copy per status, used when the engine's body is missing or unreadable. */
 export const STATUS_COPY: Record<KnownStatus, { message: string; hint: string | null }> = {
   0: {

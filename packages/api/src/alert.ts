@@ -13,6 +13,7 @@ import {
   type CustomField,
   type CustomFieldValue,
   type FerroEvent,
+  type Platform,
   type PlayableSound,
   type RenderedAlert,
   type Variation,
@@ -120,6 +121,10 @@ export function matches(c: Condition, e: FerroEvent): boolean {
       const r = tierRank(e)
       return r !== null && r >= c.tier
     }
+    case 'tier_is': {
+      const r = tierRank(e)
+      return r !== null && r === c.tier
+    }
     case 'months_at_least':
       return e.kind.type === 'subscription' && e.kind.months >= c.months
     case 'platform_is':
@@ -198,6 +203,38 @@ export function pick(
     rand,
   )
   return chosen ?? rule.variations.find((v) => v.condition === null) ?? null
+}
+
+/** Alert-capable platforms for a single event kind (Facebook is chat-only). */
+export function platformsForKind(kind: string): Platform[] {
+  switch (kind) {
+    case 'follow':
+      return ['twitch', 'kick']
+    case 'subscription':
+      return ['twitch', 'youtube', 'kick']
+    case 'gift_batch':
+      return ['twitch', 'youtube', 'kick']
+    case 'platform_gift':
+      return ['twitch', 'youtube', 'kick']
+    case 'paid_message':
+      return ['youtube']
+    case 'tip':
+      return ['tips']
+    case 'raid':
+      return ['twitch', 'kick']
+    case 'reward_redemption':
+      return ['twitch', 'kick']
+    default:
+      return []
+  }
+}
+
+export function platformsForKinds(kinds: readonly string[]): Platform[] {
+  const out: Platform[] = []
+  for (const p of ['twitch', 'youtube', 'kick', 'tips'] as const) {
+    if (kinds.some((k) => platformsForKind(k).includes(p))) out.push(p)
+  }
+  return out
 }
 
 export function appliesTo(rule: AlertRule, e: FerroEvent): boolean {

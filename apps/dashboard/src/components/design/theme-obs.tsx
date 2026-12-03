@@ -18,6 +18,7 @@ import {
   MAX_OVERLAY_WIDGETS,
   ROLE_LABEL,
   checkThemePlan,
+  isDesignChanged,
   obsThemeApi,
   planCounts,
   restyleTheme,
@@ -46,6 +47,7 @@ import {
   cx,
 } from '@ferrocast/ui'
 import { ScenePreview } from './previews'
+import { StaleNotice } from './StaleNotice'
 import { addPartToOverlay, extractThemeParts, partFitError } from './theme-parts'
 import { LoadError, Panel } from '../Panel'
 import { ModeSwitch } from '../ModeSwitch'
@@ -1130,18 +1132,34 @@ const FONT_LABEL: Record<ThemeFont, string> = {
 export function MakeItYoursDialog({
   design,
   onClose,
+  onSaved,
 }: {
   design: ThemeDesign
   onClose: () => void
+  onSaved?: (saved: ThemeDesign) => void
 }) {
   const client = useClient()
   const api = useThemeObs()
   const { run, busy } = useAction()
-  const start = themeAccent(design)
+  const [loaded, setLoaded] = useState<ThemeDesign>(design)
+  const lastPropId = useRef(design.id)
+  const madeCopy = useRef<ThemeDesign | null>(null)
+  const [stale, setStale] = useState(false)
+  useEffect(() => {
+    if (lastPropId.current !== design.id) {
+      lastPropId.current = design.id
+      madeCopy.current = null
+      setStale(false)
+      setLoaded(design)
+      return
+    }
+    setLoaded((prev) => (design.updated_at > prev.updated_at ? design : prev))
+  }, [design])
+  const start = themeAccent(loaded)
   const [r, setR] = useState<Restyle>({ accent: start, font: 'theme', handle: '', logo: null })
   const [logoName, setLogoName] = useState<string | null>(null)
   const file = useRef<HTMLInputElement>(null)
-  const preview = useMemo(() => restyleTheme(design, r), [design, r])
+  const preview = useMemo(() => restyleTheme(loaded, r), [loaded, r])
   const swatches = start && !SWATCHES.includes(start) ? [start, ...SWATCHES.slice(0, 5)] : SWATCHES
   const upload = (f: File) =>
     void run('logo', () => client.upload(f, f.name)).then((m) => {
@@ -1149,45 +1167,90 @@ export function MakeItYoursDialog({
       setR((cur) => ({ ...cur, logo: m.id }))
       setLogoName(f.name)
     })
+  const reloadLatest = async () => {
+    const targetId = madeCopy.current?.id ?? loaded.id
+    const fresh = await client.design(targetId)
+    if (fresh.kind !== 'theme') throw new Error('not a theme')
+    if (madeCopy.current) {
+      madeCopy.current = fresh
+    } else {
+      setLoaded(fresh)
+      onSaved?.(fresh)
+    }
+    setStale(false)
+    return fresh
+  }
   const save = () =>
     void run(
       'save',
       async () => {
-        let base: ThemeDesign = design
-        if (design.built_in) {
-          const copy = await client.duplicateDesign(design.id, `${design.name} (mine)`)
+        let base: ThemeDesign = madeCopy.current ?? loaded
+        if (base.built_in) {
+          const copy = await client.duplicateDesign(base.id, `${base.name} (mine)`)
           if (copy.kind !== 'theme') throw new Error('not a theme')
           base = {
-            ...design,
+            ...base,
             ...copy,
-            content: { ...design.content, alert_design: copy.content.alert_design },
+            content: { ...base.content, alert_design: copy.content.alert_design },
           } as ThemeDesign
+          // Remember this copy so retrying after a later failure never creates a second duplicate.
+          madeCopy.current = base
         }
-        const saved = await client.saveDesign(restyleTheme(base, r))
+        let saved: ThemeDesign
+        try {
+          const res = await client.saveDesign(restyleTheme(base, r), base.updated_at)
+          if (res.kind !== 'theme') throw new Error('not a theme')
+          saved = res
+        } catch (e) {
+          if (isDesignChanged(e)) {
+            setStale(true)
+            return undefined
+          }
+          throw e
+        }
+        setStale(false)
+        if (madeCopy.current) {
+          madeCopy.current = {
+            ...madeCopy.current,
+            ...saved,
+            content: {
+              ...madeCopy.current.content,
+              alert_design: saved.content.alert_design,
+            },
+          } as ThemeDesign
+        } else {
+          setLoaded(saved)
+        }
+        onSaved?.(saved)
         // The theme in OBS was the built-in: the copy takes its place (same scenes, same URLs).
         const inObs = await api.current()
-        if (inObs && inObs.design_id === design.id && saved.id !== design.id)
+        if (inObs && inObs.design_id === loaded.id && saved.id !== loaded.id)
           await api.apply(saved.id)
         return {
           saved,
-          inObs: !!inObs && (inObs.design_id === design.id || inObs.design_id === saved.id),
+          inObs: !!inObs && (inObs.design_id === loaded.id || inObs.design_id === saved.id),
         }
       },
-      { success: (x) => (x.inObs ? 'Saved. OBS shows it now.' : 'Saved as your own theme.') },
+      {
+        once: true,
+        success: (x) =>
+          x ? (x.inObs ? 'Saved. OBS shows it now.' : 'Saved as your own theme.') : null,
+      },
     ).then((x) => x && onClose())
+  const fullDesignerId = madeCopy.current?.id ?? loaded.id
   return (
     <Dialog
       open
       onClose={onClose}
       size="lg"
-      title={`Make ${design.name} yours`}
+      title={`Make ${loaded.name} yours`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
           <a
-            href={href({ name: 'designer', id: design.id })}
+            href={href({ name: 'designer', id: fullDesignerId })}
             className="mr-auto self-center text-[14.5px] font-semibold text-accent-text hover:underline sm:order-first"
             onClick={onClose}
           >
@@ -1199,127 +1262,130 @@ export function MakeItYoursDialog({
         </>
       }
     >
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
-        <div className="flex flex-col gap-4">
-          <fieldset className="m-0 border-0 p-0">
-            <legend className="mb-2 text-[14.5px] font-semibold text-text">Colour</legend>
-            <div className="flex flex-wrap items-center gap-2">
-              {swatches.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  aria-label={`Colour ${c}`}
-                  aria-pressed={r.accent === c}
-                  onClick={() => setR((cur) => ({ ...cur, accent: c }))}
-                  className={cx(
-                    'size-8 rounded-full border-2 shadow-[inset_0_0_0_1px_rgb(0_0_0/0.15)] focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
-                    r.accent === c ? 'border-text' : 'border-transparent',
-                  )}
-                  style={{ background: c }}
-                />
-              ))}
-              <label className="relative size-8 cursor-pointer overflow-hidden rounded-full border-2 border-transparent bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)] has-[:focus-visible]:shadow-[var(--fc-focus)]">
-                <span className="sr-only">Any colour</span>
-                <input
-                  type="color"
-                  className="absolute inset-0 cursor-pointer opacity-0"
-                  value={r.accent ?? '#ffa424'}
-                  onChange={(e) => setR((cur) => ({ ...cur, accent: e.target.value }))}
-                />
-              </label>
-            </div>
-          </fieldset>
-          <div className="flex flex-col gap-2">
-            <span className="text-[14.5px] font-semibold text-text">Font</span>
-            <Segmented<ThemeFont>
-              label="Font"
-              value={r.font ?? 'theme'}
-              options={(Object.keys(FONT_LABEL) as ThemeFont[]).map((f) => ({
-                value: f,
-                label: FONT_LABEL[f],
-              }))}
-              onChange={(f) => setR((cur) => ({ ...cur, font: f }))}
-            />
-          </div>
-          <Field
-            label="Your name"
-            hint="Fills twitch.tv/…, youtube.com/@… and kick.com/… on every screen."
-          >
-            {(f) => (
-              <Input
-                {...f}
-                placeholder="yourname…"
-                name="handle"
-                spellCheck={false}
-                value={r.handle ?? ''}
-                maxLength={40}
-                onChange={(e) => setR((cur) => ({ ...cur, handle: e.target.value }))}
+      <div className="flex flex-col gap-4">
+        {stale && <StaleNotice onReload={reloadLatest} />}
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+          <div className="flex flex-col gap-4">
+            <fieldset className="m-0 border-0 p-0">
+              <legend className="mb-2 text-[14.5px] font-semibold text-text">Colour</legend>
+              <div className="flex flex-wrap items-center gap-2">
+                {swatches.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-label={`Colour ${c}`}
+                    aria-pressed={r.accent === c}
+                    onClick={() => setR((cur) => ({ ...cur, accent: c }))}
+                    className={cx(
+                      'size-8 rounded-full border-2 shadow-[inset_0_0_0_1px_rgb(0_0_0/0.15)] focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
+                      r.accent === c ? 'border-text' : 'border-transparent',
+                    )}
+                    style={{ background: c }}
+                  />
+                ))}
+                <label className="relative size-8 cursor-pointer overflow-hidden rounded-full border-2 border-transparent bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)] has-[:focus-visible]:shadow-[var(--fc-focus)]">
+                  <span className="sr-only">Any colour</span>
+                  <input
+                    type="color"
+                    className="absolute inset-0 cursor-pointer opacity-0"
+                    value={r.accent ?? '#ffa424'}
+                    onChange={(e) => setR((cur) => ({ ...cur, accent: e.target.value }))}
+                  />
+                </label>
+              </div>
+            </fieldset>
+            <div className="flex flex-col gap-2">
+              <span className="text-[14.5px] font-semibold text-text">Font</span>
+              <Segmented<ThemeFont>
+                label="Font"
+                value={r.font ?? 'theme'}
+                options={(Object.keys(FONT_LABEL) as ThemeFont[]).map((f) => ({
+                  value: f,
+                  label: FONT_LABEL[f],
+                }))}
+                onChange={(f) => setR((cur) => ({ ...cur, font: f }))}
               />
-            )}
-          </Field>
-          <div className="flex flex-col gap-2">
-            <span className="flex items-center gap-1 text-[14.5px] font-semibold text-text">
-              Logo
-              <InfoTip>Where the theme has its mark. PNG, JPG or WebP.</InfoTip>
-            </span>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                size="sm"
-                icon={r.logo ? <ImageSquare size={15} /> : <UploadSimple size={15} />}
-                busy={busy === 'logo'}
-                onClick={() => file.current?.click()}
-              >
-                {r.logo ? 'Change' : 'Upload'}
-              </Button>
-              {r.logo && (
-                <>
-                  <span
-                    className="max-w-40 truncate text-[13.5px] text-text-3"
-                    title={logoName ?? undefined}
-                  >
-                    {logoName}
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setR((cur) => ({ ...cur, logo: null }))}
-                  >
-                    Remove
-                  </Button>
-                </>
+            </div>
+            <Field
+              label="Your name"
+              hint="Fills twitch.tv/…, youtube.com/@… and kick.com/… on every screen."
+            >
+              {(f) => (
+                <Input
+                  {...f}
+                  placeholder="yourname…"
+                  name="handle"
+                  spellCheck={false}
+                  value={r.handle ?? ''}
+                  maxLength={40}
+                  onChange={(e) => setR((cur) => ({ ...cur, handle: e.target.value }))}
+                />
               )}
-              <input
-                ref={file}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                className="sr-only"
-                tabIndex={-1}
-                aria-hidden
-                onChange={(e) => {
-                  const f = e.target.files?.[0]
-                  if (f) upload(f)
-                  e.target.value = ''
-                }}
-              />
+            </Field>
+            <div className="flex flex-col gap-2">
+              <span className="flex items-center gap-1 text-[14.5px] font-semibold text-text">
+                Logo
+                <InfoTip>Where the theme has its mark. PNG, JPG or WebP.</InfoTip>
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  icon={r.logo ? <ImageSquare size={15} /> : <UploadSimple size={15} />}
+                  busy={busy === 'logo'}
+                  onClick={() => file.current?.click()}
+                >
+                  {r.logo ? 'Change' : 'Upload'}
+                </Button>
+                {r.logo && (
+                  <>
+                    <span
+                      className="max-w-40 truncate text-[13.5px] text-text-3"
+                      title={logoName ?? undefined}
+                    >
+                      {logoName}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setR((cur) => ({ ...cur, logo: null }))}
+                    >
+                      Remove
+                    </Button>
+                  </>
+                )}
+                <input
+                  ref={file}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="sr-only"
+                  tabIndex={-1}
+                  aria-hidden
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) upload(f)
+                    e.target.value = ''
+                  }}
+                />
+              </div>
             </div>
           </div>
-        </div>
-        <div className="flex flex-col gap-2" aria-label="Preview" role="group">
-          <span className="block overflow-hidden rounded-[10px] border border-line">
-            <ScenePreview design={preview} sceneKey="starting_soon" />
-          </span>
-          <div className="grid grid-cols-4 gap-1.5">
-            {preview.content.scenes
-              .filter((s) => s.key !== 'starting_soon')
-              .slice(0, 4)
-              .map((s) => (
-                <span
-                  key={s.key}
-                  className="block overflow-hidden rounded-[6px] border border-line"
-                >
-                  <ScenePreview design={preview} sceneKey={s.key} />
-                </span>
-              ))}
+          <div className="flex flex-col gap-2" aria-label="Preview" role="group">
+            <span className="block overflow-hidden rounded-[10px] border border-line">
+              <ScenePreview design={preview} sceneKey="starting_soon" />
+            </span>
+            <div className="grid grid-cols-4 gap-1.5">
+              {preview.content.scenes
+                .filter((s) => s.key !== 'starting_soon')
+                .slice(0, 4)
+                .map((s) => (
+                  <span
+                    key={s.key}
+                    className="block overflow-hidden rounded-[6px] border border-line"
+                  >
+                    <ScenePreview design={preview} sceneKey={s.key} />
+                  </span>
+                ))}
+            </div>
           </div>
         </div>
       </div>
@@ -1332,10 +1398,24 @@ export function MakeItYoursDialog({
 export function ThemeInObsCard() {
   const api = useThemeObs()
   const current = useResource(() => api.current(), [api])
+  const design = useResource(
+    (c) => (current.data ? c.design(current.data.design_id) : Promise.resolve(null)),
+    [current.data?.design_id],
+  )
+  const { run, busy } = useAction()
+  const [asking, setAsking] = useState(false)
+  const [styling, setStyling] = useState(false)
+  const stylingRef = useRef(styling)
+  stylingRef.current = styling
   // Changed from elsewhere (another tab, the phone): look again when this window comes back.
   const reload = current.reload
+  const reloadDesign = design.reload
   useEffect(() => {
-    const again = () => document.visibilityState === 'visible' && reload()
+    const again = () => {
+      if (document.visibilityState !== 'visible') return
+      reload()
+      if (!stylingRef.current) reloadDesign()
+    }
     window.addEventListener('focus', again)
     document.addEventListener('visibilitychange', again)
     const every = window.setInterval(again, 30_000)
@@ -1344,14 +1424,7 @@ export function ThemeInObsCard() {
       document.removeEventListener('visibilitychange', again)
       window.clearInterval(every)
     }
-  }, [reload])
-  const design = useResource(
-    (c) => (current.data ? c.design(current.data.design_id) : Promise.resolve(null)),
-    [current.data?.design_id],
-  )
-  const { run, busy } = useAction()
-  const [asking, setAsking] = useState(false)
-  const [styling, setStyling] = useState(false)
+  }, [reload, reloadDesign])
   const t = current.data
   const theme = design.data?.kind === 'theme' ? (design.data as ThemeDesign) : null
   const found = t?.screens.filter((s) => s.found).length ?? 0
@@ -1457,9 +1530,14 @@ export function ThemeInObsCard() {
       {styling && theme && (
         <MakeItYoursDialog
           design={theme}
+          onSaved={(saved) => {
+            if (current.data?.design_id === saved.id) design.set(saved)
+            current.reload()
+          }}
           onClose={() => {
             setStyling(false)
             current.reload()
+            design.reload()
           }}
         />
       )}

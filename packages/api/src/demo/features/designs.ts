@@ -6,6 +6,7 @@
 import { unzipSync, zipSync, strToU8, strFromU8 } from 'fflate'
 import {
   BUILTIN_PREFIX,
+  MAX_DESIGN_SCHEMA,
   allowsTts,
   designMediaIds,
   intoUser,
@@ -13,6 +14,7 @@ import {
   pickLook,
   remapMedia,
   renderOnto,
+  requiredDesignSchema,
   validateDesign,
   validateLayout,
 } from '../../design'
@@ -116,6 +118,15 @@ function builtInRefusal(action: string): HttpError {
   )
 }
 
+/** The engine's answer to a save based on an out-of-date copy (409 `design_changed`). */
+const designChanged = () =>
+  new HttpError(
+    409,
+    'design_changed',
+    'This design changed in another screen. Reload to get the latest.',
+    'Your edits here are not saved. Reload, then make them again.',
+  )
+
 const notFound = () =>
   new HttpError(
     404,
@@ -153,9 +164,20 @@ export class DemoDesigns {
     return this.active
   }
 
-  /** Store integration: inserts a verified design directly into user's designs. */
-  addStored(d: Design): void {
-    this.mine = [...this.mine.filter((x) => x.id !== d.id), clone(d)]
+  /** Store integration: inserts or replaces a verified design directly into user's designs. */
+  addStored(d: Design): Design {
+    const cur = this.mine.find((x) => x.id === d.id)
+    const now = this.host.now()
+    const saved = {
+      ...clone(d),
+      created_at: cur ? cur.created_at : d.created_at > 0 ? d.created_at : now,
+      updated_at: cur
+        ? Math.max(now, cur.updated_at + 1, d.updated_at + 1)
+        : Math.max(now, d.updated_at),
+    } as Design
+    this.mine = [...this.mine.filter((x) => x.id !== d.id), saved]
+    if (cur) this.refreshFollowing(saved)
+    return clone(saved)
   }
 
   /** Store integration: removes a store-installed design cleanly. */
@@ -183,7 +205,7 @@ export class DemoDesigns {
   dress(alert: RenderedAlert, e: FerroEvent): RenderedAlert {
     const d = this.tests.get(e.id) ?? this.activeDesign()
     this.tests.delete(e.id)
-    if (!d) return alert
+    if (alert.custom || !d) return alert
     const picked = pickLook(d, e)
     if (!picked) return alert
     const out = renderOnto(alert, d, picked.key, picked.variation, e)
@@ -251,7 +273,13 @@ export class DemoDesigns {
     if (b === 'import' && is('POST', 2)) return this.importFile(body)
     if (!b) return NOT_MINE
     if (is('GET', 2)) return this.find(b)
-    if (is('PUT', 2)) return this.update(b, body)
+    if (is('PUT', 2)) {
+      const raw = url.searchParams.get('base_updated_at')
+      const base = raw === null || raw === '' ? null : Number(raw)
+      if (base !== null && !Number.isSafeInteger(base))
+        throw new HttpError(400, 'invalid', 'base_updated_at: must be a whole number.')
+      return this.update(b, body, base)
+    }
     if (is('DELETE', 2)) {
       this.remove(b)
       return undefined
@@ -284,7 +312,7 @@ export class DemoDesigns {
     return clone(mine)
   }
 
-  private update(id: string, body: unknown): Design {
+  private update(id: string, body: unknown, baseUpdatedAt: number | null = null): Design {
     if (id.startsWith(BUILTIN_PREFIX)) throw builtInRefusal('changed')
     const d = requireObj(body) as unknown as Design
     if (d.built_in || d.branded)
@@ -296,6 +324,8 @@ export class DemoDesigns {
     const i = this.mine.findIndex((x) => x.id === id)
     if (i < 0) throw notFound()
     const cur = this.mine[i] as Design
+    // A save based on an out-of-date copy is refused and nothing is written (same as the engine).
+    if (baseUpdatedAt !== null && baseUpdatedAt !== cur.updated_at) throw designChanged()
     if (cur.kind !== d.kind)
       throw new HttpError(
         409,
@@ -311,6 +341,7 @@ export class DemoDesigns {
       updated_at: Math.max(this.host.now(), cur.updated_at + 1),
       name: d.name.trim(),
     } as Design
+    saved.schema = requiredDesignSchema(saved)
     this.check(saved)
     this.mine[i] = saved
     this.refreshFollowing(saved)
@@ -474,6 +505,54 @@ export class DemoDesigns {
     return this.host.newOverlay(short(`${s.name} (${d.name})`, 60), s, link, layers)
   }
 
+  /**
+   * A rule was split (clone-on-write): every Alerts widget in a saved design (a theme's or scene's
+   * screens, or an Alerts widget design) that lists the parent rule also lists the new ones, so an
+   * overlay that follows the design doesn't get the parent-only list back on the next refresh.
+   * Returns the ids of the designs that changed.
+   */
+  addRulesToAlertWidgets(parentRuleId: string, newRuleIds: readonly string[]): string[] {
+    const changed: string[] = []
+    /** The list with the new ids added, or null when it isn't the parent's (or nothing to add). */
+    const grown = (ids: unknown): string[] | null => {
+      if (!Array.isArray(ids) || !ids.includes(parentRuleId)) return null
+      const add = newRuleIds.filter((id) => !ids.includes(id))
+      return add.length > 0 ? [...(ids as string[]), ...add] : null
+    }
+    const patchLayers = (layers: Widget[]): boolean => {
+      let did = false
+      for (const w of layers) {
+        if (w.kind !== 'alerts') continue
+        const ids = grown(w.config.rule_ids)
+        if (ids) {
+          w.config = { ...w.config, rule_ids: ids }
+          did = true
+        }
+      }
+      return did
+    }
+    this.mine = this.mine.map((d) => {
+      const next = clone(d)
+      let did = false
+      if (next.kind === 'theme')
+        did = next.content.scenes.map((s) => patchLayers(s.layers)).some(Boolean)
+      else if (next.kind === 'scene') did = patchLayers(next.content.layers)
+      else if (next.kind === 'widget' && next.content.widget === 'alerts') {
+        const ids = grown((next.content.config as { rule_ids?: unknown }).rule_ids)
+        if (ids) {
+          next.content.config = { ...next.content.config, rule_ids: ids }
+          did = true
+        }
+      }
+      if (!did) return d
+      changed.push(d.id)
+      // As the engine: a split is a save, so an editor holding the older copy is told it is stale.
+      next.updated_at = Math.max(this.host.now(), d.updated_at + 1)
+      return next
+    })
+    return changed
+  }
+
   /** Overlays made from `d` that still follow it take its new layout (pick 6A). */
   private refreshFollowing(d: Design) {
     const scenes = d.kind === 'theme' ? d.content.scenes : d.kind === 'scene' ? [d.content] : []
@@ -563,6 +642,7 @@ export class DemoDesigns {
       c.built_in = false
       c.branded = false
       c.pro = false
+      c.schema = requiredDesignSchema(c)
       if (c.kind === 'theme')
         c.content.alert_design = c.content.alert_design
           ? (ids[c.content.alert_design] ?? null)
@@ -745,7 +825,7 @@ export async function importEntries(
       typeof d.content !== 'object'
     )
       throw invalid(`${name} can't be read: a field is missing or wrong.`)
-    if (typeof d.schema === 'number' && d.schema > 1)
+    if (typeof d.schema === 'number' && d.schema > MAX_DESIGN_SCHEMA)
       throw new HttpError(
         422,
         'design_too_new',

@@ -2,10 +2,12 @@
 // (API.md §4 Designs); these only remove repetition. See docs/CONTRIBUTING-designs.md.
 
 import {
+  BASE_EVENT_KEYS,
   EVENT_KEYS,
   EVENT_LABEL,
   EVENT_TEXT,
   baseLook,
+  requiredDesignSchema,
   type AlertLook,
   type Condition,
   type Design,
@@ -71,7 +73,9 @@ export function alertDesign(
 ): Design {
   const root = baseLook(look)
   const events: Partial<Record<EventKey, { variations: DesignVariation[] }>> = {}
-  for (const key of EVENT_KEYS) {
+  const hasJewels = Boolean(perEvent.jewels) || extras.some((e) => e.event === 'jewels')
+  const keys = hasJewels ? EVENT_KEYS : BASE_EVENT_KEYS
+  for (const key of keys) {
     const own: AlertLook = {
       ...structuredClone(root),
       ...EVENT_TEXT[key],
@@ -96,7 +100,10 @@ export function alertDesign(
       })
     events[key] = { variations }
   }
-  return { ...base(meta), kind: 'alert', content: { events } }
+  // The schema is what the finished design needs (Jewels, `tier_is` and platform events are
+  // format 2), not a guess from one of them.
+  const design: Design = { ...base(meta), schema: 1, kind: 'alert', content: { events } }
+  return { ...design, schema: requiredDesignSchema(design) }
 }
 
 /** The look with its CSS tied to its own frame (see `scopeCss`). */

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   BRAND_SPOTS,
+  BASE_EVENT_KEYS,
   EVENT_KEYS,
   SCENE_KEYS,
   isBrandLayer,
+  looksFor,
   validateDesign,
   type Design,
 } from '@ferrocast/api'
@@ -46,8 +48,10 @@ describe('built-in catalogue', () => {
   })
 
   it('every alert design covers every event', () => {
-    for (const d of of('alert'))
-      for (const k of EVENT_KEYS) expect(d.content.events[k], `${d.id} ${k}`).toBeDefined()
+    for (const d of of('alert')) {
+      for (const k of BASE_EVENT_KEYS) expect(d.content.events[k], `${d.id} ${k}`).toBeDefined()
+      for (const k of EVENT_KEYS) expect(looksFor(d, k).length, `${d.id} ${k}`).toBeGreaterThan(0)
+    }
   })
 
   it('has twelve or more full themes with the five standard scenes, each carrying the mark and live widgets', () => {

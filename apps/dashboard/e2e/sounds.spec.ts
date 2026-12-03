@@ -91,7 +91,7 @@ test.describe('built-in sounds', () => {
 
   test('a new install’s alert rules start with a built-in sound', async ({ page }) => {
     const heard = mp3s(page)
-    await open(page, 'alerts')
+    await open(page, 'alerts/legacy')
     await page
       .getByRole('link', { name: /Follows/ })
       .first()

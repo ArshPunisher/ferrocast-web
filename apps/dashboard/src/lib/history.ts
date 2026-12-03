@@ -10,6 +10,8 @@ export interface History<T> {
   set: (next: T | ((prev: T) => T), opts?: { merge?: boolean }) => void
   /** Starts over from `value` with no history (after loading or saving). */
   reset: (value: T) => void
+  /** Re-applies non-content revision fields across every step without dropping edits. */
+  rebase: (fn: (v: T) => T) => void
   undo: () => void
   redo: () => void
   canUndo: boolean
@@ -45,6 +47,13 @@ export function useHistory<T>(initial: T): History<T> {
     last.current = 0
     setState({ past: [], present: value, future: [] })
   }, [])
+  const rebase = useCallback((fn: (v: T) => T) => {
+    setState((s) => ({
+      past: s.past.map(fn),
+      present: fn(s.present),
+      future: s.future.map(fn),
+    }))
+  }, [])
   const undo = useCallback(() => {
     last.current = 0
     lastMerged.current = false
@@ -67,6 +76,7 @@ export function useHistory<T>(initial: T): History<T> {
     value: state.present,
     set,
     reset,
+    rebase,
     undo,
     redo,
     canUndo: state.past.length > 0,

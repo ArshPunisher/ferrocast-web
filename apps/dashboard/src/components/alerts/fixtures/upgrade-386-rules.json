@@ -1,0 +1,688 @@
+{
+  "_about": "Cut from tools/upgrade-test/expected.json (the real engine's answers for the 3.8.6 upgrade fixture): the rules in list order, and for every platform|kind that alerted, the rule the engine fired. A tip is always an event on the tips platform, so every tip cell is tips|tip. The editor must show the same rule.",
+  "engine_pick": {
+    "kick|follow": "combo",
+    "kick|gift_batch": "gift",
+    "kick|platform_gift": "bits",
+    "kick|raid": "raid",
+    "kick|reward_redemption": "redeem",
+    "kick|subscription": "sub",
+    "tips|tip": "tip",
+    "twitch|follow": "combo",
+    "twitch|gift_batch": "gift",
+    "twitch|platform_gift": "bits",
+    "twitch|raid": "combo",
+    "twitch|reward_redemption": "redeem-kick-twitch",
+    "twitch|subscription": "sub-tiers",
+    "youtube|gift_batch": "gift",
+    "youtube|paid_message": "yt-money",
+    "youtube|subscription": "sub"
+  },
+  "rules": [
+    {
+      "enabled": true,
+      "id": "follow",
+      "interrupt": false,
+      "kinds": ["follow"],
+      "name": "Follows",
+      "platforms": ["youtube"],
+      "variations": [
+        {
+          "anim": {
+            "in": "fade",
+            "in_ms": 400,
+            "out": "fade",
+            "out_ms": 350,
+            "text": "none",
+            "text_delay_ms": 150
+          },
+          "body": "{message}",
+          "condition": null,
+          "css": "",
+          "custom_enabled": false,
+          "duration_ms": 7000,
+          "field_values": {},
+          "fields": [],
+          "html": "",
+          "id": "follow-default",
+          "image": null,
+          "layout": "stack",
+          "name": "Default",
+          "priority": 0,
+          "sound": "builtin:glint",
+          "title": "{name} followed!",
+          "tts": false,
+          "volume": 70,
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "enabled": true,
+      "id": "sub",
+      "interrupt": false,
+      "kinds": ["subscription"],
+      "name": "Subscriptions",
+      "platforms": ["youtube", "kick"],
+      "variations": [
+        {
+          "anim": {
+            "in": "fade",
+            "in_ms": 400,
+            "out": "fade",
+            "out_ms": 350,
+            "text": "none",
+            "text_delay_ms": 150
+          },
+          "body": "{message}",
+          "condition": null,
+          "css": "",
+          "custom_enabled": false,
+          "duration_ms": 7000,
+          "field_values": {},
+          "fields": [],
+          "html": "",
+          "id": "sub-default",
+          "image": null,
+          "layout": "stack",
+          "name": "Default",
+          "priority": 0,
+          "sound": "builtin:cascade",
+          "title": "{name} subscribed for {months_text}!",
+          "tts": false,
+          "volume": 70,
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "enabled": true,
+      "id": "gift",
+      "interrupt": false,
+      "kinds": ["gift_batch"],
+      "name": "Gifted subs",
+      "platforms": [],
+      "variations": [
+        {
+          "anim": {
+            "in": "fade",
+            "in_ms": 400,
+            "out": "fade",
+            "out_ms": 350,
+            "text": "none",
+            "text_delay_ms": 150
+          },
+          "body": "{message}",
+          "condition": null,
+          "css": "",
+          "custom_enabled": false,
+          "duration_ms": 7000,
+          "field_values": {},
+          "fields": [],
+          "html": "",
+          "id": "gift-default",
+          "image": null,
+          "layout": "stack",
+          "name": "Default",
+          "priority": 0,
+          "sound": "builtin:bloom",
+          "title": "{name} gifted {count_text}!",
+          "tts": false,
+          "volume": 70,
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "enabled": true,
+      "id": "bits",
+      "interrupt": false,
+      "kinds": ["platform_gift"],
+      "name": "Bits and KICKs",
+      "platforms": [],
+      "variations": [
+        {
+          "anim": {
+            "in": "fade",
+            "in_ms": 400,
+            "out": "fade",
+            "out_ms": 350,
+            "text": "none",
+            "text_delay_ms": 150
+          },
+          "body": "{message}",
+          "condition": null,
+          "css": "",
+          "custom_enabled": false,
+          "duration_ms": 7000,
+          "field_values": {},
+          "fields": [],
+          "html": "",
+          "id": "bits-default",
+          "image": null,
+          "layout": "stack",
+          "name": "Default",
+          "priority": 0,
+          "sound": "builtin:tally",
+          "title": "{name} sent {value}!",
+          "tts": false,
+          "volume": 70,
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "enabled": true,
+      "id": "superchat",
+      "interrupt": false,
+      "kinds": ["paid_message"],
+      "name": "Super Chats",
+      "platforms": ["twitch", "kick", "facebook"],
+      "variations": [
+        {
+          "anim": {
+            "in": "fade",
+            "in_ms": 400,
+            "out": "fade",
+            "out_ms": 350,
+            "text": "none",
+            "text_delay_ms": 150
+          },
+          "body": "{message}",
+          "condition": null,
+          "css": "",
+          "custom_enabled": false,
+          "duration_ms": 7000,
+          "field_values": {},
+          "fields": [],
+          "html": "",
+          "id": "superchat-default",
+          "image": null,
+          "layout": "stack",
+          "name": "Default",
+          "priority": 0,
+          "sound": "builtin:tally",
+          "title": "{name} sent {amount}!",
+          "tts": false,
+          "volume": 70,
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "enabled": true,
+      "id": "tip",
+      "interrupt": false,
+      "kinds": ["tip"],
+      "name": "Tips",
+      "platforms": ["twitch", "kick", "tips", "facebook"],
+      "variations": [
+        {
+          "anim": {
+            "in": "fade",
+            "in_ms": 400,
+            "out": "fade",
+            "out_ms": 350,
+            "text": "none",
+            "text_delay_ms": 150
+          },
+          "body": "{message}",
+          "condition": null,
+          "css": "",
+          "custom_enabled": false,
+          "duration_ms": 7000,
+          "field_values": {},
+          "fields": [],
+          "html": "",
+          "id": "tip-default",
+          "image": null,
+          "layout": "stack",
+          "name": "Default",
+          "priority": 0,
+          "sound": "builtin:tally",
+          "title": "{name} tipped {amount}!",
+          "tts": false,
+          "volume": 70,
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "enabled": true,
+      "id": "raid",
+      "interrupt": false,
+      "kinds": ["raid"],
+      "name": "Raids",
+      "platforms": ["youtube", "kick", "facebook"],
+      "variations": [
+        {
+          "anim": {
+            "in": "fade",
+            "in_ms": 400,
+            "out": "fade",
+            "out_ms": 350,
+            "text": "none",
+            "text_delay_ms": 150
+          },
+          "body": "{message}",
+          "condition": null,
+          "css": "",
+          "custom_enabled": false,
+          "duration_ms": 7000,
+          "field_values": {},
+          "fields": [],
+          "html": "",
+          "id": "raid-default",
+          "image": null,
+          "layout": "stack",
+          "name": "Default",
+          "priority": 0,
+          "sound": "builtin:lift",
+          "title": "{name} is raiding with {viewers_text}!",
+          "tts": false,
+          "volume": 70,
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "enabled": true,
+      "id": "redeem",
+      "interrupt": false,
+      "kinds": ["reward_redemption"],
+      "name": "Channel points",
+      "platforms": ["kick"],
+      "variations": [
+        {
+          "anim": {
+            "in": "fade",
+            "in_ms": 400,
+            "out": "fade",
+            "out_ms": 350,
+            "text": "none",
+            "text_delay_ms": 150
+          },
+          "body": "{message}",
+          "condition": null,
+          "css": "",
+          "custom_enabled": false,
+          "duration_ms": 7000,
+          "field_values": {},
+          "fields": [],
+          "html": "",
+          "id": "redeem-default",
+          "image": null,
+          "layout": "stack",
+          "name": "Default",
+          "priority": 0,
+          "sound": "builtin:pebble",
+          "title": "{name} redeemed {reward}",
+          "tts": false,
+          "volume": 70,
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "enabled": true,
+      "id": "combo",
+      "interrupt": false,
+      "kinds": ["follow", "raid"],
+      "name": "Follows and raids (Twitch + Kick)",
+      "platforms": ["twitch", "kick"],
+      "variations": [
+        {
+          "anim": {
+            "in": "fade",
+            "in_ms": 400,
+            "out": "fade",
+            "out_ms": 350,
+            "text": "none",
+            "text_delay_ms": 150
+          },
+          "body": "{message}",
+          "condition": null,
+          "css": "",
+          "custom_enabled": false,
+          "duration_ms": 7000,
+          "field_values": {},
+          "fields": [],
+          "html": "",
+          "id": "combo-default",
+          "image": null,
+          "layout": "stack",
+          "name": "Default",
+          "priority": 0,
+          "sound": "builtin:glint",
+          "title": "Thanks {name}!",
+          "tts": false,
+          "volume": 70,
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "enabled": true,
+      "id": "sub-tiers",
+      "interrupt": false,
+      "kinds": ["subscription"],
+      "name": "Subs by length and tier",
+      "platforms": [],
+      "variations": [
+        {
+          "anim": {
+            "in": "fade",
+            "in_ms": 400,
+            "out": "fade",
+            "out_ms": 350,
+            "text": "none",
+            "text_delay_ms": 150
+          },
+          "body": "{message}",
+          "condition": null,
+          "css": "",
+          "custom_enabled": false,
+          "duration_ms": 7000,
+          "field_values": {},
+          "fields": [],
+          "html": "",
+          "id": "tiers-default",
+          "image": null,
+          "layout": "stack",
+          "name": "Default",
+          "priority": 0,
+          "sound": "builtin:cascade",
+          "title": "{name} subscribed",
+          "tts": false,
+          "volume": 70,
+          "weight": 1
+        },
+        {
+          "anim": {
+            "in": "fade",
+            "in_ms": 400,
+            "out": "fade",
+            "out_ms": 350,
+            "text": "none",
+            "text_delay_ms": 150
+          },
+          "body": "{message}",
+          "condition": {
+            "months": 12,
+            "type": "months_at_least"
+          },
+          "css": "",
+          "custom_enabled": false,
+          "duration_ms": 7000,
+          "field_values": {},
+          "fields": [],
+          "html": "",
+          "id": "tiers-year",
+          "image": null,
+          "layout": "stack",
+          "name": "A year or more",
+          "priority": 20,
+          "sound": "builtin:cascade",
+          "title": "{name}: a whole year!",
+          "tts": false,
+          "volume": 70,
+          "weight": 1
+        },
+        {
+          "anim": {
+            "in": "fade",
+            "in_ms": 400,
+            "out": "fade",
+            "out_ms": 350,
+            "text": "none",
+            "text_delay_ms": 150
+          },
+          "body": "{message}",
+          "condition": {
+            "tier": 3,
+            "type": "tier_at_least"
+          },
+          "css": "",
+          "custom_enabled": false,
+          "duration_ms": 7000,
+          "field_values": {},
+          "fields": [],
+          "html": "",
+          "id": "tiers-t3",
+          "image": null,
+          "layout": "stack",
+          "name": "Tier 3",
+          "priority": 30,
+          "sound": "builtin:cascade",
+          "title": "Tier 3 from {name}!",
+          "tts": false,
+          "volume": 70,
+          "weight": 1
+        },
+        {
+          "anim": {
+            "in": "fade",
+            "in_ms": 400,
+            "out": "fade",
+            "out_ms": 350,
+            "text": "none",
+            "text_delay_ms": 150
+          },
+          "body": "{message}",
+          "condition": {
+            "of": [
+              {
+                "type": "is_gifted"
+              },
+              {
+                "type": "has_message"
+              }
+            ],
+            "type": "any"
+          },
+          "css": "",
+          "custom_enabled": false,
+          "duration_ms": 7000,
+          "field_values": {},
+          "fields": [],
+          "html": "",
+          "id": "tiers-any",
+          "image": null,
+          "layout": "stack",
+          "name": "Gift or message",
+          "priority": 10,
+          "sound": "builtin:cascade",
+          "title": "A gift or a note from {name}",
+          "tts": false,
+          "volume": 70,
+          "weight": 1
+        },
+        {
+          "anim": {
+            "in": "fade",
+            "in_ms": 400,
+            "out": "fade",
+            "out_ms": 350,
+            "text": "none",
+            "text_delay_ms": 150
+          },
+          "body": "{message}",
+          "condition": {
+            "of": [
+              {
+                "months": 6,
+                "type": "months_at_least"
+              },
+              {
+                "type": "has_message"
+              }
+            ],
+            "type": "all"
+          },
+          "css": "",
+          "custom_enabled": false,
+          "duration_ms": 7000,
+          "field_values": {},
+          "fields": [],
+          "html": "",
+          "id": "tiers-all",
+          "image": null,
+          "layout": "stack",
+          "name": "Long and loud",
+          "priority": 15,
+          "sound": "builtin:cascade",
+          "title": "Loyal {name}",
+          "tts": false,
+          "volume": 70,
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "enabled": true,
+      "id": "yt-money",
+      "interrupt": false,
+      "kinds": ["tip", "paid_message"],
+      "name": "YouTube money",
+      "platforms": ["youtube"],
+      "variations": [
+        {
+          "anim": {
+            "in": "fade",
+            "in_ms": 400,
+            "out": "fade",
+            "out_ms": 350,
+            "text": "none",
+            "text_delay_ms": 150
+          },
+          "body": "{message}",
+          "condition": null,
+          "css": "",
+          "custom_enabled": false,
+          "duration_ms": 7000,
+          "field_values": {},
+          "fields": [],
+          "html": "",
+          "id": "yt-default",
+          "image": null,
+          "layout": "stack",
+          "name": "Default",
+          "priority": 0,
+          "sound": "builtin:tally",
+          "title": "{name} sent {amount}",
+          "tts": false,
+          "volume": 70,
+          "weight": 1
+        },
+        {
+          "anim": {
+            "in": "fade",
+            "in_ms": 400,
+            "out": "fade",
+            "out_ms": 350,
+            "text": "none",
+            "text_delay_ms": 150
+          },
+          "body": "{message}",
+          "condition": {
+            "currency": "INR",
+            "type": "amount_at_least",
+            "value": 500.0
+          },
+          "css": "",
+          "custom_enabled": false,
+          "duration_ms": 7000,
+          "field_values": {},
+          "fields": [],
+          "html": "",
+          "id": "yt-big",
+          "image": null,
+          "layout": "stack",
+          "name": "Big",
+          "priority": 10,
+          "sound": "builtin:tally",
+          "title": "Big support from {name}!",
+          "tts": false,
+          "volume": 70,
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "enabled": false,
+      "id": "raid-twitch",
+      "interrupt": true,
+      "kinds": ["raid"],
+      "name": "Twitch raids",
+      "platforms": ["twitch"],
+      "variations": [
+        {
+          "anim": {
+            "in": "fade",
+            "in_ms": 400,
+            "out": "fade",
+            "out_ms": 350,
+            "text": "none",
+            "text_delay_ms": 150
+          },
+          "body": "{message}",
+          "condition": null,
+          "css": "",
+          "custom_enabled": false,
+          "duration_ms": 7000,
+          "field_values": {},
+          "fields": [],
+          "html": "",
+          "id": "raid-default",
+          "image": null,
+          "layout": "stack",
+          "name": "Default",
+          "priority": 0,
+          "sound": "builtin:lift",
+          "title": "{name} is raiding with {viewers_text}!",
+          "tts": false,
+          "volume": 70,
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "enabled": true,
+      "id": "redeem-kick-twitch",
+      "interrupt": false,
+      "kinds": ["reward_redemption"],
+      "name": "Rewards on Twitch",
+      "platforms": ["twitch"],
+      "variations": [
+        {
+          "anim": {
+            "in": "fade",
+            "in_ms": 400,
+            "out": "fade",
+            "out_ms": 350,
+            "text": "none",
+            "text_delay_ms": 150
+          },
+          "body": "{message}",
+          "condition": null,
+          "css": "",
+          "custom_enabled": false,
+          "duration_ms": 7000,
+          "field_values": {},
+          "fields": [],
+          "html": "",
+          "id": "redeem-default",
+          "image": null,
+          "layout": "stack",
+          "name": "Default",
+          "priority": 0,
+          "sound": "builtin:pebble",
+          "title": "{name} redeemed {reward}",
+          "tts": false,
+          "volume": 70,
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

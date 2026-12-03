@@ -23,13 +23,13 @@ test.describe('the sidebar and the Alerts editor', () => {
     await open(page, 'home')
     await expect.poll(() => navW(page)).toBe('15rem')
     await go(page, '#/alerts')
-    await expect(page.getByTestId('alert-editor')).toBeVisible()
+    await expect(page.getByTestId('alerts-stage')).toBeVisible()
     await expect.poll(() => navW(page)).toBe('60px')
-    // The sidebar is still there, beside the editor, not under it.
+    // The sidebar is still there, beside the stage, not under it.
     await expect
       .poll(async () => {
         const side = await page.locator('aside').first().boundingBox()
-        const ed = await page.getByTestId('alert-editor').boundingBox()
+        const ed = await page.getByTestId('alerts-stage').boundingBox()
         return Boolean(side && ed && ed.x >= side.x + side.width - 1)
       })
       .toBe(true)

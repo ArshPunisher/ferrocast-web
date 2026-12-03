@@ -51,6 +51,7 @@ import type {
   LookLayout,
   MotionTag,
   OriginKind,
+  Platform,
   RenderedAlert,
   Scene,
   ShapeClip,
@@ -66,6 +67,7 @@ import type {
 } from './types'
 
 export const DESIGN_SCHEMA = 1
+export const MAX_DESIGN_SCHEMA = 2
 export const MAX_DESIGN_NAME = 60
 export const MAX_DESCRIPTION = 200
 export const MAX_VARIATIONS = 10
@@ -80,6 +82,20 @@ export const MAX_OVERLAY_WIDGETS = 40
 export const ALERT_CANVAS = { w: 800, h: 450 } as const
 export const BUILTIN_PREFIX = 'builtin.'
 
+export const BASE_EVENT_KEYS: readonly EventKey[] = [
+  'follow',
+  'sub',
+  'resub',
+  'gift',
+  'member',
+  'bits',
+  'kicks',
+  'tip',
+  'superchat',
+  'raid',
+  'redeem',
+]
+
 export const EVENT_KEYS: readonly EventKey[] = [
   'follow',
   'sub',
@@ -88,6 +104,7 @@ export const EVENT_KEYS: readonly EventKey[] = [
   'member',
   'bits',
   'kicks',
+  'jewels',
   'tip',
   'superchat',
   'raid',
@@ -413,6 +430,7 @@ export const EVENT_LABEL: Record<EventKey, string> = {
   member: 'Member',
   bits: 'Bits',
   kicks: 'KICKs',
+  jewels: 'Jewels',
   tip: 'Tip',
   superchat: 'Super Chat',
   raid: 'Raid',
@@ -430,6 +448,7 @@ export const EVENT_SAMPLE: Record<
   member: { kind: 'subscription', platform: 'youtube' },
   bits: { kind: 'platform_gift', platform: 'twitch' },
   kicks: { kind: 'platform_gift', platform: 'kick' },
+  jewels: { kind: 'platform_gift', platform: 'youtube' },
   tip: { kind: 'tip' },
   superchat: { kind: 'paid_message' },
   raid: { kind: 'raid' },
@@ -555,6 +574,7 @@ export const SUGGESTED_SOUND: Record<EventKey, PlayableSound> = {
   gift: 'bloom',
   bits: 'tally',
   kicks: 'tally',
+  jewels: 'tally',
   tip: 'tally',
   superchat: 'tally',
   raid: 'lift',
@@ -565,7 +585,8 @@ export function suggestedSound(
   key: EventKey,
   v: Pick<DesignVariation, 'condition'>,
 ): PlayableSound {
-  const paid = key === 'tip' || key === 'superchat' || key === 'bits' || key === 'kicks'
+  const paid =
+    key === 'tip' || key === 'superchat' || key === 'bits' || key === 'kicks' || key === 'jewels'
   return paid && v.condition?.type === 'amount_at_least' ? 'bloom' : SUGGESTED_SOUND[key]
 }
 /**
@@ -575,23 +596,41 @@ export function suggestedSound(
  */
 export function withSuggestedSounds<D extends Design>(d: D): D {
   if (d.kind !== 'alert') return d
+  const mapSound = (key: EventKey, vs: DesignVariation[]) => ({
+    variations: vs.map((v) =>
+      v.look.sound.ref
+        ? v
+        : {
+            ...v,
+            look: { ...v.look, sound: { ...v.look.sound, builtin: suggestedSound(key, v) } },
+          },
+    ),
+  })
   const events: AlertContent['events'] = { ...d.content.events }
-  for (const key of EVENT_KEYS) {
+  for (const key of BASE_EVENT_KEYS) {
     const own = d.content.events[key]?.variations
     const vs = own ?? structuredClone(looksFor(d, key)).map((v, i) => ({ ...v, id: `${key}-${i}` }))
-    if (vs.length === 0) continue
-    events[key] = {
-      variations: vs.map((v) =>
-        v.look.sound.ref
-          ? v
-          : {
-              ...v,
-              look: { ...v.look, sound: { ...v.look.sound, builtin: suggestedSound(key, v) } },
-            },
-      ),
+    if (vs.length > 0) events[key] = mapSound(key, vs)
+  }
+  if (d.content.events.jewels?.variations?.length) {
+    events.jewels = mapSound('jewels', d.content.events.jewels.variations)
+  }
+  const platform_events: AlertContent['platform_events'] | undefined = d.content.platform_events
+    ? structuredClone(d.content.platform_events)
+    : undefined
+  if (platform_events) {
+    for (const map of Object.values(platform_events)) {
+      if (!map) continue
+      for (const [key, looks] of Object.entries(map) as [
+        EventKey,
+        { variations: DesignVariation[] } | undefined,
+      ][]) {
+        if (looks?.variations?.length) map[key] = mapSound(key, looks.variations)
+      }
     }
   }
-  return { ...d, content: { ...d.content, events } } as D
+  const content: AlertContent = platform_events ? { events, platform_events } : { events }
+  return { ...d, content } as D
 }
 export const STYLE_LABEL: Record<StyleTag, string> = {
   minimal: 'Minimal',
@@ -729,7 +768,9 @@ export function eventKey(e: FerroEvent): EventKey | null {
     case 'gift_batch':
       return 'gift'
     case 'platform_gift':
-      return k.value.unit === 'kicks' ? 'kicks' : 'bits'
+      if (k.value.unit === 'kicks') return 'kicks'
+      if (k.value.unit === 'jewels') return 'jewels'
+      return 'bits'
     case 'paid_message':
       return 'superchat'
     case 'tip':
@@ -752,6 +793,8 @@ export function fallbacks(key: EventKey): EventKey[] {
       return [key, 'sub']
     case 'kicks':
       return [key, 'bits']
+    case 'jewels':
+      return [key, 'bits']
     case 'superchat':
       return [key, 'tip']
     default:
@@ -759,7 +802,7 @@ export function fallbacks(key: EventKey): EventKey[] {
   }
 }
 
-/** core::design::pick: the look a design gives an event, or null (the rule's look plays). */
+/** core::design::pick: checks `platform_events[platform][key]` before `events[key]`, first match wins on ties. */
 export function pickLook(
   d: Design,
   e: FerroEvent,
@@ -767,23 +810,37 @@ export function pickLook(
   if (d.kind !== 'alert') return null
   const key = eventKey(e)
   if (!key) return null
+  const plat = d.content.platform_events?.[e.platform]
   let looks: { variations: DesignVariation[] } | undefined
   for (const k of fallbacks(key)) {
-    looks = d.content.events[k]
+    looks = plat?.[k]
     if (looks) break
+  }
+  if (!looks) {
+    for (const k of fallbacks(key)) {
+      looks = d.content.events[k]
+      if (looks) break
+    }
   }
   if (!looks) return null
   let best: DesignVariation | null = null
   for (const v of looks.variations)
-    if (v.condition && matches(v.condition, e) && (best === null || v.priority >= best.priority))
+    if (v.condition && matches(v.condition, e) && (best === null || v.priority > best.priority))
       best = v
   const v = best ?? looks.variations.find((x) => x.condition === null) ?? null
   return v ? { key, variation: v } : null
 }
 
-/** The variation for a design event key directly (the designer's "Preview as"). */
-export function looksFor(d: Design, key: EventKey): DesignVariation[] {
+/** The variation for a design event key directly (the designer's or platform editor's preview). */
+export function looksFor(d: Design, key: EventKey, platform?: Platform): DesignVariation[] {
   if (d.kind !== 'alert') return []
+  const plat = platform ? d.content.platform_events?.[platform] : undefined
+  if (plat) {
+    for (const k of fallbacks(key)) {
+      const l = plat[k]
+      if (l) return l.variations
+    }
+  }
   for (const k of fallbacks(key)) {
     const l = d.content.events[k]
     if (l) return l.variations
@@ -829,6 +886,7 @@ export function renderOnto(
   v: DesignVariation,
   e: FerroEvent,
 ): RenderedAlert {
+  if (alert.custom) return alert
   const look = v.look
   const title_parts = textParts(look.title, e)
   const body_parts = textParts(look.body, e)
@@ -871,6 +929,30 @@ export function stripBrand<T extends Design>(d: T): T {
   return c
 }
 
+function conditionUsesV2(c: Condition): boolean {
+  if (c.type === 'tier_is') return true
+  if (c.type === 'all' || c.type === 'any') return c.of.some(conditionUsesV2)
+  return false
+}
+
+/** True when a design uses 4.0-only fields (`platform_events`, `jewels`, `tier_is`). */
+export function usesV2DesignFeatures(d: Design): boolean {
+  if (d.kind !== 'alert') return false
+  const platKeys = Object.keys(d.content.platform_events ?? {})
+  if (platKeys.length > 0 || d.content.events.jewels !== undefined) return true
+  for (const looks of Object.values(d.content.events)) {
+    for (const v of looks?.variations ?? []) {
+      if (v.condition && conditionUsesV2(v.condition)) return true
+    }
+  }
+  return false
+}
+
+/** Minimum design schema (`1` compatible with 3.x, `2` when 4.0-only fields are used). */
+export function requiredDesignSchema(d: Design): 1 | 2 {
+  return usesV2DesignFeatures(d) ? 2 : 1
+}
+
 /** core::design::Design::into_user: never built-in, branded or Pro; fresh id and times. */
 export function intoUser<T extends Design>(
   d: T,
@@ -888,11 +970,19 @@ export function intoUser<T extends Design>(
     origin,
     created_at: now,
     updated_at: now,
-    schema: 1,
+    schema: requiredDesignSchema(c),
   }
 }
 
 const LAYER_MEDIA_KEYS = ['media', 'alt_media', 'poster', 'on_show_media', 'loop_media'] as const
+
+function alertLooksList(c: AlertContent): ({ variations: DesignVariation[] } | undefined)[] {
+  const out = [...Object.values(c.events)]
+  for (const map of Object.values(c.platform_events ?? {})) {
+    if (map) out.push(...Object.values(map))
+  }
+  return out
+}
 
 /** Library media ids a design uses (not bundled `asset:` files). */
 export function designMediaIds(d: Design): string[] {
@@ -901,7 +991,7 @@ export function designMediaIds(d: Design): string[] {
     if (typeof r === 'string' && r && !r.startsWith('asset:') && !out.includes(r)) out.push(r)
   }
   if (d.kind === 'alert')
-    for (const l of Object.values(d.content.events))
+    for (const l of alertLooksList(d.content))
       for (const v of l?.variations ?? []) {
         push(v.look.media.ref)
         push(v.look.sound.ref)
@@ -924,7 +1014,7 @@ export function remapMedia<T extends Design>(d: T, map: Record<string, string>):
   const c = structuredClone(d)
   const swap = (r: string | null) => (r && map[r] ? map[r] : r)
   if (c.kind === 'alert')
-    for (const l of Object.values(c.content.events))
+    for (const l of alertLooksList(c.content))
       for (const v of l?.variations ?? []) {
         v.look.media.ref = swap(v.look.media.ref)
         v.look.sound.ref = swap(v.look.sound.ref)
@@ -1664,6 +1754,7 @@ function checkCondition(path: string, c: Condition, depth: number): string | nul
         return `${path}.currency: use a 3-letter currency code like INR.`
       return null
     case 'tier_at_least':
+    case 'tier_is':
       return within(`${path}.tier`, c.tier, 1, 3)
     case 'months_at_least':
       return within(`${path}.months`, c.months, 0, 1200, ' months')
@@ -1773,9 +1864,39 @@ function validateScene(path: string, s: Scene): string | null {
   return e ? `${path}.layers: ${e}.` : null
 }
 
+function validateAlertLooksMap(
+  entries: [EventKey, { variations: DesignVariation[] }][],
+  prefix: string,
+): string | null {
+  for (const [key, looks] of entries) {
+    const base = `${prefix}.${key}`
+    if (!EVENT_KEYS.includes(key)) return `${base}: that isn't an event Ferrocast alerts on.`
+    if (looks.variations.length === 0 || looks.variations.length > MAX_VARIATIONS)
+      return `${base}: needs 1 to ${MAX_VARIATIONS} looks.`
+    if (looks.variations.filter((v) => v.condition === null).length !== 1)
+      return `${base}: needs exactly one default look (a look without a condition).`
+    const ids = new Set<string>()
+    for (const [i, v] of looks.variations.entries()) {
+      const p = `${base}.variations[${i}]`
+      if (!slug(v.id, 64)) return `${p}.id: use letters, digits, dots, dashes or underscores.`
+      if (ids.has(v.id)) return `${p}.id: two looks share the id "${v.id}".`
+      ids.add(v.id)
+      const vn = Array.from(v.name.trim()).length
+      if (vn === 0 || vn > 40) return `${p}.name: give the look a name of 1 to 40 characters.`
+      if (v.condition) {
+        const e = checkCondition(`${p}.condition`, v.condition, 0)
+        if (e) return e
+      }
+      const e = validateLook(`${p}.look`, v.look)
+      if (e) return e
+    }
+  }
+  return null
+}
+
 /** core::design::Design::validate: the message (naming the field) or null when fine. */
 export function validateDesign(d: Design): string | null {
-  if (d.schema > DESIGN_SCHEMA)
+  if (d.schema > MAX_DESIGN_SCHEMA)
     return `This design was made by a newer Ferrocast (design format ${d.schema}). Update Ferrocast, then try again.`
   if (!slug(d.id, 80)) return 'id: use letters, digits, dots, dashes or underscores (up to 80).'
   const n = Array.from(d.name.trim()).length
@@ -1798,29 +1919,28 @@ export function validateDesign(d: Design): string | null {
         EventKey,
         { variations: DesignVariation[] },
       ][]
-      if (entries.length === 0) return 'content.events: add a look for at least one event.'
-      for (const [key, looks] of entries) {
-        const base = `content.events.${key}`
-        if (!EVENT_KEYS.includes(key)) return `${base}: that isn't an event Ferrocast alerts on.`
-        if (looks.variations.length === 0 || looks.variations.length > MAX_VARIATIONS)
-          return `${base}: needs 1 to ${MAX_VARIATIONS} looks.`
-        if (looks.variations.filter((v) => v.condition === null).length !== 1)
-          return `${base}: needs exactly one default look (a look without a condition).`
-        const ids = new Set<string>()
-        for (const [i, v] of looks.variations.entries()) {
-          const p = `${base}.variations[${i}]`
-          if (!slug(v.id, 64)) return `${p}.id: use letters, digits, dots, dashes or underscores.`
-          if (ids.has(v.id)) return `${p}.id: two looks share the id "${v.id}".`
-          ids.add(v.id)
-          const vn = Array.from(v.name.trim()).length
-          if (vn === 0 || vn > 40) return `${p}.name: give the look a name of 1 to 40 characters.`
-          if (v.condition) {
-            const e = checkCondition(`${p}.condition`, v.condition, 0)
-            if (e) return e
-          }
-          const e = validateLook(`${p}.look`, v.look)
-          if (e) return e
-        }
+      const platEntries = Object.entries(d.content.platform_events ?? {}) as [
+        Platform,
+        Partial<Record<EventKey, { variations: DesignVariation[] }>>,
+      ][]
+      // Platform-only content needs a look in some platform's map: `platform_events: { twitch: {} }`
+      // has nothing to pick (the engine checks the same).
+      if (
+        entries.length === 0 &&
+        platEntries.every(([, map]) => Object.keys(map ?? {}).length === 0)
+      )
+        return 'content.events: add a look for at least one event.'
+      const baseErr = validateAlertLooksMap(entries, 'content.events')
+      if (baseErr) return baseErr
+      for (const [plat, map] of platEntries) {
+        if (plat === 'facebook' || plat === 'ferrocast')
+          return `content.platform_events.${plat}: that platform doesn't have stream alerts.`
+        const platMapEntries = Object.entries(map ?? {}) as [
+          EventKey,
+          { variations: DesignVariation[] },
+        ][]
+        const err = validateAlertLooksMap(platMapEntries, `content.platform_events.${plat}`)
+        if (err) return err
       }
       return null
     }
@@ -1908,6 +2028,7 @@ export const EVENT_TEXT: Record<EventKey, { title: string; body: string }> = {
   member: { title: '{name} became a member', body: '{message}' },
   bits: { title: '{name} cheered {value}', body: '{message}' },
   kicks: { title: '{name} sent {value}', body: '{message}' },
+  jewels: { title: '{name} sent {value}', body: '{message}' },
   tip: { title: '{name} tipped {amount}', body: '{message}' },
   superchat: { title: '{name} sent {amount}', body: '{message}' },
   raid: { title: '{name} is raiding with {viewers_text}', body: 'Say hi to the raiders' },
@@ -1920,7 +2041,8 @@ export function eventsFrom(
   perEvent: Partial<Record<EventKey, Partial<AlertLook>>> = {},
 ) {
   const events: Partial<Record<EventKey, { variations: DesignVariation[] }>> = {}
-  for (const key of EVENT_KEYS) {
+  const keys = perEvent.jewels ? EVENT_KEYS : BASE_EVENT_KEYS
+  for (const key of keys) {
     const look: AlertLook = {
       ...structuredClone(base),
       ...EVENT_TEXT[key],
@@ -2004,10 +2126,15 @@ export function hasAmount(key: EventKey): boolean {
 /** A sample event for a look key, as the designer previews and tests it. */
 export function designSample(
   key: EventKey,
-  opts: { amount?: number | null; longName?: boolean } = {},
+  opts: { amount?: number | null; longName?: boolean; platform?: Platform } = {},
 ): FerroEvent | null {
   const s = EVENT_SAMPLE[key]
-  let e = s.platform ? sample(s.kind, s.platform) : anySample(s.kind)
+  const plat =
+    opts.platform && opts.platform !== 'facebook' && opts.platform !== 'ferrocast'
+      ? opts.platform
+      : s.platform
+  let e = plat ? (sample(s.kind, plat) ?? anySample(s.kind)) : anySample(s.kind)
+  if (!e && s.platform) e = sample(s.kind, s.platform)
   if (!e) return null
   if (s.months !== undefined && e.kind.type === 'subscription') e.kind.months = s.months
   if (opts.amount !== undefined && opts.amount !== null && opts.amount > 0)
@@ -2036,6 +2163,7 @@ export function previewAlert(
     longName?: boolean
     variationId?: string | null
     id?: string
+    platform?: Platform
   } = {},
 ): RenderedAlert | null {
   const e = designSample(key, opts)
@@ -2047,7 +2175,7 @@ export function previewAlert(
   if (!rule || !variation) return null
   const base = render(opts.id ?? `preview-${key}`, rule, variation, e)
   const forced = opts.variationId
-    ? looksFor(d, key).find((v) => v.id === opts.variationId)
+    ? looksFor(d, key, opts.platform).find((v) => v.id === opts.variationId)
     : undefined
   if (forced) return renderOnto(base, d, key, forced, e)
   const picked = pickLook(d, e)

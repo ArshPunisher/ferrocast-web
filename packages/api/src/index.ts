@@ -45,6 +45,8 @@ export {
   checkCustomHtml,
   isValidFieldKey,
   pick,
+  platformsForKind,
+  platformsForKinds,
   render as renderAlert,
   select as selectAlert,
   validateCustomVariation,

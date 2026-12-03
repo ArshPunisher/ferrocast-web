@@ -37,7 +37,7 @@ export type StoreFault =
 
 export interface DemoStoreHost {
   allDesigns(): Design[]
-  addDesign(d: Design): void
+  addDesign(d: Design): Design
   deleteDesign(id: string): void
   activeAlert(): string | null
   setActiveAlert(id: string | null): void
@@ -1121,13 +1121,22 @@ export class DemoStore implements DemoFeature {
         idMap.set(src.id, had ?? this.host.newId())
         if (!had) newDesignIds.push(idMap.get(src.id) as string)
       }
+      const now = this.host.now()
       for (const src of item.bundle_designs) {
+        const had = mode === 'update' ? kept.get(src.id) : undefined
         const next: Design = clone(src)
         next.id = idMap.get(src.id) ?? this.host.newId()
         next.built_in = false
         next.branded = false
         next.pro = false
         next.origin = { type: 'import', from: `store:${item.id}` }
+        if (!had) {
+          next.created_at = now
+          next.updated_at = now
+        } else {
+          const cur = prev_designs.find((p) => p.id === next.id)
+          next.updated_at = cur ? Math.max(now, cur.updated_at + 1) : now
+        }
         if (
           next.kind === 'theme' &&
           next.content.alert_design &&
@@ -1137,8 +1146,7 @@ export class DemoStore implements DemoFeature {
         }
         const err = validateDesign(next)
         if (err) throw new HttpError(422, 'store_unsafe_package', err)
-        this.host.addDesign(next)
-        createdDesigns.push(clone(next))
+        createdDesigns.push(this.host.addDesign(next))
         nextMap.set(src.id, next.id)
       }
       if (mode === 'update' && existing) {
@@ -1487,7 +1495,9 @@ export class DemoStore implements DemoFeature {
       }
     }
     for (const d of snap.prev_designs) {
-      this.host.addDesign(clone(d))
+      const next = clone(d)
+      next.updated_at = Math.max(this.host.now(), d.updated_at + 1)
+      this.host.addDesign(next)
     }
     if (
       snap.cleared_active_alert !== null &&

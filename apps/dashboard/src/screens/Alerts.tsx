@@ -80,6 +80,7 @@ const COND_LABEL: Record<CondType, string> = {
   amount_at_least: 'Amount is at least',
   amount_below: 'Amount is below',
   tier_at_least: 'Sub tier is at least',
+  tier_is: 'Sub tier is',
   months_at_least: 'Months subscribed at least',
   platform_is: 'Comes from',
   is_gifted: 'Is a gift',
@@ -105,6 +106,7 @@ function defaultCondition(t: CondType): Condition {
     case 'amount_below':
       return { type: t, value: 500, currency: null }
     case 'tier_at_least':
+    case 'tier_is':
       return { type: t, tier: 2 }
     case 'months_at_least':
       return { type: t, months: 12 }
@@ -203,7 +205,7 @@ function ConditionEditor({
           </Field>
         </div>
       )}
-      {c.type === 'tier_at_least' && (
+      {(c.type === 'tier_at_least' || c.type === 'tier_is') && (
         <Field label="Tier">
           {(p) => (
             <Select
@@ -810,7 +812,7 @@ function RuleEditor({
                 <div
                   role="group"
                   aria-label="Preview"
-                  className="pointer-events-auto inline-flex max-w-full flex-wrap items-center gap-1 rounded-[10px] border border-line-strong bg-surface-1/95 p-1 pl-2.5 text-text shadow-1 backdrop-blur-sm"
+                  className="pointer-events-auto inline-flex max-w-full flex-wrap items-center gap-1 rounded-[10px] border border-line-strong bg-surface-1 p-1 pl-2.5 text-text shadow-1"
                 >
                   <span aria-hidden="true" className="mr-1 text-[12.5px] font-semibold text-text">
                     Preview
@@ -848,7 +850,7 @@ function RuleEditor({
                   <button
                     type="button"
                     onClick={() => setReplay((n) => n + 1)}
-                    className="fc-press inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-line-strong bg-surface-1/95 px-2.5 text-[13.5px] font-semibold text-text shadow-1 backdrop-blur-sm hover:border-text-3 hover:bg-surface-2 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none sm:h-9 sm:px-3 sm:text-[14px]"
+                    className="fc-press inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-line-strong bg-surface-1 px-2.5 text-[13.5px] font-semibold text-text shadow-1 hover:border-text-3 hover:bg-surface-2 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none sm:h-9 sm:px-3 sm:text-[14px]"
                   >
                     <ArrowCounterClockwise size={15} aria-hidden="true" />
                     Replay
@@ -862,7 +864,7 @@ function RuleEditor({
                         unlockAudio()
                         setSound((x) => !x)
                       }}
-                      className="fc-press inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-line-strong bg-surface-1/95 px-2.5 text-[13.5px] font-semibold text-text shadow-1 backdrop-blur-sm hover:border-text-3 hover:bg-surface-2 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none sm:h-9 sm:px-3 sm:text-[14px]"
+                      className="fc-press inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-line-strong bg-surface-1 px-2.5 text-[13.5px] font-semibold text-text shadow-1 hover:border-text-3 hover:bg-surface-2 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none sm:h-9 sm:px-3 sm:text-[14px]"
                     >
                       {sound ? (
                         <SpeakerHigh size={15} aria-hidden="true" />
@@ -872,7 +874,7 @@ function RuleEditor({
                       Mute
                     </button>
                   ) : (
-                    <span className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-line-strong bg-surface-1/95 px-2.5 text-[13.5px] font-semibold text-text-2 shadow-1 backdrop-blur-sm sm:h-9 sm:px-3 sm:text-[14px]">
+                    <span className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-line-strong bg-surface-1 px-2.5 text-[13.5px] font-semibold text-text-2 shadow-1 sm:h-9 sm:px-3 sm:text-[14px]">
                       <SpeakerSlash size={15} aria-hidden="true" /> No sound
                     </span>
                   )}

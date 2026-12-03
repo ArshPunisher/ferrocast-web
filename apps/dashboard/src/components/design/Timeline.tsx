@@ -3,6 +3,7 @@ import { Lightning } from '@phosphor-icons/react'
 import {
   IDLE_INFO,
   IN_INFO,
+  MAX_DURATION_MS,
   OUT_INFO,
   SOUND_LABEL,
   TEXT_INFO,
@@ -32,7 +33,7 @@ type Handle = 'in' | 'out' | 'end' | 'delay'
 const LIMITS: Record<Handle, [number, number, number]> = {
   in: [150, 1500, 50],
   out: [150, 1500, 50],
-  end: [2000, 20_000, 500],
+  end: [2000, MAX_DURATION_MS, 500],
   delay: [0, 3000, 100],
 }
 

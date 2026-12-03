@@ -106,6 +106,47 @@ describe('Community Store client & demo engine (R37)', () => {
     )
   })
 
+  it('bumps updated_at on Store install, update, update-undo, and uninstall-undo', async () => {
+    const { demo, store, client } = setup()
+    const before = Date.now()
+    const inst = await store.install('intermission-slate')
+    const afterInstall = Date.now()
+    const v1 = inst.designs[0]!
+    expect(v1.created_at).toBeGreaterThanOrEqual(before)
+    expect(v1.created_at).toBeLessThanOrEqual(afterInstall)
+    expect(v1.updated_at).toBe(v1.created_at)
+
+    demo.bumpStoreItemVersion('intermission-slate', '1.2.0')
+    await store.catalog(true)
+    const upd = await store.update('intermission-slate')
+    const v2 = await client.design(v1.id)
+    expect(v2.created_at).toBe(v1.created_at)
+    expect(v2.updated_at).toBeGreaterThan(v1.updated_at)
+    await expect(client.saveDesign({ ...v1, name: 'Stale v1' })).rejects.toMatchObject({
+      status: 409,
+      code: 'design_changed',
+    } satisfies Partial<ApiError>)
+
+    await store.undo(upd.undo.token)
+    const afterUpdateUndo = await client.design(v1.id)
+    expect(afterUpdateUndo.updated_at).toBeGreaterThan(v2.updated_at)
+    await expect(client.saveDesign({ ...v2, name: 'Stale v2' })).rejects.toMatchObject({
+      status: 409,
+      code: 'design_changed',
+    } satisfies Partial<ApiError>)
+
+    const removed = await store.uninstall('intermission-slate')
+    await store.undo(removed.undo.token)
+    const afterUninstallUndo = await client.design(v1.id)
+    expect(afterUninstallUndo.updated_at).toBeGreaterThan(afterUpdateUndo.updated_at)
+    await expect(
+      client.saveDesign({ ...afterUpdateUndo, name: 'Stale pre-uninstall' }),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: 'design_changed',
+    } satisfies Partial<ApiError>)
+  })
+
   it('keeps installed items working and uninstallable even when catalog verification fails', async () => {
     const { demo, store } = setup()
     await store.install('foundry-goal-widget')

@@ -3,7 +3,7 @@
 // Look, Text, Sound and Motion beside a sticky preview, with an Advanced switch. The view
 // is remembered per person. Theme, scene and widget designs open their own editors.
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowArcLeft,
   ArrowArcRight,
@@ -33,6 +33,7 @@ import {
   baseLook,
   errorSentence,
   hasAmount,
+  isDesignChanged,
   looksFor,
   previewAlert,
   stripBrand,
@@ -81,9 +82,10 @@ import {
   type SetLook,
 } from '../components/design/inspector'
 import { BrandChip } from '../components/design/brand-chip'
+import { StaleNotice } from '../components/design/StaleNotice'
 import { StylePicker } from '../components/design/StylePicker'
 import { SceneDesigner, WidgetDesigner } from '../components/design/LayoutDesigners'
-import { useHistory, useUndoKeys } from '../lib/history'
+import { useHistory, useUndoKeys, type History } from '../lib/history'
 import { useAction, useClient, useMediaQuery, useResource } from '../lib/hooks'
 import { go, href, leaveTo } from '../lib/router'
 import { galleryTab } from '../components/design/gallery'
@@ -110,7 +112,14 @@ function saveView(v: DesignerView): void {
 }
 
 export function Designer({ id }: { id: string }) {
+  const client = useClient()
   const res = useResource((c) => c.design(id), [id])
+  // Bumped by Reload so the editor starts again from the latest copy (a plain save keeps it).
+  const [epoch, setEpoch] = useState(0)
+  const reloadLatest = async () => {
+    res.set(await client.design(id))
+    setEpoch((n) => n + 1)
+  }
   if (res.error) return <LoadError error={res.error} onRetry={res.reload} />
   if (!res.data)
     return (
@@ -120,16 +129,48 @@ export function Designer({ id }: { id: string }) {
       </div>
     )
   const d = res.data
-  if (d.kind === 'alert') return <AlertDesigner key={d.id} design={d} onSaved={(x) => res.set(x)} />
-  if (d.kind === 'widget')
-    return <WidgetDesigner key={d.id} design={d} onSaved={(x) => res.set(x)} />
-  return <SceneDesigner key={d.id} design={d} onSaved={(x) => res.set(x)} />
+  const key = `${d.id}:${epoch}`
+  const common = { onSaved: (x: Design) => res.set(x), onReload: reloadLatest }
+  if (d.kind === 'alert') return <AlertDesigner key={key} design={d} {...common} />
+  if (d.kind === 'widget') return <WidgetDesigner key={key} design={d} {...common} />
+  return <SceneDesigner key={key} design={d} {...common} />
+}
+
+/** Advances revision fields after a save without discarding edits made while saving. */
+export function applySavedDraft<T extends Design>(
+  h: History<T>,
+  currentDraft: T,
+  saved: Design,
+  sent: Design,
+): void {
+  if (saved.kind !== sent.kind) return
+  if (JSON.stringify(currentDraft) === JSON.stringify(sent)) {
+    h.reset(saved as T)
+    return
+  }
+  h.rebase(
+    (v) =>
+      ({
+        ...v,
+        created_at: saved.created_at,
+        updated_at: saved.updated_at,
+        origin: saved.origin,
+        schema: saved.schema,
+        pro: saved.pro,
+      }) as T,
+  )
 }
 
 /** Saving: your own design is updated; a built-in becomes your own copy (without the mark). */
-export function useDesignSave(design: Design, onSaved: (d: Design) => void) {
+export function useDesignSave(
+  design: Design,
+  onSaved: (d: Design, sent: Design) => void,
+  onReload: () => Promise<unknown>,
+) {
   const client = useClient()
   const { run, busy } = useAction()
+  // Another screen saved this design first: the draft stays and the notice offers Reload.
+  const [stale, setStale] = useState(false)
   const save = async (draft: Design): Promise<Design | undefined> => {
     // A built-in's copy drops the Ferrocast mark layers before it's checked and saved.
     const candidate = design.built_in
@@ -145,25 +186,57 @@ export function useDesignSave(design: Design, onSaved: (d: Design) => void) {
         'save',
         () =>
           client.createDesign({ ...candidate, origin: { type: 'duplicate', from: design.name } }),
-        { success: (d) => `Saved as ${d.name}, your own copy without Ferrocast branding.` },
+        {
+          once: true,
+          success: (d) => `Saved as ${d.name}, your own copy without Ferrocast branding.`,
+        },
       )
       // The draft is saved as the copy: leave without asking to save it again.
       if (mine) leaveTo(href({ name: 'designer', id: mine.id }))
       return mine
     }
-    const saved = await run('save', () => client.saveDesign(draft), { success: 'Design saved.' })
-    if (saved) onSaved(saved)
+    let changed = false
+    const saved = await run(
+      'save',
+      async () => {
+        try {
+          // The copy this editor loaded: a design changed since is refused, nothing written.
+          return await client.saveDesign(draft, design.updated_at)
+        } catch (e) {
+          if (!isDesignChanged(e)) throw e
+          changed = true
+          return undefined
+        }
+      },
+      { once: true, success: (d) => (d ? 'Design saved.' : null) },
+    )
+    if (changed) setStale(true)
+    if (saved) {
+      setStale(false)
+      onSaved(saved, draft)
+    }
     return saved
   }
-  return { save, busy }
+  const notice: ReactNode = stale ? <StaleNotice onReload={onReload} /> : null
+  return { save, busy, notice }
 }
 
-function AlertDesigner({ design, onSaved }: { design: AlertDesign; onSaved: (d: Design) => void }) {
+function AlertDesigner({
+  design,
+  onSaved,
+  onReload,
+}: {
+  design: AlertDesign
+  onSaved: (d: Design) => void
+  onReload: () => Promise<unknown>
+}) {
   const client = useClient()
   const { run, busy } = useAction()
   const h = useHistory<AlertDesign>(design)
   useUndoKeys(h)
   const draft = h.value
+  const draftRef = useRef(draft)
+  draftRef.current = draft
   const [ev, setEv] = useState<EventKey>('tip')
   const [vi, setVi] = useState(0)
   const [view, setView] = useState<DesignerView>(readView)
@@ -194,10 +267,18 @@ function AlertDesigner({ design, onSaved }: { design: AlertDesign; onSaved: (d: 
   const [tick, setTick] = useState<StageTick | null>(null)
   const media = useResource((c) => c.media())
   const stage = useRef<StageHandle>(null)
-  const { save, busy: saving } = useDesignSave(design, (d) => {
-    onSaved(d)
-    if (d.kind === 'alert') h.reset(d)
-  })
+  const {
+    save,
+    busy: saving,
+    notice,
+  } = useDesignSave(
+    design,
+    (d, sent) => {
+      onSaved(d)
+      applySavedDraft(h, draftRef.current, d, sent)
+    },
+    onReload,
+  )
   const dirty = JSON.stringify(draft) !== JSON.stringify(design)
   const leaving = useLeaveGuard(dirty)
   const [askDuplicate, setAskDuplicate] = useState(false)
@@ -295,7 +376,10 @@ function AlertDesigner({ design, onSaved }: { design: AlertDesign; onSaved: (d: 
   const sendTest = async () => {
     // A built-in tests as it is; your own design tests with what's on screen (saved first).
     let target: Design | undefined = design
-    if (!design.built_in && dirty) target = await save(draft)
+    if (!design.built_in && dirty) {
+      if (saving === 'save') return
+      target = await save(draft)
+    }
     if (!target) return
     const s = EVENT_SAMPLE[ev]
     await run(
@@ -313,6 +397,7 @@ function AlertDesigner({ design, onSaved }: { design: AlertDesign; onSaved: (d: 
               : {}),
         }),
       {
+        once: true,
         success:
           design.built_in && dirty
             ? 'Test alert sent with the built-in look. Save your copy to test your changes.'
@@ -339,6 +424,7 @@ function AlertDesigner({ design, onSaved }: { design: AlertDesign; onSaved: (d: 
       onUse={use}
       using={busy === 'use'}
       onDuplicate={() => setAskDuplicate(true)}
+      notice={notice}
     />
   )
   const testBar = (
@@ -376,6 +462,7 @@ function AlertDesigner({ design, onSaved }: { design: AlertDesign; onSaved: (d: 
         variant="primary"
         icon={<PaperPlaneTilt size={15} />}
         busy={busy === 'test'}
+        disabled={saving === 'save'}
         onClick={() => void sendTest()}
         className="ml-auto"
       >
@@ -553,12 +640,14 @@ function AlertDesigner({ design, onSaved }: { design: AlertDesign; onSaved: (d: 
           motion={motionStage}
           onReplay={() => stage.current?.play()}
           brand={design.built_in ? <BrandNote onDuplicate={() => setAskDuplicate(true)} /> : null}
+          saving={saving === 'save'}
           onSave={() => void save(draft)}
           sendButton={
             <Button
               variant="primary"
               icon={<PaperPlaneTilt size={15} />}
               busy={busy === 'test'}
+              disabled={saving === 'save'}
               onClick={() => void sendTest()}
               className="flex-1"
             >
@@ -651,6 +740,7 @@ export function DesignerHeader({
   onUse,
   using,
   onDuplicate,
+  notice,
 }: {
   design: Design
   name: string
@@ -664,100 +754,105 @@ export function DesignerHeader({
   onUse?: () => void
   using?: boolean
   onDuplicate: () => void
+  /** Shown under the header (a refused save says why and offers Reload). */
+  notice?: ReactNode
 }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        <a
-          href={href({
-            name: 'designs',
-            tab: design.built_in ? galleryTab(design) : 'mine',
-          })}
-          className="fc-press inline-flex size-10 items-center justify-center rounded-control text-icon hover:bg-surface-2 hover:text-text"
-          aria-label="Back to designs"
-        >
-          <CaretLeft size={18} />
-        </a>
-        {design.built_in ? (
-          <h1 className="min-w-0 truncate font-display text-2xl font-extrabold tracking-tight">
-            {name}
-          </h1>
-        ) : (
-          // Reads as the page title; a pencil on hover says it can be renamed, and editing shows
-          // a soft fill and an underline instead of a boxed field.
-          <label className="group inline-flex min-w-0 items-center gap-1.5 rounded-control px-1.5 py-0.5 hover:bg-surface-2 focus-within:bg-surface-2 focus-within:shadow-[inset_0_-2px_0_var(--color-accent)]">
-            <input
-              aria-label="Design name"
-              value={name}
-              maxLength={60}
-              size={Math.min(28, Math.max(6, name.length + 1))}
-              spellCheck={false}
-              onChange={(e) => onName(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-              className="min-w-0 bg-transparent font-display text-2xl font-bold tracking-tight text-text outline-none"
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <a
+            href={href({
+              name: 'designs',
+              tab: design.built_in ? galleryTab(design) : 'mine',
+            })}
+            className="fc-press inline-flex size-10 items-center justify-center rounded-control text-icon hover:bg-surface-2 hover:text-text"
+            aria-label="Back to designs"
+          >
+            <CaretLeft size={18} />
+          </a>
+          {design.built_in ? (
+            <h1 className="min-w-0 truncate font-display text-2xl font-extrabold tracking-tight">
+              {name}
+            </h1>
+          ) : (
+            // Reads as the page title; a pencil on hover says it can be renamed, and editing shows
+            // a soft fill and an underline instead of a boxed field.
+            <label className="group inline-flex min-w-0 items-center gap-1.5 rounded-control px-1.5 py-0.5 hover:bg-surface-2 focus-within:bg-surface-2 focus-within:shadow-[inset_0_-2px_0_var(--color-accent)]">
+              <input
+                aria-label="Design name"
+                value={name}
+                maxLength={60}
+                size={Math.min(28, Math.max(6, name.length + 1))}
+                spellCheck={false}
+                onChange={(e) => onName(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                className="min-w-0 bg-transparent font-display text-2xl font-bold tracking-tight text-text outline-none"
+              />
+              <PencilSimple
+                size={16}
+                aria-hidden="true"
+                className="shrink-0 text-icon opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-0"
+              />
+            </label>
+          )}
+          {design.built_in ? <BrandChip label="Built-in" /> : <Badge tone="accent">Mine</Badge>}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {view && onView && (
+            <Segmented
+              label="Designer view"
+              size="sm"
+              value={view}
+              options={[
+                { value: 'stage', label: 'Stage', title: 'Big stage, inspector and timeline' },
+                { value: 'guided', label: 'Guided', title: 'Step by step cards' },
+              ]}
+              onChange={onView}
             />
-            <PencilSimple
-              size={16}
-              aria-hidden="true"
-              className="shrink-0 text-icon opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-0"
-            />
-          </label>
-        )}
-        {design.built_in ? <BrandChip label="Built-in" /> : <Badge tone="accent">Mine</Badge>}
+          )}
+          <IconButton size="sm" label="Undo" disabled={!history.canUndo} onClick={history.undo}>
+            <ArrowArcLeft size={16} />
+          </IconButton>
+          <IconButton size="sm" label="Redo" disabled={!history.canRedo} onClick={history.redo}>
+            <ArrowArcRight size={16} />
+          </IconButton>
+          {onUse && (
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<Play size={14} />}
+              busy={using ?? false}
+              onClick={onUse}
+            >
+              Use
+            </Button>
+          )}
+          {design.built_in ? (
+            <Button
+              size="sm"
+              variant={dirty ? 'primary' : 'secondary'}
+              icon={<Copy size={14} />}
+              busy={saving}
+              onClick={dirty ? onSave : onDuplicate}
+            >
+              {dirty ? 'Save my copy' : 'Duplicate & customise'}
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<Check size={14} />}
+              busy={saving}
+              disabled={!dirty}
+              onClick={onSave}
+            >
+              {dirty ? 'Save' : 'Saved'}
+            </Button>
+          )}
+        </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {view && onView && (
-          <Segmented
-            label="Designer view"
-            size="sm"
-            value={view}
-            options={[
-              { value: 'stage', label: 'Stage', title: 'Big stage, inspector and timeline' },
-              { value: 'guided', label: 'Guided', title: 'Step by step cards' },
-            ]}
-            onChange={onView}
-          />
-        )}
-        <IconButton size="sm" label="Undo" disabled={!history.canUndo} onClick={history.undo}>
-          <ArrowArcLeft size={16} />
-        </IconButton>
-        <IconButton size="sm" label="Redo" disabled={!history.canRedo} onClick={history.redo}>
-          <ArrowArcRight size={16} />
-        </IconButton>
-        {onUse && (
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={<Play size={14} />}
-            busy={using ?? false}
-            onClick={onUse}
-          >
-            Use
-          </Button>
-        )}
-        {design.built_in ? (
-          <Button
-            size="sm"
-            variant={dirty ? 'primary' : 'secondary'}
-            icon={<Copy size={14} />}
-            busy={saving}
-            onClick={dirty ? onSave : onDuplicate}
-          >
-            {dirty ? 'Save my copy' : 'Duplicate & customise'}
-          </Button>
-        ) : (
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={<Check size={14} />}
-            busy={saving}
-            disabled={!dirty}
-            onClick={onSave}
-          >
-            {dirty ? 'Save' : 'Saved'}
-          </Button>
-        )}
-      </div>
+      {notice}
     </div>
   )
 }
@@ -990,6 +1085,7 @@ function GuidedView({
   variationTabs,
   motion,
   brand,
+  saving,
   onSave,
   when,
   sendButton,
@@ -1006,6 +1102,7 @@ function GuidedView({
   motion: MotionStage
   onReplay: () => void
   brand: React.ReactNode
+  saving?: boolean
   onSave: () => void
   when: React.ReactNode
 }) {
@@ -1166,7 +1263,12 @@ function GuidedView({
                           <CaretRight size={15} />
                         </Button>
                       ) : (
-                        <Button variant="secondary" icon={<Check size={16} />} onClick={onSave}>
+                        <Button
+                          variant="secondary"
+                          icon={<Check size={16} />}
+                          busy={Boolean(saving)}
+                          onClick={onSave}
+                        >
                           Save alert
                         </Button>
                       )}
@@ -1193,7 +1295,11 @@ function GuidedView({
         className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 flex gap-2 border-t border-line bg-[color-mix(in_srgb,var(--fc-bg)_94%,transparent)] px-4 py-2.5 backdrop-blur lg:hidden"
       >
         {sendButton}
-        <Button variant="secondary" onClick={() => (last ? onSave() : goTo(step + 1, true))}>
+        <Button
+          variant="secondary"
+          busy={last && Boolean(saving)}
+          onClick={() => (last ? onSave() : goTo(step + 1, true))}
+        >
           {last ? 'Save alert' : `Next: ${STEPS[step + 1]?.label}`}
         </Button>
       </div>

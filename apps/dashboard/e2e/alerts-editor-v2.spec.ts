@@ -183,7 +183,7 @@ test.describe('Alert box editor v2 states (loading, empty, error, success)', () 
     })
     await expect(page.getByRole('heading', { name: 'Alert queue' })).toBeVisible()
     await page.evaluate(() => {
-      location.hash = '#/alerts'
+      location.hash = '#/alerts/legacy'
     })
     await expect(page.getByRole('heading', { name: 'No alert rules' })).toBeVisible()
     const restoreBtn = page.getByRole('button', { name: 'Restore default rules' })

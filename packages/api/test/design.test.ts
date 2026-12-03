@@ -11,6 +11,7 @@ import {
   Template,
   baseLook,
   checkCss,
+  defaultRules,
   normalizeCss,
   designMediaIds,
   designSample,
@@ -20,10 +21,16 @@ import {
   isColor,
   isFontFamily,
   isMediaRef,
+  looksFor,
   newAlertDesign,
+  newVariation,
   pickLook,
   previewAlert,
   remapMedia,
+  renderAlert,
+  renderOnto,
+  requiredDesignSchema,
+  sample,
   validateDesign,
   validateLabelConfig,
   validateLayer,
@@ -758,5 +765,359 @@ describe('demo engine: design routes', () => {
     expect((e as { code: string }).code).toBe('unsupported_type')
     expect(sniff(PNG)?.mime).toBe('image/png')
     expect(sniff(strToU8('<svg/>'))).toBeNull()
+  })
+
+  it('first match wins on equal priority ties and platform_events beat global events', () => {
+    const d = newAlertDesign('Tie and platform')
+    if (d.kind !== 'alert') throw new Error()
+    const tip = d.content.events.tip!
+    tip.variations.push(
+      {
+        id: 'first',
+        name: 'First',
+        condition: { type: 'amount_at_least', value: 100, currency: null },
+        priority: 10,
+        look: baseLook({ frame: 'neon' }),
+      },
+      {
+        id: 'second',
+        name: 'Second',
+        condition: { type: 'amount_at_least', value: 100, currency: null },
+        priority: 10,
+        look: baseLook({ frame: 'comic' }),
+      },
+    )
+    // Fails if pickLook uses `>=` (last match wins).
+    expect(pickLook(d, designSample('tip', { amount: 500 })!)?.variation.id).toBe('first')
+
+    // Jewels fall back to bits until customized; platform_events override global events.
+    const ytJewels = designSample('jewels')!
+    expect(eventKey(ytJewels)).toBe('jewels')
+    expect(pickLook(d, ytJewels)?.variation.id).toBe('bits-0')
+
+    d.content.platform_events = {
+      youtube: {
+        jewels: {
+          variations: [
+            {
+              id: 'yt-jewels-0',
+              name: 'YT Jewels',
+              condition: null,
+              priority: 0,
+              look: baseLook({ title: '{name} sent YT Jewels' }),
+            },
+          ],
+        },
+      },
+    }
+    expect(looksFor(d, 'jewels', 'youtube')[0]?.id).toBe('yt-jewels-0')
+    expect(pickLook(d, ytJewels)?.variation.id).toBe('yt-jewels-0')
+    expect(pickLook(d, designSample('bits')!)?.variation.id).toBe('bits-0')
+    expect(requiredDesignSchema(d)).toBe(2)
+  })
+
+  it('keeps schema 1 unless 4.0-only fields are used, and clones rules per platform atomically', async () => {
+    const plain = newAlertDesign('Compat')
+    expect(requiredDesignSchema(plain)).toBe(1)
+    const createdPlain = await client.createDesign(plain)
+    expect(createdPlain.schema).toBe(1)
+
+    const withTier = newAlertDesign('Tiered')
+    if (withTier.kind !== 'alert') throw new Error()
+    withTier.content.events.sub!.variations.push({
+      id: 'sub-t2',
+      name: 'Tier 2 only',
+      condition: { type: 'tier_is', tier: 2 },
+      priority: 10,
+      look: baseLook(),
+    })
+    expect(requiredDesignSchema(withTier)).toBe(2)
+    const createdV2 = await client.createDesign(withTier)
+    expect(createdV2.schema).toBe(2)
+    const blob = await client.exportDesign(createdV2.id)
+    const imported = await client.importDesign(blob, 'Tiered.ferrodesign')
+    expect(imported.designs[0]?.schema).toBe(2)
+
+    // Clone-on-write creates follow_kick and appends its id to overlays with `follow`.
+    const [main] = await client.overlays()
+    const alertsW = main!.widgets.find((w) => w.kind === 'alerts')!
+    await client.saveOverlay({
+      ...main!,
+      widgets: main!.widgets.map((w) =>
+        w.kind === 'alerts' && w.id === alertsW.id
+          ? { ...w, config: { ...w.config, rule_ids: ['follow', 'sub'] } }
+          : w,
+      ),
+    })
+    const res = await client.cloneRulePlatform('follow', { platform: 'kick' })
+    expect(res.parent.platforms).toEqual(['twitch'])
+    expect(res.created.id).toBe('follow_kick')
+    expect(res.created.platforms).toEqual(['kick'])
+    expect(res.updated_overlay_ids).toContain(main!.id)
+    const after = await client.overlays()
+    const nextW = after.find((o) => o.id === main!.id)!.widgets.find((w) => w.id === alertsW.id)!
+    if (nextW.kind !== 'alerts') throw new Error()
+    expect(nextW.config.rule_ids).toEqual(['follow', 'sub', 'follow_kick'])
+  })
+
+  it('a save from an out-of-date copy is refused with 409 design_changed and writes nothing', async () => {
+    const mine = await client.createDesign(builtinAlert())
+    // Two screens load the same copy; the second to save is stale.
+    const b = await client.saveDesign({ ...mine, name: 'From B' })
+    expect(b.updated_at).toBeGreaterThan(mine.updated_at)
+    const e = await err(client.saveDesign({ ...mine, name: 'From A' }))
+    expect([e.status, e.code]).toEqual([409, 'design_changed'])
+    expect(e.message).toBe('This design changed in another screen. Reload to get the latest.')
+    expect((await client.design(mine.id)).name).toBe('From B')
+    expect((await client.design(mine.id)).updated_at).toBe(b.updated_at)
+    // The latest copy saves again; the revision keeps moving.
+    const again = await client.saveDesign({ ...b, name: 'From A, reloaded' })
+    expect(again.updated_at).toBeGreaterThan(b.updated_at)
+    // The check is on the request: the client sends the copy's own revision, and `null` skips it.
+    const old = await client.saveDesign({ ...mine, name: 'Forced' }, null)
+    expect(old.name).toBe('Forced')
+    // Without the query a raw request still lands (old clients, plugins).
+    const raw = await client.request<Design>('PUT', `/api/v1/designs/${mine.id}`, {
+      ...mine,
+      name: 'Raw',
+    })
+    expect(raw.name).toBe('Raw')
+    expect(
+      (
+        await err(
+          client.request('PUT', `/api/v1/designs/${mine.id}?base_updated_at=soon`, { ...mine }),
+        )
+      ).status,
+    ).toBe(400)
+  })
+
+  it('splitting a rule per platform makes a save from before the split stale', async () => {
+    const copy = await client.duplicateDesign('builtin.forge')
+    if (copy.kind !== 'theme') throw new Error('a theme')
+    const withAlerts: Design = {
+      ...copy,
+      content: {
+        ...copy.content,
+        scenes: copy.content.scenes.map((sc) =>
+          sc.key === 'in_game'
+            ? {
+                ...sc,
+                layers: [
+                  ...sc.layers,
+                  {
+                    id: 'alerts-1',
+                    kind: 'alerts',
+                    x: 100,
+                    y: 100,
+                    w: 800,
+                    h: 300,
+                    config: { theme: 'molten', rule_ids: ['follow', 'sub'] },
+                  } as Widget,
+                ],
+              }
+            : sc,
+        ),
+      },
+    }
+    const loaded = await client.saveDesign(withAlerts)
+    // The Alerts screen splits the rule; the design gains `follow_kick` and a new revision.
+    await client.cloneRulePlatform('follow', { platform: 'kick' })
+    const after = await client.design(copy.id)
+    expect(after.updated_at).toBeGreaterThan(loaded.updated_at)
+    // The editor that still holds `loaded` can't save: that would drop `follow_kick`.
+    const e = await err(client.saveDesign({ ...loaded, name: 'Stale editor' }))
+    expect([e.status, e.code]).toEqual([409, 'design_changed'])
+    const kept = await client.design(copy.id)
+    if (kept.kind !== 'theme') throw new Error('a theme')
+    const widget = kept.content.scenes
+      .find((sc) => sc.key === 'in_game')!
+      .layers.find((w) => w.id === 'alerts-1')
+    if (!widget || widget.kind !== 'alerts') throw new Error('alerts widget')
+    expect(widget.config.rule_ids).toEqual(['follow', 'sub', 'follow_kick'])
+    expect(kept.name).not.toBe('Stale editor')
+  })
+
+  it('a rule cloned for a platform joins the Alerts widgets of the designs overlays follow', async () => {
+    const copy = await client.duplicateDesign('builtin.forge')
+    if (copy.kind !== 'theme') throw new Error('a theme')
+    const withAlerts: Design = {
+      ...copy,
+      content: {
+        ...copy.content,
+        scenes: copy.content.scenes.map((sc) =>
+          sc.key === 'in_game'
+            ? {
+                ...sc,
+                layers: [
+                  ...sc.layers,
+                  {
+                    id: 'alerts-1',
+                    kind: 'alerts',
+                    x: 100,
+                    y: 100,
+                    w: 800,
+                    h: 300,
+                    config: { theme: 'molten', rule_ids: ['follow', 'sub'] },
+                  } as Widget,
+                ],
+              }
+            : sc,
+        ),
+      },
+    }
+    await client.saveDesign(withAlerts)
+    const used = await client.useDesign(copy.id, { scenes: ['in_game'] })
+    const overlayId = used.overlays[0]!.id
+    const ruleIdsOf = (ws: Widget[]) => {
+      const w = ws.find((x) => x.id === 'alerts-1')
+      return w && w.kind === 'alerts' ? w.config.rule_ids : undefined
+    }
+    expect(ruleIdsOf(used.overlays[0]!.widgets)).toEqual(['follow', 'sub'])
+
+    const res = await client.cloneRulePlatform('follow', { platform: 'kick' })
+    expect(res.created.id).toBe('follow_kick')
+    expect(res.updated_overlay_ids).toContain(overlayId)
+
+    // The design's own screen lists the new rule, so the overlay that follows it keeps it...
+    const saved = await client.design(copy.id)
+    if (saved.kind !== 'theme') throw new Error('a theme')
+    const inGame = saved.content.scenes.find((sc) => sc.key === 'in_game')!
+    expect(ruleIdsOf(inGame.layers)).toEqual(['follow', 'sub', 'follow_kick'])
+    // ...when the design is saved again and the overlay is refreshed from it.
+    await client.saveDesign({ ...saved, name: 'Forge, tidied' })
+    const overlay = (await client.overlays()).find((o) => o.id === overlayId)!
+    expect(overlay.design?.follows).toBe(true)
+    expect(ruleIdsOf(overlay.widgets)).toEqual(['follow', 'sub', 'follow_kick'])
+  })
+
+  it('an alert design needs a look somewhere: empty platform maps alone are refused', () => {
+    const d = newAlertDesign('Empty')
+    if (d.kind !== 'alert') throw new Error('an alert design')
+    const events = d.content.events
+    const refusal = 'content.events: add a look for at least one event.'
+
+    d.content.events = {}
+    expect(validateDesign(d)).toBe(refusal)
+    d.content.platform_events = { youtube: {}, kick: {} }
+    expect(validateDesign(d)).toBe(refusal)
+
+    // One look in one platform's map is enough, with no base events at all.
+    d.content.platform_events = { youtube: { member: events.sub! } }
+    expect(validateDesign(d)).toBeNull()
+    // And base events alone are still fine next to an empty platform map.
+    d.content.events = events
+    d.content.platform_events = { kick: {} }
+    expect(validateDesign(d)).toBeNull()
+  })
+
+  it('clone-platform splits only the asked cell: a sibling keeps the other kinds, ids go next to the parent', async () => {
+    const base = (await client.alertRules()).find((r) => r.id === 'follow')!
+    await client.createAlertRule({
+      ...structuredClone(base),
+      id: 'combo',
+      name: 'Follow and raid',
+      kinds: ['follow', 'raid'],
+      platforms: ['twitch', 'kick'],
+    })
+    const [main] = await client.overlays()
+    await client.saveOverlay({
+      ...main!,
+      widgets: main!.widgets.map((w) =>
+        w.kind === 'alerts' ? { ...w, config: { ...w.config, rule_ids: ['combo'] } } : w,
+      ),
+    })
+
+    // Twitch, Follow only: the parent stays on Kick, Twitch Raid is kept by a sibling.
+    const res = await client.cloneRulePlatform('combo', {
+      platform: 'twitch',
+      rule: { ...structuredClone(base), id: 'combo_twitch', kinds: ['follow'], enabled: false },
+    })
+    expect(res.parent.platforms).toEqual(['kick'])
+    expect(res.parent.kinds).toEqual(['follow', 'raid'])
+    expect(res.created).toMatchObject({
+      id: 'combo_twitch',
+      kinds: ['follow'],
+      platforms: ['twitch'],
+    })
+    expect(res.created.enabled).toBe(false)
+    expect(res.sibling).toMatchObject({ kinds: ['raid'], platforms: ['twitch'], enabled: true })
+    const ids = (await client.alertRules()).map((r) => r.id)
+    const at = ids.indexOf('combo')
+    expect(ids.slice(at, at + 3)).toEqual(['combo', 'combo_twitch', res.sibling!.id])
+    const widget = (await client.overlays())
+      .find((o) => o.id === main!.id)!
+      .widgets.find((w) => w.kind === 'alerts')!
+    expect((widget.config as { rule_ids: string[] }).rule_ids).toEqual([
+      'combo',
+      'combo_twitch',
+      res.sibling!.id,
+    ])
+    expect(res.updated_overlay_ids).toContain(main!.id)
+
+    // A rule for one platform with two kinds: the kind goes to a new rule, no sibling is needed.
+    const single = await client.cloneRulePlatform('combo', {
+      platform: 'kick',
+      rule: { ...structuredClone(base), id: 'combo_kick', kinds: ['raid'] },
+    })
+    expect(single.sibling).toBeNull()
+    expect(single.parent).toMatchObject({ id: 'combo', kinds: ['follow'], platforms: ['kick'] })
+    expect(single.created).toMatchObject({ kinds: ['raid'], platforms: ['kick'] })
+  })
+
+  it('clone-platform refuses a malformed rule with 400, and still clones with no rule', async () => {
+    const bad = (rule: unknown) =>
+      err(client.cloneRulePlatform('follow', { platform: 'kick', rule } as never))
+    for (const rule of [
+      { kinds: ['follow'] },
+      { kinds: 'follow', variations: [] },
+      { kinds: [7], variations: [] },
+      [],
+    ]) {
+      const e = await bad(rule)
+      expect([e.status, e.code], JSON.stringify(rule)).toEqual([400, 'invalid'])
+    }
+    // Nothing was split by the refusals; the plain request still works.
+    expect((await client.cloneRulePlatform('follow', { platform: 'kick' })).created.id).toBe(
+      'follow_kick',
+    )
+  })
+
+  it('renderOnto leaves custom HTML alerts untouched, like core::design::render_onto', () => {
+    const rule = defaultRules()[0]!
+    const customVar = {
+      ...newVariation('custom-1', '{name} followed!'),
+      duration_ms: 4200,
+      sound: 'm_custom.mp3',
+      custom_enabled: true,
+      html: '<p>{name}</p>',
+    }
+    const ev = sample('follow', 'twitch')!
+    const customAlert = renderAlert('al-custom', rule, customVar, ev)
+    const d = newAlertDesign('Active')
+    if (d.kind !== 'alert') throw new Error('alert design')
+    const dv = d.content.events.follow!.variations[0]!
+    const out = renderOnto(customAlert, d, 'follow', dv, ev)
+    expect(out.custom).toBeDefined()
+    expect(out.design).toBeUndefined()
+    expect(out.duration_ms).toBe(4200)
+    expect(out.sound).toBe('m_custom.mp3')
+  })
+
+  it('clone-platform rejects non-alert platforms with 400 invalid and caps cloned IDs at 80 chars', async () => {
+    for (const platform of ['facebook', 'ferrocast'] as const) {
+      const e = await err(client.cloneRulePlatform('follow', { platform } as never))
+      expect([e.status, e.code], platform).toEqual([400, 'invalid'])
+    }
+    const follow = (await client.alertRules()).find((r) => r.id === 'follow')!
+    const longId = `long_${'a'.repeat(73)}`
+    expect(longId.length).toBe(78)
+    await client.createAlertRule({
+      ...structuredClone(follow),
+      id: longId,
+      name: 'Long shared follow',
+      platforms: ['twitch', 'kick'],
+    })
+    const res = await client.cloneRulePlatform(longId, { platform: 'kick' })
+    expect(res.created.id.length).toBeLessThanOrEqual(80)
   })
 })
