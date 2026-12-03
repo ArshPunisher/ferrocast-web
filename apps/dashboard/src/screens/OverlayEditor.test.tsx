@@ -847,7 +847,13 @@ describe('OverlayEditor save preserves undo stack (Extra bug #9)', () => {
     const hostB = document.body.appendChild(document.createElement('div'))
     root = createRoot(hostB)
     await act(async () => {
-      root!.render(<SceneDesigner design={sceneDesign} onSaved={vi.fn()} />)
+      root!.render(
+        <SceneDesigner
+          design={sceneDesign}
+          onSaved={vi.fn()}
+          onReload={vi.fn(async () => undefined)}
+        />,
+      )
     })
     await flushTicks(5)
     expect(mediaSpyB).toHaveBeenCalledTimes(1)
