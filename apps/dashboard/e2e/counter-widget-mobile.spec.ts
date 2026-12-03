@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { open } from './helpers'
+import { addFromPanel, open } from './helpers'
 
 const inspector = (page: Page) => page.locator('aside[aria-label="Inspector"]')
 
@@ -9,10 +9,9 @@ test.describe('Counter widget at 375 px', () => {
   }) => {
     await page.setViewportSize({ width: 375, height: 812 })
     await open(page, 'overlays/ov-main')
-    await page.getByRole('button', { name: 'More to add' }).click()
-    await page.getByRole('menuitem', { name: 'Counter' }).click()
+    await addFromPanel(page, /^Counter\b/)
     const ins = inspector(page)
-    await expect(ins.getByRole('heading', { name: 'Counter', level: 3 })).toBeVisible()
+    await expect(ins.getByRole('heading', { name: 'Counter', level: 2 })).toBeVisible()
     await expect(ins.getByTestId('counter-row-twitch')).toContainText('1,904')
 
     // Nothing sticks out of the screen.

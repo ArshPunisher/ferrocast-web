@@ -12,6 +12,7 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import {
   AlignBottom,
@@ -64,6 +65,7 @@ import {
   type LayerConfig,
   type Media,
   type OverlayState,
+  type RenderedAlert,
   type ResolvedLinks,
   type Theme,
   type Widget,
@@ -109,6 +111,12 @@ import { useClient } from '../../lib/hooks'
 import { usePreviewMedia } from '../../lib/media-url'
 import { mp4Codec, type Mp4Codec } from '../../lib/mp4-codec'
 import { hasOpenDialog, isEditableElement, isTextEditingElement } from '../../lib/keys'
+import {
+  nudgeLayerRect,
+  resizeLayerRect,
+  snapDragRect,
+  snapThresholdForScale,
+} from '../stage/geometry'
 
 export interface Layout {
   name: string
@@ -121,7 +129,7 @@ export interface Layout {
 const SNAP = 8
 
 type LayerKind = LayerConfig['type']
-const LAYER_LABEL: Record<LayerKind, string> = {
+export const LAYER_LABEL: Record<LayerKind, string> = {
   image: 'Picture',
   video: 'Video',
   text: 'Text',
@@ -133,7 +141,7 @@ const LAYER_LABEL: Record<LayerKind, string> = {
   music: 'Music',
   sound: 'Sound',
 }
-const LAYER_ICON: Record<LayerKind, typeof TextT> = {
+export const LAYER_ICON: Record<LayerKind, typeof TextT> = {
   image: ImageSquare,
   video: FilmStrip,
   text: TextT,
@@ -172,11 +180,11 @@ const SHAPE_LABEL: Record<NonNullable<Extract<LayerConfig, { type: 'shape' }>['s
   triangle: 'Triangle',
 }
 
-function iconFor(w: Widget) {
+export function iconFor(w: Widget) {
   return w.kind === 'layer' ? (LAYER_ICON[w.config.type] ?? Shapes) : kindInfo(w.kind).icon
 }
 
-function newLayer(
+export function newLayer(
   type: Exclude<LayerKind, 'brand'>,
   o: { width: number; height: number },
   media?: string,
@@ -344,10 +352,13 @@ function useViewportLockMedia(enabled: boolean): boolean {
   return matches
 }
 
-function Canvas({
+const noopUploaded = (_m: Media): void => {}
+
+export function Canvas({
   layout,
   selected,
   onSelect,
+  onChange,
   onPatch,
   preview,
   state,
@@ -356,27 +367,59 @@ function Canvas({
   fitViewport = false,
   canvasRef,
   media,
+  explicitSize,
+  fitResponsive = false,
+  snapEnabled = true,
+  snapMode = 'grid',
+  nudgeMode = 'grid',
+  showGrid = true,
+  showDimensionBadge = false,
+  testAlert,
 }: {
   layout: Layout
   selected: string | null
   onSelect: (id: string | null) => void
-  onPatch: (id: string, fn: (w: Widget) => Widget, opts?: { merge?: boolean }) => void
+  onChange: (w: Widget, opts?: { merge?: boolean }) => void
+  /** Patches the latest copy of a widget (drags and nudges); `onChange` stands in when absent. */
+  onPatch?:
+    ((id: string, fn: (w: Widget) => Widget, opts?: { merge?: boolean }) => void) | undefined
   preview: boolean
   state: OverlayState
   readOnly: boolean
   brandLocked: boolean
-  fitViewport?: boolean
-  canvasRef?: React.RefObject<HTMLDivElement | null>
-  /** The streamer's library, for the live view's pictures and videos (`null` while still loading). */
+  fitViewport?: boolean | undefined
+  canvasRef?: React.RefObject<HTMLDivElement | null> | undefined
+  /** The streamer's library, for the live view's pictures and videos. */
   media?: Media[] | null | undefined
+  explicitSize?: { width: number; height: number; scale: number } | undefined
+  fitResponsive?: boolean | undefined
+  snapEnabled?: boolean | undefined
+  snapMode?: 'grid' | 'guides' | undefined
+  nudgeMode?: 'grid' | 'pixel' | undefined
+  showGrid?: boolean | undefined
+  showDimensionBadge?: boolean | undefined
+  testAlert?: { key: number; alert: RenderedAlert } | null | undefined
 }) {
   const previewMedia = usePreviewMedia(layout.widgets, media)
+  /** Moves, resizes and nudges go through the latest copy of the widget when the editor offers one. */
+  const patchRect = (
+    id: string,
+    rect: { x?: number; y?: number; w?: number; h?: number },
+    opts?: { merge?: boolean },
+  ) => {
+    if (onPatch) {
+      onPatch(id, (cur) => ({ ...cur, ...rect }), opts)
+      return
+    }
+    const cur = layout.widgets.find((x) => x.id === id)
+    if (cur) onChange(clampWidget({ ...cur, ...rect }, layout), opts)
+  }
   /** The mark of a built-in can't be moved either (it's kept, as placed by the design). */
   const fixed = (w: Widget) => readOnly || !!w.locked || (brandLocked && isBrandLayer(w))
   const stageRef = useRef<HTMLDivElement>(null)
   const localBox = useRef<HTMLDivElement>(null)
   const box = canvasRef ?? localBox
-  const lockedDesktop = useViewportLockMedia(fitViewport)
+  const lockedDesktop = useViewportLockMedia(fitViewport && !explicitSize)
   const [stageSize, setStageSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 })
   const [measuredScale, setMeasuredScale] = useState(0.5)
   const drag = useRef<{
@@ -389,7 +432,7 @@ function Canvas({
   const [guides, setGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] })
 
   useLayoutEffect(() => {
-    if (!lockedDesktop) return
+    if (!lockedDesktop || explicitSize) return
     const stage = stageRef.current
     if (!stage) return
     const syncStage = () => {
@@ -417,14 +460,15 @@ function Canvas({
       if (raf) cancelAnimationFrame(raf)
       ro.disconnect()
     }
-  }, [lockedDesktop])
+  }, [lockedDesktop, explicitSize])
 
-  const frame = lockedDesktop
-    ? containSize(stageSize.w, stageSize.h, layout.width, layout.height)
-    : null
+  const frame =
+    !explicitSize && lockedDesktop
+      ? containSize(stageSize.w, stageSize.h, layout.width, layout.height)
+      : null
 
   useLayoutEffect(() => {
-    if (lockedDesktop) return
+    if (lockedDesktop || explicitSize) return
     const el = box.current
     if (!el) return
     const syncScale = () => {
@@ -452,9 +496,15 @@ function Canvas({
       if (raf) cancelAnimationFrame(raf)
       ro.disconnect()
     }
-  }, [lockedDesktop, box, layout.width])
+  }, [lockedDesktop, explicitSize, box, layout.width])
 
-  const scale = frame ? frame.scale : measuredScale
+  const scale = explicitSize
+    ? Number.isFinite(explicitSize.scale) && explicitSize.scale > 0
+      ? explicitSize.scale
+      : 1e-4
+    : frame
+      ? frame.scale
+      : measuredScale
 
   const previewOverlay = useMemo(
     () => ({
@@ -498,60 +548,93 @@ function Canvas({
     onSelect(w.id)
     if (fixed(w)) return
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-    drag.current = {
-      id: w.id,
-      mode,
-      sx: e.clientX,
-      sy: e.clientY,
-      start: { x: w.x, y: w.y, w: w.w, h: w.h },
-    }
+    drag.current = { id: w.id, mode, sx: e.clientX, sy: e.clientY, start: w }
   }
   const onMove = (e: ReactPointerEvent) => {
     const d = drag.current
     if (!d) return
     const dx = (e.clientX - d.sx) / scale
     const dy = (e.clientY - d.sy) / scale
+    let rect: { x: number; y: number } | { w: number; h: number }
     if (d.mode === 'move') {
-      let x = snap(d.start.x + dx)
-      let y = snap(d.start.y + dy)
-      const { xs, ys } = lines(d.id)
-      const sx = nearest(
-        [d.start.x + dx, d.start.x + dx + d.start.w / 2, d.start.x + dx + d.start.w],
-        xs,
-      )
-      const sy = nearest(
-        [d.start.y + dy, d.start.y + dy + d.start.h / 2, d.start.y + dy + d.start.h],
-        ys,
-      )
-      if (sx) x = Math.round(d.start.x + dx + sx.shift)
-      if (sy) y = Math.round(d.start.y + dy + sy.shift)
-      setGuides({ x: sx ? [sx.at] : [], y: sy ? [sy.at] : [] })
-      onPatch(d.id, (cur) => ({ ...cur, x, y }), { merge: true })
+      if (snapMode === 'guides') {
+        const rawX = d.start.x + dx
+        const rawY = d.start.y + dy
+        if (snapEnabled) {
+          const targets = layout.widgets
+            .filter((w) => w.id !== d.id)
+            .map((w) => ({ id: w.id, rect: w, visible: !w.hidden }))
+          const res = snapDragRect(
+            { x: rawX, y: rawY, w: d.start.w, h: d.start.h },
+            { width: layout.width, height: layout.height },
+            targets,
+            { threshold: snapThresholdForScale(scale) },
+          )
+          setGuides({ x: res.guidesX, y: res.guidesY })
+          rect = { x: res.x, y: res.y }
+        } else {
+          setGuides({ x: [], y: [] })
+          rect = { x: Math.round(rawX), y: Math.round(rawY) }
+        }
+      } else {
+        let x = snapEnabled ? snap(d.start.x + dx) : Math.round(d.start.x + dx)
+        let y = snapEnabled ? snap(d.start.y + dy) : Math.round(d.start.y + dy)
+        if (snapEnabled) {
+          const { xs, ys } = lines(d.id)
+          const sx = nearest(
+            [d.start.x + dx, d.start.x + dx + d.start.w / 2, d.start.x + dx + d.start.w],
+            xs,
+          )
+          const sy = nearest(
+            [d.start.y + dy, d.start.y + dy + d.start.h / 2, d.start.y + dy + d.start.h],
+            ys,
+          )
+          if (sx) x = Math.round(d.start.x + dx + sx.shift)
+          if (sy) y = Math.round(d.start.y + dy + sy.shift)
+          setGuides({ x: sx ? [sx.at] : [], y: sy ? [sy.at] : [] })
+        } else {
+          setGuides({ x: [], y: [] })
+        }
+        rect = { x, y }
+      }
     } else {
-      const w = snap(d.start.w + dx)
-      const h = snap(d.start.h + dy)
-      onPatch(d.id, (cur) => ({ ...cur, w, h }), { merge: true })
+      const rw =
+        snapEnabled && snapMode === 'grid' ? snap(d.start.w + dx) : Math.round(d.start.w + dx)
+      const rh =
+        snapEnabled && snapMode === 'grid' ? snap(d.start.h + dy) : Math.round(d.start.h + dy)
+      rect = { w: rw, h: rh }
     }
+    patchRect(d.id, rect, { merge: true })
   }
   const onUp = () => {
     drag.current = null
     setGuides({ x: [], y: [] })
   }
 
+  const selectedWidget =
+    showDimensionBadge && selected ? (layout.widgets.find((w) => w.id === selected) ?? null) : null
+
   return (
     <div
       ref={stageRef}
       className={cx(
-        'relative flex w-full items-center justify-center',
-        fitViewport && 'fc-overlay-stage-inner',
+        'relative flex items-center justify-center',
+        (!explicitSize || fitResponsive) && 'w-full min-w-0',
+        fitViewport && !explicitSize && 'fc-overlay-stage-inner',
       )}
     >
       <div
         ref={box}
         tabIndex={-1}
+        data-canvas-surface
         className={cx(
-          'relative w-full touch-none overflow-hidden rounded-panel bg-[repeating-conic-gradient(var(--fc-surface-2)_0%_25%,var(--fc-surface-1)_0%_50%)] [background-size:24px_24px] ring-1 ring-line select-none focus:outline-none',
-          fitViewport && 'fc-overlay-canvas',
+          'relative touch-none overflow-hidden rounded-panel ring-1 ring-line select-none focus:outline-none',
+          !explicitSize && 'w-full',
+          showGrid
+            ? 'bg-[repeating-conic-gradient(var(--fc-surface-2)_0%_25%,var(--fc-surface-1)_0%_50%)] [background-size:24px_24px]'
+            : 'bg-surface-1',
+          fitViewport && !explicitSize && 'fc-overlay-canvas',
+          explicitSize && fitResponsive && 'fc-stage-fit-canvas',
         )}
         // The pixel size that fits the stage goes in as variables, and only the viewport lock's
         // own media query (styles.css) turns them into a width and height. The window can leave
@@ -559,12 +642,18 @@ function Canvas({
         // and a size applied from state in that gap left the editor a page and a half tall for
         // as long as it took.
         style={
-          {
-            aspectRatio: `${layout.width} / ${layout.height}`,
-            ...(frame
-              ? { '--fc-frame-w': `${frame.width}px`, '--fc-frame-h': `${frame.height}px` }
-              : {}),
-          } as CSSProperties
+          explicitSize
+            ? ({
+                aspectRatio: `${layout.width} / ${layout.height}`,
+                width: `${explicitSize.width}px`,
+                height: `${explicitSize.height}px`,
+              } as CSSProperties)
+            : ({
+                aspectRatio: `${layout.width} / ${layout.height}`,
+                ...(frame
+                  ? { '--fc-frame-w': `${frame.width}px`, '--fc-frame-h': `${frame.height}px` }
+                  : {}),
+              } as CSSProperties)
         }
         onPointerDown={() => onSelect(null)}
         onPointerMove={onMove}
@@ -579,22 +668,25 @@ function Canvas({
             state={state}
             media={previewMedia}
             live
+            testAlert={testAlert}
             className="pointer-events-none absolute inset-0"
           />
         )}
         {guides.x.map((x) => (
           <div
             key={`x${x}`}
+            data-snap-guide="x"
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 w-px bg-accent-text/80"
+            className="pointer-events-none absolute inset-y-0 z-20 w-px bg-accent-text"
             style={{ left: x * scale }}
           />
         ))}
         {guides.y.map((y) => (
           <div
             key={`y${y}`}
+            data-snap-guide="y"
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 h-px bg-accent-text/80"
+            className="pointer-events-none absolute inset-x-0 z-20 h-px bg-accent-text"
             style={{ top: y * scale }}
           />
         ))}
@@ -608,13 +700,23 @@ function Canvas({
             <div
               key={w.id}
               role="button"
+              data-widget-id={w.id}
               tabIndex={0}
               aria-pressed={sel}
               aria-label={`${w.kind === 'layer' ? name : kindInfo(w.kind).label} ${kind} at ${w.x}, ${w.y}, ${w.w} by ${w.h}.${w.locked ? ' Locked.' : brandLocked && isBrandLayer(w) ? ' Kept on built-in designs.' : ' Arrow keys move it, Alt with arrows resizes, Delete or Backspace removes it.'}${w.hidden ? ' Hidden on stream.' : ''}`}
               onPointerDown={passthrough ? undefined : (e) => onDown(e, w, 'move')}
               onFocus={() => onSelect(w.id)}
               onKeyDown={(e) => {
-                if (fixed(w)) return
+                if (fixed(w) || e.ctrlKey || e.metaKey) return
+                if (nudgeMode === 'pixel') {
+                  const nextRect = e.altKey
+                    ? resizeLayerRect(w, layout, e.key, e.shiftKey)
+                    : nudgeLayerRect(w, layout, e.key, e.shiftKey)
+                  if (!nextRect) return
+                  e.preventDefault()
+                  patchRect(w.id, nextRect)
+                  return
+                }
                 const step = e.shiftKey ? GRID * 5 : GRID
                 const map: Record<string, [number, number]> = {
                   ArrowLeft: [-step, 0],
@@ -625,11 +727,17 @@ function Canvas({
                 const m = map[e.key]
                 if (!m) return
                 e.preventDefault()
-                onPatch(w.id, (cur) =>
-                  e.altKey
-                    ? { ...cur, w: cur.w + m[0], h: cur.h + m[1] }
-                    : { ...cur, x: cur.x + m[0], y: cur.y + m[1] },
-                )
+                if (onPatch)
+                  onPatch(w.id, (cur) =>
+                    e.altKey
+                      ? { ...cur, w: cur.w + m[0], h: cur.h + m[1] }
+                      : { ...cur, x: cur.x + m[0], y: cur.y + m[1] },
+                  )
+                else
+                  patchRect(
+                    w.id,
+                    e.altKey ? { w: w.w + m[0], h: w.h + m[1] } : { x: w.x + m[0], y: w.y + m[1] },
+                  )
               }}
               className={cx(
                 'group absolute rounded-[6px] border-2 transition-[border-color,background-color] duration-100 focus-visible:outline-none',
@@ -712,6 +820,31 @@ function Canvas({
             </div>
           )
         })}
+        {selectedWidget && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute z-10"
+            style={{
+              left: selectedWidget.x * scale,
+              top: selectedWidget.y * scale,
+              width: selectedWidget.w * scale,
+              height: selectedWidget.h * scale,
+              rotate: selectedWidget.rotation ? `${selectedWidget.rotation}deg` : undefined,
+            }}
+          >
+            <span
+              data-dimension-badge={selectedWidget.id}
+              className={cx(
+                'pointer-events-none absolute rounded-[5px] border border-line bg-surface-1 px-1.5 py-0.5 font-mono text-[12px] font-medium whitespace-nowrap text-text shadow-1',
+                (layout.height - (selectedWidget.y + selectedWidget.h)) * scale >= 28
+                  ? '-bottom-6 left-0'
+                  : 'bottom-1 left-1',
+              )}
+            >
+              {selectedWidget.w} × {selectedWidget.h}
+            </span>
+          </div>
+        )}
       </div>
     </div>
   )
@@ -736,7 +869,7 @@ function SparkGlyph() {
   )
 }
 
-function LayersPanel({
+export function LayersPanel({
   layout,
   selected,
   onSelect,
@@ -794,6 +927,9 @@ function LayersPanel({
               aria-pressed={w.id === selected}
               className={cx(
                 'flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-left text-[15px] font-semibold',
+                // Keep the name clear of the floating row actions so a click on it selects the layer.
+                !fixed &&
+                  '[@media(hover:hover)]:group-focus-within:pr-24 [@media(hover:hover)]:group-hover:pr-24',
                 w.id === selected ? 'text-accent-text' : 'text-text',
                 w.hidden && 'opacity-55',
               )}
@@ -817,7 +953,7 @@ function LayersPanel({
                   size="sm"
                   label={w.hidden ? `Show ${layerName(w)}` : `Hide ${layerName(w)}`}
                   onClick={() => patch(w.id, { hidden: !w.hidden })}
-                  className="size-7"
+                  className="size-6!"
                 >
                   {w.hidden ? <EyeSlash size={14} /> : <Eye size={14} />}
                 </IconButton>
@@ -825,7 +961,7 @@ function LayersPanel({
                   size="sm"
                   label={w.locked ? `Unlock ${layerName(w)}` : `Lock ${layerName(w)}`}
                   onClick={() => patch(w.id, { locked: !w.locked })}
-                  className="size-7"
+                  className="size-6!"
                 >
                   {w.locked ? <Lock size={14} /> : <LockOpen size={14} />}
                 </IconButton>
@@ -834,7 +970,7 @@ function LayersPanel({
                   label={`Bring ${layerName(w)} forward`}
                   disabled={i === ws.length - 1}
                   onClick={() => move(i, 1)}
-                  className="size-7"
+                  className="size-6!"
                 >
                   <ArrowUp size={14} />
                 </IconButton>
@@ -843,7 +979,7 @@ function LayersPanel({
                   label={`Send ${layerName(w)} back`}
                   disabled={i === 0}
                   onClick={() => move(i, -1)}
-                  className="size-7"
+                  className="size-6!"
                 >
                   <ArrowDown size={14} />
                 </IconButton>
@@ -940,7 +1076,7 @@ function SoundPick<T extends string>({
   )
 }
 
-function LayerSettings({
+export function LayerSettings({
   w,
   onPatch,
   media,
@@ -1729,6 +1865,232 @@ function LayerSettings({
   )
 }
 
+/** Align a layer rect horizontally or vertically within the canvas bounds. */
+export function alignWidget(
+  w: Widget,
+  how: 'l' | 'c' | 'r' | 't' | 'm' | 'b',
+  bounds: { width: number; height: number },
+): Widget {
+  const x =
+    how === 'l'
+      ? 0
+      : how === 'c'
+        ? Math.round((bounds.width - w.w) / 2)
+        : how === 'r'
+          ? bounds.width - w.w
+          : w.x
+  const y =
+    how === 't'
+      ? 0
+      : how === 'm'
+        ? Math.round((bounds.height - w.h) / 2)
+        : how === 'b'
+          ? bounds.height - w.h
+          : w.y
+  return { ...w, x, y }
+}
+
+/** Shared inspector body for a selected layer or widget (reused by LayoutEditor and Stage). */
+export function LayerInspector({
+  sel,
+  layout,
+  readOnly = false,
+  brandLocked = false,
+  state,
+  themes,
+  goals,
+  media,
+  onGoalCreated,
+  onUpdate,
+  onPatch,
+  onUploaded,
+  onDuplicate,
+  onRemove,
+  iconClassName = 'text-accent-text',
+  hidePosition = false,
+  hideWidgetHeader = false,
+}: {
+  sel: Widget
+  layout: Layout
+  readOnly?: boolean | undefined
+  brandLocked?: boolean | undefined
+  state: OverlayState
+  themes: Theme[]
+  goals: Goal[]
+  media: Media[]
+  onGoalCreated: (g: Goal) => void
+  onUpdate: (w: Widget, opts?: { merge?: boolean }) => void
+  /** Patches the latest copy of the widget (uploads and edits that finish late); falls back to `onUpdate`. */
+  onPatch?:
+    ((id: string, fn: (w: Widget) => Widget, opts?: { merge?: boolean }) => void) | undefined
+  /** Told about a file uploaded from a layer's settings. */
+  onUploaded?: ((m: Media) => void) | undefined
+  onDuplicate: (w: Widget) => void
+  onRemove: (id: string) => void
+  iconClassName?: string | undefined
+  hidePosition?: boolean | undefined
+  hideWidgetHeader?: boolean | undefined
+}) {
+  const brandOrReadOnly = readOnly || (isBrandLayer(sel) && brandLocked)
+  const userLocked = !brandOrReadOnly && !!sel.locked
+  /** A sound element is heard, not seen: no aligning, turning or fading it. */
+  const unseen = sel.kind === 'layer' && sel.config.type === 'sound'
+  const Icon = iconFor(sel)
+  const safeUpdate = (w: Widget, opts?: { merge?: boolean }) => {
+    if (brandOrReadOnly || userLocked) return
+    onUpdate(w, opts)
+  }
+  const safePatch = (id: string, fn: (w: Widget) => Widget, opts?: { merge?: boolean }) => {
+    if (brandOrReadOnly || userLocked) return
+    if (onPatch) onPatch(id, fn, opts)
+    else onUpdate(fn(sel), opts)
+  }
+  const safeDuplicate = (w: Widget) => {
+    if (brandOrReadOnly || userLocked) return
+    onDuplicate(w)
+  }
+  const safeRemove = (id: string) => {
+    if (brandOrReadOnly || userLocked) return
+    onRemove(id)
+  }
+
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        <Icon size={18} className={cx('shrink-0', iconClassName)} aria-hidden="true" />
+        <h2
+          className="min-w-0 flex-1 truncate font-display text-[18px] font-extrabold"
+          title={layerName(sel)}
+        >
+          {layerName(sel)}
+        </h2>
+        {!brandOrReadOnly && (
+          <>
+            <IconButton
+              size="sm"
+              label="Duplicate"
+              disabled={userLocked}
+              onClick={() =>
+                safeDuplicate({
+                  ...sel,
+                  id: nextWidgetId(sel.kind === 'layer' ? 'l' : 'w', layout.widgets),
+                  x: Math.min(sel.x + 24, layout.width - sel.w),
+                  y: Math.min(sel.y + 24, layout.height - sel.h),
+                  locked: false,
+                } as Widget)
+              }
+            >
+              <CopySimple size={16} />
+            </IconButton>
+            {(sel.kind === 'layer' || hideWidgetHeader) && (
+              <IconButton
+                size="sm"
+                variant="danger-ghost"
+                label={sel.kind === 'layer' ? 'Remove layer' : 'Remove widget'}
+                disabled={userLocked}
+                onClick={() => safeRemove(sel.id)}
+              >
+                <Trash size={16} />
+              </IconButton>
+            )}
+          </>
+        )}
+      </div>
+      {userLocked && (
+        <p className="rounded-control border border-line bg-inset px-3 py-2 text-[13px] text-text-2">
+          This layer is locked. Unlock it in Layers to edit, move, or remove it.
+        </p>
+      )}
+      {!brandOrReadOnly && !unseen && (
+        <div
+          className="flex flex-wrap items-center gap-0.5 rounded-control bg-surface-2 p-0.5"
+          role="group"
+          aria-label="Align on the canvas"
+        >
+          {(
+            [
+              ['l', AlignLeft, 'Align left'],
+              ['c', AlignCenterHorizontal, 'Centre across'],
+              ['r', AlignRight, 'Align right'],
+              ['t', AlignTop, 'Align top'],
+              ['m', AlignCenterVertical, 'Centre up and down'],
+              ['b', AlignBottom, 'Align bottom'],
+            ] as const
+          ).map(([k, I, label]) => (
+            <IconButton
+              key={k}
+              size="sm"
+              label={label}
+              onClick={() => safeUpdate(alignWidget(sel, k, layout))}
+              disabled={userLocked}
+              className="flex-1"
+            >
+              <I size={16} />
+            </IconButton>
+          ))}
+        </div>
+      )}
+      {sel.kind === 'layer' ? (
+        !brandOrReadOnly ? (
+          <fieldset disabled={userLocked} className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
+            <LayerSettings
+              key={sel.id}
+              w={sel}
+              onPatch={safePatch}
+              media={media}
+              onUploaded={onUploaded ?? noopUploaded}
+              links={state.links ?? null}
+            />
+          </fieldset>
+        ) : (
+          <p className="text-[14.5px] text-text-2">
+            Built-in designs keep this mark. Duplicate the design to remove it.
+          </p>
+        )
+      ) : (
+        !readOnly && (
+          <WidgetSettings
+            w={sel}
+            themes={themes}
+            goals={goals}
+            onGoalCreated={onGoalCreated}
+            onChange={(w) => safeUpdate(w)}
+            onRemove={() => safeRemove(sel.id)}
+            hideHeader={hideWidgetHeader}
+            hidePosition={hidePosition}
+            disabled={userLocked}
+          />
+        )
+      )}
+      {!brandOrReadOnly && !unseen && (
+        <fieldset disabled={userLocked} className="m-0 grid grid-cols-2 gap-3 border-0 p-0">
+          <Range
+            label="Rotation"
+            value={sel.rotation ?? 0}
+            min={-180}
+            max={180}
+            unit="°"
+            onChange={(v, m) => safeUpdate({ ...sel, rotation: v }, { merge: m })}
+          />
+          <Range
+            label="Opacity"
+            value={Math.round((sel.opacity ?? 1) * 100)}
+            min={0}
+            max={100}
+            unit="%"
+            onChange={(v, m) => safeUpdate({ ...sel, opacity: v / 100 }, { merge: m })}
+          />
+        </fieldset>
+      )}
+    </>
+  )
+}
+
+/** A widget built from an older snapshot of the layers gets an id that is free in the latest ones. */
+function withFreshId(w: Widget, widgets: readonly { id: string }[]): Widget {
+  return { ...w, id: nextWidgetId(w.kind === 'layer' ? 'l' : 'w', widgets) }
+}
+
 export function LayoutEditor({
   layout,
   onWidgets,
@@ -1772,7 +2134,6 @@ export function LayoutEditor({
   /** Status or unsaved bar anchored below the canvas toolbar on desktop. */
   footer?: ReactNode
 }) {
-  const client = useClient()
   const mediaList = media ?? []
   const [selected, setSelected] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState<{ seq: number; text: string } | null>(null)
@@ -1916,88 +2277,25 @@ export function LayoutEditor({
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [readOnly])
-  const align = (how: 'l' | 'c' | 'r' | 't' | 'm' | 'b') => {
-    if (!sel) return
-    const x =
-      how === 'l'
-        ? 0
-        : how === 'c'
-          ? Math.round((layout.width - sel.w) / 2)
-          : how === 'r'
-            ? layout.width - sel.w
-            : sel.x
-    const y =
-      how === 't'
-        ? 0
-        : how === 'm'
-          ? Math.round((layout.height - sel.h) / 2)
-          : how === 'b'
-            ? layout.height - sel.h
-            : sel.y
-    update({ ...sel, x, y })
-  }
-  const lockedSel = !!sel && (readOnly || (isBrandLayer(sel) && brandLocked))
-  /** A sound element is heard, not seen: no aligning, turning or fading it. */
-  const unseen = sel?.kind === 'layer' && sel.config.type === 'sound'
-  const addMenu = [
-    ...KINDS.filter((k) => !QUICK_KINDS.includes(k.kind)).map((k) => ({
-      key: k.kind,
-      label: k.label,
-      icon: <k.icon size={15} />,
-      onSelect: () => add((widgets) => newWidget(k.kind, layoutRef.current, goals, widgets)),
-    })),
-    {
-      key: 'video',
-      label: 'Video',
-      icon: <FilmStrip size={15} />,
-      onSelect: () => {
-        const videoId = mediaList.find((m) => m.kind === 'video')?.id
-        add((widgets) => newLayer('video', layoutRef.current, videoId, widgets))
-      },
-    },
-    {
-      key: 'shape',
-      label: 'Shape',
-      icon: <Shapes size={15} />,
-      onSelect: () => add((widgets) => newLayer('shape', layoutRef.current, undefined, widgets)),
-    },
-    {
-      key: 'frame',
-      label: 'Frame',
-      icon: <FrameCorners size={15} />,
-      onSelect: () => add((widgets) => newLayer('frame', layoutRef.current, undefined, widgets)),
-    },
-    {
-      key: 'webcam',
-      label: 'Webcam frame',
-      icon: <VideoCamera size={15} />,
-      onSelect: () => add((widgets) => newLayer('webcam', layoutRef.current, undefined, widgets)),
-    },
-    {
-      key: 'fx',
-      label: 'Motion background',
-      icon: <Sparkle size={15} />,
-      onSelect: () =>
-        add((widgets) => newLayer('fx', layoutRef.current, undefined, widgets), { bottom: true }),
-    },
-    {
-      key: 'music',
-      label: 'Music',
-      icon: <Waveform size={15} />,
-      onSelect: () => add((widgets) => newLayer('music', layoutRef.current, undefined, widgets)),
-    },
-    {
-      key: 'sound',
-      label: 'Sound',
-      icon: <SpeakerHigh size={15} />,
-      onSelect: () => add((widgets) => newLayer('sound', layoutRef.current, undefined, widgets)),
-    },
-  ]
-  const addPicture = () => {
-    const first = mediaList.find((m) => m.kind === 'image')
-    if (first) add((widgets) => newLayer('image', layoutRef.current, first.id, widgets))
-    else file.current?.click()
-  }
+  const addActions = buildLayoutAddActions({
+    layout,
+    goals,
+    media: mediaList,
+    onAdd: (w, o) => add((widgets) => withFreshId(w, widgets), o),
+    onPickImageFile: () => file.current?.click(),
+  })
+  const quickActions = addActions.filter((a) => a.group === 'quick')
+  const addMenu = addActions
+    .filter((a) => a.group === 'more')
+    .map((a) => {
+      const Icon = a.icon
+      return {
+        key: a.key,
+        label: a.label,
+        icon: <Icon size={15} />,
+        onSelect: a.onSelect,
+      }
+    })
   const layers = (
     <section
       ref={layersRef}
@@ -2057,6 +2355,7 @@ export function LayoutEditor({
             layout={layout}
             selected={selected}
             onSelect={setSelected}
+            onChange={update}
             onPatch={patchWidget}
             preview={preview}
             state={state}
@@ -2077,30 +2376,11 @@ export function LayoutEditor({
         >
           {!readOnly && (
             <>
-              <Button
-                size="sm"
-                icon={<TextT size={15} />}
-                onClick={() =>
-                  add((widgets) => newLayer('text', layoutRef.current, undefined, widgets))
-                }
-              >
-                Text
-              </Button>
-              <Button size="sm" icon={<ImageSquare size={15} />} onClick={addPicture}>
-                Picture
-              </Button>
-              {QUICK_KINDS.map((k) => {
-                const info = kindInfo(k)
+              {quickActions.map((a) => {
+                const Icon = a.icon
                 return (
-                  <Button
-                    key={k}
-                    size="sm"
-                    icon={<info.icon size={15} />}
-                    onClick={() =>
-                      add((widgets) => newWidget(k, layoutRef.current, goals, widgets))
-                    }
-                  >
-                    {info.label}
+                  <Button key={a.key} size="sm" icon={<Icon size={15} />} onClick={a.onSelect}>
+                    {a.label}
                   </Button>
                 )
               })}
@@ -2131,28 +2411,12 @@ export function LayoutEditor({
             Drag to move, drag the corner to resize. Tab to a layer, arrows move it, Alt + arrows
             resize, Shift for bigger steps, Delete or Backspace removes it. Cmd or Ctrl + Z undoes.
           </InfoTip>
-          <input
-            ref={file}
-            type="file"
-            accept="image/png,image/jpeg,image/gif,image/webp"
-            className="sr-only"
-            tabIndex={-1}
-            aria-hidden="true"
-            onChange={(e) => {
-              const f = e.target.files?.[0]
-              e.target.value = ''
-              if (!f) return
-              client
-                .upload(f, f.name)
-                .then((m) => {
-                  onUploadedRef.current(m)
-                  if (!mountedRef.current) return
-                  add((widgets) => newLayer('image', layoutRef.current, m.id, widgets))
-                })
-                .catch((err: unknown) => {
-                  const d = describeError(err)
-                  toast({ tone: 'error', message: d.message, hint: d.hint })
-                })
+          <PictureUploadInput
+            inputRef={file}
+            layout={layout}
+            onUploaded={onUploaded}
+            onInsert={(w) => {
+              if (mountedRef.current) add((widgets) => withFreshId(w, widgets))
             }}
           />
         </div>
@@ -2204,125 +2468,22 @@ export function LayoutEditor({
                 </button>
               </div>
             )}
-            <div className="flex items-center gap-2">
-              {(() => {
-                const Icon = iconFor(sel)
-                return <Icon size={18} className="shrink-0 text-accent-text" aria-hidden="true" />
-              })()}
-              <h2
-                className="min-w-0 flex-1 truncate font-display text-[18px] font-extrabold"
-                title={layerName(sel)}
-              >
-                {layerName(sel)}
-              </h2>
-              {!lockedSel && (
-                <>
-                  <IconButton
-                    size="sm"
-                    label="Duplicate"
-                    onClick={() =>
-                      add((widgets) => {
-                        return {
-                          ...sel,
-                          id: nextWidgetId(sel.kind === 'layer' ? 'l' : 'w', widgets),
-                          x: Math.min(sel.x + 24, layoutRef.current.width - sel.w),
-                          y: Math.min(sel.y + 24, layoutRef.current.height - sel.h),
-                          locked: false,
-                        } as Widget
-                      })
-                    }
-                  >
-                    <CopySimple size={16} />
-                  </IconButton>
-                  {sel.kind === 'layer' && (
-                    <IconButton
-                      size="sm"
-                      variant="danger-ghost"
-                      label="Remove layer"
-                      onClick={() => remove(sel.id)}
-                    >
-                      <Trash size={16} />
-                    </IconButton>
-                  )}
-                </>
-              )}
-            </div>
-            {!lockedSel && !unseen && (
-              <div
-                className="flex flex-wrap items-center gap-0.5 rounded-control bg-surface-2 p-0.5"
-                role="group"
-                aria-label="Align on the canvas"
-              >
-                {(
-                  [
-                    ['l', AlignLeft, 'Align left'],
-                    ['c', AlignCenterHorizontal, 'Centre across'],
-                    ['r', AlignRight, 'Align right'],
-                    ['t', AlignTop, 'Align top'],
-                    ['m', AlignCenterVertical, 'Centre up and down'],
-                    ['b', AlignBottom, 'Align bottom'],
-                  ] as const
-                ).map(([k, I, label]) => (
-                  <IconButton
-                    key={k}
-                    size="sm"
-                    label={label}
-                    onClick={() => align(k)}
-                    disabled={sel.locked}
-                    className="flex-1"
-                  >
-                    <I size={16} />
-                  </IconButton>
-                ))}
-              </div>
-            )}
-            {sel.kind === 'layer' ? (
-              !lockedSel ? (
-                <LayerSettings
-                  key={sel.id}
-                  w={sel}
-                  onPatch={patchWidget}
-                  media={mediaList}
-                  onUploaded={onUploaded}
-                  links={state.links ?? null}
-                />
-              ) : (
-                <p className="text-[14.5px] text-text-2">
-                  Built-in designs keep this mark. Duplicate the design to remove it.
-                </p>
-              )
-            ) : (
-              !readOnly && (
-                <WidgetSettings
-                  w={sel}
-                  themes={themes}
-                  goals={goals}
-                  onGoalCreated={onGoalCreated}
-                  onChange={(w) => update(w)}
-                  onRemove={() => remove(sel.id)}
-                />
-              )
-            )}
-            {!lockedSel && !unseen && (
-              <div className="grid grid-cols-2 gap-3">
-                <Range
-                  label="Rotation"
-                  value={sel.rotation ?? 0}
-                  min={-180}
-                  max={180}
-                  unit="°"
-                  onChange={(v, m) => update({ ...sel, rotation: v }, { merge: m })}
-                />
-                <Range
-                  label="Opacity"
-                  value={Math.round((sel.opacity ?? 1) * 100)}
-                  min={0}
-                  max={100}
-                  unit="%"
-                  onChange={(v, m) => update({ ...sel, opacity: v / 100 }, { merge: m })}
-                />
-              </div>
-            )}
+            <LayerInspector
+              sel={sel}
+              layout={layout}
+              readOnly={readOnly}
+              brandLocked={brandLocked}
+              state={state}
+              themes={themes}
+              goals={goals}
+              media={mediaList}
+              onGoalCreated={onGoalCreated}
+              onUpdate={update}
+              onPatch={patchWidget}
+              onUploaded={onUploaded}
+              onDuplicate={(w) => add((widgets) => withFreshId(w, widgets))}
+              onRemove={remove}
+            />
             <div className="border-t border-line pt-4">{layers}</div>
           </div>
         ) : (
@@ -2337,4 +2498,162 @@ export function LayoutEditor({
 }
 
 /** Widgets with their own button under the canvas; the rest are in the "more" menu. */
-const QUICK_KINDS: Widget['kind'][] = ['chat', 'goal', 'alerts', 'events']
+export const QUICK_KINDS: Widget['kind'][] = ['chat', 'goal', 'alerts', 'events']
+
+export interface LayoutAddAction {
+  key: string
+  label: string
+  group: 'quick' | 'more'
+  icon: typeof TextT
+  bottom?: boolean
+  onSelect: () => void
+}
+
+/**
+ * Shared catalog of all layer & widget insert actions used by LayoutEditor's toolbar/menu
+ * (e.g. SceneDesigner).
+ */
+export function buildLayoutAddActions({
+  layout,
+  goals,
+  media,
+  onAdd,
+  onPickImageFile,
+}: {
+  layout: Layout
+  goals: Goal[]
+  media: Media[]
+  onAdd: (w: Widget, opts?: { bottom?: boolean }) => void
+  onPickImageFile: () => void
+}): LayoutAddAction[] {
+  return [
+    {
+      key: 'text',
+      label: 'Text',
+      group: 'quick',
+      icon: TextT,
+      onSelect: () => onAdd(newLayer('text', layout, undefined, layout.widgets)),
+    },
+    {
+      key: 'image',
+      label: 'Picture',
+      group: 'quick',
+      icon: ImageSquare,
+      onSelect: () => {
+        const first = media.find((m) => m.kind === 'image')
+        if (first) onAdd(newLayer('image', layout, first.id, layout.widgets))
+        else onPickImageFile()
+      },
+    },
+    ...QUICK_KINDS.map((k) => {
+      const info = kindInfo(k)
+      return {
+        key: k,
+        label: info.label,
+        group: 'quick' as const,
+        icon: info.icon,
+        onSelect: () => onAdd(newWidget(k, layout, goals, layout.widgets)),
+      }
+    }),
+    ...KINDS.filter((k) => !QUICK_KINDS.includes(k.kind)).map((k) => ({
+      key: k.kind,
+      label: k.label,
+      group: 'more' as const,
+      icon: k.icon,
+      onSelect: () => onAdd(newWidget(k.kind, layout, goals, layout.widgets)),
+    })),
+    {
+      key: 'video',
+      label: 'Video',
+      group: 'more',
+      icon: FilmStrip,
+      onSelect: () => {
+        const videoId = media.find((m) => m.kind === 'video')?.id
+        onAdd(newLayer('video', layout, videoId, layout.widgets))
+      },
+    },
+    {
+      key: 'shape',
+      label: 'Shape',
+      group: 'more',
+      icon: Shapes,
+      onSelect: () => onAdd(newLayer('shape', layout, undefined, layout.widgets)),
+    },
+    {
+      key: 'frame',
+      label: 'Frame',
+      group: 'more',
+      icon: FrameCorners,
+      onSelect: () => onAdd(newLayer('frame', layout, undefined, layout.widgets)),
+    },
+    {
+      key: 'webcam',
+      label: 'Webcam frame',
+      group: 'more',
+      icon: VideoCamera,
+      onSelect: () => onAdd(newLayer('webcam', layout, undefined, layout.widgets)),
+    },
+    {
+      key: 'fx',
+      label: 'Motion background',
+      group: 'more',
+      icon: Sparkle,
+      bottom: true,
+      onSelect: () => onAdd(newLayer('fx', layout, undefined, layout.widgets), { bottom: true }),
+    },
+    {
+      key: 'music',
+      label: 'Music',
+      group: 'more',
+      icon: Waveform,
+      onSelect: () => onAdd(newLayer('music', layout, undefined, layout.widgets)),
+    },
+    {
+      key: 'sound',
+      label: 'Sound',
+      group: 'more',
+      icon: SpeakerHigh,
+      onSelect: () => onAdd(newLayer('sound', layout, undefined, layout.widgets)),
+    },
+  ]
+}
+
+/** Shared hidden file input for uploading an image when adding a Picture layer with no image media yet. */
+export function PictureUploadInput({
+  inputRef,
+  layout,
+  onUploaded,
+  onInsert,
+}: {
+  inputRef: RefObject<HTMLInputElement | null>
+  layout: Layout
+  onUploaded?: ((m: Media) => void) | undefined
+  onInsert: (w: Widget) => void
+}) {
+  const client = useClient()
+  return (
+    <input
+      ref={inputRef}
+      type="file"
+      accept="image/png,image/jpeg,image/gif,image/webp"
+      className="sr-only"
+      tabIndex={-1}
+      aria-hidden="true"
+      onChange={(e) => {
+        const f = e.target.files?.[0]
+        e.target.value = ''
+        if (!f) return
+        client
+          .upload(f, f.name)
+          .then((m) => {
+            onUploaded?.(m)
+            onInsert(newLayer('image', layout, m.id, layout.widgets))
+          })
+          .catch((err: unknown) => {
+            const d = describeError(err)
+            toast({ tone: 'error', message: d.message, hint: d.hint })
+          })
+      }}
+    />
+  )
+}

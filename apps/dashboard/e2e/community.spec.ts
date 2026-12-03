@@ -436,15 +436,19 @@ test.describe('overlay editor: poll and giveaway widgets', () => {
   test('add both and save', async ({ page }) => {
     await open(page, 'overlays/ov-brb')
     for (const kind of ['Poll', 'Giveaway']) {
-      await page.getByRole('button', { name: 'More to add' }).click()
-      await page.getByRole('menuitem', { name: kind }).click()
+      await page.getByRole('button', { name: /^Add layer/ }).click()
+      await page
+        .getByRole('dialog', { name: 'Add widget' })
+        .getByRole('option', { name: new RegExp(`^${kind}\\b`) })
+        .click()
       await expect(
         page.getByRole('button', { name: new RegExp(`^${kind} widget at`) }),
       ).toBeVisible()
     }
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    const statusBar = page.getByTestId('overlay-status-bar')
+    await statusBar.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText('Overlay saved. Your stream updates by itself.')).toBeVisible()
-    await expect(page.getByText(/Unsaved layout/)).toBeHidden()
+    await expect(statusBar).toContainText('Saved')
   })
 })
 

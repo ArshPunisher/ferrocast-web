@@ -26,17 +26,16 @@ test.describe('Problem 4: Overlay Editor More-to-add menu stays inside safe view
       await expect(page.locator('#main')).toBeVisible()
 
       await page.locator('a[href^="#/overlays/"]').first().click()
-      await expect(page.getByRole('toolbar', { name: 'Canvas' })).toBeVisible({ timeout: 10_000 })
+      await expect(page.getByTestId('stage-size-chip')).toBeVisible({ timeout: 10_000 })
 
-      // Select/add a Label widget so the inspector fills the side column cleanly like in 41-temp-menu.png.
-      const addTextBtn = page.getByRole('button', { name: 'Text', exact: true })
-      if (await addTextBtn.isVisible({ timeout: 500 }).catch(() => false)) {
-        await addTextBtn.click()
+      if (vp.width < 1024) {
+        await page.getByRole('button', { name: 'Layers', exact: true }).click()
+        await expect(page.getByRole('dialog', { name: 'Layers' })).toBeVisible()
       }
 
-      const moreBtn = page.getByRole('button', { name: 'More to add' })
-      await moreBtn.scrollIntoViewIfNeeded()
-      const btnBox = await moreBtn.boundingBox()
+      const addBtn = page.getByRole('button', { name: /^Add layer/ })
+      await addBtn.scrollIntoViewIfNeeded()
+      const btnBox = await addBtn.boundingBox()
       expect(btnBox).not.toBeNull()
       if (vp.width >= 1024 && btnBox) {
         const targetY = 384
@@ -45,17 +44,21 @@ test.describe('Problem 4: Overlay Editor More-to-add menu stays inside safe view
         }
       }
 
-      await moreBtn.click()
-      const menu = page.getByRole('menu', { name: 'Add something else' })
+      await addBtn.click()
+      const menu = page.getByRole('dialog', { name: 'Add widget' })
       await expect(menu).toBeVisible()
       await settled(page)
 
+      const expectInDrawer = vp.width < 1024
       await expect
         .poll(() =>
-          page.evaluate(() => {
-            const ul = document.querySelector('[role="menu"][aria-label="Add something else"]')
+          page.evaluate((expectedDrawer) => {
+            const ul = document.querySelector('[role="dialog"][aria-label="Add widget"]')
             if (!ul) return { ready: false }
             const r = ul.getBoundingClientRect()
+            const layersDrawer = document.querySelector('[role="dialog"][aria-label="Layers"]')
+            const inDrawer = Boolean(layersDrawer && layersDrawer.contains(ul))
+            const dr = layersDrawer?.getBoundingClientRect() ?? null
             const header = document.querySelector('header')
             const headerRect =
               header && getComputedStyle(header).display !== 'none'
@@ -76,14 +79,23 @@ test.describe('Problem 4: Overlay Editor More-to-add menu stays inside safe view
             const headerBottom = headerRect ? headerRect.bottom : 0
             const footerTop = footerRect ? footerRect.top : null
             const navTop = navRect ? navRect.top : null
+            const drawerOk =
+              !inDrawer ||
+              (dr !== null &&
+                r.left >= dr.left - 1 &&
+                r.right <= dr.right + 1 &&
+                r.top >= dr.top - 1 &&
+                r.bottom <= dr.bottom + 1)
             return {
               ready: true,
+              modeOk: inDrawer === expectedDrawer,
+              drawerOk,
               leftOk: r.left >= 4,
               rightOk: r.right <= vw - 4,
               topOk: r.top >= headerBottom,
               bottomOk: r.bottom <= vh - 4,
-              footerOk: footerTop === null || r.bottom <= footerTop - 4,
-              navOk: navTop === null || r.bottom <= navTop - 4,
+              footerOk: inDrawer || footerTop === null || r.bottom <= footerTop - 4,
+              navOk: inDrawer || navTop === null || r.bottom <= navTop - 4,
               rect: {
                 top: r.top,
                 bottom: r.bottom,
@@ -97,10 +109,12 @@ test.describe('Problem 4: Overlay Editor More-to-add menu stays inside safe view
               footerTop,
               navTop,
             }
-          }),
+          }, expectInDrawer),
         )
         .toMatchObject({
           ready: true,
+          modeOk: true,
+          drawerOk: true,
           leftOk: true,
           rightOk: true,
           topOk: true,

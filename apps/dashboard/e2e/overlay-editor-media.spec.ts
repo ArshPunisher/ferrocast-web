@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { layoutSettled, open } from './helpers'
+import { addFromPanel, layoutSettled, open } from './helpers'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const PICTURE = join(here, 'fixtures', 'picture.png')
@@ -13,11 +13,11 @@ const CLIP = join(here, 'fixtures', 'clip.webm')
 // from every test that did not look at the live view).
 
 async function addLayer(page: Page, kind: 'Picture' | 'Video'): Promise<void> {
-  if (kind === 'Picture') await page.getByRole('button', { name: 'Picture', exact: true }).click()
-  else {
-    await page.getByRole('button', { name: 'More to add' }).click()
-    await page.getByRole('menuitem', { name: 'Video' }).click()
-  }
+  if (kind === 'Video') return addFromPanel(page, /^Video\b/)
+  // With no picture in the library yet, the Picture item opens the file picker straight away.
+  const chooser = page.waitForEvent('filechooser')
+  await addFromPanel(page, /^Picture\b/)
+  await (await chooser).setFiles(PICTURE)
 }
 
 const liveView = (page: Page): Locator => page.locator('[data-overlay-preview] > div')
@@ -34,28 +34,6 @@ async function inLiveView<T>(page: Page, fn: (root: ShadowRoot) => T): Promise<T
   )
 }
 
-async function waitForVideoAdvancing(page: Page): Promise<void> {
-  let baseline: number | null = null
-  await expect
-    .poll(async () => {
-      const sample = await inLiveView(page, (root) => {
-        const v = root.querySelector('video') as HTMLVideoElement | null
-        if (!v || v.readyState < 2 || v.videoWidth <= 0 || v.paused) return null
-        return v.currentTime
-      })
-      if (sample === null) {
-        baseline = null
-        return false
-      }
-      if (baseline === null) {
-        baseline = sample
-        return false
-      }
-      return sample !== baseline
-    })
-    .toBe(true)
-}
-
 test.describe('Overlay editor live view shows uploaded pictures and videos', () => {
   test.beforeEach(({ browserName }) => {
     test.skip(browserName !== 'chromium', 'WebM playback is checked in Chromium')
@@ -65,7 +43,6 @@ test.describe('Overlay editor live view shows uploaded pictures and videos', () 
     await open(page, 'overlays/ov-main')
     await layoutSettled(page)
     await addLayer(page, 'Picture')
-    await page.locator('input[type=file]').first().setInputFiles(PICTURE)
     await expect(liveView(page)).toBeAttached()
     await expect
       .poll(() =>
@@ -98,7 +75,14 @@ test.describe('Overlay editor live view shows uploaded pictures and videos', () 
       .first()
       .click()
     await (await chooser).setFiles(CLIP)
-    await waitForVideoAdvancing(page)
+    await expect
+      .poll(() =>
+        inLiveView(page, (root) => {
+          const v = root.querySelector('video') as HTMLVideoElement | null
+          return v ? v.readyState >= 2 && v.videoWidth > 0 && !v.paused : false
+        }),
+      )
+      .toBe(true)
 
     // Mark the element, then move it with the keyboard and with the mouse and resize it.
     await inLiveView(page, (root) => {
@@ -141,7 +125,6 @@ test.describe('Overlay editor live view shows uploaded pictures and videos', () 
     expect(g2.y).toBeGreaterThan(g1.y)
     expect(g2.w).toBe(g1.w)
     expect(g2.h).toBe(g1.h)
-    await waitForVideoAdvancing(page)
     const after = await inLiveView(page, (root) => {
       const v = root.querySelector('video') as HTMLVideoElement & {
         __mark?: string

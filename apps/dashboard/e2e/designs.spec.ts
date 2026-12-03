@@ -400,9 +400,10 @@ test.describe('asset pack importer', () => {
 test.describe('layout editor layers', () => {
   test('add a text layer, hide and lock it, undo', async ({ page }) => {
     await open(page, 'overlays/ov-brb')
+    await page.getByRole('button', { name: /^Add layer/ }).click()
     await page
-      .getByRole('toolbar', { name: 'Canvas' })
-      .getByRole('button', { name: 'Text', exact: true })
+      .getByRole('dialog', { name: 'Add widget' })
+      .getByRole('option', { name: /^Text\b/ })
       .click()
     const layer = page.getByRole('button', { name: /^Text: Your text here layer at/ })
     await expect(layer).toBeVisible()

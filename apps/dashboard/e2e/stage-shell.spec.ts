@@ -1,0 +1,403 @@
+import { expect, test } from '@playwright/test'
+import { fault, layoutSettled, open, tabKey } from './helpers'
+
+test.describe('Stage overlay editor shell (S1)', () => {
+  test('desktop 1280x800: top bar, zoom presets & keys, snap guides, 1px/10px nudge, Test vs Send to stream, empty & error states', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await open(page, 'overlays/ov-main')
+    await layoutSettled(page)
+
+    // Shell structure & size chip
+    await expect(page.getByTestId('stage-size-chip')).toHaveText('1920 × 1080')
+    await expect(page.getByRole('complementary', { name: 'Layers dock' })).toBeVisible()
+    await expect(page.getByRole('complementary', { name: 'Inspector' })).toBeVisible()
+    await expect(page.getByTestId('overlay-status-bar')).toContainText('Saved')
+
+    // No backdrop-filter on any Stage chrome and no horizontal document overflow
+    const hygiene = await page.evaluate(() => {
+      const overflow = document.documentElement.scrollWidth > window.innerWidth
+      const selector = [
+        '.fc-overlay-workspace [data-testid="stage-size-chip"]',
+        '.fc-overlay-workspace header',
+        '.fc-overlay-workspace aside',
+        '.fc-overlay-workspace section[aria-label="Stage canvas board"]',
+      ].join(', ')
+      const backdropNodes = [...document.querySelectorAll(selector)].filter((el) => {
+        const cs = getComputedStyle(el)
+        return (cs.backdropFilter && cs.backdropFilter !== 'none') || false
+      }).length
+      return { overflow, backdropNodes }
+    })
+    expect(hygiene.overflow).toBe(false)
+    expect(hygiene.backdropNodes).toBe(0)
+
+    // Auto-fits canvas between dock and inspector card
+    const surface = page.locator('[data-canvas-surface]')
+    const fitBox = (await surface.boundingBox())!
+    const dockBox = (await page.getByRole('complementary', { name: 'Layers dock' }).boundingBox())!
+    const inspBox = (await page.getByRole('complementary', { name: 'Inspector' }).boundingBox())!
+    expect(fitBox.x).toBeGreaterThanOrEqual(dockBox.x + dockBox.width)
+    expect(fitBox.x + fitBox.width).toBeLessThanOrEqual(inspBox.x + 2)
+
+    // Zoom presets and keyboard shortcuts (Ctrl/Cmd + +/-/0)
+    await page.getByRole('button', { name: '100%', exact: true }).click()
+    await expect(page.getByTestId('stage-zoom-percent')).toHaveText('100%')
+    const fullBox = (await surface.boundingBox())!
+    expect(Math.round(fullBox.width)).toBe(1920)
+    expect(Math.round(fullBox.height)).toBe(1080)
+
+    await page.keyboard.press('ControlOrMeta+0')
+    await expect(page.getByRole('button', { name: 'Fit', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+
+    const fitZoomText = (await page.getByTestId('stage-zoom-percent').textContent()) ?? ''
+    await page.keyboard.press('ControlOrMeta+=')
+    const afterStepIn = (await page.getByTestId('stage-zoom-percent').textContent()) ?? ''
+    expect(afterStepIn).not.toBe(fitZoomText)
+    expect(Number.parseInt(afterStepIn, 10)).toBeGreaterThan(Number.parseInt(fitZoomText, 10))
+    await expect(page.getByRole('button', { name: 'Fit', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+    await page.keyboard.press('ControlOrMeta+-')
+    const afterStepOut = (await page.getByTestId('stage-zoom-percent').textContent()) ?? ''
+    expect(Number.parseInt(afterStepOut, 10)).toBeLessThan(Number.parseInt(afterStepIn, 10))
+    await page.keyboard.press('ControlOrMeta+0')
+
+    // Keyboard nudge: 1 px on ArrowRight, 10 px on Shift+ArrowDown
+    const layer = surface.getByRole('button', { name: /Goal widget/ }).first()
+    await layer.click()
+    const beforeLabel = (await layer.getAttribute('aria-label')) ?? ''
+    const beforeCoords = beforeLabel.match(/at (\d+), (\d+),/)
+    expect(beforeCoords).not.toBeNull()
+    const startX = Number(beforeCoords![1])
+    const startY = Number(beforeCoords![2])
+
+    await layer.press('ArrowRight')
+    await expect(layer).toHaveAttribute('aria-label', new RegExp(`at ${startX + 1}, ${startY},`))
+    await layer.press('Shift+ArrowDown')
+    await expect(layer).toHaveAttribute(
+      'aria-label',
+      new RegExp(`at ${startX + 1}, ${startY + 10},`),
+    )
+
+    // Drag toward canvas center displays alignment snap guides and clears on release
+    const layerBox = (await layer.boundingBox())!
+    const canvasBox = (await surface.boundingBox())!
+    const cxStart = layerBox.x + layerBox.width / 2
+    const cyStart = layerBox.y + layerBox.height / 2
+    const targetCx = canvasBox.x + canvasBox.width / 2
+
+    await page.mouse.move(cxStart, cyStart)
+    await page.mouse.down()
+    await page.mouse.move(targetCx, cyStart, { steps: 10 })
+    await expect(page.locator('[data-snap-guide="x"]').first()).toBeVisible()
+    await page.mouse.up()
+    await expect(page.locator('[data-snap-guide]')).toHaveCount(0)
+
+    // Decision 7: Test (in-editor shadow DOM) vs Send to stream + Clear queue
+    await page.getByRole('button', { name: 'Preview on', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Preview off', exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Test', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Preview on', exact: true })).toBeVisible()
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const shadow = document.querySelector('[data-overlay-preview] > div')?.shadowRoot
+          const alertHost = shadow?.querySelector('.fc-alert-host')
+          return Boolean(alertHost?.shadowRoot?.querySelector('.al, .fa'))
+        }),
+      )
+      .toBe(true)
+    await expect(page.getByText(/sent to stream overlays/)).toHaveCount(0)
+
+    // Toggling Preview off clears the test alert so toggling back on does not replay it
+    await page.getByRole('button', { name: 'Preview on', exact: true }).click()
+    await page.getByRole('button', { name: 'Preview off', exact: true }).click()
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const shadow = document.querySelector('[data-overlay-preview] > div')?.shadowRoot
+          if (!shadow || !shadow.querySelector('.fc-ov')) return false
+          return !shadow.querySelector('.fc-alert-host')
+        }),
+      )
+      .toBe(true)
+
+    await page.getByRole('button', { name: 'Send to stream' }).click()
+    await expect(page.getByText(/Test .* sent to stream overlays/)).toBeVisible()
+
+    await page.getByRole('button', { name: /^Clear queue/ }).click()
+    await expect(page.getByText('Waiting alerts cleared.')).toBeVisible()
+
+    // Save failure with inline error + Retry
+    await fault(page, {
+      path: '/api/v1/overlays/ov-main',
+      method: 'PUT',
+      status: 500,
+      message: 'Save blocked for test',
+      times: 1,
+    })
+    const statusBar = page.getByTestId('overlay-status-bar')
+    await statusBar.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(statusBar.getByRole('alert')).toBeVisible()
+    await statusBar.getByRole('button', { name: 'Retry' }).click()
+    await expect(statusBar).toContainText('Saved')
+
+    // Empty overlay on ov-brb after deleting Alerts -> AddPanel (search + Enter)
+    await open(page, 'overlays/ov-brb')
+    await layoutSettled(page)
+    await page.locator('[data-canvas-surface] [role="button"]').first().click()
+    await page.keyboard.press('Delete')
+    await expect(page.getByRole('region', { name: 'Empty overlay' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Add your first layer' })).toBeVisible()
+    await page.getByRole('button', { name: 'Add your first layer' }).click()
+    const addDialog = page.getByRole('dialog', { name: 'Add widget' })
+    await expect(addDialog).toBeVisible()
+    const addSearch = addDialog.getByRole('combobox', { name: 'Search widgets' })
+    await expect(addSearch).toBeFocused()
+    await addSearch.fill('text')
+    await page.keyboard.press('Enter')
+    await expect(addDialog).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Empty overlay' })).toHaveCount(0)
+    await expect(page.locator('[data-canvas-surface] [role="button"]')).toHaveCount(1)
+    await page
+      .getByTestId('overlay-status-bar')
+      .getByRole('button', { name: 'Discard', exact: true })
+      .click()
+
+    // 40-layer limit on a 40-layer overlay warns and blocks inserting a 41st layer
+    const fullId = await page.evaluate(async () => {
+      const d = window.__ferrocastDemo!
+      const widgets = Array.from({ length: 40 }, (_, i) => ({
+        id: `l-cap-${i}`,
+        kind: 'layer',
+        x: 40,
+        y: 40,
+        w: 160,
+        h: 48,
+        config: { type: 'text', text: `Layer ${i}`, color: '#ffffff' },
+      }))
+      const createRes = await d.fetch('/api/v1/overlays', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer demo-session',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ name: 'Cap Test 40', preset: 'blank' }),
+      })
+      const created = (await createRes.json()) as { id: string }
+      await d.fetch(`/api/v1/overlays/${created.id}`, {
+        method: 'PUT',
+        headers: {
+          Authorization: 'Bearer demo-session',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ name: 'Cap Test 40', width: 1920, height: 1080, widgets }),
+      })
+      window.location.hash = `#/overlays/${created.id}`
+      return created.id
+    })
+    expect(fullId).toBeTruthy()
+    await expect(page.getByRole('heading', { name: 'Cap Test 40', level: 1 })).toBeVisible()
+    await layoutSettled(page)
+    await page.getByRole('button', { name: /^Add layer/ }).click()
+    const capDialog = page.getByRole('dialog', { name: 'Add widget' })
+    await expect(capDialog).toBeVisible()
+    await expect(capDialog.getByText(/40 layers/)).toBeVisible()
+    const capTextOpt = capDialog.getByRole('option', { name: /^Text\b/ })
+    await expect(capTextOpt).toBeVisible()
+    await expect(capTextOpt).toHaveAttribute('aria-disabled', 'true')
+    await expect(capTextOpt).toBeDisabled()
+    await capTextOpt.click({ force: true })
+    await expect(capDialog).toBeVisible()
+    await expect(page.locator('[data-canvas-surface] [role="button"]')).toHaveCount(40)
+
+    // Portrait 1080x1920 canvas auto-fits proportionally inside desktop viewport
+    const portraitId = await page.evaluate(async () => {
+      const d = window.__ferrocastDemo!
+      const createRes = await d.fetch('/api/v1/overlays', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer demo-session',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ name: 'Vertical Reel', preset: 'blank' }),
+      })
+      const created = (await createRes.json()) as { id: string }
+      await d.fetch(`/api/v1/overlays/${created.id}`, {
+        method: 'PUT',
+        headers: {
+          Authorization: 'Bearer demo-session',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ name: 'Vertical Reel', width: 1080, height: 1920, widgets: [] }),
+      })
+      window.location.hash = `#/overlays/${created.id}`
+      return created.id
+    })
+    expect(portraitId).toBeTruthy()
+    await expect(page.getByRole('heading', { name: 'Vertical Reel', level: 1 })).toBeVisible()
+    await expect(page.getByTestId('stage-size-chip')).toHaveText('1080 × 1920')
+    await layoutSettled(page)
+    const portraitBox = (await page.locator('[data-canvas-surface]').boundingBox())!
+    expect(portraitBox.height).toBeGreaterThan(portraitBox.width)
+    expect(portraitBox.width / portraitBox.height).toBeCloseTo(1080 / 1920, 1)
+
+    // Load failure with Retry
+    await open(page, 'overlays')
+    await layoutSettled(page)
+    await fault(page, {
+      path: '/api/v1/overlays/ov-main',
+      method: 'GET',
+      status: 500,
+      message: 'Overlay load failed',
+      times: 1,
+    })
+    await page.evaluate(() => {
+      window.location.hash = '#/overlays/ov-main'
+    })
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await expect(page.getByTestId('stage-size-chip')).toHaveText('1920 × 1080')
+  })
+
+  test('mobile 375x812: canvas uses full width, drawers trap focus and close on Escape', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 })
+    await open(page, 'overlays/ov-main')
+    await expect(page.getByTestId('stage-size-chip')).toHaveText('1920 × 1080')
+    await expect(page.locator('[data-canvas-surface]')).toBeVisible()
+    await layoutSettled(page)
+
+    // No desktop sidebars inline, canvas occupies full usable width, no horizontal overflow
+    await expect(page.getByRole('complementary', { name: 'Layers dock' })).toHaveCount(0)
+    await expect(page.getByRole('complementary', { name: 'Inspector' })).toHaveCount(0)
+
+    const metrics = await page.evaluate(() => {
+      const surface = document.querySelector('[data-canvas-surface]')
+      return {
+        scrollW: document.documentElement.scrollWidth,
+        innerW: window.innerWidth,
+        canvasW: surface ? surface.getBoundingClientRect().width : 0,
+      }
+    })
+    expect(metrics.scrollW).toBeLessThanOrEqual(375)
+    expect(metrics.canvasW).toBeGreaterThan(280)
+
+    // Zoom bounds on compact viewport (< 25% Fit disables Zoom out; 300% disables Zoom in)
+    const zoomOutBtn = page.getByRole('button', { name: 'Zoom out' })
+    const zoomInBtn = page.getByRole('button', { name: 'Zoom in' })
+    await expect(zoomOutBtn).toBeDisabled()
+    await zoomInBtn.click()
+    await expect(page.getByTestId('stage-zoom-percent')).toHaveText('25%')
+    await expect(zoomOutBtn).toBeEnabled()
+    await zoomOutBtn.click()
+    await expect(page.getByRole('button', { name: 'Fit', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+
+    // Open Layers drawer -> trap Tab -> inline AddPanel -> Escape -> search+Enter insert
+    const layersBtn = page.getByRole('button', { name: 'Layers', exact: true })
+    const beforeCount = await page.locator('[data-canvas-surface] [role="button"]').count()
+    await layersBtn.click()
+    const layersDrawer = page.getByRole('dialog', { name: 'Layers' })
+    await expect(layersDrawer).toBeVisible()
+    const drawerBox = (await layersDrawer.boundingBox())!
+    expect(drawerBox.width).toBeLessThanOrEqual(375)
+
+    for (let i = 0; i < 6; i += 1) {
+      await page.keyboard.press(tabKey(page))
+      const inside = await layersDrawer.evaluate((el) => el.contains(document.activeElement))
+      expect(inside).toBe(true)
+    }
+
+    const drawerAddBtn = layersDrawer.getByRole('button', { name: /^Add layer/ })
+    await drawerAddBtn.click()
+    const addDialog = layersDrawer.getByRole('dialog', { name: 'Add widget' })
+    await expect(addDialog).toBeVisible()
+    const drawerSearch = addDialog.getByRole('combobox', { name: 'Search widgets' })
+    await expect(drawerSearch).toBeFocused()
+    await page.keyboard.press(tabKey(page))
+    expect(await addDialog.evaluate((el) => el.contains(document.activeElement))).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(addDialog).toHaveCount(0)
+    await expect(layersDrawer).toBeVisible()
+    await expect(drawerAddBtn).toBeFocused()
+
+    await page.keyboard.press('Escape')
+    await expect(layersDrawer).toHaveCount(0)
+    await expect(layersBtn).toBeFocused()
+
+    await layersBtn.click()
+    await expect(layersDrawer).toBeVisible()
+    await drawerAddBtn.click()
+    await expect(addDialog).toBeVisible()
+    await expect(drawerSearch).toBeFocused()
+    await drawerSearch.fill('text')
+    await page.keyboard.press('Enter')
+    await expect(addDialog).toHaveCount(0)
+    await expect(layersDrawer).toHaveCount(0)
+    // The new layer takes keyboard focus on the canvas (not the Layers toggle) so it can be nudged at once
+    await expect(
+      page.locator('[data-canvas-surface] [role="button"][aria-pressed="true"]'),
+    ).toBeFocused()
+    await expect(page.locator('[data-canvas-surface] [role="button"]')).toHaveCount(beforeCount + 1)
+
+    // Select a layer, open Inspector drawer, remove it -> focus stays inside drawer
+    await page.locator('[data-canvas-surface] [role="button"]').first().click()
+    const inspBtn = page.getByRole('button', { name: 'Inspector', exact: true })
+    await inspBtn.click()
+    const inspDrawer = page.getByRole('dialog', { name: 'Inspector' })
+    await expect(inspDrawer).toBeVisible()
+    await inspDrawer.getByRole('button', { name: /^Remove / }).click()
+    await expect(inspDrawer).toBeVisible()
+    expect(await inspDrawer.evaluate((el) => el.contains(document.activeElement))).toBe(true)
+
+    await page.keyboard.press('Escape')
+    await expect(inspDrawer).toHaveCount(0)
+    await expect(inspBtn).toBeFocused()
+  })
+
+  test('desktop: clicking the middle of a layer row selects it and never lands on a row action (R4-1)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await open(page, 'overlays/ov-main')
+    await layoutSettled(page)
+
+    const dock = page.getByRole('complementary', { name: 'Layers dock' })
+    const rows = dock.locator('section[aria-label="Layers"] ul > li')
+    await expect(rows.first()).toBeVisible()
+    const count = await rows.count()
+    expect(count).toBeGreaterThan(1)
+    for (let i = 0; i < count; i += 1) {
+      const row = rows.nth(i)
+      const main = row.locator(':scope > button').first()
+      const box = (await main.boundingBox())!
+      const x = box.x + box.width / 2
+      const y = box.y + box.height / 2
+      await page.mouse.move(x, y)
+      // Row actions appear on hover; the pointer must still be over the row's own button.
+      const overRowButton = await page.evaluate(
+        ({ px, py }) => {
+          const el = document.elementFromPoint(px, py)
+          const li = el?.closest('li')
+          const first = li?.querySelector(':scope > button')
+          return !!el && !!first && first.contains(el)
+        },
+        { px: x, py: y },
+      )
+      expect(overRowButton, `row ${i}: pointer at the row's middle is over a row action`).toBe(true)
+      await page.mouse.click(x, y)
+      await expect(main).toHaveAttribute('aria-pressed', 'true')
+      await expect(row.getByRole('button', { name: /^(Show|Unlock) / })).toHaveCount(0)
+    }
+  })
+})

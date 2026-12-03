@@ -120,7 +120,7 @@ test.describe('layout editor', () => {
     await expect(ask).toBeVisible()
     await ask.getByRole('button', { name: 'Stay' }).click()
     await expect(page).toHaveURL(/#\/overlays\/ov-brb$/)
-    await expect(w).toHaveAccessibleName(/at 568, /)
+    await expect(w).toHaveAccessibleName(/at 561, /)
 
     await home.click()
     await page.getByRole('button', { name: 'Save and leave' }).click()
@@ -128,7 +128,7 @@ test.describe('layout editor', () => {
     await expect(page).toHaveURL(/#\/home$/)
 
     await page.goto('./?autoplay=0&latency=0#/overlays/ov-brb')
-    await expect(w).toHaveAccessibleName(/at 568, /)
+    await expect(w).toHaveAccessibleName(/at 561, /)
     await w.press('ArrowRight')
     await page.getByRole('link', { name: 'Back to overlays' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click()

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { demo, layoutSettled, noMotion, open, settled } from './helpers'
+import { addFromPanel, demo, layoutSettled, noMotion, open, settled } from './helpers'
 
 const inspector = (page: Page) => page.locator('aside[aria-label="Inspector"]')
 const counter = (page: Page) => page.locator('[data-overlay-preview] .fc-w-counter')
@@ -11,12 +11,11 @@ const choose = (page: Page, group: string, name: string) =>
     .getByText(name, { exact: true })
     .click()
 
-/** The demo's overlay with a Counter added from the "More to add" menu. */
+/** The demo's overlay with a Counter added from the Add panel. */
 async function addCounter(page: Page, query?: string) {
   await open(page, 'overlays/ov-main', query)
-  await page.getByRole('button', { name: 'More to add' }).click()
-  await page.getByRole('menuitem', { name: 'Counter' }).click()
-  await expect(inspector(page).getByRole('heading', { name: 'Counter', level: 3 })).toBeVisible()
+  await addFromPanel(page, /^Counter\b/)
+  await expect(inspector(page).getByRole('heading', { name: 'Counter', level: 2 })).toBeVisible()
 }
 
 test.describe('Counter widget', () => {
@@ -220,8 +219,7 @@ test.describe('Counter widget', () => {
       page,
       `(d) => d.addFault({ path: '/api/v1/channel-totals', status: 503, times: 1, code: 'engine_busy', message: 'The engine is busy.', hint: 'Try again in a moment.' })`,
     )
-    await page.getByRole('button', { name: 'More to add' }).click()
-    await page.getByRole('menuitem', { name: 'Counter' }).click()
+    await addFromPanel(page, /^Counter\b/)
     const ins = inspector(page)
     const alert = ins.getByRole('alert')
     await expect(alert).toContainText('The engine is busy.')

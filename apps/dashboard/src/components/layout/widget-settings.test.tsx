@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { DEFAULT_THEME, type Widget } from '@ferrocast/api'
@@ -177,6 +177,89 @@ describe('LabelSettings (#8 review fixes)', () => {
     expect(onSpyChange.mock.calls.at(-1)?.[0]).toMatchObject({
       config: { train_step_s: 25 },
     })
+
+    // Enter commits clamped value and Escape reverts draft without committing on subsequent blur
+    await typeValue(winInput, '5')
+    expect(winInput.value).toBe('5')
+    await act(async () => {
+      winInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect(winInput.value).toBe('10')
+    expect(onSpyChange.mock.calls.at(-1)?.[0]).toMatchObject({
+      config: { train_window_s: 10 },
+    })
+
+    const callsBeforeEsc = onSpyChange.mock.calls.length
+    await typeValue(winInput, '9')
+    expect(winInput.value).toBe('9')
+    await act(async () => {
+      winInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(winInput.value).toBe('10')
+    await act(async () => {
+      winInput.blur()
+      winInput.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    })
+    expect(winInput.value).toBe('10')
+    expect(onSpyChange.mock.calls.length).toBe(callsBeforeEsc)
+  })
+})
+
+describe('WidgetSettings embedded shell options (Stage inspector item #4)', () => {
+  beforeEach(() => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  })
+
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    document.body.innerHTML = ''
+  })
+
+  it('omits header and Exact position when hidden and disables controls inside fieldset when locked', async () => {
+    const widget: Widget = {
+      id: 'w-chat',
+      kind: 'chat',
+      x: 40,
+      y: 60,
+      w: 480,
+      h: 520,
+      config: {
+        platforms: ['twitch', 'youtube', 'kick'],
+        max_messages: 30,
+        fade_after_s: null,
+        show_badges: true,
+        show_platform: true,
+        hide_commands: true,
+        hide_bots: true,
+        font_size: 22,
+        theme: DEFAULT_THEME,
+      },
+    }
+    const el = document.body.appendChild(document.createElement('div'))
+    root = createRoot(el)
+    await act(async () => {
+      root!.render(
+        <WidgetSettings
+          w={widget}
+          themes={[{ id: DEFAULT_THEME, name: 'Molten', description: '', pro: false }]}
+          goals={[]}
+          onGoalCreated={() => {}}
+          onChange={() => {}}
+          onRemove={() => {}}
+          hideHeader
+          hidePosition
+          disabled
+        />,
+      )
+    })
+
+    expect(el.querySelector('h3')).toBeNull()
+    expect(el.textContent).not.toContain('Exact position')
+    expect(el.textContent).not.toContain('Remove widget')
+    const fieldset = el.querySelector('fieldset')
+    expect(fieldset?.disabled).toBe(true)
+    expect(el.querySelector('select')).not.toBeNull()
   })
 })
 

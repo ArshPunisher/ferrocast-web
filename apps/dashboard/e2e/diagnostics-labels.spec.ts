@@ -75,10 +75,18 @@ test.describe('Stream labels+ & hype train (#8)', () => {
       await page.emulateMedia({ reducedMotion: 'reduce' })
       await open(page, 'overlays/ov-main')
 
-      await expect(page.getByRole('button', { name: 'More to add' })).toBeVisible()
-      await page.getByRole('button', { name: 'More to add' }).click()
-      await page.getByRole('menuitem', { name: 'Label' }).click()
+      if (vp.width < 1024) {
+        await page.getByRole('button', { name: 'Layers', exact: true }).click()
+      }
+      await page.getByRole('button', { name: /^Add layer/ }).click()
+      await page
+        .getByRole('dialog', { name: 'Add widget' })
+        .getByRole('option', { name: /^Stream label\b/ })
+        .click()
 
+      if (vp.width < 1024) {
+        await page.getByRole('button', { name: 'Inspector', exact: true }).click()
+      }
       const shows = page.getByLabel('Shows')
       await expect(shows).toBeVisible()
 
@@ -105,8 +113,15 @@ test.describe('Stream labels+ & hype train (#8)', () => {
       await page.getByLabel('Max timer (s)').fill('240')
       await page.getByLabel('Events to start').fill('2')
 
-      await page.getByRole('button', { name: 'Save', exact: true }).click()
-      await expect(page.getByText('Saved.')).toBeVisible()
+      if (vp.width < 1024) {
+        await page.keyboard.press('Escape')
+        await expect(page.getByRole('dialog', { name: 'Inspector' })).toHaveCount(0)
+      }
+      await page
+        .getByTestId('overlay-status-bar')
+        .getByRole('button', { name: 'Save', exact: true })
+        .click()
+      await expect(page.getByText('Overlay saved. Your stream updates by itself.')).toBeVisible()
 
       // Preview renders label widgets without HTML injection.
       const labelEl = page.locator('[data-overlay-preview] .fc-w-label').last()

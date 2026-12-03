@@ -128,3 +128,16 @@ export async function demo<T>(page: Page, fn: string): Promise<T> {
     return new Function('d', `return (${src})(d)`)(d) as T
   }, fn)
 }
+
+/**
+ * Adds an item from the overlay editor's Add panel (its "Add layer" button, then the item in the
+ * "Add widget" list). Below 1024 px the Layers drawer holds the button and the Inspector opens
+ * from its own button afterwards.
+ */
+export async function addFromPanel(page: Page, name: RegExp): Promise<void> {
+  const compact = (page.viewportSize()?.width ?? 1280) < 1024
+  if (compact) await page.getByRole('button', { name: 'Layers', exact: true }).click()
+  await page.getByRole('button', { name: /^Add layer/ }).click()
+  await page.getByRole('dialog', { name: 'Add widget' }).getByRole('option', { name }).click()
+  if (compact) await page.getByRole('button', { name: 'Inspector', exact: true }).click()
+}

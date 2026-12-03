@@ -25,9 +25,10 @@ test.describe('Overlay editor preserves undo stack after Save (Extra bug #9)', (
     await expect(page.getByRole('button', { name: /Goal widget/ })).toHaveCount(0)
 
     // Edit 2: add Text layer.
+    await page.getByRole('button', { name: /^Add layer/ }).click()
     await page
-      .getByRole('toolbar', { name: 'Canvas' })
-      .getByRole('button', { name: 'Text', exact: true })
+      .getByRole('dialog', { name: 'Add widget' })
+      .getByRole('option', { name: /^Text\b/ })
       .click()
     await expect(page.getByRole('button', { name: /^Text: Your text here layer at/ })).toHaveCount(
       1,
@@ -46,7 +47,7 @@ test.describe('Overlay editor preserves undo stack after Save (Extra bug #9)', (
     await expect(page.getByRole('button', { name: /^Text: Your text here layer at/ })).toHaveCount(
       0,
     )
-    await expect(statusBar).toContainText('Unsaved layout.')
+    await expect(statusBar).toContainText('Unsaved')
     await expect(redoBtn).toBeEnabled()
 
     // Second Undo: restores Goal layer too.
@@ -72,9 +73,11 @@ test.describe('Overlay editor preserves undo stack after Save (Extra bug #9)', (
     const statusBar = page.getByTestId('overlay-status-bar')
     const undoBtn = page.getByRole('button', { name: 'Undo' })
 
+    await page.getByRole('button', { name: 'Layers', exact: true }).click()
+    await page.getByRole('button', { name: /^Add layer/ }).click()
     await page
-      .getByRole('toolbar', { name: 'Canvas' })
-      .getByRole('button', { name: 'Text', exact: true })
+      .getByRole('dialog', { name: 'Add widget' })
+      .getByRole('option', { name: /^Text\b/ })
       .click()
     await expect(page.getByRole('button', { name: /^Text: Your text here layer at/ })).toHaveCount(
       1,
@@ -88,6 +91,6 @@ test.describe('Overlay editor preserves undo stack after Save (Extra bug #9)', (
     await expect(page.getByRole('button', { name: /^Text: Your text here layer at/ })).toHaveCount(
       0,
     )
-    await expect(statusBar).toContainText('Unsaved layout.')
+    await expect(statusBar).toContainText('Unsaved')
   })
 })

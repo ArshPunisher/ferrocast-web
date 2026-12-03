@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import type { FerroEvent, Overlay, OverlayState } from '@ferrocast/api'
+import {
+  anySample,
+  defaultRules,
+  renderAlert,
+  selectAlert,
+  type FerroEvent,
+  type Overlay,
+  type OverlayState,
+} from '@ferrocast/api'
 import type { PreviewMedia } from '../lib/media-url'
 import { AlertStage, OverlayPreview } from './AlertStage'
 
@@ -304,6 +312,67 @@ describe('OverlayPreview incremental state updates (Finding #6)', () => {
     })
     expect(shadow!.querySelector('.fc-lt')?.textContent).toBe('twitch.tv/novaplays')
     expect(shadow!.querySelector('.fc-events > li')).toBe(firstEventLi)
+  })
+
+  it('plays testAlert passed on initial mount when OverlayPreview initializes rt (Preview off -> on)', async () => {
+    const sample = anySample('follow')!
+    const matched = selectAlert(defaultRules(), sample)!
+    const rendered = renderAlert('mount-test-1', matched.rule, matched.variation, sample)
+    const overlayWithAlerts: Overlay = {
+      id: 'ov-alerts-mount',
+      name: 'Alerts',
+      url: '',
+      width: 1920,
+      height: 1080,
+      updated_at: 0,
+      widgets: [
+        {
+          id: 'w-alerts',
+          kind: 'alerts',
+          x: 660,
+          y: 120,
+          w: 600,
+          h: 220,
+          config: { theme: 'molten', rule_ids: null },
+        },
+      ],
+    }
+    const emptyState: OverlayState = {
+      goals: [],
+      labels: {},
+      viewers: {},
+      events: [],
+      chat: [],
+      poll: null,
+      giveaway: null,
+    }
+
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <OverlayPreview
+          overlay={overlayWithAlerts}
+          state={emptyState}
+          live={true}
+          testAlert={{ key: 1, alert: rendered }}
+        />,
+      )
+    })
+    await act(async () => {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      )
+    })
+
+    const shadow = host.querySelector('[data-overlay-preview] > div')?.shadowRoot
+    expect(shadow).toBeTruthy()
+    expect(shadow!.querySelectorAll('.fc-alert-host')).toHaveLength(1)
+    const alertHost = shadow!.querySelector('.fc-alert-host')
+    expect(alertHost).toBeTruthy()
+    const alertCard = alertHost?.shadowRoot?.querySelector('.al, .fa')
+    expect(alertCard).toBeTruthy()
+    expect(alertCard?.textContent).toContain(rendered.title)
   })
 
   it('coalesces AlertStage ResizeObserver via rAF and skips updates below 0.005 scale delta', async () => {

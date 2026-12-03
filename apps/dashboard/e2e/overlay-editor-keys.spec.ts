@@ -19,9 +19,7 @@ test.describe('Overlay editor Backspace and Delete layer removal', () => {
     await expect(page.getByRole('button', { name: /Goal widget/ })).toHaveCount(0)
     await expect(page).toHaveURL(/#\/overlays\/ov-main$/)
     await expect(page.getByRole('dialog', { name: 'Save your layout first?' })).toHaveCount(0)
-    await expect(
-      page.getByText('Unsaved layout. Your stream keeps the old one until you save.'),
-    ).toBeVisible()
+    await expect(page.getByTestId('overlay-status-bar')).toContainText('Unsaved')
 
     // Undo restores Goal at its previous position/size.
     await page.keyboard.press('ControlOrMeta+z')
@@ -48,12 +46,10 @@ test.describe('Overlay editor Backspace and Delete layer removal', () => {
     await open(page, 'overlays/ov-main')
     await settled(page)
 
+    await page.getByRole('button', { name: /^Add layer/ }).click()
     await page
-      .getByRole('toolbar', { name: 'Canvas' })
-      .getByRole('button', {
-        name: 'Text',
-        exact: true,
-      })
+      .getByRole('dialog', { name: 'Add widget' })
+      .getByRole('option', { name: /^Text\b/ })
       .click()
     const textLayer = page.getByRole('button', { name: /^Text: Your text here layer at/ }).first()
     await expect(textLayer).toBeVisible()
