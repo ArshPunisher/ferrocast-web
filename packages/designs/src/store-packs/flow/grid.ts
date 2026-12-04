@@ -1,6 +1,7 @@
 // The layout maps in design/overlay-art/PACKS-15.md are 32x9 character grids (16:9). A cell is
-// 60x120 px on the 1920x1080 canvas. Each map is a few rectangles `"<letter> x0 y0 x1 y1"`
-// (cells, inclusive), joined by `;`. Later rectangles are drawn over earlier ones.
+// 60x120 px on the 1920x1080 canvas. The vertical maps are 18x16 grids with the same cell on the
+// 1080x1920 canvas. Each map is a few rectangles `"<letter> x0 y0 x1 y1"` (cells, inclusive),
+// joined by `;`. Later rectangles are drawn over earlier ones.
 //
 //   E emblem / mascot art   T title   t subtitle   C webcam   H chat   S socials
 //   G game area (kept clear)   A alert banner   R timer   B filled band   F frame outline
@@ -12,13 +13,25 @@ export const GRID_H = 9
 export const CELL_W = 1920 / GRID_W
 export const CELL_H = 1080 / GRID_H
 
+/** A grid's size in cells and the canvas it covers (cells are 60x120 px in both). */
+export interface GridDims {
+  readonly cols: number
+  readonly rows: number
+  readonly w: number
+  readonly h: number
+}
+export const LANDSCAPE_DIMS: GridDims = { cols: GRID_W, rows: GRID_H, w: 1920, h: 1080 }
+export const PORTRAIT_DIMS: GridDims = { cols: 18, rows: 16, w: 1080, h: 1920 }
+
 export type GridKey = 'E' | 'T' | 't' | 'C' | 'H' | 'S' | 'G' | 'A' | 'R' | 'B' | 'F'
 const KEYS: readonly string[] = ['E', 'T', 't', 'C', 'H', 'S', 'G', 'A', 'R', 'B', 'F']
 
 /** A parsed map: every rectangle of a letter, in drawing order. */
 export type Grid = Readonly<Record<GridKey, readonly Box[]>>
 
-export function parseGrid(map: string): Grid {
+export function parseGrid(map: string, dims: GridDims = LANDSCAPE_DIMS): Grid {
+  const cw = dims.w / dims.cols
+  const ch = dims.h / dims.rows
   const out: Record<string, Box[]> = Object.fromEntries(KEYS.map((k) => [k, []]))
   for (const part of map.split(';')) {
     const bits = part.trim().split(/\s+/)
@@ -29,10 +42,10 @@ export function parseGrid(map: string): Grid {
       throw new Error(`layout map: bad rectangle "${part.trim()}"`)
     }
     const [x0, y0, x1, y1] = n as [number, number, number, number]
-    if (x0 < 0 || y0 < 0 || x1 >= GRID_W || y1 >= GRID_H || x1 < x0 || y1 < y0) {
-      throw new Error(`layout map: "${part.trim()}" is outside the ${GRID_W}x${GRID_H} grid`)
+    if (x0 < 0 || y0 < 0 || x1 >= dims.cols || y1 >= dims.rows || x1 < x0 || y1 < y0) {
+      throw new Error(`layout map: "${part.trim()}" is outside the ${dims.cols}x${dims.rows} grid`)
     }
-    out[k]!.push([x0 * CELL_W, y0 * CELL_H, (x1 - x0 + 1) * CELL_W, (y1 - y0 + 1) * CELL_H])
+    out[k]!.push([x0 * cw, y0 * ch, (x1 - x0 + 1) * cw, (y1 - y0 + 1) * ch])
   }
   return out as unknown as Grid
 }

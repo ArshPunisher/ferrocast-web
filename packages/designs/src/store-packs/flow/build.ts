@@ -22,8 +22,26 @@ import {
   widget,
   type Box,
 } from '../../kit'
-import { area, biggestSide, last, parseGrid, subtract, type Grid } from './grid'
-import type { FlowAlertOnlySpec, FlowPackSpec, FlowSceneName, MediaFile, MediaVideo } from './types'
+import {
+  LANDSCAPE_DIMS,
+  PORTRAIT_DIMS,
+  area,
+  biggestSide,
+  last,
+  parseGrid,
+  subtract,
+  type Grid,
+  type GridDims,
+} from './grid'
+import type {
+  FlowAlertOnlySpec,
+  FlowPackSpec,
+  FlowSceneName,
+  FlowVerticalSpec,
+  MediaFile,
+  MediaVideo,
+} from './types'
+import { VERTICAL_SPECS } from './vertical'
 
 /** Families Ferrocast ships (apps/overlays/src/design/fonts.ts): a pack using another needs 4.1. */
 export const SHIPPED_FONTS: readonly string[] = [
@@ -63,8 +81,20 @@ export const FLOW_PACK_MIN_APP = '4.0.0'
 export const FLOW_PACK_FONT_MIN_APP = '4.1.0'
 
 const SOCIALS = ['{socials}'] as const
-const W = 1920
-const H = 1080
+/** What a scene is drawn on: the canvas, its grid, and (for 1080x1920) the vertical spec. */
+interface Frame {
+  readonly w: number
+  readonly h: number
+  readonly dims: GridDims
+  readonly vertical?: FlowVerticalSpec
+}
+const LANDSCAPE: Frame = { w: 1920, h: 1080, dims: LANDSCAPE_DIMS }
+const verticalFrame = (vertical: FlowVerticalSpec): Frame => ({
+  w: PORTRAIT_DIMS.w,
+  h: PORTRAIT_DIMS.h,
+  dims: PORTRAIT_DIMS,
+  vertical,
+})
 
 const ORIGIN = (id: string) => ({ type: 'import' as const, from: `store:${id}` })
 const designId = (id: string, part: string) => `store.${id}.${part}`
@@ -104,15 +134,15 @@ export function fitSize(words: string, b: Box, maxSize: number, upper: boolean, 
   return Math.round(Math.max(18, Math.min(maxSize, byWidth, byHeight)))
 }
 
-/** Text and live labels stay this far inside the 1920x1080 frame (TV overscan, crop, and taste). */
+/** Text and live labels stay this far inside the frame (TV overscan, crop, and taste). */
 export const SAFE_MARGIN = 48
 
 /** `b` pulled inside the safe margin; a box wholly outside collapses to the nearest edge strip. */
-export function safeBox(b: Box): Box {
-  const x0 = Math.min(Math.max(b[0], SAFE_MARGIN), W - SAFE_MARGIN - 1)
-  const y0 = Math.min(Math.max(b[1], SAFE_MARGIN), H - SAFE_MARGIN - 1)
-  const x1 = Math.max(Math.min(b[0] + b[2], W - SAFE_MARGIN), x0 + 1)
-  const y1 = Math.max(Math.min(b[1] + b[3], H - SAFE_MARGIN), y0 + 1)
+export function safeBox(b: Box, f: Frame = LANDSCAPE): Box {
+  const x0 = Math.min(Math.max(b[0], SAFE_MARGIN), f.w - SAFE_MARGIN - 1)
+  const y0 = Math.min(Math.max(b[1], SAFE_MARGIN), f.h - SAFE_MARGIN - 1)
+  const x1 = Math.max(Math.min(b[0] + b[2], f.w - SAFE_MARGIN), x0 + 1)
+  const y1 = Math.max(Math.min(b[1] + b[3], f.h - SAFE_MARGIN), y0 + 1)
   return [x0, y0, x1 - x0, y1 - y0]
 }
 
@@ -130,12 +160,20 @@ function videoLayer(id: string, b: Box, v: MediaVideo): Widget {
   })
 }
 
-const safeOf = (b: Box | undefined): Box | undefined => (b ? safeBox(b) : undefined)
+const safeOf = (b: Box | undefined, f: Frame): Box | undefined => (b ? safeBox(b, f) : undefined)
 
-function titleLayer(spec: FlowPackSpec, g: Grid, name: FlowSceneName): Widget[] {
+type Align = 'left' | 'center' | 'right'
+
+/** The landscape rule keys on x; a vertical pack states its own alignment. */
+function titleAlign(b: Box, f: Frame): Align {
+  if (f.vertical) return f.vertical.align
+  return b[0] + b[2] / 2 > 1100 && b[0] > 900 ? 'right' : b[0] < 400 ? 'left' : 'center'
+}
+
+function titleLayer(spec: FlowPackSpec, g: Grid, name: FlowSceneName, f: Frame): Widget[] {
   const [title, sub] = spec.copy[name]
-  const t = safeOf(last(g, 'T'))
-  const s = safeOf(last(g, 't'))
+  const t = safeOf(last(g, 'T'), f)
+  const s = safeOf(last(g, 't'), f)
   const upper = spec.title.uppercase ?? true
   const out: Widget[] = []
   if (t) {
@@ -143,10 +181,13 @@ function titleLayer(spec: FlowPackSpec, g: Grid, name: FlowSceneName): Widget[] 
       text('title', t, {
         text: title,
         font: spec.fonts.display,
-        size: fitSize(title, t, 200, upper, spec.title.wide),
+        // Narrower boxes wrap long titles sooner: leave room (the cap and width factor are for 1080).
+        size: f.vertical
+          ? fitSize(title, t, 160, upper, (spec.title.wide ?? 1) * 1.2)
+          : fitSize(title, t, 200, upper, spec.title.wide),
         weight: spec.title.weight,
         color: spec.palette.text,
-        align: t[0] + t[2] / 2 > 1100 && t[0] > 900 ? 'right' : t[0] < 400 ? 'left' : 'center',
+        align: titleAlign(t, f),
         uppercase: upper,
         letter_spacing: spec.title.letterSpacing ?? 0.02,
         ...(spec.title.effect ? { effect: spec.title.effect } : {}),
@@ -172,7 +213,7 @@ function titleLayer(spec: FlowPackSpec, g: Grid, name: FlowSceneName): Widget[] 
         size: fitSize(sub, s, 44, false),
         weight: 600,
         color: spec.palette.muted,
-        align: s[0] + s[2] / 2 > 1100 && s[0] > 900 ? 'right' : s[0] < 400 ? 'left' : 'center',
+        align: titleAlign(s, f),
         letter_spacing: 0.06,
         shadow: 'soft',
         ...enter('fade', 400),
@@ -183,10 +224,10 @@ function titleLayer(spec: FlowPackSpec, g: Grid, name: FlowSceneName): Widget[] 
 }
 
 /** A soft dark plate under the title block, for art too busy for bare text (`spec.titlePlate`). */
-function titlePlate(spec: FlowPackSpec, g: Grid): Widget[] {
+function titlePlate(spec: FlowPackSpec, g: Grid, f: Frame): Widget[] {
   if (!spec.titlePlate) return []
-  const t = safeOf(last(g, 'T'))
-  const s = safeOf(last(g, 't'))
+  const t = safeOf(last(g, 'T'), f)
+  const s = safeOf(last(g, 't'), f)
   const parts = [t, s].filter((b): b is Box => Boolean(b))
   if (!parts.length) return []
   const x0 = Math.min(...parts.map((b) => b[0]))
@@ -194,7 +235,7 @@ function titlePlate(spec: FlowPackSpec, g: Grid): Widget[] {
   const x1 = Math.max(...parts.map((b) => b[0] + b[2]))
   const y1 = Math.max(...parts.map((b) => b[1] + b[3]))
   const pad = 24
-  const b = safeBox([x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad])
+  const b = safeBox([x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad], f)
   return [
     box('title-plate', b, {
       shape: 'rect',
@@ -204,8 +245,8 @@ function titlePlate(spec: FlowPackSpec, g: Grid): Widget[] {
   ]
 }
 
-function socials(spec: FlowPackSpec, g: Grid): Widget[] {
-  const s = safeOf(last(g, 'S'))
+function socials(spec: FlowPackSpec, g: Grid, f: Frame): Widget[] {
+  const s = safeOf(last(g, 'S'), f)
   if (!s) return []
   return [
     rotator('socials', inset(s, 6, 8), SOCIALS, {
@@ -213,7 +254,13 @@ function socials(spec: FlowPackSpec, g: Grid): Widget[] {
       size: Math.round(Math.min(34, s[3] * 0.5)),
       weight: 700,
       color: spec.palette.text,
-      align: s[0] + s[2] / 2 < 640 ? 'left' : s[0] + s[2] / 2 > 1280 ? 'right' : 'center',
+      align: f.vertical
+        ? f.vertical.align
+        : s[0] + s[2] / 2 < 640
+          ? 'left'
+          : s[0] + s[2] / 2 > 1280
+            ? 'right'
+            : 'center',
       letter_spacing: 0.08,
       uppercase: true,
       shadow: 'soft',
@@ -243,26 +290,38 @@ function openingScene(
   name: string,
   g: Grid,
   extra: Widget[] = [],
+  f: Frame = LANDSCAPE,
 ): Scene {
-  const v = spec.media.scenes?.[key] ?? spec.media.loop
+  const v = f.vertical
+    ? key === 'brb'
+      ? (f.vertical.media.brb ?? f.vertical.media.loop)
+      : f.vertical.media.loop
+    : (spec.media.scenes?.[key] ?? spec.media.loop)
   const layers: Widget[] = [
-    videoLayer('bg', [0, 0, W, H], v),
-    shade(spec, [0, 0, W, H], spec.shade[key]),
-    ...titlePlate(spec, g),
-    ...titleLayer(spec, g, key),
+    videoLayer('bg', [0, 0, f.w, f.h], v),
+    shade(spec, [0, 0, f.w, f.h], spec.shade[key]),
+    ...titlePlate(spec, g, f),
+    ...titleLayer(spec, g, key, f),
     ...extra,
-    ...socials(spec, g),
+    ...socials(spec, g, f),
   ]
-  return { key, name, width: W, height: H, background: spec.palette.bg, layers }
+  return { key, name, width: f.w, height: f.h, background: spec.palette.bg, layers }
 }
 
 /** `mat` that stays inside the canvas (a camera by the edge gets a thinner border there). */
-function safeMat(id: string, hole: Box, color: string, width: number, radius: number): Widget {
+function safeMat(
+  id: string,
+  hole: Box,
+  color: string,
+  width: number,
+  radius: number,
+  f: Frame,
+): Widget {
   const [x, y, w, h] = hole
   const x0 = Math.max(0, x - width)
   const y0 = Math.max(0, y - width)
-  const x1 = Math.min(W, x + w + width)
-  const y1 = Math.min(H, y + h + width)
+  const x1 = Math.min(f.w, x + w + width)
+  const y1 = Math.min(f.h, y + h + width)
   return box(id, [x0, y0, x1 - x0, y1 - y0], {
     shape: 'rect',
     stroke: color,
@@ -271,9 +330,9 @@ function safeMat(id: string, hole: Box, color: string, width: number, radius: nu
   })
 }
 
-function camLayers(spec: FlowPackSpec, hole: Box, label: string): Widget[] {
+function camLayers(spec: FlowPackSpec, hole: Box, label: string, f: Frame): Widget[] {
   return [
-    safeMat('cam-mat', hole, spec.palette.bg, 14, 6),
+    safeMat('cam-mat', hole, spec.palette.bg, 14, 6, f),
     cam('cam', hole, spec.camVariant ?? 'hud', {
       style: 'glow',
       color: spec.palette.accent,
@@ -285,28 +344,35 @@ function camLayers(spec: FlowPackSpec, hole: Box, label: string): Widget[] {
   ]
 }
 
-function chatScene(spec: FlowPackSpec, g: Grid): Scene {
+function chatScene(spec: FlowPackSpec, g: Grid, f: Frame = LANDSCAPE): Scene {
+  const v = f.vertical
   const hole = last(g, 'C') ?? ([60, 120, 1200, 840] as Box)
   // The art goes where the layout map says (G); else in the largest free side of the camera.
-  const side = last(g, 'G') ?? biggestSide(hole)
+  const side = last(g, 'G') ?? biggestSide(hole, 24, f)
   const chat = last(g, 'H') ?? ([1332, 44, 552, 780] as Box)
   // Plain colour round the camera (the overlay sits above it in OBS: the hole stays clear).
   const [hx, hy, hw, hh] = hole
   const around: [string, Box][] = [
-    ['gt', [0, 0, W, hy]],
-    ['gb', [0, hy + hh, W, H - hy - hh]],
+    ['gt', [0, 0, f.w, hy]],
+    ['gb', [0, hy + hh, f.w, f.h - hy - hh]],
     ['gl', [0, hy, hx, hh]],
-    ['gr', [hx + hw, hy, W - hx - hw, hh]],
+    ['gr', [hx + hw, hy, f.w - hx - hw, hh]],
   ]
   const layers: Widget[] = around
     .filter(([, b]) => b[2] > 0 && b[3] > 0)
     .map(([id, b]) => box(id, b, { shape: 'rect', fill: spec.palette.bg }))
   // The clip plays in the largest free side, and never over the camera.
   if (area(side) > 0) {
-    layers.push(videoLayer('side-art', side, spec.media.scenes?.just_chatting ?? spec.media.loop))
+    layers.push(
+      videoLayer(
+        'side-art',
+        side,
+        v ? v.media.loop : (spec.media.scenes?.just_chatting ?? spec.media.loop),
+      ),
+    )
     layers.push(shade(spec, side, spec.shade.just_chatting))
   }
-  layers.push(...camLayers(spec, hole, 'Chat'))
+  layers.push(...camLayers(spec, hole, 'Chat', f))
   layers.push(
     box('chat-plate', chat, {
       shape: 'rect',
@@ -327,18 +393,18 @@ function chatScene(spec: FlowPackSpec, g: Grid): Scene {
       font_size: 24,
     }),
   )
-  layers.push(...socials(spec, g))
+  layers.push(...socials(spec, g, f))
   return {
     key: 'just_chatting',
     name: 'Just chatting',
-    width: W,
-    height: H,
+    width: f.w,
+    height: f.h,
     background: null,
     layers,
   }
 }
 
-function gameScene(spec: FlowPackSpec, g: Grid, alertGrid: Grid): Scene {
+function gameScene(spec: FlowPackSpec, g: Grid, alertGrid: Grid, f: Frame = LANDSCAPE): Scene {
   const layers: Widget[] = []
   const camHole = last(g, 'C')
   for (const [i, b] of g.B.entries()) {
@@ -366,8 +432,8 @@ function gameScene(spec: FlowPackSpec, g: Grid, alertGrid: Grid): Scene {
     )
   }
   const c = last(g, 'C')
-  if (c) layers.push(...camLayers(spec, c, 'Live'))
-  const e = safeOf(last(g, 'E'))
+  if (c) layers.push(...camLayers(spec, c, 'Live', f))
+  const e = safeOf(last(g, 'E'), f)
   if (e) {
     layers.push(
       widget('latest', 'label', inset(e, 4, Math.max(4, (e[3] - 64) / 2)), {
@@ -383,8 +449,8 @@ function gameScene(spec: FlowPackSpec, g: Grid, alertGrid: Grid): Scene {
     )
   }
   const s = last(g, 'S')
-  if (s) layers.push(...socials(spec, g))
-  const r = safeOf(last(g, 'R'))
+  if (s) layers.push(...socials(spec, g, f))
+  const r = safeOf(last(g, 'R'), f)
   if (r) {
     layers.push(
       widget('goal', 'goal', inset(r, 4, Math.max(4, (r[3] - 80) / 2)), {
@@ -402,27 +468,29 @@ function gameScene(spec: FlowPackSpec, g: Grid, alertGrid: Grid): Scene {
   }
   // The alert box, centred where the alert map puts the banner (the middle stays the game's).
   const a = last(alertGrid, 'A')
+  const [aw, ah] = f.vertical ? [984, 520] : [800, 420]
   const ab: Box = a
     ? [
-        Math.max(0, Math.min(W - 800, a[0] + a[2] / 2 - 400)),
-        Math.max(0, Math.min(H - 420, a[1] + a[3] / 2 - 210)),
-        800,
-        420,
+        Math.max(0, Math.min(f.w - aw, a[0] + a[2] / 2 - aw / 2)),
+        Math.max(0, Math.min(f.h - ah, a[1] + a[3] / 2 - ah / 2)),
+        aw,
+        ah,
       ]
-    : [560, 48, 800, 420]
+    : [f.vertical ? 48 : 560, 48, aw, ah]
   layers.push(widget('alerts', 'alerts', ab, live.alerts))
-  return { key: 'in_game', name: 'In game', width: W, height: H, background: null, layers }
+  return { key: 'in_game', name: 'In game', width: f.w, height: f.h, background: null, layers }
 }
 
-export function buildFlowTheme(spec: FlowPackSpec): ThemeDesign {
-  const start = parseGrid(spec.layout.start)
-  const brb = parseGrid(spec.layout.brb)
-  const end = parseGrid(spec.layout.end)
-  const chat = parseGrid(spec.layout.chat)
-  const game = parseGrid(spec.layout.game)
-  const alert = parseGrid(spec.layout.alert)
+/** The five scenes of a pack on one canvas; `maps` are that canvas's layout maps. */
+function themeScenes(spec: FlowPackSpec, maps: FlowPackSpec['layout'], f: Frame): Scene[] {
+  const start = parseGrid(maps.start, f.dims)
+  const brb = parseGrid(maps.brb, f.dims)
+  const end = parseGrid(maps.end, f.dims)
+  const chat = parseGrid(maps.chat, f.dims)
+  const game = parseGrid(maps.game, f.dims)
+  const alert = parseGrid(maps.alert, f.dims)
 
-  const timer = safeOf(last(start, 'R'))
+  const timer = safeOf(last(start, 'R'), f)
   const startExtra: Widget[] = timer
     ? [
         countdown(
@@ -445,17 +513,20 @@ export function buildFlowTheme(spec: FlowPackSpec): ThemeDesign {
       ]
     : []
 
-  const scenes: Scene[] = [
-    openingScene(spec, 'starting_soon', 'Starting soon', start, startExtra),
-    gameScene(spec, game, alert),
-    chatScene(spec, chat),
-    openingScene(spec, 'brb', 'Be right back', brb),
-    openingScene(spec, 'ending', 'Ending', end),
+  return [
+    openingScene(spec, 'starting_soon', 'Starting soon', start, startExtra, f),
+    gameScene(spec, game, alert, f),
+    chatScene(spec, chat, f),
+    openingScene(spec, 'brb', 'Be right back', brb, [], f),
+    openingScene(spec, 'ending', 'Ending', end, [], f),
   ]
+}
+
+function themeDesign(spec: FlowPackSpec, id: string, name: string, scenes: Scene[]): ThemeDesign {
   const design: ThemeDesign = {
     schema: 1,
-    id: designId(spec.id, 'theme'),
-    name: spec.name,
+    id,
+    name,
     description: spec.description,
     tags: spec.tags,
     pro: false,
@@ -468,6 +539,25 @@ export function buildFlowTheme(spec: FlowPackSpec): ThemeDesign {
     content: { scenes, alert_design: designId(spec.id, 'alert') },
   }
   return { ...design, schema: requiredDesignSchema(design) } as ThemeDesign
+}
+
+export function buildFlowTheme(spec: FlowPackSpec): ThemeDesign {
+  return themeDesign(
+    spec,
+    designId(spec.id, 'theme'),
+    spec.name,
+    themeScenes(spec, spec.layout, LANDSCAPE),
+  )
+}
+
+/** The 1080x1920 theme: 9:16 cuts of the art, the pack's own maps, the same type and colours. */
+export function buildFlowVerticalTheme(spec: FlowPackSpec, v: FlowVerticalSpec): ThemeDesign {
+  return themeDesign(
+    spec,
+    designId(spec.id, 'theme-vertical'),
+    `${spec.name} Vertical`,
+    themeScenes(spec, v.layout, verticalFrame(v)),
+  )
 }
 
 export function buildFlowAlert(spec: FlowAlertOnlySpec): AlertDesign {
@@ -521,8 +611,23 @@ export function buildFlowAlert(spec: FlowAlertOnlySpec): AlertDesign {
   } as AlertDesign
 }
 
-export function flowPack(spec: FlowPackSpec) {
+function needVertical(id: string): FlowVerticalSpec {
+  const v = VERTICAL_SPECS[id]
+  if (!v) throw new Error(`flow pack "${id}" has no vertical spec (see flow/vertical.ts)`)
+  return v
+}
+
+/** Every file of the vertical cuts, once each. */
+function verticalMedia(v: FlowVerticalSpec): MediaFile[] {
+  const out = new Map<string, MediaFile>()
+  for (const m of [v.media.loop, v.media.brb])
+    if (m) for (const f of [m.webm, m.mp4, m.poster]) if (f) out.set(f.sha256, f)
+  return [...out.values()]
+}
+
+export function flowPack(spec: FlowPackSpec, vertical: FlowVerticalSpec = needVertical(spec.id)) {
   const landscape = buildFlowTheme(spec)
+  const portrait = buildFlowVerticalTheme(spec, vertical)
   const alert = buildFlowAlert(spec)
   const { bg, accent, accent2 } = spec.palette
   return {
@@ -532,10 +637,14 @@ export function flowPack(spec: FlowPackSpec) {
     tags: spec.tags,
     tokens: { ...spec.palette, palette: [bg, accent, accent2] as const },
     fonts: spec.fonts,
-    layouts: { landscape } as { landscape: ThemeDesign; vertical?: undefined },
+    layouts: { landscape, vertical: portrait },
     alert,
-    designs: [landscape, alert] as const,
-    media: packMedia(spec),
+    designs: [landscape, portrait, alert] as const,
+    media: [
+      ...new Map(
+        [...packMedia(spec), ...verticalMedia(vertical)].map((m) => [m.sha256, m] as const),
+      ).values(),
+    ],
     minAppVersion: minAppFor(spec),
   }
 }

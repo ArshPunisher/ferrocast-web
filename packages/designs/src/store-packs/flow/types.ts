@@ -113,3 +113,21 @@ export type FlowAlertOnlySpec = Pick<
 > & {
   readonly media: { readonly loop?: MediaVideo; readonly alert?: FlowPackSpec['media']['alert'] }
 }
+
+/**
+ * The 1080x1920 layout of a Flow pack. The clips are 9:16 cuts of the landscape art (cut by
+ * `scripts/prepare-flow-vertical.mjs`); the maps are 18x16 grids (see grid.ts), one per scene kind.
+ */
+export interface FlowVerticalSpec {
+  readonly media: { readonly loop: MediaVideo; readonly brb?: MediaVideo }
+  readonly layout: {
+    readonly start: string
+    readonly brb: string
+    readonly end: string
+    readonly chat: string
+    readonly game: string
+    readonly alert: string
+  }
+  /** How the pack's text sits in its boxes (the landscape rule keyed on x does not fit 1080). */
+  readonly align: 'left' | 'center' | 'right'
+}

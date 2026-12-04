@@ -322,7 +322,11 @@ function render(): void {
     // by the dev server from packages/designs/store-media (see vite.config.ts).
     PACK_MEDIA = (ref) => (/^[0-9a-f]{64}$/.test(ref) ? `/store-media/${ref}` : null)
     const pack = ALL_PACKS_FOR_PREVIEW.find((x) => x.id === id)
-    const theme = pack?.designs.find((x) => x.kind === 'theme')
+    // `layout=vertical` draws the pack's 1080x1920 theme (the first theme otherwise).
+    const wantVertical = q.get('layout') === 'vertical'
+    const theme = pack?.designs.find(
+      (x) => x.kind === 'theme' && wantVertical === x.id.endsWith('-vertical'),
+    )
     const alertDesign = pack?.designs.find((x) => x.kind === 'alert')
     if (!theme && alertDesign && sheet === 'packscene' && q.get('key') === 'alert') {
       // An alert-only pack (no theme scenes), such as the Cinder mascot alert.

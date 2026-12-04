@@ -18,6 +18,7 @@ import {
 import { importEntries } from '@ferrocast/api/demo'
 import { describe, expect, it } from 'vitest'
 import { FLOW_STORE_PACKS } from '../src/store-packs/flow'
+import { VERTICAL_SPECS } from '../src/store-packs/flow/vertical'
 import { SHIPPED_FONTS, fitSize } from '../src/store-packs/flow/build'
 import { parseGrid, subtract } from '../src/store-packs/flow/grid'
 import { STORE_MEDIA_DIR, buildStorePackExport } from '../src/store-packs/export'
@@ -138,58 +139,82 @@ describe('Flow store packs', () => {
     }
   })
 
+  it('gives every pack its own vertical layout (no two share the same maps)', () => {
+    const seen = new Map<string, string>()
+    for (const pack of FLOW_STORE_PACKS) {
+      const v = VERTICAL_SPECS[pack.id]
+      expect(v, pack.id).toBeDefined()
+      const key = JSON.stringify([v!.layout, v!.align])
+      expect(seen.get(key), `${pack.id} repeats ${seen.get(key)}`).toBeUndefined()
+      seen.set(key, pack.id)
+    }
+    expect(Object.keys(VERTICAL_SPECS).sort()).toEqual(FLOW_STORE_PACKS.map((p) => p.id).sort())
+  })
+
   for (const pack of FLOW_STORE_PACKS) {
     describe(pack.id, () => {
       const theme = pack.layouts.landscape
       const scenes: Scene[] = theme.content.scenes
+      const vscenes: Scene[] = pack.layouts.vertical.content.scenes
+      /** Both canvases: the same rules hold on each. */
+      const canvases = [
+        ['landscape', scenes, 1920, 1080],
+        ['vertical', vscenes, 1080, 1920],
+      ] as const
 
       it('draws every scene a theme needs, 1920x1080', () => {
         for (const key of REQUIRED_SCENES) expect(scenes.some((s) => s.key === key)).toBe(true)
         for (const s of scenes) expect([s.width, s.height]).toEqual([1920, 1080])
       })
 
-      it('keeps title, subtitle, socials, countdown and labels 48 px inside the frame', () => {
-        const TEXTISH = new Set(['title', 'sub', 'socials', 'timer', 'latest', 'goal'])
-        let seen = 0
-        for (const sc of scenes) {
-          for (const l of sc.layers.filter((w) => TEXTISH.has(w.id))) {
-            seen += 1
-            const where = `${pack.id} ${sc.key} ${l.id}`
-            expect(l.x, where).toBeGreaterThanOrEqual(48)
-            expect(l.y, where).toBeGreaterThanOrEqual(48)
-            expect(l.x + l.w, where).toBeLessThanOrEqual(1920 - 48)
-            expect(l.y + l.h, where).toBeLessThanOrEqual(1080 - 48)
+      for (const [tag, ss, cw, ch] of canvases) {
+        it(`keeps title, subtitle, socials, countdown and labels 48 px inside the ${tag} frame`, () => {
+          const TEXTISH = new Set(['title', 'sub', 'socials', 'timer', 'latest', 'goal'])
+          let seen = 0
+          for (const sc of ss) {
+            for (const l of sc.layers.filter((w) => TEXTISH.has(w.id))) {
+              seen += 1
+              const where = `${pack.id} ${tag} ${sc.key} ${l.id}`
+              expect(l.x, where).toBeGreaterThanOrEqual(48)
+              expect(l.y, where).toBeGreaterThanOrEqual(48)
+              expect(l.x + l.w, where).toBeLessThanOrEqual(cw - 48)
+              expect(l.y + l.h, where).toBeLessThanOrEqual(ch - 48)
+            }
           }
-        }
-        expect(seen, pack.id).toBeGreaterThan(4)
-      })
+          expect(seen, pack.id).toBeGreaterThan(4)
+        })
+      }
 
-      it('gives the just-chatting art a real strip (at least 300 px thick)', () => {
-        const art = scenes
-          .find((sc) => sc.key === 'just_chatting')!
-          .layers.find((l) => l.id === 'side-art')
-        expect(art, pack.id).toBeDefined()
-        expect(Math.min(art!.w, art!.h), pack.id).toBeGreaterThanOrEqual(300)
-      })
+      for (const [tag, ss] of canvases) {
+        it(`gives the ${tag} just-chatting art a real strip (at least 300 px thick)`, () => {
+          const art = ss
+            .find((sc) => sc.key === 'just_chatting')!
+            .layers.find((l) => l.id === 'side-art')
+          expect(art, pack.id).toBeDefined()
+          expect(Math.min(art!.w, art!.h), pack.id).toBeGreaterThanOrEqual(300)
+        })
+      }
 
-      it('keeps the chat text readable on its plate (contrast at least 4.5)', () => {
-        const chat = scenes.find((sc) => sc.key === 'just_chatting')!
-        const plate = chat.layers.find((l) => l.id === 'chat-plate')
-        const text = chat.layers.find((l) => l.id === 'chat')
-        expect(plate, pack.id).toBeDefined()
-        expect(text, pack.id).toBeDefined()
-        const lum = (hex: string): number => {
-          const c = [1, 3, 5].map((i) => {
-            const v = parseInt(hex.slice(i, i + 2), 16) / 255
-            return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
-          })
-          return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!
-        }
-        const fill = String(cfg(plate!)['fill'])
-        const fg = String((cfg(text!)['style'] as { text: string }).text)
-        const [a, b] = [lum(fill), lum(fg)].sort((x, y) => y - x)
-        expect((a! + 0.05) / (b! + 0.05), pack.id).toBeGreaterThanOrEqual(4.5)
-      })
+      for (const [tag, ss] of canvases) {
+        it(`keeps the ${tag} chat text readable on its plate (contrast at least 4.5)`, () => {
+          const chat = ss.find((sc) => sc.key === 'just_chatting')!
+          const plate = chat.layers.find((l) => l.id === 'chat-plate')
+          const text = chat.layers.find((l) => l.id === 'chat')
+          expect(plate, pack.id).toBeDefined()
+          expect(text, pack.id).toBeDefined()
+          const lum = (hex: string): number => {
+            const c = [1, 3, 5].map((i) => {
+              const v = parseInt(hex.slice(i, i + 2), 16) / 255
+              return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+            })
+            return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!
+          }
+          const fill = String(cfg(plate!)['fill'])
+          const fg = String((cfg(text!)['style'] as { text: string }).text)
+          const [a, b] = [lum(fill), lum(fg)].sort((x, y) => y - x)
+          expect((a! + 0.05) / (b! + 0.05), pack.id).toBeGreaterThanOrEqual(4.5)
+        })
+      }
 
       it('uses a current alert sound, not a retired one', () => {
         const look = (pack.alert as AlertDesign).content.events.follow!.variations[0]!.look
@@ -258,8 +283,45 @@ describe('Flow store packs', () => {
         expect(left).toEqual([])
       })
 
-      it('never puts anything opaque over a camera frame', () => {
-        for (const s of scenes) expect(cameraHits(s), `${pack.id}/${s.key}`).toEqual([])
+      it('never puts anything opaque over a camera frame, on either canvas', () => {
+        for (const s of [...scenes, ...vscenes])
+          expect(cameraHits(s), `${pack.id}/${s.width}/${s.key}`).toEqual([])
+      })
+
+      it('has a vertical theme: five scenes, all taller than wide, the same clips-per-scene limits', () => {
+        const v = pack.layouts.vertical
+        expect(v.id).toBe(`store.${pack.id}.theme-vertical`)
+        for (const key of REQUIRED_SCENES) expect(vscenes.some((s) => s.key === key)).toBe(true)
+        for (const s of vscenes) {
+          expect([s.width, s.height], `${pack.id}/${s.key}`).toEqual([1080, 1920])
+          expect(s.layers.length).toBeLessThanOrEqual(40)
+          expect(
+            s.layers.filter((l) => l.kind === 'layer' && cfg(l)['type'] === 'video').length,
+          ).toBeLessThanOrEqual(2)
+        }
+        expect(pack.designs).toContain(v)
+        expect(buildStorePackExport(pack).metadata.hasVerticalLayout).toBe(true)
+      })
+
+      it('never lets the vertical text blocks of a scene overlap each other', () => {
+        const TEXT = new Set(['title', 'sub', 'timer', 'socials'])
+        for (const sc of vscenes) {
+          const t = sc.layers.filter((l) => TEXT.has(l.id))
+          for (const [i, a] of t.entries())
+            for (const b of t.slice(i + 1))
+              expect(overlaps(a, b), `${pack.id}/${sc.key}: ${a.id} over ${b.id}`).toBe(false)
+        }
+      })
+
+      it('uses 9:16 cuts of the art in the vertical scenes (not the landscape clips)', () => {
+        const landscapeClips = new Set(
+          scenes.flatMap((sc) =>
+            sc.layers.filter((l) => cfg(l)['type'] === 'video').map((l) => cfg(l)['media']),
+          ),
+        )
+        for (const sc of vscenes)
+          for (const l of sc.layers.filter((w) => w.kind === 'layer' && cfg(w)['type'] === 'video'))
+            expect(landscapeClips.has(cfg(l)['media']), `${pack.id}/${sc.key}`).toBe(false)
       })
 
       it('uses shipped fonts, or asks for the version that ships them', () => {
