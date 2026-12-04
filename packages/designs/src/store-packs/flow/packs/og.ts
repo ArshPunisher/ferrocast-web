@@ -44,7 +44,7 @@ export const OBSIDIAN_GILT: FlowPackSpec = {
     brb: 'T 6 5 25 6;t 6 7 25 7',
     end: 'T 4 5 27 6;t 8 7 23 7',
     chat: 'G 0 0 7 8;H 8 7 27 8;C 8 1 27 6;S 1 8 6 8',
-    game: 'F 0 0 24 8;F 18 0 31 6;G 2 1 29 7;C 25 7 31 8;E 14 0 17 0',
+    game: 'F 0 0 24 8;F 18 0 31 6;G 2 1 29 7;C 25 7 31 8;E 14 0 19 0',
     alert: 'A 5 5 26 7',
   },
   camVariant: 'hud',
