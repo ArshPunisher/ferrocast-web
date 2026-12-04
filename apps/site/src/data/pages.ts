@@ -318,6 +318,15 @@ export const PAGES = {
     crumb: 'Vertical and horizontal guide',
     parent: '/guides/',
   }),
+  linux: p({
+    path: '/linux-streaming-software/',
+    title: 'Free live streaming software for Linux | Ferrocast',
+    description:
+      'Streamlabs Desktop has no Linux app. Ferrocast is free, open-source streaming software with an AppImage, .deb and .rpm, multistream and alerts built in.',
+    ogTitle: 'Streaming software for Linux',
+    ogKicker: 'Linux',
+    crumb: 'Linux',
+  }),
 } satisfies Record<string, PageMeta>
 
 export type PageKey = keyof typeof PAGES

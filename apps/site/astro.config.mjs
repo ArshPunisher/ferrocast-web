@@ -35,6 +35,7 @@ const DATA = {
   '/vs-obs': ['src/data/vs-obs.ts', 'src/lib/doc.ts', 'src/components/Doc.astro'],
   '/vs-restream': ['src/data/vs-restream.ts', 'src/lib/doc.ts', 'src/components/Doc.astro'],
   '/guides': ['src/data/guides.ts', 'src/lib/doc.ts', 'src/components/Doc.astro'],
+  '/linux-streaming-software': ['src/data/linux.ts', 'src/lib/doc.ts', 'src/components/Doc.astro'],
   '/pricing': ['src/data/company.ts'],
   '/terms': ['src/data/company.ts'],
   '/privacy': ['src/data/company.ts'],
