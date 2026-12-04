@@ -8,7 +8,7 @@ export const OBSIDIAN_GILT: FlowPackSpec = {
   id: 'obsidian-gilt',
   name: 'Obsidian Gilt',
   description:
-    'Gold overlay: GILT KNOT, two thin interlocking gold rings forming a knot-crest, brushed-gold finish, bla. Moving scenes and alerts.',
+    'Two interlocking gold rings on black marble with a fine gold frame, in brushed gold. Moving scenes and alerts.',
   tags: { style: 'minimal', motion: 'smooth' },
   palette: {
     bg: '#0b0b0c',

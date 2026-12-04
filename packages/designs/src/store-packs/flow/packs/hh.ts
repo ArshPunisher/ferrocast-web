@@ -8,7 +8,7 @@ export const HOLLOW_HOUR: FlowPackSpec = {
   id: 'hollow-hour',
   name: 'Hollow Hour',
   description:
-    'Horror overlay: THE WATCHER, a cracked bone-white moon with one vertical iris-like crater, black dead bran. Moving scenes and alerts.',
+    'A cracked moon with a slit-pupil eye over a dark forest, in bone white and blood red. Moving scenes and alerts.',
   tags: { style: 'bold', motion: 'lively' },
   palette: {
     bg: '#08080b',

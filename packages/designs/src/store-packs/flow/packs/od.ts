@@ -8,7 +8,7 @@ export const ORBIT_DRIFT: FlowPackSpec = {
   id: 'orbit-drift',
   name: 'Orbit Drift',
   description:
-    'Sci-fi space overlay: HALO-7, a violet-teal ringed planet, a glowing tiny moon, a small satellite probe riding t. Moving scenes and alerts.',
+    'A violet and teal ringed planet with a tiny moon and a probe, drifting through a nebula. Moving scenes and alerts.',
   tags: { style: 'tech', motion: 'smooth' },
   palette: {
     bg: '#070b1f',

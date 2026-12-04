@@ -8,7 +8,7 @@ export const LANTERN_REEF: FlowPackSpec = {
   id: 'lantern-reef',
   name: 'Lantern Reef',
   description:
-    'Underwater overlay: a translucent jellyfish lantern with a cyan glow, long ribbon tentacles, a thin chain abov. Moving scenes and alerts.',
+    'A glowing jellyfish lantern over a coral reef, in deep teal and coral. Moving scenes and alerts.',
   tags: { style: 'playful', motion: 'bouncy' },
   palette: {
     bg: '#03202e',

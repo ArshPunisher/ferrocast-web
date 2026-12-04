@@ -8,7 +8,7 @@ export const MOCHI_MEADOW: FlowPackSpec = {
   id: 'mochi-meadow',
   name: 'Mochi Meadow',
   description:
-    'Kawaii overlay: a fat round white mochi-bun creature with two dot eyes, blush cheeks and a green leaf hat. Moving scenes and alerts.',
+    'A round white mochi creature with a leaf hat, floating over a soft pastel meadow. Moving scenes and alerts.',
   tags: { style: 'playful', motion: 'bouncy' },
   palette: {
     bg: '#ffe3f1',

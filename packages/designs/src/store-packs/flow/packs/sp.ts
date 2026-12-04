@@ -8,7 +8,7 @@ export const STILL_POND: FlowPackSpec = {
   id: 'still-pond',
   name: 'Still Pond',
   description:
-    'Zen overlay: five balanced smooth stones, a single red maple leaf on top, concentric ripples around the. Moving scenes and alerts.',
+    'Five balanced stones and a single red maple leaf in a misty ink-wash pond, in soft green and grey. Moving scenes and alerts.',
   tags: { style: 'minimal', motion: 'still' },
   palette: {
     bg: '#dde5d6',

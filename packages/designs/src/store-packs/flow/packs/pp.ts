@@ -8,7 +8,7 @@ export const PIXEL_PIER: FlowPackSpec = {
   id: 'pixel-pier',
   name: 'Pixel Pier',
   description:
-    'Retro 8-bit arcade overlay: a chunky pixel-art jellybean rocket with a round window, two stubby wings, flickering 3-fr. Moving scenes and alerts.',
+    'A pixel-art rocket parked on a night pier, with chunky 8-bit type and a coin-slot start screen. Moving scenes and alerts.',
   tags: { style: 'retro', motion: 'bouncy' },
   palette: {
     bg: '#1d2b53',

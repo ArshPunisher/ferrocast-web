@@ -8,7 +8,7 @@ export const SPRAYCAN_ROW: FlowPackSpec = {
   id: 'spraycan-row',
   name: 'Spraycan Row',
   description:
-    'Street graffiti overlay: CAN-KING, a fat spray can with arms, a toothy grin, a crown made of drips, magenta paint l. Moving scenes and alerts.',
+    'A crowned spray-can mascot with a toothy grin in front of a graffiti brick wall. Moving scenes and alerts.',
   tags: { style: 'bold', motion: 'lively' },
   palette: {
     bg: '#1d1f23',

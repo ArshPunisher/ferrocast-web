@@ -8,7 +8,7 @@ export const CHROME_ALLEY: FlowPackSpec = {
   id: 'chrome-alley',
   name: 'Chrome Alley',
   description:
-    'Cyberpunk overlay: NEKO-9, a chrome robot-cat drone head with a cyan eye and a magenta eye, whisker-lasers, a. Moving scenes and alerts.',
+    'A chrome robot-cat drone with laser whiskers over a rainy neon alley, in magenta and cyan. Moving scenes and alerts.',
   tags: { style: 'tech', motion: 'lively' },
   palette: {
     bg: '#07060e',

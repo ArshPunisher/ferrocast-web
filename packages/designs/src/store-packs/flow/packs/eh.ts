@@ -8,7 +8,7 @@ export const EMBERHOLD: FlowPackSpec = {
   id: 'emberhold',
   name: 'Emberhold',
   description:
-    'Fantasy rpg overlay: THE EMBER EGG, a dragon egg with ember-lit cracks, in a carved stone niche, a few gold coi. Moving scenes and alerts.',
+    'A cracked dragon egg glowing in a candle-lit stone niche, in ember and old gold. Moving scenes and alerts.',
   tags: { style: 'bold', motion: 'smooth' },
   palette: {
     bg: '#14271d',

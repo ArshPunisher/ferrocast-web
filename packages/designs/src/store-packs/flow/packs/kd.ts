@@ -8,7 +8,7 @@ export const KITSUNE_DAWN: FlowPackSpec = {
   id: 'kitsune-dawn',
   name: 'Kitsune Dawn',
   description:
-    'Anime overlay: KITSUNE LANTERN, a fox-shaped paper lantern, nine petal-tails fanning behind, vermilion to. Moving scenes and alerts.',
+    'A paper-lantern fox with nine petal tails under falling cherry blossoms at dawn. Moving scenes and alerts.',
   tags: { style: 'bold', motion: 'lively' },
   palette: {
     bg: '#1b1a4b',

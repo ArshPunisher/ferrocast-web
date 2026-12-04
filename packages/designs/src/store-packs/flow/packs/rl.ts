@@ -8,7 +8,7 @@ export const ROOKLINE: FlowPackSpec = {
   id: 'rookline',
   name: 'Rookline',
   description:
-    'Esports overlay: ROOK SHIELD, a faceted steel shield shaped like a castle rook, lime lightning crack down t. Moving scenes and alerts.',
+    'A steel rook shield cracked by lime lightning, in a dark esports arena. Moving scenes and alerts.',
   tags: { style: 'bold', motion: 'lively' },
   palette: {
     bg: '#15171c',

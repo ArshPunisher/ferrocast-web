@@ -8,7 +8,7 @@ export const REDLINE_RUN: FlowPackSpec = {
   id: 'redline-run',
   name: 'Redline Run',
   description:
-    'Speed overlay: REDLINE WHEEL, an alloy racing wheel with a flame-lit tire edge, a round speed gauge behin. Moving scenes and alerts.',
+    'A flaming racing wheel and speed gauge on a night road, in orange and hot yellow. Moving scenes and alerts.',
   tags: { style: 'bold', motion: 'lively' },
   palette: {
     bg: '#17181c',

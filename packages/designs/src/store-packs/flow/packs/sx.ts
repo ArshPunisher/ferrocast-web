@@ -8,7 +8,7 @@ export const SUNSET_PLAZA: FlowPackSpec = {
   id: 'sunset-plaza',
   name: 'Sunset Plaza',
   description:
-    'Vaporwave overlay: CHROME DOLPHIN, a mirror-chrome dolphin statue arching in mid-air, pink and cyan reflectio. Moving scenes and alerts.',
+    'A chrome dolphin leaping over a vaporwave sunset, palms and a pink and cyan grid. Moving scenes and alerts.',
   tags: { style: 'retro', motion: 'smooth' },
   palette: {
     bg: '#2b1055',

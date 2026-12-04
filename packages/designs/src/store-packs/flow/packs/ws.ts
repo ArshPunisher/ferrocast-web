@@ -8,7 +8,7 @@ export const WINDOW_SEAT: FlowPackSpec = {
   id: 'window-seat',
   name: 'Window Seat',
   description:
-    'Lo-fi cozy overlay: SILL CAT, an orange tabby curled on a wooden windowsill, a fern pot and a steaming mug bes. Moving scenes and alerts.',
+    'A sleepy tabby on a rainy windowsill with a fern and a steaming mug, in warm lo-fi light. Moving scenes and alerts.',
   tags: { style: 'cozy', motion: 'smooth' },
   palette: {
     bg: '#3b2f4a',
