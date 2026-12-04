@@ -396,6 +396,12 @@ export class LayerWidget implements WidgetView {
       i.src = posterUrl
       i.style.objectFit = fit
       i.style.filter = filter
+      // A poster whose media is not on this PC yet (a Store pack before install) must leave
+      // nothing behind, not the browser's broken-picture icon.
+      i.addEventListener('error', () => {
+        if (this.imgEl === i) this.imgEl = null
+        i.remove()
+      })
       this.imgEl = i
       this.imgUrl = posterUrl
       this.el.appendChild(i)
