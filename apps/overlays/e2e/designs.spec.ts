@@ -220,6 +220,11 @@ const setObsVisible = (page: Page, visible: boolean) =>
       window.dispatchEvent(new CustomEvent('obsSourceVisibleChanged', { detail: { visible: v } })),
     visible,
   )
+/** All the loops are there (at least one) and in this state: an empty list never passes. */
+const allLoops = async (get: () => Promise<string[]>, state: 'running' | 'paused') => {
+  const s = await get()
+  return s.length > 0 && s.every((x) => x === state)
+}
 const loopStates = (page: Page, hostSel: string, letterSel: string) =>
   page.evaluate(
     ([h, l]) => {
@@ -255,11 +260,11 @@ test("hiding the source pauses a designed alert's loops and showing it resumes t
   await expect.poll(() => inAlert(page, '.fa-title .ch')).toBeGreaterThan(0)
   const states = () => loopStates(page, '.fc-design-host', '.fa-title .ch')
   await expect.poll(async () => (await states()).length, { timeout: 8000 }).toBeGreaterThan(0)
-  expect((await states()).every((s) => s === 'running')).toBe(true)
+  expect(await allLoops(states, 'running')).toBe(true)
   await setObsVisible(page, false)
-  await expect.poll(async () => (await states()).every((s) => s === 'paused')).toBe(true)
+  await expect.poll(() => allLoops(states, 'paused')).toBe(true)
   await setObsVisible(page, true)
-  await expect.poll(async () => (await states()).every((s) => s === 'running')).toBe(true)
+  await expect.poll(() => allLoops(states, 'running')).toBe(true)
 })
 
 test("hiding the source pauses a rule alert's loops and showing it resumes them", async ({
@@ -296,13 +301,9 @@ test("hiding the source pauses a rule alert's loops and showing it resumes them"
   await expect
     .poll(async () => (await loopStates(page, sel[0], sel[1])).length, { timeout: 8000 })
     .toBeGreaterThan(0)
-  expect((await loopStates(page, ...sel)).every((s) => s === 'running')).toBe(true)
+  expect(await allLoops(() => loopStates(page, ...sel), 'running')).toBe(true)
   await setObsVisible(page, false)
-  await expect
-    .poll(async () => (await loopStates(page, ...sel)).every((s) => s === 'paused'))
-    .toBe(true)
+  await expect.poll(() => allLoops(() => loopStates(page, ...sel), 'paused')).toBe(true)
   await setObsVisible(page, true)
-  await expect
-    .poll(async () => (await loopStates(page, ...sel)).every((s) => s === 'running'))
-    .toBe(true)
+  await expect.poll(() => allLoops(() => loopStates(page, ...sel), 'running')).toBe(true)
 })

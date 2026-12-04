@@ -250,7 +250,7 @@ export function simpleTextMs(kind: string, n: number): number {
 }
 
 export const isTextLoop = (v: unknown): v is TextLoop =>
-  v === 'none' || v === 'halo' || (typeof v === 'string' && v in LOOPS)
+  v === 'none' || v === 'halo' || (typeof v === 'string' && Object.hasOwn(LOOPS, v))
 
 /** Real ms of quiet between the entrance's end and the loop's start (see `runTextLoop`). */
 export const LOOP_GAP_MS = 120

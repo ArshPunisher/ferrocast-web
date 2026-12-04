@@ -185,6 +185,9 @@ describe('letter loops', () => {
   it('has a loop for every id the model offers', () => {
     for (const id of TEXT_LOOPS) expect(isTextLoop(id)).toBe(true)
     expect(isTextLoop('shine')).toBe(false)
+    // Names every plain object has are not loops.
+    for (const v of ['toString', 'constructor', 'hasOwnProperty', '__proto__'])
+      expect(isTextLoop(v)).toBe(false)
     expect(isTextLoop(undefined)).toBe(false)
     for (const id of ids.filter((x) => x !== 'halo'))
       expect(LOOPS[id as keyof typeof LOOPS]).toBeTruthy()
