@@ -52,6 +52,8 @@ import {
   STINGERS,
   FRAME_VARIANT_LABEL,
   PATTERN_LABEL,
+  RETIRED_PATTERNS,
+  SHAPE_PATTERNS,
   RETIRED_TEXT,
   TEXT_ANIMS,
   TEXT_ANIM_LABEL,
@@ -1809,11 +1811,13 @@ export function LayerSettings({
                 onChange={(e) => opt('pattern', e.target.value)}
               >
                 <option value="">None</option>
-                {Object.entries(PATTERN_LABEL).map(([v, l]) => (
-                  <option key={v} value={v}>
-                    {l}
-                  </option>
-                ))}
+                {SHAPE_PATTERNS.filter((v) => !RETIRED_PATTERNS.includes(v) || v === c.pattern).map(
+                  (v) => (
+                    <option key={v} value={v}>
+                      {PATTERN_LABEL[v]}
+                    </option>
+                  ),
+                )}
               </Select>
             )}
           </Field>

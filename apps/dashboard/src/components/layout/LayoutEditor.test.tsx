@@ -1308,6 +1308,58 @@ describe('Video layer & Text motion controls', () => {
     })
   })
 
+  it('does not offer the retired Shimmer pattern, but keeps it for a shape that already has it', async () => {
+    const shape = (id: string, pattern?: 'shimmer'): Widget => ({
+      id,
+      kind: 'layer',
+      x: 100,
+      y: 100,
+      w: 400,
+      h: 200,
+      config: { type: 'shape', shape: 'rect', fill: '#16191e', ...(pattern ? { pattern } : {}) },
+    })
+    useLive.setState({
+      conn: { client: { request: vi.fn(async () => undefined), mediaUrl } } as never,
+    })
+    const patternOptions = async (w: Widget) => {
+      const host = document.body.appendChild(document.createElement('div'))
+      root = createRoot(host)
+      await act(async () =>
+        root!.render(
+          <LayoutEditor
+            layout={{ name: 'Main', width: 1920, height: 1080, widgets: [w] }}
+            onWidgets={vi.fn()}
+            state={EMPTY_STATE}
+            themes={[]}
+            goals={[]}
+            onGoalCreated={vi.fn()}
+            preview={false}
+            media={[]}
+            onUploaded={vi.fn()}
+          />,
+        ),
+      )
+      await act(async () => {
+        host
+          .querySelector<HTMLElement>('[role="button"][aria-label*=" at 100, 100, 400 by 200"]')!
+          .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+      })
+      const inspector = host.querySelector('aside[aria-label="Inspector"]')!
+      const l = [...inspector.querySelectorAll('label')].find((x) => x.textContent === 'Pattern')!
+      const sel = document.getElementById(l.getAttribute('for')!) as HTMLSelectElement
+      const out = [...sel.options].map((o) => o.value)
+      await act(async () => root?.unmount())
+      root = null
+      host.remove()
+      return out
+    }
+    const fresh = await patternOptions(shape('s1'))
+    expect(fresh).toEqual(expect.arrayContaining(['', 'confetti', 'grid', 'eq']))
+    expect(fresh).not.toContain('shimmer')
+    const saved = await patternOptions(shape('s2', 'shimmer'))
+    expect(saved).toContain('shimmer')
+  })
+
   it('Text motion is off for the flip and roll timers (they have their own motion) and on for the others', async () => {
     const motionSelect = async (look: CountdownLook | undefined) => {
       const layer: Widget = {

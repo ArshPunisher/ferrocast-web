@@ -29,6 +29,7 @@ import { anySample, sample } from './samples'
 import { Template, eventVars, withPlurals } from './template'
 import { MAX_CSS, checkCss, isColor, normalizeCss } from './css-check'
 import type {
+  LayerLoop,
   AlertContent,
   AlertDesignView,
   AlertLook,
@@ -399,6 +400,13 @@ export const PARTICLE_PATTERNS = [
   'shimmer',
 ] as const satisfies readonly ShapePattern[]
 export const SHAPE_PATTERNS: readonly ShapePattern[] = [...TILE_PATTERNS, ...PARTICLE_PATTERNS]
+/**
+ * Light sweeps are retired: these ids still load and validate (saved designs), render as a still
+ * soft glow, and are not offered when picking a pattern.
+ */
+export const RETIRED_PATTERNS: readonly ShapePattern[] = ['shimmer']
+/** Layer loops: `shimmer` (a brightness sweep) is retired and renders as a calm pulse. */
+export const RETIRED_LAYER_LOOPS: readonly LayerLoop[] = ['shimmer']
 export const FRAME_VARIANTS: readonly FrameVariant[] = [
   'hud',
   'sketch',
@@ -744,7 +752,7 @@ export const PATTERN_LABEL: Record<ShapePattern, string> = {
   fireflies: 'Fireflies',
   pixels: 'Pixels',
   eq: 'Music bars',
-  shimmer: 'Shimmer',
+  shimmer: 'Soft glow (old Shimmer)',
 }
 export const FRAME_VARIANT_LABEL: Record<FrameVariant, string> = {
   hud: 'HUD brackets',

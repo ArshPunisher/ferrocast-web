@@ -79,7 +79,6 @@ const hall = () => [
     thickness: 2,
     radius: 0,
   }),
-  pattern('sheen', [0, 0, 1920, 1080], 'shimmer', GOLD2, { moving: true }),
 ]
 
 const waiting = (

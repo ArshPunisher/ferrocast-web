@@ -40,6 +40,7 @@ import {
   type Widget,
 } from '../src'
 import { TEXT_LOOPS } from '../src/text-loops'
+import { RETIRED_LAYER_LOOPS, RETIRED_PATTERNS, SHAPE_PATTERNS } from '../src/design'
 import { FerroClient } from '../src/client'
 import { DEMO_TOKEN, DemoEngine } from '../src/demo'
 import { importEntries, sniff } from '../src/demo/features/designs'
@@ -1287,5 +1288,21 @@ describe('text loops on text layers, live labels and rule alerts (4.1)', () => {
     }
     rule.variations[0]!.anim = { ...rule.variations[0]!.anim!, text_loop: 'explode' as never }
     expect(validateRule(rule)).toMatch(/text_loop "explode"/)
+  })
+})
+
+describe('retired layer sweeps (owner rule)', () => {
+  it('the shimmer pattern and the shimmer loop still validate, so saved designs load', () => {
+    expect(RETIRED_PATTERNS).toEqual(['shimmer'])
+    expect(SHAPE_PATTERNS).toContain('shimmer')
+    expect(validateLayer({ type: 'shape', shape: 'rect', pattern: 'shimmer' })).toBeNull()
+    expect(RETIRED_LAYER_LOOPS).toEqual(['shimmer'])
+    expect(
+      validateLayer({
+        type: 'image',
+        media: 'abc',
+        anim: { in: 'none', delay_ms: 0, loop: 'shimmer' },
+      }),
+    ).toBeNull()
   })
 })

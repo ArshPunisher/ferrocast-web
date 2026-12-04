@@ -254,7 +254,9 @@ export class LayerWidget implements WidgetView {
     if (!loop || this.ctx.lowMotion()) return
     const patterned = c?.type === 'shape' && typeof c.pattern === 'string'
     const framed = c?.type === 'frame' || c?.type === 'webcam'
-    this.el.classList.add(patterned || framed ? 'is-moving' : `fc-loop-${loop}`)
+    // `shimmer` (a brightness sweep) is retired: a saved one pulses calmly.
+    const shown = loop === 'shimmer' ? 'pulse' : loop
+    this.el.classList.add(patterned || framed ? 'is-moving' : `fc-loop-${shown}`)
   }
 
   private config(): LayerConfig | null {
