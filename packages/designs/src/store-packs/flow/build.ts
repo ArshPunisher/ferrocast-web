@@ -752,6 +752,7 @@ export function flowPack(spec: FlowPackSpec, vertical: FlowVerticalSpec = needVe
     id: spec.id,
     name: spec.name,
     description: spec.description,
+    version: spec.version ?? '1.0.0',
     tags: spec.tags,
     tokens: { ...spec.palette, palette: [bg, accent, accent2] as const },
     fonts: spec.fonts,

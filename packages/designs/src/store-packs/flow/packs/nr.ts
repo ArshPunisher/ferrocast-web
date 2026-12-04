@@ -6,6 +6,7 @@ import type { FlowPackSpec } from '../types'
 /** Night Raven: a raven in teal and violet spray over rainy rooftops and lightning. */
 export const NIGHT_RAVEN: FlowPackSpec = {
   id: 'night-raven',
+  version: '1.0.1',
   name: 'Night Raven',
   description:
     'A raven in teal and violet spray paint over rainy rooftops and distant lightning. Moving scenes and alerts.',

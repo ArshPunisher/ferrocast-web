@@ -6,6 +6,7 @@ import type { FlowPackSpec } from '../types'
 /** Vector Ops: a red-visored helmet over a night city, ink splatter and embers. */
 export const VECTOR_OPS: FlowPackSpec = {
   id: 'vector-ops',
+  version: '1.0.1',
   name: 'Vector Ops',
   description:
     'Tactical helmet with a glowing red visor over a smoky night city, in red ink and off-white. Moving scenes and alerts.',
