@@ -4,10 +4,10 @@ import type { MediaFile } from '../types'
 export const nightRavenMedia = {
   loop: {
     webm: {
-      sha256: 'df2c1c62bd9e2b41c83bc48b35a67c0a6fbe42e3e7c5534aec8b32715b465a02',
+      sha256: '0ee28c7ea86d804224452fb9cbc3e6b205ef5624eacdc610efb79cfa56f9d5aa',
       mime: 'video/webm',
       bytes: 1065373,
-      file: 'night-raven/df2c1c62bd9e2b41c83bc48b35a67c0a6fbe42e3e7c5534aec8b32715b465a02.webm',
+      file: 'night-raven/0ee28c7ea86d804224452fb9cbc3e6b205ef5624eacdc610efb79cfa56f9d5aa.webm',
     },
     poster: {
       sha256: 'f9e7e08eaa861f1afa422cae071a4c667e1ef56b1dba1e592c55225f31f75e13',
@@ -19,10 +19,10 @@ export const nightRavenMedia = {
   scenes: {
     just_chatting: {
       webm: {
-        sha256: 'b5a630f887f14637cc52ba045eb15c9c5705200fd38c18069dfa21c8f73f4597',
+        sha256: '05eab3b2ca2d212b469f83e3712cec923fa6a0c3842d3d288b48d12ca3ab0ed0',
         mime: 'video/webm',
         bytes: 713944,
-        file: 'night-raven/b5a630f887f14637cc52ba045eb15c9c5705200fd38c18069dfa21c8f73f4597.webm',
+        file: 'night-raven/05eab3b2ca2d212b469f83e3712cec923fa6a0c3842d3d288b48d12ca3ab0ed0.webm',
       },
       poster: {
         sha256: '4fb1340e4a026cdb6ce3f45df1ca9e32d70bb879661710b3f6c91a45a86c41bf',
@@ -34,16 +34,16 @@ export const nightRavenMedia = {
   },
   alert: {
     webm: {
-      sha256: '9d530fced855801b85f5d95a7f916a24cf7a1efabc37d1314eb42fa99c8af2cc',
+      sha256: '57a530df1b6cefae676fff5475d6ea22d1d24e03994d7d8bdb3d4642c87cddbe',
       mime: 'video/webm',
-      bytes: 1277569,
-      file: 'night-raven/9d530fced855801b85f5d95a7f916a24cf7a1efabc37d1314eb42fa99c8af2cc.webm',
+      bytes: 2946252,
+      file: 'night-raven/57a530df1b6cefae676fff5475d6ea22d1d24e03994d7d8bdb3d4642c87cddbe.webm',
     },
     mac: {
-      sha256: 'b352fc01e7834bf08c9ed566f2e64f2ec34336da0ec02188f0377ecee2aa5534',
+      sha256: 'c3707f5f15571a3f11304b936246c31f3f9e904ea467b05a239d562ade58b006',
       mime: 'video/mp4',
-      bytes: 2131898,
-      file: 'night-raven/b352fc01e7834bf08c9ed566f2e64f2ec34336da0ec02188f0377ecee2aa5534.mp4',
+      bytes: 5465985,
+      file: 'night-raven/c3707f5f15571a3f11304b936246c31f3f9e904ea467b05a239d562ade58b006.mp4',
     },
   },
 } as const satisfies {

@@ -4,10 +4,10 @@ import type { MediaFile } from '../types'
 export const oniBladeMedia = {
   loop: {
     webm: {
-      sha256: '21f0d634ab749b018739641076426b0507439dad8fe208ae390b85c16426024a',
+      sha256: '95130a3da62d3439228fa9ae56958c93988e42e7ef8641b4020d26f93a50db4b',
       mime: 'video/webm',
       bytes: 1237945,
-      file: 'oni-blade/21f0d634ab749b018739641076426b0507439dad8fe208ae390b85c16426024a.webm',
+      file: 'oni-blade/95130a3da62d3439228fa9ae56958c93988e42e7ef8641b4020d26f93a50db4b.webm',
     },
     poster: {
       sha256: 'bbc4521d4da1399f78dd841918fb5fe8c20cfe396045f869c524e9e30a70a678',
@@ -19,10 +19,10 @@ export const oniBladeMedia = {
   scenes: {
     just_chatting: {
       webm: {
-        sha256: 'c67eaf5446a99087736ee0a0ceceaa1aa12ef24ad9f8cbfb385d3c21420b1f66',
+        sha256: 'de29dfb9437d12413bb1338cb9b5e456754d6a0e305ebb53d4ba82789aa95414',
         mime: 'video/webm',
         bytes: 663788,
-        file: 'oni-blade/c67eaf5446a99087736ee0a0ceceaa1aa12ef24ad9f8cbfb385d3c21420b1f66.webm',
+        file: 'oni-blade/de29dfb9437d12413bb1338cb9b5e456754d6a0e305ebb53d4ba82789aa95414.webm',
       },
       poster: {
         sha256: 'b80254b699e07631041b57f6fb7d3e40652ec131cba830d8ec97e6e3cca980d6',
@@ -34,16 +34,16 @@ export const oniBladeMedia = {
   },
   alert: {
     webm: {
-      sha256: '6f27a1e582eda97cf885dbfc26d76d7c30657d8a6b0b6f1c5b48e792096a298e',
+      sha256: '1a016c2311b5cf50e37ff0f02f637c59368234e2833859d2875f464dcb41d37f',
       mime: 'video/webm',
-      bytes: 1561363,
-      file: 'oni-blade/6f27a1e582eda97cf885dbfc26d76d7c30657d8a6b0b6f1c5b48e792096a298e.webm',
+      bytes: 3081414,
+      file: 'oni-blade/1a016c2311b5cf50e37ff0f02f637c59368234e2833859d2875f464dcb41d37f.webm',
     },
     mac: {
-      sha256: '178fd89a642d6190fded03ade4bf8da5e1fed0b25182516cbdbb02af6716d61e',
+      sha256: 'dd7ce0b06062528a256554fab801e840437c33725d73537ab3f246e2a62b01d7',
       mime: 'video/mp4',
-      bytes: 2415021,
-      file: 'oni-blade/178fd89a642d6190fded03ade4bf8da5e1fed0b25182516cbdbb02af6716d61e.mp4',
+      bytes: 5356065,
+      file: 'oni-blade/dd7ce0b06062528a256554fab801e840437c33725d73537ab3f246e2a62b01d7.mp4',
     },
   },
 } as const satisfies {

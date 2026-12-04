@@ -4,10 +4,10 @@ import type { MediaFile } from '../types'
 export const ironWolfMedia = {
   loop: {
     webm: {
-      sha256: '3345a7ecb347f9922eedfdae96318792f857287fb58b012e57c3c04938d94061',
+      sha256: 'c8feebcafd90d6cfbf7ccbac05c481dbbd798572861eab454117c2bfc1711e5c',
       mime: 'video/webm',
       bytes: 1377983,
-      file: 'iron-wolf/3345a7ecb347f9922eedfdae96318792f857287fb58b012e57c3c04938d94061.webm',
+      file: 'iron-wolf/c8feebcafd90d6cfbf7ccbac05c481dbbd798572861eab454117c2bfc1711e5c.webm',
     },
     poster: {
       sha256: '8f188d3284c488075cf08a71fb6c281eca2a1cea54ea708542f9a9e87bbd464f',
@@ -19,10 +19,10 @@ export const ironWolfMedia = {
   scenes: {
     just_chatting: {
       webm: {
-        sha256: '3cd969db2247702af617b9c8969d01e0a7f0a47e3eef513d24c6a803c343d975',
+        sha256: 'e26466715aeaf8517436b3486730889374c6a0c3ed749619e2f60a94357694d2',
         mime: 'video/webm',
         bytes: 715192,
-        file: 'iron-wolf/3cd969db2247702af617b9c8969d01e0a7f0a47e3eef513d24c6a803c343d975.webm',
+        file: 'iron-wolf/e26466715aeaf8517436b3486730889374c6a0c3ed749619e2f60a94357694d2.webm',
       },
       poster: {
         sha256: 'dc4bd74ac983c46a66785a3452baba13c995a09a4acf6c59041b7be2b61b1130',
@@ -34,16 +34,16 @@ export const ironWolfMedia = {
   },
   alert: {
     webm: {
-      sha256: '22bbd1fe530a07f590c709e1e091f68efcd8e6abd8d926469f48010df435dba0',
+      sha256: 'd398a7ad227cb93201f462d24c8b2dcdff3c067f5cca1005fe9748d6b8616568',
       mime: 'video/webm',
-      bytes: 1645333,
-      file: 'iron-wolf/22bbd1fe530a07f590c709e1e091f68efcd8e6abd8d926469f48010df435dba0.webm',
+      bytes: 3212112,
+      file: 'iron-wolf/d398a7ad227cb93201f462d24c8b2dcdff3c067f5cca1005fe9748d6b8616568.webm',
     },
     mac: {
-      sha256: '76e5d483123bb8c7c67a761501944fa9888d5876c63e827e75c155b9e0d6c451',
+      sha256: 'bbbfd51aab62de6d60857e6a32cc657d4352b2d58ddc872be5edb4979ea58d6c',
       mime: 'video/mp4',
-      bytes: 2265202,
-      file: 'iron-wolf/76e5d483123bb8c7c67a761501944fa9888d5876c63e827e75c155b9e0d6c451.mp4',
+      bytes: 5518531,
+      file: 'iron-wolf/bbbfd51aab62de6d60857e6a32cc657d4352b2d58ddc872be5edb4979ea58d6c.mp4',
     },
   },
 } as const satisfies {

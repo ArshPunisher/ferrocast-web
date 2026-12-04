@@ -4,10 +4,10 @@ import type { MediaFile } from '../types'
 export const viperSightMedia = {
   loop: {
     webm: {
-      sha256: 'e755f14488e353f012b5f43be367ab4dbcd50fea75fb643ae875ac2053d7bfdc',
+      sha256: 'e004ee6993abe2097a1cb86d8a2530ae667fa28d551cbe12b1c64ad7d2b7ee2b',
       mime: 'video/webm',
       bytes: 971493,
-      file: 'viper-sight/e755f14488e353f012b5f43be367ab4dbcd50fea75fb643ae875ac2053d7bfdc.webm',
+      file: 'viper-sight/e004ee6993abe2097a1cb86d8a2530ae667fa28d551cbe12b1c64ad7d2b7ee2b.webm',
     },
     poster: {
       sha256: '0c1c63ad89b5bcdd297ca8eb2730ed40b91aa22004b359f6279785e90e950060',
@@ -19,10 +19,10 @@ export const viperSightMedia = {
   scenes: {
     just_chatting: {
       webm: {
-        sha256: '352970477b5f62a55bef80ea3fc3d42f62c7b22a28c81ab06338bd335b9fd0fc',
+        sha256: '6184e29c402816a18ba32e059bb0741d606be9f402093e4adc10c3dda567cbe3',
         mime: 'video/webm',
         bytes: 809767,
-        file: 'viper-sight/352970477b5f62a55bef80ea3fc3d42f62c7b22a28c81ab06338bd335b9fd0fc.webm',
+        file: 'viper-sight/6184e29c402816a18ba32e059bb0741d606be9f402093e4adc10c3dda567cbe3.webm',
       },
       poster: {
         sha256: 'a8e46624741ea158acad46b0cf5debb52bcbcf8641e9254e33c5f2d067a157c5',
@@ -34,16 +34,16 @@ export const viperSightMedia = {
   },
   alert: {
     webm: {
-      sha256: 'df39e90896611636729a94bbbba2fe3b4bc19601c8482607745e282bd4f6a18e',
+      sha256: 'e5e917705d517cf264b39a8e31583b67e18046ee75aeb7aab6598e940b50a778',
       mime: 'video/webm',
-      bytes: 1524123,
-      file: 'viper-sight/df39e90896611636729a94bbbba2fe3b4bc19601c8482607745e282bd4f6a18e.webm',
+      bytes: 3632998,
+      file: 'viper-sight/e5e917705d517cf264b39a8e31583b67e18046ee75aeb7aab6598e940b50a778.webm',
     },
     mac: {
-      sha256: '2480b2fbbf3ea7ef11fac31ac33cccecca769c8ae5db5985e64ffe33aca2be35',
+      sha256: 'e47067594ca682228aea58be3cf33f2805178d08637fd3b358665ebff05fb5b6',
       mime: 'video/mp4',
-      bytes: 2379288,
-      file: 'viper-sight/2480b2fbbf3ea7ef11fac31ac33cccecca769c8ae5db5985e64ffe33aca2be35.mp4',
+      bytes: 6278767,
+      file: 'viper-sight/e47067594ca682228aea58be3cf33f2805178d08637fd3b358665ebff05fb5b6.mp4',
     },
   },
 } as const satisfies {
