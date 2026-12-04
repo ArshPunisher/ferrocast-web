@@ -271,8 +271,16 @@ const toc = [
     font-size: 0.9375rem;
     line-height: 1.5;
   }
+  /* Below 720px the column names sit in each cell's label, but the header row stays in the
+     accessibility tree (visually hidden), so a screen reader still hears which product a value
+     belongs to. */
   .tbl thead {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .tbl tr {
     display: grid;
@@ -289,11 +297,12 @@ const toc = [
     font-weight: 700;
   }
   .tbl td {
-    display: grid;
-    gap: 2px;
+    display: block;
     color: var(--fc-text-2);
   }
   .tbl td::before {
+    display: block;
+    margin-bottom: 2px;
     content: attr(data-label);
     content: attr(data-label) / '';
     color: var(--fc-text-3);
@@ -307,6 +316,12 @@ const toc = [
   }
   @media (min-width: 720px) {
     .tbl thead {
+      position: static;
+      width: auto;
+      height: auto;
+      overflow: visible;
+      clip-path: none;
+      white-space: normal;
       display: table-header-group;
     }
     .tbl tr {

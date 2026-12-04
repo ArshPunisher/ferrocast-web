@@ -132,3 +132,20 @@ test('the footer and the compare page link to the new pages', async ({ page }) =
   await expect(page.locator('main a[href="/vs-obs/"]')).toHaveCount(1)
   await expect(page.locator('main a[href="/vs-restream/"]')).toHaveCount(1)
 })
+
+test('on a phone the table stacks, keeps its header row for screen readers and keeps links in line', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/vs-obs/')
+  const head = page.locator('table.tbl thead')
+  // visually hidden, not display:none, so the column names stay in the accessibility tree
+  expect(await head.evaluate((e) => getComputedStyle(e).display)).not.toBe('none')
+  expect(await head.evaluate((e) => e.getBoundingClientRect().width)).toBeLessThanOrEqual(2)
+  const cell = page.locator('table.tbl td', { has: page.locator('a') }).first()
+  expect(await cell.evaluate((e) => getComputedStyle(e).display)).toBe('block')
+  // "See multistream." is one line of text, not three stacked pieces
+  const link = cell.locator('a')
+  const box = await link.boundingBox()
+  expect(box?.height ?? 99).toBeLessThan(30)
+})
