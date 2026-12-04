@@ -1,0 +1,3576 @@
+{
+  "catalogVersion": 1,
+  "packs": [
+    {
+      "id": "chrome-alley",
+      "kind": "theme",
+      "title": "Chrome Alley",
+      "summary": "A chrome robot-cat drone with laser whiskers over a rainy neon alley, in magenta and cyan. Moving scenes and alerts.",
+      "tags": ["tech", "lively", "theme", "alerts", "widgets", "vertical"],
+      "style": "tech",
+      "motion": "lively",
+      "palette": ["#07060e", "#ff2bd6", "#19f0ff"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": ["System booting", "Stand by, runner."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "label", "shape", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["chat", "shape", "text", "video", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": ["Signal lost", "Reconnecting..."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": ["Jacked out", "Thanks for the ride."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 58046
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 5840
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 24308
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 45758
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 38976
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 18020
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 51690
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 7186
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 28028
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 42264
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 36848
+        }
+      ]
+    },
+    {
+      "id": "cinder",
+      "kind": "alert",
+      "title": "Cinder",
+      "summary": "The Ferrocast ember mascot: it hops in, double-jumps and bursts into sparks when someone follows.",
+      "tags": ["playful", "bouncy", "alerts", "mascot", "default"],
+      "style": "playful",
+      "motion": "bouncy",
+      "palette": ["#0d0e11", "#ffa424", "#33d4ff"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [],
+      "events": [
+        "follow",
+        "sub",
+        "resub",
+        "gift",
+        "member",
+        "bits",
+        "kicks",
+        "tip",
+        "superchat",
+        "raid",
+        "redeem"
+      ],
+      "images": [
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 10876
+        }
+      ]
+    },
+    {
+      "id": "emberhold",
+      "kind": "theme",
+      "title": "Emberhold",
+      "summary": "A cracked dragon egg glowing in a candle-lit stone niche, in ember and old gold. Moving scenes and alerts.",
+      "tags": ["bold", "smooth", "theme", "alerts", "widgets", "vertical"],
+      "style": "bold",
+      "motion": "smooth",
+      "palette": ["#14271d", "#c9a227", "#d9480f"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": ["Quest begins soon", "Gather your party."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "label", "shape", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["chat", "shape", "text", "video", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": ["Resting at camp", "Back by the fire."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": ["Quest complete", "Until next tale."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 35458
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 5392
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 22386
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 29802
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 24102
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 22346
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 31220
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 7234
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 17036
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 25094
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 20042
+        }
+      ]
+    },
+    {
+      "id": "ferri",
+      "kind": "alert",
+      "title": "Ferri",
+      "summary": "An iron boiler-bot mascot that steams up and grins like a furnace when someone follows.",
+      "tags": ["bold", "bouncy", "alerts", "mascot"],
+      "style": "bold",
+      "motion": "bouncy",
+      "palette": ["#12100f", "#ffa43a", "#4fd8ff"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [],
+      "events": [
+        "follow",
+        "sub",
+        "resub",
+        "gift",
+        "member",
+        "bits",
+        "kicks",
+        "tip",
+        "superchat",
+        "raid",
+        "redeem"
+      ],
+      "images": [
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 10102
+        }
+      ]
+    },
+    {
+      "id": "hollow-hour",
+      "kind": "theme",
+      "title": "Hollow Hour",
+      "summary": "A cracked moon with a slit-pupil eye over a dark forest, in bone white and blood red. Moving scenes and alerts.",
+      "tags": ["bold", "lively", "theme", "alerts", "widgets", "vertical"],
+      "style": "bold",
+      "motion": "lively",
+      "palette": ["#08080b", "#c2202e", "#7fa66b"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": ["Opening soon", "The hour is near."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "label", "shape", "text", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["chat", "shape", "text", "video", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": ["Gone dark", "Do not follow the light."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": ["Lights out", "Thanks for staying."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 31486
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 6804
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 19742
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 25684
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 22042
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 25124
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 28938
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 7668
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 18908
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 24686
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 22068
+        }
+      ]
+    },
+    {
+      "id": "iron-wolf",
+      "kind": "theme",
+      "title": "Iron Wolf",
+      "summary": "An armoured wolf in steel blue and red over a snowy hangar yard with searchlights. Moving scenes and alerts.",
+      "tags": ["bold", "lively", "theme", "alerts", "widgets", "vertical"],
+      "style": "bold",
+      "motion": "lively",
+      "palette": ["#0a0f18", "#7fb2ff", "#ff5252"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": ["Starting soon", "Gear up."],
+          "countdown": true,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "goal", "label", "shape", "text", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["chat", "shape", "text", "video", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": ["Back soon", "Regrouping."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": ["Mission over", "Thanks for watching."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 63688
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 7618
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 40166
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 55586
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 48590
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 22600
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 48970
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 7328
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 34156
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 42460
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 38442
+        }
+      ]
+    },
+    {
+      "id": "kitsune-dawn",
+      "kind": "theme",
+      "title": "Kitsune Dawn",
+      "summary": "A paper-lantern fox with nine petal tails under falling cherry blossoms at dawn. Moving scenes and alerts.",
+      "tags": ["bold", "lively", "theme", "alerts", "widgets", "vertical"],
+      "style": "bold",
+      "motion": "lively",
+      "palette": ["#1b1a4b", "#ff9ec4", "#ffd36b"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": ["Dawn is near", "Petals are falling."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "label", "shape", "text", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["chat", "shape", "text", "video", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": ["Back soon", "The fox waits."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": ["Until sunrise", "Thanks for watching."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 42542
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 7362
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 17020
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 34938
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 30888
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 21750
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 34930
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 7982
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 21478
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 29838
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 26820
+        }
+      ]
+    },
+    {
+      "id": "lantern-reef",
+      "kind": "theme",
+      "title": "Lantern Reef",
+      "summary": "A glowing jellyfish lantern over a coral reef, in deep teal and coral. Moving scenes and alerts.",
+      "tags": ["playful", "bouncy", "theme", "alerts", "widgets", "vertical"],
+      "style": "playful",
+      "motion": "bouncy",
+      "palette": ["#03202e", "#26d0ce", "#ff6f61"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": ["Diving in soon", "Bubbles on the way."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "label", "shape", "text", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["chat", "shape", "video", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": ["Back in a bubble"],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": ["Surfacing", "Thanks for diving."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 38962
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 7446
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 18512
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 27464
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 27508
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 12922
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 24352
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 7634
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 20604
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 18456
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 18388
+        }
+      ]
+    },
+    {
+      "id": "liquid-chrome",
+      "kind": "alert",
+      "title": "Liquid Chrome",
+      "summary": "Metallic chrome gradients with a soft glow and smooth, calm motion.",
+      "tags": ["tech", "smooth", "alerts", "metallic", "vertical"],
+      "style": "tech",
+      "motion": "smooth",
+      "palette": ["#0c1118", "#73e8ff", "#cad6e6"],
+      "version": "1.0.1",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.0.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [],
+      "events": [
+        "follow",
+        "sub",
+        "resub",
+        "gift",
+        "member",
+        "bits",
+        "kicks",
+        "tip",
+        "superchat",
+        "raid",
+        "redeem"
+      ],
+      "images": [
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 7966
+        },
+        {
+          "file": "vertical-alert.webp",
+          "orientation": "vertical",
+          "scene": "alert",
+          "width": 540,
+          "height": 960,
+          "bytes": 6438
+        }
+      ]
+    },
+    {
+      "id": "minimal-ink",
+      "kind": "alert",
+      "title": "Minimal Ink",
+      "summary": "Monochrome black-and-white editorial typography with clean architectural motion.",
+      "tags": ["minimal", "smooth", "alerts", "monochrome", "vertical"],
+      "style": "minimal",
+      "motion": "smooth",
+      "palette": ["#0d0d0d", "#ffffff", "#e5e5e5"],
+      "version": "1.0.1",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.0.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [],
+      "events": [
+        "follow",
+        "sub",
+        "resub",
+        "gift",
+        "member",
+        "bits",
+        "kicks",
+        "tip",
+        "superchat",
+        "raid",
+        "redeem"
+      ],
+      "images": [
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 5886
+        },
+        {
+          "file": "vertical-alert.webp",
+          "orientation": "vertical",
+          "scene": "alert",
+          "width": 540,
+          "height": 960,
+          "bytes": 5006
+        }
+      ]
+    },
+    {
+      "id": "mochi-meadow",
+      "kind": "theme",
+      "title": "Mochi Meadow",
+      "summary": "A round white mochi creature with a leaf hat, floating over a soft pastel meadow. Moving scenes and alerts.",
+      "tags": ["playful", "bouncy", "theme", "alerts", "widgets", "vertical"],
+      "style": "playful",
+      "motion": "bouncy",
+      "palette": ["#ffe3f1", "#d6336c", "#9be8c9"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": ["Starting soon", "Puff is waking up."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "label", "shape", "text", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["chat", "shape", "text", "video", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": ["Back in a hop", "Napping for a bit."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": ["See you soon", "Thanks for hanging out."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 21288
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 6466
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 17300
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 16112
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 17064
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 11402
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 13350
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 6810
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 11618
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 10482
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 11008
+        }
+      ]
+    },
+    {
+      "id": "neon-grid-night",
+      "kind": "theme",
+      "title": "Neon Grid Night",
+      "summary": "Midnight synth grid with cyan and magenta motion rails, glowing tube alerts, and crisp dark HUD panels in landscape and vertical layouts.",
+      "tags": ["bold", "lively", "theme", "alerts", "widgets", "vertical"],
+      "style": "bold",
+      "motion": "lively",
+      "palette": ["#070917", "#2ee6ff", "#ff4fd8"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.0.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": [
+            "SIGNAL ONLINE",
+            "Starting soon",
+            "Powering up the midnight grid. Stream starts shortly."
+          ],
+          "countdown": true,
+          "layers": ["fx", "goal", "label", "music", "shape", "sound", "text"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "events", "fx", "goal", "label", "music", "shape", "text", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "chat", "fx", "goal", "label", "music", "shape", "text", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": [
+            "STANDBY MODE",
+            "Be right back",
+            "Stepping away for a short recharge. Back soon."
+          ],
+          "countdown": false,
+          "layers": ["events", "fx", "goal", "label", "music", "shape", "sound", "text"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": [
+            "SIGNAL SIGN-OFF",
+            "Thanks for watching",
+            "Appreciate everyone who tuned into tonight’s run."
+          ],
+          "countdown": false,
+          "layers": ["events", "fx", "label", "music", "shape", "sound", "text"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 23260
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 15598
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 19738
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 25472
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 25248
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 10394
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 22138
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 17006
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 22260
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 23394
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 23402
+        }
+      ]
+    },
+    {
+      "id": "night-raven",
+      "kind": "theme",
+      "title": "Night Raven",
+      "summary": "A raven in teal and violet spray paint over rainy rooftops and distant lightning. Moving scenes and alerts.",
+      "tags": ["bold", "lively", "theme", "alerts", "widgets", "vertical"],
+      "style": "bold",
+      "motion": "lively",
+      "palette": ["#070a10", "#2ef2dc", "#b57bff"],
+      "version": "1.0.1",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": ["Starting soon", "The night shift begins."],
+          "countdown": true,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "goal", "label", "shape", "text", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["chat", "shape", "text", "video", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": ["Back shortly", "Perched and waiting."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": ["Night is over", "Thanks for watching."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 47450
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 7716
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 27184
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 37430
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 33464
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 21976
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 34788
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 7792
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 21520
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 26808
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 25812
+        }
+      ]
+    },
+    {
+      "id": "obsidian-gilt",
+      "kind": "theme",
+      "title": "Obsidian Gilt",
+      "summary": "Two interlocking gold rings on black marble with a fine gold frame, in brushed gold. Moving scenes and alerts.",
+      "tags": ["minimal", "smooth", "theme", "alerts", "widgets", "vertical"],
+      "style": "minimal",
+      "motion": "smooth",
+      "palette": ["#0b0b0c", "#d4af37", "#f3e5ab"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": ["Begins shortly", "Please be seated."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "label", "shape", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["chat", "shape", "text", "video", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": ["A brief intermission", "We return shortly."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": ["Thank you", "Until next time."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 24540
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 6530
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 11596
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 18794
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 16374
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 22730
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 13282
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 7182
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 12586
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 13150
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 10928
+        }
+      ]
+    },
+    {
+      "id": "oni-blade",
+      "kind": "theme",
+      "title": "Oni Blade",
+      "summary": "An oni mask in toxic green and violet over storm-lit temple ruins. Moving scenes and alerts.",
+      "tags": ["bold", "lively", "theme", "alerts", "widgets", "vertical"],
+      "style": "bold",
+      "motion": "lively",
+      "palette": ["#08080f", "#8dff2e", "#b46bff"],
+      "version": "1.0.1",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": ["Starting soon", "The gate opens."],
+          "countdown": true,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "goal", "label", "shape", "text", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["chat", "shape", "text", "video", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": ["Back soon", "The mask rests."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": ["Gate closed", "Thanks for watching."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 41760
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 8046
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 20548
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 37748
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 30566
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 19436
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 41594
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 7488
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 22042
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 34086
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 31014
+        }
+      ]
+    },
+    {
+      "id": "orbit-drift",
+      "kind": "theme",
+      "title": "Orbit Drift",
+      "summary": "A violet and teal ringed planet with a tiny moon and a probe, drifting through a nebula. Moving scenes and alerts.",
+      "tags": ["tech", "smooth", "theme", "alerts", "widgets", "vertical"],
+      "style": "tech",
+      "motion": "smooth",
+      "palette": ["#070b1f", "#2ef2c9", "#8f78ff"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": ["Launch soon", "Drifting into orbit."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "label", "shape", "text", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["chat", "shape", "video", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": ["Holding orbit", "Back shortly."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": ["Signal ends", "Thanks for watching."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 45396
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 7380
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 21868
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 35298
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 31594
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 16574
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 29386
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 7752
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 25318
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 22358
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 22032
+        }
+      ]
+    },
+    {
+      "id": "paper-cut-spring",
+      "kind": "theme",
+      "title": "Paper Cut Spring",
+      "summary": "Sunlit spring diorama with layered cardstock hills, drifting cherry blossoms, and gentle paper motion in landscape and vertical layouts.",
+      "tags": ["cozy", "smooth", "theme", "alerts", "widgets", "vertical"],
+      "style": "cozy",
+      "motion": "smooth",
+      "palette": ["#fbf6ec", "#991f48", "#165936"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.0.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": [
+            "SPRING EDITION",
+            "Starting soon",
+            "Steeping tea and unfolding the stream. Live soon."
+          ],
+          "countdown": true,
+          "layers": ["goal", "label", "music", "shape", "sound", "text"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "events", "goal", "label", "music", "shape", "text", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "chat", "goal", "label", "music", "shape", "text", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": [
+            "SHORT PAUSE",
+            "Be right back",
+            "Pouring another cup of tea. Back in a few minutes."
+          ],
+          "countdown": false,
+          "layers": ["events", "goal", "label", "music", "shape", "sound", "text"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": [
+            "UNTIL NEXT STREAM",
+            "Thanks for watching",
+            "Thank you for spending the afternoon in our spring garden."
+          ],
+          "countdown": false,
+          "layers": ["events", "label", "music", "shape", "sound", "text"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 18634
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 13082
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 12582
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 22262
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 27056
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 11710
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 17434
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 12360
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 12220
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 24546
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 27028
+        }
+      ]
+    },
+    {
+      "id": "phoenix-rise",
+      "kind": "theme",
+      "title": "Phoenix Rise",
+      "summary": "A flaming phoenix across the top over a canyon sunset, in gold and ember. Moving scenes and alerts.",
+      "tags": ["bold", "lively", "theme", "alerts", "widgets", "vertical"],
+      "style": "bold",
+      "motion": "lively",
+      "palette": ["#0c0a09", "#ffb21f", "#ff6a1a"],
+      "version": "1.0.1",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": ["Rising soon", "The fire is catching."],
+          "countdown": true,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "goal", "label", "shape", "text", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["chat", "shape", "text", "video", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": ["Back in a flash", "Embers still glowing."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": ["Until next time", "Thanks for watching."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 64654
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 8090
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 32326
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 52498
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 47708
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 23664
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 39370
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 7544
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 32918
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 29344
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 29634
+        }
+      ]
+    },
+    {
+      "id": "pixel-pier",
+      "kind": "theme",
+      "title": "Pixel Pier",
+      "summary": "A pixel-art rocket parked on a night pier, with chunky 8-bit type and a coin-slot start screen. Moving scenes and alerts.",
+      "tags": ["retro", "bouncy", "theme", "alerts", "widgets", "vertical"],
+      "style": "retro",
+      "motion": "bouncy",
+      "palette": ["#1d2b53", "#ff004d", "#ffec27"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": ["Insert coin", "Player one ready?"],
+          "countdown": true,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "label", "shape", "text", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["chat", "shape", "video", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": ["Pause"],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": ["Game over", "Thanks for playing."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 29084
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 7978
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 21298
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 19854
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 20636
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 12404
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 21264
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 7866
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 16096
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 15144
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 15692
+        }
+      ]
+    },
+    {
+      "id": "pixel-pop",
+      "kind": "alert",
+      "title": "Pixel Pop",
+      "summary": "Chunky retro pixel alert shapes with arcade motion and high-contrast tokens.",
+      "tags": ["retro", "bouncy", "alerts", "pixel", "vertical"],
+      "style": "retro",
+      "motion": "bouncy",
+      "palette": ["#141029", "#4df3ff", "#ffe14d"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.0.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [],
+      "events": [
+        "follow",
+        "sub",
+        "resub",
+        "gift",
+        "member",
+        "bits",
+        "kicks",
+        "tip",
+        "superchat",
+        "raid",
+        "redeem"
+      ],
+      "images": [
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 8584
+        },
+        {
+          "file": "vertical-alert.webp",
+          "orientation": "vertical",
+          "scene": "alert",
+          "width": 540,
+          "height": 960,
+          "bytes": 6216
+        }
+      ]
+    },
+    {
+      "id": "redline-run",
+      "kind": "theme",
+      "title": "Redline Run",
+      "summary": "A flaming racing wheel and speed gauge on a night road, in orange and hot yellow. Moving scenes and alerts.",
+      "tags": ["bold", "lively", "theme", "alerts", "widgets", "vertical"],
+      "style": "bold",
+      "motion": "lively",
+      "palette": ["#17181c", "#ffd60a", "#e10600"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": ["Race starts soon", "Engines warming."],
+          "countdown": true,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "goal", "label", "shape", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["chat", "shape", "video", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": ["Pit stop", "Back on track soon."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": ["Checkered flag", "Thanks for watching."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 55502
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 6330
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 24262
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 40280
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 36846
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 24314
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 46202
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 7162
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 21890
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 35140
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 32130
+        }
+      ]
+    },
+    {
+      "id": "rookline",
+      "kind": "theme",
+      "title": "Rookline",
+      "summary": "A steel rook shield cracked by lime lightning, in a dark esports arena. Moving scenes and alerts.",
+      "tags": ["bold", "lively", "theme", "alerts", "widgets", "vertical"],
+      "style": "bold",
+      "motion": "lively",
+      "palette": ["#15171c", "#c6ff00", "#9aa7bd"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": ["Match starts soon", "Warm up. Stay locked in."],
+          "countdown": true,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "label", "shape", "text", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["chat", "shape", "video", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": ["Timeout", "Back in a moment."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": ["GG, all", "Thanks for watching."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 49912
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 6512
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 22118
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 37472
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 32408
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 14368
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 29330
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 7494
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 23442
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 20392
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 17834
+        }
+      ]
+    },
+    {
+      "id": "spraycan-row",
+      "kind": "theme",
+      "title": "Spraycan Row",
+      "summary": "A crowned spray-can mascot with a toothy grin in front of a graffiti brick wall. Moving scenes and alerts.",
+      "tags": ["bold", "lively", "theme", "alerts", "widgets", "vertical"],
+      "style": "bold",
+      "motion": "lively",
+      "palette": ["#1d1f23", "#ffd400", "#ff2d87"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": ["Going live soon", "Fresh paint drying."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "label", "shape", "text", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["chat", "shape", "video", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": ["Back in a sec", "Cap on, paint wet."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": ["That is a wrap", "Thanks for the love."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 88294
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 7096
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 20402
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 71928
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 63226
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 19166
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 63998
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 7602
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 27052
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 51604
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 46592
+        }
+      ]
+    },
+    {
+      "id": "still-pond",
+      "kind": "theme",
+      "title": "Still Pond",
+      "summary": "Five balanced stones and a single red maple leaf in a misty ink-wash pond, in soft green and grey. Moving scenes and alerts.",
+      "tags": ["minimal", "still", "theme", "alerts", "widgets", "vertical"],
+      "style": "minimal",
+      "motion": "still",
+      "palette": ["#dde5d6", "#d9482b", "#5b7b5a"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": ["Starting soon", "Breathe in."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "label", "shape", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["chat", "shape", "video", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": ["A short pause", "Breathe out."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": ["Until next time", "Thank you."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 25498
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 5424
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 11440
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 20252
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 18920
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 11416
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 24838
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 7264
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 14492
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 20068
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 19426
+        }
+      ]
+    },
+    {
+      "id": "sunset-plaza",
+      "kind": "theme",
+      "title": "Sunset Plaza",
+      "summary": "A chrome dolphin leaping over a vaporwave sunset, palms and a pink and cyan grid. Moving scenes and alerts.",
+      "tags": ["retro", "smooth", "theme", "alerts", "widgets", "vertical"],
+      "style": "retro",
+      "motion": "smooth",
+      "palette": ["#2b1055", "#ff71ce", "#01cdfe"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": ["Starting soon", "Sunset loading."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "label", "shape", "text", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["chat", "shape", "video", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": ["Be right back"],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": ["Fade out", "Thanks for watching."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 43234
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 8434
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 25888
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 37922
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 32690
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 17300
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 27238
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 8934
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 26690
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 23030
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 21726
+        }
+      ]
+    },
+    {
+      "id": "vector-ops",
+      "kind": "theme",
+      "title": "Vector Ops",
+      "summary": "Tactical helmet with a glowing red visor over a smoky night city, in red ink and off-white. Moving scenes and alerts.",
+      "tags": ["bold", "lively", "theme", "alerts", "widgets", "vertical"],
+      "style": "bold",
+      "motion": "lively",
+      "palette": ["#0b0b0e", "#ff4655", "#ff8a94"],
+      "version": "1.0.1",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": ["Stream starting", "Get ready. Stay connected."],
+          "countdown": true,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "goal", "label", "shape", "text", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["chat", "shape", "text", "video", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": ["Be right back", "Stand by for the next drop."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": ["Stream ended", "Thanks for watching."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 53664
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 7520
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 23948
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 40904
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 35288
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 17608
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 41946
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 7232
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 22576
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 34968
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 28702
+        }
+      ]
+    },
+    {
+      "id": "viper-sight",
+      "kind": "theme",
+      "title": "Viper Sight",
+      "summary": "A coiled viper in an orange crosshair over a dusty desert compound. Moving scenes and alerts.",
+      "tags": ["bold", "lively", "theme", "alerts", "widgets", "vertical"],
+      "style": "bold",
+      "motion": "lively",
+      "palette": ["#121010", "#ff8a1f", "#ffc266"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": ["Stream starting", "Lock in. Almost live."],
+          "countdown": true,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "goal", "label", "shape", "text", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["chat", "shape", "text", "video", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": ["Be right back", "Holding position."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": ["Stream over", "Thanks for watching."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 42078
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 7952
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 34388
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 36586
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 32346
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 18680
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 58402
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 7724
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 31672
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 50346
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 46322
+        }
+      ]
+    },
+    {
+      "id": "window-seat",
+      "kind": "theme",
+      "title": "Window Seat",
+      "summary": "A sleepy tabby on a rainy windowsill with a fern and a steaming mug, in warm lo-fi light. Moving scenes and alerts.",
+      "tags": ["cozy", "smooth", "theme", "alerts", "widgets", "vertical"],
+      "style": "cozy",
+      "motion": "smooth",
+      "palette": ["#3b2f4a", "#f2a65a", "#7fa37a"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [
+        {
+          "key": "starting_soon",
+          "name": "Starting soon",
+          "texts": ["Settling in", "Tea is brewing."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "in_game",
+          "name": "In game",
+          "texts": [],
+          "countdown": false,
+          "layers": ["alerts", "label", "shape", "webcam"]
+        },
+        {
+          "key": "just_chatting",
+          "name": "Just chatting",
+          "texts": [],
+          "countdown": false,
+          "layers": ["chat", "shape", "video", "webcam"]
+        },
+        {
+          "key": "brb",
+          "name": "Be right back",
+          "texts": ["Be right back", "Stay cozy."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        },
+        {
+          "key": "ending",
+          "name": "Ending",
+          "texts": ["Good night", "Thanks for staying."],
+          "countdown": false,
+          "layers": ["shape", "text", "video"]
+        }
+      ],
+      "events": [],
+      "images": [
+        {
+          "file": "landscape-starting_soon.webp",
+          "orientation": "landscape",
+          "scene": "starting_soon",
+          "width": 960,
+          "height": 540,
+          "bytes": 44690
+        },
+        {
+          "file": "landscape-in_game.webp",
+          "orientation": "landscape",
+          "scene": "in_game",
+          "width": 960,
+          "height": 540,
+          "bytes": 5528
+        },
+        {
+          "file": "landscape-just_chatting.webp",
+          "orientation": "landscape",
+          "scene": "just_chatting",
+          "width": 960,
+          "height": 540,
+          "bytes": 24782
+        },
+        {
+          "file": "landscape-brb.webp",
+          "orientation": "landscape",
+          "scene": "brb",
+          "width": 960,
+          "height": 540,
+          "bytes": 34990
+        },
+        {
+          "file": "landscape-ending.webp",
+          "orientation": "landscape",
+          "scene": "ending",
+          "width": 960,
+          "height": 540,
+          "bytes": 32522
+        },
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 16928
+        },
+        {
+          "file": "vertical-starting_soon.webp",
+          "orientation": "vertical",
+          "scene": "starting_soon",
+          "width": 540,
+          "height": 960,
+          "bytes": 23852
+        },
+        {
+          "file": "vertical-in_game.webp",
+          "orientation": "vertical",
+          "scene": "in_game",
+          "width": 540,
+          "height": 960,
+          "bytes": 7538
+        },
+        {
+          "file": "vertical-just_chatting.webp",
+          "orientation": "vertical",
+          "scene": "just_chatting",
+          "width": 540,
+          "height": 960,
+          "bytes": 21484
+        },
+        {
+          "file": "vertical-brb.webp",
+          "orientation": "vertical",
+          "scene": "brb",
+          "width": 540,
+          "height": 960,
+          "bytes": 18808
+        },
+        {
+          "file": "vertical-ending.webp",
+          "orientation": "vertical",
+          "scene": "ending",
+          "width": 540,
+          "height": 960,
+          "bytes": 18782
+        }
+      ]
+    },
+    {
+      "id": "zip",
+      "kind": "alert",
+      "title": "Zip",
+      "summary": "A lightning-bolt mascot that zips in with a ribbon ring and a thumbs-up when someone follows.",
+      "tags": ["bold", "lively", "alerts", "mascot"],
+      "style": "bold",
+      "motion": "lively",
+      "palette": ["#0d0e11", "#ffb21f", "#46c8ff"],
+      "version": "1.0.0",
+      "license": "CC-BY-4.0",
+      "minAppVersion": "4.1.0",
+      "pro": false,
+      "branded": false,
+      "scenes": [],
+      "events": [
+        "follow",
+        "sub",
+        "resub",
+        "gift",
+        "member",
+        "bits",
+        "kicks",
+        "tip",
+        "superchat",
+        "raid",
+        "redeem"
+      ],
+      "images": [
+        {
+          "file": "landscape-alert.webp",
+          "orientation": "landscape",
+          "scene": "alert",
+          "width": 800,
+          "height": 450,
+          "bytes": 13312
+        }
+      ]
+    }
+  ]
+}

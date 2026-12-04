@@ -1,0 +1,367 @@
+---
+// One page per pack. Everything on it comes from the synced catalog and the hand-written
+// copy for that pack, so no two pages share their text.
+import Base from '../../layouts/Base.astro'
+import Breadcrumbs from '../../components/Breadcrumbs.astro'
+import CtaBand from '../../components/CtaBand.astro'
+import OverlayCard from '../../components/OverlayCard.astro'
+import { SITE } from '../../data/company'
+import { webPage } from '../../data/schema'
+import {
+  PACKS,
+  altFor,
+  imageUrl,
+  packPage,
+  related,
+  sceneLabel,
+  type Pack,
+} from '../../lib/overlays'
+
+export function getStaticPaths() {
+  return PACKS.map((p) => ({ params: { slug: p.id }, props: { pack: p } }))
+}
+interface Props {
+  pack: Pack
+}
+const { pack } = Astro.props
+const page = packPage(pack)
+const alertOnly = pack.kind === 'alert'
+const landscape = pack.images.filter((i) => i.orientation === 'landscape')
+const vertical = pack.images.filter((i) => i.orientation === 'vertical')
+const sceneCount = pack.scenes.length
+const more = related(pack)
+const licence = pack.license.replace('CC-BY-', 'CC BY ')
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+const end = (s: string) => (/[.!?”]$/.test(s) ? s : `${s}.`)
+---
+
+<Base
+  page={page}
+  schema={[webPage(page.title, new URL(page.path, SITE.url).href, page.description)]}
+>
+  <section class="head">
+    <div class="container head-inner">
+      <Breadcrumbs page={page} />
+      <h1 class="display-2">{pack.h1}</h1>
+      <p class="lede">{pack.copy.look}</p>
+      <p class="fit">{pack.copy.bestFor}</p>
+      <ul class="facts" aria-label="Pack details">
+        <li>
+          <strong>Free</strong>
+        </li>
+        <li>{alertOnly ? 'Alerts only' : `${sceneCount} scenes and alerts`}</li>
+        <li>{pack.hasVertical ? 'Landscape and vertical' : 'Landscape'}</li>
+        <li>Licence {licence}</li>
+        <li>Ferrocast {pack.minAppVersion} or newer</li>
+      </ul>
+      <div class="ctas">
+        <a href="/download/" class="btn btn-primary">
+          Download Ferrocast
+        </a>
+        <a href="/overlays/" class="btn btn-secondary">
+          All free overlays
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section class="container block" aria-labelledby="h-gallery">
+    <h2 class="display-3" id="h-gallery">
+      {alertOnly ? `${pack.title} in action` : `${pack.title} screens`}
+    </h2>
+    <div class={alertOnly ? 'gallery alert-only' : 'gallery'}>
+      {landscape.map((img, i) => (
+        <figure>
+          <img
+            src={imageUrl(pack, img)}
+            width={img.width}
+            height={img.height}
+            alt={altFor(pack, img)}
+            loading={i === 0 ? 'eager' : 'lazy'}
+            fetchpriority={i === 0 ? 'high' : undefined}
+            decoding="async"
+          />
+          <figcaption>{sceneLabel(img)}</figcaption>
+        </figure>
+      ))}
+      {alertOnly &&
+        vertical.map((img) => (
+          <figure class="tall">
+            <img
+              src={imageUrl(pack, img)}
+              width={img.width}
+              height={img.height}
+              alt={altFor(pack, img)}
+              loading="lazy"
+              decoding="async"
+            />
+            <figcaption>Vertical alert</figcaption>
+          </figure>
+        ))}
+    </div>
+    <p class="sample">
+      Names such as “NovaRiver” and the link at the bottom are sample text. Ferrocast fills in your
+      own channel and your viewers’ names.
+    </p>
+  </section>
+
+  {alertOnly ? (
+    <section class="container block" aria-labelledby="h-covers">
+      <h2 class="display-3" id="h-covers">
+        What {pack.title} covers
+      </h2>
+      <p class="prose">
+        The alert in the preview is {pack.copy.alertLook} The same look is built for{' '}
+        {pack.eventNames.length}
+        kinds of event, so it is ready for whatever your channel gets.
+      </p>
+      <ul class="events">
+        {pack.eventNames.map((e) => (
+          <li>{e}</li>
+        ))}
+      </ul>
+      <p class="prose">
+        You choose it on the Alerts tab of Designs, so it pairs with any of the scene packs.
+        {pack.hasVertical
+          ? ' It also has a vertical version for 9:16 canvases.'
+          : ' It is made for landscape canvases.'}
+      </p>
+    </section>
+  ) : (
+    <>
+      <section class="container block" aria-labelledby="h-scenes">
+        <h2 class="display-3" id="h-scenes">
+          What’s in {pack.title}
+        </h2>
+        <dl class="scenes">
+          {pack.sceneLines.map((s) => (
+            <div>
+              <dt>{s.name}</dt>
+              <dd>{end(cap(s.text))}</dd>
+            </div>
+          ))}
+          <div>
+            <dt>Alerts</dt>
+            <dd>A matching alert design. In the preview it is {pack.copy.alertLook}</dd>
+          </div>
+        </dl>
+      </section>
+
+      {vertical.length > 0 && (
+        <section class="container block" aria-labelledby="h-vertical">
+          <h2 class="display-3" id="h-vertical">
+            Vertical version
+          </h2>
+          <p class="prose">
+            Every scene also comes as a 9:16 layout for upright canvases such as YouTube Shorts.
+            Send it alongside your landscape stream with{' '}
+            <a href="/features/vertical-dual-output/">Ferrocast’s vertical output</a>.
+          </p>
+          <div class="vgallery">
+            {vertical.map((img) => (
+              <figure>
+                <img
+                  src={imageUrl(pack, img)}
+                  width={img.width}
+                  height={img.height}
+                  alt={altFor(pack, img)}
+                  loading="lazy"
+                  decoding="async"
+                />
+                <figcaption>{sceneLabel(img)}</figcaption>
+              </figure>
+            ))}
+          </div>
+        </section>
+      )}
+    </>
+  )}
+
+  <section class="container block" aria-labelledby="h-use">
+    <h2 class="display-3" id="h-use">
+      Use it in Ferrocast
+    </h2>
+    <p class="prose">
+      Install Ferrocast, open <strong>Store</strong> in the sidebar, find {pack.title} and press
+      Install.{' '}
+      {alertOnly
+        ? 'Then pick it on the Alerts tab of Designs.'
+        : 'Then press Use theme under Designs, and add the overlay to OBS or the Studio.'}{' '}
+      The pack is free and has no Ferrocast mark.
+      <a href="/overlays/#how">More on how it works.</a>
+    </p>
+  </section>
+
+  <section class="container block" aria-labelledby="h-more">
+    <h2 class="display-3" id="h-more">
+      More free overlays
+    </h2>
+    <div class="related">
+      {more.map((p) => (
+        <OverlayCard pack={p} />
+      ))}
+    </div>
+  </section>
+
+  <CtaBand
+    title={`Get ${pack.title} free.`}
+    text="Download Ferrocast, open the Store and install it. Free and open source."
+    secondary={{ href: '/overlays/', label: 'Browse all packs' }}
+  />
+</Base>
+
+<style>
+  .head {
+    padding-block: 40px 16px;
+  }
+  .head-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .head h1 {
+    max-width: 22ch;
+  }
+  .fit {
+    color: var(--fc-text-2);
+    max-width: 62ch;
+  }
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .facts li {
+    display: inline-flex;
+    align-items: center;
+    height: 28px;
+    padding-inline: 12px;
+    border-radius: 999px;
+    border: 1px solid var(--fc-line-strong);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--fc-text-2);
+  }
+  .facts li strong {
+    color: var(--fc-accent-text);
+  }
+  .ctas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  @media (min-width: 1024px) {
+    .head {
+      padding-block: 64px 24px;
+    }
+  }
+  .block {
+    display: grid;
+    gap: 20px;
+    padding-block: 40px;
+    border-top: 1px solid var(--fc-line);
+  }
+  .head + .block {
+    border-top: 0;
+  }
+  .prose {
+    color: var(--fc-text-2);
+    max-width: 66ch;
+  }
+  .prose a {
+    color: var(--fc-accent-text);
+  }
+  .gallery {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 24px;
+    align-items: start;
+  }
+  @media (min-width: 640px) {
+    .gallery {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .gallery.alert-only {
+    grid-template-columns: 1fr;
+  }
+  @media (min-width: 640px) {
+    .gallery.alert-only {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    }
+  }
+  figure {
+    margin: 0;
+    display: grid;
+    gap: 8px;
+  }
+  figure img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: var(--fc-radius-panel);
+    border: 1px solid var(--fc-line);
+    background: var(--fc-surface-2);
+  }
+  figcaption {
+    font-size: 0.875rem;
+    color: var(--fc-text-3);
+  }
+  .sample {
+    font-size: 0.875rem;
+    color: var(--fc-text-3);
+    max-width: 66ch;
+  }
+  .scenes {
+    display: grid;
+    gap: 20px 40px;
+    margin: 0;
+  }
+  @media (min-width: 900px) {
+    .scenes {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .scenes dt {
+    font-family: var(--fc-font-display);
+    font-weight: 650;
+    font-size: 1.125rem;
+    margin-bottom: 4px;
+  }
+  .scenes dd {
+    margin: 0;
+    color: var(--fc-text-2);
+  }
+  .events {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 8px 24px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--fc-text);
+  }
+  .vgallery {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  @media (min-width: 768px) {
+    .vgallery {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+  }
+  .related {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 32px 24px;
+  }
+  @media (min-width: 640px) {
+    .related {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+</style>

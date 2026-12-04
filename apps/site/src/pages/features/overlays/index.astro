@@ -1,9 +1,59 @@
 ---
 import FeaturePage from '../../../components/FeaturePage.astro'
+import OverlayCard from '../../../components/OverlayCard.astro'
 import { featureByKey } from '../../../data/features'
+import { packById } from '../../../lib/overlays'
 
 const feature = featureByKey('overlays')
 if (!feature) throw new Error('missing feature: overlays')
+// A taste of the free packs: three different looks.
+const picks = ['window-seat', 'neon-grid-night', 'kitsune-dawn'].flatMap((id) => {
+  const p = packById(id)
+  return p ? [p] : []
+})
 ---
 
-<FeaturePage feature={feature} />
+<FeaturePage feature={feature}>
+  <section class="container packs" aria-labelledby="h-packs">
+    <h2 class="display-3" id="h-packs">
+      Free overlay packs
+    </h2>
+    <p>
+      Start from a finished look instead of a blank canvas. The Store has free animated packs with
+      starting soon, BRB and ending screens, an in-game layout and alerts.
+      <a href="/overlays/">Browse all the free overlays.</a>
+    </p>
+    <div class="grid">
+      {picks.map((p) => (
+        <OverlayCard pack={p} />
+      ))}
+    </div>
+  </section>
+</FeaturePage>
+
+<style>
+  .packs {
+    display: grid;
+    gap: 16px;
+    padding-block: 48px;
+    border-top: 1px solid var(--fc-line);
+  }
+  .packs p {
+    color: var(--fc-text-2);
+    max-width: 62ch;
+  }
+  .packs a {
+    color: var(--fc-accent-text);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 32px 24px;
+    margin-top: 8px;
+  }
+  @media (min-width: 640px) {
+    .grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+</style>

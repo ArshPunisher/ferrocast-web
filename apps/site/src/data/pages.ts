@@ -56,6 +56,15 @@ export const PAGES = {
     crumb: 'Overlays',
     parent: '/features/',
   }),
+  overlayHub: p({
+    path: '/overlays/',
+    title: 'Free animated stream overlays for Twitch, YouTube, Kick',
+    description:
+      'Free animated overlay packs for Twitch, YouTube and Kick: starting soon and BRB screens, in-game layouts and alerts. Install them from the Ferrocast Store.',
+    ogTitle: 'Free animated stream overlays',
+    ogKicker: 'Overlays',
+    crumb: 'Free overlays',
+  }),
   chat: p({
     path: '/features/chat-moderation/',
     title: 'Merged chat and cross-platform moderation | Ferrocast',

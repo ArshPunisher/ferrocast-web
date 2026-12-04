@@ -1,0 +1,298 @@
+---
+// The hub: every free overlay and alert pack in the Ferrocast Store, with the facts on
+// how to use them. The packs come from the synced catalog (lib/overlays.ts).
+import Base from '../../layouts/Base.astro'
+import Breadcrumbs from '../../components/Breadcrumbs.astro'
+import CtaBand from '../../components/CtaBand.astro'
+import OverlayCard from '../../components/OverlayCard.astro'
+import QaList from '../../components/QaList.astro'
+import { PAGES } from '../../data/pages'
+import { SITE } from '../../data/company'
+import { webPage } from '../../data/schema'
+import { PACKS, groupsWithPacks } from '../../lib/overlays'
+
+const page = PAGES.overlayHub
+const groups = groupsWithPacks()
+const scenePacks = PACKS.filter((p) => p.kind === 'theme').length
+const alertPacks = PACKS.filter((p) => p.kind === 'alert').length
+
+const itemList = {
+  '@context': 'https://schema.org',
+  '@type': 'ItemList',
+  name: 'Free stream overlay and alert packs',
+  numberOfItems: PACKS.length,
+  itemListElement: PACKS.map((p, i) => ({
+    '@type': 'ListItem',
+    position: i + 1,
+    name: p.title,
+    url: new URL(p.path, SITE.url).href,
+  })),
+}
+
+const faq = [
+  {
+    q: 'Are these overlays really free?',
+    a: 'Yes. Every pack here is free to install from the Ferrocast Store, and none of them is a Pro item. Each pack is licensed CC BY 4.0, and Ferrocast itself is free and open source.',
+  },
+  {
+    q: 'Do they carry a watermark?',
+    a: 'Packs from the Store carry no Ferrocast mark. Only the built-in designs that ship inside the app keep a small Ferrocast mark, and you can duplicate one to get an unbranded copy.',
+  },
+  {
+    q: 'Will they work on Kick and YouTube, not just Twitch?',
+    a: 'Yes. An overlay is a browser source, so it does not care where you stream. Ferrocast reads Twitch, YouTube and Kick, so follows, subs, Super Chats, Kicks and raids from all three can fire the same alerts.',
+  },
+  {
+    q: 'Do I need OBS?',
+    a: 'No. You can add the overlay to OBS as one browser source, or use it in the scenes of Ferrocast’s own Studio.',
+  },
+  {
+    q: 'Can I change the text and colours?',
+    a: 'Yes. A pack installs as a design in your Designs list, and you can open it in the designer to change the headings, colours and layers.',
+  },
+]
+---
+
+<Base
+  page={page}
+  schema={[webPage(page.title, new URL(page.path, SITE.url).href, page.description), itemList]}
+>
+  <section class="head">
+    <div class="container head-inner">
+      <Breadcrumbs page={page} />
+      <h1 class="display-1">Free animated stream overlays</h1>
+      <p class="lede">
+        {scenePacks} scene packs and {alertPacks} alert packs for Twitch, YouTube and Kick. Each
+        scene pack has a starting soon screen, a BRB screen, an ending screen, an in-game layout and
+        matching alerts. Install one from the Store inside Ferrocast.
+      </p>
+      <div class="ctas">
+        <a href="/download/" class="btn btn-primary">
+          Download Ferrocast
+        </a>
+        <a href="#how" class="btn btn-secondary">
+          How it works
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <nav class="container jump" aria-label="Browse by style">
+    <ul>
+      {groups.map((g) => (
+        <li>
+          <a class="chip" href={`#${g.key}`}>
+            {g.title}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+
+  <div class="container groups">
+    {groups.map((g, gi) => (
+      <section class="group" id={g.key} aria-labelledby={`h-${g.key}`}>
+        <h2 class="display-3" id={`h-${g.key}`}>
+          {g.title}
+        </h2>
+        <p class="blurb">{g.blurb}</p>
+        <div class="grid">
+          {g.packs.map((p, pi) => (
+            <OverlayCard pack={p} eager={gi === 0 && pi === 0} />
+          ))}
+        </div>
+      </section>
+    ))}
+  </div>
+
+  <section class="container info" id="how" aria-labelledby="h-how">
+    <h2 class="display-2" id="h-how">
+      Use a pack in three steps
+    </h2>
+    <ol class="steps">
+      <li>
+        <h3>Install Ferrocast</h3>
+        <p>
+          It is free, open source and runs on your Mac, Windows or Linux PC.
+          <a href="/download/">Download it here.</a>
+        </p>
+      </li>
+      <li>
+        <h3>Install the pack</h3>
+        <p>
+          Open <strong>Store</strong> in the sidebar, find the pack and press Install. Most packs
+          need Ferrocast 4.1.0 or newer.
+        </p>
+      </li>
+      <li>
+        <h3>Use it on stream</h3>
+        <p>
+          Under Designs, press <strong>Use theme</strong> on a scene pack, or pick an alert-only
+          pack on the <strong>Alerts</strong> tab. Then add your overlay to OBS as one browser
+          source, or use it in Ferrocast’s Studio.
+        </p>
+      </li>
+    </ol>
+
+    <div class="facts">
+      <h2 class="display-3">Free means free</h2>
+      <p>
+        Every pack on this page installs at no cost and none is marked Pro in the Store. Each one is
+        published under the CC BY 4.0 licence, which the Store lists on the pack. Packs from the
+        Store carry no Ferrocast mark. Only the built-in designs that ship inside the app keep a
+        small one, and duplicating a built-in design gives you an unbranded copy.
+      </p>
+      <h2 class="display-3">Starting soon, BRB and ending screens</h2>
+      <p>
+        {scenePacks} of the packs are full scene sets. Each has a starting soon screen, a be right
+        back screen and an ending screen written in the pack’s own voice, plus an in-game layout
+        with room for your webcam and a just chatting layout with a chat panel. Several add a
+        countdown timer to the starting screen. Every scene set also comes in a vertical 9:16
+        version for YouTube Shorts and other upright canvases, which you can send with{' '}
+        <a href="/features/vertical-dual-output/">Ferrocast’s vertical output</a>.
+      </p>
+      <h2 class="display-3">Overlays for Twitch, YouTube and Kick</h2>
+      <p>
+        The overlays are plain browser sources, so they work on any platform. Because Ferrocast
+        reads Twitch, YouTube and Kick, one set of alerts can cover follows, subscriptions, bits,
+        Kicks, Super Chats, memberships, raids, tips and channel point redeems.
+        <a href="/features/overlays/">See how the overlay works.</a>
+      </p>
+    </div>
+  </section>
+
+  <section class="container info" aria-labelledby="h-faq">
+    <h2 class="display-2" id="h-faq">
+      Questions
+    </h2>
+    <QaList items={faq} />
+  </section>
+
+  <CtaBand
+    title="Get Ferrocast and pick a look."
+    text="Free and open source. Install a pack from the Store and go live."
+    secondary={{ href: '/features/overlays/', label: 'About overlays' }}
+  />
+</Base>
+
+<style>
+  .head {
+    padding-block: 40px 24px;
+  }
+  .head-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .head h1 {
+    max-width: 18ch;
+  }
+  .ctas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  @media (min-width: 1024px) {
+    .head {
+      padding-block: 72px 32px;
+    }
+  }
+  .jump {
+    padding-block: 8px 24px;
+  }
+  .jump ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .jump .chip {
+    height: 36px;
+    text-decoration: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .jump .chip:hover {
+      color: var(--fc-text);
+      border-color: var(--fc-accent-line, var(--fc-line-strong));
+    }
+  }
+  .groups {
+    display: grid;
+  }
+  .group {
+    display: grid;
+    gap: 12px;
+    padding-block: 40px;
+    border-top: 1px solid var(--fc-line);
+    scroll-margin-top: 80px;
+  }
+  .group:first-child {
+    border-top: 0;
+  }
+  .blurb {
+    color: var(--fc-text-2);
+    max-width: 60ch;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 32px 24px;
+    margin-top: 12px;
+  }
+  @media (min-width: 640px) {
+    .grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1024px) {
+    .grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  .info {
+    display: grid;
+    gap: 28px;
+    padding-block: 56px;
+    border-top: 1px solid var(--fc-line);
+    scroll-margin-top: 80px;
+  }
+  .steps {
+    display: grid;
+    gap: 28px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  @media (min-width: 900px) {
+    .steps {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 40px;
+    }
+  }
+  .steps h3,
+  .facts h2 {
+    font-family: var(--fc-font-display);
+  }
+  .steps h3 {
+    font-size: 1.25rem;
+    margin-bottom: 8px;
+  }
+  .steps p,
+  .facts p {
+    color: var(--fc-text-2);
+    max-width: 62ch;
+  }
+  .steps a,
+  .facts a {
+    color: var(--fc-accent-text);
+  }
+  .facts {
+    display: grid;
+    gap: 16px;
+  }
+  .facts h2:not(:first-child) {
+    margin-top: 20px;
+  }
+</style>

@@ -1,0 +1,119 @@
+---
+// One pack in a grid: the cover picture, the name, the look and what it comes with.
+import { imageUrl, type Pack } from '../lib/overlays'
+interface Props {
+  pack: Pack
+  /** The first picture on a page loads at once; the rest wait until they are near. */
+  eager?: boolean
+  headingLevel?: 'h2' | 'h3'
+}
+const { pack, eager = false, headingLevel = 'h3' } = Astro.props
+const Heading = headingLevel
+const kind = pack.kind === 'alert' ? 'Alerts only' : 'Scenes and alerts'
+const shape = pack.hasVertical ? 'Landscape and vertical' : 'Landscape'
+---
+
+<article class="card">
+  <a class="pic" href={pack.path} tabindex="-1" aria-hidden="true">
+    <img
+      src={imageUrl(pack, pack.cover)}
+      width={pack.cover.width}
+      height={pack.cover.height}
+      alt=""
+      loading={eager ? 'eager' : 'lazy'}
+      fetchpriority={eager ? 'high' : undefined}
+      decoding="async"
+    />
+  </a>
+  <div class="body">
+    <Heading class="name">
+      <a href={pack.path}>{pack.title}</a>
+    </Heading>
+    <p class="look">{pack.copy.hook}</p>
+    <p class="meta">
+      <span class="free">Free</span>
+      <span>{kind}</span>
+      <span>{shape}</span>
+    </p>
+  </div>
+</article>
+
+<style>
+  .card {
+    display: grid;
+    gap: 14px;
+    align-content: start;
+  }
+  .pic {
+    display: block;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: var(--fc-radius-panel);
+    border: 1px solid var(--fc-line);
+    background: var(--fc-surface-2);
+  }
+  .pic img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.4s var(--fc-ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .card:hover .pic img {
+      transform: scale(1.03);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pic img {
+      transition: none;
+    }
+  }
+  .body {
+    display: grid;
+    gap: 4px;
+  }
+  .name {
+    font-family: var(--fc-font-display);
+    font-size: 1.25rem;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+  .name a {
+    color: var(--fc-text);
+    text-decoration: none;
+  }
+  /* The whole card is the link target. */
+  .name a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .card {
+    position: relative;
+  }
+  .name a:focus-visible {
+    outline: none;
+  }
+  .card:has(.name a:focus-visible) .pic {
+    outline: 2px solid var(--fc-focus, var(--fc-accent));
+    outline-offset: 3px;
+  }
+  .look {
+    color: var(--fc-text-2);
+    font-size: 0.9375rem;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin-top: 4px;
+    font-size: 0.8125rem;
+    color: var(--fc-text-3);
+  }
+  .free {
+    font-weight: 700;
+    color: var(--fc-accent-text);
+  }
+</style>
