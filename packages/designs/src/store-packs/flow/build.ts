@@ -245,22 +245,45 @@ function titlePlate(spec: FlowPackSpec, g: Grid, f: Frame): Widget[] {
   ]
 }
 
-function socials(spec: FlowPackSpec, g: Grid, f: Frame): Widget[] {
+/**
+ * The handle line. Over a game feed (`plate`) it sits on a plate in the pack's background colour, so
+ * it reads over any picture, whatever the text colour: light text gets a dark plate, dark text a light one.
+ */
+function socials(spec: FlowPackSpec, g: Grid, f: Frame, plate = false): Widget[] {
   const s = safeOf(last(g, 'S'), f)
   if (!s) return []
+  const padX = 20
+  const base = Math.min(34, s[3] * 0.5)
+  // On a plate in a narrow cell, shrink the type so a 19-character handle (twitch.tv/novaplays) still fits.
+  const size = Math.round(plate ? Math.min(base, (s[2] - 2 * padX) / (19 * 0.84)) : base)
+  const align: Align = f.vertical
+    ? f.vertical.align
+    : s[0] + s[2] / 2 < 640
+      ? 'left'
+      : s[0] + s[2] / 2 > 1280
+        ? 'right'
+        : 'center'
+  // The plate hugs a handle of up to ~28 characters (the real text is unknown here), not the whole box.
+  const pw = Math.min(s[2], Math.round(28 * size * 0.72) + 2 * padX)
+  const ph = Math.min(s[3], Math.round(size * 1.9))
+  const px = align === 'left' ? s[0] : align === 'right' ? s[0] + s[2] - pw : s[0] + (s[2] - pw) / 2
+  const pb: Box = [px, s[1] + (s[3] - ph) / 2, pw, ph]
   return [
-    rotator('socials', inset(s, 6, 8), SOCIALS, {
+    ...(plate
+      ? [
+          box('socials-plate', pb, {
+            shape: 'rect',
+            fill: `${spec.palette.bg.slice(0, 7)}e6`,
+            radius: 14,
+          }),
+        ]
+      : []),
+    rotator('socials', plate ? inset(pb, padX, 4) : inset(s, 6, 8), SOCIALS, {
       font: spec.fonts.body,
-      size: Math.round(Math.min(34, s[3] * 0.5)),
+      size,
       weight: 700,
       color: spec.palette.text,
-      align: f.vertical
-        ? f.vertical.align
-        : s[0] + s[2] / 2 < 640
-          ? 'left'
-          : s[0] + s[2] / 2 > 1280
-            ? 'right'
-            : 'center',
+      align,
       letter_spacing: 0.08,
       uppercase: true,
       shadow: 'soft',
@@ -449,7 +472,7 @@ function gameScene(spec: FlowPackSpec, g: Grid, alertGrid: Grid, f: Frame = LAND
     )
   }
   const s = last(g, 'S')
-  if (s) layers.push(...socials(spec, g, f))
+  if (s) layers.push(...socials(spec, g, f, true))
   const r = safeOf(last(g, 'R'), f)
   if (r) {
     layers.push(

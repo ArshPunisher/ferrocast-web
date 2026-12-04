@@ -216,6 +216,44 @@ describe('Flow store packs', () => {
         })
       }
 
+      for (const [tag, ss] of canvases) {
+        it(`puts the ${tag} in-game socials on a plate that reads over any game feed`, () => {
+          const game = ss.find((sc) => sc.key === 'in_game')!
+          const plate = game.layers.find((l) => l.id === 'socials-plate')
+          const text = game.layers.find((l) => l.id === 'socials')
+          // A pack whose in-game map has no S cell shows no socials, so there is nothing to plate.
+          if (!text) return expect(plate, pack.id).toBeUndefined()
+          expect(plate, pack.id).toBeDefined()
+          // The text sits inside the plate, and the plate is 48 px inside the frame like the text.
+          expect(text!.x, pack.id).toBeGreaterThanOrEqual(plate!.x)
+          expect(text!.y, pack.id).toBeGreaterThanOrEqual(plate!.y)
+          expect(text!.x + text!.w, pack.id).toBeLessThanOrEqual(plate!.x + plate!.w)
+          expect(text!.y + text!.h, pack.id).toBeLessThanOrEqual(plate!.y + plate!.h)
+          expect(plate!.x, pack.id).toBeGreaterThanOrEqual(48)
+          expect(plate!.x + plate!.w, pack.id).toBeLessThanOrEqual(game.width - 48)
+          const lum = (rgb: number[]): number => {
+            const c = rgb.map((v) => {
+              const x = v / 255
+              return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4
+            })
+            return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!
+          }
+          const rgb = (hex: string): number[] =>
+            [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16))
+          const fill = String(cfg(plate!)['fill'])
+          const alpha = fill.length >= 9 ? parseInt(fill.slice(7, 9), 16) / 255 : 1
+          const fg = lum(rgb(String(cfg(text!)['color'])))
+          // The plate is see-through: check it over the worst game feeds, pure white and pure black.
+          for (const feed of [0, 255]) {
+            const bg = lum(rgb(fill).map((v) => v * alpha + feed * (1 - alpha)))
+            const [hi, lo] = [bg, fg].sort((x, y) => y - x)
+            expect((hi! + 0.05) / (lo! + 0.05), `${pack.id} over ${feed}`).toBeGreaterThanOrEqual(
+              4.5,
+            )
+          }
+        })
+      }
+
       it('uses a current alert sound, not a retired one', () => {
         const look = (pack.alert as AlertDesign).content.events.follow!.variations[0]!.look
         const id = look.sound.builtin as BuiltinSound
