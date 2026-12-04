@@ -98,9 +98,9 @@ export const PAGES = {
   }),
   download: p({
     path: '/download/',
-    title: 'Download Ferrocast: beta for macOS, Windows and Linux',
+    title: 'Download Ferrocast for macOS, Windows and Linux',
     description:
-      'Download the Ferrocast beta for macOS, Windows and Linux, with install notes and checksums. Version 1 comes next, free and open source like the beta.',
+      'Download Ferrocast for macOS, Windows and Linux, free and open source, with install notes and checksums. Nothing to sign up for, and it updates itself.',
     ogTitle: 'macOS, Windows and Linux',
     ogKicker: 'Download',
     crumb: 'Download',
