@@ -41,7 +41,7 @@ export const MOCHI_MEADOW: FlowPackSpec = {
   shade: { starting_soon: 0.1, brb: 0.35, ending: 0.5, just_chatting: 0.4 },
   layout: {
     start: 'T 6 0 25 2;t 10 3 21 3;S 1 8 7 8',
-    brb: 'T 18 1 29 3;t 21 4 31 4',
+    brb: 'T 18 1 29 3;t 20 4 29 4',
     end: 'T 6 0 25 2;t 10 3 21 3;S 1 8 7 8',
     chat: 'G 0 0 31 0;H 22 1 30 7;C 1 1 20 7;S 22 8 30 8',
     game: 'G 0 0 31 6;C 24 5 31 8;E 1 6 5 8;S 7 7 20 8',
