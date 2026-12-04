@@ -96,3 +96,40 @@ test('the menu closes on Escape and gives focus back', async ({ page }) => {
   await expect(page.getByRole('menu')).toBeHidden()
   await expect(trigger).toBeFocused()
 })
+
+for (const scheme of ['dark', 'light'] as const) {
+  test(`the designer's Text and Motion tabs (font picker, letter loops) have no serious accessibility problems (${scheme})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+    await open(page, 'designer/builtin.molten-plate')
+    for (const tab of ['Text', 'Motion']) {
+      await page.getByRole('tab', { name: tab }).click()
+      if (tab === 'Text') {
+        // A style opens, a font is picked from the keyboard-reachable buttons.
+        await page.getByRole('button', { name: 'Script', exact: true }).click()
+        await expect(page.getByTestId('font-tiles')).toBeVisible()
+      } else {
+        await page.getByRole('button', { name: /Letters while showing/ }).click()
+        await expect(page.getByRole('button', { name: /Jello/ })).toBeVisible()
+      }
+      await noMotion(page)
+      await layoutSettled(page)
+      const r = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .exclude('[data-overlay-preview]')
+        .analyze()
+      const bad = r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
+      expect(
+        bad.map(
+          (v) =>
+            `${v.id}: ${v.nodes
+              .map((n) => n.target.join(' '))
+              .slice(0, 3)
+              .join(' | ')}`,
+        ),
+        tab,
+      ).toEqual([])
+    }
+  })
+}

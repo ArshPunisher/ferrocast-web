@@ -15,6 +15,7 @@ import type {
   MotionOut,
   MotionParticles,
   TextAnim,
+  TextLoop,
 } from '@ferrocast/api/types'
 import {
   DEFAULT_MOTION,
@@ -28,6 +29,7 @@ import {
 } from '@ferrocast/api/motion'
 import { textAnimation, type Animate } from './motion'
 import { Particles } from './motion-fx'
+import { QUICK_TEXT, isTextLoop, runQuickText, runTextLoop, simpleTextMs } from './text-motion'
 import { playImpact, type ImpactSound } from './impact-sound'
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
@@ -80,7 +82,6 @@ export interface MotionView {
   /** The headline's letters. */
   chars(): HTMLElement[]
   /** The light band on the card's plate, or null (a card without a plate). */
-  readonly sheen: HTMLElement | null
   readonly flash: HTMLElement
   readonly vig: HTMLElement
   readonly fx: Particles
@@ -931,7 +932,6 @@ export function runEntrance(id: MotionIn, c: Ctx): number {
           filter: `brightness(${(0.45 + 0.55 * clamp(s)).toFixed(3)})`,
         }
       })
-      sweep(c, H, 560)
       c.at(H, () => c.impact({ punch: 0.4, burst: 'stars', snd: 'chime' }))
       return T
     }
@@ -1021,39 +1021,24 @@ export function runEntrance(id: MotionIn, c: Ctx): number {
   }
 }
 
-/** A light band across the plate (or, without a plate, across the letters). */
-function sweep(c: Ctx, delay: number, T: number): void {
-  const v = c.v
-  if (v.sheen) {
-    c.anim(
-      v.sheen,
-      [
-        { transform: 'translateX(-130%) skewX(-18deg)', opacity: 0 },
-        { opacity: 1, offset: 0.2 },
-        { opacity: 1, offset: 0.8 },
-        { transform: 'translateX(330%) skewX(-18deg)', opacity: 0 },
-      ],
-      T,
-      { delay, easing: EASE_IN_OUT },
-    )
-    return
-  }
-  lettersShine(c, delay, T)
-}
-
-function lettersShine(c: Ctx, d0: number, T: number): void {
+/**
+ * The retired "shine" headline effect, played calm: each letter takes a soft glow in turn
+ * (a text-shadow swelling and fading), and nothing moves across the words.
+ */
+function lettersGlow(c: Ctx, d0: number, T: number): void {
   const ch = c.v.chars()
   const n = Math.max(1, ch.length)
+  const g = c.v.colors.highlight
   ch.forEach((e, i) =>
     c.anim(
       e,
       [
-        { filter: 'brightness(1)' },
-        { filter: 'brightness(2.2)', offset: 0.4 },
-        { filter: 'brightness(1)' },
+        { textShadow: '0 0 0 transparent' },
+        { textShadow: `0 0 0.32em ${g}, 0 0 0.12em ${g}`, offset: 0.45 },
+        { textShadow: '0 0 0 transparent' },
       ],
-      T * 0.38,
-      { delay: d0 + (i / n) * T * 0.62, easing: 'ease-in-out' },
+      T * 0.5,
+      { delay: d0 + (i / n) * T * 0.5, easing: 'ease-in-out' },
     ),
   )
 }
@@ -1184,7 +1169,7 @@ export function runText(id: TextAnim, c: Ctx, d0: number): number {
       return end - d0 + 400
     }
     case 'shine':
-      lettersShine(c, d0, 1100)
+      lettersGlow(c, d0, 1100)
       return 1100
     case 'neon': {
       const r = rng(9)
@@ -1384,7 +1369,7 @@ export function runText(id: TextAnim, c: Ctx, d0: number): number {
       return end - d0 + 40
     }
     default:
-      return 0
+      return QUICK_TEXT.has(id) ? runQuickText(id, c, d0) : 0
   }
 }
 
@@ -1405,9 +1390,13 @@ export function playTextMotion(opts: {
   colors?: { accent?: string; highlight?: string; text?: string }
   delayMs?: number
   lowMotion?: boolean
+  /** 4.1: a loop the letters play once the entrance is over (and for as long as the text shows). */
+  loop?: TextLoop | undefined
 }): TextMotionHandle {
   const noop: TextMotionHandle = { pause() {}, resume() {}, stop() {} }
-  if (opts.lowMotion || opts.textId === 'none') return noop
+  const loop =
+    opts.loop !== undefined && opts.loop !== 'none' && isTextLoop(opts.loop) ? opts.loop : null
+  if (opts.lowMotion || (opts.textId === 'none' && !loop)) return noop
 
   const clock = new Clock()
   const anims: Animation[] = []
@@ -1443,7 +1432,15 @@ export function playTextMotion(opts: {
     return an
   }
 
-  if (isMotionText(opts.textId)) {
+  const animateFn: Animate = (node, kf, animOpts) => {
+    if (!kf.length || typeof (node as HTMLElement).animate !== 'function') return null
+    try {
+      return track((node as HTMLElement).animate(kf, animOpts))
+    } catch {
+      return null
+    }
+  }
+  if (isMotionText(opts.textId) || loop) {
     const noopEl = document.createElement('div')
     const view: MotionView = {
       W: 800,
@@ -1454,7 +1451,6 @@ export function playTextMotion(opts: {
       wrap: noopEl,
       card: noopEl,
       chars: opts.chars,
-      sheen: null,
       flash: noopEl,
       vig: noopEl,
       fx: null as unknown as Particles,
@@ -1475,16 +1471,22 @@ export function playTextMotion(opts: {
       onEnd: (fn) => void tidy.push(fn),
     }
     const ctx = new Ctx(view, DEFAULT_MOTION, host, 1)
-    runText(opts.textId, ctx, delay * ctx.speed)
-  } else {
-    const animateFn: Animate = (node, kf, animOpts) => {
-      if (!kf.length || typeof (node as HTMLElement).animate !== 'function') return null
-      try {
-        return track((node as HTMLElement).animate(kf, animOpts))
-      } catch {
-        return null
-      }
+    // Design ms the headline has finished arriving at (a loop starts there).
+    let arrived = delay * ctx.speed
+    if (isMotionText(opts.textId)) {
+      arrived += runText(opts.textId, ctx, delay * ctx.speed)
+    } else if (opts.textId !== 'none') {
+      arrived += simpleTextMs(opts.textId, opts.chars().length) * ctx.speed
+      textAnimation(
+        opts.textId,
+        opts.chars(),
+        opts.highlights?.() ?? opts.chars(),
+        delay,
+        animateFn,
+      )
     }
+    if (loop) runTextLoop(loop, ctx, arrived)
+  } else {
     const ch = opts.chars()
     const hl = opts.highlights?.() ?? ch
     textAnimation(opts.textId, ch, hl, delay, animateFn)
@@ -1886,37 +1888,8 @@ export function runIdle(id: MotionIdle, c: Ctx): Animation[] {
   const out: Animation[] = []
   const add = (a: Animation | null) => a && out.push(a)
   if (id === 'none') return out
-  if (id === 'shimmer') {
-    const kf: Keyframe[] = [
-      { transform: 'translateX(-130%) skewX(-18deg)', opacity: 0 },
-      { opacity: 1, offset: 0.08 },
-      { opacity: 1, offset: 0.3 },
-      { transform: 'translateX(330%) skewX(-18deg)', opacity: 0, offset: 0.38 },
-      { transform: 'translateX(330%) skewX(-18deg)', opacity: 0 },
-    ]
-    if (v.sheen)
-      add(c.animate(v.sheen, kf, { duration: 2000, iterations: Infinity, easing: EASE_IN_OUT }))
-    else {
-      const ch = v.chars()
-      const n = Math.max(1, ch.length)
-      ch.forEach((e, i) =>
-        add(
-          c.animate(
-            e,
-            [
-              { filter: 'brightness(1)' },
-              { filter: 'brightness(1)', offset: (i / n) * 0.3 },
-              { filter: 'brightness(1.9)', offset: (i / n) * 0.3 + 0.04 },
-              { filter: 'brightness(1)', offset: (i / n) * 0.3 + 0.1 },
-              { filter: 'brightness(1)' },
-            ],
-            { duration: 2000, iterations: Infinity },
-          ),
-        ),
-      )
-    }
-    return out
-  }
+  // The retired Shimmer (a light glint crossing the card) plays as the glow pulse.
+  if (id === 'shimmer') id = 'glow'
   if (id === 'glow') {
     const g = v.colors.highlight
     add(

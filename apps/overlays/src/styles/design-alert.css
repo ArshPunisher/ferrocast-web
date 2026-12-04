@@ -651,31 +651,6 @@
   background: linear-gradient(180deg, #fff1c2 0%, #ffc04d 18%, #ff9a1a 55%, #d95f00 100%);
   box-shadow: 0 0 30px rgb(255 150 30 / 0.6);
 }
-.fa-sheen-clip {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  overflow: hidden;
-  pointer-events: none;
-}
-.fa-sheen {
-  position: absolute;
-  top: -20%;
-  bottom: -20%;
-  left: 0;
-  width: 45%;
-  background: linear-gradient(
-    100deg,
-    transparent,
-    rgb(255 255 255 / 0.55) 45%,
-    rgb(255 255 255 / 0.85) 50%,
-    rgb(255 255 255 / 0.55) 55%,
-    transparent
-  );
-  transform: translateX(-130%) skewX(-18deg);
-  opacity: 0;
-  mix-blend-mode: overlay;
-}
 .fa-caret {
   display: inline-block;
   width: 0.09em;
@@ -689,4 +664,23 @@
   50% {
     opacity: 0;
   }
+}
+
+/* 4.1 "Halo" text loop: a soft glow drawn on a copy of each letter (`::after`), whose opacity
+   breathes. The glow itself is a static text-shadow, so nothing repaints while it plays; the
+   copy is decoration only and is not read aloud (the empty alt after the slash). */
+.ch.fa-halo {
+  position: relative;
+}
+.ch.fa-halo::after {
+  content: attr(data-halo);
+  content: attr(data-halo) / '';
+  position: absolute;
+  inset: 0;
+  color: transparent;
+  text-shadow:
+    0 0 0.28em var(--fa-halo, currentColor),
+    0 0 0.7em var(--fa-halo, currentColor);
+  opacity: 0.15;
+  pointer-events: none;
 }

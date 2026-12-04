@@ -773,19 +773,11 @@
     opacity: 0.72;
   }
 }
-@keyframes fc-shimmer {
-  50% {
-    filter: brightness(1.25);
-  }
-}
 .fc-ov .fc-loop-float {
   animation: fc-float 4s ease-in-out infinite;
 }
 .fc-ov .fc-loop-pulse {
   animation: fc-pulse 3s ease-in-out infinite;
-}
-.fc-ov .fc-loop-shimmer {
-  animation: fc-shimmer 3.5s ease-in-out infinite;
 }
 /* The 4.0 camera drift: the picture inside the layer zooms 2.5% and pans a little over 20 s,
    ending where it began so the loop has no jump. The layer's box clips it. */

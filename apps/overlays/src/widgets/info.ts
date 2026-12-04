@@ -8,7 +8,7 @@ import {
   formatMoney,
   isAlertable,
 } from '@ferrocast/api/format'
-import { TEXT_ANIMS } from '@ferrocast/api/design'
+import { TEXT_ANIMS, TEXT_LOOPS } from '@ferrocast/api/design'
 import { renderSafeTemplate } from '@ferrocast/api/template'
 import type {
   EventsConfig,
@@ -19,6 +19,7 @@ import type {
   LabelTrainView,
   Platform,
   TextAnim,
+  TextLoop,
   ViewersConfig,
   Widget,
 } from '@ferrocast/api/types'
@@ -187,6 +188,7 @@ export class LabelWidget implements WidgetView {
   private source: LabelSource = 'latest_follower'
   private template = '{value}'
   private textAnim: TextAnim = 'none'
+  private textLoop: TextLoop = 'none'
   private lastText = ''
   /** What the entrance animation last played for; `null` while hidden. */
   private lastAnimKey: string | null = null
@@ -219,8 +221,13 @@ export class LabelWidget implements WidgetView {
       typeof cfg?.text_anim === 'string' && TEXT_ANIMS.includes(cfg.text_anim)
         ? cfg.text_anim
         : 'none'
-    const animChanged = nextAnim !== this.textAnim
+    const nextLoop: TextLoop =
+      typeof cfg?.text_loop === 'string' && TEXT_LOOPS.includes(cfg.text_loop as TextLoop)
+        ? (cfg.text_loop as TextLoop)
+        : 'none'
+    const animChanged = nextAnim !== this.textAnim || nextLoop !== this.textLoop
     this.textAnim = nextAnim
+    this.textLoop = nextLoop
     this.el.dataset.theme = themeOf(cfg?.theme)
     place(this.el, w)
     this.onState(animChanged)
@@ -276,7 +283,7 @@ export class LabelWidget implements WidgetView {
       if (this.text.textContent !== '') this.text.textContent = ''
       return
     }
-    if (this.textAnim === 'none' || this.ctx.lowMotion()) {
+    if ((this.textAnim === 'none' && this.textLoop === 'none') || this.ctx.lowMotion()) {
       this.lastAnimKey = key
       this.stopTextMotion()
       if (this.text.textContent !== t || this.text.childElementCount > 0) this.text.textContent = t
@@ -298,6 +305,7 @@ export class LabelWidget implements WidgetView {
     appendSplitWords(this.text, t, { wordClass: 'w', letters: true })
     this.textMotion = playTextMotion({
       textId: this.textAnim,
+      loop: this.textLoop,
       chars: () => Array.from(this.text.querySelectorAll<HTMLElement>('.ch')),
       highlights: () => [this.text],
       lowMotion: this.ctx.lowMotion(),

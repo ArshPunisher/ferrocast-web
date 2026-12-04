@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Design, Widget } from '@ferrocast/api'
 import { BUILTINS } from '@ferrocast/designs'
-import { DESIGN_FONTS, fontStack } from '../src/design/fonts'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { DESIGN_FONTS, FONT_GROUPS, GOOGLE_FONTS, fontStack } from '../src/design/fonts'
 import { DESIGN_FONT_FACES } from '../src/design/font-files'
 
 const BUNDLED = ['Bricolage Grotesque', 'Hanken Grotesk', 'JetBrains Mono']
@@ -47,5 +48,99 @@ describe('design fonts', () => {
     expect(stack).not.toContain("'system'")
     expect(stack.startsWith('ui-sans-serif')).toBe(true)
     expect(stack).toContain('system-ui')
+  })
+
+  it('offers 65 bundled fonts in nine style groups, each font in exactly one group', () => {
+    expect(FONT_GROUPS.map((g) => g.id)).toEqual([
+      'bold',
+      'script',
+      'retro',
+      'pixel',
+      'horror',
+      'fantasy',
+      'cute',
+      'tech',
+      'elegant',
+    ])
+    const all = FONT_GROUPS.flatMap((g) => g.fonts)
+    expect(new Set(all).size).toBe(all.length)
+    expect([...all].sort()).toEqual([...DESIGN_FONTS].sort())
+    expect(all).toHaveLength(65)
+    for (const g of FONT_GROUPS) expect(g.fonts.length, g.id).toBeGreaterThanOrEqual(3)
+    // A picked font is saved as a Google font that ships with the app, with a fallback stack.
+    for (const f of all) expect(f in GOOGLE_FONTS, f).toBe(true)
+  })
+
+  it('every shipped font file exists and has its licence (SIL OFL 1.1) beside it', () => {
+    const root = `${process.cwd()}/src/fonts`
+    const dirs = readdirSync(root)
+    expect(dirs.length).toBeGreaterThanOrEqual(65)
+    for (const d of dirs) {
+      const ofl = `${root}/${d}/OFL.txt`
+      expect(existsSync(ofl), `${d}/OFL.txt`).toBe(true)
+      expect(readFileSync(ofl, 'utf8'), d).toMatch(/SIL OPEN FONT LICENSE\s+Version 1\.1/i)
+      const files = readdirSync(`${root}/${d}`).filter((f) => f.endsWith('.woff2'))
+      expect(files.length, d).toBeGreaterThan(0)
+      for (const f of files) {
+        const head = readFileSync(`${root}/${d}/${f}`).subarray(0, 4).toString('latin1')
+        expect(head, `${d}/${f} is a woff2`).toBe('wOF2')
+      }
+    }
+  })
+
+  it('never asks the internet for a font: every face is a local file', () => {
+    for (const f of DESIGN_FONT_FACES) expect(f.url).not.toMatch(/^https?:/)
+  })
+
+  it('ships every family the 15 new store packs name, plus the brand face for the mascot', () => {
+    const packs = [
+      'Fredoka',
+      'Baloo 2',
+      'Gaegu',
+      'Creepster',
+      'Cinzel',
+      'IM Fell English SC',
+      'Dela Gothic One',
+      'Zen Maru Gothic',
+      'Bangers',
+      'Teko',
+      'Russo One',
+      'Chakra Petch',
+      'Orbitron',
+      'Rajdhani',
+      'Share Tech Mono',
+      'Caveat',
+      'Quicksand',
+      'Patrick Hand',
+      'Press Start 2P',
+      'Silkscreen',
+      'VT323',
+      'Cinzel Decorative',
+      'MedievalSharp',
+      'Uncial Antiqua',
+      'Michroma',
+      'Exo 2',
+      'Space Grotesk',
+      'Rubik Spray Paint',
+      'Sedgwick Ave Display',
+      'Rubik Mono One',
+      'Shippori Mincho',
+      'Zen Kurenaido',
+      'Zen Antique',
+      'Monoton',
+      'Krona One',
+      'Major Mono Display',
+      'Racing Sans One',
+      'Saira Condensed',
+      'Oswald',
+      'Lilita One',
+      'Nunito',
+      'Pacifico',
+      'Playfair Display',
+      'Italiana',
+      'Jost',
+    ]
+    for (const f of packs) expect([...BUNDLED, ...DESIGN_FONTS], f).toContain(f)
+    expect(BUNDLED).toContain('Bricolage Grotesque')
   })
 })

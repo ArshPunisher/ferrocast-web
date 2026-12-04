@@ -3,6 +3,7 @@
 // engine makes, with the same messages. The engine stays the source of truth; this lets the
 // designer preview and validate before saving, and the demo engine answer like the real one.
 
+import { TEXT_LOOPS } from './text-loops'
 import { amountOf, defaultRules, matches, render, select } from './alert'
 import {
   COUNTER_LOOKS,
@@ -28,6 +29,7 @@ import { anySample, sample } from './samples'
 import { Template, eventVars, withPlurals } from './template'
 import { MAX_CSS, checkCss, isColor, normalizeCss } from './css-check'
 import type {
+  LayerLoop,
   AlertContent,
   AlertDesignView,
   AlertLook,
@@ -67,7 +69,7 @@ import type {
 } from './types'
 
 export const DESIGN_SCHEMA = 1
-export const MAX_DESIGN_SCHEMA = 2
+export const MAX_DESIGN_SCHEMA = 3
 export const MAX_DESIGN_NAME = 60
 export const MAX_DESCRIPTION = 200
 export const MAX_VARIATIONS = 10
@@ -185,7 +187,13 @@ export const TEXT_ANIMS: readonly TextAnim[] = [
   'slice',
   'flow',
   'liquid',
+  'fade_up',
+  'zoom_in',
+  'flip_in',
+  'slide_in',
+  'word_rise',
 ]
+export { TEXT_LOOPS }
 /** The sound groups the picker shows, in order (Crystal, Felt, then Sparkle classic). */
 export const SOUND_GROUPS: readonly { label: string; sounds: readonly PlayableSound[] }[] = [
   {
@@ -392,6 +400,13 @@ export const PARTICLE_PATTERNS = [
   'shimmer',
 ] as const satisfies readonly ShapePattern[]
 export const SHAPE_PATTERNS: readonly ShapePattern[] = [...TILE_PATTERNS, ...PARTICLE_PATTERNS]
+/**
+ * Light sweeps are retired: these ids still load and validate (saved designs), render as a still
+ * soft glow, and are not offered when picking a pattern.
+ */
+export const RETIRED_PATTERNS: readonly ShapePattern[] = ['shimmer']
+/** Layer loops: `shimmer` (a brightness sweep) is retired and renders as a calm pulse. */
+export const RETIRED_LAYER_LOOPS: readonly LayerLoop[] = ['shimmer']
 export const FRAME_VARIANTS: readonly FrameVariant[] = [
   'hud',
   'sketch',
@@ -514,7 +529,7 @@ export const TEXT_ANIM_LABEL: Record<TextAnim, string> = {
   cascade: 'Cascade',
   pop_wave: 'Pop wave',
   decode: 'Decode',
-  shine: 'Shine sweep',
+  shine: 'Soft glow (old Shine)',
   neon: 'Neon letters',
   rgb: 'RGB glitch',
   stretch: 'Rubber stretch',
@@ -522,9 +537,25 @@ export const TEXT_ANIM_LABEL: Record<TextAnim, string> = {
   slice: 'Slice in',
   flow: 'Colour flow',
   liquid: 'Liquid form-in',
+  fade_up: 'Fade up',
+  zoom_in: 'Zoom in',
+  flip_in: 'Flip in',
+  slide_in: 'Slide in',
+  word_rise: 'Words rise',
 }
 /** Headline motions new in 4.0: an alert that uses one is schema 2 (3.8.x refuses them). */
 export const NEW_TEXT_ANIMS: readonly TextAnim[] = ['slice', 'flow', 'liquid']
+/**
+ * Text entrances new in 4.1 (4.0.x refuses them on alert looks and on scene layers). Using one,
+ * or a `text_loop`, makes the design schema 3.
+ */
+export const NEW_TEXT_ANIMS_4_1: readonly TextAnim[] = [
+  'fade_up',
+  'zoom_in',
+  'flip_in',
+  'slide_in',
+  'word_rise',
+]
 const PLAYABLE_LABEL: Record<PlayableSound | 'none', string> = {
   none: 'No sound',
   sparkle: 'Sparkle',
@@ -721,7 +752,7 @@ export const PATTERN_LABEL: Record<ShapePattern, string> = {
   fireflies: 'Fireflies',
   pixels: 'Pixels',
   eq: 'Music bars',
-  shimmer: 'Shimmer',
+  shimmer: 'Soft glow (old Shimmer)',
 }
 export const FRAME_VARIANT_LABEL: Record<FrameVariant, string> = {
   hud: 'HUD brackets',
@@ -976,8 +1007,54 @@ export function usesV2DesignFeatures(d: Design): boolean {
   return false
 }
 
-/** Minimum design schema (`1` compatible with 3.x, `2` when 4.0-only fields are used). */
-export function requiredDesignSchema(d: Design): 1 | 2 {
+/** A widget config that names a 4.1-only text entrance or a `text_loop`. */
+const configUsesNewTextAnim = (config: unknown): boolean => {
+  const c = config as { text_anim?: unknown; text_loop?: unknown } | null
+  return (
+    NEW_TEXT_ANIMS_4_1.includes(c?.text_anim as TextAnim) ||
+    (typeof c?.text_loop === 'string' && c.text_loop !== 'none')
+  )
+}
+
+/**
+ * A scene's layers use a 4.1-only entrance that 4.0.x refuses: a text layer's `text_anim`, or a
+ * live label's (core::design::layers_use_v3).
+ */
+function layersUseV3(layers: readonly Widget[]): boolean {
+  return layers.some((w) => {
+    if (w.kind === 'layer')
+      return (w.config as { type?: unknown }).type === 'text' && configUsesNewTextAnim(w.config)
+    return w.kind === 'label' && configUsesNewTextAnim(w.config)
+  })
+}
+
+/**
+ * core::design::Design::uses_v3_features: 4.1-only fields, so a 4.0.x engine says "made by a newer
+ * Ferrocast" instead of refusing the entrance or silently dropping the loop: an alert look's
+ * `fade_up`, `zoom_in`, `flip_in`, `slide_in` or `word_rise` headline, or any `text_loop`; and a
+ * scene layer's text or live label with one of those entrances, and a label widget design with one.
+ */
+export function usesV3DesignFeatures(d: Design): boolean {
+  if (d.kind === 'theme') return d.content.scenes.some((s) => layersUseV3(s.layers))
+  if (d.kind === 'scene') return layersUseV3(d.content.layers)
+  if (d.kind === 'widget')
+    return d.content.widget === 'label' && configUsesNewTextAnim(d.content.config)
+  if (d.kind !== 'alert') return false
+  for (const looks of alertLooksList(d.content))
+    for (const v of looks?.variations ?? []) {
+      if (NEW_TEXT_ANIMS_4_1.includes(v.look.anim.text)) return true
+      const loop = v.look.anim.text_loop
+      if (loop !== undefined && loop !== 'none') return true
+    }
+  return false
+}
+
+/**
+ * Minimum design schema: `1` compatible with 3.x, `2` when 4.0-only fields are used, `3` when
+ * 4.1-only fields are used.
+ */
+export function requiredDesignSchema(d: Design): 1 | 2 | 3 {
+  if (usesV3DesignFeatures(d)) return 3
   return usesV2DesignFeatures(d) ? 2 : 1
 }
 
@@ -1213,6 +1290,7 @@ export function validateLayer(config: unknown): string | null {
         oneOf(config, path, 'effect', TEXT_EFFECTS),
         optColor(config, path, 'color2'),
         oneOf(config, path, 'text_anim', TEXT_ANIMS),
+        oneOf(config, path, 'text_loop', TEXT_LOOPS),
         oneOf(config, path, 'split', ['letters', 'words']),
         rotateItems(config, path),
         numIn(config, path, 'rotate_s', 2, 60),
@@ -1425,6 +1503,8 @@ export function validateLabelConfig(config: unknown): string | null {
   }
   const ta = oneOf(config, 'config', 'text_anim', TEXT_ANIMS)
   if (ta) return ta
+  const tl = oneOf(config, 'config', 'text_loop', TEXT_LOOPS)
+  if (tl) return tl
   return null
 }
 
@@ -1838,6 +1918,9 @@ export function validateLook(path: string, l: AlertLook): string | null {
     within(`${path}.anim.in_ms`, l.anim.in_ms, 0, 3000, ' ms'),
     within(`${path}.anim.out_ms`, l.anim.out_ms, 0, 3000, ' ms'),
     within(`${path}.anim.text_delay_ms`, l.anim.text_delay_ms, 0, 10_000, ' ms'),
+    l.anim.text_loop === undefined || (TEXT_LOOPS as readonly unknown[]).includes(l.anim.text_loop)
+      ? null
+      : `${path}.anim.text_loop: "${clip(String(l.anim.text_loop))}" isn't one of ${TEXT_LOOPS.join(', ')}.`,
     validateMotion(`${path}.motion`, l),
     l.sound.ref !== null && !isMediaRef(l.sound.ref)
       ? `${path}.sound.ref: "${clip(l.sound.ref)}" isn't a file from your media library.`

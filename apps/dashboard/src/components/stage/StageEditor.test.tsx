@@ -452,7 +452,7 @@ describe('StageEditor', () => {
     expect(useLive.getState().queue?.waiting).toEqual([])
   })
 
-  it('renders empty card outside viewport, opens AddPanel with search focus, restores focus on Escape, inserts via search+Enter, and caps at 40 layers', async () => {
+  it('renders empty card outside viewport and opens AddPanel with search focus', async () => {
     const { host, Harness } = renderStageHarness({
       initialOverlay: makeOverlay([]),
     })
@@ -482,6 +482,20 @@ describe('StageEditor', () => {
     const search = addDialog.querySelector<HTMLInputElement>('input[aria-label="Search widgets"]')!
     expect(search).toBeTruthy()
     expect(document.activeElement).toBe(search)
+  })
+
+  it('restores focus to the dock Add button on Escape, and inserts via search+Enter at the bottom of the stack', async () => {
+    const { host, Harness } = renderStageHarness({
+      initialOverlay: makeOverlay([]),
+    })
+    await act(async () => root!.render(<Harness />))
+    const addBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].filter((b) =>
+      /^Add layer/.test(b.getAttribute('aria-label') ?? b.textContent?.trim() ?? ''),
+    )[0]!
+    await act(async () => findButton(host, 'Add your first layer').click())
+    const search = document.body.querySelector<HTMLInputElement>(
+      '[role="dialog"][aria-label="Add widget"] input[aria-label="Search widgets"]',
+    )!
 
     // Escape closes AddPanel and returns focus to the dock Add button
     await act(async () => {
@@ -540,12 +554,9 @@ describe('StageEditor', () => {
     expect(layerItems).toHaveLength(2)
     expect(layerItems[0]?.textContent).toContain('Text: Your text here')
     expect(layerItems[1]?.textContent).toContain('Hex pulse')
+  })
 
-    await act(async () => root?.unmount())
-    root = null
-    document.body.innerHTML = ''
-
-    // 40-layer cap prevents inserting a 41st layer and displays the exact limit message
+  it('caps a layout at 40 layers and shows the exact limit message', async () => {
     const fullWidgets: Widget[] = Array.from({ length: 40 }, (_, i) => ({
       id: `l-${i}`,
       kind: 'layer',

@@ -473,10 +473,9 @@ export function frameDecor(
       return ['tl', 'tr', 'bl', 'br'].map((k) => span(`fv-fan fv-fan-${k}`))
     case 'holo':
     case 'gold': {
-      // The gradient ring is masked to the border; the sheen and the spin live inside it.
-      const ring = span('fv-ring')
-      ring.appendChild(span(variant === 'holo' ? 'fv-spin' : 'fv-sheen'))
-      return [ring]
+      // The gradient ring is masked to the border. It stays still: the travelling sheen (gold)
+      // and the spinning highlight (holo) are retired, so a saved look renders calm.
+      return [span('fv-ring')]
     }
     case 'bulbs': {
       // Bulbs evenly around the edge.

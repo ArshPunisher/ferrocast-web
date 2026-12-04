@@ -33,11 +33,14 @@ import {
   sample,
   validateDesign,
   validateLabelConfig,
+  validateRule,
   validateLayer,
   withAmount,
   type Design,
   type Widget,
 } from '../src'
+import { TEXT_LOOPS } from '../src/text-loops'
+import { RETIRED_LAYER_LOOPS, RETIRED_PATTERNS, SHAPE_PATTERNS } from '../src/design'
 import { FerroClient } from '../src/client'
 import { DEMO_TOKEN, DemoEngine } from '../src/demo'
 import { importEntries, sniff } from '../src/demo/features/designs'
@@ -1256,5 +1259,72 @@ describe('demo engine: design routes', () => {
     })
     const res = await client.cloneRulePlatform(longId, { platform: 'kick' })
     expect(res.created.id.length).toBeLessThanOrEqual(80)
+  })
+})
+
+describe('text loops on text layers, live labels and rule alerts (4.1)', () => {
+  const scene = (kind: 'layer' | 'label', config: Record<string, unknown>): Design => {
+    const t = builtinTheme()
+    if (t.kind !== 'theme') throw new Error()
+    t.content.scenes[0]!.layers = [
+      { id: 'l', kind, x: 0, y: 0, w: 100, h: 100, config } as unknown as Widget,
+    ]
+    return t
+  }
+
+  it('a layer accepts every loop id and refuses a made-up one with a clear message', () => {
+    for (const id of TEXT_LOOPS)
+      expect(validateLayer({ type: 'text', text: 'a', text_loop: id })).toBeNull()
+    expect(validateLayer({ type: 'text', text: 'a', text_loop: 'explode' })).toMatch(
+      /^config\.text_loop/,
+    )
+    expect(validateLayer({ type: 'text', text: 'a', text_loop: 4 })).toMatch(/^config\.text_loop/)
+  })
+
+  it('a live label accepts every loop id and refuses a made-up one', () => {
+    for (const id of TEXT_LOOPS)
+      expect(validateLabelConfig({ source: 'latest_follower', text_loop: id })).toBeNull()
+    expect(validateLabelConfig({ source: 'latest_follower', text_loop: 'explode' })).toMatch(
+      /^config\.text_loop/,
+    )
+  })
+
+  it('a loop on a layer or a label makes the design schema 3, "none" does not', () => {
+    expect(
+      requiredDesignSchema(scene('layer', { type: 'text', text: 'a', text_loop: 'halo' })),
+    ).toBe(3)
+    expect(
+      requiredDesignSchema(scene('label', { source: 'latest_follower', text_loop: 'wave' })),
+    ).toBe(3)
+    expect(
+      requiredDesignSchema(scene('layer', { type: 'text', text: 'a', text_loop: 'none' })),
+    ).toBe(1)
+    expect(requiredDesignSchema(scene('layer', { type: 'text', text: 'a' }))).toBe(1)
+  })
+
+  it('a rule-alert variation accepts every loop id and refuses an unknown one', () => {
+    const rule = defaultRules().find((r) => r.variations.length > 0)!
+    for (const id of TEXT_LOOPS) {
+      rule.variations[0]!.anim = { ...rule.variations[0]!.anim!, text_loop: id }
+      expect(validateRule(rule), id).toBeNull()
+    }
+    rule.variations[0]!.anim = { ...rule.variations[0]!.anim!, text_loop: 'explode' as never }
+    expect(validateRule(rule)).toMatch(/text_loop "explode"/)
+  })
+})
+
+describe('retired layer sweeps (owner rule)', () => {
+  it('the shimmer pattern and the shimmer loop still validate, so saved designs load', () => {
+    expect(RETIRED_PATTERNS).toEqual(['shimmer'])
+    expect(SHAPE_PATTERNS).toContain('shimmer')
+    expect(validateLayer({ type: 'shape', shape: 'rect', pattern: 'shimmer' })).toBeNull()
+    expect(RETIRED_LAYER_LOOPS).toEqual(['shimmer'])
+    expect(
+      validateLayer({
+        type: 'image',
+        media: 'abc',
+        anim: { in: 'none', delay_ms: 0, loop: 'shimmer' },
+      }),
+    ).toBeNull()
   })
 })

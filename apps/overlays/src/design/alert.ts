@@ -12,6 +12,7 @@ import { el, mediaRef, safeText, warnOnce } from '../dom'
 import { videoSources } from '../widgets/video-sources'
 import { fontStack } from './fonts'
 import { EASE_IN, EASE_OUT, IN, OUT, appendSplitWords, textAnimation, type Animate } from './motion'
+import { isTextLoop, runTextLoop, simpleTextMs } from './text-motion'
 import { isMotionIn, isMotionOut, isMotionText, motionOf, motionPlan } from '@ferrocast/api/motion'
 import {
   Clock,
@@ -306,7 +307,6 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
   let fx: Particles | null = null
   let flash: HTMLElement | null = null
   let vig: HTMLElement | null = null
-  let sheen: HTMLElement | null | undefined
   const mv: MotionView = {
     W: CANVAS_W,
     H: CANVAS_H,
@@ -322,26 +322,6 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       text: color(colors.text, '#eef0f4'),
     },
     chars: () => Array.from(title.querySelectorAll<HTMLElement>('.ch')),
-    get sheen() {
-      if (sheen !== undefined) return sheen
-      // Only a card with a plate gets the light band; without one the letters shine.
-      let plated: boolean
-      try {
-        const cs = getComputedStyle(text)
-        plated =
-          (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') ||
-          cs.backgroundImage !== 'none'
-      } catch {
-        plated = false
-      }
-      if (!plated) return (sheen = null)
-      const clip = el('div', 'fa-sheen-clip')
-      clip.setAttribute('aria-hidden', 'true')
-      const band = el('div', 'fa-sheen')
-      clip.appendChild(band)
-      text.appendChild(clip)
-      return (sheen = band)
-    },
     get flash() {
       if (!flash) {
         flash = el('div', 'fa-flash')
@@ -478,7 +458,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       // The 1.1 entrances bring the words in with the card.
       if (!fresh || low)
         for (const c of Array.from(text.children))
-          if (!c.classList.contains('fa-spark') && !c.classList.contains('fa-sheen-clip'))
+          if (!c.classList.contains('fa-spark'))
             A(c, [{ opacity: 0 }, { opacity: 1 }], {
               duration: low ? 1 : 260,
               delay: t0,
@@ -487,13 +467,16 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
             })
       // A 1.0 look's Typewriter types exactly as it did (no cursor) until the look gets motion.
       const fresher = isMotionText(textId) && !(textId === 'type' && look.motion === undefined)
+      // Design ms when the headline has finished arriving (a loop starts there).
+      let arrived = t0 * ctx.speed
       if (!low && fresher) {
         // Design time: the engine divides by the speed (the plan is already in real ms).
         const saved = ctx.off
         ctx.off = 0
-        runText(textId, ctx, t0 * ctx.speed)
+        arrived += runText(textId, ctx, t0 * ctx.speed)
         ctx.off = saved
-      } else if (!low)
+      } else if (!low) {
+        arrived += simpleTextMs(textId, chars.length) * ctx.speed
         textAnimation(
           textId as Parameters<typeof textAnimation>[0],
           chars,
@@ -501,6 +484,15 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
           t0,
           A,
         )
+      }
+      // 4.1: the letters' loop starts once the headline has arrived and runs until the exit.
+      const loop = look.anim?.text_loop
+      if (!low && loop && loop !== 'none' && isTextLoop(loop)) {
+        const saved = ctx.off
+        ctx.off = 0
+        runTextLoop(loop, ctx, arrived)
+        ctx.off = saved
+      }
       if (!low && motion.idle !== 'none')
         enterClock.at(wait + plan.enter, () => (idle = runIdle(motion.idle, ctx)))
       const shard = text.querySelector('.spot-corner .sh, .spot-edge .sh, .spot-badge .sh')

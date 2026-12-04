@@ -37,3 +37,14 @@ describe('alertDesign picks the schema the finished design needs', () => {
     expect(d.schema).toBe(2)
   })
 })
+
+describe('no built-in design carries a retired light sweep (owner rule)', () => {
+  it('has no shimmer pattern, shimmer loop, flip_shine, shine or shimmer idle', async () => {
+    const { BUILTINS: BUILTIN_DESIGNS } = await import('../src')
+    const text = JSON.stringify(BUILTIN_DESIGNS)
+    expect(text.length).toBeGreaterThan(1000)
+    expect(text).not.toMatch(
+      /"pattern":"shimmer"|"loop":"shimmer"|"in":"flip_shine"|"text":"shine"|"idle":"shimmer"/,
+    )
+  })
+})

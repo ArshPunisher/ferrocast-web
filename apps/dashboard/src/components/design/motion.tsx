@@ -21,13 +21,13 @@ import {
 import {
   COLORS_LABEL,
   EVENT_LABEL,
-  IDLES,
+  IDLES_PICK,
   IDLE_INFO,
   IN_INFO,
   MAX_DURATION_MS,
-  MOTION_IN,
+  MOTION_IN_PICK,
   MOTION_OUT,
-  MOTION_TEXT,
+  MOTION_TEXT_PICK,
   OUT_INFO,
   PALETTES,
   PARTICLES,
@@ -41,6 +41,8 @@ import {
   SPOTS,
   SPOT_LABEL,
   TEXT_INFO,
+  TEXT_LOOPS,
+  TEXT_LOOP_INFO,
   applyRecipe,
   copyMotion,
   designSample,
@@ -63,6 +65,7 @@ import {
   type MotionInfo,
   type ParticleColors,
   type TextAnim,
+  type TextLoop,
 } from '@ferrocast/api'
 import { mountMotionSwatch, type SwatchKind } from '@ferrocast/overlays'
 import { Button, Segmented, Select, Switch, cx, toast } from '@ferrocast/ui'
@@ -88,7 +91,15 @@ export interface MotionStage {
   soundUrl: (id: string) => string | null
 }
 
-type SecKey = 'recipe' | 'in' | 'text' | 'out' | 'idle' | 'parts'
+/**
+ * The ids a list offers, plus the look's own when it is a retired one (a 4.0 look that used a
+ * light sweep keeps showing as picked, but nothing new can pick it).
+ */
+function withCurrent<T extends string>(offered: readonly T[], current: T): readonly T[] {
+  return offered.includes(current) ? offered : [...offered, current]
+}
+
+type SecKey = 'recipe' | 'in' | 'text' | 'loop' | 'out' | 'idle' | 'parts'
 
 const MAX_SHOT = 10 * 1024 * 1024
 
@@ -369,6 +380,14 @@ export function MotionSection({
     apply(withAnimChange(look, { ...look, anim, motion: { ...m, recipe: null } }))
   }
 
+  /** The letters' loop: "Still" removes the field, so a plain design stays a plain design. */
+  const setLoop = (v: TextLoop) => {
+    const anim = { ...look.anim }
+    if (v === 'none') delete anim.text_loop
+    else anim.text_loop = v
+    apply(withAnimChange(look, { ...look, anim, motion: { ...m, recipe: null } }))
+  }
+
   const plan = motionPlan(look)
   const recipeName = m.recipe ? RECIPES[m.recipe].name : 'Custom'
   const toggle = (k: SecKey) => setOpen((o) => (o === k ? null : k))
@@ -527,7 +546,7 @@ export function MotionSection({
           open={open === 'in'}
           onToggle={() => toggle('in')}
         >
-          {MOTION_IN.map((id) => (
+          {withCurrent(MOTION_IN_PICK, look.anim.in).map((id) => (
             <OptionRow
               key={id}
               on={look.anim.in === id}
@@ -551,7 +570,7 @@ export function MotionSection({
           open={open === 'text'}
           onToggle={() => toggle('text')}
         >
-          {MOTION_TEXT.map((id) => (
+          {withCurrent(MOTION_TEXT_PICK, look.anim.text).map((id) => (
             <OptionRow
               key={id}
               on={look.anim.text === id}
@@ -567,6 +586,23 @@ export function MotionSection({
             info={TEXT_INFO}
             onPick={(v) => setAnim({ text: v })}
           />
+        </Section>
+        <Section
+          id="loop"
+          label="Letters while showing"
+          value={TEXT_LOOP_INFO[look.anim.text_loop ?? 'none'].name}
+          open={open === 'loop'}
+          onToggle={() => toggle('loop')}
+        >
+          {TEXT_LOOPS.map((id) => (
+            <OptionRow
+              key={id}
+              on={(look.anim.text_loop ?? 'none') === id}
+              info={TEXT_LOOP_INFO[id]}
+              onPick={() => setLoop(id)}
+              swatch={sw('loop', id)}
+            />
+          ))}
         </Section>
         <Section
           id="out"
@@ -599,7 +635,7 @@ export function MotionSection({
           open={open === 'idle'}
           onToggle={() => toggle('idle')}
         >
-          {IDLES.map((id) => (
+          {withCurrent(IDLES_PICK, m.idle).map((id) => (
             <OptionRow
               key={id}
               on={m.idle === id}
