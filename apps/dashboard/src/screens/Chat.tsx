@@ -273,7 +273,7 @@ export function Chat() {
               ),
             },
             ...(['twitch', 'youtube', 'kick', 'facebook'] as const)
-              .filter((p) => connectors?.[p].state !== 'off')
+              .filter((p) => (connectors ? (connectors[p]?.state ?? 'off') !== 'off' : true))
               .map((p) => ({
                 value: p as Filter,
                 title: `Only ${PLATFORM_LABEL[p]}`,
