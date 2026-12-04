@@ -310,7 +310,7 @@ function chatScene(spec: FlowPackSpec, g: Grid): Scene {
   layers.push(
     box('chat-plate', chat, {
       shape: 'rect',
-      fill: spec.palette.panel,
+      fill: spec.chatDark ? `${spec.palette.text.slice(0, 7)}f2` : spec.palette.panel,
       stroke: spec.palette.accent,
       stroke_width: 2,
       radius: 14,
@@ -319,7 +319,7 @@ function chatScene(spec: FlowPackSpec, g: Grid): Scene {
       ...live.chat({
         variant: 'neon',
         font: spec.fonts.body,
-        text: spec.palette.text,
+        text: spec.chatDark ? spec.palette.bg : spec.palette.text,
         accent: spec.palette.accent2,
         background: '#00000000',
         radius: 10,

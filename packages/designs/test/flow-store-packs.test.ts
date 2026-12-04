@@ -172,6 +172,25 @@ describe('Flow store packs', () => {
         expect(Math.min(art!.w, art!.h), pack.id).toBeGreaterThanOrEqual(300)
       })
 
+      it('keeps the chat text readable on its plate (contrast at least 4.5)', () => {
+        const chat = scenes.find((sc) => sc.key === 'just_chatting')!
+        const plate = chat.layers.find((l) => l.id === 'chat-plate')
+        const text = chat.layers.find((l) => l.id === 'chat')
+        expect(plate, pack.id).toBeDefined()
+        expect(text, pack.id).toBeDefined()
+        const lum = (hex: string): number => {
+          const c = [1, 3, 5].map((i) => {
+            const v = parseInt(hex.slice(i, i + 2), 16) / 255
+            return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+          })
+          return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!
+        }
+        const fill = String(cfg(plate!)['fill'])
+        const fg = String((cfg(text!)['style'] as { text: string }).text)
+        const [a, b] = [lum(fill), lum(fg)].sort((x, y) => y - x)
+        expect((a! + 0.05) / (b! + 0.05), pack.id).toBeGreaterThanOrEqual(4.5)
+      })
+
       it('uses a current alert sound, not a retired one', () => {
         const look = (pack.alert as AlertDesign).content.events.follow!.variations[0]!.look
         const id = look.sound.builtin as BuiltinSound

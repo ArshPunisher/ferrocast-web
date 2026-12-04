@@ -96,6 +96,8 @@ export interface FlowPackSpec {
     readonly game: string
     readonly alert: string
   }
+  /** A light pack: the chat sits on a dark plate so platform nick colours stay readable. */
+  readonly chatDark?: boolean
   /** Put a soft dark plate under the title block (art too busy for bare text). */
   readonly titlePlate?: boolean
   /** The countdown's colour when the accent would vanish into the art. */

@@ -48,6 +48,7 @@ export const STILL_POND: FlowPackSpec = {
     alert: 'A 8 6 23 8',
   },
   camVariant: 'hud',
+  chatDark: true,
   alert: {
     frame: 'plate',
     layout: 'right',
