@@ -1,0 +1,105 @@
+{
+  "_about": "How each Flow pack becomes a 9:16 picture (see prepare-flow-vertical.mjs). Crops are in source pixels (1280x720).",
+  "packs": {
+    "vector-ops": {
+      "mode": "tall",
+      "crop": "405:720:133:0",
+      "brb": {}
+    },
+    "night-raven": {
+      "mode": "panel",
+      "crop": "576:720:652:0",
+      "panelY": 0.5,
+      "brb": {}
+    },
+    "viper-sight": {
+      "mode": "tall",
+      "crop": "405:720:438:0"
+    },
+    "iron-wolf": {
+      "mode": "panel",
+      "crop": "640:720:640:0",
+      "panelY": 0.5
+    },
+    "phoenix-rise": {
+      "mode": "panel",
+      "crop": "960:720:160:0",
+      "panelY": 0.5,
+      "brb": {}
+    },
+    "oni-blade": {
+      "mode": "tall",
+      "crop": "405:720:58:0",
+      "brb": {}
+    },
+    "mochi-meadow": {
+      "mode": "panel",
+      "crop": "640:720:280:0",
+      "panelY": 0.5
+    },
+    "hollow-hour": {
+      "mode": "panel",
+      "crop": "576:720:640:0",
+      "panelY": 0.5
+    },
+    "kitsune-dawn": {
+      "mode": "tall",
+      "crop": "405:720:318:0"
+    },
+    "rookline": {
+      "mode": "panel",
+      "crop": "640:500:0:0",
+      "panelY": 0.5
+    },
+    "chrome-alley": {
+      "mode": "tall",
+      "crop": "405:720:98:0"
+    },
+    "window-seat": {
+      "mode": "panel",
+      "crop": "960:720:320:0",
+      "panelY": 0.5
+    },
+    "pixel-pier": {
+      "mode": "panel",
+      "crop": "960:720:0:0",
+      "panelY": 0.5
+    },
+    "emberhold": {
+      "mode": "tall",
+      "crop": "405:720:875:0"
+    },
+    "orbit-drift": {
+      "mode": "panel",
+      "crop": "960:720:320:0",
+      "panelY": 0.5
+    },
+    "spraycan-row": {
+      "mode": "tall",
+      "crop": "405:720:875:0"
+    },
+    "still-pond": {
+      "mode": "tall",
+      "crop": "405:720:668:0"
+    },
+    "sunset-plaza": {
+      "mode": "panel",
+      "crop": "960:720:160:0",
+      "panelY": 0.5
+    },
+    "redline-run": {
+      "mode": "panel",
+      "crop": "640:720:640:0",
+      "panelY": 0.5
+    },
+    "lantern-reef": {
+      "mode": "panel",
+      "crop": "960:720:320:0",
+      "panelY": 0.5
+    },
+    "obsidian-gilt": {
+      "mode": "tall",
+      "crop": "405:720:438:0"
+    }
+  }
+}

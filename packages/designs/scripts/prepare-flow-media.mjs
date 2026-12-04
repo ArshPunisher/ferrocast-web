@@ -372,6 +372,20 @@ if (sceneOnly) {
   Object.assign(manifest, prev, { scenes })
 }
 rmSync(tmp, { recursive: true, force: true })
+// The pack's vertical cuts (prepare-flow-vertical.mjs) live in the same folder: carry them over.
+let verticalSource = ''
+try {
+  verticalSource = readFileSync(join(root, 'src/store-packs/flow/media/vertical.ts'), 'utf8')
+} catch (e) {
+  // No vertical cuts yet: nothing to carry over. Any other read error is real.
+  if (e?.code !== 'ENOENT') throw e
+}
+const vm = /[vV]erticalMedia = (\{[\s\S]*?\n\}) as const satisfies/.exec(verticalSource)
+const vertical = vm ? new Function(`return (${vm[1]})`)()[id] : undefined
+// A listed file that is missing is an error (the pack would ship without it), so no catch here.
+for (const v of Object.values(vertical ?? {}))
+  for (const f of [v.webm, v.poster])
+    copyFileSync(join(storeMedia, f.file), join(stage, basename(f.file)))
 rmSync(outDir, { recursive: true, force: true })
 renameSync(stage, outDir)
 const name = id.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase())
