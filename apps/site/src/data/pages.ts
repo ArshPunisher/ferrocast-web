@@ -280,6 +280,15 @@ export const PAGES = {
     ogKicker: 'Compare',
     crumb: 'vs OBS Studio',
   }),
+  vsRestream: p({
+    path: '/vs-restream/',
+    title: 'Ferrocast vs Restream: free multistreaming compared',
+    description:
+      'Restream sends your stream from its cloud and limits channels by plan. Ferrocast multistreams free from your PC. Prices checked 5 December 2026.',
+    ogTitle: 'Ferrocast vs Restream',
+    ogKicker: 'Compare',
+    crumb: 'vs Restream',
+  }),
 } satisfies Record<string, PageMeta>
 
 export type PageKey = keyof typeof PAGES
