@@ -94,11 +94,13 @@ test.describe('Stream labels+ & hype train (#8)', () => {
       await shows.selectOption('monthly_tips')
       await expect(page.getByLabel('Month boundary timezone')).toBeVisible()
       await page.getByLabel('Month boundary timezone').selectOption('Asia/Kolkata')
-      await expect(page.getByLabel('Text')).toHaveValue('Month tips: {value}')
+      await expect(page.getByLabel('Text', { exact: true })).toHaveValue('Month tips: {value}')
 
       // Top supporter all-time & session counts.
       await shows.selectOption('top_supporter_alltime')
-      await expect(page.getByLabel('Text')).toHaveValue('Top supporter (all time): {value}')
+      await expect(page.getByLabel('Text', { exact: true })).toHaveValue(
+        'Top supporter (all time): {value}',
+      )
 
       // Hype / combo train controls + preview textContent rendering.
       await shows.selectOption('hype_train')
