@@ -293,7 +293,7 @@ export function AlertTimeline({
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-x-3 gap-y-2 @xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3 @xl:grid-cols-5">
         <Field label="Entrance">
           {(p) => (
             <Select
