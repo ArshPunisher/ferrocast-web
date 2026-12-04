@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { FerroClient, storeApi } from '@ferrocast/api'
 import { DEMO_TOKEN, DemoEngine } from '@ferrocast/api/demo'
-import { clearLocalPerfCache, measureItemLocally, scoreFromMetrics } from './store-perf'
+import {
+  clearLocalPerfCache,
+  estimateItemPerf,
+  measureItemLocally,
+  scoreFromMetrics,
+} from './store-perf'
 
 describe('store-perf local benchmarking', () => {
   beforeEach(() => {
@@ -138,5 +143,18 @@ describe('store-perf local benchmarking', () => {
     const one = scoreFromMetrics(2, 30, 6, 1, false).score
     const four = scoreFromMetrics(2, 30, 6, 4, false).score
     expect(four).toBeLessThan(one)
+  })
+
+  it("takes a themed pack's size from its design, not from the catalog's all-scenes layers_hint", () => {
+    const item = videoTheme(13 * 1024 * 1024) as unknown as {
+      preview: { layers_hint: number }
+    }
+    item.preview.layers_hint = 35
+    const est = estimateItemPerf(item as never)
+    expect(est.layerCount).toBe(6)
+    expect(est.videoCount).toBe(1)
+    expect(est.tier).not.toBe('heavy')
+    // The measured DOM is the six layers' own, not 35 x 4 nodes.
+    expect(measureItemLocally(item as never, true).nodeCount).toBeLessThan(100)
   })
 })

@@ -176,6 +176,20 @@ export function scoreFromMetrics(
  * the real measurement waits its turn, and what render may call.
  */
 export function estimateItemPerf(item: StoreItem): LocalPerfReport {
+  const design = item.preview.design
+  if (design) {
+    // The catalog's `layers_hint` adds up every scene of a theme (35 for a five-scene pack);
+    // the design itself says what one scene on air costs.
+    const c = analyzeDesignComplexity(design)
+    const layers = Math.max(1, c.layers)
+    return scoreFromMetrics(
+      1.2,
+      Math.max(4, layers * 4),
+      layers,
+      c.videos,
+      c.hasBlurOrFx || item.kind === 'plugin',
+    )
+  }
   const layers = item.preview.layers_hint ?? 2
   return scoreFromMetrics(1.2, Math.max(4, layers * 4), layers, 0, item.kind === 'plugin')
 }
@@ -192,8 +206,11 @@ export function measureItemLocally(item: StoreItem, force = false): LocalPerfRep
   }
 
   let mountMs = 1.2
-  let nodeCount = Math.max(4, (item.preview.layers_hint ?? 2) * 4)
-  let layerCount = item.preview.layers_hint ?? 2
+  // Only without a design is `layers_hint` a guess to start from: it adds up all of a theme's
+  // scenes, so with a design it would put a floor of 4 nodes per hinted layer under the real count.
+  const hasDesign = Boolean(item.preview.design)
+  let nodeCount = hasDesign ? 4 : Math.max(4, (item.preview.layers_hint ?? 2) * 4)
+  let layerCount = hasDesign ? 1 : (item.preview.layers_hint ?? 2)
   let videoCount = 0
   let hasBlurOrFx = item.kind === 'plugin'
 
