@@ -20,18 +20,18 @@ const p = (m: PageMeta) => m
 export const PAGES = {
   home: p({
     path: '/',
-    title: 'Ferrocast: free stream alerts, chat and mod tools',
+    title: 'Ferrocast: free streaming software, OBS alternative',
     description:
-      'Free, open-source alerts, overlays, merged chat, a chatbot and one-click bans for Twitch, YouTube and Kick. Runs on your PC, so it keeps working.',
-    ogTitle: 'Stream tools that run on your PC',
+      'Free, open-source streaming software for Mac, Windows and Linux. Go live to Twitch, YouTube and Kick at once, with alerts, chat and a bot built in.',
+    ogTitle: 'Free streaming software',
     ogKicker: 'Free and open source',
     crumb: 'Home',
   }),
   features: p({
     path: '/features/',
-    title: 'Ferrocast features: alerts, overlays, chat, bot, tips',
+    title: 'Ferrocast features: multistream, alerts, chat, bot',
     description:
-      'Everything Ferrocast does for Twitch, YouTube and Kick streamers: alerts, OBS overlays, merged chat, cross-platform moderation, a chatbot and tips.',
+      'Everything in Ferrocast: multistream to Twitch, YouTube and Kick, vertical and wide output, alerts, OBS overlays, merged chat, a bot, bans and tips.',
     ogTitle: 'Everything in one free app',
     ogKicker: 'Features',
     crumb: 'Features',

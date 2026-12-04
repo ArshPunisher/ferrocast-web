@@ -91,7 +91,7 @@ test('opening: On air, Level check and Spark drop play, then every helper is gon
     await expect(page.locator(sel)).toHaveCSS('opacity', '1')
   // the headline still reads as one sentence
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    /Your stream tools,\s+on your own PC\./,
+    /Free streaming software,\s+on your own PC\./,
   )
 })
 

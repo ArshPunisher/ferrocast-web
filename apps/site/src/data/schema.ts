@@ -42,7 +42,7 @@ export const softwareApplication = {
   applicationSubCategory: 'Live streaming tools',
   operatingSystem: 'macOS, Windows, Linux',
   description:
-    'Free, open-source, local-first companion app for streamers: alerts, overlays, merged chat, a chatbot and cross-platform moderation for Twitch, YouTube and Kick.',
+    'Free, open-source streaming software for macOS, Windows and Linux with its own engine, so no OBS is needed: go live to Twitch, YouTube and Kick at once, with alerts, overlays, merged chat, a chatbot and cross-platform moderation built in.',
   license: 'https://www.gnu.org/licenses/gpl-3.0.html',
   isAccessibleForFree: true,
   image: `${SITE.url}/og/home.png`,
@@ -73,6 +73,9 @@ export const softwareApplication = {
     url: COMPANY.url,
   },
   featureList: [
+    'Studio with scenes, sources and filters on its own engine, no OBS needed',
+    'Multistream to Twitch, YouTube, Kick and Facebook at once, plus servers of your own',
+    'Wide and upright (vertical) output at the same time',
     'Alert box with variations, sounds and test buttons',
     'OBS overlays: alerts, chat, events, goals, labels, viewer count',
     'Merged chat for Twitch, YouTube and Kick',
