@@ -38,7 +38,8 @@ beforeEach(() => {
   }
   engine = new DemoEngine({ autoplay: false, latencyMs: 0, designs: BUILTINS })
   client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
-  useLive.setState({ conn: { client, mode: 'demo' } as never })
+  // The real engine serves pictures over HTTP; the demo test below sets its own mode.
+  useLive.setState({ conn: { client, mode: 'desktop' } as never })
 })
 
 afterEach(async () => {
@@ -69,6 +70,17 @@ describe('Store card and detail pictures', () => {
     expect(img.getAttribute('loading')).toBe('lazy')
     expect(img.getAttribute('decoding')).toBe('async')
     expect(host.querySelectorAll('img')).toHaveLength(1)
+  })
+
+  it('demo mode requests no picture: the in-browser engine has no HTTP asset route', async () => {
+    const item = await catalogItem('aurora-pulse', [asset('landscape-starting_soon.webp')])
+    useLive.setState({ conn: { client, mode: 'demo' } as never })
+    const card = await render(<StoreCardPreview item={item} />)
+    expect(card.querySelector('img')).toBeNull()
+    expect(card.firstElementChild?.className).toContain('aspect-video')
+    const detail = await render(<StoreDetailPreview item={item} />)
+    expect(detail.querySelector('img')).toBeNull()
+    expect(detail.querySelector('[data-testid="store-detail-gallery"]')).toBeNull()
   })
 
   it('the card falls back to the live preview when there is no preview picture', async () => {

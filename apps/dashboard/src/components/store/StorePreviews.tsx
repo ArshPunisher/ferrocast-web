@@ -19,10 +19,13 @@ export interface StorePicture {
  * The item's own preview pictures (image assets with role `preview`), as URLs an `<img>` can
  * load from the engine (verified there). A video theme's media only exists after install, so a
  * live render of its design is a nearly empty scene: the pictures are what the card should show.
- * Empty when there is no connection yet or the item ships no preview picture.
+ * Empty when there is no connection yet, in demo mode, or when the item ships no preview picture.
  */
 export function useStorePictures(item: StoreItem): StorePicture[] {
   const client = useLive((s) => s.conn?.client) ?? null
+  // Demo mode's engine lives in the page: it answers `fetch`, but an `<img>` goes to the
+  // network, where 127.0.0.1:47820 has no asset route. No picture is better than a failed request.
+  const demo = useLive((s) => s.conn?.mode === 'demo')
   // `assetUrl` puts the session in the URL, so it is rebuilt when the client's session changes.
   const auth = client as {
     subscribeMediaAuth?: (fn: () => void) => () => void
@@ -39,13 +42,13 @@ export function useStorePictures(item: StoreItem): StorePicture[] {
     () => 0,
   )
   return useMemo(() => {
-    if (!client) return []
+    if (!client || demo) return []
     const api = storeApi(client)
     return (item.assets ?? [])
       .filter((a) => a.role === 'preview' && a.mime.startsWith('image/'))
       .map((a) => ({ name: a.name, url: api.assetUrl(item.id, a.name) }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, item.id, item.assets, authVersion])
+  }, [client, demo, item.id, item.assets, authVersion])
 }
 
 function buildCustomAlertSample(item: StoreItem): RenderedAlert | null {
