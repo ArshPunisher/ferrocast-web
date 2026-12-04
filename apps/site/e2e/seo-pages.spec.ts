@@ -205,3 +205,12 @@ test('the Linux page says how to install the virtual camera module before modpro
     page.locator('main a[href="https://github.com/v4l2loopback/v4l2loopback"]'),
   ).toHaveCount(1)
 })
+
+test('the OBS comparison credits OBS with a one-platform chat dock', async ({ page }) => {
+  await page.goto('/vs-obs/')
+  const row = page.locator('table.tbl tbody tr', { hasText: 'Chat, bot and moderation' })
+  const text = ((await row.textContent()) ?? '').replace(/\s+/g, ' ')
+  expect(text).toContain('chat dock for one platform is included')
+  expect(text).toContain('Merged chat from several platforms')
+  expect(text).not.toContain('Not included. A browser dock')
+})

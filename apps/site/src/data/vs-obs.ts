@@ -59,7 +59,7 @@ export const VS_OBS: DocPage = {
           ],
           [
             'Chat, bot and moderation',
-            'Not included. A browser dock can show chat from another service.',
+            'A chat dock for one platform is included when you connect your Twitch or YouTube account in OBS. Merged chat from several platforms, a chatbot and moderation across platforms are not.',
             'Built in. Twitch, YouTube and Kick in one list, a chatbot, and one click to ban on every platform. See [chat and moderation](/features/chat-moderation/).',
           ],
           [
