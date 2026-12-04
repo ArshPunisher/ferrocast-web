@@ -211,3 +211,98 @@ test('reduced motion plays neither the entrance effect nor the loop', async ({ p
   expect(r.loops).toBe(0)
   expect(r.opacities.every((o) => o === '1')).toBe(true)
 })
+
+// Pausing with loops running: OBS hiding the source freezes the alert, showing it carries on.
+// `obsSourceVisibleChanged` is the event OBS's browser source sends.
+const setObsVisible = (page: Page, visible: boolean) =>
+  page.evaluate(
+    (v) =>
+      window.dispatchEvent(new CustomEvent('obsSourceVisibleChanged', { detail: { visible: v } })),
+    visible,
+  )
+const loopStates = (page: Page, hostSel: string, letterSel: string) =>
+  page.evaluate(
+    ([h, l]) => {
+      const host = document.querySelector(h!)
+      const letters = Array.from(host?.shadowRoot?.querySelectorAll(l!) ?? [])
+      return letters.flatMap((c) =>
+        c
+          .getAnimations()
+          .filter(
+            (a) =>
+              a.effect?.getTiming().iterations === Infinity &&
+              !(a.effect as KeyframeEffect).pseudoElement,
+          )
+          .map((a) => a.playState),
+      )
+    },
+    [hostSel, letterSel],
+  )
+
+test("hiding the source pauses a designed alert's loops and showing it resumes them", async ({
+  page,
+}) => {
+  await open(page)
+  const id = await ownLoopDesign(page, 'fade_up', 'wave')
+  await page.evaluate(
+    (i) =>
+      (window as unknown as { __ferroDemo: Demo }).__ferroDemo.client.testAlert({
+        kind: 'tip',
+        design_id: i,
+      }),
+    id,
+  )
+  await expect.poll(() => inAlert(page, '.fa-title .ch')).toBeGreaterThan(0)
+  const states = () => loopStates(page, '.fc-design-host', '.fa-title .ch')
+  await expect.poll(async () => (await states()).length, { timeout: 8000 }).toBeGreaterThan(0)
+  expect((await states()).every((s) => s === 'running')).toBe(true)
+  await setObsVisible(page, false)
+  await expect.poll(async () => (await states()).every((s) => s === 'paused')).toBe(true)
+  await setObsVisible(page, true)
+  await expect.poll(async () => (await states()).every((s) => s === 'running')).toBe(true)
+})
+
+test("hiding the source pauses a rule alert's loops and showing it resumes them", async ({
+  page,
+}) => {
+  await open(page)
+  await page.evaluate(async () => {
+    const d = (window as unknown as { __ferroDemo: Demo & { client: Record<string, unknown> } })
+      .__ferroDemo
+    const c = d.client as unknown as {
+      setActiveAlertDesign(id: string | null): Promise<unknown>
+      alertRules(): Promise<
+        { id: string; kinds: string[]; variations: { anim?: Record<string, unknown> }[] }[]
+      >
+      saveAlertRule(r: unknown): Promise<unknown>
+    }
+    await c.setActiveAlertDesign(null)
+    const rules = await c.alertRules()
+    const tip = rules.find((r) => r.kinds.includes('tip'))!
+    for (const v of tip.variations)
+      v.anim = {
+        in: 'fade',
+        out: 'fade',
+        text: 'fade_up',
+        in_ms: 300,
+        out_ms: 300,
+        text_delay_ms: 100,
+        text_loop: 'wave',
+      }
+    await c.saveAlertRule(tip)
+    await d.client.testAlert({ kind: 'tip' })
+  })
+  const sel = ['.fc-alert-host', '.al-char'] as const
+  await expect
+    .poll(async () => (await loopStates(page, sel[0], sel[1])).length, { timeout: 8000 })
+    .toBeGreaterThan(0)
+  expect((await loopStates(page, ...sel)).every((s) => s === 'running')).toBe(true)
+  await setObsVisible(page, false)
+  await expect
+    .poll(async () => (await loopStates(page, ...sel)).every((s) => s === 'paused'))
+    .toBe(true)
+  await setObsVisible(page, true)
+  await expect
+    .poll(async () => (await loopStates(page, ...sel)).every((s) => s === 'running'))
+    .toBe(true)
+})
