@@ -425,6 +425,16 @@ export const FRAME_VARIANTS: readonly FrameVariant[] = [
   'brush',
   'deco',
 ]
+/**
+ * The gold bevel and holographic rings are retired (owner rule, 4 Dec). Their ids still load and
+ * render, so a saved look keeps its ring, but they are not offered when picking a frame look and
+ * no built-in design or store pack uses them.
+ */
+export const RETIRED_FRAME_VARIANTS: readonly FrameVariant[] = ['gold', 'holo']
+/** The frame looks a person can pick: every variant except the retired ones. */
+export const FRAME_VARIANTS_PICK: readonly FrameVariant[] = FRAME_VARIANTS.filter(
+  (v) => !RETIRED_FRAME_VARIANTS.includes(v),
+)
 export const TEXT_EFFECTS: readonly TextEffect[] = [
   'gradient',
   'chrome',

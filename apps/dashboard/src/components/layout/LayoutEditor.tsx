@@ -51,7 +51,9 @@ import {
   SOUND_LOOPS,
   STINGERS,
   FRAME_VARIANT_LABEL,
+  FRAME_VARIANTS,
   PATTERN_LABEL,
+  RETIRED_FRAME_VARIANTS,
   RETIRED_PATTERNS,
   SHAPE_PATTERNS,
   RETIRED_TEXT,
@@ -1846,9 +1848,11 @@ export function LayerSettings({
           {(p) => (
             <Select {...p} value={c.variant ?? ''} onChange={(e) => opt('variant', e.target.value)}>
               <option value="">Plain</option>
-              {Object.entries(FRAME_VARIANT_LABEL).map(([v, l]) => (
+              {FRAME_VARIANTS.filter(
+                (v) => !RETIRED_FRAME_VARIANTS.includes(v) || v === c.variant,
+              ).map((v) => (
                 <option key={v} value={v}>
-                  {l}
+                  {FRAME_VARIANT_LABEL[v]}
                 </option>
               ))}
             </Select>

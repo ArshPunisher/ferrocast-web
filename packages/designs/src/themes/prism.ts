@@ -171,7 +171,7 @@ export default themeDesign(
   },
   [
     scene('in_game', 'In game', [
-      fancyFrame('cam-ring', [40, 660, 480, 340], 'holo', {
+      fancyFrame('cam-ring', [40, 660, 480, 340], 'tube', {
         color: ICE,
         accent: ROSE,
         thickness: 5,
@@ -219,7 +219,7 @@ export default themeDesign(
         { opacity: 0.35 },
       ),
       pattern('sparkles', [1290, 0, 630, 1080], 'sparkles', WHITE, { moving: true, scale: 0.5 }),
-      fancyFrame('cam-ring', [40, 60, 1240, 860], 'holo', {
+      fancyFrame('cam-ring', [40, 60, 1240, 860], 'tube', {
         color: ICE,
         accent: ROSE,
         thickness: 6,

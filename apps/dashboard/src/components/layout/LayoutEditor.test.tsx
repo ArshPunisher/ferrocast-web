@@ -1308,6 +1308,63 @@ describe('Video layer & Text motion controls', () => {
     })
   })
 
+  it('does not offer the retired gold and holo frame rings, but keeps the current one', async () => {
+    const frame = (id: string, variant?: 'gold' | 'holo' | 'hud'): Widget => ({
+      id,
+      kind: 'layer',
+      x: 100,
+      y: 100,
+      w: 400,
+      h: 200,
+      config: { type: 'frame', style: 'line', ...(variant ? { variant } : {}) },
+    })
+    useLive.setState({
+      conn: { client: { request: vi.fn(async () => undefined), mediaUrl } } as never,
+    })
+    const lookOptions = async (w: Widget) => {
+      const host = document.body.appendChild(document.createElement('div'))
+      root = createRoot(host)
+      await act(async () =>
+        root!.render(
+          <LayoutEditor
+            layout={{ name: 'Main', width: 1920, height: 1080, widgets: [w] }}
+            onWidgets={vi.fn()}
+            state={EMPTY_STATE}
+            themes={[]}
+            goals={[]}
+            onGoalCreated={vi.fn()}
+            preview={false}
+            media={[]}
+            onUploaded={vi.fn()}
+          />,
+        ),
+      )
+      await act(async () => {
+        host
+          .querySelector<HTMLElement>('[role="button"][aria-label*=" at 100, 100, 400 by 200"]')!
+          .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+      })
+      const inspector = host.querySelector('aside[aria-label="Inspector"]')!
+      const l = [...inspector.querySelectorAll('label')].find((x) => x.textContent === 'Look')!
+      const sel = document.getElementById(l.getAttribute('for')!) as HTMLSelectElement
+      const out = [...sel.options].map((o) => o.value)
+      await act(async () => root?.unmount())
+      root = null
+      host.remove()
+      return out
+    }
+    const fresh = await lookOptions(frame('f1', 'hud'))
+    expect(fresh).toEqual(expect.arrayContaining(['', 'hud', 'tube', 'deco']))
+    expect(fresh).not.toContain('gold')
+    expect(fresh).not.toContain('holo')
+    const savedGold = await lookOptions(frame('f2', 'gold'))
+    expect(savedGold).toContain('gold')
+    expect(savedGold).not.toContain('holo')
+    const savedHolo = await lookOptions(frame('f3', 'holo'))
+    expect(savedHolo).toContain('holo')
+    expect(savedHolo).not.toContain('gold')
+  })
+
   it('does not offer the retired Shimmer pattern, but keeps it for a shape that already has it', async () => {
     const shape = (id: string, pattern?: 'shimmer'): Widget => ({
       id,

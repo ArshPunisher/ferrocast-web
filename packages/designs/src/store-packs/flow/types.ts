@@ -102,7 +102,7 @@ export interface FlowPackSpec {
   readonly titlePlate?: boolean
   /** The countdown's colour when the accent would vanish into the art. */
   readonly timerColor?: string
-  readonly camVariant?: 'hud' | 'tube' | 'sketch' | 'film' | 'holo' | 'vhs' | 'circle' | 'deco'
+  readonly camVariant?: 'hud' | 'tube' | 'sketch' | 'film' | 'vhs' | 'circle' | 'deco'
   readonly alert: FlowAlertSpec
 }
 

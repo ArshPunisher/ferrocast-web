@@ -142,7 +142,7 @@ const notice = (x: number, y: number, w: number, h: number) => [
     ...enter('rise', 0),
   }),
   pattern('parch-grain', [x, y, w, h], 'paper', '#7a5a2a1f'),
-  fancyFrame('parch-frame', [x - 10, y - 10, w + 20, h + 20], 'gold', {
+  fancyFrame('parch-frame', [x - 10, y - 10, w + 20, h + 20], 'stitch', {
     color: GOLD,
     accent: '#8f6a22',
     thickness: 6,
@@ -250,7 +250,7 @@ export default themeDesign(
         radius: 4,
         shadow: 'soft',
       }),
-      fancyFrame('log-frame', [34, 34, 492, 188], 'gold', {
+      fancyFrame('log-frame', [34, 34, 492, 188], 'stitch', {
         color: GOLD,
         accent: '#8f6a22',
         thickness: 4,
@@ -282,7 +282,7 @@ export default themeDesign(
       widget('alerts', 'alerts', [560, 40, 800, 420], live.alerts),
       widget('goal', 'goal', [1380, 50, 500, 96], live.goal(goldGoal)),
       mat('cam-mat', [44, 680, 480, 300], OAK2, 10, 6),
-      cam('cam', [44, 680, 480, 300], 'gold', {
+      cam('cam', [44, 680, 480, 300], 'stitch', {
         color: GOLD,
         accent: '#8f6a22',
         thickness: 4,
@@ -305,7 +305,7 @@ export default themeDesign(
     scene('just_chatting', 'Just chatting', [
       ...surround('bg', [60, 80, 1220, 760], { fill: OAK, fill2: OAK2, angle: 180 }),
       mat('cam-mat', [60, 80, 1220, 760], OAK2, 12, 6),
-      cam('cam', [60, 80, 1220, 760], 'gold', {
+      cam('cam', [60, 80, 1220, 760], 'stitch', {
         color: GOLD,
         accent: '#8f6a22',
         thickness: 5,

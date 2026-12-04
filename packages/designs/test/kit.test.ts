@@ -48,3 +48,24 @@ describe('no built-in design carries a retired light sweep (owner rule)', () => 
     )
   })
 })
+
+describe('no built-in design uses a retired frame ring (owner rule, 4 Dec)', () => {
+  it('has no gold or holo variant on a frame or a webcam layer', async () => {
+    const { BUILTINS: BUILTIN_DESIGNS } = await import('../src')
+    const hits: string[] = []
+    const walk = (v: unknown, path: string): void => {
+      if (Array.isArray(v)) return v.forEach((x, i) => walk(x, `${path}[${i}]`))
+      if (typeof v !== 'object' || v === null) return
+      const o = v as Record<string, unknown>
+      if (
+        (o['type'] === 'frame' || o['type'] === 'webcam') &&
+        (o['variant'] === 'gold' || o['variant'] === 'holo')
+      )
+        hits.push(`${path}: ${String(o['variant'])}`)
+      for (const [k, x] of Object.entries(o)) walk(x, `${path}.${k}`)
+    }
+    walk(BUILTIN_DESIGNS, 'builtins')
+    expect(JSON.stringify(BUILTIN_DESIGNS).length).toBeGreaterThan(1000)
+    expect(hits).toEqual([])
+  })
+})

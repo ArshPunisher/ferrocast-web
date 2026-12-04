@@ -40,7 +40,14 @@ import {
   type Widget,
 } from '../src'
 import { TEXT_LOOPS } from '../src/text-loops'
-import { RETIRED_LAYER_LOOPS, RETIRED_PATTERNS, SHAPE_PATTERNS } from '../src/design'
+import {
+  FRAME_VARIANTS,
+  FRAME_VARIANTS_PICK,
+  RETIRED_FRAME_VARIANTS,
+  RETIRED_LAYER_LOOPS,
+  RETIRED_PATTERNS,
+  SHAPE_PATTERNS,
+} from '../src/design'
 import { FerroClient } from '../src/client'
 import { DEMO_TOKEN, DemoEngine } from '../src/demo'
 import { importEntries, sniff } from '../src/demo/features/designs'
@@ -1326,5 +1333,24 @@ describe('retired layer sweeps (owner rule)', () => {
         anim: { in: 'none', delay_ms: 0, loop: 'shimmer' },
       }),
     ).toBeNull()
+  })
+})
+
+describe('retired frame rings (owner rule, 4 Dec)', () => {
+  it('gold and holo are retired but still valid ids, so saved looks load', () => {
+    expect(RETIRED_FRAME_VARIANTS).toEqual(['gold', 'holo'])
+    for (const v of RETIRED_FRAME_VARIANTS) {
+      expect(FRAME_VARIANTS).toContain(v)
+      expect(validateLayer({ type: 'frame', style: 'line', variant: v })).toBeNull()
+      expect(validateLayer({ type: 'webcam', style: 'line', variant: v })).toBeNull()
+    }
+  })
+
+  it('the picker list holds every other frame look and neither retired one', () => {
+    expect(FRAME_VARIANTS_PICK).not.toContain('gold')
+    expect(FRAME_VARIANTS_PICK).not.toContain('holo')
+    expect([...FRAME_VARIANTS_PICK].sort()).toEqual(
+      FRAME_VARIANTS.filter((v) => v !== 'gold' && v !== 'holo').sort(),
+    )
   })
 })
