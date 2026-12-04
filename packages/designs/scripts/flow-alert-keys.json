@@ -1,0 +1,19 @@
+{
+  "default": {
+    "floor": 16,
+    "top": 48,
+    "mask": 28,
+    "chroma": 22,
+    "smooth": 0.5,
+    "close": 4,
+    "grow": 20,
+    "shrink": 225,
+    "blur": 2,
+    "edge": 48
+  },
+  "vector-ops": {
+    "mask": 18,
+    "chroma": 30,
+    "close": 8
+  }
+}

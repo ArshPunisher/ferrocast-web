@@ -207,3 +207,39 @@ describe('Flow store packs', () => {
     })
   }
 })
+
+describe('Flow media records', () => {
+  const read = (name: string): Record<string, unknown> =>
+    JSON.parse(readFileSync(join(__dirname, '..', 'scripts', name), 'utf8')) as Record<
+      string,
+      unknown
+    >
+  const sources = read('flow-sources.json')['packs'] as Record<
+    string,
+    { delogo: { loop: boolean; alert: boolean }; raw: { loop: string; alert: string } }
+  >
+  const keys = read('flow-alert-keys.json') as Record<string, Record<string, number>>
+
+  for (const pack of FLOW_STORE_PACKS) {
+    it(`${pack.id}: source files and delogo are recorded, so originals can be swapped in`, () => {
+      const src = sources[pack.id]
+      expect(src, 'add the pack to scripts/flow-sources.json').toBeDefined()
+      expect(typeof src?.delogo.loop).toBe('boolean')
+      expect(typeof src?.delogo.alert).toBe('boolean')
+      expect(src?.raw.alert).toMatch(/\.mp4$/)
+    })
+  }
+
+  it('alert key settings are numbers, with the floor below the top', () => {
+    for (const [id, over] of Object.entries(keys)) {
+      for (const v of Object.values(over)) expect(Number.isFinite(v)).toBe(true)
+      const k = { ...keys['default'], ...over }
+      expect(k['top'], id).toBeGreaterThan(k['floor'] ?? 0)
+    }
+  })
+
+  it('every key override belongs to a known pack', () => {
+    const ids = new Set(FLOW_STORE_PACKS.map((p) => p.id))
+    for (const id of Object.keys(keys)) if (id !== 'default') expect(ids.has(id), id).toBe(true)
+  })
+})

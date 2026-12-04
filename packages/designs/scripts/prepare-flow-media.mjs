@@ -7,7 +7,8 @@
 //        [--crop <scene>=<w>:<h>:<x>:<y>]   a cut of the loop (source pixels) for one scene,
 //                                           e.g. just_chatting=440:720:140:0 for a tall art panel
 //
-// Needs ffmpeg on the PATH. Re-running replaces the pack's files.
+// The alert key (floor, matte, ...) comes from scripts/flow-alert-keys.json, per pack id, so a
+// re-run keys the same way. Needs ffmpeg on the PATH. Re-running replaces the pack's files.
 
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
@@ -126,10 +127,25 @@ if (crop) {
   }
 }
 if (alert) {
-  // The alert clips sit on black: key them to alpha. The see-through part is the brightest
-  // channel (smoke and sparks fade out), and a closed mask keeps the dark parts of the emblem
-  // solid. Chrome, Firefox and OBS play the VP9 alpha WebM (straight colour); Safari and the
-  // Mac app play the HEVC alpha copy (premultiplied colour, which is how the clip was made).
+  // The alert clips sit on black: key them to alpha without a hard threshold.
+  //  - soft alpha: the brightest channel of each pixel, pushed through a smoothstep from `floor`
+  //    (the near-black backdrop is clear) to `top` (fully solid). Smoke, glow and sparks fade out
+  //    with soft edges and, with the colour divided by that alpha, no dark fringe.
+  //  - creature matte: dark parts of the emblem (black feathers, dark metal) are as dark as the
+  //    backdrop, so a matte keeps them solid. It is the neutral (low-chroma, so not smoke or
+  //    sparks) pixels brighter than `mask`, closed with round blurs (`close` = radius) so gaps
+  //    between feathers fill, then softened by `blur`.
+  //  alpha = max(soft, matte). WebM: straight colour (rgb / alpha). Mac HEVC: premultiplied.
+  // Settings per pack live in flow-alert-keys.json so a re-run gives the same key.
+  const keys = JSON.parse(readFileSync(join(here, 'flow-alert-keys.json'), 'utf8'))
+  const K = { ...keys.default, ...(keys[id] ?? {}) }
+  for (const [name, v] of Object.entries(K)) {
+    if (!Number.isFinite(v) || v < 0)
+      throw new Error(`flow-alert-keys.json: ${name} must be a number >= 0`)
+  }
+  if (K.edge < 1) throw new Error('flow-alert-keys.json: edge must be at least 1')
+  if (K.top <= K.floor) throw new Error('flow-alert-keys.json: top must be above floor')
+  console.log(`${id}: alert key ${JSON.stringify(K)}`)
   const trim = alertCrop
     ? (() => {
         const m = /^(\d+):(\d+):(\d+):(\d+)$/.exec(alertCrop)
@@ -137,28 +153,28 @@ if (alert) {
         return `crop=${m[1]}:${m[2]}:${m[3]}:${m[4]},`
       })()
     : ''
-  // Tuning per clip: KEY_FLOOR (brightness below this is clear), KEY_MASK (above this the
-  // emblem is solid) and KEY_CLOSE (how big a gap in the emblem gets filled).
-  const FLOOR = Number(process.env.KEY_FLOOR ?? 30)
-  const MASK = Number(process.env.KEY_MASK ?? 36)
-  const CLOSE = Number(process.env.KEY_CLOSE ?? 14)
-  // Dilate then erode: the emblem's gaps close, and the outer edge ends a little inside.
-  const closing = [
-    ...Array(CLOSE).fill('dilation'),
-    ...Array(CLOSE + 4).fill('erosion'),
-    'gblur=sigma=3',
-  ].join(',')
+  const t = `clip((val-${K.floor})/(${K.top}-${K.floor}),0,1)`
+  const closing =
+    `gblur=sigma=${K.close},lut=y='if(gt(val,${K.grow}),255,0)',` +
+    `gblur=sigma=${K.close},lut=y='if(gt(val,${K.shrink}),255,0)',gblur=sigma=${K.blur}`
+  // [p] and [q] are two copies of the clip: [p] gives the brightest channel, [q] the darkest.
   const alpha =
     `[p]extractplanes=g+b+r[g][b][r];[g][b]blend=all_mode=lighten[gb];` +
-    `[gb][r]blend=all_mode=lighten,format=gray,split=2[s][t];` +
-    `[s]lut=y='if(lt(val,${FLOOR}),0,min(255,(val-${FLOOR})*255/(255-${FLOOR})))'[soft];` +
-    `[t]lut=y='if(gt(val,${MASK}),255,0)',${closing}[closed];` +
-    `[soft][closed]blend=all_mode=lighten`
+    `[gb][r]blend=all_mode=lighten,format=gray,split=3[s][m][u];` +
+    `[s]lut=y='255*pow(${t},2)*(3-2*${t})'[soft];` +
+    `[q]extractplanes=g+b+r[g2][b2][r2];[g2][b2]blend=all_mode=darken[gb2];` +
+    `[gb2][r2]blend=all_mode=darken,format=gray[mn];` +
+    `[u][mn]blend=all_mode=difference,format=gray[chroma];` +
+    `[m]gblur=sigma=${K.smooth},lut=y='if(gt(val,${K.mask}),255,0)'[lm];` +
+    `[lm][chroma]blend=all_expr='if(lt(B,${K.chroma}),A,0)',${closing}[matte];` +
+    `[soft][matte]blend=all_mode=lighten,` +
+    // The clip is cropped to the emblem's box: fade the edges so smoke is never cut off hard.
+    `geq=lum='lum(X,Y)*min(1,min(X,W-1-X)/${K.edge})*min(1,min(Y,H-1-Y)/${K.edge})'`
   ff(
     '-i',
     resolve(alert),
     '-filter_complex',
-    `[0:v]${trim}format=gbrp,split=2[c][p];${alpha},split=2[a1][a2];` +
+    `[0:v]${trim}format=gbrp,split=3[c][p][q];${alpha},split=2[a1][a2];` +
       `[c][a1]unpremultiply[u];[u][a2]alphamerge,format=yuva420p`,
     '-an',
     '-c:v',
@@ -179,7 +195,8 @@ if (alert) {
     '-i',
     resolve(alert),
     '-filter_complex',
-    `[0:v]${trim}format=gbrp,split=2[c][p];${alpha}[al];[c][al]alphamerge,format=bgra`,
+    `[0:v]${trim}format=gbrp,split=3[c][p][q];${alpha},split=3[a1][a2][a3];` +
+      `[c][a1]unpremultiply[u];[u][a2]premultiply[pm];[pm][a3]alphamerge,format=bgra`,
     '-an',
     '-c:v',
     'hevc_videotoolbox',
