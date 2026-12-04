@@ -293,7 +293,7 @@ export function AlertTimeline({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-x-3 gap-y-2 @xl:grid-cols-4">
+      <div className="grid grid-cols-3 gap-x-3 gap-y-2 @xl:grid-cols-5">
         <Field label="Entrance">
           {(p) => (
             <Select
@@ -327,7 +327,7 @@ export function AlertTimeline({
             </Select>
           )}
         </Field>
-        <Field label="Letters while showing">
+        <Field label="Letter loop">
           {(p) => (
             <Select
               {...p}

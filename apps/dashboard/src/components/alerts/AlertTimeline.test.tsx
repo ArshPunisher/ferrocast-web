@@ -58,7 +58,7 @@ describe('AlertTimeline text effect and loop', () => {
 
   it('picks a loop, and "Still" removes the field again', async () => {
     const { select, onChange } = await show(defaultAlertAnim())
-    const loop = select('Letters while showing')
+    const loop = select('Letter loop')
     expect(loop.value).toBe('none')
     await act(async () => setSelect(loop, 'heartbeat'))
     expect(onChange).toHaveBeenLastCalledWith(
@@ -67,7 +67,7 @@ describe('AlertTimeline text effect and loop', () => {
     )
     onChange.mockClear()
     const again = await show({ ...defaultAlertAnim(), text_loop: 'heartbeat' }, onChange)
-    await act(async () => setSelect(again.select('Letters while showing'), 'none'))
+    await act(async () => setSelect(again.select('Letter loop'), 'none'))
     const next = onChange.mock.calls.at(-1)![1] as AlertAnim
     expect('text_loop' in next).toBe(false)
   })
