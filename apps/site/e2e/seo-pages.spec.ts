@@ -191,3 +191,17 @@ test('the home setup step starts with the Studio and keeps OBS as an option', as
   await expect(steps.nth(2)).toContainText('Ferrocast’s own Studio')
   await expect(steps.nth(2)).toContainText('Prefer OBS?')
 })
+
+test('the Linux page says how to install the virtual camera module before modprobe', async ({
+  page,
+}) => {
+  await page.goto('/linux-streaming-software/')
+  const text = ((await page.locator('main').textContent()) ?? '').replace(/\s+/g, ' ')
+  const install = text.indexOf('v4l2loopback-dkms')
+  expect(install).toBeGreaterThan(-1)
+  expect(text).toContain('akmod-v4l2loopback')
+  expect(install).toBeLessThan(text.indexOf('sudo modprobe v4l2loopback'))
+  await expect(
+    page.locator('main a[href="https://github.com/v4l2loopback/v4l2loopback"]'),
+  ).toHaveCount(1)
+})

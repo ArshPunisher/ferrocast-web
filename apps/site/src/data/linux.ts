@@ -75,7 +75,7 @@ export const LINUX: DocPage = {
         'The Studio: scenes, sources, filters and Studio Mode.',
         'Screen capture of your displays through X11, cameras through Video4Linux, and your mic and desktop sound through PulseAudio (or PipeWire’s PulseAudio service).',
         'Video files, multistream, wide and upright output together, alerts, merged chat, the bot and moderation.',
-        'A virtual camera, through v4l2loopback. Turn it on once with `sudo modprobe v4l2loopback exclusive_caps=1 card_label="Ferrocast Camera"`.',
+        'A virtual camera, through v4l2loopback, a kernel module that Linux does not ship by default. Install it first: `sudo apt install v4l2loopback-dkms` on Debian and Ubuntu, or `sudo dnf install akmod-v4l2loopback` on Fedora after you enable RPM Fusion free (the plain `v4l2loopback` name is not in Fedora). Other systems: see the [v4l2loopback README](https://github.com/v4l2loopback/v4l2loopback). With Secure Boot on, the module may also need signing. Then turn it on once with `sudo modprobe v4l2loopback exclusive_caps=1 card_label="Ferrocast Camera"`.',
         'Sign-in tokens kept in your system keyring, never in exports or logs.',
       ],
       after: [
