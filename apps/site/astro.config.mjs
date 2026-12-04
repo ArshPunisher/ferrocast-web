@@ -28,6 +28,7 @@ const root = fileURLToPath(new URL('.', import.meta.url))
 const DATA = {
   '': ['src/data/schema.ts'],
   '/features': ['src/data/features.ts'],
+  '/overlays': ['src/data/overlay-packs.json', 'src/data/overlay-copy.ts', 'src/lib/overlays.ts'],
   '/faq': ['src/data/faq.ts'],
   '/compare': ['src/data/compare.ts'],
   '/use-cases': ['src/data/usecases.ts'],
