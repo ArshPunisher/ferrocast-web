@@ -32,6 +32,7 @@ const DATA = {
   '/compare': ['src/data/compare.ts'],
   '/use-cases': ['src/data/usecases.ts'],
   '/vs-streamlabs': ['src/data/vs-streamlabs.ts'],
+  '/vs-obs': ['src/data/vs-obs.ts', 'src/lib/doc.ts', 'src/components/Doc.astro'],
   '/pricing': ['src/data/company.ts'],
   '/terms': ['src/data/company.ts'],
   '/privacy': ['src/data/company.ts'],

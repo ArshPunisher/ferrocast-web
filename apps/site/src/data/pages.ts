@@ -271,6 +271,15 @@ export const PAGES = {
     ogKicker: 'Compare',
     crumb: 'vs Streamlabs',
   }),
+  vsObs: p({
+    path: '/vs-obs/',
+    title: 'Ferrocast vs OBS Studio: an honest comparison',
+    description:
+      'OBS Studio is free and open source too. See what Ferrocast adds out of the box (multistream, alerts, chat, vertical) and where OBS is stronger.',
+    ogTitle: 'Ferrocast vs OBS Studio',
+    ogKicker: 'Compare',
+    crumb: 'vs OBS Studio',
+  }),
 } satisfies Record<string, PageMeta>
 
 export type PageKey = keyof typeof PAGES
