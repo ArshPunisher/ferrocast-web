@@ -138,7 +138,7 @@
         "alert": true
       },
       "alertCrop": "1000:720:140:0",
-      "sceneCrop": "just_chatting=1280:80:0:480"
+      "sceneCrop": "just_chatting=1280:240:0:400"
     },
     "hollow-hour": {
       "files": {
@@ -186,7 +186,7 @@
         "alert": true
       },
       "alertCrop": "1000:720:140:0",
-      "sceneCrop": "just_chatting=1280:160:0:120"
+      "sceneCrop": "just_chatting=1280:240:0:80"
     },
     "chrome-alley": {
       "files": {
@@ -218,7 +218,7 @@
         "alert": true
       },
       "alertCrop": "1000:720:140:0",
-      "sceneCrop": "just_chatting=1280:244:0:476"
+      "sceneCrop": "just_chatting=1280:240:0:480"
     },
     "pixel-pier": {
       "files": {
@@ -234,7 +234,7 @@
         "alert": true
       },
       "alertCrop": "1000:720:140:0",
-      "sceneCrop": "just_chatting=1280:80:0:480"
+      "sceneCrop": "just_chatting=1280:240:0:400"
     },
     "emberhold": {
       "files": {
@@ -250,7 +250,7 @@
         "alert": true
       },
       "alertCrop": "1000:720:140:0",
-      "sceneCrop": "just_chatting=1280:334:0:233"
+      "sceneCrop": "just_chatting=1280:444:0:177"
     },
     "orbit-drift": {
       "files": {
@@ -266,7 +266,7 @@
         "alert": true
       },
       "alertCrop": "1000:720:140:0",
-      "sceneCrop": "just_chatting=1280:212:0:373"
+      "sceneCrop": "just_chatting=1280:240:0:360"
     },
     "spraycan-row": {
       "files": {
@@ -314,7 +314,7 @@
         "alert": true
       },
       "alertCrop": "1000:720:140:0",
-      "sceneCrop": "just_chatting=1280:320:0:80"
+      "sceneCrop": "just_chatting=1280:400:0:40"
     },
     "redline-run": {
       "files": {
@@ -363,6 +363,30 @@
       },
       "alertCrop": "1000:720:140:0",
       "sceneCrop": "just_chatting=320:720:480:0"
+    },
+    "zip": {
+      "files": {
+        "alertAlpha": "zip/zip_alert_alpha.webm"
+      },
+      "orig": {
+        "alertGreen": "zip/zip_alert_orig.mp4"
+      },
+      "delogo": {
+        "alertAlpha": true
+      },
+      "alertCrop": "1000:720:140:0"
+    },
+    "ferri": {
+      "files": {
+        "alertAlpha": "ferri/ferri_alert_alpha.webm"
+      },
+      "orig": {
+        "alertGreen": "ferri/ferri_alert_orig.mp4"
+      },
+      "delogo": {
+        "alertAlpha": true
+      },
+      "alertCrop": "1000:720:140:0"
     }
   }
 }

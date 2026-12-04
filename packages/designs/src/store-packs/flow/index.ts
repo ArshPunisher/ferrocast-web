@@ -1,5 +1,7 @@
 import { flowPack } from './build'
 import { cinderPack } from './cinder'
+import { ferriPack } from './ferri'
+import { zipPack } from './zip'
 import { MOCHI_MEADOW } from './packs/mm'
 import { HOLLOW_HOUR } from './packs/hh'
 import { KITSUNE_DAWN } from './packs/kd'
@@ -32,7 +34,10 @@ export {
 } from './build'
 export { parseGrid } from './grid'
 export type { FlowPackSpec, MediaFile } from './types'
+export type { FlowAlertPack } from './build'
 export { CINDER, cinderPack, type CinderPack } from './cinder'
+export { FERRI, ferriPack } from './ferri'
+export { ZIP, zipPack } from './zip'
 export {
   MOCHI_MEADOW,
   HOLLOW_HOUR,
@@ -80,7 +85,7 @@ export const lanternReefPack = flowPack(LANTERN_REEF)
 export const obsidianGiltPack = flowPack(OBSIDIAN_GILT)
 
 /** Alert-only Flow packs: a mascot and its clip. */
-export const FLOW_ALERT_PACKS = [cinderPack] as const
+export const FLOW_ALERT_PACKS = [cinderPack, zipPack, ferriPack] as const
 
 /** Store packs built from Google Flow art (a looping clip per scene). */
 export const FLOW_STORE_PACKS = [
