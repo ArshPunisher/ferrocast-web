@@ -40,7 +40,8 @@ const loop = opt('--loop') ?? pick('loop')
 const alert = opt('--alert') ?? (opt('--mascot') ? undefined : pick('alert'))
 const brb = opt('--brb') ?? (opt('--crop')?.startsWith('brb=') ? undefined : pick('brb'))
 // A mascot clip that is already keyed (alpha WebM), or, with --orig, the green-screen original.
-const mascot = opt('--mascot') ?? pick('alertAlpha') ?? pick('alertGreen')
+const mascot =
+  opt('--mascot') ?? (opt('--alert') ? undefined : (pick('alertAlpha') ?? pick('alertGreen')))
 const mascotGreen = args.includes('--orig') && !opt('--mascot') && Boolean(entry?.orig?.alertGreen)
 const crop = opt('--crop') ?? entry?.sceneCrop
 const alertCrop = opt('--alert-crop') ?? entry?.alertCrop
