@@ -324,6 +324,11 @@ function render(): void {
     const pack = ALL_PACKS_FOR_PREVIEW.find((x) => x.id === id)
     const theme = pack?.designs.find((x) => x.kind === 'theme')
     const alertDesign = pack?.designs.find((x) => x.kind === 'alert')
+    if (!theme && alertDesign && sheet === 'packscene' && q.get('key') === 'alert') {
+      // An alert-only pack (no theme scenes), such as the Cinder mascot alert.
+      const w = Number(q.get('w') ?? 1920)
+      main.appendChild(drawAlert(alertDesign, (q.get('event') ?? 'follow') as EventKey, w, 'alert'))
+    }
     if (theme?.kind === 'theme') {
       if (sheet === 'pack') {
         const g = grid(2)

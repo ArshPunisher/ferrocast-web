@@ -117,6 +117,24 @@ describe('Flow store packs', () => {
     expect(new Set(FLOW_STORE_PACKS.map((p) => p.id)).size).toBe(FLOW_STORE_PACKS.length)
   })
 
+  it('has a complete one-sentence description on every pack (no cut-off words)', () => {
+    for (const pack of FLOW_STORE_PACKS) {
+      const d = pack.description
+      // A description that was sliced mid-word ends in a dangling article or preposition, or a
+      // fragment such as "..., a." / "around the." before the closing sentence.
+      expect(d, pack.id).toMatch(/[.!]$/)
+      expect(d, pack.id).not.toMatch(
+        /\b(a|an|the|of|and|with|over|in|on|to|by|at|from|into)\.(\s|$)/i,
+      )
+      expect(d.length, pack.id).toBeGreaterThan(30)
+      expect(d.length, pack.id).toBeLessThanOrEqual(160)
+      // The longest generic filler is the shared closing sentence; the part before it must be real prose.
+      const lead = d.replace(/\s*Moving scenes and alerts\.$/, '')
+      expect(lead, pack.id).toMatch(/[.!]$/)
+      expect(lead.split(' ').pop()!.replace(/[.!]$/, '').length, pack.id).toBeGreaterThan(2)
+    }
+  })
+
   for (const pack of FLOW_STORE_PACKS) {
     describe(pack.id, () => {
       const theme = pack.layouts.landscape
@@ -214,27 +232,36 @@ describe('Flow media records', () => {
       string,
       unknown
     >
-  const sources = read('flow-sources.json')['packs'] as Record<
-    string,
-    { delogo: { loop: boolean; alert: boolean }; raw: { loop: string; alert: string } }
-  >
-  const keys = read('flow-alert-keys.json') as Record<string, Record<string, number>>
+  type Source = {
+    files: Record<string, string>
+    orig: Record<string, string>
+    delogo: Record<string, boolean>
+  }
+  const sources = read('flow-sources.json')['packs'] as Record<string, Source>
+  type Key = Record<string, number | Record<string, number>>
+  const keys = read('flow-alert-keys.json') as Record<string, Key>
 
   for (const pack of FLOW_STORE_PACKS) {
     it(`${pack.id}: source files and delogo are recorded, so originals can be swapped in`, () => {
       const src = sources[pack.id]
       expect(src, 'add the pack to scripts/flow-sources.json').toBeDefined()
-      expect(typeof src?.delogo.loop).toBe('boolean')
-      expect(typeof src?.delogo.alert).toBe('boolean')
-      expect(src?.raw.alert).toMatch(/\.mp4$/)
+      for (const kind of Object.keys(src?.files ?? {})) {
+        expect(src?.files[kind]).toMatch(/\.mp4$/)
+        expect(src?.orig[kind], `${kind} needs an _orig file`).toMatch(/_orig\.mp4$/)
+        expect(typeof src?.delogo[kind]).toBe('boolean')
+      }
+      expect(src?.files['loop']).toBeDefined()
+      expect(src?.files['alert']).toBeDefined()
     })
   }
 
   it('alert key settings are numbers, with the floor below the top', () => {
     for (const [id, over] of Object.entries(keys)) {
-      for (const v of Object.values(over)) expect(Number.isFinite(v)).toBe(true)
+      for (const v of Object.values(over))
+        for (const n of typeof v === 'number' ? [v] : Object.values(v))
+          expect(Number.isFinite(n)).toBe(true)
       const k = { ...keys['default'], ...over }
-      expect(k['top'], id).toBeGreaterThan(k['floor'] ?? 0)
+      expect(Number(k['top']), id).toBeGreaterThan(Number(k['floor']))
     }
   })
 

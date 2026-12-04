@@ -16,7 +16,7 @@ import {
   type Scene,
   type StyleTag,
 } from '@ferrocast/api'
-import { FLOW_STORE_PACKS, type FlowStorePack } from './flow'
+import { FLOW_ALERT_PACKS, FLOW_STORE_PACKS, type CinderPack, type FlowStorePack } from './flow'
 import { STORE_PACKS, THEME_STORE_PACKS, type AlertStorePack, type ThemeStorePack } from './index'
 
 /** Where the pictures and clips of packs with media live (`<pack id>/<sha256>.<ext>`). */
@@ -36,7 +36,7 @@ export const MAX_STORE_SUMMARY_LEN = 200
 const STORE_ID_RE = /^[a-z0-9][a-z0-9._-]{2,79}$/
 const STORE_TAG_RE = /^[a-z0-9-]{1,24}$/
 
-export type StorePackSource = AlertStorePack | ThemeStorePack | FlowStorePack
+export type StorePackSource = AlertStorePack | ThemeStorePack | FlowStorePack | CinderPack
 export type StorePackKind = 'alert' | 'theme'
 export type PreviewSceneKey = Scene['key'] | 'alert'
 
@@ -111,6 +111,7 @@ export const ALL_STORE_PACKS: readonly StorePackSource[] = [...STORE_PACKS, ...T
 export const RELEASE_STORE_PACKS: readonly StorePackSource[] = [
   ...ALL_STORE_PACKS,
   ...FLOW_STORE_PACKS,
+  ...FLOW_ALERT_PACKS,
 ]
 
 /** The files a pack bundles, read from `store-media/` and checked against their digests. */
