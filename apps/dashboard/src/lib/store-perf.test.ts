@@ -157,4 +157,44 @@ describe('store-perf local benchmarking', () => {
     // The measured DOM is the six layers' own, not 35 x 4 nodes.
     expect(measureItemLocally(item as never, true).nodeCount).toBeLessThan(100)
   })
+
+  it("scores a theme by its single costliest scene, not by mixing scenes' maxima", () => {
+    const layer = (id: string, config: Record<string, unknown>) => ({
+      id,
+      kind: 'layer',
+      x: 0,
+      y: 0,
+      w: 100,
+      h: 100,
+      config,
+    })
+    const scene = (key: string, layers: unknown[]) => ({
+      key,
+      name: key,
+      width: 1920,
+      height: 1080,
+      layers,
+    })
+    // One scene of 12 static shapes, another of 4 clips over 3 layers: never on air together.
+    const shapes = Array.from({ length: 12 }, (_, n) => layer(`s${n}`, { type: 'shape' }))
+    const clips = Array.from({ length: 4 }, (_, n) => layer(`v${n}`, { type: 'video' }))
+    const item = {
+      id: 'mixed',
+      version: '1',
+      kind: 'theme',
+      package: { size: 1 },
+      preview: {
+        design: {
+          id: 'd',
+          kind: 'theme',
+          name: 'Mixed',
+          content: { scenes: [scene('a', shapes), scene('b', clips)] },
+        },
+      },
+    } as never
+    const est = estimateItemPerf(item)
+    // Whole scene b (4 layers, 4 clips) or whole scene a (12 layers, 0 clips), never 12 + 4.
+    expect(est.layerCount === 12 ? est.videoCount : est.layerCount - est.videoCount).toBe(0)
+    expect(est.layerCount === 12 || est.layerCount === 4).toBe(true)
+  })
 })

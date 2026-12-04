@@ -53,12 +53,15 @@ function analyzeDesignComplexity(d: Design): {
   hasBlurOrFx: boolean
 } {
   if (d.kind === 'theme') {
+    // The scene that costs the most, taken whole: its layers, clips and effects go together.
+    // (Per-field maxima would mix a layer-heavy scene with a clip-heavy one that never plays.)
+    const cost = (c: ReturnType<typeof analyzeScene>) =>
+      scoreFromMetrics(1.2, Math.max(4, c.layers * 4), c.layers, c.videos, c.hasBlurOrFx).score
     const scenes = d.content.scenes.map((s) => analyzeScene(s.layers))
-    return {
-      layers: Math.max(0, ...scenes.map((s) => s.layers)),
-      videos: Math.max(0, ...scenes.map((s) => s.videos)),
-      hasBlurOrFx: scenes.some((s) => s.hasBlurOrFx),
-    }
+    return scenes.reduce(
+      (worst, c) => (cost(c) < cost(worst) ? c : worst),
+      scenes[0] ?? { layers: 0, videos: 0, hasBlurOrFx: false },
+    )
   }
   if (d.kind === 'scene') return analyzeScene(d.content.layers)
   if (d.kind === 'widget') {

@@ -11,6 +11,7 @@ import { StoreCardPreview, StoreDetailPreview } from './StorePreviews'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let root: Root | null = null
+const extraRoots: Root[] = []
 let engine: DemoEngine | null = null
 let client: FerroClient
 
@@ -25,6 +26,8 @@ async function catalogItem(id: string, assets: StoreAsset[]): Promise<StoreItem>
 
 async function render(node: React.ReactNode): Promise<HTMLElement> {
   const host = document.body.appendChild(document.createElement('div'))
+  // A test may render twice: every root is kept so afterEach unmounts each of them.
+  if (root) extraRoots.push(root)
   root = createRoot(host)
   await act(async () => root!.render(node))
   return host
@@ -45,6 +48,7 @@ beforeEach(() => {
 afterEach(async () => {
   const r = root
   root = null
+  for (const e of extraRoots.splice(0)) await act(async () => e.unmount())
   if (r) await act(async () => r.unmount())
   engine?.dispose()
   document.body.innerHTML = ''
