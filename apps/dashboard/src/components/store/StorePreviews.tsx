@@ -1,13 +1,55 @@
 // Visual previews for Store cards & detail inspection: uses the real Ferrocast renderers
 // (`ScenePreview`, `WidgetPreview`, `DesignStage`, and p2e sandboxed alert `<iframe sandbox="allow-scripts">`).
 
-import { useMemo, useState } from 'react'
-import { LockKey, Play, Sparkle } from '@phosphor-icons/react'
-import { previewAlert, type RenderedAlert, type StoreItem } from '@ferrocast/api'
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
+import { CaretLeft, CaretRight, LockKey, Play, Sparkle } from '@phosphor-icons/react'
+import { previewAlert, storeApi, type RenderedAlert, type StoreItem } from '@ferrocast/api'
 import { Badge, Button, Input } from '@ferrocast/ui'
 import { AlertStage } from '../AlertStage'
 import { DesignStage } from '../design/DesignStage'
 import { ScenePreview, WidgetPreview } from '../design/previews'
+import { useLive } from '../../lib/store'
+
+export interface StorePicture {
+  name: string
+  url: string
+}
+
+/**
+ * The item's own preview pictures (image assets with role `preview`), as URLs an `<img>` can
+ * load from the engine (verified there). A video theme's media only exists after install, so a
+ * live render of its design is a nearly empty scene: the pictures are what the card should show.
+ * Empty when there is no connection yet, in demo mode, or when the item ships no preview picture.
+ */
+export function useStorePictures(item: StoreItem): StorePicture[] {
+  const client = useLive((s) => s.conn?.client) ?? null
+  // Demo mode's engine lives in the page: it answers `fetch`, but an `<img>` goes to the
+  // network, where 127.0.0.1:47820 has no asset route. No picture is better than a failed request.
+  const demo = useLive((s) => s.conn?.mode === 'demo')
+  // `assetUrl` puts the session in the URL, so it is rebuilt when the client's session changes.
+  const auth = client as {
+    subscribeMediaAuth?: (fn: () => void) => () => void
+    mediaAuthVersion?: number
+  } | null
+  const subscribe = useCallback(
+    (fn: () => void) =>
+      typeof auth?.subscribeMediaAuth === 'function' ? auth.subscribeMediaAuth(fn) : () => {},
+    [auth],
+  )
+  const authVersion = useSyncExternalStore(
+    subscribe,
+    () => auth?.mediaAuthVersion ?? 0,
+    () => 0,
+  )
+  return useMemo(() => {
+    if (!client || demo) return []
+    const api = storeApi(client)
+    return (item.assets ?? [])
+      .filter((a) => a.role === 'preview' && a.mime.startsWith('image/'))
+      .map((a) => ({ name: a.name, url: api.assetUrl(item.id, a.name) }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, demo, item.id, item.assets, authVersion])
+}
 
 function buildCustomAlertSample(item: StoreItem): RenderedAlert | null {
   const ca = item.preview.custom_alert
@@ -43,6 +85,25 @@ function buildCustomAlertSample(item: StoreItem): RenderedAlert | null {
 export function StoreCardPreview({ item }: { item: StoreItem }) {
   const [c0, c1, c2] = item.preview.palette
   const d = item.preview.design
+  const pictures = useStorePictures(item)
+  const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set())
+  const picture = pictures.find((p) => !failed.has(p.url))
+  if (picture) {
+    return (
+      <div className="relative aspect-video w-full overflow-hidden rounded-[12px] border border-line bg-surface-2">
+        <img
+          key={picture.url}
+          src={picture.url}
+          alt={item.title}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onError={() => setFailed((prev) => new Set(prev).add(picture.url))}
+          className="h-full w-full object-cover"
+        />
+      </div>
+    )
+  }
   if (d?.kind === 'theme' || d?.kind === 'scene') {
     return (
       <div className="relative aspect-video w-full overflow-hidden rounded-[12px] border border-line bg-surface-2">
@@ -107,6 +168,9 @@ export function StoreDetailPreview({ item }: { item: StoreItem }) {
   const d = item.preview.design
   const ca = item.preview.custom_alert
   const [replay, setReplay] = useState(0)
+  const pictures = useStorePictures(item)
+  const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set())
+  const [pickedUrl, setPickedUrl] = useState<string | null>(null)
   const [fieldOverrides, setFieldOverrides] = useState<Record<string, string | number | boolean>>(
     () => (ca ? { ...ca.field_values } : {}),
   )
@@ -140,6 +204,24 @@ export function StoreDetailPreview({ item }: { item: StoreItem }) {
           label={`${item.title} live alert preview`}
         />
       </div>
+    )
+  }
+
+  // Alerts and sandboxed custom alerts keep their live preview (it works before install); the
+  // rest show the pack's own pictures, since a video theme's media is not there until install.
+  const shown = pictures.filter((p) => !failed.has(p.url))
+  if (shown.length > 0 && !customAlert) {
+    return (
+      <PictureGallery
+        title={item.title}
+        pictures={shown}
+        index={Math.max(
+          0,
+          shown.findIndex((p) => p.url === pickedUrl),
+        )}
+        onIndex={(i) => setPickedUrl(shown[i]?.url ?? null)}
+        onFailed={(url) => setFailed((prev) => new Set(prev).add(url))}
+      />
     )
   }
 
@@ -239,4 +321,95 @@ export function StoreDetailPreview({ item }: { item: StoreItem }) {
   }
 
   return <StoreCardPreview item={item} />
+}
+
+/** The big preview picture with a small row of thumbnails (and prev/next) when there are several. */
+function PictureGallery({
+  title,
+  pictures,
+  index,
+  onIndex,
+  onFailed,
+}: {
+  title: string
+  pictures: StorePicture[]
+  index: number
+  onIndex: (i: number) => void
+  onFailed: (url: string) => void
+}) {
+  const current = pictures[index]!
+  const many = pictures.length > 1
+  const step = (by: number) => onIndex((index + by + pictures.length) % pictures.length)
+  const navBtn =
+    'absolute top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/70 text-white hover:bg-black/85 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none'
+  return (
+    <div
+      className="space-y-2"
+      role="group"
+      aria-roledescription="carousel"
+      aria-label={`${title} preview pictures`}
+      data-testid="store-detail-gallery"
+    >
+      <div className="relative aspect-video w-full overflow-hidden rounded-panel border border-line bg-surface-2">
+        <img
+          key={current.url}
+          src={current.url}
+          alt={many ? `${title}, picture ${index + 1} of ${pictures.length}` : title}
+          decoding="async"
+          draggable={false}
+          onError={() => onFailed(current.url)}
+          className="h-full w-full object-cover"
+        />
+        {many && (
+          <>
+            <button
+              type="button"
+              aria-label="Previous picture"
+              onClick={() => step(-1)}
+              className={`${navBtn} left-2`}
+            >
+              <CaretLeft size={18} weight="bold" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              aria-label="Next picture"
+              onClick={() => step(1)}
+              className={`${navBtn} right-2`}
+            >
+              <CaretRight size={18} weight="bold" aria-hidden="true" />
+            </button>
+          </>
+        )}
+      </div>
+      {many && (
+        <ul className="flex gap-2 overflow-x-auto pb-1" aria-label="Preview pictures">
+          {pictures.map((p, i) => (
+            <li key={p.url} className="shrink-0">
+              <button
+                type="button"
+                aria-label={`Show picture ${i + 1} of ${pictures.length}`}
+                aria-pressed={i === index}
+                onClick={() => onIndex(i)}
+                className={`block w-24 overflow-hidden rounded-control border focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none ${
+                  i === index
+                    ? 'border-accent-line ring-2 ring-accent-line'
+                    : 'border-line opacity-80 hover:opacity-100'
+                }`}
+              >
+                <img
+                  src={p.url}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  draggable={false}
+                  onError={() => onFailed(p.url)}
+                  className="aspect-video w-full object-cover"
+                />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
 }

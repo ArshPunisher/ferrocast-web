@@ -87,3 +87,25 @@ describe('a layer with a media id in a page that gives the runtime a media resol
     )
   })
 })
+
+describe('a video layer shown as its poster (low motion, e.g. a Store preview)', () => {
+  it('drops a poster picture that fails to load instead of leaving a broken-image icon', () => {
+    rt = createOverlay(root, { mediaUrl: resolve, lowMotion: true })
+    rt.apply(
+      snapshot(
+        {},
+        overlay([
+          layer('vid', {
+            type: 'video',
+            media: '01hx2k3m4n5p6q7r8s9t0webm1',
+            poster: '01hx2k3m4n5p6q7r8s9t0post1',
+          }),
+        ]),
+      ),
+    )
+    const img = deepAll(root, 'img')[0] as HTMLImageElement
+    expect(img.getAttribute('src')).toBe(resolve('01hx2k3m4n5p6q7r8s9t0post1'))
+    img.dispatchEvent(new Event('error'))
+    expect(deepAll(root, 'img')).toHaveLength(0)
+  })
+})

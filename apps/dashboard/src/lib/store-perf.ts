@@ -2,7 +2,7 @@
 // Store overlays, themes, alerts, and widgets inside a temporary hidden test container using
 // the real Ferrocast renderer. Runs strictly locally with zero network calls or telemetry.
 
-import type { Design, Overlay, StoreItem } from '@ferrocast/api'
+import type { Design, Overlay, StoreItem, Widget } from '@ferrocast/api'
 import { buildDesignAlert, createOverlay, type OverlayRuntime } from '@ferrocast/overlays'
 
 export interface LocalPerfReport {
@@ -11,28 +11,61 @@ export interface LocalPerfReport {
   label: string
   mountMs: number
   nodeCount: number
+  /** Layers on air at once: a theme shows one scene at a time, so its biggest scene. */
   layerCount: number
+  /** Video layers decoding at once (a Mac copy or a poster of the same clip is not another one). */
+  videoCount: number
   hasBlurOrFx: boolean
   measuredAt: number
   summary: string
 }
 
 const CACHE = new Map<string, LocalPerfReport>()
+// The first overlay mounted on a page pays one-time costs (its stylesheet, first layout) that no
+// pack causes. One throwaway mount, before the first timed one, keeps them out of every score.
+let warmedUp = false
 
-function analyzeDesignComplexity(d: Design): { layers: number; hasBlurOrFx: boolean } {
+const isVideoLayer = (w: Widget): boolean =>
+  w.kind === 'layer' && (w.config as { type?: unknown }).type === 'video'
+
+/**
+ * What one scene costs while it is on air. A theme's scenes never play together, so a theme is
+ * scored by its heaviest scene, not by the sum of all of them (which also made every theme with
+ * five scenes look five times as big).
+ */
+function analyzeScene(layers: readonly Widget[]): {
+  layers: number
+  videos: number
+  hasBlurOrFx: boolean
+} {
+  return {
+    layers: layers.length,
+    // One decoder per video layer. `alt_media` (the Mac copy) and `poster` are the same clip
+    // shown by another file or as a still: they are not extra layers or extra decoders.
+    videos: layers.filter(isVideoLayer).length,
+    hasBlurOrFx: layers.some((w) => JSON.stringify(w.config).includes('blur')),
+  }
+}
+
+function analyzeDesignComplexity(d: Design): {
+  layers: number
+  videos: number
+  hasBlurOrFx: boolean
+} {
   if (d.kind === 'theme') {
-    const layers = d.content.scenes.reduce((acc, s) => acc + s.layers.length, 0)
-    const hasBlurOrFx = d.content.scenes.some((s) =>
-      s.layers.some((w) => JSON.stringify(w.config).includes('blur') || w.kind === 'alerts'),
+    // The scene that costs the most, taken whole: its layers, clips and effects go together.
+    // (Per-field maxima would mix a layer-heavy scene with a clip-heavy one that never plays.)
+    const cost = (c: ReturnType<typeof analyzeScene>) =>
+      scoreFromMetrics(1.2, Math.max(4, c.layers * 4), c.layers, c.videos, c.hasBlurOrFx).score
+    const scenes = d.content.scenes.map((s) => analyzeScene(s.layers))
+    return scenes.reduce(
+      (worst, c) => (cost(c) < cost(worst) ? c : worst),
+      scenes[0] ?? { layers: 0, videos: 0, hasBlurOrFx: false },
     )
-    return { layers, hasBlurOrFx }
   }
-  if (d.kind === 'scene') {
-    const hasBlurOrFx = d.content.layers.some((w) => JSON.stringify(w.config).includes('blur'))
-    return { layers: d.content.layers.length, hasBlurOrFx }
-  }
+  if (d.kind === 'scene') return analyzeScene(d.content.layers)
   if (d.kind === 'widget') {
-    return { layers: 1, hasBlurOrFx: false }
+    return { layers: 1, videos: 0, hasBlurOrFx: false }
   }
   const hasBlurOrFx = Object.values(d.content.events).some((ev) =>
     ev?.variations.some(
@@ -40,7 +73,13 @@ function analyzeDesignComplexity(d: Design): { layers: number; hasBlurOrFx: bool
         (v.look.motion?.particles ?? 'none') !== 'none' || v.look.css.includes('backdrop-filter'),
     ),
   )
-  return { layers: 4, hasBlurOrFx }
+  // One alert plays at a time: its clip (if any) is one decoder, whatever Mac copy it has.
+  const videos = Object.values(d.content.events).some((ev) =>
+    ev?.variations.some((v) => v.look.media.kind === 'video'),
+  )
+    ? 1
+    : 0
+  return { layers: 4, videos, hasBlurOrFx }
 }
 
 function buildBenchOverlay(d: Design): Overlay | null {
@@ -98,22 +137,24 @@ function buildBenchOverlay(d: Design): Overlay | null {
   return null
 }
 
-function scoreFromMetrics(
+export function scoreFromMetrics(
   mountMs: number,
   nodeCount: number,
   layerCount: number,
-  pkgBytes: number,
+  videoCount: number,
   hasBlurOrFx: boolean,
 ): LocalPerfReport {
   const timePenalty = Math.min(28, Math.max(0, (mountMs - 2) * 1.4))
   const domPenalty = Math.min(24, Math.max(0, (nodeCount - 12) * 0.25))
   const layerPenalty = Math.min(18, Math.max(0, (layerCount - 2) * 1.8))
-  const sizePenalty = Math.min(14, (pkgBytes / (1024 * 1024)) * 3)
+  // A looping clip costs a decoder while it is on air, whatever its file size: the size of the
+  // download says nothing about how hard the pack is to draw, so it is not scored.
+  const videoPenalty = Math.min(24, videoCount * 5)
   const fxPenalty = hasBlurOrFx ? 6 : 0
   const score = Math.round(
     Math.max(
       15,
-      Math.min(100, 100 - timePenalty - domPenalty - layerPenalty - sizePenalty - fxPenalty),
+      Math.min(100, 100 - timePenalty - domPenalty - layerPenalty - videoPenalty - fxPenalty),
     ),
   )
   const tier: LocalPerfReport['tier'] = score >= 82 ? 'light' : score >= 58 ? 'balanced' : 'heavy'
@@ -126,9 +167,10 @@ function scoreFromMetrics(
     mountMs: roundedMs,
     nodeCount,
     layerCount,
+    videoCount,
     hasBlurOrFx,
     measuredAt: Date.now(),
-    summary: `${roundedMs} ms local mount · ${nodeCount} nodes · ${layerCount} layers${hasBlurOrFx ? ' · GPU FX' : ''}`,
+    summary: `${roundedMs} ms local mount · ${nodeCount} nodes · ${layerCount} layers${videoCount > 0 ? ` · ${videoCount} video${videoCount > 1 ? 's' : ''}` : ''}${hasBlurOrFx ? ' · GPU FX' : ''}`,
   }
 }
 
@@ -137,14 +179,22 @@ function scoreFromMetrics(
  * the real measurement waits its turn, and what render may call.
  */
 export function estimateItemPerf(item: StoreItem): LocalPerfReport {
+  const design = item.preview.design
+  if (design) {
+    // The catalog's `layers_hint` adds up every scene of a theme (35 for a five-scene pack);
+    // the design itself says what one scene on air costs.
+    const c = analyzeDesignComplexity(design)
+    const layers = Math.max(1, c.layers)
+    return scoreFromMetrics(
+      1.2,
+      Math.max(4, layers * 4),
+      layers,
+      c.videos,
+      c.hasBlurOrFx || item.kind === 'plugin',
+    )
+  }
   const layers = item.preview.layers_hint ?? 2
-  return scoreFromMetrics(
-    1.2,
-    Math.max(4, layers * 4),
-    layers,
-    item.package.size,
-    item.kind === 'plugin',
-  )
+  return scoreFromMetrics(1.2, Math.max(4, layers * 4), layers, 0, item.kind === 'plugin')
 }
 
 /**
@@ -159,8 +209,12 @@ export function measureItemLocally(item: StoreItem, force = false): LocalPerfRep
   }
 
   let mountMs = 1.2
-  let nodeCount = Math.max(4, (item.preview.layers_hint ?? 2) * 4)
-  let layerCount = item.preview.layers_hint ?? 2
+  // Only without a design is `layers_hint` a guess to start from: it adds up all of a theme's
+  // scenes, so with a design it would put a floor of 4 nodes per hinted layer under the real count.
+  const hasDesign = Boolean(item.preview.design)
+  let nodeCount = hasDesign ? 4 : Math.max(4, (item.preview.layers_hint ?? 2) * 4)
+  let layerCount = hasDesign ? 1 : (item.preview.layers_hint ?? 2)
+  let videoCount = 0
   let hasBlurOrFx = item.kind === 'plugin'
 
   if (typeof document !== 'undefined' && typeof performance !== 'undefined') {
@@ -177,17 +231,17 @@ export function measureItemLocally(item: StoreItem, force = false): LocalPerfRep
 
     let rt: OverlayRuntime | null = null
     let designAlertCleanup: (() => void) | null = null
-    const t0 = performance.now()
+    let t0 = performance.now()
     try {
       const design = item.preview.design
       if (design) {
         const complexity = analyzeDesignComplexity(design)
         layerCount = Math.max(1, complexity.layers)
+        videoCount = complexity.videos
         hasBlurOrFx = complexity.hasBlurOrFx
         const ov = buildBenchOverlay(design)
         if (ov) {
-          rt = createOverlay(inner, { audio: false, fit: 'contain', lowMotion: true })
-          rt.apply({
+          const frame: Parameters<OverlayRuntime['apply']>[0] = {
             v: 1,
             seq: 1,
             type: 'snapshot',
@@ -195,7 +249,20 @@ export function measureItemLocally(item: StoreItem, force = false): LocalPerfRep
               overlay: ov,
               state: { goals: [], labels: {}, viewers: {}, events: [], chat: [] },
             },
-          })
+          }
+          if (!warmedUp) {
+            warmedUp = true
+            const warm = createOverlay(document.createElement('div'), {
+              audio: false,
+              fit: 'contain',
+              lowMotion: true,
+            })
+            warm.apply(frame)
+            warm.destroy()
+            t0 = performance.now()
+          }
+          rt = createOverlay(inner, { audio: false, fit: 'contain', lowMotion: true })
+          rt.apply(frame)
           hidden.getBoundingClientRect()
           nodeCount = Math.max(nodeCount, inner.querySelectorAll('*').length)
         } else if (design.kind === 'alert') {
@@ -267,11 +334,12 @@ export function measureItemLocally(item: StoreItem, force = false): LocalPerfRep
     }
   }
 
-  const report = scoreFromMetrics(mountMs, nodeCount, layerCount, item.package.size, hasBlurOrFx)
+  const report = scoreFromMetrics(mountMs, nodeCount, layerCount, videoCount, hasBlurOrFx)
   CACHE.set(key, report)
   return report
 }
 
 export function clearLocalPerfCache(): void {
   CACHE.clear()
+  warmedUp = false
 }
