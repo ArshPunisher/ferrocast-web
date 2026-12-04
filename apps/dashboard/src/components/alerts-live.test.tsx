@@ -78,9 +78,14 @@ describe('QueuePanel empty/playing transition (Problem 6)', () => {
       host.textContent?.includes('Nothing playing') && host.textContent?.includes('Playing now')
     expect(bothPresentDuringExit).toBe(false)
 
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 250))
-    })
+    // The idle card's exit animation is driven by animation frames, so how long it takes depends
+    // on the machine. Wait for the card to be swapped (a short act per poll so React can flush,
+    // returns as soon as it has), not for a fixed time that a busy machine can overrun.
+    for (let i = 0; i < 250 && !host.textContent?.includes('Playing now'); i++) {
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20))
+      })
+    }
     expect(host.textContent).toContain('Playing now')
     expect(host.textContent).not.toContain('Nothing playing')
   })
