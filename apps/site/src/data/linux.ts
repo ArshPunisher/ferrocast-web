@@ -26,7 +26,7 @@ export const LINUX: DocPage = {
       id: 'ferrocast-linux',
       title: 'Ferrocast runs on Linux',
       paras: [
-        'Ferrocast is free and open source (GPL-3.0). Every release ships three Linux files, all for 64-bit x86 (x86_64 or amd64):',
+        'Ferrocast is free and open source (GPL-3.0). Each stable release ships three Linux files, all for 64-bit x86 (x86_64 or amd64):',
       ],
       bullets: [
         '**AppImage.** Make it executable and run it: `chmod +x Ferrocast_<version>_amd64.AppImage`, then `./Ferrocast_<version>_amd64.AppImage`.',
@@ -57,7 +57,7 @@ export const LINUX: DocPage = {
           ],
           [
             'Several platforms at once',
-            'With Ultra, from their servers.',
+            'With Ultra, from their servers. The free plan sends one wide and one upright stream.',
             'Free, from your PC. Twitch, YouTube, Kick, Facebook and up to 8 servers of your own.',
           ],
           [

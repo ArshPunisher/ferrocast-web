@@ -87,7 +87,7 @@ export const VS_RESTREAM: DocPage = {
     },
     {
       q: 'Does Ferrocast limit how many platforms I can stream to?',
-      a: 'No fee and no limit on streams. The practical limit is your upload speed and your PC.',
+      a: 'No fee, and no limit on how many streams you run. Besides Twitch, YouTube, Kick and Facebook you can add up to 8 servers of your own. In practice the limit is your upload speed and your PC.',
     },
     {
       q: 'Does Ferrocast need an account?',
