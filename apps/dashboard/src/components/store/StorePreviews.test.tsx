@@ -83,6 +83,62 @@ describe('Store card and detail pictures', () => {
     expect(detail.querySelector('[data-testid="store-detail-gallery"]')).toBeNull()
   })
 
+  it('the live fallback of a video theme leaves no broken-picture icon when its poster is missing', async () => {
+    const layer = (id: string, config: Record<string, unknown>) => ({
+      id,
+      kind: 'layer',
+      x: 0,
+      y: 0,
+      w: 1920,
+      h: 1080,
+      config,
+    })
+    const item = {
+      ...(await catalogItem('aurora-pulse', [])),
+      preview: {
+        palette: ['#000000', '#111111', '#222222'],
+        style: 'tech',
+        motion: 'smooth',
+        headline: 'Video',
+        subline: '',
+        layers_hint: 1,
+        design: {
+          id: 'video-theme',
+          kind: 'theme',
+          name: 'Video',
+          content: {
+            scenes: [
+              {
+                key: 'starting_soon',
+                name: 'Starting soon',
+                width: 1920,
+                height: 1080,
+                layers: [
+                  layer('bg', {
+                    type: 'video',
+                    media: '01hx2k3m4n5p6q7r8s9t0webm1',
+                    poster: '01hx2k3m4n5p6q7r8s9t0post1',
+                  }),
+                ],
+              },
+            ],
+          },
+        },
+      },
+    } as unknown as StoreItem
+    const host = await render(<StoreCardPreview item={item} />)
+    const shadow = host.querySelector('[data-overlay-preview] > div')?.shadowRoot
+    expect(shadow).toBeTruthy()
+    // The pack's media is not on this PC before install, so whatever picture the preview tried
+    // for the poster must go when it fails to load.
+    for (const img of Array.from(shadow!.querySelectorAll('img'))) {
+      await act(async () => {
+        img.dispatchEvent(new Event('error'))
+      })
+    }
+    expect(shadow!.querySelectorAll('img')).toHaveLength(0)
+  })
+
   it('the card falls back to the live preview when there is no preview picture', async () => {
     const item = await catalogItem('aurora-pulse', [asset('clip.webm', 'media', 'video/webm')])
     const host = await render(<StoreCardPreview item={item} />)
