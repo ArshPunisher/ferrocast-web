@@ -149,3 +149,45 @@ test('on a phone the table stacks, keeps its header row for screen readers and k
   const box = await link.boundingBox()
   expect(box?.height ?? 99).toBeLessThan(30)
 })
+
+// Claims that were wrong once: keep them true.
+test('upright output is not promised to Twitch or Kick, and Twitch Dual Format is named', async ({
+  page,
+}) => {
+  await page.goto('/features/vertical-dual-output/')
+  const q = page.locator('.qa-list details', { hasText: 'Which destinations can take upright?' })
+  const answer = ((await q.textContent()) ?? '').replace(/\s+/g, ' ')
+  expect(answer).toContain('YouTube Shorts live')
+  expect(answer).toContain('Twitch and Kick take one live stream per channel')
+  expect(answer).not.toMatch(/Twitch, YouTube, Kick, Facebook/)
+  await expect(page.locator('.qa-list summary', { hasText: 'Twitch Dual Format' })).toHaveCount(1)
+  await page.goto('/guides/vertical-and-horizontal-stream/')
+  const body = (await page.locator('main').innerText()).replace(/\s+/g, ' ')
+  expect(body).toContain('Dual Format')
+  expect(body).toContain('does not send Twitch a vertical layout yet')
+})
+
+test('Linux claims match the release files and the capture code', async ({ page }) => {
+  await page.goto('/faq/')
+  // answers sit in closed <details>, so read the text, not what is shown
+  const text = ((await page.locator('main').textContent()) ?? '').replace(/\s+/g, ' ')
+  expect(text).not.toContain('ARM64 Linux')
+  expect(text).toContain('X11')
+  await page.goto('/download/')
+  expect(await page.locator('main').innerText()).not.toMatch(/ARM64/)
+})
+
+test('the download page is not titled as a beta once a stable release exists', async ({ page }) => {
+  await page.goto('/download/')
+  expect(await page.title()).not.toMatch(/beta/i)
+  expect(PAGES.download.title).not.toMatch(/beta/i)
+  expect(PAGES.download.description).not.toMatch(/beta/i)
+})
+
+test('the home setup step starts with the Studio and keeps OBS as an option', async ({ page }) => {
+  await page.goto('/')
+  const steps = page.locator('.steps li')
+  await expect(steps.nth(2).locator('h3')).toHaveText('Go live')
+  await expect(steps.nth(2)).toContainText('Ferrocast’s own Studio')
+  await expect(steps.nth(2)).toContainText('Prefer OBS?')
+})
