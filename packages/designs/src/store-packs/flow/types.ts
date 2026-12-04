@@ -69,6 +69,8 @@ export interface FlowPackSpec {
     readonly textAnim?: TextAnim
     readonly split?: 'letters' | 'words'
     readonly weight: number
+    /** How wide the title face runs, as a factor on the default letter width (a pixel font is wide). */
+    readonly wide?: number
     readonly uppercase?: boolean
     readonly letterSpacing?: number
     readonly shadow?: LayerShadow
@@ -94,6 +96,16 @@ export interface FlowPackSpec {
     readonly game: string
     readonly alert: string
   }
+  /** The countdown's colour when the accent would vanish into the art. */
+  readonly timerColor?: string
   readonly camVariant?: 'hud' | 'tube' | 'sketch' | 'film' | 'holo' | 'vhs' | 'circle' | 'deco'
   readonly alert: FlowAlertSpec
+}
+
+/** What an alert-only pack (a mascot) needs: the alert part of a pack spec, and no scenes. */
+export type FlowAlertOnlySpec = Pick<
+  FlowPackSpec,
+  'id' | 'name' | 'description' | 'tags' | 'palette' | 'fonts' | 'alert' | 'minAppVersion'
+> & {
+  readonly media: { readonly loop?: MediaVideo; readonly alert?: FlowPackSpec['media']['alert'] }
 }

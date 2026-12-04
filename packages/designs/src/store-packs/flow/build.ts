@@ -23,7 +23,7 @@ import {
   type Box,
 } from '../../kit'
 import { area, biggestSide, last, parseGrid, subtract, type Grid } from './grid'
-import type { FlowPackSpec, FlowSceneName, MediaFile, MediaVideo } from './types'
+import type { FlowAlertOnlySpec, FlowPackSpec, FlowSceneName, MediaFile, MediaVideo } from './types'
 
 /** Families Ferrocast ships (apps/overlays/src/design/fonts.ts): a pack using another needs 4.1. */
 export const SHIPPED_FONTS: readonly string[] = [
@@ -70,7 +70,7 @@ const ORIGIN = (id: string) => ({ type: 'import' as const, from: `store:${id}` }
 const designId = (id: string, part: string) => `store.${id}.${part}`
 
 /** The lowest app version a pack runs right on. */
-export function minAppFor(spec: FlowPackSpec): string {
+export function minAppFor(spec: FlowAlertOnlySpec): string {
   if (spec.minAppVersion) return spec.minAppVersion
   const needsFont = [spec.fonts.display, spec.fonts.body].some((f) => !SHIPPED_FONTS.includes(f))
   // The alert's Mac copy (`alt_ref`) is read by 4.1 and newer; older apps would show a black box.
@@ -79,7 +79,9 @@ export function minAppFor(spec: FlowPackSpec): string {
 }
 
 /** Every file the pack bundles, once each. */
-export function packMedia(spec: FlowPackSpec): MediaFile[] {
+export function packMedia(
+  spec: FlowAlertOnlySpec & { media: { scenes?: FlowPackSpec['media']['scenes'] } },
+): MediaFile[] {
   const out = new Map<string, MediaFile>()
   const add = (v: MediaVideo | undefined): void => {
     if (!v) return
@@ -92,10 +94,10 @@ export function packMedia(spec: FlowPackSpec): MediaFile[] {
 }
 
 /** A font size that fits `words` in a box (one line, or two when the box is tall). */
-export function fitSize(words: string, b: Box, maxSize: number, upper: boolean): number {
+export function fitSize(words: string, b: Box, maxSize: number, upper: boolean, wide = 1): number {
   const [, , w, h] = b
   const chars = Math.max(1, Array.from(words).length)
-  const perChar = upper ? 0.66 : 0.56
+  const perChar = (upper ? 0.66 : 0.56) * wide
   const lines = h >= 220 && chars > 14 ? 2 : 1
   const byWidth = (w * 0.94) / ((chars / lines) * perChar)
   const byHeight = (h * 0.86) / lines / 1.1
@@ -127,7 +129,7 @@ function titleLayer(spec: FlowPackSpec, g: Grid, name: FlowSceneName): Widget[] 
       text('title', t, {
         text: title,
         font: spec.fonts.display,
-        size: fitSize(title, t, 200, upper),
+        size: fitSize(title, t, 200, upper, spec.title.wide),
         weight: spec.title.weight,
         color: spec.palette.text,
         align: t[0] + t[2] / 2 > 1100 && t[0] > 900 ? 'right' : t[0] < 400 ? 'left' : 'center',
@@ -395,7 +397,7 @@ export function buildFlowTheme(spec: FlowPackSpec): ThemeDesign {
             font: spec.fonts.display,
             size: Math.round(Math.min(120, timer[3] * 0.8)),
             weight: spec.title.weight,
-            color: spec.palette.accent,
+            color: spec.timerColor ?? spec.palette.accent,
             align: 'center',
             shadow: 'glow',
             countdown_look: 'digital',
@@ -431,7 +433,7 @@ export function buildFlowTheme(spec: FlowPackSpec): ThemeDesign {
   return { ...design, schema: requiredDesignSchema(design) } as ThemeDesign
 }
 
-export function buildFlowAlert(spec: FlowPackSpec): AlertDesign {
+export function buildFlowAlert(spec: FlowAlertOnlySpec): AlertDesign {
   const a = spec.alert
   const look: Partial<AlertLook> = {
     frame: a.frame,

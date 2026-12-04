@@ -2,8 +2,10 @@
 // JPEG poster, and a VP9 WebM alert clip (black background). Files are named by their SHA-256
 // under `store-media/<pack>/` and listed in `src/store-packs/flow/media/<pack>.ts`.
 //
+//   node scripts/prepare-flow-media.mjs <pack-id> [--orig]   (everything from flow-sources.json)
 //   node scripts/prepare-flow-media.mjs <pack-id> --loop <starting.mp4> [--alert <alert.mp4>]
 //        [--alert-crop <w>:<h>:<x>:<y>]     trim the alert clip before keying it
+//        [--brb <brb.mp4>]                  a calmer loop for the BRB scene
 //        [--crop <scene>=<w>:<h>:<x>:<y>]   a cut of the loop (source pixels) for one scene,
 //                                           e.g. just_chatting=440:720:140:0 for a tall art panel
 //
@@ -24,13 +26,30 @@ const opt = (name) => {
   const i = args.indexOf(name)
   return i >= 0 ? args[i + 1] : undefined
 }
-const loop = opt('--loop')
-const alert = opt('--alert')
-const crop = opt('--crop')
-const alertCrop = opt('--alert-crop')
-if (!id || !/^[a-z0-9][a-z0-9-]{1,40}$/.test(id) || !loop) {
+// Sources come from flow-sources.json (the pack's entry); flags override them. `--orig` builds
+// from the untouched Flow downloads (watermark kept) instead of the delogo'd clips.
+const sources = JSON.parse(readFileSync(join(here, 'flow-sources.json'), 'utf8'))
+const entry = sources.packs[id ?? '']
+const flowDir = process.env.FLOW_DIR ?? resolve(root, sources.flowDir)
+const pick = (kind) => {
+  const f = args.includes('--orig') ? entry?.orig?.[kind] : entry?.files?.[kind]
+  return f ? join(flowDir, f) : undefined
+}
+const loop = opt('--loop') ?? pick('loop')
+// An explicit flag wins over the configured source for the same output.
+const alert = opt('--alert') ?? (opt('--mascot') ? undefined : pick('alert'))
+const brb = opt('--brb') ?? (opt('--crop')?.startsWith('brb=') ? undefined : pick('brb'))
+// A mascot clip that is already keyed (alpha WebM), or, with --orig, the green-screen original.
+const mascot = opt('--mascot') ?? pick('alertAlpha') ?? pick('alertGreen')
+const mascotGreen = args.includes('--orig') && !opt('--mascot') && Boolean(entry?.orig?.alertGreen)
+const crop = opt('--crop') ?? entry?.sceneCrop
+const alertCrop = opt('--alert-crop') ?? entry?.alertCrop
+if (!id || !/^[a-z0-9][a-z0-9-]{1,40}$/.test(id) || !(loop || mascot)) {
   console.error(
-    'usage: prepare-flow-media.mjs <pack-id> --loop <starting.mp4> [--alert <alert.mp4>]',
+    'usage: prepare-flow-media.mjs <pack-id> [--orig]   (pack listed in flow-sources.json)',
+  )
+  console.error(
+    '   or: prepare-flow-media.mjs <pack-id> --loop <starting.mp4> [--alert <alert.mp4>]',
   )
   process.exit(2)
 }
@@ -81,23 +100,25 @@ function keep(tmpFile, ext, mime) {
 }
 
 const manifest = {}
-vp9(resolve(loop), join(tmp, 'loop.webm'), 36)
-ff(
-  '-i',
-  resolve(loop),
-  '-frames:v',
-  '1',
-  '-vf',
-  'scale=1280:720',
-  '-q:v',
-  '4',
-  join(tmp, 'poster.jpg'),
-)
-manifest.loop = {
-  webm: keep(join(tmp, 'loop.webm'), 'webm', 'video/webm'),
-  poster: keep(join(tmp, 'poster.jpg'), 'jpg', 'image/jpeg'),
+if (loop) {
+  vp9(resolve(loop), join(tmp, 'loop.webm'), 36)
+  ff(
+    '-i',
+    resolve(loop),
+    '-frames:v',
+    '1',
+    '-vf',
+    'scale=1280:720',
+    '-q:v',
+    '4',
+    join(tmp, 'poster.jpg'),
+  )
+  manifest.loop = {
+    webm: keep(join(tmp, 'loop.webm'), 'webm', 'video/webm'),
+    poster: keep(join(tmp, 'poster.jpg'), 'jpg', 'image/jpeg'),
+  }
 }
-if (crop) {
+if (crop && loop) {
   const m = /^(starting_soon|brb|ending|just_chatting)=(\d+):(\d+):(\d+):(\d+)$/.exec(crop)
   if (!m) throw new Error('--crop wants <scene>=<w>:<h>:<x>:<y>')
   const [, scene, w, h, x, y] = m
@@ -120,10 +141,86 @@ if (crop) {
   vp9(cut, join(tmp, 'scene.webm'), 36)
   ff('-i', cut, '-frames:v', '1', '-q:v', '4', join(tmp, 'scene.jpg'))
   manifest.scenes = {
+    ...manifest.scenes,
     [scene]: {
       webm: keep(join(tmp, 'scene.webm'), 'webm', 'video/webm'),
       poster: keep(join(tmp, 'scene.jpg'), 'jpg', 'image/jpeg'),
     },
+  }
+}
+if (brb) {
+  vp9(resolve(brb), join(tmp, 'brb.webm'), 36)
+  ff(
+    '-i',
+    resolve(brb),
+    '-frames:v',
+    '1',
+    '-vf',
+    'scale=1280:720',
+    '-q:v',
+    '4',
+    join(tmp, 'brb.jpg'),
+  )
+  manifest.scenes = {
+    ...manifest.scenes,
+    brb: {
+      webm: keep(join(tmp, 'brb.webm'), 'webm', 'video/webm'),
+      poster: keep(join(tmp, 'brb.jpg'), 'jpg', 'image/jpeg'),
+    },
+  }
+}
+if (mascot) {
+  // A mascot (Cinder): already cut out, so no keying of our own. The WebM keeps its alpha; the Mac
+  // copy is the same picture as HEVC with alpha (premultiplied colour). A green-screen original
+  // is keyed with the same chromakey the Flow clips were made with.
+  const m = /^(\d+):(\d+):(\d+):(\d+)$/.exec(alertCrop ?? '')
+  const cut = m ? `crop=${m[1]}:${m[2]}:${m[3]}:${m[4]},` : ''
+  const key = mascotGreen
+    ? 'chromakey=0x00FF00:0.18:0.08,despill=type=green:mix=0.5:expand=0.2,'
+    : ''
+  const input = mascotGreen
+    ? ['-i', resolve(mascot)]
+    : ['-c:v', 'libvpx-vp9', '-i', resolve(mascot)]
+  ff(
+    ...input,
+    '-vf',
+    `${cut}${key}format=yuva420p`,
+    '-an',
+    '-c:v',
+    'libvpx-vp9',
+    '-b:v',
+    '0',
+    '-crf',
+    '30',
+    '-row-mt',
+    '1',
+    '-pix_fmt',
+    'yuva420p',
+    '-auto-alt-ref',
+    '0',
+    join(tmp, 'alert.webm'),
+  )
+  ff(
+    ...input,
+    '-filter_complex',
+    `[0:v]${cut}${key}format=rgba,split=2[a][b];[b]alphaextract,split=2[al1][al2];` +
+      `[a]format=gbrp[c];[c][al1]premultiply[pm];[pm][al2]alphamerge,format=bgra`,
+    '-an',
+    '-c:v',
+    'hevc_videotoolbox',
+    '-alpha_quality',
+    '0.8',
+    '-b:v',
+    '3M',
+    '-tag:v',
+    'hvc1',
+    '-movflags',
+    '+faststart',
+    join(tmp, 'alert-mac.mp4'),
+  )
+  manifest.alert = {
+    webm: keep(join(tmp, 'alert.webm'), 'webm', 'video/webm'),
+    mac: keep(join(tmp, 'alert-mac.mp4'), 'mp4', 'video/mp4'),
   }
 }
 if (alert) {
@@ -138,14 +235,26 @@ if (alert) {
   //  alpha = max(soft, matte). WebM: straight colour (rgb / alpha). Mac HEVC: premultiplied.
   // Settings per pack live in flow-alert-keys.json so a re-run gives the same key.
   const keys = JSON.parse(readFileSync(join(here, 'flow-alert-keys.json'), 'utf8'))
-  const K = { ...keys.default, ...(keys[id] ?? {}) }
+  const { streak, ...K } = { ...keys.default, ...(keys[id] ?? {}) }
   for (const [name, v] of Object.entries(K)) {
     if (!Number.isFinite(v) || v < 0)
       throw new Error(`flow-alert-keys.json: ${name} must be a number >= 0`)
   }
+  // `streak` removes a full-width light streak (the owner bans light sweeps): between t0 and t1
+  // seconds, a band `h` px each side of row `y`, outside `x` px from the centre, is painted over
+  // with the picture 70 rows below, so the haze and smoke carry on and no gap shows.
+  // `vignette` (0..1) fades the key to clear towards the edges in an oval, for a burst that
+  // lights the whole backdrop; 0 keeps just the plain edge fade.
+  if (streak) {
+    for (const n of ['y', 'h', 'x', 't0', 't1'])
+      if (!Number.isFinite(streak[n]) || streak[n] < 0)
+        throw new Error(`flow-alert-keys.json: streak.${n} must be a number >= 0`)
+    if (streak.t1 <= streak.t0 || streak.h < 1)
+      throw new Error('flow-alert-keys.json: streak needs t1 > t0 and h >= 1')
+  }
   if (K.edge < 1) throw new Error('flow-alert-keys.json: edge must be at least 1')
   if (K.top <= K.floor) throw new Error('flow-alert-keys.json: top must be above floor')
-  console.log(`${id}: alert key ${JSON.stringify(K)}`)
+  console.log(`${id}: alert key ${JSON.stringify({ ...K, streak })}`)
   const trim = alertCrop
     ? (() => {
         const m = /^(\d+):(\d+):(\d+):(\d+)$/.exec(alertCrop)
@@ -153,6 +262,24 @@ if (alert) {
         return `crop=${m[1]}:${m[2]}:${m[3]}:${m[4]},`
       })()
     : ''
+  const vignette =
+    K.vignette > 0 ? `*clip((1-hypot((X-W/2)/(W/2),(Y-H/2)/(H/2)))/${K.vignette},0,1)` : ''
+  const size = /^(\d+):(\d+)/.exec(alertCrop ?? '')
+  if (streak && !size) throw new Error('streak needs --alert-crop (the clip size)')
+  // The mask clip must be exactly as long as the alert (the merge runs while both inputs last).
+  const seconds = streak
+    ? execFileSync(
+        'ffprobe',
+        ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', resolve(alert)],
+        { encoding: 'utf8' },
+      ).trim()
+    : '0'
+  const head = streak
+    ? `[0:v]${trim}format=gbrp,split=2[o][sh];[sh]crop=iw:ih-70:0:70,pad=${size[1]}:${size[2]}:0:0[shf];` +
+      `nullsrc=s=${size[1]}x${size[2]}:r=24:d=${seconds},format=gray,` +
+      `geq=lum='255*between(T,${streak.t0},${streak.t1})*max(0,1-pow((Y-${streak.y})/${streak.h},2))*clip((abs(X-W/2)-${streak.x})/40,0,1)',` +
+      `format=gbrp[mk];[o][shf][mk]maskedmerge,split=3[c][p][q];`
+    : `[0:v]${trim}format=gbrp,split=3[c][p][q];`
   const t = `clip((val-${K.floor})/(${K.top}-${K.floor}),0,1)`
   const closing =
     `gblur=sigma=${K.close},lut=y='if(gt(val,${K.grow}),255,0)',` +
@@ -169,12 +296,12 @@ if (alert) {
     `[lm][chroma]blend=all_expr='if(lt(B,${K.chroma}),A,0)',${closing}[matte];` +
     `[soft][matte]blend=all_mode=lighten,` +
     // The clip is cropped to the emblem's box: fade the edges so smoke is never cut off hard.
-    `geq=lum='lum(X,Y)*min(1,min(X,W-1-X)/${K.edge})*min(1,min(Y,H-1-Y)/${K.edge})'`
+    `geq=lum='lum(X,Y)*min(1,min(X,W-1-X)/${K.edge})*min(1,min(Y,H-1-Y)/${K.edge})${vignette}'`
   ff(
     '-i',
     resolve(alert),
     '-filter_complex',
-    `[0:v]${trim}format=gbrp,split=3[c][p][q];${alpha},split=2[a1][a2];` +
+    `${head}${alpha},split=2[a1][a2];` +
       `[c][a1]unpremultiply[u];[u][a2]alphamerge,format=yuva420p`,
     '-an',
     '-c:v',
@@ -195,7 +322,7 @@ if (alert) {
     '-i',
     resolve(alert),
     '-filter_complex',
-    `[0:v]${trim}format=gbrp,split=3[c][p][q];${alpha},split=3[a1][a2][a3];` +
+    `${head}${alpha},split=3[a1][a2][a3];` +
       `[c][a1]unpremultiply[u];[u][a2]premultiply[pm];[pm][a3]alphamerge,format=bgra`,
     '-an',
     '-c:v',
@@ -221,11 +348,11 @@ renameSync(stage, outDir)
 const name = id.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase())
 writeFileSync(
   join(root, 'src/store-packs/flow/media', `${id}.ts`),
-  `// Written by scripts/prepare-flow-media.mjs: do not edit.\nimport type { MediaFile } from '../types'\n\nexport const ${name}Media = ${JSON.stringify(manifest, null, 2)} as const satisfies {\n  loop: { webm: MediaFile; poster: MediaFile }\n  scenes?: Partial<Record<'starting_soon' | 'brb' | 'ending' | 'just_chatting', { webm: MediaFile; poster: MediaFile }>>\n  alert?: { webm: MediaFile; mac: MediaFile }\n}\n`,
+  `// Written by scripts/prepare-flow-media.mjs: do not edit.\nimport type { MediaFile } from '../types'\n\nexport const ${name}Media = ${JSON.stringify(manifest, null, 2)} as const satisfies {\n  loop?: { webm: MediaFile; poster: MediaFile }\n  scenes?: Partial<Record<'starting_soon' | 'brb' | 'ending' | 'just_chatting', { webm: MediaFile; poster: MediaFile }>>\n  alert?: { webm: MediaFile; mac: MediaFile }\n}\n`,
 )
 const total = [
-  manifest.loop.webm,
-  manifest.loop.poster,
+  manifest.loop?.webm,
+  manifest.loop?.poster,
   manifest.alert?.webm,
   manifest.alert?.mac,
   ...Object.values(manifest.scenes ?? {}).flatMap((v) => [v.webm, v.poster]),

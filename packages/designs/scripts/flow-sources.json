@@ -1,83 +1,368 @@
 {
-  "_about": "Where each Flow pack's clips come from (paths under design/overlay-art/flow). delogo=true means Flow's sparkle watermark was painted out with ffmpeg delogo (box 1128:568:64:64); `raw` is the untouched Flow download, so the originals can be swapped in if the owner decides. Nothing is published until that decision.",
+  "_about": "Where each Flow pack's clips come from (paths under flowDir). `files` are the delogo'd clips (Flow's sparkle watermark painted out with ffmpeg delogo, box 1128:568:64:64); `orig` are the untouched Flow downloads with the mark kept, built with `prepare-flow-media.mjs <pack> --orig`. `delogo` says which clips in `files` were painted. The owner decides which set ships; nothing is published until then. BRB loops were never delogo'd. Orig loops are not crossfaded (a small jump at the loop point).",
+  "flowDir": "../../../design/overlay-art/flow",
   "packs": {
     "vector-ops": {
-      "loop": "vo/vo_starting.mp4",
-      "alert": "vo/vo_alert.mp4",
-      "raw": {
-        "loop": "_raw/vo_starting.mp4",
-        "alert": "_raw/vo_alert.mp4"
+      "files": {
+        "loop": "vo/vo_starting.mp4",
+        "alert": "vo/vo_alert.mp4",
+        "brb": "brb/vo_brb.mp4"
+      },
+      "orig": {
+        "loop": "vo/vo_starting_orig.mp4",
+        "alert": "vo/vo_alert_orig.mp4",
+        "brb": "brb/vo_brb_orig.mp4"
       },
       "delogo": {
         "loop": true,
         "alert": true,
-        "box": "1128:568:64:64"
-      }
+        "brb": false
+      },
+      "alertCrop": "1000:720:140:0",
+      "sceneCrop": "just_chatting=440:720:140:0"
     },
     "night-raven": {
-      "loop": "nr/nr_starting.mp4",
-      "alert": "nr/nr_alert.mp4",
-      "raw": {
-        "loop": "_raw/nr_starting.mp4",
-        "alert": "_raw/nr_alert.mp4"
+      "files": {
+        "loop": "nr/nr_starting.mp4",
+        "alert": "nr/nr_alert.mp4",
+        "brb": "brb/nr_brb.mp4"
+      },
+      "orig": {
+        "loop": "nr/nr_starting_orig.mp4",
+        "alert": "nr/nr_alert_orig.mp4",
+        "brb": "brb/nr_brb_orig.mp4"
       },
       "delogo": {
         "loop": true,
         "alert": true,
-        "box": "1128:568:64:64"
-      }
+        "brb": false
+      },
+      "alertCrop": "1000:720:140:0",
+      "sceneCrop": "just_chatting=520:720:720:0"
     },
     "viper-sight": {
-      "loop": "vs/vs_starting.mp4",
-      "alert": "vs/vs_alert.mp4",
-      "raw": {
-        "loop": "_raw/vs_starting.mp4",
-        "alert": "_raw/vs_alert.mp4"
+      "files": {
+        "loop": "vs/vs_starting.mp4",
+        "alert": "vs/vs_alert.mp4"
+      },
+      "orig": {
+        "loop": "vs/vs_starting_orig.mp4",
+        "alert": "vs/vs_alert_orig.mp4"
       },
       "delogo": {
         "loop": true,
         "alert": true,
-        "box": "1128:568:64:64"
-      }
+        "brb": false
+      },
+      "alertCrop": "1000:720:140:0",
+      "sceneCrop": "just_chatting=440:720:420:0"
     },
     "iron-wolf": {
-      "loop": "iw/iw_starting.mp4",
-      "alert": "iw/iw_alert.mp4",
-      "raw": {
-        "loop": "_raw/iw_starting.mp4",
-        "alert": "_raw/iw_alert.mp4"
+      "files": {
+        "loop": "iw/iw_starting.mp4",
+        "alert": "iw/iw_alert.mp4"
+      },
+      "orig": {
+        "loop": "iw/iw_starting_orig.mp4",
+        "alert": "iw/iw_alert_orig.mp4"
       },
       "delogo": {
         "loop": true,
         "alert": true,
-        "box": "1128:568:64:64"
-      }
+        "brb": false
+      },
+      "alertCrop": "1000:720:140:0",
+      "sceneCrop": "just_chatting=520:720:700:0"
     },
     "phoenix-rise": {
-      "loop": "pr/pr_starting.mp4",
-      "alert": "pr/pr_alert.mp4",
-      "raw": {
-        "loop": "_raw/pr_starting.mp4",
-        "alert": "_raw/pr_alert.mp4"
+      "files": {
+        "loop": "pr/pr_starting.mp4",
+        "alert": "pr/pr_alert.mp4",
+        "brb": "brb/pr_brb.mp4"
+      },
+      "orig": {
+        "loop": "pr/pr_starting_orig.mp4",
+        "alert": "pr/pr_alert_orig.mp4",
+        "brb": "brb/pr_brb_orig.mp4"
       },
       "delogo": {
         "loop": true,
         "alert": true,
-        "box": "1128:568:64:64"
-      }
+        "brb": false
+      },
+      "alertCrop": "1000:720:140:0",
+      "sceneCrop": "just_chatting=1280:240:0:100"
     },
     "oni-blade": {
-      "loop": "ob/ob_starting.mp4",
-      "alert": "ob/ob_alert.mp4",
-      "raw": {
-        "loop": "_raw/ob_starting.mp4",
-        "alert": "_raw/ob_alert.mp4"
+      "files": {
+        "loop": "ob/ob_starting.mp4",
+        "alert": "ob/ob_alert.mp4",
+        "brb": "brb/ob_brb.mp4"
+      },
+      "orig": {
+        "loop": "ob/ob_starting_orig.mp4",
+        "alert": "ob/ob_alert_orig.mp4",
+        "brb": "brb/ob_brb_orig.mp4"
       },
       "delogo": {
         "loop": true,
         "alert": true,
-        "box": "1128:568:64:64"
-      }
+        "brb": false
+      },
+      "alertCrop": "1000:720:140:0",
+      "sceneCrop": "just_chatting=540:480:0:240"
+    },
+    "cinder": {
+      "files": {
+        "alertAlpha": "cinder/cinder_alert_alpha.webm"
+      },
+      "orig": {
+        "alertGreen": "cinder/cinder_alert_orig.mp4"
+      },
+      "delogo": {
+        "alertAlpha": true
+      },
+      "alertCrop": "1000:720:140:0"
+    },
+    "mochi-meadow": {
+      "files": {
+        "loop": "mm/mm_starting.mp4",
+        "alert": "mm/mm_alert.mp4"
+      },
+      "orig": {
+        "loop": "mm/mm_starting_orig.mp4",
+        "alert": "mm/mm_alert_orig.mp4"
+      },
+      "delogo": {
+        "loop": true,
+        "alert": true
+      },
+      "alertCrop": "1000:720:140:0",
+      "sceneCrop": "just_chatting=1280:80:0:480"
+    },
+    "hollow-hour": {
+      "files": {
+        "loop": "hh/hh_starting.mp4",
+        "alert": "hh/hh_alert.mp4"
+      },
+      "orig": {
+        "loop": "hh/hh_starting_orig.mp4",
+        "alert": "hh/hh_alert_orig.mp4"
+      },
+      "delogo": {
+        "loop": true,
+        "alert": true
+      },
+      "alertCrop": "1000:720:140:0",
+      "sceneCrop": "just_chatting=280:720:920:0"
+    },
+    "kitsune-dawn": {
+      "files": {
+        "loop": "kd/kd_starting.mp4",
+        "alert": "kd/kd_alert.mp4"
+      },
+      "orig": {
+        "loop": "kd/kd_starting_orig.mp4",
+        "alert": "kd/kd_alert_orig.mp4"
+      },
+      "delogo": {
+        "loop": true,
+        "alert": true
+      },
+      "alertCrop": "1000:720:140:0",
+      "sceneCrop": "just_chatting=280:720:420:0"
+    },
+    "rookline": {
+      "files": {
+        "loop": "rl/rl_starting.mp4",
+        "alert": "rl/rl_alert.mp4"
+      },
+      "orig": {
+        "loop": "rl/rl_starting_orig.mp4",
+        "alert": "rl/rl_alert_orig.mp4"
+      },
+      "delogo": {
+        "loop": true,
+        "alert": true
+      },
+      "alertCrop": "1000:720:140:0",
+      "sceneCrop": "just_chatting=1280:160:0:120"
+    },
+    "chrome-alley": {
+      "files": {
+        "loop": "ca/ca_starting.mp4",
+        "alert": "ca/ca_alert.mp4"
+      },
+      "orig": {
+        "loop": "ca/ca_starting_orig.mp4",
+        "alert": "ca/ca_alert_orig.mp4"
+      },
+      "delogo": {
+        "loop": true,
+        "alert": true
+      },
+      "alertCrop": "1000:720:140:0",
+      "sceneCrop": "just_chatting=1260:720:20:0"
+    },
+    "window-seat": {
+      "files": {
+        "loop": "ws/ws_starting.mp4",
+        "alert": "ws/ws_alert.mp4"
+      },
+      "orig": {
+        "loop": "ws/ws_starting_orig.mp4",
+        "alert": "ws/ws_alert_orig.mp4"
+      },
+      "delogo": {
+        "loop": true,
+        "alert": true
+      },
+      "alertCrop": "1000:720:140:0",
+      "sceneCrop": "just_chatting=1280:244:0:476"
+    },
+    "pixel-pier": {
+      "files": {
+        "loop": "pp/pp_starting.mp4",
+        "alert": "pp/pp_alert.mp4"
+      },
+      "orig": {
+        "loop": "pp/pp_starting_orig.mp4",
+        "alert": "pp/pp_alert_orig.mp4"
+      },
+      "delogo": {
+        "loop": true,
+        "alert": true
+      },
+      "alertCrop": "1000:720:140:0",
+      "sceneCrop": "just_chatting=1280:80:0:480"
+    },
+    "emberhold": {
+      "files": {
+        "loop": "eh/eh_starting.mp4",
+        "alert": "eh/eh_alert.mp4"
+      },
+      "orig": {
+        "loop": "eh/eh_starting_orig.mp4",
+        "alert": "eh/eh_alert_orig.mp4"
+      },
+      "delogo": {
+        "loop": true,
+        "alert": true
+      },
+      "alertCrop": "1000:720:140:0",
+      "sceneCrop": "just_chatting=1280:334:0:233"
+    },
+    "orbit-drift": {
+      "files": {
+        "loop": "od/od_starting.mp4",
+        "alert": "od/od_alert.mp4"
+      },
+      "orig": {
+        "loop": "od/od_starting_orig.mp4",
+        "alert": "od/od_alert_orig.mp4"
+      },
+      "delogo": {
+        "loop": true,
+        "alert": true
+      },
+      "alertCrop": "1000:720:140:0",
+      "sceneCrop": "just_chatting=1280:212:0:373"
+    },
+    "spraycan-row": {
+      "files": {
+        "loop": "sr/sr_starting.mp4",
+        "alert": "sr/sr_alert.mp4"
+      },
+      "orig": {
+        "loop": "sr/sr_starting_orig.mp4",
+        "alert": "sr/sr_alert_orig.mp4"
+      },
+      "delogo": {
+        "loop": true,
+        "alert": true
+      },
+      "alertCrop": "1000:720:140:0",
+      "sceneCrop": "just_chatting=308:720:785:0"
+    },
+    "still-pond": {
+      "files": {
+        "loop": "sp/sp_starting.mp4",
+        "alert": "sp/sp_alert.mp4"
+      },
+      "orig": {
+        "loop": "sp/sp_starting_orig.mp4",
+        "alert": "sp/sp_alert_orig.mp4"
+      },
+      "delogo": {
+        "loop": true,
+        "alert": true
+      },
+      "alertCrop": "1000:720:140:0",
+      "sceneCrop": "just_chatting=320:720:480:0"
+    },
+    "sunset-plaza": {
+      "files": {
+        "loop": "sx/sx_starting.mp4",
+        "alert": "sx/sx_alert.mp4"
+      },
+      "orig": {
+        "loop": "sx/sx_starting_orig.mp4",
+        "alert": "sx/sx_alert_orig.mp4"
+      },
+      "delogo": {
+        "loop": true,
+        "alert": true
+      },
+      "alertCrop": "1000:720:140:0",
+      "sceneCrop": "just_chatting=1280:320:0:80"
+    },
+    "redline-run": {
+      "files": {
+        "loop": "rr/rr_starting.mp4",
+        "alert": "rr/rr_alert.mp4"
+      },
+      "orig": {
+        "loop": "rr/rr_starting_orig.mp4",
+        "alert": "rr/rr_alert_orig.mp4"
+      },
+      "delogo": {
+        "loop": true,
+        "alert": true
+      },
+      "alertCrop": "1000:720:140:0",
+      "sceneCrop": "just_chatting=566:720:714:0"
+    },
+    "lantern-reef": {
+      "files": {
+        "loop": "lr/lr_starting.mp4",
+        "alert": "lr/lr_alert.mp4"
+      },
+      "orig": {
+        "loop": "lr/lr_starting_orig.mp4",
+        "alert": "lr/lr_alert_orig.mp4"
+      },
+      "delogo": {
+        "loop": true,
+        "alert": true
+      },
+      "alertCrop": "1000:720:140:0",
+      "sceneCrop": "just_chatting=1170:720:110:0"
+    },
+    "obsidian-gilt": {
+      "files": {
+        "loop": "og/og_starting.mp4",
+        "alert": "og/og_alert.mp4"
+      },
+      "orig": {
+        "loop": "og/og_starting_orig.mp4",
+        "alert": "og/og_alert_orig.mp4"
+      },
+      "delogo": {
+        "loop": true,
+        "alert": true
+      },
+      "alertCrop": "1000:720:140:0",
+      "sceneCrop": "just_chatting=320:720:480:0"
     }
   }
 }
