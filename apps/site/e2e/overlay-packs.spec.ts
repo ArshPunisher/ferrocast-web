@@ -137,10 +137,18 @@ for (const path of ['/overlays/', '/overlays/window-seat/', '/overlays/cinder/']
         await new Promise((r) => setTimeout(r, 60))
       }
     })
-    const broken = await page.evaluate(() =>
-      [...document.images].filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.src),
-    )
-    expect(broken).toEqual([])
+    // A lazy picture can still be loading after the scroll: wait until none is broken.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() =>
+            [...document.images]
+              .filter((i) => !i.complete || i.naturalWidth === 0)
+              .map((i) => i.src),
+          ),
+        { timeout: 15_000 },
+      )
+      .toEqual([])
     const r = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
       .analyze()
