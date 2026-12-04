@@ -61,6 +61,8 @@ export interface FlowPackSpec {
   readonly tags: { readonly style: StyleTag; readonly motion: MotionTag }
   /** Lowest Ferrocast the pack runs right on (a font that ships later raises it). */
   readonly minAppVersion?: string
+  /** The store version the pack ships at (default 1.0.0); raise it when the pack's files change. */
+  readonly version?: string
   readonly palette: FlowPalette
   readonly fonts: { readonly display: string; readonly body: string }
   readonly title: {

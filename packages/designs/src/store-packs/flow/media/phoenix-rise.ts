@@ -4,10 +4,10 @@ import type { MediaFile } from '../types'
 export const phoenixRiseMedia = {
   loop: {
     webm: {
-      sha256: 'acd3cb1a78d473134fa5327a014d2d072bf8c1efeaa9e6742047a29164a86887',
+      sha256: '783632de49347a8ca21fdcca529c951212c7c3dfe84e7ab683e5c06b6a0cc37e',
       mime: 'video/webm',
       bytes: 1756749,
-      file: 'phoenix-rise/acd3cb1a78d473134fa5327a014d2d072bf8c1efeaa9e6742047a29164a86887.webm',
+      file: 'phoenix-rise/783632de49347a8ca21fdcca529c951212c7c3dfe84e7ab683e5c06b6a0cc37e.webm',
     },
     poster: {
       sha256: '001934320dcdfc26737af3d35ffc07fe02530c1c72b26c639e8f87869adff4e3',
@@ -19,10 +19,10 @@ export const phoenixRiseMedia = {
   scenes: {
     just_chatting: {
       webm: {
-        sha256: 'bfd340187a731e570dacc2a748b497a57ab1c62d7d2641e1378c36151ac58374',
+        sha256: '5cf6dfe8787bf1864fcf2217d0c271aea99362c07a75e259284a58dac666818b',
         mime: 'video/webm',
         bytes: 1103225,
-        file: 'phoenix-rise/bfd340187a731e570dacc2a748b497a57ab1c62d7d2641e1378c36151ac58374.webm',
+        file: 'phoenix-rise/5cf6dfe8787bf1864fcf2217d0c271aea99362c07a75e259284a58dac666818b.webm',
       },
       poster: {
         sha256: '73a1a7a1cb6fb3831f5552093ed562b42b105f765eb9140c882d0d40bb3ae673',
@@ -33,31 +33,31 @@ export const phoenixRiseMedia = {
     },
     brb: {
       webm: {
-        sha256: '657c552e58aca6eb34255df7fea9807fc832e463d448ac3d6d89adf4871179dc',
+        sha256: 'df89b109f67818f641bfc32ca90488bf2850c134e5f7c967018747744a088480',
         mime: 'video/webm',
-        bytes: 1296427,
-        file: 'phoenix-rise/657c552e58aca6eb34255df7fea9807fc832e463d448ac3d6d89adf4871179dc.webm',
+        bytes: 1298526,
+        file: 'phoenix-rise/df89b109f67818f641bfc32ca90488bf2850c134e5f7c967018747744a088480.webm',
       },
       poster: {
-        sha256: 'd1e5d04dd6b77409860b7398717486767af785173275b5bbb42461399907f3b2',
+        sha256: 'c77d9c2ed9e38c30bf658da9c9d2a0e11547363d815870e46406d458125dbe7f',
         mime: 'image/jpeg',
-        bytes: 139012,
-        file: 'phoenix-rise/d1e5d04dd6b77409860b7398717486767af785173275b5bbb42461399907f3b2.jpg',
+        bytes: 140233,
+        file: 'phoenix-rise/c77d9c2ed9e38c30bf658da9c9d2a0e11547363d815870e46406d458125dbe7f.jpg',
       },
     },
   },
   alert: {
     webm: {
-      sha256: '457c8dcdbc822733cd8ecf23f60f9e381502d8197e69c6cb157cb95969cc64fe',
+      sha256: '23f030742b41cdae098d5c70979b21163743485dd8f59ab1ca5a95d2f5d1804d',
       mime: 'video/webm',
       bytes: 3713559,
-      file: 'phoenix-rise/457c8dcdbc822733cd8ecf23f60f9e381502d8197e69c6cb157cb95969cc64fe.webm',
+      file: 'phoenix-rise/23f030742b41cdae098d5c70979b21163743485dd8f59ab1ca5a95d2f5d1804d.webm',
     },
     mac: {
-      sha256: '8cd2098a600e901859e341ebb2524e07a8c5fe66bf372b70cf9299b1ecc08ad4',
+      sha256: '458cd9cb3613ddba2220642f4e0ee952db457c6ed394b3ae93a99a97c7d9fc61',
       mime: 'video/mp4',
-      bytes: 6434271,
-      file: 'phoenix-rise/8cd2098a600e901859e341ebb2524e07a8c5fe66bf372b70cf9299b1ecc08ad4.mp4',
+      bytes: 6434273,
+      file: 'phoenix-rise/458cd9cb3613ddba2220642f4e0ee952db457c6ed394b3ae93a99a97c7d9fc61.mp4',
     },
   },
 } as const satisfies {

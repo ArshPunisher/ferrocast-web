@@ -6,6 +6,7 @@ import type { FlowPackSpec } from '../types'
 /** Oni Blade: an oni mask in toxic green and violet over storm-lit temple ruins. */
 export const ONI_BLADE: FlowPackSpec = {
   id: 'oni-blade',
+  version: '1.0.1',
   name: 'Oni Blade',
   description:
     'An oni mask in toxic green and violet over storm-lit temple ruins. Moving scenes and alerts.',

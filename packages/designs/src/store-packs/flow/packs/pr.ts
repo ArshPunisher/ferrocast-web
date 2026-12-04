@@ -6,6 +6,7 @@ import type { FlowPackSpec } from '../types'
 /** Phoenix Rise: a flaming phoenix over a canyon at sunset, in gold and ember. */
 export const PHOENIX_RISE: FlowPackSpec = {
   id: 'phoenix-rise',
+  version: '1.0.1',
   name: 'Phoenix Rise',
   description:
     'A flaming phoenix across the top over a canyon sunset, in gold and ember. Moving scenes and alerts.',
