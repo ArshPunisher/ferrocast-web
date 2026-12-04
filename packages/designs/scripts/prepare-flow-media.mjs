@@ -14,8 +14,8 @@
 
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -44,8 +44,16 @@ const mascot =
   opt('--mascot') ?? (opt('--alert') ? undefined : (pick('alertAlpha') ?? pick('alertGreen')))
 const mascotGreen = args.includes('--orig') && !opt('--mascot') && Boolean(entry?.orig?.alertGreen)
 const crop = opt('--crop') ?? entry?.sceneCrop
+// `--scene-only` re-cuts just the cropped scene (--crop / sceneCrop) and keeps every other file of
+// the pack as it is, so the loop and alert digests (and git history) do not change.
+const sceneOnly = args.includes('--scene-only')
 const alertCrop = opt('--alert-crop') ?? entry?.alertCrop
-if (!id || !/^[a-z0-9][a-z0-9-]{1,40}$/.test(id) || !(loop || mascot)) {
+if (
+  !id ||
+  !/^[a-z0-9][a-z0-9-]{1,40}$/.test(id) ||
+  !(loop || mascot) ||
+  (sceneOnly && !(loop && crop))
+) {
   console.error(
     'usage: prepare-flow-media.mjs <pack-id> [--orig]   (pack listed in flow-sources.json)',
   )
@@ -101,7 +109,7 @@ function keep(tmpFile, ext, mime) {
 }
 
 const manifest = {}
-if (loop) {
+if (loop && !sceneOnly) {
   vp9(resolve(loop), join(tmp, 'loop.webm'), 36)
   ff(
     '-i',
@@ -149,7 +157,7 @@ if (crop && loop) {
     },
   }
 }
-if (brb) {
+if (brb && !sceneOnly) {
   vp9(resolve(brb), join(tmp, 'brb.webm'), 36)
   ff(
     '-i',
@@ -170,7 +178,7 @@ if (brb) {
     },
   }
 }
-if (mascot) {
+if (mascot && !sceneOnly) {
   // A mascot (Cinder): already cut out, so no keying of our own. The WebM keeps its alpha; the Mac
   // copy is the same picture as HEVC with alpha (premultiplied colour). A green-screen original
   // is keyed with the same chromakey the Flow clips were made with.
@@ -224,7 +232,7 @@ if (mascot) {
     mac: keep(join(tmp, 'alert-mac.mp4'), 'mp4', 'video/mp4'),
   }
 }
-if (alert) {
+if (alert && !sceneOnly) {
   // The alert clips sit on black: key them to alpha without a hard threshold.
   //  - soft alpha: the brightest channel of each pixel, pushed through a smoothstep from `floor`
   //    (the near-black backdrop is clear) to `top` (fully solid). Smoke, glow and sparks fade out
@@ -342,6 +350,26 @@ if (alert) {
     webm: keep(join(tmp, 'alert.webm'), 'webm', 'video/webm'),
     mac: keep(join(tmp, 'alert-mac.mp4'), 'mp4', 'video/mp4'),
   }
+}
+if (sceneOnly) {
+  // Carry the existing files and manifest over; only the re-cut scene is new.
+  const old = readFileSync(join(root, 'src/store-packs/flow/media', `${id}.ts`), 'utf8')
+  const m = /Media = (\{[\s\S]*?\n\}) as const satisfies/.exec(old)
+  if (!m) throw new Error(`cannot read the existing manifest of ${id}`)
+  // The file is our own prettier-formatted object literal (not strict JSON), so read it as JS.
+  const prev = new Function(`return (${m[1]})`)()
+  const keepFiles = [
+    prev.loop?.webm,
+    prev.loop?.poster,
+    prev.alert?.webm,
+    prev.alert?.mac,
+    ...Object.entries(prev.scenes ?? {})
+      .filter(([k]) => !manifest.scenes?.[k])
+      .flatMap(([, v]) => [v.webm, v.poster]),
+  ].filter(Boolean)
+  for (const f of keepFiles) copyFileSync(join(storeMedia, f.file), join(stage, basename(f.file)))
+  const scenes = { ...prev.scenes, ...manifest.scenes }
+  Object.assign(manifest, prev, { scenes })
 }
 rmSync(tmp, { recursive: true, force: true })
 rmSync(outDir, { recursive: true, force: true })

@@ -104,6 +104,18 @@ export function fitSize(words: string, b: Box, maxSize: number, upper: boolean, 
   return Math.round(Math.max(18, Math.min(maxSize, byWidth, byHeight)))
 }
 
+/** Text and live labels stay this far inside the 1920x1080 frame (TV overscan, crop, and taste). */
+export const SAFE_MARGIN = 48
+
+/** `b` pulled inside the safe margin; a box wholly outside collapses to the nearest edge strip. */
+export function safeBox(b: Box): Box {
+  const x0 = Math.min(Math.max(b[0], SAFE_MARGIN), W - SAFE_MARGIN - 1)
+  const y0 = Math.min(Math.max(b[1], SAFE_MARGIN), H - SAFE_MARGIN - 1)
+  const x1 = Math.max(Math.min(b[0] + b[2], W - SAFE_MARGIN), x0 + 1)
+  const y1 = Math.max(Math.min(b[1] + b[3], H - SAFE_MARGIN), y0 + 1)
+  return [x0, y0, x1 - x0, y1 - y0]
+}
+
 const inset = (b: Box, x: number, y = x): Box => [b[0] + x, b[1] + y, b[2] - 2 * x, b[3] - 2 * y]
 
 function videoLayer(id: string, b: Box, v: MediaVideo): Widget {
@@ -118,10 +130,12 @@ function videoLayer(id: string, b: Box, v: MediaVideo): Widget {
   })
 }
 
+const safeOf = (b: Box | undefined): Box | undefined => (b ? safeBox(b) : undefined)
+
 function titleLayer(spec: FlowPackSpec, g: Grid, name: FlowSceneName): Widget[] {
   const [title, sub] = spec.copy[name]
-  const t = last(g, 'T')
-  const s = last(g, 't')
+  const t = safeOf(last(g, 'T'))
+  const s = safeOf(last(g, 't'))
   const upper = spec.title.uppercase ?? true
   const out: Widget[] = []
   if (t) {
@@ -168,8 +182,30 @@ function titleLayer(spec: FlowPackSpec, g: Grid, name: FlowSceneName): Widget[] 
   return out
 }
 
+/** A soft dark plate under the title block, for art too busy for bare text (`spec.titlePlate`). */
+function titlePlate(spec: FlowPackSpec, g: Grid): Widget[] {
+  if (!spec.titlePlate) return []
+  const t = safeOf(last(g, 'T'))
+  const s = safeOf(last(g, 't'))
+  const parts = [t, s].filter((b): b is Box => Boolean(b))
+  if (!parts.length) return []
+  const x0 = Math.min(...parts.map((b) => b[0]))
+  const y0 = Math.min(...parts.map((b) => b[1]))
+  const x1 = Math.max(...parts.map((b) => b[0] + b[2]))
+  const y1 = Math.max(...parts.map((b) => b[1] + b[3]))
+  const pad = 24
+  const b = safeBox([x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad])
+  return [
+    box('title-plate', b, {
+      shape: 'rect',
+      fill: `${spec.palette.bg.slice(0, 7)}b3`,
+      radius: 28,
+    }),
+  ]
+}
+
 function socials(spec: FlowPackSpec, g: Grid): Widget[] {
-  const s = last(g, 'S')
+  const s = safeOf(last(g, 'S'))
   if (!s) return []
   return [
     rotator('socials', inset(s, 6, 8), SOCIALS, {
@@ -212,6 +248,7 @@ function openingScene(
   const layers: Widget[] = [
     videoLayer('bg', [0, 0, W, H], v),
     shade(spec, [0, 0, W, H], spec.shade[key]),
+    ...titlePlate(spec, g),
     ...titleLayer(spec, g, key),
     ...extra,
     ...socials(spec, g),
@@ -330,7 +367,7 @@ function gameScene(spec: FlowPackSpec, g: Grid, alertGrid: Grid): Scene {
   }
   const c = last(g, 'C')
   if (c) layers.push(...camLayers(spec, c, 'Live'))
-  const e = last(g, 'E')
+  const e = safeOf(last(g, 'E'))
   if (e) {
     layers.push(
       widget('latest', 'label', inset(e, 4, Math.max(4, (e[3] - 64) / 2)), {
@@ -347,7 +384,7 @@ function gameScene(spec: FlowPackSpec, g: Grid, alertGrid: Grid): Scene {
   }
   const s = last(g, 'S')
   if (s) layers.push(...socials(spec, g))
-  const r = last(g, 'R')
+  const r = safeOf(last(g, 'R'))
   if (r) {
     layers.push(
       widget('goal', 'goal', inset(r, 4, Math.max(4, (r[3] - 80) / 2)), {
@@ -385,7 +422,7 @@ export function buildFlowTheme(spec: FlowPackSpec): ThemeDesign {
   const game = parseGrid(spec.layout.game)
   const alert = parseGrid(spec.layout.alert)
 
-  const timer = last(start, 'R')
+  const timer = safeOf(last(start, 'R'))
   const startExtra: Widget[] = timer
     ? [
         countdown(
@@ -504,3 +541,25 @@ export function flowPack(spec: FlowPackSpec) {
 }
 
 export type FlowStorePack = ReturnType<typeof flowPack>
+
+/** An alert-only store pack (a mascot and its clip): one design, no theme scenes. */
+export function alertOnlyPack(spec: FlowAlertOnlySpec, categories: readonly string[]) {
+  const alert = buildFlowAlert(spec)
+  const { bg, accent, accent2 } = spec.palette
+  return {
+    id: spec.id,
+    kind: 'alert' as const,
+    name: spec.name,
+    description: spec.description,
+    version: '1.0.0' as const,
+    tags: { ...spec.tags, categories },
+    tokens: { ...spec.palette, palette: [bg, accent, accent2] as const },
+    fonts: spec.fonts,
+    layouts: { landscape: alert } as { landscape: typeof alert; vertical?: undefined },
+    designs: [alert] as const,
+    media: packMedia(spec),
+    minAppVersion: minAppFor(spec),
+  }
+}
+
+export type FlowAlertPack = ReturnType<typeof alertOnlyPack>

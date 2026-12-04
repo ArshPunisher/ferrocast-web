@@ -1,5 +1,5 @@
 import { motion } from '../../kit'
-import { SEE_THROUGH_ALERT_CSS, buildFlowAlert, minAppFor, packMedia } from './build'
+import { SEE_THROUGH_ALERT_CSS, alertOnlyPack, type FlowAlertPack } from './build'
 import { cinderMedia } from './media/cinder'
 import type { FlowAlertOnlySpec } from './types'
 
@@ -41,23 +41,7 @@ export const CINDER: FlowAlertOnlySpec = {
   },
 }
 
-const alert = buildFlowAlert(CINDER)
-const { bg, accent, accent2 } = CINDER.palette
-
 /** An alert-only store pack: one design (the alert) and the clip it plays. */
-export const cinderPack = {
-  id: 'cinder',
-  kind: 'alert' as const,
-  name: CINDER.name,
-  description: CINDER.description,
-  version: '1.0.0' as const,
-  tags: { ...CINDER.tags, categories: ['alerts', 'mascot', 'default'] as const },
-  tokens: { ...CINDER.palette, palette: [bg, accent, accent2] as const },
-  fonts: CINDER.fonts,
-  layouts: { landscape: alert } as { landscape: typeof alert; vertical?: undefined },
-  designs: [alert] as const,
-  media: packMedia(CINDER),
-  minAppVersion: minAppFor(CINDER),
-}
+export const cinderPack = alertOnlyPack(CINDER, ['alerts', 'mascot', 'default'])
 
-export type CinderPack = typeof cinderPack
+export type CinderPack = FlowAlertPack

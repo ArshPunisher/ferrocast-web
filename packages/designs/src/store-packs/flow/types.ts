@@ -96,6 +96,8 @@ export interface FlowPackSpec {
     readonly game: string
     readonly alert: string
   }
+  /** Put a soft dark plate under the title block (art too busy for bare text). */
+  readonly titlePlate?: boolean
   /** The countdown's colour when the accent would vanish into the art. */
   readonly timerColor?: string
   readonly camVariant?: 'hud' | 'tube' | 'sketch' | 'film' | 'holo' | 'vhs' | 'circle' | 'deco'
