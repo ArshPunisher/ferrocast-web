@@ -52,7 +52,6 @@ const CSS = `
 .a{font-size:6px;font-weight:600;line-height:1;opacity:.8}
 .a b{color:var(--hl)}
 .clip{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none}
-.sh{position:absolute;top:-20%;bottom:-20%;left:0;width:45%;background:linear-gradient(100deg,transparent,rgb(255 255 255/.55) 45%,rgb(255 255 255/.85) 50%,rgb(255 255 255/.55) 55%,transparent);transform:translateX(-130%) skewX(-18deg);opacity:0;mix-blend-mode:overlay}
 canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .fl,.vg{position:absolute;inset:0;opacity:0;pointer-events:none}
 .fl{background:#fff;mix-blend-mode:screen}
@@ -124,8 +123,6 @@ export function mountMotionSwatch(
   const t = el('span', 't')
   t.append(name, amount)
   const clip = el('span', 'clip')
-  const sheen = el('i', 'sh')
-  clip.appendChild(sheen)
   card.append(el('span', 'e'), t, clip)
   wrap.appendChild(card)
   pos.appendChild(wrap)
@@ -150,7 +147,6 @@ export function mountMotionSwatch(
     shk,
     wrap,
     card,
-    sheen,
     flash,
     vig,
     fx,

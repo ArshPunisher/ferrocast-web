@@ -279,7 +279,6 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
   let fx: Particles | null = null
   let flash: HTMLElement | null = null
   let vig: HTMLElement | null = null
-  let sheen: HTMLElement | null | undefined
   const mv: MotionView = {
     W: CANVAS_W,
     H: CANVAS_H,
@@ -295,26 +294,6 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       text: color(colors.text, '#eef0f4'),
     },
     chars: () => Array.from(title.querySelectorAll<HTMLElement>('.ch')),
-    get sheen() {
-      if (sheen !== undefined) return sheen
-      // Only a card with a plate gets the light band; without one the letters shine.
-      let plated: boolean
-      try {
-        const cs = getComputedStyle(text)
-        plated =
-          (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') ||
-          cs.backgroundImage !== 'none'
-      } catch {
-        plated = false
-      }
-      if (!plated) return (sheen = null)
-      const clip = el('div', 'fa-sheen-clip')
-      clip.setAttribute('aria-hidden', 'true')
-      const band = el('div', 'fa-sheen')
-      clip.appendChild(band)
-      text.appendChild(clip)
-      return (sheen = band)
-    },
     get flash() {
       if (!flash) {
         flash = el('div', 'fa-flash')
@@ -451,7 +430,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       // The 1.1 entrances bring the words in with the card.
       if (!fresh || low)
         for (const c of Array.from(text.children))
-          if (!c.classList.contains('fa-spark') && !c.classList.contains('fa-sheen-clip'))
+          if (!c.classList.contains('fa-spark'))
             A(c, [{ opacity: 0 }, { opacity: 1 }], {
               duration: low ? 1 : 260,
               delay: t0,

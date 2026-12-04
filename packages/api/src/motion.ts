@@ -113,6 +113,22 @@ export const IDLES: readonly MotionIdle[] = [
   'jelly',
   'heartbeat',
 ]
+/**
+ * Retired, owner rule: nothing sweeps a band of light across the words or the card. The ids stay
+ * valid (saved looks and designs from 4.0 keep loading and are never rewritten) but the designer
+ * no longer offers them, "Surprise me" never picks them, and the overlay plays them calm:
+ * `flip_shine` flips over with no light band, `shine` is a soft glow that passes along the
+ * letters, `shimmer` is the glow pulse.
+ */
+export const RETIRED_IN: readonly MotionIn[] = ['flip_shine']
+export const RETIRED_TEXT: readonly TextAnim[] = ['shine']
+export const RETIRED_IDLE: readonly MotionIdle[] = ['shimmer']
+/** What the designer's lists offer: every id minus the retired ones. */
+export const MOTION_IN_PICK: readonly MotionIn[] = MOTION_IN.filter((i) => !RETIRED_IN.includes(i))
+export const MOTION_TEXT_PICK: readonly TextAnim[] = MOTION_TEXT.filter(
+  (t) => !RETIRED_TEXT.includes(t),
+)
+export const IDLES_PICK: readonly MotionIdle[] = IDLES.filter((i) => !RETIRED_IDLE.includes(i))
 export const PARTICLES: readonly MotionParticles[] = [
   'auto',
   'none',
@@ -141,7 +157,7 @@ export const IN_INFO: Record<AlertIn, MotionInfo> = {
   portal: { name: 'Portal', desc: 'Opens through a spinning ring of light' },
   shatter: { name: 'Shatter in', desc: 'Shards fly together and lock into place' },
   pour: { name: 'Molten pour', desc: 'Liquid metal fills the card, then drains away' },
-  flip_shine: { name: 'Flip and shine', desc: 'Turns over in 3D, then a light sweeps across' },
+  flip_shine: { name: 'Flip over', desc: 'Turns over in 3D and lands (old looks only)' },
   confetti_pop: { name: 'Confetti pop', desc: 'Pops up and bursts confetti' },
   dash: { name: 'Dash in', desc: 'Speeds in from the side and skids to a stop' },
   neon: { name: 'Neon flicker', desc: 'Buzzes on like a neon sign' },
@@ -184,7 +200,7 @@ export const TEXT_INFO: Record<TextAnim, MotionInfo> = {
   pop_wave: { name: 'Pop wave', desc: 'Each letter pops big, then settles' },
   type: { name: 'Typewriter', desc: 'Types out with a blinking cursor' },
   decode: { name: 'Decode', desc: 'Scrambles through symbols and locks in' },
-  shine: { name: 'Shine sweep', desc: 'A bright band runs across the words' },
+  shine: { name: 'Soft glow', desc: 'A soft glow passes along the letters (old looks only)' },
   neon: { name: 'Neon letters', desc: 'Letters buzz on one by one with a glow' },
   rgb: { name: 'RGB glitch', desc: 'Splits into red and blue, jitters, snaps clean' },
   stretch: { name: 'Rubber stretch', desc: 'Letters snap in stretched and spring to size' },
@@ -225,7 +241,7 @@ export const IDLE_INFO: Record<MotionIdle, MotionInfo> = {
   none: { name: 'Still', desc: 'Holds steady until it leaves' },
   breathe: { name: 'Breathe', desc: 'A slow, soft pulse' },
   float: { name: 'Float', desc: 'Bobs gently, like it is hovering' },
-  shimmer: { name: 'Shimmer', desc: 'A light glint crosses every couple of seconds' },
+  shimmer: { name: 'Glow pulse', desc: 'A warm glow swells and fades (old looks only)' },
   glow: { name: 'Glow pulse', desc: 'A warm glow swells and fades' },
   jelly: { name: 'Jelly', desc: 'A quick wobble now and then' },
   heartbeat: { name: 'Heartbeat', desc: 'A double thump, like a pulse' },
@@ -395,7 +411,7 @@ export const RECIPES: Record<MotionRecipe, MotionInfo & { set: RecipeSet }> = {
       text: 'decode',
       out: 'tv_off',
       motion: {
-        idle: 'shimmer',
+        idle: 'glow',
         particles: 'none',
         colors: 'brand',
         shake: false,
@@ -407,10 +423,10 @@ export const RECIPES: Record<MotionRecipe, MotionInfo & { set: RecipeSet }> = {
   },
   molten: {
     name: 'Molten',
-    desc: 'Pour, shine, dissolve, embers',
+    desc: 'Pour, pop wave, dissolve, embers',
     set: {
       in: 'pour',
-      text: 'shine',
+      text: 'pop_wave',
       out: 'dissolve',
       motion: {
         idle: 'glow',
@@ -461,9 +477,9 @@ export const RECIPES: Record<MotionRecipe, MotionInfo & { set: RecipeSet }> = {
   },
   clean: {
     name: 'Clean',
-    desc: 'Flip and shine, typewriter, fold',
+    desc: 'Elastic drop, typewriter, fold',
     set: {
-      in: 'flip_shine',
+      in: 'elastic',
       text: 'type',
       out: 'fold',
       motion: {
@@ -769,14 +785,14 @@ export function surpriseMotion(look: AlertLook, rand: () => number = Math.random
     ...look,
     anim: {
       ...look.anim,
-      in: pick(MOTION_IN),
-      text: pick(MOTION_TEXT.filter((t) => t !== 'none')),
+      in: pick(MOTION_IN_PICK),
+      text: pick(MOTION_TEXT_PICK.filter((t) => t !== 'none')),
       out: pick(MOTION_OUT),
       text_delay_ms: 0,
     },
     motion: {
       ...motionOf(look),
-      idle: pick(IDLES),
+      idle: pick(IDLES_PICK),
       particles: pick(PARTICLES.filter((p) => p !== 'none')),
       colors,
       recipe: null,

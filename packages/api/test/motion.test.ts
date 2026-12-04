@@ -11,6 +11,13 @@ import {
   IN_INFO,
   MOTION_IN,
   MOTION_OUT,
+  MOTION_IN_PICK,
+  MOTION_TEXT_PICK,
+  IDLES_PICK,
+  IDLES,
+  RETIRED_IDLE,
+  RETIRED_IN,
+  RETIRED_TEXT,
   MOTION_TEXT,
   OUT_INFO,
   RECIPES,
@@ -336,5 +343,56 @@ describe('review fixes', () => {
     }
     const nul = { ...baseLook(), motion: null } as unknown as AlertLook
     expect(validateDesign(designWith(nul))).toContain('motion')
+  })
+})
+
+describe('light sweeps are retired (owner rule)', () => {
+  it('flip_shine, shine and shimmer are in no picker list', () => {
+    expect(MOTION_IN_PICK).not.toContain('flip_shine')
+    expect(MOTION_TEXT_PICK).not.toContain('shine')
+    expect(IDLES_PICK).not.toContain('shimmer')
+    // ...but their ids stay valid, so a saved look keeps loading.
+    expect(MOTION_IN).toContain('flip_shine')
+    expect(MOTION_TEXT).toContain('shine')
+    expect(IDLES).toContain('shimmer')
+    expect([...RETIRED_IN, ...RETIRED_TEXT, ...RETIRED_IDLE]).toEqual([
+      'flip_shine',
+      'shine',
+      'shimmer',
+    ])
+  })
+
+  it('a saved look that uses them still validates', () => {
+    const l = baseLook()
+    l.anim.in = 'flip_shine'
+    l.anim.text = 'shine'
+    l.motion = { ...DEFAULT_MOTION, idle: 'shimmer' }
+    expect(validateDesign(newAlertDesign('Old', l))).toBeNull()
+  })
+
+  it('surprise me never lands on one, over many seeds', () => {
+    let seed = 7
+    const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
+    for (let i = 0; i < 1500; i++) {
+      const l = surpriseMotion(baseLook(), rand)
+      expect(l.anim.in).not.toBe('flip_shine')
+      expect(l.anim.text).not.toBe('shine')
+      expect(l.motion?.idle).not.toBe('shimmer')
+    }
+  })
+
+  it('no recipe picks one and none describes one', () => {
+    for (const id of RECIPE_IDS) {
+      const r = RECIPES[id]
+      expect(r.set.in, id).not.toBe('flip_shine')
+      expect(r.set.text, id).not.toBe('shine')
+      expect(r.set.motion?.idle, id).not.toBe('shimmer')
+      expect(r.desc, id).not.toMatch(/shine|shimmer|sweep|sheen/i)
+    }
+  })
+
+  it('their names say what they now do', () => {
+    expect(IN_INFO.flip_shine.desc).toMatch(/old looks only/i)
+    expect(TEXT_INFO.shine.desc).toMatch(/old looks only/i)
   })
 })

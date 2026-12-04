@@ -95,3 +95,35 @@ describe('Letters while showing', () => {
     expect(requiredDesignSchema(newAlertDesign('Plain', { ...look, anim: patch.anim }))).toBe(1)
   })
 })
+
+describe('the retired light sweeps', () => {
+  const rowsOf = async (sec: string) => {
+    const btn = host.querySelector<HTMLButtonElement>(`section[data-sec="${sec}"] h3 button`)!
+    if (btn.getAttribute('aria-expanded') !== 'true') await act(async () => btn.click())
+    return [
+      ...host.querySelectorAll<HTMLButtonElement>(
+        `section[data-sec="${sec}"] button[aria-pressed]`,
+      ),
+    ].map((r) => r.textContent ?? '')
+  }
+
+  it('are in no list of a new look (entrance, text, while on screen)', async () => {
+    await show(baseLook())
+    for (const sec of ['in', 'text', 'idle']) {
+      const rows = await rowsOf(sec)
+      expect(rows.length, sec).toBeGreaterThan(3)
+      expect(rows.join('|'), sec).not.toMatch(/old looks only|shimmer|sheen|sweep/i)
+    }
+  })
+
+  it('stay listed, under their calm names, for a saved look that uses them', async () => {
+    const look = baseLook()
+    look.anim.in = 'flip_shine'
+    look.anim.text = 'shine'
+    look.motion = { ...(look.motion ?? ({} as never)), idle: 'shimmer' } as never
+    await show(look)
+    expect((await rowsOf('in')).join('|')).toMatch(/Flip over/)
+    expect((await rowsOf('text')).join('|')).toMatch(/Soft glow/)
+    expect((await rowsOf('idle')).join('|')).toMatch(/Glow pulse/)
+  })
+})

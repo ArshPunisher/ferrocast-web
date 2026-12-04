@@ -21,13 +21,13 @@ import {
 import {
   COLORS_LABEL,
   EVENT_LABEL,
-  IDLES,
+  IDLES_PICK,
   IDLE_INFO,
   IN_INFO,
   MAX_DURATION_MS,
-  MOTION_IN,
+  MOTION_IN_PICK,
   MOTION_OUT,
-  MOTION_TEXT,
+  MOTION_TEXT_PICK,
   OUT_INFO,
   PALETTES,
   PARTICLES,
@@ -89,6 +89,14 @@ export interface MotionStage {
   tick: StageTick | null
   /** Turns the look's own sound into a URL (Find the tempo). */
   soundUrl: (id: string) => string | null
+}
+
+/**
+ * The ids a list offers, plus the look's own when it is a retired one (a 4.0 look that used a
+ * light sweep keeps showing as picked, but nothing new can pick it).
+ */
+function withCurrent<T extends string>(offered: readonly T[], current: T): readonly T[] {
+  return offered.includes(current) ? offered : [...offered, current]
 }
 
 type SecKey = 'recipe' | 'in' | 'text' | 'loop' | 'out' | 'idle' | 'parts'
@@ -538,7 +546,7 @@ export function MotionSection({
           open={open === 'in'}
           onToggle={() => toggle('in')}
         >
-          {MOTION_IN.map((id) => (
+          {withCurrent(MOTION_IN_PICK, look.anim.in).map((id) => (
             <OptionRow
               key={id}
               on={look.anim.in === id}
@@ -562,7 +570,7 @@ export function MotionSection({
           open={open === 'text'}
           onToggle={() => toggle('text')}
         >
-          {MOTION_TEXT.map((id) => (
+          {withCurrent(MOTION_TEXT_PICK, look.anim.text).map((id) => (
             <OptionRow
               key={id}
               on={look.anim.text === id}
@@ -627,7 +635,7 @@ export function MotionSection({
           open={open === 'idle'}
           onToggle={() => toggle('idle')}
         >
-          {IDLES.map((id) => (
+          {withCurrent(IDLES_PICK, m.idle).map((id) => (
             <OptionRow
               key={id}
               on={m.idle === id}
