@@ -117,10 +117,10 @@ export const verticalMedia = {
   'night-raven': {
     loop: {
       webm: {
-        sha256: 'c9c897e477005fa947aef2040fc9944faa15aecfa6d8bc0f0259cc2c45c0e9f0',
+        sha256: '8a508c51fe9ea28a7bf4929ac326d597f9ce065d59fdbb88f397807e6e59f001',
         mime: 'video/webm',
         bytes: 1334643,
-        file: 'night-raven/c9c897e477005fa947aef2040fc9944faa15aecfa6d8bc0f0259cc2c45c0e9f0.webm',
+        file: 'night-raven/8a508c51fe9ea28a7bf4929ac326d597f9ce065d59fdbb88f397807e6e59f001.webm',
       },
       poster: {
         sha256: '729d03ae48bed3a336bcf2ae90fdc3252e42f7f31c002be46963627597fd00d0',
@@ -131,16 +131,16 @@ export const verticalMedia = {
     },
     brb: {
       webm: {
-        sha256: '2861220b46ed0bc295115e4a04b5e2a2fcda85aeccb3ea58a5f97b4be44ad02b',
+        sha256: '9f0952d25fa9198aef705aa2ad9dd28c4e36c0b6070066341021ebb6f9d7496e',
         mime: 'video/webm',
-        bytes: 951671,
-        file: 'night-raven/2861220b46ed0bc295115e4a04b5e2a2fcda85aeccb3ea58a5f97b4be44ad02b.webm',
+        bytes: 946758,
+        file: 'night-raven/9f0952d25fa9198aef705aa2ad9dd28c4e36c0b6070066341021ebb6f9d7496e.webm',
       },
       poster: {
-        sha256: '0b3ef0d2c54e6dd6d33ba425de2478aa3be52007bf174a3e74f704195832cfb0',
+        sha256: '8381b362cc158bbbd19f5fe0b1af2370f16db1576ce50964bd4c92e2c3b1c66d',
         mime: 'image/jpeg',
-        bytes: 67658,
-        file: 'night-raven/0b3ef0d2c54e6dd6d33ba425de2478aa3be52007bf174a3e74f704195832cfb0.jpg',
+        bytes: 67294,
+        file: 'night-raven/8381b362cc158bbbd19f5fe0b1af2370f16db1576ce50964bd4c92e2c3b1c66d.jpg',
       },
     },
   },
@@ -163,10 +163,10 @@ export const verticalMedia = {
   'oni-blade': {
     loop: {
       webm: {
-        sha256: 'c7e8e63bffb5056965fa6503cce5680e486425665dc7c55b7b06e3a5f23cbb49',
+        sha256: 'fe1b86bc3f0362536a57f891956e111dee046907dfadba12d1d1139c10226bee',
         mime: 'video/webm',
         bytes: 1703913,
-        file: 'oni-blade/c7e8e63bffb5056965fa6503cce5680e486425665dc7c55b7b06e3a5f23cbb49.webm',
+        file: 'oni-blade/fe1b86bc3f0362536a57f891956e111dee046907dfadba12d1d1139c10226bee.webm',
       },
       poster: {
         sha256: '5918b77270c7839220788c4428c243f60aa2c2c46f30d1546646c3c2cb940f65',
@@ -177,16 +177,16 @@ export const verticalMedia = {
     },
     brb: {
       webm: {
-        sha256: '7493b8cad68fa41071ecaa0b92c34a2841f3dd53e61e38538fbcf5265f932ea2',
+        sha256: 'c2a8f6c9d1b3d78c60a380d4596730ff3da6c0975525cb0ae14e723b38cfd59a',
         mime: 'video/webm',
-        bytes: 1072506,
-        file: 'oni-blade/7493b8cad68fa41071ecaa0b92c34a2841f3dd53e61e38538fbcf5265f932ea2.webm',
+        bytes: 1065950,
+        file: 'oni-blade/c2a8f6c9d1b3d78c60a380d4596730ff3da6c0975525cb0ae14e723b38cfd59a.webm',
       },
       poster: {
-        sha256: 'b5ccbd705cfd8c561b036572ebc1ae0f535f55ce02ca7de47c25a26e501d07c8',
+        sha256: 'd5c125f7c1c2cd10049d8ff09b1ed907413095673c096d9d6b407f0866bea39b',
         mime: 'image/jpeg',
-        bytes: 91629,
-        file: 'oni-blade/b5ccbd705cfd8c561b036572ebc1ae0f535f55ce02ca7de47c25a26e501d07c8.jpg',
+        bytes: 91618,
+        file: 'oni-blade/d5c125f7c1c2cd10049d8ff09b1ed907413095673c096d9d6b407f0866bea39b.jpg',
       },
     },
   },
@@ -209,10 +209,10 @@ export const verticalMedia = {
   'phoenix-rise': {
     loop: {
       webm: {
-        sha256: '3efbe97578ef7df21c086b3dd526ba482fb018e970c73c80f03123dc2379a158',
+        sha256: '1be95e626e1f0264875aada6ad8725f891f8da26940a8f281195c409ed6470db',
         mime: 'video/webm',
         bytes: 1731560,
-        file: 'phoenix-rise/3efbe97578ef7df21c086b3dd526ba482fb018e970c73c80f03123dc2379a158.webm',
+        file: 'phoenix-rise/1be95e626e1f0264875aada6ad8725f891f8da26940a8f281195c409ed6470db.webm',
       },
       poster: {
         sha256: 'bc1baeeb0e14c5bc8bbeaabbcb7446b646ae49e06adbdca4294e08202b913f1b',
@@ -223,16 +223,16 @@ export const verticalMedia = {
     },
     brb: {
       webm: {
-        sha256: 'cd86b6ca6d79aa419284c896f9372dd5c7979054c7b9a2ad2f80682160a2c991',
+        sha256: '428ad7fb475a20d5732c0844a71aab95a065fef7baf24002e6c2d874e2566271',
         mime: 'video/webm',
-        bytes: 1253241,
-        file: 'phoenix-rise/cd86b6ca6d79aa419284c896f9372dd5c7979054c7b9a2ad2f80682160a2c991.webm',
+        bytes: 1245738,
+        file: 'phoenix-rise/428ad7fb475a20d5732c0844a71aab95a065fef7baf24002e6c2d874e2566271.webm',
       },
       poster: {
-        sha256: 'a7fc1675dbbd0ef23eea112622d9cc152f3fb6b0d951e5e4fe4242e0958ebd34',
+        sha256: 'c9757c3935710a49254023ed85278b2b2a5dd73e2bdab95a61373123f09ce614',
         mime: 'image/jpeg',
-        bytes: 77908,
-        file: 'phoenix-rise/a7fc1675dbbd0ef23eea112622d9cc152f3fb6b0d951e5e4fe4242e0958ebd34.jpg',
+        bytes: 77839,
+        file: 'phoenix-rise/c9757c3935710a49254023ed85278b2b2a5dd73e2bdab95a61373123f09ce614.jpg',
       },
     },
   },
@@ -335,10 +335,10 @@ export const verticalMedia = {
   'vector-ops': {
     loop: {
       webm: {
-        sha256: '93e5dc46d3bc6410e4f7364c92a872f16846d5f3609bbd98a66d1478601be1bd',
+        sha256: '0f8c6c0f667f38c544b4f97c03d264610126a74733daab4b395fd29354f3afb3',
         mime: 'video/webm',
         bytes: 1381529,
-        file: 'vector-ops/93e5dc46d3bc6410e4f7364c92a872f16846d5f3609bbd98a66d1478601be1bd.webm',
+        file: 'vector-ops/0f8c6c0f667f38c544b4f97c03d264610126a74733daab4b395fd29354f3afb3.webm',
       },
       poster: {
         sha256: '1185597e4eecd3fa2e82c0a20ce1c9ac3c28d85b17598d03ed2504b7e12b7dc9',
@@ -349,16 +349,16 @@ export const verticalMedia = {
     },
     brb: {
       webm: {
-        sha256: '1e96708d59a8aa6b1a6d2303b81f267bc805962bf41e81a8ee05613d0317b83d',
+        sha256: '6a5a1ca668cc4016d7cf8d7f3b1a8b94e7696d9ce33eea892b992c9b83120f36',
         mime: 'video/webm',
-        bytes: 995860,
-        file: 'vector-ops/1e96708d59a8aa6b1a6d2303b81f267bc805962bf41e81a8ee05613d0317b83d.webm',
+        bytes: 985282,
+        file: 'vector-ops/6a5a1ca668cc4016d7cf8d7f3b1a8b94e7696d9ce33eea892b992c9b83120f36.webm',
       },
       poster: {
-        sha256: 'b9fc7c1189f3e2255b8e9414415a502555bbcb326ca59243a9cdce302c904245',
+        sha256: '8008cd39567596dfb6a2dc0e517a958c051c8ce2580ba76b1d8f7a5721cd60d9',
         mime: 'image/jpeg',
-        bytes: 90967,
-        file: 'vector-ops/b9fc7c1189f3e2255b8e9414415a502555bbcb326ca59243a9cdce302c904245.jpg',
+        bytes: 90781,
+        file: 'vector-ops/8008cd39567596dfb6a2dc0e517a958c051c8ce2580ba76b1d8f7a5721cd60d9.jpg',
       },
     },
   },

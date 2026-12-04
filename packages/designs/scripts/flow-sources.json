@@ -1,5 +1,5 @@
 {
-  "_about": "Where each Flow pack's clips come from (paths under flowDir). `files` are the delogo'd clips (Flow's sparkle watermark painted out with ffmpeg delogo, box 1128:568:64:64); `orig` are the untouched Flow downloads with the mark kept, built with `prepare-flow-media.mjs <pack> --orig`. `delogo` says which clips in `files` were painted. The owner decides which set ships; nothing is published until then. BRB loops were never delogo'd. Orig loops are not crossfaded (a small jump at the loop point).",
+  "_about": "Where each Flow pack's clips come from (paths under flowDir). `files` are the delogo'd clips (Flow's sparkle watermark painted out with ffmpeg delogo, box 1128:568:64:64); `orig` are the untouched Flow downloads with the mark kept, built with `prepare-flow-media.mjs <pack> --orig`. `delogo` says which clips in `files` were painted. Owner decided 4 Dec: the delogo'd set ships. BRB loops were delogo'd 4 Dec (old marked loops kept in _raw/*_brb_marked_loop.mp4). Orig loops are not crossfaded (a small jump at the loop point).",
   "flowDir": "../../../design/overlay-art/flow",
   "packs": {
     "vector-ops": {
@@ -16,7 +16,7 @@
       "delogo": {
         "loop": true,
         "alert": true,
-        "brb": false
+        "brb": true
       },
       "alertCrop": "1000:720:140:0",
       "sceneCrop": "just_chatting=440:720:140:0"
@@ -35,7 +35,7 @@
       "delogo": {
         "loop": true,
         "alert": true,
-        "brb": false
+        "brb": true
       },
       "alertCrop": "1000:720:140:0",
       "sceneCrop": "just_chatting=520:720:720:0"
@@ -88,7 +88,7 @@
       "delogo": {
         "loop": true,
         "alert": true,
-        "brb": false
+        "brb": true
       },
       "alertCrop": "1000:720:140:0",
       "sceneCrop": "just_chatting=1280:240:0:100"
@@ -107,7 +107,7 @@
       "delogo": {
         "loop": true,
         "alert": true,
-        "brb": false
+        "brb": true
       },
       "alertCrop": "1000:720:140:0",
       "sceneCrop": "just_chatting=540:480:0:240"
