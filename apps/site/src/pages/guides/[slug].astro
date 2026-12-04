@@ -1,0 +1,34 @@
+---
+// One template for the guides. Each one is a step by step page with a HowTo for search engines.
+import Doc from '../../components/Doc.astro'
+import { PAGES } from '../../data/pages'
+import { SITE } from '../../data/company'
+import { GUIDES, type Guide } from '../../data/guides'
+
+export function getStaticPaths() {
+  return GUIDES.map((g) => ({ params: { slug: g.slug }, props: { g } }))
+}
+interface Props {
+  g: Guide
+}
+const { g } = Astro.props
+const page = PAGES[g.page]
+const url = new URL(page.path, SITE.url).href
+const howTo = {
+  '@context': 'https://schema.org',
+  '@type': 'HowTo',
+  name: g.howTo.name,
+  description: g.howTo.description,
+  url,
+  tool: [{ '@type': 'HowToTool', name: 'Ferrocast' }],
+  step: g.howTo.steps.map((s, i) => ({
+    '@type': 'HowToStep',
+    position: i + 1,
+    name: s.name,
+    text: s.text,
+    url: `${url}#steps`,
+  })),
+}
+---
+
+<Doc page={page} doc={g.doc} schema={[howTo]} />

@@ -289,6 +289,35 @@ export const PAGES = {
     ogKicker: 'Compare',
     crumb: 'vs Restream',
   }),
+  guides: p({
+    path: '/guides/',
+    title: 'Streaming guides | Ferrocast',
+    description:
+      'Short, step by step guides for streamers: multistream to Twitch, YouTube and Kick, go live vertical and horizontal at once, and set up streaming on Linux.',
+    ogTitle: 'Streaming guides',
+    ogKicker: 'Guides',
+    crumb: 'Guides',
+  }),
+  guideMulti: p({
+    path: '/guides/multistream-twitch-youtube-kick/',
+    title: 'Stream to Twitch, YouTube and Kick at once, free',
+    description:
+      'Step by step: stream to Twitch, YouTube and Kick at the same time for free with Ferrocast, with no OBS needed and one Go live button for all three.',
+    ogTitle: 'Twitch, YouTube and Kick at once',
+    ogKicker: 'Guide',
+    crumb: 'Multistream guide',
+    parent: '/guides/',
+  }),
+  guideVertical: p({
+    path: '/guides/vertical-and-horizontal-stream/',
+    title: 'Stream vertical and horizontal at once | Ferrocast',
+    description:
+      'How to send a wide picture to Twitch and Kick and an upright one to YouTube Shorts live, from one free app on one PC, with its own scenes and sound.',
+    ogTitle: 'Vertical and horizontal, live together',
+    ogKicker: 'Guide',
+    crumb: 'Vertical and horizontal guide',
+    parent: '/guides/',
+  }),
 } satisfies Record<string, PageMeta>
 
 export type PageKey = keyof typeof PAGES

@@ -1,0 +1,210 @@
+---
+// The guides index: what each guide covers, and the pages that help around them.
+import Base from '../../layouts/Base.astro'
+import Breadcrumbs from '../../components/Breadcrumbs.astro'
+import Icon from '../../components/Icon.astro'
+import CtaBand from '../../components/CtaBand.astro'
+import { PAGES } from '../../data/pages'
+import { SITE } from '../../data/company'
+import { webPage } from '../../data/schema'
+import { GUIDES } from '../../data/guides'
+
+const page = PAGES.guides
+const cards = [
+  ...GUIDES.map((g) => ({
+    href: PAGES[g.page].path,
+    title: PAGES[g.page].crumb,
+    h: g.doc.h1,
+    text: g.blurb,
+    icon: g.slug.startsWith('multistream') ? 'broadcast' : 'device-mobile',
+  })),
+  {
+    href: PAGES.linux.path,
+    title: 'Linux',
+    h: 'Free live streaming software for Linux.',
+    text: 'Streamlabs has no Linux app. See what Ferrocast offers and its limits.',
+    icon: 'linux-logo',
+  },
+]
+const more = [
+  { page: PAGES.start, text: 'Install, connect and test an alert in about five minutes.' },
+  { page: PAGES.vsObs, text: 'An honest comparison with OBS Studio.' },
+  {
+    page: PAGES.vsRestream,
+    text: 'Free multistreaming from your PC, against a paid cloud service.',
+  },
+  { page: PAGES.faq, text: 'Short answers to the questions streamers ask most.' },
+]
+const itemList = {
+  '@context': 'https://schema.org',
+  '@type': 'ItemList',
+  name: 'Ferrocast streaming guides',
+  itemListElement: cards.map((c, i) => ({
+    '@type': 'ListItem',
+    position: i + 1,
+    name: c.h,
+    url: new URL(c.href, SITE.url).href,
+  })),
+}
+---
+
+<Base
+  page={page}
+  schema={[webPage(page.title, new URL(page.path, SITE.url).href, page.description), itemList]}
+>
+  <section class="head">
+    <div class="container head-inner">
+      <Breadcrumbs page={page} />
+      <h1 class="display-2">Streaming guides.</h1>
+      <p class="lede">
+        Short, step by step pages for going live with Ferrocast. Each one says what it needs and
+        what it cannot do.
+      </p>
+    </div>
+  </section>
+
+  <section class="container">
+    <ul class="cards">
+      {cards.map((c) => (
+        <li>
+          <a href={c.href} class="card">
+            <Icon name={c.icon} size={28} weight="light" />
+            <h2>{c.h}</h2>
+            <p>{c.text}</p>
+            <span class="go">
+              Read the guide
+              <Icon name="arrow-right" size={16} weight="bold" />
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="section tight">
+    <div class="container">
+      <h2 class="display-3">Also useful</h2>
+      <ul class="more">
+        {more.map((m) => (
+          <li>
+            <a href={m.page.path}>
+              <b>{m.page.crumb}</b>
+              <span>{m.text}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <CtaBand
+    title="Go live your way."
+    text="Free and open source, for macOS, Windows and Linux."
+    secondary={{ href: '/features/', label: 'See the features' }}
+  />
+</Base>
+
+<style>
+  .head {
+    padding-block: 40px 32px;
+  }
+  .head-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  @media (min-width: 1024px) {
+    .head {
+      padding-block: 72px 48px;
+    }
+  }
+  .cards {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 16px;
+  }
+  @media (min-width: 900px) {
+    .cards {
+      grid-template-columns: repeat(2, 1fr);
+    }
+    .cards li:first-child {
+      grid-column: 1 / -1;
+    }
+  }
+  .card {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    height: 100%;
+    padding: 28px;
+    border-radius: var(--fc-radius-panel);
+    border: 1px solid var(--fc-line);
+    background: var(--fc-surface-1);
+    color: var(--fc-text);
+    text-decoration: none;
+  }
+  .card > :global(svg) {
+    color: var(--fc-accent-text);
+  }
+  .card h2 {
+    font-size: 1.5rem;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+    max-width: 22ch;
+  }
+  .card p {
+    color: var(--fc-text-2);
+    max-width: 44ch;
+  }
+  .go {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 650;
+    color: var(--fc-accent-text);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .card:hover {
+      border-color: var(--fc-line-strong);
+    }
+  }
+  .tight {
+    padding-top: 56px;
+  }
+  .more {
+    list-style: none;
+    margin: 24px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+  }
+  @media (min-width: 720px) {
+    .more {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+  .more a {
+    display: grid;
+    gap: 2px;
+    padding: 14px 16px;
+    border: 1px solid var(--fc-line);
+    border-radius: var(--fc-radius-control);
+    background: var(--fc-surface-1);
+    text-decoration: none;
+  }
+  .more b {
+    color: var(--fc-text);
+    font-weight: 650;
+  }
+  .more span {
+    color: var(--fc-text-2);
+    font-size: 0.9375rem;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .more a:hover {
+      border-color: var(--fc-line-strong);
+    }
+  }
+</style>
