@@ -48,7 +48,7 @@ export const FAQ: FaqGroup[] = [
       },
       {
         q: 'Will it run on Mac and Linux?',
-        a: 'Yes. Ferrocast is built for macOS (Apple Silicon and Intel), Windows and Linux, including Wayland and ARM64 Linux.',
+        a: 'Yes. Ferrocast is built for macOS (Apple Silicon and Intel), Windows and Linux, with 64-bit x86 Linux builds (AppImage, .deb and .rpm). Screen capture on Linux uses X11, so on Wayland it sees apps that run through XWayland. There is no ARM Linux build yet.',
       },
       {
         q: 'How do I add Ferrocast to OBS?',
