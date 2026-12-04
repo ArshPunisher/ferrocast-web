@@ -84,6 +84,16 @@ test.describe('Overlay editor live view shows uploaded pictures and videos', () 
       )
       .toBe(true)
 
+    // "Not paused" is not "playing": the frames the video has decoded must keep growing (a clip
+    // that loops resets currentTime, the frame count never goes back).
+    const frames = () =>
+      inLiveView(page, (root) => {
+        const v = root.querySelector('video') as HTMLVideoElement
+        return v.getVideoPlaybackQuality().totalVideoFrames
+      })
+    const f0 = await frames()
+    await expect.poll(frames).toBeGreaterThan(f0)
+
     // Mark the element, then move it with the keyboard and with the mouse and resize it.
     await inLiveView(page, (root) => {
       const v = root.querySelector('video') as HTMLVideoElement & {
@@ -138,5 +148,8 @@ test.describe('Overlay editor live view shows uploaded pictures and videos', () 
       }
     })
     expect(after).toEqual({ same: true, events: [], paused: false, count: 1 })
+    // And it is still advancing after the edits, not just "not paused".
+    const f1 = await frames()
+    await expect.poll(frames).toBeGreaterThan(f1)
   })
 })
