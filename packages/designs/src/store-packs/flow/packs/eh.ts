@@ -45,7 +45,7 @@ export const EMBERHOLD: FlowPackSpec = {
     start: 'T 1 1 11 7;t 8 7 13 8',
     brb: 'T 1 3 12 5;t 1 6 12 6',
     end: 'T 1 1 11 7;t 8 7 13 8',
-    chat: 'G 0 0 22 2;H 23 0 31 5;C 0 3 21 8;S 0 0 21 2',
+    chat: 'G 0 0 22 3;H 23 0 31 5;C 0 4 21 8;S 1 3 21 3',
     game: 'B 27 4 31 4;G 0 0 26 8;C 27 0 31 3;E 27 5 31 8',
     alert: 'A 4 1 27 5',
   },

@@ -2,6 +2,22 @@
 import type { MediaFile } from '../types'
 
 export const pixelPierMedia = {
+  scenes: {
+    just_chatting: {
+      webm: {
+        sha256: '30e6c9d155f3424cfaeb6748958d6bc7718d979dd0267098684db3a5bbe5e4b2',
+        mime: 'video/webm',
+        bytes: 274059,
+        file: 'pixel-pier/30e6c9d155f3424cfaeb6748958d6bc7718d979dd0267098684db3a5bbe5e4b2.webm',
+      },
+      poster: {
+        sha256: 'deea09b88d5d6003eec3ad42e8b47182b5ded8fd1b2f1e85090da5c3972e4c40',
+        mime: 'image/jpeg',
+        bytes: 32961,
+        file: 'pixel-pier/deea09b88d5d6003eec3ad42e8b47182b5ded8fd1b2f1e85090da5c3972e4c40.jpg',
+      },
+    },
+  },
   loop: {
     webm: {
       sha256: '098a0a1debafd7b9cc02ad67322db851d120c7c8ce0d6c9c7439ed87cf8044a8',
@@ -14,22 +30,6 @@ export const pixelPierMedia = {
       mime: 'image/jpeg',
       bytes: 62744,
       file: 'pixel-pier/55de3a5ceaf434ce190ce597d349b72dd8e887e9250997f791d5b9801702c940.jpg',
-    },
-  },
-  scenes: {
-    just_chatting: {
-      webm: {
-        sha256: '335586377c3afb1930ac8eb902213dd3ba9285df999e7763250839f1060c13c1',
-        mime: 'video/webm',
-        bytes: 117945,
-        file: 'pixel-pier/335586377c3afb1930ac8eb902213dd3ba9285df999e7763250839f1060c13c1.webm',
-      },
-      poster: {
-        sha256: 'aa5d78c959f5650859948b68abf15d4d188d3f0f5b55bca6c0cc8a44462d48a1',
-        mime: 'image/jpeg',
-        bytes: 11901,
-        file: 'pixel-pier/aa5d78c959f5650859948b68abf15d4d188d3f0f5b55bca6c0cc8a44462d48a1.jpg',
-      },
     },
   },
   alert: {

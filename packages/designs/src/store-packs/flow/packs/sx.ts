@@ -44,11 +44,12 @@ export const SUNSET_PLAZA: FlowPackSpec = {
     start: 'T 3 5 28 6;t 8 7 23 7',
     brb: 'T 12 7 30 7',
     end: 'T 2 2 20 4;t 2 5 20 5',
-    chat: 'G 0 5 31 8;H 1 0 14 4;C 16 0 31 4',
+    chat: 'G 0 4 31 8;H 1 0 14 3;C 16 0 31 3',
     game: 'B 0 8 31 8;G 5 2 26 7;C 27 1 31 5;E 0 0 5 1',
     alert: 'A 14 5 31 8',
   },
   camVariant: 'hud',
+  titlePlate: true,
   alert: {
     frame: 'plate',
     layout: 'left',

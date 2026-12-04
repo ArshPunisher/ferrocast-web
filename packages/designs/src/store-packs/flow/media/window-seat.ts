@@ -2,6 +2,22 @@
 import type { MediaFile } from '../types'
 
 export const windowSeatMedia = {
+  scenes: {
+    just_chatting: {
+      webm: {
+        sha256: '569f3aaa9af7194d5601aeebabf2cfff3167f8c348ae3b4d612493f734864e8d',
+        mime: 'video/webm',
+        bytes: 300430,
+        file: 'window-seat/569f3aaa9af7194d5601aeebabf2cfff3167f8c348ae3b4d612493f734864e8d.webm',
+      },
+      poster: {
+        sha256: 'f206ba50725cfe352ee30e8757315cc35fe0c255c43954ff1e4c0dc5c4964937',
+        mime: 'image/jpeg',
+        bytes: 49041,
+        file: 'window-seat/f206ba50725cfe352ee30e8757315cc35fe0c255c43954ff1e4c0dc5c4964937.jpg',
+      },
+    },
+  },
   loop: {
     webm: {
       sha256: 'a0f8f1fd6e0d96b8ee91e6f25a1a81ffa939ce9eb32be111425cf3fb57db437c',
@@ -14,22 +30,6 @@ export const windowSeatMedia = {
       mime: 'image/jpeg',
       bytes: 109809,
       file: 'window-seat/f2330e49aa04c13d058522ef9972bc99aa0452632c7bb8d8c081b07f2ef09ebc.jpg',
-    },
-  },
-  scenes: {
-    just_chatting: {
-      webm: {
-        sha256: 'a15064b0453c25d00a5b6f88295ea477f2fce77835522583dd3c70e861d64cec',
-        mime: 'video/webm',
-        bytes: 301871,
-        file: 'window-seat/a15064b0453c25d00a5b6f88295ea477f2fce77835522583dd3c70e861d64cec.webm',
-      },
-      poster: {
-        sha256: '4730a3090320efd6d2d38137d88c36087138b8d65fc4048646fc644e1bf7b2b6',
-        mime: 'image/jpeg',
-        bytes: 49719,
-        file: 'window-seat/4730a3090320efd6d2d38137d88c36087138b8d65fc4048646fc644e1bf7b2b6.jpg',
-      },
     },
   },
   alert: {

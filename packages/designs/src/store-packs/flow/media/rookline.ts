@@ -2,6 +2,22 @@
 import type { MediaFile } from '../types'
 
 export const rooklineMedia = {
+  scenes: {
+    just_chatting: {
+      webm: {
+        sha256: '07c9591bbef089fa0d09359972ae7d07a81fc811e95afeeb4809c5e05787df8f',
+        mime: 'video/webm',
+        bytes: 325184,
+        file: 'rookline/07c9591bbef089fa0d09359972ae7d07a81fc811e95afeeb4809c5e05787df8f.webm',
+      },
+      poster: {
+        sha256: '9f104a1d0086309a3e9b65989664d4ce12b6d4b648c486a95b765498002ad93a',
+        mime: 'image/jpeg',
+        bytes: 43604,
+        file: 'rookline/9f104a1d0086309a3e9b65989664d4ce12b6d4b648c486a95b765498002ad93a.jpg',
+      },
+    },
+  },
   loop: {
     webm: {
       sha256: '89d118013b9b6a1325a4aa7a8c65fd8a143ef052ae12d60b3983c4f689be01c0',
@@ -14,22 +30,6 @@ export const rooklineMedia = {
       mime: 'image/jpeg',
       bytes: 119588,
       file: 'rookline/a7571412928d653f14ee25f6e2b11fe6a9a69016b9f3a2f86df687e3165a7cc4.jpg',
-    },
-  },
-  scenes: {
-    just_chatting: {
-      webm: {
-        sha256: 'c9efbd5eaa9aab5420353ab50fc3ab7e51d6dfcbac056e10b246c7c70300dea4',
-        mime: 'video/webm',
-        bytes: 234222,
-        file: 'rookline/c9efbd5eaa9aab5420353ab50fc3ab7e51d6dfcbac056e10b246c7c70300dea4.webm',
-      },
-      poster: {
-        sha256: '43cedc0da3c73f12121bfaf3a392d2474f2a873a992c9380b70c5a2cb3555535',
-        mime: 'image/jpeg',
-        bytes: 29872,
-        file: 'rookline/43cedc0da3c73f12121bfaf3a392d2474f2a873a992c9380b70c5a2cb3555535.jpg',
-      },
     },
   },
   alert: {

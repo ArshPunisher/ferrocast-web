@@ -59,7 +59,7 @@ export const REDLINE_RUN: FlowPackSpec = {
     shadow: 'hard',
     plate: '#17181c',
     mediaSize: 240,
-    sound: 'whoosh',
+    sound: 'lift',
     css: SEE_THROUGH_ALERT_CSS,
     followTitle: '{name} hit the track',
     followBody: 'Full throttle.',

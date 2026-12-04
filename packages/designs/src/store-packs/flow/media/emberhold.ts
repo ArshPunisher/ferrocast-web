@@ -2,6 +2,22 @@
 import type { MediaFile } from '../types'
 
 export const emberholdMedia = {
+  scenes: {
+    just_chatting: {
+      webm: {
+        sha256: 'a331c921ac236039408a722191f8c15a93d7683749c5affff7b04074fabac4ce',
+        mime: 'video/webm',
+        bytes: 328113,
+        file: 'emberhold/a331c921ac236039408a722191f8c15a93d7683749c5affff7b04074fabac4ce.webm',
+      },
+      poster: {
+        sha256: 'eadd0e92232c4f1a7c27617d2aa9e45aa76ece2c0f5a4649ee23d599eaca4886',
+        mime: 'image/jpeg',
+        bytes: 55633,
+        file: 'emberhold/eadd0e92232c4f1a7c27617d2aa9e45aa76ece2c0f5a4649ee23d599eaca4886.jpg',
+      },
+    },
+  },
   loop: {
     webm: {
       sha256: '1bbb1db8e9875e6f91f568aac4eedd3af508fe408e5fafd74ded75218e092acf',
@@ -14,22 +30,6 @@ export const emberholdMedia = {
       mime: 'image/jpeg',
       bytes: 76438,
       file: 'emberhold/64a10965f97114c04ee1735379989938e987b55f54743228fe57e981dbb6cb77.jpg',
-    },
-  },
-  scenes: {
-    just_chatting: {
-      webm: {
-        sha256: '31806c1d45a75eec10992f663c16289cf2156fdc69a6f5b7819d6ec22feb65eb',
-        mime: 'video/webm',
-        bytes: 253190,
-        file: 'emberhold/31806c1d45a75eec10992f663c16289cf2156fdc69a6f5b7819d6ec22feb65eb.webm',
-      },
-      poster: {
-        sha256: '901590367202be6108b7228274d275ff655a6c326afd594d50530bf3c2e1ccf6',
-        mime: 'image/jpeg',
-        bytes: 42522,
-        file: 'emberhold/901590367202be6108b7228274d275ff655a6c326afd594d50530bf3c2e1ccf6.jpg',
-      },
     },
   },
   alert: {

@@ -45,7 +45,7 @@ export const ROOKLINE: FlowPackSpec = {
     start: 'T 1 0 11 1;t 20 5 30 5;R 21 0 30 1;S 20 8 30 8',
     brb: 'T 1 0 11 1;t 20 5 30 5',
     end: 'T 1 6 30 7;t 1 8 21 8;S 22 8 31 8',
-    chat: 'G 0 0 31 1;H 0 2 9 8;C 11 2 31 8',
+    chat: 'G 0 0 31 2;H 0 3 9 8;C 11 3 31 8',
     game: 'B 8 0 23 0;C 0 6 6 8;E 0 0 4 2;S 25 8 31 8',
     alert: 'A 26 0 31 3',
   },

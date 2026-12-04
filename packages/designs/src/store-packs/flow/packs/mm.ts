@@ -43,7 +43,7 @@ export const MOCHI_MEADOW: FlowPackSpec = {
     start: 'T 6 0 25 2;t 10 3 21 3;S 1 8 7 8',
     brb: 'T 18 1 29 3;t 20 4 29 4',
     end: 'T 6 0 25 2;t 10 3 21 3;S 1 8 7 8',
-    chat: 'G 0 0 31 0;H 22 1 30 7;C 1 1 20 7;S 22 8 30 8',
+    chat: 'G 0 0 31 2;H 22 3 30 8;C 1 3 20 7;S 1 8 20 8',
     game: 'G 0 0 31 6;C 24 5 31 8;E 1 6 5 8;S 7 7 20 8',
     alert: 'A 3 0 28 2',
   },

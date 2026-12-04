@@ -59,7 +59,7 @@ export const SPRAYCAN_ROW: FlowPackSpec = {
     shadow: 'hard',
     plate: '#1d1f23',
     mediaSize: 240,
-    sound: 'boing',
+    sound: 'droplet',
     css: SEE_THROUGH_ALERT_CSS,
     followTitle: '{name} tagged along',
     followBody: 'Fresh paint.',

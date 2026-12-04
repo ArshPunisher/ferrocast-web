@@ -43,7 +43,7 @@ export const WINDOW_SEAT: FlowPackSpec = {
     start: 'T 6 1 21 3;t 6 4 21 4;S 6 8 17 8',
     brb: 'T 3 2 15 4;t 3 5 15 5',
     end: 'T 6 1 21 3;t 6 4 21 4',
-    chat: 'G 0 7 20 8;H 2 1 19 6;C 21 2 30 8',
+    chat: 'G 0 6 31 8;H 2 0 19 5;C 21 0 30 5',
     game: 'G 0 0 24 8;C 0 5 5 8;E 26 6 31 8',
     alert: 'A 2 0 14 4',
   },

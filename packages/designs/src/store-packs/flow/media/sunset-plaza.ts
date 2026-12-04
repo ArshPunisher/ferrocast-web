@@ -2,6 +2,22 @@
 import type { MediaFile } from '../types'
 
 export const sunsetPlazaMedia = {
+  scenes: {
+    just_chatting: {
+      webm: {
+        sha256: 'c18d766f7422178417b3f97c8e2a895ad0d9c4fbf1409e18fed94dd3c9382c80',
+        mime: 'video/webm',
+        bytes: 446487,
+        file: 'sunset-plaza/c18d766f7422178417b3f97c8e2a895ad0d9c4fbf1409e18fed94dd3c9382c80.webm',
+      },
+      poster: {
+        sha256: '7c8e77b39c0820cf8f048141d2d96b842f0b9bf08ef3c0dff59bbad3d0baa63e',
+        mime: 'image/jpeg',
+        bytes: 60934,
+        file: 'sunset-plaza/7c8e77b39c0820cf8f048141d2d96b842f0b9bf08ef3c0dff59bbad3d0baa63e.jpg',
+      },
+    },
+  },
   loop: {
     webm: {
       sha256: '9ad7fe076693fa6d10a1faabcfa508f740652669f583bc075e2fe81fc61f7e79',
@@ -14,22 +30,6 @@ export const sunsetPlazaMedia = {
       mime: 'image/jpeg',
       bytes: 127949,
       file: 'sunset-plaza/e851f353e9fe3bb753457a4e3fbd2bb8a7df82409b9790b1a5d8db2cf4c1e4d2.jpg',
-    },
-  },
-  scenes: {
-    just_chatting: {
-      webm: {
-        sha256: '202091bf3217590ce8604d22f61693b6db0ff3f84fa6f412054dbf0b366b6574',
-        mime: 'video/webm',
-        bytes: 373360,
-        file: 'sunset-plaza/202091bf3217590ce8604d22f61693b6db0ff3f84fa6f412054dbf0b366b6574.webm',
-      },
-      poster: {
-        sha256: '6d3f5422436812fb9049b9d0adfe5d077940a23a157644c3ea14fe58cff3c71d',
-        mime: 'image/jpeg',
-        bytes: 50043,
-        file: 'sunset-plaza/6d3f5422436812fb9049b9d0adfe5d077940a23a157644c3ea14fe58cff3c71d.jpg',
-      },
     },
   },
   alert: {

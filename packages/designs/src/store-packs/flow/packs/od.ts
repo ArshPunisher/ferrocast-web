@@ -43,7 +43,7 @@ export const ORBIT_DRIFT: FlowPackSpec = {
     start: 'T 1 0 20 2;t 1 3 12 3;S 1 8 14 8',
     brb: 'T 1 0 20 2;t 1 3 12 3',
     end: 'T 1 0 20 2;t 1 3 12 3',
-    chat: 'G 8 7 31 8;H 0 5 7 8;C 9 0 31 6',
+    chat: 'G 0 6 31 8;H 0 0 7 5;C 9 0 31 5',
     game: 'B 0 8 20 8;G 0 0 31 8;C 22 5 31 8;E 28 0 31 2',
     alert: 'A 1 1 19 3',
   },

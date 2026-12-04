@@ -2,6 +2,22 @@
 import type { MediaFile } from '../types'
 
 export const mochiMeadowMedia = {
+  scenes: {
+    just_chatting: {
+      webm: {
+        sha256: '5054a0ed38ff3ee77bcc45753c925112e557c5dfca8565f8f71448a6df4140c5',
+        mime: 'video/webm',
+        bytes: 163546,
+        file: 'mochi-meadow/5054a0ed38ff3ee77bcc45753c925112e557c5dfca8565f8f71448a6df4140c5.webm',
+      },
+      poster: {
+        sha256: 'cb8ab256387882b92eeae4deb946ec957f1534724ebbc948fefe026ea994551a',
+        mime: 'image/jpeg',
+        bytes: 19749,
+        file: 'mochi-meadow/cb8ab256387882b92eeae4deb946ec957f1534724ebbc948fefe026ea994551a.jpg',
+      },
+    },
+  },
   loop: {
     webm: {
       sha256: '7007bffb1f5e0728f921ce50363f9da6cd3b0325435454640da50d798b143d60',
@@ -14,22 +30,6 @@ export const mochiMeadowMedia = {
       mime: 'image/jpeg',
       bytes: 36155,
       file: 'mochi-meadow/679d5a2108b049c6ab94a02fbefc08b746ee9cb6e5ccafc7899d050f39365147.jpg',
-    },
-  },
-  scenes: {
-    just_chatting: {
-      webm: {
-        sha256: '933d3b8ba49b6b918344ca7e3c7babd956ef9151632d2883502668946af0f0af',
-        mime: 'video/webm',
-        bytes: 69591,
-        file: 'mochi-meadow/933d3b8ba49b6b918344ca7e3c7babd956ef9151632d2883502668946af0f0af.webm',
-      },
-      poster: {
-        sha256: 'c3a1dfc8aeb50489513d18a3a5215d328354646dc8fc0328de7ba291c24f6ed5',
-        mime: 'image/jpeg',
-        bytes: 7478,
-        file: 'mochi-meadow/c3a1dfc8aeb50489513d18a3a5215d328354646dc8fc0328de7ba291c24f6ed5.jpg',
-      },
     },
   },
   alert: {
