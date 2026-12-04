@@ -5,6 +5,9 @@ import {
   MAX_FERRODESIGN_BYTES,
   MAX_FERRODESIGN_MEDIA_BYTES,
   designMediaIds,
+  resolveSound,
+  type AlertDesign,
+  type BuiltinSound,
   type Design,
   type Media,
   parseFerrodesignEntries,
@@ -143,6 +146,37 @@ describe('Flow store packs', () => {
       it('draws every scene a theme needs, 1920x1080', () => {
         for (const key of REQUIRED_SCENES) expect(scenes.some((s) => s.key === key)).toBe(true)
         for (const s of scenes) expect([s.width, s.height]).toEqual([1920, 1080])
+      })
+
+      it('keeps title, subtitle, socials, countdown and labels 48 px inside the frame', () => {
+        const TEXTISH = new Set(['title', 'sub', 'socials', 'timer', 'latest', 'goal'])
+        let seen = 0
+        for (const sc of scenes) {
+          for (const l of sc.layers.filter((w) => TEXTISH.has(w.id))) {
+            seen += 1
+            const where = `${pack.id} ${sc.key} ${l.id}`
+            expect(l.x, where).toBeGreaterThanOrEqual(48)
+            expect(l.y, where).toBeGreaterThanOrEqual(48)
+            expect(l.x + l.w, where).toBeLessThanOrEqual(1920 - 48)
+            expect(l.y + l.h, where).toBeLessThanOrEqual(1080 - 48)
+          }
+        }
+        expect(seen, pack.id).toBeGreaterThan(4)
+      })
+
+      it('gives the just-chatting art a real strip (at least 300 px thick)', () => {
+        const art = scenes
+          .find((sc) => sc.key === 'just_chatting')!
+          .layers.find((l) => l.id === 'side-art')
+        expect(art, pack.id).toBeDefined()
+        expect(Math.min(art!.w, art!.h), pack.id).toBeGreaterThanOrEqual(300)
+      })
+
+      it('uses a current alert sound, not a retired one', () => {
+        const look = (pack.alert as AlertDesign).content.events.follow!.variations[0]!.look
+        const id = look.sound.builtin as BuiltinSound
+        expect(id, pack.id).toBeTruthy()
+        expect(resolveSound(id), pack.id).toBe(id)
       })
 
       it('passes the engine checks and every file it uses is bundled and exact', () => {

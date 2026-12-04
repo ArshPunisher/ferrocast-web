@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Design, Widget } from '@ferrocast/api'
 import { BUILTINS } from '@ferrocast/designs'
+import { FLOW_ALERT_PACKS, FLOW_STORE_PACKS } from '@ferrocast/designs/store-packs/flow'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { DESIGN_FONTS, FONT_GROUPS, GOOGLE_FONTS, fontStack } from '../src/design/fonts'
 import { DESIGN_FONT_FACES } from '../src/design/font-files'
@@ -28,6 +29,16 @@ function fontsOf(d: Design): string[] {
 }
 
 describe('design fonts', () => {
+  it('every font a Flow store pack uses is bundled, so its previews and OBS render it', () => {
+    for (const pack of [...FLOW_STORE_PACKS, ...FLOW_ALERT_PACKS]) {
+      for (const f of Object.values(pack.fonts))
+        expect([...BUNDLED, ...DESIGN_FONTS], `${pack.id} uses ${f}`).toContain(f)
+      for (const d of pack.designs)
+        for (const f of fontsOf(d as Design))
+          expect([...BUNDLED, ...DESIGN_FONTS], `${pack.id} design uses ${f}`).toContain(f)
+    }
+  })
+
   it('every font a built-in uses is bundled with the app', () => {
     for (const d of BUILTINS)
       for (const f of fontsOf(d))

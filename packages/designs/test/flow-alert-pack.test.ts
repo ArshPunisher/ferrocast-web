@@ -16,7 +16,18 @@ import { describe, expect, it } from 'vitest'
 import { FLOW_ALERT_PACKS } from '../src/store-packs/flow'
 import { STORE_MEDIA_DIR, buildStorePackExport } from '../src/store-packs/export'
 
+/** What each mascot's follow alert must say, and its highlight colour and font. */
+const BRIEF: Record<string, { title: string; highlight: string; font: string }> = {
+  cinder: { title: '{name} just followed!', highlight: '#ffa424', font: 'Bricolage Grotesque' },
+  zip: { title: '{name} zapped in!', highlight: '#ffb21f', font: 'Racing Sans One' },
+  ferri: { title: '{name} fired up!', highlight: '#ffa43a', font: 'Chakra Petch' },
+}
+
 describe('Flow alert packs (mascots)', () => {
+  it('has a brief for every pack, and no stray brief', () => {
+    expect(FLOW_ALERT_PACKS.map((p) => p.id).sort()).toEqual(Object.keys(BRIEF).sort())
+  })
+
   for (const pack of FLOW_ALERT_PACKS) {
     describe(pack.id, () => {
       const alert = pack.layouts.landscape as AlertDesign
@@ -34,9 +45,10 @@ describe('Flow alert packs (mascots)', () => {
 
       it('says exactly what the brief says', () => {
         const look = followLook()
-        expect(look.title).toBe('{name} just followed!')
-        expect(look.colors.highlight.toLowerCase()).toBe('#ffa424')
-        expect(look.font.family).toBe('Bricolage Grotesque')
+        const want = BRIEF[pack.id]!
+        expect(look.title).toBe(want.title)
+        expect(look.colors.highlight.toLowerCase()).toBe(want.highlight)
+        expect(look.font.family).toBe(want.font)
       })
 
       it('bundles exactly the clips it uses, with matching digests and sizes', () => {
