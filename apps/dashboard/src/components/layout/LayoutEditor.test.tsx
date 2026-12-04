@@ -1217,6 +1217,97 @@ describe('Video layer & Text motion controls', () => {
     expect(nextWidgets[0]?.config).toMatchObject({ type: 'text', text_anim: 'decode' })
   })
 
+  it('offers the letter loops (and no retired sweep) on a text layer and a live label, and writes them to the config', async () => {
+    const textLayer: Widget = {
+      id: 'l-txt',
+      kind: 'layer',
+      x: 100,
+      y: 100,
+      w: 600,
+      h: 120,
+      config: { type: 'text', text: 'Starting soon', text_anim: 'shine' },
+    }
+    const label: Widget = {
+      id: 'w-lbl',
+      kind: 'label',
+      x: 200,
+      y: 400,
+      w: 420,
+      h: 64,
+      config: { source: 'latest_follower', template: 'Latest: {value}', theme: 'molten' },
+    }
+    const onWidgets = vi.fn()
+    useLive.setState({
+      conn: { client: { request: vi.fn(async () => undefined), mediaUrl } } as never,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () =>
+      root!.render(
+        <LayoutEditor
+          layout={{ name: 'Main', width: 1920, height: 1080, widgets: [textLayer, label] }}
+          onWidgets={onWidgets}
+          state={EMPTY_STATE}
+          themes={[]}
+          goals={[]}
+          onGoalCreated={vi.fn()}
+          preview={false}
+          media={[]}
+          onUploaded={vi.fn()}
+        />,
+      ),
+    )
+    const selectFor = (name: string) => {
+      const inspector = host.querySelector('aside[aria-label="Inspector"]')!
+      const l = [...inspector.querySelectorAll('label')].find((x) => x.textContent === name)!
+      return document.getElementById(l.getAttribute('for')!) as HTMLSelectElement
+    }
+    const pick = async (selector: string) => {
+      await act(async () => {
+        host
+          .querySelector<HTMLElement>(selector)!
+          .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+      })
+    }
+
+    await pick('[role="button"][aria-label^="Text: Starting soon"]')
+    const motion = selectFor('Text motion')
+    const motionOptions = [...motion.options].map((o) => o.value)
+    // The old Shine stays visible only because this layer still uses it.
+    expect(motionOptions).toContain('shine')
+    expect(motionOptions).toEqual(expect.arrayContaining(['fade_up', 'zoom_in', 'word_rise']))
+    const loop = selectFor('Letters while showing')
+    expect([...loop.options].map((o) => o.value)).toEqual(
+      expect.arrayContaining(['none', 'wave', 'jello', 'halo']),
+    )
+    expect(loop.value).toBe('none')
+    await act(async () => {
+      setSelectValue(loop, 'jello')
+    })
+    expect((onWidgets.mock.calls.at(-1)?.[0] as Widget[])[0]?.config).toMatchObject({
+      type: 'text',
+      text_loop: 'jello',
+    })
+
+    await pick('[role="button"][aria-label^="Label widget"]')
+    const lblMotion = selectFor('Text motion')
+    // A label that does not use Shine is not offered it.
+    expect([...lblMotion.options].map((o) => o.value)).not.toContain('shine')
+    await act(async () => {
+      setSelectValue(selectFor('Letters while showing'), 'tada')
+    })
+    expect((onWidgets.mock.calls.at(-1)?.[0] as Widget[])[1]?.config).toMatchObject({
+      source: 'latest_follower',
+      text_loop: 'tada',
+    })
+    await act(async () => {
+      setSelectValue(selectFor('Text motion'), 'word_rise')
+    })
+    expect((onWidgets.mock.calls.at(-1)?.[0] as Widget[])[1]?.config).toMatchObject({
+      text_anim: 'word_rise',
+    })
+  })
+
   it('Text motion is off for the flip and roll timers (they have their own motion) and on for the others', async () => {
     const motionSelect = async (look: CountdownLook | undefined) => {
       const layer: Widget = {

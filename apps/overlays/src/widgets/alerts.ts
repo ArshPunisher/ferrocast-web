@@ -17,6 +17,8 @@ import type {
 } from '@ferrocast/api/types'
 import alertCss from '../styles/alert.css?inline'
 import { buildDesignAlert, type DesignAlert } from '../design/alert'
+import { playTextMotion, type TextMotionHandle } from '../design/motion-engine'
+import { QUICK_TEXT, isTextLoop, simpleTextMs } from '../design/text-motion'
 import { EASE_IN, EASE_OUT, IN, OUT, textAnimation, type Animate } from '../design/motion'
 import { builtinSoundUrl } from '../design/sounds'
 import { sparkSvg } from '../design/spark'
@@ -33,6 +35,9 @@ const LAYOUTS = new Set(['stack', 'side', 'banner'])
 interface HostLifecycle {
   cleanup: () => void
   exit: (lowMotion: boolean) => number
+  /** OBS hid the source / showed it again: the text motion and the loops freeze and carry on. */
+  pause: () => void
+  resume: () => void
 }
 
 const HOST_LIFECYCLE = new WeakMap<HTMLElement, HostLifecycle>()
@@ -182,6 +187,31 @@ function staggerStep(base: number, count: number, perCharMs: number, budgetMs: n
   return Math.min(base, Math.max(0, budgetMs - perCharMs) / (count - 1))
 }
 
+/**
+ * How long the older headline effects above take on `n` letters (real ms), so a loop can start
+ * once they are over. The simple ones are `simpleTextMs`'s.
+ */
+function legacyTextMs(kind: TextAnim, n: number, budgetMs: number): number {
+  const k = Math.max(0, n - 1)
+  switch (kind) {
+    case 'cascade':
+      return 420 + k * staggerStep(34, n, 420, budgetMs)
+    case 'pop_wave':
+      return 3 * 1200 + k * staggerStep(50, n, 1200, budgetMs)
+    case 'stretch':
+      return 480 + k * staggerStep(24, n, 480, budgetMs)
+    case 'spin':
+      return 500 + k * staggerStep(30, n, 500, budgetMs)
+    case 'shine':
+    case 'neon':
+    case 'rgb':
+    case 'decode':
+      return 3 * 1400
+    default:
+      return simpleTextMs(kind, n)
+  }
+}
+
 function appendTitleChars(titleEl: HTMLElement, text: string): Element[] {
   const chars: Element[] = []
   // Group non-space runs inside `.al-word` so line wrapping happens only between words.
@@ -277,12 +307,17 @@ export function buildAlert(
     card.dataset.animIn = String(a.anim.in)
     card.dataset.animOut = String(a.anim.out)
     // What actually plays: low motion skips the text effect, so its styles stay off too.
-    card.dataset.textAnim = lowMotion ? 'none' : String(a.anim.text)
+    // A loop alone also needs the letter styles (solid colour: the gradient can't follow letters).
+    const loopOnly =
+      a.anim.text === 'none' && isTextLoop(a.anim.text_loop) && a.anim.text_loop !== 'none'
+    card.dataset.textAnim = lowMotion ? 'none' : loopOnly ? 'loop' : String(a.anim.text)
     card.dataset.customAnim = '1'
   }
   card.setAttribute('role', 'status')
 
   const anims: Animation[] = []
+  // The headline's own motion for the 4.1 entrances and loops (a clock and animations of its own).
+  let textMotion: TextMotionHandle | null = null
   let customCleanup = () => {}
   let animTarget: HTMLElement
 
@@ -326,7 +361,10 @@ export function buildAlert(
     const textEffect = !lowMotion && a.anim?.text && a.anim.text !== 'none' ? a.anim.text : 'none'
     const title = el('div', 'al-title')
     title.dir = 'auto'
-    const chars = textEffect !== 'none' ? appendTitleChars(title, rawTitle) : []
+    // 4.1: letters that keep moving while the alert shows (none in low motion).
+    const loop = !lowMotion && isTextLoop(a.anim?.text_loop) ? a.anim?.text_loop : undefined
+    const hasLoop = loop !== undefined && loop !== 'none'
+    const chars = textEffect !== 'none' || hasLoop ? appendTitleChars(title, rawTitle) : []
     if (chars.length === 0) title.textContent = rawTitle
     text.appendChild(title)
     const body = safeText(a.body, 500)
@@ -347,11 +385,32 @@ export function buildAlert(
       root.appendChild(custom)
     }
 
-    if (textEffect !== 'none') {
+    if (textEffect !== 'none' || hasLoop) {
       const delay = a.anim?.text_delay_ms ?? 150
       const visibleMs =
         (Number.isFinite(a.duration_ms) ? a.duration_ms : 7000) - exitMsFor(a, false)
-      runExtendedTextEffect(textEffect, chars, title, delay, anims, Math.max(0, visibleMs - delay))
+      const budget = Math.max(0, visibleMs - delay)
+      const letters = () => chars as HTMLElement[]
+      if (QUICK_TEXT.has(textEffect)) {
+        // The 4.1 entrances (and the loop after them) run in the motion engine.
+        textMotion = playTextMotion({
+          textId: textEffect,
+          loop,
+          chars: letters,
+          highlights: () => [title],
+          delayMs: delay,
+        })
+      } else {
+        if (textEffect !== 'none')
+          runExtendedTextEffect(textEffect, chars, title, delay, anims, budget)
+        if (hasLoop)
+          textMotion = playTextMotion({
+            textId: 'none',
+            loop,
+            chars: letters,
+            delayMs: delay + legacyTextMs(textEffect, chars.length, budget),
+          })
+      }
     }
   }
 
@@ -381,7 +440,10 @@ export function buildAlert(
   }
 
   HOST_LIFECYCLE.set(host, {
+    pause: () => textMotion?.pause(),
+    resume: () => textMotion?.resume(),
     cleanup: () => {
+      textMotion?.stop()
       for (const anim of anims) {
         try {
           anim.cancel()
@@ -392,6 +454,8 @@ export function buildAlert(
       customCleanup()
     },
     exit: (low) => {
+      // The loop stops with the exit (the letters settle where they are).
+      textMotion?.stop()
       for (const anim of anims) {
         try {
           anim.cancel()
@@ -500,6 +564,10 @@ export class AlertsWidget implements WidgetView {
     if (p?.design) {
       if (visible) p.design.resume()
       else p.design.pause()
+    } else if (p) {
+      const lifecycle = HOST_LIFECYCLE.get(p.host)
+      if (visible) lifecycle?.resume()
+      else lifecycle?.pause()
     }
     if (!visible) {
       if (this.gapTimer) {
@@ -585,6 +653,7 @@ export class AlertsWidget implements WidgetView {
     this.el.appendChild(host)
     design?.start()
     if (this.paused) design?.pause()
+    if (this.paused && !design) HOST_LIFECYCLE.get(host)?.pause()
     const ms = Number.isFinite(alert.duration_ms)
       ? Math.min(Math.max(alert.duration_ms, 1000), 60_000)
       : 7000

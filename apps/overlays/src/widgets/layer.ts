@@ -18,6 +18,7 @@ import {
   SHAPE_CLIPS,
   SHAPE_PATTERNS,
   TEXT_ANIMS,
+  TEXT_LOOPS,
   TEXT_EFFECTS,
   isColor,
   isMediaRef,
@@ -29,6 +30,7 @@ import type {
   ShapeClip,
   ShapePattern,
   TextAnim,
+  TextLoop,
   TextEffect,
   Widget,
 } from '@ferrocast/api/types'
@@ -606,7 +608,11 @@ export class LayerWidget implements WidgetView {
     this.textEl = inner
     const split = opt(c.split, ['letters', 'words'] as const)
     const textAnim = opt(c.text_anim, TEXT_ANIMS)
-    const splitLetters = split === 'letters' || (textAnim !== null && textAnim !== 'none')
+    const textLoop = opt(c.text_loop, TEXT_LOOPS)
+    const splitLetters =
+      split === 'letters' ||
+      (textAnim !== null && textAnim !== 'none') ||
+      (textLoop !== null && textLoop !== 'none')
     if (this.countFrom > 0) {
       t.classList.add('is-countdown')
       this.look = one(c.countdown_look, COUNTDOWN_LOOKS, 'digital')
@@ -650,8 +656,9 @@ export class LayerWidget implements WidgetView {
   private startTextMotion(c: LayerConfig | null, afterEntrance = false): void {
     this.stopTextMotion()
     if (!c || c.type !== 'text') return
-    const textAnim = opt<TextAnim>(c.text_anim, TEXT_ANIMS)
-    if (!textAnim || textAnim === 'none' || this.ctx.lowMotion()) return
+    const textAnim = opt<TextAnim>(c.text_anim, TEXT_ANIMS) ?? 'none'
+    const textLoop = opt<TextLoop>(c.text_loop, TEXT_LOOPS) ?? 'none'
+    if ((textAnim === 'none' && textLoop === 'none') || this.ctx.lowMotion()) return
     const inner = this.textEl
     if (!inner) return
     const delay = num(c.anim?.delay_ms, 0, 10_000, 0)
@@ -667,6 +674,7 @@ export class LayerWidget implements WidgetView {
       : delay + (c.split ? 300 : 0)
     this.textMotion = playTextMotion({
       textId: textAnim,
+      loop: textLoop,
       chars: () => Array.from(inner.querySelectorAll<HTMLElement>('.ch')),
       highlights: () => [inner],
       colors: {
@@ -762,9 +770,9 @@ export class LayerWidget implements WidgetView {
   private wantsClockLetters(c: LayerConfig | null): boolean {
     if (!c || c.type !== 'text') return false
     const anim = opt<TextAnim>(c.text_anim, TEXT_ANIMS)
+    const loop = opt<TextLoop>(c.text_loop, TEXT_LOOPS)
     return (
-      anim !== null &&
-      anim !== 'none' &&
+      ((anim !== null && anim !== 'none') || (loop !== null && loop !== 'none')) &&
       this.look !== 'flip' &&
       this.look !== 'roll' &&
       !this.ctx.lowMotion()

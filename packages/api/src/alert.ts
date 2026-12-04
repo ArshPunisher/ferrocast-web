@@ -4,6 +4,7 @@
 import { actorOf, majorUnits } from './format'
 import { Template, KNOWN_VARS, eventVars, withPlurals } from './template'
 import { checkCss, isColor } from './css-check'
+import { TEXT_LOOPS } from './text-loops'
 import {
   ALERT_KINDS,
   type AlertAnim,
@@ -767,6 +768,8 @@ export function validateRule(r: AlertRule): string | null {
       anim.text_delay_ms > MAX_TEXT_DELAY_MS
     )
       return `Variation '${v.name}': text delay must be 0 to ${MAX_TEXT_DELAY_MS} ms.`
+    if (anim.text_loop !== undefined && !TEXT_LOOPS.includes(anim.text_loop))
+      return `Variation '${v.name}': text_loop "${String(anim.text_loop).slice(0, 40)}" isn't one of ${TEXT_LOOPS.join(', ')}.`
     if (anim.in_ms + anim.out_ms >= v.duration_ms)
       return `Variation '${v.name}': entrance plus exit must be shorter than total alert duration.`
     if (anim.text_delay_ms >= v.duration_ms)

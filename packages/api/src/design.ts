@@ -3,6 +3,7 @@
 // engine makes, with the same messages. The engine stays the source of truth; this lets the
 // designer preview and validate before saving, and the demo engine answer like the real one.
 
+import { TEXT_LOOPS } from './text-loops'
 import { amountOf, defaultRules, matches, render, select } from './alert'
 import {
   COUNTER_LOOKS,
@@ -60,7 +61,6 @@ import type {
   Stinger,
   StyleTag,
   TextAnim,
-  TextLoop,
   TextEffect,
   TextPart,
   Widget,
@@ -192,23 +192,7 @@ export const TEXT_ANIMS: readonly TextAnim[] = [
   'slide_in',
   'word_rise',
 ]
-/** What the letters do while the headline shows (4.1), in the picker's order. */
-export const TEXT_LOOPS: readonly TextLoop[] = [
-  'none',
-  'wave',
-  'wiggle',
-  'bounce',
-  'jello',
-  'rubberband',
-  'swing',
-  'tada',
-  'heartbeat',
-  'pulse',
-  'wobble',
-  'shake',
-  'float',
-  'halo',
-]
+export { TEXT_LOOPS }
 /** The sound groups the picker shows, in order (Crystal, Felt, then Sparkle classic). */
 export const SOUND_GROUPS: readonly { label: string; sounds: readonly PlayableSound[] }[] = [
   {
@@ -537,7 +521,7 @@ export const TEXT_ANIM_LABEL: Record<TextAnim, string> = {
   cascade: 'Cascade',
   pop_wave: 'Pop wave',
   decode: 'Decode',
-  shine: 'Shine sweep',
+  shine: 'Soft glow (old Shine)',
   neon: 'Neon letters',
   rgb: 'RGB glitch',
   stretch: 'Rubber stretch',
@@ -1015,9 +999,14 @@ export function usesV2DesignFeatures(d: Design): boolean {
   return false
 }
 
-/** A widget config that names a 4.1-only text entrance. */
-const configUsesNewTextAnim = (config: unknown): boolean =>
-  NEW_TEXT_ANIMS_4_1.includes((config as { text_anim?: unknown } | null)?.text_anim as TextAnim)
+/** A widget config that names a 4.1-only text entrance or a `text_loop`. */
+const configUsesNewTextAnim = (config: unknown): boolean => {
+  const c = config as { text_anim?: unknown; text_loop?: unknown } | null
+  return (
+    NEW_TEXT_ANIMS_4_1.includes(c?.text_anim as TextAnim) ||
+    (typeof c?.text_loop === 'string' && c.text_loop !== 'none')
+  )
+}
 
 /**
  * A scene's layers use a 4.1-only entrance that 4.0.x refuses: a text layer's `text_anim`, or a
@@ -1291,6 +1280,7 @@ export function validateLayer(config: unknown): string | null {
         oneOf(config, path, 'effect', TEXT_EFFECTS),
         optColor(config, path, 'color2'),
         oneOf(config, path, 'text_anim', TEXT_ANIMS),
+        oneOf(config, path, 'text_loop', TEXT_LOOPS),
         oneOf(config, path, 'split', ['letters', 'words']),
         rotateItems(config, path),
         numIn(config, path, 'rotate_s', 2, 60),
@@ -1503,6 +1493,8 @@ export function validateLabelConfig(config: unknown): string | null {
   }
   const ta = oneOf(config, 'config', 'text_anim', TEXT_ANIMS)
   if (ta) return ta
+  const tl = oneOf(config, 'config', 'text_loop', TEXT_LOOPS)
+  if (tl) return tl
   return null
 }
 

@@ -52,8 +52,11 @@ import {
   STINGERS,
   FRAME_VARIANT_LABEL,
   PATTERN_LABEL,
+  RETIRED_TEXT,
   TEXT_ANIMS,
   TEXT_ANIM_LABEL,
+  TEXT_LOOPS,
+  TEXT_LOOP_INFO,
   TEXT_EFFECT_LABEL,
   describeError,
   hasConfiguredLinks,
@@ -1255,9 +1258,27 @@ export function LayerSettings({
               value={ownTimerMotion ? 'none' : (c.text_anim ?? 'none')}
               onChange={(e) => opt('text_anim', e.target.value === 'none' ? '' : e.target.value)}
             >
-              {TEXT_ANIMS.map((id) => (
+              {TEXT_ANIMS.filter((id) => !RETIRED_TEXT.includes(id) || id === c.text_anim).map(
+                (id) => (
+                  <option key={id} value={id}>
+                    {TEXT_ANIM_LABEL[id]}
+                  </option>
+                ),
+              )}
+            </Select>
+          )}
+        </Field>
+        <Field label="Letters while showing" hint="They keep moving until the text goes">
+          {(p) => (
+            <Select
+              {...p}
+              disabled={ownTimerMotion}
+              value={ownTimerMotion ? 'none' : (c.text_loop ?? 'none')}
+              onChange={(e) => opt('text_loop', e.target.value === 'none' ? '' : e.target.value)}
+            >
+              {TEXT_LOOPS.map((id) => (
                 <option key={id} value={id}>
-                  {TEXT_ANIM_LABEL[id]}
+                  {id === 'none' ? 'Still' : TEXT_LOOP_INFO[id].name}
                 </option>
               ))}
             </Select>

@@ -5,11 +5,14 @@ import {
   MAX_OUT_MS,
   MAX_TEXT_DELAY_MS,
   MIN_DURATION_MS,
+  TEXT_LOOPS,
+  TEXT_LOOP_INFO,
   defaultAlertAnim,
   type AlertAnim,
   type AlertIn,
   type AlertOut,
   type TextAnim,
+  type TextLoop,
 } from '@ferrocast/api'
 import { Field, Select } from '@ferrocast/ui'
 
@@ -51,11 +54,15 @@ const TEXT_OPTIONS: { value: TextAnim; label: string }[] = [
   { value: 'glow', label: 'Glow pulse' },
   { value: 'cascade', label: 'Cascade' },
   { value: 'pop_wave', label: 'Pop wave' },
-  { value: 'shine', label: 'Shine' },
   { value: 'neon', label: 'Neon glow' },
   { value: 'rgb', label: 'RGB cycle' },
   { value: 'stretch', label: 'Stretch' },
   { value: 'spin', label: 'Letter spin' },
+  { value: 'fade_up', label: 'Fade up' },
+  { value: 'zoom_in', label: 'Zoom in' },
+  { value: 'flip_in', label: 'Flip in' },
+  { value: 'slide_in', label: 'Slide in' },
+  { value: 'word_rise', label: 'Words rise' },
 ]
 
 const MIN_HOLD_MS = 100
@@ -309,9 +316,32 @@ export function AlertTimeline({
               value={anim.text}
               onChange={(e) => onChange(total, { ...anim, text: e.target.value as TextAnim })}
             >
-              {TEXT_OPTIONS.map((o) => (
+              {(anim.text === 'shine'
+                ? [...TEXT_OPTIONS, { value: 'shine' as TextAnim, label: 'Soft glow (old Shine)' }]
+                : TEXT_OPTIONS
+              ).map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Field label="Letters while showing">
+          {(p) => (
+            <Select
+              {...p}
+              value={anim.text_loop ?? 'none'}
+              onChange={(e) => {
+                const next = { ...anim }
+                if (e.target.value === 'none') delete next.text_loop
+                else next.text_loop = e.target.value as TextLoop
+                onChange(total, next)
+              }}
+            >
+              {TEXT_LOOPS.map((id) => (
+                <option key={id} value={id}>
+                  {id === 'none' ? 'Still' : TEXT_LOOP_INFO[id].name}
                 </option>
               ))}
             </Select>

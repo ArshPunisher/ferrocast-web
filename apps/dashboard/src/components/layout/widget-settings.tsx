@@ -28,8 +28,15 @@ import {
   type EmotePhysics,
   type Goal,
   type LabelConfig,
+  RETIRED_TEXT,
+  TEXT_ANIMS,
+  TEXT_ANIM_LABEL,
+  TEXT_LOOPS,
+  TEXT_LOOP_INFO,
   type LabelSource,
   type Platform,
+  type TextAnim,
+  type TextLoop,
   type Theme,
   type Widget,
   type WidgetKind,
@@ -941,6 +948,48 @@ function LabelSettings({
             maxLength={240}
             onChange={(e) => onChange({ ...config, template: e.target.value })}
           />
+        )}
+      </Field>
+      <Field label="Text motion">
+        {(p) => (
+          <Select
+            {...p}
+            value={config.text_anim ?? 'none'}
+            onChange={(e) => {
+              const next = { ...config }
+              if (e.target.value === 'none') delete next.text_anim
+              else next.text_anim = e.target.value as TextAnim
+              onChange(next)
+            }}
+          >
+            {TEXT_ANIMS.filter((id) => !RETIRED_TEXT.includes(id) || id === config.text_anim).map(
+              (id) => (
+                <option key={id} value={id}>
+                  {TEXT_ANIM_LABEL[id]}
+                </option>
+              ),
+            )}
+          </Select>
+        )}
+      </Field>
+      <Field label="Letters while showing">
+        {(p) => (
+          <Select
+            {...p}
+            value={config.text_loop ?? 'none'}
+            onChange={(e) => {
+              const next = { ...config }
+              if (e.target.value === 'none') delete next.text_loop
+              else next.text_loop = e.target.value as TextLoop
+              onChange(next)
+            }}
+          >
+            {TEXT_LOOPS.map((id) => (
+              <option key={id} value={id}>
+                {id === 'none' ? 'Still' : TEXT_LOOP_INFO[id].name}
+              </option>
+            ))}
+          </Select>
         )}
       </Field>
       {isMonthly && (

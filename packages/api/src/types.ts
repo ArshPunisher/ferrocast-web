@@ -211,6 +211,8 @@ export interface AlertAnim {
   in_ms: number
   out_ms: number
   text_delay_ms: number
+  /** 4.1: what the headline's letters do while the alert shows. */
+  text_loop?: TextLoop
 }
 
 export interface CustomAlertRender {
@@ -521,6 +523,8 @@ export interface LabelConfig {
   train_max_s?: number
   train_threshold?: number
   text_anim?: TextAnim
+  /** 4.1: letters keep moving while the label shows. */
+  text_loop?: TextLoop
 }
 
 export interface LabelTrainView {
@@ -801,6 +805,8 @@ export type LayerConfig =
       color2?: string
       /** Per-letter/headline text motion (`TextAnim`). */
       text_anim?: TextAnim
+      /** 4.1: letters keep moving while the text shows (`TextLoop`). */
+      text_loop?: TextLoop
       /** The entrance plays per letter or per word instead of on the whole block. */
       split?: 'letters' | 'words'
       /** More lines shown in turn after `text` (a social rotator), every `rotate_s` seconds. */
