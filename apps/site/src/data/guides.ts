@@ -218,6 +218,7 @@ export const GUIDES: Guide[] = [
           title: 'Where the upright picture can go',
           paras: [
             'Twitch and Kick take one live stream per channel, so they get the wide picture. The upright picture goes to YouTube Shorts live, or to a server of your own with an address and a key.',
+            'Twitch added its own [Dual Format](https://blog.twitch.tv/en/2026/06/17/introducing-dual-format-and-2k-streaming-on-twitch/) on 17 June 2026 (checked 5 December 2026). It runs on Twitch Enhanced Broadcasting. Ferrocast uses Enhanced Broadcasting for the wide picture only, so it does not send Twitch a vertical layout yet.',
             'A server over SRT, RIST or WebRTC takes the wide picture only. Ferrocast has no TikTok integration, because TikTok LIVE has no official API for chat and events.',
           ],
         },
@@ -261,7 +262,7 @@ export const GUIDES: Guide[] = [
         },
         {
           q: 'Can I send the upright picture to Twitch or Kick?',
-          a: 'Not at the same time as the wide one. Twitch and Kick take one live stream per channel, so they get the wide picture. The upright one goes to YouTube Shorts live or a server of your own.',
+          a: 'Not from Ferrocast. Twitch and Kick take one live stream per channel here, so they get the wide picture. The upright one goes to YouTube Shorts live or a server of your own. Twitch added its own Dual Format on 17 June 2026, but Ferrocast does not send it a vertical layout yet.',
         },
         {
           q: 'Does Ferrocast stream to TikTok?',
