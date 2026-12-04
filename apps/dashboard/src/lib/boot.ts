@@ -25,7 +25,9 @@ import { markUnlockShown } from './pro-status'
 import { accountApi, publishAccount } from './account-status'
 import {
   cloudApi,
+  cloudAllowed,
   cloudFetch,
+  cloudNotServed,
   type AccountPc,
   type CloudSummary,
   type WebAccountApi,
@@ -85,6 +87,9 @@ function cloudClient(api: string, web: WebAccountApi): FerroClient {
     base: `${webOrigin(api)}/c`,
     token: null,
     fetch: cloudFetch(() => web.csrfToken?.() ?? null),
+    // The relay serves a fixed set of routes (docs/CLOUD.md §9.1); the rest never leave here.
+    allow: cloudAllowed,
+    refusal: cloudNotServed,
   })
 }
 

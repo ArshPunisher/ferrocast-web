@@ -3,7 +3,8 @@
 // many parts show them. Reads stop when nothing is listening.
 
 import { useCallback, useSyncExternalStore } from 'react'
-import { type EngineStats } from '@ferrocast/api'
+import { ApiError, type EngineStats } from '@ferrocast/api'
+import { isCloud } from './boot'
 import { useLive } from './store'
 
 export interface EngineReading {
@@ -50,12 +51,17 @@ async function tick() {
   if (!r) return
   const mine = session
   let v: EngineStats | null = null
+  let missing = false
   try {
     v = await r()
-  } catch {
-    // Not running (or not reachable): the bar hides; the next read tries again.
+  } catch (e) {
+    // Not running (or not reachable): the bar hides; the next read tries again. A 404 is
+    // different: this server has no such call (the cloud relay, an older engine), and no
+    // later read will change that, so asking once a second only fills its logs.
+    missing = e instanceof ApiError && e.status === 404
   }
   if (read !== r || session !== mine) return
+  if (missing) window.clearInterval(timer)
   const t = Date.now()
   const st = v?.stream ?? null
   const sending = !!st && st.active && !st.failed && !st.reconnecting
@@ -100,7 +106,9 @@ export function resetUploadRate(): void {
 export function useEngineReading(asked: Read | null): EngineReading {
   // The headless server has no Studio: asking would only get a refusal every second.
   const headless = useLive((s) => s.status?.headless === true)
-  const get = headless ? null : asked
+  // Cloud mode has no Studio either: the relay answers 404 to every read.
+  const cloud = isCloud(useLive((s) => s.conn))
+  const get = headless || cloud ? null : asked
   const subscribe = useCallback(
     (on: () => void) => {
       listeners.add(on)
