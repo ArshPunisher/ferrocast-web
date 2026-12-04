@@ -152,6 +152,12 @@ export const MENUS: NavMenu[] = [
         title: 'Learn',
         items: [
           { icon: 'book-open', title: 'Docs', desc: 'Start here.', href: '/docs/getting-started/' },
+          {
+            icon: 'signpost',
+            title: 'Guides',
+            desc: 'Multistream, vertical, Linux.',
+            href: '/guides/',
+          },
           { icon: 'question', title: 'FAQ', desc: 'Short answers.', href: '/faq/' },
         ],
       },

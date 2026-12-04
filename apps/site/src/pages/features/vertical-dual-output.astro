@@ -207,6 +207,13 @@ const faq = [
     <div class="container">
       <h2 class="display-3 sec-title">Questions</h2>
       <QaList items={faq} />
+      <p class="more-links">
+        Step by step:{' '}
+        <a class="text-link" href="/guides/vertical-and-horizontal-stream/">
+          stream vertical and horizontal at the same time
+        </a>
+        .
+      </p>
     </div>
   </section>
 
@@ -228,6 +235,11 @@ const faq = [
 </script>
 
 <style>
+  .more-links {
+    margin-top: 24px;
+    max-width: 62ch;
+    color: var(--fc-text-2);
+  }
   .hero {
     display: grid;
     gap: 40px;

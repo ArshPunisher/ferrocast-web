@@ -178,6 +178,17 @@ const platforms = ['twitch', 'youtube', 'kick', 'facebook'] as const
     <div class="container">
       <h2 class="display-3 sec-title">Questions</h2>
       <QaList items={faq} />
+      <p class="more-links">
+        Step by step:{' '}
+        <a class="text-link" href="/guides/multistream-twitch-youtube-kick/">
+          stream to Twitch, YouTube and Kick at once
+        </a>
+        . Looking at paid options? Read{' '}
+        <a class="text-link" href="/vs-restream/">
+          Ferrocast vs Restream
+        </a>
+        .
+      </p>
     </div>
   </section>
 
@@ -209,6 +220,11 @@ const platforms = ['twitch', 'youtube', 'kick', 'facebook'] as const
 </script>
 
 <style>
+  .more-links {
+    margin-top: 24px;
+    max-width: 62ch;
+    color: var(--fc-text-2);
+  }
   .hero {
     display: grid;
     gap: 40px;
