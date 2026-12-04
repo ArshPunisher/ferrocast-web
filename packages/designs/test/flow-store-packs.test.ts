@@ -254,6 +254,32 @@ describe('Flow store packs', () => {
         })
       }
 
+      for (const [tag, ss] of canvases) {
+        it(`gives the ${tag} follower card room for a 19-character name`, () => {
+          const game = ss.find((sc) => sc.key === 'in_game')!
+          const card = game.layers.find((l) => l.id === 'latest')
+          if (!card) return
+          const template = String(cfg(card)['template'])
+          // About 16 px a character at 24 px type, plus the label's padding and border.
+          const need = (template.replace('{value}', '').length + 19) * 16 + 52
+          expect(card.w, `${pack.id} ${template}`).toBeGreaterThanOrEqual(need)
+          expect(card.x, pack.id).toBeGreaterThanOrEqual(48)
+          expect(card.x + card.w, pack.id).toBeLessThanOrEqual(game.width - 48)
+          for (const cam of game.layers.filter(isCam))
+            expect(overlaps(card, cam), `${pack.id} card over camera`).toBe(false)
+        })
+
+        it(`leaves no empty band on the ${tag} in-game scene`, () => {
+          const game = ss.find((sc) => sc.key === 'in_game')!
+          const content = game.layers.filter((l) => ['latest', 'goal', 'socials'].includes(l.id))
+          for (const band of game.layers.filter((l) => l.id.startsWith('band-')))
+            expect(
+              content.some((c) => overlaps(band, c)),
+              `${pack.id} ${band.id}`,
+            ).toBe(true)
+        })
+      }
+
       it('uses a current alert sound, not a retired one', () => {
         const look = (pack.alert as AlertDesign).content.events.follow!.variations[0]!.look
         const id = look.sound.builtin as BuiltinSound

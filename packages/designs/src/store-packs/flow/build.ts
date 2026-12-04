@@ -427,22 +427,117 @@ function chatScene(spec: FlowPackSpec, g: Grid, f: Frame = LANDSCAPE): Scene {
   }
 }
 
-function gameScene(spec: FlowPackSpec, g: Grid, alertGrid: Grid, f: Frame = LANDSCAPE): Scene {
-  const layers: Widget[] = []
-  const camHole = last(g, 'C')
-  for (const [i, b] of g.B.entries()) {
-    // A band never runs over the camera: it stops at the camera's edge.
-    for (const [j, part] of (camHole ? subtract(b, inset(camHole, -16)) : [b]).entries()) {
-      layers.push(
-        box(`band-${i}-${j}`, part, {
-          shape: 'rect',
-          fill: spec.palette.panel,
-          stroke: spec.palette.accent,
-          stroke_width: 2,
-          radius: 10,
-        }),
-      )
+/**
+ * The follower card's box: the E cell's height-64 strip, widened toward the side with room (stopping
+ * short of the camera, bands, goal and handle line) until a 19-character name fits.
+ */
+export function latestBox(e: Box, f: Frame, obstacles: Box[]): Box {
+  const h = Math.min(64, Math.max(40, e[3]))
+  const y = e[1] + Math.max(4, (e[3] - h) / 2)
+  let x0 = e[0] + 4
+  let x1 = e[0] + e[2] - 4
+  const want = labelNeed(LABEL_FULL)
+  const room = (side: 'right' | 'left'): number => {
+    let edge = side === 'right' ? f.w - SAFE_MARGIN : SAFE_MARGIN
+    for (const o of obstacles) {
+      if (!(o[1] < y + h && y < o[1] + o[3])) continue
+      if (side === 'right' && o[0] >= x1 - 1) edge = Math.min(edge, o[0] - 12)
+      if (side === 'left' && o[0] + o[2] <= x0 + 1) edge = Math.max(edge, o[0] + o[2] + 12)
     }
+    return side === 'right' ? edge - x0 : x1 - edge
+  }
+  const need = labelNeed(LABEL_SHORT)
+  if (x1 - x0 < want) {
+    const side = e[0] + e[2] / 2 < f.w / 2 ? 'right' : 'left'
+    const other = side === 'right' ? 'left' : 'right'
+    // Prefer the full wording when it fits on the roomier side; else at least the short one.
+    for (const [sd, target] of [
+      [side, want],
+      [other, want],
+      [side, need],
+      [other, need],
+    ] as const) {
+      const w = Math.min(target, room(sd))
+      if (w >= target) {
+        if (sd === 'right') x1 = x0 + w
+        else x0 = x1 - w
+        break
+      }
+    }
+  }
+  if (x1 - x0 < need) {
+    // No room for even the short wording: take what there is on the roomier side.
+    const side = room('right') >= room('left') ? 'right' : 'left'
+    const w = Math.min(need, room(side))
+    if (w > x1 - x0) {
+      if (side === 'right') x1 = x0 + w
+      else x0 = x1 - w
+    }
+  }
+  return [x0, y, x1 - x0, h]
+}
+
+const overlapsBox = (a: Box, b: Box): boolean =>
+  a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+
+/** Room a "Latest follower" label needs for a 19-character name (about 16 px a character, 24 px type). */
+const LABEL_CHAR = 16
+const LABEL_PAD = 52
+const LABEL_NAME = 19
+const LABEL_FULL = 'Latest follower: {value}'
+const LABEL_SHORT = 'Latest: {value}'
+const labelNeed = (template: string): number =>
+  (template.replace('{value}', '').length + LABEL_NAME) * LABEL_CHAR + LABEL_PAD
+
+function gameScene(spec: FlowPackSpec, g0: Grid, alertGrid: Grid, f: Frame = LANDSCAPE): Scene {
+  const layers: Widget[] = []
+  const camHole = last(g0, 'C')
+  const eBox = last(g0, 'E')
+  const rBox = last(g0, 'R')
+  const sBox = last(g0, 'S')
+  const e = safeOf(eBox, f)
+  // The follower card is placed first (it may grow sideways); bands and the handle line then give way.
+  const lb = e
+    ? latestBox(e, f, [
+        ...(camHole ? [inset(camHole, -30)] : []),
+        ...(rBox ? [safeBox(rBox, f)] : []),
+      ])
+    : undefined
+  const clear = (b: Box): Box => {
+    if (!lb) return b
+    return subtract(b, inset(lb, -12)).reduce((x, y) => (area(y) > area(x) ? y : x))
+  }
+  // A band must carry something: the follower card, the goal, or the handle line. An empty one is
+  // dropped, except the widest in the lower half, which (when the map has no S cell) hosts the handle line.
+  const bandParts: Box[] = g0.B.flatMap((b) => (camHole ? subtract(b, inset(camHole, -16)) : [b]))
+  const carries = (b: Box): boolean =>
+    [eBox, rBox, sBox].some((o) => {
+      if (!o || !overlapsBox(b, o)) return false
+      const w = Math.min(b[0] + b[2], o[0] + o[2]) - Math.max(b[0], o[0])
+      const h = Math.min(b[1] + b[3], o[1] + o[3]) - Math.max(b[1], o[1])
+      return w * h >= 0.5 * area(o)
+    })
+  const host = sBox
+    ? undefined
+    : bandParts
+        .filter((b) => b[2] >= 12 * (f.w / f.dims.cols) && !carries(b))
+        .sort((x, y) => {
+          const low = (b: Box): number => (b[1] + b[3] / 2 > f.h / 2 ? 1 : 0)
+          return low(y) - low(x) || area(y) - area(x)
+        })[0]
+  const keep = bandParts.filter((b) => carries(b) || b === host).map(clear)
+  const s0 = host ?? sBox
+  const g: Grid = s0 ? { ...g0, S: [clear(s0)] } : g0
+  for (const [i, part] of keep.entries()) {
+    layers.push(
+      box(`band-${i}`, part, {
+        shape: 'rect',
+        fill: spec.palette.panel,
+        stroke: spec.palette.accent,
+        stroke_width: 2,
+        radius: 10,
+      }),
+    )
   }
   for (const [i, b] of g.F.entries()) {
     layers.push(
@@ -456,11 +551,11 @@ function gameScene(spec: FlowPackSpec, g: Grid, alertGrid: Grid, f: Frame = LAND
   }
   const c = last(g, 'C')
   if (c) layers.push(...camLayers(spec, c, 'Live', f))
-  const e = safeOf(last(g, 'E'), f)
-  if (e) {
+  if (lb) {
+    const template = lb[2] >= labelNeed(LABEL_FULL) ? LABEL_FULL : LABEL_SHORT
     layers.push(
-      widget('latest', 'label', inset(e, 4, Math.max(4, (e[3] - 64) / 2)), {
-        ...live.label('latest_follower', 'Latest follower: {value}', {
+      widget('latest', 'label', lb, {
+        ...live.label('latest_follower', template, {
           variant: 'neon',
           font: spec.fonts.body,
           text: spec.palette.text,
