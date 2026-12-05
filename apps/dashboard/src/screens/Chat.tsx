@@ -75,8 +75,14 @@ export function Chat() {
     route.name === 'chat' && route.tab === 'events' ? 'events' : 'chat',
   )
   const wantsEvents = route.name === 'chat' && route.tab === 'events'
+  // The link and the nav both move the tab (the screen stays mounted between them).
+  const firstRoute = useRef(true)
   useEffect(() => {
-    if (wantsEvents) setTab('events')
+    if (firstRoute.current) {
+      firstRoute.current = false
+      return
+    }
+    setTab(wantsEvents ? 'events' : 'chat')
   }, [wantsEvents])
   const [reply, setReply] = useState<ReplyTarget | null>(null)
   const [card, setCard] = useState<Actor | null>(null)

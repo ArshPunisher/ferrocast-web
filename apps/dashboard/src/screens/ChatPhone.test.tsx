@@ -75,6 +75,21 @@ describe('Chat: opens on the tab the link asks for', () => {
   })
 })
 
+describe('Chat: the nav takes you back to the chat tab', () => {
+  it('from #/chat?tab=events to #/chat switches the tab back', async () => {
+    location.hash = '#/chat?tab=events'
+    m = await mountDemo(<Chat />)
+    const events = () => m!.host.querySelector<HTMLInputElement>('input[type=radio][value=events]')!
+    await waitFor(() => !!events(), 'tabs')
+    expect(events().checked).toBe(true)
+    await act(async () => {
+      location.hash = '#/chat'
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    expect(events().checked).toBe(false)
+  })
+})
+
 describe('Home: All events goes to the events tab', () => {
   it('links to #/chat?tab=events', async () => {
     m = await mountDemo(<Home />)
