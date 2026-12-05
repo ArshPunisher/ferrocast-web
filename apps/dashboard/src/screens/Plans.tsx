@@ -37,11 +37,16 @@ export function Plans() {
   const [webTry, setWebTry] = useState(0)
   useEffect(() => {
     if (!web) return
+    // A slow answer to an earlier try must not overwrite the one that replaced it.
+    let current = true
     setWebErr(null)
     web
       .prices()
-      .then(setWebPrices)
-      .catch((e: unknown) => setWebErr(e ?? new Error('Prices did not load')))
+      .then((p) => current && setWebPrices(p))
+      .catch((e: unknown) => current && setWebErr(e ?? new Error('Prices did not load')))
+    return () => {
+      current = false
+    }
   }, [web, webTry])
 
   const pro = (!!proView?.active && !web) || accountIsPro(account)
@@ -203,7 +208,9 @@ function Choose({
       setAfterSignIn(false)
       void payRef.current()
     } else if (account?.state === 'pending') sawPending.current = true
-    else if (account?.state === 'signed_out' && sawPending.current) setAfterSignIn(false)
+    // Any other end to a sign-in we saw waiting (cancelled, or the account turned off or
+    // failed to read) means no checkout is coming: stop waiting.
+    else if (sawPending.current && account?.state) setAfterSignIn(false)
   }, [afterSignIn, signedIn, account?.state])
 
   // Waiting for the payment (app): ask now and then, and when the window comes back.

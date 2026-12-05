@@ -48,20 +48,31 @@ function ListTextarea({
   list,
   parse,
   onList,
+  max,
   ...rest
 }: {
   list: string[]
   parse: (raw: string) => string[]
   onList: (next: string[]) => void
+  /** The most entries kept; more typed is said, not silently cut at the end. */
+  max?: number
 } & Omit<ComponentProps<typeof Textarea>, 'value' | 'onChange' | 'onBlur'>) {
   const t = useListText(list, parse, '\n', onList)
+  const over = max !== undefined && parseLines(t.value).length > max
   return (
-    <Textarea
-      {...rest}
-      value={t.value}
-      onChange={(e) => t.onChange(e.target.value)}
-      onBlur={t.onBlur}
-    />
+    <>
+      <Textarea
+        {...rest}
+        value={t.value}
+        onChange={(e) => t.onChange(e.target.value)}
+        onBlur={t.onBlur}
+      />
+      {over && (
+        <p role="status" className="mt-1 text-[14px] font-medium text-warn">
+          Only the first {max} are kept.
+        </p>
+      )}
+    </>
   )
 }
 
@@ -229,7 +240,11 @@ function BanList() {
       success: `${tameText(b.display_name)} is unbanned on ${PLATFORM_LABEL[b.platform]}.`,
     }).then((ok) => {
       if (!ok) return
-      setConfirming(null)
+      // Only close the question that was about this person (it can no longer be swapped for
+      // another while this one runs, but be exact anyway).
+      setConfirming((cur) =>
+        cur && cur.user_id === b.user_id && cur.platform === b.platform ? null : cur,
+      )
       bans.set((p) =>
         (p ?? []).filter((x) => !(x.user_id === b.user_id && x.platform === b.platform)),
       )
@@ -324,7 +339,7 @@ function BanList() {
       )}
       <Dialog
         open={confirming !== null}
-        onClose={() => setConfirming(null)}
+        onClose={() => !(confirming && busy === unbanKey(confirming)) && setConfirming(null)}
         size="sm"
         title={confirming ? `Unban ${tameText(confirming.display_name)}?` : 'Unban?'}
         description={
@@ -334,7 +349,11 @@ function BanList() {
         }
         footer={
           <>
-            <Button variant="ghost" onClick={() => setConfirming(null)}>
+            <Button
+              variant="ghost"
+              disabled={!!confirming && busy === unbanKey(confirming)}
+              onClick={() => setConfirming(null)}
+            >
               Cancel
             </Button>
             <Button
@@ -415,6 +434,7 @@ function FiltersPanel() {
                     {...p}
                     rows={4}
                     list={f.words.list}
+                    max={2000}
                     parse={(raw) => parseLines(raw, 2000)}
                     onList={(list) => set('words', { list })}
                   />
@@ -573,7 +593,7 @@ function FiltersPanel() {
         >
           <span className="text-[14.5px] font-medium text-text-2">Unsaved changes</span>
           <div className="flex gap-2">
-            <Button variant="ghost" onClick={() => setF(res.data)}>
+            <Button variant="ghost" disabled={busy === 'filters'} onClick={() => setF(res.data)}>
               Discard
             </Button>
             <Button variant="primary" busy={busy === 'filters'} onClick={save}>

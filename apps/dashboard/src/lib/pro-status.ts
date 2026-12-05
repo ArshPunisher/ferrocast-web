@@ -17,6 +17,8 @@ const subs = new Set<() => void>()
 
 /** Settings › Pro (and the loader below) hand every new status here. */
 export function publishPro(v: ProView | null): void {
+  // A good answer ends any earlier failure for good (it must not come back with a later null).
+  if (v) failure = null
   current = v
   subs.forEach((f) => f())
 }
@@ -54,6 +56,11 @@ export function useProStatus(): ProView | null {
 
 function loadPro(client: FerroClient): void {
   const mine = generation
+  // Asking again: the old failure is over, the screen shows loading until this one answers.
+  if (failure !== null) {
+    failure = null
+    subs.forEach((f) => f())
+  }
   loading = proApi(client)
     .status()
     .then((p) => {
@@ -74,9 +81,9 @@ function loadPro(client: FerroClient): void {
 /** Set when the shared Pro check failed; `retry` asks again. For screens that need the answer. */
 export function useProStatusFailure(): { error: unknown; retry: () => void } {
   const conn = useLive((s) => s.conn)
-  const error = useSyncExternalStore(subscribe, () => failure)
+  const error = useSyncExternalStore(subscribe, () => (current ? null : failure))
   return {
-    error: current ? null : error,
+    error,
     retry: () => {
       if (!conn || loading) return
       failure = null

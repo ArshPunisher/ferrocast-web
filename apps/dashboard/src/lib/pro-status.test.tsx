@@ -40,3 +40,69 @@ describe('shared Pro status failure', () => {
     expect(host.querySelector('[data-testid="err"]')!.textContent).toBe('ok')
   })
 })
+
+function FailureOnly() {
+  const f = useProStatusFailure()
+  return <p data-testid="err">{f.error ? 'failed' : 'ok'}</p>
+}
+
+describe('shared Pro status failure, retry and publish', () => {
+  const mount = async (ui: React.ReactElement) => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => root!.render(ui))
+    return host
+  }
+  const text = (h: HTMLElement) => h.querySelector('[data-testid="err"]')!.textContent
+
+  it('a screen opened after a failure shows loading, not the old error, while it asks again', async () => {
+    let calls = 0
+    const client = {
+      request: () => {
+        calls++
+        return calls === 1
+          ? Promise.reject(new ApiError(500, 'internal', 'The engine had a problem.'))
+          : new Promise(() => {})
+      },
+    } as unknown as FerroClient
+    useLive.setState({ conn: { mode: 'local', client, socket: () => null } as never })
+    let host = await mount(<Probe />)
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    expect(text(host)).toBe('failed')
+    // Navigate away and back: the new screen asks again (second call hangs).
+    await act(async () => root!.unmount())
+    host.remove()
+    host = await mount(<Probe />)
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    expect(calls).toBe(2)
+    expect(text(host)).toBe('ok')
+  })
+
+  it('a good answer clears the failure for a screen that only watches the failure', async () => {
+    const { publishPro } = await import('./pro-status')
+    const client = {
+      request: () => Promise.reject(new ApiError(500, 'internal', 'The engine had a problem.')),
+    } as unknown as FerroClient
+    useLive.setState({ conn: { mode: 'local', client, socket: () => null } as never })
+    const host = await mount(
+      <>
+        <Probe />
+        <FailureOnly />
+      </>,
+    )
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    expect(host.querySelectorAll('[data-testid="err"]')[1]!.textContent).toBe('failed')
+    await act(async () => publishPro({ active: true } as never))
+    expect(host.querySelectorAll('[data-testid="err"]')[1]!.textContent).toBe('ok')
+    // Later the status is forgotten: the old failure does not come back.
+    await act(async () => publishPro(null))
+    expect(host.querySelectorAll('[data-testid="err"]')[1]!.textContent).toBe('ok')
+  })
+})

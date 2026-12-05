@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import {
   ArrowClockwise,
   ArrowSquareIn,
@@ -264,14 +264,23 @@ function Obs() {
   const obs = useResource((c) => c.obs())
   const conn = useLive((s) => s.connectors?.obs)
   const [host, setHost] = useState('127.0.0.1')
-  const [port, setPort] = useState(4455)
+  // The port is text while it is typed: an empty box stays empty (it used to snap to 0).
+  const [port, setPort] = useState('4455')
   const [password, setPassword] = useState('')
+  // What the engine says is copied in only until you start typing: its live state changes
+  // reload it, and that must not overwrite an address you are half way through.
+  const edited = useRef(false)
+  // A second press (Enter twice) while the first is still connecting does nothing.
+  const saving = useRef(false)
   const [err, setErr] = useState<string | null>(null)
+  const [hostErr, setHostErr] = useState<string | null>(null)
+  const [portErr, setPortErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [detectKey, setDetectKey] = useState(0)
   useEffect(() => {
+    if (edited.current) return
     if (obs.data?.host) setHost(obs.data.host)
-    if (obs.data?.port) setPort(obs.data.port)
+    if (obs.data?.port) setPort(String(obs.data.port))
   }, [obs.data])
   // The engine connects by itself: when the live state changes, refresh the version and
   // scene shown here.
@@ -283,15 +292,34 @@ function Obs() {
     seen.current = live
   }, [live, reload])
   const save = async () => {
+    if (saving.current) return
+    const portNum = Number(port)
+    setHostErr(null)
+    setPortErr(null)
+    let bad = false
+    if (!host.trim()) {
+      setHostErr('Enter the address OBS is on. On this PC that is 127.0.0.1.')
+      bad = true
+    }
+    if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+      setPortErr('The port is a number between 1 and 65535. OBS uses 4455 unless you changed it.')
+      bad = true
+    }
+    if (bad) {
+      setErr(null)
+      return
+    }
+    saving.current = true
     setBusy(true)
     setErr(null)
     try {
       // A blank field keeps the saved password.
       const r = await client.saveObs({
         host: host.trim(),
-        port,
+        port: portNum,
         ...(password ? { password } : {}),
       })
+      edited.current = false
       obs.set(r)
       setPassword('')
       setDetectKey((k) => k + 1)
@@ -302,6 +330,7 @@ function Obs() {
       const hint = d.hint
       setErr(hint ? `${m} ${hint}` : m)
     } finally {
+      saving.current = false
       setBusy(false)
     }
   }
@@ -309,100 +338,235 @@ function Obs() {
   const saved = obs.data?.has_password === true
   return (
     <Section id="obs" title="OBS" description="Lets Ferrocast put overlays and themes into OBS.">
-      <ObsAutoDetect
-        key={detectKey}
-        connected={conn?.state === 'connected'}
-        onUsed={(o) => {
-          obs.set(o)
-          obsToast(o)
-        }}
-      />
-      <Group
-        title="Connection"
-        note="In OBS: Tools, WebSocket Server Settings, tick “Enable WebSocket server”. OBS on another PC? Copy its “Show Connect Info” address and password here."
-      >
-        <Row
-          label="Status"
-          description={
-            conn && conn.state !== 'connected' && conn.detail
-              ? conn.detail
-              : [
-                  conn?.state === 'connected' && obs.data?.version
-                    ? `OBS ${obs.data.version}`
-                    : null,
-                  auto ? 'Using OBS’s own settings' : null,
-                ]
-                  .filter(Boolean)
-                  .join('. ') || null
-          }
-          control={
-            conn && (
-              <Badge tone={stateCopy(conn).tone === 'ok' ? 'ok' : 'warn'}>
-                {stateCopy(conn).label}
-              </Badge>
-            )
-          }
-        />
-        <Row>
-          <form
-            className="grid grid-cols-1 gap-3 @md:grid-cols-[1fr_120px]"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void save()
+      {obs.error && !obs.data ? (
+        <LoadError error={obs.error} onRetry={obs.reload} />
+      ) : !obs.data ? (
+        <Skeleton className="h-64" />
+      ) : (
+        <>
+          <ObsAutoDetect
+            key={detectKey}
+            connected={conn?.state === 'connected'}
+            onUsed={(o) => {
+              edited.current = false
+              obs.set(o)
+              obsToast(o)
             }}
+          />
+          <Group
+            title="Connection"
+            note="In OBS: Tools, WebSocket Server Settings, tick “Enable WebSocket server”. OBS on another PC? Copy its “Show Connect Info” address and password here."
           >
-            <Field label="Address">
-              {(p) => (
-                <Input
-                  {...p}
-                  value={host}
-                  onChange={(e) => setHost(e.target.value)}
-                  autoComplete="off"
-                />
-              )}
-            </Field>
-            <Field label="Port">
-              {(p) => (
-                <Input
-                  {...p}
-                  type="number"
-                  value={port}
-                  onChange={(e) => setPort(Number(e.target.value) || 0)}
-                />
-              )}
-            </Field>
-            <Field
-              label="Password"
-              className="@md:col-span-2"
-              hint={
-                auto && saved
-                  ? 'Read from OBS. Type one only to use a different password.'
-                  : 'Stays on this computer, never shown or exported.'
+            <Row
+              label="Status"
+              description={
+                conn && conn.state !== 'connected' && conn.detail
+                  ? conn.detail
+                  : [
+                      conn?.state === 'connected' && obs.data?.version
+                        ? `OBS ${obs.data.version}`
+                        : null,
+                      auto ? 'Using OBS’s own settings' : null,
+                    ]
+                      .filter(Boolean)
+                      .join('. ') || null
               }
-              error={err}
-            >
-              {(p) => (
-                <Input
-                  {...p}
-                  type="password"
-                  value={password}
-                  placeholder={
-                    saved ? (auto ? 'From OBS. Type to replace' : 'Saved. Type to replace') : ''
+              control={
+                conn && (
+                  <Badge tone={stateCopy(conn).tone === 'ok' ? 'ok' : 'warn'}>
+                    {stateCopy(conn).label}
+                  </Badge>
+                )
+              }
+            />
+            <Row>
+              <form
+                className="grid grid-cols-1 gap-3 @md:grid-cols-[1fr_120px]"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void save()
+                }}
+              >
+                <Field label="Address" error={hostErr}>
+                  {(p) => (
+                    <Input
+                      {...p}
+                      value={host}
+                      onChange={(e) => {
+                        edited.current = true
+                        setHost(e.target.value)
+                      }}
+                      autoComplete="off"
+                    />
+                  )}
+                </Field>
+                <Field label="Port" error={portErr}>
+                  {(p) => (
+                    <Input
+                      {...p}
+                      type="number"
+                      inputMode="numeric"
+                      value={port}
+                      onChange={(e) => {
+                        edited.current = true
+                        setPort(e.target.value)
+                      }}
+                    />
+                  )}
+                </Field>
+                <Field
+                  label="Password"
+                  className="@md:col-span-2"
+                  hint={
+                    auto && saved
+                      ? 'Read from OBS. Type one only to use a different password.'
+                      : 'Stays on this computer, never shown or exported.'
                   }
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="off"
-                />
-              )}
-            </Field>
-            <div className="@md:col-span-2">
-              <Button type="submit" variant="primary" busy={busy}>
-                Connect OBS
-              </Button>
-            </div>
-          </form>
-        </Row>
-      </Group>
+                  error={err}
+                >
+                  {(p) => (
+                    <Input
+                      {...p}
+                      type="password"
+                      value={password}
+                      placeholder={
+                        saved ? (auto ? 'From OBS. Type to replace' : 'Saved. Type to replace') : ''
+                      }
+                      onChange={(e) => setPassword(e.target.value)}
+                      autoComplete="off"
+                    />
+                  )}
+                </Field>
+                <div className="@md:col-span-2">
+                  <Button type="submit" variant="primary" busy={busy}>
+                    Connect OBS
+                  </Button>
+                </div>
+              </form>
+            </Row>
+          </Group>
+        </>
+      )}
     </Section>
+  )
+}
+
+/**
+ * Saves a whole settings object at once, showing it at once. If the save fails the screen goes
+ * back to the last thing the engine confirmed (not just to the value before this tap: with two
+ * quick taps that value was itself unsaved), once no save is still waiting.
+ */
+function useRollbackSave<T>(
+  res: { data: T | null; set: (v: T | ((prev: T | null) => T)) => void },
+  run: ReturnType<typeof useAction>['run'],
+  key: string,
+  send: (v: T) => Promise<unknown>,
+): (next: T) => void {
+  const confirmed = useRef<T | null>(null)
+  const waiting = useRef(0)
+  return (next) => {
+    if (waiting.current === 0) confirmed.current = res.data
+    waiting.current++
+    res.set(next)
+    void run(key, () => done(send(next)))
+      .then((ok) => {
+        if (ok) confirmed.current = next
+      })
+      .finally(() => {
+        waiting.current--
+        if (waiting.current === 0 && confirmed.current && confirmed.current !== next) {
+          // Nothing is waiting any more: show what the engine really has.
+          const good = confirmed.current
+          res.set((now) => (now === good ? now : good))
+        }
+      })
+  }
+}
+
+/**
+ * A number box that may be empty while it is typed and is checked when you leave it: out of
+ * range snaps to the nearest limit, empty goes back to what it was. (Snapping on every key
+ * made "10" impossible to type from empty.)
+ */
+function NumberBox({
+  value,
+  min,
+  max,
+  decimals = false,
+  onCommit,
+  ...p
+}: {
+  value: number
+  min: number
+  max?: number
+  /** Amounts of money may have cents; counts are whole numbers. */
+  decimals?: boolean
+  onCommit: (n: number) => void
+} & Omit<ComponentProps<typeof Input>, 'value' | 'onChange' | 'onBlur' | 'min' | 'max' | 'type'>) {
+  const [text, setText] = useState(String(value))
+  useEffect(() => setText(String(value)), [value])
+  // The latest of everything, for the timer and for leaving the page.
+  const latest = useRef({ text, value, onCommit })
+  latest.current = { text, value, onCommit }
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const commit = () => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+    const { text: t, value: was, onCommit: save } = latest.current
+    const n = Number(t)
+    const v =
+      t.trim() === '' || !Number.isFinite(n)
+        ? was
+        : Math.min(
+            max ?? Infinity,
+            Math.max(min, decimals ? Math.round(n * 100) / 100 : Math.round(n)),
+          )
+    setText(String(v))
+    if (v !== was) save(v)
+  }
+  // Typed, or nudged with the arrows (which never leave the box): saved a moment after the
+  // last change, on Enter, on leaving the box and on leaving the page.
+  useEffect(
+    () => () => {
+      if (timer.current) {
+        clearTimeout(timer.current)
+        const { text: t, value: was, onCommit: save } = latest.current
+        const n = Number(t)
+        if (
+          t.trim() !== '' &&
+          Number.isFinite(n) &&
+          n >= min &&
+          n <= (max ?? Infinity) &&
+          n !== was
+        )
+          save(decimals ? Math.round(n * 100) / 100 : Math.round(n))
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
+  return (
+    <Input
+      {...p}
+      type="number"
+      inputMode={decimals ? 'decimal' : 'numeric'}
+      min={min}
+      {...(max !== undefined ? { max } : {})}
+      {...(decimals ? { step: 'any' } : {})}
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value)
+        if (timer.current) clearTimeout(timer.current)
+        timer.current = setTimeout(commit, 700)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          commit()
+        }
+      }}
+      onBlur={commit}
+    />
   )
 }
 
@@ -417,10 +581,7 @@ function Tts({ currency }: { currency?: string | undefined }) {
   const hasAlertsOverlay = overlays.data
     ? overlays.data.some((o) => o.widgets.some((w) => w.kind === 'alerts'))
     : true
-  const save = (next: TtsSettings) => {
-    res.set(next)
-    void run('tts', () => client.saveTts(next))
-  }
+  const save = useRollbackSave(res, run, 'tts', (v: TtsSettings) => client.saveTts(v))
   return (
     <Section
       id="tts"
@@ -467,30 +628,23 @@ function Tts({ currency }: { currency?: string | undefined }) {
                       }
                     >
                       {(p) => (
-                        <Input
+                        <NumberBox
                           {...p}
-                          type="number"
                           min={0}
+                          decimals
                           value={t.min_amount}
-                          onChange={(e) =>
-                            res.set({ ...t, min_amount: Math.max(0, Number(e.target.value) || 0) })
-                          }
-                          onBlur={() => save(t)}
+                          onCommit={(min_amount) => save({ ...t, min_amount })}
                         />
                       )}
                     </Field>
                     <Field label="Longest message" hint="10 to 500 characters.">
                       {(p) => (
-                        <Input
+                        <NumberBox
                           {...p}
-                          type="number"
                           min={10}
                           max={500}
                           value={t.max_chars}
-                          onChange={(e) =>
-                            res.set({ ...t, max_chars: Number(e.target.value) || 10 })
-                          }
-                          onBlur={() => save(t)}
+                          onCommit={(max_chars) => save({ ...t, max_chars })}
                         />
                       )}
                     </Field>
@@ -1182,6 +1336,17 @@ function Advanced({ settings, save }: { settings: SettingsData; save: (s: Settin
                   Copy
                 </Button>
               </div>
+              {/* The link lasts 2 minutes and works once: a new one must be one tap away. */}
+              <Button
+                variant="ghost"
+                className="self-start"
+                busy={busy === 'pair'}
+                onClick={() =>
+                  void run('pair', () => client.pairCode()).then((r) => r && setLink(r))
+                }
+              >
+                Make a new link
+              </Button>
               {lanNote && (
                 <p
                   className={cx(
@@ -1210,10 +1375,7 @@ export function Settings({ section }: { section?: string | undefined }) {
   useEffect(() => {
     window.scrollTo({ top: 0 })
   }, [section])
-  const save = (s: SettingsData) => {
-    res.set(s)
-    void run('settings', () => client.saveSettings(s))
-  }
+  const save = useRollbackSave(res, run, 'settings', (v: SettingsData) => client.saveSettings(v))
   // The consent for crash reports is saved on its own, with nothing else in the request: a
   // form that loaded an old value must never put it back (and `save` never sends it).
   const saveConsent = (crash_reports: CrashReportsSetting) => {
@@ -1258,19 +1420,16 @@ export function Settings({ section }: { section?: string | undefined }) {
         <nav
           ref={navRef}
           aria-label="Settings sections"
-          className="fc-focus-inset flex flex-wrap gap-1 lg:sticky lg:top-[calc(var(--fc-top,56px)+16px)] lg:max-h-[calc(100dvh-var(--fc-top,56px)-var(--fc-banners,0px)-7.5rem-var(--fc-statusbar,0px))] lg:flex-col lg:flex-nowrap lg:gap-0.5 lg:self-start lg:overflow-x-hidden lg:overflow-y-auto lg:pb-2"
+          className="fc-focus-inset flex gap-1 max-lg:overflow-x-auto max-lg:pb-1 lg:sticky lg:top-[calc(var(--fc-top,56px)+16px)] lg:max-h-[calc(100dvh-var(--fc-top,56px)-var(--fc-banners,0px)-7.5rem-var(--fc-statusbar,0px))] lg:flex-col lg:flex-nowrap lg:gap-0.5 lg:self-start lg:overflow-x-hidden lg:overflow-y-auto lg:pb-2"
         >
           {GROUPS.map((g, gi) => {
             const items = g.items.filter(([id]) => visible(id))
             if (items.length === 0) return null
             return (
-              <div
-                key={g.label}
-                className="flex flex-wrap gap-1 lg:flex-col lg:flex-nowrap lg:gap-0.5"
-              >
+              <div key={g.label} className="flex shrink-0 gap-1 lg:flex-col lg:gap-0.5">
                 <span
                   className={cx(
-                    'hidden px-3 pb-1 text-[11.5px] font-extrabold tracking-[0.08em] text-text-3 uppercase lg:block',
+                    'hidden px-3 pb-1 text-[12px] font-extrabold tracking-[0.08em] text-text-3 uppercase lg:block',
                     gi === 0 ? 'pt-0.5' : 'pt-2.5',
                   )}
                 >

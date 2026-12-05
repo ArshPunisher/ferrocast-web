@@ -171,7 +171,7 @@ export function Onboarding({ demo, onDone }: { demo: boolean; onDone: () => void
     if (!saved) return
     setPictureDone(true)
     if (use === 'record') {
-      const ok = await run('finish', () => done(client.completeSetup()))
+      const ok = await run('finish', completeSetup)
       if (!ok) return
       go({ name: 'studio' })
       onDone()
@@ -265,8 +265,10 @@ export function Onboarding({ demo, onDone }: { demo: boolean; onDone: () => void
               </span>
               <span
                 className={cx(
-                  'sr-only sm:not-sr-only sm:inline sm:text-[13.5px] sm:font-medium',
-                  i === step ? 'text-text' : 'text-text-3',
+                  // Below 640px only the step you are on is named; the others are numbers.
+                  i === step
+                    ? 'text-[13.5px] font-semibold text-text'
+                    : 'sr-only text-text-3 sm:not-sr-only sm:inline sm:text-[13.5px] sm:font-medium',
                 )}
               >
                 {s}

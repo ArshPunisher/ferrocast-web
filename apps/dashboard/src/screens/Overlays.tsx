@@ -8,7 +8,7 @@ import {
   Plus,
   Trash,
 } from '@phosphor-icons/react'
-import { type Overlay } from '@ferrocast/api'
+import { plural, type Overlay } from '@ferrocast/api'
 import { Button, Dialog, EmptyState, Field, IconButton, Input, Skeleton } from '@ferrocast/ui'
 import { LoadError, PageHeader } from '../components/Panel'
 import { Menu } from '../components/Menu'
@@ -117,7 +117,7 @@ export function Overlays() {
         }
         actions={
           <>
-            {!!overlays.data && overlays.data.length > 1 && (
+            {!!overlays.data && (overlays.data.length > 1 || !!q) && (
               <label className="relative block w-full sm:w-56">
                 <span className="sr-only">Search overlays</span>
                 <MagnifyingGlass
@@ -148,7 +148,12 @@ export function Overlays() {
       {overlays.error ? (
         <LoadError error={overlays.error} onRetry={overlays.reload} />
       ) : !overlays.data ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label="Loading overlays"
+          className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+        >
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-72" />
           ))}
@@ -167,7 +172,7 @@ export function Overlays() {
         </EmptyState>
       ) : shown.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-panel border border-dashed border-line-strong px-4 py-10 text-center">
-          <b className="text-base text-text">No overlay is called “{q.trim()}”</b>
+          <b className="text-base text-text">No overlays match “{q.trim()}”</b>
           <Button size="sm" variant="secondary" onClick={() => setQ('')}>
             Clear search
           </Button>
@@ -206,7 +211,7 @@ export function Overlays() {
                     {o.widgets.length
                       ? [
                           ...new Set(o.widgets.map((w) => WIDGET_NAME[w.kind]).filter(Boolean)),
-                        ].join(', ') || `${o.widgets.length} widgets`
+                        ].join(', ') || plural(o.widgets.length, 'widget', 'widgets')
                       : 'No widgets yet'}
                   </p>
                 </div>
@@ -261,7 +266,7 @@ export function Overlays() {
                 />
               </div>
               <SecretUrl url={o.url} />
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {usesObs ? (
                   <Button
                     size="sm"
@@ -269,7 +274,7 @@ export function Overlays() {
                     icon={<ObsIcon size={14} />}
                     busy={adding === o.id}
                     onClick={() => void add(o)}
-                    className="flex-1"
+                    className="min-w-[8rem] flex-1"
                   >
                     Add to OBS
                   </Button>
@@ -312,13 +317,13 @@ export function Overlays() {
 
       <Dialog
         open={regen !== null}
-        onClose={() => setRegen(null)}
+        onClose={() => busy !== 'regen' && setRegen(null)}
         size="sm"
         title="Make a new URL?"
-        description="Use this if someone saw your URL. The old one stops at once, so press Add to OBS again."
+        description={`Use this if someone saw your URL. The old one stops at once, so press ${usesObs ? 'Add to OBS' : 'Add to Studio'} again.`}
         footer={
           <>
-            <Button variant="ghost" onClick={() => setRegen(null)}>
+            <Button variant="ghost" disabled={busy === 'regen'} onClick={() => setRegen(null)}>
               Cancel
             </Button>
             <Button
@@ -327,7 +332,9 @@ export function Overlays() {
               onClick={() =>
                 regen &&
                 void run('regen', () => client.regenerateUrl(regen.id), {
-                  success: 'New URL ready. Paste it into the overlay’s Browser source.',
+                  success: usesObs
+                    ? 'New URL ready. Paste it into the overlay’s Browser source.'
+                    : 'New URL ready. Add the overlay to Studio again.',
                 }).then((o) => {
                   if (o) overlays.set((p) => (p ?? []).map((x) => (x.id === o.id ? o : x)))
                   setRegen(null)
@@ -342,13 +349,13 @@ export function Overlays() {
 
       <Dialog
         open={removing !== null}
-        onClose={() => setRemoving(null)}
+        onClose={() => busy !== 'del' && setRemoving(null)}
         size="sm"
         title={removing ? `Delete “${removing.name}”?` : 'Delete'}
-        description="Its URL stops working and OBS will show nothing for it. Your alert rules stay."
+        description={`Its URL stops working and ${usesObs ? 'OBS' : 'your scenes'} will show nothing for it. Your alert rules stay.`}
         footer={
           <>
-            <Button variant="ghost" onClick={() => setRemoving(null)}>
+            <Button variant="ghost" disabled={busy === 'del'} onClick={() => setRemoving(null)}>
               Cancel
             </Button>
             <Button
@@ -373,12 +380,12 @@ export function Overlays() {
 
       <Dialog
         open={renaming !== null}
-        onClose={closeRename}
+        onClose={() => busy !== 'rename' && closeRename()}
         size="sm"
         title="Rename overlay"
         footer={
           <>
-            <Button variant="ghost" onClick={closeRename}>
+            <Button variant="ghost" disabled={busy === 'rename'} onClick={closeRename}>
               Cancel
             </Button>
             <Button

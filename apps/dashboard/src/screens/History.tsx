@@ -304,7 +304,7 @@ export function History() {
 
 function DesktopHistory() {
   const pro = useResource((c) => proApi(c).status())
-  const view = pro.error ? null : pro.data
+  const view = pro.data
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
@@ -313,14 +313,18 @@ function DesktopHistory() {
       />
       {pro.loading && !pro.data ? (
         <Loading />
-      ) : pro.error ? (
+      ) : pro.error && !pro.data ? (
         <LoadError error={pro.error} onRetry={pro.reload} />
       ) : !view?.features.history ? (
         <EmptyState title="Not available here yet" />
       ) : (
-        <Panel id="history" title="Your streams" actions={view.active ? <ProChip /> : undefined}>
-          <Body email={!!view.features.weekly_email && view.active} />
-        </Panel>
+        <>
+          {/* A failed refresh must not wipe the history already on screen. */}
+          {!!pro.error && <LoadError error={pro.error} onRetry={pro.reload} />}
+          <Panel id="history" title="Your streams" actions={view.active ? <ProChip /> : undefined}>
+            <Body email={!!view.features.weekly_email && view.active} />
+          </Panel>
+        </>
       )}
     </div>
   )

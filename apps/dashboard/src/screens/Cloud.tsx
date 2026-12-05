@@ -114,7 +114,7 @@ export function Cloud({ connected }: { connected?: string | undefined }) {
     <div>
       <PageHeader
         title="Cloud mode"
-        description="Alerts, overlays, chat, tips, goals and the bot run on Ferrocast’s servers. No PC needed, and it’s free."
+        description="Alerts, overlays, chat, tips, goals and the bot run on Ferrocast’s servers. No PC needed. Twitch and Kick are free; YouTube is part of Pro."
         actions={
           <Button variant="ghost" icon={<Desktop size={17} />} onClick={usePc}>
             Use my PC instead
@@ -327,7 +327,7 @@ function ChannelRow({
         {youtube === 'pro_needed' && !channel ? (
           <a
             href={href({ name: 'plans' })}
-            className="fc-press inline-flex h-8 items-center gap-1 rounded-control px-2 text-[14px] font-semibold text-accent-text hover:bg-surface-2 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+            className="fc-press inline-flex h-8 items-center gap-1 rounded-control px-2 text-[14px] font-semibold text-accent-text hover:bg-surface-2 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none max-sm:min-h-11"
           >
             See Pro
             <ArrowRight size={14} weight="bold" aria-hidden="true" />
@@ -335,11 +335,22 @@ function ChannelRow({
         ) : channel ? (
           <>
             {channel.error && available && (
-              <Button size="sm" variant="primary" busy={busy === platform} onClick={onConnect}>
+              <Button
+                size="sm"
+                variant="primary"
+                className="max-sm:min-h-11"
+                busy={busy === platform}
+                onClick={onConnect}
+              >
                 Connect again
               </Button>
             )}
-            <Button size="sm" variant="ghost" onClick={() => onDisconnect(channel)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="max-sm:min-h-11"
+              onClick={() => onDisconnect(channel)}
+            >
               Disconnect
             </Button>
           </>
@@ -347,6 +358,7 @@ function ChannelRow({
           <Button
             size="sm"
             variant="secondary"
+            className="max-sm:min-h-11"
             icon={<PlugsConnected size={15} />}
             busy={busy === platform}
             onClick={onConnect}
@@ -394,7 +406,7 @@ function Step({
         <a
           href={to}
           aria-label={`Open: ${title}`}
-          className="fc-press inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-2 text-[14px] font-semibold text-accent-text hover:bg-surface-2 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+          className="fc-press inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-2 text-[14px] font-semibold text-accent-text hover:bg-surface-2 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none max-sm:min-h-11"
         >
           Open
           <ArrowRight size={14} weight="bold" aria-hidden="true" />
@@ -430,6 +442,7 @@ function Usage({ s }: { s: CloudSummary }) {
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={pct}
+            aria-valuetext={`${cloudBytes(u.bytes)} of ${cloudBytes(u.bytes_limit)} used`}
           >
             <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
           </div>
@@ -449,8 +462,8 @@ function Usage({ s }: { s: CloudSummary }) {
           ))}
         </dl>
         <p className="text-[13.5px] leading-relaxed text-text-3">
-          Unused for {s.limits.sleep_after_days} days, cloud mode sleeps until you sign in again.
-          Overlays open in OBS count as use.
+          Unused for {s.limits.sleep_after_days} days, cloud mode sleeps until you open the
+          dashboard again. Overlays open in OBS count as use.
         </p>
       </div>
     </Panel>
