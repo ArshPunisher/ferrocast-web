@@ -237,7 +237,13 @@ export function Recap() {
           </Button>
         }
       />
-      {recap.error ? (
+      {!!recap.error && !!recap.data && (
+        // A failed refresh must not wipe what is already on screen.
+        <div className="mb-4">
+          <LoadError error={recap.error} onRetry={recap.reload} />
+        </div>
+      )}
+      {recap.error && !recap.data ? (
         <LoadError error={recap.error} onRetry={recap.reload} />
       ) : !recap.data ? (
         <div

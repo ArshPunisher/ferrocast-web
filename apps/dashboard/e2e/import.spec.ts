@@ -41,7 +41,7 @@ test('a rejected token shows the fix inline', async ({ page }) => {
 
 test('Streamlabs: a bad file names the row and column, a good one previews', async ({ page }) => {
   await open(page, 'import/streamlabs')
-  const points = page.getByLabel('Points export')
+  const points = page.getByLabel('Points export', { exact: true })
   await points.setInputFiles({
     name: 'Currency.csv',
     mimeType: 'text/csv',
@@ -67,7 +67,7 @@ test('Streamlabs: a bad file names the row and column, a good one previews', asy
 
 test('Streamlabs: YouTube names alone are listed as needing a match', async ({ page }) => {
   await open(page, 'import/streamlabs')
-  await page.getByLabel('Points export').setInputFiles({
+  await page.getByLabel('Points export', { exact: true }).setInputFiles({
     name: 'Currency.csv',
     mimeType: 'text/csv',
     buffer: Buffer.from('Name,Points\nAna Plays,40\n'),
@@ -84,7 +84,7 @@ test('Streamlabs: changing the platform or a file after Preview drops the old pr
   page,
 }) => {
   await open(page, 'import/streamlabs')
-  await page.getByLabel('Points export').setInputFiles({
+  await page.getByLabel('Points export', { exact: true }).setInputFiles({
     name: 'Currency.csv',
     mimeType: 'text/csv',
     buffer: Buffer.from('Name,Rank,Points,Hours\nsam,Viewer,1500,12\n'),
@@ -98,7 +98,7 @@ test('Streamlabs: changing the platform or a file after Preview drops the old pr
   await expect(heading).toHaveCount(0)
   await page.getByRole('button', { name: 'Preview' }).click()
   await expect(heading).toBeVisible()
-  await page.getByLabel('Points export').setInputFiles({
+  await page.getByLabel('Points export', { exact: true }).setInputFiles({
     name: 'Currency2.csv',
     mimeType: 'text/csv',
     buffer: Buffer.from('Name,Rank,Points,Hours\nalex,Viewer,20,1\n'),

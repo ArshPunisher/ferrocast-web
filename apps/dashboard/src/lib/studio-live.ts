@@ -17,6 +17,8 @@ export interface StudioLive {
   /** The newest pinned moment, for the streamer-only sound. */
   added: { item: LaneItem; sound: string; volume: number } | null
   health: ObsHealth | null | undefined
+  /** When the last `obs_health` frame arrived here (0 before one has), to tell it from a newer answer. */
+  healthAt: number
   show: ShowRun | null | undefined
   brb: { on: boolean; scene: string } | null
   /** Bumped on every new marker, so marker lists refetch. */
@@ -34,6 +36,7 @@ export const EMPTY_STUDIO: StudioLive = {
   lane: undefined,
   added: null,
   health: undefined,
+  healthAt: 0,
   show: undefined,
   brb: null,
   markers: 0,
@@ -77,7 +80,7 @@ export function reduceStudio(s: StudioLive, f: LiveFrame): StudioLive {
     case 'show':
       return { ...s, show: f.data.show }
     case 'obs_health':
-      return { ...s, health: f.data }
+      return { ...s, health: f.data, healthAt: Date.now() }
     case 'brb':
       return { ...s, brb: f.data }
     case 'golive':

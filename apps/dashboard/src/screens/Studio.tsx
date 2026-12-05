@@ -93,15 +93,18 @@ export function markRunningShow<T extends { value: string; label: ReactNode; tit
   )
 }
 
-export function Studio({ section = 'golive' }: { section?: StudioSection | undefined }) {
+export function Studio({ section: asked = 'golive' }: { section?: StudioSection | undefined }) {
   const studio = useStudio()
   // The OBS and Vertical tabs only for those who stream from OBS: with Ferrocast's Studio the
   // vertical picture and its platforms are all in Go live (owner, 28 Oct).
   const usesObs = useUsesObs()
+  // An old link to the OBS tab lands in Go live when the Studio is the picture (its scenes
+  // would be asked of an OBS that is not there: a 422).
+  const section = asked === 'obs' && !usesObs ? 'golive' : asked
   // A show that is running (counting down, starting, live) is marked on its tab: it was not
   // seen from the other tabs, and its 409 came with no hint it was still there (19 Nov).
-  const [run] = useShow()
-  const showOn = !!run && run.phase !== 'ended'
+  const [show] = useShow()
+  const showOn = !!show && show.phase !== 'ended'
   // Clips are files on this PC: a paired phone gets no Clips tab (its requests are denied).
   const onPhone = useLive((s) => !!s.remote)
   const tabs = markRunningShow(studioTabs(STUDIO_TABS, { usesObs, onPhone }), showOn)
@@ -117,7 +120,6 @@ export function Studio({ section = 'golive' }: { section?: StudioSection | undef
   const switcher = useResource(() => studio.switcher(), [studio])
   // The show's settings, shared by the style picker and its details; pre-flight's problems.
   const showCfg = useResource(() => studio.showConfig(), [studio])
-  const [show] = useShow()
   const preflight = useResource(() => studio.preflight(), [studio])
   // Every tab uses the window's full width, so switching tabs (or Ferrocast / OBS) never jumps.
   useWidePage()
@@ -175,8 +177,13 @@ export function Studio({ section = 'golive' }: { section?: StudioSection | undef
           <ShowStylePicker
             cfg={showCfg}
             names={rig.scenes.data?.scenes.map((s) => s.name) ?? []}
-            checks={0}
-            onChecks={() => {}}
+            checks={
+              preflight.data?.checks.filter((c) => c.status === 'fail' || c.status === 'warn')
+                .length ?? 0
+            }
+            onChecks={() =>
+              document.getElementById('preflight')?.scrollIntoView({ behavior: 'smooth' })
+            }
           >
             <ShowSettings presets={info.data?.presets ?? []} rig={rig} cfg={showCfg} goLive />
           </ShowStylePicker>

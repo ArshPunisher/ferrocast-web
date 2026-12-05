@@ -33,3 +33,30 @@ describe('Recap loading state', () => {
     expect(loading!.getAttribute('aria-busy')).toBe('true')
   })
 })
+
+describe('Recap: a failed refresh keeps the recap on screen', () => {
+  it('shows the error above the last recap, with Try again', async () => {
+    const { button, click, mountDemo, pageText, waitFor } = await import('../lib/test-harness')
+    const m = await mountDemo(<Recap />)
+    try {
+      await waitFor(() => /Followers|Subscribers|Messages/.test(pageText()), 'recap')
+      const shown = pageText()
+      expect(shown).not.toMatch(/Try again/)
+      m.engine.addFault({
+        path: '/api/v1/recap',
+        status: 500,
+        code: 'internal',
+        message: 'The engine had a problem.',
+      })
+      await click(button(m.host, 'Refresh'))
+      await waitFor(() => /engine had a problem/.test(pageText()), 'error')
+      expect(button(m.host, 'Try again')).not.toBeNull()
+      // The last recap is still there.
+      expect(pageText()).toMatch(/Followers|Subscribers|Messages/)
+      await click(button(m.host, 'Try again'))
+      await waitFor(() => !/engine had a problem/.test(pageText()), 'recovered')
+    } finally {
+      await m.unmount()
+    }
+  })
+})

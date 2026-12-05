@@ -47,6 +47,7 @@ import {
   Button,
   Dialog,
   Field,
+  InfoTip,
   Input,
   Skeleton,
   Switch,
@@ -67,6 +68,7 @@ import { useUnsavedWarning } from '../lib/unsaved'
 import { isCloud } from '../lib/boot'
 import { useLive } from '../lib/store'
 import { externalLink } from '../lib/external'
+import { href } from '../lib/router'
 
 // How tips work: the streamer makes their own payment page with each provider, pastes its
 // link here, points the provider's webhook at the address Ferrocast shows, and pastes that
@@ -82,6 +84,10 @@ interface Guide {
   pagePlaceholder: string
   createUrl: string
   createLabel: string
+  /** What to add to the provider's page so alerts carry the tipper's name and message ('' when the provider sends them itself). */
+  fields: string
+  /** The exact keys the relay reads, for the (i) next to it. */
+  fieldsTip: string
   webhookHow: string
   events: readonly string[]
   webhookUrl: string
@@ -101,6 +107,10 @@ const GUIDES: Record<TipProviderKey, Guide> = {
     pagePlaceholder: 'https://razorpay.me/@yourname',
     createUrl: 'https://dashboard.razorpay.com/app/paymentlinks',
     createLabel: 'Open Payment Links',
+    fields:
+      'Add a Name field and a Message field to your page, so alerts show who tipped and what they wrote.',
+    fieldsTip:
+      'Ferrocast reads the payment notes. It looks for name (or full_name, your_name) and message (or msg, comment). Without them the alert says “Someone” and has no message.',
     webhookHow:
       'In Razorpay: Account & Settings → Webhooks → Add new webhook. Paste this address, set a secret, and tick:',
     events: [
@@ -124,6 +134,8 @@ const GUIDES: Record<TipProviderKey, Guide> = {
     pagePlaceholder: 'https://ko-fi.com/yourname',
     createUrl: 'https://ko-fi.com/manage',
     createLabel: 'Open Ko-fi',
+    fields: '',
+    fieldsTip: '',
     webhookHow: 'In Ko-fi: Settings → More → API → Webhooks. Paste this address and press Update.',
     events: [],
     webhookUrl: 'https://ko-fi.com/manage/webhooks',
@@ -141,6 +153,9 @@ const GUIDES: Record<TipProviderKey, Guide> = {
     pagePlaceholder: 'https://buy.stripe.com/…',
     createUrl: 'https://dashboard.stripe.com/payment-links',
     createLabel: 'Open Payment Links',
+    fields: 'Add two custom text fields, Name and Message, to your Payment Link.',
+    fieldsTip:
+      'Add custom fields of the text type. Ferrocast reads the field whose key contains name, and the one whose key contains message. Labels Name and Message give those keys. Without them the alert says “Someone” with no message.',
     webhookHow: 'In Stripe: Developers → Webhooks → Add endpoint. Paste this address and pick:',
     events: [
       'checkout.session.completed',
@@ -191,6 +206,24 @@ function providerDraftOf(t: TipSettings, key: TipProviderKey): ProviderDraft {
     replacing: false,
   }
 }
+
+/** Whether what is typed for a provider differs from what is saved (a secret typed counts). */
+function providerDirty(state: TipSettings[TipProviderKey], d: ProviderDraft | undefined): boolean {
+  if (!d) return false
+  return (
+    d.page_url.trim() !== (state?.page_url ?? '') ||
+    d.page_id.trim() !== (state?.page_id ?? '') ||
+    d.test_mode !== (state?.test_mode ?? false) ||
+    d.secret.trim() !== ''
+  )
+}
+
+const sameDraft = (a: ProviderDraft, b: ProviderDraft) =>
+  a.page_url === b.page_url &&
+  a.page_id === b.page_id &&
+  a.test_mode === b.test_mode &&
+  a.secret === b.secret &&
+  a.replacing === b.replacing
 
 /** The saved providers as a save body (blank secrets keep the stored ones). */
 function savedProvider(t: TipSettings, key: TipProviderKey): TipProviderInput | null {
@@ -267,6 +300,9 @@ export function Tips() {
   const [pageError, setPageError] = useState<Problem | null>(null)
   const [savingPage, setSavingPage] = useState(false)
   const [open, setOpen] = useState<TipProviderKey | null>(null)
+  // What is typed in each provider's setup lives here, so closing a row or opening another
+  // keeps it (the row itself unmounts).
+  const [drafts, setDrafts] = useState<Partial<Record<TipProviderKey, ProviderDraft>>>({})
   const [takingDown, setTakingDown] = useState(false)
   const [busyDown, setBusyDown] = useState(false)
   const handleRef = useRef<HTMLInputElement>(null)
@@ -281,6 +317,8 @@ export function Tips() {
   const [draft, setDraft] = useState<TipColours | null>(null)
   const [goal, setGoal] = useState<TipGoal | null>(null)
   const [goalLoaded, setGoalLoaded] = useState(false)
+  // The main currency (Settings) is where a new goal starts.
+  const settings = useResource((c) => c.settings())
   const [brandError, setBrandError] = useState<unknown>(null)
   const [goalError, setGoalError] = useState<unknown>(null)
   const [brandTry, setBrandTry] = useState(0)
@@ -361,12 +399,14 @@ export function Tips() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saved])
 
+  // Before the page exists too: a half-filled form is work.
   useUnsavedWarning(
-    !!saved?.page_url &&
+    (!!saved &&
       !!page &&
       (normaliseTipHandle(page.handle) !== saved.handle ||
         page.display_name !== saved.display_name ||
-        page.message !== saved.message),
+        page.message !== saved.message)) ||
+      (!!saved && TIP_PROVIDER_KEYS.some((k) => providerDirty(saved[k], drafts[k]))),
   )
 
   if (res.error)
@@ -442,6 +482,7 @@ export function Tips() {
       await client.deleteTips()
       setTakingDown(false)
       setOpen(null)
+      setDrafts({})
       res.set({
         ...saved,
         page_url: null,
@@ -463,14 +504,31 @@ export function Tips() {
     }
   }
 
+  const providersOn = TIP_PROVIDER_KEYS.filter((k) => saved[k]).map((k) => TIP_PROVIDER_NAMES[k])
+  const testProviders = TIP_PROVIDER_KEYS.filter((k) => saved[k]?.test_mode).map(
+    (k) => TIP_PROVIDER_NAMES[k],
+  )
   const enter = reduce ? { opacity: 0 } : { opacity: 0, y: 6 }
 
   return (
     <div>
       <PageHeader
         title="Tips"
-        description="Tips go straight to you via Razorpay, Ko-fi or Stripe. No cut."
+        description="Tips go straight to you via Razorpay, Ko-fi or Stripe. Ferrocast takes no cut (your provider’s fees apply)."
       />
+      {testProviders.length > 0 && (
+        <p
+          data-testid="test-mode-banner"
+          role="status"
+          className="sticky top-[calc(var(--fc-top,56px)+8px)] z-10 mb-5 flex items-start gap-2.5 rounded-control border border-warn/50 bg-warn-soft px-3.5 py-2.5 text-[14.5px] leading-snug text-text shadow-1"
+        >
+          <Warning size={16} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
+          <span>
+            Test mode is on for {testProviders.join(' and ')}. Test payments alert like real tips.
+            Turn it off in each provider before you go live.
+          </span>
+        </p>
+      )}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-5">
           <Panel
@@ -488,7 +546,7 @@ export function Tips() {
                   transition={{ duration: 0.28, ease: EASE }}
                   className="mb-5"
                 >
-                  <PageLink url={saved.page_url} />
+                  <PageLink url={saved.page_url} name={saved.display_name} canAddCommand={!cloud} />
                 </motion.div>
               )}
             </AnimatePresence>
@@ -566,9 +624,15 @@ export function Tips() {
               </Field>
               {pageError && !serverField && <ErrorNote problem={pageError} />}
               <div className="flex flex-wrap items-center justify-between gap-3">
+                {/* Said once when the link starts to change, not on every key typed into it. */}
+                <span role="status" className="sr-only">
+                  {live && handle !== saved.handle && !problems.handle
+                    ? 'The link will change when you save.'
+                    : ''}
+                </span>
                 <p className="text-[14.5px] text-text-2">
                   {live && handle !== saved.handle && !problems.handle
-                    ? `New link: ${linkBase}${handle}`
+                    ? `New link: ${linkBase}${handle}. The old link stops working, and your goal page and OBS goal link change too.`
                     : live
                       ? `New name, new link. Up to ${TIP_LIMITS.handleChangesPerDay} changes a day.`
                       : `You can change it later (${TIP_LIMITS.handleChangesPerDay} times a day).`}
@@ -594,6 +658,14 @@ export function Tips() {
               live ? 'Add one or more. Three short steps each.' : 'Create your tip page first.'
             }
           >
+            {live && providersOn.length === 0 && (
+              <p
+                role="status"
+                className="mb-3 rounded-control border border-warn/50 bg-warn-soft px-3 py-2 text-[14.5px] leading-snug text-text-2"
+              >
+                No way to pay is on yet. Your tip page has no pay button until you turn one on.
+              </p>
+            )}
             <ul className="flex flex-col gap-3">
               {TIP_PROVIDER_KEYS.map((key) => (
                 <ProviderRow
@@ -602,6 +674,17 @@ export function Tips() {
                   saved={saved}
                   live={live}
                   open={open === key}
+                  draft={drafts[key]}
+                  onDraft={(d) => setDrafts((all) => ({ ...all, [key]: d }))}
+                  onClearDraft={(sent) =>
+                    setDrafts((all) => {
+                      // Only what was sent: a newer draft typed during the save stays.
+                      const now = all[key]
+                      if (now && !sameDraft(now, sent)) return all
+                      const { [key]: _gone, ...rest } = all
+                      return rest
+                    })
+                  }
                   onToggle={() => setOpen(open === key ? null : key)}
                   onSaved={(r) => {
                     res.set(r)
@@ -611,6 +694,12 @@ export function Tips() {
               ))}
             </ul>
           </Panel>
+
+          {!cloud && !!pro.error && (
+            <Panel id="tip-pro" title="Pro extras">
+              <LoadError error={pro.error} onRetry={pro.reload} />
+            </Panel>
+          )}
 
           {!cloud && (
             <>
@@ -640,8 +729,13 @@ export function Tips() {
                 id="tip-goal"
                 title="Goal page"
               >
-                {goalLoaded ? (
-                  <GoalPage goal={goal} hasPage={live} defaultCurrency="INR" onSaved={setGoal} />
+                {goalLoaded && (settings.data || settings.error) ? (
+                  <GoalPage
+                    goal={goal}
+                    hasPage={live}
+                    defaultCurrency={settings.data?.currency || 'INR'}
+                    onSaved={setGoal}
+                  />
                 ) : goalError ? (
                   <LoadError error={goalError} onRetry={() => setBrandTry((n) => n + 1)} />
                 ) : (
@@ -673,6 +767,7 @@ export function Tips() {
             page={page}
             brand={proOpen ? brand : null}
             colours={proOpen ? (draft ?? savedColours(brand)) : null}
+            unsavedColours={proOpen && draft !== null}
             goal={proOpen ? goal : null}
           />
           <Safety />
@@ -684,7 +779,7 @@ export function Tips() {
         onClose={() => setTakingDown(false)}
         size="sm"
         title="Take your tip page down?"
-        description={`The link stops working. ${saved.handle} stays yours for ${TIP_LIMITS.holdDays} days. Your provider pages aren’t touched.`}
+        description={`${saved.handle} stays yours for ${TIP_LIMITS.holdDays} days, so you can put the page back.`}
         footer={
           <>
             <Button variant="ghost" onClick={() => setTakingDown(false)}>
@@ -695,7 +790,17 @@ export function Tips() {
             </Button>
           </>
         }
-      />
+      >
+        <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[14.5px] leading-snug text-text-2">
+          <li>Your tip page link stops working.</li>
+          <li>Your goal page and its OBS goal link stop too.</li>
+          <li>
+            {providersOn.length > 0
+              ? `Delete the ${providersOn.join(' and ')} webhook yourself. It keeps sending payments to Ferrocast, which now refuses them.`
+              : 'Your provider pages aren’t touched.'}
+          </li>
+        </ul>
+      </Dialog>
     </div>
   )
 }
@@ -742,7 +847,15 @@ function CopyButton({ text, label, what }: { text: string; label: string; what: 
 const linkButton =
   'fc-press inline-flex h-8 shrink-0 items-center gap-1.5 rounded-control border border-line-strong bg-surface-3 px-3 text-[14px] font-semibold whitespace-nowrap text-text transition-[border-color,transform] duration-150 hover:border-text-3 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none'
 
-function PageLink({ url }: { url: string }) {
+function PageLink({
+  url,
+  name,
+  canAddCommand,
+}: {
+  url: string
+  name: string
+  canAddCommand: boolean
+}) {
   return (
     <div className="rounded-[12px] border border-accent-line bg-accent-soft p-3.5">
       <p className="flex items-center gap-2 text-[14.5px] font-semibold text-text">
@@ -765,8 +878,90 @@ function PageLink({ url }: { url: string }) {
           </a>
         </div>
       </div>
-      <p className="mt-2 text-[14.5px] text-text-2">Put it in your panels and a !tip command.</p>
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[14.5px] text-text-2">
+        <span>Put it in your panels and chat.</span>
+        {canAddCommand && <TipCommand url={url} name={name} />}
+        <a
+          href={href({ name: 'alerts' })}
+          className="inline-flex min-h-8 items-center font-semibold text-accent-text hover:underline"
+        >
+          Style your tip alerts
+        </a>
+      </div>
     </div>
+  )
+}
+
+/** What the `!tip` command says. */
+export function tipCommandReply(name: string, url: string): string {
+  const who = name.trim()
+  return who ? `Tip ${who} here: ${url}` : `Tip here: ${url}`
+}
+
+/** One click to a `!tip` chat command with the tip link (the Bot's own commands). */
+function TipCommand({ url, name }: { url: string; name: string }) {
+  const client = useClient()
+  const cmds = useResource((c) => c.commands())
+  const [busy, setBusy] = useState(false)
+  const adding = useRef(false)
+  // Not known yet, or the list would not load: no blind Add (it could hit a second !tip).
+  if (!cmds.data) return null
+  // Command names are not case-sensitive in chat.
+  const existing = cmds.data.find((c) =>
+    [c.name, ...c.aliases].some((a) => a.toLowerCase() === '!tip'),
+  )
+  if (existing?.enabled)
+    return (
+      <span className="inline-flex items-center gap-1.5 font-semibold text-text">
+        <Check size={14} weight="bold" className="text-ok" aria-hidden="true" />
+        !tip command is on
+      </span>
+    )
+  if (existing)
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1.5 font-semibold text-text">
+        !tip command is off.
+        <a
+          href={href({ name: 'bot' })}
+          className="inline-flex min-h-8 items-center text-accent-text hover:underline"
+        >
+          Turn it on in Bot
+        </a>
+      </span>
+    )
+  const add = async () => {
+    if (adding.current) return
+    adding.current = true
+    setBusy(true)
+    try {
+      const made = await client.createCommand({
+        name: '!tip',
+        aliases: [],
+        response: tipCommandReply(name, url),
+        roles: 'everyone',
+        cooldown_s: 30,
+        user_cooldown_s: 0,
+        platforms: [],
+        enabled: true,
+      })
+      cmds.set((p) => [...(p ?? []), made])
+      toast({
+        tone: 'ok',
+        message: '!tip is on. Chat gets your tip link.',
+        hint: 'Change the reply in Bot.',
+      })
+    } catch (e) {
+      const d = describeError(e)
+      toast({ tone: 'error', message: d.message, hint: d.hint })
+    } finally {
+      adding.current = false
+      setBusy(false)
+    }
+  }
+  return (
+    <Button size="sm" busy={busy} onClick={() => void add()}>
+      Add !tip command
+    </Button>
   )
 }
 
@@ -775,6 +970,9 @@ function ProviderRow({
   saved,
   live,
   open,
+  draft,
+  onDraft,
+  onClearDraft,
   onToggle,
   onSaved,
 }: {
@@ -782,6 +980,9 @@ function ProviderRow({
   saved: TipSettings
   live: boolean
   open: boolean
+  draft: ProviderDraft | undefined
+  onDraft: (d: ProviderDraft | undefined) => void
+  onClearDraft: (sent: ProviderDraft) => void
   onToggle: () => void
   onSaved: (t: TipSettings) => void
 }) {
@@ -861,7 +1062,15 @@ function ProviderRow({
             exit={{ opacity: 0, transition: { duration: 0.12 } }}
             transition={{ duration: 0.24, ease: EASE }}
           >
-            <ProviderSetup k={k} saved={saved} webhook={saved.webhooks[k]} onSaved={onSaved} />
+            <ProviderSetup
+              k={k}
+              saved={saved}
+              webhook={saved.webhooks[k]}
+              draft={draft}
+              onDraft={onDraft}
+              onClearDraft={onClearDraft}
+              onSaved={onSaved}
+            />
           </motion.div>
         )}
       </AnimatePresence>
@@ -911,11 +1120,17 @@ function ProviderSetup({
   k,
   saved,
   webhook,
+  draft,
+  onDraft,
+  onClearDraft,
   onSaved,
 }: {
   k: TipProviderKey
   saved: TipSettings
   webhook: string
+  draft: ProviderDraft | undefined
+  onDraft: (d: ProviderDraft | undefined) => void
+  onClearDraft: (sent: ProviderDraft) => void
   onSaved: (t: TipSettings) => void
 }) {
   const client = useClient()
@@ -923,7 +1138,7 @@ function ProviderSetup({
   const name = TIP_PROVIDER_NAMES[k]
   const state = saved[k]
   const hasSecret = state?.has_secret ?? false
-  const [d, setD] = useState<ProviderDraft>(() => providerDraftOf(saved, k))
+  const d = draft ?? providerDraftOf(saved, k)
   const [tried, setTried] = useState(false)
   const [error, setError] = useState<Problem | null>(null)
   const [busy, setBusy] = useState<'save' | 'off' | null>(null)
@@ -942,6 +1157,7 @@ function ProviderSetup({
   const linkOk = checkedTipPage(k, d.page_url) !== null
   const secretOk = showSecretInput ? d.secret.trim() !== '' && !problems.secret : hasSecret
   const supportsId = TIP_PAGE_ID_PROVIDERS.includes(k)
+  const lastWayToPay = !!state && TIP_PROVIDER_KEYS.filter((x) => saved[x]).length === 1
   const dirty =
     !state ||
     d.page_url.trim() !== state.page_url ||
@@ -949,15 +1165,8 @@ function ProviderSetup({
     d.test_mode !== state.test_mode ||
     (d.replacing && d.secret.trim() !== '')
 
-  useUnsavedWarning(
-    d.page_url.trim() !== (state?.page_url ?? '') ||
-      d.page_id.trim() !== (state?.page_id ?? '') ||
-      d.test_mode !== (state?.test_mode ?? false) ||
-      d.secret.trim() !== '',
-  )
-
   const set = (patch: Partial<ProviderDraft>) => {
-    setD({ ...d, ...patch })
+    onDraft({ ...d, ...patch })
     setError(null)
   }
   const focus = (f: ProviderField) => {
@@ -984,6 +1193,7 @@ function ProviderSetup({
         message: state ? `${name} saved.` : `${name} is on. Its button is on your tip page.`,
         hint: d.test_mode ? 'Test payments will alert like real tips.' : null,
       })
+      onClearDraft(d)
       onSaved(r)
     } catch (e) {
       const p = describeError(e)
@@ -1005,6 +1215,7 @@ function ProviderSetup({
         message: `${name} is off.`,
         hint: `You can also delete the webhook in ${name} now.`,
       })
+      onClearDraft(d)
       onSaved(r)
     } catch (e) {
       const p = describeError(e)
@@ -1050,8 +1261,14 @@ function ProviderSetup({
             No page yet? {g.createLabel} <ArrowSquareOut size={13} aria-hidden="true" />
             <span className="sr-only">(opens in a new tab)</span>
           </a>
+          {g.fields && (
+            <p className="mt-2.5 flex items-start gap-1.5 text-[14.5px] leading-snug text-text-2">
+              <span>{g.fields}</span>
+              <InfoTip label={`About the ${name} name and message fields`}>{g.fieldsTip}</InfoTip>
+            </p>
+          )}
         </Step>
-        <Step n={2} done={secretOk && hasSecret} title={`Add this webhook in ${name}`}>
+        <Step n={2} done={hasSecret || secretOk} title={`Add this webhook in ${name}`}>
           <p className="text-[14.5px] leading-relaxed text-text-2">{g.webhookHow}</p>
           {g.events.length > 0 && (
             <ul aria-label="Events to tick" className="mt-2 flex flex-wrap gap-1.5">
@@ -1059,7 +1276,7 @@ function ProviderSetup({
                 <li
                   key={e}
                   translate="no"
-                  className="rounded-full border border-line bg-inset px-2 py-0.5 font-mono text-[13.5px] text-text-2"
+                  className="max-w-full rounded-full border border-line bg-inset px-2 py-0.5 font-mono text-[13.5px] break-all text-text-2"
                 >
                   {e}
                 </li>
@@ -1134,17 +1351,35 @@ function ProviderSetup({
         </Step>
       </ol>
 
-      <details ref={advancedRef} className="group mt-4 rounded-control border border-line">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-control px-3 py-2.5 text-[14.5px] font-semibold text-text-2 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none [&::-webkit-details-marker]:hidden">
-          More options
-          <CaretDown
-            size={14}
-            aria-hidden="true"
-            className="transition-transform duration-200 group-open:rotate-180"
-          />
-        </summary>
-        <div className="flex flex-col gap-4 border-t border-line px-3 pt-3 pb-3.5">
-          {supportsId && (
+      <div className="mt-4 flex flex-col gap-2.5">
+        <Switch
+          checked={d.test_mode}
+          onChange={(test_mode) => set({ test_mode })}
+          label="Accept test payments"
+          description={g.testHint}
+        />
+        {d.test_mode && (
+          <p
+            role="status"
+            className="rounded-control border border-warn/50 bg-warn-soft px-3 py-2 text-[14.5px] leading-snug text-text-2"
+          >
+            Test mode is on. {name}’s test payments alert like real tips. Turn it off before you go
+            live.
+          </p>
+        )}
+      </div>
+
+      {supportsId && (
+        <details ref={advancedRef} className="group mt-4 rounded-control border border-line">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-control px-3 py-2.5 text-[14.5px] font-semibold text-text-2 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+            More options
+            <CaretDown
+              size={14}
+              aria-hidden="true"
+              className="transition-transform duration-200 group-open:rotate-180"
+            />
+          </summary>
+          <div className="flex flex-col gap-4 border-t border-line px-3 pt-3 pb-3.5">
             <Field
               label="Only payments from this link"
               optional
@@ -1164,15 +1399,9 @@ function ProviderSetup({
                 />
               )}
             </Field>
-          )}
-          <Switch
-            checked={d.test_mode}
-            onChange={(test_mode) => set({ test_mode })}
-            label="Accept test payments"
-            description={g.testHint}
-          />
-        </div>
-      </details>
+          </div>
+        </details>
+      )}
 
       {error && !serverField && (
         <div className="mt-4">
@@ -1198,7 +1427,7 @@ function ProviderSetup({
         onClose={() => setConfirmOff(false)}
         size="sm"
         title={`Turn off ${name} tips?`}
-        description={`The ${name} button leaves your page and its secret is deleted. Your ${name} page isn’t touched.`}
+        description={`The ${name} button leaves your page and its secret is deleted. Your ${name} page isn’t touched.${lastWayToPay ? ' It is your last way to pay, so your tip page will have no pay button.' : ''}`}
         footer={
           <>
             <Button variant="ghost" onClick={() => setConfirmOff(false)}>
@@ -1220,12 +1449,15 @@ function Preview({
   page,
   brand,
   colours,
+  unsavedColours,
   goal,
 }: {
   saved: TipSettings
   page: PageDraft
   brand: TipBrand | null
   colours: TipColours | null
+  /** Colours were changed in Branding and not saved yet. */
+  unsavedColours: boolean
   goal: TipGoal | null
 }) {
   const buttons = TIP_PROVIDER_KEYS.filter((k) => saved[k]).map((k) => ({
@@ -1254,13 +1486,23 @@ function Preview({
           }
         />
         <figcaption className="mt-2 text-[14.5px] text-text-2">
-          {brand
-            ? 'Your public page, in your colours.'
-            : 'Your public page. No ads, trackers or branding.'}
+          {previewCaption(brand, unsavedColours)}
         </figcaption>
       </figure>
     </Panel>
   )
+}
+
+/** What the caption under the preview may claim: only what the saved branding really does. */
+function previewCaption(brand: TipBrand | null, unsavedColours: boolean): string {
+  const saved = brand?.applied === true
+  const hasColours = saved && !!(brand.accent || brand.background || brand.text)
+  const hasImages = saved && !!(brand.avatar_url || brand.banner_url)
+  if (unsavedColours) return 'Preview with colours not saved yet. Save them to use them.'
+  if (hasColours && hasImages) return 'Your public page, in your colours and images.'
+  if (hasColours) return 'Your public page, in your colours.'
+  if (hasImages) return 'Your public page, with your images.'
+  return 'Your public page. No ads, trackers or branding.'
 }
 
 function Safety() {

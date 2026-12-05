@@ -27,8 +27,15 @@ import {
   type AccountView,
 } from '@ferrocast/api'
 import { Button, Dialog, LogoMark, Skeleton, toast } from '@ferrocast/ui'
+import { LoadError } from '../components/Panel'
 import { useAction, useClient } from '../lib/hooks'
-import { accountApi, reloadAccount, useAccount, webApi } from '../lib/account-status'
+import {
+  accountApi,
+  reloadAccount,
+  useAccount,
+  useAccountLoadFailed,
+  webApi,
+} from '../lib/account-status'
 import { isTestGrant, publishPro, useProStatus } from '../lib/pro-status'
 import { href } from '../lib/router'
 import { openExternal } from '../lib/external'
@@ -39,12 +46,23 @@ import {
   AccountAvatar,
   ProChrome,
   cancelSignIn,
+  reopenSignIn,
   signOut,
   startSignIn,
 } from '../components/account/parts'
 
 export function Account() {
   const account = useAccount()
+  const failed = useAccountLoadFailed()
+  if (!account && failed)
+    return (
+      <div className="mx-auto max-w-[760px]">
+        <LoadError
+          error={new Error('Couldn’t read your account.')}
+          onRetry={() => void reloadAccount(true)}
+        />
+      </div>
+    )
   if (!account) return <Skeleton className="mx-auto h-40 max-w-[760px]" />
   return (
     <div className="mx-auto flex max-w-[760px] flex-col gap-[26px]" data-testid="account-page">
@@ -62,18 +80,32 @@ function NotSignedIn({ view }: { view: AccountView }) {
   const [busy, setBusy] = useState(false)
   if (view.state === 'pending')
     return (
-      <section
-        role="status"
-        className="flex flex-col items-start gap-3 rounded-[16px] border border-line bg-surface-1 p-5"
-      >
-        <SpinnerGap size={24} className="text-accent-text motion-safe:animate-spin" aria-hidden />
-        <h1 className="font-display text-[24px] leading-tight font-extrabold tracking-[-0.02em] text-text">
-          Finish signing in in your browser
-        </h1>
-        <p className="text-[15.5px] text-text-2">This page updates by itself once you’re done.</p>
-        <Button variant="ghost" onClick={() => void cancelSignIn()}>
-          Cancel
-        </Button>
+      <section className="flex flex-col items-start gap-3 rounded-[16px] border border-line bg-surface-1 p-5">
+        <div role="status" className="flex flex-col items-start gap-3">
+          <SpinnerGap size={24} className="text-accent-text motion-safe:animate-spin" aria-hidden />
+          <h1 className="font-display text-[24px] leading-tight font-extrabold tracking-[-0.02em] text-text">
+            Finish signing in in your browser
+          </h1>
+          <p className="text-[15.5px] text-text-2">This page updates by itself once you’re done.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (!reopenSignIn())
+                toast({
+                  tone: 'warn',
+                  message: 'That sign-in page has expired.',
+                  hint: 'Press Cancel, then Sign in again.',
+                })
+            }}
+          >
+            Open the sign-in page again
+          </Button>
+          <Button variant="ghost" onClick={() => void cancelSignIn()}>
+            Cancel
+          </Button>
+        </div>
       </section>
     )
   return (
@@ -84,7 +116,8 @@ function NotSignedIn({ view }: { view: AccountView }) {
       </h1>
       <p className="max-w-[58ch] text-[15.5px] text-text-2">
         {view.state === 'disabled'
-          ? (view.error?.hint ?? 'Write to support@clearcraftlabs.com and we’ll sort it out.')
+          ? [view.error?.message, view.error?.hint].filter(Boolean).join(' ') ||
+            'Write to support@clearcraftlabs.com and we’ll sort it out.'
           : 'Optional. Keeps Pro on every PC and opens your dashboard on the web.'}
       </p>
       {view.error && view.state !== 'disabled' && (
@@ -111,6 +144,8 @@ function NotSignedIn({ view }: { view: AccountView }) {
 
 function SignedIn({ view }: { view: AccountView }) {
   const proView = useProStatus()
+  const [signingOut, setSigningOut] = useState(false)
+  const [signOutBusy, setSignOutBusy] = useState(false)
   const web = !!webApi()
   // The account's Pro; in the app this PC's own Pro counts too (bought before signing in).
   const pro = accountIsPro(view) || (!web && !!proView?.active)
@@ -225,10 +260,36 @@ function SignedIn({ view }: { view: AccountView }) {
         <Button
           variant="danger-ghost"
           icon={<SignOut size={17} aria-hidden />}
-          onClick={() => void signOut()}
+          onClick={() => setSigningOut(true)}
         >
           Sign out of this device
         </Button>
+        <Dialog
+          open={signingOut}
+          onClose={() => !signOutBusy && setSigningOut(false)}
+          size="sm"
+          title="Sign out of this device?"
+          description="Everything free keeps working. Pro from this account stops on this PC until you sign in again."
+          footer={
+            <>
+              <Button variant="ghost" disabled={signOutBusy} onClick={() => setSigningOut(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                busy={signOutBusy}
+                onClick={() => {
+                  setSignOutBusy(true)
+                  void signOut()
+                    .then((ok) => ok && setSigningOut(false))
+                    .finally(() => setSignOutBusy(false))
+                }}
+              >
+                Sign out
+              </Button>
+            </>
+          }
+        />
       </div>
     </>
   )
@@ -322,6 +383,7 @@ function Billing({
           <Button
             size="sm"
             variant="ghost"
+            busy={busy === 'manage'}
             onClick={manage}
             aria-label="Open receipts on the billing page"
           >
@@ -349,7 +411,9 @@ function Billing({
                 void run('cancel', () => proApi(client).cancel(), {
                   success: 'Renewal stopped. Pro stays on until the end of this period.',
                 }).then((v) => {
-                  if (v) publishPro(v)
+                  // A failed call keeps the question open: it already toasted why.
+                  if (!v) return
+                  publishPro(v)
                   setConfirm(false)
                   void reloadAccount()
                 })
@@ -364,6 +428,11 @@ function Billing({
   )
 }
 
+/** What a device is called: its own name, else what kind it is. */
+export function deviceName(s: AccountSession): string {
+  return s.label || (s.kind === 'app' ? 'Ferrocast app' : 'Web browser')
+}
+
 function deviceIcon(s: AccountSession) {
   if (s.kind === 'app') return Desktop
   return /iphone|android|ipad|mobile/i.test(s.label) ? DeviceMobile : Browser
@@ -376,7 +445,10 @@ function Devices() {
   const [confirm, setConfirm] = useState(false)
   const load = useCallback(() => {
     const a = accountApi()
-    if (!a) return
+    if (!a) {
+      setErr('Devices can’t be listed from here. Open Ferrocast on your PC to see them.')
+      return
+    }
     a.sessions()
       .then((s) => {
         setList(s)
@@ -393,20 +465,24 @@ function Devices() {
     const a = accountApi()
     if (!a) return
     setBusy(all ? 'all' : (ids[0] ?? null))
-    let failed = 0
-    for (const id of ids) {
-      try {
-        await a.revoke(id)
-      } catch {
-        failed++
-      }
-    }
+    const results = await Promise.allSettled(ids.map((id) => a.revoke(id)))
+    const failed = results.filter((r) => r.status === 'rejected').length
+    // The ones that did sign out leave the list now, so a retry before it is read again
+    // does not try them a second time (a 404 each).
+    const gone = new Set(ids.filter((_, i) => results[i]?.status === 'fulfilled'))
+    setList((cur) => cur && cur.filter((s) => !gone.has(s.id)))
     setBusy(null)
-    setConfirm(false)
+    // Some left? The question stays open so "Sign them out" can be pressed again.
+    if (!failed) setConfirm(false)
     if (failed)
       toast({
         tone: 'error',
-        message: 'Some devices didn’t sign out.',
+        message:
+          failed === ids.length
+            ? ids.length === 1
+              ? 'That device didn’t sign out.'
+              : 'Those devices didn’t sign out.'
+            : `${failed} of ${ids.length} devices didn’t sign out.`,
         hint: 'Try again in a moment.',
       })
     else
@@ -435,6 +511,10 @@ function Devices() {
         </div>
       ) : !list ? (
         <Skeleton className="h-40" />
+      ) : list.length === 0 ? (
+        <p className="rounded-[14px] border border-line bg-surface-1 p-4 text-[14.5px] text-text-2">
+          No devices are signed in yet.
+        </p>
       ) : (
         <ul className="divide-y divide-line rounded-[14px] border border-line bg-surface-1">
           {list.map((s) => {
@@ -447,9 +527,9 @@ function Devices() {
                 <span className="min-w-0 flex-1">
                   <b
                     className="block truncate text-[15px] font-semibold text-text"
-                    title={s.label || (s.kind === 'app' ? 'Ferrocast app' : 'Web browser')}
+                    title={deviceName(s)}
                   >
-                    {s.label || (s.kind === 'app' ? 'Ferrocast app' : 'Web browser')}
+                    {deviceName(s)}
                   </b>
                   <small className="block text-[13.5px] text-text-3">
                     {s.kind === 'app' ? 'Ferrocast app' : 'Web dashboard'}
@@ -465,7 +545,7 @@ function Devices() {
                     size="sm"
                     busy={busy === s.id}
                     onClick={() => void revoke([s.id])}
-                    aria-label={`Sign out ${s.label || 'this device'}`}
+                    aria-label={`Sign out ${deviceName(s)}`}
                   >
                     Sign out
                   </Button>

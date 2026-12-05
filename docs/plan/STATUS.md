@@ -1,5 +1,28 @@
 # Status
 
+## 5 Dec 2026 (4.2: eight built-in character alerts, branch feat/builtin-alerts-8, unpushed)
+
+- **New:** Spark buddy, Spark burst, Spark glow, Spark snap and Sparky cheers, reacts, peeks,
+  presents (owner-approved mockups in `design/default-alert*`). No box behind the words, big
+  Montserrat 800 with a dark halo (readable on dark, white and game backgrounds), name and
+  amount in the event colour, a looping character, a gentle letter loop. Free, built in, added
+  after every older design: the design in use for existing streamers does not change.
+- **Contract (engine and web, both sides):** `media.kind` gains `"graphic"` and `media.graphic`
+  (one of eight ids). Additive, built-in only: save/import of a user design with one gives 422
+  (`media.graphic`), Duplicate and Alerts-page saves swap it for the event art. Design format
+  number, relay and dashboard inspector are unchanged. See `docs/API.md` in the engine repo.
+- **Font:** Montserrat 800 (latin and latin-ext, OFL, bundled; the rupee sign is in latin-ext).
+- **Checks:** designs, api, overlays and dashboard unit tests; Rust catalogue check
+  (`real_catalogue_loads_whole`, ignored, needs `FERROCAST_CATALOG_FILE`). Screenshots of all
+  eight (follow, sub, tip, raid; dark and white; 375 px) in `design/builtin-alerts8-shots/`.
+- **Alerts page:** with a character design active, the Alerts editor shows and saves the event
+  art (an edit makes the streamer's own copy, which cannot hold a character); its preview was not
+  compared with what the engine fires.
+- **Not done / owner:** OBS, the dashboard gallery, Designer and Alerts pages were not opened in a
+  browser; the characters were compared with the mockups as still frames only, not in motion;
+  `cargo test -p ferrocast-server` was not run; the body line (`{message}`) is kept though the
+  mockups have none; the characters are dropped on Duplicate.
+
 ## 1 Dec 2026 (web CI green: browser-test failures fixed at the cause, branch fix/385-web)
 
 - **Cause of most red runs:** in WebKit a theme dialog or the Themes page drew dozens of full

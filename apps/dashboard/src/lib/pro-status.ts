@@ -4,15 +4,21 @@
 // browser turns the whole app Pro without a reload.
 
 import { useEffect, useSyncExternalStore } from 'react'
-import { proApi, type ProView } from '@ferrocast/api'
+import { proApi, type FerroClient, type ProView } from '@ferrocast/api'
 import { useLive } from './store'
 
 let current: ProView | null = null
 let loading: Promise<void> | null = null
+/** Why the last check failed (null while it works), so a screen can say so and offer a retry. */
+let failure: unknown = null
+/** Bumped by a reset: an answer from before it belongs to an old connection and is dropped. */
+let generation = 0
 const subs = new Set<() => void>()
 
 /** Settings › Pro (and the loader below) hand every new status here. */
 export function publishPro(v: ProView | null): void {
+  // A good answer ends any earlier failure for good (it must not come back with a later null).
+  if (v) failure = null
   current = v
   subs.forEach((f) => f())
 }
@@ -21,6 +27,8 @@ export function publishPro(v: ProView | null): void {
 export function resetProStatus(): void {
   current = null
   loading = null
+  failure = null
+  generation++
   subs.forEach((f) => f())
 }
 
@@ -41,15 +49,48 @@ export function useProStatus(): ProView | null {
   const v = useSyncExternalStore(subscribe, () => current)
   useEffect(() => {
     if (!conn || remote || current || loading) return
-    loading = proApi(conn.client)
-      .status()
-      .then((p) => publishPro(p))
-      .catch(() => undefined)
-      .finally(() => {
-        loading = null
-      })
+    loadPro(conn.client)
   }, [conn, remote])
   return remote ? null : v
+}
+
+function loadPro(client: FerroClient): void {
+  const mine = generation
+  // Asking again: the old failure is over, the screen shows loading until this one answers.
+  if (failure !== null) {
+    failure = null
+    subs.forEach((f) => f())
+  }
+  loading = proApi(client)
+    .status()
+    .then((p) => {
+      if (mine !== generation) return
+      failure = null
+      publishPro(p)
+    })
+    .catch((e: unknown) => {
+      if (mine !== generation) return
+      failure = e
+      subs.forEach((f) => f())
+    })
+    .finally(() => {
+      if (mine === generation) loading = null
+    })
+}
+
+/** Set when the shared Pro check failed; `retry` asks again. For screens that need the answer. */
+export function useProStatusFailure(): { error: unknown; retry: () => void } {
+  const conn = useLive((s) => s.conn)
+  const error = useSyncExternalStore(subscribe, () => (current ? null : failure))
+  return {
+    error,
+    retry: () => {
+      if (!conn || loading) return
+      failure = null
+      subs.forEach((f) => f())
+      loadPro(conn.client)
+    },
+  }
 }
 
 /** A test grant (`comp_…`, made by the owner on the relay): Pro without Razorpay. */

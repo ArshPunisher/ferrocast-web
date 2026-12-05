@@ -132,6 +132,8 @@ interface LiveStore {
   goliveViewAt: number
   /** When the last live WebSocket `golive` frame arrived (to drop older HTTP snapshots). */
   goliveFrameAt: number
+  /** When the streamer's own OBS stop or start was answered (a health reading before it is stale). */
+  goliveObsAt: number
   setGoLiveView: (v: GoLiveView, askedAt?: number) => void
   setConn: (c: Connection) => void
   setStatus: (s: Status) => void
@@ -353,6 +355,7 @@ export const useLive = create<LiveStore>((set, get) => ({
   goliveView: null,
   goliveViewAt: 0,
   goliveFrameAt: 0,
+  goliveObsAt: 0,
   safeModeChosenAt: 0,
   setGoLiveView: (view, askedAt) =>
     set((s) => {

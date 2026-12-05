@@ -166,6 +166,7 @@ describe('U5: StudioStatusBar DOM', () => {
         lane: undefined,
         added: null,
         health: undefined,
+        healthAt: 0,
         show: undefined,
         brb: null,
         markers: 0,

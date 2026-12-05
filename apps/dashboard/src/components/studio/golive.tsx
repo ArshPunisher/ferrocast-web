@@ -104,9 +104,14 @@ export function useMerged(view: GoLiveView | null): GoLiveView | null {
   const frameAt = useLive((s) => s.goliveFrameAt)
   const viewAt = useLive((s) => s.goliveViewAt)
   const health = useObsHealth()
+  const healthAt = useLive((s) => s.studio.healthAt)
+  const obsAt = useLive((s) => s.goliveObsAt)
   return useMemo(() => {
     if (!view) return null
-    const obs = health ? { ...view.obs, streaming: health.streaming } : view.obs
+    // A reading taken before the engine last answered about OBS (the view loaded, or the
+    // streamer's own stop was answered) is older than that answer: it must not put the old
+    // state back. Other local changes to the view (Test upload, Protect) say nothing about OBS.
+    const obs = health && healthAt > obsAt ? { ...view.obs, streaming: health.streaming } : view.obs
     // A change the engine just answered is newer than the last live frame; the frame must not
     // put the old destinations back until a newer one arrives.
     if (!frame || viewAt > frameAt) return { ...view, obs }
@@ -126,7 +131,7 @@ export function useMerged(view: GoLiveView | null): GoLiveView | null {
         ffmpeg: frame.ffmpeg ?? view.cut.ffmpeg,
       },
     }
-  }, [view, frame, frameAt, viewAt, health])
+  }, [view, frame, frameAt, viewAt, health, healthAt, obsAt])
 }
 
 export function GoLiveTab() {
@@ -134,7 +139,10 @@ export function GoLiveTab() {
   const askedAt = useRef(0)
   const res = useResource(() => {
     askedAt.current = Date.now()
-    return api.view()
+    return api.view().then((v) => {
+      useLive.setState({ goliveObsAt: Date.now() })
+      return v
+    })
   }, [api])
   const view = useMerged(res.data)
   // Share the latest HTTP Go live reading with StudioStatusBar so Health and Upload reflect
@@ -1317,7 +1325,11 @@ function Setup({
   const stopObs = () =>
     void run('stop-obs', () => studio.setObsStream(false), {
       success: 'OBS stopped streaming.',
-    }).then((r) => r && onObs({ ...obs, streaming: r.streaming }))
+    }).then((r) => {
+      if (!r) return
+      useLive.setState({ goliveObsAt: Date.now() })
+      onObs({ ...obs, streaming: r.streaming })
+    })
   const point = () =>
     void run('point', () => api.pointObs(), { success: 'OBS now streams to Ferrocast.' }).then(
       (o) => o && onObs(o),

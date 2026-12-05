@@ -840,3 +840,30 @@ describe('demo engine: viewer counts and stream_offline sync', () => {
     }
   })
 })
+
+describe('latencyPath', () => {
+  it('delays only the requests whose path contains it', async () => {
+    vi.useFakeTimers()
+    try {
+      const e = new DemoEngine({ autoplay: false, latencyMs: 5000, latencyPath: '/designs' })
+      const c = new FerroClient({
+        base: e.base,
+        token: DEMO_TOKEN,
+        fetch: e.fetch,
+        sleep: async () => {},
+      })
+      let designs = false
+      void c.designs().then(() => (designs = true))
+      let status = false
+      void c.status().then(() => (status = true))
+      await vi.advanceTimersByTimeAsync(100)
+      expect(status).toBe(true)
+      expect(designs).toBe(false)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(designs).toBe(true)
+      e.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

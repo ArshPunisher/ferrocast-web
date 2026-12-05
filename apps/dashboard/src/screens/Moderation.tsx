@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ComponentProps } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { MagnifyingGlass, ShieldWarning } from '@phosphor-icons/react'
 import {
@@ -14,6 +14,7 @@ import {
 import {
   Badge,
   Button,
+  Dialog,
   EmptyState,
   Field,
   InfoTip,
@@ -33,6 +34,7 @@ import { done, useAction, useClient, useResource } from '../lib/hooks'
 import { isLimited, useLive } from '../lib/store'
 import { NeedsPc } from '../components/remote'
 import { href } from '../lib/router'
+import { parseLines, useListText } from '../lib/list-text'
 
 const ACTIONS: { value: FilterAction; label: string }[] = [
   { value: 'delete', label: 'Delete the message' },
@@ -40,6 +42,39 @@ const ACTIONS: { value: FilterAction; label: string }[] = [
   { value: 'timeout', label: 'Time out the sender' },
   { value: 'ban', label: 'Ban the sender' },
 ]
+
+/** A textarea for a list, one entry per line; it keeps what is typed until you leave it. */
+function ListTextarea({
+  list,
+  parse,
+  onList,
+  max,
+  ...rest
+}: {
+  list: string[]
+  parse: (raw: string) => string[]
+  onList: (next: string[]) => void
+  /** The most entries kept; more typed is said, not silently cut at the end. */
+  max?: number
+} & Omit<ComponentProps<typeof Textarea>, 'value' | 'onChange' | 'onBlur'>) {
+  const t = useListText(list, parse, '\n', onList)
+  const over = max !== undefined && parseLines(t.value).length > max
+  return (
+    <>
+      <Textarea
+        {...rest}
+        value={t.value}
+        onChange={(e) => t.onChange(e.target.value)}
+        onBlur={t.onBlur}
+      />
+      {over && (
+        <p role="status" className="mt-1 text-[14px] font-medium text-warn">
+          Only the first {max} are kept.
+        </p>
+      )}
+    </>
+  )
+}
 
 function ActionSelect({
   value,
@@ -128,7 +163,11 @@ function PanicCard() {
       </div>
       {!mod && (
         <div className="mt-5 grid grid-cols-1 gap-4 border-t border-line pt-4 md:grid-cols-2">
-          {!c ? (
+          {cfg.error && !c ? (
+            <div className="md:col-span-2">
+              <LoadError error={cfg.error} onRetry={cfg.reload} />
+            </div>
+          ) : !c ? (
             <>
               <Skeleton className="h-10" />
               <Skeleton className="h-10" />
@@ -194,16 +233,22 @@ function BanList() {
         (b.reason ?? '').toLowerCase().includes(needle),
     )
   }, [bans.data, q])
+  const [confirming, setConfirming] = useState<BanEntry | null>(null)
+  const unbanKey = (b: BanEntry) => `unban-${b.platform}-${b.user_id}`
   const unban = (b: BanEntry) =>
-    void run(`unban-${b.user_id}`, () => done(client.unban(b.platform, b.user_id)), {
+    void run(unbanKey(b), () => done(client.unban(b.platform, b.user_id)), {
       success: `${tameText(b.display_name)} is unbanned on ${PLATFORM_LABEL[b.platform]}.`,
-    }).then(
-      (ok) =>
-        ok &&
-        bans.set((p) =>
-          (p ?? []).filter((x) => !(x.user_id === b.user_id && x.platform === b.platform)),
-        ),
-    )
+    }).then((ok) => {
+      if (!ok) return
+      // Only close the question that was about this person (it can no longer be swapped for
+      // another while this one runs, but be exact anyway).
+      setConfirming((cur) =>
+        cur && cur.user_id === b.user_id && cur.platform === b.platform ? null : cur,
+      )
+      bans.set((p) =>
+        (p ?? []).filter((x) => !(x.user_id === b.user_id && x.platform === b.platform)),
+      )
+    })
   return (
     <Panel
       title="Shared ban list"
@@ -282,8 +327,8 @@ function BanList() {
                 <Button
                   size="sm"
                   variant="ghost"
-                  busy={busy === `unban-${b.user_id}`}
-                  onClick={() => unban(b)}
+                  aria-label={`Unban ${tameText(b.display_name)}`}
+                  onClick={() => setConfirming(b)}
                 >
                   Unban
                 </Button>
@@ -292,6 +337,35 @@ function BanList() {
           </AnimatePresence>
         </ul>
       )}
+      <Dialog
+        open={confirming !== null}
+        onClose={() => !(confirming && busy === unbanKey(confirming)) && setConfirming(null)}
+        size="sm"
+        title={confirming ? `Unban ${tameText(confirming.display_name)}?` : 'Unban?'}
+        description={
+          confirming
+            ? `Unban ${tameText(confirming.display_name)} on ${PLATFORM_LABEL[confirming.platform]}. They can chat there again.`
+            : undefined
+        }
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              disabled={!!confirming && busy === unbanKey(confirming)}
+              onClick={() => setConfirming(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              busy={!!confirming && busy === unbanKey(confirming)}
+              onClick={() => confirming && unban(confirming)}
+            >
+              Unban
+            </Button>
+          </>
+        }
+      />
     </Panel>
   )
 }
@@ -309,6 +383,10 @@ function FiltersPanel() {
   const dirty = JSON.stringify(f) !== JSON.stringify(res.data)
   const set = <K extends keyof Filters>(k: K, v: Partial<Filters[K]>) =>
     setF({ ...f, [k]: { ...(f[k] as object), ...v } as Filters[K] })
+  const save = () =>
+    void run('filters', () => client.saveFilters(f), { success: 'Filters saved.' }).then(
+      (r) => r && res.set(r),
+    )
   return (
     <Panel
       title="Chat filters"
@@ -319,11 +397,7 @@ function FiltersPanel() {
           variant="primary"
           disabled={!dirty}
           busy={busy === 'filters'}
-          onClick={() =>
-            void run('filters', () => client.saveFilters(f), { success: 'Filters saved.' }).then(
-              (r) => r && res.set(r),
-            )
-          }
+          onClick={save}
         >
           Save
         </Button>
@@ -356,19 +430,13 @@ function FiltersPanel() {
             <>
               <Field label="Words and phrases" hint="One per line.">
                 {(p) => (
-                  <Textarea
+                  <ListTextarea
                     {...p}
                     rows={4}
-                    value={f.words.list.join('\n')}
-                    onChange={(e) =>
-                      set('words', {
-                        list: e.target.value
-                          .split('\n')
-                          .map((x) => x.trim())
-                          .filter(Boolean)
-                          .slice(0, 2000),
-                      })
-                    }
+                    list={f.words.list}
+                    max={2000}
+                    parse={(raw) => parseLines(raw, 2000)}
+                    onList={(list) => set('words', { list })}
                   />
                 )}
               </Field>
@@ -391,18 +459,12 @@ function FiltersPanel() {
             <>
               <Field label="Always allowed sites" hint="One per line, like clips.twitch.tv">
                 {(p) => (
-                  <Textarea
+                  <ListTextarea
                     {...p}
                     rows={2}
-                    value={f.links.allow_domains.join('\n')}
-                    onChange={(e) =>
-                      set('links', {
-                        allow_domains: e.target.value
-                          .split('\n')
-                          .map((x) => x.trim())
-                          .filter(Boolean),
-                      })
-                    }
+                    list={f.links.allow_domains}
+                    parse={parseLines}
+                    onList={(allow_domains) => set('links', { allow_domains })}
                   />
                 )}
               </Field>
@@ -523,6 +585,23 @@ function FiltersPanel() {
           </Field>
         </div>
       </div>
+      {dirty && (
+        // On a phone the Save in the heading scrolls out of sight: keep one above the tab bar.
+        <div
+          data-testid="filters-save-bar"
+          className="sticky bottom-[calc(var(--fc-bottomnav,0px)+8px)] z-10 mt-4 -mx-1 flex items-center justify-between gap-3 rounded-control border border-line-strong bg-surface-1 px-3 py-2 shadow-2 md:hidden"
+        >
+          <span className="text-[14.5px] font-medium text-text-2">Unsaved changes</span>
+          <div className="flex gap-2">
+            <Button variant="ghost" disabled={busy === 'filters'} onClick={() => setF(res.data)}>
+              Discard
+            </Button>
+            <Button variant="primary" busy={busy === 'filters'} onClick={save}>
+              Save
+            </Button>
+          </div>
+        </div>
+      )}
     </Panel>
   )
 }

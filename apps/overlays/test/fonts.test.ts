@@ -61,7 +61,7 @@ describe('design fonts', () => {
     expect(stack).toContain('system-ui')
   })
 
-  it('offers 65 bundled fonts in nine style groups, each font in exactly one group', () => {
+  it('offers 66 bundled fonts in nine style groups, each font in exactly one group', () => {
     expect(FONT_GROUPS.map((g) => g.id)).toEqual([
       'bold',
       'script',
@@ -76,7 +76,7 @@ describe('design fonts', () => {
     const all = FONT_GROUPS.flatMap((g) => g.fonts)
     expect(new Set(all).size).toBe(all.length)
     expect([...all].sort()).toEqual([...DESIGN_FONTS].sort())
-    expect(all).toHaveLength(65)
+    expect(all).toHaveLength(66)
     for (const g of FONT_GROUPS) expect(g.fonts.length, g.id).toBeGreaterThanOrEqual(3)
     // A picked font is saved as a Google font that ships with the app, with a fallback stack.
     for (const f of all) expect(f in GOOGLE_FONTS, f).toBe(true)
@@ -85,7 +85,7 @@ describe('design fonts', () => {
   it('every shipped font file exists and has its licence (SIL OFL 1.1) beside it', () => {
     const root = `${process.cwd()}/src/fonts`
     const dirs = readdirSync(root)
-    expect(dirs.length).toBeGreaterThanOrEqual(65)
+    expect(dirs.length).toBeGreaterThanOrEqual(66)
     for (const d of dirs) {
       const ofl = `${root}/${d}/OFL.txt`
       expect(existsSync(ofl), `${d}/OFL.txt`).toBe(true)

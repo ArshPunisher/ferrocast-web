@@ -485,6 +485,8 @@ export async function demo(opts: { setupDone?: boolean } = {}): Promise<Connecti
     autoplay: params.get('autoplay') !== '0',
     ...(params.get('twitchPollScopeMissing') === '1' ? { twitchPollScopeMissing: true } : {}),
     ...(params.has('latency') ? { latencyMs: Number(params.get('latency')) } : {}),
+    // `&latency_path=/designs`: only requests to a path with this in it wait the latency.
+    ...(params.has('latency_path') ? { latencyPath: params.get('latency_path') ?? '' } : {}),
     ...(params.has('clipstep') ? { clipStepMs: Number(params.get('clipstep')) } : {}),
     // `?tips=empty` starts with no tip page saved; `?relay=0` is a build without a relay.
     ...(params.get('tips') === 'empty' ? { tips: 'empty' as const } : {}),

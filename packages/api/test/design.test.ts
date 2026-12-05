@@ -7,6 +7,7 @@ import { strToU8, zipSync } from 'fflate'
 import {
   EVENT_KEYS,
   FX_PRESETS,
+  GRAPHIC_IDS,
   TEXT_ANIMS,
   Template,
   baseLook,
@@ -241,6 +242,86 @@ describe('branding', () => {
       /only in built-in designs/,
     )
     expect(validateDesign({ ...builtinAlert(), built_in: false })).toMatch(/^branded:/)
+  })
+})
+
+describe('built-in characters (media.graphic)', () => {
+  const withGraphic = (d: Design, graphic: string | null, kind = 'graphic'): Design => {
+    const c = structuredClone(d)
+    if (c.kind !== 'alert') throw new Error('alert expected')
+    for (const e of Object.values(c.content.events))
+      for (const v of e?.variations ?? [])
+        v.look.media = { kind, ref: null, graphic } as unknown as typeof v.look.media
+    return c
+  }
+
+  it('a built-in may name each character; the same design as the streamer’s own is refused', () => {
+    for (const id of GRAPHIC_IDS) {
+      const d = withGraphic(builtinAlert(), id)
+      expect(validateDesign(d), id).toBeNull()
+      expect(requiredDesignSchema(d), 'no new design format').toBe(1)
+      expect(designMediaIds(d), 'a character is not a library file').toEqual([])
+      expect(JSON.parse(JSON.stringify(d)).content.events.tip.variations[0].look.media).toEqual({
+        kind: 'graphic',
+        ref: null,
+        graphic: id,
+      })
+    }
+    const mine = { ...withGraphic(builtinAlert(), 'spark-buddy'), built_in: false, branded: false }
+    expect(validateDesign(mine)).toMatch(/^look\.media\.graphic: .*only in built-in designs/)
+  })
+
+  it('needs a known id, and nothing else takes one (same messages as the engine)', () => {
+    const at = 'content.events.'
+    expect(validateDesign(withGraphic(builtinAlert(), null))).toMatch(
+      new RegExp(`^${at}[a-z_]+\\.variations\\[0\\]\\.look\\.media\\.graphic: pick the character`),
+    )
+    expect(validateDesign(withGraphic(builtinAlert(), 'sparky-dances'))).toMatch(
+      /media\.graphic: "sparky-dances" isn't one of Ferrocast's characters\./,
+    )
+    expect(validateDesign(withGraphic(builtinAlert(), 'spark-buddy', 'emblem'))).toMatch(
+      /media\.graphic: only the Character picture takes one\./,
+    )
+  })
+
+  it('a present but empty id counts like the engine (Some(""))', () => {
+    expect(validateDesign(withGraphic(builtinAlert(), ''))).toMatch(
+      /media\.graphic: "" isn't one of Ferrocast's characters\./,
+    )
+    expect(validateDesign(withGraphic(builtinAlert(), '', 'emblem'))).toMatch(
+      /media\.graphic: only the Character picture takes one\./,
+    )
+  })
+
+  it('the platform checks come first, like the engine', () => {
+    const mine = {
+      ...withGraphic(builtinAlert(), 'spark-buddy'),
+      built_in: false,
+      branded: false,
+    } as Design & { kind: 'alert' }
+    const withPlat = structuredClone(mine) as typeof mine
+    withPlat.content.platform_events = {
+      facebook: structuredClone(mine.content.events),
+    } as never
+    // Two faults: a platform with no alerts and a character in a streamer's design.
+    expect(validateDesign(withPlat)).toMatch(/content\.platform_events\.facebook: that platform/)
+  })
+
+  it('Duplicate swaps the character for the event icon, platform looks included', () => {
+    const d = withGraphic(builtinAlert(), 'sparky-reacts')
+    const mine = intoUser(d, 'mine', { type: 'duplicate', from: 'Sparky reacts' }, 1)
+    expect(validateDesign(mine)).toBeNull()
+    const kinds = Object.values(mine.kind === 'alert' ? mine.content.events : {}).flatMap((e) =>
+      (e?.variations ?? []).map((v) => [v.look.media.kind, v.look.media.graphic]),
+    )
+    expect(kinds.length).toBeGreaterThan(0)
+    for (const k of kinds) expect(k).toEqual(['emblem', undefined])
+  })
+
+  it('a character alert carries no media id', () => {
+    const a = previewAlert(withGraphic(builtinAlert(), 'spark-snap'), 'tip')
+    expect(a?.image ?? null).toBeNull()
+    expect(a?.design?.look.media.graphic).toBe('spark-snap')
   })
 })
 

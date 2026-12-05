@@ -43,6 +43,18 @@ start (API.md §4 Designs).
   No SVG, no scripts, no remote URLs (custom CSS may only use `data:image/…`).
 - **Motion**: transform and opacity only; no infinite loops by default (R-38); everything
   must still read under reduced motion.
+- **Characters (4.2)**: an alert can draw one of Ferrocast's own looping characters instead of a
+  picture: `media: { kind: 'graphic', ref: null, graphic: '<id>' }`, built-in designs only (the
+  engine and `validateDesign` refuse it in a design a streamer saves or imports, and Duplicate
+  swaps it for the event art). The ids are `GRAPHIC_IDS` (`@ferrocast/api`, mirrored in
+  `core::design::GRAPHIC_IDS`); the drawings and their motion are the overlay's
+  (`apps/overlays/src/design/graphics/`, `styles/design-graphics.css`) and are built with
+  `createElementNS` only. The eight shipped ones are made with `characterDesign()`
+  (`packages/designs/src/characters.ts`), which gives them no box, big Montserrat 800 and the
+  event's colours. A new character needs its drawing, its CSS, its id in both mirrors and a
+  design file; the infinite loops in `design-graphics.css` are the one deliberate exception to
+  R-38 (owner's choice: a character loops while the alert is on screen; they are paused until the
+  alert starts and when it is hidden, and removed under reduced motion).
 - **Copy**: plain, warm, specific. No em dashes. Every built-in design is free: never mark one Pro.
 
 ## Richer layers (API-REQUESTS R20)

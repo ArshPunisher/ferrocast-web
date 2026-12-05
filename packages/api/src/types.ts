@@ -1120,6 +1120,16 @@ export type PlayableSound =
 export type LegacySound = 'chime' | 'coin' | 'whoosh' | 'boing' | 'bass'
 export type BuiltinSound = 'none' | PlayableSound | LegacySound
 export type BrandSpot = 'corner' | 'divider' | 'watermark' | 'notch' | 'badge' | 'edge'
+/** Ferrocast's own drawn characters a built-in alert look may show (`media.graphic`). */
+export type GraphicId =
+  | 'spark-buddy'
+  | 'spark-burst'
+  | 'spark-glow'
+  | 'spark-snap'
+  | 'sparky-cheers'
+  | 'sparky-reacts'
+  | 'sparky-peeks'
+  | 'sparky-presents'
 export type ShadowKind = 'none' | 'soft' | 'hard' | 'glow'
 export type SceneKey =
   | 'in_game'
@@ -1136,10 +1146,15 @@ export interface AlertLook {
   frame: Frame
   layout: LookLayout
   media: {
-    kind: 'none' | 'emblem' | 'image' | 'video'
+    kind: 'none' | 'emblem' | 'image' | 'video' | 'graphic'
     ref: string | null
     /** A video's Mac copy (HEVC MP4 with alpha) for Safari and the Mac app; older apps ignore it. */
     alt_ref?: string | null
+    /**
+     * With kind `graphic`: one of Ferrocast's own drawn, looping characters (`GRAPHIC_IDS`).
+     * Built-in designs only; the streamer's copy gets the event icon instead (API.md §4).
+     */
+    graphic?: GraphicId | null
   }
   media_size: number
   offsets: { text_x: number; text_y: number; media_x: number; media_y: number }

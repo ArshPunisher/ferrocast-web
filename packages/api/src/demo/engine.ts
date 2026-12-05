@@ -181,6 +181,8 @@ export interface DemoOptions {
   setupDone?: boolean
   /** Fake network delay in ms (default 60–180 random; 0 in tests). */
   latencyMs?: number
+  /** Only requests whose path contains this wait `latencyMs`; the rest are instant (a test that holds one screen's load without slowing the boot). */
+  latencyPath?: string
   /** How long a clips job takes per step (default 450 ms; a test that stops one makes it long). */
   clipStepMs?: number
   /** Accept any pairing code except these special ones (see `pair`). */
@@ -364,6 +366,7 @@ export class DemoEngine {
   readonly base: string
   private readonly rand: () => number
   private readonly latency: number | null
+  private readonly latencyPath: string | null
   private faults: (Fault & { left: number })[] = []
   private offline = false
   private timers = new Set<ReturnType<typeof setTimeout>>()
@@ -594,6 +597,7 @@ export class DemoEngine {
     this.loadQueueFlags()
     this.rand = mulberry32(opts.seed ?? 20261017)
     this.latency = opts.latencyMs ?? null
+    this.latencyPath = opts.latencyPath ?? null
     this.setupDone = opts.setupDone ?? true
     this.twitchNeedsPollScope = opts.twitchPollScopeMissing === true
     this.token = opts.token ?? DEMO_TOKEN
@@ -1181,10 +1185,13 @@ export class DemoEngine {
   // ---------------------------------------------------------------- transport
 
   fetch: FetchLike = async (input, init) => {
-    if (this.latency === null) await new Promise((r) => setTimeout(r, 60 + this.rand() * 120))
-    else if (this.latency > 0) await new Promise((r) => setTimeout(r, this.latency ?? 0))
-    if (this.offline) throw new TypeError('Failed to fetch')
     const url = new URL(input, this.base)
+    const held = this.latencyPath === null || url.pathname.includes(this.latencyPath)
+    if (held && this.latency === null)
+      await new Promise((r) => setTimeout(r, 60 + this.rand() * 120))
+    else if (held && this.latency !== null && this.latency > 0)
+      await new Promise((r) => setTimeout(r, this.latency ?? 0))
+    if (this.offline) throw new TypeError('Failed to fetch')
     const method = (init?.method ?? 'GET').toUpperCase()
     const fault = this.takeFault(method, url.pathname)
     if (fault)

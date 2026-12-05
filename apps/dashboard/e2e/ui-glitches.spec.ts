@@ -532,7 +532,9 @@ test.describe('Dialogs, toasts and screens', () => {
 
   test('the Designs counts do not read 0 while the library loads', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
-    await open(page, 'designs/alerts', 'autoplay=0&latency=3000')
+    // Only the design library is held (the app boots at once), and for far longer than the check
+    // takes, so the count is read while the library is still on its way, however slow the machine.
+    await open(page, 'designs/alerts', 'autoplay=0&latency=20000&latency_path=/designs')
     const tab = page.getByRole('navigation', { name: 'Gallery' }).getByRole('link').first()
     await expect(tab).toBeVisible()
     const count = tab.locator('span').last()

@@ -111,10 +111,18 @@ function chat(): FerroEvent[] {
   })) as FerroEvent[]
 }
 
+/** `&bg=dark|white|game`: the three backdrops the character alerts were approved on. */
+const BACKDROPS: Record<string, string> = {
+  dark: '#181818',
+  white: '#ffffff',
+  game: 'radial-gradient(46% 38% at 50% 44%, rgba(255,240,190,.62), rgba(255,240,190,0) 72%),linear-gradient(180deg,#241a55 0%,#5f3a9a 26%,#df6f68 50%,#f7c37a 61%,#1f7a80 61.4%,#0f3f4f 78%,#071d2a 100%)',
+}
+
 const backdrop = (light = false) =>
-  light
+  (Object.hasOwn(BACKDROPS, q.get('bg') ?? '') ? BACKDROPS[q.get('bg') ?? ''] : undefined) ??
+  (light
     ? 'linear-gradient(180deg,#9fd3ff 0%,#d9f0ff 45%,#8fbf6a 46%,#5d8f3f 100%)'
-    : 'radial-gradient(circle at 70% 30%,#41506e,transparent 55%),radial-gradient(circle at 20% 80%,#5a3a2a,transparent 50%),linear-gradient(160deg,#1d2433,#0e1118 60%,#151a12)'
+    : 'radial-gradient(circle at 70% 30%,#41506e,transparent 55%),radial-gradient(circle at 20% 80%,#5a3a2a,transparent 50%),linear-gradient(160deg,#1d2433,#0e1118 60%,#151a12)')
 
 function box(w: number, h: number, label?: string): HTMLElement {
   const fig = document.createElement('figure')
@@ -317,6 +325,11 @@ function render(): void {
   } else if (sheet === 'alert' && d?.kind === 'alert') {
     const g = grid(4)
     for (const k of EVENT_KEYS) g.appendChild(drawAlert(d, k, 440, `${d.name} · ${EVENT_LABEL[k]}`))
+  } else if (sheet === 'shot' && d?.kind === 'alert') {
+    // One alert at full size (`&w=1280`), for screenshots: `&event=tip&bg=white&wait=3000`.
+    const asked = Number(q.get('w'))
+    const w = Number.isFinite(asked) && asked > 0 ? asked : 1280
+    main.appendChild(drawAlert(d, (q.get('event') ?? 'follow') as EventKey, w, ''))
   } else if ((sheet === 'pack' || sheet === 'packscene') && id) {
     // A store pack (not a built-in): its theme scenes and alert, with its bundled media served
     // by the dev server from packages/designs/store-media (see vite.config.ts).
