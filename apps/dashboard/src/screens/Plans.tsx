@@ -13,8 +13,9 @@ import {
   type ProView,
 } from '@ferrocast/api'
 import { Button, LogoMark, Skeleton, toast } from '@ferrocast/ui'
+import { LoadError } from '../components/Panel'
 import { useClient } from '../lib/hooks'
-import { publishPro, useProStatus } from '../lib/pro-status'
+import { publishPro, useProStatus, useProStatusFailure } from '../lib/pro-status'
 import { useAccount, webApi } from '../lib/account-status'
 import { openExternal } from '../lib/external'
 import { href } from '../lib/router'
@@ -29,16 +30,19 @@ const POLL_MS = 6_000
 export function Plans() {
   const account = useAccount()
   const proView = useProStatus()
+  const proFailure = useProStatusFailure()
   const web = webApi()
   const [webPrices, setWebPrices] = useState<Prices | null>(null)
-  const [webErr, setWebErr] = useState(false)
+  const [webErr, setWebErr] = useState<unknown>(null)
+  const [webTry, setWebTry] = useState(0)
   useEffect(() => {
     if (!web) return
+    setWebErr(null)
     web
       .prices()
       .then(setWebPrices)
-      .catch(() => setWebErr(true))
-  }, [web])
+      .catch((e: unknown) => setWebErr(e ?? new Error('Prices did not load')))
+  }, [web, webTry])
 
   const pro = (!!proView?.active && !web) || accountIsPro(account)
   return (
@@ -78,14 +82,14 @@ export function Plans() {
           webPrices ? (
             <Choose prices={webPrices} was={{}} note={null} code={null} web />
           ) : webErr ? (
-            <p role="alert" className="text-[15px] text-text-2">
-              Prices didn’t load. Reload the page in a moment.
-            </p>
+            <LoadError error={webErr} onRetry={() => setWebTry((n) => n + 1)} />
           ) : (
             <Skeleton className="h-72" />
           )
         ) : proView ? (
           <AppChoose p={proView} />
+        ) : proFailure.error ? (
+          <LoadError error={proFailure.error} onRetry={proFailure.retry} />
         ) : (
           <Skeleton className="h-72" />
         )}

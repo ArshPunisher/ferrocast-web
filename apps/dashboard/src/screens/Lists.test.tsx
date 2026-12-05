@@ -31,7 +31,6 @@ describe('Moderation lists keep what is typed', () => {
     const words = () => field(m!.host, 'Words and phrases') as HTMLTextAreaElement
     await type(words(), '  spam \n\n buy now \n')
     await click(button(m.host, 'Save'))
-    await waitFor(async () => true)
     const f = await m.client.filters()
     expect(f.words.list).toEqual(['spam', 'buy now'])
   })

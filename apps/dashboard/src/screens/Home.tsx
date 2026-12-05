@@ -14,7 +14,7 @@ import {
 } from '@phosphor-icons/react'
 import { formatCount, formatMoney, type Actor, type SessionStats } from '@ferrocast/api'
 import { Button, EmptyState, IconButton, Skeleton, copyText, toast } from '@ferrocast/ui'
-import { Panel } from '../components/Panel'
+import { LoadError, Panel } from '../components/Panel'
 import { EventRow } from '../components/EventRow'
 import { QueuePanel, TestAlertMenu, TtsApprovals } from '../components/alerts-live'
 import {
@@ -234,7 +234,11 @@ export function Home() {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <QueuePanel className="lg:col-span-7" />
         <div className="lg:col-span-5">
-          <Stats stats={stats.data} now={now} />
+          {stats.error && !stats.data ? (
+            <LoadError error={stats.error} onRetry={stats.reload} />
+          ) : (
+            <Stats stats={stats.data} now={now} />
+          )}
         </div>
 
         {/* the bottom row shares one height on wide screens; each card scrolls inside itself */}

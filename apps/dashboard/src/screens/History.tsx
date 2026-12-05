@@ -313,6 +313,8 @@ function DesktopHistory() {
       />
       {pro.loading && !pro.data ? (
         <Loading />
+      ) : pro.error ? (
+        <LoadError error={pro.error} onRetry={pro.reload} />
       ) : !view?.features.history ? (
         <EmptyState title="Not available here yet" />
       ) : (

@@ -151,7 +151,11 @@ function PanicCard() {
       </div>
       {!mod && (
         <div className="mt-5 grid grid-cols-1 gap-4 border-t border-line pt-4 md:grid-cols-2">
-          {!c ? (
+          {cfg.error && !c ? (
+            <div className="md:col-span-2">
+              <LoadError error={cfg.error} onRetry={cfg.reload} />
+            </div>
+          ) : !c ? (
             <>
               <Skeleton className="h-10" />
               <Skeleton className="h-10" />

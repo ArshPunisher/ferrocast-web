@@ -648,6 +648,12 @@ export function Tips() {
             </ul>
           </Panel>
 
+          {!cloud && !!pro.error && (
+            <Panel id="tip-pro" title="Pro extras">
+              <LoadError error={pro.error} onRetry={pro.reload} />
+            </Panel>
+          )}
+
           {!cloud && (
             <>
               <ProPanelView
