@@ -1118,7 +1118,7 @@ function alertLooksList(c: AlertContent): ({ variations: DesignVariation[] } | u
   return out
 }
 
-const usesGraphic = (v: DesignVariation) => v.look.media.kind === 'graphic'
+const usesGraphic = (v: DesignVariation) => v?.look?.media?.kind === 'graphic'
 
 /** Library media ids a design uses (not bundled `asset:` files). */
 export function designMediaIds(d: Design): string[] {
@@ -1920,13 +1920,14 @@ export function validateLook(path: string, l: AlertLook): string | null {
     (l.media.kind === 'image' || l.media.kind === 'video') && !l.media.ref
       ? `${path}.media.ref: pick the picture or video to show.`
       : null,
-    l.media.kind === 'graphic' && !l.media.graphic
+    // Presence, not truthiness: the engine's `Option<String>` makes "" a value (`Some("")`).
+    l.media.kind === 'graphic' && l.media.graphic == null
       ? `${path}.media.graphic: pick the character to show.`
       : null,
-    l.media.kind === 'graphic' && l.media.graphic && !isGraphicId(l.media.graphic)
+    l.media.kind === 'graphic' && l.media.graphic != null && !isGraphicId(l.media.graphic)
       ? `${path}.media.graphic: "${clip(String(l.media.graphic))}" isn't one of Ferrocast's characters.`
       : null,
-    l.media.kind !== 'graphic' && l.media.graphic
+    l.media.kind !== 'graphic' && l.media.graphic != null
       ? `${path}.media.graphic: only the Character picture takes one.`
       : null,
     l.media.ref !== null && !isMediaRef(l.media.ref)
@@ -2091,9 +2092,6 @@ export function validateDesign(d: Design): string | null {
         return 'content.events: add a look for at least one event.'
       const baseErr = validateAlertLooksMap(entries, 'content.events')
       if (baseErr) return baseErr
-      if (!d.built_in && alertLooksList(d.content).some((l) => l?.variations.some(usesGraphic)))
-        return "look.media.graphic: Ferrocast's own characters are only in built-in designs; pick the event art or your own file."
-
       for (const [plat, map] of platEntries) {
         if (plat === 'facebook' || plat === 'ferrocast')
           return `content.platform_events.${plat}: that platform doesn't have stream alerts.`
@@ -2104,6 +2102,9 @@ export function validateDesign(d: Design): string | null {
         const err = validateAlertLooksMap(platMapEntries, `content.platform_events.${plat}`)
         if (err) return err
       }
+      // After every other check, as the engine does (a character is the last thing it looks at).
+      if (!d.built_in && alertLooksList(d.content).some((l) => l?.variations?.some(usesGraphic)))
+        return "look.media.graphic: Ferrocast's own characters are only in built-in designs; pick the event art or your own file."
       return null
     }
     case 'theme': {

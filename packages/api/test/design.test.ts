@@ -284,6 +284,29 @@ describe('built-in characters (media.graphic)', () => {
     )
   })
 
+  it('a present but empty id counts like the engine (Some(""))', () => {
+    expect(validateDesign(withGraphic(builtinAlert(), ''))).toMatch(
+      /media\.graphic: "" isn't one of Ferrocast's characters\./,
+    )
+    expect(validateDesign(withGraphic(builtinAlert(), '', 'emblem'))).toMatch(
+      /media\.graphic: only the Character picture takes one\./,
+    )
+  })
+
+  it('the platform checks come first, like the engine', () => {
+    const mine = {
+      ...withGraphic(builtinAlert(), 'spark-buddy'),
+      built_in: false,
+      branded: false,
+    } as Design & { kind: 'alert' }
+    const withPlat = structuredClone(mine) as typeof mine
+    withPlat.content.platform_events = {
+      facebook: structuredClone(mine.content.events),
+    } as never
+    // Two faults: a platform with no alerts and a character in a streamer's design.
+    expect(validateDesign(withPlat)).toMatch(/content\.platform_events\.facebook: that platform/)
+  })
+
   it('Duplicate swaps the character for the event icon, platform looks included', () => {
     const d = withGraphic(builtinAlert(), 'sparky-reacts')
     const mine = intoUser(d, 'mine', { type: 'duplicate', from: 'Sparky reacts' }, 1)
