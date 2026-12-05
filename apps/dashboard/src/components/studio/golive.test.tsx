@@ -1978,4 +1978,25 @@ describe('useMerged: a saved change is newer than an older live frame', () => {
     })
     expect(el.querySelector('[data-probe]')?.textContent).toBe('6000')
   })
+
+  it('does not fall back to the loaded view when only another part of it changed', async () => {
+    const health = { at: 1, streaming: true, warnings: [] } as never
+    function ObsProbe({ view }: { view: GoLiveView }) {
+      return <span data-obs>{String(useMerged(view)?.obs.streaming)}</span>
+    }
+    useLive.setState((s) => ({
+      studio: { ...s.studio, health, healthAt: 200 },
+      goliveObsAt: 100,
+      // A local change (Test upload) after the reading: it must not outrank it for OBS.
+      goliveViewAt: 300,
+    }))
+    useLive.setState({ conn: { client: { request: vi.fn(async () => ({})) } } as never })
+    const el = await renderNode(<ObsProbe view={viewWith(3000)} />)
+    expect(el.querySelector('[data-obs]')?.textContent).toBe('true')
+    // The engine then answers about OBS (a stop): that is newer than the reading.
+    await act(async () => {
+      useLive.setState({ goliveObsAt: 400 })
+    })
+    expect(el.querySelector('[data-obs]')?.textContent).toBe('false')
+  })
 })

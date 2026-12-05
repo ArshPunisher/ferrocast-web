@@ -108,12 +108,10 @@ export function useMerged(view: GoLiveView | null): GoLiveView | null {
   const obsAt = useLive((s) => s.goliveObsAt)
   return useMemo(() => {
     if (!view) return null
-    // A reading taken before the view was loaded, or before the streamer's own stop or start of
-    // OBS was answered, is older than that answer: it must not put the old state back.
-    const obs =
-      health && healthAt > Math.max(viewAt, obsAt)
-        ? { ...view.obs, streaming: health.streaming }
-        : view.obs
+    // A reading taken before the engine last answered about OBS (the view loaded, or the
+    // streamer's own stop was answered) is older than that answer: it must not put the old
+    // state back. Other local changes to the view (Test upload, Protect) say nothing about OBS.
+    const obs = health && healthAt > obsAt ? { ...view.obs, streaming: health.streaming } : view.obs
     // A change the engine just answered is newer than the last live frame; the frame must not
     // put the old destinations back until a newer one arrives.
     if (!frame || viewAt > frameAt) return { ...view, obs }
@@ -141,7 +139,10 @@ export function GoLiveTab() {
   const askedAt = useRef(0)
   const res = useResource(() => {
     askedAt.current = Date.now()
-    return api.view()
+    return api.view().then((v) => {
+      useLive.setState({ goliveObsAt: Date.now() })
+      return v
+    })
   }, [api])
   const view = useMerged(res.data)
   // Share the latest HTTP Go live reading with StudioStatusBar so Health and Upload reflect
