@@ -149,6 +149,22 @@ describe('demo Pro: two ways to pay', () => {
     expect(p).toMatchObject({ active: true, gateway: 'paddle', currency: 'USD' })
   })
 
+  it('a Paddle checkout with the demo code charges the discounted US$ price it quoted', async () => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0, pro: { salesOpen: true } })
+    const a = api(engine)
+    const quote = await a.redeem('demo-save20')
+    if (quote.kind !== 'discount') throw new Error('expected a discount')
+    const usd = quote.by_currency?.USD?.prices.monthly.amount
+    expect(usd).toBe(1_040)
+    const r = await a.checkout('monthly', 'me@example.com', 'DEMO-SAVE20', 'paddle')
+    expect(r.amount).toBe(usd)
+    expect(r).toMatchObject({ code_applied: 'DEMO-SAVE20', list_amount: 1_300 })
+    const plain = await a.checkout('monthly', 'me@example.com', undefined, 'paddle')
+    expect(plain.amount).toBe(1_300)
+    const yearly = await a.checkout('yearly', 'me@example.com', 'DEMO-SAVE20', 'paddle')
+    expect(yearly.amount).toBe(12_900)
+  })
+
   it('without a gateway the checkout is Razorpay, as for every older app', async () => {
     engine = new DemoEngine({ autoplay: false, latencyMs: 0, pro: { salesOpen: true } })
     const a = api(engine)

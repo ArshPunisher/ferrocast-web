@@ -275,7 +275,7 @@ export interface ResolvedOffer {
   legacy: boolean
 }
 
-interface PricingSource {
+export interface ProPricingSource {
   prices?: ProPrices | null
   list_prices?: ProPrices | null
   sale?: ProSale | null
@@ -288,7 +288,7 @@ interface PricingSource {
  * is available, then the relay's `recommended_gateway`, then Paddle, then Razorpay.
  */
 export function resolveGatewayOffer(
-  src: PricingSource,
+  src: ProPricingSource,
   selected?: CheckoutGateway | null,
 ): ResolvedOffer {
   const g = src.gateways
@@ -347,13 +347,14 @@ export function sanitizeBillingUrl(
 
 /** Razorpay's ids and Paddle's both start with `sub_`; the gateway is never guessed from it. */
 export function isSubscriptionId(v: string): boolean {
-  return /^sub_[A-Za-z0-9]{6,}$/.test(v.trim())
+  return /^sub_[A-Za-z0-9]+$/.test(v.trim())
 }
 
 /**
- * Plain words for a billing failure: what went wrong, and what to do, by the relay's error
- * code. It names the other way to pay only when that one is really available. Codes it does
- * not know keep the relay's own message and hint.
+ * Plain words for a billing failure: what went wrong, and what to do. When the relay sent
+ * its own hint those words are kept (it knows the details), except for the Restore codes,
+ * whose relay hint names one gateway. Otherwise the code gets words from the table below.
+ * The other way to pay is named only when that one is really available.
  */
 export function describeProError(
   err: unknown,
@@ -370,6 +371,8 @@ export function describeProError(
     return { message: d.message, hint: d.hint ?? 'Try again in a moment.' }
   }
   const T = (message: string, hint: string) => ({ message, hint })
+  if (err.hint && err.code !== 'invalid_subscription' && err.code !== 'not_found')
+    return { message: err.message, hint: err.hint }
   switch (err.code) {
     case 'pro_not_on_sale':
       return T(

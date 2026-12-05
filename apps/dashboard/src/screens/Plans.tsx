@@ -1,38 +1,43 @@
 // Ferrocast Pro's plans inside the app (design board 2026-10-21-accounts, option B): what
 // Pro adds on the left, a sticky "Choose a plan" panel on the right. Paying happens in the
-// browser; signed out, Continue signs in first so Pro belongs to the account.
+// browser (₹ through Razorpay, US$ through Paddle, picked by the relay and switchable in one
+// line); signed out, Continue signs in first so Pro belongs to the account.
 
 import { useEffect, useRef, useState } from 'react'
 import { ArrowSquareOut, Browser, CheckCircle } from '@phosphor-icons/react'
 import {
+  ApiError,
   accountIsPro,
-  describeError,
+  formatProPrice,
   proApi,
-  rupeesFromPaise,
+  type CheckoutGateway,
   type ProPlan,
+  type ProPricesResponse,
   type ProView,
 } from '@ferrocast/api'
-import { Button, LogoMark, Skeleton, toast } from '@ferrocast/ui'
+import { Button, LogoMark, Skeleton } from '@ferrocast/ui'
 import { LoadError } from '../components/Panel'
 import { useClient } from '../lib/hooks'
 import { publishPro, useProStatus, useProStatusFailure } from '../lib/pro-status'
-import { useAccount, webApi } from '../lib/account-status'
-import { openExternal } from '../lib/external'
+import { reloadAccount, useAccount, webApi } from '../lib/account-status'
 import { href } from '../lib/router'
-import { FEATURES, canBuyPro, offer, planCopy, type Discount } from '../components/pro'
+import {
+  BillingError,
+  GatewaySwitch,
+  WaitingForPayment,
+  billedLine,
+  openBillingPage,
+} from '../components/billing'
+import { FEATURES, canBuyPro, offer, planCopy, type Discount, type Offer } from '../components/pro'
 import { CodeInline } from '../components/account/CodeInline'
 import { startSignIn } from '../components/account/parts'
-
-type Prices = NonNullable<ProView['prices']>
-
-const POLL_MS = 6_000
 
 export function Plans() {
   const account = useAccount()
   const proView = useProStatus()
   const proFailure = useProStatusFailure()
   const web = webApi()
-  const [webPrices, setWebPrices] = useState<Prices | null>(null)
+  const [webPrices, setWebPrices] = useState<ProPricesResponse | null>(null)
   const [webErr, setWebErr] = useState<unknown>(null)
   const [webTry, setWebTry] = useState(0)
   useEffect(() => {
@@ -77,6 +82,9 @@ export function Plans() {
           ))}
         </ul>
       </div>
+      <p role="status" className="sr-only">
+        {pro ? 'Ferrocast Pro is active.' : ''}
+      </p>
       <aside
         aria-labelledby="plans-choose"
         className="flex flex-col gap-3 rounded-[14px] border border-line bg-surface-1 p-[18px] lg:sticky lg:top-[calc(var(--fc-top,56px)+16px)]"
@@ -85,7 +93,7 @@ export function Plans() {
           <HavePro />
         ) : web ? (
           webPrices ? (
-            <Choose prices={webPrices} was={{}} note={null} code={null} web />
+            <WebChoose p={webPrices} />
           ) : webErr ? (
             <LoadError error={webErr} onRetry={() => setWebTry((n) => n + 1)} />
           ) : (
@@ -123,24 +131,42 @@ function HavePro() {
   )
 }
 
+function Closed({ note, children }: { note: string; children?: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <p id="plans-choose" className="text-[16px] font-semibold text-text">
+        Choose a plan
+      </p>
+      <p className="text-[14.5px] text-text-2">{note}</p>
+      {children}
+    </div>
+  )
+}
+
+const CLOSED = 'Pro launches after version 1. All Studio features are already free.'
+
+function WebChoose({ p }: { p: ProPricesResponse }) {
+  const [selected, setSelected] = useState<CheckoutGateway | null>(null)
+  if (p.sales_open === false) return <Closed note={CLOSED} />
+  const o = offer(p, null, selected)
+  if (o.prices.monthly <= 0)
+    return <Closed note="Pro can’t be bought right now. Everything free keeps working." />
+  return <Choose o={o} web onSwitch={setSelected} />
+}
+
 function AppChoose({ p }: { p: ProView }) {
   const [discount, setDiscount] = useState<Discount | null>(null)
+  const [selected, setSelected] = useState<CheckoutGateway | null>(null)
   const buy = canBuyPro(p)
   if (!buy)
     return (
-      <div className="flex flex-col gap-3">
-        <p id="plans-choose" className="text-[16px] font-semibold text-text">
-          Choose a plan
-        </p>
-        <p className="text-[14.5px] text-text-2">
-          {p.launch_note || 'Pro isn’t on sale right now. Everything free keeps working.'}
-        </p>
+      <Closed note={p.launch_note || 'Pro isn’t on sale right now. Everything free keeps working.'}>
         <hr className="my-1 border-line" />
         <CodeInline canBuy={false} />
-      </div>
+      </Closed>
     )
   return (
-    <Choose {...offer(p, discount)}>
+    <Choose o={offer(p, discount, selected)} onSwitch={setSelected}>
       <hr className="my-1 border-line" />
       <CodeInline onDiscount={setDiscount} />
     </Choose>
@@ -148,18 +174,23 @@ function AppChoose({ p }: { p: ProView }) {
 }
 
 function Choose({
-  prices,
-  was,
-  note,
-  code,
+  o,
   web = false,
+  onSwitch,
   children,
-}: ReturnType<typeof offer> & { web?: boolean; children?: React.ReactNode }) {
+}: {
+  o: Offer
+  web?: boolean
+  onSwitch: (to: CheckoutGateway) => void
+  children?: React.ReactNode
+}) {
+  const { prices, was, note, code, currency, gateway, alternate } = o
   const client = useClient()
   const account = useAccount()
   const [plan, setPlan] = useState<ProPlan>('yearly')
   const [busy, setBusy] = useState(false)
-  const [waiting, setWaiting] = useState(false)
+  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null)
+  const [payError, setPayError] = useState<unknown>(null)
   const [afterSignIn, setAfterSignIn] = useState(false)
   const signedIn = account?.state === 'signed_in'
 
@@ -169,16 +200,22 @@ function Choose({
     if (paying.current) return
     paying.current = true
     setBusy(true)
+    setPayError(null)
     try {
       const w = webApi()
+      // `gateway` is left out for an older relay, which then uses Razorpay as it always did.
+      const g = gateway ?? undefined
       const r = w
-        ? await w.checkout(plan, code ?? undefined)
-        : await proApi(client).checkout(plan, account?.account?.email ?? '', code ?? undefined)
-      openExternal(r.checkout_url)
-      setWaiting(true)
+        ? await w.checkout(plan, code ?? undefined, g)
+        : await proApi(client).checkout(plan, account?.account?.email ?? '', code ?? undefined, g)
+      // Only a secure page is opened. The link below it is there for a blocked pop-up.
+      const url = openBillingPage(r.checkout_url)
+      if (!url) throw new ApiError(502, 'unsafe_billing_link', 'Unsafe billing page.')
+      setCheckoutUrl(url)
     } catch (e) {
-      const d = describeError(e)
-      toast({ tone: 'error', message: d.message, hint: d.hint })
+      setPayError(e)
+      // Already Pro (another tab, another PC): show it.
+      if (e instanceof ApiError && e.code === 'already_pro') void refreshPro()
     } finally {
       paying.current = false
       setBusy(false)
@@ -213,115 +250,125 @@ function Choose({
     else if (sawPending.current && account?.state) setAfterSignIn(false)
   }, [afterSignIn, signedIn, account?.state])
 
-  // Waiting for the payment (app): ask now and then, and when the window comes back.
-  useEffect(() => {
-    if (!waiting || web) return
-    const pro = proApi(client)
-    const ask = () =>
-      void pro
-        .refresh()
-        .then((v) => {
-          if (v.active) {
-            publishPro(v)
-            setWaiting(false)
-          }
-        })
-        .catch(() => undefined)
-    const t = setInterval(ask, POLL_MS)
-    window.addEventListener('focus', ask)
-    return () => {
-      clearInterval(t)
-      window.removeEventListener('focus', ask)
-    }
-  }, [waiting, web, client])
+  // Paid? The app asks the engine (Razorpay shows a started subscription before Pro is
+  // active; Paddle makes none until it is paid). The web asks the account.
+  const refreshPro = async (): Promise<boolean> => {
+    if (webApi()) return accountIsPro(await reloadAccount(true))
+    const v = await proApi(client).refresh()
+    const paid = v.active || ['authenticated', 'active', 'pending'].includes(v.status)
+    if (paid) publishPro(v)
+    return paid
+  }
 
+  const label = checkoutUrl ? 'Your plan' : 'Choose a plan'
   return (
     <>
       <p id="plans-choose" className="text-[16px] font-semibold text-text">
-        Choose a plan
+        {label}
       </p>
-      <div role="radiogroup" aria-labelledby="plans-choose" className="flex flex-col gap-3">
-        {(['monthly', 'yearly'] as const).map((k) => {
-          const c = planCopy(prices, k)
-          const on = plan === k
-          return (
-            <label
-              key={k}
-              className={`relative grid cursor-pointer gap-0.5 rounded-[14px] border bg-surface-1 p-4 ${
-                on
-                  ? 'border-accent-line shadow-[0_0_0_3px_var(--fc-accent-soft)]'
-                  : 'border-line-strong'
-              } has-[:focus-visible]:shadow-[var(--fc-focus)]`}
-            >
-              <input
-                type="radio"
-                name="plan"
-                value={k}
-                checked={on}
-                onChange={() => setPlan(k)}
-                className="sr-only"
-              />
-              <span className="flex items-center justify-between gap-2 text-[14.5px] font-semibold text-text-2">
-                <span className="flex items-center gap-2">
-                  {c.name}
-                  {c.save && (
-                    <span className="rounded-full bg-ok-soft px-[7px] py-1 font-mono text-[12px] leading-none font-semibold text-ok">
-                      {c.save}
-                    </span>
-                  )}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className={`grid size-5 place-items-center rounded-full border-[1.5px] ${
-                    on ? 'border-arc bg-arc' : 'border-line-strong'
-                  }`}
-                >
-                  {on && <span className="size-[7px] rounded-full bg-bg" />}
-                </span>
-              </span>
-              <span className="font-display text-[30px] leading-[1.1] font-bold tracking-[-0.02em] text-text">
-                {was[k] !== undefined && (
-                  <s className="mr-2 text-[18px] font-semibold text-text-3">
-                    {rupeesFromPaise(was[k])}
-                  </s>
-                )}
-                {c.price}
-                <small className="ml-1 font-sans text-[15px] font-medium tracking-normal text-text-3">
-                  {c.per}
-                </small>
-              </span>
-              <span className="text-[14px] text-text-3">{c.sub}</span>
-            </label>
-          )
-        })}
-      </div>
-      {note && <p className="text-[14px] text-ok">{note}</p>}
-      <Button
-        variant="primary"
-        size="lg"
-        busy={busy || afterSignIn}
-        onClick={go}
-        data-testid="plans-continue"
-      >
-        Continue in browser
-        <ArrowSquareOut size={16} aria-hidden />
-      </Button>
-      <p data-testid="plans-terms" className="text-[14px] text-text-2">
-        Renews each {plan === 'yearly' ? 'year' : 'month'} at {planCopy(prices, plan).price}. Cancel
-        anytime.
-      </p>
-      {waiting ? (
-        <p role="status" className="text-[14px] text-text-2">
-          Finish paying in your browser. Pro turns on here by itself once it’s done.
-        </p>
+      {checkoutUrl ? (
+        <WaitingForPayment
+          checkoutUrl={checkoutUrl}
+          check={refreshPro}
+          onBack={() => setCheckoutUrl(null)}
+          level="h2"
+        />
       ) : (
-        <p className="flex items-start gap-2 text-[14px] text-text-3">
-          <Browser size={16} className="mt-0.5 shrink-0" aria-hidden />
-          <span>
-            Payment opens in your browser. Pro turns on here by itself once it’s done.
-            {!signedIn && !web && ' You’ll sign in first, so Pro stays with your account.'}
-          </span>
-        </p>
+        <>
+          <div role="radiogroup" aria-labelledby="plans-choose" className="flex flex-col gap-3">
+            {(['monthly', 'yearly'] as const).map((k) => {
+              const c = planCopy(prices, k)
+              const on = plan === k
+              return (
+                <label
+                  key={k}
+                  className={`relative grid cursor-pointer gap-0.5 rounded-[14px] border bg-surface-1 p-4 ${
+                    on
+                      ? 'border-accent-line shadow-[0_0_0_3px_var(--fc-accent-soft)]'
+                      : 'border-line-strong'
+                  } has-[:focus-visible]:shadow-[var(--fc-focus)]`}
+                >
+                  <input
+                    type="radio"
+                    name="plan"
+                    value={k}
+                    checked={on}
+                    onChange={() => setPlan(k)}
+                    className="sr-only"
+                  />
+                  <span className="flex items-center justify-between gap-2 text-[14.5px] font-semibold text-text-2">
+                    <span className="flex items-center gap-2">
+                      {c.name}
+                      {c.save && (
+                        <span className="rounded-full bg-ok-soft px-[7px] py-1 font-mono text-[12px] leading-none font-semibold text-ok">
+                          {c.save}
+                        </span>
+                      )}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`grid size-5 place-items-center rounded-full border-[1.5px] ${
+                        on ? 'border-arc bg-arc' : 'border-line-strong'
+                      }`}
+                    >
+                      {on && <span className="size-[7px] rounded-full bg-bg" />}
+                    </span>
+                  </span>
+                  <span className="font-display text-[30px] leading-[1.1] font-bold tracking-[-0.02em] text-text">
+                    {was[k] !== undefined && (
+                      <s className="mr-2 text-[18px] font-semibold text-text-3">
+                        <span className="sr-only">was </span>
+                        {formatProPrice(was[k], currency)}
+                      </s>
+                    )}
+                    {c.price}
+                    <small className="ml-1 font-sans text-[15px] font-medium tracking-normal text-text-3">
+                      {c.per}
+                    </small>
+                  </span>
+                  <span className="text-[14px] text-text-3">{c.sub}</span>
+                </label>
+              )
+            })}
+          </div>
+          <GatewaySwitch alternate={alternate} onSwitch={onSwitch} />
+          {note && <p className="text-[14px] text-ok">{note}</p>}
+          {payError != null && (
+            <BillingError
+              error={payError}
+              alternate={alternate}
+              onRetry={() => void pay()}
+              onSwitch={(to) => {
+                setPayError(null)
+                onSwitch(to)
+              }}
+            />
+          )}
+          <Button
+            variant="primary"
+            size="lg"
+            busy={busy || afterSignIn}
+            onClick={go}
+            data-testid="plans-continue"
+          >
+            Continue in browser
+            <ArrowSquareOut size={16} aria-hidden />
+          </Button>
+          <p data-testid="plans-terms" className="text-[14px] text-text-2">
+            Renews each {plan === 'yearly' ? 'year' : 'month'} at {planCopy(prices, plan).price}.
+            Cancel anytime.
+          </p>
+          <p data-testid="plans-billed" className="text-[14px] text-text-3">
+            {billedLine(gateway)}
+          </p>
+          <p className="flex items-start gap-2 text-[14px] text-text-3">
+            <Browser size={16} className="mt-0.5 shrink-0" aria-hidden />
+            <span>
+              Payment opens in your browser. Pro turns on here by itself once it’s done.
+              {!signedIn && !web && ' You’ll sign in first, so Pro stays with your account.'}
+            </span>
+          </p>
+        </>
       )}
       {children}
     </>

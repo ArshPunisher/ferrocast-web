@@ -1,0 +1,336 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { resetAccount } from '../lib/account-status'
+import { resetProStatus } from '../lib/pro-status'
+import { button, click, mountDemo, pageText, waitFor, type Mounted } from '../lib/test-harness'
+import { Plans } from './Plans'
+
+let m: Mounted | null = null
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await m?.unmount()
+  m = null
+  resetAccount()
+  resetProStatus()
+})
+
+const aside = () => document.querySelector('aside')!
+const ready = () =>
+  waitFor(() => !!document.querySelector('[data-testid="plans-continue"]'), 'Continue')
+const posts = (path: string) =>
+  vi
+    .mocked(m!.client.request)
+    .mock.calls.filter((c) => String(c[1]).endsWith(path))
+    .map((c) => c[2] as Record<string, unknown>)
+
+describe('Plans: two ways to pay', () => {
+  it('abroad: US$ prices and a Paddle footer, with no mention of Razorpay or ₹', async () => {
+    m = await mountDemo(<Plans />, {
+      pro: { salesOpen: true, country: 'US' },
+      account: 'signed_in',
+    })
+    await ready()
+    const t = aside().textContent ?? ''
+    expect(t).toContain('US$129')
+    expect(t).toContain('US$13')
+    expect(t).toContain('Save US$27')
+    expect(t).toContain('Billed in US$ through Paddle')
+    expect(t).not.toMatch(/Razorpay|₹\d/)
+    expect(button(aside(), 'Outside India?')).toBeNull()
+    expect(button(aside(), 'In India? Pay in ₹ (UPI & cards)')).not.toBeNull()
+  })
+
+  it('in India: ₹ prices and a Razorpay footer, with no mention of Paddle', async () => {
+    m = await mountDemo(<Plans />, {
+      pro: { salesOpen: true, country: 'IN' },
+      account: 'signed_in',
+    })
+    await ready()
+    const t = aside().textContent ?? ''
+    expect(t).toContain('₹3,999')
+    expect(t).toContain('Billed in INR through Razorpay')
+    expect(t).not.toMatch(/Paddle|US\$13|US\$129/)
+    expect(button(aside(), 'Outside India? Pay in US$ (cards & PayPal)')).not.toBeNull()
+  })
+
+  it('the switch changes every price and the footer, keeps the plan, and says so aloud', async () => {
+    m = await mountDemo(<Plans />, {
+      pro: { salesOpen: true, country: 'IN' },
+      account: 'signed_in',
+    })
+    await ready()
+    await click(document.querySelector('input[name="plan"][value="monthly"]'))
+    await click(button(aside(), 'Outside India?'))
+    const t = aside().textContent ?? ''
+    expect(t).toContain('US$13')
+    expect(t).toContain('Billed in US$ through Paddle')
+    expect(t).not.toMatch(/Razorpay|₹\d/)
+    expect(
+      document.querySelector<HTMLInputElement>('input[name="plan"][value="monthly"]')!.checked,
+    ).toBe(true)
+    expect(document.querySelector('[data-testid="plans-terms"]')!.textContent).toMatch(
+      /Renews each month at US\$13/,
+    )
+    expect(aside().querySelector('[role="status"]')!.textContent).toBe(
+      'Prices are now in US dollars.',
+    )
+    await click(button(aside(), 'In India?'))
+    expect(aside().textContent).toContain('₹399')
+    expect(aside().querySelector('[role="status"]')!.textContent).toBe(
+      'Prices are now in Indian rupees.',
+    )
+  })
+
+  it('an older relay: ₹ only, no switch, and the checkout carries no gateway', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    m = await mountDemo(<Plans />, { pro: { salesOpen: true, legacy: true }, account: 'signed_in' })
+    vi.spyOn(m.client, 'request')
+    await ready()
+    expect(aside().textContent).toContain('₹3,999')
+    expect(button(aside(), 'Outside India?')).toBeNull()
+    await click(document.querySelector('[data-testid="plans-continue"]'))
+    await waitFor(() => posts('/pro/checkout').length === 1, 'checkout')
+    expect(posts('/pro/checkout')[0]).not.toHaveProperty('gateway')
+  })
+
+  it('Paddle: sends the gateway, then waits for payment without needing a subscription status', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    m = await mountDemo(<Plans />, {
+      pro: { salesOpen: true, country: 'US' },
+      account: 'signed_in',
+    })
+    vi.spyOn(m.client, 'request')
+    await ready()
+    await click(document.querySelector('[data-testid="plans-continue"]'))
+    await waitFor(() => /Waiting for payment/.test(aside().textContent ?? ''), 'waiting')
+    expect(posts('/pro/checkout')[0]).toMatchObject({ plan: 'yearly', gateway: 'paddle' })
+    expect(open).toHaveBeenCalledWith(
+      'https://ferrocast.clearcraftlabs.com/checkout/?_ptxn=txn_demo_01',
+      '_blank',
+      'noopener,noreferrer',
+    )
+    // The status is still "none" (Paddle makes no subscription before payment): still waiting.
+    expect((await m.client.request<{ status: string }>('GET', '/api/v1/pro')).status).toBe('none')
+    await click(button(aside(), 'Check payment status'))
+    await waitFor(
+      () => /Payment hasn’t come through yet/.test(aside().textContent ?? ''),
+      'not paid note',
+    )
+    expect(aside().textContent).toContain('Waiting for payment')
+    expect(button(aside(), 'Open checkout again')).not.toBeNull()
+    // Paid: the next look turns Pro on here.
+    m.engine.setPro({ paid: true })
+    await new Promise((r) => setTimeout(r, 3100))
+    await click(button(aside(), 'Check payment status'))
+    await waitFor(() => /You have Pro/.test(aside().textContent ?? ''), 'Pro on')
+    expect(document.body.textContent).toContain('Ferrocast Pro is active.')
+  }, 15_000)
+
+  it('Choose a different plan leaves the waiting screen', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    m = await mountDemo(<Plans />, {
+      pro: { salesOpen: true, country: 'US' },
+      account: 'signed_in',
+    })
+    await ready()
+    await click(document.querySelector('[data-testid="plans-continue"]'))
+    await waitFor(() => !!button(aside(), 'Choose a different plan'), 'waiting')
+    await click(button(aside(), 'Choose a different plan'))
+    await waitFor(() => !!document.querySelector('[data-testid="plans-continue"]'), 'plans again')
+  })
+
+  it('Paddle down: says so plainly and offers ₹ instead, one click away', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    m = await mountDemo(<Plans />, {
+      pro: { salesOpen: true, country: 'US', paddleDown: true },
+      account: 'signed_in',
+    })
+    await ready()
+    await click(document.querySelector('[data-testid="plans-continue"]'))
+    await waitFor(() => !!aside().querySelector('[role="alert"]'), 'error')
+    const err = aside().querySelector('[role="alert"]')!.textContent ?? ''
+    expect(err).toContain('US$ checkout isn’t reachable right now.')
+    expect(err).toContain('Wait a moment and try again.')
+    expect(err).not.toMatch(/50\d|paddle_unavailable/)
+    await click(button(aside(), 'Pay in ₹ instead'))
+    expect(aside().textContent).toContain('₹3,999')
+    expect(aside().querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it('already Pro (another tab): the refused checkout turns into the Pro screen', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    m = await mountDemo(<Plans />, { pro: { salesOpen: true }, account: 'signed_in' })
+    await ready()
+    m.engine.setPro({ active: true })
+    await click(document.querySelector('[data-testid="plans-continue"]'))
+    await waitFor(() => /You have Pro/.test(pageText()), 'Pro screen')
+  })
+
+  it('when Pro is not on sale there is no way to pay', async () => {
+    m = await mountDemo(<Plans />, { pro: { salesOpen: false }, account: 'signed_in' })
+    await waitFor(() => /launches after version 1/.test(aside().textContent ?? ''), 'closed note')
+    expect(document.querySelector('[data-testid="plans-continue"]')).toBeNull()
+  })
+})
+
+describe('Plans on the web', () => {
+  const INR = { currency: 'INR', monthly: 39_900, yearly: 399_900 }
+  const USD = { currency: 'USD', monthly: 1_300, yearly: 12_900 }
+  const pricesBody = (over: object = {}) => ({
+    sales_open: true,
+    prices: INR,
+    country: 'US',
+    recommended_gateway: 'paddle',
+    gateways: {
+      razorpay: { available: true, currency: 'INR', prices: INR },
+      paddle: { available: true, currency: 'USD', prices: USD },
+    },
+    ...over,
+  })
+  const json = (status: number, b: unknown) =>
+    new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } })
+  const calls: { path: string; body: Record<string, unknown> | null; csrf: string | null }[] = []
+  let paid = false
+  const stub = (prices: object, checkout?: () => Response) => {
+    calls.length = 0
+    paid = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = new URL(url).pathname
+        const headers = (init?.headers ?? {}) as Record<string, string>
+        calls.push({
+          path,
+          body: init?.body ? JSON.parse(String(init.body)) : null,
+          csrf: headers['X-CSRF-Token'] ?? null,
+        })
+        if (path === '/v1/pro/prices') return json(200, prices)
+        if (path === '/v1/account')
+          return json(200, {
+            account: {
+              id: 'a',
+              email: 'noor@example.com',
+              name: 'Noor',
+              avatar_url: null,
+              created_at: 0,
+              providers: ['email'],
+            },
+            pro: paid
+              ? {
+                  active: true,
+                  source: 'subscription',
+                  plan: 'yearly',
+                  status: 'active',
+                  subscription_id: 'sub_01x',
+                  current_end: Date.now() + 1e9,
+                  access_until: Date.now() + 1e9,
+                  renews: true,
+                  cancel_at_period_end: false,
+                }
+              : null,
+            csrf_token: 'csrf9',
+          })
+        if (path === '/r/v1/pro/checkout' && checkout) return checkout()
+        return json(404, { error: { code: 'not_found', message: 'No.', hint: null } })
+      }),
+    )
+    ;(window as { __FERROCAST__?: unknown }).__FERROCAST__ = {
+      api: 'https://relay.test/r',
+      remote: true,
+    }
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    delete (window as { __FERROCAST__?: unknown }).__FERROCAST__
+  })
+
+  it('shows US$ first for a visitor abroad and posts the Paddle checkout with the session token', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    stub(pricesBody(), () =>
+      json(201, {
+        gateway: 'paddle',
+        checkout_url: 'https://relay.test/checkout/?_ptxn=txn_1',
+        subscription_id: null,
+        transaction_id: 'txn_1',
+        plan: 'yearly',
+        amount: 12_900,
+        currency: 'USD',
+      }),
+    )
+    m = await mountDemo(<Plans />, { account: 'signed_in' })
+    await ready()
+    expect(aside().textContent).toContain('US$129')
+    expect(aside().textContent).toContain('Billed in US$ through Paddle')
+    await click(document.querySelector('[data-testid="plans-continue"]'))
+    await waitFor(() => /Waiting for payment/.test(aside().textContent ?? ''), 'waiting')
+    const post = calls.find((c) => c.path === '/r/v1/pro/checkout')!
+    expect(post.body).toEqual({ plan: 'yearly', gateway: 'paddle' })
+    expect(post.csrf).toBe('csrf9')
+    expect(open.mock.calls[0]![0]).toBe('https://relay.test/checkout/?_ptxn=txn_1')
+    // Back on the page after paying: the account now has Pro.
+    paid = true
+    await new Promise((r) => setTimeout(r, 3100))
+    await click(button(aside(), 'Check payment status'))
+    await waitFor(() => /You have Pro/.test(aside().textContent ?? ''), 'Pro on')
+  }, 15_000)
+
+  it('an older relay (no gateways) shows its ₹ prices and sends no gateway', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    stub({ sales_open: true, prices: INR }, () =>
+      json(201, {
+        checkout_url: 'https://rzp.io/i/x',
+        subscription_id: 'sub_x1',
+        plan: 'yearly',
+        amount: 399_900,
+        currency: 'INR',
+      }),
+    )
+    m = await mountDemo(<Plans />, { account: 'signed_in' })
+    await ready()
+    expect(aside().textContent).toContain('₹3,999')
+    expect(button(aside(), 'Outside India?')).toBeNull()
+    await click(document.querySelector('[data-testid="plans-continue"]'))
+    await waitFor(() => /Waiting for payment/.test(aside().textContent ?? ''), 'waiting')
+    expect(calls.find((c) => c.path === '/r/v1/pro/checkout')!.body).toEqual({ plan: 'yearly' })
+  })
+
+  it('refuses a checkout page that is not https and never opens it', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    stub(pricesBody(), () =>
+      json(201, {
+        checkout_url: 'http://evil.test/pay',
+        subscription_id: null,
+        plan: 'yearly',
+        amount: 1,
+        currency: 'USD',
+      }),
+    )
+    m = await mountDemo(<Plans />, { account: 'signed_in' })
+    await ready()
+    await click(document.querySelector('[data-testid="plans-continue"]'))
+    await waitFor(() => !!aside().querySelector('[role="alert"]'), 'error')
+    expect(aside().textContent).toMatch(/Couldn’t open a secure billing page/)
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('before launch it says so and offers no checkout', async () => {
+    stub(pricesBody({ sales_open: false }))
+    m = await mountDemo(<Plans />, { account: 'signed_in' })
+    await waitFor(() => /launches after version 1/.test(aside().textContent ?? ''), 'closed')
+    expect(document.querySelector('[data-testid="plans-continue"]')).toBeNull()
+  })
+
+  it('prices that cannot load say so with Try again', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        json(503, { error: { code: 'billing_unavailable', message: 'Down.', hint: 'Later.' } }),
+      ),
+    )
+    ;(window as { __FERROCAST__?: unknown }).__FERROCAST__ = {
+      api: 'https://relay.test/r',
+      remote: true,
+    }
+    m = await mountDemo(<Plans />, { account: 'signed_in' })
+    await waitFor(() => !!button(aside(), 'Try again'), 'Try again')
+  })
+})

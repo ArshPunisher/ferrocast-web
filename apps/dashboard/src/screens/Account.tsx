@@ -18,6 +18,7 @@ import {
   ArrowSquareOut,
 } from '@phosphor-icons/react'
 import {
+  ApiError,
   accountIsPro,
   accountName,
   describeError,
@@ -25,10 +26,12 @@ import {
   relativeTime,
   type AccountSession,
   type AccountView,
+  type ProGateway,
+  type ProManageLink,
 } from '@ferrocast/api'
 import { Button, Dialog, LogoMark, Skeleton, toast } from '@ferrocast/ui'
 import { LoadError } from '../components/Panel'
-import { useAction, useClient } from '../lib/hooks'
+import { useClient } from '../lib/hooks'
 import {
   accountApi,
   reloadAccount,
@@ -38,7 +41,8 @@ import {
 } from '../lib/account-status'
 import { isTestGrant, publishPro, useProStatus } from '../lib/pro-status'
 import { href } from '../lib/router'
-import { openExternal } from '../lib/external'
+import { externalLink } from '../lib/external'
+import { BillingError, openBillingPage } from '../components/billing'
 import { day } from '../components/pro'
 import { CodeInline } from '../components/account/CodeInline'
 import { YoutubeCloud } from '../components/account/youtube-cloud'
@@ -149,7 +153,10 @@ function SignedIn({ view }: { view: AccountView }) {
   const web = !!webApi()
   // The account's Pro; in the app this PC's own Pro counts too (bought before signing in).
   const pro = accountIsPro(view) || (!web && !!proView?.active)
-  const plan = view.pro?.active ? view.pro : null
+  // In the app the buttons below act on this PC's subscription, so when it has one, the plan
+  // wording comes from the same subscription (not from a different account plan).
+  const pcOwnsPlan = !web && !!proView?.active && !!proView.subscription_id
+  const plan = view.pro?.active && !pcOwnsPlan ? view.pro : null
   const planName =
     plan?.plan === 'yearly'
       ? 'Yearly'
@@ -171,6 +178,28 @@ function SignedIn({ view }: { view: AccountView }) {
       ? `${renews ? 'renews' : 'ends'} ${day(ends)}`
       : ''
   const name = accountName(view.account)
+  // The subscription behind the plan: this account's on the web, this PC's in the app.
+  const sub: Sub | null = web
+    ? plan
+      ? {
+          id: plan.subscription_id,
+          gateway: plan.gateway ?? null,
+          status: plan.status,
+          comp:
+            plan.source === 'grant' ||
+            plan.gateway === 'comp' ||
+            plan.plan === 'comp' ||
+            !!plan.subscription_id?.startsWith('comp_'),
+        }
+      : null
+    : proView?.subscription_id
+      ? {
+          id: proView.subscription_id,
+          gateway: proView.gateway ?? null,
+          status: proView.status,
+          comp: isTestGrant(proView),
+        }
+      : null
   return (
     <>
       <header
@@ -232,7 +261,14 @@ function SignedIn({ view }: { view: AccountView }) {
       </header>
 
       {pro && (
-        <Billing planName={planName} ends={ends} renews={renews} pcs={view.pcs ?? null} web={web} />
+        <Billing
+          planName={planName}
+          ends={ends}
+          renews={renews}
+          pcs={view.pcs ?? null}
+          web={web}
+          sub={sub}
+        />
       )}
 
       <Devices />
@@ -295,40 +331,156 @@ function SignedIn({ view }: { view: AccountView }) {
   )
 }
 
+/** The subscription behind an account's plan, as far as this screen needs it. */
+interface Sub {
+  id: string | null
+  /** Who bills it; null from an older engine or relay (then the copy names no gateway). */
+  gateway: ProGateway | null
+  status: string | null
+  /** A test grant or a gift: Pro with nothing to pay or manage. */
+  comp: boolean
+}
+
+/** Where a gateway's invoices are and who sends them, without naming one we don't know. */
+function receiptsLine(g: ProGateway | null): string {
+  if (g === 'paddle')
+    return 'Paddle emails each invoice. Update your card or download invoices in the billing portal.'
+  if (g === 'razorpay') return 'Razorpay emails each one. All of them are on the billing page.'
+  return 'Each receipt is emailed to you. All of them are on the billing page.'
+}
+
 function Billing({
   planName,
   ends,
   renews,
   pcs,
   web,
+  sub,
 }: {
   planName: string
   ends: number | null
   renews: boolean
   pcs: number | null
   web: boolean
+  sub: Sub | null
 }) {
   const client = useClient()
-  const proView = useProStatus()
-  const { run, busy } = useAction()
+  const [busy, setBusy] = useState<'manage' | 'cancel' | 'refresh' | null>(null)
   const [confirm, setConfirm] = useState(false)
-  // Billing is managed from the app (the relay's page for this install's subscription).
-  const manageable = !web && !!proView?.subscription_id && !isTestGrant(proView)
-  const manage = () =>
-    void run('manage', () => proApi(client).manage()).then((r) => {
-      if (r) openExternal(r.url)
-    })
+  const [opened, setOpened] = useState<string | null>(null)
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState<unknown>(null)
+  const [cancelError, setCancelError] = useState<unknown>(null)
+  const manageable = !!sub?.id && !sub.comp
+  const pastDue = sub?.status === 'past_due'
+  // The web talks to the relay with the account's session, the app to this PC's engine.
+  const api = () => webApi() ?? proApi(client)
+  const manage = async (want: 'overview' | 'update') => {
+    if (busy) return
+    setBusy('manage')
+    setError(null)
+    try {
+      const r: ProManageLink = await api().manage()
+      // Paddle: its portal (the card page for a late payment); Razorpay: the relay's page.
+      const target =
+        want === 'update' ? (r.urls?.update_payment_method ?? r.url) : (r.urls?.overview ?? r.url)
+      const url = openBillingPage(target)
+      if (url) setOpened(url)
+      else setError(new ApiError(502, 'unsafe_billing_link', 'Unsafe billing page.'))
+    } catch (e) {
+      setError(e)
+    } finally {
+      setBusy(null)
+    }
+  }
+  const refresh = async () => {
+    if (busy) return
+    setBusy('refresh')
+    setError(null)
+    try {
+      if (!web) publishPro(await proApi(client).refresh())
+      await reloadAccount(true)
+      setNotice('Status refreshed.')
+    } catch (e) {
+      setError(e)
+    } finally {
+      setBusy(null)
+    }
+  }
+  const stop = async () => {
+    if (busy) return
+    setBusy('cancel')
+    setCancelError(null)
+    try {
+      try {
+        const v = await api().cancel()
+        if (!web) publishPro(v)
+      } catch (e) {
+        // Already stopped (another tab, another PC): not an error, just look again.
+        if (!(e instanceof ApiError && e.code === 'already_cancelled')) throw e
+        if (!web) publishPro(await proApi(client).refresh())
+      }
+      await reloadAccount(true)
+      setConfirm(false)
+      setNotice('')
+      const until = ends ? ` Pro stays on until ${day(ends)}.` : ''
+      setNotice(`Renewal stopped.${until}`)
+      toast({ tone: 'ok', message: `Renewal stopped.${until}` })
+    } catch (e) {
+      // A failed call keeps the question open: say why, inside it.
+      setCancelError(e)
+    } finally {
+      setBusy(null)
+    }
+  }
   return (
     <section aria-labelledby="acct-billing" className="flex flex-col gap-3">
       <h2 id="acct-billing" className="text-[16px] font-bold text-text">
         Plan and billing
       </h2>
+      <p role="status" className="sr-only">
+        {notice}
+      </p>
+      {error != null && <BillingError error={error} />}
+      {pastDue && (
+        <div
+          role="status"
+          data-testid="past-due"
+          className="flex flex-col gap-2.5 rounded-[14px] border border-warn bg-warn-soft px-3.5 py-3"
+        >
+          <p className="text-[14.5px] font-semibold text-text">
+            Your renewal payment didn’t go through.
+          </p>
+          <p className="text-[14px] text-text-2">
+            {ends
+              ? `Pro keeps working until ${day(ends)}. Update your payment method to keep it.`
+              : 'Update your payment method to keep Pro.'}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="primary"
+              busy={busy === 'manage'}
+              onClick={() => void manage('update')}
+            >
+              Update payment method
+            </Button>
+            <Button size="sm" busy={busy === 'refresh'} onClick={() => void refresh()}>
+              Refresh status
+            </Button>
+          </div>
+        </div>
+      )}
       <div className="flex flex-col gap-3.5 rounded-[14px] border border-line bg-surface-1 p-4">
         <dl className="grid grid-cols-[repeat(auto-fit,minmax(120px,1fr))] gap-3.5">
           <div>
             <dt className="text-[13.5px] text-text-3">Plan</dt>
             <dd className="text-[15.5px] font-semibold text-text">
-              {planName === 'Pro' ? 'Pro' : `Pro, ${planName.toLowerCase()}`}
+              {sub?.comp
+                ? 'Complimentary Pro'
+                : planName === 'Pro'
+                  ? 'Pro'
+                  : `Pro, ${planName.toLowerCase()}`}
             </dd>
           </div>
           <div>
@@ -344,28 +496,54 @@ function Billing({
             </div>
           )}
         </dl>
+        {!renews && manageable && ends && !isForever(ends) && (
+          <p className="text-[14px] text-text-2" data-testid="renewal-stopped">
+            Renewal stopped. Pro stays on until {day(ends)}.
+          </p>
+        )}
         {manageable ? (
           <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
               busy={busy === 'manage'}
               icon={<CreditCard size={16} aria-hidden />}
-              onClick={manage}
+              onClick={() => void manage('overview')}
             >
               Manage billing
               <ArrowSquareOut size={15} aria-hidden />
             </Button>
             {renews && (
-              <Button size="sm" variant="ghost" onClick={() => setConfirm(true)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setCancelError(null)
+                  setConfirm(true)
+                }}
+              >
                 Cancel renewal
               </Button>
             )}
           </div>
         ) : (
           <p className="text-[14px] text-text-3">
-            {web
-              ? 'Manage billing from the Ferrocast app on your PC.'
-              : 'Billing is managed on the PC that bought Pro.'}
+            {sub?.comp
+              ? 'Complimentary Pro has no billing to manage.'
+              : web
+                ? 'Manage billing from the Ferrocast app on your PC.'
+                : 'Billing is managed on the PC that bought Pro.'}
+          </p>
+        )}
+        {opened && (
+          <p className="text-[14px] text-text-2" data-testid="billing-opened">
+            Nothing opened?{' '}
+            <a
+              {...externalLink(opened)}
+              className="font-semibold text-accent-text underline underline-offset-2 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+            >
+              Open the billing page
+            </a>
+            .
           </p>
         )}
       </div>
@@ -377,14 +555,14 @@ function Billing({
           <span className="min-w-0 flex-1">
             <b className="block text-[15px] font-semibold text-text">Receipts</b>
             <small className="block text-[13.5px] text-text-3">
-              Razorpay emails each one. All of them are on the billing page.
+              {receiptsLine(sub?.gateway ?? null)}
             </small>
           </span>
           <Button
             size="sm"
             variant="ghost"
             busy={busy === 'manage'}
-            onClick={manage}
+            onClick={() => void manage('overview')}
             aria-label="Open receipts on the billing page"
           >
             <ArrowSquareOut size={16} aria-hidden />
@@ -396,34 +574,24 @@ function Billing({
         onClose={() => setConfirm(false)}
         title="Stop renewing Pro?"
         description={
-          ends ? `Pro stays on until ${day(ends)}, then this account goes back to free.` : undefined
+          ends
+            ? `You’ll keep Pro until ${day(ends)}. You won’t be charged again, and all Studio features stay free.`
+            : 'You won’t be charged again, and all Studio features stay free.'
         }
         size="sm"
         footer={
           <>
             <Button variant="ghost" onClick={() => setConfirm(false)}>
-              Keep renewing
+              Keep Pro
             </Button>
-            <Button
-              variant="danger"
-              busy={busy === 'cancel'}
-              onClick={() =>
-                void run('cancel', () => proApi(client).cancel(), {
-                  success: 'Renewal stopped. Pro stays on until the end of this period.',
-                }).then((v) => {
-                  // A failed call keeps the question open: it already toasted why.
-                  if (!v) return
-                  publishPro(v)
-                  setConfirm(false)
-                  void reloadAccount()
-                })
-              }
-            >
+            <Button variant="danger" busy={busy === 'cancel'} onClick={() => void stop()}>
               Stop renewing
             </Button>
           </>
         }
-      />
+      >
+        {cancelError != null && <BillingError error={cancelError} />}
+      </Dialog>
     </section>
   )
 }

@@ -355,14 +355,17 @@ export class DemoPro {
         // Paddle makes no subscription until the payment is made: the status stays as it was.
         const id = `sub_01demopaddle${plan === 'yearly' ? 'y' : 'm'}0000001`
         this.pendingCheckout = { id, plan, gateway: 'paddle' }
+        const code = typeof b.code === 'string' ? b.code.trim().toUpperCase() : ''
+        const discounted = code === DEMO_DISCOUNT_CODE && plan === 'monthly'
         return {
           gateway: 'paddle',
           checkout_url: 'https://ferrocast.clearcraftlabs.com/checkout/?_ptxn=txn_demo_01',
           subscription_id: null,
           transaction_id: 'txn_demo_01',
           plan,
-          amount: USD_PRICES[plan],
+          amount: discounted ? Math.floor(USD_PRICES.monthly * 0.8) : USD_PRICES[plan],
           list_amount: USD_PRICES[plan],
+          ...(discounted ? { code_applied: code } : {}),
           currency: 'USD',
         }
       }

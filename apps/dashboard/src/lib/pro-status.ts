@@ -93,9 +93,9 @@ export function useProStatusFailure(): { error: unknown; retry: () => void } {
   }
 }
 
-/** A test grant (`comp_…`, made by the owner on the relay): Pro without Razorpay. */
-export function isTestGrant(p: Pick<ProView, 'subscription_id'>): boolean {
-  return !!p.subscription_id?.startsWith('comp_')
+/** A test grant (`comp_…`, made by the owner on the relay): Pro with no gateway behind it. */
+export function isTestGrant(p: Pick<ProView, 'subscription_id' | 'gateway'>): boolean {
+  return p.gateway === 'comp' || !!p.subscription_id?.startsWith('comp_')
 }
 
 /** "Pro, yearly" for the account chip ("Pro, test" for a test grant). */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { NO_PRO_FEATURES, type ProView } from '@ferrocast/api'
+import { NO_PRO_FEATURES, formatProPrice, type ProView } from '@ferrocast/api'
 import { ProChip } from './ProChip'
 import { PRO_LINE, ProPanelView } from './ProPanel'
 import { href, parseRoute } from '../../lib/router'
@@ -162,7 +162,16 @@ describe('Pro offers (sales and discount codes)', () => {
 
   it('shows list prices with nothing struck through when there is no sale', () => {
     const o = offer(view({ prices }), null)
-    expect(o).toEqual({ prices, was: {}, note: null, code: null })
+    // An older relay (no gateways): ₹, nothing to switch, and no `gateway` to send.
+    expect(o).toEqual({
+      prices,
+      was: {},
+      note: null,
+      code: null,
+      currency: 'INR',
+      gateway: null,
+      alternate: null,
+    })
   })
 
   it('strikes through the old price during a sale and names it', () => {
@@ -195,6 +204,157 @@ describe('Pro offers (sales and discount codes)', () => {
     expect(o.was).toEqual({ monthly: 19900 })
     expect(o.code).toBe('SAVE20')
     expect(o.note).toBe('Code SAVE20: 20% off.')
+  })
+})
+
+const INR = { currency: 'INR' as const, monthly: 39_900, yearly: 399_900 }
+const USD = { currency: 'USD' as const, monthly: 1_300, yearly: 12_900 }
+const bothWays = {
+  razorpay: { available: true, currency: 'INR' as const, prices: INR },
+  paddle: { available: true, currency: 'USD' as const, prices: USD },
+}
+
+describe('two ways to pay: prices and copy', () => {
+  it('words US$ and ₹ plans with the saving in the same currency', () => {
+    expect(planCopy(USD, 'monthly')).toMatchObject({ price: 'US$13', per: 'a month' })
+    expect(planCopy(USD, 'yearly')).toMatchObject({
+      price: 'US$129',
+      sub: 'About US$10.75 a month',
+      save: 'Save US$27',
+    })
+    expect(planCopy(INR, 'yearly')).toMatchObject({
+      price: '₹3,999',
+      sub: 'About ₹333 a month',
+      save: 'Save ₹789',
+    })
+    // Never a rupee sign on dollars.
+    expect(JSON.stringify(planCopy(USD, 'yearly'))).not.toContain('₹')
+  })
+
+  it('follows the relay’s advice, and the switch changes currency', () => {
+    const p = view({ prices: INR, gateways: bothWays, recommended_gateway: 'paddle' })
+    const abroad = offer(p, null)
+    expect(abroad).toMatchObject({ currency: 'USD', gateway: 'paddle', alternate: 'razorpay' })
+    expect(abroad.prices).toEqual(USD)
+    const flipped = offer(p, null, 'razorpay')
+    expect(flipped).toMatchObject({ currency: 'INR', gateway: 'razorpay', alternate: 'paddle' })
+    expect(flipped.prices).toEqual(INR)
+  })
+
+  it('has no switch when only one way is set up', () => {
+    const p = view({
+      prices: INR,
+      recommended_gateway: 'paddle',
+      gateways: { razorpay: bothWays.razorpay, paddle: { ...bothWays.paddle, available: false } },
+    })
+    expect(offer(p, null, 'paddle')).toMatchObject({ gateway: 'razorpay', alternate: null })
+  })
+
+  const discount = {
+    kind: 'discount' as const,
+    code: 'SAVE20',
+    percent_off: 20,
+    applies_period: 'monthly' as const,
+    prices: {
+      monthly: { list: 39_900, amount: 31_900, code_applies: true },
+      yearly: { list: 399_900, amount: 399_900, code_applies: false },
+    },
+    by_currency: {
+      INR: {
+        currency: 'INR' as const,
+        prices: {
+          monthly: { list: 39_900, amount: 31_900, code_applies: true },
+          yearly: { list: 399_900, amount: 399_900, code_applies: false },
+        },
+      },
+      USD: {
+        currency: 'USD' as const,
+        prices: {
+          monthly: { list: 1_300, amount: 1_040, code_applies: true },
+          yearly: { list: 12_900, amount: 12_900, code_applies: false },
+        },
+      },
+    },
+  }
+
+  it('keeps a discount code across the switch, in the new currency', () => {
+    const p = view({ prices: INR, gateways: bothWays, recommended_gateway: 'razorpay' })
+    const inr = offer(p, discount)
+    expect(inr.prices.monthly).toBe(31_900)
+    expect(inr.code).toBe('SAVE20')
+    const usd = offer(p, discount, 'paddle')
+    expect(usd.prices).toEqual({ ...USD, monthly: 1_040 })
+    expect(usd.was).toEqual({ monthly: 1_300 })
+    expect(usd.code).toBe('SAVE20')
+    expect(formatProPrice(usd.prices.monthly, usd.currency)).toBe('US$10.40')
+  })
+
+  it('never shows ₹ discount prices as dollars when the relay has no US$ prices for the code', () => {
+    const p = view({ prices: INR, gateways: bothWays, recommended_gateway: 'paddle' })
+    const { by_currency: _drop, ...inrOnly } = discount
+    const o = offer(p, inrOnly)
+    expect(o.prices).toEqual(USD)
+    expect(o.code, 'not sent for a price it does not change').toBeNull()
+    expect(o.note).toMatch(/doesn’t work for US\$ prices/)
+  })
+
+  it('sells with US$ prices alone, and not when neither way is on', () => {
+    const only = view({
+      sales_open: true,
+      prices: null,
+      gateways: { paddle: bothWays.paddle },
+      recommended_gateway: 'paddle',
+    })
+    expect(canBuyPro(only)).toBe(true)
+    expect(canBuyPro({ ...only, gateways: { razorpay: null, paddle: null } })).toBe(false)
+    expect(canBuyPro({ ...only, status: 'past_due' })).toBe(false)
+    expect(canBuyPro({ ...only, status: 'paused' })).toBe(false)
+  })
+})
+
+describe('Pro status words', () => {
+  const active = view({
+    active: true,
+    pro: true,
+    status: 'active',
+    plan: 'monthly',
+    subscription_id: 'sub_01abc',
+    current_end: Date.UTC(2027, 0, 10),
+    access_until: Date.UTC(2027, 0, 13),
+  })
+
+  it('past due says what happened, until when Pro works, and what to do', () => {
+    const s = proSummary({ ...active, status: 'past_due' })
+    expect(s.tone).toBe('warn')
+    expect(s.text).toMatch(/renewal payment didn’t go through/)
+    expect(s.text).toMatch(/Pro keeps working until/)
+    expect(s.text).toMatch(/Update your payment method/)
+  })
+
+  it('names no gateway for a retry or for an active plan', () => {
+    for (const p of [
+      proSummary({ ...active, status: 'pending' }),
+      proSummary(active),
+      proSummary({ ...active, gateway: 'paddle' }),
+      proSummary({ ...active, status: 'paused', active: false }),
+    ])
+      expect(p.text).not.toMatch(/Razorpay|Paddle/)
+  })
+
+  it('a complimentary grant has nothing to manage, by gateway or by id', () => {
+    const comp = { ...active, subscription_id: 'sub_x', gateway: 'comp' as const }
+    expect(canManagePro(comp)).toBe(false)
+    expect(proSummary(comp).text).toMatch(/Test Pro/)
+  })
+
+  it('a subscription from an older engine (no gateway) can still be managed', () => {
+    expect(canManagePro(active)).toBe(true)
+  })
+
+  it('paused says what is off and how to turn it back on', () => {
+    const s = proSummary({ ...active, status: 'paused', active: false })
+    expect(s.text).toMatch(/features are off/)
+    expect(s.text).toMatch(/resume/)
   })
 })
 

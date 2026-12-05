@@ -1,0 +1,296 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { resetAccount } from '../lib/account-status'
+import { resetProStatus } from '../lib/pro-status'
+import { button, click, mountDemo, pageText, waitFor, type Mounted } from '../lib/test-harness'
+import { Account } from './Account'
+
+let m: Mounted | null = null
+afterEach(async () => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  delete (window as { __FERROCAST__?: unknown }).__FERROCAST__
+  await m?.unmount()
+  m = null
+  resetAccount()
+  resetProStatus()
+})
+
+const billing = () => document.querySelector('[aria-labelledby="acct-billing"]')!
+const dialog = () => document.querySelector('dialog[open]')
+const ready = () =>
+  waitFor(
+    () => !!button(document.body, 'Manage billing') || /Complimentary|managed on/.test(pageText()),
+    'billing',
+  )
+
+describe('Account billing in the app', () => {
+  it('Paddle: opens the portal overview, names no Razorpay, and shows a link if nothing opened', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    m = await mountDemo(<Account />, {
+      account: 'signed_in',
+      pro: { active: true, gateway: 'paddle' },
+    })
+    await ready()
+    expect(billing().textContent).toContain('Paddle emails each invoice.')
+    expect(billing().textContent).not.toMatch(/Razorpay/)
+    await click(button(billing(), 'Manage billing'))
+    await waitFor(() => open.mock.calls.length === 1, 'portal opened')
+    expect(open.mock.calls[0]![0]).toBe('https://customer-portal.paddle.com/cpl_demo/overview')
+    await waitFor(() => !!button(billing(), 'Open the billing page'), 'fallback link')
+  })
+
+  it('Razorpay: opens the relay page and names Razorpay only', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    m = await mountDemo(<Account />, { account: 'signed_in', pro: { active: true } })
+    await ready()
+    expect(billing().textContent).toContain('Razorpay emails each one.')
+    expect(billing().textContent).not.toMatch(/Paddle/)
+    await click(button(billing(), 'Manage billing'))
+    await waitFor(() => open.mock.calls.length === 1, 'page opened')
+    expect(String(open.mock.calls[0]![0])).toMatch(/^https:\/\//)
+  })
+
+  it('an older engine (no gateway on the subscription) names neither gateway', async () => {
+    m = await mountDemo(<Account />, {
+      account: 'signed_in',
+      pro: { active: true, legacy: true },
+    })
+    await ready()
+    expect(billing().textContent).toContain('Each receipt is emailed to you.')
+    expect(billing().textContent).not.toMatch(/Razorpay|Paddle/)
+  })
+
+  it('past due: warns with the end date and opens the card page from Update payment method', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    m = await mountDemo(<Account />, {
+      account: 'signed_in',
+      pro: { active: true, gateway: 'paddle', pastDue: true },
+    })
+    await waitFor(() => !!document.querySelector('[data-testid="past-due"]'), 'banner')
+    const banner = document.querySelector('[data-testid="past-due"]')!
+    expect(banner.getAttribute('role')).toBe('status')
+    expect(banner.textContent).toMatch(/renewal payment didn’t go through/)
+    expect(banner.textContent).toMatch(/Pro keeps working until/)
+    await click(button(banner, 'Update payment method'))
+    await waitFor(() => open.mock.calls.length === 1, 'card page')
+    expect(open.mock.calls[0]![0]).toBe(
+      'https://customer-portal.paddle.com/cpl_demo/payment-method',
+    )
+    // Refresh status reads the state again.
+    await click(button(banner, 'Refresh status'))
+    await waitFor(() => /Status refreshed/.test(document.body.textContent ?? ''), 'refreshed')
+  })
+
+  it('Cancel renewal asks first, keeps Pro on Keep Pro, then stops renewing and says until when', async () => {
+    m = await mountDemo(<Account />, {
+      account: 'signed_in',
+      pro: { active: true, gateway: 'paddle' },
+    })
+    await ready()
+    await click(button(billing(), 'Cancel renewal'))
+    expect(dialog()).not.toBeNull()
+    expect(dialog()!.textContent).toMatch(/You’ll keep Pro until/)
+    expect(dialog()!.textContent).toMatch(/all Studio features stay free/)
+    await click(button(dialog()!, 'Keep Pro'))
+    expect(dialog()).toBeNull()
+    expect(button(billing(), 'Cancel renewal')).not.toBeNull()
+    await click(button(billing(), 'Cancel renewal'))
+    await click(button(dialog()!, 'Stop renewing'))
+    await waitFor(() => !dialog(), 'dialog closed')
+    await waitFor(() => !!document.querySelector('[data-testid="renewal-stopped"]'), 'stopped')
+    // Manage billing stays (invoices), Cancel renewal goes.
+    expect(button(billing(), 'Manage billing')).not.toBeNull()
+    expect(button(billing(), 'Cancel renewal')).toBeNull()
+  })
+
+  it('cancelling something already cancelled elsewhere is treated as done', async () => {
+    m = await mountDemo(<Account />, { account: 'signed_in', pro: { active: true } }, (_c, e) => {
+      e.addFault({
+        path: '/api/v1/pro/cancel',
+        method: 'POST',
+        status: 409,
+        code: 'already_cancelled',
+        message: 'Already cancelled.',
+      })
+    })
+    await ready()
+    await click(button(billing(), 'Cancel renewal'))
+    await click(button(dialog()!, 'Stop renewing'))
+    await waitFor(() => !dialog(), 'dialog closed')
+    expect(document.body.textContent).not.toMatch(/Already cancelled/)
+  })
+
+  it('a failed cancel keeps the question open and says what to do', async () => {
+    m = await mountDemo(<Account />, { account: 'signed_in', pro: { active: true } }, (_c, e) => {
+      e.addFault({
+        path: '/api/v1/pro/cancel',
+        method: 'POST',
+        status: 409,
+        code: 'not_cancellable',
+        message: 'x',
+      })
+    })
+    await ready()
+    await click(button(billing(), 'Cancel renewal'))
+    await click(button(dialog()!, 'Stop renewing'))
+    await waitFor(() => !!dialog()?.querySelector('[role="alert"]'), 'error')
+    expect(dialog()!.textContent).toMatch(/can’t be stopped from here/)
+    expect(dialog()!.textContent).toMatch(/Open Manage billing/)
+  })
+
+  it('complimentary Pro: no Manage billing, no Cancel renewal, and no gateway named', async () => {
+    m = await mountDemo(<Account />, { account: 'signed_in', pro: { testGrant: 'active' } })
+    await ready()
+    expect(billing().textContent).toContain('Complimentary Pro')
+    expect(billing().textContent).toContain('has no billing to manage')
+    expect(button(billing(), 'Manage billing')).toBeNull()
+    expect(button(billing(), 'Cancel renewal')).toBeNull()
+    expect(billing().textContent).not.toMatch(/Razorpay|Paddle/)
+  })
+})
+
+describe('Account billing on the web', () => {
+  const account = (pro: Record<string, unknown>) => ({
+    account: {
+      id: 'ac_1',
+      email: 'noor@example.com',
+      name: 'Noor',
+      avatar_url: null,
+      created_at: 0,
+      providers: ['email'],
+    },
+    plan: 'pro',
+    pro: {
+      active: true,
+      source: 'subscription',
+      plan: 'yearly',
+      status: 'active',
+      subscription_id: 'sub_01webpaddle',
+      current_end: Date.now() + 100 * 86_400_000,
+      access_until: Date.now() + 103 * 86_400_000,
+      renews: true,
+      cancel_at_period_end: false,
+      gateway: 'paddle',
+      ...pro,
+    },
+    pcs: 1,
+    csrf_token: 'csrf1',
+  })
+  const calls: { url: string; method: string; body: string | null }[] = []
+  const stub = (view: object, extra: Record<string, () => Response> = {}) => {
+    calls.length = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, method: init?.method ?? 'GET', body: (init?.body as string) ?? null })
+        const path = new URL(url).pathname
+        const hit = extra[path]
+        if (hit) return hit()
+        const json = (status: number, b: unknown) =>
+          new Response(JSON.stringify(b), {
+            status,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        if (path === '/v1/account') return json(200, view)
+        if (path === '/v1/account/sessions') return json(200, { sessions: [] })
+        return json(404, { error: { code: 'not_found', message: 'No.', hint: null } })
+      }),
+    )
+    ;(window as { __FERROCAST__?: unknown }).__FERROCAST__ = {
+      api: 'https://relay.test/r',
+      remote: true,
+    }
+  }
+  const json = (status: number, b: unknown) =>
+    new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } })
+  beforeEach(() => resetAccount())
+
+  it('Manage billing calls the relay with the session and opens the Paddle portal', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    stub(account({}), {
+      '/r/v1/pro/manage-link': () =>
+        json(201, {
+          gateway: 'paddle',
+          url: 'https://customer-portal.paddle.com/x/overview',
+          urls: {
+            overview: 'https://customer-portal.paddle.com/x/overview',
+            cancel: null,
+            update_payment_method: null,
+          },
+          expires_at: null,
+        }),
+    })
+    m = await mountDemo(<Account />, { account: 'signed_in' })
+    await ready()
+    expect(billing().textContent).not.toContain('Manage billing from the Ferrocast app')
+    await click(button(billing(), 'Manage billing'))
+    await waitFor(() => open.mock.calls.length === 1, 'opened')
+    expect(open.mock.calls[0]![0]).toBe('https://customer-portal.paddle.com/x/overview')
+    const call = calls.find((c) => c.url.endsWith('/r/v1/pro/manage-link'))!
+    expect(call.method).toBe('POST')
+  })
+
+  it('a Razorpay path from the relay is opened on the relay, over https', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    stub(account({ gateway: 'razorpay', subscription_id: 'sub_rzp1234' }), {
+      '/r/v1/pro/manage-link': () =>
+        json(201, {
+          gateway: 'razorpay',
+          url: '/pro/manage/tok123',
+          urls: null,
+          expires_at: Date.now() + 1000,
+        }),
+    })
+    m = await mountDemo(<Account />, { account: 'signed_in' })
+    await ready()
+    await click(button(billing(), 'Manage billing'))
+    await waitFor(() => open.mock.calls.length === 1, 'opened')
+    expect(open.mock.calls[0]![0]).toBe('https://relay.test/pro/manage/tok123')
+  })
+
+  it('refuses a page that is not https and says what to do', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    stub(account({}), {
+      '/r/v1/pro/manage-link': () =>
+        json(201, { gateway: 'paddle', url: 'javascript:alert(1)', urls: null, expires_at: null }),
+    })
+    m = await mountDemo(<Account />, { account: 'signed_in' })
+    await ready()
+    await click(button(billing(), 'Manage billing'))
+    await waitFor(
+      () => /Couldn’t open a secure billing page/.test(document.body.textContent ?? ''),
+      'error',
+    )
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('Cancel renewal posts to the relay and the page shows the renewal stopped', async () => {
+    let cancelled = false
+    stub(account({}), {
+      '/v1/account': () =>
+        json(200, account({ renews: !cancelled, cancel_at_period_end: cancelled })),
+      '/r/v1/pro/cancel': () => {
+        cancelled = true
+        return json(200, { status: 'active', cancel_at_period_end: true })
+      },
+    })
+    m = await mountDemo(<Account />, { account: 'signed_in' })
+    await ready()
+    await click(button(billing(), 'Cancel renewal'))
+    await click(button(dialog()!, 'Stop renewing'))
+    await waitFor(() => !!document.querySelector('[data-testid="renewal-stopped"]'), 'stopped')
+    const call = calls.find((c) => c.url.endsWith('/r/v1/pro/cancel'))!
+    expect(call.method).toBe('POST')
+  })
+
+  it('a session that has ended says how to sign back in', async () => {
+    stub(account({}), {
+      '/r/v1/pro/manage-link': () =>
+        json(401, { error: { code: 'unauthorized', message: 'No session.', hint: null } }),
+    })
+    m = await mountDemo(<Account />, { account: 'signed_in' })
+    await ready()
+    await click(button(billing(), 'Manage billing'))
+    await waitFor(() => /sign back in/.test(document.body.textContent ?? ''), 'error')
+  })
+})

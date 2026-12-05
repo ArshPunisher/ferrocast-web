@@ -1,5 +1,23 @@
 # Status
 
+## 6 Dec 2026 (Paddle step 3: dashboard billing in two currencies, branch feat/paddle-dashboard, unpushed)
+
+- **New:** Plans, Settings › Pro and Account know two ways to pay: Razorpay in ₹ (India) and
+  Paddle in US$ (elsewhere). The relay's `recommended_gateway` picks one; a single line
+  ("Outside India? Pay in US$" / "In India? Pay in ₹") switches, only when both are on. Prices
+  stay ₹399 / ₹3,999 and US$13 / US$129. A discount code follows the switch through
+  `by_currency`. An older relay or engine (no `gateways`) shows ₹ only and sends no `gateway`.
+- **Waiting for payment** is its own screen (Check payment status, Open checkout again, Choose a
+  different plan) and never waits on a subscription status, because Paddle makes none before
+  payment. Manage billing, Cancel renewal (a dialog, never `window.confirm`), past due banner with
+  Update payment method, and complimentary Pro work in the app and on the web. Billing pages open
+  only when they are https. Errors are inline alerts with what to do.
+- **Contract gaps** for the relay are in `docs/API-REQUESTS.md` (web account `gateway`,
+  `sales_open` on prices, Razorpay-only restore hint, wording and PayPal to confirm).
+- **Not done / owner:** not pushed, not run against a real Paddle sandbox or the real relay; the
+  web dashboard was tested with a faked relay (unit tests), not in a browser; the choice between
+  ₹ and US$ is not remembered between visits.
+
 ## 5 Dec 2026 (4.2: eight built-in character alerts, branch feat/builtin-alerts-8, unpushed)
 
 - **New:** Spark buddy, Spark burst, Spark glow, Spark snap and Sparky cheers, reacts, peeks,

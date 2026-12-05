@@ -114,6 +114,7 @@ describe('sanitizeBillingUrl', () => {
 describe('isSubscriptionId', () => {
   it('accepts a sub_ id and does not say which gateway', () => {
     expect(isSubscriptionId('sub_Abc123XyZ')).toBe(true)
+    expect(isSubscriptionId('sub_')).toBe(false)
     expect(isSubscriptionId('sub_01hxyzabcdefgh')).toBe(true)
     expect(isSubscriptionId('pro_123456')).toBe(false)
     expect(isSubscriptionId('')).toBe(false)
@@ -167,6 +168,21 @@ describe('describeProError', () => {
     const inrDown = new ApiError(502, 'razorpay_unavailable', 'x')
     expect(describeProError(inrDown, { alternate: 'paddle' }).hint).toMatch(/pay in US\$/)
     expect(describeProError(inrDown).hint).not.toMatch(/US\$/)
+  })
+
+  it('keeps the relay words when it sent a hint, except for Restore, which names one gateway', () => {
+    const own = new ApiError(
+      503,
+      'billing_unavailable',
+      'Ferrocast can’t take payments.',
+      'Nothing was charged.',
+    )
+    expect(describeProError(own)).toEqual({
+      message: 'Ferrocast can’t take payments.',
+      hint: 'Nothing was charged.',
+    })
+    const restore = new ApiError(422, 'invalid_subscription', 'x', 'It is in Razorpay’s emails.')
+    expect(describeProError(restore).hint).not.toMatch(/Razorpay/)
   })
 
   it('keeps the relay words for a code it does not know', () => {
