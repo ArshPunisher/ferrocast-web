@@ -154,7 +154,11 @@ function Choose({
   const [afterSignIn, setAfterSignIn] = useState(false)
   const signedIn = account?.state === 'signed_in'
 
+  // One checkout at a time: a second call (a double click, the effect below running twice) is ignored.
+  const paying = useRef(false)
   const pay = async () => {
+    if (paying.current) return
+    paying.current = true
     setBusy(true)
     try {
       const w = webApi()
@@ -167,27 +171,35 @@ function Choose({
       const d = describeError(e)
       toast({ tone: 'error', message: d.message, hint: d.hint })
     } finally {
+      paying.current = false
       setBusy(false)
     }
   }
 
   // Signed out: sign in first, then checkout opens by itself once the account is back.
+  // The account stays "signed_out" until the engine has started the sign-in, so a cancel is
+  // only a signed_out that comes after we saw it waiting ("pending").
+  const sawPending = useRef(false)
   const go = () => {
     if (signedIn || web) {
       void pay()
       return
     }
+    sawPending.current = false
     setAfterSignIn(true)
-    void startSignIn()
+    void startSignIn().then((started) => {
+      if (!started) setAfterSignIn(false)
+    })
   }
   const payRef = useRef(pay)
   payRef.current = pay
   useEffect(() => {
-    if (afterSignIn && signedIn) {
+    if (!afterSignIn) return
+    if (signedIn) {
       setAfterSignIn(false)
       void payRef.current()
-    }
-    if (afterSignIn && account?.state === 'signed_out') setAfterSignIn(false)
+    } else if (account?.state === 'pending') sawPending.current = true
+    else if (account?.state === 'signed_out' && sawPending.current) setAfterSignIn(false)
   }, [afterSignIn, signedIn, account?.state])
 
   // Waiting for the payment (app): ask now and then, and when the window comes back.
