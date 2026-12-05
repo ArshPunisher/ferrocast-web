@@ -26,6 +26,19 @@ describe('Account: loading and sign-in', () => {
     await waitFor(() => /Signed in with/.test(pageText()), 'account')
   })
 
+  it('Try again shows loading while it asks, and the error again if it fails again', async () => {
+    m = await mountDemo(<Account />, { account: 'signed_in', latencyMs: 60 }, (_c, e) =>
+      e.addFault({ path: '/api/v1/pro/account', ...FAIL, times: 2 }),
+    )
+    await waitFor(() => !!button(m!.host, 'Try again'), 'Try again')
+    await click(button(m.host, 'Try again'))
+    // While the second ask is on its way the error is gone and a skeleton shows.
+    expect(button(m.host, 'Try again')).toBeNull()
+    expect(m.host.querySelector('.fc-skeleton')).not.toBeNull()
+    // It fails again: the error is back, so the person is not left staring at nothing.
+    await waitFor(() => !!button(m!.host, 'Try again'), 'error again')
+  })
+
   it('while a browser sign-in is pending the sign-in page can be opened again, outside the status line', async () => {
     m = await mountDemo(<Account />, { account: 'signed_out' })
     await waitFor(() => !!button(m!.host, 'Sign in'), 'Sign in')

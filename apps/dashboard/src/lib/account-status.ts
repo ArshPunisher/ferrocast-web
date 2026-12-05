@@ -107,6 +107,11 @@ export async function reloadAccount(fresh = false): Promise<AccountView | null> 
   const a = accountApi()
   if (!a) return null
   const mine = ++asking
+  // Asking again after a failure: show loading, so a second failure is seen to be a new answer.
+  if (loadFailed && !current) {
+    loadFailed = false
+    subs.forEach((f) => f())
+  }
   try {
     const v = await a.status(fresh)
     if (mine !== asking) return current
