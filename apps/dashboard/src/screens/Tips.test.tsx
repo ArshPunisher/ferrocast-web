@@ -1,0 +1,189 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { act } from 'react'
+import {
+  button,
+  click,
+  field,
+  mountDemo,
+  pageText,
+  type,
+  waitFor,
+  type Mounted,
+} from '../lib/test-harness'
+import { tipBrandApi } from '@ferrocast/api'
+import { Tips } from './Tips'
+
+let m: Mounted | null = null
+afterEach(async () => {
+  await m?.unmount()
+  m = null
+})
+
+const row = (name: string) => button(m!.host, name)
+const setup = (name: string) =>
+  m!.host.querySelector<HTMLElement>(`form[aria-label="${name} setup"]`)
+
+async function openProvider(name: string): Promise<HTMLElement> {
+  await waitFor(() => !!row(name), `${name} row`)
+  await click(row(name))
+  await waitFor(() => !!setup(name), `${name} setup`)
+  return setup(name)!
+}
+
+const beforeUnloadBlocked = () => {
+  const e = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(e)
+  return e.defaultPrevented
+}
+
+describe('Tips: provider guides name the checkout fields the relay reads', () => {
+  it('Razorpay: add a Name and a Message field', async () => {
+    m = await mountDemo(<Tips />)
+    const s = await openProvider('Razorpay')
+    expect(s.textContent).toMatch(/Name field and a Message field/)
+  })
+  it('Stripe: add custom Name and Message text fields', async () => {
+    m = await mountDemo(<Tips />)
+    const s = await openProvider('Stripe')
+    expect(s.textContent).toMatch(/custom text fields/i)
+    expect(s.textContent).toMatch(/Name and Message/)
+  })
+  it('Ko-fi sends both itself, so no extra step', async () => {
+    m = await mountDemo(<Tips />)
+    const s = await openProvider('Ko-fi')
+    expect(s.textContent).not.toMatch(/Name field/)
+  })
+})
+
+describe('Tips: goal currency follows Settings', () => {
+  it('starts a new goal in the main currency, not always INR', async () => {
+    m = await mountDemo(<Tips />, { pro: { active: true, features: true } }, async (c) => {
+      const s = await c.settings()
+      await c.saveSettings({ ...s, currency: 'USD' })
+    })
+    await waitFor(() => !!m!.host.querySelector('select[name="goal_currency"]'), 'goal form')
+    expect(m.host.querySelector<HTMLSelectElement>('select[name="goal_currency"]')!.value).toBe(
+      'USD',
+    )
+  })
+})
+
+describe('Tips: Step 2 tick', () => {
+  it('ticks the webhook step once the secret is filled in, and keeps it while replacing', async () => {
+    m = await mountDemo(<Tips />)
+    const s = await openProvider('Stripe')
+    const step2 = () =>
+      [...s.querySelectorAll('h3')].find((h) => h.textContent?.startsWith('Add this webhook'))!
+    expect(step2().textContent).not.toMatch(/\(done\)/)
+    await type(field(s, 'secret'), 'whsec_abcdef123')
+    expect(step2().textContent).toMatch(/\(done\)/)
+  })
+})
+
+describe('Tips: Step 2 tick, saved secret', () => {
+  it('stays ticked while the saved secret is being replaced', async () => {
+    m = await mountDemo(<Tips />)
+    const s = await openProvider('Razorpay')
+    const step2 = () =>
+      [...s.querySelectorAll('h3')].find((h) => h.textContent?.startsWith('Add this webhook'))!
+    expect(step2().textContent).toMatch(/\(done\)/)
+    await click(button(s, 'Replace'))
+    expect(step2().textContent).toMatch(/\(done\)/)
+  })
+})
+
+describe('Tips: unsaved work is not lost silently', () => {
+  it('warns before leaving while a new page is half filled in', async () => {
+    m = await mountDemo(<Tips />, { tips: 'empty' })
+    await waitFor(() => !!m!.host.querySelector('input[name="handle"]'), 'page form')
+    expect(beforeUnloadBlocked()).toBe(false)
+    await type(field(m.host, 'handle'), 'nova')
+    expect(beforeUnloadBlocked()).toBe(true)
+  })
+
+  it('keeps what was typed in a provider when its row is closed and opened again', async () => {
+    m = await mountDemo(<Tips />)
+    const s = await openProvider('Stripe')
+    await type(field(s, 'page_url'), 'https://buy.stripe.com/test_123')
+    await click(row('Stripe'))
+    await waitFor(() => !setup('Stripe'), 'Stripe closed')
+    const again = await openProvider('Stripe')
+    expect(field(again, 'page_url').value).toBe('https://buy.stripe.com/test_123')
+  })
+
+  it('keeps what was typed when another provider is opened meanwhile, and still warns', async () => {
+    m = await mountDemo(<Tips />)
+    const s = await openProvider('Stripe')
+    await type(field(s, 'page_url'), 'https://buy.stripe.com/test_123')
+    await click(row('Ko-fi'))
+    await waitFor(() => !!setup('Ko-fi') && !setup('Stripe'), 'Ko-fi open, Stripe closed')
+    expect(beforeUnloadBlocked()).toBe(true)
+    await click(row('Stripe'))
+    await waitFor(() => !!setup('Stripe'), 'Stripe again')
+    expect(field(setup('Stripe')!, 'page_url').value).toBe('https://buy.stripe.com/test_123')
+  })
+
+  it('saving a provider leaves unsaved page edits in place', async () => {
+    m = await mountDemo(<Tips />)
+    await waitFor(() => !!m!.host.querySelector('textarea[name="message"]'), 'page form')
+    await type(field(m.host, 'message'), 'Not saved yet')
+    const s = await openProvider('Stripe')
+    await type(field(s, 'page_url'), 'https://buy.stripe.com/test_123')
+    await type(field(s, 'secret'), 'whsec_abcdef123')
+    await click(button(s, 'Turn on Stripe'))
+    await waitFor(() => /Stripe On/.test(pageText()), 'Stripe saved')
+    expect(field(m.host, 'message').value).toBe('Not saved yet')
+  })
+})
+
+describe('Tips: say what breaks', () => {
+  it('taking the page down names the links and webhooks that stop', async () => {
+    m = await mountDemo(<Tips />)
+    await waitFor(() => !!button(m!.host, 'Take the tip page down'), 'take down')
+    await click(button(m.host, 'Take the tip page down'))
+    const d = document.querySelector('dialog[open]')!
+    expect(d.textContent).toMatch(/goal page/i)
+    expect(d.textContent).toMatch(/OBS/)
+    expect(d.textContent).toMatch(/webhook/i)
+  })
+
+  it('renaming says the old link stops and the goal link changes', async () => {
+    m = await mountDemo(<Tips />)
+    await waitFor(() => !!m!.host.querySelector('input[name="handle"]'), 'page form')
+    const before = pageText()
+    expect(before).not.toMatch(/old link stops/i)
+    await type(field(m.host, 'handle'), 'brand-new-name')
+    expect(pageText()).toMatch(/old link stops/i)
+    expect(pageText()).toMatch(/goal/i)
+  })
+})
+
+describe('Tips: honest copy', () => {
+  it('says Ferrocast takes no cut and the provider fees apply', async () => {
+    m = await mountDemo(<Tips />)
+    await waitFor(() => pageText().includes('Tips'), 'page')
+    expect(pageText()).toMatch(/Ferrocast takes no cut/)
+    expect(pageText()).toMatch(/provider.s fees apply/)
+  })
+
+  it('only says "in your colours" when a brand really applies', async () => {
+    m = await mountDemo(<Tips />, { pro: { active: true, features: true } })
+    await waitFor(() => !!m!.host.querySelector('#tip-brand button'), 'branding panel')
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50))
+    })
+    // Pro is on but no colours or images were ever saved.
+    expect(pageText()).not.toMatch(/in your colours/)
+  })
+
+  it('says "in your colours" once colours are saved', async () => {
+    m = await mountDemo(<Tips />, { pro: { active: true, features: true } }, async (c) => {
+      await tipBrandApi(c).saveColours({
+        accent: '#FFA424',
+        background: '#101010',
+        text: '#F5F5F5',
+      })
+    })
+    await waitFor(() => /in your colours/.test(pageText()), 'caption')
+  })
+})
