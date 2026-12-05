@@ -581,6 +581,38 @@ export function Bot() {
                       {plural(t.min_chat_lines, 'message', 'messages')}
                     </span>
                   </button>
+                  <IconButton
+                    size="sm"
+                    variant="danger-ghost"
+                    label={`Delete ${t.name || 'Timer'}`}
+                    onClick={() =>
+                      void run('del-timer', () => done(client.deleteTimer(t.id))).then((ok) => {
+                        if (!ok) return
+                        timers.set((p) => (p ?? []).filter((x) => x.id !== t.id))
+                        const { id: _id, ...rest } = t
+                        toast({
+                          tone: 'ok',
+                          message: `${t.name || 'Timer'} deleted.`,
+                          action: {
+                            label: 'Undo',
+                            run: () =>
+                              void client
+                                .createTimer(rest)
+                                .then((back) => timers.set((p) => [...(p ?? []), back]))
+                                .catch(() =>
+                                  toast({
+                                    tone: 'error',
+                                    message: `Couldn’t bring ${t.name || 'Timer'} back.`,
+                                    hint: 'Make it again with New timer.',
+                                  }),
+                                ),
+                          },
+                        })
+                      })
+                    }
+                  >
+                    <Trash size={15} />
+                  </IconButton>
                   <Switch
                     checked={t.enabled}
                     hideLabel
