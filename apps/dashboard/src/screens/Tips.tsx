@@ -624,7 +624,13 @@ export function Tips() {
               </Field>
               {pageError && !serverField && <ErrorNote problem={pageError} />}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-[14.5px] text-text-2" role="status">
+                {/* Said once when the link starts to change, not on every key typed into it. */}
+                <span role="status" className="sr-only">
+                  {live && handle !== saved.handle && !problems.handle
+                    ? 'The link will change when you save.'
+                    : ''}
+                </span>
+                <p className="text-[14.5px] text-text-2">
                   {live && handle !== saved.handle && !problems.handle
                     ? `New link: ${linkBase}${handle}. The old link stops working, and your goal page and OBS goal link change too.`
                     : live

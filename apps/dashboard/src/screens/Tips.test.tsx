@@ -390,3 +390,18 @@ describe('Tips: the !tip command with odd existing commands', () => {
     expect(tipCommandReply('Nova', 'https://x/y')).toBe('Tip Nova here: https://x/y')
   })
 })
+
+describe('Tips: the handle warning is not read out on every key', () => {
+  it('the live region holds a short fixed line; the changing link is plain text', async () => {
+    m = await mountDemo(<Tips />)
+    await waitFor(() => !!m!.host.querySelector('input[name="handle"]'), 'handle')
+    await type(field(m.host, 'handle'), 'brandnewname')
+    await waitFor(() => /New link:/.test(pageText()), 'warning')
+    const warn = [...m.host.querySelectorAll('p')].find((p) =>
+      /New link:/.test(p.textContent ?? ''),
+    )!
+    expect(warn.getAttribute('role')).toBeNull()
+    const live = [...m.host.querySelectorAll('[role=status]')].map((e) => e.textContent).join(' ')
+    expect(live).not.toMatch(/brandnewname/)
+  })
+})
