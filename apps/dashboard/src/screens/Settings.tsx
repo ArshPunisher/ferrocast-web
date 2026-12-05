@@ -273,6 +273,8 @@ function Obs() {
   // A second press (Enter twice) while the first is still connecting does nothing.
   const saving = useRef(false)
   const [err, setErr] = useState<string | null>(null)
+  const [hostErr, setHostErr] = useState<string | null>(null)
+  const [portErr, setPortErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [detectKey, setDetectKey] = useState(0)
   useEffect(() => {
@@ -292,12 +294,19 @@ function Obs() {
   const save = async () => {
     if (saving.current) return
     const portNum = Number(port)
+    setHostErr(null)
+    setPortErr(null)
+    let bad = false
     if (!host.trim()) {
-      setErr('Enter the address OBS is on. On this PC that is 127.0.0.1.')
-      return
+      setHostErr('Enter the address OBS is on. On this PC that is 127.0.0.1.')
+      bad = true
     }
     if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
-      setErr('The port is a number between 1 and 65535. OBS uses 4455 unless you changed it.')
+      setPortErr('The port is a number between 1 and 65535. OBS uses 4455 unless you changed it.')
+      bad = true
+    }
+    if (bad) {
+      setErr(null)
       return
     }
     saving.current = true
@@ -378,7 +387,7 @@ function Obs() {
                   void save()
                 }}
               >
-                <Field label="Address">
+                <Field label="Address" error={hostErr}>
                   {(p) => (
                     <Input
                       {...p}
@@ -391,7 +400,7 @@ function Obs() {
                     />
                   )}
                 </Field>
-                <Field label="Port">
+                <Field label="Port" error={portErr}>
                   {(p) => (
                     <Input
                       {...p}
@@ -483,34 +492,80 @@ function NumberBox({
   value,
   min,
   max,
+  decimals = false,
   onCommit,
   ...p
 }: {
   value: number
   min: number
   max?: number
+  /** Amounts of money may have cents; counts are whole numbers. */
+  decimals?: boolean
   onCommit: (n: number) => void
 } & Omit<ComponentProps<typeof Input>, 'value' | 'onChange' | 'onBlur' | 'min' | 'max' | 'type'>) {
   const [text, setText] = useState(String(value))
   useEffect(() => setText(String(value)), [value])
+  // The latest of everything, for the timer and for leaving the page.
+  const latest = useRef({ text, value, onCommit })
+  latest.current = { text, value, onCommit }
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const commit = () => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+    const { text: t, value: was, onCommit: save } = latest.current
+    const n = Number(t)
+    const v =
+      t.trim() === '' || !Number.isFinite(n)
+        ? was
+        : Math.min(
+            max ?? Infinity,
+            Math.max(min, decimals ? Math.round(n * 100) / 100 : Math.round(n)),
+          )
+    setText(String(v))
+    if (v !== was) save(v)
+  }
+  // Typed, or nudged with the arrows (which never leave the box): saved a moment after the
+  // last change, on Enter, on leaving the box and on leaving the page.
+  useEffect(
+    () => () => {
+      if (timer.current) {
+        clearTimeout(timer.current)
+        const { text: t, value: was, onCommit: save } = latest.current
+        const n = Number(t)
+        if (
+          t.trim() !== '' &&
+          Number.isFinite(n) &&
+          n >= min &&
+          n <= (max ?? Infinity) &&
+          n !== was
+        )
+          save(decimals ? Math.round(n * 100) / 100 : Math.round(n))
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
   return (
     <Input
       {...p}
       type="number"
-      inputMode="numeric"
+      inputMode={decimals ? 'decimal' : 'numeric'}
       min={min}
       {...(max !== undefined ? { max } : {})}
+      {...(decimals ? { step: 'any' } : {})}
       value={text}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() => {
-        const n = Number(text)
-        const v =
-          text.trim() === '' || !Number.isFinite(n)
-            ? value
-            : Math.min(max ?? Infinity, Math.max(min, Math.round(n)))
-        setText(String(v))
-        if (v !== value) onCommit(v)
+      onChange={(e) => {
+        setText(e.target.value)
+        if (timer.current) clearTimeout(timer.current)
+        timer.current = setTimeout(commit, 700)
       }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          commit()
+        }
+      }}
+      onBlur={commit}
     />
   )
 }
@@ -576,6 +631,7 @@ function Tts({ currency }: { currency?: string | undefined }) {
                         <NumberBox
                           {...p}
                           min={0}
+                          decimals
                           value={t.min_amount}
                           onCommit={(min_amount) => save({ ...t, min_amount })}
                         />

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
-import { button, click, mountDemo, type, waitFor, type Mounted } from '../lib/test-harness'
+import { button, click, field, mountDemo, type, waitFor, type Mounted } from '../lib/test-harness'
 import { Settings } from './Settings'
 
 let m: Mounted | null = null
@@ -128,5 +128,80 @@ describe('Settings: two quick saves that both fail', () => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     })
     expect(spy).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Settings: number boxes keep what you typed', () => {
+  const setup = async () => {
+    m = await mountDemo(<Settings section="tts" />, {}, async (c) => {
+      const t = await c.tts()
+      await c.saveTts({ ...t, enabled: true })
+    })
+    await waitFor(
+      () =>
+        [...m!.host.querySelectorAll('label')].some((l) =>
+          /Longest message/.test(l.textContent ?? ''),
+        ),
+      'field',
+    )
+    return num(m!.host, 'Longest message')
+  }
+  const enter = (el: HTMLElement) =>
+    act(async () => {
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+
+  it('Enter saves it', async () => {
+    const max = await setup()
+    await type(max, '321')
+    await enter(max)
+    expect((await m!.client.tts()).max_chars).toBe(321)
+  })
+
+  it('it is saved a moment after typing, without leaving the box (spinner arrows)', async () => {
+    const max = await setup()
+    await type(max, '222')
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 1000))
+    })
+    expect((await m!.client.tts()).max_chars).toBe(222)
+  })
+
+  it('leaving the page right after typing still saves it', async () => {
+    const max = await setup()
+    await type(max, '123')
+    const client = m!.client
+    await m!.unmount()
+    m = null
+    await new Promise((r) => setTimeout(r, 30))
+    expect((await client.tts()).max_chars).toBe(123)
+  })
+
+  it('a decimal minimum amount is kept as typed', async () => {
+    await setup()
+    const min = num(m!.host, 'Minimum amount')
+    await type(min, '2.5')
+    await enter(min)
+    expect((await m!.client.tts()).min_amount).toBe(2.5)
+  })
+})
+
+describe('Settings OBS: errors sit on their own field', () => {
+  it('a bad port marks Port, not Password', async () => {
+    m = await mountDemo(<Settings section="obs" />)
+    await waitFor(() => !!button(m!.host, 'Connect OBS'), 'form')
+    await type(field(m.host, 'Port'), '70000')
+    await click(button(m.host, 'Connect OBS'))
+    expect(field(m.host, 'Port').getAttribute('aria-invalid')).toBe('true')
+    expect(field(m.host, 'Password').getAttribute('aria-invalid')).not.toBe('true')
+    expect(field(m.host, 'Address').getAttribute('aria-invalid')).not.toBe('true')
+  })
+  it('a blank address marks Address', async () => {
+    m = await mountDemo(<Settings section="obs" />)
+    await waitFor(() => !!button(m!.host, 'Connect OBS'), 'form')
+    await type(field(m.host, 'Address'), '   ')
+    await click(button(m.host, 'Connect OBS'))
+    expect(field(m.host, 'Address').getAttribute('aria-invalid')).toBe('true')
+    expect(field(m.host, 'Password').getAttribute('aria-invalid')).not.toBe('true')
   })
 })
