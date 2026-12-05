@@ -210,7 +210,7 @@ function Choose({
     } else if (account?.state === 'pending') sawPending.current = true
     // Any other end to a sign-in we saw waiting (cancelled, or the account turned off or
     // failed to read) means no checkout is coming: stop waiting.
-    else if (sawPending.current && account) setAfterSignIn(false)
+    else if (sawPending.current && account?.state) setAfterSignIn(false)
   }, [afterSignIn, signedIn, account?.state])
 
   // Waiting for the payment (app): ask now and then, and when the window comes back.
