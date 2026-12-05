@@ -33,7 +33,7 @@ const toggle = (page: Page, name: string) =>
   page.getByRole('group', { name: 'Billing region and currency' }).getByRole('button', { name })
 
 test('the built HTML has both prices, both gateways, the refund window and no old price', () => {
-  const html = readFileSync(join(process.cwd(), 'dist', 'pricing', 'index.html'), 'utf8')
+  const html = readFileSync(join(process.cwd(), 'dist-intl', 'pricing', 'index.html'), 'utf8')
   const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
   for (const s of [
     'US$13',
@@ -197,7 +197,7 @@ test('Pro says where to buy, and keeps its promise about tips', async ({ page })
     'Buy Pro in the Ferrocast app: Settings › Pro',
   )
   await expect(page.locator('.plan-pro')).toContainText(
-    'Tips themselves never pass through Ferrocast or Paddle',
+    'Tips themselves never pass through Ferrocast or our billing provider',
   )
   await expect(page.getByRole('link', { name: 'Paddle.com' }).first()).toHaveAttribute(
     'href',

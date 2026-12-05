@@ -357,7 +357,7 @@ test('with JavaScript off, a plain message and a way back', async ({ browser }) 
 })
 
 test('the page is out of search results and has nothing inline that runs', async () => {
-  const html = readFileSync(join(process.cwd(), 'dist', 'checkout', 'index.html'), 'utf8')
+  const html = readFileSync(join(process.cwd(), 'dist-intl', 'checkout', 'index.html'), 'utf8')
   expect(html).toContain('<meta name="robots" content="noindex, nofollow"')
   expect(html).not.toContain('rel="canonical"')
   const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)]
@@ -366,7 +366,7 @@ test('the page is out of search results and has nothing inline that runs', async
   for (const [, , body] of scripts) expect(body?.trim()).toBe('')
   expect(/\son[a-z]+=/i.test(html)).toBe(false)
   expect(html).not.toContain('paddle.com/paddle')
-  const sitemap = readFileSync(join(process.cwd(), 'dist', 'sitemap-0.xml'), 'utf8')
+  const sitemap = readFileSync(join(process.cwd(), 'dist-intl', 'sitemap-0.xml'), 'utf8')
   expect(sitemap).not.toContain('/checkout/')
 })
 

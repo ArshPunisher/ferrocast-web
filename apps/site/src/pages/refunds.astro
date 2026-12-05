@@ -3,18 +3,20 @@ import Legal from '../layouts/Legal.astro'
 import Address from '../components/Address.astro'
 import { PAGES } from '../data/pages'
 import { COMPANY, PADDLE, PRO, REFUND_DAYS, inr, taxNote, usd } from '../data/company'
+import { INTERNATIONAL } from '../data/flags'
+
+const intro = INTERNATIONAL
+  ? 'The Ferrocast app is free, so this policy only applies to Ferrocast Pro subscriptions. In India they are billed in rupees through Razorpay. Everywhere else they are billed in US dollars through Paddle.com.'
+  : 'The Ferrocast app is free, so this policy only applies to Ferrocast Pro subscriptions. They are billed in rupees through Razorpay.'
 ---
 
-<Legal
-  page={PAGES.refunds}
-  h1="Refund and cancellation policy"
-  intro="The Ferrocast app is free, so this policy only applies to Ferrocast Pro subscriptions. In India they are billed in rupees through Razorpay. Everywhere else they are billed in US dollars through Paddle.com."
->
+<Legal page={PAGES.refunds} h1="Refund and cancellation policy" intro={intro}>
   <h2>Delivery</h2>
   <p>
     Pro is a digital service, provided from India. It is activated on your Ferrocast account soon
-    after a successful payment (if Pro does not show at once, refresh your account). Razorpay or
-    {PADDLE.name} emails you a receipt. Nothing is shipped.
+    after a successful payment (if Pro does not show at once, refresh your account).{' '}
+    {INTERNATIONAL ? `Razorpay or ${PADDLE.name}` : 'Razorpay'} emails you a receipt. Nothing is
+    shipped.
   </p>
 
   <h2>Price</h2>
@@ -23,19 +25,21 @@ import { COMPANY, PADDLE, PRO, REFUND_DAYS, inr, taxNote, usd } from '../data/co
       <strong>In India:</strong> {inr(PRO.monthlyInr)} a month or {inr(PRO.yearlyInr)} a year, in
       Indian rupees. {taxNote()}
     </li>
-    <li>
-      <strong>Outside India:</strong> {usd(PRO.monthlyUsd)} a month or {usd(PRO.yearlyUsd)} a year,
-      in US dollars, plus any VAT, GST or sales tax, worked out before you pay.
-    </li>
+    {INTERNATIONAL && (
+      <li>
+        <strong>Outside India:</strong> {usd(PRO.monthlyUsd)} a month or {usd(PRO.yearlyUsd)} a
+        year, in US dollars, plus any VAT, GST or sales tax, worked out before you pay.
+      </li>
+    )}
   </ul>
 
   <h2 id="auto-renew">Automatic renewal</h2>
   <ul>
     <li>
-      Pro renews automatically, every month or every year, until you cancel. In India you set up a
-      recurring payment (an e-mandate) on your card or UPI through Razorpay. Outside India you pay
-      by card or another method shown at checkout, and {PADDLE.name} charges it again at each
-      renewal.
+      Pro renews automatically, every month or every year, until you cancel.{' '}
+      {INTERNATIONAL
+        ? `In India you set up a recurring payment (an e-mandate) on your card or UPI through Razorpay. Outside India you pay by card or another method shown at checkout, and ${PADDLE.name} charges it again at each renewal.`
+        : 'You set up a recurring payment (an e-mandate) on your card or UPI through Razorpay.'}
     </li>
     <li>
       In India, before each renewal charge your bank, card issuer or UPI app sends you a notice of
@@ -46,18 +50,20 @@ import { COMPANY, PADDLE, PRO, REFUND_DAYS, inr, taxNote, usd } from '../data/co
 
   <h2 id="cancel">Cancelling</h2>
   <ul>
-    <li>
-      <strong>Outside India:</strong> in the Ferrocast app on your PC, open Account and choose
-      Manage billing, which opens Paddle’s customer portal. You can also use the link in your Paddle
-      receipt email.
-    </li>
+    {INTERNATIONAL && (
+      <li>
+        <strong>Outside India:</strong> in the Ferrocast app on your PC, open Account and choose
+        Manage billing, which opens Paddle’s customer portal. You can also use the link in your
+        Paddle receipt email.
+      </li>
+    )}
     <li>
       <strong>In India:</strong> in the Ferrocast app on your PC, open Account and choose Cancel
       renewal. You can also stop the recurring payment in your UPI app or with your bank or card
       issuer.
     </li>
     <li>
-      In both cases you can email
+      {INTERNATIONAL ? 'In both cases you' : 'You'} can email
       <a href={`mailto:${COMPANY.billingEmail}`}>{COMPANY.billingEmail}</a> and we will cancel it
       for you.
     </li>
@@ -74,8 +80,8 @@ import { COMPANY, PADDLE, PRO, REFUND_DAYS, inr, taxNote, usd } from '../data/co
   <ul>
     <li>
       <strong>Within {REFUND_DAYS} days of your first payment</strong> for a monthly or yearly plan,
-      in India or abroad, you can ask for a full refund for any reason. Tax you paid is refunded
-      with it.
+      {INTERNATIONAL ? 'in India or abroad, ' : ''}you can ask for a full refund for any reason. Tax
+      you paid is refunded with it.
     </li>
     <li>
       <strong>Yearly plans after {REFUND_DAYS} days</strong>: if you cancel, we refund the unused
@@ -92,11 +98,17 @@ import { COMPANY, PADDLE, PRO, REFUND_DAYS, inr, taxNote, usd } from '../data/co
   </ul>
   <p>
     Monthly renewals after the first {REFUND_DAYS} days are not refunded, but you can cancel so they
-    don’t renew. Nothing here limits rights you have under consumer law, or under the
-    <a href={PADDLE.buyerTerms} rel="noopener">
-      Paddle Buyer Terms
-    </a>{' '}
-    for orders outside India.
+    don’t renew. Nothing here limits rights you have under consumer law
+    {INTERNATIONAL ? (
+      <>
+        , or under the{' '}
+        <a href={PADDLE.buyerTerms} rel="noopener">
+          Paddle Buyer Terms
+        </a>{' '}
+        for orders outside India
+      </>
+    ) : null}
+    .
   </p>
 
   <h2>When Pro ends</h2>
@@ -124,11 +136,13 @@ import { COMPANY, PADDLE, PRO, REFUND_DAYS, inr, taxNote, usd } from '../data/co
 
   <h2>How refunds are paid</h2>
   <ul>
-    <li>
-      <strong>Outside India:</strong> {PADDLE.name} is the Merchant of Record, so it makes the
-      refund, to the payment method you used. Banks and card issuers decide how fast it shows up,
-      usually within 3 to 5 working days after {PADDLE.name} processes it.
-    </li>
+    {INTERNATIONAL && (
+      <li>
+        <strong>Outside India:</strong> {PADDLE.name} is the Merchant of Record, so it makes the
+        refund, to the payment method you used. Banks and card issuers decide how fast it shows up,
+        usually within 3 to 5 working days after {PADDLE.name} processes it.
+      </li>
+    )}
     <li>
       <strong>In India:</strong> refunds go back to the original payment method through Razorpay.
       Razorpay usually processes it within 5 to 7 working days; your bank or card issuer may take a
@@ -145,16 +159,18 @@ import { COMPANY, PADDLE, PRO, REFUND_DAYS, inr, taxNote, usd } from '../data/co
 
   <h2>How to ask</h2>
   <ul>
-    <li>
-      <strong>Outside India:</strong> email
-      <a href={`mailto:${COMPANY.billingEmail}`}>{COMPANY.billingEmail}</a> with the email on your
-      account and the order or receipt number from your {PADDLE.name} receipt. You can also ask
-      {PADDLE.name} directly, through your receipt email or
-      <a href={PADDLE.support} rel="noopener">
-        Paddle’s buyer support
-      </a>
-      .
-    </li>
+    {INTERNATIONAL && (
+      <li>
+        <strong>Outside India:</strong> email
+        <a href={`mailto:${COMPANY.billingEmail}`}>{COMPANY.billingEmail}</a> with the email on your
+        account and the order or receipt number from your {PADDLE.name} receipt. You can also ask
+        {PADDLE.name} directly, through your receipt email or
+        <a href={PADDLE.support} rel="noopener">
+          Paddle’s buyer support
+        </a>
+        .
+      </li>
+    )}
     <li>
       <strong>In India:</strong> email
       <a href={`mailto:${COMPANY.billingEmail}`}>{COMPANY.billingEmail}</a> with the email on your

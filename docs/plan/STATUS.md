@@ -1,5 +1,16 @@
 # Status
 
+## 6 Dec 2026 (later: site shippable before Paddle, branch feat/paddle-site, unpushed)
+
+**Done**
+
+- Build-time switch `PUBLIC_FC_INTERNATIONAL` (`apps/site/src/data/flags.ts`), default OFF. Off: the site shows only the India price (₹399, ₹3,999 through Razorpay), the honest limits and the 14-day refund. No US$ price, no Paddle text, no `/checkout/` page (it is not built, not in the sitemap, 404). On (`=1`): the dollar region, the Paddle text in terms, refunds, privacy, FAQ and JSON-LD, and `/checkout/` all return. Turn it on only when Paddle is live.
+- Tests run both states: `*.intl.spec.ts` run against a second build in `dist-intl` (Playwright starts it), `india-only.spec.ts` and the rest against `dist`.
+- One contact address, hello@clearcraftlabs.com, in the dashboard and demo engine strings (and the relay, in `ferrocast-paddle2`). `one-address.spec.ts` guards the site, dashboard and built pages.
+- Free-list and other pages no longer say the Twitch/Kick bot is free (pricing, getting started, login, web dashboard, compare, dashboard Cloud page).
+
+**Open for the owner:** the relay still lets a free cloud-mode account run the Twitch/Kick bot (`bot_allowed` in `crates/relay/src/cloud/mod.rs`); `require_pro` gates only the desktop's `/v1/pro/bot*` endpoints. Decide: gate it in the relay, or say it is free again.
+
 ## 6 Dec 2026 (Paddle step 4, site: branch feat/paddle-site, unpushed)
 
 - **Pricing:** US$13 a month / US$129 a year outside India (Paddle.com, plus tax) and ₹399 / ₹3,999 in India (Razorpay). Both are in the HTML; a switch (needs JS) shows one; the relay's `GET /v1/pro/prices` picks the region and shows a sale per gateway. Prices live in `apps/site/src/data/company.ts`.

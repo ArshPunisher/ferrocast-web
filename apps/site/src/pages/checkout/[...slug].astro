@@ -7,6 +7,13 @@
 import Checkout from '../../layouts/Checkout.astro'
 import { COMPANY, PADDLE } from '../../data/company'
 import { RELAY_ORIGIN } from '../../data/api'
+import { INTERNATIONAL } from '../../data/flags'
+
+// One page at /checkout/, and only when selling outside India is on (src/data/flags.ts): with the
+// switch off nothing is built, so the live site has no checkout page and loads no Paddle code.
+export function getStaticPaths() {
+  return INTERNATIONAL ? [{ params: { slug: undefined } }] : []
+}
 
 const mail = `mailto:${COMPANY.billingEmail}`
 ---

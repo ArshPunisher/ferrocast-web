@@ -3,6 +3,7 @@ import Legal from '../layouts/Legal.astro'
 import Address from '../components/Address.astro'
 import { PAGES } from '../data/pages'
 import { COMPANY, PADDLE, PRO, REFUND_DAYS, inr, taxNote, usd } from '../data/company'
+import { INTERNATIONAL } from '../data/flags'
 
 const monthly = inr(PRO.monthlyInr)
 const yearly = inr(PRO.yearlyInr)
@@ -68,12 +69,16 @@ const yearlyUsd = usd(PRO.yearlyUsd)
           {taxNote()} On Razorpay’s payment page and receipt, our merchant name may show as
           TransformX, another app from {COMPANY.name}.
         </li>
-        <li>
-          <strong>Outside India:</strong> {monthlyUsd} a month or {yearlyUsd} a year, in US dollars,
-          plus VAT, GST or sales tax where it applies, worked out before you pay. These orders are
-          processed by {PADDLE.name}. See
-          <a href="#merchant-of-record">Merchant of Record</a>.
-        </li>
+        {INTERNATIONAL ? (
+          <li>
+            <strong>Outside India:</strong> {monthlyUsd} a month or {yearlyUsd} a year, in US
+            dollars, plus VAT, GST or sales tax where it applies, worked out before you pay. These
+            orders are processed by {PADDLE.name}. See
+            <a href="#merchant-of-record">Merchant of Record</a>.
+          </li>
+        ) : (
+          <li>Paying from outside India is not open yet. This page will say so here when it is.</li>
+        )}
       </ul>
     </li>
     <li>
@@ -99,30 +104,36 @@ const yearlyUsd = usd(PRO.yearlyUsd)
     </li>
   </ul>
 
-  <h2 id="merchant-of-record">Merchant of Record (orders outside India)</h2>
-  <p>
-    For orders outside India, our order process is conducted by our online reseller {PADDLE.name}.
-    {PADDLE.name} is the Merchant of Record for all international orders. {PADDLE.name} handles
-    customer service inquiries about payment and billing, collects the tax that applies, issues
-    invoices, and handles returns.
-  </p>
-  <!-- prettier-ignore -->
-  <p>
+  {INTERNATIONAL && (
+    <>
+      <h2 id="merchant-of-record">Merchant of Record (orders outside India)</h2>
+      <p>
+        For orders outside India, our order process is conducted by our online reseller{' '}
+        {PADDLE.name}. {PADDLE.name} is the Merchant of Record for all international orders.{' '}
+        {PADDLE.name} handles customer service inquiries about payment and billing, collects the tax
+        that applies, issues invoices, and handles returns.
+      </p>
+      <!-- prettier-ignore -->
+      <p>
     International orders are also subject to the <a href={PADDLE.buyerTerms} rel="noopener">Paddle Buyer Terms</a>. For a payment or invoice question, you can use the link in your Paddle receipt email or go to <a href={PADDLE.support} rel="noopener">Paddle’s buyer support</a>. For anything else about Ferrocast, write to <a href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a>.
   </p>
-  <p>
-    Orders in India are not sold through {PADDLE.name}. They are paid to {COMPANY.name} through
-    Razorpay.
-  </p>
+      <p>
+        Orders in India are not sold through {PADDLE.name}. They are paid to {COMPANY.name} through
+        Razorpay.
+      </p>
+    </>
+  )}
 
   <h2 id="renewal">Automatic renewal and cancelling</h2>
   <ul>
     <li>Pro renews automatically every month or every year until you cancel.</li>
-    <li>
-      <strong>Outside India:</strong> in the Ferrocast app on your PC, open Account and choose
-      Manage billing (it opens Paddle’s customer portal), or use the link in your Paddle receipt
-      email.
-    </li>
+    {INTERNATIONAL && (
+      <li>
+        <strong>Outside India:</strong> in the Ferrocast app on your PC, open Account and choose
+        Manage billing (it opens Paddle’s customer portal), or use the link in your Paddle receipt
+        email.
+      </li>
+    )}
     <li>
       <strong>In India:</strong> in the Ferrocast app on your PC, open Account and choose Cancel
       renewal, email us, or stop the recurring payment in your UPI app or with your bank.
@@ -262,7 +273,8 @@ const yearlyUsd = usd(PRO.yearlyUsd)
   <p>
     Pro is a digital service, provided from India. It is activated on your Ferrocast account soon
     after a successful payment (if Pro does not show at once, refresh your account), and you get a
-    receipt by email from Razorpay or {PADDLE.name}. Nothing is shipped.
+    receipt by email from {INTERNATIONAL ? `Razorpay or ${PADDLE.name}` : 'Razorpay'}. Nothing is
+    shipped.
   </p>
 
   <h2 id="closing">If we close a cloud service</h2>

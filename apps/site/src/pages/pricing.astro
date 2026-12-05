@@ -5,8 +5,10 @@ import Icon from '../components/Icon.astro'
 import { PAGES } from '../data/pages'
 import { COMPANY, PADDLE, PRO, REFUND_DAYS, SAVES, inr, taxNote, usd } from '../data/company'
 import { RELAY_ORIGIN } from '../data/api'
+import { INTERNATIONAL } from '../data/flags'
 
 const page = PAGES.pricing
+const intl = INTERNATIONAL
 const usdPerMonthOnYearly = (PRO.yearlyUsd / 12).toFixed(2)
 
 const free = [
@@ -64,7 +66,7 @@ const pro = [
   },
   {
     t: 'Tip branding and goal',
-    d: 'Your colours and images on the tip page, and a tip goal. Tips themselves never pass through Ferrocast or Paddle.',
+    d: 'Your colours and images on the tip page, and a tip goal. Tips themselves never pass through Ferrocast or our billing provider.',
   },
 ]
 const promises = [
@@ -108,8 +110,8 @@ const promises = [
       <header>
         <h2>Ferrocast Studio: Free</h2>
         <p class="price">
-          <span class="amount">{usd(0)}</span>
-          <span class="per">or ₹0, forever</span>
+          <span class="amount">{intl ? usd(0) : inr(0)}</span>
+          <span class="per">{intl ? 'or ₹0, forever' : 'forever'}</span>
         </p>
         <p class="muted">
           The whole app with no account, no trial and no limits on streams. A free account adds
@@ -146,57 +148,68 @@ const promises = [
           Optional cloud and AI tools for streamers. Pro is a software subscription. Everything in
           Free works without it, and nothing in Pro is shown to your viewers.
         </p>
-        <div class="region-toggle" role="group" aria-label="Billing region and currency">
-          <button type="button" data-region-btn="usd" aria-pressed="true">
-            Outside India (US$)
-          </button>
-          <button type="button" data-region-btn="inr" aria-pressed="false">
-            India (₹)
-          </button>
-        </div>
-        <p class="sr-only" role="status" aria-live="polite" data-region-status></p>
+        {intl && (
+          <>
+            <div class="region-toggle" role="group" aria-label="Billing region and currency">
+              <button
+                type="button"
+                data-region-btn="usd"
+                aria-pressed="true"
+                data-status="Showing international pricing in US dollars, billed through Paddle.com."
+              >
+                Outside India (US$)
+              </button>
+              <button type="button" data-region-btn="inr" aria-pressed="false">
+                India (₹)
+              </button>
+            </div>
+            <p class="sr-only" role="status" aria-live="polite" data-region-status></p>
+          </>
+        )}
       </header>
 
-      <div class="region" data-region="usd" data-on>
-        <h3 class="region-title">Outside India, in US dollars</h3>
-        <div class="tiles">
-          <div class="tile">
-            <p class="tile-name">Monthly</p>
-            <p class="price">
-              <s class="was" data-live-was="usd-monthly" hidden></s>
-              <span class="amount" data-live-price="usd-monthly">
-                {usd(PRO.monthlyUsd)}
-              </span>
-              <span class="per">a month</span>
-            </p>
-            <p class="tile-note">Plus tax. Cancel any time.</p>
+      {intl && (
+        <div class="region" data-region="usd" data-on>
+          <h3 class="region-title">Outside India, in US dollars</h3>
+          <div class="tiles">
+            <div class="tile">
+              <p class="tile-name">Monthly</p>
+              <p class="price">
+                <s class="was" data-live-was="usd-monthly" hidden></s>
+                <span class="amount" data-live-price="usd-monthly">
+                  {usd(PRO.monthlyUsd)}
+                </span>
+                <span class="per">a month</span>
+              </p>
+              <p class="tile-note">Plus tax. Cancel any time.</p>
+            </div>
+            <div class="tile">
+              <p class="tile-name">Yearly</p>
+              <p class="price">
+                <s class="was" data-live-was="usd-yearly" hidden></s>
+                <span class="amount" data-live-price="usd-yearly">
+                  {usd(PRO.yearlyUsd)}
+                </span>
+                <span class="per">a year</span>
+              </p>
+              <p class="tile-note" data-static-only>
+                Plus tax. Saves {usd(SAVES.usd)} a year, or US${usdPerMonthOnYearly} a month.
+              </p>
+            </div>
           </div>
-          <div class="tile">
-            <p class="tile-name">Yearly</p>
-            <p class="price">
-              <s class="was" data-live-was="usd-yearly" hidden></s>
-              <span class="amount" data-live-price="usd-yearly">
-                {usd(PRO.yearlyUsd)}
-              </span>
-              <span class="per">a year</span>
-            </p>
-            <p class="tile-note" data-static-only>
-              Plus tax. Saves {usd(SAVES.usd)} a year, or US${usdPerMonthOnYearly} a month.
-            </p>
-          </div>
+          <!-- prettier-ignore -->
+          <p class="bill-note">Paid in US dollars by card, PayPal or the wallets shown at checkout. Our reseller and Merchant of Record is <a href={PADDLE.buyerTerms} rel="noopener">{PADDLE.name}</a>. Local VAT, GST or sales tax is added before you pay. Renews automatically until you cancel. Your first payment has a {REFUND_DAYS}-day full refund.</p>
+          <p class="switch-note">
+            In India? You pay in rupees through Razorpay instead.{' '}
+            <button type="button" class="text-link link-btn" data-region-btn="inr">
+              Show India prices
+            </button>
+          </p>
         </div>
-        <!-- prettier-ignore -->
-        <p class="bill-note">Paid in US dollars by card, PayPal or the wallets shown at checkout. Our reseller and Merchant of Record is <a href={PADDLE.buyerTerms} rel="noopener">{PADDLE.name}</a>. Local VAT, GST or sales tax is added before you pay. Renews automatically until you cancel. Your first payment has a {REFUND_DAYS}-day full refund.</p>
-        <p class="switch-note">
-          In India? You pay in rupees through Razorpay instead.{' '}
-          <button type="button" class="text-link link-btn" data-region-btn="inr">
-            Show India prices
-          </button>
-        </p>
-      </div>
+      )}
 
-      <div class="region" data-region="inr">
-        <h3 class="region-title">India, in rupees</h3>
+      <div class="region" data-region="inr" {...(intl ? {} : { 'data-on': '' })}>
+        <h3 class="region-title">{intl ? 'India, in rupees' : 'In Indian rupees'}</h3>
         <div class="tiles">
           <div class="tile">
             <p class="tile-name">Monthly</p>
@@ -229,12 +242,14 @@ const promises = [
           Razorpay’s payment page and receipt may show our merchant name as TransformX, another app
           from {COMPANY.name}.
         </p>
-        <p class="switch-note">
-          Outside India? You pay in US dollars, plus tax, through {PADDLE.name} instead.
-          <button type="button" class="text-link link-btn" data-region-btn="usd">
-            Show US dollar prices
-          </button>
-        </p>
+        {intl && (
+          <p class="switch-note">
+            Outside India? You pay in US dollars, plus tax, through {PADDLE.name} instead.
+            <button type="button" class="text-link link-btn" data-region-btn="usd">
+              Show US dollar prices
+            </button>
+          </p>
+        )}
       </div>
 
       <p class="muted" data-live-failed hidden>
@@ -280,24 +295,29 @@ const promises = [
     <div class="container qa">
       <h2 class="display-3">Pricing questions</h2>
       <div class="qa-list">
-        <details>
-          <summary>Why are there two prices?</summary>
-          <p>
-            Ferrocast is made in India. In India you pay {inr(PRO.monthlyInr)} a month or
-            {inr(PRO.yearlyInr)} a year in rupees through Razorpay, with UPI and Indian cards.
-            Everywhere else you pay {usd(PRO.monthlyUsd)} a month or {usd(PRO.yearlyUsd)} a year in
-            US dollars, plus tax, through {PADDLE.name}. The two gateways are separate, so a
-            subscription stays on the one you chose.
-          </p>
-        </details>
-        <details>
-          <summary>Who sells Pro outside India?</summary>
-          <p>
-            {PADDLE.name} is our reseller and the Merchant of Record for those orders. It takes the
-            payment, adds the right tax, sends the invoice and handles payment questions. See the
-            <a href="/terms/#merchant-of-record">terms</a>.
-          </p>
-        </details>
+        {intl && (
+          <>
+            <details>
+              <summary>Why are there two prices?</summary>
+              <p>
+                Ferrocast is made in India. In India you pay {inr(PRO.monthlyInr)} a month or
+                {inr(PRO.yearlyInr)} a year in rupees through Razorpay, with UPI and Indian cards.
+                Everywhere else you pay {usd(PRO.monthlyUsd)} a month or {usd(PRO.yearlyUsd)} a year
+                in US dollars, plus tax, through {PADDLE.name}. The two gateways are separate, so a
+                subscription stays on the one you chose.
+              </p>
+            </details>
+            <details>
+              <summary>Who sells Pro outside India?</summary>
+              <p>
+                {PADDLE.name} is our reseller and the Merchant of Record for those orders. It takes
+                the payment, adds the right tax, sends the invoice and handles payment questions.
+                See the
+                <a href="/terms/#merchant-of-record">terms</a>.
+              </p>
+            </details>
+          </>
+        )}
         <details>
           <summary>Will a free feature ever become Pro?</summary>
           <p>
@@ -335,20 +355,20 @@ const promises = [
   </section>
 </Base>
 
-<script define:vars={{ RELAY: RELAY_ORIGIN }}>
+<script define:vars={{ RELAY: RELAY_ORIGIN, INTL: intl, USD: intl ? 'US$' : '' }}>
   // Live prices from the relay (a sale, or a changed price) and which gateway fits the visitor.
   // The static prices above stay when the relay is slow, down, or older than this page. The
   // page works without any of this: both regions are in the HTML, and the switch only hides one.
   const REGIONS = {
     usd: {
       gateway: 'paddle',
-      word: 'US dollars',
-      format: (cents) => `US$${cents % 100 === 0 ? cents / 100 : (cents / 100).toFixed(2)}`,
-      status: 'Showing international pricing in US dollars, billed through Paddle.com.',
+      format: (cents) => `${USD}${cents % 100 === 0 ? cents / 100 : (cents / 100).toFixed(2)}`,
+      // The words come from the page (data-status on its switch), which exists only when selling
+      // outside India is on.
+      status: (document.querySelector('[data-region-btn="usd"]') || {}).dataset?.status || '',
     },
     inr: {
       gateway: 'razorpay',
-      word: 'rupees',
       format: (paise) =>
         new Intl.NumberFormat('en-IN', {
           style: 'currency',
@@ -361,7 +381,7 @@ const promises = [
   const isMinor = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 100
   /** The sale of each region, for the chip and note above the prices. */
   const sales = { usd: null, inr: null }
-  let current = 'usd'
+  let current = INTL ? 'usd' : 'inr'
   let chosenByVisitor = false
 
   const $ = (sel) => document.querySelector(sel)
@@ -445,14 +465,14 @@ const promises = [
       const gws = v.gateways || {}
       // Older relays only know rupees, at the top level.
       apply('inr', gws.razorpay || { prices: v.prices, sale: v.sale })
-      apply('usd', gws.paddle)
+      if (INTL) apply('usd', gws.paddle)
       const want =
         v.recommended_gateway === 'razorpay'
           ? 'inr'
           : v.recommended_gateway === 'paddle'
             ? 'usd'
             : null
-      if (want && !chosenByVisitor && want !== current) setRegion(want, false)
+      if (INTL && want && !chosenByVisitor && want !== current) setRegion(want, false)
       else showSale(current)
     } catch {
       const failed = $('[data-live-failed]')

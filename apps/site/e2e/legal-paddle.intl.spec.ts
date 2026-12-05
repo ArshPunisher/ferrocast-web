@@ -1,11 +1,12 @@
-// The legal pages Paddle's domain review reads: Merchant of Record, the 14-day refund, who gets
+// With selling outside India on (PUBLIC_FC_INTERNATIONAL=1, built into dist-intl): the legal pages Paddle's domain review reads: Merchant of Record, the 14-day refund, who gets
 // payment data. Worked out from the built HTML, so they pass without a browser.
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './test'
 import { COMPANY, PADDLE, PRO, REFUND_DAYS, SAVES, usd } from '../src/data/company'
 
-const page = (path: string) => readFileSync(join(process.cwd(), 'dist', path, 'index.html'), 'utf8')
+const page = (path: string) =>
+  readFileSync(join(process.cwd(), 'dist-intl', path, 'index.html'), 'utf8')
 const text = (path: string) =>
   page(path)
     .replace(/<(script|style)[\s\S]*?<\/\1>/g, ' ')
@@ -82,8 +83,14 @@ test('no old price or window is left anywhere in the site’s source or built pa
   }
   walk(join(process.cwd(), 'src'), (f) => /\.(astro|ts)$/.test(f) && !/\.json$/.test(f))
   walk(join(process.cwd(), 'dist'), (f) => f.endsWith('.html'))
+  walk(join(process.cwd(), 'dist-intl'), (f) => f.endsWith('.html'))
   const stale =
     /₹\s?199\b|₹\s?1,999|₹\s?1999|US\$\s?5\b|US\$\s?49\b|US\$\s?9\b|US\$\s?79\b|within 7 days|Within 7 days|7-day refund|Approx\. US/
   const hits = files.filter((f) => stale.test(readFileSync(f, 'utf8')))
   expect(hits).toEqual([])
+})
+
+test('sentences that name Paddle keep a space after the full stop', () => {
+  for (const p of ['terms', 'refunds', 'privacy', 'pricing'])
+    expect(text(p), p).not.toMatch(/\.Paddle|\.Razorpay|\.Merchant/)
 })
