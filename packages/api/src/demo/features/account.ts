@@ -29,7 +29,7 @@ export class DemoAccount {
     this.state = s
     this.error =
       s === 'disabled'
-        ? { message: 'This account is turned off.', hint: 'Write to support@clearcraftlabs.com.' }
+        ? { message: 'This account is turned off.', hint: 'Write to hello@clearcraftlabs.com.' }
         : null
     const now = Date.now()
     this.sessions =
