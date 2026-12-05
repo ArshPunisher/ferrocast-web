@@ -123,6 +123,30 @@ describe('Tips: unsaved work is not lost silently', () => {
     expect(field(setup('Stripe')!, 'page_url').value).toBe('https://buy.stripe.com/test_123')
   })
 
+  it('a draft typed while a save is pending is not wiped when the save lands', async () => {
+    m = await mountDemo(<Tips />)
+    const s = await openProvider('Stripe')
+    await type(field(s, 'page_url'), 'https://buy.stripe.com/old')
+    await type(field(s, 'secret'), 'whsec_abcdef123')
+    const real = m.client.saveTips
+    let release: () => void = () => {}
+    const gate = new Promise<void>((r) => (release = r))
+    m.client.saveTips = (async (...a: Parameters<typeof real>) => {
+      await gate
+      return real(...a)
+    }) as typeof real
+    await click(button(s, 'Turn on Stripe'))
+    // While the save is in flight the streamer closes the row, reopens it and types again.
+    await type(field(s, 'page_url'), 'https://buy.stripe.com/newer')
+    await act(async () => {
+      release()
+      await new Promise((r) => setTimeout(r, 30))
+    })
+    await waitFor(() => /Stripe On/.test(pageText()), 'Stripe saved')
+    const again = await openProvider('Stripe')
+    expect(field(again, 'page_url').value).toBe('https://buy.stripe.com/newer')
+  })
+
   it('saving a provider leaves unsaved page edits in place', async () => {
     m = await mountDemo(<Tips />)
     await waitFor(() => !!m!.host.querySelector('textarea[name="message"]'), 'page form')
@@ -173,6 +197,20 @@ describe('Tips: honest copy', () => {
       await new Promise((r) => setTimeout(r, 50))
     })
     // Pro is on but no colours or images were ever saved.
+    expect(pageText()).not.toMatch(/in your colours/)
+  })
+
+  it('unsaved colour edits are called unsaved even when colours were saved before', async () => {
+    m = await mountDemo(<Tips />, { pro: { active: true, features: true } }, async (c) => {
+      await tipBrandApi(c).saveColours({
+        accent: '#FFA424',
+        background: '#101010',
+        text: '#F5F5F5',
+      })
+    })
+    await waitFor(() => /in your colours/.test(pageText()), 'caption')
+    await type(field(m.host, 'Accent'), '#00AA55')
+    await waitFor(() => /not saved yet/.test(pageText()), 'unsaved caption')
     expect(pageText()).not.toMatch(/in your colours/)
   })
 

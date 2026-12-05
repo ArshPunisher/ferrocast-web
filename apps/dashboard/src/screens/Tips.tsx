@@ -217,6 +217,13 @@ function providerDirty(state: TipSettings[TipProviderKey], d: ProviderDraft | un
   )
 }
 
+const sameDraft = (a: ProviderDraft, b: ProviderDraft) =>
+  a.page_url === b.page_url &&
+  a.page_id === b.page_id &&
+  a.test_mode === b.test_mode &&
+  a.secret === b.secret &&
+  a.replacing === b.replacing
+
 /** The saved providers as a save body (blank secrets keep the stored ones). */
 function savedProvider(t: TipSettings, key: TipProviderKey): TipProviderInput | null {
   const p = t[key]
@@ -638,6 +645,15 @@ export function Tips() {
                   open={open === key}
                   draft={drafts[key]}
                   onDraft={(d) => setDrafts((all) => ({ ...all, [key]: d }))}
+                  onClearDraft={(sent) =>
+                    setDrafts((all) => {
+                      // Only what was sent: a newer draft typed during the save stays.
+                      const now = all[key]
+                      if (now && !sameDraft(now, sent)) return all
+                      const { [key]: _gone, ...rest } = all
+                      return rest
+                    })
+                  }
                   onToggle={() => setOpen(open === key ? null : key)}
                   onSaved={(r) => {
                     res.set(r)
@@ -835,6 +851,7 @@ function ProviderRow({
   open,
   draft,
   onDraft,
+  onClearDraft,
   onToggle,
   onSaved,
 }: {
@@ -844,6 +861,7 @@ function ProviderRow({
   open: boolean
   draft: ProviderDraft | undefined
   onDraft: (d: ProviderDraft | undefined) => void
+  onClearDraft: (sent: ProviderDraft) => void
   onToggle: () => void
   onSaved: (t: TipSettings) => void
 }) {
@@ -929,6 +947,7 @@ function ProviderRow({
               webhook={saved.webhooks[k]}
               draft={draft}
               onDraft={onDraft}
+              onClearDraft={onClearDraft}
               onSaved={onSaved}
             />
           </motion.div>
@@ -982,6 +1001,7 @@ function ProviderSetup({
   webhook,
   draft,
   onDraft,
+  onClearDraft,
   onSaved,
 }: {
   k: TipProviderKey
@@ -989,6 +1009,7 @@ function ProviderSetup({
   webhook: string
   draft: ProviderDraft | undefined
   onDraft: (d: ProviderDraft | undefined) => void
+  onClearDraft: (sent: ProviderDraft) => void
   onSaved: (t: TipSettings) => void
 }) {
   const client = useClient()
@@ -1050,7 +1071,7 @@ function ProviderSetup({
         message: state ? `${name} saved.` : `${name} is on. Its button is on your tip page.`,
         hint: d.test_mode ? 'Test payments will alert like real tips.' : null,
       })
-      onDraft(undefined)
+      onClearDraft(d)
       onSaved(r)
     } catch (e) {
       const p = describeError(e)
@@ -1072,7 +1093,7 @@ function ProviderSetup({
         message: `${name} is off.`,
         hint: `You can also delete the webhook in ${name} now.`,
       })
-      onDraft(undefined)
+      onClearDraft(d)
       onSaved(r)
     } catch (e) {
       const p = describeError(e)
@@ -1133,7 +1154,7 @@ function ProviderSetup({
                 <li
                   key={e}
                   translate="no"
-                  className="rounded-full border border-line bg-inset px-2 py-0.5 font-mono text-[13.5px] text-text-2"
+                  className="max-w-full rounded-full border border-line bg-inset px-2 py-0.5 font-mono text-[13.5px] break-all text-text-2"
                 >
                   {e}
                 </li>
@@ -1343,10 +1364,10 @@ function previewCaption(brand: TipBrand | null, unsavedColours: boolean): string
   const saved = brand?.applied === true
   const hasColours = saved && !!(brand.accent || brand.background || brand.text)
   const hasImages = saved && !!(brand.avatar_url || brand.banner_url)
+  if (unsavedColours) return 'Preview with colours not saved yet. Save them to use them.'
   if (hasColours && hasImages) return 'Your public page, in your colours and images.'
   if (hasColours) return 'Your public page, in your colours.'
   if (hasImages) return 'Your public page, with your images.'
-  if (unsavedColours) return 'Your public page. Save your colours to use them.'
   return 'Your public page. No ads, trackers or branding.'
 }
 
