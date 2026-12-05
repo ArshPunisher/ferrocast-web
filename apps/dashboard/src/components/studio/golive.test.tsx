@@ -614,6 +614,100 @@ describe('Setup in OBS mode when OBS is already streaming (Problem 3)', () => {
   })
 })
 
+describe('Setup in OBS mode: a reading older than the answer does not put the old state back', () => {
+  const HEALTH = {
+    at: 1,
+    streaming: true,
+    cpu: 10,
+    memory_mb: 600,
+    disk_gb: 100,
+    fps: 60,
+    render_skipped_pct: 0,
+    encoder_skipped_pct: 0,
+    dropped_pct: 0,
+    bitrate_kbps: 0,
+    warnings: [],
+  }
+
+  async function setup() {
+    localStorage.setItem('fc-golive-picture', 'obs')
+    window.dispatchEvent(new CustomEvent('fc-picture-source', { detail: 'obs' }))
+    let streaming = true
+    const request = vi.fn(async (method: string, path: string, body?: unknown) => {
+      if (method === 'GET' && path === '/api/v1/golive') {
+        return {
+          ingest: 'rtmp://127.0.0.1:1935/live',
+          obs: {
+            connected: true,
+            points_here: false,
+            streaming,
+            before: null,
+            aitum: null,
+            vertical: null,
+          },
+          live: false,
+          stats: {},
+          vertical_live: false,
+          vertical_stats: {},
+          destinations: [],
+          upload: null,
+          protect: true,
+          aitum_ok: false,
+          auto_quality: true,
+          cut: { source: 'canvas', config: {}, state: null, ffmpeg: { state: 'ready' } },
+          advanced: { rules: {}, keep_free_pct: 20, port: 1935, per: {} },
+        }
+      }
+      if (method === 'POST' && path === '/api/v1/obs/stream') {
+        streaming = Boolean((body as { on?: boolean })?.on)
+        return { streaming }
+      }
+      return {}
+    })
+    // The watcher's last reading said OBS was streaming; the next one is up to 5 s away.
+    useLive.setState((s) => ({
+      conn: { client: { request } } as never,
+      studio: { ...s.studio, health: HEALTH, healthAt: Date.now() },
+    }))
+    const el = await renderNode(<GoLiveTab />)
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30))
+    })
+    return el
+  }
+
+  const point = (el: HTMLElement) =>
+    Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Point OBS at Ferrocast'),
+    )
+
+  it('enables Point OBS at once after Stop streaming in OBS, before the next reading', async () => {
+    const el = await setup()
+    expect(point(el)?.disabled).toBe(true)
+    const stop = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Stop streaming in OBS'),
+    )
+    await act(async () => stop!.click())
+    expect(point(el)?.disabled).toBe(false)
+  })
+
+  it('still follows a reading that arrives after the answer', async () => {
+    const el = await setup()
+    const stop = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Stop streaming in OBS'),
+    )
+    await act(async () => stop!.click())
+    await act(async () => new Promise((r) => setTimeout(r, 5)))
+    // OBS was started again by hand; the next reading says so.
+    await act(async () => {
+      useLive.setState((s) => ({
+        studio: { ...s.studio, health: HEALTH, healthAt: Date.now() },
+      }))
+    })
+    expect(point(el)?.disabled).toBe(true)
+  })
+})
+
 describe('U2 Platforms and RowText shared-bitrate explanation', () => {
   it('shows consistent total rates, reconciles upload math, excludes blocked, and honors ignore_service_limits', async () => {
     localStorage.setItem('fc-golive-picture', 'ferrocast')
