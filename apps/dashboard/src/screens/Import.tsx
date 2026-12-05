@@ -166,7 +166,12 @@ function FilePick({
           aria-describedby={`${id}-hint`}
           onChange={(e) => onPick(e.target.files?.[0] ?? null)}
         />
-        <Button icon={<FileArrowUp size={16} />} onClick={() => ref.current?.click()}>
+        <Button
+          icon={<FileArrowUp size={16} />}
+          aria-invalid={tooBig || undefined}
+          aria-describedby={`${id}-hint`}
+          onClick={() => ref.current?.click()}
+        >
           {file ? 'Change file' : 'Choose file'}
         </Button>
         {file && (

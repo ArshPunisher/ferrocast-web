@@ -72,6 +72,10 @@ describe('Import: the file pickers for a keyboard and a screen reader', () => {
     expect(input.tabIndex).toBe(-1)
     expect(button(m.host, 'Remove Points export')).not.toBeNull()
     expect(input.getAttribute('aria-invalid')).toBe('true')
+    // The Choose file button is what a screen reader lands on: it carries the hint and the error.
+    const choose = button(m.host, 'Change file')!
+    expect(choose.getAttribute('aria-invalid')).toBe('true')
+    expect(choose.getAttribute('aria-describedby')).toBe(input.getAttribute('aria-describedby'))
     const ids = (input.getAttribute('aria-describedby') ?? '').split(' ')
     expect(ids.every((id) => !!document.getElementById(id))).toBe(true)
   })
