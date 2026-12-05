@@ -229,7 +229,11 @@ function BanList() {
       success: `${tameText(b.display_name)} is unbanned on ${PLATFORM_LABEL[b.platform]}.`,
     }).then((ok) => {
       if (!ok) return
-      setConfirming(null)
+      // Only close the question that was about this person (it can no longer be swapped for
+      // another while this one runs, but be exact anyway).
+      setConfirming((cur) =>
+        cur && cur.user_id === b.user_id && cur.platform === b.platform ? null : cur,
+      )
       bans.set((p) =>
         (p ?? []).filter((x) => !(x.user_id === b.user_id && x.platform === b.platform)),
       )
@@ -324,7 +328,7 @@ function BanList() {
       )}
       <Dialog
         open={confirming !== null}
-        onClose={() => setConfirming(null)}
+        onClose={() => !(confirming && busy === unbanKey(confirming)) && setConfirming(null)}
         size="sm"
         title={confirming ? `Unban ${tameText(confirming.display_name)}?` : 'Unban?'}
         description={
@@ -334,7 +338,11 @@ function BanList() {
         }
         footer={
           <>
-            <Button variant="ghost" onClick={() => setConfirming(null)}>
+            <Button
+              variant="ghost"
+              disabled={!!confirming && busy === unbanKey(confirming)}
+              onClick={() => setConfirming(null)}
+            >
               Cancel
             </Button>
             <Button
@@ -573,7 +581,7 @@ function FiltersPanel() {
         >
           <span className="text-[14.5px] font-medium text-text-2">Unsaved changes</span>
           <div className="flex gap-2">
-            <Button variant="ghost" onClick={() => setF(res.data)}>
+            <Button variant="ghost" disabled={busy === 'filters'} onClick={() => setF(res.data)}>
               Discard
             </Button>
             <Button variant="primary" busy={busy === 'filters'} onClick={save}>
