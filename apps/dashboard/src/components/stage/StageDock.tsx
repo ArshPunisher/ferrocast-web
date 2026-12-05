@@ -107,7 +107,7 @@ export function StageDock({
 
           {brandLocked && (
             <p className="border-t border-line pt-2.5 text-[12px] leading-snug text-text-2">
-              Built-in designs keep the Ferrocast mark. Duplicate in Designs to remove it.
+              Built-in designs keep the Ferrocast mark. Duplicate in the Store to remove it.
             </p>
           )}
         </>

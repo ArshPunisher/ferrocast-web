@@ -252,11 +252,7 @@ function On({
               <Step done={anyConnected} n={1} title="Connect your channel">
                 Alerts follow your channel from the moment it’s connected.
               </Step>
-              <Step
-                n={2}
-                title="Pick how alerts look"
-                to={href({ name: 'designs', tab: 'alerts' })}
-              >
+              <Step n={2} title="Pick how alerts look" to={href({ name: 'store', kind: 'alert' })}>
                 Choose an alert design, then send a test.
               </Step>
               <Step n={3} title="Add an overlay to OBS" to={href({ name: 'overlays' })}>

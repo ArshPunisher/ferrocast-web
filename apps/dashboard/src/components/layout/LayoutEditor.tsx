@@ -1902,8 +1902,8 @@ export function LayerSettings({
     )
   return (
     <p className="text-[14.5px] text-text-3">
-      Built-in designs keep this small Ferrocast mark. Duplicate the design in the gallery to make
-      an unbranded copy.
+      Built-in designs keep this small Ferrocast mark. Duplicate the design in the Store to make an
+      unbranded copy.
     </p>
   )
 }

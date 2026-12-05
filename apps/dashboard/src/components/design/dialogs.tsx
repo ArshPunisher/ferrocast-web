@@ -16,7 +16,7 @@ import { useAction, useClient, useResource } from '../../lib/hooks'
 import { go, href } from '../../lib/router'
 import { useLive } from '../../lib/store'
 import { rememberPrevAlert } from '../../lib/store-undo'
-import { pickLayout } from '../../lib/themes-library'
+import { pickLayout } from '../../lib/store-catalog'
 import { ThemeUseDialog } from './theme-obs'
 import { themeIntoStudio } from './theme-studio'
 

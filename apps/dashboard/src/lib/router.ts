@@ -1,7 +1,8 @@
 // Hash routing: the dashboard is a static bundle served at /app/ by the engine and loaded
 // as a file in the desktop window, so the hash is the only route that always works.
 
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
+import { isChipId, type ChipId } from './store-catalog'
 
 export type Route =
   | { name: 'home' }
@@ -16,10 +17,22 @@ export type Route =
   | { name: 'tips' }
   | { name: 'settings'; section?: string }
   | { name: 'import'; source?: 'streamelements' | 'streamlabs' }
-  /** `orientation=vertical`: the Themes tab opens filtered to themes with a vertical layout. */
-  | { name: 'designs'; tab?: GalleryTab; orientation?: 'vertical' }
   | { name: 'designer'; id: string }
-  | { name: 'store'; creator?: string; item?: string; install?: string }
+  /**
+   * The Store and the designs, one screen. `#/store` is "All designs" (`kind`: the chip it opens
+   * on; `orientation=vertical`: only themes with a vertical layout), `#/store/mine` is "My designs",
+   * `#/store/<id>` is one item's page, `#/store/creator/<id>` a creator's, `?link=` a ferrocast://
+   * link to confirm.
+   */
+  | {
+      name: 'store'
+      view?: 'mine'
+      kind?: ChipId
+      orientation?: 'vertical'
+      creator?: string
+      item?: string
+      install?: string
+    }
   | { name: 'studio'; section?: StudioSection }
   /** Pro stream history (`#/history`). */
   | { name: 'history' }
@@ -30,9 +43,16 @@ export type Route =
   /** Cloud mode (`#/cloud`, `?connected=twitch` after a connect on the web). */
   | { name: 'cloud'; connected?: string }
 
-/** Gallery tabs; themes is the default (`#/designs`). */
-export type GalleryTab = 'themes' | 'alerts' | 'widgets' | 'mine'
-const GALLERY_TABS: GalleryTab[] = ['themes', 'alerts', 'widgets', 'mine']
+/** The words after `#/store/` that are not an item's id. */
+const STORE_WORDS = ['creator', 'item', 'mine']
+
+/** The old Designs gallery's tabs, and where each one lives in the Store now. */
+const LEGACY_TAB_ROUTE: Record<string, Extract<Route, { name: 'store' }>> = {
+  themes: { name: 'store', kind: 'theme' },
+  alerts: { name: 'store', kind: 'alert' },
+  widgets: { name: 'store', kind: 'widget' },
+  mine: { name: 'store', view: 'mine' },
+}
 
 export type StudioSection =
   'golive' | 'vertical' | 'show' | 'info' | 'obs' | 'moments' | 'clips' | 'schedule' | 'engine'
@@ -75,14 +95,16 @@ export function parseRoute(hash: string): Route {
       return { name: 'tips' }
     case 'settings':
       return b ? { name: 'settings', section: b } : { name: 'settings' }
+    // The Designs screen was merged into the Store: its old links open the matching Store view.
     case 'designs': {
-      const vertical = new URLSearchParams(query).get('orientation') === 'vertical'
-      if (GALLERY_TABS.includes(b as GalleryTab) && b !== 'themes')
-        return { name: 'designs', tab: b as GalleryTab }
-      return vertical ? { name: 'designs', orientation: 'vertical' } : { name: 'designs' }
+      const qs = new URLSearchParams(query)
+      const base = LEGACY_TAB_ROUTE[b ?? qs.get('tab') ?? 'themes'] ?? LEGACY_TAB_ROUTE.themes!
+      return qs.get('orientation') === 'vertical' && !base.view
+        ? { ...base, orientation: 'vertical' }
+        : { ...base }
     }
     case 'designer':
-      return b ? { name: 'designer', id: b } : { name: 'designs' }
+      return b ? { name: 'designer', id: b } : { name: 'store' }
     case 'store': {
       const qs = new URLSearchParams(query)
       const link = qs.get('link')
@@ -93,7 +115,14 @@ export function parseRoute(hash: string): Route {
         return { name: 'store', install: `ferrocast://store/install/${direct}` }
       if (b === 'creator' && parts[2]) return { name: 'store', creator: parts[2] }
       if (b === 'item' && parts[2]) return { name: 'store', item: parts[2] }
-      return { name: 'store' }
+      if (b === 'mine') return { name: 'store', view: 'mine' }
+      if (b && !STORE_WORDS.includes(b)) return { name: 'store', item: b }
+      const kind = qs.get('kind')
+      return {
+        name: 'store',
+        ...(isChipId(kind) && kind !== 'all' ? { kind } : {}),
+        ...(qs.get('orientation') === 'vertical' ? { orientation: 'vertical' as const } : {}),
+      }
     }
     case 'studio':
       return STUDIO_SECTIONS.includes(b as StudioSection)
@@ -126,16 +155,22 @@ export function href(r: Route): string {
       return r.section ? `#/community/${r.section}` : '#/community'
     case 'import':
       return r.source ? `#/import/${r.source}` : '#/import'
-    case 'designs':
-      if (r.tab && r.tab !== 'themes') return `#/designs/${r.tab}`
-      return r.orientation === 'vertical' ? '#/designs?orientation=vertical' : '#/designs'
     case 'designer':
       return `#/designer/${encodeURIComponent(r.id)}`
-    case 'store':
+    case 'store': {
       if (r.install) return `#/store?link=${encodeURIComponent(r.install)}`
       if (r.creator) return `#/store/creator/${encodeURIComponent(r.creator)}`
-      if (r.item) return `#/store/item/${encodeURIComponent(r.item)}`
-      return '#/store'
+      if (r.item)
+        return STORE_WORDS.includes(r.item)
+          ? `#/store/item/${encodeURIComponent(r.item)}`
+          : `#/store/${encodeURIComponent(r.item)}`
+      if (r.view === 'mine') return '#/store/mine'
+      const q = new URLSearchParams()
+      if (r.kind && r.kind !== 'all') q.set('kind', r.kind)
+      if (r.orientation === 'vertical') q.set('orientation', 'vertical')
+      const qs = q.toString()
+      return qs ? `#/store?${qs}` : '#/store'
+    }
     case 'studio':
       return r.section ? `#/studio/${r.section}` : '#/studio'
     default:
@@ -146,6 +181,35 @@ export function href(r: Route): string {
 export function go(r: Route): void {
   const h = href(r)
   if (location.hash !== h) location.hash = h
+}
+
+/**
+ * The address a link from before the merge should become: `#/designs...` (and the old
+ * `#/store/item/<id>`) read fine through `parseRoute`, this is the one the address bar shows
+ * after. Null for an address that is already the one.
+ */
+export function canonicalHash(hash: string): string | null {
+  const [path = ''] = hash.replace(/^#\/?/, '').split('?')
+  const first = path.split('/').filter(Boolean)[0]
+  const isOld =
+    first === 'designs' || (first === 'designer' && path.split('/').filter(Boolean).length < 2)
+  const isItemAlias = first === 'store' && path.split('/').filter(Boolean)[1] === 'item'
+  if (!isOld && !isItemAlias) return null
+  const next = href(parseRoute(hash))
+  return next === hash ? null : next
+}
+
+/** Rewrites an old address in the address bar (replacing the history entry, so Back skips it). */
+export function useLegacyRedirect(): void {
+  const hash = useSyncExternalStore(
+    subscribe,
+    () => location.hash,
+    () => '',
+  )
+  useEffect(() => {
+    const next = canonicalHash(hash)
+    if (next) location.replace(next)
+  }, [hash])
 }
 
 // ------------------------------------------------------------------ leave guard

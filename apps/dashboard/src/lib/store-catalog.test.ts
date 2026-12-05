@@ -8,23 +8,24 @@ import type {
   ThemeDesign,
 } from '@ferrocast/api'
 import {
+  CHIPS,
   PILLS,
   actionOf,
   badgeOf,
   buildLibrary,
-  canSortByUse,
+  catalogEntries,
+  chipCounts,
+  designKind,
   filterEntries,
+  findEntry,
   hasVerticalScene,
   layoutOf,
+  metaOf,
   pickLayout,
-  pillCounts,
-  posterOf,
   sortEntries,
   undoOf,
   type LibraryEntry,
-} from './themes-library'
-
-const themes = BUILTINS.filter((d): d is ThemeDesign => d.kind === 'theme')
+} from './store-catalog'
 
 function theme(
   id: string,
@@ -113,34 +114,73 @@ function installedRow(itemId: string, designIds: string[], over: Partial<StoreIn
 
 const byKey = (list: LibraryEntry[], key: string) => list.find((e) => e.key === key)!
 
+const builtinOf = (kind: Design['kind']) => BUILTINS.filter((d) => d.kind === kind)
+const alerts = builtinOf('alert')
+const widgets = builtinOf('widget')
+
+function alertDesign(id: string, name: string, built_in = false): Design {
+  return { ...alerts[0]!, id, name, built_in } as Design
+}
+
 describe('merging', () => {
-  it('holds the Store themes, every built-in theme and your own, once each', () => {
+  it('holds the Store packs of every kind, every built-in design and your own, once each', () => {
     const mine = theme('d1', 'My look')
-    const alert = { ...BUILTINS.find((d) => d.kind === 'alert')! } as Design
     const lib = buildLibrary({
-      designs: [...BUILTINS, mine, { ...alert, id: 'my-alert', built_in: false } as Design],
+      designs: [...BUILTINS, mine, alertDesign('my-alert', 'My alert')],
       items: [item('aurora'), { ...item('plug'), kind: 'plugin' } as StoreItem],
       installed: [],
     })
-    expect(lib.filter((e) => e.source === 'builtin')).toHaveLength(themes.length)
-    expect(lib.filter((e) => e.source === 'mine').map((e) => e.name)).toEqual(['My look'])
-    expect(lib.filter((e) => e.source === 'store').map((e) => e.name)).toEqual(['AURORA'])
+    expect(lib.filter((e) => e.source === 'builtin')).toHaveLength(BUILTINS.length)
+    expect(lib.filter((e) => e.source === 'mine').map((e) => e.name)).toEqual([
+      'My look',
+      'My alert',
+    ])
+    expect(lib.filter((e) => e.source === 'store').map((e) => [e.name, e.kind])).toEqual([
+      ['AURORA', 'theme'],
+      ['PLUG', 'plugin'],
+    ])
     expect(new Set(lib.map((e) => e.key)).size).toBe(lib.length)
   })
 
-  it('shows a theme the Store installed as one card, not also under mine', () => {
-    const copy = theme('d-copy', 'Aurora copy')
-    const lib = buildLibrary({
-      designs: [copy],
-      items: [item('aurora', { installed_version: '1.0.0' })],
-      installed: [installedRow('aurora', ['d-copy'])],
-    })
-    expect(lib).toHaveLength(1)
-    expect(lib[0]).toMatchObject({ source: 'store', state: 'installed', local: true })
-    expect(lib[0]!.design?.id).toBe('d-copy')
+  it('files each design under a kind: small scenes are widgets', () => {
+    const lib = buildLibrary({ designs: BUILTINS, items: [], installed: [] })
+    const count = (k: string) => lib.filter((e) => e.kind === k).length
+    expect(count('theme')).toBe(builtinOf('theme').length)
+    expect(count('alert')).toBe(alerts.length)
+    expect(count('widget')).toBe(widgets.length + builtinOf('scene').length)
+    expect(count('overlay')).toBe(0)
+    const wide = {
+      ...builtinOf('scene')[0]!,
+      content: { ...builtinOf('scene')[0]!.content, width: 1920 },
+    }
+    expect(designKind(wide as Design)).toBe('overlay')
   })
 
-  it('when the catalog could not be read, installed Store themes stay under mine instead of vanishing', () => {
+  it('shows what the Store installed as one card, not also under mine (any kind)', () => {
+    const copy = theme('d-copy', 'Aurora copy')
+    const al = alertDesign('a-copy', 'Alert copy')
+    const lib = buildLibrary({
+      designs: [copy, al],
+      items: [
+        item('aurora', { installed_version: '1.0.0' }),
+        item('alerts', { kind: 'alert', installed_version: '1.0.0' }),
+      ],
+      installed: [
+        installedRow('aurora', ['d-copy']),
+        installedRow('alerts', ['a-copy'], { kind: 'alert' }),
+      ],
+    })
+    expect(lib).toHaveLength(2)
+    expect(byKey(lib, 'store:aurora')).toMatchObject({
+      source: 'store',
+      state: 'installed',
+      local: true,
+    })
+    expect(byKey(lib, 'store:aurora').design?.id).toBe('d-copy')
+    expect(byKey(lib, 'store:alerts').localDesigns.map((d) => d.id)).toEqual(['a-copy'])
+  })
+
+  it('when the catalog could not be read, installed Store packs stay under mine instead of vanishing', () => {
     const copy = theme('d-copy', 'Aurora copy')
     const other = theme('d-other', 'Other copy')
     const installed = [installedRow('aurora', ['d-copy']), installedRow('gone', ['d-other'])]
@@ -203,6 +243,26 @@ describe('merging', () => {
     expect(none!.layouts).toEqual([])
   })
 
+  it('an alert or widget pack previews as its own design; a theme pack ignores a preview that is not a theme', () => {
+    const al = alertDesign('prev', 'Preview alert')
+    const lib = buildLibrary({
+      designs: [],
+      items: [
+        item('al', {
+          kind: 'alert',
+          preview: { palette: ['#1', '#2', '#3'], style: 'bold', motion: 'still', design: al },
+        } as Partial<StoreItem>),
+        item('th', {
+          preview: { palette: ['#1', '#2', '#3'], style: 'bold', motion: 'still', design: al },
+        } as Partial<StoreItem>),
+      ],
+      installed: [],
+    })
+    expect(byKey(lib, 'store:al').design?.id).toBe('prev')
+    expect(byKey(lib, 'store:al').scenes).toBeNull()
+    expect(byKey(lib, 'store:th').design).toBeNull()
+  })
+
   it('an empty store (the real catalog today) leaves the built-ins and yours', () => {
     const lib = buildLibrary({
       designs: [...BUILTINS, theme('d1', 'Mine')],
@@ -210,13 +270,35 @@ describe('merging', () => {
       installed: [],
     })
     expect(lib.every((e) => e.source !== 'store')).toBe(true)
-    expect(lib.length).toBe(themes.length + 1)
+    expect(lib.length).toBe(BUILTINS.length + 1)
     expect(buildLibrary({ designs: [], items: [], installed: [] })).toEqual([])
   })
 
   it('a pack with no preview design still shows, without a scene count', () => {
     const [e] = buildLibrary({ designs: [], items: [item('bare')], installed: [] })
     expect(e).toMatchObject({ scenes: null, design: null, local: false, state: 'available' })
+  })
+
+  it('finds an entry by the id its page lives at: the pack first, else the design', () => {
+    const lib = buildLibrary({
+      designs: [...BUILTINS, theme('d1', 'Mine')],
+      items: [item('aurora')],
+      installed: [],
+    })
+    expect(findEntry(lib, 'aurora')?.key).toBe('store:aurora')
+    expect(findEntry(lib, 'builtin.lofi-loft')?.key).toBe('design:builtin.lofi-loft')
+    expect(findEntry(lib, 'd1')?.source).toBe('mine')
+    expect(findEntry(lib, 'nothing')).toBeNull()
+  })
+
+  it('"All designs" leaves out your own', () => {
+    const lib = buildLibrary({
+      designs: [...BUILTINS, theme('d1', 'Mine')],
+      items: [item('aurora')],
+      installed: [],
+    })
+    expect(catalogEntries(lib).some((e) => e.source === 'mine')).toBe(false)
+    expect(catalogEntries(lib)).toHaveLength(BUILTINS.length + 1)
   })
 })
 
@@ -228,7 +310,7 @@ describe('states, badges and actions', () => {
     item_title: 'Aurora',
     created_at: 1,
   }
-  it('available installs, installed uses, an update updates', () => {
+  it('available gets, installed uses, an update updates', () => {
     const copy = theme('d', 'Copy')
     const lib = buildLibrary({
       designs: [copy],
@@ -248,6 +330,16 @@ describe('states, badges and actions', () => {
     expect(badgeOf(byKey(lib, 'store:new'))).toEqual([])
     expect(badgeOf(byKey(lib, 'store:have'))).toEqual(['Installed'])
     expect(badgeOf(byKey(lib, 'store:old'))).toEqual(['Update'])
+  })
+
+  it('an installed pack with nothing to use (a plugin) opens its page instead of "Use"', () => {
+    const [e] = buildLibrary({
+      designs: [],
+      items: [item('plug', { kind: 'plugin', installed_version: '1.0.0' })],
+      installed: [installedRow('plug', [], { kind: 'plugin', plugin_id: 'p1' })],
+    })
+    expect(e).toMatchObject({ state: 'installed', local: false })
+    expect(actionOf(e!)).toBe('view')
   })
 
   it('built-ins and yours say where they are from and are used as they are', () => {
@@ -295,9 +387,25 @@ describe('states, badges and actions', () => {
     expect(undoOf(byKey(lib, 'store:other'), undo)).toBeNull()
     expect(undoOf(byKey(lib, 'store:aurora'), null)).toBeNull()
   })
+
+  it('the line under a name gives the kind, and a theme’s scenes', () => {
+    const lib = buildLibrary({
+      designs: [theme('d', 'Copy')],
+      items: [
+        item('al', { kind: 'alert' }),
+        item('pl', { kind: 'plugin', plugin_kind: 'effect' }),
+        item('bare'),
+      ],
+      installed: [],
+    })
+    expect(metaOf(byKey(lib, 'design:d'))).toBe('Theme · 1 scene')
+    expect(metaOf(byKey(lib, 'store:al'))).toBe('Alert')
+    expect(metaOf(byKey(lib, 'store:pl'))).toBe('Plugin · shader')
+    expect(metaOf(byKey(lib, 'store:bare'))).toBe('Theme')
+  })
 })
 
-describe('pills', () => {
+describe('pills (what search reads, and Vertical)', () => {
   it('lists the ten genres in the design’s order', () => {
     expect(PILLS.map((p) => p.label)).toEqual([
       'Animated',
@@ -327,10 +435,8 @@ describe('pills', () => {
     expect(e!.pills).toEqual(['animated', 'shooter', 'just_chatting', 'neon', 'minimal'])
   })
 
-  it('built-ins get genres from the curated list plus their style and motion', () => {
+  it('built-in themes get genres from the curated list plus their style and motion', () => {
     const lib = buildLibrary({ designs: BUILTINS, items: [], installed: [] })
-    const c = pillCounts(lib)
-    expect(c.all).toBe(themes.length)
     expect(byKey(lib, 'design:builtin.pit-wall').pills).toContain('racing')
     expect(byKey(lib, 'design:builtin.vanguard').pills).toContain('shooter')
     expect(byKey(lib, 'design:builtin.tavern-quest').pills).toContain('fantasy')
@@ -339,12 +445,9 @@ describe('pills', () => {
     )
     expect(byKey(lib, 'design:builtin.arcade-night').pills).toContain('arcade')
     expect(byKey(lib, 'design:builtin.prism').pills).toContain('minimal')
-    // Every genre has a built-in except Vertical: none of them has a vertical layout.
-    for (const p of PILLS) if (p.id !== 'vertical') expect(c[p.id], p.id).toBeGreaterThan(0)
-    expect(c.vertical).toBe(0)
   })
 
-  it('Vertical holds only themes with a layout taller than wide', () => {
+  it('vertical holds only themes with a layout taller than wide', () => {
     const tall = theme('tall', 'Tall', {}, [1080, 1920])
     expect(hasVerticalScene(tall)).toBe(true)
     expect(hasVerticalScene(theme('wide', 'Wide'))).toBe(false)
@@ -364,33 +467,83 @@ describe('pills', () => {
       ],
       installed: [],
     })
-    const vertical = filterEntries(lib, { pill: 'vertical', query: '' }).map((e) => e.name)
+    const vertical = filterEntries(lib, { chip: 'all', query: '', vertical: true }).map(
+      (e) => e.name,
+    )
     expect(vertical.sort()).toEqual(['S-TAGGED', 'S-TALL', 'Tall'].sort())
   })
 })
 
-describe('filter and search', () => {
+describe('chips and search', () => {
   const lib = buildLibrary({
-    designs: [...BUILTINS, theme('d1', 'Harbour night')],
-    items: [item('s1', { title: 'Tracer Grid', tags: ['shooter'], summary: 'Steel panels' })],
-    installed: [],
+    designs: [...BUILTINS, theme('d1', 'Harbour night'), theme('d-copy', 'Aurora copy')],
+    items: [
+      item('s1', { title: 'Tracer Grid', tags: ['shooter'], summary: 'Steel panels' }),
+      item('s2', { title: 'Aurora', installed_version: '1.0.0' }),
+      item('s3', { title: 'Ticker', kind: 'alert' }),
+      item('s4', { title: 'Shader', kind: 'plugin' }),
+    ],
+    installed: [installedRow('s2', ['d-copy'])],
   })
-  it('a pill keeps its members, All keeps everyone', () => {
-    expect(filterEntries(lib, { pill: 'all', query: '' })).toHaveLength(lib.length)
-    const shooters = filterEntries(lib, { pill: 'shooter', query: '' })
-    expect(shooters.every((e) => e.pills.includes('shooter'))).toBe(true)
-    expect(shooters.map((e) => e.name)).toContain('Tracer Grid')
+  const all = catalogEntries(lib)
+  const names = (opts: Parameters<typeof filterEntries>[1]) =>
+    filterEntries(all, opts).map((e) => e.name)
+
+  it('All keeps everyone; a kind keeps its kind, from the Store and built in', () => {
+    expect(filterEntries(all, { chip: 'all', query: '' })).toHaveLength(all.length)
+    const alertsOnly = filterEntries(all, { chip: 'alert', query: '' })
+    expect(alertsOnly.every((e) => e.kind === 'alert')).toBe(true)
+    expect(alertsOnly.map((e) => e.source)).toEqual(expect.arrayContaining(['store', 'builtin']))
+    expect(names({ chip: 'plugin', query: '' })).toEqual(['Shader'])
   })
-  it('search looks at the name, the summary, the tags and the genre names', () => {
-    const names = (q: string) => filterEntries(lib, { pill: 'all', query: q }).map((e) => e.name)
-    expect(names('harbour')).toEqual(['Harbour night'])
-    expect(names('STEEL')).toEqual(['Tracer Grid'])
-    expect(names('  tracer ')).toEqual(['Tracer Grid'])
-    expect(names('racing').length).toBeGreaterThan(0)
-    expect(names('zzz-nothing')).toEqual([])
+
+  it('Installed keeps the Store packs on this PC; Built-in keeps the built-ins', () => {
+    expect(names({ chip: 'installed', query: '' })).toEqual(['Aurora'])
+    const built = filterEntries(all, { chip: 'builtin', query: '' })
+    expect(built).toHaveLength(BUILTINS.length)
+    expect(built.every((e) => e.source === 'builtin')).toBe(true)
   })
-  it('a pill and a search narrow together', () => {
-    expect(filterEntries(lib, { pill: 'shooter', query: 'harbour' })).toEqual([])
+
+  it('an update-ready pack is Installed too', () => {
+    const [e] = buildLibrary({
+      designs: [],
+      items: [item('old', { installed_version: '0.9.0', update_available: true })],
+      installed: [installedRow('old', [], { update_available: true })],
+    })
+    expect(filterEntries([e!], { chip: 'installed', query: '' })).toHaveLength(1)
+  })
+
+  it('search looks at the name, the summary, the tags, the kind and the genre names', () => {
+    expect(names({ chip: 'all', query: 'tracer' })).toEqual(['Tracer Grid'])
+    expect(names({ chip: 'all', query: 'STEEL' })).toEqual(['Tracer Grid'])
+    expect(names({ chip: 'all', query: '  tracer ' })).toEqual(['Tracer Grid'])
+    expect(names({ chip: 'plugin', query: 'plugin' })).toEqual(['Shader'])
+    expect(names({ chip: 'all', query: 'racing' }).length).toBeGreaterThan(0)
+    expect(names({ chip: 'all', query: 'zzz-nothing' })).toEqual([])
+  })
+
+  it('a chip and a search narrow together', () => {
+    expect(names({ chip: 'alert', query: 'tracer' })).toEqual([])
+    expect(names({ chip: 'alert', query: 'ticker' })).toContain('Ticker')
+  })
+
+  it('counts each chip, whatever the search says', () => {
+    const c = chipCounts(all)
+    expect(c.all).toBe(all.length)
+    expect(c.installed).toBe(1)
+    expect(c.builtin).toBe(BUILTINS.length)
+    expect(c.plugin).toBe(1)
+    expect(c.alert).toBe(alerts.length + 1)
+    expect(CHIPS.map((x) => x.label)).toEqual([
+      'All',
+      'Themes',
+      'Alerts',
+      'Widgets',
+      'Overlays',
+      'Plugins',
+      'Installed',
+      'Built-in',
+    ])
   })
 })
 
@@ -420,163 +573,19 @@ describe('sorting', () => {
     ],
     installed: [],
   })
-  const names = (s: Parameters<typeof sortEntries>[1]) => sortEntries(lib, s).map((e) => e.name)
+  const order = sortEntries(lib).map((e) => e.name)
 
-  it('Featured: featured packs, featured built-ins, yours, other packs, other built-ins', () => {
-    const order = names('featured')
+  it('puts featured packs, featured built-ins, yours, other packs, other built-ins in that order', () => {
     expect(order.slice(0, 2)).toEqual(['Gamma', 'Alpha'])
     expect(order[2]).toBe('Lo-fi loft')
     expect(order.indexOf('Mine one')).toBeGreaterThan(order.indexOf('Diwali lights'))
     expect(order.indexOf('Beta')).toBeGreaterThan(order.indexOf('Mine one'))
     expect(order.indexOf('Forge')).toBeLessThan(order.indexOf('Arcade night'))
   })
-  it('Newest: dated packs and yours first, then built-ins from the last added', () => {
-    const order = names('newest')
-    expect(order.slice(0, 3)).toEqual(['Mine one', 'Beta', 'Alpha'])
-    const builtIns = order.filter((n) => themes.some((t) => t.name === n))
-    expect(builtIns[0]).toBe(themes[themes.length - 1]!.name)
-  })
-  it('Name: A to Z, whatever the case', () => {
-    const order = names('name')
-    expect(order[0]).toBe('Alpha')
-    expect(order).toEqual(
-      [...order].sort((x, y) => x.localeCompare(y, undefined, { sensitivity: 'base' })),
-    )
-  })
-  it('Most used: by installs, those without counts last', () => {
-    expect(canSortByUse(lib)).toBe(true)
-    const order = names('used')
-    expect(order.slice(0, 3)).toEqual(['Beta', 'Gamma', 'Alpha'])
-  })
-  it('Most used is not offered when the Store gives no counts', () => {
-    const none = buildLibrary({ designs: BUILTINS, items: [item('z')], installed: [] })
-    expect(canSortByUse(none)).toBe(false)
-    expect(canSortByUse([])).toBe(false)
-  })
   it('does not change the list it is given', () => {
     const before = lib.map((e) => e.key)
-    sortEntries(lib, 'name')
+    sortEntries(lib)
     expect(lib.map((e) => e.key)).toEqual(before)
-  })
-})
-
-describe('posters', () => {
-  it('come from the theme’s own colours, with ink that reads on the ground', () => {
-    const lib = buildLibrary({
-      designs: [
-        theme('dark', 'Dark', {
-          content: {
-            alert_design: null,
-            scenes: [
-              {
-                key: 'starting_soon',
-                name: 'S',
-                width: 1920,
-                height: 1080,
-                background: '#0b1a28',
-                layers: [
-                  {
-                    id: 'l',
-                    kind: 'layer',
-                    x: 0,
-                    y: 0,
-                    w: 10,
-                    h: 10,
-                    config: { type: 'shape', shape: 'rect', fill: '#ffa424', fill2: '#173a52' },
-                  },
-                ],
-              },
-            ],
-          },
-        } as Partial<ThemeDesign>),
-        theme('light', 'Light', {
-          content: {
-            alert_design: null,
-            scenes: [
-              {
-                key: 'in_game',
-                name: 'S',
-                width: 1920,
-                height: 1080,
-                background: '#f3e9dc',
-                layers: [],
-              },
-            ],
-          },
-        } as Partial<ThemeDesign>),
-      ],
-      items: [],
-      installed: [],
-    })
-    const dark = posterOf(byKey(lib, 'design:dark'))
-    expect(dark).toMatchObject({ from: '#0b1a28', accent: '#ffa424', ink: '#f5f7fa' })
-    expect(posterOf(byKey(lib, 'design:light')).ink).toBe('#14161a')
-  })
-  it('ink is whichever of light and dark reads better, mid tones included, and faint washes are not colours', () => {
-    const lib = buildLibrary({
-      designs: [
-        theme('mid', 'Mid', {
-          content: {
-            alert_design: null,
-            scenes: [
-              {
-                key: 'starting_soon',
-                name: 'S',
-                width: 1920,
-                height: 1080,
-                // A see-through wash first: not the scene's colour.
-                background: '#ffffff05',
-                layers: [
-                  {
-                    id: 'a',
-                    kind: 'layer',
-                    x: 0,
-                    y: 0,
-                    w: 1,
-                    h: 1,
-                    config: { type: 'shape', shape: 'rect', fill: '#c0702a' },
-                  },
-                ],
-              },
-            ],
-          },
-        } as Partial<ThemeDesign>),
-      ],
-      items: [],
-      installed: [],
-    })
-    const p = posterOf(byKey(lib, 'design:mid'))
-    expect(p.from).toBe('#c0702a')
-    // Contrast of the chosen ink is the better of the two, and at least 4.5:1 on this tone.
-    const ratio = (a: string, b: string) => {
-      const l = (c: string) => {
-        const f = [1, 3, 5]
-          .map((i) => parseInt(c.slice(i, i + 2), 16) / 255)
-          .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
-        return 0.2126 * f[0]! + 0.7152 * f[1]! + 0.0722 * f[2]!
-      }
-      const [hi, lo] = [Math.max(l(a), l(b)), Math.min(l(a), l(b))]
-      return (hi + 0.05) / (lo + 0.05)
-    }
-    expect(ratio(p.from, p.ink)).toBeGreaterThanOrEqual(4.5)
-    expect(ratio(p.from, p.ink)).toBeGreaterThan(
-      ratio(p.from, p.ink === '#14161a' ? '#f5f7fa' : '#14161a'),
-    )
-  })
-
-  it('a pack without a design uses its palette, and nothing at all still has colours', () => {
-    const [e] = buildLibrary({
-      designs: [],
-      items: [
-        item('p', {
-          preview: { palette: ['#101010', '#2b2b2b', '#5fdcff'], style: 'bold', motion: 'still' },
-        }),
-      ],
-      installed: [],
-    })
-    expect(posterOf(e!)).toMatchObject({ from: '#101010', accent: '#5fdcff' })
-    const bare = { ...e!, store: null, design: null }
-    expect(posterOf(bare).from).toMatch(/^#[0-9a-f]{6}$/)
   })
 })
 

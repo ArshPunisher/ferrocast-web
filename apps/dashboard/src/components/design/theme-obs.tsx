@@ -59,7 +59,7 @@ import { useLive } from '../../lib/store'
 import { isCloud } from '../../lib/boot'
 import { go, href } from '../../lib/router'
 import { rememberPrevAlert } from '../../lib/store-undo'
-import { layoutOf } from '../../lib/themes-library'
+import { layoutOf } from '../../lib/store-catalog'
 
 export function useThemeObs() {
   const client = useClient()
@@ -1517,7 +1517,7 @@ export function ThemeInObsCard() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-[14.5px] text-text-3">None yet.</span>
           <a
-            href={href({ name: 'designs', tab: 'themes' })}
+            href={href({ name: 'store', kind: 'theme' })}
             className="fc-press inline-flex h-9 items-center gap-2 rounded-control border border-line-strong bg-surface-2 px-3 text-[14.5px] font-semibold text-text hover:border-text-3"
           >
             <MonitorPlay size={16} aria-hidden />
@@ -1562,7 +1562,7 @@ export function ThemeInObsCard() {
               Make it yours
             </Button>
             <a
-              href={href({ name: 'designs', tab: 'themes' })}
+              href={href({ name: 'store', kind: 'theme' })}
               className="fc-press inline-flex h-8 items-center gap-1.5 rounded-control border border-line-strong bg-surface-2 px-3 text-[14px] font-semibold text-text hover:border-text-3"
             >
               <Swap size={15} aria-hidden />

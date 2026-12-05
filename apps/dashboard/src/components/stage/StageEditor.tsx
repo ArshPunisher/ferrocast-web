@@ -536,9 +536,10 @@ export function StageEditor({
       {brandLocked && (
         <p
           className="shrink-0 text-[12px] text-text-2 lg:truncate"
-          title="Built-in design: keeps a small Ferrocast mark. Duplicate the design in Designs for an unbranded copy."
+          title="Built-in design: keeps a small Ferrocast mark. Duplicate the design in the Store for an unbranded copy."
         >
-          Built-in design: keeps a small Ferrocast mark. Duplicate in Designs for an unbranded copy.
+          Built-in design: keeps a small Ferrocast mark. Duplicate in the Store for an unbranded
+          copy.
         </p>
       )}
 

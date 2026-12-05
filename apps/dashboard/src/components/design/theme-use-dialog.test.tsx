@@ -6,7 +6,6 @@ import type { AlertDesign, Overlay, ThemeDesign, UseDesignRequest } from '@ferro
 import { Toaster, currentToasts, dismissToast } from '@ferrocast/ui'
 import { useLive } from '../../lib/store'
 import { UseDialog } from './dialogs'
-import { ThemeSheet } from './gallery'
 
 vi.mock('./previews', () => ({
   ScenePreview: ({ sceneKey }: { sceneKey?: string }) => (
@@ -345,59 +344,7 @@ describe('UseDialog / ThemeUseDialog partial selection', () => {
   })
 })
 
-describe('ThemeSheet Use just this screen', () => {
-  it('calls onUseScreen with the active screen and hides it for single-screen themes', async () => {
-    const onUseScreen = vi.fn()
-    const onUseAlert = vi.fn()
-    const { host } = await mountNode(
-      <ThemeSheet
-        theme={lofi}
-        alertDesign={lofiAlert}
-        onClose={vi.fn()}
-        onUse={vi.fn()}
-        onUseScreen={onUseScreen}
-        onUseAlert={onUseAlert}
-        onDuplicate={vi.fn()}
-      />,
-    )
-
-    await act(async () => {
-      byText(host, 'button', 'Ending').click()
-    })
-    await act(async () => {
-      byText(host, 'button', 'Use just this screen').click()
-    })
-    expect(onUseScreen).toHaveBeenCalledWith(lofi, 'ending')
-
-    await act(async () => {
-      byText(host, 'button', 'Alerts').click()
-    })
-    await act(async () => {
-      byText(host, 'button', 'Use just this alert style').click()
-    })
-    expect(onUseAlert).toHaveBeenCalledWith(lofiAlert)
-
-    // Single-screen theme hides "Use just this screen".
-    const singleScreen: ThemeDesign = {
-      ...structuredClone(lofi),
-      id: 'custom.single',
-      content: { scenes: [lofi.content.scenes[0]!], alert_design: null },
-    }
-    await act(async () => {
-      root?.render(
-        <ThemeSheet
-          theme={singleScreen}
-          alertDesign={null}
-          onClose={vi.fn()}
-          onUse={vi.fn()}
-          onUseScreen={onUseScreen}
-          onDuplicate={vi.fn()}
-        />,
-      )
-    })
-    expect(host.textContent).not.toContain('Use just this screen')
-  })
-
+describe('UseDialog just this screen', () => {
   it('UseDialog respects initialScenes even when other screens are already overlays', async () => {
     const { host, calls } = await mountNode(
       <UseDialog design={lofi} initialScenes={['ending']} onClose={vi.fn()} />,
