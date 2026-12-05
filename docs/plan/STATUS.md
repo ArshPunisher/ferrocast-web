@@ -1,5 +1,25 @@
 # Status
 
+## 5 Dec 2026 (Store and Designs merged into one Store, branch feat/store-merge)
+
+- **One screen.** "Designs" is gone from the sidebar. The Store has two tabs: "All designs" (online
+  packs, built-in designs and installed ones; chips All, Themes, Alerts, Widgets, Overlays,
+  Plugins, Installed, Built-in; search; Get / Use / Update) and "My designs" (Edit, "Make new
+  design" with the "+" card, Import).
+- **Old addresses still work.** `#/designs`, `#/designs/<tab>`, `?tab=`, `?orientation=vertical`
+  and the old `#/store/item/<id>` open the matching Store view and the address bar is rewritten.
+  An item's page is `#/store/<id>` (the words `creator`, `item`, `mine` are reserved; an item with
+  one of those ids opens at `#/store/item/<id>`).
+- **Owner bugs fixed.** Every card shows a picture (a pack's own preview image, or the design drawn
+  still; a picture that fails to load falls back to a swatch, never a broken icon). A card opens
+  the item's own page, not a popup. The page's actions sit on one row (full width stacked at 375).
+- **Cloud mode and a paired phone** now list the Store too (designs only; pack downloads stay on the PC).
+- **Dropped from the old screens (not carried over):** sort, genre, style, motion and trust
+  filters, "Preview as", the always-on Installed panel (now under the Installed chip, or when the
+  catalog cannot be read) and the per-card Undo (the undo bar stays).
+- **Demo only:** two fixture pictures in the demo catalog (one good, one broken) so browser tests
+  can check both paths.
+
 ## 1 Dec 2026 (web CI green: browser-test failures fixed at the cause, branch fix/385-web)
 
 - **Cause of most red runs:** in WebKit a theme dialog or the Themes page drew dozens of full
