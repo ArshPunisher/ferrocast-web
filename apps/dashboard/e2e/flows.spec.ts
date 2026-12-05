@@ -444,7 +444,12 @@ test.describe('moderation and bot', () => {
   test('unban from the shared list', async ({ page }) => {
     await open(page, 'moderation')
     const row = page.getByRole('listitem').filter({ hasText: 'raid_bot_4421' })
-    await row.getByRole('button', { name: 'Unban' }).click()
+    await row.getByRole('button', { name: /Unban/ }).click()
+    // Unban asks first; the ban stays until it is confirmed.
+    const confirm = page.getByRole('dialog', { name: /Unban raid_bot_4421/ })
+    await expect(confirm).toBeVisible()
+    await expect(row).toBeVisible()
+    await confirm.getByRole('button', { name: 'Unban' }).click()
     await expect(page.getByText(/raid_bot_4421 is unbanned/)).toBeVisible()
     await expect(row).toBeHidden()
   })
