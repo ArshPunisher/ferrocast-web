@@ -348,12 +348,15 @@ export const WidgetPreview = memo(function WidgetPreview({
   className,
   styleOverride,
   lazy = false,
+  live = true,
 }: {
   design: Design
   className?: string
   styleOverride?: Record<string, unknown>
   /** Draw the widget only once it is near the screen (gallery grids). */
   lazy?: boolean
+  /** Plays its motion; off, it rests (a grid draws every card still). */
+  live?: boolean
 }) {
   const [box, near] = useNear<HTMLDivElement>(lazy)
   const w = design.kind === 'widget' ? design.content : null
@@ -404,7 +407,9 @@ export const WidgetPreview = memo(function WidgetPreview({
         aria-hidden="true"
         className="absolute inset-0 bg-[radial-gradient(circle_at_70%_30%,#3a2a20,#0d1016_70%)]"
       />
-      {near && <OverlayPreview overlay={overlay} state={state} live className="absolute inset-0" />}
+      {near && (
+        <OverlayPreview overlay={overlay} state={state} live={live} className="absolute inset-0" />
+      )}
     </div>
   )
 })

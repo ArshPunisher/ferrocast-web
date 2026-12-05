@@ -197,7 +197,11 @@ export function NewOverlayDialog({
       onClose()
       // A portrait canvas opens the gallery on its Vertical filter.
       const vertical = resolved !== null && resolved.height > resolved.width
-      go(vertical ? { name: 'designs', orientation: 'vertical' } : { name: 'designs' })
+      go(
+        vertical
+          ? { name: 'store', kind: 'theme', orientation: 'vertical' }
+          : { name: 'store', kind: 'theme' },
+      )
       return
     }
     const n = name.trim()
@@ -444,7 +448,7 @@ export function NewOverlayDialog({
           )}
           {mode === 'theme' && (
             <p className="text-[14px] leading-snug text-text-2">
-              Themes open in the gallery and come in their own size for now.
+              Themes open in the Store and come in their own size for now.
             </p>
           )}
         </fieldset>

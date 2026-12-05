@@ -89,6 +89,9 @@ import { useHistory, useUndoKeys, type History } from '../lib/history'
 import { useAction, useClient, useMediaQuery, useResource } from '../lib/hooks'
 import { go, href, leaveTo } from '../lib/router'
 import { galleryTab } from '../components/design/gallery'
+
+/** The Store chip a built-in design's gallery tab became. */
+const STORE_KIND = { themes: 'theme', alerts: 'alert', widgets: 'widget' } as const
 import { useLeaveGuard } from '../lib/unsaved'
 import { previewMediaUrl } from '../lib/media-url'
 import { unlockAudio, unlockImpactAudio } from '@ferrocast/overlays'
@@ -762,10 +765,11 @@ export function DesignerHeader({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <a
-            href={href({
-              name: 'designs',
-              tab: design.built_in ? galleryTab(design) : 'mine',
-            })}
+            href={href(
+              design.built_in
+                ? { name: 'store', kind: STORE_KIND[galleryTab(design)] }
+                : { name: 'store', view: 'mine' },
+            )}
             className="fc-press inline-flex size-10 items-center justify-center rounded-control text-icon hover:bg-surface-2 hover:text-text"
             aria-label="Back to designs"
           >

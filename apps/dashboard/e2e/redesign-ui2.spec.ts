@@ -1,6 +1,6 @@
-// The Overlays, Designs and Community Store redesigns: a full-width card grid (no preset strip),
-// a slim filter rail with a dense gallery, and a category and trust rail with an honest "not
-// published" state. Each at 1440, 1280 and 375 px, with no sideways scroll.
+// The Overlays and Store redesigns: a full-width card grid (no preset strip), and the Store's
+// chips and grid with an honest "not published" state. Each at 1440, 1280 and 375 px, with no
+// sideways scroll.
 
 import { expect, test, type Page } from '@playwright/test'
 import { open } from './helpers'
@@ -45,50 +45,19 @@ for (const size of SIZES) {
       await page.screenshot({ path: `../../../notes/design/redesign/built/B1-${size.name}.png` })
     })
 
-    test('Designs: a left filter rail and a dense gallery', async ({ page }) => {
-      await open(page, 'designs', 'autoplay=0&latency=0')
-      await expect(page.getByRole('heading', { name: 'Designs', level: 1 })).toBeVisible()
-      const rail = page.getByRole('complementary', { name: 'Filters' })
-      await expect(rail).toBeVisible()
-      await expect(page.getByRole('searchbox', { name: 'Search themes' })).toBeVisible()
-      const genre = page.getByRole('group', { name: 'Genre' })
-      await expect(genre.getByRole('button', { name: /^All/ }).first()).toBeVisible()
-      await expect(page.getByLabel('Sort by')).toBeVisible()
-      await page.locator('main [aria-live="polite"] > *').first().waitFor()
-      const expectedDesignsCols = size.width === 1440 ? 4 : size.width === 1280 ? 3 : 1
-      await expect
-        .poll(() => firstRow(page, 'main [aria-live="polite"] > *'))
-        .toBe(expectedDesignsCols)
-      if (size.width >= 1024) {
-        // The rail is a column beside the gallery.
-        await expect
-          .poll(async () => {
-            const r = await rail.boundingBox()
-            const g = await page.locator('main [aria-live="polite"]').boundingBox()
-            return r && g ? r.x + r.width - g.x : Number.POSITIVE_INFINITY
-          })
-          .toBeLessThanOrEqual(0)
-      }
-      await expect.poll(() => noSidewaysScroll(page)).toBe(true)
-      await page.screenshot({ path: `../../../notes/design/redesign/built/C1-${size.name}.png` })
-    })
-
-    test('Store: a category and trust rail, and a full-width grid', async ({ page }) => {
+    test('Store: kind chips and a full-width grid of cards', async ({ page }) => {
       await open(page, 'store', 'autoplay=0&latency=0')
-      await expect(page.getByRole('heading', { name: 'Community Store', level: 1 })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Store', level: 1 })).toBeVisible()
       await expect(page.getByTestId('store-card-aurora-pulse')).toBeVisible()
-      const rail = page.getByRole('complementary', { name: 'Store filters' })
-      await expect(rail).toBeVisible()
-      await expect(rail.getByRole('group', { name: 'Store categories' })).toBeVisible()
-      await expect(rail.getByText('Pure data')).toBeVisible()
-      if (size.width >= 1280) {
-        await expect
-          .poll(() => firstRow(page, '[data-testid^="store-card-"]'))
-          .toBeGreaterThanOrEqual(3)
-      }
-      if (size.width === 375) {
-        await expect.poll(() => firstRow(page, '[data-testid^="store-card-"]')).toBe(1)
-      }
+      await expect(page.getByRole('group', { name: 'Filter by kind' })).toBeVisible()
+      await expect(page.getByRole('searchbox', { name: 'Search designs' })).toBeVisible()
+      // No side rail any more: the grid is the whole width.
+      await expect(page.getByRole('complementary', { name: /filters/i })).toHaveCount(0)
+      const cards = 'main [aria-live="polite"] article'
+      await page.locator(cards).first().waitFor()
+      if (size.width >= 1280)
+        await expect.poll(() => firstRow(page, cards)).toBeGreaterThanOrEqual(3)
+      if (size.width === 375) await expect.poll(() => firstRow(page, cards)).toBe(1)
       await expect.poll(() => noSidewaysScroll(page)).toBe(true)
       await page.screenshot({ path: `../../../notes/design/redesign/built/D1-${size.name}.png` })
     })
@@ -108,7 +77,7 @@ for (const size of SIZES) {
       // Nothing here promises installing from a link: that needs the catalog too.
       await expect(note).not.toContainText('ferrocast://')
       await expect(note.getByRole('button', { name: 'Check again' })).toBeVisible()
-      await expect(note.getByRole('link', { name: 'Browse built-in designs' })).toBeVisible()
+      await expect(note.getByRole('button', { name: 'Browse built-in designs' })).toBeVisible()
       await expect.poll(() => noSidewaysScroll(page)).toBe(true)
       // A real outage still says to check the connection.
       await page.evaluate(() => window.__ferrocastDemo?.setStoreFault('unreachable'))
@@ -117,28 +86,26 @@ for (const size of SIZES) {
       await page.evaluate(() => window.__ferrocastDemo?.setStoreFault(null))
     })
 
-    test('Store: plain words (no internal names), and Reset brings the Trust filters back', async ({
+    test('Store: plain words (no internal names) on the list, the pages and the link dialog', async ({
       page,
     }) => {
       const jargon = /\bp2e\b|WGSL|WASM|SHA-256/i
       await open(page, 'store', 'autoplay=0&latency=0')
       await expect(page.getByTestId('store-card-soft-dimmer-shader')).toBeVisible()
-      // The list: cards, chips, the rail.
+      // The list: cards and chips.
       expect(await page.locator('#main').innerText()).not.toMatch(jargon)
-      await expect(page.getByText('Shader (sandboxed)').first()).toBeVisible()
-      // The rail's note about local installs shows from the desktop widths up.
-      if (size.width >= 1024)
-        await expect(page.getByText('Verified on this PC').first()).toBeVisible()
+      await expect(
+        page.getByTestId('store-card-soft-dimmer-shader').getByText('Plugin · shader'),
+      ).toBeVisible()
       // An item's own page, for an alert and a shader.
       for (const id of ['arcade-ticker-alert', 'soft-dimmer-shader']) {
         await page.evaluate((i) => {
-          window.location.hash = `#/store/item/${i}`
+          window.location.hash = `#/store/${i}`
         }, id)
         const detail = page.getByTestId('store-item-detail')
         await expect(detail).toBeVisible()
         expect(await detail.innerText()).not.toMatch(/\bp2e\b|WGSL|WASM/i)
-        await page.keyboard.press('Escape')
-        await expect(detail).toHaveCount(0)
+        await expect(detail.getByText('Verified on this PC')).toBeVisible()
       }
       // What a link says it will check.
       await page.evaluate(() => {
@@ -149,15 +116,6 @@ for (const size of SIZES) {
       expect(await dlg.innerText()).not.toMatch(jargon)
       await dlg.getByRole('button', { name: 'Cancel' }).click()
       await expect(dlg).toHaveCount(0)
-
-      // Reset filters: both Trust boxes are back, with the category and search.
-      await page.getByLabel('Pure data').uncheck()
-      await page.getByLabel('Sandboxed', { exact: true }).uncheck()
-      await expect(page.getByText('No store items match that search')).toBeVisible()
-      await page.getByRole('button', { name: 'Reset filters' }).click()
-      await expect(page.getByLabel('Pure data')).toBeChecked()
-      await expect(page.getByLabel('Sandboxed', { exact: true })).toBeChecked()
-      await expect(page.getByTestId('store-card-aurora-pulse')).toBeVisible()
     })
   })
 }

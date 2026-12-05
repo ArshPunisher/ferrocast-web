@@ -997,7 +997,7 @@ function AlertDesignButton() {
   const id = active.data?.design_id
   return (
     <a
-      href={id ? href({ name: 'designer', id }) : href({ name: 'designs' })}
+      href={id ? href({ name: 'designer', id }) : href({ name: 'store', kind: 'alert' })}
       className="fc-press inline-flex h-8 items-center gap-1.5 rounded-control border border-line-strong bg-surface-3 px-3 text-[14.5px] font-semibold whitespace-nowrap text-text hover:border-text-3 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
     >
       <PaintBrushBroad size={16} aria-hidden="true" />

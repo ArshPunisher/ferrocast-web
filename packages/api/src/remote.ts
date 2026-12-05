@@ -306,8 +306,9 @@ export const REMOTE_SCREENS: Record<RemoteRole, readonly string[] | 'all-but'> =
   mod: ['chat', 'moderation'],
   owner: 'all-but',
 }
-/** Screens an owner's phone doesn't get (everything in them needs the PC itself). */
-export const OWNER_HIDDEN_SCREENS: readonly string[] = ['import', 'store']
+/** Screens an owner's phone doesn't get (everything in them needs the PC itself). The Store
+ *  screen is not one: it is also where the designs are (the catalog part stays on the PC). */
+export const OWNER_HIDDEN_SCREENS: readonly string[] = ['import']
 /** Settings sections an owner's phone doesn't get. */
 export const OWNER_HIDDEN_SETTINGS: readonly string[] = [
   'accounts',

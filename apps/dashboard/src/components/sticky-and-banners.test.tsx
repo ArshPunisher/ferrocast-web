@@ -13,8 +13,6 @@ import { SourcePanel } from './studio/desk/source-panel'
 import { Alerts } from '../screens/Alerts'
 import { Settings } from '../screens/Settings'
 import { Designer } from '../screens/Designer'
-import { Designs } from '../screens/Designs'
-import { Store } from '../screens/Store'
 import { Onboarding } from '../screens/Onboarding'
 import { VerticalTab } from './studio/vertical'
 
@@ -262,26 +260,10 @@ describe('Chrome CSS custom property coordination and viewport height/sticky cla
     expect(stageGrid.className).toContain('clamp(')
   })
 
-  it('Designs, Store, and Studio Vertical clear sticky header via --fc-top', async () => {
+  it('Studio Vertical clears the sticky header via --fc-top', async () => {
     makeClient({ studioEngine: true })
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
-
-    await act(async () => {
-      root!.render(<Designs tab="alerts" />)
-    })
-    await flushUntil(() => !!host.querySelector('aside[aria-label="Filters"]'))
-    const designsFilters = host.querySelector<HTMLElement>('aside[aria-label="Filters"]')!
-    expect(designsFilters.className).not.toContain('lg:top-3')
-    expect(designsFilters.className).toContain('var(--fc-top,56px)')
-
-    await act(async () => {
-      root!.render(<Store route={{ name: 'store' }} />)
-    })
-    await flushUntil(() => !!host.querySelector('aside[aria-label="Store filters"]'))
-    const storeFilters = host.querySelector<HTMLElement>('aside[aria-label="Store filters"]')!
-    expect(storeFilters.className).not.toContain('lg:top-3')
-    expect(storeFilters.className).toContain('var(--fc-top,56px)')
 
     await act(async () => {
       root!.render(<VerticalTab />)

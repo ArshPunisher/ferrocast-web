@@ -1,9 +1,11 @@
-// The Themes library: what the Themes tab shows. Cloud Store themes, the built-ins and the
-// streamer's own are merged into one list of entries, then filtered by genre pill and search and
-// sorted. Pure functions (no React, no network) so every rule is tested without a browser.
+// The Store catalog: what the Store's "All designs" and "My designs" tabs show. Online Store packs
+// (every kind), the built-in designs and the streamer's own are merged into one list of entries,
+// then narrowed by a kind chip and a search, and sorted. Pure functions (no React, no network) so
+// every rule is tested without a browser.
 
 import type {
   Design,
+  StoreCategory,
   StoreInstalledItem,
   StoreItem,
   StoreUndoSummary,
@@ -28,12 +30,31 @@ export const PILL_LABEL = Object.fromEntries(PILLS.map((p) => [p.id, p.label])) 
   string
 >
 
-export type SortId = 'featured' | 'used' | 'newest' | 'name'
-export const SORT_LABEL: Record<SortId, string> = {
-  featured: 'Featured',
-  used: 'Most used',
-  newest: 'Newest',
-  name: 'Name',
+/** What a card or a page is: the Store's own categories. */
+export type EntryKind = StoreCategory
+
+/** The chips above the grid. Each one narrows by kind, by what is on this PC, or by where it is from. */
+export const CHIPS = [
+  { id: 'all', label: 'All' },
+  { id: 'theme', label: 'Themes' },
+  { id: 'alert', label: 'Alerts' },
+  { id: 'widget', label: 'Widgets' },
+  { id: 'overlay', label: 'Overlays' },
+  { id: 'plugin', label: 'Plugins' },
+  { id: 'installed', label: 'Installed' },
+  { id: 'builtin', label: 'Built-in' },
+] as const
+export type ChipId = (typeof CHIPS)[number]['id']
+const CHIP_IDS: readonly string[] = CHIPS.map((c) => c.id)
+export const isChipId = (v: unknown): v is ChipId => typeof v === 'string' && CHIP_IDS.includes(v)
+
+/** One word for each kind (the line under a card's name). */
+export const KIND_NAME: Record<EntryKind, string> = {
+  theme: 'Theme',
+  alert: 'Alert',
+  widget: 'Widget',
+  overlay: 'Overlay',
+  plugin: 'Plugin',
 }
 
 export type EntrySource = 'store' | 'builtin' | 'mine'
@@ -43,22 +64,29 @@ export type EntryState = 'available' | 'installed' | 'update' | 'builtin' | 'min
 export interface LibraryEntry {
   /** `store:<item id>` or `design:<design id>`. */
   key: string
+  /** The id the item's page lives at (`#/store/<slug>`): the Store item's id, or the design's. */
+  slug: string
   source: EntrySource
+  kind: EntryKind
   state: EntryState
   name: string
   summary: string
   pills: PillId[]
   vertical: boolean
-  /** Null while the store has not told (an item without a preview design). */
+  /** Themes only. Null while the store has not told (an item without a preview design). */
   scenes: number | null
   alerts: boolean
   creatorId: string | null
   /** Store installs, when the store gives them; built-ins and your own have none. */
   installs: number | null
-  /** The theme to preview, use or restyle: the installed copy, else the store's preview. */
-  design: ThemeDesign | null
-  /** The theme copies on this PC (landscape first), one per layout; empty when none is installed. */
+  /** What to draw and use: the copy on this PC, else the store's preview design. Null for what has
+   *  no design to draw (a plugin, a sandboxed custom alert). */
+  design: Design | null
+  /** The theme copies on this PC (landscape first), one per layout; empty when none is installed
+   *  (and for every kind but themes). */
   layouts: ThemeDesign[]
+  /** Every design of the item that is on this PC (a built-in's or your own: that one design). */
+  localDesigns: Design[]
   /** True when `design` is a copy on this PC (built-in, yours, or installed from the store). */
   local: boolean
   store: StoreItem | null
@@ -147,6 +175,12 @@ const TAG_PILL: Record<string, PillId> = {
 
 const isTheme = (d: Design | null | undefined): d is ThemeDesign => d?.kind === 'theme'
 
+/** The kind a design is listed under: a small scene (a rotator, a countdown) is a widget. */
+export function designKind(d: Design): EntryKind {
+  if (d.kind === 'scene') return d.content.width < 1280 ? 'widget' : 'overlay'
+  return d.kind
+}
+
 /** A scene taller than wide: the theme has a layout for a vertical canvas. */
 export function hasVerticalScene(d: ThemeDesign | null): boolean {
   return !!d && d.content.scenes.some((s) => s.height > s.width)
@@ -208,7 +242,7 @@ function storePills(item: StoreItem, design: ThemeDesign | null, vertical: boole
 
 export interface LibraryInput {
   designs: readonly Design[]
-  /** The Store's themes (other kinds are ignored); empty offline or while the catalog is empty. */
+  /** The Store's items, every kind; empty offline or while the catalog is empty. */
   items: readonly StoreItem[]
   installed: readonly StoreInstalledItem[]
 }
@@ -216,43 +250,44 @@ export interface LibraryInput {
 export function buildLibrary({ designs, items, installed }: LibraryInput): LibraryEntry[] {
   const out: LibraryEntry[] = []
   const installedBy = new Map(installed.map((r) => [r.item_id, r]))
-  // A theme the Store installed is one card (the store's), not also one under "mine": but only
+  // What the Store installed is one card (the store's), not also one under "mine": but only
   // while that card is on screen. If the catalog could not be read (no items), the installed
   // copies stay under "mine" instead of vanishing.
-  const ownedByStore = new Set(
-    items.filter((i) => i.kind === 'theme').flatMap((i) => installedBy.get(i.id)?.design_ids ?? []),
-  )
+  const ownedByStore = new Set(items.flatMap((i) => installedBy.get(i.id)?.design_ids ?? []))
 
   for (const item of items) {
-    if (item.kind !== 'theme') continue
     const rec = installedBy.get(item.id) ?? null
-    const layouts = rec
-      ? orderLayouts(
-          designs.filter((d): d is ThemeDesign => isTheme(d) && rec.design_ids.includes(d.id)),
-        )
-      : []
-    const local = layouts[0] ?? null
-    const preview = isTheme(item.preview.design) ? item.preview.design : null
+    const owned = rec ? designs.filter((d) => rec.design_ids.includes(d.id)) : []
+    const layouts = item.kind === 'theme' ? orderLayouts(owned.filter(isTheme)) : []
+    const localDesigns = item.kind === 'theme' ? layouts : owned
+    const local = localDesigns[0] ?? null
+    const previewDesign = item.preview.design ?? null
+    // A theme pack previews as a theme; any other kind as whatever its preview design is.
+    const preview = item.kind === 'theme' && !isTheme(previewDesign) ? null : previewDesign
     const design = local ?? preview
+    const theme = isTheme(design) ? design : null
     const vertical =
-      hasVerticalScene(design) ||
+      hasVerticalScene(theme) ||
       layouts.some(hasVerticalScene) ||
       item.tags.some((t) => TAG_PILL[t.toLowerCase()] === 'vertical')
     const updating = !!rec && (item.update_available || rec.update_available)
     out.push({
       key: `store:${item.id}`,
+      slug: item.id,
       source: 'store',
+      kind: item.kind,
       state: updating ? 'update' : rec || item.installed_version ? 'installed' : 'available',
       name: item.title,
       summary: item.summary,
-      pills: storePills(item, design, vertical),
+      pills: storePills(item, theme, vertical),
       vertical,
-      scenes: design ? design.content.scenes.length : null,
-      alerts: !!design?.content.alert_design,
+      scenes: theme ? theme.content.scenes.length : null,
+      alerts: !!theme?.content.alert_design,
       creatorId: item.creator_id,
       installs: item.stats.installs,
       design,
       layouts,
+      localDesigns,
       local: !!local,
       store: item,
       installed: rec,
@@ -266,134 +301,154 @@ export function buildLibrary({ designs, items, installed }: LibraryInput): Libra
 
   let registry = 0
   for (const d of designs) {
-    if (!isTheme(d)) continue
+    const theme = isTheme(d) ? d : null
+    const vertical = hasVerticalScene(theme)
+    const common = {
+      slug: d.id,
+      kind: designKind(d),
+      pills: derivePills(
+        d.tags.style,
+        d.tags.motion,
+        d.built_in ? (BUILTIN_PILLS[d.id] ?? []) : [],
+        vertical,
+      ),
+      vertical,
+      scenes: theme ? theme.content.scenes.length : null,
+      alerts: !!theme?.content.alert_design,
+      creatorId: null,
+      installs: null,
+      design: d,
+      layouts: theme ? [theme] : [],
+      localDesigns: [d],
+      local: true,
+      store: null,
+      installed: null,
+      tags: [],
+    }
     if (d.built_in) {
-      const vertical = hasVerticalScene(d)
       const rank = FEATURED_BUILTINS.indexOf(d.id)
       out.push({
+        ...common,
         key: `design:${d.id}`,
         source: 'builtin',
         state: 'builtin',
         name: d.name,
         summary: d.description,
-        pills: derivePills(d.tags.style, d.tags.motion, BUILTIN_PILLS[d.id] ?? [], vertical),
-        vertical,
-        scenes: d.content.scenes.length,
-        alerts: !!d.content.alert_design,
-        creatorId: null,
-        installs: null,
-        design: d,
-        layouts: [d],
-        local: true,
-        store: null,
-        installed: null,
         addedAt: registry,
         registryIndex: registry,
         featured: rank !== -1,
         featuredRank: rank === -1 ? FEATURED_BUILTINS.length : rank,
-        tags: [],
       })
       registry += 1
     } else if (!ownedByStore.has(d.id)) {
-      const vertical = hasVerticalScene(d)
       out.push({
+        ...common,
         key: `design:${d.id}`,
         source: 'mine',
         state: 'mine',
         name: d.name,
-        summary: d.description || 'Your own theme.',
-        pills: derivePills(d.tags.style, d.tags.motion, [], vertical),
-        vertical,
-        scenes: d.content.scenes.length,
-        alerts: !!d.content.alert_design,
-        creatorId: null,
-        installs: null,
-        design: d,
-        layouts: [d],
-        local: true,
-        store: null,
-        installed: null,
+        summary: d.description || (d.origin.from ? `From ${d.origin.from}.` : 'Your own design.'),
         addedAt: Math.max(d.updated_at, d.created_at, 1),
         registryIndex: -1,
         featured: false,
         featuredRank: 0,
-        tags: [],
       })
     }
   }
   return out
 }
 
+/** The entry whose page is `#/store/<slug>`: the Store's pack first, else the design. */
+export function findEntry(entries: readonly LibraryEntry[], slug: string): LibraryEntry | null {
+  return (
+    entries.find((e) => e.source === 'store' && e.slug === slug) ??
+    entries.find((e) => e.source !== 'store' && e.slug === slug) ??
+    null
+  )
+}
+
+/** What "All designs" holds: everything but your own (those have their own tab). */
+export const catalogEntries = (all: readonly LibraryEntry[]): LibraryEntry[] =>
+  all.filter((e) => e.source !== 'mine')
+
+/** Whether an entry belongs under a chip. */
+export function inChip(e: LibraryEntry, chip: ChipId): boolean {
+  switch (chip) {
+    case 'all':
+      return true
+    case 'installed':
+      return e.source === 'store' && (e.state === 'installed' || e.state === 'update')
+    case 'builtin':
+      return e.source === 'builtin'
+    default:
+      return e.kind === chip
+  }
+}
+
 export function filterEntries(
   entries: readonly LibraryEntry[],
-  opts: { pill: PillId | 'all'; query: string },
+  opts: { chip: ChipId; query: string; vertical?: boolean },
 ): LibraryEntry[] {
   const q = opts.query.trim().toLowerCase()
   return entries.filter((e) => {
-    if (opts.pill !== 'all' && !e.pills.includes(opts.pill)) return false
+    if (!inChip(e, opts.chip)) return false
+    if (opts.vertical && !e.vertical) return false
     if (!q) return true
-    const hay = [e.name, e.summary, ...e.tags, ...e.pills.map((p) => PILL_LABEL[p])]
+    const hay = [
+      e.name,
+      e.summary,
+      KIND_NAME[e.kind],
+      ...e.tags,
+      ...e.pills.map((p) => PILL_LABEL[p]),
+    ]
       .join(' ')
       .toLowerCase()
     return hay.includes(q)
   })
 }
 
-/** "Most used" only when the store really gives install counts. */
-export function canSortByUse(entries: readonly LibraryEntry[]): boolean {
-  return entries.some((e) => e.installs !== null && e.installs > 0)
+/** How many entries each chip holds, whatever the search says. */
+export function chipCounts(entries: readonly LibraryEntry[]): Record<ChipId, number> {
+  const c = Object.fromEntries(CHIPS.map((x) => [x.id, 0])) as Record<ChipId, number>
+  for (const e of entries) for (const x of CHIPS) if (inChip(e, x.id)) c[x.id] += 1
+  return c
 }
 
 const byName = (a: LibraryEntry, b: LibraryEntry) =>
   a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.key.localeCompare(b.key)
 
-/** The tier a card sits in for Featured: featured store packs, featured built-ins, your own, the
- *  rest of the store, the other built-ins. */
+/** The tier a card sits in: featured store packs, featured built-ins, your own, the rest of the
+ *  store, the other built-ins. */
 function tier(e: LibraryEntry): number {
   if (e.source === 'store') return e.featured ? 0 : 3
   if (e.source === 'builtin') return e.featured ? 1 : 4
   return 2
 }
 
-export function sortEntries(entries: readonly LibraryEntry[], sort: SortId): LibraryEntry[] {
-  const list = [...entries]
-  switch (sort) {
-    case 'name':
-      return list.sort(byName)
-    case 'newest':
-      return list.sort((a, b) => b.addedAt - a.addedAt || byName(a, b))
-    case 'used':
-      return list.sort((a, b) => (b.installs ?? -1) - (a.installs ?? -1) || byName(a, b))
-    default:
-      return list.sort((a, b) => {
-        const t = tier(a) - tier(b)
-        if (t) return t
-        if (a.source === 'store') return (b.installs ?? 0) - (a.installs ?? 0) || byName(a, b)
-        if (a.source === 'builtin' && a.featured) return a.featuredRank - b.featuredRank
-        if (a.source === 'builtin') return a.registryIndex - b.registryIndex
-        return b.addedAt - a.addedAt || byName(a, b)
-      })
-  }
+/** Featured first, then the most installed packs; built-ins in the registry's order; yours newest first. */
+export function sortEntries(entries: readonly LibraryEntry[]): LibraryEntry[] {
+  return [...entries].sort((a, b) => {
+    const t = tier(a) - tier(b)
+    if (t) return t
+    if (a.source === 'store') return (b.installs ?? 0) - (a.installs ?? 0) || byName(a, b)
+    if (a.source === 'builtin' && a.featured) return a.featuredRank - b.featuredRank
+    if (a.source === 'builtin') return a.registryIndex - b.registryIndex
+    return b.addedAt - a.addedAt || byName(a, b)
+  })
 }
 
-/** How many entries each pill holds (and `all`), whatever the search says. */
-export function pillCounts(entries: readonly LibraryEntry[]): Record<PillId | 'all', number> {
-  const c = Object.fromEntries(PILLS.map((p) => [p.id, 0])) as Record<PillId | 'all', number>
-  c.all = entries.length
-  for (const e of entries) for (const p of e.pills) c[p] += 1
-  return c
-}
-
-/** What the card's main button does. */
-export type EntryAction = 'install' | 'update' | 'use'
+/** What the card's main button does: get it, update it, use it, or (an installed pack with nothing
+ *  to use, such as a plugin) open its page. */
+export type EntryAction = 'install' | 'update' | 'use' | 'view'
 export function actionOf(e: LibraryEntry): EntryAction {
   if (e.state === 'available') return 'install'
   if (e.state === 'update') return 'update'
+  if (e.state === 'installed' && !e.local) return 'view'
   return 'use'
 }
 
-/** The badge a card wears: where it is from, or where it stands. Never empty. */
-export type EntryBadge = 'Update' | 'Installed' | 'Built-in' | 'Mine' | 'New'
+/** The badge a card wears: where it is from, or where it stands. */
+export type EntryBadge = 'Update' | 'Installed' | 'Built-in' | 'Mine'
 export function badgeOf(e: LibraryEntry): EntryBadge[] {
   const out: EntryBadge[] = []
   if (e.source === 'store') {
@@ -412,78 +467,13 @@ export function undoOf(
   return e.store && lastUndo && lastUndo.item_id === e.store.id ? lastUndo : null
 }
 
-// ---------------------------------------------------------------- posters
-
-export interface Poster {
-  from: string
-  to: string
-  accent: string
-  /** Readable on `from`: near-white or near-black. */
-  ink: string
-}
-
-/** A colour as `#rrggbb`; null for anything else, and for a faint one (a see-through wash on the
- *  scene is not what the scene looks like). */
-const hex6 = (c: unknown): string | null => {
-  if (typeof c !== 'string') return null
-  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})([0-9a-f]{2})?$/i.exec(c.trim())
-  if (!m) return null
-  if (m[2] !== undefined && parseInt(m[2], 16) < 0x99) return null
-  const h = m[1] as string
-  return `#${(h.length === 3 ? h.replace(/./g, (x) => x + x) : h).toLowerCase()}`
-}
-const rgb = (c: string): [number, number, number] => [
-  parseInt(c.slice(1, 3), 16),
-  parseInt(c.slice(3, 5), 16),
-  parseInt(c.slice(5, 7), 16),
-]
-const luma = (c: string) => {
-  const [r, g, b] = rgb(c).map((v) => {
-    const s = v / 255
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-  }) as [number, number, number]
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
-}
-const sat = (c: string) => {
-  const [r, g, b] = rgb(c)
-  const mx = Math.max(r, g, b)
-  const mn = Math.min(r, g, b)
-  return mx === 0 ? 0 : (mx - mn) / mx
-}
-
-const LIGHT_INK = '#f5f7fa'
-const DARK_INK = '#14161a'
-/** Whichever of the light and the dark ink has the higher contrast on `ground`. */
-function readableInk(ground: string): string {
-  const l = luma(ground)
-  const onLight = (luma(LIGHT_INK) + 0.05) / (l + 0.05)
-  const onDark = (l + 0.05) / (luma(DARK_INK) + 0.05)
-  return onDark > onLight ? DARK_INK : LIGHT_INK
-}
-
-/** Colours for a still poster: the scene's own ground and its most colourful fill, so the grid
- *  never has to draw a scene. The ink is whichever of light and dark reads on the ground. */
-export function posterOf(e: LibraryEntry): Poster {
-  const colours: string[] = []
-  const scene =
-    e.design?.content.scenes.find((s) => s.key === 'starting_soon') ?? e.design?.content.scenes[0]
-  const bg = hex6(scene?.background)
-  if (bg) colours.push(bg)
-  for (const w of scene?.layers ?? []) {
-    if (w.kind !== 'layer') continue
-    const c = w.config as unknown as Record<string, unknown>
-    for (const k of ['fill', 'fill2', 'color'] as const) {
-      const v = hex6(c[k])
-      if (v) colours.push(v)
-    }
+/** The line under a card's name: its kind, and what a theme holds. */
+export function metaOf(e: LibraryEntry): string {
+  const bits: string[] = [KIND_NAME[e.kind]]
+  if (e.kind === 'theme' && e.scenes !== null) {
+    bits.push(`${e.scenes} scene${e.scenes === 1 ? '' : 's'}${e.alerts ? ' + alerts' : ''}`)
+  } else if (e.kind === 'plugin' && e.store?.plugin_kind) {
+    bits.push(e.store.plugin_kind === 'effect' ? 'shader' : e.store.plugin_kind)
   }
-  const pal = e.store?.preview.palette.map(hex6).filter((c): c is string => !!c) ?? []
-  const pool = colours.length >= 2 ? colours : [...colours, ...pal]
-  const fallback =
-    e.source === 'mine' ? ['#16191e', '#343a44', '#ffa424'] : ['#101216', '#1d2127', '#33d4ff']
-  const all = pool.length ? pool : fallback
-  const from = all[0] as string
-  const to = all.find((c) => c !== from && Math.abs(luma(c) - luma(from)) > 0.02) ?? from
-  const accent = [...all].sort((a, b) => sat(b) - sat(a))[0] as string
-  return { from, to, accent, ink: readableInk(from) }
+  return bits.join(' · ')
 }

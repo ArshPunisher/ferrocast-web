@@ -88,7 +88,9 @@ export const CLOUD_SCREENS = [
   'alerts',
   'overlays',
   'overlay',
-  'designs',
+  // The Store screen is also where the designs are; in the cloud it shows the built-in and your
+  // own designs (the Store's catalog is the PC's own).
+  'store',
   'designer',
   'bot',
   'community',

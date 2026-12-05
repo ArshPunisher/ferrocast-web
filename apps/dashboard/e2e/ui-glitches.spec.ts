@@ -415,7 +415,6 @@ const ROUTES = [
   'chat',
   'alerts',
   'overlays',
-  'designs',
   'community',
   'bot',
   'history',
@@ -530,18 +529,18 @@ test.describe('Dialogs, toasts and screens', () => {
     await expect(opener).toBeFocused()
   })
 
-  test('the Designs counts do not read 0 while the library loads', async ({ page }) => {
+  test('the Store counts do not read 0 while the library loads', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
-    await open(page, 'designs/alerts', 'autoplay=0&latency=3000')
-    const tab = page.getByRole('navigation', { name: 'Gallery' }).getByRole('link').first()
+    await open(page, 'store?kind=alert', 'autoplay=0&latency=3000')
+    const tab = page.getByRole('navigation', { name: 'Store views' }).getByRole('link').first()
     await expect(tab).toBeVisible()
     const count = tab.locator('span').last()
     await expect(count).toHaveCSS('visibility', 'hidden')
   })
 
-  test('Duplicate & customise stays inside every built-in card at 1280px', async ({ page }) => {
+  test('the buttons stay inside every card at 1280px', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
-    await open(page, 'designs/alerts')
+    await open(page, 'store?kind=alert')
     const cards = page.locator('article')
     await expect(cards.first()).toBeVisible()
     await expect

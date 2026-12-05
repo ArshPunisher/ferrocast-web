@@ -1,13 +1,21 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { open } from './helpers'
 
-test.describe('Community Theme Store (R37)', () => {
+/** The Installed chip: its list of what is installed (with Uninstall) sits under the grid. */
+async function showInstalled(page: Page) {
+  const chip = page
+    .getByRole('group', { name: 'Filter by kind' })
+    .getByRole('button', { name: /^Installed/ })
+  if ((await chip.getAttribute('aria-pressed')) !== 'true') await chip.click()
+}
+
+test.describe('Store (R37)', () => {
   test('browses, searches, filters categories, inspects creator page and local perf score', async ({
     page,
   }) => {
     await open(page, 'store', 'autoplay=0&latency=0')
-    await expect(page.getByRole('heading', { name: 'Community Store', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Store', level: 1 })).toBeVisible()
 
     // Shows catalog items, read-only stats, and local perf pill.
     const aurora = page.getByTestId('store-card-aurora-pulse')
@@ -16,17 +24,17 @@ test.describe('Community Theme Store (R37)', () => {
     await expect(aurora.getByText(/installs/)).toBeVisible()
 
     // Category filter & search.
-    // The rail's rows carry their counts ("Alerts 1").
-    const cats = page.getByRole('group', { name: 'Store categories' })
+    // The chips carry their counts ("Alerts 48").
+    const cats = page.getByRole('group', { name: 'Filter by kind' })
     await cats.getByRole('button', { name: /^Alerts\b/ }).click()
     await expect(page.getByTestId('store-card-arcade-ticker-alert')).toBeVisible()
     await expect(page.getByTestId('store-card-aurora-pulse')).toHaveCount(0)
 
     await cats.getByRole('button', { name: /^All\b/ }).click()
-    await page.getByLabel('Search Community Store').fill('shader')
+    await page.getByLabel('Search designs').fill('shader')
     await expect(page.getByTestId('store-card-soft-dimmer-shader')).toBeVisible()
     await expect(page.getByTestId('store-card-aurora-pulse')).toHaveCount(0)
-    await page.getByLabel('Search Community Store').fill('')
+    await page.getByLabel('Search designs').fill('')
 
     // Creator page navigation + back.
     await page
@@ -35,7 +43,7 @@ test.describe('Community Theme Store (R37)', () => {
       .click()
     await expect(page.getByTestId('store-creator-page')).toBeVisible()
     await expect(page.getByText('@miraatelier')).toBeVisible()
-    await page.getByRole('button', { name: 'Back to Community Store' }).click()
+    await page.getByRole('button', { name: 'Back to Store' }).click()
     await expect(page.getByTestId('store-card-aurora-pulse')).toBeVisible()
   })
 
@@ -70,6 +78,7 @@ test.describe('Community Theme Store (R37)', () => {
     await dlg.getByRole('button', { name: 'Inspect', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Confirm & Install' })).toBeVisible()
     await page.getByRole('button', { name: 'Confirm & Install' }).click()
+    await showInstalled(page)
     await expect(page.getByTestId('installed-row-aurora-pulse')).toBeVisible()
 
     // Simulate catalog update and verify Update -> Undo -> Uninstall -> Undo cleanly.
@@ -78,11 +87,11 @@ test.describe('Community Theme Store (R37)', () => {
     })
     await page.getByRole('button', { name: 'Refresh catalog' }).click()
     await expect(
-      page.getByTestId('store-card-aurora-pulse').getByRole('button', { name: 'Update to 1.3.0' }),
+      page.getByTestId('store-card-aurora-pulse').getByRole('button', { name: /^Update/ }),
     ).toBeVisible()
     await page
       .getByTestId('store-card-aurora-pulse')
-      .getByRole('button', { name: 'Update to 1.3.0' })
+      .getByRole('button', { name: /^Update/ })
       .click()
     await expect(page.getByTestId('installed-row-aurora-pulse').getByText('v1.3.0')).toBeVisible()
 
@@ -123,14 +132,15 @@ test.describe('Community Theme Store (R37)', () => {
       )
       .toBe(false)
 
-    // Detail dialog opens & closes with Escape cleanly, showing sandbox badge.
+    // The item opens as its own page and Back returns to the list.
     await page
       .getByTestId('store-card-arcade-ticker-alert')
-      .getByRole('button', { name: 'Preview' })
+      .getByRole('link', { name: 'Arcade Ticker Alert' })
       .click()
     await expect(page.getByTestId('store-item-detail')).toBeVisible()
-    await page.keyboard.press('Escape')
+    await page.getByRole('link', { name: /Back to Store/ }).click()
     await expect(page.getByTestId('store-item-detail')).toBeHidden()
+    await expect(page.getByTestId('store-card-arcade-ticker-alert')).toBeVisible()
   })
 
   test('store passes axe accessibility checks at 1280px and 375px', async ({ page }) => {
@@ -140,6 +150,7 @@ test.describe('Community Theme Store (R37)', () => {
     const desktopAxe = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa'])
       .exclude('[data-overlay-preview]')
+      .exclude('.fc-alert-host')
       .analyze()
     expect(
       desktopAxe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'),
@@ -149,6 +160,7 @@ test.describe('Community Theme Store (R37)', () => {
     const mobileAxe = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa'])
       .exclude('[data-overlay-preview]')
+      .exclude('.fc-alert-host')
       .analyze()
     expect(
       mobileAxe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'),
@@ -165,14 +177,16 @@ test.describe('Community Theme Store (R37)', () => {
   })
 
   test.describe('what the Store screen shows stays true', () => {
-    const link = (page: import('@playwright/test').Page, uri: string) =>
+    const link = (page: Page, uri: string) =>
       page.evaluate((u) => {
         window.location.hash = `#/store?link=${encodeURIComponent(u)}`
       }, uri)
 
-    const installViaLink = async (page: import('@playwright/test').Page, id: string) => {
+    const installViaLink = async (page: Page, id: string) => {
       await link(page, `ferrocast://store/install/${id}`)
       await page.getByRole('button', { name: 'Confirm & Install' }).click()
+      await expect(page.getByTestId('ferrocast-link-dialog')).toHaveCount(0)
+      await showInstalled(page)
       await expect(page.getByTestId(`installed-row-${id}`)).toBeVisible()
     }
 
@@ -180,13 +194,12 @@ test.describe('Community Theme Store (R37)', () => {
       await open(page, 'store', 'autoplay=0&latency=0')
       await installViaLink(page, 'aurora-pulse')
       await installViaLink(page, 'foundry-goal-widget')
-      await page.getByRole('button', { name: /^Installed/ }).click()
       await expect(page.getByTestId('installed-row-aurora-pulse')).toBeVisible()
       await expect(page.getByTestId('installed-row-foundry-goal-widget')).toBeVisible()
-      await page.getByLabel('Search Community Store').fill('aurora')
+      await page.getByLabel('Search designs').fill('aurora')
       await expect(page.getByTestId('installed-row-aurora-pulse')).toBeVisible()
       await expect(page.getByTestId('installed-row-foundry-goal-widget')).toHaveCount(0)
-      await page.getByLabel('Search Community Store').fill('zzzz')
+      await page.getByLabel('Search designs').fill('zzzz')
       await expect(page.getByText(/No installed items match/)).toBeVisible()
     })
 
@@ -212,12 +225,13 @@ test.describe('Community Theme Store (R37)', () => {
         .click()
       await expect(page.getByTestId('installed-row-aurora-pulse')).toHaveCount(0)
       await page.evaluate(() => {
-        window.location.hash = '#/store/item/aurora-pulse'
+        window.location.hash = '#/store/aurora-pulse'
       })
+      // The pack is no longer on this PC: its page offers Install, never Uninstall.
       const detail = page.getByTestId('store-item-detail')
       await expect(detail).toBeVisible()
       await expect(detail.getByRole('button', { name: 'Uninstall' })).toHaveCount(0)
-      await expect(detail.getByRole('button', { name: 'Install package' })).toBeVisible()
+      await expect(detail.getByRole('button', { name: 'Install' })).toBeVisible()
       await page.evaluate(() => window.__ferrocastDemo?.setStoreFault(null))
     })
 
@@ -258,13 +272,15 @@ test.describe('Community Theme Store (R37)', () => {
       await link(page, 'ferrocast://store/install/aurora-pulse')
       await page.getByRole('button', { name: 'Confirm & Install' }).click()
       await link(page, 'ferrocast://store/install/foundry-goal-widget')
-      await expect(page.getByTestId('installed-row-aurora-pulse')).toBeVisible()
+      await expect(
+        page.getByTestId('store-card-aurora-pulse').getByText('Installed', { exact: true }),
+      ).toBeVisible()
       await expect(page.getByText('Install “Foundry Segmented Goal”?')).toBeVisible()
       await expect(page.getByTestId('ferrocast-link-dialog')).toBeVisible()
     })
 
     test('the color controls have their own names', async ({ page }) => {
-      await open(page, 'store/item/arcade-ticker-alert', 'autoplay=0&latency=0')
+      await open(page, 'store/arcade-ticker-alert', 'autoplay=0&latency=0')
       const detail = page.getByTestId('store-item-detail')
       await expect(detail).toBeVisible()
       const pickers = detail.locator('input[type="color"]')

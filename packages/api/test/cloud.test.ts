@@ -40,14 +40,14 @@ describe('cloud mode', () => {
       'alerts',
       'overlays',
       'overlay',
-      'designs',
+      'store',
       'designer',
       'bot',
       'tips',
       'community',
     ])
       expect(cloudScreenAllowed(s)).toBe(true)
-    for (const s of ['home', 'studio', 'moderation', 'settings', 'history'])
+    for (const s of ['home', 'studio', 'moderation', 'settings', 'history', 'designs'])
       expect(cloudScreenAllowed(s)).toBe(false)
   })
 

@@ -306,7 +306,7 @@ describe('NewOverlayDialog (S6: size first)', () => {
     await click(button('Choose a theme'))
     expect(create).not.toHaveBeenCalled()
     expect(closed.n).toBe(1)
-    expect(location.hash).toContain('designs')
+    expect(location.hash).toBe('#/store?kind=theme')
   })
 
   it('From a theme opens the gallery on Vertical when the size is vertical', async () => {
@@ -315,7 +315,7 @@ describe('NewOverlayDialog (S6: size first)', () => {
     await click(radio('theme'))
     await click(button('Choose a theme'))
     expect(closed.n).toBe(1)
-    expect(location.hash).toBe('#/designs?orientation=vertical')
+    expect(location.hash).toBe('#/store?kind=theme&orientation=vertical')
   })
 
   it('From a theme opens the plain gallery for a wide size', async () => {
@@ -323,7 +323,7 @@ describe('NewOverlayDialog (S6: size first)', () => {
     await click(radio('720p'))
     await click(radio('theme'))
     await click(button('Choose a theme'))
-    expect(location.hash).toBe('#/designs')
+    expect(location.hash).toBe('#/store?kind=theme')
   })
 
   it("asks for a name and shows the engine's name clash under the name", async () => {

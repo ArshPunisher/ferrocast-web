@@ -6,8 +6,8 @@ import { open } from './helpers'
 // up in OBS too", untick a screen, the checklist, Make it yours, the card, and Take it out.
 
 async function useFirstTheme(page: Page) {
-  await open(page, 'designs/themes')
-  await page.getByRole('button', { name: 'Use theme' }).first().click()
+  await open(page, 'store/builtin.lofi-loft')
+  await page.getByRole('button', { name: 'Use theme' }).click()
   return page.getByRole('dialog')
 }
 
@@ -77,8 +77,8 @@ test.describe('theme in OBS', () => {
     const obs = page.locator('#s-obs')
     await obs.getByRole('spinbutton', { name: 'Port' }).fill('4999')
     await obs.getByRole('button', { name: 'Connect OBS' }).click()
-    await page.evaluate(() => (location.hash = '#/designs/themes'))
-    await page.getByRole('button', { name: 'Use theme' }).first().click()
+    await page.evaluate(() => (location.hash = '#/store/builtin.lofi-loft'))
+    await page.getByRole('button', { name: 'Use theme' }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('switch', { name: 'Set it up in OBS too' })).toBeDisabled()
     await dialog.getByRole('button', { name: 'Next' }).click()

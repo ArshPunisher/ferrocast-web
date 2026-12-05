@@ -3,7 +3,13 @@
 
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { CaretLeft, CaretRight, LockKey, Play, Sparkle } from '@phosphor-icons/react'
-import { previewAlert, storeApi, type RenderedAlert, type StoreItem } from '@ferrocast/api'
+import {
+  previewAlert,
+  storeApi,
+  type Design,
+  type RenderedAlert,
+  type StoreItem,
+} from '@ferrocast/api'
 import { Badge, Button, Input } from '@ferrocast/ui'
 import { AlertStage } from '../AlertStage'
 import { DesignStage } from '../design/DesignStage'
@@ -21,7 +27,7 @@ export interface StorePicture {
  * live render of its design is a nearly empty scene: the pictures are what the card should show.
  * Empty when there is no connection yet, in demo mode, or when the item ships no preview picture.
  */
-export function useStorePictures(item: StoreItem): StorePicture[] {
+export function useStorePictures(item: StoreItem | null): StorePicture[] {
   const client = useLive((s) => s.conn?.client) ?? null
   // Demo mode's engine lives in the page: it answers `fetch`, but an `<img>` goes to the
   // network, where 127.0.0.1:47820 has no asset route. No picture is better than a failed request.
@@ -41,14 +47,22 @@ export function useStorePictures(item: StoreItem): StorePicture[] {
     () => auth?.mediaAuthVersion ?? 0,
     () => 0,
   )
+  const itemId = item?.id
+  const assets = item?.assets
   return useMemo(() => {
-    if (!client || demo) return []
+    if (!client || !itemId) return []
+    const pictures = (assets ?? []).filter(
+      (a) => a.role === 'preview' && a.mime.startsWith('image/'),
+    )
+    // Demo: only a picture that carries its own `data:` image can show; any other goes nowhere.
+    if (demo)
+      return pictures
+        .filter((a) => a.url.startsWith('data:image/'))
+        .map((a) => ({ name: a.name, url: a.url }))
     const api = storeApi(client)
-    return (item.assets ?? [])
-      .filter((a) => a.role === 'preview' && a.mime.startsWith('image/'))
-      .map((a) => ({ name: a.name, url: api.assetUrl(item.id, a.name) }))
+    return pictures.map((a) => ({ name: a.name, url: api.assetUrl(itemId, a.name) }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, demo, item.id, item.assets, authVersion])
+  }, [client, demo, itemId, assets, authVersion])
 }
 
 function buildCustomAlertSample(item: StoreItem): RenderedAlert | null {
@@ -81,52 +95,19 @@ function buildCustomAlertSample(item: StoreItem): RenderedAlert | null {
   }
 }
 
-/** Compact live swatch/mini-preview for catalog cards (renders fast, GPU-friendly). */
-export function StoreCardPreview({ item }: { item: StoreItem }) {
+/** A flat colour card from the pack's own palette, for what has nothing to draw (a plugin, a
+ *  sandboxed custom alert) and no picture. */
+export function StoreSwatch({ item }: { item: StoreItem }) {
   const [c0, c1, c2] = item.preview.palette
-  const d = item.preview.design
-  const pictures = useStorePictures(item)
-  const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set())
-  const picture = pictures.find((p) => !failed.has(p.url))
-  if (picture) {
-    return (
-      <div className="relative aspect-video w-full overflow-hidden rounded-[12px] border border-line bg-surface-2">
-        <img
-          key={picture.url}
-          src={picture.url}
-          alt={item.title}
-          loading="lazy"
-          decoding="async"
-          draggable={false}
-          onError={() => setFailed((prev) => new Set(prev).add(picture.url))}
-          className="h-full w-full object-cover"
-        />
-      </div>
-    )
-  }
-  if (d?.kind === 'theme' || d?.kind === 'scene') {
-    return (
-      <div className="relative aspect-video w-full overflow-hidden rounded-[12px] border border-line bg-surface-2">
-        <ScenePreview design={d} lazy className="h-full w-full" />
-      </div>
-    )
-  }
-  if (d?.kind === 'widget') {
-    return (
-      <div className="relative aspect-video w-full overflow-hidden rounded-[12px] border border-line bg-surface-2">
-        <WidgetPreview design={d} lazy className="h-full w-full" />
-      </div>
-    )
-  }
   return (
     <div
-      className="relative flex aspect-video w-full flex-col justify-between overflow-hidden rounded-[12px] border border-line p-3.5"
+      className="relative flex h-full w-full flex-col justify-between p-3.5"
       style={{
         background: `radial-gradient(circle at 20% 20%, color-mix(in srgb, ${c1} 22%, ${c0}), ${c0} 75%)`,
       }}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/45 px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-white/90">
+        <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/60 px-2 py-0.5 font-mono text-[12px] font-semibold tracking-wide text-white/90 uppercase">
           {item.sandboxed ? (
             <LockKey size={12} aria-hidden="true" />
           ) : (
@@ -154,11 +135,83 @@ export function StoreCardPreview({ item }: { item: StoreItem }) {
           {item.preview.headline || item.title}
         </p>
         {item.preview.subline && (
-          <p className="truncate text-[12.5px] text-white/75" title={item.preview.subline}>
+          <p className="truncate text-[13px] text-white/80" title={item.preview.subline}>
             {item.preview.subline}
           </p>
         )}
       </div>
+    </div>
+  )
+}
+
+/**
+ * The picture on every card, in this order: the pack's own preview picture; else the design drawn
+ * still (a scene, a widget or an alert at rest), which plays only while `playing` (the pointer or
+ * keyboard is on its card); else the pack's colour swatch. A picture that fails to load is dropped,
+ * so a card never shows a broken-image icon and never an empty dark box.
+ */
+export function CardThumb({
+  item,
+  design,
+  playing = false,
+}: {
+  item: StoreItem | null
+  design: Design | null
+  playing?: boolean
+}) {
+  const pictures = useStorePictures(item)
+  const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set())
+  const picture = pictures.find((p) => !failed.has(p.url))
+  const alert = useMemo(
+    () =>
+      design?.kind === 'alert'
+        ? previewAlert(design, 'tip', { id: `thumb-${item?.id ?? design.id}` })
+        : null,
+    [design, item?.id],
+  )
+  const title = item?.title ?? design?.name ?? ''
+  let kind: 'picture' | 'still' | 'swatch' = 'swatch'
+  let inner: React.ReactNode = null
+  if (picture) {
+    kind = 'picture'
+    inner = (
+      <img
+        key={picture.url}
+        src={picture.url}
+        alt={title}
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        onError={() => setFailed((prev) => new Set(prev).add(picture.url))}
+        className="h-full w-full object-cover"
+      />
+    )
+  } else if (design?.kind === 'theme' || design?.kind === 'scene') {
+    kind = 'still'
+    inner = <ScenePreview design={design} lazy live={playing} className="absolute inset-0" />
+  } else if (design?.kind === 'widget') {
+    kind = 'still'
+    inner = <WidgetPreview design={design} lazy live={playing} className="absolute inset-0" />
+  } else if (alert) {
+    kind = 'still'
+    inner = (
+      <DesignStage
+        alert={alert}
+        loop={playing}
+        className="rounded-none border-0"
+        label={`${title} preview`}
+      />
+    )
+  } else if (item) {
+    inner = <StoreSwatch item={item} />
+  }
+  return (
+    <div
+      data-testid="card-thumb"
+      data-thumb={kind}
+      className="relative aspect-video w-full overflow-hidden bg-surface-2"
+    >
+      {inner}
     </div>
   )
 }
@@ -320,7 +373,11 @@ export function StoreDetailPreview({ item }: { item: StoreItem }) {
     )
   }
 
-  return <StoreCardPreview item={item} />
+  return (
+    <div className="aspect-video w-full overflow-hidden rounded-panel border border-line">
+      <StoreSwatch item={item} />
+    </div>
+  )
 }
 
 /** The big preview picture with a small row of thumbnails (and prev/next) when there are several. */

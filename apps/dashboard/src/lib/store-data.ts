@@ -1,7 +1,8 @@
-// The Store's themes for the Themes library: the catalog and what is installed, loaded without
-// ever blocking the built-ins, and the four actions (install, update, uninstall, undo) with their
-// toasts. A catalog that can't be read is "offline" (quiet, with a retry); one with nothing in it,
-// or no catalog published yet, is "empty" (not a problem).
+// The Store's catalog for the Store screen: every item and what is installed, loaded without ever
+// blocking the built-in designs, and the four actions (install, update, uninstall, undo) with their
+// toasts. A catalog that can't be read is "offline" (said plainly, with a retry); one with nothing
+// in it, or no catalog published yet, is "empty" (not a problem). Off (cloud mode, a phone): the
+// Store's routes are the PC's own, so nothing is asked.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -18,11 +19,21 @@ import { toast } from '@ferrocast/ui'
 import { useClient } from './hooks'
 import { latestOnly } from './store-state'
 
-export type ThemeStoreStatus = 'loading' | 'ready' | 'empty' | 'offline'
+/** What an action needs of an item: the catalog's item, or a row of what is installed (an installed
+ *  pack stays removable when the catalog can't be read). */
+export type ItemRef = Pick<StoreItem, 'id' | 'title'> & { version?: string }
 
-export interface ThemeStore {
-  status: ThemeStoreStatus
-  /** Store themes only (the library has no use for plugins and alerts). */
+export type StoreDataStatus = 'loading' | 'ready' | 'empty' | 'offline' | 'off'
+
+export interface StoreData {
+  status: StoreDataStatus
+  /** Why the catalog could not be read (null when it could, or when nothing is published yet). */
+  error: unknown
+  /** The catalog address answers "not found": nothing is published yet. */
+  notPublished: boolean
+  /** The catalog snapshot is older than a week. */
+  stale: boolean
+  /** Every item of the catalog, whatever its kind. */
   items: StoreItem[]
   creators: Map<string, StoreCreator>
   installed: StoreInstalledItem[]
@@ -30,17 +41,19 @@ export interface ThemeStore {
   /** The id of the item an action is running for. */
   busyId: string | null
   reload: (fresh?: boolean) => void
-  install: (item: StoreItem) => Promise<StoreMutationResult | null>
-  update: (item: StoreItem) => Promise<StoreMutationResult | null>
-  uninstall: (item: StoreItem) => Promise<StoreMutationResult | null>
+  install: (item: ItemRef) => Promise<StoreMutationResult | null>
+  update: (item: ItemRef) => Promise<StoreMutationResult | null>
+  uninstall: (item: ItemRef) => Promise<StoreMutationResult | null>
   undo: (undo: StoreUndoSummary) => Promise<boolean>
 }
 
 /** `onChanged` runs after an action changed what is installed (the designs list reloads). */
-export function useThemeStore(onChanged: () => void): ThemeStore {
+export function useStoreData(onChanged: () => void, enabled = true): StoreData {
   const client = useClient()
   const api = useMemo(() => storeApi(client), [client])
-  const [status, setStatus] = useState<ThemeStoreStatus>('loading')
+  const [status, setStatus] = useState<StoreDataStatus>(enabled ? 'loading' : 'off')
+  const [error, setError] = useState<unknown>(null)
+  const [stale, setStale] = useState(false)
   const [items, setItems] = useState<StoreItem[]>([])
   const [creators, setCreators] = useState<Map<string, StoreCreator>>(() => new Map())
   const [installed, setInstalled] = useState<StoreInstalledItem[]>([])
@@ -54,6 +67,10 @@ export function useThemeStore(onChanged: () => void): ThemeStore {
 
   const load = useCallback(
     async (fresh: boolean) => {
+      if (!enabled) {
+        setStatus('off')
+        return
+      }
       const gen = loads.current.next()
       setStatus((s) => (s === 'ready' || s === 'empty' ? s : 'loading'))
       const [cat, inst] = await Promise.allSettled([api.catalog(fresh), api.installed()])
@@ -64,23 +81,26 @@ export function useThemeStore(onChanged: () => void): ThemeStore {
       }
       if (cat.status === 'fulfilled') {
         const c = cat.value
-        const themes = c.items.filter((i) => i.kind === 'theme')
-        setItems(themes)
+        setItems(c.items)
         setCreators(new Map(c.creators.map((x) => [x.id, x])))
         setInstalled(c.installed)
         setLastUndo(c.last_undo)
-        setStatus(themes.length === 0 ? 'empty' : 'ready')
+        setStale(!!c.stale)
+        setError(null)
+        setStatus(c.items.length === 0 ? 'empty' : 'ready')
         return
       }
       if (catalogNotPublished(cat.reason)) {
         // Nothing published at the Store's address yet: the internet is fine, there is just
         // nothing to show. Same as an empty catalog.
         setItems([])
+        setError(null)
+        setStale(false)
         setStatus('empty')
         return
       }
       // Offline or refused: keep what was last read (its flags follow the installed list that did
-      // load), and say so quietly.
+      // load), and say so.
       if (inst.status === 'fulfilled') {
         const rows = inst.value
         setItems((prev) =>
@@ -94,9 +114,10 @@ export function useThemeStore(onChanged: () => void): ThemeStore {
           }),
         )
       }
+      setError(cat.reason)
       setStatus('offline')
     },
-    [api],
+    [api, enabled],
   )
 
   useEffect(() => {
@@ -106,7 +127,7 @@ export function useThemeStore(onChanged: () => void): ThemeStore {
   }, [load])
 
   const run = useCallback(
-    async <T>(item: StoreItem, task: () => Promise<T>, done: (r: T) => void): Promise<T | null> => {
+    async <T>(item: ItemRef, task: () => Promise<T>, done: (r: T) => void): Promise<T | null> => {
       setBusyId(item.id)
       try {
         const res = await task()
@@ -127,6 +148,9 @@ export function useThemeStore(onChanged: () => void): ThemeStore {
 
   return {
     status,
+    error,
+    notPublished: status === 'empty' && error === null && items.length === 0,
+    stale,
     items,
     creators,
     installed,
@@ -141,7 +165,9 @@ export function useThemeStore(onChanged: () => void): ThemeStore {
           toast({
             tone: 'ok',
             message: `${r.installed?.title ?? item.title} installed.`,
-            hint: 'It is in your themes now. Undo is one click away.',
+            hint: r.designs.length
+              ? `${r.designs.length} design${r.designs.length === 1 ? '' : 's'} added. One-click Undo is ready.`
+              : 'One-click Undo is ready.',
           }),
       ),
     update: (item) =>
@@ -151,7 +177,7 @@ export function useThemeStore(onChanged: () => void): ThemeStore {
         (r) =>
           toast({
             tone: 'ok',
-            message: `Updated ${r.installed?.title ?? item.title} to v${r.installed?.version ?? item.version}.`,
+            message: `Updated ${r.installed?.title ?? item.title} to v${r.installed?.version ?? item.version ?? ''}.`,
           }),
       ),
     uninstall: (item) =>

@@ -6,7 +6,7 @@ import { FerroClient, type StoreAsset, type StoreItem } from '@ferrocast/api'
 import { DEMO_TOKEN, DemoEngine } from '@ferrocast/api/demo'
 import { BUILTINS } from '@ferrocast/designs'
 import { useLive } from '../../lib/store'
-import { StoreCardPreview, StoreDetailPreview } from './StorePreviews'
+import { CardThumb, StoreDetailPreview } from './StorePreviews'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -22,6 +22,11 @@ function asset(name: string, role: StoreAsset['role'] = 'preview', mime = 'image
 async function catalogItem(id: string, assets: StoreAsset[]): Promise<StoreItem> {
   const { items } = await client.request<{ items: StoreItem[] }>('GET', '/api/v1/store/catalog')
   return { ...items.find((i) => i.id === id)!, assets }
+}
+
+/** The card picture of a Store pack the way the grid draws it. */
+function Thumb({ item, playing }: { item: StoreItem; playing?: boolean }) {
+  return <CardThumb item={item} design={item.preview.design ?? null} playing={playing ?? false} />
 }
 
 async function render(node: React.ReactNode): Promise<HTMLElement> {
@@ -62,7 +67,7 @@ describe('Store card and detail pictures', () => {
       asset('landscape-starting_soon.webp'),
       asset('landscape-live.webp'),
     ])
-    const host = await render(<StoreCardPreview item={item} />)
+    const host = await render(<Thumb item={item} />)
     const img = host.querySelector('img')!
     expect(img).not.toBeNull()
     expect(img.getAttribute('src')).toBe(
@@ -79,7 +84,7 @@ describe('Store card and detail pictures', () => {
   it('demo mode requests no picture: the in-browser engine has no HTTP asset route', async () => {
     const item = await catalogItem('aurora-pulse', [asset('landscape-starting_soon.webp')])
     useLive.setState({ conn: { client, mode: 'demo' } as never })
-    const card = await render(<StoreCardPreview item={item} />)
+    const card = await render(<Thumb item={item} />)
     expect(card.querySelector('img')).toBeNull()
     expect(card.firstElementChild?.className).toContain('aspect-video')
     const detail = await render(<StoreDetailPreview item={item} />)
@@ -130,7 +135,7 @@ describe('Store card and detail pictures', () => {
         },
       },
     } as unknown as StoreItem
-    const host = await render(<StoreCardPreview item={item} />)
+    const host = await render(<Thumb item={item} />)
     const shadow = host.querySelector('[data-overlay-preview] > div')?.shadowRoot
     expect(shadow).toBeTruthy()
     // The pack's media is not on this PC before install, so whatever picture the preview tried
@@ -145,18 +150,18 @@ describe('Store card and detail pictures', () => {
 
   it('the card falls back to the live preview when there is no preview picture', async () => {
     const item = await catalogItem('aurora-pulse', [asset('clip.webm', 'media', 'video/webm')])
-    const host = await render(<StoreCardPreview item={item} />)
+    const host = await render(<Thumb item={item} />)
     expect(host.querySelector('img')).toBeNull()
     expect(host.firstElementChild?.className).toContain('aspect-video')
     // A picture asset that is not an image is not used either.
     const odd = await catalogItem('aurora-pulse', [asset('a.bin', 'preview', 'application/zip')])
-    await act(async () => root!.render(<StoreCardPreview item={odd} />))
+    await act(async () => root!.render(<Thumb item={odd} />))
     expect(host.querySelector('img')).toBeNull()
   })
 
   it('the card falls back to the live preview when the picture fails to load', async () => {
     const item = await catalogItem('aurora-pulse', [asset('landscape-starting_soon.webp')])
-    const host = await render(<StoreCardPreview item={item} />)
+    const host = await render(<Thumb item={item} />)
     const img = host.querySelector('img')!
     await act(async () => {
       img.dispatchEvent(new Event('error'))
@@ -211,5 +216,43 @@ describe('Store card and detail pictures', () => {
       thumbB.dispatchEvent(new Event('error'))
     })
     expect(big().src).toContain('/c.webp')
+  })
+
+  it('demo mode shows a picture that carries its own image, and drops one that is not an image', async () => {
+    useLive.setState({ conn: { client, mode: 'demo' } as never })
+    const own = {
+      ...asset('p.png', 'preview', 'image/png'),
+      url: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E',
+    }
+    const item = await catalogItem('aurora-pulse', [own])
+    const host = await render(<Thumb item={item} />)
+    expect(host.querySelector('[data-thumb="picture"]')).not.toBeNull()
+    const img = host.querySelector('img')!
+    expect(img.getAttribute('src')).toBe(own.url)
+    await act(async () => {
+      img.dispatchEvent(new Event('error'))
+    })
+    // No broken icon: the still drawing of its design takes the place.
+    expect(host.querySelector('img')).toBeNull()
+    expect(host.querySelector('[data-thumb="still"]')).not.toBeNull()
+  })
+
+  it('a card is never an empty box: a design draws still, a plugin shows its swatch', async () => {
+    const item = await catalogItem('aurora-pulse', [])
+    const plugin = {
+      ...item,
+      kind: 'plugin',
+      preview: { ...item.preview, design: null },
+    } as StoreItem
+    const swatch = await render(<Thumb item={plugin} />)
+    expect(swatch.querySelector('[data-thumb="swatch"]')?.textContent).toContain(
+      plugin.preview.headline || plugin.title,
+    )
+    for (const kind of ['alert', 'widget', 'theme'] as const) {
+      const d = BUILTINS.find((x) => x.kind === kind)!
+      const host = await render(<CardThumb item={null} design={d} />)
+      expect(host.querySelector('[data-thumb="still"]'), kind).not.toBeNull()
+      expect(host.querySelector('[data-thumb="still"]')!.childElementCount, kind).toBeGreaterThan(0)
+    }
   })
 })

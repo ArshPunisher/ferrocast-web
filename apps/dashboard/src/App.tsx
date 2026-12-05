@@ -44,7 +44,7 @@ import {
   togglePreviewLock,
   zoomView,
 } from './components/studio/desk/preview'
-import { parseRoute, useRoute } from './lib/router'
+import { parseRoute, useLegacyRedirect, useRoute } from './lib/router'
 import { Shell } from './components/Shell'
 import { Home } from './screens/Home'
 import { StudioGlobal } from './components/studio/moments'
@@ -70,7 +70,6 @@ const Bot = lazy(() => import('./screens/Bot').then((m) => ({ default: m.Bot }))
 const Community = lazy(() => import('./screens/Community').then((m) => ({ default: m.Community })))
 const Recap = lazy(() => import('./screens/Recap').then((m) => ({ default: m.Recap })))
 const Tips = lazy(() => import('./screens/Tips').then((m) => ({ default: m.Tips })))
-const Designs = lazy(() => import('./screens/Designs').then((m) => ({ default: m.Designs })))
 const Designer = lazy(() => import('./screens/Designer').then((m) => ({ default: m.Designer })))
 const Store = lazy(() => import('./screens/Store').then((m) => ({ default: m.Store })))
 const Import = lazy(() => import('./screens/Import').then((m) => ({ default: m.Import })))
@@ -119,6 +118,8 @@ export function App() {
   const remoteNow = useLive((s) => s.remote)
   const safeMode = useLive((s) => s.status?.safe_mode ?? null)
   const route = useRoute()
+  // An old `#/designs` address becomes the Store address it now means.
+  useLegacyRedirect()
 
   // StrictMode (and "Try again") can start a boot while another is still running; only
   // the newest one may change what's on screen.
@@ -439,9 +440,6 @@ export function App() {
       break
     case 'import':
       screen = <Import source={shown.source} demo={isDemo} />
-      break
-    case 'designs':
-      screen = <Designs tab={shown.tab ?? 'themes'} orientation={shown.orientation} />
       break
     case 'designer':
       screen = <Designer id={shown.id} />

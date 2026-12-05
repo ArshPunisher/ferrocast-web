@@ -141,7 +141,7 @@ for (const view of VIEWS) {
       await card(page, 'From a theme').click()
       await expect(dialog.getByLabel('Name', { exact: true })).toHaveCount(0)
       await dialog.getByRole('button', { name: 'Choose a theme' }).click()
-      await expect.poll(() => page.url()).toContain('#/designs')
+      await expect.poll(() => page.url()).toContain('#/store?kind=theme')
       await open(page, 'overlays')
       await expect(page.getByRole('heading', { level: 2 })).toHaveCount(2)
     })

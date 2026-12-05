@@ -71,16 +71,15 @@ describe('Store: an item for a newer Ferrocast', () => {
     })
     await flushUntil(() => !!host.querySelector('[data-testid="store-card-aurora-pulse"]'))
     const card = host.querySelector<HTMLElement>('[data-testid="store-card-aurora-pulse"]')!
-    const btns = () => [...card.querySelectorAll<HTMLButtonElement>('button')]
-    const needs = btns().find((b) => b.textContent?.trim() === 'Needs Ferrocast 99.0.0 or later')
-    expect(needs?.disabled).toBe(true)
-    expect(btns().some((b) => b.textContent?.trim() === 'Install')).toBe(false)
+    // The card says why in words, and its one button is switched off.
+    expect(card.textContent).toContain('Needs Ferrocast 99.0.0 or later')
+    const btn = card.querySelector<HTMLButtonElement>('button')!
+    expect(btn.disabled).toBe(true)
     // An item this Ferrocast can use still installs.
     const other = host.querySelector<HTMLElement>('[data-testid="store-card-intermission-slate"]')!
-    expect(
-      [...other.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Install'),
-    ).toBe(true)
-    // The detail dialog: the same note, no "Install package".
+    expect(other.querySelector<HTMLButtonElement>('button')?.disabled).toBe(false)
+    expect(other.textContent).toContain('Get')
+    // Its own page: the same note as the main button, no Install.
     await act(async () => {
       root!.render(
         <>
@@ -89,13 +88,15 @@ describe('Store: an item for a newer Ferrocast', () => {
         </>,
       )
     })
-    await flushUntil(() => !!document.querySelector('dialog[open]'))
-    const dlg = document.querySelector('dialog[open]')!
-    const dlgBtns = [...dlg.querySelectorAll<HTMLButtonElement>('button')]
+    await flushUntil(() => !!host.querySelector('[data-testid="store-item-detail"]'))
+    const names = () => [
+      ...host.querySelectorAll<HTMLButtonElement>('[data-testid="item-actions"] button'),
+    ]
     expect(
-      dlgBtns.find((b) => b.textContent?.trim() === 'Needs Ferrocast 99.0.0 or later')?.disabled,
+      names().find((b) => b.textContent?.trim() === 'Needs Ferrocast 99.0.0 or later')?.disabled,
     ).toBe(true)
-    expect(dlgBtns.some((b) => /Install package/.test(b.textContent ?? ''))).toBe(false)
+    // The disabled note is the one and only action: no Install, no Get.
+    expect(names().map((b) => b.textContent?.trim())).toEqual(['Needs Ferrocast 99.0.0 or later'])
   })
 
   it('an installed item whose update needs a newer Ferrocast can still be uninstalled', async () => {
@@ -115,18 +116,13 @@ describe('Store: an item for a newer Ferrocast', () => {
         </>,
       )
     })
-    await flushUntil(() => !!document.querySelector('dialog[open]'))
+    await flushUntil(() => !!host.querySelector('[data-testid="store-item-detail"]'))
     const names = () =>
-      [...document.querySelectorAll('dialog[open] button')].map((b) => b.textContent?.trim())
+      [...host.querySelectorAll('[data-testid="item-actions"] button')].map((b) =>
+        b.textContent?.trim(),
+      )
     await flushUntil(() => names().includes('Uninstall'))
     expect(names().join('|')).toContain('Needs Ferrocast 99.0.0 or later')
     expect(names().some((n) => /^Update to/.test(n ?? ''))).toBe(false)
-    // The card keeps Uninstall too.
-    const card = host.querySelector('[data-testid="store-card-aurora-pulse"]')!
-    expect(
-      [...card.querySelectorAll('button')].some((b) =>
-        b.textContent?.trim().startsWith('Uninstall'),
-      ),
-    ).toBe(true)
   })
 })
