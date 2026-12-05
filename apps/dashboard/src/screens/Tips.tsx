@@ -68,6 +68,7 @@ import { useUnsavedWarning } from '../lib/unsaved'
 import { isCloud } from '../lib/boot'
 import { useLive } from '../lib/store'
 import { externalLink } from '../lib/external'
+import { href } from '../lib/router'
 
 // How tips work: the streamer makes their own payment page with each provider, pastes its
 // link here, points the provider's webhook at the address Ferrocast shows, and pastes that
@@ -504,6 +505,9 @@ export function Tips() {
   }
 
   const providersOn = TIP_PROVIDER_KEYS.filter((k) => saved[k]).map((k) => TIP_PROVIDER_NAMES[k])
+  const testProviders = TIP_PROVIDER_KEYS.filter((k) => saved[k]?.test_mode).map(
+    (k) => TIP_PROVIDER_NAMES[k],
+  )
   const enter = reduce ? { opacity: 0 } : { opacity: 0, y: 6 }
 
   return (
@@ -512,6 +516,19 @@ export function Tips() {
         title="Tips"
         description="Tips go straight to you via Razorpay, Ko-fi or Stripe. Ferrocast takes no cut (your provider’s fees apply)."
       />
+      {testProviders.length > 0 && (
+        <p
+          data-testid="test-mode-banner"
+          role="status"
+          className="sticky top-[calc(var(--fc-top,56px)+8px)] z-10 mb-5 flex items-start gap-2.5 rounded-control border border-warn/50 bg-warn-soft px-3.5 py-2.5 text-[14.5px] leading-snug text-text shadow-1"
+        >
+          <Warning size={16} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
+          <span>
+            Test mode is on for {testProviders.join(' and ')}. Test payments alert like real tips.
+            Turn it off in each provider before you go live.
+          </span>
+        </p>
+      )}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-5">
           <Panel
@@ -529,7 +546,7 @@ export function Tips() {
                   transition={{ duration: 0.28, ease: EASE }}
                   className="mb-5"
                 >
-                  <PageLink url={saved.page_url} />
+                  <PageLink url={saved.page_url} name={saved.display_name} canAddCommand={!cloud} />
                 </motion.div>
               )}
             </AnimatePresence>
@@ -635,6 +652,14 @@ export function Tips() {
               live ? 'Add one or more. Three short steps each.' : 'Create your tip page first.'
             }
           >
+            {live && providersOn.length === 0 && (
+              <p
+                role="status"
+                className="mb-3 rounded-control border border-warn/50 bg-warn-soft px-3 py-2 text-[14.5px] leading-snug text-text-2"
+              >
+                No way to pay is on yet. Your tip page has no pay button until you turn one on.
+              </p>
+            )}
             <ul className="flex flex-col gap-3">
               {TIP_PROVIDER_KEYS.map((key) => (
                 <ProviderRow
@@ -816,7 +841,15 @@ function CopyButton({ text, label, what }: { text: string; label: string; what: 
 const linkButton =
   'fc-press inline-flex h-8 shrink-0 items-center gap-1.5 rounded-control border border-line-strong bg-surface-3 px-3 text-[14px] font-semibold whitespace-nowrap text-text transition-[border-color,transform] duration-150 hover:border-text-3 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none'
 
-function PageLink({ url }: { url: string }) {
+function PageLink({
+  url,
+  name,
+  canAddCommand,
+}: {
+  url: string
+  name: string
+  canAddCommand: boolean
+}) {
   return (
     <div className="rounded-[12px] border border-accent-line bg-accent-soft p-3.5">
       <p className="flex items-center gap-2 text-[14.5px] font-semibold text-text">
@@ -839,8 +872,64 @@ function PageLink({ url }: { url: string }) {
           </a>
         </div>
       </div>
-      <p className="mt-2 text-[14.5px] text-text-2">Put it in your panels and a !tip command.</p>
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[14.5px] text-text-2">
+        <span>Put it in your panels and chat.</span>
+        {canAddCommand && <TipCommand url={url} name={name} />}
+        <a
+          href={href({ name: 'alerts' })}
+          className="inline-flex min-h-8 items-center font-semibold text-accent-text hover:underline"
+        >
+          Style your tip alerts
+        </a>
+      </div>
     </div>
+  )
+}
+
+/** One click to a `!tip` chat command with the tip link (the Bot's own commands). */
+function TipCommand({ url, name }: { url: string; name: string }) {
+  const client = useClient()
+  const cmds = useResource((c) => c.commands())
+  const [busy, setBusy] = useState(false)
+  if (!cmds.data && !cmds.error) return null
+  const has = cmds.data?.some((c) => [c.name, ...c.aliases].includes('!tip')) ?? false
+  if (has)
+    return (
+      <span className="inline-flex items-center gap-1.5 font-semibold text-text">
+        <Check size={14} weight="bold" className="text-ok" aria-hidden="true" />
+        !tip command is on
+      </span>
+    )
+  const add = async () => {
+    setBusy(true)
+    try {
+      await client.createCommand({
+        name: '!tip',
+        aliases: [],
+        response: `Tip ${name} here: ${url}`,
+        roles: 'everyone',
+        cooldown_s: 30,
+        user_cooldown_s: 0,
+        platforms: [],
+        enabled: true,
+      })
+      cmds.reload()
+      toast({
+        tone: 'ok',
+        message: '!tip is on. Chat gets your tip link.',
+        hint: 'Change the reply in Bot.',
+      })
+    } catch (e) {
+      const d = describeError(e)
+      toast({ tone: 'error', message: d.message, hint: d.hint })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Button size="sm" busy={busy} onClick={() => void add()}>
+      Add !tip command
+    </Button>
   )
 }
 
@@ -1036,6 +1125,7 @@ function ProviderSetup({
   const linkOk = checkedTipPage(k, d.page_url) !== null
   const secretOk = showSecretInput ? d.secret.trim() !== '' && !problems.secret : hasSecret
   const supportsId = TIP_PAGE_ID_PROVIDERS.includes(k)
+  const lastWayToPay = !!state && TIP_PROVIDER_KEYS.filter((x) => saved[x]).length === 1
   const dirty =
     !state ||
     d.page_url.trim() !== state.page_url ||
@@ -1229,17 +1319,35 @@ function ProviderSetup({
         </Step>
       </ol>
 
-      <details ref={advancedRef} className="group mt-4 rounded-control border border-line">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-control px-3 py-2.5 text-[14.5px] font-semibold text-text-2 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none [&::-webkit-details-marker]:hidden">
-          More options
-          <CaretDown
-            size={14}
-            aria-hidden="true"
-            className="transition-transform duration-200 group-open:rotate-180"
-          />
-        </summary>
-        <div className="flex flex-col gap-4 border-t border-line px-3 pt-3 pb-3.5">
-          {supportsId && (
+      <div className="mt-4 flex flex-col gap-2.5">
+        <Switch
+          checked={d.test_mode}
+          onChange={(test_mode) => set({ test_mode })}
+          label="Accept test payments"
+          description={g.testHint}
+        />
+        {d.test_mode && (
+          <p
+            role="status"
+            className="rounded-control border border-warn/50 bg-warn-soft px-3 py-2 text-[14.5px] leading-snug text-text-2"
+          >
+            Test mode is on. {name}’s test payments alert like real tips. Turn it off before you go
+            live.
+          </p>
+        )}
+      </div>
+
+      {supportsId && (
+        <details ref={advancedRef} className="group mt-4 rounded-control border border-line">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-control px-3 py-2.5 text-[14.5px] font-semibold text-text-2 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+            More options
+            <CaretDown
+              size={14}
+              aria-hidden="true"
+              className="transition-transform duration-200 group-open:rotate-180"
+            />
+          </summary>
+          <div className="flex flex-col gap-4 border-t border-line px-3 pt-3 pb-3.5">
             <Field
               label="Only payments from this link"
               optional
@@ -1259,15 +1367,9 @@ function ProviderSetup({
                 />
               )}
             </Field>
-          )}
-          <Switch
-            checked={d.test_mode}
-            onChange={(test_mode) => set({ test_mode })}
-            label="Accept test payments"
-            description={g.testHint}
-          />
-        </div>
-      </details>
+          </div>
+        </details>
+      )}
 
       {error && !serverField && (
         <div className="mt-4">
@@ -1293,7 +1395,7 @@ function ProviderSetup({
         onClose={() => setConfirmOff(false)}
         size="sm"
         title={`Turn off ${name} tips?`}
-        description={`The ${name} button leaves your page and its secret is deleted. Your ${name} page isn’t touched.`}
+        description={`The ${name} button leaves your page and its secret is deleted. Your ${name} page isn’t touched.${lastWayToPay ? ' It is your last way to pay, so your tip page will have no pay button.' : ''}`}
         footer={
           <>
             <Button variant="ghost" onClick={() => setConfirmOff(false)}>

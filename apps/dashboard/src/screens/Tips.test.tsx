@@ -225,3 +225,99 @@ describe('Tips: honest copy', () => {
     await waitFor(() => /in your colours/.test(pageText()), 'caption')
   })
 })
+
+describe('Tips: test mode and "nothing is on" are not hidden', () => {
+  const input = (t: Awaited<ReturnType<Mounted['client']['tips']>>) => ({
+    handle: t.handle,
+    display_name: t.display_name,
+    message: t.message,
+    razorpay: null,
+    kofi: null,
+    stripe: null,
+  })
+
+  it('the test payments switch is in the setup steps, not behind More options', async () => {
+    m = await mountDemo(<Tips />)
+    const s = await openProvider('Stripe')
+    expect(s.querySelector('[role="switch"]')).not.toBeNull()
+    expect(s.querySelector('details [role="switch"]')).toBeNull()
+  })
+
+  it('turning test payments on says so next to the switch', async () => {
+    m = await mountDemo(<Tips />)
+    const s = await openProvider('Stripe')
+    expect(s.textContent).not.toMatch(/Test mode is on/)
+    await click(s.querySelector('[role="switch"]'))
+    expect(s.textContent).toMatch(/Test mode is on/)
+  })
+
+  it('a provider saved in test mode shows a warning at the top of the page', async () => {
+    m = await mountDemo(<Tips />, {}, async (c) => {
+      const t = await c.tips()
+      await c.saveTips({
+        ...input(t),
+        stripe: { page_url: 'https://buy.stripe.com/x', secret: 'whsec_abcdef123', test_mode: true },
+      })
+    })
+    await waitFor(() => !!m!.host.querySelector('[data-testid="test-mode-banner"]'), 'banner')
+    expect(m.host.querySelector('[data-testid="test-mode-banner"]')!.textContent).toMatch(
+      /Test mode is on for Stripe/,
+    )
+  })
+
+  it('no banner when no provider is in test mode', async () => {
+    m = await mountDemo(<Tips />)
+    await waitFor(() => !!button(m!.host, 'Take the tip page down'), 'page')
+    expect(m.host.querySelector('[data-testid="test-mode-banner"]')).toBeNull()
+  })
+
+  it('a live page with no way to pay on says so', async () => {
+    m = await mountDemo(<Tips />, {}, async (c) => {
+      await c.saveTips(input(await c.tips()))
+    })
+    await waitFor(() => /No way to pay is on/.test(pageText()), 'warning')
+  })
+
+  it('turning off the last way to pay warns that the page will have no pay button', async () => {
+    m = await mountDemo(<Tips />)
+    const s = await openProvider('Razorpay')
+    await click(button(s, 'Turn off Razorpay'))
+    expect(document.querySelector('dialog[open]')!.textContent).toMatch(/last way to pay/)
+  })
+})
+
+describe('Tips: one-click !tip command', () => {
+  it('adds a !tip command with the tip link, and then says it is on', async () => {
+    m = await mountDemo(<Tips />)
+    await waitFor(() => !!button(m!.host, 'Add !tip command'), 'button')
+    await click(button(m.host, 'Add !tip command'))
+    await waitFor(() => !button(m!.host, 'Add !tip command'), 'added')
+    const list = await m.client.commands()
+    const c = list.find((x) => x.name === '!tip')!
+    expect(c.response).toContain('https://tip.clearcraftlabs.com/novaplays')
+    expect(c.enabled).toBe(true)
+    expect(pageText()).toMatch(/!tip command is on/)
+  })
+
+  it('does not offer it when a !tip command already exists', async () => {
+    m = await mountDemo(<Tips />, {}, async (c) => {
+      await c.createCommand({
+        name: '!tip',
+        aliases: [],
+        response: 'tip me',
+        roles: 'everyone',
+        cooldown_s: 30,
+        user_cooldown_s: 0,
+        platforms: [],
+        enabled: true,
+      })
+    })
+    await waitFor(() => /!tip command is on/.test(pageText()), 'on')
+    expect(button(m.host, 'Add !tip command')).toBeNull()
+  })
+
+  it('links to the tip alert styling', async () => {
+    m = await mountDemo(<Tips />)
+    await waitFor(() => !!m!.host.querySelector('a[href="#/alerts"]'), 'alerts link')
+  })
+})
