@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ComponentProps } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { MagnifyingGlass, ShieldWarning } from '@phosphor-icons/react'
 import {
@@ -33,6 +33,7 @@ import { done, useAction, useClient, useResource } from '../lib/hooks'
 import { isLimited, useLive } from '../lib/store'
 import { NeedsPc } from '../components/remote'
 import { href } from '../lib/router'
+import { parseLines, useListText } from '../lib/list-text'
 
 const ACTIONS: { value: FilterAction; label: string }[] = [
   { value: 'delete', label: 'Delete the message' },
@@ -40,6 +41,28 @@ const ACTIONS: { value: FilterAction; label: string }[] = [
   { value: 'timeout', label: 'Time out the sender' },
   { value: 'ban', label: 'Ban the sender' },
 ]
+
+/** A textarea for a list, one entry per line; it keeps what is typed until you leave it. */
+function ListTextarea({
+  list,
+  parse,
+  onList,
+  ...rest
+}: {
+  list: string[]
+  parse: (raw: string) => string[]
+  onList: (next: string[]) => void
+} & Omit<ComponentProps<typeof Textarea>, 'value' | 'onChange' | 'onBlur'>) {
+  const t = useListText(list, parse, '\n', onList)
+  return (
+    <Textarea
+      {...rest}
+      value={t.value}
+      onChange={(e) => t.onChange(e.target.value)}
+      onBlur={t.onBlur}
+    />
+  )
+}
 
 function ActionSelect({
   value,
@@ -356,19 +379,12 @@ function FiltersPanel() {
             <>
               <Field label="Words and phrases" hint="One per line.">
                 {(p) => (
-                  <Textarea
+                  <ListTextarea
                     {...p}
                     rows={4}
-                    value={f.words.list.join('\n')}
-                    onChange={(e) =>
-                      set('words', {
-                        list: e.target.value
-                          .split('\n')
-                          .map((x) => x.trim())
-                          .filter(Boolean)
-                          .slice(0, 2000),
-                      })
-                    }
+                    list={f.words.list}
+                    parse={(raw) => parseLines(raw, 2000)}
+                    onList={(list) => set('words', { list })}
                   />
                 )}
               </Field>
@@ -391,18 +407,12 @@ function FiltersPanel() {
             <>
               <Field label="Always allowed sites" hint="One per line, like clips.twitch.tv">
                 {(p) => (
-                  <Textarea
+                  <ListTextarea
                     {...p}
                     rows={2}
-                    value={f.links.allow_domains.join('\n')}
-                    onChange={(e) =>
-                      set('links', {
-                        allow_domains: e.target.value
-                          .split('\n')
-                          .map((x) => x.trim())
-                          .filter(Boolean),
-                      })
-                    }
+                    list={f.links.allow_domains}
+                    parse={parseLines}
+                    onList={(allow_domains) => set('links', { allow_domains })}
                   />
                 )}
               </Field>
