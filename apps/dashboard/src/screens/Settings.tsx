@@ -264,14 +264,19 @@ function Obs() {
   const obs = useResource((c) => c.obs())
   const conn = useLive((s) => s.connectors?.obs)
   const [host, setHost] = useState('127.0.0.1')
-  const [port, setPort] = useState(4455)
+  // The port is text while it is typed: an empty box stays empty (it used to snap to 0).
+  const [port, setPort] = useState('4455')
   const [password, setPassword] = useState('')
+  // What the engine says is copied in only until you start typing: its live state changes
+  // reload it, and that must not overwrite an address you are half way through.
+  const edited = useRef(false)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [detectKey, setDetectKey] = useState(0)
   useEffect(() => {
+    if (edited.current) return
     if (obs.data?.host) setHost(obs.data.host)
-    if (obs.data?.port) setPort(obs.data.port)
+    if (obs.data?.port) setPort(String(obs.data.port))
   }, [obs.data])
   // The engine connects by itself: when the live state changes, refresh the version and
   // scene shown here.
@@ -283,15 +288,25 @@ function Obs() {
     seen.current = live
   }, [live, reload])
   const save = async () => {
+    const portNum = Number(port)
+    if (!host.trim()) {
+      setErr('Enter the address OBS is on. On this PC that is 127.0.0.1.')
+      return
+    }
+    if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+      setErr('The port is a number between 1 and 65535. OBS uses 4455 unless you changed it.')
+      return
+    }
     setBusy(true)
     setErr(null)
     try {
       // A blank field keeps the saved password.
       const r = await client.saveObs({
         host: host.trim(),
-        port,
+        port: portNum,
         ...(password ? { password } : {}),
       })
+      edited.current = false
       obs.set(r)
       setPassword('')
       setDetectKey((k) => k + 1)
@@ -309,99 +324,115 @@ function Obs() {
   const saved = obs.data?.has_password === true
   return (
     <Section id="obs" title="OBS" description="Lets Ferrocast put overlays and themes into OBS.">
-      <ObsAutoDetect
-        key={detectKey}
-        connected={conn?.state === 'connected'}
-        onUsed={(o) => {
-          obs.set(o)
-          obsToast(o)
-        }}
-      />
-      <Group
-        title="Connection"
-        note="In OBS: Tools, WebSocket Server Settings, tick “Enable WebSocket server”. OBS on another PC? Copy its “Show Connect Info” address and password here."
-      >
-        <Row
-          label="Status"
-          description={
-            conn && conn.state !== 'connected' && conn.detail
-              ? conn.detail
-              : [
-                  conn?.state === 'connected' && obs.data?.version
-                    ? `OBS ${obs.data.version}`
-                    : null,
-                  auto ? 'Using OBS’s own settings' : null,
-                ]
-                  .filter(Boolean)
-                  .join('. ') || null
-          }
-          control={
-            conn && (
-              <Badge tone={stateCopy(conn).tone === 'ok' ? 'ok' : 'warn'}>
-                {stateCopy(conn).label}
-              </Badge>
-            )
-          }
-        />
-        <Row>
-          <form
-            className="grid grid-cols-1 gap-3 @md:grid-cols-[1fr_120px]"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void save()
+      {obs.error && !obs.data ? (
+        <LoadError error={obs.error} onRetry={obs.reload} />
+      ) : !obs.data ? (
+        <Skeleton className="h-64" />
+      ) : (
+        <>
+          <ObsAutoDetect
+            key={detectKey}
+            connected={conn?.state === 'connected'}
+            onUsed={(o) => {
+              edited.current = false
+              obs.set(o)
+              obsToast(o)
             }}
+          />
+          <Group
+            title="Connection"
+            note="In OBS: Tools, WebSocket Server Settings, tick “Enable WebSocket server”. OBS on another PC? Copy its “Show Connect Info” address and password here."
           >
-            <Field label="Address">
-              {(p) => (
-                <Input
-                  {...p}
-                  value={host}
-                  onChange={(e) => setHost(e.target.value)}
-                  autoComplete="off"
-                />
-              )}
-            </Field>
-            <Field label="Port">
-              {(p) => (
-                <Input
-                  {...p}
-                  type="number"
-                  value={port}
-                  onChange={(e) => setPort(Number(e.target.value) || 0)}
-                />
-              )}
-            </Field>
-            <Field
-              label="Password"
-              className="@md:col-span-2"
-              hint={
-                auto && saved
-                  ? 'Read from OBS. Type one only to use a different password.'
-                  : 'Stays on this computer, never shown or exported.'
+            <Row
+              label="Status"
+              description={
+                conn && conn.state !== 'connected' && conn.detail
+                  ? conn.detail
+                  : [
+                      conn?.state === 'connected' && obs.data?.version
+                        ? `OBS ${obs.data.version}`
+                        : null,
+                      auto ? 'Using OBS’s own settings' : null,
+                    ]
+                      .filter(Boolean)
+                      .join('. ') || null
               }
-              error={err}
-            >
-              {(p) => (
-                <Input
-                  {...p}
-                  type="password"
-                  value={password}
-                  placeholder={
-                    saved ? (auto ? 'From OBS. Type to replace' : 'Saved. Type to replace') : ''
+              control={
+                conn && (
+                  <Badge tone={stateCopy(conn).tone === 'ok' ? 'ok' : 'warn'}>
+                    {stateCopy(conn).label}
+                  </Badge>
+                )
+              }
+            />
+            <Row>
+              <form
+                className="grid grid-cols-1 gap-3 @md:grid-cols-[1fr_120px]"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void save()
+                }}
+              >
+                <Field label="Address">
+                  {(p) => (
+                    <Input
+                      {...p}
+                      value={host}
+                      onChange={(e) => {
+                        edited.current = true
+                        setHost(e.target.value)
+                      }}
+                      autoComplete="off"
+                    />
+                  )}
+                </Field>
+                <Field label="Port">
+                  {(p) => (
+                    <Input
+                      {...p}
+                      type="number"
+                      inputMode="numeric"
+                      value={port}
+                      onChange={(e) => {
+                        edited.current = true
+                        setPort(e.target.value)
+                      }}
+                    />
+                  )}
+                </Field>
+                <Field
+                  label="Password"
+                  className="@md:col-span-2"
+                  hint={
+                    auto && saved
+                      ? 'Read from OBS. Type one only to use a different password.'
+                      : 'Stays on this computer, never shown or exported.'
                   }
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="off"
-                />
-              )}
-            </Field>
-            <div className="@md:col-span-2">
-              <Button type="submit" variant="primary" busy={busy}>
-                Connect OBS
-              </Button>
-            </div>
-          </form>
-        </Row>
-      </Group>
+                  error={err}
+                >
+                  {(p) => (
+                    <Input
+                      {...p}
+                      type="password"
+                      value={password}
+                      placeholder={
+                        saved ? (auto ? 'From OBS. Type to replace' : 'Saved. Type to replace') : ''
+                      }
+                      onChange={(e) => setPassword(e.target.value)}
+                      autoComplete="off"
+                    />
+                  )}
+                </Field>
+                <div className="@md:col-span-2">
+                  <Button type="submit" variant="primary" busy={busy}>
+                    Connect OBS
+                  </Button>
+                </div>
+              </form>
+            </Row>
+          </Group>
+        </>
+      )}
     </Section>
   )
 }
