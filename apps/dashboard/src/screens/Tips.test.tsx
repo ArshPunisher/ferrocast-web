@@ -256,7 +256,11 @@ describe('Tips: test mode and "nothing is on" are not hidden', () => {
       const t = await c.tips()
       await c.saveTips({
         ...input(t),
-        stripe: { page_url: 'https://buy.stripe.com/x', secret: 'whsec_abcdef123', test_mode: true },
+        stripe: {
+          page_url: 'https://buy.stripe.com/x',
+          secret: 'whsec_abcdef123',
+          test_mode: true,
+        },
       })
     })
     await waitFor(() => !!m!.host.querySelector('[data-testid="test-mode-banner"]'), 'banner')

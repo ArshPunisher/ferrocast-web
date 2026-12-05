@@ -25,7 +25,7 @@ describe('Bot: timers can be deleted, with Undo', () => {
     const undo = currentToasts().find((x) => x.action?.label === 'Undo')
     expect(undo).toBeDefined()
     await act(async () => {
-      undo!.action!.run()
+      undo!.action!.run?.()
       await new Promise((r) => setTimeout(r, 30))
     })
     expect((await m.client.timers()).length).toBe(before.length)

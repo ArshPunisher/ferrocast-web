@@ -14,6 +14,7 @@ import {
 import {
   Badge,
   Button,
+  Dialog,
   EmptyState,
   Field,
   InfoTip,
@@ -221,16 +222,18 @@ function BanList() {
         (b.reason ?? '').toLowerCase().includes(needle),
     )
   }, [bans.data, q])
+  const [confirming, setConfirming] = useState<BanEntry | null>(null)
+  const unbanKey = (b: BanEntry) => `unban-${b.platform}-${b.user_id}`
   const unban = (b: BanEntry) =>
-    void run(`unban-${b.user_id}`, () => done(client.unban(b.platform, b.user_id)), {
+    void run(unbanKey(b), () => done(client.unban(b.platform, b.user_id)), {
       success: `${tameText(b.display_name)} is unbanned on ${PLATFORM_LABEL[b.platform]}.`,
-    }).then(
-      (ok) =>
-        ok &&
-        bans.set((p) =>
-          (p ?? []).filter((x) => !(x.user_id === b.user_id && x.platform === b.platform)),
-        ),
-    )
+    }).then((ok) => {
+      if (!ok) return
+      setConfirming(null)
+      bans.set((p) =>
+        (p ?? []).filter((x) => !(x.user_id === b.user_id && x.platform === b.platform)),
+      )
+    })
   return (
     <Panel
       title="Shared ban list"
@@ -309,8 +312,8 @@ function BanList() {
                 <Button
                   size="sm"
                   variant="ghost"
-                  busy={busy === `unban-${b.user_id}`}
-                  onClick={() => unban(b)}
+                  aria-label={`Unban ${tameText(b.display_name)}`}
+                  onClick={() => setConfirming(b)}
                 >
                   Unban
                 </Button>
@@ -319,6 +322,31 @@ function BanList() {
           </AnimatePresence>
         </ul>
       )}
+      <Dialog
+        open={confirming !== null}
+        onClose={() => setConfirming(null)}
+        size="sm"
+        title={confirming ? `Unban ${tameText(confirming.display_name)}?` : 'Unban?'}
+        description={
+          confirming
+            ? `Unban ${tameText(confirming.display_name)} on ${PLATFORM_LABEL[confirming.platform]}. They can chat there again.`
+            : undefined
+        }
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirming(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              busy={!!confirming && busy === unbanKey(confirming)}
+              onClick={() => confirming && unban(confirming)}
+            >
+              Unban
+            </Button>
+          </>
+        }
+      />
     </Panel>
   )
 }
@@ -336,6 +364,10 @@ function FiltersPanel() {
   const dirty = JSON.stringify(f) !== JSON.stringify(res.data)
   const set = <K extends keyof Filters>(k: K, v: Partial<Filters[K]>) =>
     setF({ ...f, [k]: { ...(f[k] as object), ...v } as Filters[K] })
+  const save = () =>
+    void run('filters', () => client.saveFilters(f), { success: 'Filters saved.' }).then(
+      (r) => r && res.set(r),
+    )
   return (
     <Panel
       title="Chat filters"
@@ -346,11 +378,7 @@ function FiltersPanel() {
           variant="primary"
           disabled={!dirty}
           busy={busy === 'filters'}
-          onClick={() =>
-            void run('filters', () => client.saveFilters(f), { success: 'Filters saved.' }).then(
-              (r) => r && res.set(r),
-            )
-          }
+          onClick={save}
         >
           Save
         </Button>
@@ -537,6 +565,23 @@ function FiltersPanel() {
           </Field>
         </div>
       </div>
+      {dirty && (
+        // On a phone the Save in the heading scrolls out of sight: keep one above the tab bar.
+        <div
+          data-testid="filters-save-bar"
+          className="sticky bottom-[calc(var(--fc-bottomnav,0px)+8px)] z-10 mt-4 -mx-1 flex items-center justify-between gap-3 rounded-control border border-line-strong bg-surface-1 px-3 py-2 shadow-2 md:hidden"
+        >
+          <span className="text-[14.5px] font-medium text-text-2">Unsaved changes</span>
+          <div className="flex gap-2">
+            <Button variant="ghost" onClick={() => setF(res.data)}>
+              Discard
+            </Button>
+            <Button variant="primary" busy={busy === 'filters'} onClick={save}>
+              Save
+            </Button>
+          </div>
+        </div>
+      )}
     </Panel>
   )
 }
