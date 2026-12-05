@@ -103,6 +103,7 @@ export const GOOGLE_FONTS: Record<string, string> = {
  * use them look the same offline. The rest fall back when the computer lacks them.
  */
 export const DESIGN_FONTS: readonly string[] = [
+  'Montserrat',
   'Cinzel Decorative',
   'Dela Gothic One',
   'Exo 2',
@@ -206,6 +207,7 @@ export const FONT_GROUPS: readonly FontGroup[] = [
     label: 'Bold',
     fonts: [
       'Anton',
+      'Montserrat',
       'Bebas Neue',
       'Bangers',
       'Oswald',
