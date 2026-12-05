@@ -1,4 +1,5 @@
 import { expect, test } from './test'
+import { COMPANY } from '../src/data/company'
 
 // Opt-in crash reports (3.8.1): the privacy policy says what one holds, where it goes, how
 // long it is kept and how to turn it off, and no page still says nothing ever leaves the PC.
@@ -46,7 +47,7 @@ test.describe('privacy policy: crash reports', () => {
 
   test('is dated today', async ({ page }) => {
     await page.goto('/privacy/')
-    await expect(page.locator('time')).toHaveText('28 November 2026')
+    await expect(page.locator('time')).toHaveText(COMPANY.legalUpdated)
   })
 
   test('fits at 375 px', async ({ page }) => {
