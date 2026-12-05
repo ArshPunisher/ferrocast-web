@@ -161,6 +161,9 @@ describe('the role rules (same as the PC and the relay)', () => {
     expect(remoteScreenAllowed('mod', 'settings')).toBe(false)
     expect(remoteScreenAllowed('owner', 'settings')).toBe(true)
     expect(remoteScreenAllowed('owner', 'import')).toBe(false)
+    // The Store screen holds the designs too, so an owner's phone keeps it.
+    expect(remoteScreenAllowed('owner', 'store')).toBe(true)
+    expect(remoteScreenAllowed('mod', 'store')).toBe(false)
   })
 
   it('says audit lines in words', () => {
