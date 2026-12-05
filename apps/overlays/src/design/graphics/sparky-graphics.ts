@@ -226,11 +226,17 @@ const heartProp = (
   size = 1.5,
   c = '#ff5c8a',
 ): SVGElement =>
+  // The wrapper places it with an SVG transform (the CSS `translate` property needs
+  // Chromium 104 and OBS 28 to 30.2 embed 103); the inner group is the one the stylesheet moves.
   s(
     'g',
-    { class: 'p-heart', style: `translate:${x}px ${y}px;--k:${k};--hx:${hx}px` },
-    s('path', { d: heart(0, 0, size), class: 'h2' }),
-    s('path', { d: heart(0, 0, size), fill: c, class: 'ol' }),
+    { transform: `translate(${x} ${y})` },
+    s(
+      'g',
+      { class: 'p-heart', style: `--k:${k};--hx:${hx}px` },
+      s('path', { d: heart(0, 0, size), class: 'h2' }),
+      s('path', { d: heart(0, 0, size), fill: c, class: 'ol' }),
+    ),
   )
 
 const coinProp = (): SVGElement =>

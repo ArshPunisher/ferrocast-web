@@ -225,6 +225,42 @@ describe('character alerts', () => {
       expect(rule('.p-coin')).toMatch(/opacity:\s*0/)
     })
 
+    it('Sparky reacts: hearts are placed by an SVG transform, not the CSS translate property', () => {
+      // OBS 28 to 30.2 embed Chromium 103, which has no individual `translate`: every heart
+      // would pile up at the corner. The animation owns CSS transform, so a wrapper places it.
+      const d = characters.find((x) => x.id === 'builtin.sparky-reacts')!
+      const root = draw(previewAlert(d, 'follow') as RenderedAlert).host.shadowRoot!
+      const hearts = deepAll(root, '.p-heart')
+      expect(hearts.length).toBeGreaterThan(0)
+      for (const h of hearts) {
+        expect(h.getAttribute('style') ?? '').not.toMatch(/translate\s*:/)
+        const wrap = h.parentElement!
+        expect(wrap.getAttribute('transform') ?? '').toMatch(/^translate\(-?[\d.]+ -?[\d.]+\)$/)
+      }
+    })
+
+    it('a paused (hidden source) alert freezes the character and its letters too', () => {
+      // `.on` and `.g-on` start the loops; the stage rule freezes everything under it, and
+      // nothing in the character sheets sets a running play state to win against it.
+      const d = characters.find((x) => x.id === 'builtin.sparky-reacts')!
+      const built = draw(previewAlert(d, 'follow') as RenderedAlert)
+      built.start()
+      built.pause()
+      const root = built.host.shadowRoot!
+      const stage = deepAll(root, '.fa-stage')[0]!
+      expect(stage.classList.contains('is-paused')).toBe(true)
+      expect(stage.contains(deepAll(root, '.fa-graphic')[0]!)).toBe(true)
+      expect(stage.contains(deepAll(root, '.fa-title .ch')[0]!)).toBe(true)
+      const alertCss = readFileSync(`${process.cwd()}/src/styles/design-alert.css`, 'utf8')
+      expect(alertCss).toMatch(
+        /\.fa-stage\.is-paused \*,[^{]*\{\s*animation-play-state:\s*paused !important/,
+      )
+      const gfx = readFileSync(`${process.cwd()}/src/styles/design-graphics.css`, 'utf8')
+      expect(gfx).not.toMatch(/animation-play-state:\s*running/)
+      built.resume()
+      expect(stage.classList.contains('is-paused')).toBe(false)
+    })
+
     it('Sparky peeks: the hands get the same dark outline as the rest of Sparky', () => {
       for (const c of ['h1', 'h2', 'ol']) expect(css).toContain(`.pk-hands .${c}`)
     })

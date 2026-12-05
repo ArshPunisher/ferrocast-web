@@ -730,4 +730,14 @@ describe('editing an alert while a built-in character design is active', () => {
     expect(saved.built_in).toBe(false)
     expect(validateDesign(saved)).toBeNull()
   })
+
+  it('reading every event never changes the built-in (nothing is shared with it)', () => {
+    const before = JSON.stringify(character)
+    for (const key of Object.keys(
+      character.content.events,
+    ) as (keyof typeof character.content.events)[])
+      for (const plat of ['twitch', 'youtube', 'kick'] as const)
+        looksForPlatformEvent(character, plat, key as never)
+    expect(JSON.stringify(character)).toBe(before)
+  })
 })
