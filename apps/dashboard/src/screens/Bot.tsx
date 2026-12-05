@@ -361,7 +361,7 @@ export function Bot() {
   const commands = useResource((c) => c.commands())
   const timers = useResource((c) => c.timers())
   const cloud = isCloud(useLive((s) => s.conn))
-  const { run } = useAction()
+  const { run, busy } = useAction()
   const [editCmd, setEditCmd] = useState<Command | Omit<Command, 'id'> | null>(null)
   const [editTimer, setEditTimer] = useState<Timer | Omit<Timer, 'id'> | null>(null)
   const { busy: starting, run: runStarter } = useAction()
@@ -585,17 +585,24 @@ export function Bot() {
                     size="sm"
                     variant="danger-ghost"
                     label={`Delete ${t.name || 'Timer'}`}
+                    disabled={busy === `del-timer-${t.id}`}
                     onClick={() =>
-                      void run('del-timer', () => done(client.deleteTimer(t.id))).then((ok) => {
+                      void run(`del-timer-${t.id}`, () => done(client.deleteTimer(t.id)), {
+                        once: true,
+                      }).then((ok) => {
                         if (!ok) return
                         timers.set((p) => (p ?? []).filter((x) => x.id !== t.id))
                         const { id: _id, ...rest } = t
+                        let brought = false
                         toast({
                           tone: 'ok',
                           message: `${t.name || 'Timer'} deleted.`,
                           action: {
                             label: 'Undo',
-                            run: () =>
+                            run: () => {
+                              // Once: a second press must not make a second timer.
+                              if (brought) return
+                              brought = true
                               void client
                                 .createTimer(rest)
                                 .then((back) => timers.set((p) => [...(p ?? []), back]))
@@ -605,7 +612,8 @@ export function Bot() {
                                     message: `Couldn’t bring ${t.name || 'Timer'} back.`,
                                     hint: 'Make it again with New timer.',
                                   }),
-                                ),
+                                )
+                            },
                           },
                         })
                       })
