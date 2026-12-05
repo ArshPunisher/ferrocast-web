@@ -7,6 +7,8 @@
 - **`/checkout/`:** the only page that loads Paddle.js. Its own layout and bundled script; its own CSP and Permissions-Policy in `public/_headers` (the global Permissions-Policy is detached for it; checked with `wrangler pages dev`, one policy of each kind). Reads the environment and client token from the relay at run time. The checkout id is checked, taken out of the address and kept in the tab for a reload. States: loading, missing, invalid, relay down, Paddle unavailable, script blocked, open, closed, paid, failed.
 - **Tests:** `e2e/pricing.spec.ts`, `checkout.spec.ts`, `headers.spec.ts`, `legal-paddle.spec.ts`. Real Paddle.js has not run under this CSP (stub only): test with a sandbox token and look for CSP errors.
 - **Owner checks:** see the commit bodies and the hand-off report.
+- **Promises (same day):** the phone dashboard moved from the Pro list to Free (the relay gives it to any free account); the custom tip address promise is gone; no "24/7" or "YouTube included": YouTube from the cloud states its shared Google limit (about 5 live hours a day for all of Pro, about 20 minutes on a busy day); smart and voice limits are on the pricing page; one contact address (hello@) on the whole site. Test: `e2e/promises.spec.ts`.
+- **Left for the owner:** GST wording, 8-year retention, whether privacy@ and support@ mailboxes exist (the app and relay still say support@), the Twitch/Kick cloud bot "free or Pro" wording, and the YouTube numbers once Google raises the quota.
 
 ## 5 Dec 2026 (4.2: eight built-in character alerts, branch feat/builtin-alerts-8, unpushed)
 
