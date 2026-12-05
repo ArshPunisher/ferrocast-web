@@ -86,7 +86,11 @@ export const FAQ: FaqGroup[] = [
       },
       {
         q: 'Can I buy Pro now?',
-        a: 'Yes. Buy it in the app under Settings › Pro: ₹399 a month or ₹3,999 a year. Everything in the free app works without it.',
+        a: 'Yes. Buy it in the app under Settings › Pro. In India it is ₹399 a month or ₹3,999 a year, paid in rupees through Razorpay. Outside India it is US$13 a month or US$129 a year, plus tax, paid in US dollars through Paddle.com. Everything in the free app works without it.',
+      },
+      {
+        q: 'Can I get a refund on Pro?',
+        a: 'Yes. Your first Pro payment has a 14-day full refund, in India and abroad. You can cancel any time and keep Pro until the end of the period you paid for. Outside India, Paddle.com is the Merchant of Record and makes the refund. The refund policy page has the steps.',
       },
       {
         q: 'Will Pro ever post to my audience?',

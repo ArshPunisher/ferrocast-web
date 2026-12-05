@@ -3,14 +3,17 @@ import Base from '../layouts/Base.astro'
 import Breadcrumbs from '../components/Breadcrumbs.astro'
 import Icon from '../components/Icon.astro'
 import { PAGES } from '../data/pages'
-import { COMPANY, PRO, inr, taxNote } from '../data/company'
+import { COMPANY, PADDLE, PRO, REFUND_DAYS, SAVES, inr, taxNote, usd } from '../data/company'
+import { RELAY_ORIGIN } from '../data/api'
 
 const page = PAGES.pricing
-const usd = (amount: string) => `US$${amount}`
+const usdPerMonthOnYearly = (PRO.yearlyUsd / 12).toFixed(2)
 
 const free = [
+  'The streaming engine: scenes, sources and filters, no OBS needed',
+  'Multistream to Twitch, YouTube and Kick from your PC, wide and vertical',
   'Alerts with variations, sounds and test buttons',
-  'Every overlay widget, every theme in the box',
+  'Every overlay widget, every theme in the box, and the free themes in the store',
   'Merged chat for Twitch, YouTube and Kick',
   'Ban everywhere, panic mode, filters and viewer notes',
   'Chatbot with commands and timers on your PC',
@@ -64,7 +67,7 @@ const pro = [
   },
   {
     t: 'Tip branding and goal',
-    d: 'Your colours and images on the tip page, and a tip goal. Your own tip address is coming later.',
+    d: 'Your colours and images on the tip page, and a tip goal. Tips themselves never pass through Ferrocast or Paddle. Your own tip address is coming later.',
   },
 ]
 const promises = [
@@ -98,7 +101,7 @@ const promises = [
       <h1 class="display-2">Free forever. Pro for the parts that cost us money.</h1>
       <p class="lede">
         The app does everything on your computer, and cloud mode runs the basics on our servers,
-        both free. Pro adds the parts that cost us real money to run.
+        both free. Pro adds optional cloud and AI tools that cost us real money to run.
       </p>
     </div>
   </section>
@@ -106,10 +109,10 @@ const promises = [
   <section class="container plans">
     <article class="plan plan-free">
       <header>
-        <h2>Free</h2>
+        <h2>Ferrocast Studio: Free</h2>
         <p class="price">
-          <span class="amount">₹0</span>
-          <span class="per">forever</span>
+          <span class="amount">{usd(0)}</span>
+          <span class="per">or ₹0, forever</span>
         </p>
         <p class="muted">
           The whole app with no account, no trial and no limits on streams. A free account adds
@@ -136,28 +139,111 @@ const promises = [
     <article class="plan plan-pro">
       <header>
         <h2>
-          Pro{' '}
+          Ferrocast Pro{' '}
           <span class="chip" data-live-chip hidden>
             On sale now
           </span>
         </h2>
         <p class="sale-note" data-live-sale hidden></p>
-        <p class="price">
-          <s class="was" data-live-was="monthly" hidden></s>
-          <span class="amount" data-live-price="monthly">
-            {inr(PRO.monthlyInr)}
-          </span>
-          <span class="per">a month</span>
-        </p>
         <p class="muted">
-          or <s class="was-inline" data-live-was="yearly" hidden></s>
-          <span data-live-price="yearly">{inr(PRO.yearlyInr)}</span> a year.
-          <span
-            data-live-usd
-          >{`Approx. ${usd(PRO.monthlyUsdApprox)} a month or ${usd(PRO.yearlyUsdApprox)} a year.`}</span>
-          Billed in INR through Razorpay. {taxNote()} Renews automatically until you cancel.
+          Optional cloud and AI tools for streamers. Pro is a software subscription. Everything in
+          Free works without it, and nothing in Pro is shown to your viewers.
         </p>
+        <div class="region-toggle" role="group" aria-label="Billing region and currency">
+          <button type="button" data-region-btn="usd" aria-pressed="true">
+            Outside India (US$)
+          </button>
+          <button type="button" data-region-btn="inr" aria-pressed="false">
+            India (₹)
+          </button>
+        </div>
+        <p class="sr-only" role="status" aria-live="polite" data-region-status></p>
       </header>
+
+      <div class="region" data-region="usd" data-on>
+        <h3 class="region-title">Outside India, in US dollars</h3>
+        <div class="tiles">
+          <div class="tile">
+            <p class="tile-name">Monthly</p>
+            <p class="price">
+              <s class="was" data-live-was="usd-monthly" hidden></s>
+              <span class="amount" data-live-price="usd-monthly">
+                {usd(PRO.monthlyUsd)}
+              </span>
+              <span class="per">a month</span>
+            </p>
+            <p class="tile-note">Plus tax. Cancel any time.</p>
+          </div>
+          <div class="tile">
+            <p class="tile-name">Yearly</p>
+            <p class="price">
+              <s class="was" data-live-was="usd-yearly" hidden></s>
+              <span class="amount" data-live-price="usd-yearly">
+                {usd(PRO.yearlyUsd)}
+              </span>
+              <span class="per">a year</span>
+            </p>
+            <p class="tile-note" data-static-only>
+              Plus tax. Saves {usd(SAVES.usd)} a year, or US${usdPerMonthOnYearly} a month.
+            </p>
+          </div>
+        </div>
+        <!-- prettier-ignore -->
+        <p class="bill-note">Paid in US dollars by card, PayPal or the wallets shown at checkout. Our reseller and Merchant of Record is <a href={PADDLE.buyerTerms} rel="noopener">{PADDLE.name}</a>. Local VAT, GST or sales tax is added before you pay. Renews automatically until you cancel. Your first payment has a {REFUND_DAYS}-day full refund.</p>
+        <p class="switch-note">
+          In India? You pay in rupees through Razorpay instead.{' '}
+          <button type="button" class="text-link link-btn" data-region-btn="inr">
+            Show India prices
+          </button>
+        </p>
+      </div>
+
+      <div class="region" data-region="inr">
+        <h3 class="region-title">India, in rupees</h3>
+        <div class="tiles">
+          <div class="tile">
+            <p class="tile-name">Monthly</p>
+            <p class="price">
+              <s class="was" data-live-was="inr-monthly" hidden></s>
+              <span class="amount" data-live-price="inr-monthly">
+                {inr(PRO.monthlyInr)}
+              </span>
+              <span class="per">a month</span>
+            </p>
+            <p class="tile-note">Cancel any time.</p>
+          </div>
+          <div class="tile">
+            <p class="tile-name">Yearly</p>
+            <p class="price">
+              <s class="was" data-live-was="inr-yearly" hidden></s>
+              <span class="amount" data-live-price="inr-yearly">
+                {inr(PRO.yearlyInr)}
+              </span>
+              <span class="per">a year</span>
+            </p>
+            <p class="tile-note" data-static-only>
+              Saves {inr(SAVES.inr)} a year.
+            </p>
+          </div>
+        </div>
+        <p class="bill-note">
+          Paid in rupees through Razorpay, with UPI and Indian cards. {taxNote()} Renews
+          automatically until you cancel. Your first payment has a {REFUND_DAYS}-day full refund.
+          Razorpay’s payment page and receipt may show our merchant name as TransformX, another app
+          from {COMPANY.name}.
+        </p>
+        <p class="switch-note">
+          Outside India? You pay in US dollars, plus tax, through {PADDLE.name} instead.
+          <button type="button" class="text-link link-btn" data-region-btn="usd">
+            Show US dollar prices
+          </button>
+        </p>
+      </div>
+
+      <p class="muted" data-live-failed hidden>
+        Showing standard prices.
+      </p>
+
       <dl class="pro-list">
         {pro.map((p) => (
           <div>
@@ -168,7 +254,12 @@ const promises = [
       </dl>
       <p class="not-yet">
         <Icon name="check-circle" size={18} />
-        Buy it in the app: Settings › Pro. Everything in Free works without it.
+        Buy Pro in the Ferrocast app: Settings › Pro. Free keeps working without it.
+      </p>
+      <p class="legal-links">
+        <a href="/terms/">Terms</a>, <a href="/refunds/">refunds and cancelling</a> and
+        <a href="/privacy/">privacy</a>. Questions about billing:
+        <a href={`mailto:${COMPANY.billingEmail}`}>{COMPANY.billingEmail}</a>.
       </p>
     </article>
   </section>
@@ -193,11 +284,21 @@ const promises = [
       <h2 class="display-3">Pricing questions</h2>
       <div class="qa-list">
         <details>
-          <summary>Why is Pro priced in rupees?</summary>
+          <summary>Why are there two prices?</summary>
           <p>
-            Ferrocast is made in India and priced for India and other emerging markets first. You
-            pay in INR through Razorpay; banks outside India convert at their own rate, so the
-            dollar figure is an estimate.
+            Ferrocast is made in India. In India you pay {inr(PRO.monthlyInr)} a month or
+            {inr(PRO.yearlyInr)} a year in rupees through Razorpay, with UPI and Indian cards.
+            Everywhere else you pay {usd(PRO.monthlyUsd)} a month or {usd(PRO.yearlyUsd)} a year in
+            US dollars, plus tax, through {PADDLE.name}. The two gateways are separate, so a
+            subscription stays on the one you chose.
+          </p>
+        </details>
+        <details>
+          <summary>Who sells Pro outside India?</summary>
+          <p>
+            {PADDLE.name} is our reseller and the Merchant of Record for those orders. It takes the
+            payment, adds the right tax, sends the invoice and handles payment questions. See the
+            <a href="/terms/#merchant-of-record">terms</a>.
           </p>
         </details>
         <details>
@@ -211,7 +312,7 @@ const promises = [
           <summary>Do you take a cut of my tips?</summary>
           <p>
             No, on Free or Pro. Tips go straight into your own payment account and the provider
-            charges its usual fees.
+            charges its usual fees. Pro never touches them.
           </p>
         </details>
         <details>
@@ -225,8 +326,9 @@ const promises = [
         <details>
           <summary>How do refunds work?</summary>
           <p>
-            See the <a href="/refunds/">refund and cancellation policy</a>. You can cancel any time
-            and keep Pro until the end of the period you paid for.
+            Your first Pro payment has a {REFUND_DAYS}-day full refund. See the
+            <a href="/refunds/">refund and cancellation policy</a>. You can cancel any time and keep
+            Pro until the end of the period you paid for.
           </p>
         </details>
       </div>
@@ -236,67 +338,130 @@ const promises = [
   </section>
 </Base>
 
-<script>
-  // Live prices from the relay (a sale, or a changed price). The static prices above stay
-  // when the relay is slow, down, or older than this page (no /v1/pro/prices yet).
-  const RELAY = 'https://ferrocast-relay.clearcraftlabs.com'
-  type Live = {
-    prices?: { monthly?: number; yearly?: number }
-    list_prices?: { monthly?: number; yearly?: number }
-    sale?: {
-      headline?: string
-      ends_at?: number | null
-      was?: { monthly?: number; yearly?: number }
-    } | null
+<script define:vars={{ RELAY: RELAY_ORIGIN }}>
+  // Live prices from the relay (a sale, or a changed price) and which gateway fits the visitor.
+  // The static prices above stay when the relay is slow, down, or older than this page. The
+  // page works without any of this: both regions are in the HTML, and the switch only hides one.
+  const REGIONS = {
+    usd: {
+      gateway: 'paddle',
+      word: 'US dollars',
+      format: (cents) => `US$${cents % 100 === 0 ? cents / 100 : (cents / 100).toFixed(2)}`,
+      status: 'Showing international pricing in US dollars, billed through Paddle.com.',
+    },
+    inr: {
+      gateway: 'razorpay',
+      word: 'rupees',
+      format: (paise) =>
+        new Intl.NumberFormat('en-IN', {
+          style: 'currency',
+          currency: 'INR',
+          maximumFractionDigits: paise % 100 === 0 ? 0 : 2,
+        }).format(paise / 100),
+      status: 'Showing India pricing in rupees, billed through Razorpay.',
+    },
   }
-  const rupees = (paise: number) =>
-    new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      maximumFractionDigits: paise % 100 === 0 ? 0 : 2,
-    }).format(paise / 100)
-  const isPaise = (n: unknown): n is number =>
-    typeof n === 'number' && Number.isFinite(n) && n >= 100
-  const live = async () => {
+  const isMinor = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 100
+  /** The sale of each region, for the chip and note above the prices. */
+  const sales = { usd: null, inr: null }
+  let current = 'usd'
+  let chosenByVisitor = false
+
+  const $ = (sel) => document.querySelector(sel)
+  const $$ = (sel) => document.querySelectorAll(sel)
+
+  function showSale(region) {
+    const sale = sales[region]
+    const chip = $('[data-live-chip]')
+    const note = $('[data-live-sale]')
+    if (chip) chip.hidden = !sale
+    if (note) {
+      note.hidden = !sale
+      if (sale) {
+        const ends = sale.ends_at
+          ? ` Ends ${new Date(sale.ends_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}.`
+          : ''
+        note.textContent = `${sale.headline}.${ends}`
+      }
+    }
+  }
+
+  function setRegion(region, announce) {
+    current = region
+    $$('[data-region]').forEach((el) => {
+      if (el.dataset.region === region) el.setAttribute('data-on', '')
+      else el.removeAttribute('data-on')
+    })
+    $$('.region-toggle [data-region-btn]').forEach((b) =>
+      b.setAttribute('aria-pressed', String(b.dataset.regionBtn === region)),
+    )
+    showSale(region)
+    const status = $('[data-region-status]')
+    if (announce && status) status.textContent = REGIONS[region].status
+  }
+
+  $$('[data-region-btn]').forEach((b) =>
+    b.addEventListener('click', () => {
+      chosenByVisitor = true
+      setRegion(b.dataset.regionBtn, true)
+    }),
+  )
+
+  /** Puts one gateway's live prices into its tiles; true when a price differs from the page. */
+  function apply(region, gw) {
+    if (!gw || gw.available === false || !gw.prices) return false
+    const fmt = REGIONS[region].format
+    let changed = false
+    for (const k of ['monthly', 'yearly']) {
+      const now = gw.prices[k]
+      const el = $(`[data-live-price="${region}-${k}"]`)
+      if (!isMinor(now) || !el) continue
+      const text = fmt(now)
+      if (el.textContent.trim() !== text) changed = true
+      el.textContent = text
+      const was = gw.sale && gw.sale.was ? gw.sale.was[k] : null
+      const wasEl = $(`[data-live-was="${region}-${k}"]`)
+      if (wasEl && isMinor(was) && was > now) {
+        wasEl.textContent = fmt(was)
+        const label = document.createElement('span')
+        label.className = 'sr-only'
+        label.textContent = 'Usually '
+        wasEl.prepend(label)
+        wasEl.hidden = false
+      }
+    }
+    if (changed) {
+      // The savings line is for the usual prices only.
+      $$(`[data-region="${region}"] [data-static-only]`).forEach((e) => (e.hidden = true))
+    }
+    sales[region] = gw.sale && gw.sale.headline ? gw.sale : null
+    return changed
+  }
+
+  async function live() {
     const ctl = new AbortController()
-    const t = setTimeout(() => ctl.abort(), 4000)
+    const timer = setTimeout(() => ctl.abort(), 4000)
     try {
       const r = await fetch(`${RELAY}/v1/pro/prices`, { signal: ctl.signal })
-      if (!r.ok) return
-      const v = (await r.json()) as Live
-      let changed = false
-      for (const k of ['monthly', 'yearly'] as const) {
-        const now = v.prices?.[k]
-        const el = document.querySelector<HTMLElement>(`[data-live-price="${k}"]`)
-        if (!isPaise(now) || !el) continue
-        const text = rupees(now)
-        if (el.textContent?.trim() !== text) changed = true
-        el.textContent = text
-        const was = v.sale?.was?.[k]
-        const wasEl = document.querySelector<HTMLElement>(`[data-live-was="${k}"]`)
-        if (wasEl && isPaise(was) && was > now) {
-          wasEl.textContent = rupees(was)
-          wasEl.setAttribute('aria-label', `was ${rupees(was)}`)
-          wasEl.hidden = false
-        }
-      }
-      // The dollar estimates are for the usual prices only.
-      const usd = document.querySelector<HTMLElement>('[data-live-usd]')
-      if (changed && usd) usd.hidden = true
-      const note = document.querySelector<HTMLElement>('[data-live-sale]')
-      const chip = document.querySelector<HTMLElement>('[data-live-chip]')
-      if (chip && v.sale?.headline) chip.hidden = false
-      if (note && v.sale?.headline) {
-        const ends = v.sale.ends_at
-          ? ` Ends ${new Date(v.sale.ends_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}.`
-          : ''
-        note.textContent = `${v.sale.headline}.${ends}`
-        note.hidden = false
-      }
+      if (!r.ok) throw new Error(String(r.status))
+      const v = await r.json()
+      const gws = v.gateways || {}
+      // Older relays only know rupees, at the top level.
+      apply('inr', gws.razorpay || { prices: v.prices, sale: v.sale })
+      apply('usd', gws.paddle)
+      const want =
+        v.recommended_gateway === 'razorpay'
+          ? 'inr'
+          : v.recommended_gateway === 'paddle'
+            ? 'usd'
+            : null
+      if (want && !chosenByVisitor && want !== current) setRegion(want, false)
+      else showSale(current)
     } catch {
-      // Keep the static prices.
+      const failed = $('[data-live-failed]')
+      if (failed) failed.hidden = false
     } finally {
-      clearTimeout(t)
+      clearTimeout(timer)
     }
   }
   void live()
@@ -305,7 +470,7 @@ const promises = [
   const ok = matchMedia(
     '(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)',
   )
-  document.querySelectorAll<HTMLElement>('.plan').forEach((card) => {
+  $$('.plan').forEach((card) => {
     let raf = 0
     card.addEventListener('pointermove', (e) => {
       if (!ok.matches || raf) return
@@ -411,17 +576,15 @@ const promises = [
   }
   .was {
     margin-right: 10px;
-    font-size: 1.375rem;
+    font-size: 1.125rem;
     font-weight: 600;
     opacity: 0.65;
   }
-  .was-inline {
-    opacity: 0.7;
-  }
   .price {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
-    gap: 10px;
+    gap: 4px 10px;
   }
   .amount {
     font-family: var(--fc-font-display);
@@ -461,6 +624,105 @@ const promises = [
     margin-top: auto;
     align-self: flex-start;
   }
+
+  /* Region switch. Without JavaScript both regions show, one under the other, and the
+     buttons stay hidden. With it, one region shows and the buttons pick which. */
+  .region-toggle {
+    display: none;
+  }
+  :global(.js) .region-toggle {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+    border-radius: var(--fc-radius-control);
+    border: 1px solid var(--fc-line-strong);
+    background: var(--fc-surface-2);
+  }
+  .region-toggle button {
+    min-height: 44px;
+    padding-inline: 12px;
+    border: 0;
+    border-radius: calc(var(--fc-radius-control) - 3px);
+    background: transparent;
+    color: var(--fc-text-2);
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: 650;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition:
+      background-color 160ms var(--fc-ease-out),
+      color 160ms var(--fc-ease-out);
+  }
+  .region-toggle button[aria-pressed='true'] {
+    background: var(--fc-btn-primary);
+    color: var(--fc-on-btn-primary);
+  }
+  :global(.js) .region:not([data-on]) {
+    display: none;
+  }
+  .region {
+    display: grid;
+    gap: 16px;
+  }
+  .region + .region {
+    margin-top: 8px;
+  }
+  .region-title {
+    font-size: 1.0625rem;
+  }
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+    gap: 12px;
+  }
+  .tile {
+    display: grid;
+    gap: 8px;
+    align-content: start;
+    padding: 18px;
+    border-radius: var(--fc-radius-control);
+    border: 1px solid var(--fc-line-strong);
+  }
+  .tile-name {
+    margin: 0;
+    font-weight: 650;
+    color: var(--fc-text-2);
+  }
+  .tile .amount {
+    font-size: 2.25rem;
+  }
+  .tile-note,
+  .bill-note,
+  .switch-note,
+  .legal-links {
+    margin: 0;
+    color: var(--fc-text-2);
+    font-size: 0.9375rem;
+  }
+  .bill-note a,
+  .switch-note a,
+  .legal-links a {
+    color: var(--fc-accent-text);
+  }
+  .link-btn {
+    display: none;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    cursor: pointer;
+  }
+  :global(.js) .link-btn {
+    display: inline-flex;
+    align-items: center;
+  }
+  [hidden] {
+    display: none !important;
+  }
+
   .pro-list {
     margin: 0;
     display: grid;
@@ -482,7 +744,7 @@ const promises = [
     font-size: var(--fc-body-s);
   }
   .not-yet {
-    margin-top: auto;
+    margin: 0;
     display: flex;
     gap: 10px;
     align-items: center;

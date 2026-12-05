@@ -47,21 +47,37 @@ export const softwareApplication = {
   isAccessibleForFree: true,
   image: `${SITE.url}/og/home.png`,
   downloadUrl: `${SITE.url}/download/`,
-  // The app is free; Pro adds the optional server-side extras, billed in rupees.
+  // The app is free; Pro adds the optional server-side extras: rupees in India, US dollars elsewhere.
   offers: [
     { '@type': 'Offer', name: 'Ferrocast', price: '0', priceCurrency: 'INR' },
+    { '@type': 'Offer', name: 'Ferrocast', price: '0', priceCurrency: 'USD' },
     {
       '@type': 'Offer',
-      name: 'Ferrocast Pro, monthly',
+      name: 'Ferrocast Pro, monthly (India)',
       price: String(PRO.monthlyInr),
       priceCurrency: 'INR',
       url: `${SITE.url}/pricing/`,
     },
     {
       '@type': 'Offer',
-      name: 'Ferrocast Pro, yearly',
+      name: 'Ferrocast Pro, yearly (India)',
       price: String(PRO.yearlyInr),
       priceCurrency: 'INR',
+      url: `${SITE.url}/pricing/`,
+    },
+    // Outside India: US dollars, plus tax, through Paddle.com.
+    {
+      '@type': 'Offer',
+      name: 'Ferrocast Pro, monthly (outside India)',
+      price: String(PRO.monthlyUsd),
+      priceCurrency: 'USD',
+      url: `${SITE.url}/pricing/`,
+    },
+    {
+      '@type': 'Offer',
+      name: 'Ferrocast Pro, yearly (outside India)',
+      price: String(PRO.yearlyUsd),
+      priceCurrency: 'USD',
       url: `${SITE.url}/pricing/`,
     },
   ],

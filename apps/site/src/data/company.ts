@@ -52,8 +52,8 @@ export const COMPANY = {
   github: 'https://github.com/ArshPunisher/ferrocast',
   githubWeb: 'https://github.com/ArshPunisher/ferrocast-web',
   /** Date the legal pages were last changed. */
-  legalUpdated: '28 November 2026',
-  legalUpdatedIso: '2026-11-28',
+  legalUpdated: '6 December 2026',
+  legalUpdatedIso: '2026-12-06',
 } as const
 
 export type CompanyField = keyof typeof COMPANY
@@ -80,13 +80,13 @@ export const SITE = {
  */
 export const MS_STORE_URL: string | null = 'https://apps.microsoft.com/detail/9N0L9FPR0P8B'
 
-/** Rupee amount as people write it in India: ₹1,999. */
-/** How tax reads next to a price, from the GSTIN above. */
+/** How tax reads next to an Indian price, from the GSTIN above. */
 export const taxNote = (): string =>
   COMPANY.gstin
     ? 'The price includes GST, with no other charges.'
     : 'We are not registered for GST (our turnover is below the limit), so no GST is added: the price shown is the full price, with no other charges.'
 
+/** Rupee amount as people write it in India: ₹3,999. */
 export const inr = (n: number): string =>
   new Intl.NumberFormat('en-IN', {
     style: 'currency',
@@ -94,10 +94,35 @@ export const inr = (n: number): string =>
     maximumFractionDigits: 0,
   }).format(n)
 
-/** Pro pricing (R-68: India first, billed in INR). USD values are approximate. */
+/**
+ * Pro pricing. India pays in rupees through Razorpay; everywhere else pays in US dollars
+ * through Paddle.com, which adds local tax at checkout. The owner decided the dollar prices on
+ * 28 November 2026. The live relay (`GET /v1/pro/prices`) can show a sale on top of these.
+ */
 export const PRO = {
   monthlyInr: 399,
   yearlyInr: 3999,
-  monthlyUsdApprox: '4.80',
-  yearlyUsdApprox: '48',
+  monthlyUsd: 13,
+  yearlyUsd: 129,
 } as const
+
+/** US dollar amount as the site writes it: US$13. */
+export const usd = (n: number): string => `US$${Number.isInteger(n) ? n : n.toFixed(2)}`
+
+/** What a year saves against twelve monthly payments, in each currency (a plain sum). */
+export const SAVES = {
+  inr: PRO.monthlyInr * 12 - PRO.yearlyInr,
+  usd: PRO.monthlyUsd * 12 - PRO.yearlyUsd,
+} as const
+
+/** Paddle.com: online reseller and Merchant of Record for orders outside India. */
+export const PADDLE = {
+  name: 'Paddle.com',
+  buyerTerms: 'https://www.paddle.com/legal/checkout-buyer-terms',
+  privacy: 'https://www.paddle.com/legal/privacy',
+  /** Paddle's own buyer support, for payment and invoice questions. */
+  support: 'https://paddle.net',
+} as const
+
+/** Days from the first Pro payment during which a full refund is given for any reason. */
+export const REFUND_DAYS = 14

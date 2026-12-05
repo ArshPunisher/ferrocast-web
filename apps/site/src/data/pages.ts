@@ -118,7 +118,7 @@ export const PAGES = {
     path: '/pricing/',
     title: 'Ferrocast pricing: free forever, Pro for cloud extras',
     description:
-      'The Ferrocast app is free forever. Pro adds only things that cost us money to run, like a 24/7 cloud bot and backups, priced for India first and billed in INR.',
+      'Ferrocast is free forever. Pro adds optional cloud and AI tools: ₹399 a month in India or US$13 a month elsewhere, with a 14-day refund on the first payment.',
     ogTitle: 'Free stays free',
     ogKicker: 'Pricing',
     crumb: 'Pricing',
@@ -182,7 +182,7 @@ export const PAGES = {
     path: '/terms/',
     title: 'Terms of service | Ferrocast',
     description:
-      'The terms for using the Ferrocast app, website and the optional Ferrocast Pro subscription, offered by ClearCraft Labs and billed in INR through Razorpay.',
+      'Terms for the Ferrocast app, website and optional Pro plan from ClearCraft Labs: Razorpay in India, Paddle.com as Merchant of Record elsewhere.',
     ogTitle: 'Terms of service',
     ogKicker: 'Legal',
     crumb: 'Terms',
@@ -200,7 +200,7 @@ export const PAGES = {
     path: '/refunds/',
     title: 'Refund and cancellation policy | Ferrocast',
     description:
-      'How to cancel Ferrocast Pro, when you get a refund, how long refunds take through Razorpay, and what happens to your data when a subscription ends.',
+      'A 14-day refund on your first Ferrocast Pro payment, how to cancel, how refunds are paid through Razorpay or Paddle.com, and what happens to your data.',
     ogTitle: 'Refunds and cancellation',
     ogKicker: 'Legal',
     crumb: 'Refunds',
