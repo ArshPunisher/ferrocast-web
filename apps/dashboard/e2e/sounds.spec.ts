@@ -20,8 +20,9 @@ const selected = (page: Page) => picker(page).locator('[role=option][aria-select
 
 test.describe('built-in sounds', () => {
   test('a new design starts with each event’s suggested sound', async ({ page }) => {
-    await open(page, 'designs/alerts')
-    await page.getByRole('button', { name: 'Start from scratch' }).click()
+    await open(page, 'store/mine')
+    await page.getByRole('button', { name: 'Make new design' }).first().click()
+    await page.getByRole('menuitem', { name: /Start from scratch/ }).click()
     await expect(page).toHaveURL(/#\/designer\/d/)
     await page.getByRole('tab', { name: 'Sound' }).click()
     const expectSound = async (event: string, sound: string) => {
@@ -38,12 +39,8 @@ test.describe('built-in sounds', () => {
 
   test('the picker is grouped, plays as the arrow keys move, and Enter picks', async ({ page }) => {
     const heard = mp3s(page)
-    await open(page, 'designs/alerts')
-    await page
-      .locator('[aria-live="polite"]')
-      .getByRole('article', { name: 'Molten plate', exact: true })
-      .getByRole('button', { name: 'Duplicate & customise' })
-      .click()
+    await open(page, 'store/builtin.molten-plate')
+    await page.getByRole('button', { name: 'Duplicate & customise' }).click()
     await page.getByRole('tab', { name: 'Sound' }).click()
     const lb = picker(page)
     for (const g of ['Crystal', 'Felt', 'Classic'])
@@ -69,12 +66,8 @@ test.describe('built-in sounds', () => {
   test('“Use suggested sounds” sets every event in one click, and undo puts them back', async ({
     page,
   }) => {
-    await open(page, 'designs/alerts')
-    await page
-      .locator('[aria-live="polite"]')
-      .getByRole('article', { name: 'Molten plate', exact: true })
-      .getByRole('button', { name: 'Duplicate & customise' })
-      .click()
+    await open(page, 'store/builtin.molten-plate')
+    await page.getByRole('button', { name: 'Duplicate & customise' }).click()
     await page.getByRole('tab', { name: 'Sound' }).click()
     await page.getByRole('combobox', { name: 'Event' }).selectOption({ label: 'Raid' })
     await expect(selected(page)).toContainText('Glint')
@@ -109,8 +102,9 @@ test.describe('built-in sounds', () => {
 
   test('has no accessibility violations in the picker', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium')
-    await open(page, 'designs/alerts')
-    await page.getByRole('button', { name: 'Start from scratch' }).click()
+    await open(page, 'store/mine')
+    await page.getByRole('button', { name: 'Make new design' }).first().click()
+    await page.getByRole('menuitem', { name: /Start from scratch/ }).click()
     await page.getByRole('tab', { name: 'Sound' }).click()
     await expect(picker(page)).toBeVisible()
     const r = await new AxeBuilder({ page }).include('[data-testid=sound-picker]').analyze()

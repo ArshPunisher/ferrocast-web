@@ -65,7 +65,7 @@ for (const viewport of [
     test('a save from before a per-platform split is refused, keeps the draft, and Reload brings the latest', async ({
       page,
     }) => {
-      await open(page, 'designs')
+      await open(page, 'store')
       const made = await makeDesign(page)
       await open(page, `designer/${made.id}`)
       const name = page.getByRole('textbox', { name: 'Design name' })

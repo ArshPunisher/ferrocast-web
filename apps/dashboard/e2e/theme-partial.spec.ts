@@ -113,10 +113,10 @@ test.describe('partial theme import (Group D)', () => {
   test('ticks only selected screens into Studio', async ({ page }) => {
     await useFerrocastStudio(page)
     await startStudio(page)
-    await page.evaluate(() => (location.hash = '#/designs/themes'))
-    await expect(page.getByRole('heading', { name: 'Designs', level: 1 })).toBeVisible()
+    await page.evaluate(() => (location.hash = '#/store?kind=theme'))
+    await expect(page.getByRole('heading', { name: 'Store', level: 1 })).toBeVisible()
 
-    await tile(page, 'Lo-fi loft').getByRole('button', { name: 'Use theme' }).click()
+    await tile(page, 'Lo-fi loft').getByRole('button', { name: 'Use' }).click()
     const dialog = page.getByRole('dialog', { name: 'Use Lo-fi loft' })
     await expect(dialog.getByText('Screens (5 of 5)')).toBeVisible()
     await expect(dialog.getByRole('switch', { name: 'Set it up in the Studio' })).toBeChecked()
@@ -156,9 +156,9 @@ test.describe('partial theme import (Group D)', () => {
     await seedThemeImport(page, 'builtin.lofi-loft', ['in_game', 'ending'])
 
     // Open Lo-fi loft: In game and Ending now show "Already added" and default unticked.
-    await page.evaluate(() => (location.hash = '#/designs/themes'))
-    await expect(page.getByRole('heading', { name: 'Designs', level: 1 })).toBeVisible()
-    await tile(page, 'Lo-fi loft').getByRole('button', { name: 'Use theme' }).click()
+    await page.evaluate(() => (location.hash = '#/store?kind=theme'))
+    await expect(page.getByRole('heading', { name: 'Store', level: 1 })).toBeVisible()
+    await tile(page, 'Lo-fi loft').getByRole('button', { name: 'Use' }).click()
     const dialog = page.getByRole('dialog', { name: 'Use Lo-fi loft' })
     await expect(dialog.getByText('Already added')).toHaveCount(2)
     // "Already added" fits cleanly without horizontal text truncation at desktop width.
@@ -201,9 +201,9 @@ test.describe('partial theme import (Group D)', () => {
 
   test('supports alert-style-only import via Select none', async ({ page }) => {
     await useFerrocastStudio(page)
-    await open(page, 'designs')
+    await open(page, 'store')
 
-    await tile(page, 'Forge').getByRole('button', { name: 'Use theme' }).click()
+    await tile(page, 'Forge').getByRole('button', { name: 'Use' }).click()
     const dialog = page.getByRole('dialog', { name: 'Use Forge' })
     await dialog.getByRole('button', { name: 'Select none' }).click()
     await expect(dialog.getByText('Screens (0 of 5)')).toBeVisible()
@@ -223,15 +223,15 @@ test.describe('partial theme import (Group D)', () => {
     await expect(page.getByText(/\(Forge\)/)).toHaveCount(0)
   })
 
-  test('Use just this screen from ThemeSheet and One part copy into existing overlay', async ({
+  test('Use just this screen from a theme page and One part copy into existing overlay', async ({
     page,
   }) => {
     await useFerrocastStudio(page)
-    await open(page, 'designs')
+    await open(page, 'store')
 
-    // Preview Forge and switch to Ending, then click "Use just this screen".
-    await tile(page, 'Forge').getByRole('button', { name: 'Preview' }).click()
-    const sheet = page.getByRole('dialog', { name: 'Forge' })
+    // Open Forge's page and switch to Ending, then click "Use just this screen".
+    await tile(page, 'Forge').getByRole('link', { name: 'Forge' }).click()
+    const sheet = page.getByTestId('store-item-detail')
     await sheet.getByRole('tab', { name: 'Ending' }).click()
     await sheet.getByRole('button', { name: 'Use just this screen' }).click()
 
@@ -248,9 +248,9 @@ test.describe('partial theme import (Group D)', () => {
     await expect(page).toHaveURL(/#\/overlays\//)
     await expect(page.getByText('Ending (Forge)')).toBeVisible()
 
-    // Switch back to Designs and test "One part" mode adding a widget into an existing overlay.
-    await page.evaluate(() => (location.hash = '#/designs/themes'))
-    await tile(page, 'Lo-fi loft').getByRole('button', { name: 'Use theme' }).click()
+    // Switch back to the Store and test "One part" mode adding a widget into an existing overlay.
+    await page.evaluate(() => (location.hash = '#/store?kind=theme'))
+    await tile(page, 'Lo-fi loft').getByRole('button', { name: 'Use' }).click()
     const partDialog = page.getByRole('dialog', { name: 'Use Lo-fi loft' })
     await settled(page)
     await partDialog.getByText('One part', { exact: true }).click()
@@ -270,7 +270,7 @@ test.describe('partial theme import (Group D)', () => {
     page,
   }) => {
     await useFerrocastStudio(page)
-    await open(page, 'designs')
+    await open(page, 'store')
     await fault(page, {
       path: '/api/v1/overlays',
       method: 'GET',
@@ -280,7 +280,7 @@ test.describe('partial theme import (Group D)', () => {
       times: 1,
     })
 
-    await tile(page, 'Lo-fi loft').getByRole('button', { name: 'Use theme' }).click()
+    await tile(page, 'Lo-fi loft').getByRole('button', { name: 'Use' }).click()
     const dialog = page.getByRole('dialog', { name: 'Use Lo-fi loft' })
     await expect(dialog.getByRole('button', { name: 'Retry' })).toBeVisible()
 
@@ -298,10 +298,8 @@ test.describe('partial theme import (Group D)', () => {
   test('layout stays fit without horizontal overflow at 375 px viewport', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 })
     await useFerrocastStudio(page)
-    await open(page, 'designs')
-
-    await tile(page, 'Lo-fi loft').getByRole('button', { name: 'Preview' }).click()
-    const sheet = page.getByRole('dialog', { name: 'Lo-fi loft' })
+    await open(page, 'store/builtin.lofi-loft')
+    const sheet = page.getByTestId('store-item-detail')
     await expect(sheet.getByRole('button', { name: 'Use just this screen' })).toBeVisible()
     await expect
       .poll(() =>

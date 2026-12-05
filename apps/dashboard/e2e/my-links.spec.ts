@@ -86,9 +86,9 @@ test.describe('My links, real labels, and token resolution', () => {
       expect(gridPreviewText.toLowerCase()).not.toContain('yourname')
     }).toPass()
 
-    // Designs gallery shows creator's resolved handles in scene previews too, never "yourname".
-    await open(page, 'designs/themes')
-    await expect(page.getByRole('button', { name: 'Use theme' }).first()).toBeVisible()
+    // The Store's cards show creator's resolved handles in scene previews too, never "yourname".
+    await open(page, 'store?kind=theme')
+    await expect(page.getByRole('button', { name: 'Use' }).first()).toBeVisible()
     const designPreviewText = await page.evaluate(() => {
       const hosts = Array.from(document.querySelectorAll('[data-overlay-preview] > div'))
       return hosts.map((h) => h.shadowRoot?.textContent ?? '').join('\n')

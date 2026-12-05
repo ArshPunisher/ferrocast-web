@@ -14,16 +14,7 @@ test.describe('Cloud mode', () => {
     // The sidebar is the desktop's; a phone gets the same list in its tab bar and More sheet.
     test.skip(test.info().project.name === 'mobile', 'sidebar list checked on desktop')
     const nav = page.getByRole('navigation', { name: 'Main' })
-    for (const name of [
-      'Cloud',
-      'Chat',
-      'Alerts',
-      'Overlays',
-      'Designs',
-      'Bot',
-      'Community',
-      'Tips',
-    ])
+    for (const name of ['Cloud', 'Chat', 'Alerts', 'Overlays', 'Store', 'Bot', 'Community', 'Tips'])
       await expect(nav.getByRole('link', { name, exact: true })).toBeVisible()
     for (const name of ['Home', 'Studio', 'Moderation', 'Settings'])
       await expect(nav.getByRole('link', { name, exact: true })).toHaveCount(0)

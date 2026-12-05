@@ -431,7 +431,7 @@ const SCREEN_GROUP_CORE = [
 ] as const
 
 const SCREEN_GROUP_SECONDARY = [
-  'designs',
+  'store/mine',
   'designer/builtin.neon-sign',
   'store',
   'moderation',
@@ -660,7 +660,7 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
         .toMatchObject({ ready: true, fitsHeight: true, clearsStatusbar: true })
     }
 
-    // 2. Settings, Designs, Store sticky chrome clears sticky <header> on scroll and Studio statusbar at rest.
+    // 2. Settings sticky chrome clears sticky <header> on scroll and Studio statusbar at rest.
     await page.evaluate(() => {
       location.hash = '#/settings/appearance'
     })
@@ -687,29 +687,6 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
         }),
       )
       .toBeGreaterThanOrEqual(-1)
-
-    for (const [route, selector] of [
-      ['designs', 'aside[aria-label="Filters"]'],
-      ['store', 'aside[aria-label="Store filters"]'],
-    ] as const) {
-      await page.evaluate((r) => {
-        location.hash = `#/${r}`
-      }, route)
-      await expect(page.locator(selector)).toBeVisible()
-      await page.evaluate(() => window.scrollTo(0, 500))
-      await expect
-        .poll(
-          () =>
-            page.evaluate((sel) => {
-              const hdr = document.querySelector('header')
-              const side = document.querySelector(sel)
-              if (!hdr || !side) return Number.NEGATIVE_INFINITY
-              return side.getBoundingClientRect().top - hdr.getBoundingClientRect().bottom
-            }, selector),
-          `${route} sticky filter clears header`,
-        )
-        .toBeGreaterThanOrEqual(-1)
-    }
 
     // 3. Designer StageView keeps healthy preview width at 1024x600 with unfolded sidebar; GuidedView clears header at 375px.
     await page.evaluate(() => {
