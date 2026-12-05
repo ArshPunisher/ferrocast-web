@@ -886,34 +886,59 @@ function PageLink({
   )
 }
 
+/** What the `!tip` command says. */
+export function tipCommandReply(name: string, url: string): string {
+  const who = name.trim()
+  return who ? `Tip ${who} here: ${url}` : `Tip here: ${url}`
+}
+
 /** One click to a `!tip` chat command with the tip link (the Bot's own commands). */
 function TipCommand({ url, name }: { url: string; name: string }) {
   const client = useClient()
   const cmds = useResource((c) => c.commands())
   const [busy, setBusy] = useState(false)
-  if (!cmds.data && !cmds.error) return null
-  const has = cmds.data?.some((c) => [c.name, ...c.aliases].includes('!tip')) ?? false
-  if (has)
+  const adding = useRef(false)
+  // Not known yet, or the list would not load: no blind Add (it could hit a second !tip).
+  if (!cmds.data) return null
+  // Command names are not case-sensitive in chat.
+  const existing = cmds.data.find((c) =>
+    [c.name, ...c.aliases].some((a) => a.toLowerCase() === '!tip'),
+  )
+  if (existing?.enabled)
     return (
       <span className="inline-flex items-center gap-1.5 font-semibold text-text">
         <Check size={14} weight="bold" className="text-ok" aria-hidden="true" />
         !tip command is on
       </span>
     )
+  if (existing)
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1.5 font-semibold text-text">
+        !tip command is off.
+        <a
+          href={href({ name: 'bot' })}
+          className="inline-flex min-h-8 items-center text-accent-text hover:underline"
+        >
+          Turn it on in Bot
+        </a>
+      </span>
+    )
   const add = async () => {
+    if (adding.current) return
+    adding.current = true
     setBusy(true)
     try {
-      await client.createCommand({
+      const made = await client.createCommand({
         name: '!tip',
         aliases: [],
-        response: `Tip ${name} here: ${url}`,
+        response: tipCommandReply(name, url),
         roles: 'everyone',
         cooldown_s: 30,
         user_cooldown_s: 0,
         platforms: [],
         enabled: true,
       })
-      cmds.reload()
+      cmds.set((p) => [...(p ?? []), made])
       toast({
         tone: 'ok',
         message: '!tip is on. Chat gets your tip link.',
@@ -923,6 +948,7 @@ function TipCommand({ url, name }: { url: string; name: string }) {
       const d = describeError(e)
       toast({ tone: 'error', message: d.message, hint: d.hint })
     } finally {
+      adding.current = false
       setBusy(false)
     }
   }

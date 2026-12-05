@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import {
   button,
@@ -323,5 +323,70 @@ describe('Tips: one-click !tip command', () => {
   it('links to the tip alert styling', async () => {
     m = await mountDemo(<Tips />)
     await waitFor(() => !!m!.host.querySelector('a[href="#/alerts"]'), 'alerts link')
+  })
+})
+
+describe('Tips: the !tip command with odd existing commands', () => {
+  const cmd = (name: string, enabled: boolean) => ({
+    name,
+    aliases: [],
+    response: 'tip me',
+    roles: 'everyone' as const,
+    cooldown_s: 30,
+    user_cooldown_s: 0,
+    platforms: [],
+    enabled,
+  })
+
+  it('an existing !TIP in capitals counts as the command', async () => {
+    m = await mountDemo(<Tips />, {}, async (c) => {
+      await c.createCommand(cmd('!TIP', true))
+    })
+    await waitFor(() => /!tip command is on/.test(pageText()), 'on')
+    expect(button(m.host, 'Add !tip command')).toBeNull()
+  })
+
+  it('a switched-off !tip is not called "on" and is not added a second time', async () => {
+    m = await mountDemo(<Tips />, {}, async (c) => {
+      await c.createCommand(cmd('!tip', false))
+    })
+    await waitFor(() => /!tip command is off/.test(pageText()), 'off')
+    expect(pageText()).not.toMatch(/!tip command is on/)
+    expect(button(m.host, 'Add !tip command')).toBeNull()
+    expect(m.host.querySelector('a[href="#/bot"]')).not.toBeNull()
+  })
+
+  it('pressing Add twice quickly makes one command', async () => {
+    m = await mountDemo(<Tips />, { latencyMs: 40 })
+    await waitFor(() => !!button(m!.host, 'Add !tip command'), 'button')
+    const b = button(m.host, 'Add !tip command')!
+    const spy = vi.spyOn(m.client, 'createCommand')
+    await act(async () => {
+      b.click()
+      b.click()
+    })
+    await waitFor(() => /!tip command is on/.test(pageText()), 'on')
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect((await m.client.commands()).filter((x) => x.name === '!tip')).toHaveLength(1)
+  })
+
+  it('a command list that fails to load does not offer a blind Add', async () => {
+    m = await mountDemo(<Tips />, {}, (_c, e) =>
+      e.addFault({
+        path: '/api/v1/commands',
+        status: 500,
+        code: 'internal',
+        message: 'The engine had a problem.',
+      }),
+    )
+    await waitFor(() => /Put it in your panels/.test(pageText()), 'panel')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(button(m.host, 'Add !tip command')).toBeNull()
+  })
+
+  it('a blank display name does not leave a double space in the reply', async () => {
+    const { tipCommandReply } = await import('./Tips')
+    expect(tipCommandReply('  ', 'https://x/y')).toBe('Tip here: https://x/y')
+    expect(tipCommandReply('Nova', 'https://x/y')).toBe('Tip Nova here: https://x/y')
   })
 })
