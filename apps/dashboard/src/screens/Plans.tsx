@@ -299,6 +299,10 @@ function Choose({
         Continue in browser
         <ArrowSquareOut size={16} aria-hidden />
       </Button>
+      <p data-testid="plans-terms" className="text-[14px] text-text-2">
+        Renews each {plan === 'yearly' ? 'year' : 'month'} at {planCopy(prices, plan).price}. Cancel
+        anytime.
+      </p>
       {waiting ? (
         <p role="status" className="text-[14px] text-text-2">
           Finish paying in your browser. Pro turns on here by itself once it’s done.

@@ -24,3 +24,15 @@ describe('Plans: signed out, Continue signs in and then opens checkout by itself
     expect(checkouts()).toBe(1)
   }, 15_000)
 })
+
+describe('Plans: the renewal terms sit next to the button', () => {
+  it('says what renews and that you can cancel, following the chosen plan', async () => {
+    m = await mountDemo(<Plans />, { pro: { salesOpen: true }, account: 'signed_out' })
+    await waitFor(() => !!document.querySelector('[data-testid="plans-continue"]'), 'Continue')
+    const terms = () => document.querySelector('[data-testid="plans-terms"]')?.textContent ?? ''
+    expect(terms()).toMatch(/Renews each year/)
+    expect(terms()).toMatch(/Cancel anytime/)
+    await click(document.querySelector('input[name="plan"][value="monthly"]'))
+    expect(terms()).toMatch(/Renews each month/)
+  })
+})
