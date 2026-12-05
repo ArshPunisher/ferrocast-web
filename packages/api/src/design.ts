@@ -36,6 +36,7 @@ import type {
   AnimIn,
   AnimOut,
   BrandSpot,
+  GraphicId,
   BuiltinSound,
   CountdownLook,
   FxPreset,
@@ -240,6 +241,19 @@ export const BRAND_SPOTS: readonly BrandSpot[] = [
   'badge',
   'edge',
 ]
+/** core::design::GRAPHIC_IDS: the characters a built-in look may name in `media.graphic`. */
+export const GRAPHIC_IDS: readonly GraphicId[] = [
+  'spark-buddy',
+  'spark-burst',
+  'spark-glow',
+  'spark-snap',
+  'sparky-cheers',
+  'sparky-reacts',
+  'sparky-peeks',
+  'sparky-presents',
+]
+export const isGraphicId = (v: unknown): v is GraphicId =>
+  typeof v === 'string' && (GRAPHIC_IDS as readonly string[]).includes(v)
 export const STYLE_TAGS: readonly StyleTag[] = [
   'minimal',
   'bold',
@@ -977,6 +991,11 @@ export function stripBrand<T extends Design>(d: T): T {
     for (const s of c.content.scenes) s.layers = s.layers.filter((l) => !isBrandLayer(l))
   if (c.kind === 'scene') c.content.layers = c.content.layers.filter((l) => !isBrandLayer(l))
   if (c.kind === 'widget') delete c.content.style.brand
+  // The character is Ferrocast's branding too: the streamer's copy gets the event icon.
+  if (c.kind === 'alert')
+    for (const looks of alertLooksList(c.content))
+      for (const v of looks?.variations ?? [])
+        if (v.look.media.kind === 'graphic') v.look.media = { kind: 'emblem', ref: null }
   return c
 }
 
@@ -1098,6 +1117,8 @@ function alertLooksList(c: AlertContent): ({ variations: DesignVariation[] } | u
   }
   return out
 }
+
+const usesGraphic = (v: DesignVariation) => v.look.media.kind === 'graphic'
 
 /** Library media ids a design uses (not bundled `asset:` files). */
 export function designMediaIds(d: Design): string[] {
@@ -1899,6 +1920,15 @@ export function validateLook(path: string, l: AlertLook): string | null {
     (l.media.kind === 'image' || l.media.kind === 'video') && !l.media.ref
       ? `${path}.media.ref: pick the picture or video to show.`
       : null,
+    l.media.kind === 'graphic' && !l.media.graphic
+      ? `${path}.media.graphic: pick the character to show.`
+      : null,
+    l.media.kind === 'graphic' && l.media.graphic && !isGraphicId(l.media.graphic)
+      ? `${path}.media.graphic: "${clip(String(l.media.graphic))}" isn't one of Ferrocast's characters.`
+      : null,
+    l.media.kind !== 'graphic' && l.media.graphic
+      ? `${path}.media.graphic: only the Character picture takes one.`
+      : null,
     l.media.ref !== null && !isMediaRef(l.media.ref)
       ? `${path}.media.ref: "${clip(l.media.ref)}" isn't a file from your media library.`
       : null,
@@ -2061,6 +2091,9 @@ export function validateDesign(d: Design): string | null {
         return 'content.events: add a look for at least one event.'
       const baseErr = validateAlertLooksMap(entries, 'content.events')
       if (baseErr) return baseErr
+      if (!d.built_in && alertLooksList(d.content).some((l) => l?.variations.some(usesGraphic)))
+        return "look.media.graphic: Ferrocast's own characters are only in built-in designs; pick the event art or your own file."
+
       for (const [plat, map] of platEntries) {
         if (plat === 'facebook' || plat === 'ferrocast')
           return `content.platform_events.${plat}: that platform doesn't have stream alerts.`
