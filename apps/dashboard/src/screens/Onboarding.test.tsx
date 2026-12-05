@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { FerroClient } from '@ferrocast/api'
 import { DEMO_TOKEN, DemoEngine, type DemoOptions } from '@ferrocast/api/demo'
+import { BUILTINS, DEFAULT_ALERT_ID } from '@ferrocast/designs'
 import { currentToasts, dismissToast } from '@ferrocast/ui'
 import { THEME_EVENT } from '../components/Shell'
 import { useLive } from '../lib/store'
@@ -300,6 +301,61 @@ describe('Onboarding: finishing', () => {
       () => host.textContent ?? '',
     )
     expect((await client.overlays()).length).toBe(1)
+  })
+
+  /** Start fresh, Recording only, Done: the shortest way through setup. */
+  async function finishSetup(host: HTMLElement, onDone: ReturnType<typeof vi.fn>) {
+    const next = async (label: RegExp | string) => {
+      await waitFor(
+        () => !!buttonByText(host, label),
+        4000,
+        () => host.textContent ?? '',
+      )
+      await act(async () => buttonByText(host, label)!.click())
+    }
+    await act(async () => clickRadio(host, 'Start fresh'))
+    await next(/Continue|Start fresh/i)
+    await waitFor(() => (host.querySelector('h1')?.textContent ?? '').includes('Camera and mic'))
+    await next('Continue')
+    await waitFor(() => (host.querySelector('h1')?.textContent ?? '').includes('use Ferrocast for'))
+    await act(async () => clickRadio(host, 'Recording only'))
+    await next('Continue')
+    await next(/Done: open the Studio/)
+    await waitFor(
+      () => onDone.mock.calls.length > 0,
+      4000,
+      () => host.textContent ?? '',
+    )
+  }
+
+  it('a new install plays alerts with Sparky peeks, in the Ferrocast blue and orange', async () => {
+    const { host, client, onDone } = await mountOnboarding({
+      studioEngine: true,
+      designs: BUILTINS,
+    })
+    expect(DEFAULT_ALERT_ID).toBe('builtin.sparky-peeks')
+    expect((await client.activeAlertDesign()).design_id).toBeNull()
+    await finishSetup(host, onDone)
+    expect((await client.activeAlertDesign()).design_id).toBe(DEFAULT_ALERT_ID)
+  })
+
+  it('an alert design that is already chosen is left alone', async () => {
+    const { host, client, onDone } = await mountOnboarding(
+      { studioEngine: true, designs: BUILTINS },
+      false,
+      async (c) => {
+        await c.setActiveAlertDesign('builtin.molten-plate')
+      },
+    )
+    await finishSetup(host, onDone)
+    expect((await client.activeAlertDesign()).design_id).toBe('builtin.molten-plate')
+  })
+
+  it('setup still finishes when the default alert cannot be set', async () => {
+    // No built-in designs on this engine (an older one): the pick is a 404, setup goes on.
+    const { host, client, onDone } = await mountOnboarding({ studioEngine: true })
+    await finishSetup(host, onDone)
+    expect((await client.activeAlertDesign()).design_id).toBeNull()
   })
 
   it('the current step is named even on a phone', async () => {

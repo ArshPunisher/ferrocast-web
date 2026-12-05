@@ -8,6 +8,9 @@ import { BUILTINS } from './registry'
 export { BUILTINS }
 export { CHARACTER_EVENT } from './characters'
 
+/** The alert design a new install plays alerts with: Sparky peeks, in the Ferrocast colours. */
+export const DEFAULT_ALERT_ID = 'builtin.sparky-peeks'
+
 export const CATALOG_FORMAT = 'ferrocast-designs'
 export const CATALOG_VERSION = 1
 

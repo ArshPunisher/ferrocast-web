@@ -1,6 +1,7 @@
 // The eight built-in character alerts: what each design says (the drawing and its motion are
 // the overlay's, tested in apps/overlays/test/graphics.test.ts).
 
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   BASE_EVENT_KEYS,
@@ -10,8 +11,8 @@ import {
   type AlertLook,
   type Design,
 } from '@ferrocast/api'
-import { BUILTINS } from '../src'
-import { CHARACTER_COLORS, CHARACTER_EVENT } from '../src/characters'
+import { BUILTINS, DEFAULT_ALERT_ID } from '../src'
+import { BRAND_MIX, CHARACTER_COLORS, CHARACTER_EVENT } from '../src/characters'
 
 const characters = BUILTINS.filter(
   (d): d is Extract<Design, { kind: 'alert' }> =>
@@ -51,7 +52,8 @@ describe('character alerts', () => {
         expect([l.font.family, l.font.weight], where).toEqual(['Montserrat', 800])
         expect(l.media.kind, where).toBe('graphic')
         expect(l.media.ref, where).toBeNull()
-        const c = CHARACTER_COLORS[CHARACTER_EVENT[key as keyof typeof CHARACTER_EVENT]]
+        const palette = d.id === DEFAULT_ALERT_ID ? BRAND_MIX : CHARACTER_COLORS
+        const c = palette[CHARACTER_EVENT[key as keyof typeof CHARACTER_EVENT]]
         expect([l.colors.highlight, l.colors.accent], where).toEqual([c.c1, c.c2])
         expect(l.colors.text, where).toBe('#ffffff')
         // The character and the letters bring themselves in: nothing else animates the card.
@@ -90,5 +92,35 @@ describe('character alerts', () => {
       expect(JSON.stringify(mine)).not.toContain('"graphic"')
       for (const [, l] of looks(mine as typeof d)) expect(l.media.kind).toBe('emblem')
     }
+  })
+
+  it('the alert a new install gets is Sparky peeks, and it is a built-in alert design', () => {
+    expect(DEFAULT_ALERT_ID).toBe('builtin.sparky-peeks')
+    const d = BUILTINS.find((x) => x.id === DEFAULT_ALERT_ID)
+    expect(d?.kind).toBe('alert')
+    expect([d?.built_in, d?.pro]).toEqual([true, false])
+  })
+
+  it('Sparky peeks wears the Ferrocast blue and orange together, the brand tokens exactly', () => {
+    const css = readFileSync(new URL('../../ui/src/styles/tokens.css', import.meta.url), 'utf8')
+    const orange = /--fc-brand-molten:\s*(#[0-9a-f]{6})/i.exec(css)?.[1]?.toLowerCase()
+    const blue = /--fc-brand-arc:\s*(#[0-9a-f]{6})/i.exec(css)?.[1]?.toLowerCase()
+    expect([orange, blue]).toEqual(['#ffa424', '#33d4ff'])
+    const d = characters.find((x) => x.id === DEFAULT_ALERT_ID)!
+    for (const [key, l] of looks(d)) {
+      // Every event mixes the two: one is the words' colour, the other the character's.
+      expect([l.colors.highlight, l.colors.accent].sort(), key).toEqual([blue, orange].sort())
+      // Words stay white on the halo; orange is never a background here, so nothing needs
+      // dark-on-orange or light-on-orange text.
+      expect(l.colors.text, key).toBe('#ffffff')
+    }
+  })
+
+  it('the other seven keep the colours they were approved with', () => {
+    for (const d of characters.filter((x) => x.id !== DEFAULT_ALERT_ID))
+      for (const [key, l] of looks(d)) {
+        const c = CHARACTER_COLORS[CHARACTER_EVENT[key as keyof typeof CHARACTER_EVENT]]
+        expect([l.colors.highlight, l.colors.accent], `${d.id} ${key}`).toEqual([c.c1, c.c2])
+      }
   })
 })

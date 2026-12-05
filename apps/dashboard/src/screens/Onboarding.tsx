@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ArrowLeft, ArrowRight, Check } from '@phosphor-icons/react'
 import { studioEngineApi } from '@ferrocast/api'
+import { DEFAULT_ALERT_ID } from '@ferrocast/designs'
 import { Button, SparkField, Wordmark, cx } from '@ferrocast/ui'
 import { THEME_EVENT } from '../components/Shell'
 import { THEME_APPLIED_EVENT } from '../lib/themes'
@@ -180,13 +181,22 @@ export function Onboarding({ demo, onDone }: { demo: boolean; onDone: () => void
     goTo(4)
   }
 
-  // Ends setup. A fresh install also gets the starter overlay in the default look cleanly.
+  // Ends setup. A fresh install also gets the starter overlay in the default look cleanly,
+  // and plays its alerts with Sparky peeks (until the streamer picks another look).
   const completeSetup = async () => {
     if (overlays.data?.length === 0) {
       try {
         await client.createOverlay('Main', 'starter')
       } catch {
         // Overlays offers to make one later.
+      }
+      try {
+        // Only when nothing is chosen: an alert design picked already (an import, a restore
+        // from a backup) stays. An engine that doesn't know the design answers 404: skip it.
+        if ((await client.activeAlertDesign()).design_id === null)
+          await client.setActiveAlertDesign(DEFAULT_ALERT_ID)
+      } catch {
+        // Alerts keep the rules' own look; Designs can pick one later.
       }
     }
     return done(client.completeSetup())

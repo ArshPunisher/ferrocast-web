@@ -35,6 +35,19 @@ export const CHARACTER_COLORS: Record<CharacterEvent, { c1: string; c2: string }
   raid: { c1: '#ff7a45', c2: '#ffb02e' },
 }
 
+/**
+ * Sparky peeks, the alert a new install starts with: the Ferrocast blue and orange together
+ * (`--fc-brand-arc` and `--fc-brand-molten`, packages/ui tokens.css) on every event, so the
+ * first alert a streamer sees is plainly Ferrocast's. One colour for the words, the other for
+ * the character; they swap from event to event.
+ */
+export const BRAND_MIX: Record<CharacterEvent, { c1: string; c2: string }> = {
+  follow: { c1: '#ffa424', c2: '#33d4ff' },
+  sub: { c1: '#33d4ff', c2: '#ffa424' },
+  tip: { c1: '#33d4ff', c2: '#ffa424' },
+  raid: { c1: '#ffa424', c2: '#33d4ff' },
+}
+
 /** Headlines: the mockups' words for follow, sub, tip and raid, and the same voice elsewhere. */
 const TITLE: Record<EventKey, string> = {
   follow: '{name} just followed!',
@@ -65,12 +78,14 @@ export interface CharacterOpts {
   text_delay_ms: number
   sound: AlertLook['sound']['builtin']
   duration_ms?: number
+  /** The event colours when this one is not the shared set above. */
+  palette?: Record<CharacterEvent, { c1: string; c2: string }>
 }
 
 export function characterDesign(meta: Meta, o: CharacterOpts) {
   const perEvent: PerEvent = {}
   for (const key of BASE_EVENT_KEYS) {
-    const { c1, c2 } = CHARACTER_COLORS[CHARACTER_EVENT[key]]
+    const { c1, c2 } = (o.palette ?? CHARACTER_COLORS)[CHARACTER_EVENT[key]]
     perEvent[key] = {
       title: TITLE[key],
       body: BODY(key),
