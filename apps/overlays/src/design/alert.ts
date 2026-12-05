@@ -31,6 +31,7 @@ import {
 } from './motion-engine'
 import { Particles } from './motion-fx'
 import { sparkSvg } from './spark'
+import { buildGraphic, graphicEvent, graphicOf, graphicStyles } from './graphics'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const CANVAS_W = 800
@@ -138,6 +139,13 @@ function mediaNode(
   opts: DesignAlertOptions,
 ): HTMLElement {
   const m = el('div', 'fa-media')
+  const graphic = graphicOf(look)
+  if (graphic) {
+    // One of Ferrocast's own drawn characters (built-in designs): no file, no `<img>`.
+    m.classList.add('is-graphic')
+    m.appendChild(buildGraphic(graphic, key))
+    return m
+  }
   const kind = look.media?.kind
   if (kind === 'image' || kind === 'video') {
     const ref = look.media.ref
@@ -211,6 +219,12 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
   const base = document.createElement('style')
   base.textContent = designCss
   root.appendChild(base)
+  const graphic = graphicOf(look)
+  if (graphic) {
+    const gs = document.createElement('style')
+    gs.textContent = graphicStyles(graphic)
+    root.appendChild(gs)
+  }
 
   const stage = el('div', 'fa-stage')
   const frame = FRAMES.has(look.frame) ? look.frame : 'plate'
@@ -222,6 +236,10 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
   if (low) stage.classList.add('low')
   card.setAttribute('role', 'status')
   card.dataset.key = String(view.event_key ?? '').replace(/[^a-z]/g, '')
+  if (graphic) {
+    card.dataset.g = graphic
+    card.dataset.ge = graphicEvent(view.event_key)
+  }
   const st = card.style
   const colors = look.colors ?? ({} as AlertLook['colors'])
   const plate = color(colors.plate, '#101216')
@@ -254,7 +272,8 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
     Array.isArray(view.title_parts) ? view.title_parts : [{ text: a.title, hl: false }],
   )
   text.appendChild(title)
-  const spot: BrandSpot | null = view.branded === true ? (look.brand ?? 'corner') : null
+  // A character is Ferrocast's mark already: the small Spark is left off beside it.
+  const spot: BrandSpot | null = view.branded === true && !graphic ? (look.brand ?? 'corner') : null
   if (spot === 'divider') {
     const d = el('div', 'fa-divider')
     d.appendChild(sparkSvg('fa-spark', true))
@@ -265,6 +284,15 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
   )
   if (spot && spot !== 'divider') text.appendChild(sparkSvg(`fa-spark spot-${spot}`, true))
   card.appendChild(text)
+  if (graphic) {
+    // The character's own letter motion (design-graphics.css): each letter knows its place.
+    const letters = Array.from(title.querySelectorAll<HTMLElement>('.ch'))
+    card.style.setProperty('--ln', String(letters.length))
+    letters.forEach((c, i) => {
+      c.style.setProperty('--i', String(i))
+      c.style.setProperty('--c', Math.abs(i - (letters.length - 1) / 2).toFixed(1))
+    })
+  }
   // The motion layers (zoom punch, shake, placement, idle loop) around the card; in the
   // middle spot the card sits exactly where it always did.
   const motion = motionOf(look)
@@ -360,6 +388,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       return c
     },
   }
+  const art = card.querySelector<HTMLElement>('.fa-graphic')
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null
   ro?.observe(host)
 
@@ -422,6 +451,9 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
     host,
     start() {
       fit()
+      // The character starts its loop with the headline.
+      art?.classList.add('on')
+      if (graphic) card.classList.add('g-on')
       const id = look.anim?.in
       const textId = look.anim?.text ?? 'none'
       const chars = mv.chars()
@@ -516,6 +548,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       if (paused) for (const an of anims) an.pause()
     },
     exit() {
+      if (art) art.dataset.state = 'out'
       // What the entrance still had planned (a late hit, the idle loop) never starts now.
       enterClock.kill()
       finishEntrance()

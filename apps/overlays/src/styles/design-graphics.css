@@ -1,0 +1,1566 @@
+/*
+ * Built-in alert characters (API.md §4 Designs, `media.kind: "graphic"`): the Spark and
+ * Sparky drawings that loop while an alert shows. The shapes are drawn by design/graphics/*.ts
+ * and every rule here is the approved mockups' (design/default-alert/index.html and
+ * design/default-alert-sparky/index.html), moved onto the alert's own 800×450 canvas:
+ * `--u` is one pixel of the mockups' 1920×1080 canvas, so a 420 px character is `420 * --u`.
+ * Inside an SVG, lengths are drawing units and need no scaling.
+ *
+ * Only transform and opacity move (R-38). Everything starts paused and runs once the alert
+ * starts (`.on`); the OBS "source hidden" pause (`.is-paused`) stops it like the rest of the
+ * alert, and low motion / reduced motion shows the finished drawing, still.
+ */
+
+.fa[data-g] {
+  --u: 0.416667px;
+  gap: calc(var(--u) * var(--gap, 8));
+}
+.fa[data-g] .fa-text {
+  padding: 0 calc(var(--u) * 20);
+  max-width: calc(var(--u) * 1640);
+  border-radius: 0;
+  background: none;
+}
+.fa[data-g^='sparky'] .fa-text {
+  max-width: calc(var(--u) * 1200);
+}
+/* A dark halo behind the whole headline, drawn on the finished words (one filter on the
+   block), so one letter's halo never paints over its neighbour's fill. */
+.fa[data-g] .fa-title,
+.fa[data-g] .fa-body {
+  text-shadow: none;
+  filter: drop-shadow(0 0 0.4px #0b0c0f) drop-shadow(0 0 0.8px #0b0c0f)
+    drop-shadow(0 0 1.3px rgb(11 12 15 / 0.92)) drop-shadow(0 0 2.1px rgb(11 12 15 / 0.6))
+    drop-shadow(0 1.2px 6px rgb(11 12 15 / 0.5));
+}
+.fa[data-g] .fa-title {
+  line-height: 1.2;
+}
+.fa[data-g] .fa-media {
+  width: var(--ms);
+  height: auto;
+  overflow: visible;
+  border-radius: 0;
+  background: none;
+  display: block;
+}
+
+/* ---------------------------------------------------------------- the letters
+   Each letter rises in (staggered), then a gentle loop runs through the words until the alert
+   leaves. The letters are the alert's own `.ch` spans; the card tells them their place
+   (`--i`, and `--c` for the distance from the middle) and `--ln` (how many). The entrance
+   uses the individual `translate` / `scale` properties, the loop `transform`, so the two
+   never fight over one property. */
+.fa[data-g] .ch {
+  animation:
+    l-in 560ms cubic-bezier(0.23, 1, 0.32, 1) both,
+    var(--lname, l-wave) var(--lper, 3.2s) ease-in-out infinite;
+  animation-delay:
+    calc(var(--td, 420ms) + var(--i, 0) * 22ms),
+    calc(var(--td, 420ms) + 800ms + var(--i, 0) * var(--lstag, 60ms));
+}
+.fa[data-g]:not(.g-on) .ch {
+  animation-play-state: paused !important;
+}
+.low .fa[data-g] .ch {
+  animation: none !important;
+}
+@keyframes l-in {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--u) * 24);
+    scale: 0.94;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+@keyframes l-in-pop {
+  0% {
+    opacity: 0;
+    translate: 0 calc(var(--u) * 30);
+    scale: 0.7;
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+@keyframes l-in-s4 {
+  from {
+    opacity: 0;
+    translate: calc(var(--u) * -70) 0;
+    scale: 0.7;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+@keyframes l-wave {
+  0% {
+    transform: translateY(0) rotate(0);
+  }
+  12% {
+    transform: translateY(calc(var(--u) * -7)) rotate(-1.2deg);
+  }
+  26%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+}
+@keyframes l-wave1 {
+  0% {
+    transform: translateY(0) rotate(0);
+  }
+  14% {
+    transform: translateY(calc(var(--u) * -7)) rotate(-1.3deg);
+  }
+  30%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+}
+@keyframes l-pop2 {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  10% {
+    transform: translateY(calc(var(--u) * -5)) scale(1.07);
+  }
+  24%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes l-calm3 {
+  0% {
+    transform: translateY(0);
+  }
+  22% {
+    transform: translateY(calc(var(--u) * -3));
+  }
+  44%,
+  100% {
+    transform: translateY(0);
+  }
+}
+@keyframes l-wave4 {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  15% {
+    transform: translateY(calc(var(--u) * -5)) scale(1.04);
+  }
+  32%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes l-wave-s4 {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  5% {
+    transform: translateY(calc(var(--u) * -11)) scale(1.07);
+  }
+  12%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+.fa[data-g='spark-buddy'] {
+  --td: 420ms;
+  --lstag: 70ms;
+  --lper: 3.2s;
+  --lname: l-wave1;
+}
+.fa[data-g='spark-burst'] {
+  --td: 520ms;
+  --lstag: 55ms;
+  --lper: 2.6s;
+  --lname: l-pop2;
+}
+.fa[data-g='spark-burst'] .ch {
+  animation-name: l-in-pop, l-pop2;
+}
+.fa[data-g='spark-glow'] {
+  --td: 200ms;
+  --lstag: 90ms;
+  --lper: 4.4s;
+  --lname: l-calm3;
+}
+.fa[data-g='spark-snap'] {
+  --td: 640ms;
+  --lstag: 60ms;
+  --lper: 3.6s;
+  --lname: l-wave4;
+}
+/* Split and snap: the letters ripple out from the middle. */
+.fa[data-g='spark-snap'] .ch {
+  animation-delay:
+    calc(var(--td) + var(--i, 0) * 22ms), calc(var(--td) + 800ms + var(--c, 0) * var(--lstag));
+}
+.fa[data-g='sparky-cheers'],
+.fa[data-g='sparky-reacts'] {
+  --td: 420ms;
+  --lstag: 60ms;
+  --lper: 3.6s;
+  --lname: l-wave;
+}
+.fa[data-g='sparky-reacts'][data-ge='follow'] {
+  --lper: 3.4s;
+}
+.fa[data-g='sparky-reacts'][data-ge='sub'] {
+  --lper: 2.8s;
+}
+.fa[data-g='sparky-reacts'][data-ge='tip'] {
+  --lper: 3.8s;
+}
+.fa[data-g='sparky-reacts'][data-ge='raid'] {
+  --lper: 3.2s;
+}
+.fa[data-g='sparky-peeks'] {
+  --td: 760ms;
+  --lstag: 60ms;
+  --lper: 3.6s;
+  --lname: l-wave;
+}
+.fa[data-g='sparky-presents'] {
+  --td: 520ms;
+  --lper: 3.6s;
+  --lstag: calc(1100ms / var(--ln, 24));
+  --lname: l-wave-s4;
+}
+.fa[data-g='sparky-presents'] .ch {
+  animation-name: l-in-s4, l-wave-s4;
+  animation-delay: calc(var(--td) + var(--i, 0) * 24ms), calc(1100ms + var(--i, 0) * var(--lstag));
+}
+
+/* ---------------------------------------------------------------- the character root */
+.fa-graphic {
+  --c1: var(--hl);
+  --c2: var(--accent);
+  --ink: #f4f6fa;
+  position: relative;
+  width: 100%;
+}
+.fa-graphic:not(.on) {
+  opacity: 0;
+}
+/* Nothing runs until the alert starts. */
+.fa-graphic:not(.on),
+.fa-graphic:not(.on) * {
+  animation-play-state: paused !important;
+}
+.fa-graphic svg {
+  display: block;
+  overflow: visible;
+}
+.fa-graphic .g-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.fa-graphic .g-in {
+  position: relative;
+}
+.fa-graphic[data-state='out'] {
+  transition: opacity 360ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* ---------------------------------------------------------------- Spark: shared */
+.fa-graphic[data-g^='spark-'] {
+  aspect-ratio: 1;
+}
+.fa-graphic[data-g^='spark-'] .g-in {
+  position: absolute;
+  inset: 0;
+}
+.fa-graphic[data-g^='spark-'] .g-in > div:first-child,
+.fa-graphic[data-g^='spark-'] .g-in > div:first-child svg {
+  width: 100%;
+  height: 100%;
+}
+.mk-f {
+  fill: var(--ink);
+}
+.mk-top {
+  fill: var(--c1);
+}
+.mk-bot {
+  fill: var(--c2);
+}
+.shard,
+.tw {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.sp-c1 {
+  fill: var(--c1);
+}
+.sp-c2 {
+  fill: var(--c2);
+}
+.sp-w {
+  fill: #fff;
+}
+.badge {
+  position: absolute;
+  width: calc(var(--u) * 78);
+  height: calc(var(--u) * 78);
+  right: var(--bx);
+  top: var(--by);
+}
+.badge svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.fa-graphic.on .badge {
+  animation: badge-in 520ms cubic-bezier(0.34, 1.45, 0.5, 1) both;
+  animation-delay: var(--bd, 500ms);
+}
+.fa-graphic.on .badge svg {
+  animation: badge-float 3.4s ease-in-out infinite;
+  animation-delay: 1.2s;
+}
+@keyframes badge-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6) rotate(-14deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes badge-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+/* ---------------------------------------------------------------- D1 Spark buddy */
+.fa[data-g='spark-buddy'] {
+  --gap: 8;
+}
+.fa-graphic[data-g='spark-buddy'] {
+  --bx: -6%;
+  --by: 2%;
+  --bd: 620ms;
+  --jump: -18px;
+}
+.fa-graphic[data-g='spark-buddy'][data-event='sub'] {
+  --jump: -26px;
+}
+.fa-graphic[data-g='spark-buddy'][data-event='raid'] {
+  --jump: -12px;
+}
+.fa-graphic[data-g='spark-buddy'] .g-in {
+  animation: buddy-in 780ms both;
+}
+@keyframes buddy-in {
+  0% {
+    opacity: 0;
+    transform: translateY(calc(var(--u) * 70)) scale(0.86, 0.86);
+    animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  46% {
+    opacity: 1;
+    transform: translateY(calc(var(--u) * -24)) scale(0.97, 1.05);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
+  }
+  72% {
+    transform: translateY(calc(var(--u) * 4)) scale(1.05, 0.95);
+    animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.d1 .body {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: buddy-idle 2.6s infinite;
+  animation-delay: 900ms;
+}
+@keyframes buddy-idle {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+    animation-timing-function: ease-out;
+  }
+  16% {
+    transform: translateY(0) scale(1.045, 0.945);
+    animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  40% {
+    transform: translateY(var(--jump)) scale(0.965, 1.05);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.8, 0.4);
+  }
+  60% {
+    transform: translateY(0) scale(1.05, 0.94);
+    animation-timing-function: ease-out;
+  }
+  74% {
+    transform: translateY(0) scale(0.99, 1.012);
+  }
+}
+.d1 .gsh {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gsh 2.6s infinite ease-in-out;
+  animation-delay: 900ms;
+}
+@keyframes gsh {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  40% {
+    transform: scaleX(0.72);
+    opacity: 0.5;
+  }
+  60% {
+    transform: scaleX(1.06);
+    opacity: 1;
+  }
+}
+.d1 .blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 4.4s infinite;
+  animation-delay: 1.4s;
+}
+@keyframes blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.08);
+  }
+}
+.d1 .look {
+  animation: look 6s infinite ease-in-out;
+  animation-delay: 1.8s;
+}
+@keyframes look {
+  0%,
+  34%,
+  100% {
+    transform: translateX(0);
+  }
+  42%,
+  56% {
+    transform: translateX(0.75px);
+  }
+  64%,
+  80% {
+    transform: translateX(-0.75px);
+  }
+  88% {
+    transform: translateX(0);
+  }
+}
+.d1 .shard-t {
+  animation: flick-t 2.6s infinite ease-in-out;
+  animation-delay: 900ms;
+}
+.d1 .shard-b {
+  animation: flick-b 2.6s infinite ease-in-out;
+  animation-delay: 900ms;
+}
+@keyframes flick-t {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0);
+  }
+  40% {
+    transform: translate(0.5px, -1.1px) rotate(-5deg);
+  }
+  58% {
+    transform: translate(0.2px, -0.3px) rotate(2deg);
+  }
+}
+@keyframes flick-b {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0);
+  }
+  40% {
+    transform: translate(0.2px, 0.8px) rotate(4deg);
+  }
+  58% {
+    transform: translate(0, 0.2px) rotate(-2deg);
+  }
+}
+.d1 .tw {
+  opacity: 0;
+  animation: twinkle 2.6s infinite ease-in-out;
+  animation-delay: calc(var(--k) * 520ms + 700ms);
+}
+@keyframes twinkle {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) rotate(0);
+  }
+  34% {
+    opacity: 1;
+    transform: scale(1) rotate(45deg);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(0.4) rotate(90deg);
+  }
+}
+
+/* ---------------------------------------------------------------- D2 Spark burst */
+.fa[data-g='spark-burst'] {
+  --gap: 14;
+}
+.fa-graphic[data-g='spark-burst'] {
+  --bx: 2%;
+  --by: 0%;
+  --bd: 640ms;
+}
+.fa-graphic[data-g='spark-burst'] .g-in {
+  animation: burst-in 560ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+@keyframes burst-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.d2 .ra {
+  fill: var(--c1);
+}
+.d2 .rb {
+  fill: var(--c2);
+}
+.d2 .ha,
+.d2 .hb {
+  fill: none;
+}
+.d2 .raysin,
+.d2 .markwrap,
+.d2 .shock,
+.d2 .shock-in {
+  transform-box: view-box;
+}
+.d2 .raysin {
+  animation: rays-in 900ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+@keyframes rays-in {
+  from {
+    opacity: 0;
+    transform: scale(0.35) rotate(-70deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.d2 .spin-a {
+  animation: spin 22s linear infinite;
+}
+.d2 .spin-b {
+  animation: spin 34s linear infinite reverse;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.d2 .orb1 {
+  animation: spin 6.5s linear infinite;
+}
+.d2 .orb2 {
+  animation: spin 9.5s linear infinite reverse;
+  animation-delay: -3s;
+}
+.d2 .orb3 {
+  animation: spin 8s linear infinite;
+  animation-delay: -5s;
+}
+.d2 .tw {
+  animation: twinkle2 1.8s infinite ease-in-out;
+  animation-delay: calc(var(--k) * 400ms);
+}
+@keyframes twinkle2 {
+  0%,
+  100% {
+    transform: scale(0.7);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+}
+.d2 .markwrap {
+  animation: beat 1.6s infinite;
+  animation-delay: 500ms;
+}
+@keyframes beat {
+  0% {
+    transform: scale(1);
+    animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  14% {
+    transform: scale(1.065);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  38%,
+  100% {
+    transform: scale(1);
+  }
+}
+.d2 .shock,
+.d2 .shock-in {
+  opacity: 0;
+}
+.d2 .shock {
+  animation: shock 3.2s infinite cubic-bezier(0.23, 1, 0.32, 1);
+  animation-delay: 500ms;
+}
+@keyframes shock {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+.d2 .shock-in {
+  animation: shock-in 800ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation-delay: 80ms;
+}
+@keyframes shock-in {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.5);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+.d2 .glow {
+  animation: glow 3.2s infinite ease-in-out;
+}
+@keyframes glow {
+  0%,
+  100% {
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* ---------------------------------------------------------------- D3 Spark glow */
+.fa[data-g='spark-glow'] {
+  --gap: 20;
+}
+.fa-graphic[data-g='spark-glow'] {
+  --bx: -2%;
+  --by: -2%;
+  --bd: 560ms;
+}
+.fa-graphic[data-g='spark-glow'] .badge {
+  width: calc(var(--u) * 60);
+  height: calc(var(--u) * 60);
+}
+.fa-graphic[data-g='spark-glow'] .g-in {
+  animation: calm-in 800ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+@keyframes calm-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.d3 .float,
+.d3 .pr,
+.d3 .glow {
+  transform-box: view-box;
+}
+.d3 .float {
+  animation: float 4.8s ease-in-out infinite;
+  animation-delay: 800ms;
+}
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+.d3 .pr {
+  opacity: 0;
+  animation: ring-out 3.6s infinite cubic-bezier(0.23, 1, 0.32, 1);
+  animation-delay: 600ms;
+}
+.d3 .pr2 {
+  animation-delay: 2.4s;
+}
+@keyframes ring-out {
+  0% {
+    opacity: 0.75;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+.d3 .glow {
+  animation: glow3 3.6s infinite ease-in-out;
+}
+@keyframes glow3 {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+/* ---------------------------------------------------------------- D4 Spark snap */
+.fa-graphic[data-g='spark-snap'] {
+  --bx: -4%;
+  --by: 2%;
+  --bd: 900ms;
+}
+.fa-graphic[data-g='spark-snap'] .g-in {
+  animation: none;
+}
+.d4 .d4f {
+  animation: d4f-in 560ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.d4 .d4t {
+  animation: d4t-in 680ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.d4 .d4b {
+  animation: d4b-in 680ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation-delay: 110ms;
+}
+@keyframes d4f-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes d4t-in {
+  from {
+    opacity: 0;
+    transform: translate(9px, -30px) rotate(14deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes d4b-in {
+  from {
+    opacity: 0;
+    transform: translate(-7px, 30px) rotate(-12deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.d4 .flash,
+.d4 .snap {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.d4 .flash {
+  animation: flash 520ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation-delay: 600ms;
+}
+.d4 .snap {
+  animation: snap 760ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation-delay: 600ms;
+}
+@keyframes flash {
+  0% {
+    opacity: 1;
+    transform: scale(0.3);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+@keyframes snap {
+  0% {
+    opacity: 0.8;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(3.2);
+  }
+}
+.d4 .breath-t {
+  animation: breath-t 3.2s infinite ease-in-out;
+  animation-delay: 1.4s;
+}
+.d4 .breath-b {
+  animation: breath-b 3.2s infinite ease-in-out;
+  animation-delay: 1.4s;
+}
+@keyframes breath-t {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(-0.4px, -1.35px);
+  }
+}
+@keyframes breath-b {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(0.4px, 1.35px);
+  }
+}
+.d4 .seam {
+  opacity: 0.45;
+  animation: seam 3.2s infinite ease-in-out;
+  animation-delay: 1.4s;
+}
+@keyframes seam {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.d4 .sheen {
+  transform: translateX(-26px) skewX(-24deg);
+  animation: sheen 3.6s infinite cubic-bezier(0.45, 0, 0.2, 1);
+  animation-delay: 1.6s;
+}
+@keyframes sheen {
+  0% {
+    transform: translateX(-26px) skewX(-24deg);
+  }
+  55%,
+  100% {
+    transform: translateX(84px) skewX(-24deg);
+  }
+}
+
+/* ---------------------------------------------------------------- Sparky: the rig */
+.sk .h1,
+.sk .h2 {
+  fill: none;
+  stroke: #0b0c0f;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.sk .h1 {
+  stroke-opacity: 0.12;
+  stroke-width: 15;
+}
+.sk .h2 {
+  stroke-opacity: 0.26;
+  stroke-width: 9;
+}
+.sk .ol {
+  stroke: #0b0c0f;
+  stroke-opacity: 0.92;
+  stroke-width: 5;
+  paint-order: stroke;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.sk-rise,
+.sk-hop,
+.sk-sq,
+.sk-body,
+.sk-head,
+.sk-arml,
+.sk-armr {
+  transform-box: view-box;
+}
+.sk-sq,
+.sk-body {
+  transform-origin: 110px 216px;
+}
+.sk-head {
+  transform-origin: 110px 200px;
+}
+.sk-arml {
+  transform-origin: 74px 176px;
+}
+.sk-armr {
+  transform-origin: 146px 176px;
+}
+.sk-ant,
+.sk-chest,
+.eye,
+.f-open,
+.hh,
+.sp,
+.burst path,
+.p-heart path,
+.coin-spin,
+.sk-shadow,
+.hand,
+.hand-g {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.sk-ant {
+  transform-origin: 50% 100%;
+}
+.hand,
+.hand-g {
+  transform-origin: 50% 100%;
+}
+.sk-shadow {
+  fill: #02040a;
+  fill-opacity: 0.28;
+}
+.f-happy,
+.f-heart,
+.f-star,
+.blush,
+.m-open,
+.m-o,
+.m-idle,
+.brow,
+.sp,
+.burst path {
+  opacity: 0;
+}
+.f-open,
+.m-smile {
+  opacity: 1;
+}
+.eye {
+  animation: sk-blink 4.6s infinite;
+  animation-delay: var(--bl, 1.6s);
+}
+@keyframes sk-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.08);
+  }
+}
+.f-open .pupil {
+  animation: sk-look 7s ease-in-out infinite;
+  animation-delay: var(--bl, 1.6s);
+}
+@keyframes sk-look {
+  0%,
+  28%,
+  100% {
+    transform: translate(0, 0);
+  }
+  36%,
+  50% {
+    transform: translate(4px, -1px);
+  }
+  58%,
+  76% {
+    transform: translate(-4px, 0);
+  }
+  86% {
+    transform: translate(0, 0);
+  }
+}
+.sk-ant {
+  animation: sk-sway 3.4s ease-in-out infinite;
+  animation-delay: var(--bl, 1.6s);
+}
+@keyframes sk-sway {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  30% {
+    transform: rotate(7deg);
+  }
+  55% {
+    transform: rotate(-5deg);
+  }
+  75% {
+    transform: rotate(2deg);
+  }
+}
+.sk-head {
+  animation: sk-breath 3s ease-in-out infinite;
+  animation-delay: var(--bl, 1.6s);
+}
+@keyframes sk-breath {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+.hh {
+  animation: none;
+}
+.sk-body {
+  animation: sk-bbreath 3s ease-in-out infinite;
+  animation-delay: var(--bl, 1.6s);
+}
+@keyframes sk-bbreath {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.012, 1.02);
+  }
+}
+
+/* The rig sits at the character's width; the alert gives it `--ms`. */
+.fa-graphic[data-g^='sparky'] {
+  --T: 3.6s;
+  --ld: 620ms;
+}
+.fa-graphic[data-g^='sparky'] svg.sk {
+  width: 100%;
+  height: auto;
+}
+.fa-graphic[data-g^='sparky'] .g-in > div {
+  position: relative;
+}
+
+/* ---------------------------------------------------------------- S1 Sparky cheers */
+.fa[data-g='sparky-cheers'],
+.fa[data-g='sparky-reacts'] {
+  --gap: 6;
+}
+.fa-graphic[data-g='sparky-cheers'] .g-in,
+.fa-graphic[data-g='sparky-reacts'] .g-in {
+  animation: s1-in 820ms both;
+}
+@keyframes s1-in {
+  0% {
+    opacity: 0;
+    transform: translateY(calc(var(--u) * 90)) scale(0.82, 0.82);
+    animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(calc(var(--u) * -30)) scale(0.96, 1.07);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
+  }
+  72% {
+    transform: translateY(calc(var(--u) * 5)) scale(1.06, 0.94);
+    animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------------------------------------------------------------- S2 Sparky reacts */
+.fa-graphic[data-g='sparky-reacts'] {
+  --ld: 700ms;
+}
+.fa-graphic[data-g='sparky-reacts'][data-event='follow'] {
+  --T: 3.4s;
+}
+.fa-graphic[data-g='sparky-reacts'][data-event='sub'] {
+  --T: 2.8s;
+}
+.fa-graphic[data-g='sparky-reacts'][data-event='tip'] {
+  --T: 3.8s;
+}
+.fa-graphic[data-g='sparky-reacts'][data-event='raid'] {
+  --T: 3.2s;
+}
+.pf,
+.ps,
+.pt,
+.minis {
+  display: none;
+}
+.fa-graphic[data-event='follow'] .pf,
+.fa-graphic[data-event='sub'] .ps,
+.fa-graphic[data-event='tip'] .pt {
+  display: inline;
+}
+.fa-graphic[data-event='raid'] .minis {
+  display: block;
+}
+.p-heart {
+  animation: s2-float 2.6s ease-out infinite;
+  animation-delay: calc(var(--ld) + var(--k) * 880ms);
+}
+@keyframes s2-float {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.3);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(calc(var(--hx) * 0.2), -12px) scale(1);
+  }
+  72% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--hx), -130px) scale(1.1);
+  }
+}
+.fa-graphic[data-g='sparky-reacts'][data-event='follow'] .p-heart {
+  animation-duration: 3.1s;
+  animation-delay: calc(var(--ld) + 820ms + var(--k) * 1100ms);
+}
+/* sub: heart eyes the whole time, beating */
+.fa-graphic[data-g='sparky-reacts'][data-event='sub'] .f-open {
+  opacity: 0;
+}
+.fa-graphic[data-g='sparky-reacts'][data-event='sub'] .f-heart {
+  opacity: 1;
+}
+.fa-graphic[data-g='sparky-reacts'][data-event='sub'] .m-smile {
+  opacity: 0;
+}
+.fa-graphic[data-g='sparky-reacts'][data-event='sub'] .m-open {
+  opacity: 1;
+}
+.fa-graphic[data-g='sparky-reacts'][data-event='sub'] .blush {
+  opacity: 0.65;
+}
+.fa-graphic[data-g='sparky-reacts'][data-event='sub'] .hh {
+  animation: s2s-beat 1.4s ease-in-out infinite;
+  animation-delay: var(--ld);
+}
+@keyframes s2s-beat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  12% {
+    transform: scale(1.26);
+  }
+  26% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.13);
+  }
+  55% {
+    transform: scale(1);
+  }
+}
+/* tip: the coin, and where Sparky is looking while it falls */
+.p-coin {
+  translate: 110px -14px;
+  animation: s2t-coin var(--T) infinite;
+  animation-delay: var(--ld);
+}
+.coin-spin {
+  animation: s2t-spin var(--T) ease-in-out infinite;
+  animation-delay: var(--ld);
+}
+@keyframes s2t-coin {
+  0%,
+  2% {
+    opacity: 0;
+    transform: translate(78px, -250px) scale(0.7);
+    animation-timing-function: linear;
+  }
+  3.5% {
+    opacity: 1;
+    transform: translate(70px, -232px) scale(0.72);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.9, 0.55);
+  }
+  21% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+  }
+  24% {
+    transform: translate(0, -10px) scale(1);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4);
+  }
+  27% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  53% {
+    opacity: 1;
+    transform: translate(0, 5px) scale(1.06, 0.94);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+  }
+  60% {
+    opacity: 0;
+    transform: translate(0, -86px) scale(1.55);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(78px, -250px) scale(0.7);
+  }
+}
+@keyframes s2t-spin {
+  0%,
+  3.5% {
+    transform: scaleX(1);
+  }
+  6% {
+    transform: scaleX(0.1);
+  }
+  8% {
+    transform: scaleX(-1);
+  }
+  10.5% {
+    transform: scaleX(0.1);
+  }
+  12.5% {
+    transform: scaleX(1);
+  }
+  15% {
+    transform: scaleX(0.1);
+  }
+  17% {
+    transform: scaleX(-1);
+  }
+  19.5% {
+    transform: scaleX(0.1);
+  }
+  21% {
+    transform: scaleX(1);
+  }
+  27% {
+    transform: scaleX(0.12);
+  }
+  33% {
+    transform: scaleX(-1);
+  }
+  39% {
+    transform: scaleX(0.12);
+  }
+  45% {
+    transform: scaleX(1);
+  }
+  49%,
+  100% {
+    transform: scaleX(1);
+  }
+}
+/* raid: the little Sparkys */
+.minis {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0;
+  pointer-events: none;
+}
+.mini {
+  position: absolute;
+  bottom: calc(var(--u) * 14);
+  left: calc(50% + (var(--x) - 56) * var(--u));
+  width: calc(var(--u) * 112);
+  animation: mini-run 1000ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+  animation-delay: calc(120ms + var(--k) * 70ms);
+}
+@keyframes mini-run {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--side) * 1100 * var(--u)));
+  }
+  8% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.mini svg.sk {
+  width: 100%;
+}
+.mini:nth-child(even) {
+  --ear: #33d4ff;
+}
+.mini .ear {
+  fill: var(--ear, #ffa424);
+}
+.mini .eye {
+  animation-delay: calc(var(--k) * 330ms + 900ms);
+}
+.mini .pupil {
+  animation: none !important;
+  transform: translate(calc(var(--side) * -4px), 1px);
+}
+.mini .sk-ant,
+.mini .sk-head,
+.mini .sk-body {
+  animation-delay: calc(var(--k) * 200ms);
+}
+.mini .sk-hop {
+  animation:
+    mini-bob 250ms ease-in-out 4 calc(var(--k) * 60ms + 100ms),
+    mn-hop 3.2s calc(1300ms + var(--k) * 95ms) infinite;
+}
+@keyframes mini-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-14px);
+  }
+}
+.mini .sk-sq {
+  animation: mn-sq 3.2s calc(1300ms + var(--k) * 95ms) infinite;
+}
+.mini .sk-armr {
+  animation: mn-ar 3.2s calc(1300ms + var(--k) * 95ms) infinite;
+}
+.mini .sk-arml {
+  animation: mn-al 3.2s calc(1300ms + var(--k) * 95ms) infinite;
+}
+.mini .f-open {
+  animation: mn-op 3.2s calc(1300ms + var(--k) * 95ms) infinite;
+}
+.mini .m-smile {
+  animation: mn-msm 3.2s calc(1300ms + var(--k) * 95ms) infinite;
+}
+.mini .m-open,
+.mini .f-happy {
+  animation: mn-alt 3.2s calc(1300ms + var(--k) * 95ms) infinite;
+}
+
+/* ---------------------------------------------------------------- S3 Sparky peeks */
+.fa[data-g='sparky-peeks'] {
+  --gap: 4;
+}
+.fa-graphic[data-g='sparky-peeks'] {
+  --T: 3.6s;
+  --ld: 900ms;
+}
+.peek {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 220 / 152;
+}
+.pk-clip {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(-700px -700px 0 -700px);
+}
+.pk-clip svg.sk,
+.pk-hands {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  display: block;
+}
+.pk-hands {
+  pointer-events: none;
+}
+.fa-graphic[data-g='sparky-peeks'] .sk-rise {
+  animation:
+    s3-enter 900ms cubic-bezier(0.3, 1.3, 0.5, 1) both,
+    s3-rise var(--T) var(--ld) infinite;
+}
+.fa-graphic[data-g='sparky-peeks'][data-state='out'] .sk-rise {
+  animation: s3-duck 380ms cubic-bezier(0.6, 0, 0.9, 0.5) both;
+}
+@keyframes s3-enter {
+  from {
+    transform: translateY(200px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes s3-duck {
+  to {
+    transform: translateY(200px);
+  }
+}
+.fa-graphic[data-g='sparky-peeks'] .hand {
+  animation: s3-hand-in 520ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
+  animation-delay: 420ms;
+}
+.fa-graphic[data-g='sparky-peeks'] .hand-g {
+  animation: s3-grip var(--T) var(--ld) infinite;
+}
+@keyframes s3-hand-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4) translateY(30px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes s3-grip {
+  0%,
+  30% {
+    transform: scale(1, 1);
+  }
+  35% {
+    transform: scale(1.06, 0.9);
+  }
+  52% {
+    transform: scale(1.06, 0.9);
+  }
+  56% {
+    transform: scale(0.96, 1.1);
+  }
+  62%,
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+/* ---------------------------------------------------------------- S4 Sparky presents */
+.fa[data-g='sparky-presents'] {
+  --gap: 26;
+  align-items: center;
+}
+.fa[data-g='sparky-presents'] .fa-text {
+  max-width: calc(var(--u) * 1300);
+  padding: 0;
+  text-align: left;
+  text-wrap: pretty;
+}
+.fa-graphic[data-g='sparky-presents'] {
+  --T: 3.6s;
+  --ld: 1100ms;
+}
+.fa-graphic[data-g='sparky-presents'] .g-in {
+  animation: s4-in 1000ms both;
+}
+@keyframes s4-in {
+  0% {
+    opacity: 0;
+    transform: translate(calc(var(--u) * -460), 0) scale(0.9, 1.1);
+  }
+  10% {
+    opacity: 1;
+  }
+  18% {
+    transform: translate(calc(var(--u) * -350), calc(var(--u) * -36)) scale(0.96, 1.06);
+  }
+  30% {
+    transform: translate(calc(var(--u) * -270), 0) scale(1.08, 0.92);
+  }
+  42% {
+    transform: translate(calc(var(--u) * -180), calc(var(--u) * -36)) scale(0.96, 1.06);
+  }
+  54% {
+    transform: translate(calc(var(--u) * -105), 0) scale(1.08, 0.92);
+  }
+  66% {
+    transform: translate(calc(var(--u) * -55), calc(var(--u) * -28)) scale(0.97, 1.05);
+  }
+  80% {
+    transform: translate(calc(var(--u) * -6), 0) scale(1.12, 0.89);
+  }
+  90% {
+    transform: translate(calc(var(--u) * 3), 0) scale(0.97, 1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.fa-graphic[data-g='sparky-presents'] .f-open .pupil {
+  animation: s4-look var(--T) var(--ld) infinite;
+}
+
+/* ---------------------------------------------------------------- low motion, reduced motion */
+/* The finished drawing, still: no loops, no movement, only a fade in (the alert's own). */
+.low .fa-graphic,
+.low .fa-graphic * {
+  animation: none !important;
+}
+.low .fa-graphic:not(.on) {
+  opacity: 1;
+}
+.low .tw,
+.low .d4 .sheen {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fa-graphic,
+  .fa-graphic * {
+    animation: none !important;
+  }
+  .fa-graphic:not(.on) {
+    opacity: 1;
+  }
+  .tw,
+  .d4 .sheen {
+    opacity: 0;
+  }
+}
