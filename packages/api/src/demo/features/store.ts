@@ -88,6 +88,22 @@ interface RuleChange {
   restored?: Variation[]
 }
 
+/** A preview picture the page itself can draw: the demo's `<img>` has no HTTP asset route to ask,
+ *  so its one picture carries its pixels (the dashboard shows a `data:` picture in demo mode). */
+const PREVIEW_PICTURE =
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">' +
+      '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#06222f"/>' +
+      '<stop offset="1" stop-color="#0d6b8a"/></linearGradient></defs>' +
+      '<rect width="1280" height="720" fill="url(#g)"/>' +
+      '<rect x="120" y="470" width="1040" height="110" rx="18" fill="#0f141c" opacity="0.88"/>' +
+      '<rect x="150" y="500" width="560" height="14" rx="7" fill="#33d4ff"/>' +
+      '<rect x="150" y="530" width="380" height="14" rx="7" fill="#33d4ff" opacity="0.5"/></svg>',
+  )
+/** A picture whose bytes are not an image: the card has to drop it and show something else. */
+const BROKEN_PICTURE = 'data:image/png;base64,AAAA'
+
 // 1x1 PNG sample bytes for asset verification simulation.
 const SAMPLE_PNG = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
@@ -657,7 +673,7 @@ function seedCatalog(): InternalItem[] {
         {
           name: 'preview.png',
           role: 'preview',
-          url: 'assets/aurora-preview.png',
+          url: PREVIEW_PICTURE,
           sha256: sha('aurora-preview'),
           size: SAMPLE_PNG.byteLength,
           mime: 'image/png',
@@ -699,7 +715,16 @@ function seedCatalog(): InternalItem[] {
         sha256: sha('molten-studio-frame'),
         size: 31_400,
       },
-      assets: [],
+      assets: [
+        {
+          name: 'preview.png',
+          role: 'preview',
+          url: BROKEN_PICTURE,
+          sha256: sha('molten-studio-preview'),
+          size: 4,
+          mime: 'image/png',
+        },
+      ],
       stats: { installs: 1190, rating_avg: 4.8, rating_count: 64 },
       preview: {
         palette: ['#0e0f12', '#ffa424', '#eef0f4'],
