@@ -160,6 +160,9 @@ function FilePick({
           type="file"
           accept={ACCEPT}
           className="sr-only"
+          // The Choose file button is the one stop; this one is only what it clicks.
+          tabIndex={-1}
+          aria-invalid={tooBig || undefined}
           aria-describedby={`${id}-hint`}
           onChange={(e) => onPick(e.target.files?.[0] ?? null)}
         />
@@ -174,6 +177,7 @@ function FilePick({
             <Button
               size="sm"
               variant="ghost"
+              aria-label={`Remove ${label}`}
               onClick={() => {
                 onPick(null)
                 if (ref.current) ref.current.value = ''
@@ -185,7 +189,7 @@ function FilePick({
         )}
       </div>
       {tooBig ? (
-        <p role="alert" className="text-[14px] font-medium text-danger">
+        <p id={`${id}-hint`} role="alert" className="text-[14px] font-medium text-danger">
           That file is over 10 MB, the most Ferrocast reads. Export only the columns you need.
         </p>
       ) : (
@@ -230,17 +234,21 @@ export function Import({
   }, [report])
 
   // a preview belongs to the exact inputs it was made from: any change makes it stale
+  // (and so is its error: a new file, platform or token is a new try)
   const pickPoints = (f: File | null) => {
     setPointsFile(f)
     setPreview(null)
+    setError(null)
   }
   const pickTips = (f: File | null) => {
     setTipsFile(f)
     setPreview(null)
+    setError(null)
   }
   const pickPlatform = (p: ChatPlatform) => {
     setPlatform(p)
     setPreview(null)
+    setError(null)
   }
   const pickSource = (s: ImportSource) => {
     setSource(s)
@@ -311,6 +319,7 @@ export function Import({
   }
 
   const reset = () => {
+    setChoice('keep')
     setReport(null)
     setPreview(null)
     setError(null)
@@ -381,7 +390,10 @@ export function Import({
                           autoCapitalize="off"
                           autoComplete="off"
                           placeholder="eyJhbGciOi…"
-                          onChange={(e) => setToken(e.target.value)}
+                          onChange={(e) => {
+                            setToken(e.target.value)
+                            setError(null)
+                          }}
                         />
                       )}
                     </Field>
