@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import {
   ArrowClockwise,
   ArrowSquareIn,
@@ -437,6 +437,47 @@ function Obs() {
   )
 }
 
+/**
+ * A number box that may be empty while it is typed and is checked when you leave it: out of
+ * range snaps to the nearest limit, empty goes back to what it was. (Snapping on every key
+ * made "10" impossible to type from empty.)
+ */
+function NumberBox({
+  value,
+  min,
+  max,
+  onCommit,
+  ...p
+}: {
+  value: number
+  min: number
+  max?: number
+  onCommit: (n: number) => void
+} & Omit<ComponentProps<typeof Input>, 'value' | 'onChange' | 'onBlur' | 'min' | 'max' | 'type'>) {
+  const [text, setText] = useState(String(value))
+  useEffect(() => setText(String(value)), [value])
+  return (
+    <Input
+      {...p}
+      type="number"
+      inputMode="numeric"
+      min={min}
+      {...(max !== undefined ? { max } : {})}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => {
+        const n = Number(text)
+        const v =
+          text.trim() === '' || !Number.isFinite(n)
+            ? value
+            : Math.min(max ?? Infinity, Math.max(min, Math.round(n)))
+        setText(String(v))
+        if (v !== value) onCommit(v)
+      }}
+    />
+  )
+}
+
 /** `currency`: the main currency from Settings, so the hint follows a change at once. */
 function Tts({ currency }: { currency?: string | undefined }) {
   const client = useClient()
@@ -449,8 +490,12 @@ function Tts({ currency }: { currency?: string | undefined }) {
     ? overlays.data.some((o) => o.widgets.some((w) => w.kind === 'alerts'))
     : true
   const save = (next: TtsSettings) => {
+    const prev = res.data
     res.set(next)
-    void run('tts', () => client.saveTts(next))
+    // A save that fails puts the screen back to what the engine still has.
+    void run('tts', () => done(client.saveTts(next))).then((ok) => {
+      if (!ok && prev) res.set((now) => (now === next ? prev : (now ?? prev)))
+    })
   }
   return (
     <Section
@@ -498,30 +543,22 @@ function Tts({ currency }: { currency?: string | undefined }) {
                       }
                     >
                       {(p) => (
-                        <Input
+                        <NumberBox
                           {...p}
-                          type="number"
                           min={0}
                           value={t.min_amount}
-                          onChange={(e) =>
-                            res.set({ ...t, min_amount: Math.max(0, Number(e.target.value) || 0) })
-                          }
-                          onBlur={() => save(t)}
+                          onCommit={(min_amount) => save({ ...t, min_amount })}
                         />
                       )}
                     </Field>
                     <Field label="Longest message" hint="10 to 500 characters.">
                       {(p) => (
-                        <Input
+                        <NumberBox
                           {...p}
-                          type="number"
                           min={10}
                           max={500}
                           value={t.max_chars}
-                          onChange={(e) =>
-                            res.set({ ...t, max_chars: Number(e.target.value) || 10 })
-                          }
-                          onBlur={() => save(t)}
+                          onCommit={(max_chars) => save({ ...t, max_chars })}
                         />
                       )}
                     </Field>
@@ -1213,6 +1250,17 @@ function Advanced({ settings, save }: { settings: SettingsData; save: (s: Settin
                   Copy
                 </Button>
               </div>
+              {/* The link lasts 2 minutes and works once: a new one must be one tap away. */}
+              <Button
+                variant="ghost"
+                className="self-start"
+                busy={busy === 'pair'}
+                onClick={() =>
+                  void run('pair', () => client.pairCode()).then((r) => r && setLink(r))
+                }
+              >
+                Make a new link
+              </Button>
               {lanNote && (
                 <p
                   className={cx(
@@ -1242,8 +1290,12 @@ export function Settings({ section }: { section?: string | undefined }) {
     window.scrollTo({ top: 0 })
   }, [section])
   const save = (s: SettingsData) => {
+    const prev = res.data
     res.set(s)
-    void run('settings', () => client.saveSettings(s))
+    // A save that fails puts the screen back to what the engine still has.
+    void run('settings', () => done(client.saveSettings(s))).then((ok) => {
+      if (!ok && prev) res.set((now) => (now === s ? prev : (now ?? prev)))
+    })
   }
   // The consent for crash reports is saved on its own, with nothing else in the request: a
   // form that loaded an old value must never put it back (and `save` never sends it).
@@ -1289,19 +1341,16 @@ export function Settings({ section }: { section?: string | undefined }) {
         <nav
           ref={navRef}
           aria-label="Settings sections"
-          className="fc-focus-inset flex flex-wrap gap-1 lg:sticky lg:top-[calc(var(--fc-top,56px)+16px)] lg:max-h-[calc(100dvh-var(--fc-top,56px)-var(--fc-banners,0px)-7.5rem-var(--fc-statusbar,0px))] lg:flex-col lg:flex-nowrap lg:gap-0.5 lg:self-start lg:overflow-x-hidden lg:overflow-y-auto lg:pb-2"
+          className="fc-focus-inset flex gap-1 max-lg:overflow-x-auto max-lg:pb-1 lg:sticky lg:top-[calc(var(--fc-top,56px)+16px)] lg:max-h-[calc(100dvh-var(--fc-top,56px)-var(--fc-banners,0px)-7.5rem-var(--fc-statusbar,0px))] lg:flex-col lg:flex-nowrap lg:gap-0.5 lg:self-start lg:overflow-x-hidden lg:overflow-y-auto lg:pb-2"
         >
           {GROUPS.map((g, gi) => {
             const items = g.items.filter(([id]) => visible(id))
             if (items.length === 0) return null
             return (
-              <div
-                key={g.label}
-                className="flex flex-wrap gap-1 lg:flex-col lg:flex-nowrap lg:gap-0.5"
-              >
+              <div key={g.label} className="flex shrink-0 gap-1 lg:flex-col lg:gap-0.5">
                 <span
                   className={cx(
-                    'hidden px-3 pb-1 text-[11.5px] font-extrabold tracking-[0.08em] text-text-3 uppercase lg:block',
+                    'hidden px-3 pb-1 text-[12px] font-extrabold tracking-[0.08em] text-text-3 uppercase lg:block',
                     gi === 0 ? 'pt-0.5' : 'pt-2.5',
                   )}
                 >
