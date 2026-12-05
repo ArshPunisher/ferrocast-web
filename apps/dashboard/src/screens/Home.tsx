@@ -14,7 +14,7 @@ import {
 } from '@phosphor-icons/react'
 import { formatCount, formatMoney, type Actor, type SessionStats } from '@ferrocast/api'
 import { Button, EmptyState, IconButton, Skeleton, copyText, toast } from '@ferrocast/ui'
-import { Panel } from '../components/Panel'
+import { LoadError, Panel } from '../components/Panel'
 import { EventRow } from '../components/EventRow'
 import { QueuePanel, TestAlertMenu, TtsApprovals } from '../components/alerts-live'
 import {
@@ -32,6 +32,7 @@ import { href } from '../lib/router'
 import { ObsWarnings, StartShowButton } from '../components/studio/home'
 import { DontMissLane } from '../components/studio/moments'
 import { ProWelcome } from '../components/pro/ProWelcome'
+import { TipsSetupCard } from '../components/TipsSetupCard'
 
 function duration(ms: number): string {
   const m = Math.max(0, Math.floor(ms / 60_000))
@@ -227,6 +228,7 @@ export function Home() {
       </div>
 
       <ProWelcome />
+      <TipsSetupCard />
       <TtsApprovals />
       <ObsWarnings />
       <DontMissLane />
@@ -234,7 +236,11 @@ export function Home() {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <QueuePanel className="lg:col-span-7" />
         <div className="lg:col-span-5">
-          <Stats stats={stats.data} now={now} />
+          {stats.error && !stats.data ? (
+            <LoadError error={stats.error} onRetry={stats.reload} />
+          ) : (
+            <Stats stats={stats.data} now={now} />
+          )}
         </div>
 
         {/* the bottom row shares one height on wide screens; each card scrolls inside itself */}
@@ -245,7 +251,7 @@ export function Home() {
           bodyClassName="fc-scroll max-h-[28rem] overflow-x-hidden overflow-y-auto overscroll-contain lg:max-h-none"
           actions={
             <a
-              href={href({ name: 'chat' })}
+              href={href({ name: 'chat', tab: 'events' })}
               className="rounded-control px-2 py-1 text-[14.5px] font-semibold text-accent-text hover:bg-surface-2"
             >
               All events

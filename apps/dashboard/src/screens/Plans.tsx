@@ -13,8 +13,9 @@ import {
   type ProView,
 } from '@ferrocast/api'
 import { Button, LogoMark, Skeleton, toast } from '@ferrocast/ui'
+import { LoadError } from '../components/Panel'
 import { useClient } from '../lib/hooks'
-import { publishPro, useProStatus } from '../lib/pro-status'
+import { publishPro, useProStatus, useProStatusFailure } from '../lib/pro-status'
 import { useAccount, webApi } from '../lib/account-status'
 import { openExternal } from '../lib/external'
 import { href } from '../lib/router'
@@ -29,16 +30,19 @@ const POLL_MS = 6_000
 export function Plans() {
   const account = useAccount()
   const proView = useProStatus()
+  const proFailure = useProStatusFailure()
   const web = webApi()
   const [webPrices, setWebPrices] = useState<Prices | null>(null)
-  const [webErr, setWebErr] = useState(false)
+  const [webErr, setWebErr] = useState<unknown>(null)
+  const [webTry, setWebTry] = useState(0)
   useEffect(() => {
     if (!web) return
+    setWebErr(null)
     web
       .prices()
       .then(setWebPrices)
-      .catch(() => setWebErr(true))
-  }, [web])
+      .catch((e: unknown) => setWebErr(e ?? new Error('Prices did not load')))
+  }, [web, webTry])
 
   const pro = (!!proView?.active && !web) || accountIsPro(account)
   return (
@@ -78,14 +82,14 @@ export function Plans() {
           webPrices ? (
             <Choose prices={webPrices} was={{}} note={null} code={null} web />
           ) : webErr ? (
-            <p role="alert" className="text-[15px] text-text-2">
-              Prices didn’t load. Reload the page in a moment.
-            </p>
+            <LoadError error={webErr} onRetry={() => setWebTry((n) => n + 1)} />
           ) : (
             <Skeleton className="h-72" />
           )
         ) : proView ? (
           <AppChoose p={proView} />
+        ) : proFailure.error ? (
+          <LoadError error={proFailure.error} onRetry={proFailure.retry} />
         ) : (
           <Skeleton className="h-72" />
         )}
@@ -154,7 +158,11 @@ function Choose({
   const [afterSignIn, setAfterSignIn] = useState(false)
   const signedIn = account?.state === 'signed_in'
 
+  // One checkout at a time: a second call (a double click, the effect below running twice) is ignored.
+  const paying = useRef(false)
   const pay = async () => {
+    if (paying.current) return
+    paying.current = true
     setBusy(true)
     try {
       const w = webApi()
@@ -167,27 +175,35 @@ function Choose({
       const d = describeError(e)
       toast({ tone: 'error', message: d.message, hint: d.hint })
     } finally {
+      paying.current = false
       setBusy(false)
     }
   }
 
   // Signed out: sign in first, then checkout opens by itself once the account is back.
+  // The account stays "signed_out" until the engine has started the sign-in, so a cancel is
+  // only a signed_out that comes after we saw it waiting ("pending").
+  const sawPending = useRef(false)
   const go = () => {
     if (signedIn || web) {
       void pay()
       return
     }
+    sawPending.current = false
     setAfterSignIn(true)
-    void startSignIn()
+    void startSignIn().then((started) => {
+      if (!started) setAfterSignIn(false)
+    })
   }
   const payRef = useRef(pay)
   payRef.current = pay
   useEffect(() => {
-    if (afterSignIn && signedIn) {
+    if (!afterSignIn) return
+    if (signedIn) {
       setAfterSignIn(false)
       void payRef.current()
-    }
-    if (afterSignIn && account?.state === 'signed_out') setAfterSignIn(false)
+    } else if (account?.state === 'pending') sawPending.current = true
+    else if (account?.state === 'signed_out' && sawPending.current) setAfterSignIn(false)
   }, [afterSignIn, signedIn, account?.state])
 
   // Waiting for the payment (app): ask now and then, and when the window comes back.
@@ -283,6 +299,10 @@ function Choose({
         Continue in browser
         <ArrowSquareOut size={16} aria-hidden />
       </Button>
+      <p data-testid="plans-terms" className="text-[14px] text-text-2">
+        Renews each {plan === 'yearly' ? 'year' : 'month'} at {planCopy(prices, plan).price}. Cancel
+        anytime.
+      </p>
       {waiting ? (
         <p role="status" className="text-[14px] text-text-2">
           Finish paying in your browser. Pro turns on here by itself once it’s done.

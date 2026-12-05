@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { Lightning, PencilSimple, Plus, Trash } from '@phosphor-icons/react'
 import { SOCIALS_PLACEHOLDER, fieldError, plural, type Command, type Timer } from '@ferrocast/api'
 import {
@@ -18,6 +18,7 @@ import {
 import { LoadError, PageHeader, Panel } from '../components/Panel'
 import { SmartRepliesPanel } from '../components/smart'
 import { done, useAction, useClient, useResource } from '../lib/hooks'
+import { parseCommas, useListText } from '../lib/list-text'
 import { CountersPanel, ModulesPanel, QuotesPanel } from '../components/studio/chatbot'
 import { AutoRepliesPanel } from '../components/bot/autoreplies'
 import { CloudBotPanel } from '../components/bot/cloud-bot'
@@ -50,6 +51,27 @@ const BLANK_TIMER: Omit<Timer, 'id'> = {
   min_chat_lines: 10,
   platforms: [],
   enabled: true,
+}
+
+/** The aliases as text: a comma at the end stays while the next one is typed. */
+function AliasInput({
+  aliases,
+  onAliases,
+  ...rest
+}: {
+  aliases: string[]
+  onAliases: (next: string[]) => void
+} & Omit<ComponentProps<typeof Input>, 'value' | 'onChange' | 'onBlur'>) {
+  const t = useListText(aliases, (raw) => parseCommas(raw, 10), ', ', onAliases)
+  return (
+    <Input
+      {...rest}
+      className="font-mono"
+      value={t.value}
+      onChange={(e) => t.onChange(e.target.value)}
+      onBlur={t.onBlur}
+    />
+  )
 }
 
 function CommandDialog({
@@ -138,20 +160,10 @@ function CommandDialog({
           </Field>
           <Field label="Also answers to" optional hint="Comma separated, like !dc">
             {(p) => (
-              <Input
+              <AliasInput
                 {...p}
-                className="font-mono"
-                value={c.aliases.join(', ')}
-                onChange={(e) =>
-                  setC({
-                    ...c,
-                    aliases: e.target.value
-                      .split(',')
-                      .map((x) => x.trim())
-                      .filter(Boolean)
-                      .slice(0, 10),
-                  })
-                }
+                aliases={c.aliases}
+                onAliases={(aliases) => setC({ ...c, aliases })}
               />
             )}
           </Field>
@@ -569,6 +581,38 @@ export function Bot() {
                       {plural(t.min_chat_lines, 'message', 'messages')}
                     </span>
                   </button>
+                  <IconButton
+                    size="sm"
+                    variant="danger-ghost"
+                    label={`Delete ${t.name || 'Timer'}`}
+                    onClick={() =>
+                      void run('del-timer', () => done(client.deleteTimer(t.id))).then((ok) => {
+                        if (!ok) return
+                        timers.set((p) => (p ?? []).filter((x) => x.id !== t.id))
+                        const { id: _id, ...rest } = t
+                        toast({
+                          tone: 'ok',
+                          message: `${t.name || 'Timer'} deleted.`,
+                          action: {
+                            label: 'Undo',
+                            run: () =>
+                              void client
+                                .createTimer(rest)
+                                .then((back) => timers.set((p) => [...(p ?? []), back]))
+                                .catch(() =>
+                                  toast({
+                                    tone: 'error',
+                                    message: `Couldn’t bring ${t.name || 'Timer'} back.`,
+                                    hint: 'Make it again with New timer.',
+                                  }),
+                                ),
+                          },
+                        })
+                      })
+                    }
+                  >
+                    <Trash size={15} />
+                  </IconButton>
                   <Switch
                     checked={t.enabled}
                     hideLabel
