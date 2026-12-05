@@ -87,3 +87,46 @@ describe('Settings: the section list on a phone', () => {
     expect(m.host.innerHTML).not.toMatch(/text-\[11\.5px\]/)
   })
 })
+
+describe('Settings: two quick saves that both fail', () => {
+  it('both switches go back to what the engine still has', async () => {
+    m = await mountDemo(<Settings section="advanced" />, { latencyMs: 40 })
+    const sw = (name: RegExp) => {
+      const l = [...m!.host.querySelectorAll('label')].find((x) => name.test(x.textContent ?? ''))
+      return l ? document.getElementById(l.getAttribute('for')!) : null
+    }
+    await waitFor(
+      () => !!sw(/Start Ferrocast when I log in/) && !!sw(/Keep running in the tray/),
+      'switches',
+    )
+    const a0 = sw(/Start Ferrocast when I log in/)!.getAttribute('aria-checked')
+    const b0 = sw(/Keep running in the tray/)!.getAttribute('aria-checked')
+    m.engine.addFault({
+      path: '/api/v1/settings',
+      status: 500,
+      code: 'internal',
+      message: 'The engine had a problem.',
+      times: 2,
+    })
+    // The second tap lands (and the screen redraws) before the first save has answered.
+    await click(sw(/Start Ferrocast when I log in/))
+    await click(sw(/Keep running in the tray/))
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 200))
+    })
+    expect(sw(/Start Ferrocast when I log in/)!.getAttribute('aria-checked')).toBe(a0)
+    expect(sw(/Keep running in the tray/)!.getAttribute('aria-checked')).toBe(b0)
+  })
+
+  it('Connect OBS pressed twice while it works sends one request', async () => {
+    m = await mountDemo(<Settings section="obs" />, { latencyMs: 60 })
+    await waitFor(() => !!button(m!.host, 'Connect OBS'), 'form')
+    const spy = vi.spyOn(m.client, 'saveObs')
+    const form = m.host.querySelector('form')!
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    })
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+})

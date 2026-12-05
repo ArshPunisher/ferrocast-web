@@ -270,6 +270,8 @@ function Obs() {
   // What the engine says is copied in only until you start typing: its live state changes
   // reload it, and that must not overwrite an address you are half way through.
   const edited = useRef(false)
+  // A second press (Enter twice) while the first is still connecting does nothing.
+  const saving = useRef(false)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [detectKey, setDetectKey] = useState(0)
@@ -288,6 +290,7 @@ function Obs() {
     seen.current = live
   }, [live, reload])
   const save = async () => {
+    if (saving.current) return
     const portNum = Number(port)
     if (!host.trim()) {
       setErr('Enter the address OBS is on. On this PC that is 127.0.0.1.')
@@ -297,6 +300,7 @@ function Obs() {
       setErr('The port is a number between 1 and 65535. OBS uses 4455 unless you changed it.')
       return
     }
+    saving.current = true
     setBusy(true)
     setErr(null)
     try {
@@ -317,6 +321,7 @@ function Obs() {
       const hint = d.hint
       setErr(hint ? `${m} ${hint}` : m)
     } finally {
+      saving.current = false
       setBusy(false)
     }
   }
@@ -438,6 +443,38 @@ function Obs() {
 }
 
 /**
+ * Saves a whole settings object at once, showing it at once. If the save fails the screen goes
+ * back to the last thing the engine confirmed (not just to the value before this tap: with two
+ * quick taps that value was itself unsaved), once no save is still waiting.
+ */
+function useRollbackSave<T>(
+  res: { data: T | null; set: (v: T | ((prev: T | null) => T)) => void },
+  run: ReturnType<typeof useAction>['run'],
+  key: string,
+  send: (v: T) => Promise<unknown>,
+): (next: T) => void {
+  const confirmed = useRef<T | null>(null)
+  const waiting = useRef(0)
+  return (next) => {
+    if (waiting.current === 0) confirmed.current = res.data
+    waiting.current++
+    res.set(next)
+    void run(key, () => done(send(next)))
+      .then((ok) => {
+        if (ok) confirmed.current = next
+      })
+      .finally(() => {
+        waiting.current--
+        if (waiting.current === 0 && confirmed.current && confirmed.current !== next) {
+          // Nothing is waiting any more: show what the engine really has.
+          const good = confirmed.current
+          res.set((now) => (now === good ? now : good))
+        }
+      })
+  }
+}
+
+/**
  * A number box that may be empty while it is typed and is checked when you leave it: out of
  * range snaps to the nearest limit, empty goes back to what it was. (Snapping on every key
  * made "10" impossible to type from empty.)
@@ -489,14 +526,7 @@ function Tts({ currency }: { currency?: string | undefined }) {
   const hasAlertsOverlay = overlays.data
     ? overlays.data.some((o) => o.widgets.some((w) => w.kind === 'alerts'))
     : true
-  const save = (next: TtsSettings) => {
-    const prev = res.data
-    res.set(next)
-    // A save that fails puts the screen back to what the engine still has.
-    void run('tts', () => done(client.saveTts(next))).then((ok) => {
-      if (!ok && prev) res.set((now) => (now === next ? prev : (now ?? prev)))
-    })
-  }
+  const save = useRollbackSave(res, run, 'tts', (v: TtsSettings) => client.saveTts(v))
   return (
     <Section
       id="tts"
@@ -1289,14 +1319,7 @@ export function Settings({ section }: { section?: string | undefined }) {
   useEffect(() => {
     window.scrollTo({ top: 0 })
   }, [section])
-  const save = (s: SettingsData) => {
-    const prev = res.data
-    res.set(s)
-    // A save that fails puts the screen back to what the engine still has.
-    void run('settings', () => done(client.saveSettings(s))).then((ok) => {
-      if (!ok && prev) res.set((now) => (now === s ? prev : (now ?? prev)))
-    })
-  }
+  const save = useRollbackSave(res, run, 'settings', (v: SettingsData) => client.saveSettings(v))
   // The consent for crash reports is saved on its own, with nothing else in the request: a
   // form that loaded an old value must never put it back (and `save` never sends it).
   const saveConsent = (crash_reports: CrashReportsSetting) => {
