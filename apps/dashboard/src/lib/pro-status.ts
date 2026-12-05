@@ -11,6 +11,8 @@ let current: ProView | null = null
 let loading: Promise<void> | null = null
 /** Why the last check failed (null while it works), so a screen can say so and offer a retry. */
 let failure: unknown = null
+/** Bumped by a reset: an answer from before it belongs to an old connection and is dropped. */
+let generation = 0
 const subs = new Set<() => void>()
 
 /** Settings › Pro (and the loader below) hand every new status here. */
@@ -24,6 +26,7 @@ export function resetProStatus(): void {
   current = null
   loading = null
   failure = null
+  generation++
   subs.forEach((f) => f())
 }
 
@@ -50,18 +53,21 @@ export function useProStatus(): ProView | null {
 }
 
 function loadPro(client: FerroClient): void {
+  const mine = generation
   loading = proApi(client)
     .status()
     .then((p) => {
+      if (mine !== generation) return
       failure = null
       publishPro(p)
     })
     .catch((e: unknown) => {
+      if (mine !== generation) return
       failure = e
       subs.forEach((f) => f())
     })
     .finally(() => {
-      loading = null
+      if (mine === generation) loading = null
     })
 }
 
