@@ -154,7 +154,7 @@ const GUIDES: Record<TipProviderKey, Guide> = {
     createLabel: 'Open Payment Links',
     fields: 'Add two custom text fields, Name and Message, to your Payment Link.',
     fieldsTip:
-      'In the Payment Link, add custom fields of the text type. Ferrocast reads the field key that contains name and the one that contains message; the keys Stripe makes from the labels Name and Message work. Without them the alert says “Someone” and has no message.',
+      'Add custom fields of the text type. Ferrocast reads the field whose key contains name, and the one whose key contains message. Labels Name and Message give those keys. Without them the alert says “Someone” with no message.',
     webhookHow: 'In Stripe: Developers → Webhooks → Add endpoint. Paste this address and pick:',
     events: [
       'checkout.session.completed',
