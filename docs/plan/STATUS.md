@@ -1,5 +1,13 @@
 # Status
 
+## 6 Dec 2026 (Paddle step 4, site: branch feat/paddle-site, unpushed)
+
+- **Pricing:** US$13 a month / US$129 a year outside India (Paddle.com, plus tax) and ₹399 / ₹3,999 in India (Razorpay). Both are in the HTML; a switch (needs JS) shows one; the relay's `GET /v1/pro/prices` picks the region and shows a sale per gateway. Prices live in `apps/site/src/data/company.ts`.
+- **Legal:** Terms (Merchant of Record clause, renewal and cancelling), Refunds (14 days on the first payment, was 7), Privacy (Paddle as its own controller, the one script exception, country code read in memory). `legalUpdated` is 6 Dec 2026.
+- **`/checkout/`:** the only page that loads Paddle.js. Its own layout and bundled script; its own CSP and Permissions-Policy in `public/_headers` (the global Permissions-Policy is detached for it; checked with `wrangler pages dev`, one policy of each kind). Reads the environment and client token from the relay at run time. The checkout id is checked, taken out of the address and kept in the tab for a reload. States: loading, missing, invalid, relay down, Paddle unavailable, script blocked, open, closed, paid, failed.
+- **Tests:** `e2e/pricing.spec.ts`, `checkout.spec.ts`, `headers.spec.ts`, `legal-paddle.spec.ts`. Real Paddle.js has not run under this CSP (stub only): test with a sandbox token and look for CSP errors.
+- **Owner checks:** see the commit bodies and the hand-off report.
+
 ## 5 Dec 2026 (4.2: eight built-in character alerts, branch feat/builtin-alerts-8, unpushed)
 
 - **New:** Spark buddy, Spark burst, Spark glow, Spark snap and Sparky cheers, reacts, peeks,
