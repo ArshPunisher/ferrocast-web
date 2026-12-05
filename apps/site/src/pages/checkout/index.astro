@@ -1,0 +1,288 @@
+---
+// Paddle's payment page for Ferrocast Pro. The relay makes a transaction and the app (or the
+// web dashboard, or a Paddle "update your payment" email) opens /checkout/?_ptxn=txn_...
+// here. This is the only page that loads Paddle.js, and the only one whose security headers
+// allow it (public/_headers). The logic is in src/scripts/checkout.ts; every word the visitor
+// can see is in this file, one block per state, and the script only shows and hides them.
+import Checkout from '../../layouts/Checkout.astro'
+import { COMPANY, PADDLE } from '../../data/company'
+import { RELAY_ORIGIN } from '../../data/api'
+
+const mail = `mailto:${COMPANY.billingEmail}`
+---
+
+<Checkout
+  title="Checkout for Ferrocast Pro"
+  description="Pay for Ferrocast Pro outside India. Paddle.com, our Merchant of Record, takes the payment and adds the tax that applies."
+>
+  <div class="container wrap">
+    <div class="card" data-checkout data-relay={RELAY_ORIGIN}>
+      <h1 class="title">Ferrocast Pro checkout</h1>
+
+      <noscript>
+        <div class="state">
+          <h2>JavaScript is required for checkout</h2>
+          <p>
+            Turn on JavaScript in your browser and open this page again to see the secure Paddle
+            payment form.
+          </p>
+          <p class="actions">
+            <a class="btn btn-secondary" href="/pricing/">
+              View Pro pricing
+            </a>
+          </p>
+        </div>
+      </noscript>
+
+      <section class="state" data-state="loading" role="status" hidden>
+        <h2>Complete your Ferrocast Pro checkout</h2>
+        <p>Loading the secure payment form from {PADDLE.name}.</p>
+        <p class="bar" aria-hidden="true"></p>
+        <p class="note">
+          International payments are made in US dollars through {PADDLE.name}, our Merchant of
+          Record. Local tax is worked out before you pay.
+        </p>
+      </section>
+
+      <section class="state" data-state="missing" role="alert" hidden>
+        <h2 tabindex="-1">No checkout was found in this link</h2>
+        <p>
+          Start Pro checkout again from the Ferrocast app or your account page. If you opened a
+          payment email, copy the whole link from that email, or write to
+          <a href={mail}>{COMPANY.billingEmail}</a>.
+        </p>
+        <p class="actions">
+          <a class="btn btn-primary" href="/app/#/account">
+            Go to your Ferrocast account
+          </a>
+          <a class="btn btn-secondary" href="/pricing/">
+            View Pro pricing
+          </a>
+        </p>
+      </section>
+
+      <section class="state" data-state="invalid" role="alert" hidden>
+        <h2 tabindex="-1">This checkout link looks incomplete</h2>
+        <p>
+          Close this tab and start checkout again from Ferrocast, or write to
+          <a href={mail}>{COMPANY.billingEmail}</a> for help.
+        </p>
+        <p class="actions">
+          <a class="btn btn-primary" href="/app/#/account">
+            Go to your Ferrocast account
+          </a>
+          <a class="btn btn-secondary" href="/pricing/">
+            View Pro pricing
+          </a>
+        </p>
+      </section>
+
+      <section class="state" data-state="relay" role="alert" hidden>
+        <h2 tabindex="-1">We could not reach Ferrocast’s billing service</h2>
+        <p>Check your internet connection and select Try again. You have not been charged.</p>
+        <p class="actions">
+          <button type="button" class="btn btn-primary" data-action="retry">
+            Try again
+          </button>
+        </p>
+      </section>
+
+      <section class="state" data-state="unavailable" role="alert" hidden>
+        <h2 tabindex="-1">International checkout is temporarily unavailable</h2>
+        <p>
+          Wait a few minutes and select Try again. If you are in India, go back to Ferrocast and
+          choose Razorpay (UPI and Indian cards). Need help? Write to
+          <a href={mail}>{COMPANY.billingEmail}</a>.
+        </p>
+        <p class="actions">
+          <button type="button" class="btn btn-primary" data-action="retry">
+            Try again
+          </button>
+          <a class="btn btn-secondary" href="/app/#/account">
+            Go to your Ferrocast account
+          </a>
+        </p>
+      </section>
+
+      <section class="state" data-state="blocked" role="alert" hidden>
+        <h2 tabindex="-1">The payment form could not load</h2>
+        <p>
+          If you use an ad blocker or a strict script blocker, allow paddle.com and its subdomains
+          for this page, then select Try again. Write to
+          <a href={mail}>{COMPANY.billingEmail}</a> if it still will not open.
+        </p>
+        <p class="actions">
+          <button type="button" class="btn btn-primary" data-action="retry">
+            Try again
+          </button>
+        </p>
+      </section>
+
+      <section class="state" data-state="open" role="status" hidden>
+        <h2 tabindex="-1">Complete your Ferrocast Pro checkout</h2>
+        <p>The {PADDLE.name} payment form is open. Finish your payment in the form.</p>
+        <p class="actions">
+          <button type="button" class="btn btn-secondary" data-action="reopen">
+            Open the payment form again
+          </button>
+        </p>
+      </section>
+
+      <section class="state" data-state="closed" role="status" hidden>
+        <h2 tabindex="-1">Checkout closed</h2>
+        <p>You closed the payment form before finishing. No charge was made.</p>
+        <p>Select Resume payment to open the form again, or go back to Ferrocast.</p>
+        <p class="actions">
+          <button type="button" class="btn btn-primary" data-action="reopen">
+            Resume payment
+          </button>
+          <a class="btn btn-secondary" href="/app/#/account">
+            Go to your Ferrocast account
+          </a>
+        </p>
+      </section>
+
+      <section class="state" data-state="done" role="status" hidden>
+        <h2 tabindex="-1">Checkout complete</h2>
+        <p>
+          Thank you. If you were buying Pro, Ferrocast is confirming your subscription now. You can
+          close this tab and go back to the Ferrocast app. {PADDLE.name} will email you a receipt if
+          a payment was taken.
+        </p>
+        <p>If Pro does not show right away, refresh your account page in a minute.</p>
+        <p class="actions">
+          <a class="btn btn-primary" href="/app/#/account">
+            Open your Ferrocast account
+          </a>
+          <a class="btn btn-secondary" href="/refunds/">
+            Refund policy
+          </a>
+        </p>
+      </section>
+
+      <section class="state" data-state="failed" role="alert" hidden>
+        <h2 tabindex="-1">This checkout could not be completed</h2>
+        <p>The link may have expired, been cancelled, or already been paid.</p>
+        <p>
+          Go back to Ferrocast to check your Pro status, or start a new checkout. If you already
+          paid, look for a receipt from {PADDLE.name} in your email, or write to
+          <a href={mail}>{COMPANY.billingEmail}</a>.
+        </p>
+        <p class="actions">
+          <a class="btn btn-primary" href="/app/#/account">
+            Open your Ferrocast account
+          </a>
+          <a class="btn btn-secondary" href="/pricing/">
+            View Pro pricing
+          </a>
+        </p>
+      </section>
+    </div>
+  </div>
+</Checkout>
+
+<script>
+  import '../../scripts/checkout'
+</script>
+
+<style>
+  .wrap {
+    display: grid;
+    justify-items: center;
+  }
+  .card {
+    width: 100%;
+    max-width: 520px;
+    display: grid;
+    gap: 20px;
+    padding: 24px 20px;
+    border-radius: var(--fc-radius-panel);
+    border: 1px solid var(--fc-line);
+    background: var(--fc-surface-1);
+  }
+  @media (min-width: 640px) {
+    .card {
+      padding: 32px;
+    }
+  }
+  .title {
+    font-size: 0.9375rem;
+    font-weight: 650;
+    letter-spacing: 0;
+    color: var(--fc-text-2);
+  }
+  .state {
+    display: grid;
+    gap: 14px;
+  }
+  .state[hidden] {
+    display: none;
+  }
+  .state h2 {
+    font-size: 1.5rem;
+    line-height: 1.2;
+  }
+  .state h2:focus {
+    outline: none;
+  }
+  .state p {
+    margin: 0;
+    color: var(--fc-text-2);
+  }
+  .state a:not(.btn) {
+    color: var(--fc-accent-text);
+  }
+  .note {
+    font-size: 0.9375rem;
+  }
+  .actions {
+    display: grid;
+    gap: 10px;
+    margin-top: 6px !important;
+  }
+  .actions .btn {
+    width: 100%;
+    white-space: normal;
+    text-align: center;
+    height: auto;
+    min-height: 48px;
+    padding-block: 10px;
+  }
+  @media (min-width: 480px) {
+    .actions {
+      grid-template-columns: repeat(auto-fit, minmax(0, max-content));
+    }
+    .actions .btn {
+      width: auto;
+    }
+  }
+  /* A thin line that slides while the form loads; it stands still for reduced motion. */
+  .bar {
+    position: relative;
+    overflow: hidden;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--fc-line-strong);
+  }
+  .bar::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 35%;
+    border-radius: inherit;
+    background: var(--fc-btn-primary);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .bar::after {
+      animation: slide 1.4s var(--fc-ease-out) infinite;
+    }
+  }
+  @keyframes slide {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(300%);
+    }
+  }
+</style>

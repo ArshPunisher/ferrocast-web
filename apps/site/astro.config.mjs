@@ -82,12 +82,13 @@ export default defineConfig({
   integrations: [
     unconfirmedWarning,
     sitemap({
-      // Thank-you and sign-in pages are steps, not pages to find.
+      // Thank-you, sign-in and checkout pages are steps, not pages to find.
       filter: (page) =>
         !page.includes('/og/') &&
         !page.endsWith('/404/') &&
         !page.includes('/download/thanks/') &&
-        !page.includes('/login/'),
+        !page.includes('/login/') &&
+        !page.includes('/checkout/'),
       serialize: (item) => ({ ...item, lastmod: lastmod(item.url) }),
     }),
   ],
