@@ -62,6 +62,18 @@ describe('Import: a failure does not outlive the inputs that caused it', () => {
   })
 })
 
+describe('Import: a preview belongs to the token it was made from', () => {
+  it('typing another StreamElements token drops the old preview', async () => {
+    m = await mountDemo(<Import source="streamelements" demo />)
+    await waitFor(() => /JWT token/.test(pageText()), 'form')
+    await click(button(m.host, 'Use the demo’s sample token'))
+    await click(button(m.host, 'Preview'))
+    await waitFor(() => /What will come over/.test(pageText()), 'preview')
+    await type(field(m.host, 'StreamElements JWT token'), 'another')
+    expect(pageText()).not.toMatch(/What will come over/)
+  })
+})
+
 describe('Import: the file pickers for a keyboard and a screen reader', () => {
   it('the hidden input is skipped by Tab, Remove names its file, and a too-big file keeps its hint link', async () => {
     m = await mountDemo(<Import source="streamlabs" demo />)

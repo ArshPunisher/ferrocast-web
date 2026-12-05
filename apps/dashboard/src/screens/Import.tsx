@@ -397,6 +397,7 @@ export function Import({
                           placeholder="eyJhbGciOi…"
                           onChange={(e) => {
                             setToken(e.target.value)
+                            setPreview(null)
                             setError(null)
                           }}
                         />
