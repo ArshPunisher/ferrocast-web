@@ -11,7 +11,6 @@ import {
   type RenderedAlert,
 } from '@ferrocast/api'
 import { BUILTINS, CHARACTER_EVENT } from '@ferrocast/designs'
-import { createOverlay, type OverlayRuntime } from '../src/runtime'
 import { buildDesignAlert } from '../src/design/alert'
 import { graphicEvent } from '../src/design/graphics'
 import { XSS, deepAll, deepText } from './helpers'
@@ -132,23 +131,21 @@ describe('character alerts', () => {
     }
   })
 
-  it('reduced motion keeps the picture, drops the letter animation, and still leaves', () => {
-    const rt: OverlayRuntime = createOverlay(host, {
-      send: () => undefined,
-      audio: false,
-      lowMotion: true,
-    })
-    rt.destroy()
+  it('reduced motion keeps the picture and puts the card under `.low`, which the stylesheet keys on', () => {
     for (const d of characters) {
-      const built = draw(previewAlert(d, 'follow') as RenderedAlert, { lowMotion: true })
-      const root = built.host.shadowRoot!
-      expect(deepAll(root, '.fa-graphic'), d.id).toHaveLength(1)
-      expect(deepAll(root, '.fa.low, .low .fa, .fa[data-low]').length, d.id).toBeGreaterThanOrEqual(
-        0,
-      )
-      built.start()
-      built.exit()
+      const a = previewAlert(d, 'follow') as RenderedAlert
+      const calm = draw(a, { lowMotion: true }).host.shadowRoot!
+      expect(deepAll(calm, '.fa-graphic'), d.id).toHaveLength(1)
+      // design-graphics.css stops every loop with `.low .fa-graphic *` and `.low .fa[data-g] .ch`.
+      expect(deepAll(calm, '.low .fa[data-g] .ch').length, d.id).toBeGreaterThan(5)
+      expect(deepAll(calm, '.low .fa-graphic'), d.id).toHaveLength(1)
+      const full = draw(a).host.shadowRoot!
+      expect(deepAll(full, '.low .fa[data-g]'), d.id).toHaveLength(0)
     }
+    const css = readFileSync(`${process.cwd()}/src/styles/design-graphics.css`, 'utf8')
+    expect(css).toContain('.low .fa[data-g] .ch')
+    expect(css).toContain('.low .fa-graphic *')
+    expect(css).toContain('prefers-reduced-motion')
   })
 
   it('the stylesheet has nothing that can fetch a file, and animates only transform and opacity', () => {
