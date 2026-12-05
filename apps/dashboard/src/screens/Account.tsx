@@ -467,6 +467,10 @@ function Devices() {
     setBusy(all ? 'all' : (ids[0] ?? null))
     const results = await Promise.allSettled(ids.map((id) => a.revoke(id)))
     const failed = results.filter((r) => r.status === 'rejected').length
+    // The ones that did sign out leave the list now, so a retry before it is read again
+    // does not try them a second time (a 404 each).
+    const gone = new Set(ids.filter((_, i) => results[i]?.status === 'fulfilled'))
+    setList((cur) => cur && cur.filter((s) => !gone.has(s.id)))
     setBusy(null)
     // Some left? The question stays open so "Sign them out" can be pressed again.
     if (!failed) setConfirm(false)
@@ -475,7 +479,9 @@ function Devices() {
         tone: 'error',
         message:
           failed === ids.length
-            ? 'Those devices didn’t sign out.'
+            ? ids.length === 1
+              ? 'That device didn’t sign out.'
+              : 'Those devices didn’t sign out.'
             : `${failed} of ${ids.length} devices didn’t sign out.`,
         hint: 'Try again in a moment.',
       })

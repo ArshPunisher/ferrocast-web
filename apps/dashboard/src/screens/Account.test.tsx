@@ -85,6 +85,20 @@ describe('Account: devices', () => {
   })
 })
 
+describe('Account: a partly failed sign-out everywhere else', () => {
+  it('the retry only counts the devices that are still signed in', async () => {
+    m = await mountDemo(<Account />, { account: 'signed_in', latencyMs: 80 })
+    await waitFor(() => !!button(m!.host, 'Sign out everywhere else'), 'button')
+    await click(button(m.host, 'Sign out everywhere else'))
+    expect(dialog()!.textContent).toMatch(/2 other devices sign out/)
+    m.engine.addFault({ path: '/api/v1/pro/account/sessions/se_studio', ...FAIL })
+    await click(button(dialog()!, 'Sign them out'))
+    // The moment the attempt is over (before the list is read again):
+    await waitFor(() => !dialog()?.querySelector('button[aria-busy=true]'), 'attempt over', 2000)
+    expect(dialog()!.textContent).toMatch(/1 other device signs out/)
+  })
+})
+
 describe('Account: billing', () => {
   it('a failed Stop renewing keeps the dialog open', async () => {
     m = await mountDemo(<Account />, { account: 'signed_in', pro: { active: true } })
