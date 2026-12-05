@@ -3,13 +3,26 @@
 // until Pro is restored, and Restore works with the demo's own subscription id.
 // Honest by default: no Pro feature exists yet, so `features` are all off. `DemoProSetup`
 // (`?pro=open|active&pro_features=on` in the dashboard) switches each part on for tests.
+// Two ways to pay, like the relay: Razorpay in ₹ (India) and Paddle in US$ (everywhere else).
+// By default the visitor is in India with both on; `country`, `legacy` and `paddle: false`
+// show the other cases.
 
-import { NO_PRO_FEATURES, type ProFeatures, type ProView } from '../../pro'
+import {
+  NO_PRO_FEATURES,
+  type CheckoutGateway,
+  type ProFeatures,
+  type ProGateways,
+  type ProGateway,
+  type ProView,
+} from '../../pro'
 import { HttpError } from '../http-error'
 import { NOT_MINE, clone, requireObj, type Routed } from './host'
 
 /** Restore with this id (any valid email) to see an active Pro in the demo. */
 export const DEMO_PRO_SUBSCRIPTION = 'sub_DemoPro00001'
+/** The same, for a Paddle subscription (its ids look like `sub_01…`). */
+export const DEMO_PADDLE_SUBSCRIPTION = 'sub_01demopaddle00000001'
+const USD_PRICES = { currency: 'USD' as const, monthly: 1_300, yearly: 12_900 }
 /** Redeem these in the demo: 14 days of free Pro, or 20% off the monthly plan. */
 export const DEMO_GRANT_CODE = 'DEMO-FREE'
 export const DEMO_DISCOUNT_CODE = 'DEMO-SAVE20'
@@ -31,6 +44,20 @@ export interface DemoProSetup {
   testGrant?: 'active' | 'ended'
   /** A live sale: 30% off monthly, ending in 5 days. */
   sale?: boolean
+  /** Where the visitor is: `IN` is offered ₹ first, anywhere else US$ first. Default `IN`. */
+  country?: string | null
+  /** An older relay: no `gateways`, INR only, and Razorpay for every checkout. */
+  legacy?: boolean
+  /** Paddle set up on the "relay" (default on). Off: US$ is not offered. */
+  paddle?: boolean
+  /** Paddle refuses checkouts and portal links (502 `paddle_unavailable`). */
+  paddleDown?: boolean
+  /** Who bills the active subscription (`?pro=active&pro_gateway=paddle`). Default Razorpay. */
+  gateway?: ProGateway | 'none'
+  /** The active subscription's renewal payment failed (Paddle retries; grace until `access_until`). */
+  pastDue?: boolean
+  /** The active subscription is paused. */
+  paused?: boolean
 }
 
 export class DemoPro {
@@ -47,6 +74,11 @@ export class DemoPro {
     installs: 0,
     sales_open: false,
     prices: { currency: 'INR', monthly: 39_900, yearly: 399_900 },
+    gateway: null,
+    currency: null,
+    country: 'IN',
+    recommended_gateway: 'razorpay',
+    gateways: null,
     checked_at: Date.now(),
     stale: false,
     offline_grace_days: 7,
@@ -56,13 +88,49 @@ export class DemoPro {
     quotas: {},
   }
 
+  private legacy = false
+  private paddleOn = true
+  private paddleDown = false
+  private activeGateway: CheckoutGateway = 'razorpay'
+
   constructor(setup: DemoProSetup = {}) {
     this.setup(setup)
+  }
+
+  /** The two ways to pay as the relay lists them (null for an older relay). */
+  private gateways(): ProGateways | null {
+    if (this.legacy) return null
+    return {
+      razorpay: {
+        available: true,
+        currency: 'INR',
+        prices: this.state.prices,
+        list_prices: this.state.list_prices ?? this.state.prices,
+        sale: this.state.sale ?? null,
+      },
+      paddle: {
+        available: this.paddleOn,
+        currency: 'USD',
+        env: 'sandbox',
+        client_token: 'test_demo_client_token',
+        prices: this.paddleOn ? { ...USD_PRICES } : null,
+        list_prices: this.paddleOn ? { ...USD_PRICES } : null,
+        sale: null,
+      },
+    }
   }
 
   /** Switches the demo's Pro state (tests, `?pro=` in the dashboard). */
   setup(s: DemoProSetup): void {
     if (s.salesOpen !== undefined) this.state.sales_open = s.salesOpen
+    if (s.legacy !== undefined) this.legacy = s.legacy
+    if (s.paddle !== undefined) this.paddleOn = s.paddle
+    if (s.paddleDown !== undefined) this.paddleDown = s.paddleDown
+    if (s.country !== undefined) {
+      this.state.country = s.country
+      this.state.recommended_gateway = s.country === 'IN' ? 'razorpay' : 'paddle'
+    }
+    if (s.gateway && s.gateway !== 'none' && s.gateway !== 'comp') this.activeGateway = s.gateway
     if (s.sale) {
       this.state.list_prices = { currency: 'INR', monthly: 39_900, yearly: 399_900 }
       this.state.prices = { currency: 'INR', monthly: 27_900, yearly: 399_900 }
@@ -82,9 +150,9 @@ export class DemoPro {
       ) as unknown as ProFeatures
     }
     if (s.paid && this.pendingCheckout) {
-      const { id, plan } = this.pendingCheckout
+      const { id, plan, gateway } = this.pendingCheckout
       this.pendingCheckout = null
-      this.activate(id, plan)
+      this.activate(id, plan, gateway)
     }
     if (s.testGrant) {
       const now = Date.now()
@@ -96,20 +164,33 @@ export class DemoPro {
         // The relay says "comp" for a test grant's plan.
         plan: 'comp' as unknown as null,
         subscription_id: 'comp_DemoGrant01',
+        gateway: 'comp',
+        currency: null,
         current_end: end,
         access_until: end,
         cancel_at_period_end: true,
         installs: 1,
       })
     }
-    if (s.active) this.activate(DEMO_PRO_SUBSCRIPTION)
-    else if (s.active === false)
+    if (s.active)
+      this.activate(
+        this.activeGateway === 'paddle' ? DEMO_PADDLE_SUBSCRIPTION : DEMO_PRO_SUBSCRIPTION,
+        'monthly',
+        this.activeGateway,
+      )
+    if (s.pastDue !== undefined && this.state.active) {
+      this.state.status = s.pastDue ? 'past_due' : 'active'
+    }
+    if (s.paused) Object.assign(this.state, { active: false, pro: false, status: 'paused' })
+    if (s.active === false)
       Object.assign(this.state, {
         active: false,
         pro: false,
         status: 'none',
         plan: null,
         subscription_id: null,
+        gateway: null,
+        currency: null,
         current_end: null,
         access_until: null,
         installs: 0,
@@ -117,9 +198,17 @@ export class DemoPro {
   }
 
   /** The last checkout made while on sale, until it's paid. */
-  private pendingCheckout: { id: string; plan: 'monthly' | 'yearly' } | null = null
+  private pendingCheckout: {
+    id: string
+    plan: 'monthly' | 'yearly'
+    gateway: CheckoutGateway
+  } | null = null
 
-  private activate(id: string, plan: 'monthly' | 'yearly' = 'monthly'): void {
+  private activate(
+    id: string,
+    plan: 'monthly' | 'yearly' = 'monthly',
+    gateway: CheckoutGateway = 'razorpay',
+  ): void {
     const end = Date.now() + (plan === 'yearly' ? 365 : 30) * 86_400_000
     Object.assign(this.state, {
       active: true,
@@ -127,6 +216,9 @@ export class DemoPro {
       status: 'active',
       plan,
       subscription_id: id,
+      gateway,
+      currency: gateway === 'paddle' ? 'USD' : 'INR',
+      cancel_at_period_end: false,
       current_end: end,
       access_until: end + 3 * 86_400_000,
       installs: 1,
@@ -134,7 +226,16 @@ export class DemoPro {
   }
 
   private view(): ProView {
-    return clone({ ...this.state, checked_at: Date.now() })
+    const v = { ...this.state, checked_at: Date.now() }
+    if (this.legacy) {
+      // An older relay never sends the new fields.
+      delete (v as Partial<ProView>).gateway
+      delete (v as Partial<ProView>).currency
+      delete (v as Partial<ProView>).country
+      delete (v as Partial<ProView>).recommended_gateway
+      delete (v as Partial<ProView>).gateways
+    } else v.gateways = this.gateways()
+    return clone(v)
   }
 
   route(method: string, seg: string[], body: unknown): Routed {
@@ -153,15 +254,35 @@ export class DemoPro {
         const y = list?.yearly ?? 399_900
         const now = this.state.prices?.monthly ?? m
         const off = Math.floor((m * 0.8) / 100) * 100
+        const inr = {
+          monthly: { list: m, amount: Math.min(off, now), code_applies: off < now },
+          yearly: { list: y, amount: this.state.prices?.yearly ?? y, code_applies: false },
+        }
+        const usdOff = Math.floor(USD_PRICES.monthly * 0.8)
         return {
           kind: 'discount',
           code,
           percent_off: 20,
           applies_period: 'monthly',
-          prices: {
-            monthly: { list: m, amount: Math.min(off, now), code_applies: off < now },
-            yearly: { list: y, amount: this.state.prices?.yearly ?? y, code_applies: false },
-          },
+          prices: inr,
+          ...(this.legacy
+            ? {}
+            : {
+                by_currency: {
+                  INR: { currency: 'INR' as const, prices: inr },
+                  USD: {
+                    currency: 'USD' as const,
+                    prices: {
+                      monthly: { list: USD_PRICES.monthly, amount: usdOff, code_applies: true },
+                      yearly: {
+                        list: USD_PRICES.yearly,
+                        amount: USD_PRICES.yearly,
+                        code_applies: false,
+                      },
+                    },
+                  },
+                },
+              }),
         }
       }
       if (code !== DEMO_GRANT_CODE)
@@ -180,6 +301,8 @@ export class DemoPro {
         status: 'active',
         plan: 'comp' as unknown as null,
         subscription_id: 'comp_DemoCode01',
+        gateway: 'comp',
+        currency: null,
         current_end: until,
         access_until: until,
         cancel_at_period_end: true,
@@ -211,10 +334,40 @@ export class DemoPro {
           422,
           'invalid_email',
           'That email address doesn’t look right.',
-          'Use the address where you want Razorpay’s receipts.',
+          'Use the address where you want your receipts.',
         )
+      const gw = b.gateway ?? 'razorpay'
+      if (gw !== 'razorpay' && gw !== 'paddle')
+        throw new HttpError(
+          422,
+          'invalid_gateway',
+          'That way of paying isn’t available.',
+          'Pick one of the options shown.',
+        )
+      if (gw === 'paddle') {
+        if (!this.paddleOn || this.paddleDown || this.legacy)
+          throw new HttpError(
+            502,
+            'paddle_unavailable',
+            'US$ checkout isn’t reachable right now.',
+            'Wait a moment and try again.',
+          )
+        // Paddle makes no subscription until the payment is made: the status stays as it was.
+        const id = `sub_01demopaddle${plan === 'yearly' ? 'y' : 'm'}0000001`
+        this.pendingCheckout = { id, plan, gateway: 'paddle' }
+        return {
+          gateway: 'paddle',
+          checkout_url: 'https://ferrocast.clearcraftlabs.com/checkout/?_ptxn=txn_demo_01',
+          subscription_id: null,
+          transaction_id: 'txn_demo_01',
+          plan,
+          amount: USD_PRICES[plan],
+          list_amount: USD_PRICES[plan],
+          currency: 'USD',
+        }
+      }
       const id = `sub_DemoCheckout${plan === 'yearly' ? 'Y' : 'M'}`
-      this.pendingCheckout = { id, plan }
+      this.pendingCheckout = { id, plan, gateway: 'razorpay' }
       this.state.status = 'created'
       const prices = this.state.prices ?? {
         currency: 'INR' as const,
@@ -222,6 +375,8 @@ export class DemoPro {
         yearly: 399_900,
       }
       return {
+        // An older relay answers without `gateway` and `transaction_id`.
+        ...(this.legacy ? {} : { gateway: 'razorpay' as const, transaction_id: null }),
         checkout_url: 'https://ferrocast.clearcraftlabs.com/pricing/',
         subscription_id: id,
         plan,
@@ -244,13 +399,33 @@ export class DemoPro {
           'This install has no Pro subscription to manage.',
           'Buy Pro, or restore it with your subscription id, in Settings › Pro.',
         )
+      if (this.state.gateway === 'paddle') {
+        if (this.paddleDown)
+          throw new HttpError(
+            502,
+            'paddle_unavailable',
+            'The billing portal isn’t reachable right now.',
+            'Wait a moment and try again.',
+          )
+        return {
+          gateway: 'paddle',
+          url: 'https://customer-portal.paddle.com/cpl_demo/overview',
+          urls: {
+            overview: 'https://customer-portal.paddle.com/cpl_demo/overview',
+            cancel: 'https://customer-portal.paddle.com/cpl_demo/cancel',
+            update_payment_method: 'https://customer-portal.paddle.com/cpl_demo/payment-method',
+          },
+          expires_at: null,
+        }
+      }
       return {
+        ...(this.legacy ? {} : { gateway: 'razorpay' as const, urls: null }),
         url: 'https://ferrocast.clearcraftlabs.com/pricing/',
         expires_at: Date.now() + 1_800_000,
       }
     }
     if (sub === 'cancel') {
-      if (this.state.status !== 'active')
+      if (this.state.status !== 'active' && this.state.status !== 'past_due')
         throw new HttpError(404, 'no_subscription', 'This install has no Pro subscription.')
       if (this.state.cancel_at_period_end)
         throw new HttpError(409, 'already_cancelled', 'Pro is already set to end with this period.')
@@ -267,18 +442,18 @@ export class DemoPro {
           422,
           'invalid_subscription',
           'That isn’t a subscription id.',
-          'It starts with sub_ and is in Razorpay’s emails about your Pro subscription.',
+          'It starts with sub_ and is in the emails about your Pro subscription.',
         )
       if (!EMAIL.test(email))
         throw new HttpError(422, 'invalid_email', 'That email address doesn’t look right.')
-      if (id !== DEMO_PRO_SUBSCRIPTION)
+      if (id !== DEMO_PRO_SUBSCRIPTION && id !== DEMO_PADDLE_SUBSCRIPTION)
         throw new HttpError(
           404,
           'not_found',
           'We couldn’t find Ferrocast Pro with that subscription id and email.',
-          'Check the id (sub_…) in Razorpay’s email, and use the email you gave at checkout.',
+          'Check the id (sub_…) in the payment email, and use the email you gave at checkout.',
         )
-      this.activate(id)
+      this.activate(id, 'monthly', id === DEMO_PADDLE_SUBSCRIPTION ? 'paddle' : 'razorpay')
       return this.view()
     }
     return NOT_MINE

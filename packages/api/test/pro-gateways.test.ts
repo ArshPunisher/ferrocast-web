@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { ApiError } from '../src/errors'
 import {
+  describeProError,
   formatProPrice,
   isSubscriptionId,
   resolveGatewayOffer,
@@ -115,5 +117,60 @@ describe('isSubscriptionId', () => {
     expect(isSubscriptionId('sub_01hxyzabcdefgh')).toBe(true)
     expect(isSubscriptionId('pro_123456')).toBe(false)
     expect(isSubscriptionId('')).toBe(false)
+  })
+})
+
+describe('describeProError', () => {
+  const codes: [number, string][] = [
+    [409, 'pro_not_on_sale'],
+    [409, 'already_pro'],
+    [409, 'already_cancelled'],
+    [409, 'not_cancellable'],
+    [409, 'test_grant'],
+    [404, 'no_subscription'],
+    [404, 'not_found'],
+    [422, 'invalid_plan'],
+    [422, 'invalid_email'],
+    [422, 'invalid_subscription'],
+    [422, 'invalid_gateway'],
+    [429, 'rate_limited'],
+    [502, 'razorpay_unavailable'],
+    [502, 'paddle_unavailable'],
+    [503, 'paddle_unavailable'],
+    [503, 'billing_unavailable'],
+    [503, 'billing_misconfigured'],
+    [503, 'relay_unrecognised'],
+    [502, 'relay_unreachable'],
+    [502, 'unsafe_billing_link'],
+    [401, 'unauthorized'],
+    [500, 'internal'],
+  ]
+  it.each(codes)('%i %s gives a plain message and what to do, with no raw code', (status, code) => {
+    const d = describeProError(new ApiError(status, code, 'raw relay text'))
+    expect(d.message.length).toBeGreaterThan(5)
+    expect(d.hint.length).toBeGreaterThan(5)
+    for (const t of [d.message, d.hint]) {
+      expect(t).not.toContain(code)
+      expect(t).not.toMatch(/\b(40\d|50\d|42\d)\b/)
+    }
+  })
+
+  it('a network error still says what to do', () => {
+    const d = describeProError(new TypeError('Failed to fetch'))
+    expect(d.hint).toBeTruthy()
+  })
+
+  it('suggests the other way to pay only when it is available', () => {
+    const down = new ApiError(502, 'paddle_unavailable', 'x')
+    expect(describeProError(down).hint).not.toMatch(/₹/)
+    expect(describeProError(down, { alternate: 'razorpay' }).hint).toMatch(/pay in ₹/)
+    const inrDown = new ApiError(502, 'razorpay_unavailable', 'x')
+    expect(describeProError(inrDown, { alternate: 'paddle' }).hint).toMatch(/pay in US\$/)
+    expect(describeProError(inrDown).hint).not.toMatch(/US\$/)
+  })
+
+  it('keeps the relay words for a code it does not know', () => {
+    const d = describeProError(new ApiError(418, 'teapot', 'I am a teapot', 'Brew tea.'))
+    expect(d).toEqual({ message: 'I am a teapot', hint: 'Brew tea.' })
   })
 })

@@ -93,6 +93,9 @@ export class DemoAccount {
             access_until: p.access_until,
             renews: !p.cancel_at_period_end,
             cancel_at_period_end: p.cancel_at_period_end,
+            ...(p.gateway !== undefined
+              ? { gateway: p.gateway, currency: p.currency ?? null }
+              : {}),
           }
         : null,
       session: {

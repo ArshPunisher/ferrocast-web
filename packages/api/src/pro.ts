@@ -2,6 +2,7 @@
 // Razorpay takes the money on its own page. Pro is never needed for anything free.
 
 import type { FerroClient } from './client'
+import { ApiError, describeError } from './errors'
 
 export type ProPlan = 'monthly' | 'yearly'
 
@@ -347,4 +348,104 @@ export function sanitizeBillingUrl(
 /** Razorpay's ids and Paddle's both start with `sub_`; the gateway is never guessed from it. */
 export function isSubscriptionId(v: string): boolean {
   return /^sub_[A-Za-z0-9]{6,}$/.test(v.trim())
+}
+
+/**
+ * Plain words for a billing failure: what went wrong, and what to do, by the relay's error
+ * code. It names the other way to pay only when that one is really available. Codes it does
+ * not know keep the relay's own message and hint.
+ */
+export function describeProError(
+  err: unknown,
+  ctx: { alternate?: CheckoutGateway | null } = {},
+): { message: string; hint: string } {
+  const alt =
+    ctx.alternate === 'paddle'
+      ? ' Or pay in US$ instead.'
+      : ctx.alternate === 'razorpay'
+        ? ' Or pay in ₹ instead.'
+        : ''
+  if (!(err instanceof ApiError)) {
+    const d = describeError(err)
+    return { message: d.message, hint: d.hint ?? 'Try again in a moment.' }
+  }
+  const T = (message: string, hint: string) => ({ message, hint })
+  switch (err.code) {
+    case 'pro_not_on_sale':
+      return T(
+        'Pro isn’t on sale yet.',
+        'Everything you use today is free. Check back after the next release.',
+      )
+    case 'already_pro':
+      return T('You already have Pro.', 'Press Check again to see it, or open Manage billing.')
+    case 'already_cancelled':
+      return T(
+        'Renewal is already stopped.',
+        'Nothing more to do. Pro lasts until the end of this period.',
+      )
+    case 'not_cancellable':
+      return T(
+        'This can’t be stopped from here right now.',
+        'Open Manage billing to change it, or press Check again first.',
+      )
+    case 'test_grant':
+      return T('Test Pro has no billing.', 'There is nothing to manage or stop here.')
+    case 'no_subscription':
+      return T(
+        'No Pro subscription was found.',
+        'Press Check again, or move Pro here with your subscription id if you paid on another PC.',
+      )
+    case 'not_found':
+      return T(
+        'That subscription id and email don’t match.',
+        'Check the sub_ id in your receipt, and use the exact email you gave at checkout.',
+      )
+    case 'invalid_plan':
+      return T('That plan isn’t available.', 'Pick Monthly or Yearly and try again.')
+    case 'invalid_email':
+      return T(
+        'That email address doesn’t look right.',
+        'Use a full address, like name@example.com.',
+      )
+    case 'invalid_subscription':
+      return T(
+        'That subscription id doesn’t look right.',
+        'Paste the whole id that starts with sub_ from your receipt.',
+      )
+    case 'invalid_gateway':
+      return T(
+        'That way of paying isn’t available here.',
+        'Reload this page and pick one of the options shown.',
+      )
+    case 'rate_limited':
+      return T('Too many tries in a short time.', 'Wait a few minutes, then try again.')
+    case 'razorpay_unavailable':
+      return T('Paying in ₹ isn’t reachable right now.', `Wait a moment and try again.${alt}`)
+    case 'paddle_unavailable':
+      return T('Paying in US$ isn’t reachable right now.', `Wait a moment and try again.${alt}`)
+    case 'billing_unavailable':
+    case 'billing_misconfigured':
+      return T('Billing is offline for now.', 'Try again later. Ferrocast keeps working as before.')
+    case 'relay_unrecognised':
+      return T(
+        'This app’s billing link needs a reset.',
+        'Press Check again, or restart the app, then try once more.',
+      )
+    case 'relay_unreachable':
+      return T(
+        'Couldn’t reach Ferrocast billing.',
+        'Check your internet connection, then try again.',
+      )
+    case 'unsafe_billing_link':
+      return T(
+        'Couldn’t open a secure billing page.',
+        'Press Check again and try once more. If it keeps happening, tell support.',
+      )
+  }
+  if (err.status === 401 || err.status === 403)
+    return T('Your sign-in has ended.', 'Sign in again, then try once more.')
+  if (err.status === 502 || err.status === 503)
+    return T('Billing couldn’t be reached right now.', `Wait a moment and try again.${alt}`)
+  const d = describeError(err)
+  return { message: d.message, hint: d.hint ?? 'Try again in a moment.' }
 }
