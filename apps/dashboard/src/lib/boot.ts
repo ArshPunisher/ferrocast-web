@@ -22,6 +22,7 @@ import {
 } from '@ferrocast/api'
 import type { RemoteState } from './store'
 import { markUnlockShown } from './pro-status'
+import { setInternational } from './international'
 import { accountApi, publishAccount } from './account-status'
 import {
   cloudApi,
@@ -458,6 +459,8 @@ export async function demo(opts: { setupDone?: boolean } = {}): Promise<Connecti
     import('@ferrocast/designs'),
   ])
   const params = new URLSearchParams(location.search)
+  // `?international=1`: the US$ way to buy Pro (Paddle) is on; it is off in a normal build.
+  if (params.get('international') === '1') setInternational(true)
   const setupDone = opts.setupDone ?? params.get('firstrun') === null
   const useStudioEngine =
     params.get('studioEngine') !== '0' && (!setupDone || params.get('studioEngine') === '1')

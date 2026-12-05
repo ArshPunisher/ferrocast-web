@@ -21,6 +21,7 @@ import { accountApi, publishAccount, reloadAccount } from '../../lib/account-sta
 import { accountInitials } from '../../lib/pro-status'
 import { href } from '../../lib/router'
 import { openExternal } from '../../lib/external'
+import { clearPending } from '../../lib/pay-prefs'
 
 /** The person's picture (Google's), or their initials. Pro gets the two-tone seam ring. */
 export function AccountAvatar({
@@ -162,6 +163,8 @@ export async function signOut(everywhere = false): Promise<boolean> {
   try {
     await api.signOut(everywhere)
     lastSignInUrl = null
+    // An unpaid checkout belongs to the account that opened it.
+    clearPending()
     if (api.where === 'web') {
       // The web dashboard needs an account: back to the sign-in page.
       window.location.assign(`${window.location.origin}/login/?next=${encodeURIComponent('/app/')}`)

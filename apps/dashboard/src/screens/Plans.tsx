@@ -28,7 +28,16 @@ import {
   billedLine,
   openBillingPage,
 } from '../components/billing'
-import { FEATURES, canBuyPro, offer, planCopy, type Discount, type Offer } from '../components/pro'
+import {
+  FEATURES,
+  canBuyPro,
+  offer,
+  planCopy,
+  useGatewayChoice,
+  type Discount,
+  type Offer,
+} from '../components/pro'
+import { clearPending, loadPending, savePending } from '../lib/pay-prefs'
 import { CodeInline } from '../components/account/CodeInline'
 import { startSignIn } from '../components/account/parts'
 
@@ -55,6 +64,9 @@ export function Plans() {
   }, [web, webTry])
 
   const pro = (!!proView?.active && !web) || accountIsPro(account)
+  useEffect(() => {
+    if (pro) clearPending()
+  }, [pro])
   return (
     <div className="mx-auto grid max-w-[1100px] items-start gap-7 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="flex flex-col gap-[22px]">
@@ -146,7 +158,7 @@ function Closed({ note, children }: { note: string; children?: React.ReactNode }
 const CLOSED = 'Pro launches after version 1. All Studio features are already free.'
 
 function WebChoose({ p }: { p: ProPricesResponse }) {
-  const [selected, setSelected] = useState<CheckoutGateway | null>(null)
+  const [selected, setSelected] = useGatewayChoice()
   if (p.sales_open === false) return <Closed note={CLOSED} />
   const o = offer(p, null, selected)
   if (o.prices.monthly <= 0)
@@ -156,7 +168,7 @@ function WebChoose({ p }: { p: ProPricesResponse }) {
 
 function AppChoose({ p }: { p: ProView }) {
   const [discount, setDiscount] = useState<Discount | null>(null)
-  const [selected, setSelected] = useState<CheckoutGateway | null>(null)
+  const [selected, setSelected] = useGatewayChoice()
   const buy = canBuyPro(p)
   if (!buy)
     return (
@@ -189,7 +201,10 @@ function Choose({
   const account = useAccount()
   const [plan, setPlan] = useState<ProPlan>('yearly')
   const [busy, setBusy] = useState(false)
-  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null)
+  // A checkout opened before and not paid yet (a reload, a closed tab) comes back as waiting.
+  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(
+    () => loadPending()?.checkout_url ?? null,
+  )
   const [payError, setPayError] = useState<unknown>(null)
   const [afterSignIn, setAfterSignIn] = useState(false)
   const signedIn = account?.state === 'signed_in'
@@ -212,6 +227,7 @@ function Choose({
       const url = openBillingPage(r.checkout_url)
       if (!url) throw new ApiError(502, 'unsafe_billing_link', 'Unsafe billing page.')
       setCheckoutUrl(url)
+      savePending({ checkout_url: url, plan, gateway: r.gateway ?? gateway })
     } catch (e) {
       setPayError(e)
       // Already Pro (another tab, another PC): show it.
@@ -253,10 +269,17 @@ function Choose({
   // Paid? The app asks the engine (Razorpay shows a started subscription before Pro is
   // active; Paddle makes none until it is paid). The web asks the account.
   const refreshPro = async (): Promise<boolean> => {
-    if (webApi()) return accountIsPro(await reloadAccount(true))
+    if (webApi()) {
+      const paid = accountIsPro(await reloadAccount(true))
+      if (paid) clearPending()
+      return paid
+    }
     const v = await proApi(client).refresh()
     const paid = v.active || ['authenticated', 'active', 'pending'].includes(v.status)
-    if (paid) publishPro(v)
+    if (paid) {
+      clearPending()
+      publishPro(v)
+    }
     return paid
   }
 
@@ -270,7 +293,10 @@ function Choose({
         <WaitingForPayment
           checkoutUrl={checkoutUrl}
           check={refreshPro}
-          onBack={() => setCheckoutUrl(null)}
+          onBack={() => {
+            clearPending()
+            setCheckoutUrl(null)
+          }}
           level="h2"
         />
       ) : (
@@ -358,9 +384,12 @@ function Choose({
             Renews each {plan === 'yearly' ? 'year' : 'month'} at {planCopy(prices, plan).price}.
             Cancel anytime.
           </p>
-          <p data-testid="plans-billed" className="text-[14px] text-text-3">
-            {billedLine(gateway)}
-          </p>
+          {/* An older relay (or US$ switched off) has no gateway to name: the page reads as before. */}
+          {gateway && (
+            <p data-testid="plans-billed" className="text-[14px] text-text-3">
+              {billedLine(gateway)}
+            </p>
+          )}
           <p className="flex items-start gap-2 text-[14px] text-text-3">
             <Browser size={16} className="mt-0.5 shrink-0" aria-hidden />
             <span>

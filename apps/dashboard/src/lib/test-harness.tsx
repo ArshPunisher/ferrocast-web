@@ -6,6 +6,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { FerroClient } from '@ferrocast/api'
 import { DEMO_TOKEN, DemoEngine, type DemoOptions } from '@ferrocast/api/demo'
 import { useLive } from './store'
+import { setInternational } from './international'
+import { clearPending } from './pay-prefs'
 
 // jsdom has no <dialog> methods; open/close is all the screens need.
 if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
@@ -30,7 +32,13 @@ export async function mountDemo(
   ui: ReactElement,
   opts: DemoOptions = {},
   prepare?: (client: FerroClient, engine: DemoEngine) => void | Promise<void>,
+  /** `keepPayPrefs`: a second mount that is a reload (the saved checkout and ₹/US$ pick stay). */
+  { keepPayPrefs = false }: { keepPayPrefs?: boolean } = {},
 ): Promise<Mounted> {
+  if (!keepPayPrefs) {
+    clearPending()
+    window.localStorage.removeItem('fc.payGateway')
+  }
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   const engine = new DemoEngine({ autoplay: false, latencyMs: 0, setupDone: true, ...opts })
   const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
@@ -58,6 +66,8 @@ export async function mountDemo(
       engine.dispose()
       host.remove()
       useLive.setState({ conn: null })
+      // US$ buying is off again for the next test.
+      setInternational(false)
     },
   }
 }

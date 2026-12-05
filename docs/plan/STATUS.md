@@ -14,9 +14,23 @@
   only when they are https. Errors are inline alerts with what to do.
 - **Contract gaps** for the relay are in `docs/API-REQUESTS.md` (web account `gateway`,
   `sales_open` on prices, Razorpay-only restore hint, wording and PayPal to confirm).
-- **Not done / owner:** not pushed, not run against a real Paddle sandbox or the real relay; the
-  web dashboard was tested with a faked relay (unit tests), not in a browser; the choice between
-  ₹ and US$ is not remembered between visits.
+- **Switch, default OFF:** every way to *buy* in US$ (the ₹/US$ line, US$ prices, Paddle
+  checkout, its footer) is behind `lib/international.ts`: off unless the build has
+  `VITE_FC_INTERNATIONAL=1`, a browser has `localStorage fc.international=1`, or the demo gets
+  `?international=1`. Off, the pages read exactly as before Paddle (₹, no gateway sent). Managing
+  billing, past-due, update card and cancel renewal for someone who already pays through Paddle
+  are not behind it.
+- **Kept between visits (this browser):** the ₹/US$ pick (`fc.payGateway`) and an unpaid
+  checkout (`fc.pendingCheckout`: link, plan, gateway, time; no email), so a reload or closed tab
+  still shows "Waiting for payment" for up to 2 hours, until it is paid, left with "Choose a
+  different plan", or older than that. A saved link is read back only as an https page.
+- **Tested in a real browser:** the web host path (`e2e/pro-paddle-web.spec.ts`: session cookie
+  and CSRF, `/r/v1/pro/checkout`, `manage-link`, `cancel`, the PC behind the relay answered by
+  the demo engine) at desktop and 375 px, and the reload cases (`pro-paddle-kept.spec.ts`).
+- **Not done / owner:** not pushed, not run against a real Paddle sandbox or the real relay (the
+  relay's web `gateway` field is routed separately, see `docs/API-REQUESTS.md`); the waiting
+  screen cannot know a payment finished in another browser until Check payment status or the next
+  poll.
 
 ## 5 Dec 2026 (4.2: eight built-in character alerts, branch feat/builtin-alerts-8, unpushed)
 

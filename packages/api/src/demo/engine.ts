@@ -197,6 +197,8 @@ export interface DemoOptions {
   pro?: DemoProSetup
   /** The Ferrocast account on this PC: signed out (default), signed in or disabled. */
   account?: DemoAccountSetup
+  /** The account's own plan when it is not this PC's (a plan bought on another PC or the web). */
+  accountPro?: Partial<ProView>
   /** Pro stream history: a demo year of streams (default) or none yet. */
   history?: 'demo' | 'empty'
   /** Pro cloud backups: a few from this PC (default), none yet, or a new PC's view. */
@@ -738,6 +740,7 @@ export class DemoEngine {
       this.host,
       () => this.pro.route('GET', ['pro'], undefined) as ProView,
       opts.account,
+      opts.accountPro ?? null,
     )
     this.loyalty = new DemoLoyalty(this.host)
     this.polls = new DemoPolls(this.host)

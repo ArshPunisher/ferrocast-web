@@ -1,10 +1,13 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetAccount } from '../lib/account-status'
 import { resetProStatus } from '../lib/pro-status'
+import { setInternational } from '../lib/international'
 import { button, click, mountDemo, pageText, waitFor, type Mounted } from '../lib/test-harness'
 import { Plans } from './Plans'
 
 let m: Mounted | null = null
+// These tests are about selling in US$, which is a switch that ships off.
+beforeEach(() => setInternational(true))
 afterEach(async () => {
   vi.restoreAllMocks()
   await m?.unmount()
@@ -170,6 +173,121 @@ describe('Plans: two ways to pay', () => {
     await waitFor(() => /launches after version 1/.test(aside().textContent ?? ''), 'closed note')
     expect(document.querySelector('[data-testid="plans-continue"]')).toBeNull()
   })
+})
+
+describe('Plans: US$ is switched off', () => {
+  it('shows the ₹ plans of before Paddle to a visitor abroad: no switch, no gateway sent', async () => {
+    setInternational(false)
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    m = await mountDemo(<Plans />, {
+      pro: { salesOpen: true, country: 'US' },
+      account: 'signed_in',
+    })
+    vi.spyOn(m.client, 'request')
+    await ready()
+    const t = aside().textContent ?? ''
+    expect(t).toContain('₹3,999')
+    expect(t).not.toMatch(/US\$|Paddle|Razorpay|PayPal/)
+    expect(button(aside(), 'Outside India?')).toBeNull()
+    expect(button(aside(), 'In India?')).toBeNull()
+    await click(document.querySelector('[data-testid="plans-continue"]'))
+    await waitFor(() => /Waiting for payment/.test(aside().textContent ?? ''), 'waiting')
+    expect(posts('/pro/checkout')[0]).not.toHaveProperty('gateway')
+  })
+})
+
+describe('Plans: what is remembered', () => {
+  it('keeps the ₹/US$ pick for the next visit', async () => {
+    m = await mountDemo(<Plans />, {
+      pro: { salesOpen: true, country: 'IN' },
+      account: 'signed_in',
+    })
+    await ready()
+    await click(button(aside(), 'Outside India?'))
+    expect(aside().textContent).toContain('US$129')
+    await m.unmount()
+    setInternational(true)
+    m = await mountDemo(
+      <Plans />,
+      { pro: { salesOpen: true, country: 'IN' }, account: 'signed_in' },
+      undefined,
+      { keepPayPrefs: true },
+    )
+    await ready()
+    expect(aside().textContent).toContain('US$129')
+    expect(button(aside(), 'In India? Pay in ₹ (UPI & cards)')).not.toBeNull()
+  })
+
+  it('brings the waiting screen back after a reload, until it is paid, left or too old', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    const again = async () => {
+      await m?.unmount()
+      setInternational(true)
+      m = await mountDemo(
+        <Plans />,
+        { pro: { salesOpen: true, country: 'US' }, account: 'signed_in' },
+        undefined,
+        { keepPayPrefs: true },
+      )
+    }
+    m = await mountDemo(<Plans />, {
+      pro: { salesOpen: true, country: 'US' },
+      account: 'signed_in',
+    })
+    await ready()
+    await click(document.querySelector('[data-testid="plans-continue"]'))
+    await waitFor(() => /Waiting for payment/.test(aside().textContent ?? ''), 'waiting')
+    const saved = JSON.parse(localStorage.getItem('fc.pendingCheckout')!)
+    expect(saved).toMatchObject({ plan: 'yearly', gateway: 'paddle' })
+    expect(JSON.stringify(saved)).not.toMatch(/@/)
+
+    // Reload: still waiting, with the same link.
+    await again()
+    await waitFor(() => /Waiting for payment/.test(aside().textContent ?? ''), 'waiting again')
+    expect(button(aside(), 'Open checkout again')).not.toBeNull()
+
+    // Leaving it forgets it.
+    await click(button(aside(), 'Choose a different plan'))
+    expect(localStorage.getItem('fc.pendingCheckout')).toBeNull()
+    await again()
+    await ready()
+    expect(/Waiting for payment/.test(aside().textContent ?? '')).toBe(false)
+
+    // Too old: dropped.
+    localStorage.setItem(
+      'fc.pendingCheckout',
+      JSON.stringify({ ...saved, at: Date.now() - 3 * 60 * 60 * 1000 }),
+    )
+    await again()
+    await ready()
+    expect(/Waiting for payment/.test(aside().textContent ?? '')).toBe(false)
+    expect(localStorage.getItem('fc.pendingCheckout')).toBeNull()
+
+    // A saved link that is not https is never shown or opened.
+    localStorage.setItem(
+      'fc.pendingCheckout',
+      JSON.stringify({ ...saved, checkout_url: 'javascript:alert(1)', at: Date.now() }),
+    )
+    await again()
+    await ready()
+    expect(/Waiting for payment/.test(aside().textContent ?? '')).toBe(false)
+  }, 15_000)
+
+  it('forgets the waiting screen once Pro is on', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    m = await mountDemo(<Plans />, {
+      pro: { salesOpen: true, country: 'US' },
+      account: 'signed_in',
+    })
+    await ready()
+    await click(document.querySelector('[data-testid="plans-continue"]'))
+    await waitFor(() => /Waiting for payment/.test(aside().textContent ?? ''), 'waiting')
+    m.engine.setPro({ paid: true })
+    await new Promise((r) => setTimeout(r, 3100))
+    await click(button(aside(), 'Check payment status'))
+    await waitFor(() => /You have Pro/.test(aside().textContent ?? ''), 'Pro on')
+    expect(localStorage.getItem('fc.pendingCheckout')).toBeNull()
+  }, 15_000)
 })
 
 describe('Plans on the web', () => {

@@ -50,6 +50,31 @@ describe('Account billing in the app', () => {
     expect(String(open.mock.calls[0]![0])).toMatch(/^https:\/\//)
   })
 
+  it('when the account’s plan and this PC’s differ, the page and its buttons follow this PC’s', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    m = await mountDemo(<Account />, {
+      account: 'signed_in',
+      pro: { active: true },
+      // Bought elsewhere: a yearly plan billed by Paddle, not this PC's monthly Razorpay one.
+      accountPro: {
+        plan: 'yearly',
+        gateway: 'paddle',
+        currency: 'USD',
+        subscription_id: 'sub_01otherpc000000000001',
+        current_end: Date.now() + 200 * 86_400_000,
+      },
+    })
+    await ready()
+    const text = billing().textContent ?? ''
+    expect(text).toContain('Razorpay emails each one.')
+    expect(text).not.toMatch(/Paddle/)
+    expect(document.body.textContent).toMatch(/Monthly/)
+    expect(document.body.textContent).not.toMatch(/Yearly/)
+    await click(button(billing(), 'Manage billing'))
+    await waitFor(() => open.mock.calls.length === 1, 'page opened')
+    expect(String(open.mock.calls[0]![0])).not.toMatch(/paddle/)
+  })
+
   it('an older engine (no gateway on the subscription) names neither gateway', async () => {
     m = await mountDemo(<Account />, {
       account: 'signed_in',

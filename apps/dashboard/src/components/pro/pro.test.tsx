@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { NO_PRO_FEATURES, formatProPrice, type ProView } from '@ferrocast/api'
 import { ProChip } from './ProChip'
 import { PRO_LINE, ProPanelView } from './ProPanel'
 import { href, parseRoute } from '../../lib/router'
+import { setInternational } from '../../lib/international'
 import { accountInitials, proPlanLine } from '../../lib/pro-status'
 import {
   canBuyPro,
@@ -215,6 +216,10 @@ const bothWays = {
 }
 
 describe('two ways to pay: prices and copy', () => {
+  // US$ selling ships switched off; these are about it switched on.
+  beforeEach(() => setInternational(true))
+  afterEach(() => setInternational(false))
+
   it('words US$ and ₹ plans with the saving in the same currency', () => {
     expect(planCopy(USD, 'monthly')).toMatchObject({ price: 'US$13', per: 'a month' })
     expect(planCopy(USD, 'yearly')).toMatchObject({
@@ -309,6 +314,35 @@ describe('two ways to pay: prices and copy', () => {
     expect(canBuyPro({ ...only, gateways: { razorpay: null, paddle: null } })).toBe(false)
     expect(canBuyPro({ ...only, status: 'past_due' })).toBe(false)
     expect(canBuyPro({ ...only, status: 'paused' })).toBe(false)
+  })
+})
+
+describe('selling in US$ is off unless it is switched on', () => {
+  const p = () => view({ prices: INR, gateways: bothWays, recommended_gateway: 'paddle' })
+
+  it('shows only ₹, no switch, and sends no gateway, whatever the relay and the streamer prefer', () => {
+    setInternational(false)
+    expect(offer(p(), null)).toMatchObject({
+      currency: 'INR',
+      gateway: null,
+      alternate: null,
+    })
+    expect(offer(p(), null, 'paddle').prices).toEqual(INR)
+    expect(canBuyPro({ ...p(), sales_open: true })).toBe(true)
+  })
+
+  it('does not sell at all when only US$ is set up and it is off', () => {
+    setInternational(false)
+    const only = view({
+      sales_open: true,
+      prices: null,
+      gateways: { paddle: bothWays.paddle },
+      recommended_gateway: 'paddle',
+    })
+    expect(canBuyPro(only)).toBe(false)
+    setInternational(true)
+    expect(canBuyPro(only)).toBe(true)
+    setInternational(false)
   })
 })
 

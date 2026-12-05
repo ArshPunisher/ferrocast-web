@@ -54,6 +54,8 @@ import { useAction, useClient, useResource } from '../lib/hooks'
 import { externalLink } from '../lib/external'
 import { href } from '../lib/router'
 import { isTestGrant, publishPro } from '../lib/pro-status'
+import { internationalOn } from '../lib/international'
+import { clearPending, loadGateway, loadPending, saveGateway, savePending } from '../lib/pay-prefs'
 
 export function day(ms: number | null): string {
   if (!ms) return ''
@@ -141,11 +143,21 @@ export function proSummary(p: ProView): {
   }
 }
 
+/**
+ * Which way to pay and which prices to show. With selling in US$ switched off (see
+ * `lib/international`) this is the ₹ price at the top of the answer and nothing else: no
+ * switch, no gateway sent, the words from before Paddle.
+ */
+function resolve(src: ProPricingSource, selected?: CheckoutGateway | null) {
+  if (internationalOn()) return resolveGatewayOffer(src, selected)
+  return resolveGatewayOffer({ ...src, gateways: null, recommended_gateway: null }, null)
+}
+
 /** Whether this status can buy Pro now (on sale, and nothing running or starting). */
 export function canBuyPro(p: ProView): boolean {
   return (
     p.sales_open &&
-    !!resolveGatewayOffer(p).prices &&
+    !!resolve(p).prices &&
     !p.active &&
     !['authenticated', 'active', 'pending', 'past_due', 'paused'].includes(p.status)
   )
@@ -263,20 +275,47 @@ function ExternalLink({ href, children }: { href: string; children: string }) {
   )
 }
 
+/** The unpaid checkout kept from an earlier visit, as the screen holds it. */
+export function resumedCheckout(): ProCheckout | null {
+  const p = loadPending()
+  if (!p) return null
+  return {
+    checkout_url: p.checkout_url,
+    subscription_id: null,
+    plan: p.plan,
+    amount: 0,
+    currency: p.gateway === 'paddle' ? 'USD' : 'INR',
+    ...(p.gateway ? { gateway: p.gateway } : {}),
+  }
+}
+
+/** The way to pay the streamer picked (kept for next time), and how to pick one. */
+export function useGatewayChoice(): [CheckoutGateway | null, (to: CheckoutGateway) => void] {
+  const [selected, setSelected] = useState<CheckoutGateway | null>(() => loadGateway())
+  return [
+    selected,
+    (to) => {
+      saveGateway(to)
+      setSelected(to)
+    },
+  ]
+}
+
 export function ProSettings() {
   const client = useClient()
   const pro = proApi(client)
   const res = useResource(() => pro.status())
   const [email, setEmail] = useState('')
   const [discount, setDiscount] = useState<Discount | null>(null)
-  // The streamer's own pick between ₹ and US$; until then the relay's advice. It lives only
-  // here, so a new visit (or a new country) starts from the advice again.
-  const [selected, setSelected] = useState<CheckoutGateway | null>(null)
+  // The streamer's own pick between ₹ and US$ (kept for next time); until then the relay's advice.
+  const [selected, pickGateway] = useGatewayChoice()
   const [waiting, setWaiting] = useState(false)
 
   // Every fresh answer reaches the rest of the app (the sidebar, Home, the unlock).
   useEffect(() => {
     if (res.data) publishPro(res.data)
+    // Paid (here or elsewhere): there is nothing left to wait for.
+    if (res.data?.active) clearPending()
   }, [res.data])
 
   if (res.error) return <LoadError error={res.error} onRetry={res.reload} />
@@ -295,7 +334,7 @@ export function ProSettings() {
       {buy && o.prices.monthly > 0 && (
         <Checkout
           {...o}
-          onSwitch={setSelected}
+          onSwitch={pickGateway}
           email={email}
           setEmail={setEmail}
           onView={(v) => res.set(v)}
@@ -455,7 +494,8 @@ function Checkout({
   const [plan, setPlan] = useState<ProPlan>('yearly')
   const [emailErr, setEmailErr] = useState<string | null>(null)
   const [paying, setPaying] = useState(false)
-  const [checkout, setCheckout] = useState<ProCheckout | null>(null)
+  // A checkout opened before and not paid yet (a reload, a closed tab) comes back as waiting.
+  const [checkout, setCheckout] = useState<ProCheckout | null>(() => resumedCheckout())
   const [payError, setPayError] = useState<unknown>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const moved = useRef(false)
@@ -484,6 +524,7 @@ function Checkout({
       const url = openBillingPage(r.checkout_url)
       if (!url) throw new ApiError(502, 'unsafe_billing_link', 'Unsafe billing page.')
       setCheckout({ ...r, checkout_url: url })
+      savePending({ checkout_url: url, plan, gateway: r.gateway ?? gateway })
       moved.current = true
     } catch (e) {
       if (e instanceof ApiError && e.code === 'invalid_email') {
@@ -507,7 +548,10 @@ function Checkout({
   const check = async () => {
     const v = await pro.refresh()
     const paid = v.active || ['authenticated', 'active', 'pending'].includes(v.status)
-    if (paid) onView(v)
+    if (paid) {
+      clearPending()
+      onView(v)
+    }
     return paid
   }
 
@@ -563,6 +607,7 @@ function Checkout({
             heading={heading}
             check={check}
             onBack={() => {
+              clearPending()
               setCheckout(null)
               go(0)
             }}
@@ -858,7 +903,7 @@ export function offer(
   d: Discount | null,
   selected?: CheckoutGateway | null,
 ): Offer {
-  const r = resolveGatewayOffer(src, selected)
+  const r = resolve(src, selected)
   const prices: ProPrices = r.prices ?? { currency: r.currency, monthly: 0, yearly: 0 }
   const sale = r.sale
   const until = sale?.ends_at ? ` Ends ${day(sale.ends_at)}.` : ''

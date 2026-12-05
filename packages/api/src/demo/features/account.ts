@@ -21,6 +21,8 @@ export class DemoAccount {
     private readonly host: DemoHost,
     private readonly pro: () => ProView,
     setup: DemoAccountSetup = 'signed_out',
+    /** What the account's own plan differs by from this PC's (tests: a plan bought elsewhere). */
+    private readonly accountPro: Partial<ProView> | null = null,
   ) {
     this.setup(setup)
   }
@@ -69,7 +71,7 @@ export class DemoAccount {
   view(): AccountView {
     if (this.state === 'pending') return { state: 'pending', started_at: Date.now() }
     if (this.state !== 'signed_in') return { state: this.state, error: this.error }
-    const p = this.pro()
+    const p = this.accountPro ? { ...this.pro(), ...this.accountPro } : this.pro()
     return {
       state: 'signed_in',
       stale: false,

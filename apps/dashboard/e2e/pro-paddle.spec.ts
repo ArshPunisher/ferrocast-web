@@ -7,7 +7,7 @@ import { demo, open, settled } from './helpers'
 // the visitor and the state. The waiting screen never depends on a subscription status.
 
 const panel = (page: Page) => page.locator('#settings-pro')
-const BASE = 'autoplay=0&latency=0&pro=open&pro_features=on'
+const BASE = 'autoplay=0&latency=0&pro=open&pro_features=on&international=1'
 const US = `${BASE}&pro_country=US`
 const IN = `${BASE}&pro_country=IN`
 const ACTIVE = 'autoplay=0&latency=0&pro=active&pro_features=on&pro_gateway=paddle&unlock=1'

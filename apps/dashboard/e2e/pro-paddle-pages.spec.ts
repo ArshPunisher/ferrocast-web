@@ -5,7 +5,7 @@ import { demo, open, settled } from './helpers'
 // The Plans page and the Account page with Pro in two currencies (see pro-paddle.spec.ts for
 // Settings › Pro). Signed in, so Continue goes straight to the payment page.
 
-const BASE = 'autoplay=0&latency=0&pro=open&pro_features=on&account=signed_in'
+const BASE = 'autoplay=0&latency=0&pro=open&pro_features=on&account=signed_in&international=1'
 const US = `${BASE}&pro_country=US`
 const IN = `${BASE}&pro_country=IN`
 const ACTIVE = 'autoplay=0&latency=0&pro=active&pro_features=on&account=signed_in&unlock=1'
@@ -148,6 +148,8 @@ test.describe('Plans: US$ or ₹', () => {
       await aside(page).getByRole('button', { name: 'Check payment status' }).click()
       await expect(aside(page)).toContainText('Payment hasn’t come through yet')
       await fits(page, 'aside[aria-labelledby="plans-choose"]')
+      // A reload would bring the waiting screen back, so leave it first.
+      await aside(page).getByRole('button', { name: 'Choose a different plan' }).click()
       await open(page, 'plans', `${US}&pro_paddle=down`)
       await aside(page).getByTestId('plans-continue').click()
       await expect(aside(page).getByRole('alert')).toBeVisible()

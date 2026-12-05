@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resetAccount } from '../lib/account-status'
 import { resetProStatus } from '../lib/pro-status'
 import { button, click, mountDemo, pageText, waitFor, type Mounted } from '../lib/test-harness'
+import { savePending } from '../lib/pay-prefs'
 import { Account } from './Account'
 
 let m: Mounted | null = null
@@ -62,6 +63,20 @@ describe('Account: devices', () => {
     await click(button(m.host, 'Sign out of this device'))
     await click(button(dialog()!, 'Sign out'))
     await waitFor(() => !!button(m!.host, 'Sign in'), 'signed out')
+  })
+
+  it('signing out forgets a checkout the account left unpaid', async () => {
+    m = await mountDemo(<Account />, { account: 'signed_in' })
+    savePending({
+      checkout_url: 'https://ferrocast.clearcraftlabs.com/checkout/?_ptxn=txn_1',
+      plan: 'yearly',
+      gateway: 'paddle',
+    })
+    await waitFor(() => !!button(m!.host, 'Sign out of this device'), 'button')
+    await click(button(m.host, 'Sign out of this device'))
+    await click(button(dialog()!, 'Sign out'))
+    await waitFor(() => !!button(m!.host, 'Sign in'), 'signed out')
+    expect(localStorage.getItem('fc.pendingCheckout')).toBeNull()
   })
 
   it('a device with no name is called by its kind, so its Sign out button says which', async () => {
