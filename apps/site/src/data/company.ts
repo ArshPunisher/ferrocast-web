@@ -20,8 +20,8 @@ export const COMPANY = {
   url: 'https://clearcraftlabs.com',
   /** Support inbox. */
   email: 'hello@clearcraftlabs.com',
-  /** Inbox for privacy and data requests. */
-  privacyEmail: 'privacy@clearcraftlabs.com',
+  /** Inbox for privacy and data requests (the support inbox for now: one address on the whole site). */
+  privacyEmail: 'hello@clearcraftlabs.com',
   /** Inbox for billing, refunds and cancellations (the support inbox for now). */
   billingEmail: 'hello@clearcraftlabs.com',
   /** Support phone, as on the Udyam certificate. */
@@ -40,7 +40,7 @@ export const COMPANY = {
   /** Grievance officer required by India's IT Rules and DPDP Act. */
   grievanceOfficer: {
     name: 'Arshdeep Singh',
-    email: 'privacy@clearcraftlabs.com',
+    email: 'hello@clearcraftlabs.com',
     /** E-Commerce Rules 2020: acknowledge within 48 hours, resolve within one month. */
     ackHours: 48,
     resolveDays: 30,

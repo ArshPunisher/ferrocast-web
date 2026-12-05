@@ -82,7 +82,7 @@ export const FAQ: FaqGroup[] = [
     items: [
       {
         q: 'What is in Ferrocast Pro?',
-        a: 'Things that run on our servers. YouTube from the cloud: your YouTube chat and bot keep running with your PC off, or with no PC. Smart moderation, a second look at doubtful chat in English, Hindi and Hinglish, where you decide and can undo. Smart replies from facts you approve, and a written recap after each stream. A year of stream insights (free accounts keep 30 days). A 24/7 cloud bot, for the setup in your desktop app or on cloud mode’s Bot page, your dashboard on your phone for you and your mods, Ferrocast voices, a Discord bot, cloud backups, an optional weekly email, and tip branding with a goal.',
+        a: 'Things that run on our servers. YouTube from the cloud: your YouTube chat and bot keep running with your PC off, within a shared daily limit from YouTube (the pricing page says how much). Smart moderation, a second look at doubtful chat in English, Hindi and Hinglish, where you decide and can undo. Smart replies from facts you approve, and a written recap after each stream. A year of stream insights (free accounts keep 30 days). A cloud bot, for the setup in your desktop app or on cloud mode’s Bot page, Ferrocast voices, a Discord bot, cloud backups, an optional weekly email, and tip branding with a goal. Your dashboard on your phone is free with a free account.',
       },
       {
         q: 'Can I buy Pro now?',
