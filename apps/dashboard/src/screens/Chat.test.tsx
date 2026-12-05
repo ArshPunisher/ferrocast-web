@@ -65,6 +65,34 @@ afterEach(async () => {
 })
 
 describe('Chat stability', () => {
+  it('renders when the connectors have no entry for a platform (cloud mode has no Facebook)', async () => {
+    createMatchMediaController(true)
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    useLive.setState({
+      conn: { client, mode: 'demo' } as never,
+      // What the cloud relay sends: Twitch and YouTube connected, Kick off, no Facebook, no OBS.
+      connectors: {
+        twitch: { state: 'connected', account: null, detail: null, last_event_at: null },
+        youtube: { state: 'connected', account: null, detail: null, last_event_at: null },
+        kick: { state: 'off', account: null, detail: null, last_event_at: null },
+      } as never,
+    })
+
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(<Chat />)
+    })
+
+    // Only connected platforms get a filter chip; a missing connector counts as off.
+    const titles = [...host.querySelectorAll('[title]')].map((n) => n.getAttribute('title'))
+    expect(titles).toContain('Only Twitch')
+    expect(titles).toContain('Only YouTube')
+    expect(titles).not.toContain('Only Kick')
+    expect(titles).not.toContain('Only Facebook')
+  })
+
   it('subtracts --fc-banners across viewport height classes and keeps composer mounted across 1024px', async () => {
     const media = createMatchMediaController(true)
     engine = new DemoEngine({ autoplay: false, latencyMs: 0 })

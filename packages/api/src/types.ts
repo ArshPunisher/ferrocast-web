@@ -333,7 +333,17 @@ export interface ConnectorState {
 }
 
 export type ConnectorName = 'twitch' | 'youtube' | 'kick' | 'facebook' | 'obs' | 'relay'
-export type Connectors = Record<ConnectorName, ConnectorState>
+/** The connectors every server reports: the PC's engine and the cloud relay both send these. */
+export type CoreConnectorName = 'twitch' | 'youtube' | 'kick'
+
+/**
+ * What `status.connectors` carries. Twitch, YouTube and Kick are always there (API.md §4, and
+ * the cloud relay's `status`); `facebook`, `obs` and `relay` are not: the cloud relay sends
+ * none of them (docs/CLOUD.md §9.1) and an older engine may lack `facebook`. A missing entry
+ * means that connector is off, so read those through `connectors?.[name]?.state`.
+ */
+export type Connectors = Record<CoreConnectorName, ConnectorState> &
+  Partial<Record<Exclude<ConnectorName, CoreConnectorName>, ConnectorState>>
 
 /** Safe Mode state reported by `GET /api/v1/status` and `GET /api/v1/studio/engine` (M11-03). */
 export interface SafeModeStatus {

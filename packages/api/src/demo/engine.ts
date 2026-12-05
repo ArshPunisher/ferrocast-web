@@ -376,7 +376,7 @@ export class DemoEngine {
   private twitchNeedsPollScope = false
   private seq = 1000
   private alertSeq = 0
-  private connectors: Connectors
+  private connectors: Required<Connectors>
   private accounts: Account[]
   private overlays: Overlay[]
   private overlayTokens = new Map<string, string>()

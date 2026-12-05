@@ -6,6 +6,7 @@
 
 import type { FetchLike } from './client'
 import type { FerroClient } from './client'
+import { ApiError } from './errors'
 
 export type CloudPlatform = 'twitch' | 'kick' | 'youtube'
 
@@ -99,6 +100,89 @@ export const CLOUD_HOME = 'cloud'
 
 export function cloudScreenAllowed(name: string): boolean {
   return (CLOUD_SCREENS as readonly string[]).includes(name)
+}
+
+type CloudRoute = readonly [methods: string, path: string]
+
+/**
+ * Every route the cloud relay serves under `/c`, as `FerroClient.may` sees a path: the
+ * engine's `/api/v1` prefix dropped (so `/status` is `/c/api/v1/status`), while the cloud's
+ * own `/v1/...` routes keep theirs. Mirrors the relay's route table
+ * (ferrocast `crates/relay/src/cloud/*.rs`, docs/CLOUD.md §9.1): `*` is one segment. Anything
+ * else is a 404 `not_in_cloud` there, so the client refuses it here, without a request.
+ */
+export const CLOUD_ROUTES: readonly CloudRoute[] = [
+  ['GET', '/v1/cloud'],
+  ['POST', '/v1/cloud/enable'],
+  ['GET', '/v1/connect/finish'],
+  ['GET', '/status'],
+  ['GET', '/live'],
+  ['GET,POST', '/overlays'],
+  ['GET,PUT,DELETE', '/overlays/*'],
+  ['POST', '/overlays/*/regenerate-url'],
+  ['GET,POST', '/alert-rules'],
+  ['PUT,DELETE', '/alert-rules/*'],
+  ['GET,POST', '/designs'],
+  ['GET,PUT', '/designs/active-alert'],
+  ['GET,PUT,DELETE', '/designs/*'],
+  ['POST', '/designs/*/duplicate'],
+  ['POST', '/designs/*/use'],
+  ['POST', '/test'],
+  ['GET', '/queue'],
+  ['POST', '/queue/*'],
+  ['POST', '/queue/*/remove'],
+  ['GET', '/themes'],
+  ['GET', '/events'],
+  ['GET', '/chat'],
+  ['GET', '/accounts'],
+  ['POST', '/accounts/*/connect'],
+  ['DELETE', '/accounts/*'],
+  ['GET,POST', '/media'],
+  ['GET,DELETE', '/media/*'],
+  ['GET,PUT,DELETE', '/tips'],
+  ['GET,POST', '/goals'],
+  ['PUT,DELETE', '/goals/*'],
+  ['POST', '/goals/*/adjust'],
+  ['POST', '/polls'],
+  ['GET', '/polls/capabilities'],
+  ['GET,DELETE', '/polls/current'],
+  ['POST', '/polls/current/end'],
+  ['POST', '/giveaways'],
+  ['GET,DELETE', '/giveaways/current'],
+  ['POST', '/giveaways/current/*'],
+  ['GET', '/pro/bot'],
+  ['PUT', '/pro/bot/enabled'],
+  ['GET,PUT', '/bot/config'],
+  ['GET,POST', '/commands'],
+  ['POST', '/commands/starter'],
+  ['PUT,DELETE', '/commands/*'],
+  ['GET,POST', '/timers'],
+  ['PUT,DELETE', '/timers/*'],
+]
+
+/**
+ * Whether the cloud relay serves `method path` (`path` as `FerroClient.may` passes it: no `/api/v1`, no query). The cloud
+ * mode client asks this before every call: the Studio stats, `/links`, `/updates`, `/pro` and
+ * the rest need the PC, and asking the relay only fills its logs with 404s.
+ */
+export function cloudAllowed(method: string, path: string): boolean {
+  const segs = path.replace(/^\//, '').split('/')
+  const m = method.toUpperCase()
+  return CLOUD_ROUTES.some(([methods, pattern]) => {
+    if (!methods.split(',').includes(m)) return false
+    const pat = pattern.replace(/^\//, '').split('/')
+    return pat.length === segs.length && pat.every((p, i) => p === '*' || p === segs[i])
+  })
+}
+
+/** The refusal a call the cloud doesn't serve gets (the relay's own words for it). */
+export function cloudNotServed(): ApiError {
+  return new ApiError(
+    404,
+    'not_in_cloud',
+    'That needs the Ferrocast app on your PC.',
+    'Cloud mode runs alerts, designs, overlays, chat, the bot, tips, goals, polls and giveaways. The rest stays in the app.',
+  )
 }
 
 /**

@@ -707,7 +707,7 @@ export function Composer({
   useEffect(() => {
     if (reply) input.current?.focus()
   }, [reply])
-  const connected = (p: ChatPlatform | 'facebook') => connectors?.[p].state === 'connected'
+  const connected = (p: ChatPlatform | 'facebook') => connectors?.[p]?.state === 'connected'
   const send = async () => {
     const t = text.trim()
     if (!t || sending) return

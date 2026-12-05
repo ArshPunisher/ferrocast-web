@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { FerroClient } from '../src/client'
+import { ApiError } from '../src/errors'
 import {
+  cloudAllowed,
+  cloudNotServed,
   cloudBytes,
   cloudChannelLine,
   cloudFetch,
@@ -81,5 +85,58 @@ describe('cloud mode', () => {
         'twitch',
       ),
     ).toBe('Signed out.')
+  })
+})
+
+describe('what the cloud client asks the relay for', () => {
+  // `FerroClient.may` drops `/api/v1` before asking, so these are written the same way.
+  it('lets through the routes the relay serves', () => {
+    expect(cloudAllowed('GET', '/status')).toBe(true)
+    expect(cloudAllowed('GET', '/chat')).toBe(true)
+    expect(cloudAllowed('POST', '/overlays/abc/regenerate-url')).toBe(true)
+    expect(cloudAllowed('DELETE', '/accounts/twitch')).toBe(true)
+    expect(cloudAllowed('PUT', '/designs/active-alert')).toBe(true)
+    expect(cloudAllowed('POST', '/giveaways/current/draw')).toBe(true)
+    expect(cloudAllowed('GET', '/pro/bot')).toBe(true)
+    expect(cloudAllowed('GET', '/v1/cloud')).toBe(true)
+    expect(cloudAllowed('post', '/v1/cloud/enable')).toBe(true)
+  })
+
+  it('refuses what only the PC serves (the relay answers 404 not_in_cloud)', () => {
+    for (const [m, p] of [
+      ['GET', '/studio/engine/stats'],
+      ['GET', '/tts/pending'],
+      ['GET', '/stats/session'],
+      ['GET', '/links'],
+      ['GET', '/labels'],
+      ['GET', '/updates'],
+      ['GET', '/pro'],
+      ['GET', '/obs/switcher'],
+      ['PUT', '/status'],
+      ['DELETE', '/chat'],
+      ['GET', '/pro/history'],
+    ] as const)
+      expect(cloudAllowed(m, p), `${m} ${p}`).toBe(false)
+  })
+
+  it('refuses a call it knows the relay would 404, without sending a request', async () => {
+    const fetchSpy = vi.fn(async () => new Response('{}'))
+    const client = new FerroClient({
+      base: 'https://x.example/c',
+      token: null,
+      fetch: fetchSpy,
+      allow: cloudAllowed,
+      refusal: cloudNotServed,
+    })
+    await expect(client.request('GET', '/api/v1/studio/engine/stats')).rejects.toMatchObject({
+      status: 404,
+      code: 'not_in_cloud',
+    })
+    await expect(client.request('GET', '/api/v1/studio/engine/stats')).rejects.toBeInstanceOf(
+      ApiError,
+    )
+    expect(fetchSpy).not.toHaveBeenCalled()
+    await client.request('GET', '/api/v1/status')
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
   })
 })

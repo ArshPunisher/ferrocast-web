@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { EngineStats, Status } from '@ferrocast/api'
+import { ApiError, type EngineStats, type Status } from '@ferrocast/api'
 import { useEngineReading, type EngineReading } from './engine-stats'
 import { useLive } from './store'
 
@@ -18,7 +18,7 @@ describe('the Studio stats reader', () => {
   afterEach(async () => {
     await act(async () => root?.unmount())
     root = null
-    useLive.setState({ status: null })
+    useLive.setState({ status: null, conn: null })
     vi.useRealTimers()
   })
 
@@ -83,5 +83,35 @@ describe('the Studio stats reader', () => {
     await act(async () => useLive.setState({ status: { headless: true } as Status }))
     await act(async () => void (await vi.advanceTimersByTimeAsync(5000)))
     expect(get.mock.calls.length).toBe(before)
+  })
+
+  it('never asks in cloud mode (the relay has no Studio and answers 404 every time)', async () => {
+    vi.useFakeTimers()
+    useLive.setState({
+      status: { headless: false } as Status,
+      conn: { mode: 'cloud', cloud: true } as never,
+    })
+    const get = vi.fn(() => Promise.reject(new Error('not_in_cloud')))
+    await mount(get)
+    await act(async () => void (await vi.advanceTimersByTimeAsync(5000)))
+    expect(get).not.toHaveBeenCalled()
+  })
+
+  it('gives up for good when the server says the call does not exist (404)', async () => {
+    vi.useFakeTimers()
+    useLive.setState({ status: { headless: false } as Status })
+    const get = vi.fn(() => Promise.reject(new ApiError(404, 'http_404', 'Not found')))
+    await mount(get)
+    await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)))
+    expect(get).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps asking after a 409 (the Studio is simply not running yet)', async () => {
+    vi.useFakeTimers()
+    useLive.setState({ status: { headless: false } as Status })
+    const get = vi.fn(() => Promise.reject(new ApiError(409, 'studio_stopped', 'Stopped')))
+    await mount(get)
+    await act(async () => void (await vi.advanceTimersByTimeAsync(3500)))
+    expect(get.mock.calls.length).toBeGreaterThanOrEqual(3)
   })
 })

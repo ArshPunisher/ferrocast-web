@@ -96,6 +96,8 @@ export interface ClientOptions {
    * the relay can't answer it itself (`null`: send it). Checked after `allow`.
    */
   guard?: (method: string, path: string) => ApiError | null
+  /** The error a call `allow` refuses gets (default: the phone's "only works on the PC"). */
+  refusal?: () => ApiError
   /**
    * A phone: short-lived tickets for URLs (`POST /r/v1/ticket`), so the 30-day device token
    * never sits in a URL. Without it the session token goes in the query (the PC's own pages).
@@ -169,6 +171,7 @@ export class FerroClient {
   private readonly sleep: (ms: number) => Promise<void>
   private readonly allow: ClientOptions['allow']
   private readonly guard: ClientOptions['guard']
+  private readonly refusal: () => ApiError
   private readonly ticket: ClientOptions['ticket']
   private mediaTicket: { ticket: string; until: number } | null = null
   private mediaAuthGen = 0
@@ -182,6 +185,7 @@ export class FerroClient {
     this.sleep = opts.sleep ?? defaultSleep
     this.allow = opts.allow
     this.guard = opts.guard
+    this.refusal = opts.refusal ?? notAllowedHere
     this.ticket = opts.ticket
   }
 
@@ -193,7 +197,7 @@ export class FerroClient {
   }
 
   private check(method: string, path: string): void {
-    if (!this.may(method, path)) throw notAllowedHere()
+    if (!this.may(method, path)) throw this.refusal()
     if (this.guard) {
       const rel = path.replace(/^\/api\/v1/, '').split('?')[0] ?? ''
       const refused = this.guard(method.toUpperCase(), rel)

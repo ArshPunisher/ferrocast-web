@@ -9,6 +9,7 @@ import {
   newAlertDesign,
   type AlertDesign,
   type Connectors,
+  type ConnectorStateName,
   type Media,
   type TipSettings,
 } from '@ferrocast/api'
@@ -39,9 +40,9 @@ async function flushTicks(turns = 40, until?: () => boolean): Promise<void> {
 }
 
 function makeConnectors(
-  overrides: Partial<Record<keyof Connectors, Connectors[keyof Connectors]['state']>>,
+  overrides: Partial<Record<keyof Connectors, ConnectorStateName>>,
 ): Connectors {
-  const mk = (state: Connectors[keyof Connectors]['state']) => ({
+  const mk = (state: ConnectorStateName) => ({
     state,
     account: state === 'connected' ? { name: 'Creator', avatar_url: null } : null,
     detail: null,
@@ -179,7 +180,7 @@ describe('AlertsStage (S4) platform rail filtering, clone-on-write, and Test vs 
         twitch: { ...status.connectors.twitch, state: 'connected' },
         youtube: { ...status.connectors.youtube, state: 'connected' },
         kick: { ...status.connectors.kick, state: 'connected' },
-        facebook: { ...status.connectors.facebook, state: 'connected' },
+        facebook: { ...(status.connectors.facebook ?? status.connectors.kick), state: 'connected' },
       },
       status,
       queue: await client.queue(),
