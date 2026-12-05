@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { button, click, mountDemo, pageText, waitFor, type Mounted } from '../lib/test-harness'
 import { resetProStatus } from '../lib/pro-status'
+import { ApiError } from '@ferrocast/api'
 import { History } from './History'
 import { Home } from './Home'
 import { Moderation } from './Moderation'
@@ -64,5 +65,23 @@ describe('load errors show Try again', () => {
     await waitFor(() => !!button(m!.host, 'Try again'), 'Try again')
     await click(button(m.host, 'Try again'))
     await waitFor(() => !!document.querySelector('[data-testid="plans-continue"]'), 'plans')
+  })
+
+  it('History: a failed refresh keeps the history on screen and says so', async () => {
+    m = await mountDemo(<History />, { pro: { active: true, features: true } })
+    await waitFor(() => !!m!.host.querySelector('#history'), 'history')
+    // The connection is swapped for one whose Pro check fails: the screen reloads.
+    const { useLive } = await import('../lib/store')
+    const real = m.client
+    const failing = Object.create(real) as typeof real
+    failing.request = (async () => {
+      throw new ApiError(500, 'internal', 'The engine had a problem.')
+    }) as never
+    const { act } = await import('react')
+    await act(async () => {
+      useLive.setState({ conn: { mode: 'local', client: failing, socket: () => null } as never })
+    })
+    await waitFor(() => !!button(m!.host, 'Try again'), 'error')
+    expect(m.host.querySelector('#history')).not.toBeNull()
   })
 })

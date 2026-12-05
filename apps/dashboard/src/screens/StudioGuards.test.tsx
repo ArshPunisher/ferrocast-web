@@ -44,3 +44,14 @@ describe('Studio: Show tab pre-flight badge', () => {
     expect(scrolled).toBe(true)
   })
 })
+
+describe('Studio: a Vertical link without OBS', () => {
+  it('lands on Go live (it already did: the review claim of a forbidden tab was wrong)', async () => {
+    setPictureSource('ferrocast')
+    m = await mountDemo(<Studio section="vertical" />)
+    await act(async () => setPictureSource('ferrocast'))
+    await waitFor(() => /Studio/.test(pageText()), 'studio')
+    const picked = m.host.querySelector<HTMLInputElement>('input[type=radio]:checked')
+    expect(picked?.value).toBe('golive')
+  })
+})
