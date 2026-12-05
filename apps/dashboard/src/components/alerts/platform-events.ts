@@ -569,6 +569,28 @@ export function looksForPlatformEvent(
   fallbackTemplate: AlertLook = baseLook(),
   mediaList: readonly Media[] = [],
 ): DesignVariation[] {
+  // What is shown here is edited and saved as the streamer's own design, and only built-in
+  // designs may draw Ferrocast's characters: a character look comes up with the event art.
+  return withoutCharacters(
+    looksForPlatformEventOf(design, platform, key, rule, fallbackTemplate, mediaList),
+  )
+}
+
+/** The same looks with any built-in character swapped for the event's own art. */
+function withoutCharacters(looks: DesignVariation[]): DesignVariation[] {
+  for (const v of looks)
+    if (v.look.media.kind === 'graphic') v.look.media = { kind: 'emblem', ref: null }
+  return looks
+}
+
+function looksForPlatformEventOf(
+  design: AlertDesign | null,
+  platform: AlertPlatform,
+  key: EventKey,
+  rule?: AlertRule | null,
+  fallbackTemplate: AlertLook = baseLook(),
+  mediaList: readonly Media[] = [],
+): DesignVariation[] {
   const own = ownLooks(design, platform, key)
   const resubExtras = resubConditionedLooks(design, platform, key)
   const plain: AlertLook = {
@@ -670,7 +692,7 @@ export function withPlatformEventVariations(
       }
     : structuredClone(baseDesign)
 
-  const normalized = applyDragOrderPriorities(structuredClone([...variations]))
+  const normalized = withoutCharacters(applyDragOrderPriorities(structuredClone([...variations])))
   const prevPlatEvents = clean.content.platform_events ?? {}
   const prevForPlat = { ...(prevPlatEvents[platform] ?? {}) }
   prevForPlat[key] = { variations: normalized }

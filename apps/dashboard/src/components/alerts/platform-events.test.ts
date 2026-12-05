@@ -14,7 +14,9 @@ import {
   type DesignVariation,
   type Media,
   type Variation,
+  validateDesign,
 } from '@ferrocast/api'
+import { BUILTINS } from '@ferrocast/designs'
 import upgradeFixture from './fixtures/upgrade-386-rules.json'
 import {
   ALERT_PLATFORMS,
@@ -697,5 +699,35 @@ describe('video media preservation, active-design conditioned looks, and upfront
       variations: syncRuleVariations(rule, [badToken]),
     }
     expect(validatePlatformVariations([badToken], badRule)).toMatch(/unknown token/i)
+  })
+})
+
+describe('editing an alert while a built-in character design is active', () => {
+  const character = BUILTINS.find((d) => d.id === 'builtin.sparky-reacts') as AlertDesign
+
+  it('shows the event art, never the character (only built-ins may draw one)', () => {
+    for (const key of ['follow', 'sub', 'tip', 'raid'] as const) {
+      const looks = looksForPlatformEvent(character, 'twitch', key)
+      expect(looks.length, key).toBeGreaterThan(0)
+      for (const v of looks) expect(v.look.media.kind, key).not.toBe('graphic')
+    }
+    // The built-in itself is untouched.
+    expect(character.content.events.follow?.variations[0]?.look.media.kind).toBe('graphic')
+  })
+
+  it('saving writes a design the engine accepts (a copy with the event art)', () => {
+    const edited = looksForPlatformEvent(character, 'twitch', 'follow')
+    // Even a character look handed in directly is swapped on the way out.
+    const withCharacter = structuredClone(character.content.events.follow!.variations)
+    const saved = withPlatformEventVariations(
+      character,
+      'twitch',
+      'follow',
+      [...edited.slice(0, 0), ...withCharacter],
+      requiredDesignSchema,
+    )
+    expect(JSON.stringify(saved)).not.toContain('"graphic"')
+    expect(saved.built_in).toBe(false)
+    expect(validateDesign(saved)).toBeNull()
   })
 })
