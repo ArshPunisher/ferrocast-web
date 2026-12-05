@@ -36,7 +36,7 @@ describe('built-in catalogue', () => {
     expect(alerts.length).toBeGreaterThanOrEqual(6)
     const shape = (d: (typeof alerts)[number]) => {
       const l = d.content.events.tip!.variations[0]!.look
-      return `${l.frame}|${l.layout}|${l.anim.in}|${l.anim.text}|${l.brand}`
+      return `${l.frame}|${l.layout}|${l.anim.in}|${l.anim.text}|${l.brand}|${l.media.graphic ?? ''}`
     }
     const frames = new Set(alerts.map((d) => d.content.events.tip!.variations[0]!.look.frame))
     expect(frames.size).toBeGreaterThanOrEqual(6)

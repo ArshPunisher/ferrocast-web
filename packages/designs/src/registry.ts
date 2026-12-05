@@ -141,6 +141,15 @@ import codeRainCity from './themes/code-rain-city'
 import orbit from './themes/orbit'
 import deepSonar from './themes/deep-sonar'
 
+import sparkBuddy from './alerts/spark-buddy'
+import sparkBurst from './alerts/spark-burst'
+import sparkGlow from './alerts/spark-glow'
+import sparkSnap from './alerts/spark-snap'
+import sparkyCheers from './alerts/sparky-cheers'
+import sparkyReacts from './alerts/sparky-reacts'
+import sparkyPeeks from './alerts/sparky-peeks'
+import sparkyPresents from './alerts/sparky-presents'
+
 export const BUILTINS: readonly Design[] = [
   moltenPlate,
   neonSign,
@@ -278,4 +287,13 @@ export const BUILTINS: readonly Design[] = [
   codeRainCity,
   orbit,
   deepSonar,
+  // 4.2: Ferrocast's own characters (Spark and Sparky), drawn by the overlay.
+  sparkBuddy,
+  sparkBurst,
+  sparkGlow,
+  sparkSnap,
+  sparkyCheers,
+  sparkyReacts,
+  sparkyPeeks,
+  sparkyPresents,
 ]

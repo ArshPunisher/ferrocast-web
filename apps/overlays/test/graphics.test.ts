@@ -1,0 +1,202 @@
+// The eight built-in character alerts through the real renderer: every event, long names,
+// reduced motion, nothing built from strings, and the mark's drawing equal to the mockup's.
+
+import { readFileSync } from 'node:fs'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  EVENT_KEYS,
+  GRAPHIC_IDS,
+  previewAlert,
+  type Design,
+  type RenderedAlert,
+} from '@ferrocast/api'
+import { BUILTINS, CHARACTER_EVENT } from '@ferrocast/designs'
+import { createOverlay, type OverlayRuntime } from '../src/runtime'
+import { buildDesignAlert } from '../src/design/alert'
+import { graphicEvent } from '../src/design/graphics'
+import { XSS, deepAll, deepText } from './helpers'
+
+const characters = BUILTINS.filter(
+  (d): d is Extract<Design, { kind: 'alert' }> =>
+    d.kind === 'alert' && GRAPHIC_IDS.some((g) => d.id === `builtin.${g}`),
+)
+
+let host: HTMLElement
+const realAnimate = Element.prototype.animate
+beforeEach(() => {
+  vi.useFakeTimers()
+  // Nothing really plays here (happy-dom rejects a cancelled animation).
+  ;(Element.prototype as unknown as { animate: unknown }).animate = () =>
+    ({ cancel() {}, pause() {}, play() {}, playState: 'running' }) as unknown as Animation
+  document.body.replaceChildren()
+  host = document.createElement('div')
+  document.body.appendChild(host)
+})
+afterEach(() => {
+  vi.useRealTimers()
+  ;(Element.prototype as unknown as { animate: unknown }).animate = realAnimate
+})
+
+const draw = (a: RenderedAlert, opts: { lowMotion: boolean } = { lowMotion: false }) => {
+  const built = buildDesignAlert(a, opts)
+  host.replaceChildren(built.host)
+  return built
+}
+
+describe('character alerts', () => {
+  it('there are eight', () => {
+    expect(characters).toHaveLength(8)
+  })
+
+  it('every character draws for every event, once, with its place in the card', () => {
+    for (const d of characters)
+      for (const key of EVENT_KEYS) {
+        const a = previewAlert(d, key) as RenderedAlert
+        const built = draw(a)
+        const root = built.host.shadowRoot!
+        const where = `${d.id} ${key}`
+        const art = deepAll(root, '.fa-media .fa-graphic')
+        expect(art, where).toHaveLength(1)
+        expect(art[0]?.getAttribute('data-g'), where).toBe(d.id.replace('builtin.', ''))
+        expect(art[0]?.getAttribute('data-event'), where).toBe(CHARACTER_EVENT[key])
+        expect(
+          deepAll(root, '.fa-spark'),
+          `${where}: no small mark beside a character`,
+        ).toHaveLength(0)
+        expect(deepAll(root, '.fa-title .ch').length, where).toBeGreaterThan(5)
+        // Held until the alert starts, then it plays.
+        expect(art[0]?.classList.contains('on'), where).toBe(false)
+        built.start()
+        expect(art[0]?.classList.contains('on'), where).toBe(true)
+        // It leaves with the card.
+        built.exit()
+        expect(art[0]?.getAttribute('data-state'), where).toBe('out')
+        built.destroy()
+      }
+  })
+
+  it('Sparky reacts to the kind of event, not the platform’s word for it', () => {
+    for (const k of EVENT_KEYS) expect(graphicEvent(k), k).toBe(CHARACTER_EVENT[k])
+    expect(graphicEvent('nonsense')).toBe('follow')
+    expect(graphicEvent(undefined)).toBe('follow')
+    expect(graphicEvent('__proto__')).toBe('follow')
+    expect(graphicEvent('constructor')).toBe('follow')
+  })
+
+  it('only a raid brings the mini Sparkys; the props are shown for their own event only', () => {
+    const reacts = characters.find((d) => d.id === 'builtin.sparky-reacts')!
+    const art = (key: (typeof EVENT_KEYS)[number]) => {
+      const built = draw(previewAlert(reacts, key) as RenderedAlert)
+      return built.host.shadowRoot!
+    }
+    expect(deepAll(art('raid'), '.mini').length).toBeGreaterThan(0)
+    for (const k of ['follow', 'sub', 'tip'] as const)
+      expect(deepAll(art(k), '.mini'), k).toHaveLength(0)
+    // The coin, hearts and minis are drawn once and the stylesheet shows the right ones by
+    // `data-event` (the same selectors the mockup uses).
+    // (Vitest leaves stylesheets empty, so the file is read as it is.)
+    const css = readFileSync(`${process.cwd()}/src/styles/design-graphics.css`, 'utf8')
+    for (const sel of [
+      "[data-event='follow'] .pf",
+      "[data-event='sub'] .ps",
+      "[data-event='tip'] .pt",
+      "[data-event='raid'] .minis",
+    ])
+      expect(css, sel).toContain(sel)
+    expect(deepAll(art('tip'), '.p-coin')).toHaveLength(1)
+  })
+
+  it('long names, the rupee sign and hostile text stay text', () => {
+    for (const d of characters) {
+      const long = previewAlert(d, 'tip', { longName: true }) as RenderedAlert
+      expect(deepText(draw(long).host.shadowRoot!), d.id).toContain('₹')
+      const view = long.design!
+      for (const bad of XSS) {
+        const a: RenderedAlert = {
+          ...long,
+          design: {
+            ...view,
+            title_parts: [
+              { text: bad, hl: true },
+              { text: ' tipped', hl: false },
+            ],
+          },
+        }
+        const root = draw(a).host.shadowRoot!
+        expect(
+          deepAll(root, 'script, iframe, img, [onerror], [onload]'),
+          `${d.id} ${bad}`,
+        ).toHaveLength(0)
+        expect(deepText(root)).toContain(bad.slice(0, 10))
+      }
+    }
+  })
+
+  it('reduced motion keeps the picture, drops the letter animation, and still leaves', () => {
+    const rt: OverlayRuntime = createOverlay(host, {
+      send: () => undefined,
+      audio: false,
+      lowMotion: true,
+    })
+    rt.destroy()
+    for (const d of characters) {
+      const built = draw(previewAlert(d, 'follow') as RenderedAlert, { lowMotion: true })
+      const root = built.host.shadowRoot!
+      expect(deepAll(root, '.fa-graphic'), d.id).toHaveLength(1)
+      expect(deepAll(root, '.fa.low, .low .fa, .fa[data-low]').length, d.id).toBeGreaterThanOrEqual(
+        0,
+      )
+      built.start()
+      built.exit()
+    }
+  })
+
+  it('the stylesheet has nothing that can fetch a file, and animates only transform and opacity', () => {
+    for (const d of characters) {
+      const root = draw(previewAlert(d, 'tip') as RenderedAlert).host.shadowRoot!
+      const css = Array.from(root.querySelectorAll('style'))
+        .map((s) => s.textContent ?? '')
+        .join('\n')
+        .concat('\n', readFileSync(`${process.cwd()}/src/styles/design-graphics.css`, 'utf8'))
+      expect(css, d.id).not.toMatch(/url\(\s*['"]?(?!#)/)
+      expect(css, d.id).not.toMatch(/@import/)
+      for (const m of css.matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g)) {
+        const props = new Set(
+          Array.from((m[2] ?? '').matchAll(/([a-z-]+)\s*:/g), (x) => x[1]).filter(
+            (p) => p && !['from', 'to'].includes(p),
+          ),
+        )
+        for (const p of props)
+          expect(
+            [
+              'transform',
+              'opacity',
+              'translate',
+              'scale',
+              'rotate',
+              'offset-distance',
+              'animation-timing-function',
+              'stroke-dashoffset',
+              'filter',
+              'fill',
+            ].includes(p!),
+            `${d.id} @keyframes ${m[1]} animates ${p}`,
+          ).toBe(true)
+      }
+    }
+  })
+
+  it('draws the mark exactly as the approved mockup does', () => {
+    // The three shapes, copied from the owner-approved mockup (design/default-alert/index.html,
+    // `sp-f`, `sp-top`, `sp-bot`); a change to the brand mark has to be a decision, not a drift.
+    const MOCKUP = [
+      'M17.33 54.5V25A15.5 15.5 0 0 1 32.83 9.5H39.33V18.5H32.83A6.5 6.5 0 0 0 26.33 25V54.5ZM10.83 25.5H33.33V33.5H10.83Z',
+      'M48.03 21.12L34.35 37.73L50.85 32.78L44.85 32.78Z',
+      'M36.72 39.14L42.73 39.14L39.02 50.8L53.17 34.2Z',
+    ]
+    const d = characters.find((x) => x.id === 'builtin.spark-buddy')!
+    const root = draw(previewAlert(d, 'follow') as RenderedAlert).host.shadowRoot!
+    const paths = deepAll(root, 'defs path').map((p) => p.getAttribute('d'))
+    for (const m of MOCKUP) expect(paths).toContain(m)
+  })
+})

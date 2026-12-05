@@ -89,12 +89,20 @@ describe('built-in alert designs', () => {
           a.title.replace(/\s+/g, ' ').trim(),
         )
         expect(deepAll(root, '.fa-title .hl').length, 'the name is highlighted').toBeGreaterThan(0)
-        // The mark sits where this design puts it, once.
+        // The mark sits where this design puts it, once. A character is the mark already
+        // (the small Spark is left off beside it, and the character is there instead).
         const marks = deepAll(root, '.fa-spark')
-        expect(marks).toHaveLength(1)
-        if (look.brand === 'divider') expect(deepAll(root, '.fa-divider .fa-spark')).toHaveLength(1)
-        else expect(marks[0]?.getAttribute('class')).toContain(`spot-${look.brand}`)
-        expect(marks[0]?.getAttribute('class')).toContain('al-spikes')
+        if (look.media.kind === 'graphic') {
+          expect(marks).toHaveLength(0)
+          expect(deepAll(root, '.fa-media .fa-graphic'), 'the character is drawn').toHaveLength(1)
+        } else {
+          expect(marks).toHaveLength(1)
+          expect(deepAll(root, '.fa-graphic')).toHaveLength(0)
+          if (look.brand === 'divider')
+            expect(deepAll(root, '.fa-divider .fa-spark')).toHaveLength(1)
+          else expect(marks[0]?.getAttribute('class')).toContain(`spot-${look.brand}`)
+          expect(marks[0]?.getAttribute('class')).toContain('al-spikes')
+        }
         // An entrance played, with the look's timing.
         const entrance = calls.find((c) => c.el === card)
         expect(entrance?.opts.duration).toBe(look.anim.in === 'none' ? undefined : look.anim.in_ms)

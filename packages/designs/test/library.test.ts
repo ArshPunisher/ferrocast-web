@@ -199,8 +199,9 @@ describe('safe for streaming', () => {
     for (const d of BUILTINS) expect(JSON.stringify(d).length, d.id).toBeLessThanOrEqual(64 * 1024)
     // Only the engine reads the catalogue (never an OBS page). 1.6 MB since each look's CSS
     // is tied to its own frame (kit.ts scopeCss), about 60 KB more; 1.8 MB with the eleven
-    // motion themes of 25 Oct (eight screens each).
-    expect(JSON.stringify(catalog()).length).toBeLessThanOrEqual(1_800_000)
+    // motion themes of 25 Oct (eight screens each); 1.9 MB with the eight character alerts
+    // (each carries its eleven looks in full, about 12 KB a design).
+    expect(JSON.stringify(catalog()).length).toBeLessThanOrEqual(1_900_000)
   })
 
   it('a motion theme without music is the plain screen: no empty music panels', () => {

@@ -6,6 +6,7 @@ import type { Design } from '@ferrocast/api'
 import { BUILTINS } from './registry'
 
 export { BUILTINS }
+export { CHARACTER_EVENT } from './characters'
 
 export const CATALOG_FORMAT = 'ferrocast-designs'
 export const CATALOG_VERSION = 1
