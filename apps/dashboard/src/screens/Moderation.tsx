@@ -48,20 +48,31 @@ function ListTextarea({
   list,
   parse,
   onList,
+  max,
   ...rest
 }: {
   list: string[]
   parse: (raw: string) => string[]
   onList: (next: string[]) => void
+  /** The most entries kept; more typed is said, not silently cut at the end. */
+  max?: number
 } & Omit<ComponentProps<typeof Textarea>, 'value' | 'onChange' | 'onBlur'>) {
   const t = useListText(list, parse, '\n', onList)
+  const over = max !== undefined && parseLines(t.value).length > max
   return (
-    <Textarea
-      {...rest}
-      value={t.value}
-      onChange={(e) => t.onChange(e.target.value)}
-      onBlur={t.onBlur}
-    />
+    <>
+      <Textarea
+        {...rest}
+        value={t.value}
+        onChange={(e) => t.onChange(e.target.value)}
+        onBlur={t.onBlur}
+      />
+      {over && (
+        <p role="status" className="mt-1 text-[14px] font-medium text-warn">
+          Only the first {max} are kept.
+        </p>
+      )}
+    </>
   )
 }
 
@@ -423,6 +434,7 @@ function FiltersPanel() {
                     {...p}
                     rows={4}
                     list={f.words.list}
+                    max={2000}
                     parse={(raw) => parseLines(raw, 2000)}
                     onList={(list) => set('words', { list })}
                   />

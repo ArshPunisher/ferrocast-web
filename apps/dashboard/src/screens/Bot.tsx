@@ -63,14 +63,22 @@ function AliasInput({
   onAliases: (next: string[]) => void
 } & Omit<ComponentProps<typeof Input>, 'value' | 'onChange' | 'onBlur'>) {
   const t = useListText(aliases, (raw) => parseCommas(raw, 10), ', ', onAliases)
+  const over = parseCommas(t.value).length > 10
   return (
-    <Input
-      {...rest}
-      className="font-mono"
-      value={t.value}
-      onChange={(e) => t.onChange(e.target.value)}
-      onBlur={t.onBlur}
-    />
+    <>
+      <Input
+        {...rest}
+        className="font-mono"
+        value={t.value}
+        onChange={(e) => t.onChange(e.target.value)}
+        onBlur={t.onBlur}
+      />
+      {over && (
+        <p role="status" className="mt-1 text-[14px] font-medium text-warn">
+          Only the first 10 are kept.
+        </p>
+      )}
+    </>
   )
 }
 

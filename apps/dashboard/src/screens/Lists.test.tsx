@@ -70,3 +70,21 @@ describe('Bot aliases keep what is typed', () => {
     expect(aliases().value).toBe('!dc, !disc')
   })
 })
+
+describe('Lists: going over the limit is said while typing', () => {
+  it('Bot aliases past 10 say only the first 10 are kept', async () => {
+    m = await mountDemo(<Bot />)
+    {
+      await waitFor(() => !!button(m!.host, 'New command'), 'New command')
+      await click(button(m!.host, 'New command'))
+      await waitFor(() => !!field(document.body, 'Also answers to'), 'aliases')
+      await type(
+        field(document.body, 'Also answers to'),
+        Array.from({ length: 11 }, (_, i) => `!a${i}`).join(', '),
+      )
+      expect(document.body.textContent).toMatch(/Only the first 10 are kept/)
+      await type(field(document.body, 'Also answers to'), '!a, !b')
+      expect(document.body.textContent).not.toMatch(/Only the first 10 are kept/)
+    }
+  })
+})
