@@ -18,6 +18,8 @@ import { publishPro } from './pro-status'
 
 let current: AccountView | null = null
 let loading: Promise<void> | null = null
+/** The first read of the account failed (nothing known yet): the Account page says so. */
+let loadFailed = false
 let poll: ReturnType<typeof setTimeout> | null = null
 const subs = new Set<() => void>()
 const PENDING_POLL_MS = 1500
@@ -27,6 +29,7 @@ const SHOWN_POLL_MS = 3 * 60_000
 const BACK_MIN_MS = 20_000
 
 export function publishAccount(v: AccountView | null): void {
+  loadFailed = false
   const wasPending = current?.state === 'pending'
   const planBefore =
     current?.state === 'signed_in' ? `${current.plan}:${current.pro?.active}` : null
@@ -53,6 +56,7 @@ export function publishAccount(v: AccountView | null): void {
 export function resetAccount(): void {
   current = null
   loading = null
+  loadFailed = false
   api = null
   if (poll) clearTimeout(poll)
   poll = null
@@ -109,9 +113,19 @@ export async function reloadAccount(fresh = false): Promise<AccountView | null> 
     publishAccount(v)
     return v
   } catch {
-    // Quiet: the account bar keeps what it last knew (or stays hidden).
+    // Quiet: the account bar keeps what it last knew (or stays hidden). The Account page,
+    // when there is nothing known, offers Try again.
+    if (mine === asking && !current) {
+      loadFailed = true
+      subs.forEach((f) => f())
+    }
     return current
   }
+}
+
+/** True when the account could not be read and nothing is known yet. */
+export function useAccountLoadFailed(): boolean {
+  return useSyncExternalStore(subscribe, () => loadFailed && !current)
 }
 
 let watching = false

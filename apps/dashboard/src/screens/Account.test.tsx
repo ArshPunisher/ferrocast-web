@@ -1,0 +1,85 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { resetAccount } from '../lib/account-status'
+import { resetProStatus } from '../lib/pro-status'
+import { button, click, mountDemo, pageText, waitFor, type Mounted } from '../lib/test-harness'
+import { Account } from './Account'
+
+let m: Mounted | null = null
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await m?.unmount()
+  m = null
+  resetAccount()
+  resetProStatus()
+})
+
+const FAIL = { status: 500, code: 'internal', message: 'The engine had a problem.' }
+const dialog = () => document.querySelector('dialog[open]')
+
+describe('Account: loading and sign-in', () => {
+  it('an account that cannot be read says so with Try again, not a skeleton for ever', async () => {
+    m = await mountDemo(<Account />, { account: 'signed_in' }, (_c, e) =>
+      e.addFault({ path: '/api/v1/pro/account', ...FAIL }),
+    )
+    await waitFor(() => !!button(m!.host, 'Try again'), 'Try again')
+    await click(button(m.host, 'Try again'))
+    await waitFor(() => /Signed in with/.test(pageText()), 'account')
+  })
+
+  it('while a browser sign-in is pending the sign-in page can be opened again, outside the status line', async () => {
+    m = await mountDemo(<Account />, { account: 'signed_out' })
+    await waitFor(() => !!button(m!.host, 'Sign in'), 'Sign in')
+    await click(button(m.host, 'Sign in'))
+    await waitFor(() => /Finish signing in/.test(pageText()), 'pending')
+    const again = button(m.host, /Open the sign-in page again/)
+    expect(again).not.toBeNull()
+    expect(again!.closest('[role=status]')).toBeNull()
+  })
+})
+
+describe('Account: devices', () => {
+  it('Sign out of this device asks first', async () => {
+    m = await mountDemo(<Account />, { account: 'signed_in' })
+    await waitFor(() => !!button(m!.host, 'Sign out of this device'), 'button')
+    await click(button(m.host, 'Sign out of this device'))
+    expect(dialog()).not.toBeNull()
+    await click(button(dialog()!, 'Cancel'))
+    expect(dialog()).toBeNull()
+    expect(pageText()).toMatch(/Signed in with/)
+    await click(button(m.host, 'Sign out of this device'))
+    await click(button(dialog()!, 'Sign out'))
+    await waitFor(() => !!button(m!.host, 'Sign in'), 'signed out')
+  })
+
+  it('a device with no name is called by its kind, so its Sign out button says which', async () => {
+    const { deviceName } = await import('./Account')
+    expect(deviceName({ label: '', kind: 'app' } as never)).toBe('Ferrocast app')
+    expect(deviceName({ label: '', kind: 'web' } as never)).toBe('Web browser')
+    expect(deviceName({ label: 'Streaming PC', kind: 'app' } as never)).toBe('Streaming PC')
+    m = await mountDemo(<Account />, { account: 'signed_in' })
+    await waitFor(() => /Streaming PC/.test(pageText()), 'devices')
+    expect(button(m.host, 'Sign out Streaming PC')).not.toBeNull()
+  })
+
+  it('a failed Sign out everywhere else keeps the dialog open to try again', async () => {
+    m = await mountDemo(<Account />, { account: 'signed_in' })
+    await waitFor(() => !!button(m!.host, 'Sign out everywhere else'), 'button')
+    await click(button(m.host, 'Sign out everywhere else'))
+    m.engine.addFault({ path: '/api/v1/pro/account/sessions/se_studio', ...FAIL })
+    await click(button(dialog()!, 'Sign them out'))
+    await waitFor(() => !dialog()?.querySelector('[aria-busy=true]'), 'settled')
+    expect(dialog()).not.toBeNull()
+  })
+})
+
+describe('Account: billing', () => {
+  it('a failed Stop renewing keeps the dialog open', async () => {
+    m = await mountDemo(<Account />, { account: 'signed_in', pro: { active: true } })
+    await waitFor(() => !!button(m!.host, 'Cancel renewal'), 'Cancel renewal')
+    await click(button(m.host, 'Cancel renewal'))
+    m.engine.addFault({ path: '/api/v1/pro/cancel', ...FAIL })
+    await click(button(dialog()!, 'Stop renewing'))
+    await new Promise((r) => setTimeout(r, 60))
+    expect(dialog()).not.toBeNull()
+  })
+})
