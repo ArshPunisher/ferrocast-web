@@ -34,6 +34,7 @@ import { EventRow } from '../components/EventRow'
 import { NeedsPc } from '../components/remote'
 import { isLimited, useLive } from '../lib/store'
 import { isCloud } from '../lib/boot'
+import { useRoute } from '../lib/router'
 import { useAction, useClient, useNow } from '../lib/hooks'
 import { useHeldItems, useHeldSync } from '../lib/held'
 import { useFlushPage, useWidePage } from '../lib/wide'
@@ -69,7 +70,14 @@ export function Chat() {
   const [eventFilter, setEventFilter] = useState<FeedFilter>('all')
   useHeldSync()
   const heldItems = useHeldItems()
-  const [tab, setTab] = useState<'chat' | 'events'>('chat')
+  const route = useRoute()
+  const [tab, setTab] = useState<'chat' | 'events'>(
+    route.name === 'chat' && route.tab === 'events' ? 'events' : 'chat',
+  )
+  const wantsEvents = route.name === 'chat' && route.tab === 'events'
+  useEffect(() => {
+    if (wantsEvents) setTab('events')
+  }, [wantsEvents])
   const [reply, setReply] = useState<ReplyTarget | null>(null)
   const [card, setCard] = useState<Actor | null>(null)
   const { actions, dialogs } = useChatActions(setReply, setCard)
@@ -256,7 +264,7 @@ export function Chat() {
         {/* min-w-0: with four platforms it wraps inside its pill and the bar grows, instead of pushing Hide bots out of sight. */}
         <Segmented
           label="Show chat from"
-          className="min-w-0"
+          className="min-w-0 max-lg:[&_label]:flex max-lg:[&_label]:min-h-11 max-lg:[&_label]:items-center"
           size="sm"
           value={filter}
           onChange={setFilter}
@@ -295,7 +303,7 @@ export function Chat() {
             onClick={() => setOnlyHeld((v) => !v)}
             title="Messages waiting for a mod"
             className={cx(
-              'fc-press inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[13px] font-semibold',
+              'fc-press inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[13px] font-semibold max-lg:h-11 max-lg:px-3.5',
               'focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
               onlyHeld
                 ? 'border-warn bg-warn-soft text-text'
@@ -311,7 +319,7 @@ export function Chat() {
             </span>
           </button>
         )}
-        <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[13.5px] font-semibold whitespace-nowrap text-text-2">
+        <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[13.5px] font-semibold whitespace-nowrap text-text-2 max-lg:min-h-11">
           <input
             type="checkbox"
             checked={hideBots}
@@ -327,6 +335,24 @@ export function Chat() {
           onlyHeld ? (
             <EmptyState title="Nothing waiting for a mod">
               Messages a filter holds show here with Approve and Remove.
+            </EmptyState>
+          ) : counts.total > 0 && (filter !== 'all' || hideBots) ? (
+            <EmptyState
+              title="No matching messages"
+              action={
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setFilter('all')
+                    setHideBots(false)
+                  }}
+                >
+                  Show all
+                </Button>
+              }
+            >
+              Your filters hide every message so far.
             </EmptyState>
           ) : (
             <EmptyState title="Chat is quiet">

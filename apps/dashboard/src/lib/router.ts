@@ -5,7 +5,8 @@ import { useSyncExternalStore } from 'react'
 
 export type Route =
   | { name: 'home' }
-  | { name: 'chat' }
+  /** `tab=events`: a phone opens on Events (the desktop shows both). */
+  | { name: 'chat'; tab?: 'events' }
   | { name: 'alerts'; rule?: string }
   | { name: 'overlays' }
   | { name: 'overlay'; id: string }
@@ -58,7 +59,9 @@ export function parseRoute(hash: string): Route {
       return connected ? { name: 'cloud', connected } : { name: 'cloud' }
     }
     case 'chat':
-      return { name: 'chat' }
+      return new URLSearchParams(query).get('tab') === 'events'
+        ? { name: 'chat', tab: 'events' }
+        : { name: 'chat' }
     case 'alerts':
       return b ? { name: 'alerts', rule: b } : { name: 'alerts' }
     case 'overlays':
@@ -118,6 +121,8 @@ export function href(r: Route): string {
   switch (r.name) {
     case 'alerts':
       return r.rule ? `#/alerts/${encodeURIComponent(r.rule)}` : '#/alerts'
+    case 'chat':
+      return r.tab === 'events' ? '#/chat?tab=events' : '#/chat'
     case 'overlay':
       return `#/overlays/${encodeURIComponent(r.id)}`
     case 'settings':

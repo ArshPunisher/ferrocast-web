@@ -251,7 +251,7 @@ export function Home() {
           bodyClassName="fc-scroll max-h-[28rem] overflow-x-hidden overflow-y-auto overscroll-contain lg:max-h-none"
           actions={
             <a
-              href={href({ name: 'chat' })}
+              href={href({ name: 'chat', tab: 'events' })}
               className="rounded-control px-2 py-1 text-[14.5px] font-semibold text-accent-text hover:bg-surface-2"
             >
               All events
