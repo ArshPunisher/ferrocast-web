@@ -819,11 +819,11 @@
   transform-origin: center;
 }
 .d4 .flash {
-  animation: flash 520ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation: flash 520ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
   animation-delay: 600ms;
 }
 .d4 .snap {
-  animation: snap 760ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation: snap 760ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
   animation-delay: 600ms;
 }
 @keyframes flash {
@@ -903,21 +903,26 @@
 
 /* ---------------------------------------------------------------- Sparky: the rig */
 .sk .h1,
-.sk .h2 {
+.sk .h2,
+.pk-hands .h1,
+.pk-hands .h2 {
   fill: none;
   stroke: #0b0c0f;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-.sk .h1 {
+.sk .h1,
+.pk-hands .h1 {
   stroke-opacity: 0.12;
   stroke-width: 15;
 }
-.sk .h2 {
+.sk .h2,
+.pk-hands .h2 {
   stroke-opacity: 0.26;
   stroke-width: 9;
 }
-.sk .ol {
+.sk .ol,
+.pk-hands .ol {
   stroke: #0b0c0f;
   stroke-opacity: 0.92;
   stroke-width: 5;
@@ -1148,6 +1153,7 @@
   display: block;
 }
 .p-heart {
+  opacity: 0;
   animation: s2-float 2.6s ease-out infinite;
   animation-delay: calc(var(--ld) + var(--k) * 880ms);
 }
@@ -1212,6 +1218,7 @@
 }
 /* tip: the coin, and where Sparky is looking while it falls */
 .p-coin {
+  opacity: 0;
   translate: 110px -14px;
   animation: s2t-coin var(--T) infinite;
   animation-delay: var(--ld);

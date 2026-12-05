@@ -119,7 +119,7 @@ const BACKDROPS: Record<string, string> = {
 }
 
 const backdrop = (light = false) =>
-  BACKDROPS[q.get('bg') ?? ''] ??
+  (Object.hasOwn(BACKDROPS, q.get('bg') ?? '') ? BACKDROPS[q.get('bg') ?? ''] : undefined) ??
   (light
     ? 'linear-gradient(180deg,#9fd3ff 0%,#d9f0ff 45%,#8fbf6a 46%,#5d8f3f 100%)'
     : 'radial-gradient(circle at 70% 30%,#41506e,transparent 55%),radial-gradient(circle at 20% 80%,#5a3a2a,transparent 50%),linear-gradient(160deg,#1d2433,#0e1118 60%,#151a12)')
@@ -327,7 +327,8 @@ function render(): void {
     for (const k of EVENT_KEYS) g.appendChild(drawAlert(d, k, 440, `${d.name} · ${EVENT_LABEL[k]}`))
   } else if (sheet === 'shot' && d?.kind === 'alert') {
     // One alert at full size (`&w=1280`), for screenshots: `&event=tip&bg=white&wait=3000`.
-    const w = Number(q.get('w') ?? 1280)
+    const asked = Number(q.get('w'))
+    const w = Number.isFinite(asked) && asked > 0 ? asked : 1280
     main.appendChild(drawAlert(d, (q.get('event') ?? 'follow') as EventKey, w, ''))
   } else if ((sheet === 'pack' || sheet === 'packscene') && id) {
     // A store pack (not a built-in): its theme scenes and alert, with its bundled media served

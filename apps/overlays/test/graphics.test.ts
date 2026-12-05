@@ -196,4 +196,52 @@ describe('character alerts', () => {
     const paths = deepAll(root, 'defs path').map((p) => p.getAttribute('d'))
     for (const m of MOCKUP) expect(paths).toContain(m)
   })
+
+  describe('CodeRabbit round: delayed starts stay hidden, and rules reach only what they mean', () => {
+    const css = readFileSync(`${process.cwd()}/src/styles/design-graphics.css`, 'utf8')
+    const rule = (sel: string) => {
+      const m = new RegExp(
+        `(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`,
+      ).exec(css)
+      return m?.[1] ?? ''
+    }
+
+    it('Split and snap: the flash and ring wait hidden (no backwards fill) during the 600 ms delay', () => {
+      for (const sel of ['.d4 .flash', '.d4 .snap']) {
+        const animated = [
+          ...css.matchAll(
+            new RegExp(`${sel.replace('.', '\\.')}\\s*\\{([^}]*animation:[^}]*)\\}`, 'g'),
+          ),
+        ]
+        expect(animated.length, sel).toBeGreaterThan(0)
+        for (const m of animated) expect(m[1], sel).toMatch(/forwards/)
+        for (const m of animated) expect(m[1], sel).not.toMatch(/\bboth\b|backwards/)
+      }
+      expect(rule('.d4 .flash') + rule('.d4 .snap')).toMatch(/opacity:\s*0/)
+    })
+
+    it('Sparky reacts: hearts and the coin start hidden until their delayed animation', () => {
+      expect(rule('.p-heart')).toMatch(/opacity:\s*0/)
+      expect(rule('.p-coin')).toMatch(/opacity:\s*0/)
+    })
+
+    it('Sparky peeks: the hands get the same dark outline as the rest of Sparky', () => {
+      for (const c of ['h1', 'h2', 'ol']) expect(css).toContain(`.pk-hands .${c}`)
+    })
+
+    it('the raid motion of the big Sparky never reaches the eight minis', () => {
+      const d = characters.find((x) => x.id === 'builtin.sparky-reacts')!
+      const root = draw(previewAlert(d, 'raid') as RenderedAlert).host.shadowRoot!
+      const gen = Array.from(root.querySelectorAll('style'))
+        .map((x) => x.textContent ?? '')
+        .join('\n')
+      const raid = gen.split('\n').filter((l) => l.includes('animation:s2r-'))
+      expect(raid.length).toBeGreaterThan(5)
+      for (const l of raid) expect(l, l).toContain('.s2 > svg.sk')
+      // And the minis are inside that same .s2, so the scope is what keeps them apart.
+      expect(deepAll(root, '.s2 > svg.sk')).toHaveLength(1)
+      expect(deepAll(root, '.s2 .mini svg.sk').length).toBeGreaterThan(0)
+      expect(deepAll(root, '.s2 > .minis .mini').length).toBeGreaterThan(0)
+    })
+  })
 })

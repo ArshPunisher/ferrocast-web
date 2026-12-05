@@ -374,7 +374,13 @@ export function sparkyKeyframes(): string {
       ],
     },
   })
-  GEN += assign(`${s2}[data-event="raid"]`, 's2r', [...ALL, 'brow', 'mo'], ['.f-happy'])
+  GEN += assign(
+    // The big Sparky only: the eight minis sit in the same `.s2` and run their own mn-* motion.
+    `${s2}[data-event="raid"] .s2 > svg.sk`,
+    's2r',
+    [...ALL, 'brow', 'mo'],
+    ['.f-happy'],
+  )
   // The minis (their keyframes are named mn-*; the static stylesheet assigns them).
   GEN += cheer('mn', { s: 26, hops: [26, 20], hl: 8, pre: 3, post: 10 })
   // S3 (peeks over the text).
