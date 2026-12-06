@@ -1,6 +1,15 @@
 import { useState, type ComponentProps } from 'react'
 import { Lightning, PencilSimple, Plus, Trash } from '@phosphor-icons/react'
-import { SOCIALS_PLACEHOLDER, fieldError, plural, type Command, type Timer } from '@ferrocast/api'
+import {
+  SOCIALS_PLACEHOLDER,
+  cloudBotApi,
+  cloudBotLocked,
+  fieldError,
+  isProRequired,
+  plural,
+  type Command,
+  type Timer,
+} from '@ferrocast/api'
 import {
   Badge,
   Button,
@@ -22,7 +31,7 @@ import { parseCommas, useListText } from '../lib/list-text'
 import { CountersPanel, ModulesPanel, QuotesPanel } from '../components/studio/chatbot'
 import { AutoRepliesPanel } from '../components/bot/autoreplies'
 import { CloudBotPanel } from '../components/bot/cloud-bot'
-import { CloudModeBotPanel } from '../components/bot/cloud-mode-bot'
+import { CloudBotLocked, CloudModeBotPanel } from '../components/bot/cloud-mode-bot'
 import { isCloud } from '../lib/boot'
 import { useLive } from '../lib/store'
 import { missingStarters } from '../lib/starters'
@@ -364,7 +373,7 @@ function TimerDialog({
   )
 }
 
-export function Bot() {
+function BotEditor() {
   const client = useClient()
   const commands = useResource((c) => c.commands())
   const timers = useResource((c) => c.timers())
@@ -396,6 +405,9 @@ export function Bot() {
       const socials = r.added.find((c) => c.name === '!socials')
       if (socials) setEditCmd(socials)
     })
+  // Pro ended while the page was open: the relay says 402, so the page locks like a fresh load.
+  if (cloud && (isProRequired(commands.error) || isProRequired(timers.error)))
+    return <CloudBotLocked />
   return (
     <div>
       <PageHeader
@@ -693,4 +705,27 @@ export function Bot() {
       />
     </div>
   )
+}
+
+/** The Bot page. In cloud mode the account's bot is Pro only: a free account sees the locked page. */
+export function Bot() {
+  const cloud = isCloud(useLive((s) => s.conn))
+  const gate = useResource((c) => cloudBotApi(c).get(), [], { enabled: cloud })
+  if (!cloud) return <BotEditor />
+  if (gate.error)
+    return (
+      <div>
+        <PageHeader title="Bot" />
+        <LoadError error={gate.error} onRetry={gate.reload} />
+      </div>
+    )
+  if (!gate.data)
+    return (
+      <div>
+        <PageHeader title="Bot" />
+        <Skeleton className="h-40" />
+      </div>
+    )
+  if (cloudBotLocked(gate.data)) return <CloudBotLocked />
+  return <BotEditor />
 }

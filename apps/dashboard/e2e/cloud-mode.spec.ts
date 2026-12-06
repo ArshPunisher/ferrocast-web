@@ -94,14 +94,15 @@ test.describe('Cloud mode', () => {
     await expect(page.getByText('Cloud mode was asleep.')).toBeVisible()
   })
 
-  test('chat is read-only and the bot has one switch', async ({ page }) => {
+  test('chat is read-only and the bot has one switch (with Pro)', async ({ page }) => {
     await open(page, 'chat', CLOUD)
     await expect(
       page.getByText('Sending messages and moderating need the Ferrocast app on your PC.'),
     ).toBeVisible()
     await expect(page.getByRole('textbox', { name: /message/i })).toHaveCount(0)
 
-    await open(page, 'bot', CLOUD)
+    // The cloud bot is Pro only (cloud-bot-pro.spec.ts has the locked page).
+    await open(page, 'bot', `${CLOUD}&pro=active`)
     await expect(page.getByRole('heading', { name: 'Commands' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Run the bot in the cloud' })).toBeVisible()
     await expect(page.locator('#cloud-bot')).toHaveCount(0)
