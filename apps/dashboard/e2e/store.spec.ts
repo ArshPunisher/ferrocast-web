@@ -140,6 +140,14 @@ test.describe('Community Theme Store (R37)', () => {
     await page.getByRole('button', { name: 'Refresh catalog' }).click()
     await expect(page.getByText(/signature isn’t valid/)).toBeVisible()
     await expect(page.getByTestId('installed-row-aurora-pulse')).toBeVisible()
+    // The notice of the Undo above is still on screen in the bottom-right corner, where it
+    // moves around to keep clear of the page's controls. In CI it covered the Uninstall button
+    // while the click was landing, and the click hit the notice instead. Close it first.
+    const closeNotice = page
+      .getByRole('region', { name: 'Notifications' })
+      .getByRole('button', { name: 'Close notification' })
+    for (const b of await closeNotice.all()) await b.click()
+    await expect(closeNotice).toHaveCount(0)
     await page
       .getByTestId('installed-row-aurora-pulse')
       .getByRole('button', { name: 'Uninstall' })
