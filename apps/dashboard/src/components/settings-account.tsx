@@ -194,6 +194,20 @@ function toPlan() {
   el.querySelector<HTMLElement>('a[href],button,input')?.focus({ preventScroll: true })
 }
 
+/** When an account's plan renews or ends ('' when no date is known: never "Ends ."). */
+export function accountPlanLine(p: {
+  cancel_at_period_end: boolean
+  access_until: number | null
+  current_end: number | null
+}): string {
+  if (p.cancel_at_period_end) {
+    const end = p.access_until ?? p.current_end
+    return end ? `Ends ${day(end)}.` : ''
+  }
+  if (isForever(p.access_until)) return 'Never ends.'
+  return p.current_end ? `Renews ${day(p.current_end)}.` : ''
+}
+
 /** The card at the top of Account and Pro: Pro for Pro users, an Upgrade card for the rest. */
 export function PlanCard() {
   const pro = useProStatus()
@@ -203,17 +217,7 @@ export function PlanCard() {
   if (!pro && !accountPro)
     return <Skeleton className="h-[102px] rounded-panel" data-testid="plan-card-loading" />
   if (isPro) {
-    const line = pro?.active
-      ? renewalLine(pro)
-      : accountPro
-        ? accountPro.cancel_at_period_end
-          ? `Ends ${day(accountPro.access_until ?? accountPro.current_end)}.`
-          : isForever(accountPro.access_until)
-            ? 'Never ends.'
-            : accountPro.current_end
-              ? `Renews ${day(accountPro.current_end)}.`
-              : ''
-        : ''
+    const line = pro?.active ? renewalLine(pro) : accountPro ? accountPlanLine(accountPro) : ''
     return (
       <section
         data-testid="plan-card"
