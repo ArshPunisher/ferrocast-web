@@ -3,38 +3,36 @@
 // short line on the left, the control on the right. A setting that needs another one appears
 // under it only while that one is on (no greyed-out controls with "turn on … first").
 
-import { useId, type ComponentType, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { Switch, cx } from '@ferrocast/ui'
 
-/** The page's head: a coloured icon tile, the title and what the page is for. */
+/** The page's head (the owner's mock of 6 Dec): the title, what the page is for, and
+ *  something at the far end when a page has one (a status chip). */
 export function SettingsHead({
-  icon: Icon,
-  tone,
   title,
+  titleId,
+  as: Heading = 'h2',
   description,
   aside,
 }: {
-  icon: ComponentType<{ size?: number; weight?: 'fill'; 'aria-hidden'?: boolean }>
-  /** The tile's colour: a solid that white reads on (3:1 or more, it's a graphic). */
-  tone: string
   title: string
+  titleId?: string
+  /** h1 when nothing above it is a level-one heading (a phone's page has no menu). */
+  as?: 'h1' | 'h2'
   description?: ReactNode
   /** Something at the far end: a status chip or the page's one switch. */
   aside?: ReactNode
 }) {
   return (
-    <header className="mb-6 flex items-center gap-3.5">
-      <span
-        className="grid size-11 shrink-0 place-items-center rounded-[12px] text-white"
-        style={{ background: tone }}
-      >
-        <Icon size={22} weight="fill" aria-hidden />
-      </span>
+    <header className="mb-6 flex items-start gap-3.5">
       <div className="min-w-0 flex-1">
-        <h2 className="font-display text-[24px] leading-tight font-bold tracking-[-0.025em] text-text">
+        <Heading
+          id={titleId}
+          className="font-display text-[26px] leading-tight font-bold tracking-[-0.02em] text-text sm:text-[30px]"
+        >
           {title}
-        </h2>
-        {description && <p className="mt-0.5 text-[14.5px] text-text-3">{description}</p>}
+        </Heading>
+        {description && <p className="mt-1.5 text-[15px] text-text-2">{description}</p>}
       </div>
       {aside}
     </header>
@@ -62,11 +60,11 @@ export function Group({
   const auto = useId()
   const heading = title ? `${id ?? auto}-group` : undefined
   return (
-    <section id={id} aria-labelledby={heading} className="mb-7 scroll-mt-20 last:mb-0">
+    <section id={id} aria-labelledby={heading} className="mb-6 scroll-mt-20 last:mb-0">
       {title && (
         <h3
           id={heading}
-          className="mx-1 mb-2 flex items-center gap-2 text-[13.5px] font-bold text-text-3"
+          className="mb-2 flex items-center gap-2 text-[19px] leading-tight font-bold tracking-[-0.01em] text-text"
         >
           {title}
           {badge}
@@ -119,7 +117,7 @@ export function Row({
           <div className="text-[15px] font-semibold text-text">{label}</div>
         ))}
       {description && (
-        <div className={cx('text-[14px] text-text-3', !!label && 'mt-0.5')}>{description}</div>
+        <div className={cx('text-[13px] text-text-3', !!label && 'mt-0.5')}>{description}</div>
       )}
     </div>
   )
@@ -132,9 +130,9 @@ export function Row({
   return (
     <div
       className={cx(
-        'px-4 py-3.5 sm:px-5',
+        'px-4 py-4 sm:px-5',
         child && 'bg-surface-2 sm:pl-9',
-        control !== undefined && 'flex min-h-[60px] flex-wrap items-center gap-x-4 gap-y-2.5',
+        control !== undefined && 'flex min-h-[68px] flex-wrap items-center gap-x-4 gap-y-2.5',
         className,
       )}
     >
