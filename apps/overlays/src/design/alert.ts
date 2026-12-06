@@ -48,6 +48,8 @@ const LIGHT_PLATES = new Set(['comic'])
 
 /** How far into the show a thumbnail's picture is taken: the words are in, nothing is leaving. */
 const STILL_MS = 2600
+/** Sparky peeks ducks behind the words for part of each loop (down at 2600 ms): a still frame takes him up. */
+const PEEKS_STILL_MS = 1800
 
 export interface DesignAlertOptions {
   lowMotion: boolean
@@ -612,7 +614,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       exitClock.resume()
       fx?.resume()
     },
-    still(atMs = STILL_MS) {
+    still(atMs = graphic === 'sparky-peeks' ? PEEKS_STILL_MS : STILL_MS) {
       self.start()
       finishEntrance()
       // Whatever the entrance still had planned (particles, an idle loop) never starts.

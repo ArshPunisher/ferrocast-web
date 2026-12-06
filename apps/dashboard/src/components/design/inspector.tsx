@@ -531,11 +531,16 @@ function CharacterGrid({
                 on ? 'border-accent-text outline outline-2 outline-accent-text' : 'border-line',
               )}
             >
-              <span className="pointer-events-none block bg-white">
+              <span className="pointer-events-none relative block aspect-[16/10] bg-white">
+                {/* Framed on the alert's own box (the character and the words), at rest. */}
                 {alert && (
                   <DesignStage
                     alert={alert}
                     still
+                    real
+                    framing="fit"
+                    fill
+                    className="h-full w-full"
                     scene="colour"
                     colour="#ffffff"
                     label={`${graphicLabel(g)} thumbnail`}

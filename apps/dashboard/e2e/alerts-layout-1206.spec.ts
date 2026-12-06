@@ -90,11 +90,13 @@ test.describe('the editor layout', () => {
     await expect(
       page.getByRole('region', { name: 'Preview' }).getByTestId('backdrop-colour'),
     ).toHaveCSS('background-color', 'rgb(51, 102, 153)')
-    await more.getByRole('button', { name: 'Real size' }).click()
+    // The stage starts as the stream draws it (Real size); Fit is the choice.
     await expect(more.getByRole('button', { name: 'Real size' })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
+    await more.getByRole('button', { name: 'Fit' }).click()
+    await expect(more.getByRole('button', { name: 'Fit' })).toHaveAttribute('aria-pressed', 'true')
     await page.keyboard.press('Escape')
     await expect(more).toHaveCount(0)
   })
@@ -137,6 +139,38 @@ test.describe('the editor layout', () => {
     await expect(page.getByRole('button', { name: /^Style \d$/ })).toHaveCount(8)
   })
 
+  test('thumbnails are framed on the alert and held at the rest pose, Sparky with his head up', async ({
+    page,
+  }) => {
+    await open(page, 'alerts/follow')
+    const tile = page.getByRole('radiogroup', { name: 'Character' }).getByRole('radio', {
+      name: 'Sparky peeks',
+    })
+    await expect(tile).toBeVisible()
+    await expect
+      .poll(() =>
+        tile.evaluate((el) => {
+          for (const d of Array.from(el.querySelectorAll('div'))) {
+            const rise = d.shadowRoot?.querySelector('.sk-rise')
+            if (rise) return new DOMMatrixReadOnly(getComputedStyle(rise).transform).f
+          }
+          return null
+        }),
+      )
+      // Up (or at rest), not ducked behind the words (a duck is +36 px).
+      .toBeLessThanOrEqual(0.5)
+    // The alert's own box fills the tile: its text is wider than a third of the thumbnail.
+    const share = await tile.evaluate((el) => {
+      const fig = el.querySelector('figure')!.getBoundingClientRect()
+      for (const d of Array.from(el.querySelectorAll('div'))) {
+        const t = d.shadowRoot?.querySelector('.fa-text')
+        if (t) return t.getBoundingClientRect().width / fig.width
+      }
+      return 0
+    })
+    expect(share).toBeGreaterThan(0.45)
+  })
+
   test('the Character grid is one tab stop and the arrow keys pick the next character', async ({
     page,
   }) => {
@@ -162,6 +196,27 @@ test.describe('the editor layout', () => {
     await expect(page.getByTestId('built-in-note')).toHaveText(
       'Built-in. Apply saves your own copy.',
     )
+  })
+
+  test('the stage draws the alert at the stream scale: the 1920x1080 scene scaled evenly', async ({
+    page,
+  }) => {
+    await open(page, 'alerts/follow')
+    await page.waitForTimeout(1500)
+    const m = await page.evaluate(() => {
+      const f = document.querySelector('figure[aria-label$="alert preview"]')!
+      for (const el of Array.from(f.querySelectorAll<HTMLElement>('div'))) {
+        const k = /scale\(([\d.]+)\)/.exec(el.style.transform)?.[1]
+        if (k && el.parentElement)
+          return { k: Number(k), w: el.parentElement.clientWidth, h: el.parentElement.clientHeight }
+      }
+      return null
+    })
+    expect(m).not.toBeNull()
+    // One scale for both directions: the stage width over 1920 (or the height over 1080 when the
+    // stage is wider than 16:9), never a zoom.
+    expect(m!.k).toBeCloseTo(Math.min(m!.w / 1920, m!.h / 1080), 3)
+    expect(m!.k).toBeLessThan(1)
   })
 
   test('the stage shows the whole alert: its box sits inside the stage, centred', async ({

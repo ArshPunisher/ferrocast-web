@@ -357,12 +357,13 @@ export function AlertDesigner({
   useEffect(() => () => void (shot && URL.revokeObjectURL(shot)), [shot])
   // On unless the streamer muted it last time (shared with the classic editor).
   const [sound, setSound] = usePreviewSound()
-  // How the preview is framed: the alert box large (Fit) or the whole 1080p scene (Real size).
+  // How the preview is framed: the whole 1080p scene as the stream draws it (Real size, the default) or the alert box large (Fit).
   const [framing, setFramingState] = useState<'fit' | 'scene'>(() => {
     try {
-      return localStorage.getItem('fc.previewFraming') === 'scene' ? 'scene' : 'fit'
+      // Default: as the stream draws it (the whole 1920x1080 scene, scaled evenly); Fit is a choice.
+      return localStorage.getItem('fc.previewFraming') === 'fit' ? 'fit' : 'scene'
     } catch {
-      return 'fit'
+      return 'scene'
     }
   })
   const setFraming = (f: 'fit' | 'scene') => {
