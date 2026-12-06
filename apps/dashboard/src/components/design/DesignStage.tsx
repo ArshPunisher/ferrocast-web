@@ -326,7 +326,11 @@ export function DesignStage({
     [clear, reduce, measureCard],
   )
 
+  // The replay an edit has queued: a Replay (or the timeline's own) first takes its place.
+  const queued = useRef<ReturnType<typeof setTimeout> | null>(null)
   const play = useCallback(() => {
+    if (queued.current) clearTimeout(queued.current)
+    queued.current = null
     settled.current = latest.current.hold ? (latest.current.identity ?? null) : null
     const d = mount(true)
     const a = latest.current.alert
@@ -383,14 +387,28 @@ export function DesignStage({
   // A changed look shows at once; with autoplay or loop it replays a moment later.
   const key =
     JSON.stringify(alert?.design ?? null) + (alert?.title ?? '') + (alert?.body ?? '') + refresh
+  // What an edit to the motion (entrances, exits, text effects, loops, effects) or the sound
+  // changes: held at rest it would show nothing until Replay, so these play it in again.
+  const look = alert?.design?.look
+  const motionKey = JSON.stringify([look?.anim ?? null, look?.motion ?? null, alert?.duration_ms])
+  const soundKey = JSON.stringify(look?.sound ?? null)
+  const seen = useRef({ motionKey, soundKey })
   useEffect(() => {
+    const was = seen.current
+    seen.current = { motionKey, soundKey }
     mount(false)
     if (!(autoplay || loop) || reduce) return
-    // Held and already on screen: the edit is drawn (above) and nothing replays.
-    if (hold && identity !== undefined && settled.current === identity) return
+    // Held and already on screen: the edit is drawn (above); only a change you would otherwise
+    // have to press Replay to see (motion, or a sound you can hear) plays it again.
+    if (hold && identity !== undefined && settled.current === identity) {
+      const motionMoved = was.motionKey !== motionKey
+      const soundMoved = was.soundKey !== soundKey && latest.current.sound
+      if (!motionMoved && !soundMoved) return
+    }
     const t = setTimeout(play, 500)
+    queued.current = t
     return () => clearTimeout(t)
-  }, [key, autoplay, loop, hold, identity, mount, play, reduce])
+  }, [key, autoplay, loop, hold, identity, mount, play, reduce, motionKey, soundKey])
   useEffect(() => clear, [clear])
   // Sound switched on: play it now, so the click is heard. Off: stop what's playing.
   const wasSound = useRef(sound)

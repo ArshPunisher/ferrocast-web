@@ -26,11 +26,14 @@ const alert = {
 } as unknown as RenderedAlert
 
 let root: Root | null = null
-const mount = async (props: { hold?: boolean; identity?: string }) => {
+const mount = async (props: { hold?: boolean; identity?: string; sound?: boolean }) => {
   const host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
   const handle = createRef<StageHandle>()
-  const render = async (a: RenderedAlert, p: { hold?: boolean; identity?: string }) =>
+  const render = async (
+    a: RenderedAlert,
+    p: { hold?: boolean; identity?: string; sound?: boolean },
+  ) =>
     act(async () => {
       root!.render(<DesignStage alert={a} autoplay still handle={handle} {...p} />)
     })
@@ -100,5 +103,69 @@ describe('DesignStage: the alert stays on screen when held', () => {
     await h.rerender(edited, { hold: true, identity: 'follow:look-1' })
     await act(async () => void vi.advanceTimersByTime(2000))
     expect(start).toHaveBeenCalledTimes(2)
+  })
+
+  const withLook = (patch: Record<string, unknown>) =>
+    ({
+      ...alert,
+      design: {
+        look: {
+          ...(alert.design as unknown as { look: Record<string, unknown> }).look,
+          ...patch,
+        },
+      },
+    }) as unknown as RenderedAlert
+  const look0 = (alert.design as unknown as { look: { anim: object; sound: object } }).look
+
+  it('held: a change to the motion plays the alert in again on its own (no Replay needed)', async () => {
+    const h = await mount({ hold: true, identity: 'tip:look-1' })
+    await act(async () => void vi.advanceTimersByTime(2000))
+    expect(start).toHaveBeenCalledTimes(1)
+    await h.rerender(withLook({ anim: { ...look0.anim, in: 'slam' } }), {
+      hold: true,
+      identity: 'tip:look-1',
+    })
+    await act(async () => void vi.advanceTimersByTime(2000))
+    expect(start).toHaveBeenCalledTimes(2)
+    expect(exit).not.toHaveBeenCalled()
+  })
+
+  it('held: a stream of slider moves plays it once, after the last one', async () => {
+    const h = await mount({ hold: true, identity: 'tip:look-1' })
+    await act(async () => void vi.advanceTimersByTime(2000))
+    for (const ms of [600, 700, 800, 900]) {
+      await h.rerender(withLook({ anim: { ...look0.anim, in_ms: ms } }), {
+        hold: true,
+        identity: 'tip:look-1',
+      })
+      await act(async () => void vi.advanceTimersByTime(100))
+    }
+    await act(async () => void vi.advanceTimersByTime(2000))
+    expect(start).toHaveBeenCalledTimes(2)
+  })
+
+  it('held: a new sound is heard at once when the preview sound is on', async () => {
+    const h = await mount({ hold: true, identity: 'tip:look-1', sound: true })
+    await act(async () => void vi.advanceTimersByTime(2000))
+    expect(start).toHaveBeenCalledTimes(1)
+    await h.rerender(withLook({ sound: { ...look0.sound, builtin: 'kalimba' } }), {
+      hold: true,
+      identity: 'tip:look-1',
+      sound: true,
+    })
+    await act(async () => void vi.advanceTimersByTime(2000))
+    expect(start).toHaveBeenCalledTimes(2)
+  })
+
+  it('held: a new sound with the preview muted changes nothing on screen', async () => {
+    const h = await mount({ hold: true, identity: 'tip:look-1', sound: false })
+    await act(async () => void vi.advanceTimersByTime(2000))
+    await h.rerender(withLook({ sound: { ...look0.sound, builtin: 'kalimba' } }), {
+      hold: true,
+      identity: 'tip:look-1',
+      sound: false,
+    })
+    await act(async () => void vi.advanceTimersByTime(2000))
+    expect(start).toHaveBeenCalledTimes(1)
   })
 })
