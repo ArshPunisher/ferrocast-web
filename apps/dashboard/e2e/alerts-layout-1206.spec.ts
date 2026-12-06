@@ -602,3 +602,24 @@ test.describe('the preview stage’s bookkeeping', () => {
     expect(style).toMatch(/scale\(/)
   })
 })
+
+// Review (smaller cases): a screen reader on the Headline field was not told what is wrong with it,
+// and was not told how many platforms are connected where the Settings menu shows it.
+test.describe('what assistive tech is told', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+
+  test('a headline with an unknown token describes its problem', async ({ page }) => {
+    await open(page, 'alerts/follow')
+    await page.getByRole('tab', { name: 'Text' }).click()
+    const field = page.getByRole('textbox', { name: 'Headline' }).first()
+    await field.fill('Thanks {nosuchthing}')
+    await expect(field).toHaveAttribute('aria-invalid', 'true')
+    await expect(field).toHaveAccessibleDescription(/Unknown token '\{nosuchthing\}'/)
+  })
+
+  test('the Settings menu says how many platforms are connected', async ({ page }) => {
+    await open(page, 'settings')
+    const nav = page.getByRole('navigation', { name: 'Settings sections' })
+    await expect(nav.getByRole('link', { name: /^Platforms\b.*\bconnected$/ })).toBeVisible()
+  })
+})

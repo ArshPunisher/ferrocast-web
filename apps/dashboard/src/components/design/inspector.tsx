@@ -744,14 +744,14 @@ function TemplateField({
   }
   return (
     <div className="flex flex-col gap-1.5">
-      <Field label={label}>
+      {/* The field describes its own error (aria-describedby), as every other field does. */}
+      <Field label={label} error={problem}>
         {(p) => (
           <Input
             {...p}
             ref={ref}
             value={value}
             maxLength={max}
-            aria-invalid={problem ? true : undefined}
             onChange={(e) => {
               setNote('')
               onChange(e.target.value)
@@ -759,11 +759,6 @@ function TemplateField({
           />
         )}
       </Field>
-      {problem && (
-        <p role="alert" className="m-0 text-[13px] text-danger">
-          {problem}
-        </p>
-      )}
       {note && (
         <p role="status" className="m-0 text-[13px] text-text-3">
           {note}
