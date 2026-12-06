@@ -450,3 +450,28 @@ test.describe('the editor layout on a phone', () => {
     }
   })
 })
+
+// Review #7: the platform picked last time is kept, but a link to one event ("#/alerts/follow")
+// and a plain "#/alerts" opened an event that platform has none of: an empty list, a header that
+// read "YouTube · Follow" and a false "YouTube is not connected".
+test.describe('the remembered platform and the event that opens', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('fc.designer.platform', 'youtube'))
+  })
+  const list = (page: Page) => page.getByRole('navigation', { name: 'Alert events' })
+
+  test('a link to an event YouTube does not have shows it under All platforms', async ({
+    page,
+  }) => {
+    await open(page, 'alerts/follow')
+    await expect(page.getByLabel('Show alerts for')).toContainText('All platforms')
+    await expect(list(page).locator('[aria-current="true"]')).toContainText('Follow')
+  })
+
+  test('with no event named, the first event of that platform opens', async ({ page }) => {
+    await open(page, 'alerts')
+    await expect(page.getByLabel('Show alerts for')).toContainText('YouTube')
+    await expect(list(page).locator('[aria-current="true"]')).toHaveCount(1)
+  })
+})

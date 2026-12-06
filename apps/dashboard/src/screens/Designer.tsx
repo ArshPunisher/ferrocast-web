@@ -317,17 +317,21 @@ export function AlertDesigner({
   const draft = h.value
   const draftRef = useRef(draft)
   draftRef.current = draft
-  const [ev, setEv] = useState<EventKey>(alerts.event ?? 'follow')
-  const [vi, setVi] = useState(0)
-  // Which platform's alerts the event list shows (kept for next time).
+  // Which platform's alerts the event list shows (kept for next time). A link that names an event
+  // the kept platform has none of (#/alerts/follow under YouTube) shows it under All platforms
+  // instead, and without a link the first event of that platform opens.
   const [platform, setPlatformState] = useState<PlatformChoice>(() => {
+    let kept: PlatformChoice = 'all'
     try {
       const v = localStorage.getItem('fc.designer.platform')
-      return isFilter(v) ? v : 'all'
+      if (isFilter(v)) kept = v
     } catch {
-      return 'all'
+      // ignore
     }
+    return alerts.event && !eventsFor(kept).includes(alerts.event) ? 'all' : kept
   })
+  const [ev, setEv] = useState<EventKey>(alerts.event ?? eventsFor(platform)[0] ?? 'follow')
+  const [vi, setVi] = useState(0)
   const setPlatform = (f: PlatformChoice) => {
     setPlatformState(f)
     try {
