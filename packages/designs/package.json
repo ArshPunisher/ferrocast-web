@@ -5,6 +5,7 @@
   "license": "GPL-3.0-only",
   "exports": {
     ".": "./src/index.ts",
+    "./store-packs": "./src/store-packs/index.ts",
     "./store-packs/flow": "./src/store-packs/flow/index.ts"
   },
   "scripts": {

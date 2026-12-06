@@ -54,12 +54,12 @@ describe('Minimal Ink emblem', () => {
     return /\.fa-emblem svg\{([^}]*)\}/.exec(css)?.[1] ?? ''
   }
 
-  it('shows the mark in the text colour with no painted tile behind it (6 Dec)', () => {
+  it('shows the mark in a light colour with no painted tile behind it (6 Dec)', () => {
     const bad: string[] = []
     for (const design of [minimalInk.layouts.landscape, minimalInk.layouts.vertical]) {
       for (const { key, id, look } of allLooks(design)) {
         const rule = emblemRule(look.css)
-        if (/background/.test(rule) || !/color:\s*var\(--c\)/.test(rule))
+        if (/background/.test(rule) || !/color:\s*var\(--(c|plate)\)/.test(rule))
           bad.push(`${design.id}/${key}/${id}: ${rule}`)
       }
     }
