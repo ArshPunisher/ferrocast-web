@@ -23,6 +23,7 @@ import {
 } from '@ferrocast/api'
 import { BUILTINS } from '@ferrocast/designs'
 import { ALL_PACKS_FOR_PREVIEW } from './preview-packs'
+import { ownBackdrop } from './preview-backdrop'
 import { createOverlay } from './runtime'
 import { buildDesignAlert } from './design/alert'
 import { registerDesignFonts } from './design/font-files'
@@ -144,11 +145,48 @@ function box(w: number, h: number, label?: string): HTMLElement {
 let PACK_MEDIA: ((id: string) => string | null) | null = null
 
 /** One scene drawn into a box, scaled to fit. */
-function drawScene(scene: Scene, w: number, label: string, branded = true): HTMLElement {
+function drawScene(
+  scene: Scene,
+  w: number,
+  label: string,
+  branded = true,
+  behind: Widget[] = [],
+): HTMLElement {
   const h = Math.round((w * scene.height) / scene.width)
   const fig = box(w, h, label)
   const stage = fig.firstElementChild as HTMLElement
   const k = w / scene.width
+  // The pack's own art behind the scene (store in-game shots): its own overlay, so the grey
+  // camera below can sit on top of the art and under the webcam frame.
+  if (behind.length) {
+    const back = document.createElement('div')
+    back.style.cssText = 'position:absolute;inset:0'
+    stage.appendChild(back)
+    const brt = createOverlay(back, {
+      audio: false,
+      fit: 'contain',
+      lowMotion: low,
+      ...(PACK_MEDIA ? { mediaUrl: PACK_MEDIA } : {}),
+    })
+    brt.apply({
+      v: 1,
+      seq: 1,
+      type: 'snapshot',
+      data: {
+        overlay: {
+          id: `b-${label}`,
+          name: scene.name,
+          url: '',
+          width: scene.width,
+          height: scene.height,
+          widgets: behind,
+          updated_at: 0,
+          design: { id: 'preview', scene: scene.key, branded },
+        },
+        state: { goals: [], labels: {}, viewers: {}, events: [], chat: [] },
+      },
+    } as never)
+  }
   // A grey "camera" behind webcam frames, so the frame reads like it will on stream.
   for (const l of scene.layers)
     if (l.kind === 'layer' && l.config.type === 'webcam') {
@@ -368,7 +406,12 @@ function render(): void {
       } else {
         const key = q.get('key') ?? 'starting_soon'
         const s = theme.content.scenes.find((x) => x.key === key)
-        if (s) main.appendChild(drawScene(s, s.width, `${theme.name} · ${s.name}`))
+        // `&bg=own`: the in-game scene over the pack's OWN art (its starting-soon backdrop without the
+        // title card), not a shared picture, so each pack's in-game shot looks like that pack.
+        const start = theme.content.scenes.find((x) => x.key === 'starting_soon')
+        const behind =
+          s && key === 'in_game' && q.get('bg') === 'own' && start ? ownBackdrop(start, id) : []
+        if (s) main.appendChild(drawScene(s, s.width, `${theme.name} · ${s.name}`, true, behind))
         else if (key.startsWith('alert@') && alertDesign) {
           // `alert@in_game`: the pack's alert on top of that scene.
           const over = theme.content.scenes.find((x) => x.key === key.slice(6))
