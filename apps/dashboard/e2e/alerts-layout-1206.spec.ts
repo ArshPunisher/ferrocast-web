@@ -545,3 +545,21 @@ test.describe('the platform picker for assistive tech', () => {
     await expect(page.locator(`[id="${list}"]`)).toBeVisible()
   })
 })
+
+// Review #25a: the four motion pickers went to four columns by the window's width, whatever the
+// width of the column they sit in (about 430px at 1280px), leaving each too narrow to read.
+test.describe('the motion pickers follow their own column', () => {
+  for (const width of [1280, 1440]) {
+    test(`at ${width}px each one is wide enough to read`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await open(page, 'alerts/follow')
+      await expect(page.getByTestId('motion-picks').getByRole('combobox')).toHaveCount(4)
+      const widths = await page
+        .getByTestId('motion-picks')
+        .getByRole('combobox')
+        .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)))
+      expect(widths).toHaveLength(4)
+      for (const w of widths) expect(w).toBeGreaterThanOrEqual(120)
+    })
+  }
+})

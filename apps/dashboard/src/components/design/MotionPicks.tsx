@@ -51,51 +51,54 @@ export function MotionPicks({ look, set }: { look: AlertLook; set: SetLook }) {
   }
   const loop: TextLoop = look.anim.text_loop ?? 'none'
   return (
-    <div data-testid="motion-picks" className="grid grid-cols-2 gap-2.5 min-[1100px]:grid-cols-4">
-      <Select
-        aria-label="Entrance"
-        value={look.anim.in}
-        onChange={(e) => setAnim({ in: e.target.value as AlertIn })}
-      >
-        {ids<AlertIn>([MOTION_IN_PICK, SIMPLE_IN], look.anim.in).map((id) => (
-          <option key={id} value={id}>
-            {IN_INFO[id]?.name ?? id}
-          </option>
-        ))}
-      </Select>
-      <Select
-        aria-label="Text effect"
-        value={look.anim.text}
-        onChange={(e) => setAnim({ text: e.target.value as TextAnim })}
-      >
-        {ids<TextAnim>([MOTION_TEXT_PICK, SIMPLE_TEXT], look.anim.text).map((id) => (
-          <option key={id} value={id}>
-            {TEXT_INFO[id]?.name ?? id}
-          </option>
-        ))}
-      </Select>
-      <Select
-        aria-label="Letter loop"
-        value={loop}
-        onChange={(e) => setLoop(e.target.value as TextLoop)}
-      >
-        {ids<TextLoop>([TEXT_LOOPS], loop).map((id) => (
-          <option key={id} value={id}>
-            {TEXT_LOOP_INFO[id]?.name ?? id}
-          </option>
-        ))}
-      </Select>
-      <Select
-        aria-label="Exit"
-        value={look.anim.out}
-        onChange={(e) => setAnim({ out: e.target.value as AlertOut })}
-      >
-        {ids<AlertOut>([MOTION_OUT, SIMPLE_OUT], look.anim.out).map((id) => (
-          <option key={id} value={id}>
-            {OUT_INFO[id]?.name ?? id}
-          </option>
-        ))}
-      </Select>
+    // The column's width decides, not the window's: the same window gives this column 430px or 900.
+    <div className="@container">
+      <div data-testid="motion-picks" className="grid grid-cols-2 gap-2.5 @[520px]:grid-cols-4">
+        <Select
+          aria-label="Entrance"
+          value={look.anim.in}
+          onChange={(e) => setAnim({ in: e.target.value as AlertIn })}
+        >
+          {ids<AlertIn>([MOTION_IN_PICK, SIMPLE_IN], look.anim.in).map((id) => (
+            <option key={id} value={id}>
+              {IN_INFO[id]?.name ?? id}
+            </option>
+          ))}
+        </Select>
+        <Select
+          aria-label="Text effect"
+          value={look.anim.text}
+          onChange={(e) => setAnim({ text: e.target.value as TextAnim })}
+        >
+          {ids<TextAnim>([MOTION_TEXT_PICK, SIMPLE_TEXT], look.anim.text).map((id) => (
+            <option key={id} value={id}>
+              {TEXT_INFO[id]?.name ?? id}
+            </option>
+          ))}
+        </Select>
+        <Select
+          aria-label="Letter loop"
+          value={loop}
+          onChange={(e) => setLoop(e.target.value as TextLoop)}
+        >
+          {ids<TextLoop>([TEXT_LOOPS], loop).map((id) => (
+            <option key={id} value={id}>
+              {TEXT_LOOP_INFO[id]?.name ?? id}
+            </option>
+          ))}
+        </Select>
+        <Select
+          aria-label="Exit"
+          value={look.anim.out}
+          onChange={(e) => setAnim({ out: e.target.value as AlertOut })}
+        >
+          {ids<AlertOut>([MOTION_OUT, SIMPLE_OUT], look.anim.out).map((id) => (
+            <option key={id} value={id}>
+              {OUT_INFO[id]?.name ?? id}
+            </option>
+          ))}
+        </Select>
+      </div>
     </div>
   )
 }
