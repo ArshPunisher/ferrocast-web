@@ -70,6 +70,8 @@ test('each weight from 100 to 900 is its own width, and the rupee sign is in the
   expect(faces.some((f) => f.status === 'loaded')).toBe(true)
 })
 
+const diag: string[] = []
+
 /** The title's width for an alert drawn at font weight `weight`, once the letters have settled. */
 async function titleWidth(page: Page, weight: number) {
   const shot = process.env.FC_SHOT_DIR
@@ -97,6 +99,20 @@ async function titleWidth(page: Page, weight: number) {
   // The entry animation (the letters settle) is over after a moment.
   await page.waitForTimeout(1800)
   const width = (await title.boundingBox())!.width
+  const seen = await title.evaluate((el, w) => {
+    const cs = getComputedStyle(el)
+    return {
+      family: cs.fontFamily.slice(0, 80),
+      weight: cs.fontWeight,
+      size: cs.fontSize,
+      checks: document.fonts.check(`${w} 56px Montserrat`),
+      faces: [...document.fonts]
+        .filter((f) => f.family.includes('Montserrat'))
+        .map((f) => `${f.weight}:${f.status}`),
+      text: (el.textContent ?? '').slice(0, 40),
+    }
+  }, weight)
+  diag.push(`w${weight}=${width} ${JSON.stringify(seen)}`)
   if (shot)
     await page.locator('.fc-design-host').screenshot({ path: `${shot}/montserrat-${weight}.png` })
   await expect
@@ -109,13 +125,7 @@ test('an alert in Montserrat 300 is lighter than the same alert in 800', async (
   await open(page)
   const light = await titleWidth(page, 300)
   const heavy = await titleWidth(page, 800)
-  // If this ever fails again, the message says what the page had: the widths, the font faces and
-  // the family the title really used (a flake on obs-parity d98d278f showed 470.4 for both).
-  const seen = await page.evaluate(() => ({
-    faces: [...document.fonts].map((f) => `${f.family} ${f.weight} ${f.status}`),
-    scale: document.documentElement.clientWidth,
-  }))
-  expect(light, `light ${light}, heavy ${heavy}, page ${JSON.stringify(seen)}`).toBeLessThan(
-    heavy - 4,
-  )
+  // If this ever fails again, the message says what the page had when each width was taken.
+  const seen = diag.splice(0).join(' | ')
+  expect(light, `light ${light}, heavy ${heavy} :: ${seen}`).toBeLessThan(heavy - 4)
 })
