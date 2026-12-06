@@ -1724,7 +1724,8 @@ export class DemoEngine {
       }
     }
 
-    // bot
+    // bot (cloud mode: the account's bot, Pro only)
+    if (a === 'commands' || a === 'timers') this.cloudBot.requireCloudPro()
     if (a === 'commands')
       return this.crud(method, seg, body, this.commands, 'command', validateCommand)
     if (a === 'timers') return this.crud(method, seg, body, this.timersList, 'timer', validateTimer)
