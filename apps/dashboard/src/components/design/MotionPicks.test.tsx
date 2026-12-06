@@ -56,4 +56,25 @@ describe('MotionPicks', () => {
       expect.objectContaining({ anim: expect.objectContaining({ text_loop: loopId }) }),
     )
   })
+
+  it('an id this version does not know shows as itself instead of crashing the editor', async () => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const el = document.createElement('div')
+    const base = baseLook()
+    const look = {
+      ...base,
+      anim: {
+        ...base.anim,
+        in: 'future-in',
+        text: 'future-text',
+        text_loop: 'future-loop',
+        out: 'future-out',
+      },
+    } as unknown as typeof base
+    await act(async () => createRoot(el).render(<MotionPicks look={look} set={vi.fn()} />))
+    const shown = [...el.querySelectorAll('select')].map(
+      (s) => s.selectedOptions[0]?.textContent,
+    )
+    expect(shown).toEqual(['future-in', 'future-text', 'future-loop', 'future-out'])
+  })
 })

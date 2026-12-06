@@ -59,7 +59,7 @@ export function MotionPicks({ look, set }: { look: AlertLook; set: SetLook }) {
       >
         {ids<AlertIn>([MOTION_IN_PICK, SIMPLE_IN], look.anim.in).map((id) => (
           <option key={id} value={id}>
-            {IN_INFO[id].name}
+            {IN_INFO[id]?.name ?? id}
           </option>
         ))}
       </Select>
@@ -70,7 +70,7 @@ export function MotionPicks({ look, set }: { look: AlertLook; set: SetLook }) {
       >
         {ids<TextAnim>([MOTION_TEXT_PICK, SIMPLE_TEXT], look.anim.text).map((id) => (
           <option key={id} value={id}>
-            {TEXT_INFO[id].name}
+            {TEXT_INFO[id]?.name ?? id}
           </option>
         ))}
       </Select>
@@ -81,7 +81,7 @@ export function MotionPicks({ look, set }: { look: AlertLook; set: SetLook }) {
       >
         {ids<TextLoop>([TEXT_LOOPS], loop).map((id) => (
           <option key={id} value={id}>
-            {TEXT_LOOP_INFO[id].name}
+            {TEXT_LOOP_INFO[id]?.name ?? id}
           </option>
         ))}
       </Select>
@@ -92,7 +92,7 @@ export function MotionPicks({ look, set }: { look: AlertLook; set: SetLook }) {
       >
         {ids<AlertOut>([MOTION_OUT, SIMPLE_OUT], look.anim.out).map((id) => (
           <option key={id} value={id}>
-            {OUT_INFO[id].name}
+            {OUT_INFO[id]?.name ?? id}
           </option>
         ))}
       </Select>
