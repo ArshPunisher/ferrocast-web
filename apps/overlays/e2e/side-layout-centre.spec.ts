@@ -51,7 +51,7 @@ async function visibleRows(
   await inShadow(page, '.fa-text{visibility:hidden !important}')
   const withIt = await page.screenshot({ clip: box })
   return page.evaluate(
-    async ([a, b, top]) => {
+    async ([a, b, top, cssH]) => {
       const load = async (s: string) => {
         const bmp = await createImageBitmap(
           await (await fetch(`data:image/png;base64,${s}`)).blob(),
@@ -78,9 +78,11 @@ async function visibleRows(
           last = row
         }
       }
-      return { top: (top as number) + first, bottom: (top as number) + last + 1 }
+      // The picture may be taken at 2x (Safari): rows are in device pixels.
+      const k = x.height / (cssH as number)
+      return { top: (top as number) + first / k, bottom: (top as number) + (last + 1) / k }
     },
-    [without.toString('base64'), withIt.toString('base64'), box.y] as const,
+    [without.toString('base64'), withIt.toString('base64'), box.y, box.height] as const,
   )
 }
 
