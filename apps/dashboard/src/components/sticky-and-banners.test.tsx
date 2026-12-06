@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { FerroClient } from '@ferrocast/api'
@@ -219,17 +219,30 @@ describe('Chrome CSS custom property coordination and viewport height/sticky cla
 
   it('Settings nav uses --fc-top for sticky top and subtracts --fc-banners from max-h', async () => {
     makeClient()
+    // A wide window: the menu sits beside the page (on a phone it is its own page).
+    const was = window.matchMedia
+    window.matchMedia = ((q: string) => ({
+      matches: /min-width: 1024px/.test(q),
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia
+    onTestFinished(() => {
+      window.matchMedia = was
+    })
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
     await act(async () => {
       root!.render(<Settings section="appearance" />)
     })
-    await flushUntil(() => !!host.querySelector('nav[aria-label="Settings sections"]'))
-    const nav = host.querySelector<HTMLElement>('nav[aria-label="Settings sections"]')!
+    await flushUntil(() => !!host.querySelector('[data-settings-menu]'))
+    // The menu (title, search and the list) is the sticky part.
+    const nav = host.querySelector<HTMLElement>('[data-settings-menu]')!
     expect(nav.className).not.toContain('lg:top-20')
     expect(nav.className).toContain('var(--fc-top,56px)')
     expect(nav.className).toContain('var(--fc-banners,0px)')
-    expect(nav.className).toContain('-7.5rem-')
+    // It fills the window under the header, banners and status bar, and scrolls inside.
+    expect(nav.className).toContain('lg:overflow-y-auto')
     expect(nav.className).toContain('var(--fc-statusbar,0px)')
   })
 
