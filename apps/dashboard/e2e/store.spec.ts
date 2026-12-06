@@ -51,17 +51,23 @@ test.describe('Community Theme Store (R37)', () => {
       .click()
     const detail = page.getByTestId('store-item-detail')
     await expect(detail).toBeVisible()
-    await expect(detail.getByText(/^(Very light|Runs smoothly|Needs a strong PC)$/)).toBeVisible()
+    await expect(
+      detail.getByText(
+        /^(Light\. Safe while gaming\.|Runs smoothly on most PCs\.|Needs a strong PC\.)$/,
+      ),
+    ).toBeVisible()
     for (const gone of [
       /Fingerprint/,
-      /Link: ferrocast:/,
+      /ferrocast:\/\//,
+      /\bv\d+\.\d+/,
+      /CC-BY|CC0|MIT\b/,
       /local mount/,
       /nodes/,
       /Re-measure locally/,
     ]) {
       await expect(detail.getByText(gone)).toHaveCount(0)
     }
-    await expect(detail.getByRole('button', { name: 'Install package' })).toBeVisible()
+    await expect(detail.getByRole('button', { name: 'Install', exact: true })).toBeVisible()
     // Every text in the view is at least 12px.
     const small = await detail.evaluate((el) =>
       [...el.querySelectorAll<HTMLElement>('*')]
@@ -74,7 +80,7 @@ test.describe('Community Theme Store (R37)', () => {
         .map((n) => n.textContent?.trim().slice(0, 30)),
     )
     expect(small).toEqual([])
-    await detail.getByRole('button', { name: 'Install package' }).scrollIntoViewIfNeeded()
+    await detail.getByRole('button', { name: 'Install', exact: true }).scrollIntoViewIfNeeded()
     await page.screenshot({
       path: process.env.SHOT_DIR
         ? `${process.env.SHOT_DIR}/store-detail-${info.project.name}.png`
@@ -266,6 +272,73 @@ test.describe('Community Theme Store (R37)', () => {
     await expect(page.getByTestId('store-item-detail')).toBeHidden()
   })
 
+  test('the pack window is two sides on a desktop and stacks on a phone, keyboard only', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await open(page, 'store/item/arcade-ticker-alert', 'autoplay=0&latency=0')
+    const detail = page.getByTestId('store-item-detail')
+    await expect(detail).toBeVisible()
+    // Dark picture side on the left, details on the right, 16:9 preview inside the dark side.
+    const stage = await page.getByTestId('store-stage').boundingBox()
+    const info = await detail.getByRole('heading', { level: 2 }).boundingBox()
+    expect(stage && info && info.x > stage.x + stage.width - 1).toBe(true)
+    const modal = await detail.boundingBox()
+    expect(modal?.width).toBeGreaterThan(1100)
+    expect(modal?.height).toBeLessThanOrEqual(780)
+    // Close is a round button at the top right of the window.
+    const close = detail.getByRole('button', { name: 'Close' })
+    const cb = await close.boundingBox()
+    expect(cb && modal && cb.x + cb.width <= modal.x + modal.width && cb.y < modal.y + 40).toBe(
+      true,
+    )
+    // Tab never reaches the page behind: focus stays in the window (or, for one press at the end
+    // of the cycle, with the browser itself).
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press('Tab')
+      const inside = await page.evaluate(
+        () =>
+          document.activeElement === document.body ||
+          !!document.activeElement?.closest('dialog[open]'),
+      )
+      expect(inside).toBe(true)
+    }
+    // Save keeps its state, and Saved lists the pack afterwards.
+    const save = detail.getByRole('button', { name: 'Save' })
+    await save.click()
+    await expect(detail.getByRole('button', { name: 'Save' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await page.keyboard.press('Escape')
+    await expect(detail).toBeHidden()
+    await page
+      .getByRole('group', { name: 'Store categories' })
+      .getByRole('button', { name: /^Saved\b/ })
+      .click()
+    await expect(page.getByTestId('store-card-arcade-ticker-alert')).toBeVisible()
+    await expect(page.getByTestId('store-card-aurora-pulse')).toHaveCount(0)
+
+    // A phone: one column, the picture first, nothing wider than the screen.
+    await page.setViewportSize({ width: 375, height: 760 })
+    await page.evaluate(() => {
+      window.location.hash = '#/store/item/arcade-ticker-alert'
+    })
+    await expect(detail).toBeVisible()
+    const phoneStage = await page.getByTestId('store-stage').boundingBox()
+    const phoneTitle = await detail.getByRole('heading', { level: 2 }).boundingBox()
+    expect(phoneStage && phoneTitle && phoneTitle.y >= phoneStage.y + phoneStage.height - 1).toBe(
+      true,
+    )
+    expect(
+      await detail.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      'no sideways scroll',
+    ).toBe(true)
+    await expect(detail.getByRole('button', { name: 'Close' })).toBeVisible()
+    await detail.getByRole('button', { name: 'Install', exact: true }).scrollIntoViewIfNeeded()
+    await expect(detail.getByRole('button', { name: 'Install', exact: true })).toBeVisible()
+  })
+
   test('store passes axe accessibility checks at 1280px and 375px', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
     await open(page, 'store', 'autoplay=0&latency=0')
@@ -350,7 +423,7 @@ test.describe('Community Theme Store (R37)', () => {
       const detail = page.getByTestId('store-item-detail')
       await expect(detail).toBeVisible()
       await expect(detail.getByRole('button', { name: 'Uninstall' })).toHaveCount(0)
-      await expect(detail.getByRole('button', { name: 'Install package' })).toBeVisible()
+      await expect(detail.getByRole('button', { name: 'Install', exact: true })).toBeVisible()
       await page.evaluate(() => window.__ferrocastDemo?.setStoreFault(null))
     })
 

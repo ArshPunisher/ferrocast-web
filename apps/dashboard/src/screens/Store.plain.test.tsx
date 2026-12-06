@@ -62,6 +62,12 @@ const FORBIDDEN = [
   /\d+\/100/,
 ]
 const PERF_WORDS = ['Very light', 'Runs smoothly', 'Needs a strong PC']
+// The pack window says it as one plain line.
+const DETAIL_PERF_LINES = [
+  'Light. Safe while gaming.',
+  'Runs smoothly on most PCs.',
+  'Needs a strong PC.',
+]
 
 async function mount(route: React.ComponentProps<typeof Store>['route']) {
   engine = new DemoEngine({ autoplay: false, latencyMs: 0, designs: BUILTINS })
@@ -87,12 +93,15 @@ describe('Store: plain words in the detail view', () => {
     const dlg = document.querySelector('dialog[open]')!
     const text = dlg.textContent ?? ''
     for (const bad of FORBIDDEN) expect(text, String(bad)).not.toMatch(bad)
-    const badges = PERF_WORDS.filter((w) => text.includes(w))
-    expect(badges, 'exactly one performance badge').toHaveLength(1)
+    expect(text).toContain('Runs smooth on this PC')
+    const lines = DETAIL_PERF_LINES.filter((w) => text.includes(w))
+    expect(lines, 'exactly one performance line').toHaveLength(1)
     // The pack can still be installed from here, and its link can still be copied.
-    const names = [...dlg.querySelectorAll('button')].map((b) => b.textContent?.trim() ?? '')
-    expect(names.some((n) => /Install package/.test(n))).toBe(true)
-    expect(names.some((n) => /Copy ferrocast:\/\/ link/.test(n))).toBe(true)
+    const names = [...dlg.querySelectorAll('button')].map(
+      (b) => b.getAttribute('aria-label') ?? b.textContent?.trim() ?? '',
+    )
+    expect(names).toContain('Install')
+    expect(names).toContain('Copy link')
   })
 
   it('the cards show the same plain badge instead of a score', async () => {

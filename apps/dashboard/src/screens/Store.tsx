@@ -52,14 +52,15 @@ import {
   useToastAvoid,
 } from '@ferrocast/ui'
 import { LoadError, PageHeader, Panel } from '../components/Panel'
-import { StoreCardPreview, StoreDetailPreview } from '../components/store/StorePreviews'
-import { canWords } from '../components/plugins-settings'
+import { StoreCardPreview } from '../components/store/StorePreviews'
+import { StoreDetailModal } from '../components/store/StoreDetailModal'
 import { useStoreUndoConfirm } from '../components/design/store-undo'
 import { externalLink } from '../lib/external'
 import { useClient } from '../lib/hooks'
 import { useWidePage } from '../lib/wide'
 import { go, href, type Route } from '../lib/router'
 import { filterInstalled, latestOnly, withInstalled } from '../lib/store-state'
+import { readSaved, toggleSaved } from '../lib/store-saved'
 import {
   estimateItemPerf,
   measureItemLocally,
@@ -67,7 +68,7 @@ import {
   type LocalPerfReport,
 } from '../lib/store-perf'
 
-type FilterKind = 'all' | StoreCategory | 'installed'
+type FilterKind = 'all' | StoreCategory | 'installed' | 'saved'
 
 const CATEGORY_TABS: { id: FilterKind; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -77,6 +78,7 @@ const CATEGORY_TABS: { id: FilterKind; label: string }[] = [
   { id: 'overlay', label: 'Overlays' },
   { id: 'plugin', label: 'Plugins & Shaders' },
   { id: 'installed', label: 'Installed' },
+  { id: 'saved', label: 'Saved' },
 ]
 
 const KIND_LABEL: Record<StoreCategory, string> = {
@@ -427,6 +429,7 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
   const [refreshing, setRefreshing] = useState(false)
 
   const [filter, setFilter] = useState<FilterKind>('all')
+  const [saved, setSaved] = useState(readSaved)
   const [search, setSearch] = useState('')
   // Trust: pure data, and what runs in a sandbox (custom alerts, plugins). Both on shows everything.
   const [trust, setTrust] = useState({ data: true, sandbox: true })
@@ -649,8 +652,10 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
     const q = search.trim().toLowerCase()
     return list.filter((item) => {
       if (filter === 'installed' && !item.installed_version) return false
+      if (filter === 'saved' && !saved.has(item.id)) return false
       if (item.package.format === 'ferrodesign' ? !trust.data : !trust.sandbox) return false
-      if (filter !== 'all' && filter !== 'installed' && item.kind !== filter) return false
+      if (filter !== 'all' && filter !== 'installed' && filter !== 'saved' && item.kind !== filter)
+        return false
       if (!q) return true
       const creatorName = creatorsById.get(item.creator_id)?.name.toLowerCase() ?? ''
       return (
@@ -660,7 +665,7 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
         item.tags.some((t) => t.toLowerCase().includes(q))
       )
     })
-  }, [catalog, filter, search, trust, creatorsById])
+  }, [catalog, filter, search, trust, creatorsById, saved])
 
   const installedShown = useMemo(
     () => filterInstalled(installedFallback, search),
@@ -803,7 +808,12 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                 </span>
                 <div className="flex flex-wrap gap-1.5 lg:flex-col lg:gap-0.5">
                   {CATEGORY_TABS.map((t) => {
-                    const n = t.id === 'installed' ? installedFallback.length : counts[t.id]
+                    const n =
+                      t.id === 'installed'
+                        ? installedFallback.length
+                        : t.id === 'saved'
+                          ? (catalog?.items.filter((i) => saved.has(i.id)).length ?? 0)
+                          : counts[t.id]
                     const active = filter === t.id
                     return (
                       <button
@@ -893,7 +903,11 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                   <>
                     {filteredItems.length === 0 ? (
                       <EmptyState
-                        title="No store items match that search"
+                        title={
+                          filter === 'saved' && !search.trim()
+                            ? 'No saved packs yet'
+                            : 'No store items match that search'
+                        }
                         action={
                           <Button
                             size="sm"
@@ -908,7 +922,9 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                           </Button>
                         }
                       >
-                        Try clearing the category filter or search box.
+                        {filter === 'saved' && !search.trim()
+                          ? 'Tap the heart in a pack’s window to keep it here.'
+                          : 'Try clearing the category filter or search box.'}
                       </EmptyState>
                     ) : (
                       <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4 max-sm:grid-cols-1">
@@ -1018,95 +1034,27 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
         </>
       )}
 
-      {/* Item Detail Modal */}
-      {selectedItem && (
-        <Dialog open onClose={() => go({ name: 'store' })} title={selectedItem.title} size="lg">
-          <div className="space-y-4" data-testid="store-item-detail">
-            <StoreDetailPreview key={selectedItem.id} item={selectedItem} />
-
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[13.5px]">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone="neutral">{KIND_LABEL[selectedItem.kind]}</Badge>
-                <Badge tone="neutral">v{selectedItem.version}</Badge>
-                <Badge tone="neutral">{selectedItem.license}</Badge>
-                <SafetyBadge item={selectedItem} />
-                {selectedItemPerf && <PerfPill perf={selectedItemPerf} />}
-              </div>
-              {creatorsById.get(selectedItem.creator_id) && (
-                <button
-                  type="button"
-                  onClick={() => go({ name: 'store', creator: selectedItem.creator_id })}
-                  className="font-semibold text-accent-text hover:underline focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
-                >
-                  By {creatorsById.get(selectedItem.creator_id)?.name} →
-                </button>
-              )}
-            </div>
-
-            <p className="text-[14.5px] leading-relaxed text-text-2">{selectedItem.summary}</p>
-
-            {selectedItem.kind === 'plugin' && (
-              <p className="rounded-control border border-line bg-surface-2 p-3.5 text-[13.5px] text-text-2">
-                {canWords(selectedItem.plugin_actions) ??
-                  'Shader effect only: runs on GPU with zero stream or account permissions.'}
-              </p>
-            )}
-
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  const link = `ferrocast://store/install/${selectedItem.id}`
-                  void navigator.clipboard?.writeText(link)
-                  toast({ tone: 'info', message: `Copied ${link}` })
-                }}
-              >
-                <LinkSimple size={14} aria-hidden="true" />
-                Copy ferrocast:// link
-              </Button>
-              <div className="flex items-center gap-2">
-                {selectedItem.installed_version ? (
-                  <>
-                    {selectedItem.update_available && storeNeedsAppText(selectedItem) ? (
-                      <Button variant="secondary" disabled>
-                        {storeNeedsAppText(selectedItem)}
-                      </Button>
-                    ) : selectedItem.update_available ? (
-                      <Button
-                        variant="primary"
-                        disabled={busyId === selectedItem.id}
-                        onClick={() => void doUpdate(selectedItem.id)}
-                      >
-                        Update to v{selectedItem.version}
-                      </Button>
-                    ) : null}
-                    <Button
-                      variant="danger"
-                      disabled={busyId === selectedItem.id}
-                      onClick={() => void doUninstall(selectedItem.id)}
-                    >
-                      Uninstall
-                    </Button>
-                  </>
-                ) : storeNeedsAppText(selectedItem) ? (
-                  <Button variant="secondary" disabled>
-                    {storeNeedsAppText(selectedItem)}
-                  </Button>
-                ) : (
-                  <Button
-                    variant="primary"
-                    disabled={busyId === selectedItem.id}
-                    onClick={() => void doInstall(selectedItem.id)}
-                  >
-                    <DownloadSimple size={15} aria-hidden="true" />
-                    {busyId === selectedItem.id ? 'Installing…' : 'Install package'}
-                  </Button>
-                )}
-              </div>
-            </div>
-          </div>
-        </Dialog>
+      {/* Pack window */}
+      {selectedItem && catalog && (
+        <StoreDetailModal
+          item={selectedItem}
+          items={catalog.items}
+          creator={creatorsById.get(selectedItem.creator_id)}
+          perf={selectedItemPerf}
+          busy={busyId === selectedItem.id}
+          saved={saved.has(selectedItem.id)}
+          onToggleSaved={() => setSaved((cur) => toggleSaved(cur, selectedItem.id))}
+          onCopyLink={() => {
+            void navigator.clipboard?.writeText(`ferrocast://store/install/${selectedItem.id}`)
+            toast({ tone: 'info', message: 'Link copied' })
+          }}
+          onInstall={() => void doInstall(selectedItem.id)}
+          onUpdate={() => void doUpdate(selectedItem.id)}
+          onUninstall={() => void doUninstall(selectedItem.id)}
+          onOpenItem={(id) => go({ name: 'store', item: id })}
+          onOpenCreator={() => go({ name: 'store', creator: selectedItem.creator_id })}
+          onClose={() => go({ name: 'store' })}
+        />
       )}
 
       {/* ferrocast:// Confirmation Dialog — ALWAYS asks first */}
