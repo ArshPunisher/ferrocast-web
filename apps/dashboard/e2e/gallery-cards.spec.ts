@@ -225,7 +225,7 @@ test.describe('alert cards', () => {
       exact: true,
     })
     // The picture (the card's link lies over it, so aim at the point, not at the figure).
-    await card.locator('figure').click({ position: { x: 40, y: 40 }, force: true })
+    await card.click({ position: { x: 40, y: 40 }, force: true })
     await expect(page).toHaveURL(/#\/designer\/builtin\.quest-scroll/)
     await page.goBack()
     // The name is a real link: Enter opens it.
@@ -238,4 +238,27 @@ test.describe('alert cards', () => {
     await card.getByRole('button', { name: 'Use' }).click()
     await expect(page).toHaveURL(/#\/designs\/alerts/)
   })
+})
+
+test.describe('widget cards open their editor on a click', () => {
+  // Like alert cards: a click on the picture, and Enter on the name. (A theme card opens its
+  // Preview sheet instead: its scenes are edited in Studio, not in the design editor.)
+  for (const name of ['Chevron goal', 'Latest follower tag', 'Chat bubbles']) {
+    test(`${name}: picture and name, by mouse and keyboard`, async ({ page }) => {
+      await open(page, 'designs/widgets')
+      const card = page.locator('[aria-live="polite"]').getByRole('article', { name, exact: true })
+      await card.click({ position: { x: 40, y: 40 }, force: true })
+      await expect(page).toHaveURL(/#\/designer\//)
+      await expect(page.getByRole('heading', { name, exact: true }).first()).toBeVisible()
+      await page.goBack()
+      const link = card.getByRole('link', { name, exact: true })
+      await link.focus()
+      await page.keyboard.press('Enter')
+      await expect(page).toHaveURL(/#\/designer\//)
+      await page.goBack()
+      // The buttons keep their own jobs.
+      await card.getByRole('button', { name: 'Use' }).click()
+      await expect(page).toHaveURL(/#\/designs\/widgets/)
+    })
+  }
 })
