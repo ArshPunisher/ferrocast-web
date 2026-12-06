@@ -482,3 +482,20 @@ test.describe('layout editor layers', () => {
     await expect(page.getByRole('button', { name: 'Hide Ferrocast mark' })).toHaveCount(0)
   })
 })
+
+test.describe('Designs cards, keyboard', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+  // Review #24c: the card's focus ring was drawn outside the card, whose overflow is hidden, so a
+  // keyboard user saw nothing on the focused card.
+  test('a design card shows a focus ring inside the card, where it is not clipped', async ({
+    page,
+  }) => {
+    await open(page, 'designs/alerts')
+    const link = page.locator('article h3 a').first()
+    await link.focus()
+    await expect(link).toBeFocused()
+    const shadow = await link.evaluate((a) => getComputedStyle(a, '::after').boxShadow)
+    expect(shadow).not.toBe('none')
+    expect(shadow, 'an outer ring is clipped by the card').toContain('inset')
+  })
+})

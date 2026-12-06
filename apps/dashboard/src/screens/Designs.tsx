@@ -158,10 +158,11 @@ function Tile({
             className="min-w-0 flex-1 truncate font-display text-[18px] font-extrabold tracking-tight"
             title={design.name}
           >
-            {/* The whole card is this link (it stretches over the picture); the buttons stay on top. */}
+            {/* The whole card is this link (it stretches over the picture); the buttons stay on top.
+                Its focus ring is inside the card: the card clips what is drawn outside it. */}
             <a
               href={href({ name: 'designer', id: design.id })}
-              className="outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:shadow-[var(--fc-focus)] focus-visible:after:rounded-panel"
+              className="outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:rounded-panel focus-visible:after:shadow-[inset_0_0_0_2px_var(--fc-bg),inset_0_0_0_4px_var(--fc-accent-text)]"
             >
               {design.name}
             </a>
