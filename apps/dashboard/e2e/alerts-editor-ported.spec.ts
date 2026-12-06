@@ -67,6 +67,27 @@ test.describe('looks: multi-clause conditions and order (alerts-per-platform)', 
     await expect(page.getByLabel('Priority').first()).not.toHaveValue('')
   })
 
+  test('Priority is held to -100..100 in the field, and two looks added at once keep their own ids', async ({
+    page,
+  }) => {
+    await open(page, 'alerts')
+    await events(page).getByRole('button', { name: /^Tip/ }).first().click()
+    await page.getByRole('tab', { name: 'When' }).click()
+    const add = page.getByRole('button', { name: 'Add a variation' }).last()
+    await add.click()
+    await add.click()
+    const priority = page.getByLabel('Priority').first()
+    await priority.fill('500')
+    await expect(priority).toHaveValue('100')
+    await priority.fill('-500')
+    await expect(priority).toHaveValue('-100')
+    const looks = events(page).getByRole('list', { name: 'Tip looks' })
+    await expect(looks.getByRole('listitem')).toHaveCount(4)
+    // Saved as one design: the two new looks did not collide (a clash is refused on Save).
+    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
+  })
+
   test('dragging a look row onto another reorders them', async ({ page }) => {
     await open(page, 'alerts')
     await events(page).getByRole('button', { name: /^Tip/ }).first().click()

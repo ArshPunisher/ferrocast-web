@@ -80,3 +80,22 @@ describe('look order', () => {
     expect(reorderLooksAt([a, b, def], 7, 0).map((x) => x.id)).toEqual(['a', 'b', 'd'])
   })
 })
+
+describe('withPriority', () => {
+  const v = {
+    id: 'a',
+    name: 'A',
+    condition: { type: 'has_message' },
+    priority: 0,
+    look: {},
+  } as never
+  it('holds the number people type to -100..100', () => {
+    expect((withPriority(v, 500) as { priority: number }).priority).toBe(100)
+    expect((withPriority(v, -500) as { priority: number }).priority).toBe(-100)
+    expect((withPriority(v, 12.6) as { priority: number }).priority).toBe(13)
+  })
+  it('a look limited to a platform keeps its bonus on top of the held number', () => {
+    const only = { ...(v as object), condition: { type: 'platform_is', platform: 'kick' } } as never
+    expect((withPriority(only, 500) as { priority: number }).priority).toBe(200)
+  })
+})

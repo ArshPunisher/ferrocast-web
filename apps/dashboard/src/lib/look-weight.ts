@@ -23,9 +23,12 @@ export function plainPriority(v: DesignVariation): number {
   return onlyOn(v.condition) ? v.priority - PLATFORM_PRIORITY_BONUS : v.priority
 }
 
+/** The most a priority can be, up or down (the field's own limit; the platform bonus is on top). */
+export const MAX_PLAIN_PRIORITY = 100
+
 /** The look with this priority (a platform-limited look keeps its bonus). */
 export function withPriority(v: DesignVariation, plain: number): DesignVariation {
-  const n = Math.round(plain)
+  const n = Math.max(-MAX_PLAIN_PRIORITY, Math.min(MAX_PLAIN_PRIORITY, Math.round(plain)))
   return { ...v, priority: onlyOn(v.condition) ? n + PLATFORM_PRIORITY_BONUS : n }
 }
 

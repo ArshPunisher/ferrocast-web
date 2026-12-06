@@ -86,6 +86,7 @@ import { customRules, standardRuleFor } from '../lib/custom-rules'
 import { CustomCodeSection } from '../components/design/CustomCodeSection'
 import { ruleToDesign } from '../lib/rule-design'
 import { reorderLooks, reorderLooksAt } from '../lib/look-weight'
+import { newLookId } from '../lib/ids'
 import {
   DeleteRuleDialog,
   NewRuleDialog,
@@ -557,7 +558,7 @@ export function AlertDesigner({
       return [
         ...vs,
         {
-          id: `${ev}-${Date.now().toString(36)}`,
+          id: newLookId(ev),
           name: only
             ? `${FILTER_LABEL[only]} ${EVENT_LABEL[ev].toLowerCase()}`
             : `Variation ${vs.length}`,
