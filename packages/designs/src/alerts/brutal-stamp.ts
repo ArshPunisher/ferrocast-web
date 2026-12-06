@@ -30,7 +30,7 @@ export default alertDesign(
       '.fa-title{line-height:1}',
       '.fa-body{font-family:"JetBrains Mono Variable",monospace;font-size:17px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:#0a0a0a;opacity:1;border-top:2px solid #0a0a0a;padding-top:10px;margin-top:14px}',
       '.f-plate .fa-media{border-radius:0;height:auto;background:#0a0a0a;box-shadow:12px 12px 0 #ff3b00;border:4px solid #0a0a0a}',
-      '.fa-emblem{background:#0a0a0a;color:#f2f0eb}',
+      '.fa-emblem{color:#f2f0eb}',
       '.fa-emblem svg{filter:none}',
       '.fa-spark.spot-notch{background:#0a0a0a;border-color:#0a0a0a;color:#f2f0eb;border-radius:0;top:-34px}',
     ),

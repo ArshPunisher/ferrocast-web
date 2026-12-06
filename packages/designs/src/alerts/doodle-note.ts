@@ -28,7 +28,7 @@ export default alertDesign(
       '.fa-title .hl{background:linear-gradient(176deg,transparent 52%,#ff7eb6aa 52% 88%,transparent 88%);padding:0 .1em}',
       '.fa-body{font-family:"Caveat",cursive;font-size:28px;font-weight:600;opacity:1}',
       '.f-plate .fa-media{border-radius:50%;border:4px solid #1d2b53;rotate:6deg;box-shadow:5px 5px 0 #1d2b53}',
-      '.fa-emblem{background:#ff7eb6;color:#1d2b53}',
+      '.fa-emblem{color:#1d2b53}',
       '.fa-emblem svg{fill:#fff;filter:none}',
       '.fa-spark{color:#1d2b53}',
       '.fa-spark.spot-corner{right:8px;top:auto;bottom:6px;width:30px;height:30px;filter:none;rotate:-8deg}',

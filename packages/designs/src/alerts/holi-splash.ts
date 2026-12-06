@@ -27,7 +27,7 @@ export default alertDesign(
       '@keyframes fc-powder{from{transform:scale(.3);opacity:0}}',
       '.f-none .fa-text{background:#ffffff;border-radius:28px;padding:20px 36px 22px;box-shadow:0 0 0 6px #ff2e93,0 18px 30px -12px #0006}',
       '.fa-media{border-radius:50%;box-shadow:0 0 0 6px #fff}',
-      '.fa-emblem{background:conic-gradient(#ff2e93,#ffd60a,#00c2ff,#7cff4f,#9b5cff,#ff2e93)}',
+      '.fa-emblem{}',
       '.fa-body{color:#6a2a7a;font-weight:600}',
     ),
   },

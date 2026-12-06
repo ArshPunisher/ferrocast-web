@@ -95,7 +95,7 @@ function buildPixelCss(form: PackFormFactor, crestClip: string, tagLabel: string
       box-shadow: 0 0 0 3px var(--olc), 4px 4px 0 0 var(--olc);
     }
     .fa-emblem {
-      background: var(--plate);
+      
       color: var(--hl);
     }
     .fa-emblem svg {

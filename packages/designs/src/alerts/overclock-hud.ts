@@ -27,7 +27,7 @@ export default alertDesign(
       '.fa-text::before{content:"";position:absolute;inset:0;border:2px solid #d4ff2a;clip-path:inherit;opacity:.0}',
       '.fa-text::after{content:"SIGNAL // NEW EVENT";position:absolute;left:30px;top:-24px;font:600 13px/1 "JetBrains Mono Variable",monospace;letter-spacing:.18em;color:#19f0ff}',
       '.fa-media{border-radius:0;border:2px solid #19f0ff;box-shadow:0 0 0 6px #05070a,0 0 0 8px #19f0ff55}',
-      '.fa-emblem{background:repeating-linear-gradient(0deg,#19f0ff22 0 2px,transparent 2px 5px),#071016;color:#d4ff2a}',
+      '.fa-emblem{color:#d4ff2a}',
       '.fa-media::before,.fa-media::after{content:"";position:absolute;width:22px;height:22px;border:3px solid #d4ff2a;z-index:1}',
       '.fa-media::before{left:-10px;top:-10px;border-right:0;border-bottom:0}',
       '.fa-media::after{right:-10px;bottom:-10px;border-left:0;border-top:0}',

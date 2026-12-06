@@ -14,13 +14,13 @@ function allLooks(design: AlertDesign) {
 }
 
 describe('store pack versions', () => {
-  it('ships Liquid Chrome and Minimal Ink as 1.0.1 and the others as 1.0.0', () => {
+  it('ships the five alert-emblem packs one patch up after dropping their icon tiles (6 Dec)', () => {
     const want: Record<string, string> = {
-      'liquid-chrome': '1.0.1',
-      'minimal-ink': '1.0.1',
-      'pixel-pop': '1.0.0',
-      'neon-grid-night': '1.0.0',
-      'paper-cut-spring': '1.0.0',
+      'liquid-chrome': '1.0.2',
+      'minimal-ink': '1.0.2',
+      'pixel-pop': '1.0.1',
+      'neon-grid-night': '1.0.1',
+      'paper-cut-spring': '1.0.1',
     }
     const exports = buildAllStorePackExports()
     expect(exports.map((e) => e.id).sort()).toEqual(Object.keys(want).sort())
@@ -29,8 +29,8 @@ describe('store pack versions', () => {
       expect(item.packageFileName).toBe(`${item.id}-${want[item.id]}.ferrodesign`)
       expect(item.metadata.package.url).toBe(`packages/${item.id}-${want[item.id]}.ferrodesign`)
     }
-    expect(liquidChrome.version).toBe('1.0.1')
-    expect(minimalInk.version).toBe('1.0.1')
+    expect(liquidChrome.version).toBe('1.0.2')
+    expect(minimalInk.version).toBe('1.0.2')
   })
 })
 
@@ -54,29 +54,13 @@ describe('Minimal Ink emblem', () => {
     return /\.fa-emblem svg\{([^}]*)\}/.exec(css)?.[1] ?? ''
   }
 
-  /** Relative luminance of a #rrggbb colour (0 black, 1 white). */
-  function luma(hex: string): number {
-    const n = Number.parseInt(hex.slice(1, 7), 16)
-    const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => v / 255)
-    return 0.2126 * (ch[0] ?? 0) + 0.7152 * (ch[1] ?? 0) + 0.0722 * (ch[2] ?? 0)
-  }
-
-  it('is a dark box with a light glyph in both polarities, so it shows on any backdrop', () => {
+  it('shows the mark in the text colour with no painted tile behind it (6 Dec)', () => {
     const bad: string[] = []
     for (const design of [minimalInk.layouts.landscape, minimalInk.layouts.vertical]) {
       for (const { key, id, look } of allLooks(design)) {
         const rule = emblemRule(look.css)
-        const resolve = (prop: string): string | null => {
-          const v = new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`).exec(rule)?.[1]?.trim() ?? ''
-          if (v === 'var(--c)') return look.colors.text
-          if (v === 'var(--plate)') return look.colors.plate
-          return /^#[0-9a-f]{6}$/i.test(v) ? v : null
-        }
-        const bg = resolve('background')
-        const fg = resolve('color')
-        if (!bg || !fg || luma(bg) > 0.1 || luma(fg) < 0.8) {
-          bad.push(`${design.id}/${key}/${id}: bg ${bg} glyph ${fg}`)
-        }
+        if (/background/.test(rule) || !/color:\s*var\(--c\)/.test(rule))
+          bad.push(`${design.id}/${key}/${id}: ${rule}`)
       }
     }
     expect(bad).toEqual([])

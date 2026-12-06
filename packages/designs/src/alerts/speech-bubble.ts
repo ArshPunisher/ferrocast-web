@@ -28,7 +28,7 @@ export default alertDesign(
       '.fa-text::before{content:"";position:absolute;left:-40px;top:50%;width:46px;height:40px;translate:0 -50%;background:#141414;clip-path:polygon(100% 0,0 60%,100% 100%)}',
       '.fa-text::after{content:"";position:absolute;left:-30px;top:50%;width:36px;height:24px;translate:0 -46%;background:#fff;clip-path:polygon(100% 0,0 60%,100% 100%)}',
       '.f-comic .fa-media{background:#ffd60a}',
-      '.fa-emblem{background:#ffd60a;color:#141414}',
+      '.fa-emblem{color:#141414}',
       '.fa-emblem svg{filter:none}',
     ),
   },

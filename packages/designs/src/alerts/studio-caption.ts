@@ -32,7 +32,7 @@ export default alertDesign(
       '.fa-title .hl{font-weight:600;color:#1c1d20;box-shadow:inset 0 -.12em #e0482f66}',
       '.fa-body{font-family:"JetBrains Mono Variable",monospace;font-size:15px;font-weight:500;text-transform:uppercase;letter-spacing:.16em;color:#77736b;opacity:1;margin-top:14px}',
       '.f-plate .fa-media{border-radius:18px;box-shadow:0 0 0 1px #d3cec5;background:#ffffff}',
-      '.fa-emblem{background:#ffffff;color:#1c1d20}',
+      '.fa-emblem{color:#1c1d20}',
       '.fa-emblem svg{width:38%;height:38%;filter:none}',
       '.fa-spark.spot-watermark{color:#1c1d20;opacity:.06}',
     ),

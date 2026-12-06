@@ -32,7 +32,7 @@ export default alertDesign(
       '.fa-title .ch:nth-child(5n){background:#7bd3ff;rotate:5deg}',
       '.fa-body{font-family:"Caveat",cursive;font-size:30px;font-weight:700;margin-top:14px}',
       '.f-plate .fa-media{border-radius:0;rotate:-5deg;box-shadow:0 0 0 8px #fff,4px 8px 12px #0006}',
-      '.fa-emblem{background:#ff4f2e}',
+      '.fa-emblem{}',
       '.fa-spark.spot-badge{background:#ffe14d;color:#111}',
     ),
   },

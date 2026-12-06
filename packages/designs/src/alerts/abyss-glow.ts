@@ -30,7 +30,7 @@ export default alertDesign(
       '.fa-title .hl{text-shadow:0 0 18px #5ef2e0aa}',
       '.fa-body{font-family:"Hanken Grotesk Variable",sans-serif;font-size:20px;font-weight:500;color:#b9e6ee;opacity:1}',
       '.f-glass .fa-media{border-radius:50%;border:3px solid #5ef2e0;box-shadow:0 0 0 6px #04263a,0 0 30px #5ef2e088}',
-      '.fa-emblem{background:radial-gradient(circle at 50% 20%,#7ff6e8,#127a86 45%,#020b16);color:#e8fbff}',
+      '.fa-emblem{color:#e8fbff}',
       '.fa-stage::before,.fa-stage::after{content:"";position:absolute;border-radius:50%;border:2px solid #e8fbffaa;background:#e8fbff1a;animation:fc-rise 2.2s cubic-bezier(.2,.6,.3,1) .3s both}',
       '.fa-stage::before{left:70px;top:170px;width:22px;height:22px;box-shadow:24px -48px 0 -6px #e8fbff33,-10px -96px 0 -8px #e8fbff33}',
       '.fa-stage::after{right:60px;top:220px;width:16px;height:16px;animation-delay:.7s;box-shadow:-18px -56px 0 -4px #e8fbff33}',

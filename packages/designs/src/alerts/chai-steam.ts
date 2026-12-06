@@ -25,7 +25,7 @@ export default alertDesign(
     css: css(
       '.fa.f-pill{background:linear-gradient(135deg,#1d3a44,#132a31);border:1px solid #ffffff1f;box-shadow:0 18px 40px -16px #000c,0 0 60px -10px #ffb35c44;padding:10px 14px 10px 10px}',
       '.fa-media{border-radius:50%;background:#ffb35c;box-shadow:0 0 0 5px #ffb35c33}',
-      '.fa-emblem{background:radial-gradient(circle at 35% 30%,#ffe2b8,#ffb35c 55%,#c97a2a)}',
+      '.fa-emblem{}',
       '.fa-emblem svg{fill:#3b2410;filter:none}',
       '.fa-media::before,.fa-media::after{content:"";position:absolute;left:40%;top:-30px;width:14px;height:40px;border-radius:50%;border:3px solid #fff3e0;border-color:#fff3e0 transparent transparent #fff3e0;opacity:0;animation:fc-steam 2.6s ease-out .6s 3}',
       '.fa-media::after{left:56%;animation-delay:1.4s}',

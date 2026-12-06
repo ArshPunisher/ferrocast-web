@@ -6,7 +6,6 @@
 
 import { checkCss, isColor, isMediaRef } from '@ferrocast/api/design'
 import type { AlertLook, BrandSpot, RenderedAlert, TextPart } from '@ferrocast/api/types'
-import { EVENT_ICON_PATHS, EVENT_ICON_VIEWBOX } from '@ferrocast/ui/event-icons'
 import designCss from '../styles/design-alert.css?inline'
 import { el, mediaRef, safeText, warnOnce } from '../dom'
 import { videoSources } from '../widgets/video-sources'
@@ -33,7 +32,6 @@ import { Particles } from './motion-fx'
 import { sparkSvg } from './spark'
 import { buildGraphic, graphicEvent, graphicOf, graphicStyles } from './graphics'
 
-const SVG_NS = 'http://www.w3.org/2000/svg'
 const CANVAS_W = 800
 const CANVAS_H = 450
 const FRAMES = new Set(['plate', 'neon', 'comic', 'glass', 'pixel', 'banner', 'pill', 'none'])
@@ -114,17 +112,14 @@ function bodyNode(parts: TextPart[]): HTMLElement {
   return b
 }
 
-function emblem(key: string): HTMLElement {
+/**
+ * The picture slot when an alert has no picture of its own: Ferrocast's mark (the F and its
+ * shard), not a tile with an event icon. A design that paints the box itself (a ball, a flame, a
+ * porthole) keeps its art; the mark sits in it.
+ */
+function emblem(_key: string): HTMLElement {
   const box = el('div', 'fa-emblem')
-  const svg = document.createElementNS(SVG_NS, 'svg')
-  svg.setAttribute('viewBox', EVENT_ICON_VIEWBOX)
-  svg.setAttribute('aria-hidden', 'true')
-  for (const d of EVENT_ICON_PATHS[key] ?? EVENT_ICON_PATHS.redeem ?? []) {
-    const p = document.createElementNS(SVG_NS, 'path')
-    p.setAttribute('d', d)
-    svg.appendChild(p)
-  }
-  box.appendChild(svg)
+  box.appendChild(sparkSvg('fa-emblem-mark'))
   return box
 }
 

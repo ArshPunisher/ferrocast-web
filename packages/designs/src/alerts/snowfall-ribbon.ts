@@ -30,7 +30,7 @@ export default alertDesign(
       '.fa-title,.fa-body{position:relative;z-index:1}',
       '.fa-body{font-family:"Hanken Grotesk Variable",sans-serif;font-weight:600}',
       '.f-plate .fa-media{border-radius:14px;box-shadow:0 0 0 5px #fff}',
-      '.fa-emblem{background:radial-gradient(circle at 35% 30%,#2fae6f,#14653e);color:#fff}',
+      '.fa-emblem{color:#fff}',
       '.fa-spark.spot-notch{background:#c99a2e;border-color:#f6d27a;color:#5a0816}',
     ),
   },

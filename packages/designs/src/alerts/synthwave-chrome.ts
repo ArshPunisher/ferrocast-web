@@ -27,7 +27,7 @@ export default alertDesign(
       '.f-neon .fa-text{background:linear-gradient(180deg,#1d0848,#0b0221 70%);border:2px solid #2de2e6;border-radius:6px;padding:18px 34px 22px;box-shadow:0 0 16px #2de2e6aa,inset 0 0 26px #ff3ea533}',
       '.fa-text::after{content:"";position:absolute;left:8%;right:8%;bottom:9px;height:2px;background:linear-gradient(90deg,transparent,#ff3ea5,#2de2e6,#ff3ea5,transparent)}',
       '.f-neon .fa-media{border-radius:50%;border:0;box-shadow:0 0 40px #ff2975aa;overflow:hidden}',
-      '.fa-emblem{background:linear-gradient(180deg,#ffd319 10%,#ff8c42 45%,#ff2975 80%)}',
+      '.fa-emblem{}',
       '.fa-emblem svg{fill:#12052e;filter:none;width:38%;height:38%;margin-top:-14%}',
       '.fa-media::after{content:"";position:absolute;inset:56% 0 0;background:repeating-linear-gradient(180deg,#0b0221 0 5px,transparent 5px 12px)}',
       '.fa-title .hl .ch{background:linear-gradient(180deg,#ffffff 0%,#ffc4ec 46%,#ff3ea5 50%,#ffe3f6 86%);-webkit-background-clip:text;background-clip:text;color:transparent}',

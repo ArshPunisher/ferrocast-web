@@ -41,6 +41,7 @@ export const neonGridNightPack = {
   alert: neonGridNightAlert,
   widgets: NEON_GRID_NIGHT_WIDGETS,
   designs: NEON_GRID_NIGHT_DESIGNS,
+  version: '1.0.1',
 } as const
 
 export {

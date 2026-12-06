@@ -29,7 +29,7 @@ export default alertDesign(
       '.fa-title{text-shadow:3px 0 #ff2a4d99,-2px 0 #00e5ff66}',
       '.fa-body{font-family:"JetBrains Mono Variable",monospace;font-size:18px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:#09090e;opacity:1}',
       '.f-banner .fa-media{border-radius:0;transform:skewX(-9deg);background:#09090e;box-shadow:0 0 0 3px #fcee0a,8px 8px 0 0 #ff2a4d}',
-      '.fa-emblem{background:#09090e;color:#fcee0a}',
+      '.fa-emblem{color:#fcee0a}',
       '.fa-emblem svg{filter:none}',
       '.fa-stage::before,.fa-stage::after{content:"";position:absolute;height:8px;background:#ff2a4d;animation:fc-tear .5s steps(4) .35s both}',
       '.fa-stage::before{left:90px;top:150px;width:220px}',

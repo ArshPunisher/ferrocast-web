@@ -24,14 +24,10 @@ export type PackFormFactor = 'landscape' | 'vertical'
 
 const FRAME = 'none' as const
 
-function buildInkCss(form: PackFormFactor, indexTag: string, polarity: InkPolarity): string {
+function buildInkCss(form: PackFormFactor, indexTag: string): string {
   const isVertical = form === 'vertical'
-  // The emblem is always a dark box with a light glyph, so it shows on a light stream too
-  // (on ink the plate is the dark one, on paper the text is).
-  const emblem =
-    polarity === 'ink'
-      ? 'background: var(--plate); color: var(--c);'
-      : 'background: var(--c); color: var(--plate);'
+  // The emblem is Ferrocast's mark in the text colour, in a thin box (no painted tile).
+  const emblem = 'color: var(--c);'
   const raw = css(`
     @keyframes fc-mi-rule {
       from {
@@ -179,7 +175,7 @@ function makeLook(
     motion: motionCfg,
     duration_ms: isVertical ? 4500 : 4800,
     sound: { ref: null, builtin: options?.sound ?? preset.sound, volume: 60 },
-    css: buildInkCss(form, options?.indexTag ?? preset.indexTag, polarity),
+    css: buildInkCss(form, options?.indexTag ?? preset.indexTag),
   })
 }
 

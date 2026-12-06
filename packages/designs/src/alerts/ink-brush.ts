@@ -27,7 +27,7 @@ export default alertDesign(
       '.fa-title .hl{color:#111;background:#fff;padding:0 .12em;box-decoration-break:clone}',
       '.fa-body{font-family:"Hanken Grotesk Variable",sans-serif;font-style:normal;text-transform:none;font-weight:700;color:#fff}',
       '.fa-media{border-radius:50%;background:#fff;box-shadow:0 0 0 6px #111}',
-      '.fa-emblem{background:#fff;color:#d62828}',
+      '.fa-emblem{color:#d62828}',
       '.fa-emblem svg{filter:none}',
     ),
   },

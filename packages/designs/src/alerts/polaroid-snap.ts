@@ -25,7 +25,7 @@ export default alertDesign(
     css: css(
       '.fa{gap:0;background:#fbfbf7;padding:18px 18px 16px;rotate:-3deg;box-shadow:0 22px 40px -14px #000b;max-width:420px}',
       '.fa-media{border-radius:0;width:300px;height:230px}',
-      '.fa-emblem{background:linear-gradient(160deg,#8fd3ff,#ffd6a5 60%,#ff9aa2)}',
+      '.fa-emblem{}',
       '.f-none .fa-text{padding:12px 6px 2px;max-width:300px}',
       '.fa-body{font-family:"Caveat",cursive;font-size:26px;font-weight:600;color:#444;opacity:1}',
       '.fa-stage::after{content:"";position:absolute;inset:0;background:#fff;opacity:0;animation:fc-flash .5s ease-out both}',

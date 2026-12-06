@@ -8,7 +8,7 @@ export interface LiquidChromePack {
   readonly kind: 'alert'
   readonly name: 'Liquid Chrome'
   readonly description: string
-  readonly version: '1.0.1'
+  readonly version: '1.0.2'
   readonly tags: {
     readonly style: StyleTag
     readonly motion: MotionTag
@@ -26,7 +26,7 @@ export const liquidChrome: LiquidChromePack = {
   kind: 'alert',
   name: 'Liquid Chrome',
   description: 'Metallic chrome gradients with a soft glow and smooth, calm motion.',
-  version: '1.0.1',
+  version: '1.0.2',
   tags: {
     style: 'tech',
     motion: 'smooth',
