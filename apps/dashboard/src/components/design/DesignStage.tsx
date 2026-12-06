@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref,
+} from 'react'
 import { useReducedMotion } from 'motion/react'
 import { buildDesignAlert, playBuiltin, type DesignAlert } from '@ferrocast/overlays'
 import type { RenderedAlert } from '@ferrocast/api'
@@ -16,6 +24,14 @@ export interface StageHandle {
   /** Plays the alert once from the start. */
   play: () => void
 }
+
+/** The scene the real overlay page draws (1080p) and the alert box OBS gives an alert (800 x 360, as the default overlay),
+ * centred in the preview so the picture reads well. */
+const SCENE_W = 1920
+const SCENE_H = 1080
+/** Below this width the stage frames the alert box, not the whole scene. */
+const NARROW_PX = 640
+const ALERT_BOX = { x: 560, y: 360, w: 800, h: 360 } as const
 
 /** A backdrop that reads like a game behind the alert, so contrast looks like it will on stream. */
 function Backdrop({ scene, shot }: { scene: Scene; shot?: string | null }) {
@@ -71,6 +87,7 @@ export function DesignStage({
   fill = false,
   refresh = 0,
   still = false,
+  real = false,
   children,
 }: {
   alert: RenderedAlert | null
@@ -94,6 +111,12 @@ export function DesignStage({
   refresh?: number
   /** At rest, show the alert at its fullest (a thumbnail), not the empty first frame. */
   still?: boolean
+  /**
+   * Draw it as OBS does: the alert box at its real size inside a real 1920x1080 scene, and the
+   * whole scene shrunk to fit with one transform. The picture is only ever made smaller, so the
+   * text stays sharp (stretching a small picture up is what blurred the old preview).
+   */
+  real?: boolean
   children?: React.ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -101,8 +124,37 @@ export function DesignStage({
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
   const raf = useRef(0)
   const sounding = useRef<HTMLAudioElement | null>(null)
-  const latest = useRef({ alert, loop, sound, onTick, onPart, mediaUrl, still })
-  latest.current = { alert, loop, sound, onTick, onPart, mediaUrl, still }
+  const latest = useRef({ alert, loop, sound, onTick, onPart, mediaUrl, still, real })
+  latest.current = { alert, loop, sound, onTick, onPart, mediaUrl, still, real }
+  const frame = useRef<HTMLDivElement>(null)
+  // The scene's size on screen (real mode): how far the 1920x1080 scene is shrunk, and where it sits.
+  const [fit, setFit] = useState({ k: 0.4, x: 0, y: 0 })
+  useLayoutEffect(() => {
+    const el = frame.current
+    if (!real || !el) return
+    const measure = () => {
+      const w = el.clientWidth
+      const h = el.clientHeight
+      if (!w || !h) return
+      // A phone-width stage would shrink a 1080p scene to a speck: it frames the alert box
+      // instead (still only ever smaller than real size).
+      const narrow = w < NARROW_PX
+      const k = narrow ? Math.min(w / (ALERT_BOX.w * 1.1), 1) : Math.min(w / SCENE_W, h / SCENE_H)
+      setFit((f) => {
+        const cx = SCENE_W / 2
+        const cy = ALERT_BOX.y + ALERT_BOX.h / 2
+        const next = narrow
+          ? { k, x: w / 2 - cx * k, y: h / 2 - cy * k }
+          : { k, x: (w - SCENE_W * k) / 2, y: (h - SCENE_H * k) / 2 }
+        return Math.abs(f.k - next.k) < 1e-4 && f.x === next.x && f.y === next.y ? f : next
+      })
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [real, fill])
   const reduce = useReducedMotion() ?? false
   const [playing, setPlaying] = useState(false)
 
@@ -136,7 +188,9 @@ export function DesignStage({
       } catch {
         return null
       }
-      d.host.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'
+      d.host.style.cssText = latest.current.real
+        ? `position:absolute;left:${ALERT_BOX.x}px;top:${ALERT_BOX.y}px;width:${ALERT_BOX.w}px;height:${ALERT_BOX.h}px`
+        : 'position:absolute;inset:0;width:100%;height:100%'
       el.appendChild(d.host)
       current.current = d
       const root = d.host.shadowRoot
@@ -240,9 +294,22 @@ export function DesignStage({
       )}
       aria-label={label}
     >
-      <div className={fill ? 'absolute inset-0' : 'relative aspect-video w-full'}>
+      <div ref={frame} className={fill ? 'absolute inset-0' : 'relative aspect-video w-full'}>
         <Backdrop scene={scene} shot={shot} />
-        <div ref={box} className="absolute inset-0" data-playing={playing ? 'true' : undefined} />
+        <div
+          ref={box}
+          className={real ? 'absolute top-0 left-0 origin-top-left' : 'absolute inset-0'}
+          style={
+            real
+              ? {
+                  width: SCENE_W,
+                  height: SCENE_H,
+                  transform: `translate(${fit.x}px, ${fit.y}px) scale(${fit.k})`,
+                }
+              : undefined
+          }
+          data-playing={playing ? 'true' : undefined}
+        />
         {!alert?.design && (
           <p className="absolute inset-0 flex items-center justify-center text-sm text-white/70">
             Nothing to preview for this event yet.

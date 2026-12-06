@@ -572,6 +572,7 @@ function AlertDesigner({
       refresh={media.data?.length ?? 0}
       label={`${EVENT_LABEL[ev]} alert preview`}
       fill={view === 'stage'}
+      real
       className={view === 'stage' ? 'h-full' : ''}
     >
       {stageTools}

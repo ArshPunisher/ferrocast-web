@@ -35,7 +35,6 @@
   max-width: 760px;
   font-family: var(--font);
   color: var(--c);
-  will-change: transform, opacity;
 }
 .fa.lay-above {
   flex-direction: column;
