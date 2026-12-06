@@ -226,11 +226,11 @@ export function DesignStage({
       let cy = ALERT_BOX.y + ALERT_BOX.h / 2
       if (framing !== 'scene' && content) {
         const fill = framing === 'fit' ? FIT_FILL : ZOOM_FILL
-        // The card fills about three quarters of the stage (up to 3x), never less than the alert box would.
-        k = Math.max(
-          boxK,
-          Math.min((fill * w) / content.w, (FIT_FILL * h) / content.h, FIT_MAX_ZOOM),
-        )
+        // Fit: the card fills about three quarters of the stage (up to 3x), never less than the
+        // alert box would. Zoomed: the card is about 55% of the stage width, even when the card
+        // is nearly as wide as its box. A phone-width stage keeps the box as the least.
+        const big = Math.min((fill * w) / content.w, (FIT_FILL * h) / content.h, FIT_MAX_ZOOM)
+        k = framing === 'fit' || w < NARROW_PX ? Math.max(boxK, big) : big
         cx = content.cx
         cy = content.cy
       }
