@@ -512,6 +512,43 @@ test.describe('platforms, queue and empty rules (alerts-per-platform, alerts-a1)
     ).toBe(true)
   })
 
+  // Review #14: the platform's copy of a shared rule is named <rule>_<platform>; one that was already
+  // there (kept off from an earlier split) made the API refuse the id and the switch fail.
+  test('turning a platform off when its own copy already exists still works', async ({ page }) => {
+    await open(page, 'home')
+    await demo(
+      page,
+      `async (d) => {
+        const hdr = { Authorization: 'Bearer demo-session', 'Content-Type': 'application/json' }
+        const list = await (await d.fetch(d.base + '/api/v1/alert-rules', { headers: hdr })).json()
+        const follow = list.find((r) => r.id === 'follow')
+        await d.fetch(d.base + '/api/v1/alert-rules', {
+          method: 'POST',
+          headers: hdr,
+          body: JSON.stringify({ ...follow, id: 'follow_twitch', name: 'Old Twitch follow', platforms: ['twitch'], enabled: false }),
+        })
+      }`,
+    )
+    await page.evaluate(() => (location.hash = '#/alerts'))
+    await expect(events(page)).toBeVisible()
+    await pickPlatform(page, /^Twitch/)
+    const sw = events(page).getByRole('switch', { name: 'Follow alerts' })
+    await expect(sw).toHaveAttribute('aria-checked', 'true')
+    await sw.click()
+    await expect(sw).toHaveAttribute('aria-checked', 'false')
+    await expect(
+      page.getByRole('alert').filter({ hasText: /already|exists|duplicate/i }),
+    ).toHaveCount(0)
+    const after = await demo<{ id: string; enabled: boolean; platforms: string[] }[]>(
+      page,
+      '(d) => d.rules.filter((r) => r.kinds.includes("follow"))',
+    )
+    // Twitch no longer fires a Follow alert; the shared rule still serves the other platforms.
+    expect(
+      after.some((r) => r.enabled && (r.platforms.length === 0 || r.platforms.includes('twitch'))),
+    ).toBe(false)
+  })
+
   test('editor-2: an event’s switch says its state once, to everyone', async ({ page }) => {
     await open(page, 'alerts')
     const sw = events(page).getByRole('switch', { name: 'Follow alerts' })
