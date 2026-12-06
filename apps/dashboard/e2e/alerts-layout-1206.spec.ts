@@ -475,3 +475,30 @@ test.describe('the remembered platform and the event that opens', () => {
     await expect(list(page).locator('[aria-current="true"]')).toHaveCount(1)
   })
 })
+
+// Review #16: six tabs in equal cells with no scrolling; "Advanced" is wider than a cell at 375px
+// and at the narrowest the panel can be dragged to.
+test.describe('the six inspector tabs fit their cells', () => {
+  const overflowing = (page: Page) =>
+    page
+      .getByRole('tablist', { name: 'Inspector sections' })
+      .getByRole('tab')
+      .evaluateAll((tabs) =>
+        tabs
+          .filter((t) => t.scrollWidth > t.clientWidth)
+          .map((t) => `${t.textContent}: ${t.scrollWidth} > ${t.clientWidth}`),
+      )
+  test('at 375px', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 })
+    await open(page, 'alerts/follow')
+    await expect(page.getByRole('tab', { name: 'Advanced' })).toBeVisible()
+    expect(await overflowing(page)).toEqual([])
+  })
+  test('with the panel dragged to its narrowest', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.addInitScript(() => localStorage.setItem('fc-alerts-dock-right', '300'))
+    await open(page, 'alerts/follow')
+    await expect(page.getByRole('tab', { name: 'Advanced' })).toBeVisible()
+    expect(await overflowing(page)).toEqual([])
+  })
+})

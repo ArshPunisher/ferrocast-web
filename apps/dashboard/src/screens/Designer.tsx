@@ -1907,41 +1907,45 @@ function StageView({
       {tab === 'advanced' && customCode}
     </div>
   )
+  // A container query, not the window's: the panel can be dragged narrower than a phone's width
+  // allows for, and "Advanced" is wider than one of six cells there: it goes to two rows of three.
   const tabs = (
-    <div
-      role="tablist"
-      aria-label="Inspector sections"
-      className="grid shrink-0 grid-cols-6 gap-0.5 p-1.5"
-    >
-      {TABS.map((t) => (
-        <button
-          key={t.id}
-          type="button"
-          role="tab"
-          id={`tab-${t.id}`}
-          aria-selected={t.id === tab}
-          aria-controls="designer-pane"
-          onClick={() => pick(t.id)}
-          onKeyDown={(e) => {
-            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-            const i = TABS.findIndex((x) => x.id === tab) + (e.key === 'ArrowRight' ? 1 : -1)
-            const next = TABS[(i + TABS.length) % TABS.length]
-            if (next) {
-              setTab(next.id)
-              document.getElementById(`tab-${next.id}`)?.focus()
-            }
-          }}
-          className={cx(
-            'flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-[9px] px-0.5 text-[13px] font-semibold',
-            t.id === tab
-              ? 'bg-surface-3 text-text [&_svg]:text-accent-text'
-              : 'text-text-3 hover:bg-surface-2 hover:text-text [&_svg]:text-icon',
-          )}
-        >
-          <t.icon size={18} />
-          {t.label}
-        </button>
-      ))}
+    <div className="@container shrink-0">
+      <div
+        role="tablist"
+        aria-label="Inspector sections"
+        className="grid grid-cols-6 gap-0.5 p-1.5 @max-[340px]:grid-cols-3"
+      >
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            id={`tab-${t.id}`}
+            aria-selected={t.id === tab}
+            aria-controls="designer-pane"
+            onClick={() => pick(t.id)}
+            onKeyDown={(e) => {
+              if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+              const i = TABS.findIndex((x) => x.id === tab) + (e.key === 'ArrowRight' ? 1 : -1)
+              const next = TABS[(i + TABS.length) % TABS.length]
+              if (next) {
+                setTab(next.id)
+                document.getElementById(`tab-${next.id}`)?.focus()
+              }
+            }}
+            className={cx(
+              'flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-[9px] px-0.5 text-[13px] font-semibold',
+              t.id === tab
+                ? 'bg-surface-3 text-text [&_svg]:text-accent-text'
+                : 'text-text-3 hover:bg-surface-2 hover:text-text [&_svg]:text-icon',
+            )}
+          >
+            <t.icon size={18} />
+            {t.label}
+          </button>
+        ))}
+      </div>
     </div>
   )
   // The centre column: the preview card (picture, its bar, the send row) and the timeline card
