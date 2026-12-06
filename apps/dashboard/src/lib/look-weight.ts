@@ -2,7 +2,8 @@
 
 import type { DesignVariation } from '@ferrocast/api'
 import { MAX_WEIGHT } from '@ferrocast/api'
-import { PLATFORM_PRIORITY_BONUS, onlyOn } from './event-platforms'
+import { reorderVariationsById } from '../components/alerts/platform-events'
+import { PLATFORM_PRIORITY_BONUS, onlyOn, priorityFor } from './event-platforms'
 
 /** The chance a look has among looks of the same priority (1 when it has none: equal). */
 export function chanceOf(v: DesignVariation): number {
@@ -26,4 +27,19 @@ export function plainPriority(v: DesignVariation): number {
 export function withPriority(v: DesignVariation, plain: number): DesignVariation {
   const n = Math.round(plain)
   return { ...v, priority: onlyOn(v.condition) ? n + PLATFORM_PRIORITY_BONUS : n }
+}
+
+/**
+ * Moves one special look before/after another and renumbers the special looks' priorities from
+ * their new order (highest first); a look limited to a platform keeps its bonus over the others.
+ * The default look stays last.
+ */
+export function reorderLooks(
+  variations: readonly DesignVariation[],
+  fromId: string,
+  toId: string,
+): DesignVariation[] {
+  return reorderVariationsById(variations, fromId, toId).map((v) =>
+    v.condition === null ? v : { ...v, priority: priorityFor(v.condition, v.priority) },
+  )
 }

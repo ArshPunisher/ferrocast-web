@@ -83,6 +83,7 @@ import { ruleTargets } from '../lib/event-switch'
 import { customRules, standardRuleFor } from '../lib/custom-rules'
 import { CustomCodeSection } from '../components/design/CustomCodeSection'
 import { ruleToDesign } from '../lib/rule-design'
+import { reorderLooks } from '../lib/look-weight'
 import {
   DeleteRuleDialog,
   NewRuleDialog,
@@ -829,6 +830,9 @@ export function AlertDesigner({
     : (ruleTargets(ev).find((t) => platform === 'all' || t.platform === platform) ??
       ruleTargets(ev)[0] ??
       null)
+  const whenPlatform: AlertPlatform = rm
+    ? (rm.platforms[0] ?? 'twitch')
+    : (codeTarget?.platform ?? ruleTargets(ev)[0]?.platform ?? 'twitch')
   const customCode =
     alerts && switches.loaded ? (
       <CustomCodeSection
@@ -1142,6 +1146,15 @@ export function AlertDesigner({
       onEvent={openEvent}
       onLook={setVi}
       onAddLook={addVariation}
+      onMoveLook={(from, to) => {
+        const ids = variations.map((x) => x.id)
+        editVariations((vs) => reorderLooks(vs, from, to))
+        // The look that was selected stays selected where it landed.
+        const keep = variations[index]?.id
+        const next = reorderLooks(variations, from, to)
+        const at = next.findIndex((x) => x.id === keep)
+        if (at >= 0 && ids.length > 0) setVi(at)
+      }}
       platform={platform}
       onPlatform={setPlatform}
       switches={
@@ -1282,6 +1295,7 @@ export function AlertDesigner({
             <WhenSection
               interrupt={interrupt}
               scope={scope}
+              platform={whenPlatform}
               event={ev}
               variations={variations}
               selected={index}
@@ -1326,6 +1340,7 @@ export function AlertDesigner({
             <WhenSection
               interrupt={interrupt}
               scope={scope}
+              platform={whenPlatform}
               event={ev}
               variations={variations}
               selected={index}

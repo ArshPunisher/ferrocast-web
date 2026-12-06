@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { baseLook, type DesignVariation } from '@ferrocast/api'
-import { chanceOf, withChance, withPriority } from './look-weight'
+import { chanceOf, reorderLooks, withChance, withPriority } from './look-weight'
 
 const v = (extra: Partial<DesignVariation> = {}): DesignVariation => ({
   id: 'a',
@@ -40,5 +40,32 @@ describe('a look’s priority', () => {
     })
     expect(withPriority(onKick, 7).priority).toBe(107)
     expect(withPriority(v(), 7).priority).toBe(7)
+  })
+})
+
+describe('look order', () => {
+  const a = v({ id: 'a', name: 'A', condition: { type: 'has_message' }, priority: 20 })
+  const b = v({ id: 'b', name: 'B', condition: { type: 'tier_at_least', tier: 2 }, priority: 10 })
+  const kick = v({
+    id: 'k',
+    name: 'K',
+    condition: { type: 'platform_is', platform: 'kick' },
+    priority: 105,
+  })
+  const def = v({ id: 'd', name: 'Default', condition: null, priority: 0 })
+  it('moving a look above another swaps them and renumbers priorities, highest first', () => {
+    const out = reorderLooks([a, b, def], 'b', 'a')
+    expect(out.map((x) => x.id)).toEqual(['b', 'a', 'd'])
+    expect(out[0]!.priority).toBeGreaterThan(out[1]!.priority)
+    expect(out[1]!.priority).toBeGreaterThan(0)
+  })
+  it('keeps the default look last and at 0, and a platform look keeps its bonus', () => {
+    const out = reorderLooks([a, kick, def], 'a', 'k')
+    expect(out.map((x) => x.id)).toEqual(['k', 'a', 'd'])
+    expect(out.find((x) => x.id === 'k')!.priority).toBeGreaterThanOrEqual(100)
+    expect(out.find((x) => x.id === 'd')!.priority).toBe(0)
+  })
+  it('an unknown id changes nothing but the numbering', () => {
+    expect(reorderLooks([a, b, def], 'zzz', 'a').map((x) => x.id)).toEqual(['a', 'b', 'd'])
   })
 })

@@ -2,7 +2,7 @@
 // "Add look", in place of an event dropdown (the owner's A2 design). The event on screen is
 // open and lists its looks; the others show how many they have, or that they use the plainer look.
 
-import { PencilSimple, Plus, Trash } from '@phosphor-icons/react'
+import { ArrowDown, ArrowUp, PencilSimple, Plus, Trash } from '@phosphor-icons/react'
 import {
   EVENT_LABEL,
   looksFor,
@@ -11,7 +11,9 @@ import {
   type DesignVariation,
   type EventKey,
 } from '@ferrocast/api'
-import { IconButton, PlatformMark, Switch, cx } from '@ferrocast/ui'
+import { useState } from 'react'
+import { IconButton, InfoTip, PlatformMark, Switch, cx } from '@ferrocast/ui'
+import { YOUTUBE_SUBSCRIBER_INFO } from '../alerts/platform-events'
 import { EVENT_ICON, conditionText } from './inspector'
 import type { SwitchState } from '../../lib/event-switch'
 import { FilterMark, PlatformFilter } from './PlatformFilter'
@@ -55,6 +57,7 @@ export function EventList({
   onEvent,
   onLook,
   onAddLook,
+  onMoveLook,
   platform,
   onPlatform,
   switches,
@@ -69,6 +72,8 @@ export function EventList({
   onEvent: (k: EventKey) => void
   onLook: (i: number) => void
   onAddLook: () => void
+  /** Moves a special look before/after another (drag, or Move up/down). */
+  onMoveLook?: ((fromId: string, toId: string) => void) | undefined
   /** Which platform's alerts are listed. */
   platform: Filter
   onPlatform: (f: Filter) => void
@@ -87,7 +92,14 @@ export function EventList({
     <nav aria-label="Alert events" className="flex min-h-0 flex-col">
       <PlatformFilter value={platform} onChange={onPlatform} />
       <div className="flex items-baseline justify-between px-3 pt-2 pb-1.5">
-        <h2 className="text-[14px] font-semibold text-text-2">Events</h2>
+        <h2 className="flex items-center gap-1 text-[14px] font-semibold text-text-2">
+          Events
+          {platform === 'youtube' && (
+            <InfoTip label="Why YouTube has no new-subscriber alert">
+              {YOUTUBE_SUBSCRIBER_INFO}
+            </InfoTip>
+          )}
+        </h2>
         <span className="text-[13px] text-text-3">{events.length}</span>
       </div>
       {events.length === 0 && (
@@ -97,92 +109,89 @@ export function EventList({
             : 'No alerts for this platform.'}
         </p>
       )}
-      <div className="flex min-h-0 flex-col overflow-y-auto overscroll-contain">
-        <ul className="m-0 flex list-none flex-col gap-0.5 p-1.5 pt-0">
-          {events.map((k) => {
-            const Icon = EVENT_ICON[k]
-            const open = event !== null && k === event
-            const looks = looksFor(design, k)
-            const sw = switches?.stateOf(k)
-            return (
-              <li key={k}>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    aria-current={open ? 'true' : undefined}
-                    onClick={() => onEvent(k)}
-                    className={cx(
-                      'fc-press flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded-[9px] px-2.5 text-left text-[15px]',
-                      open
-                        ? 'bg-surface-3 font-semibold text-text'
-                        : 'text-text-2 hover:bg-surface-2 hover:text-text',
-                      sw?.state === 'off' && 'opacity-60',
-                    )}
-                  >
-                    <Icon
-                      size={18}
-                      aria-hidden="true"
-                      className={open ? 'shrink-0 text-accent-text' : 'shrink-0 text-icon'}
-                    />
-                    <span className="min-w-0 flex-1 truncate">{EVENT_LABEL[k]}</span>
-                    <span
-                      className="flex shrink-0 items-center gap-1"
-                      data-testid="event-platforms"
-                    >
-                      {EVENT_SOURCES[k].map((src) => (
-                        <PlatformMark key={src} platform={src} size={14} />
-                      ))}
-                    </span>
-                  </button>
-                  {sw && sw.state !== 'none' && (
-                    <span className="shrink-0 pr-1">
-                      <Switch
-                        hideLabel
-                        checked={sw.state === 'mixed' ? 'mixed' : sw.state === 'on'}
-                        disabled={switches?.busy === k}
-                        label={`${EVENT_LABEL[k]} alerts`}
-                        describedBy={sw.hint || sw.note ? `sw-note-${k}` : undefined}
-                        onChange={(next) => switches?.toggle(k, next)}
-                      />
-                    </span>
+      <ul className="m-0 flex min-h-0 list-none flex-col gap-0.5 overflow-y-auto overscroll-contain p-1.5 pt-0">
+        {events.map((k) => {
+          const Icon = EVENT_ICON[k]
+          const open = event !== null && k === event
+          const looks = looksFor(design, k)
+          const sw = switches?.stateOf(k)
+          return (
+            <li key={k}>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-current={open ? 'true' : undefined}
+                  onClick={() => onEvent(k)}
+                  className={cx(
+                    'fc-press flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded-[9px] px-2.5 text-left text-[15px]',
+                    open
+                      ? 'bg-surface-3 font-semibold text-text'
+                      : 'text-text-2 hover:bg-surface-2 hover:text-text',
+                    sw?.state === 'off' && 'opacity-60',
                   )}
-                </div>
-                {sw && (sw.hint || sw.note) && (
-                  <p
-                    id={`sw-note-${k}`}
-                    data-testid={`switch-note-${k}`}
-                    className="m-0 px-2.5 pb-1 text-[12px] leading-snug text-text-3"
-                  >
-                    {sw.hint ?? sw.note}
-                  </p>
-                )}
-                {open && (
-                  <LookList
-                    label={`${EVENT_LABEL[k]} looks`}
-                    event={k}
-                    looks={looks}
-                    look={look}
-                    onLook={onLook}
-                    onAddLook={onAddLook}
-                    platform={platform}
+                >
+                  <Icon
+                    size={18}
+                    aria-hidden="true"
+                    className={open ? 'shrink-0 text-accent-text' : 'shrink-0 text-icon'}
                   />
+                  <span className="min-w-0 flex-1 truncate">{EVENT_LABEL[k]}</span>
+                  <span className="flex shrink-0 items-center gap-1" data-testid="event-platforms">
+                    {EVENT_SOURCES[k].map((src) => (
+                      <PlatformMark key={src} platform={src} size={14} />
+                    ))}
+                  </span>
+                </button>
+                {sw && sw.state !== 'none' && (
+                  <span className="shrink-0 pr-1">
+                    <Switch
+                      hideLabel
+                      checked={sw.state === 'mixed' ? 'mixed' : sw.state === 'on'}
+                      disabled={switches?.busy === k}
+                      label={`${EVENT_LABEL[k]} alerts`}
+                      describedBy={sw.hint || sw.note ? `sw-note-${k}` : undefined}
+                      onChange={(next) => switches?.toggle(k, next)}
+                    />
+                  </span>
                 )}
-              </li>
-            )
-          })}
-        </ul>
-        {custom && (
-          <CustomGroup
-            custom={custom}
-            looks={event === null ? openLooks : []}
-            look={look}
-            onLook={onLook}
-            onAddLook={onAddLook}
-            platform={platform}
-            openEvent={openEvent}
-          />
-        )}
-      </div>
+              </div>
+              {sw && (sw.hint || sw.note) && (
+                <p
+                  id={`sw-note-${k}`}
+                  data-testid={`switch-note-${k}`}
+                  className="m-0 px-2.5 pb-1 text-[12px] leading-snug text-text-3"
+                >
+                  {sw.hint ?? sw.note}
+                </p>
+              )}
+              {open && (
+                <LookList
+                  label={`${EVENT_LABEL[k]} looks`}
+                  event={k}
+                  looks={looks}
+                  look={look}
+                  onLook={onLook}
+                  onAddLook={onAddLook}
+                  onMoveLook={onMoveLook}
+                  platform={platform}
+                />
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {custom && (
+        <CustomGroup
+          custom={custom}
+          looks={event === null ? openLooks : []}
+          look={look}
+          onLook={onLook}
+          onAddLook={onAddLook}
+          onMoveLook={onMoveLook}
+          platform={platform}
+          openEvent={openEvent}
+        />
+      )}
     </nav>
   )
 }
@@ -193,6 +202,7 @@ function CustomGroup({
   look,
   onLook,
   onAddLook,
+  onMoveLook,
   platform,
   openEvent,
 }: {
@@ -201,11 +211,12 @@ function CustomGroup({
   look: number
   onLook: (i: number) => void
   onAddLook: () => void
+  onMoveLook?: ((fromId: string, toId: string) => void) | undefined
   platform: Filter
   openEvent: EventKey
 }) {
   return (
-    <div className="mt-1 flex flex-col border-t border-line pt-1">
+    <div className="mt-1 flex max-h-[45%] shrink-0 flex-col overflow-y-auto border-t border-line pt-1">
       <div className="flex items-baseline justify-between px-3 pt-2 pb-1.5">
         <h2 className="text-[14px] font-semibold text-text-2">Custom</h2>
         <span className="text-[13px] text-text-3">{custom.rules.length}</span>
@@ -273,6 +284,7 @@ function CustomGroup({
                   look={look}
                   onLook={onLook}
                   onAddLook={onAddLook}
+                  onMoveLook={onMoveLook}
                   platform={platform}
                 />
               )}
@@ -299,6 +311,7 @@ function LookList({
   look,
   onLook,
   onAddLook,
+  onMoveLook,
   platform,
 }: {
   label: string
@@ -307,43 +320,104 @@ function LookList({
   look: number
   onLook: (i: number) => void
   onAddLook: () => void
+  onMoveLook?: ((fromId: string, toId: string) => void) | undefined
   platform: Filter
 }) {
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [overId, setOverId] = useState<string | null>(null)
+  const special = looks.filter((x) => x.condition !== null)
   return (
     <ul
       aria-label={label}
       className="m-0 mt-0.5 mb-1 ml-5 flex list-none flex-col gap-0.5 border-l border-line pl-2"
     >
-      {looks.map((v, i) => (
-        <li key={v.id}>
-          <button
-            type="button"
-            aria-pressed={i === look}
-            title={conditionText(v.condition)}
-            onClick={() => onLook(i)}
+      {looks.map((v, i) => {
+        const si = special.findIndex((x) => x.id === v.id)
+        const movable = onMoveLook !== undefined && si !== -1 && special.length > 1
+        return (
+          <li
+            key={v.id}
             className={cx(
-              'fc-press flex min-h-9 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14.5px]',
-              i === look
-                ? 'fc-picked font-semibold'
-                : 'text-text-2 hover:bg-surface-2 hover:text-text',
+              'flex items-center gap-0.5',
+              overId === v.id && 'rounded-[8px] ring-2 ring-accent',
             )}
+            draggable={movable}
+            onDragStart={(e) => {
+              if (!movable) return
+              setDragId(v.id)
+              e.dataTransfer.effectAllowed = 'move'
+              e.dataTransfer.setData('text/plain', v.id)
+            }}
+            onDragOver={(e) => {
+              if (!movable || !dragId || dragId === v.id) return
+              e.preventDefault()
+              e.dataTransfer.dropEffect = 'move'
+              if (overId !== v.id) setOverId(v.id)
+            }}
+            onDragLeave={() => overId === v.id && setOverId(null)}
+            onDrop={(e) => {
+              e.preventDefault()
+              const from = dragId || e.dataTransfer.getData('text/plain')
+              setDragId(null)
+              setOverId(null)
+              if (movable && from && from !== v.id) onMoveLook?.(from, v.id)
+            }}
+            onDragEnd={() => {
+              setDragId(null)
+              setOverId(null)
+            }}
           >
-            <span className="min-w-0 flex-1 truncate">{v.name}</span>
-            {withoutPlatform(v.condition) && (
-              <span className="shrink-0 truncate text-[13px] opacity-80">
-                {conditionText(withoutPlatform(v.condition))}
+            <button
+              type="button"
+              aria-pressed={i === look}
+              title={conditionText(v.condition)}
+              onClick={() => onLook(i)}
+              className={cx(
+                'fc-press flex min-h-9 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14.5px]',
+                i === look
+                  ? 'fc-picked font-semibold'
+                  : 'text-text-2 hover:bg-surface-2 hover:text-text',
+              )}
+            >
+              <span className="min-w-0 flex-1 truncate">{v.name}</span>
+              {withoutPlatform(v.condition) && !(movable && i === look) && (
+                <span className="shrink-0 truncate text-[13px] opacity-80">
+                  {conditionText(withoutPlatform(v.condition))}
+                </span>
+              )}
+              <span className="flex shrink-0 items-center" data-testid="look-platform">
+                {onlyOn(v.condition) ? (
+                  <PlatformMark platform={onlyOn(v.condition)!} size={14} />
+                ) : (
+                  <FilterMark filter="all" size={14} />
+                )}
+              </span>
+            </button>
+            {movable && i === look && (
+              <span className="flex shrink-0 items-center">
+                <IconButton
+                  size="xs"
+                  variant="ghost"
+                  label={`Move ${v.name || 'look'} up`}
+                  disabled={si === 0}
+                  onClick={() => onMoveLook?.(v.id, special[si - 1]!.id)}
+                >
+                  <ArrowUp size={13} />
+                </IconButton>
+                <IconButton
+                  size="xs"
+                  variant="ghost"
+                  label={`Move ${v.name || 'look'} down`}
+                  disabled={si === special.length - 1}
+                  onClick={() => onMoveLook?.(v.id, special[si + 1]!.id)}
+                >
+                  <ArrowDown size={13} />
+                </IconButton>
               </span>
             )}
-            <span className="flex shrink-0 items-center" data-testid="look-platform">
-              {onlyOn(v.condition) ? (
-                <PlatformMark platform={onlyOn(v.condition)!} size={14} />
-              ) : (
-                <FilterMark filter="all" size={14} />
-              )}
-            </span>
-          </button>
-        </li>
-      ))}
+          </li>
+        )
+      })}
       {looks.length < MAX_LOOKS && (
         <li>
           <button

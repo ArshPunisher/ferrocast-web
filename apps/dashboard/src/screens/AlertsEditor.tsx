@@ -91,7 +91,8 @@ export function AlertsEditor({ ruleId }: { ruleId?: string | undefined }) {
     )
   return (
     <AlertDesigner
-      key={`${d.id}:${epoch}`}
+      // Another event's page opens the editor on that event.
+      key={`${d.id}:${epoch}:${event ?? ''}`}
       design={d}
       onSaved={(x) => res.set(x)}
       onReload={reloadLatest}

@@ -65,6 +65,12 @@ import {
 } from '@ferrocast/ui'
 import { PLATFORM_LABEL, describeError } from '@ferrocast/api'
 import { useClient } from '../../lib/hooks'
+import { ConditionBuilder } from '../alerts/ConditionBuilder'
+import {
+  serializeClauses,
+  defaultClauseForEvent,
+  type AlertPlatform,
+} from '../alerts/platform-events'
 import { chanceOf, plainPriority, withChance, withPriority } from '../../lib/look-weight'
 
 export type SetLook = (patch: Partial<AlertLook>, opts?: { merge?: boolean }) => void
@@ -983,6 +989,12 @@ function newCondition(k: Exclude<CondKind, 'always'>): Condition {
       return { type: 'amount_at_least', value: 1000, currency: null }
   }
 }
+const SIMPLE_CONDITIONS: Array<Condition['type']> = [
+  'amount_at_least',
+  'months_at_least',
+  'has_message',
+  'tier_at_least',
+]
 const PLATFORM_NAME: Record<string, string> = {
   twitch: 'Twitch',
   youtube: 'YouTube',
@@ -1009,9 +1021,10 @@ export function conditionText(c: Condition | null): string {
     case 'platform_is':
       return `Only on ${PLATFORM_NAME[c.platform] ?? c.platform}`
     case 'all': {
-      const rest = withoutPlatform(c)
+      // Each clause on its own (a match-all inside a match-all must not call itself again).
+      const parts = c.of.map((x) => (x.type === 'platform_is' ? '' : conditionText(x)))
       const on = onlyOn(c)
-      return [rest ? conditionText(rest) : '', on ? `Only on ${PLATFORM_NAME[on] ?? on}` : '']
+      return [parts.filter(Boolean).join(' and '), on ? `Only on ${PLATFORM_NAME[on] ?? on}` : '']
         .filter(Boolean)
         .join(' · ')
     }
@@ -1025,11 +1038,14 @@ function VariationEditor({
   v,
   event,
   defaultName,
+  platform,
   onChange,
 }: {
   v: DesignVariation
   event: EventKey
   defaultName: string
+  /** The platform the event is edited for (event-aware wording of the conditions). */
+  platform: AlertPlatform
   onChange: (v: DesignVariation) => void
 }) {
   const chanceId = useId()
@@ -1045,6 +1061,15 @@ function VariationEditor({
     onChange({ ...v, condition: c, priority: priorityFor(c, Math.max(0, plain)) })
   }
   const kind = condKind(base)
+  // One plain condition is the select below; several clauses (or a saved match-any rule) are
+  // the clause builder's, so a look with more than the select can show is never misread.
+  const simple = base === null || SIMPLE_CONDITIONS.includes(base.type)
+  const setClauses = (c: Condition | null) =>
+    setCondition(
+      c?.type === 'all' && c.of.length === 1 && SIMPLE_CONDITIONS.includes(c.of[0]!.type)
+        ? c.of[0]!
+        : c,
+    )
   return (
     <div className="mt-3 grid grid-cols-1 gap-2">
       <Field label="Name">
@@ -1082,79 +1107,106 @@ function VariationEditor({
           </p>
         </div>
       )}
-      <Field label="Plays when">
-        {(p) => (
-          <Select
-            {...p}
-            value={kind}
-            onChange={(e) => {
-              const k = e.target.value as CondKind
-              setCondition(k === 'always' ? null : newCondition(k))
-            }}
-          >
-            {(Object.keys(COND_LABEL) as CondKind[])
-              .filter((k) => k !== 'always' || only)
-              .map((k) => (
-                <option key={k} value={k}>
-                  {COND_LABEL[k]}
-                </option>
-              ))}
-          </Select>
-        )}
-      </Field>
-      {base?.type === 'amount_at_least' && (
-        <Field label="Amount">
-          {(p) => (
-            <Input
-              {...p}
-              type="number"
-              min={0}
-              value={base.value}
-              onChange={(e) =>
-                setCondition({
-                  type: 'amount_at_least',
-                  value: Math.max(0, Number(e.target.value) || 0),
-                  currency: null,
-                })
-              }
-            />
+      {simple ? (
+        <>
+          <Field label="Plays when">
+            {(p) => (
+              <Select
+                {...p}
+                value={kind}
+                onChange={(e) => {
+                  const k = e.target.value as CondKind
+                  setCondition(k === 'always' ? null : newCondition(k))
+                }}
+              >
+                {(Object.keys(COND_LABEL) as CondKind[])
+                  .filter((k) => k !== 'always' || only)
+                  .map((k) => (
+                    <option key={k} value={k}>
+                      {COND_LABEL[k]}
+                    </option>
+                  ))}
+              </Select>
+            )}
+          </Field>
+          {base?.type === 'amount_at_least' && (
+            <Field label="Amount">
+              {(p) => (
+                <Input
+                  {...p}
+                  type="number"
+                  min={0}
+                  value={base.value}
+                  onChange={(e) =>
+                    setCondition({
+                      type: 'amount_at_least',
+                      value: Math.max(0, Number(e.target.value) || 0),
+                      currency: null,
+                    })
+                  }
+                />
+              )}
+            </Field>
           )}
-        </Field>
-      )}
-      {base?.type === 'months_at_least' && (
-        <Field label="Months">
-          {(p) => (
-            <Input
-              {...p}
-              type="number"
-              min={0}
-              value={base.months}
-              onChange={(e) =>
-                setCondition({
-                  type: 'months_at_least',
-                  months: Math.max(0, Math.round(Number(e.target.value) || 0)),
-                })
-              }
-            />
+          {base?.type === 'months_at_least' && (
+            <Field label="Months">
+              {(p) => (
+                <Input
+                  {...p}
+                  type="number"
+                  min={0}
+                  value={base.months}
+                  onChange={(e) =>
+                    setCondition({
+                      type: 'months_at_least',
+                      months: Math.max(0, Math.round(Number(e.target.value) || 0)),
+                    })
+                  }
+                />
+              )}
+            </Field>
           )}
-        </Field>
-      )}
-      {base?.type === 'tier_at_least' && (
-        <Field label="Tier">
-          {(p) => (
-            <Select
-              {...p}
-              value={String(base.tier)}
-              onChange={(e) =>
-                setCondition({ type: 'tier_at_least', tier: Number(e.target.value) })
+          {base?.type === 'tier_at_least' && (
+            <Field label="Tier">
+              {(p) => (
+                <Select
+                  {...p}
+                  value={String(base.tier)}
+                  onChange={(e) =>
+                    setCondition({ type: 'tier_at_least', tier: Number(e.target.value) })
+                  }
+                >
+                  <option value="1">Tier 1</option>
+                  <option value="2">Tier 2</option>
+                  <option value="3">Tier 3</option>
+                </Select>
+              )}
+            </Field>
+          )}
+          {base !== null && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Plus size={14} />}
+              className="self-start"
+              onClick={() =>
+                setCondition(serializeClauses([base, defaultClauseForEvent(event, platform)]))
               }
             >
-              <option value="1">Tier 1</option>
-              <option value="2">Tier 2</option>
-              <option value="3">Tier 3</option>
-            </Select>
+              Add condition
+            </Button>
           )}
-        </Field>
+        </>
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[14px] font-semibold text-text-2">Plays when</span>
+          <ConditionBuilder
+            condition={base}
+            eventKey={event}
+            platform={platform}
+            onChange={setClauses}
+          />
+        </div>
       )}
       <Field label="Priority" hint="When several looks match, the highest wins.">
         {(p) => (
@@ -1210,6 +1262,7 @@ export function WhenSection({
   onChange,
   interrupt,
   scope,
+  platform,
 }: {
   event: EventKey
   variations: DesignVariation[]
@@ -1227,6 +1280,8 @@ export function WhenSection({
       }
     | undefined
   /** A custom rule: the platforms it plays for (every look of the rule). */
+  /** The platform the event is edited for (wording of the conditions). */
+  platform: AlertPlatform
   scope?:
     | {
         shown: Platform[]
@@ -1239,23 +1294,6 @@ export function WhenSection({
   const noteId = useId()
   return (
     <div className="flex flex-col gap-3">
-      {interrupt && interrupt.state !== 'none' && (
-        <div className="flex flex-col gap-1 rounded-[12px] border border-line bg-surface-2 p-3">
-          <Switch
-            checked={interrupt.state === 'mixed' ? 'mixed' : interrupt.state === 'on'}
-            disabled={interrupt.busy}
-            label="Interrupt the alert on screen"
-            description="A new one replaces the alert playing now instead of waiting. While alerts are paused it waits."
-            describedBy={interrupt.state === 'mixed' ? noteId : undefined}
-            onChange={interrupt.onChange}
-          />
-          {interrupt.state === 'mixed' && (
-            <p id={noteId} className="m-0 text-[13px] text-text-3">
-              On for some platforms and off for others. Press the switch to turn it on for all.
-            </p>
-          )}
-        </div>
-      )}
       {scope && scope.shown.length > 0 && (
         <fieldset
           aria-label="Plays on"
@@ -1327,12 +1365,30 @@ export function WhenSection({
                 v={v}
                 event={event}
                 defaultName={variations[0]?.name ?? 'the default look'}
+                platform={platform}
                 onChange={(next) => onChange(i, next)}
               />
             )}
           </li>
         ))}
       </ul>
+      {interrupt && interrupt.state !== 'none' && (
+        <div className="flex flex-col gap-1 rounded-[12px] border border-line bg-surface-2 p-3">
+          <Switch
+            checked={interrupt.state === 'mixed' ? 'mixed' : interrupt.state === 'on'}
+            disabled={interrupt.busy}
+            label="Interrupt the alert on screen"
+            description="A new one replaces the alert playing now instead of waiting. While alerts are paused it waits."
+            describedBy={interrupt.state === 'mixed' ? noteId : undefined}
+            onChange={interrupt.onChange}
+          />
+          {interrupt.state === 'mixed' && (
+            <p id={noteId} className="m-0 text-[13px] text-text-3">
+              On for some platforms and off for others. Press the switch to turn it on for all.
+            </p>
+          )}
+        </div>
+      )}
       {variations.length < 10 && (
         <Button
           size="sm"

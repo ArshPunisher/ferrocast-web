@@ -33,7 +33,7 @@ test.describe('platform choice in the alert editor', () => {
     const list = page.getByRole('navigation', { name: 'Alert events' })
     await page.getByRole('combobox', { name: 'Show alerts for' }).click()
     await page.getByRole('option', { name: /^Kick/ }).click()
-    const names = await list.locator(':scope > ul > li > button').allTextContents()
+    const names = await list.locator(':scope > ul > li > div > button').allTextContents()
     expect(names.map((n) => n.replace(/(Twitch|YouTube|Kick|Tip)+$/, '').trim())).toEqual([
       'Follow',
       'Sub',
@@ -72,7 +72,7 @@ test.describe('platform choice in the alert editor', () => {
     const list = page.getByRole('navigation', { name: 'Alert events' })
     const marks = async (event: RegExp) =>
       list
-        .locator(':scope > ul > li > button', { hasText: event })
+        .locator(':scope > ul > li > div > button', { hasText: event })
         .first()
         .locator('[data-testid=event-platforms] > [aria-label]')
         .evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
