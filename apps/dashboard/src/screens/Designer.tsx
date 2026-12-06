@@ -41,6 +41,7 @@ import {
   validateDesign,
   type AlertDesign,
   type AlertLook,
+  type Condition,
   type Design,
   type DesignVariation,
   type EventKey,
@@ -52,6 +53,7 @@ import {
   Button,
   Dialog,
   IconButton,
+  PlatformMark,
   Input,
   Segmented,
   Select,
@@ -93,6 +95,17 @@ import { go, href, leaveTo } from '../lib/router'
 import { galleryTab } from '../components/design/gallery'
 import { useLeaveGuard } from '../lib/unsaved'
 import { useWidePage } from '../lib/wide'
+import {
+  EVENT_SOURCES,
+  FILTERS,
+  FILTER_LABEL,
+  alertCount,
+  eventsFor,
+  isFilter,
+  onlyOn,
+  priorityFor,
+  type PlatformFilter as PlatformChoice,
+} from '../lib/event-platforms'
 import { previewMediaUrl } from '../lib/media-url'
 import { unlockAudio, unlockImpactAudio } from '@ferrocast/overlays'
 
@@ -244,6 +257,28 @@ function AlertDesigner({
   draftRef.current = draft
   const [ev, setEv] = useState<EventKey>('tip')
   const [vi, setVi] = useState(0)
+  // Which platform's alerts the event list shows (kept for next time).
+  const [platform, setPlatformState] = useState<PlatformChoice>(() => {
+    try {
+      const v = localStorage.getItem('fc.designer.platform')
+      return isFilter(v) ? v : 'all'
+    } catch {
+      return 'all'
+    }
+  })
+  const setPlatform = (f: PlatformChoice) => {
+    setPlatformState(f)
+    try {
+      localStorage.setItem('fc.designer.platform', f)
+    } catch {
+      // ignore
+    }
+    const shown = eventsFor(f)
+    if (shown.length > 0 && !shown.includes(ev)) {
+      setEv(shown[0]!)
+      setVi(0)
+    }
+  }
   const [view, setView] = useState<DesignerView>(readView)
   const [amount, setAmount] = useState<number | null>(null)
   const [longName, setLongName] = useState(false)
@@ -353,15 +388,27 @@ function AlertDesigner({
         priority: 0,
         look: baseLook(),
       }
+      // Under a platform in the list, a new look is for that platform (it plays there, and the
+      // others keep the look they had); otherwise it plays when its own condition matches.
+      const only =
+        (platform === 'twitch' || platform === 'youtube' || platform === 'kick') &&
+        EVENT_SOURCES[ev].includes(platform)
+          ? platform
+          : null
+      const condition: Condition = only
+        ? { type: 'platform_is', platform: only }
+        : hasAmount(ev)
+          ? { type: 'amount_at_least', value: 1000, currency: null }
+          : { type: 'has_message' }
       return [
         ...vs,
         {
           id: `${ev}-${Date.now().toString(36)}`,
-          name: `Variation ${vs.length}`,
-          condition: hasAmount(ev)
-            ? { type: 'amount_at_least', value: 1000, currency: null }
-            : { type: 'has_message' },
-          priority: vs.length * 5,
+          name: only
+            ? `${FILTER_LABEL[only]} ${EVENT_LABEL[ev].toLowerCase()}`
+            : `Variation ${vs.length}`,
+          condition,
+          priority: priorityFor(condition, vs.length * 5),
           look: structuredClone(base.look),
         },
       ]
@@ -403,12 +450,18 @@ function AlertDesigner({
     }
     if (!target) return
     const s = EVENT_SAMPLE[ev]
+    // A look limited to a platform is tested as coming from it (else it would never match).
+    const chosen = onlyOn(variations[index]?.condition ?? null)
+    const from =
+      chosen === 'twitch' || chosen === 'youtube' || chosen === 'kick'
+        ? chosen
+        : (s.platform ?? undefined)
     await run(
       'test',
       () =>
         client.testAlert({
           kind: s.kind,
-          ...(s.platform ? { platform: s.platform } : {}),
+          ...(from ? { platform: from } : {}),
           design_id: target.id,
           // A Sub test needs a first month, or the engine's sample plays the Resub look.
           ...(amount && hasAmount(ev)
@@ -541,20 +594,36 @@ function AlertDesigner({
     </>
   )
   const eventSelect = (
-    <div className="w-44 shrink-0">
-      <Select
-        aria-label="Event"
-        value={ev}
-        onChange={(e) => (setEv(e.target.value as EventKey), setVi(0))}
-        className="h-9"
-      >
-        {EVENT_KEYS.map((k) => (
-          <option key={k} value={k}>
-            {EVENT_LABEL[k]}
-            {draft.content.events[k] ? '' : ' (uses its plainer look)'}
-          </option>
-        ))}
-      </Select>
+    <div className="flex shrink-0 gap-2">
+      <div className="w-36">
+        <Select
+          aria-label="Show alerts for"
+          value={platform}
+          onChange={(e) => setPlatform(e.target.value as PlatformChoice)}
+          className="h-9"
+        >
+          {FILTERS.map((f) => (
+            <option key={f} value={f}>
+              {FILTER_LABEL[f]} ({alertCount(f)})
+            </option>
+          ))}
+        </Select>
+      </div>
+      <div className="w-44">
+        <Select
+          aria-label="Event"
+          value={ev}
+          onChange={(e) => (setEv(e.target.value as EventKey), setVi(0))}
+          className="h-9"
+        >
+          {(eventsFor(platform).length > 0 ? eventsFor(platform) : EVENT_KEYS).map((k) => (
+            <option key={k} value={k}>
+              {EVENT_LABEL[k]}
+              {draft.content.events[k] ? '' : ' (uses its plainer look)'}
+            </option>
+          ))}
+        </Select>
+      </div>
     </div>
   )
   const eventList = (
@@ -565,6 +634,8 @@ function AlertDesigner({
       onEvent={(k) => (setEv(k), setVi(0))}
       onLook={setVi}
       onAddLook={addVariation}
+      platform={platform}
+      onPlatform={setPlatform}
     />
   )
   const variationTabs = (
@@ -587,6 +658,9 @@ function AlertDesigner({
               : 'border-line text-text-2 hover:border-line-strong',
           )}
         >
+          {onlyOn(v.condition) && (
+            <PlatformMark platform={onlyOn(v.condition)!} size={14} className="mr-1.5" />
+          )}
           {v.name}
         </button>
       ))}
@@ -660,6 +734,7 @@ function AlertDesigner({
           onReplay={() => stage.current?.play()}
           when={
             <WhenSection
+              event={ev}
               variations={variations}
               selected={index}
               onSelect={setVi}
@@ -699,6 +774,7 @@ function AlertDesigner({
           }
           when={
             <WhenSection
+              event={ev}
               variations={variations}
               selected={index}
               onSelect={setVi}

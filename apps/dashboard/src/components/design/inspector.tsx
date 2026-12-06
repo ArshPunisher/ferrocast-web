@@ -43,6 +43,14 @@ import { SoundPicker } from './SoundPicker'
 import { MediaPicker } from '../MediaPicker'
 import { mp4Codec, type Mp4Codec } from '../../lib/mp4-codec'
 import {
+  PLATFORM_PRIORITY_BONUS,
+  onlyOn,
+  onlyOnChoices,
+  priorityFor,
+  withPlatform,
+  withoutPlatform,
+} from '../../lib/event-platforms'
+import {
   Button,
   Field,
   IconButton,
@@ -939,29 +947,29 @@ export function SoundSection({
   )
 }
 
-type CondKind = 'amount' | 'months' | 'message' | 'tier' | 'platform'
+type CondKind = 'always' | 'amount' | 'months' | 'message' | 'tier'
 const COND_LABEL: Record<CondKind, string> = {
+  always: 'Every one',
   amount: 'Amount at least',
   months: 'Months at least',
   message: 'Has a message',
   tier: 'Tier at least',
-  platform: 'Platform is',
 }
 function condKind(c: Condition | null): CondKind {
   switch (c?.type) {
+    case undefined:
+      return 'always'
     case 'months_at_least':
       return 'months'
     case 'has_message':
       return 'message'
     case 'tier_at_least':
       return 'tier'
-    case 'platform_is':
-      return 'platform'
     default:
       return 'amount'
   }
 }
-function newCondition(k: CondKind): Condition {
+function newCondition(k: Exclude<CondKind, 'always'>): Condition {
   switch (k) {
     case 'months':
       return { type: 'months_at_least', months: 12 }
@@ -969,12 +977,18 @@ function newCondition(k: CondKind): Condition {
       return { type: 'has_message' }
     case 'tier':
       return { type: 'tier_at_least', tier: 2 }
-    case 'platform':
-      return { type: 'platform_is', platform: 'twitch' }
     default:
       return { type: 'amount_at_least', value: 1000, currency: null }
   }
 }
+const PLATFORM_NAME: Record<string, string> = {
+  twitch: 'Twitch',
+  youtube: 'YouTube',
+  kick: 'Kick',
+  facebook: 'Facebook',
+  tips: 'Tip page',
+}
+
 export function conditionText(c: Condition | null): string {
   if (!c) return 'Default'
   switch (c.type) {
@@ -991,14 +1005,161 @@ export function conditionText(c: Condition | null): string {
     case 'tier_is':
       return `Tier ${c.tier}`
     case 'platform_is':
-      return `On ${c.platform}`
+      return `Only on ${PLATFORM_NAME[c.platform] ?? c.platform}`
+    case 'all': {
+      const rest = withoutPlatform(c)
+      const on = onlyOn(c)
+      return [rest ? conditionText(rest) : '', on ? `Only on ${PLATFORM_NAME[on] ?? on}` : '']
+        .filter(Boolean)
+        .join(' · ')
+    }
     default:
       return 'Custom condition'
   }
 }
 
+/** One look's name, platform and condition. */
+function VariationEditor({
+  v,
+  event,
+  defaultName,
+  onChange,
+}: {
+  v: DesignVariation
+  event: EventKey
+  defaultName: string
+  onChange: (v: DesignVariation) => void
+}) {
+  const only = onlyOn(v.condition)
+  const base = withoutPlatform(v.condition)
+  const choices = onlyOnChoices(event)
+  const label = (EVENT_LABEL[event] ?? event).toLowerCase()
+  // A look limited to a platform outranks the looks for every platform (the engine plays the
+  // highest priority that matches, then the default).
+  const setCondition = (b: Condition | null, p: Platform | null = only) => {
+    const c = withPlatform(b, p)
+    const plain = only ? v.priority - PLATFORM_PRIORITY_BONUS : v.priority
+    onChange({ ...v, condition: c, priority: priorityFor(c, Math.max(0, plain)) })
+  }
+  const kind = condKind(base)
+  return (
+    <div className="mt-3 grid grid-cols-1 gap-2">
+      <Field label="Name">
+        {(p) => (
+          <Input
+            {...p}
+            value={v.name}
+            maxLength={40}
+            onChange={(e) => onChange({ ...v, name: e.target.value })}
+          />
+        )}
+      </Field>
+      {choices.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[14px] font-semibold text-text-2">Only on</span>
+          <Segmented
+            label="Only on"
+            even
+            value={only ?? 'all'}
+            options={[
+              { value: 'all', label: 'All' },
+              ...choices.map((c) => ({ value: c, label: PLATFORM_NAME[c] ?? c })),
+            ]}
+            onChange={(val) => {
+              if (val === 'all') {
+                // A look for all platforms needs a reason to play: its own condition.
+                setCondition(base ?? newCondition('amount'), null)
+              } else setCondition(base, val)
+            }}
+          />
+          <p className="m-0 text-[13px] text-text-3">
+            {only
+              ? `This look plays only for ${PLATFORM_NAME[only] ?? only} ${label}s. Other platforms fall back to “${defaultName}”.`
+              : 'This look plays on every platform when its condition matches.'}
+          </p>
+        </div>
+      )}
+      <Field label="Plays when">
+        {(p) => (
+          <Select
+            {...p}
+            value={kind}
+            onChange={(e) => {
+              const k = e.target.value as CondKind
+              setCondition(k === 'always' ? null : newCondition(k))
+            }}
+          >
+            {(Object.keys(COND_LABEL) as CondKind[])
+              .filter((k) => k !== 'always' || only)
+              .map((k) => (
+                <option key={k} value={k}>
+                  {COND_LABEL[k]}
+                </option>
+              ))}
+          </Select>
+        )}
+      </Field>
+      {base?.type === 'amount_at_least' && (
+        <Field label="Amount">
+          {(p) => (
+            <Input
+              {...p}
+              type="number"
+              min={0}
+              value={base.value}
+              onChange={(e) =>
+                setCondition({
+                  type: 'amount_at_least',
+                  value: Math.max(0, Number(e.target.value) || 0),
+                  currency: null,
+                })
+              }
+            />
+          )}
+        </Field>
+      )}
+      {base?.type === 'months_at_least' && (
+        <Field label="Months">
+          {(p) => (
+            <Input
+              {...p}
+              type="number"
+              min={0}
+              value={base.months}
+              onChange={(e) =>
+                setCondition({
+                  type: 'months_at_least',
+                  months: Math.max(0, Math.round(Number(e.target.value) || 0)),
+                })
+              }
+            />
+          )}
+        </Field>
+      )}
+      {base?.type === 'tier_at_least' && (
+        <Field label="Tier">
+          {(p) => (
+            <Select
+              {...p}
+              value={String(base.tier)}
+              onChange={(e) =>
+                setCondition({ type: 'tier_at_least', tier: Number(e.target.value) })
+              }
+            >
+              <option value="1">Tier 1</option>
+              <option value="2">Tier 2</option>
+              <option value="3">Tier 3</option>
+            </Select>
+          )}
+        </Field>
+      )}
+    </div>
+  )
+}
+
 /** Variations: a different look for some events (a bigger alert for big tips). */
 export function WhenSection({
+  event,
   variations,
   selected,
   onSelect,
@@ -1006,6 +1167,7 @@ export function WhenSection({
   onRemove,
   onChange,
 }: {
+  event: EventKey
   variations: DesignVariation[]
   selected: number
   onSelect: (i: number) => void
@@ -1052,137 +1214,12 @@ export function WhenSection({
               )}
             </div>
             {i === selected && v.condition !== null && (
-              <div className="mt-3 grid grid-cols-1 gap-2">
-                <Field label="Name">
-                  {(p) => (
-                    <Input
-                      {...p}
-                      value={v.name}
-                      maxLength={40}
-                      onChange={(e) => onChange(i, { ...v, name: e.target.value })}
-                    />
-                  )}
-                </Field>
-                <Field label="Plays when">
-                  {(p) => (
-                    <Select
-                      {...p}
-                      value={condKind(v.condition)}
-                      onChange={(e) =>
-                        onChange(i, { ...v, condition: newCondition(e.target.value as CondKind) })
-                      }
-                    >
-                      {(Object.keys(COND_LABEL) as CondKind[]).map((k) => (
-                        <option key={k} value={k}>
-                          {COND_LABEL[k]}
-                        </option>
-                      ))}
-                    </Select>
-                  )}
-                </Field>
-                {v.condition.type === 'amount_at_least' && (
-                  <Field label="Amount">
-                    {(p) => (
-                      <Input
-                        {...p}
-                        type="number"
-                        min={0}
-                        value={
-                          v.condition && v.condition.type === 'amount_at_least'
-                            ? v.condition.value
-                            : 0
-                        }
-                        onChange={(e) =>
-                          onChange(i, {
-                            ...v,
-                            condition: {
-                              type: 'amount_at_least',
-                              value: Math.max(0, Number(e.target.value) || 0),
-                              currency: null,
-                            },
-                          })
-                        }
-                      />
-                    )}
-                  </Field>
-                )}
-                {v.condition.type === 'months_at_least' && (
-                  <Field label="Months">
-                    {(p) => (
-                      <Input
-                        {...p}
-                        type="number"
-                        min={0}
-                        value={
-                          v.condition && v.condition.type === 'months_at_least'
-                            ? v.condition.months
-                            : 0
-                        }
-                        onChange={(e) =>
-                          onChange(i, {
-                            ...v,
-                            condition: {
-                              type: 'months_at_least',
-                              months: Math.max(0, Math.round(Number(e.target.value) || 0)),
-                            },
-                          })
-                        }
-                      />
-                    )}
-                  </Field>
-                )}
-                {v.condition.type === 'tier_at_least' && (
-                  <Field label="Tier">
-                    {(p) => (
-                      <Select
-                        {...p}
-                        value={String(
-                          v.condition && v.condition.type === 'tier_at_least'
-                            ? v.condition.tier
-                            : 1,
-                        )}
-                        onChange={(e) =>
-                          onChange(i, {
-                            ...v,
-                            condition: { type: 'tier_at_least', tier: Number(e.target.value) },
-                          })
-                        }
-                      >
-                        <option value="1">Tier 1</option>
-                        <option value="2">Tier 2</option>
-                        <option value="3">Tier 3</option>
-                      </Select>
-                    )}
-                  </Field>
-                )}
-                {v.condition.type === 'platform_is' && (
-                  <Field label="Platform">
-                    {(p) => (
-                      <Select
-                        {...p}
-                        value={
-                          v.condition && v.condition.type === 'platform_is'
-                            ? v.condition.platform
-                            : 'twitch'
-                        }
-                        onChange={(e) =>
-                          onChange(i, {
-                            ...v,
-                            condition: {
-                              type: 'platform_is',
-                              platform: e.target.value as Platform,
-                            },
-                          })
-                        }
-                      >
-                        <option value="twitch">Twitch</option>
-                        <option value="youtube">YouTube</option>
-                        <option value="kick">Kick</option>
-                      </Select>
-                    )}
-                  </Field>
-                )}
-              </div>
+              <VariationEditor
+                v={v}
+                event={event}
+                defaultName={variations[0]?.name ?? 'the default look'}
+                onChange={(next) => onChange(i, next)}
+              />
             )}
           </li>
         ))}

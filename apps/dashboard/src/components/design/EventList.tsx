@@ -3,9 +3,18 @@
 // open and lists its looks; the others show how many they have, or that they use the plainer look.
 
 import { Plus } from '@phosphor-icons/react'
-import { EVENT_KEYS, EVENT_LABEL, looksFor, type AlertDesign, type EventKey } from '@ferrocast/api'
-import { cx } from '@ferrocast/ui'
+import { EVENT_LABEL, looksFor, type AlertDesign, type EventKey } from '@ferrocast/api'
+import { PlatformMark, cx } from '@ferrocast/ui'
 import { EVENT_ICON, conditionText } from './inspector'
+import { FilterMark, PlatformFilter } from './PlatformFilter'
+import {
+  EVENT_SOURCES,
+  FILTER_LABEL,
+  eventsFor,
+  onlyOn,
+  withoutPlatform,
+  type PlatformFilter as Filter,
+} from '../../lib/event-platforms'
 
 const MAX_LOOKS = 10
 
@@ -16,6 +25,8 @@ export function EventList({
   onEvent,
   onLook,
   onAddLook,
+  platform,
+  onPlatform,
 }: {
   design: AlertDesign
   event: EventKey
@@ -24,18 +35,29 @@ export function EventList({
   onEvent: (k: EventKey) => void
   onLook: (i: number) => void
   onAddLook: () => void
+  /** Which platform's alerts are listed. */
+  platform: Filter
+  onPlatform: (f: Filter) => void
 }) {
+  const events = eventsFor(platform)
   return (
     <nav aria-label="Alert events" className="flex min-h-0 flex-col">
-      <div className="flex items-baseline justify-between px-3 pt-3 pb-1.5">
+      <PlatformFilter value={platform} onChange={onPlatform} />
+      <div className="flex items-baseline justify-between px-3 pt-2 pb-1.5">
         <h2 className="text-[14px] font-semibold text-text-2">Events</h2>
-        <span className="text-[13px] text-text-3">{EVENT_KEYS.length}</span>
+        <span className="text-[13px] text-text-3">{events.length}</span>
       </div>
+      {events.length === 0 && (
+        <p className="m-0 px-3 py-2 text-[14px] text-text-3">
+          {platform === 'facebook'
+            ? 'Facebook sends chat only, no alerts yet.'
+            : 'No alerts for this platform.'}
+        </p>
+      )}
       <ul className="m-0 flex min-h-0 list-none flex-col gap-0.5 overflow-y-auto overscroll-contain p-1.5 pt-0">
-        {EVENT_KEYS.map((k) => {
+        {events.map((k) => {
           const Icon = EVENT_ICON[k]
           const open = k === event
-          const own = Boolean(design.content.events[k])
           const looks = looksFor(design, k)
           return (
             <li key={k}>
@@ -56,8 +78,10 @@ export function EventList({
                   className={open ? 'shrink-0 text-accent-text' : 'shrink-0 text-icon'}
                 />
                 <span className="min-w-0 flex-1 truncate">{EVENT_LABEL[k]}</span>
-                <span className="shrink-0 text-[13px] text-text-3">
-                  {own ? (looks.length === 1 ? '1 look' : `${looks.length} looks`) : 'plain'}
+                <span className="flex shrink-0 items-center gap-1" data-testid="event-platforms">
+                  {EVENT_SOURCES[k].map((src) => (
+                    <PlatformMark key={src} platform={src} size={14} />
+                  ))}
                 </span>
               </button>
               {open && (
@@ -80,11 +104,18 @@ export function EventList({
                         )}
                       >
                         <span className="min-w-0 flex-1 truncate">{v.name}</span>
-                        {v.condition && (
+                        {withoutPlatform(v.condition) && (
                           <span className="shrink-0 truncate text-[13px] opacity-80">
-                            {conditionText(v.condition)}
+                            {conditionText(withoutPlatform(v.condition))}
                           </span>
                         )}
+                        <span className="flex shrink-0 items-center" data-testid="look-platform">
+                          {onlyOn(v.condition) ? (
+                            <PlatformMark platform={onlyOn(v.condition)!} size={14} />
+                          ) : (
+                            <FilterMark filter="all" size={14} />
+                          )}
+                        </span>
                       </button>
                     </li>
                   ))}
@@ -96,7 +127,9 @@ export function EventList({
                         className="fc-press flex min-h-9 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14.5px] text-text-3 hover:bg-surface-2 hover:text-text"
                       >
                         <Plus size={14} aria-hidden="true" />
-                        Add look
+                        {platform !== 'all' && EVENT_SOURCES[k].includes(platform)
+                          ? `Add look for ${FILTER_LABEL[platform]}`
+                          : 'Add look'}
                       </button>
                     </li>
                   )}
