@@ -502,3 +502,24 @@ test.describe('the six inspector tabs fit their cells', () => {
     expect(await overflowing(page)).toEqual([])
   })
 })
+
+// Review #17: the third size button's label wraps to three lines and ran out of its 36px box.
+test.describe('the backdrop menu buttons hold their labels', () => {
+  for (const width of [1440, 375]) {
+    test(`at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 375 ? 812 : 900 })
+      await open(page, 'alerts/follow')
+      await page.getByRole('button', { name: 'More backdrops' }).click()
+      const menu = page.getByRole('group', { name: 'More backdrops' })
+      await expect(menu).toBeVisible()
+      const cut = await menu
+        .getByRole('button')
+        .evaluateAll((bs) =>
+          bs
+            .filter((b) => b.scrollHeight > b.clientHeight + 1)
+            .map((b) => `${b.textContent}: ${b.scrollHeight} > ${b.clientHeight}`),
+        )
+      expect(cut).toEqual([])
+    })
+  }
+})
