@@ -1390,7 +1390,16 @@ function SearchBox({
               <li key={`${r.page}:${r.label}`}>
                 <a
                   href={href({ name: 'settings', section: r.page })}
-                  onClick={() => setQuery('')}
+                  onClick={() => {
+                    setQuery('')
+                    // The link the keyboard was on goes with the results: the page it opened takes
+                    // the focus (once it is drawn; on a phone the page does this itself).
+                    requestAnimationFrame(() =>
+                      document
+                        .querySelector<HTMLElement>('[data-settings-page]')
+                        ?.focus({ preventScroll: true }),
+                    )
+                  }}
                   aria-current={at === r.page ? 'page' : undefined}
                   className="flex flex-col rounded-[10px] px-2.5 py-2 text-text hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none"
                 >

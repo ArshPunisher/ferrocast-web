@@ -143,6 +143,22 @@ test.describe('Settings, two panes (1440x900)', () => {
     await expect(page.getByText('Crash reports').first()).toBeVisible()
   })
 
+  // Review #24b: opening a result with the keyboard cleared the search and removed the focused
+  // link, so focus fell to the page and the keyboard started again from the top.
+  test('opening a search result with the keyboard keeps the keyboard on the page it opened', async ({
+    page,
+  }) => {
+    await open(page, 'settings', PRO)
+    const box = page.getByRole('searchbox', { name: 'Search settings' })
+    await box.fill('crash')
+    // (Focused directly: Safari does not Tab to links.)
+    await page.getByRole('list', { name: 'Search results' }).getByRole('link').focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/#\/settings\/data$/)
+    await expect(page.getByRole('heading', { level: 2, name: 'Backups and data' })).toBeVisible()
+    await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY')
+  })
+
   test('every menu page opens, has one h2, and its settings are on it', async ({ page }) => {
     await open(page, 'settings', PRO)
     const nav = page.getByRole('navigation', { name: 'Settings sections' })
