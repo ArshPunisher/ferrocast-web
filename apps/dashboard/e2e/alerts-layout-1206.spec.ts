@@ -324,6 +324,54 @@ test.describe('picking a character replays the preview', () => {
   })
 })
 
+test.describe('Live and Play once are different', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+
+  // The least opacity the alert's card reaches over `ms`: an exit fades it out, a held alert never dims.
+  const dimmest = (page: Page, ms: number) =>
+    page.evaluate(
+      (ms) =>
+        new Promise<number>((done) => {
+          let min = 1
+          const end = performance.now() + ms
+          const fig = document.querySelector('figure[aria-label$="alert preview"]')
+          const card = () => {
+            for (const el of Array.from(fig?.querySelectorAll('*') ?? [])) {
+              const c = el.shadowRoot?.querySelector('.fa')
+              if (c) return c
+            }
+            return null
+          }
+          const step = () => {
+            const c = card()
+            if (c) min = Math.min(min, Number(getComputedStyle(c).opacity))
+            if (performance.now() < end) requestAnimationFrame(step)
+            else done(min)
+          }
+          step()
+        }),
+      ms,
+    )
+
+  test('Live holds the alert on screen; Play once plays its whole run, exit included', async ({
+    page,
+  }) => {
+    test.slow()
+    await open(page, 'alerts/follow')
+    // Live (the default): after its run the alert is still there, never faded out.
+    await expect(bar(page).getByRole('button', { name: 'Live' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await page.getByRole('tab', { name: 'Look' }).click()
+    await page.getByRole('radiogroup', { name: 'Character' }).getByRole('radio').first().click()
+    expect(await dimmest(page, 11_000), 'Live faded the alert out').toBeGreaterThan(0.9)
+    // Play once: it plays in at once and goes through its exit.
+    await bar(page).getByRole('button', { name: 'Play once' }).click()
+    expect(await dimmest(page, 11_000), 'Play once never played the exit').toBeLessThan(0.5)
+  })
+})
+
 test.describe('the editor layout on a phone', () => {
   test.use({ viewport: { width: 375, height: 812 } })
 

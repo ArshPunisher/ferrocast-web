@@ -348,6 +348,9 @@ export function AlertDesigner({
     setModeState(m)
     savePreviewMode(m)
   }
+  // Choosing Play once plays the alert, once the stage has taken the new mode (calling play in
+  // the click would run against the old, held stage and be cut short by the mode change).
+  const lastMode = useRef(mode)
   const [colour, setColourState] = useState(() => readBackdropColour('#ffffff'))
   const setColour = (hex: string) => {
     setColourState(hex)
@@ -379,6 +382,11 @@ export function AlertDesigner({
   const [tick, setTick] = useState<StageTick | null>(null)
   const media = useResource((c) => c.media())
   const stage = useRef<StageHandle>(null)
+  useEffect(() => {
+    if (lastMode.current === mode) return
+    lastMode.current = mode
+    if (mode === 'once') stage.current?.play()
+  }, [mode])
   const switches = useEventSwitches(platform, true, alerts.onRules)
   const rm = alerts.rule ?? null
   const {
@@ -1123,11 +1131,11 @@ export function AlertDesigner({
         setSound((v) => !v)
       }}
       mode={mode}
-      onMode={setMode}
-      onPlay={() => {
+      onMode={(m) => {
+        // The click is the gesture that lets the sound play.
         unlockAudio()
         unlockImpactAudio()
-        stage.current?.play()
+        setMode(m)
       }}
     />
   )
@@ -1281,8 +1289,10 @@ export function AlertDesigner({
       // A new event or look plays in; an edit to the one on screen updates it in place (Replay
       // plays it again), so a change never flashes the alert away.
       autoplay
-      // The alert plays in and then stays: an editor that goes empty hides what is being made.
-      hold
+      // Live: the alert plays in and then stays, following every edit. Play once: it plays its
+      // whole run, exit included, and rests at its finished frame (`still`), so the editor is never
+      // empty.
+      hold={mode === 'live'}
       identity={`${design.id}:${ev}:${index}`}
       still
       handle={stage}

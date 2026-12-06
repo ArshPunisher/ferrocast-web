@@ -35,7 +35,6 @@ export function PreviewBar({
   onSound,
   mode,
   onMode,
-  onPlay,
 }: {
   scene: Scene
   colour: string
@@ -48,7 +47,6 @@ export function PreviewBar({
   mode: PreviewMode
   onMode: (m: PreviewMode) => void
   /** Plays the alert in again (Play once). */
-  onPlay: () => void
 }) {
   const [open, setOpen] = useState(false)
   const id = useId()
@@ -209,10 +207,9 @@ export function PreviewBar({
                 ? 'The alert stays on screen and updates as you edit'
                 : 'Plays the alert in once; press again to replay'
             }
-            onClick={() => {
-              onMode(v)
-              if (v === 'once') onPlay()
-            }}
+            // Play once plays after the mode has taken effect (the Designer does it), not here,
+            // where the stage would still be held and the new mode would cut the play short.
+            onClick={() => onMode(v)}
             className={cx(
               'fc-press inline-flex h-8 items-center gap-1.5 rounded-[8px] px-3 text-[14.5px] font-semibold',
               mode === v
