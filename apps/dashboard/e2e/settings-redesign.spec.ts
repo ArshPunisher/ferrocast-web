@@ -64,6 +64,39 @@ test.describe('Settings, two panes (1440x900)', () => {
     expect(m.rowMinH).toBeGreaterThanOrEqual(68)
   })
 
+  test('platform tiles are filled brand squares with a white mark, 3:1 or better', async ({
+    page,
+  }) => {
+    await open(page, 'settings/platforms', PRO)
+    const fills = { twitch: '#9146ff', youtube: '#ff0000', kick: '#23a100', facebook: '#1877f2' }
+    const lum = (hex: string) => {
+      const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      const [r, g, b] = c.map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+    }
+    for (const [p, hex] of Object.entries(fills)) {
+      const tile = page.getByTestId(`tile-${p}`)
+      await expect(tile).toBeVisible()
+      const m = await tile.evaluate((el) => {
+        const cs = getComputedStyle(el)
+        const r = el.getBoundingClientRect()
+        return {
+          w: r.width,
+          h: r.height,
+          radius: cs.borderTopLeftRadius,
+          bg: cs.backgroundColor,
+          fg: cs.color,
+        }
+      })
+      expect([m.w, m.h, m.radius]).toEqual([28, 28, '8px'])
+      const rgb = (hex2: string) =>
+        `rgb(${[1, 3, 5].map((i) => parseInt(hex2.slice(i, i + 2), 16)).join(', ')})`
+      expect(m.bg).toBe(rgb(hex))
+      expect(m.fg).toBe('rgb(255, 255, 255)')
+      expect(1.05 / (lum(hex) + 0.05)).toBeGreaterThanOrEqual(3)
+    }
+  })
+
   test('shows the Pro card for Pro and an Upgrade card for free, never both', async ({ page }) => {
     await open(page, 'settings', PRO)
     await expect(page.getByTestId('plan-card')).toContainText('Ferrocast Pro')
@@ -156,6 +189,16 @@ test.describe('Settings, two panes (1440x900)', () => {
         expect(r.violations, `${pageId} in ${theme}`).toEqual([])
       }
     }
+  })
+})
+
+test.describe('The renewal date follows the locale', () => {
+  test.use({ locale: 'en-IN', timezoneId: 'Asia/Kolkata', viewport: { width: 1440, height: 900 } })
+  test.skip(({ isMobile }) => isMobile, 'desktop layout')
+
+  test('India reads day, month, year', async ({ page }) => {
+    await open(page, 'settings', PRO)
+    await expect(page.getByTestId('plan-card')).toContainText(/Renews \d{1,2} Jan 2027\./)
   })
 })
 

@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import { Check, Crown, EnvelopeSimple, SignOut } from '@phosphor-icons/react'
 import { PLATFORM_LABEL, accountIsPro, type AccountPlatform, type ProView } from '@ferrocast/api'
-import { Badge, Button, Dialog, PlatformMark, Skeleton, cx, toast } from '@ferrocast/ui'
+import { Badge, BrandIcon, Button, Dialog, Skeleton, cx, toast } from '@ferrocast/ui'
 import { done, useAction, useClient } from '../lib/hooks'
 import { useLive } from '../lib/store'
 import { useAccount, useAccountLoadFailed } from '../lib/account-status'
@@ -26,6 +26,29 @@ const BLURB: Record<AccountPlatform, string> = {
 }
 
 const PLATFORMS = ['twitch', 'youtube', 'kick', 'facebook'] as const
+
+/** The brand fills of the mock (6 Dec): a white mark on each, 3:1 or better (Kick's green is
+ *  kept dark enough for that: 3.4:1). Fixed, not themed: the tile is the brand's, in any theme. */
+const TILE_FILL: Record<AccountPlatform, string> = {
+  twitch: '#9146ff',
+  youtube: '#ff0000',
+  kick: '#23a100',
+  facebook: '#1877f2',
+}
+
+function PlatformTile({ platform }: { platform: AccountPlatform }) {
+  return (
+    <span
+      role="img"
+      aria-label={PLATFORM_LABEL[platform]}
+      data-testid={`tile-${platform}`}
+      style={{ backgroundColor: TILE_FILL[platform] }}
+      className="inline-grid size-7 shrink-0 place-items-center rounded-[8px] text-white"
+    >
+      <BrandIcon name={platform} size={16} />
+    </span>
+  )
+}
 
 /** How many of the platforms are connected right now (the menu's badge). */
 export function useConnectedCount(): number {
@@ -55,9 +78,7 @@ function PlatformRow({
         needs && 'shadow-[inset_3px_0_0_var(--fc-warn)]',
       )}
     >
-      <span className="inline-grid size-7 shrink-0 place-items-center rounded-[8px] bg-surface-3">
-        <PlatformMark platform={platform} size={16} />
-      </span>
+      <PlatformTile platform={platform} />
       <div className="min-w-0 flex-1">
         <p className="text-[15px] font-semibold text-text">{PLATFORM_LABEL[platform]}</p>
         <p className="mt-0.5 text-[13px] text-text-3">
