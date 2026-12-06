@@ -140,17 +140,17 @@ test.describe('Community Theme Store (R37)', () => {
     await page.getByRole('button', { name: 'Refresh catalog' }).click()
     await expect(page.getByText(/signature isn’t valid/)).toBeVisible()
     await expect(page.getByTestId('installed-row-aurora-pulse')).toBeVisible()
-    // The notice of the Undo above is still on screen in the bottom-right corner, where it
-    // moves around to keep clear of the page's controls. In CI it covered the Uninstall button
-    // while the click was landing, and the click hit the notice instead. Close it first.
+    // The notice of the Undo above is still on screen in the bottom-right corner, over the
+    // Uninstall button. In CI the click landed on the notice and the row was never removed.
+    // Close what is showing; a notice that times out by itself meanwhile is just as good, so the
+    // block repeats until none is left instead of counting them up front.
     const closeNotice = page
       .getByRole('region', { name: 'Notifications' })
       .getByRole('button', { name: 'Close notification' })
-    // One at a time: the first button is gone after its click, so a list taken up front would go stale.
-    for (let open = await closeNotice.count(); open > 0; open--) {
-      await closeNotice.first().click()
-    }
-    await expect(closeNotice).toHaveCount(0)
+    await expect(async () => {
+      if ((await closeNotice.count()) > 0) await closeNotice.first().click({ timeout: 1500 })
+      expect(await closeNotice.count()).toBe(0)
+    }).toPass({ timeout: 20_000 })
     await page
       .getByTestId('installed-row-aurora-pulse')
       .getByRole('button', { name: 'Uninstall' })
