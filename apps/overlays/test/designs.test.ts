@@ -89,19 +89,23 @@ describe('built-in alert designs', () => {
           a.title.replace(/\s+/g, ' ').trim(),
         )
         expect(deepAll(root, '.fa-title .hl').length, 'the name is highlighted').toBeGreaterThan(0)
-        // The mark sits where this design puts it, once. A character is the mark already
-        // (the small Spark is left off beside it, and the character is there instead).
-        const marks = deepAll(root, '.fa-spark')
+        // One Ferrocast mark at most, never two (6 Dec): the F in the picture slot, or, where
+        // that is not drawn (a text-only look, a picture of its own), the small Spark where this
+        // design puts it. A character is the mark already.
+        const spark = deepAll(root, '.fa-spark')
+        const marks = deepAll(root, '.fa-spark, .fa-emblem-mark')
         if (look.media.kind === 'graphic') {
           expect(marks).toHaveLength(0)
           expect(deepAll(root, '.fa-media .fa-graphic'), 'the character is drawn').toHaveLength(1)
         } else {
-          expect(marks).toHaveLength(1)
+          expect(marks, 'one mark, not two').toHaveLength(1)
           expect(deepAll(root, '.fa-graphic')).toHaveLength(0)
-          if (look.brand === 'divider')
-            expect(deepAll(root, '.fa-divider .fa-spark')).toHaveLength(1)
-          else expect(marks[0]?.getAttribute('class')).toContain(`spot-${look.brand}`)
-          expect(marks[0]?.getAttribute('class')).toContain('al-spikes')
+          if (spark.length === 1) {
+            if (look.brand === 'divider')
+              expect(deepAll(root, '.fa-divider .fa-spark')).toHaveLength(1)
+            else expect(spark[0]?.getAttribute('class')).toContain(`spot-${look.brand}`)
+            expect(spark[0]?.getAttribute('class')).toContain('al-spikes')
+          }
         }
         // An entrance played, with the look's timing.
         const entrance = calls.find((c) => c.el === card)
@@ -595,6 +599,18 @@ describe('frames and layouts a design wasn’t drawn for', () => {
     const rule = (sel: string) => css.slice(css.indexOf(`${sel} {`)).split('}')[0]!
     expect(rule('.fa.lay-over .fa-media')).toContain('z-index: 0')
     expect(rule('.fa.lay-over .fa-text')).toContain('z-index: 1')
+  })
+
+  it('no built-in look sets light text on a light glass pane (Glass card was white on white)', () => {
+    const bad: string[] = []
+    for (const d of alertDesigns)
+      for (const [key, group] of Object.entries(d.content.events))
+        for (const v of group?.variations ?? []) {
+          const c = v.look.colors
+          if (v.look.frame === 'glass' && isLightColor(c.plate) && isLightColor(c.text))
+            bad.push(`${d.id}/${key}`)
+        }
+    expect(bad).toEqual([])
   })
 
   it('a light plate gets a light glass pane', () => {

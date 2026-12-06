@@ -123,6 +123,15 @@ function emblem(_key: string): HTMLElement {
   return box
 }
 
+/**
+ * Puts the F in the picture slot (the picture was missing or failed). The card then has its mark,
+ * so the small Spark of a built-in design goes: one Ferrocast mark per alert, never two.
+ */
+function showEmblem(m: HTMLElement, key: string): void {
+  m.replaceChildren(emblem(key))
+  m.parentElement?.querySelectorAll('.fa-spark').forEach((e) => e.remove())
+}
+
 function isVideo(url: string, kind: string): boolean {
   return kind === 'video' || /^data:video\//i.test(url) || /\.(webm|mp4)(\?|#|$)/i.test(url)
 }
@@ -177,27 +186,28 @@ function mediaNode(
             if (s.type) source.type = s.type
             source.addEventListener('error', () => {
               failed += 1
-              if (failed >= sources.length) m.replaceChildren(emblem(key))
+              if (failed >= sources.length) showEmblem(m, key)
             })
             v.appendChild(source)
           }
         } else {
           v.src = url
         }
-        v.addEventListener('error', () => m.replaceChildren(emblem(key)))
+        v.addEventListener('error', () => showEmblem(m, key))
         m.appendChild(v)
       } else {
         const i = el('img')
         i.alt = ''
         i.decoding = 'async'
         i.src = url
-        i.addEventListener('error', () => m.replaceChildren(emblem(key)))
+        i.addEventListener('error', () => showEmblem(m, key))
         m.appendChild(i)
       }
       return m
     }
   }
-  m.appendChild(emblem(key))
+  // A text-only look has no picture slot (the card hides it): the small Spark carries the mark.
+  if (look.layout !== 'text') m.appendChild(emblem(key))
   return m
 }
 
@@ -261,14 +271,18 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
   st.setProperty('--my', `${num(off.media_y, -400, 400, 0)}px`)
 
   if (frame === 'comic' || frame === 'banner') card.appendChild(el('div', 'fa-deco'))
-  card.appendChild(mediaNode(a, look, String(view.event_key ?? ''), opts))
+  const media = mediaNode(a, look, String(view.event_key ?? ''), opts)
+  card.appendChild(media)
+  const emblemShown = media.querySelector('.fa-emblem') !== null
   const text = el('div', 'fa-text')
   const title = titleNode(
     Array.isArray(view.title_parts) ? view.title_parts : [{ text: a.title, hl: false }],
   )
   text.appendChild(title)
-  // A character is Ferrocast's mark already: the small Spark is left off beside it.
-  const spot: BrandSpot | null = view.branded === true && !graphic ? (look.brand ?? 'corner') : null
+  // A character, or the F in the picture slot, is Ferrocast's mark already: the small Spark is
+  // left off beside it.
+  const spot: BrandSpot | null =
+    view.branded === true && !graphic && !emblemShown ? (look.brand ?? 'corner') : null
   if (spot === 'divider') {
     const d = el('div', 'fa-divider')
     d.appendChild(sparkSvg('fa-spark', true))

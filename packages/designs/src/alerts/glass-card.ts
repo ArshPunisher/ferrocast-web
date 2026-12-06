@@ -28,7 +28,8 @@ export default alertDesign(
     colors: {
       text: '#ffffff',
       highlight: '#9fe8ff',
-      plate: '#ffffff',
+      // A mid blue-grey: the frosted pane stays dark enough for the white words.
+      plate: '#8ea6bb',
       accent: '#ffffff',
       outline: '#07080a',
     },
