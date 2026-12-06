@@ -311,6 +311,27 @@ test.describe('designer', () => {
     ).toBeVisible()
   })
 
+  test('variations: Add condition makes a match-all list, and the look rows move up and down', async ({
+    page,
+  }) => {
+    await open(page, 'designer/builtin.pixel-arcade')
+    await page.getByRole('radio', { name: 'Stage' }).check({ force: true })
+    await page.getByRole('tab', { name: 'When' }).click()
+    await page.getByRole('button', { name: 'Add a variation' }).last().click()
+    await page.getByLabel('Amount', { exact: true }).fill('2500')
+    await page.getByRole('button', { name: 'Add condition' }).click()
+    const when = page.getByTestId('when-builder')
+    await expect(when.getByRole('combobox', { name: 'Condition 2 rule' })).toBeVisible()
+    await when.getByRole('button', { name: 'Remove condition 2' }).click()
+    await expect(page.getByTestId('when-builder')).toHaveCount(0)
+    // A second look, then Move up on it puts it first among the special looks.
+    await page.getByRole('button', { name: 'Add a variation' }).last().click()
+    const events = page.getByRole('navigation', { name: 'Alert events' })
+    await events.getByRole('button', { name: 'Move Variation 2 up' }).click()
+    await expect(events.getByRole('button', { name: 'Move Variation 2 up' })).toBeDisabled()
+    await expect(events.getByRole('button', { name: 'Move Variation 2 down' })).toBeEnabled()
+  })
+
   test('leaving with unsaved changes asks first', async ({ page }) => {
     await open(page, 'designer/builtin.comic-burst')
     await page.getByRole('radio', { name: 'Stage' }).check({ force: true })

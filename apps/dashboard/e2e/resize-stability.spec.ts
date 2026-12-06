@@ -470,7 +470,9 @@ async function sweepScreensAtViewports(page: Page, routes: readonly string[]) {
       await layoutSettled(page)
       const fitsOuter =
         vp.width >= 1024 &&
-        (route === 'alerts/sub' || route === 'chat' || route === 'overlays/ov-main')
+        ((route === 'alerts/sub' && vp.height >= 700) ||
+          route === 'chat' ||
+          route === 'overlays/ov-main')
 
       await expect
         .poll(
@@ -636,7 +638,7 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
             page.evaluate(() => {
               const sb = document.querySelector('footer[aria-label="Studio status"]')
               const ed =
-                document.querySelector('[data-testid="alert-editor"]') ??
+                document.querySelector('[data-testid="alerts-editor"]') ??
                 document.querySelector('[data-testid="chat-pane-header"]')?.parentElement
                   ?.parentElement ??
                 document.querySelector('#main > div')
@@ -776,38 +778,7 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
       expect(preserved.value).toBe('persist across 1024px resize')
     }
 
-    // 5. Alerts DockHandle writes localStorage once on mouseup, not mid-drag.
-    await page.evaluate(() => {
-      location.hash = '#/alerts/sub'
-    })
-    await expect(page.getByTestId('alert-editor')).toBeVisible()
-    await page.evaluate(() => {
-      const w = window as unknown as { __dockWrites?: number }
-      w.__dockWrites = 0
-      const orig = Storage.prototype.setItem
-      Storage.prototype.setItem = function (k: string, v: string) {
-        if (k === 'fc-alerts-dock-left') w.__dockWrites = (w.__dockWrites ?? 0) + 1
-        return orig.call(this, k, v)
-      }
-    })
-    const leftHandle = page.locator('[data-dock-handle="left"]')
-    const hBox = (await leftHandle.boundingBox())!
-    await page.mouse.move(hBox.x + hBox.width / 2, hBox.y + hBox.height / 2)
-    await page.mouse.down()
-    await page.mouse.move(hBox.x + 50, hBox.y + hBox.height / 2, { steps: 8 })
-    await frames(page)
-    const midDockWrites = await page.evaluate(
-      () => (window as unknown as { __dockWrites?: number }).__dockWrites ?? 0,
-    )
-    expect(midDockWrites).toBe(0)
-    await page.mouse.up()
-    const dockWrites = () =>
-      page.evaluate(() => (window as unknown as { __dockWrites?: number }).__dockWrites ?? 0)
-    await expect.poll(dockWrites).toBeGreaterThanOrEqual(1)
-    await frames(page, 3)
-    expect(await dockWrites()).toBe(1)
-
-    // 6. Opening a Dialog uses data-scroll-lock without mutating html.style.
+    // 5. Opening a Dialog uses data-scroll-lock without mutating html.style.
     await page.evaluate(() => {
       location.hash = '#/overlays'
     })

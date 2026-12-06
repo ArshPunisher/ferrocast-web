@@ -1,7 +1,7 @@
 // The designer's controls, shared by the stage view (tabs in a floating inspector) and the
 // guided view (cards). Each section edits one look; `advanced` reveals the finer controls.
 
-import { Children, useId, useRef, useState, type ReactNode } from 'react'
+import { Children, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowsClockwise,
   ChatCircleText,
@@ -25,6 +25,7 @@ import {
   FRAME_LABEL,
   GRAPHIC_IDS,
   KNOWN_VARS,
+  checkTemplate,
   LAYOUTS,
   LAYOUT_LABEL,
   checkCss,
@@ -65,6 +66,7 @@ import {
 } from '@ferrocast/ui'
 import { PLATFORM_LABEL, describeError } from '@ferrocast/api'
 import { useClient } from '../../lib/hooks'
+import { insertTokenAt, scanTokens } from '../../lib/template-tokens'
 import { ConditionBuilder } from '../alerts/ConditionBuilder'
 import {
   serializeClauses,
@@ -616,11 +618,27 @@ function TemplateField({
   max: number
 }) {
   const ref = useRef<HTMLInputElement>(null)
+  const [note, setNote] = useState('')
+  const known = useMemo(() => new Set<string>(KNOWN_VARS), [])
+  const check = checkTemplate(value)
+  const unknown = scanTokens(value, known).find((t) => !t.valid)
+  const problem = !check.ok
+    ? check.error
+    : unknown
+      ? `Unknown token '${unknown.raw}'. Pick one from the list below.`
+      : null
   const insert = (v: string) => {
     const el = ref.current
     const at = el?.selectionStart ?? value.length
-    const next = `${value.slice(0, at)}{${v}}${value.slice(el?.selectionEnd ?? at)}`
-    onChange(next.slice(0, max))
+    const next = insertTokenAt(value, at, el?.selectionEnd ?? at, `{${v}}`, max)
+    // A token that does not fit is left out whole: cutting it would leave an unclosed "{".
+    if (next === null) {
+      // The chip keeps the focus: nothing changed.
+      setNote(`{${v}} does not fit: ${label} can be up to ${max} characters.`)
+      return
+    }
+    setNote('')
+    onChange(next)
     requestAnimationFrame(() => el?.focus())
   }
   return (
@@ -632,10 +650,24 @@ function TemplateField({
             ref={ref}
             value={value}
             maxLength={max}
-            onChange={(e) => onChange(e.target.value)}
+            aria-invalid={problem ? true : undefined}
+            onChange={(e) => {
+              setNote('')
+              onChange(e.target.value)
+            }}
           />
         )}
       </Field>
+      {problem && (
+        <p role="alert" className="m-0 text-[13px] text-danger">
+          {problem}
+        </p>
+      )}
+      {note && (
+        <p role="status" className="m-0 text-[13px] text-text-3">
+          {note}
+        </p>
+      )}
       <div
         className="flex flex-wrap gap-1"
         aria-label={`Insert into ${label.toLowerCase()}`}

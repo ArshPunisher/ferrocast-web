@@ -83,7 +83,7 @@ import { ruleTargets } from '../lib/event-switch'
 import { customRules, standardRuleFor } from '../lib/custom-rules'
 import { CustomCodeSection } from '../components/design/CustomCodeSection'
 import { ruleToDesign } from '../lib/rule-design'
-import { reorderLooks } from '../lib/look-weight'
+import { reorderLooks, reorderLooksAt } from '../lib/look-weight'
 import {
   DeleteRuleDialog,
   NewRuleDialog,
@@ -954,6 +954,7 @@ export function AlertDesigner({
         <Button
           size="sm"
           variant="secondary"
+          className="max-[899px]:min-h-10"
           icon={<Play size={14} weight="fill" />}
           disabled={!canSend}
           aria-describedby={canSend ? undefined : 'alerts-not-connected'}
@@ -974,7 +975,7 @@ export function AlertDesigner({
         disabled={saving === 'save' || !canSend}
         aria-describedby={canSend ? undefined : 'alerts-not-connected'}
         onClick={() => void sendTest()}
-        className="ml-auto"
+        className="ml-auto max-[899px]:min-h-10"
       >
         {alerts ? 'Send to stream' : 'Send test alert'}
       </Button>
@@ -982,6 +983,7 @@ export function AlertDesigner({
         <Button
           size="sm"
           variant="outline"
+          className="max-[899px]:min-h-10"
           icon={<Trash size={14} />}
           busy={busy === 'clear-queue'}
           onClick={clearQueue}
@@ -1147,13 +1149,15 @@ export function AlertDesigner({
       onLook={setVi}
       onAddLook={addVariation}
       onMoveLook={(from, to) => {
-        const ids = variations.map((x) => x.id)
-        editVariations((vs) => reorderLooks(vs, from, to))
+        const fi = variations.findIndex((x) => x.id === from)
+        const ti = variations.findIndex((x) => x.id === to)
+        if (fi < 0 || ti < 0) return
+        // By position: the editor's own copy of the looks can carry other ids than the shown ones.
+        editVariations((vs) => reorderLooksAt(vs, fi, ti))
         // The look that was selected stays selected where it landed.
         const keep = variations[index]?.id
-        const next = reorderLooks(variations, from, to)
-        const at = next.findIndex((x) => x.id === keep)
-        if (at >= 0 && ids.length > 0) setVi(at)
+        const at = reorderLooks(variations, from, to).findIndex((x) => x.id === keep)
+        if (at >= 0) setVi(at)
       }}
       platform={platform}
       onPlatform={setPlatform}
@@ -1449,7 +1453,13 @@ function BrandNote({ onDuplicate }: { onDuplicate: () => void }) {
         <b className="font-semibold text-text">Built-in design.</b> It shows a small Ferrocast mark
         on stream. Your edits stay a draft until you save your own copy.
       </p>
-      <Button size="sm" variant="secondary" icon={<Copy size={14} />} onClick={onDuplicate}>
+      <Button
+        size="sm"
+        variant="secondary"
+        className="max-[899px]:min-h-10"
+        icon={<Copy size={14} />}
+        onClick={onDuplicate}
+      >
         Duplicate to edit
       </Button>
     </div>
@@ -1662,17 +1672,30 @@ function AlertsHeader({
           <IconButton size="sm" label="Redo" disabled={!history.canRedo} onClick={history.redo}>
             <ArrowArcRight size={16} />
           </IconButton>
-          <Button size="sm" variant="ghost" disabled={!dirty || saving} onClick={onDiscard}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="max-[899px]:min-h-10"
+            disabled={!dirty || saving}
+            onClick={onDiscard}
+          >
             Discard
           </Button>
           {design.built_in && !dirty ? (
-            <Button size="sm" variant="secondary" icon={<Copy size={14} />} onClick={onDuplicate}>
+            <Button
+              size="sm"
+              variant="secondary"
+              className="max-[899px]:min-h-10"
+              icon={<Copy size={14} />}
+              onClick={onDuplicate}
+            >
               Duplicate to edit
             </Button>
           ) : (
             <Button
               size="sm"
               variant={dirty ? 'primary' : 'secondary'}
+              className="max-[899px]:min-h-10"
               icon={design.built_in ? <Copy size={14} /> : <Check size={14} />}
               busy={saving}
               disabled={!dirty}
@@ -1815,7 +1838,7 @@ function StageView({
     <div
       role="tablist"
       aria-label="Inspector sections"
-      className="flex shrink-0 gap-0.5 overflow-x-auto p-1.5 [scrollbar-width:none]"
+      className="flex shrink-0 flex-wrap gap-0.5 p-1.5"
     >
       {TABS.map((t) => (
         <button
@@ -1850,7 +1873,10 @@ function StageView({
   )
   if (threeColumns)
     return (
-      <div className="grid h-[max(600px,calc(100dvh-150px))] min-h-0 grid-cols-[clamp(220px,17vw,280px)_minmax(0,1fr)_clamp(330px,26vw,420px)] overflow-hidden rounded-panel border border-line bg-surface-1">
+      <div
+        data-testid="alerts-editor"
+        className="grid h-[max(600px,calc(100dvh-172px-var(--fc-banners,0px)-var(--fc-statusbar,0px)))] min-h-0 grid-cols-[clamp(220px,17vw,280px)_minmax(0,1fr)_clamp(330px,26vw,420px)] overflow-hidden rounded-panel border border-line bg-surface-1"
+      >
         <div className="flex min-h-0 flex-col border-r border-line">{eventList}</div>
         <div className="flex min-h-0 min-w-0 flex-col">
           <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
@@ -1883,7 +1909,10 @@ function StageView({
       </div>
     )
   return (
-    <div className="flex flex-col overflow-hidden rounded-panel border border-line bg-surface-1 max-[899px]:pb-[calc(64px+env(safe-area-inset-bottom))]">
+    <div
+      data-testid="alerts-editor"
+      className="flex flex-col overflow-hidden rounded-panel border border-line bg-surface-1 max-[899px]:pb-[calc(64px+env(safe-area-inset-bottom))]"
+    >
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
         <Icon size={18} className="shrink-0 text-icon" aria-hidden="true" />
         {eventSelect}
@@ -2170,7 +2199,7 @@ function GuidedView({
       <div className="lg:hidden">{testBar}</div>
       <div
         ref={mobileBarRef}
-        className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 flex gap-2 border-t border-line bg-[color-mix(in_srgb,var(--fc-bg)_94%,transparent)] px-4 py-2.5 backdrop-blur lg:hidden"
+        className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 flex gap-2 border-t border-line bg-surface-1 px-4 py-2.5 lg:hidden"
       >
         {sendButton}
         <Button

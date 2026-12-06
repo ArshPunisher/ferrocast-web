@@ -1,0 +1,311 @@
+// @vitest-environment jsdom
+// The event switches of the Alerts page write the alert rules. Ported from AlertsStage.test.tsx
+// (the old rule editor): shared rules, a sibling rule per platform, no rule yet, every enabled
+// rule that answers an event, rapid clicks, and an unreadable rule list.
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FerroClient } from '@ferrocast/api'
+import { BUILTINS } from '@ferrocast/designs'
+import { DEMO_TOKEN, DemoEngine } from '@ferrocast/api/demo'
+import { Toaster } from '@ferrocast/ui'
+import { useLive } from '../lib/store'
+import { enginePlatformRule } from '../components/alerts/platform-events'
+import { AlertsEditor } from './AlertsEditor'
+
+vi.mock('../components/design/DesignStage', () => ({ DesignStage: () => null }))
+vi.mock('../components/layout/LayoutEditor', async (orig) => ({
+  ...(await orig<typeof import('../components/layout/LayoutEditor')>()),
+  LayoutEditor: () => null,
+}))
+vi.mock('../components/design/Timeline', () => ({ Timeline: () => null }))
+vi.mock('../components/design/motion', async (orig) => ({
+  ...(await orig<typeof import('../components/design/motion')>()),
+  MotionSection: () => null,
+}))
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+async function flushTicks(turns = 40, until?: () => boolean): Promise<void> {
+  for (let i = 0; i < turns; i += 1) {
+    if (until?.()) return
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+      await new Promise((r) => setTimeout(r, 5))
+    })
+  }
+}
+
+describe('Alerts page: the event switches write the rules', () => {
+  let root: Root | null = null
+  let engine: DemoEngine | null = null
+
+  beforeAll(() => {
+    globalThis.ResizeObserver ??= class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    // A wide window: the three-column editor lists every event with its own switch.
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('min-width: 1280px'),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+    HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) {
+      this.setAttribute('open', '')
+    }
+    HTMLDialogElement.prototype.close ??= function close(this: HTMLDialogElement) {
+      this.removeAttribute('open')
+    }
+    Element.prototype.animate ??= (() => ({
+      cancel: () => {},
+      finish: () => {},
+      pause: () => {},
+      play: () => {},
+      finished: Promise.resolve(),
+    })) as unknown as typeof Element.prototype.animate
+  })
+
+  beforeEach(() => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0, setupDone: true, designs: BUILTINS })
+  })
+
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    engine?.dispose()
+    engine = null
+    document.body.innerHTML = ''
+    localStorage.clear()
+    useLive.setState({ conn: null, connectors: null, status: null, queue: null, resyncs: 0 })
+    vi.restoreAllMocks()
+  })
+
+  const newClient = () =>
+    new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
+
+  /** Opens the page on one platform (its switches then write that platform only). */
+  async function mount(client: FerroClient, platform: 'twitch' | 'kick' = 'twitch') {
+    localStorage.setItem('fc.designer.platform', platform)
+    const status = await client.status()
+    useLive.setState({
+      conn: { mode: 'local', client, socket: () => null } as never,
+      connectors: {
+        ...status.connectors,
+        twitch: { ...status.connectors.twitch, state: 'connected' },
+        kick: { ...status.connectors.kick, state: 'connected' },
+      },
+      status,
+      queue: await client.queue(),
+      resyncs: 0,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <>
+          <AlertsEditor />
+          <Toaster />
+        </>,
+      )
+    })
+    await flushTicks(
+      80,
+      () => !!host.querySelector('button[role="switch"][aria-label="Follow alerts"]'),
+    )
+    return host
+  }
+  const sw = (host: HTMLElement, name: string) =>
+    host.querySelector<HTMLButtonElement>(`button[role="switch"][aria-label="${name}"]`)!
+
+  it('turning one event off leaves the other events of a shared rule on', async () => {
+    const client = newClient()
+    const follow = (await client.alertRules()).find((r) => r.id === 'follow')!
+    // The starter Follow and Raid rules go: `combo` is then the one rule the engine fires.
+    await client.deleteAlertRule('follow')
+    await client.deleteAlertRule('raid')
+    await client.createAlertRule({
+      ...structuredClone(follow),
+      id: 'combo',
+      name: 'Follow and raid',
+      variations: follow.variations.map((v) => ({ ...v, title: 'Combo title', sound: null })),
+      kinds: ['follow', 'raid'],
+      platforms: ['twitch'],
+      enabled: true,
+    })
+    const host = await mount(client)
+    expect(sw(host, 'Follow alerts').getAttribute('aria-checked')).toBe('true')
+    await act(async () => sw(host, 'Follow alerts').click())
+    await flushTicks(40, () => sw(host, 'Follow alerts').getAttribute('aria-checked') === 'false')
+    await flushTicks(10)
+    const rules = await client.alertRules()
+    expect(rules.some((r) => r.kinds.includes('follow') && r.kinds.includes('raid'))).toBe(false)
+    expect(
+      rules.find((r) => r.kinds.includes('follow') && r.platforms.includes('twitch'))!.enabled,
+    ).toBe(false)
+    expect(
+      rules.find((r) => r.kinds.includes('raid') && r.platforms.includes('twitch'))!.enabled,
+    ).toBe(true)
+    expect(sw(host, 'Raid alerts').getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('turning Follow off on one platform of a shared rule keeps Raid there, through a sibling rule', async () => {
+    const client = newClient()
+    const follow = (await client.alertRules()).find((r) => r.id === 'follow')!
+    await client.deleteAlertRule('follow')
+    await client.deleteAlertRule('raid')
+    await client.createAlertRule({
+      ...structuredClone(follow),
+      id: 'combo',
+      name: 'Follow and raid',
+      variations: follow.variations.map((v) => ({ ...v, title: 'Combo title', sound: null })),
+      kinds: ['follow', 'raid'],
+      platforms: ['twitch', 'kick'],
+      enabled: true,
+    })
+    const combo0 = (await client.alertRules()).find((r) => r.id === 'combo')!
+    const [overlay] = await client.overlays()
+    await client.saveOverlay({
+      ...overlay!,
+      widgets: overlay!.widgets.map((w) =>
+        w.kind === 'alerts' ? { ...w, config: { ...w.config, rule_ids: ['combo'] } } : w,
+      ),
+    })
+    const host = await mount(client)
+    await act(async () => sw(host, 'Follow alerts').click())
+    await flushTicks(40, () => sw(host, 'Follow alerts').getAttribute('aria-checked') === 'false')
+    await flushTicks(10)
+    expect(sw(host, 'Raid alerts').getAttribute('aria-checked')).toBe('true')
+    const rules = await client.alertRules()
+    const only = (kind: string, platform: string) =>
+      rules.filter(
+        (r) => r.kinds.includes(kind) && r.platforms.length === 1 && r.platforms[0] === platform,
+      )
+    const followTwitch = only('follow', 'twitch')
+    expect(followTwitch).toHaveLength(1)
+    expect(followTwitch[0]!.kinds).toEqual(['follow'])
+    expect(followTwitch[0]!.enabled).toBe(false)
+    const raidTwitch = only('raid', 'twitch')
+    expect(raidTwitch).toHaveLength(1)
+    expect(raidTwitch[0]!.kinds).toEqual(['raid'])
+    expect(raidTwitch[0]!.enabled).toBe(true)
+    // The split Raid rule kept what `combo` had for Raid (its looks), not a starter's.
+    expect(raidTwitch[0]!.variations.map((v) => v.title)).toEqual(
+      combo0.variations.map((v) => v.title),
+    )
+    const combo = rules.find((r) => r.id === 'combo')!
+    expect(combo.platforms).toEqual(['kick'])
+    expect(combo.kinds).toEqual(['follow', 'raid'])
+    // The overlay that named `combo` shows the new rules too.
+    const after = (await client.overlays()).find((o) => o.id === overlay!.id)!
+    const widget = after.widgets.find((w) => w.kind === 'alerts')!
+    expect((widget.config as { rule_ids: string[] }).rule_ids).toEqual([
+      'combo',
+      followTwitch[0]!.id,
+      raidTwitch[0]!.id,
+    ])
+  })
+
+  it('an event with no rule shows Off, and turning it on makes an enabled rule', async () => {
+    const client = newClient()
+    await client.deleteAlertRule('follow')
+    const host = await mount(client)
+    expect(sw(host, 'Follow alerts').getAttribute('aria-checked')).toBe('false')
+    await act(async () => sw(host, 'Follow alerts').click())
+    await flushTicks(40, () => sw(host, 'Follow alerts').getAttribute('aria-checked') === 'true')
+    expect(sw(host, 'Follow alerts').getAttribute('aria-checked')).toBe('true')
+    const made = (await client.alertRules()).filter((r) => r.kinds.includes('follow'))
+    expect(made).toHaveLength(1)
+    expect(made[0]!.enabled).toBe(true)
+  })
+
+  it('turning an event off turns off every enabled rule that answers it there, not only the first', async () => {
+    const client = newClient()
+    const follow = (await client.alertRules()).find((r) => r.id === 'follow')!
+    // The starter Follow rule (every platform) comes first; this one answers Twitch and Kick later.
+    await client.createAlertRule({
+      ...structuredClone(follow),
+      id: 'late',
+      name: 'Late follow',
+      platforms: ['twitch', 'kick'],
+      enabled: true,
+    })
+    const host = await mount(client)
+    expect(sw(host, 'Follow alerts').getAttribute('aria-checked')).toBe('true')
+    await act(async () => sw(host, 'Follow alerts').click())
+    await flushTicks(40, () => sw(host, 'Follow alerts').getAttribute('aria-checked') === 'false')
+    await flushTicks(10)
+    const rules = await client.alertRules()
+    expect(enginePlatformRule(rules, 'twitch', 'follow')).toBeNull()
+    expect(enginePlatformRule(rules, 'kick', 'follow')).not.toBeNull()
+  })
+
+  it('serializes rapid switch clicks: a double click on an event with no rule makes one rule', async () => {
+    const client = newClient()
+    for (const r of (await client.alertRules()).filter((x) => x.kinds.includes('follow')))
+      await client.deleteAlertRule(r.id)
+    let release: () => void = () => {}
+    const gate = new Promise<void>((r) => (release = r))
+    const realCreate = client.createAlertRule.bind(client)
+    const spy = vi.spyOn(client, 'createAlertRule').mockImplementation(async (r) => {
+      await gate
+      return realCreate(r)
+    })
+    const host = await mount(client)
+    const follow = sw(host, 'Follow alerts')
+    await act(async () => {
+      follow.click()
+      follow.click()
+    })
+    await act(async () => release())
+    await flushTicks(40, () => follow.getAttribute('aria-checked') === 'true')
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops an event switch when the newest rule list cannot be read, writing nothing', async () => {
+    const client = newClient()
+    const host = await mount(client)
+    const saveRule = vi.spyOn(client, 'saveAlertRule')
+    const cloneRule = vi.spyOn(client, 'cloneRulePlatform')
+    const createRule = vi.spyOn(client, 'createAlertRule')
+    vi.spyOn(client, 'alertRules').mockRejectedValue(new Error('network down'))
+    const follow = sw(host, 'Follow alerts')
+    await act(async () => follow.click())
+    await flushTicks(20)
+    expect(saveRule).not.toHaveBeenCalled()
+    expect(cloneRule).not.toHaveBeenCalled()
+    expect(createRule).not.toHaveBeenCalled()
+    expect(follow.getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('shows the engine rules again when turning an event Off only partly succeeds', async () => {
+    const client = newClient()
+    const follow = (await client.alertRules()).find((r) => r.id === 'follow')!
+    // A second enabled rule that also answers Twitch Follow, further down the list.
+    await client.createAlertRule({
+      ...structuredClone(follow),
+      id: 'follow_b',
+      name: 'Follow B',
+      platforms: ['twitch'],
+      variations: follow.variations.map((v) => ({ ...v, title: 'B headline {name}' })),
+    })
+    const host = await mount(client)
+    // The first write (the shared rule is split for Twitch) works, the second one fails.
+    vi.spyOn(client, 'saveAlertRule').mockRejectedValueOnce(new Error('disk full'))
+    await act(async () => sw(host, 'Follow alerts').click())
+    await flushTicks(40)
+    // What the engine has now is shown, not a switch that claims it is off.
+    const rules = await client.alertRules()
+    const fires = enginePlatformRule(rules, 'twitch', 'follow') !== null
+    expect(sw(host, 'Follow alerts').getAttribute('aria-checked')).toBe(fires ? 'true' : 'false')
+    // The failure is told to the person, in plain words.
+    expect(document.body.textContent).toContain('Something went wrong.')
+  })
+})

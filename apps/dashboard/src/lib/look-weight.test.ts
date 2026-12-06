@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { baseLook, type DesignVariation } from '@ferrocast/api'
-import { chanceOf, reorderLooks, withChance, withPriority } from './look-weight'
+import { chanceOf, reorderLooks, reorderLooksAt, withChance, withPriority } from './look-weight'
 
 const v = (extra: Partial<DesignVariation> = {}): DesignVariation => ({
   id: 'a',
@@ -67,5 +67,16 @@ describe('look order', () => {
   })
   it('an unknown id changes nothing but the numbering', () => {
     expect(reorderLooks([a, b, def], 'zzz', 'a').map((x) => x.id)).toEqual(['a', 'b', 'd'])
+  })
+  it('moves by position, so a list whose ids differ (an event that reuses another event’s looks) still reorders', () => {
+    const shown = [a, b, def]
+    // The editor's own copy of the same looks carries other ids.
+    const own = shown.map((x, i) => ({ ...x, id: `sub-${i}` }))
+    const out = reorderLooksAt(own, 1, 0)
+    expect(out.map((x) => x.id)).toEqual(['sub-1', 'sub-0', 'sub-2'])
+    expect(out[0]!.priority).toBeGreaterThan(out[1]!.priority)
+  })
+  it('a position outside the list changes nothing', () => {
+    expect(reorderLooksAt([a, b, def], 7, 0).map((x) => x.id)).toEqual(['a', 'b', 'd'])
   })
 })

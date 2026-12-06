@@ -4,7 +4,7 @@
 
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { open } from './helpers'
+import { demo, open } from './helpers'
 
 /** Counts the sound files the page fetched. */
 function mp3s(page: Page): string[] {
@@ -97,22 +97,20 @@ test.describe('built-in sounds', () => {
     await expect(selected(page)).toContainText('Glint')
   })
 
-  test('a new install’s alert rules start with a built-in sound', async ({ page }) => {
-    const heard = mp3s(page)
-    await open(page, 'alerts/legacy')
-    await page
-      .getByRole('link', { name: /Follows/ })
-      .first()
-      .click()
-    const sound = page.getByRole('combobox', { name: 'Sound' })
-    await expect(sound).toHaveValue('builtin:glint')
-    // Crystal, Felt and Classic, then the streamer's own files.
-    await expect(sound.locator('optgroup')).toHaveCount(4)
-    await expect(sound.locator('optgroup').last()).toHaveAttribute('label', 'Your sounds')
-    await page.getByRole('button', { name: 'Play Glint' }).click()
-    await expect.poll(() => heard.some((f) => f.startsWith('glint'))).toBe(true)
-    await sound.selectOption({ label: 'Hearth' })
-    await expect(page.getByRole('button', { name: 'Play Hearth' })).toBeVisible()
+  test('a new install’s alert rules start with a built-in sound, and the editor offers the picker', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await open(page, 'alerts')
+    // The engine's starter rules carry Glint for follows (the rule that plays until a design is saved).
+    expect(
+      await demo<string>(page, '(d) => d.rules.find((r) => r.id === "follow").variations[0].sound'),
+    ).toBe('builtin:glint')
+    await pickEvent(page, 'Follow')
+    await page.getByRole('tab', { name: 'Sound' }).click()
+    await expect(picker(page)).toBeVisible()
+    // Crystal, Felt and Classic groups of built-in sounds are offered.
+    await expect(picker(page).getByRole('option', { name: /Glint/ })).toBeVisible()
   })
 
   test('has no accessibility violations in the picker', async ({ page, browserName }) => {

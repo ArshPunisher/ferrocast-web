@@ -3,10 +3,15 @@
 // mentions in flows, platform-picker, resize-stability, sounds, ui-glitches), now on the A2
 // editor at #/alerts. Each test names the old check it carries.
 
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { open } from './helpers'
+import { demo, open, settled } from './helpers'
 
 const events = (page: Page) => page.getByRole('navigation', { name: 'Alert events' })
+const pickPlatform = async (page: Page, name: RegExp) => {
+  await page.getByRole('combobox', { name: 'Show alerts for' }).click()
+  await page.getByRole('listbox', { name: 'Show alerts for' }).getByRole('option', { name }).click()
+}
 
 test.describe('looks: multi-clause conditions and order (alerts-per-platform)', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
@@ -74,5 +79,380 @@ test.describe('looks: multi-clause conditions and order (alerts-per-platform)', 
     // The dragged look now leads the special looks; the default look ends up last.
     await expect(rows.nth(0)).toContainText('Variation 2')
     await expect(rows.nth(2)).toContainText('Every tip')
+  })
+})
+
+const pickEvent = (page: Page, event: RegExp) =>
+  events(page).getByRole('button', { name: event }).first().click()
+const headlineOf = (page: Page) => page.getByLabel('Headline', { exact: true })
+const noSideScroll = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+
+test.describe('editing (alerts-a1, alerts-editor-v2, alerts-chance)', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+
+  test('a1: an edit enables Discard, Discard puts it back, Save keeps it', async ({ page }) => {
+    await open(page, 'alerts')
+    await pickEvent(page, /^Follow/)
+    await page.getByRole('tab', { name: 'Text' }).click()
+    const headline = headlineOf(page)
+    const original = await headline.inputValue()
+    await expect(page.getByRole('button', { name: 'Discard' })).toBeDisabled()
+    await headline.fill('{name} joined the crew!')
+    await expect(page.getByRole('button', { name: 'Discard' })).toBeEnabled()
+    await page.getByRole('button', { name: 'Discard' }).click()
+    await expect(headline).toHaveValue(original)
+    await expect(page.getByRole('button', { name: 'Discard' })).toBeDisabled()
+    await headline.fill('{name} joined the crew!')
+    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Discard' })).toBeDisabled()
+  })
+
+  test('a1/v2: a token chip inserts its token; one that does not fit changes nothing and keeps the focus', async ({
+    page,
+  }) => {
+    await open(page, 'alerts')
+    await pickEvent(page, /^Follow/)
+    await page.getByRole('tab', { name: 'Text' }).click()
+    const headline = headlineOf(page)
+    await headline.fill('Hi ')
+    await page
+      .getByRole('button', { name: /\{amount\}/ })
+      .first()
+      .click()
+    await expect(headline).toHaveValue('Hi {amount}')
+    await headline.fill('x'.repeat(295))
+    const chip = page.getByRole('button', { name: /\{months_text\}/ }).first()
+    await chip.focus()
+    await page.keyboard.press('Enter')
+    await expect(headline).toHaveValue('x'.repeat(295))
+    await expect(chip).toBeFocused()
+    await expect(page.getByText(/does not fit: Headline can be up to 300 characters/)).toBeVisible()
+  })
+
+  test('a1: a look picked on the left opens on the right; Discard drops an added look and editing still lands', async ({
+    page,
+  }) => {
+    await open(page, 'alerts')
+    await pickEvent(page, /^Sub/)
+    const looks = events(page).getByRole('list', { name: 'Sub looks' })
+    await looks.getByRole('button', { name: 'Add look' }).click()
+    await expect(looks.getByRole('button', { name: /^Variation 1/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await page.getByRole('tab', { name: 'When' }).click()
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Variation 1')
+    expect(await noSideScroll(page)).toBe(true)
+    await page.getByRole('button', { name: 'Discard' }).click()
+    await expect(looks.getByRole('button', { name: /^Variation 1/ })).toHaveCount(0)
+    await page.getByRole('tab', { name: 'Text' }).click()
+    await headlineOf(page).fill('{name} again')
+    await expect(page.getByRole('button', { name: 'Discard' })).toBeEnabled()
+  })
+
+  test('v2: the preview shows the headline as typed', async ({ page }) => {
+    await open(page, 'alerts')
+    await pickEvent(page, /^Sub/)
+    await page.getByRole('tab', { name: 'Text' }).click()
+    await headlineOf(page).fill('{name} subbed for {months}m!')
+    await expect(page.getByRole('figure', { name: 'Sub alert preview' })).toContainText(
+      'subbed for',
+    )
+  })
+
+  test('v2: the timeline sliders work from the keyboard', async ({ page }) => {
+    await open(page, 'alerts')
+    await pickEvent(page, /^Follow/)
+    for (const name of ['Entrance length', 'Exit length', 'Alert length']) {
+      const slider = page.getByRole('slider', { name })
+      const before = Number(await slider.getAttribute('aria-valuenow'))
+      await slider.focus()
+      await page.keyboard.press('ArrowRight')
+      await expect(slider).not.toHaveAttribute('aria-valuenow', String(before))
+    }
+  })
+
+  test('chance: the exact number is held between 0 and 1000', async ({ page }) => {
+    await open(page, 'alerts')
+    await pickEvent(page, /^Tip/)
+    await events(page)
+      .getByRole('list', { name: 'Tip looks' })
+      .getByRole('button', { name: 'Add look' })
+      .click()
+    await page.getByRole('tab', { name: 'When' }).click()
+    const chance = page.getByLabel('Exact chance (0 to 1000)')
+    await chance.fill('5000')
+    await expect(chance).toHaveValue('1000')
+    await chance.fill('-4')
+    await expect(chance).toHaveValue('0')
+  })
+
+  test('chance: a refused save says why and what to do, and Save stays available', async ({
+    page,
+  }) => {
+    await open(page, 'alerts')
+    await pickEvent(page, /^Tip/)
+    await page.getByRole('tab', { name: 'Text' }).click()
+    await headlineOf(page).fill('Thanks {name}')
+    await demo(
+      page,
+      `(d) => d.addFault({ path: /\\/api\\/v1\\/designs/, method: 'POST', status: 400, message: "variation 'x': weight must be 0 to 1000", hint: 'Pick a smaller number.' })`,
+    )
+    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await expect(page.getByText('weight must be 0 to 1000')).toBeVisible()
+    await expect(page.getByText('Pick a smaller number.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Save my copy' })).toBeEnabled()
+  })
+
+  test('v2: loading, an unknown token, a server error and a save that works', async ({ page }) => {
+    await page.goto('index.html?autoplay=0&latency=900#/alerts')
+    await expect(page.getByRole('heading', { name: 'Alerts', exact: true })).toBeVisible()
+    await pickEvent(page, /^Follow/)
+    await page.getByRole('tab', { name: 'Text' }).click()
+    await headlineOf(page).fill('Hi {not_a_known_var}')
+    await expect(page.getByRole('alert').filter({ hasText: 'not_a_known_var' })).toBeVisible()
+    await headlineOf(page).fill('{name followed')
+    await expect(page.getByRole('alert').filter({ hasText: /never closed/ })).toBeVisible()
+    await headlineOf(page).fill('{name} followed live!')
+    await demo(
+      page,
+      `(d) => d.addFault({ path: /\\/api\\/v1\\/designs/, method: 'POST', status: 500, message: 'Disk full' })`,
+    )
+    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await expect(page.getByText('Disk full').first()).toBeVisible()
+    await demo(page, '(d) => d.clearFaults()')
+    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
+  })
+
+  test('chance: Home says alert sounds are muted and unmutes in one click', async ({ page }) => {
+    await open(page, 'home')
+    await demo(page, "(d) => d.queueControl('mute')")
+    const banner = page.getByRole('status').filter({ hasText: 'Alert sounds are muted' })
+    await expect(banner).toBeVisible()
+    await banner.getByRole('button', { name: 'Unmute' }).click()
+    await expect(banner).toHaveCount(0)
+    expect(await demo<boolean>(page, '(d) => d.queue.isMuted')).toBe(false)
+  })
+
+  test('chance/a1: no serious accessibility problems, in light and dark, on the Look, When and Advanced tabs', async ({
+    page,
+  }) => {
+    await open(page, 'alerts')
+    await pickEvent(page, /^Tip/)
+    await events(page)
+      .getByRole('list', { name: 'Tip looks' })
+      .getByRole('button', { name: 'Add look' })
+      .click()
+    for (const tab of ['Look', 'When', 'Advanced']) {
+      await page.getByRole('tab', { name: tab }).click()
+      await settled(page)
+      const r = await new AxeBuilder({ page }).include('[data-testid="alerts-editor"]').analyze()
+      expect(r.violations.map((v) => `${tab} ${v.id}: ${v.nodes[0]?.html.slice(0, 120)}`)).toEqual(
+        [],
+      )
+    }
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'slate'))
+    await settled(page)
+    const dark = await new AxeBuilder({ page }).include('[data-testid="alerts-editor"]').analyze()
+    expect(dark.violations.map((v) => `dark ${v.id}: ${v.nodes[0]?.html.slice(0, 120)}`)).toEqual(
+      [],
+    )
+  })
+})
+
+test.describe('layout (alerts-a1, alerts-editor-2, alerts-layout-u4)', () => {
+  for (const [width, height] of [
+    [1440, 900],
+    [1280, 800],
+  ] as const) {
+    test(`the editor is one screen with the timeline and Test in view, and no inner sideways scroll, at ${width}x${height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height })
+      await open(page, 'alerts')
+      await pickEvent(page, /^Follow/)
+      await settled(page)
+      for (const name of ['Test', 'Send to stream', 'Clear queue']) {
+        await expect(page.getByRole('button', { name: new RegExp(`^${name}`) })).toBeInViewport({
+          ratio: 1,
+        })
+      }
+      await expect(page.getByRole('region', { name: 'Timeline' })).toBeInViewport()
+      expect(
+        await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 2),
+      ).toBe(true)
+      await page.getByRole('tab', { name: 'Advanced' }).click()
+      await page.getByRole('switch', { name: 'Use custom HTML & CSS' }).click()
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const out: string[] = []
+            for (const el of document.querySelectorAll(
+              '[data-testid="alerts-editor"], [data-testid="alerts-editor"] *',
+            )) {
+              const cs = getComputedStyle(el)
+              if (
+                (cs.overflowX === 'auto' || cs.overflowX === 'scroll') &&
+                el.scrollWidth > el.clientWidth + 1
+              )
+                out.push(
+                  `${el.tagName.toLowerCase()}.${String((el as HTMLElement).className).slice(0, 60)}`,
+                )
+            }
+            return out
+          }),
+        )
+        .toEqual([])
+    })
+  }
+
+  test('a phone: no sideways scroll, the actions are reachable and big enough to tap', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 })
+    await open(page, 'alerts')
+    await settled(page)
+    expect(await noSideScroll(page)).toBe(true)
+    await page.getByRole('tab', { name: 'Text' }).click()
+    await headlineOf(page).fill('{name} edited')
+    for (const name of ['Discard', 'Save my copy']) {
+      const b = page.getByRole('button', { name })
+      await b.scrollIntoViewIfNeeded()
+      await expect(b).toBeInViewport({ ratio: 1 })
+      expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(36)
+    }
+    for (const name of ['Test', 'Send to stream', 'Clear queue']) {
+      const b = page.getByRole('button', { name: new RegExp(`^${name}`) })
+      await b.scrollIntoViewIfNeeded()
+      expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(36)
+    }
+    for (const name of ['Backdrop', 'Preview size', 'Mute preview', 'Replay']) {
+      const b = page.getByRole('button', { name: new RegExp(`^${name}`) })
+      const box = (await b.boundingBox())!
+      expect(box.height, `${name} tap height`).toBeGreaterThanOrEqual(32)
+      expect(box.width, `${name} tap width`).toBeGreaterThanOrEqual(32)
+    }
+    expect(await noSideScroll(page)).toBe(true)
+  })
+
+  test('the platform marks fill their box (a drawing in a corner was the old bug)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await open(page, 'alerts')
+    const icon = events(page)
+      .getByRole('button', { name: /^Follow/ })
+      .first()
+      .getByRole('img', { name: 'Twitch' })
+    const sizes = await icon.evaluate((el) => {
+      const svg = el.tagName.toLowerCase() === 'svg' ? el : el.querySelector('svg')!
+      const outer = svg.getBoundingClientRect()
+      const drawn = svg.querySelector('path')!.getBoundingClientRect()
+      return { outer: outer.width, drawn: drawn.width, drawnHeight: drawn.height }
+    })
+    expect(sizes.outer).toBeGreaterThanOrEqual(14)
+    expect(sizes.drawn).toBeGreaterThan(sizes.outer * 0.7)
+    expect(sizes.drawnHeight).toBeGreaterThan(sizes.outer * 0.7)
+  })
+})
+
+test.describe('platforms, queue and empty rules (alerts-per-platform, alerts-a1)', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+
+  test('YouTube lists its four events and no new-subscriber one, and says why', async ({
+    page,
+  }) => {
+    await open(page, 'alerts')
+    await pickPlatform(page, /^YouTube/)
+    const names = await events(page)
+      .locator(':scope > ul > li > div > button')
+      .evaluateAll((bs) =>
+        bs.map((b) => (b.textContent ?? '').replace(/YouTube|Twitch|Kick|Tip/g, '').trim()),
+      )
+    expect(names).toEqual(['Gift', 'Member', 'Jewels', 'Super Chat'])
+    await expect(events(page).getByRole('button', { name: /^Follow/ })).toHaveCount(0)
+    await events(page)
+      .getByRole('button', { name: 'Why YouTube has no new-subscriber alert' })
+      .click()
+    await expect(page.getByText(/YouTube does not send live new-subscriber events/)).toBeVisible()
+    expect(await noSideScroll(page)).toBe(true)
+    // Facebook has no alerts and is not offered as a platform to limit a look to.
+    await pickPlatform(page, /^Facebook/)
+    await expect(page.getByText('Facebook sends chat only, no alerts yet.')).toBeVisible()
+  })
+
+  test('Test stays in the editor; Send to stream queues an alert; Clear queue empties it', async ({
+    page,
+  }) => {
+    await open(page, 'alerts')
+    await page.getByRole('button', { name: /^Clear queue/ }).click()
+    const readQueue = async () =>
+      demo<{ playing: unknown; waiting: unknown[] }>(
+        page,
+        `async (d) => (await d.fetch(d.base + '/api/v1/queue', { headers: { Authorization: 'Bearer demo-session' } })).json()`,
+      )
+    await demo(
+      page,
+      `(d) => { const real = d.test.bind(d); window.__streamTests = 0; d.test = (b) => { window.__streamTests += 1; return real(b) } }`,
+    )
+    const streamTests = () =>
+      page.evaluate(() => (window as unknown as { __streamTests: number }).__streamTests)
+    const before = await readQueue()
+    await page.getByRole('button', { name: 'Test', exact: true }).click()
+    await settled(page)
+    const afterTest = await readQueue()
+    expect(afterTest.playing).toEqual(before.playing)
+    expect(afterTest.waiting.length).toBe(before.waiting.length)
+    expect(await streamTests()).toBe(0)
+    await page.getByRole('button', { name: 'Send to stream' }).click()
+    await expect.poll(streamTests).toBe(1)
+    await expect.poll(async () => (await readQueue()).playing).not.toEqual(before.playing)
+    await page.getByRole('button', { name: 'Send to stream' }).click()
+    await expect.poll(async () => (await readQueue()).waiting.length).toBeGreaterThanOrEqual(1)
+    await page.getByRole('button', { name: /^Clear queue/ }).click()
+    await expect.poll(async () => (await readQueue()).waiting.length).toBe(0)
+  })
+
+  test('with every rule deleted the switches are off, one switch makes its rule, and a refused create says why', async ({
+    page,
+  }) => {
+    await open(page, 'home')
+    await demo(
+      page,
+      `async (d) => {
+        const hdr = { Authorization: 'Bearer demo-session' }
+        const list = await (await d.fetch(d.base + '/api/v1/alert-rules', { headers: hdr })).json()
+        for (const r of list)
+          await d.fetch(d.base + '/api/v1/alert-rules/' + encodeURIComponent(r.id), { method: 'DELETE', headers: hdr })
+        d.addFault({ path: '/api/v1/alert-rules', method: 'POST', status: 500, message: 'Disk full', times: 1 })
+      }`,
+    )
+    await page.evaluate(() => (location.hash = '#/alerts'))
+    await expect(events(page)).toBeVisible()
+    const sw = events(page).getByRole('switch', { name: 'Raid alerts' })
+    await expect(sw).not.toBeChecked()
+    await sw.click()
+    await expect(page.getByText('Disk full').first()).toBeVisible()
+    await expect(sw).not.toBeChecked()
+    await sw.click()
+    await expect(sw).toBeChecked()
+    expect(
+      (await demo<{ kinds: string[] }[]>(page, '(d) => d.rules')).some((r) =>
+        r.kinds.includes('raid'),
+      ),
+    ).toBe(true)
+  })
+
+  test('editor-2: an event’s switch says its state once, to everyone', async ({ page }) => {
+    await open(page, 'alerts')
+    const sw = events(page).getByRole('switch', { name: 'Follow alerts' })
+    await expect(sw).toHaveAttribute('aria-checked', 'true')
+    await expect(events(page).getByRole('switch', { name: /Follow/ })).toHaveCount(1)
+    await expect(events(page).getByText(/^On$/)).toHaveCount(0)
+    await sw.click()
+    await expect(sw).toHaveAttribute('aria-checked', 'false')
   })
 })

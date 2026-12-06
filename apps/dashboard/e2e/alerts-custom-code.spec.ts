@@ -167,3 +167,54 @@ for (const vp of [
     expect(consoleErrors).toEqual([])
   })
 }
+
+// Ported from problem11-alerts-type-select: the field schema's Type select shows "Colour" in full.
+for (const vp of [
+  { width: 1440, height: 900 },
+  { width: 375, height: 812 },
+]) {
+  test(`the field schema Type select displays full "Colour" label without clipping (${vp.width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(vp)
+    await open(page, 'alerts')
+    await page.getByRole('tab', { name: 'Advanced' }).click()
+    await page.getByRole('switch', { name: 'Use custom HTML & CSS' }).click()
+    const colorFieldRow = page.locator('[data-schema-field="accent_color"]')
+    await expect(colorFieldRow).toBeVisible()
+    const typeSelect = colorFieldRow.getByLabel('Type')
+    const removeBtn = colorFieldRow.getByRole('button', { name: /Remove field/ })
+    await expect
+      .poll(() =>
+        typeSelect.evaluate((sel) => {
+          const el = sel as HTMLSelectElement
+          const cs = getComputedStyle(el)
+          const ctx = document.createElement('canvas').getContext('2d')!
+          ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+          const longest = Array.from(el.options).reduce(
+            (max, o) => Math.max(max, ctx.measureText(o.textContent ?? '').width),
+            0,
+          )
+          const need = Math.ceil(
+            longest + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0),
+          )
+          return { ok: el.clientWidth >= need, clientWidth: el.clientWidth, need }
+        }),
+      )
+      .toMatchObject({ ok: true })
+    await expect
+      .poll(async () => {
+        const s = await typeSelect.boundingBox()
+        const b = await removeBtn.boundingBox()
+        return s && b ? s.x + s.width - b.x : Number.POSITIVE_INFINITY
+      })
+      .toBeLessThanOrEqual(0)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        ),
+      )
+      .toBe(false)
+  })
+}

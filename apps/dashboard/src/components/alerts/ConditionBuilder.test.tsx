@@ -160,4 +160,38 @@ describe('ConditionBuilder', () => {
     const select = host.querySelector<HTMLSelectElement>('select[aria-label="Currency"]')!
     expect(select.value).toBe('INR')
   })
+
+  it('words the amount clause for the event: gift count, viewers, bits, KICKs, jewels, tip amount with currency', async () => {
+    const cases = [
+      ['gift', 'twitch', 'Gift count is at least', false],
+      ['raid', 'twitch', 'Viewers is at least', false],
+      ['bits', 'twitch', 'Bits is at least', false],
+      ['bits', 'kick', 'KICKs is at least', false],
+      ['jewels', 'youtube', 'Jewels is at least', false],
+      ['tip', 'tips', 'Amount is at least', true],
+      ['superchat', 'youtube', 'Amount is at least', true],
+    ] as const
+    for (const [key, platform, option, currency] of cases) {
+      root = createRoot(host)
+      await act(async () =>
+        root!.render(
+          <ConditionBuilder
+            condition={{
+              type: 'all',
+              of: [{ type: 'amount_at_least', value: 100, currency: null }],
+            }}
+            eventKey={key}
+            platform={platform}
+            onChange={vi.fn()}
+          />,
+        ),
+      )
+      const rule = host.querySelector<HTMLSelectElement>('select[aria-label="Condition 1 rule"]')
+      expect(rule?.selectedOptions[0]?.textContent, `${key} on ${platform}`).toBe(option)
+      expect(host.querySelector('select[aria-label="Currency"]') !== null).toBe(currency)
+      await act(async () => root!.unmount())
+      root = null
+      host.innerHTML = ''
+    }
+  })
 })

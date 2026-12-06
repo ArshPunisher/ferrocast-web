@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { demo, open, pastSetupQuestions } from './helpers'
 
 test.describe('home', () => {
@@ -146,42 +146,60 @@ test.describe('chat', () => {
 })
 
 test.describe('alerts', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+  const events = (page: Page) => page.getByRole('navigation', { name: 'Alert events' })
+
   test('editing the headline updates the preview and saves', async ({ page }) => {
-    await open(page, 'alerts/follow')
-    const headline = page.getByLabel('Headline', { exact: true })
-    await headline.fill('{name} joined the crew!')
-    await expect(page.getByText('Unsaved edits')).toBeVisible()
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
-    await expect(page.getByText(/“Follows” saved/)).toBeVisible()
+    await open(page, 'alerts')
+    await events(page)
+      .getByRole('button', { name: /^Follow/ })
+      .first()
+      .click()
+    await page.getByRole('tab', { name: 'Text' }).click()
+    await page.getByLabel('Headline', { exact: true }).fill('{name} joined the crew!')
+    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
   })
 
-  test('a broken template is explained and cannot be saved', async ({ page }) => {
-    await open(page, 'alerts/follow')
+  test('a broken template is explained when saving and is not saved', async ({ page }) => {
+    await open(page, 'alerts')
+    await events(page)
+      .getByRole('button', { name: /^Follow/ })
+      .first()
+      .click()
+    await page.getByRole('tab', { name: 'Text' }).click()
     await page.getByLabel('Headline', { exact: true }).fill('{name followed')
+    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await expect(page.getByText(/can’t be saved yet/)).toBeVisible()
     await expect(page.getByText(/is never closed/).first()).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+    await expect(page.getByText(/Saved as .* your own copy/)).toHaveCount(0)
   })
 
   test('add a look for big tips', async ({ page }) => {
-    await open(page, 'alerts/tip')
-    await page.getByRole('button', { name: 'Add a look' }).click()
-    await expect(page.getByLabel('Use this look when')).toBeVisible()
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
-    await expect(page.getByText(/“Tips” saved/)).toBeVisible()
+    await open(page, 'alerts')
+    await events(page).getByRole('button', { name: /^Tip/ }).first().click()
+    await events(page).getByRole('button', { name: 'Add look' }).click()
+    await page.getByRole('tab', { name: 'When' }).click()
+    await expect(page.getByLabel('Plays when')).toBeVisible()
+    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
   })
 
-  test('turning a rule off is one click from its editor', async ({ page }) => {
-    await open(page, 'alerts/legacy')
-    await page
-      .getByRole('navigation', { name: 'Alert rules' })
-      .getByRole('link', { name: /Raids/ })
-      .click()
-    await page.getByRole('switch', { name: 'Rule', exact: true }).click()
-    await expect(page.getByText(/Raids off/)).toBeVisible()
+  test('turning an alert off is one click, from the event list', async ({ page }) => {
+    await open(page, 'alerts')
+    const sw = events(page).getByRole('switch', { name: 'Raid alerts' })
+    await expect(sw).toBeChecked()
+    await sw.click()
+    await expect(sw).not.toBeChecked()
   })
 
   test('upload errors state the limit (413) and allowed types (415)', async ({ page }) => {
-    await open(page, 'alerts/follow')
+    await open(page, 'alerts')
+    await events(page)
+      .getByRole('button', { name: /^Follow/ })
+      .first()
+      .click()
+    await page.getByRole('tab', { name: 'Sound' }).click()
     const input = page.locator('input[type=file]').first()
     await input.setInputFiles({
       name: 'long.mp3',
@@ -325,6 +343,9 @@ test.describe('moderation and bot', () => {
       page,
       `(d) => d.broadcastLive({ v: 1, type: 'notice', data: { key: 'mic-link', level: 'warn', message: 'Your mic dropped out. Checking connection.', detail: 'Check USB cable seating.' } })`,
     )
+    // Wait for the update itself (not only for one toast): opening the detail before the update
+    // lands let the re-render close it again, which made this test fail under load.
+    await expect(toasts.getByText('Your mic dropped out. Checking connection.')).toBeVisible()
     await expect(toasts.getByText(/Your mic dropped out/)).toHaveCount(1)
 
     await toasts.getByRole('button', { name: /More about this message/ }).click()

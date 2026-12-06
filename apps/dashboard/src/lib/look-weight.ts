@@ -43,3 +43,15 @@ export function reorderLooks(
     v.condition === null ? v : { ...v, priority: priorityFor(v.condition, v.priority) },
   )
 }
+
+/** The same as `reorderLooks`, by position in the list (the ids of a shown copy can differ). */
+export function reorderLooksAt(
+  variations: readonly DesignVariation[],
+  from: number,
+  to: number,
+): DesignVariation[] {
+  const f = variations[from]
+  const t = variations[to]
+  if (!f || !t) return [...variations]
+  return reorderLooks(variations, f.id, t.id)
+}

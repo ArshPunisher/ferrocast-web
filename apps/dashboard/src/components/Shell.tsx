@@ -465,7 +465,6 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
   const { theme, pref: themePref, setPref: setThemePref, toggle: toggleTheme } = useTheme()
   const [more, setMore] = useState(false)
   const alerts = route.name === 'alerts'
-  const legacyAlerts = route.name === 'alerts' && Boolean(route.rule)
   const [folded, flipNav] = useNavFold(alerts)
   const studio = route.name === 'studio'
   const safeMode = useLive((s) => s.status?.safe_mode ?? null)
@@ -743,15 +742,13 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
             // Full-width screens (the Studio's desk, docked Alerts and Chat+Events fill the window).
             studio && wide
               ? 'max-w-none lg:px-3 lg:pt-2 lg:pb-[calc(0.5rem+var(--fc-statusbar,0px))]'
-              : legacyAlerts
-                ? 'max-w-none lg:p-0'
-                : alerts
-                  ? 'max-w-none lg:pb-[calc(2rem+var(--fc-statusbar,0px))]'
-                  : flush && wide
-                    ? 'max-w-none lg:px-3.5 lg:pt-3 lg:pb-[calc(0.75rem+var(--fc-statusbar,0px))]'
-                    : wide
-                      ? 'max-w-none lg:pb-[calc(1.25rem+var(--fc-statusbar,0px))]'
-                      : 'max-w-[1400px] lg:pb-[calc(3rem+var(--fc-statusbar,0px))]',
+              : alerts
+                ? 'max-w-none lg:pb-[calc(2rem+var(--fc-statusbar,0px))]'
+                : flush && wide
+                  ? 'max-w-none lg:px-3.5 lg:pt-3 lg:pb-[calc(0.75rem+var(--fc-statusbar,0px))]'
+                  : wide
+                    ? 'max-w-none lg:pb-[calc(1.25rem+var(--fc-statusbar,0px))]'
+                    : 'max-w-[1400px] lg:pb-[calc(3rem+var(--fc-statusbar,0px))]',
           )}
         >
           {children}

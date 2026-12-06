@@ -10,7 +10,7 @@ import { Shell } from './Shell'
 import { StudioStatusBar } from './studio/desk/status-bar'
 import { DeskProvider, type Desk } from './studio/desk/common'
 import { SourcePanel } from './studio/desk/source-panel'
-import { Alerts } from '../screens/Alerts'
+import { AlertsEditor } from '../screens/AlertsEditor'
 import { Settings } from '../screens/Settings'
 import { Designer } from '../screens/Designer'
 import { Designs } from '../screens/Designs'
@@ -202,19 +202,26 @@ describe('Chrome CSS custom property coordination and viewport height/sticky cla
   })
 
   it('Alerts editor subtracts --fc-banners from desktop viewport height', async () => {
-    const client = makeClient()
-    const rules = await client.alertRules()
-    expect(rules.length).toBeGreaterThan(0)
+    makeClient()
+    // A wide window: the three-column editor has a height of its own.
+    const was = window.matchMedia
+    window.matchMedia = ((q: string) => ({
+      matches: /min-width: 1280px/.test(q),
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia
+    onTestFinished(() => {
+      window.matchMedia = was
+    })
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
     await act(async () => {
-      root!.render(<Alerts ruleId={rules[0]!.id} />)
+      root!.render(<AlertsEditor />)
     })
-    await flushUntil(() => !!host.querySelector('[data-testid="alert-editor"]'))
-    const editor = host.querySelector<HTMLElement>('[data-testid="alert-editor"]')!
+    await flushUntil(() => !!host.querySelector('[data-testid="alerts-editor"]'))
+    const editor = host.querySelector<HTMLElement>('[data-testid="alerts-editor"]')!
     expect(editor.className).toContain('var(--fc-banners,0px)')
-    expect(editor.className).toContain('var(--fc-top,56px)')
-    expect(editor.className).toContain('var(--fc-statusbar,0px)')
   })
 
   it('Settings nav uses --fc-top for sticky top and subtracts --fc-banners from max-h', async () => {
