@@ -45,7 +45,7 @@ export function AssetPackDialog({
   const [rows, setRows] = useState<PackRow[]>([])
   const [skipped, setSkipped] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [base, setBase] = useState('builtin.molten-plate')
+  const [base, setBase] = useState('builtin.sparky-peeks')
   const [busy, setBusy] = useState<string | null>(null)
 
   const read = async (files: File[]) => {

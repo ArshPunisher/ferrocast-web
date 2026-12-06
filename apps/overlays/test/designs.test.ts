@@ -155,7 +155,16 @@ describe('built-in alert designs', () => {
     rt.destroy()
     root.replaceChildren()
     rt = createOverlay(root, { send: () => undefined, audio: false, lowMotion: true })
-    const d = alertDesigns.find((x) => x.id === 'builtin.comic-burst')!
+    // A card with a bouncing headline: Sparky peeks with a plate frame and a plain emblem (no
+    // shipped design has one now).
+    const d = structuredClone(alertDesigns.find((x) => x.id === 'builtin.sparky-peeks')!)
+    for (const g of Object.values(d.content.events))
+      for (const v of g?.variations ?? []) {
+        v.look.frame = 'plate'
+        v.look.media = { ...v.look.media, kind: 'emblem', graphic: null }
+        v.look.anim.in = 'pop'
+        v.look.anim.text = 'bounce'
+      }
     const card = play(previewAlert(d, 'follow') as RenderedAlert)
     const entrance = calls.find((c) => c.el === card)
     expect(entrance?.kf).toEqual([{ opacity: 0 }, { opacity: 1 }])
@@ -586,13 +595,6 @@ describe('library alerts', () => {
 })
 
 describe('frames and layouts a design wasn’t drawn for', () => {
-  it('a built-in look’s CSS only applies on its own frame', () => {
-    const sakura = alertDesigns.find((d) => d.id === 'builtin.sakura-petal')!
-    const look = sakura.content.events.tip!.variations[0]!.look
-    expect(look.css).toContain(':where(.f-plate) .fa-emblem')
-    expect(look.css).not.toMatch(/(^|[},])\.fa-emblem/)
-  })
-
   it('Text over keeps the picture under the words, whatever a design or frame says', async () => {
     const { readFileSync } = await import('node:fs')
     const css = readFileSync(`${process.cwd()}/src/styles/design-alert.css`, 'utf8')

@@ -297,5 +297,5 @@ export default themeDesign(
       ),
     ]),
   ],
-  'builtin.mochi-sticker',
+  'builtin.sparky-peeks',
 )

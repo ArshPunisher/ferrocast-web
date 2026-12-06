@@ -7,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { open, settled } from './helpers'
 
 async function motionTab(page: Page): Promise<void> {
-  await open(page, 'designer/builtin.molten-plate')
+  await open(page, 'designer/builtin.sparky-peeks')
   await page.locator('#tab-motion').click()
   await expect(page.getByRole('button', { name: 'Play alert' })).toBeVisible()
 }
@@ -156,7 +156,7 @@ test.describe('Motion area', () => {
 
   test('fits a 375 px phone without sideways scrolling', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 })
-    await open(page, 'designer/builtin.molten-plate')
+    await open(page, 'designer/builtin.sparky-peeks')
     await page.locator('#tab-motion').click()
     await expect(page.getByRole('button', { name: 'Play alert' })).toBeVisible()
     await expect

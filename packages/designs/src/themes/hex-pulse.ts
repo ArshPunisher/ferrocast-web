@@ -27,5 +27,5 @@ export default fxTheme({
   mark: [1850, 40, 32, 32],
   speed: 1,
   density: 1,
-  alert: 'builtin.esports-banner',
+  alert: 'builtin.sparky-peeks',
 })

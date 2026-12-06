@@ -30,7 +30,7 @@ for (const scheme of ['dark', 'light'] as const) {
 
     test('designer, stage view: the inspector is a bottom sheet', async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem('fc.designer.view', 'stage'))
-      await open(page, 'designer/builtin.neon-sign')
+      await open(page, 'designer/builtin.sparky-cheers')
       await noSideScroll(page)
       await page.getByRole('tab', { name: 'Text' }).click()
       await expect(page.getByRole('textbox', { name: 'Headline' })).toBeVisible()
@@ -40,7 +40,7 @@ for (const scheme of ['dark', 'light'] as const) {
 
     test('designer, guided view: send and next stay in reach', async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem('fc.designer.view', 'guided'))
-      await open(page, 'designer/builtin.glass-card')
+      await open(page, 'designer/builtin.sparky-presents')
       await noSideScroll(page)
       await expect(page.getByRole('button', { name: 'Send test', exact: true })).toBeVisible()
       await page.getByRole('button', { name: 'Next: Text' }).last().click()

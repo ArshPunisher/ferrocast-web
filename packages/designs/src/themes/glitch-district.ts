@@ -345,5 +345,5 @@ export default themeDesign(
       rotator('socials', [190, 950, 1000, 44], SOCIALS, { ...mono, size: 28, color: WHITE }),
     ]),
   ],
-  'builtin.glitch-slice',
+  'builtin.sparky-peeks',
 )

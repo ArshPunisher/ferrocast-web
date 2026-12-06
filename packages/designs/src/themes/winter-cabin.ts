@@ -402,5 +402,5 @@ export default themeDesign(
       }),
     ]),
   ],
-  'builtin.cabin-window',
+  'builtin.sparky-peeks',
 )

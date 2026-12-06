@@ -1169,18 +1169,32 @@ describe('AlertsStage (S4) platform rail filtering, clone-on-write, and Test vs 
     })
   })
 
-  it('keeps active-design conditioned looks such as molten tip-big when saving Tips', async () => {
+  it('keeps active-design conditioned looks such as tip-big when saving Tips', async () => {
+    // A built-in alert design with a conditioned "Big tips" look (no shipped design has one now):
+    // Sparky peeks plus a look for tips of 1,000 or more.
+    const peeks = BUILTINS.find((d) => d.id === 'builtin.sparky-peeks') as AlertDesign
+    const bigTips = structuredClone(peeks)
+    bigTips.id = 'builtin.test-big-tips'
+    bigTips.name = 'Big tips test'
+    const tipLooks = bigTips.content.events.tip!.variations
+    tipLooks.push({
+      id: 'tip-big',
+      name: 'Big tips',
+      condition: { type: 'amount_at_least', value: 1000, currency: null },
+      priority: 10,
+      look: { ...tipLooks[0]!.look, title: 'Fastest lap! {name} sends {amount}' },
+    })
     engine = new DemoEngine({
       autoplay: false,
       latencyMs: 0,
       setupDone: true,
-      designs: BUILTINS,
+      designs: [...BUILTINS, bigTips],
     })
     const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
     const tipStarter = defaultRules().find((r) => r.id === 'tip')!
     await client.saveAlertRule(tipStarter)
-    // Molten Plate has a conditioned "Big tips" look the starter rule knows nothing about.
-    await client.useDesign('builtin.molten-plate')
+    // This design has a conditioned "Big tips" look the starter rule knows nothing about.
+    await client.useDesign('builtin.test-big-tips')
 
     const host = await mountStage(client, ['twitch'])
     const tipsTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) =>

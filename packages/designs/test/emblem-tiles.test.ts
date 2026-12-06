@@ -10,18 +10,8 @@ import { STORE_PACKS, THEME_STORE_DESIGNS } from '../src/store-packs'
 
 /** Designs whose painted emblem is art of its own, not a tile. */
 const OWN_EMBLEM: Record<string, string> = {
-  'builtin.cricket-sixer': 'a red cricket ball',
-  'builtin.diya-glow': 'a lamp flame shape',
-  'builtin.chalk-menu': 'a round coaster',
-  'builtin.cabin-window': 'a porthole with a latch',
-  'builtin.orbit-ring': 'a glowing orb',
-  'builtin.mochi-sticker': 'a round sticker',
-  'builtin.sakura-petal': 'a flower cut-out',
-  'builtin.quest-dialog': 'a sky and grass scene',
-  'builtin.pit-board': 'a red pit-board sign with its own number',
   'liquid-chrome': 'a chrome sphere',
   'liquid-chrome-vertical': 'a chrome sphere',
-  'builtin.lower-third': 'the red bar of a lower third',
 }
 
 function alertDesigns(): Design[] {

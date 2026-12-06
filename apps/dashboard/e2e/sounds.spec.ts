@@ -41,7 +41,7 @@ test.describe('built-in sounds', () => {
     await open(page, 'designs/alerts')
     await page
       .locator('[aria-live="polite"]')
-      .getByRole('article', { name: 'Molten plate', exact: true })
+      .getByRole('article', { name: 'Sparky peeks', exact: true })
       .getByRole('button', { name: 'Duplicate & customise' })
       .click()
     await page.getByRole('tab', { name: 'Sound' }).click()
@@ -49,7 +49,9 @@ test.describe('built-in sounds', () => {
     for (const g of ['Crystal', 'Felt', 'Classic'])
       await expect(lb.getByText(g, { exact: true })).toBeVisible()
     await expect(lb.getByRole('option')).toHaveCount(18)
-    // Saved before 1.1 with Chime: shows (and plays) Glint.
+    // Sparky peeks plays Wink on every event.
+    await expect(selected(page)).toContainText('Wink')
+    await lb.getByRole('option', { name: /Glint/ }).click()
     await expect(selected(page)).toContainText('Glint')
     await lb.focus()
     await page.keyboard.press('ArrowDown')
@@ -72,12 +74,12 @@ test.describe('built-in sounds', () => {
     await open(page, 'designs/alerts')
     await page
       .locator('[aria-live="polite"]')
-      .getByRole('article', { name: 'Molten plate', exact: true })
+      .getByRole('article', { name: 'Sparky peeks', exact: true })
       .getByRole('button', { name: 'Duplicate & customise' })
       .click()
     await page.getByRole('tab', { name: 'Sound' }).click()
     await page.getByRole('combobox', { name: 'Event' }).selectOption({ label: 'Raid' })
-    await expect(selected(page)).toContainText('Glint')
+    await expect(selected(page)).toContainText('Wink')
     await page.getByRole('button', { name: 'Use suggested sounds' }).click()
     await expect(page.getByText('Each event has its suggested sound now.')).toBeVisible()
     await expect(selected(page)).toContainText('Lift')
@@ -86,7 +88,7 @@ test.describe('built-in sounds', () => {
     await page.getByRole('combobox', { name: 'Event' }).selectOption({ label: 'Sub' })
     await expect(selected(page)).toContainText('Cascade')
     await page.getByRole('button', { name: 'Undo' }).click()
-    await expect(selected(page)).toContainText('Glint')
+    await expect(selected(page)).toContainText('Wink')
   })
 
   test('a new install’s alert rules start with a built-in sound', async ({ page }) => {

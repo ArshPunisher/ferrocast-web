@@ -239,7 +239,7 @@ describe('Chrome CSS custom property coordination and viewport height/sticky cla
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
     await act(async () => {
-      root!.render(<Designer id="builtin.neon-sign" />)
+      root!.render(<Designer id="builtin.sparky-cheers" />)
     })
     await flushUntil(() => !!host.querySelector('aside[aria-label="Preview"]'))
     const previewAside = host.querySelector<HTMLElement>('aside[aria-label="Preview"]')!
@@ -252,7 +252,7 @@ describe('Chrome CSS custom property coordination and viewport height/sticky cla
     localStorage.setItem('fc.designer.view', 'stage')
     root = createRoot(host)
     await act(async () => {
-      root!.render(<Designer id="builtin.neon-sign" />)
+      root!.render(<Designer id="builtin.sparky-cheers" />)
     })
     await flushUntil(() => !!host.querySelector('section[aria-label="Inspector"]'))
     const inspector = host.querySelector<HTMLElement>('section[aria-label="Inspector"]')!

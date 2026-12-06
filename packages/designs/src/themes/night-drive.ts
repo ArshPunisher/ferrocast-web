@@ -27,5 +27,5 @@ export default fxTheme({
   mark: [944, 1028, 32, 32],
   speed: 1,
   density: 1,
-  alert: 'builtin.rewind-vhs',
+  alert: 'builtin.sparky-peeks',
 })

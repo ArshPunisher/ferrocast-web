@@ -432,7 +432,7 @@ const SCREEN_GROUP_CORE = [
 
 const SCREEN_GROUP_SECONDARY = [
   'designs',
-  'designer/builtin.neon-sign',
+  'designer/builtin.sparky-cheers',
   'store',
   'moderation',
   'bot',
@@ -714,7 +714,7 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
     // 3. Designer StageView keeps healthy preview width at 1024x600 with unfolded sidebar; GuidedView clears header at 375px.
     await page.evaluate(() => {
       localStorage.setItem('fc.designer.view', 'stage')
-      location.hash = '#/designer/builtin.neon-sign'
+      location.hash = '#/designer/builtin.sparky-cheers'
     })
     await page.setViewportSize({ width: 1024, height: 600 })
     await expect(page.locator('figure[aria-label*="alert preview"]')).toBeVisible()
@@ -728,7 +728,7 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
 
     await page.evaluate(() => {
       localStorage.setItem('fc.designer.view', 'guided')
-      location.hash = '#/designer/builtin.neon-sign'
+      location.hash = '#/designer/builtin.sparky-cheers'
     })
     await page.reload()
     await page.setViewportSize({ width: 375, height: 812 })
