@@ -42,6 +42,31 @@ test.describe('custom rules in the A2 editor', () => {
     await expect(events(page).getByRole('button', { name: 'New rule' })).toBeVisible()
   })
 
+  // Review #1: a rule keeps its text, picture, sound and timing only. Its colours, font and frame
+  // were offered but thrown away on Save (the preview went back to the defaults).
+  test('a custom rule offers only what it keeps, and says where the rest comes from', async ({
+    page,
+  }) => {
+    await open(page, 'alerts')
+    await newRule(page, 'Big raids', 'Raid')
+    await expect(page.getByTestId('rule-design-note')).toBeVisible()
+    await expect(page.getByText('Name colour')).toHaveCount(0)
+    await expect(page.getByRole('radiogroup', { name: 'Character' })).toHaveCount(0)
+    await page.getByRole('tab', { name: 'Text' }).click()
+    await expect(page.getByRole('textbox', { name: 'Headline' })).toBeVisible()
+    await expect(page.getByText('Font', { exact: true })).toHaveCount(0)
+    await page.getByRole('tab', { name: 'Advanced' }).click()
+    await expect(page.getByText('Frame style')).toHaveCount(0)
+    // A standard event's editor still has all of it.
+    await events(page)
+      .getByRole('button', { name: /^Follow/ })
+      .first()
+      .click()
+    await page.getByRole('tab', { name: 'Look' }).click()
+    await expect(page.getByTestId('rule-design-note')).toHaveCount(0)
+    await expect(page.getByText('Name colour')).toBeVisible()
+  })
+
   test('New rule makes a rule of the chosen type, opens it, and Save writes its looks', async ({
     page,
   }) => {

@@ -562,6 +562,7 @@ export function AlertDesigner({
     ev,
     media: media.data ?? [],
     onUploaded,
+    ruleMode: rm !== null,
     characterAlert: (g) =>
       previewAlert(
         {
@@ -1823,14 +1824,29 @@ function StageView({
   }
   const body = (
     <div className="flex flex-col gap-4 p-4">
+      {props.ruleMode && (tab === 'look' || tab === 'text') && (
+        <p
+          data-testid="rule-design-note"
+          className="rounded-control bg-surface-2 px-3 py-2 text-[14px] text-text-2"
+        >
+          This rule keeps its text, picture, sound and timing. Colours, font, frame and motion come
+          from your alert design.
+        </p>
+      )}
       {tab === 'look' && brand}
       {tab === 'look' && <LookSection {...props} />}
-      {tab === 'look' && <StyleSection {...props} />}
+      {tab === 'look' && !props.ruleMode && <StyleSection {...props} />}
       {tab === 'text' && <TextSection {...props} />}
-      {tab === 'motion' && <MotionSection {...props} stage={motion} />}
+      {tab === 'motion' && !props.ruleMode && <MotionSection {...props} stage={motion} />}
+      {tab === 'motion' && props.ruleMode && (
+        <p className="text-[14.5px] text-text-2">
+          A custom rule's motion is the entrance, text effect and exit under the timeline.
+          Particles, idle motion and recipes come from the alert design.
+        </p>
+      )}
       {tab === 'sound' && <SoundSection {...props} />}
       {tab === 'when' && when}
-      {tab === 'advanced' && <FrameSection {...props} />}
+      {tab === 'advanced' && !props.ruleMode && <FrameSection {...props} />}
       {tab === 'advanced' && <CssSection {...props} />}
       {tab === 'advanced' && customCode}
     </div>

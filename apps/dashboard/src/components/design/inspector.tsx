@@ -470,6 +470,12 @@ export interface SectionProps {
   onUploaded: (m: Media) => void
   /** The alert drawn with this character (its tile in the Character grid). */
   characterAlert?: ((g: GraphicId) => RenderedAlert | null) | undefined
+  /**
+   * A custom rule is being edited. A rule keeps its text, picture, sound, timing and layout; its
+   * colours, font, frame and motion come from the alert design, so those controls are left out
+   * (they would be thrown away on Save).
+   */
+  ruleMode?: boolean
 }
 
 /** The frame styles, under Advanced. Neutral numbers: the names belong to Ferrocast's own designs. */
@@ -567,16 +573,19 @@ export function LookSection({
   media,
   onUploaded,
   characterAlert,
+  ruleMode,
 }: SectionProps) {
   return (
     <div className="flex flex-col gap-4">
-      {look.media.kind === 'graphic' && (
+      {!ruleMode && look.media.kind === 'graphic' && (
         <CharacterGrid look={look} set={set} characterAlert={characterAlert} />
       )}
       <Tiles
         label="Layout"
         value={look.layout}
-        options={LAYOUTS.filter((l) => advanced || l !== 'custom').map((l) => ({
+        options={LAYOUTS.filter((l) =>
+          ruleMode ? l === 'above' || l === 'left' : advanced || l !== 'custom',
+        ).map((l) => ({
           value: l,
           label: LAYOUT_LABEL[l],
           art: <LayoutArt layout={l} />,
@@ -591,7 +600,7 @@ export function LookSection({
           options={[
             // A copy of one of Ferrocast's character alerts keeps its character (it can be
             // swapped for another below, or replaced by any other picture).
-            ...(look.media.kind === 'graphic'
+            ...(look.media.kind === 'graphic' && !ruleMode
               ? [{ value: 'graphic' as const, label: 'Character' }]
               : []),
             { value: 'emblem', label: `${EVENT_LABEL[ev]} art` },
@@ -626,7 +635,7 @@ export function LookSection({
           <MacCopy look={look} set={set} media={media} onUploaded={onUploaded} />
         )}
       </Group>
-      {look.layout !== 'text' && look.media.kind !== 'none' && (
+      {!ruleMode && look.layout !== 'text' && look.media.kind !== 'none' && (
         <Range
           label="Size"
           value={look.media_size}
@@ -636,12 +645,14 @@ export function LookSection({
           onChange={(v, m) => set({ media_size: v }, { merge: m })}
         />
       )}
-      <ColorField
-        label="Name colour"
-        value={look.colors.highlight}
-        onChange={(highlight) => set({ colors: { ...look.colors, highlight } })}
-      />
-      {advanced && (
+      {!ruleMode && (
+        <ColorField
+          label="Name colour"
+          value={look.colors.highlight}
+          onChange={(highlight) => set({ colors: { ...look.colors, highlight } })}
+        />
+      )}
+      {advanced && !ruleMode && (
         <>
           <Switch
             checked={look.plate}
@@ -782,7 +793,7 @@ const SWATCHES: [string, string][] = [
   ['#ffffff', 'White'],
 ]
 
-export function TextSection({ look, set, advanced, ev }: SectionProps) {
+export function TextSection({ look, set, advanced, ev, ruleMode }: SectionProps) {
   const font = (family: string) =>
     set({
       font: {
@@ -811,6 +822,25 @@ export function TextSection({ look, set, advanced, ev }: SectionProps) {
         ev={ev}
         onChange={(body) => set({ body })}
       />
+      {ruleMode ? null : <TextLook look={look} set={set} advanced={advanced} font={font} />}
+    </div>
+  )
+}
+
+/** The font, its size and the name colour (a design's, not a custom rule's). */
+function TextLook({
+  look,
+  set,
+  advanced,
+  font,
+}: {
+  look: AlertLook
+  set: SetLook
+  advanced: boolean
+  font: (family: string) => void
+}) {
+  return (
+    <>
       <Group label="Font">
         <div className="grid grid-cols-3 gap-1.5">
           {BUNDLED_FONTS.map((f) => (
@@ -951,7 +981,7 @@ export function TextSection({ look, set, advanced, ev }: SectionProps) {
           />
         </>
       )}
-    </div>
+    </>
   )
 }
 
