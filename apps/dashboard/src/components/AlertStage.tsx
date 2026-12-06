@@ -193,6 +193,7 @@ export function OverlayPreview({
   state,
   className,
   live = false,
+  exact = false,
   media,
   testAlert,
 }: {
@@ -200,6 +201,8 @@ export function OverlayPreview({
   state: OverlayState
   className?: string | undefined
   live?: boolean | undefined
+  /** Scale the whole real-size scene with a transform (text keeps its real layout). */
+  exact?: boolean | undefined
   /** Where the streamer's own files load from (see `usePreviewMedia`). */
   media?: PreviewMedia | undefined
   testAlert?: { key: number; alert: RenderedAlert } | null | undefined
@@ -299,6 +302,7 @@ export function OverlayPreview({
     const r = createOverlay(root, {
       audio: false,
       fit: 'contain',
+      ...(exact ? { exact: true } : {}),
       lowMotion: !live,
       ...(curMedia ? { mediaUrl: (id: string) => mediaProps.current?.resolve(id) ?? null } : {}),
     })
@@ -316,7 +320,7 @@ export function OverlayPreview({
       r.destroy()
       rt.current = null
     }
-  }, [root, live])
+  }, [root, live, exact])
   useEffect(() => {
     if (!rt.current || appliedMediaKey.current === mediaKey) return
     appliedMediaKey.current = mediaKey

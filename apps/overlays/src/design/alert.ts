@@ -46,6 +46,9 @@ const SHADOW: Record<string, string> = {
 }
 const LIGHT_PLATES = new Set(['comic'])
 
+/** How far into the show a thumbnail's picture is taken: the words are in, nothing is leaving. */
+const STILL_MS = 2600
+
 export interface DesignAlertOptions {
   lowMotion: boolean
   /** Where bundled `asset:` files live, relative to the page (default `designs/assets/`). */
@@ -63,6 +66,12 @@ export interface DesignAlert {
   readonly host: HTMLElement
   /** Starts the entrance and text animations. */
   start(): void
+  /**
+   * A picture of the alert at its fullest: the entrance has played, the words are in, and
+   * everything is held there (`atMs` into the show). For a gallery thumbnail, where the
+   * first frame of a character alert is empty.
+   */
+  still(atMs?: number): void
   /** Plays the exit and returns how long it takes, in ms. */
   exit(): number
   pause(): void
@@ -447,7 +456,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
   const ctx = new Ctx(mv, motion, host1(enterClock), intensity)
   let idle: Animation[] = []
 
-  return {
+  const self: DesignAlert = {
     host,
     start() {
       fit()
@@ -603,6 +612,30 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       exitClock.resume()
       fx?.resume()
     },
+    still(atMs = STILL_MS) {
+      self.start()
+      finishEntrance()
+      // Whatever the entrance still had planned (particles, an idle loop) never starts.
+      enterClock.kill()
+      // A video holds on its first frame too (autoplay would carry on after the picture is taken).
+      for (const v of Array.from(host.shadowRoot?.querySelectorAll('video') ?? [])) {
+        v.autoplay = false
+        v.loop = false
+        v.pause()
+      }
+      const all = new Set<Animation>(anims)
+      for (const an of host.shadowRoot?.getAnimations?.() ?? []) all.add(an)
+      for (const an of all) {
+        try {
+          an.pause()
+          const end = an.effect?.getComputedTiming().endTime
+          an.currentTime =
+            typeof end === 'number' && Number.isFinite(end) ? Math.min(atMs, end) : atMs
+        } catch {
+          /* an animation that cannot be moved stays where it is */
+        }
+      }
+    },
     destroy() {
       enterClock.kill()
       exitClock.kill()
@@ -613,4 +646,5 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       host.remove()
     },
   }
+  return self
 }

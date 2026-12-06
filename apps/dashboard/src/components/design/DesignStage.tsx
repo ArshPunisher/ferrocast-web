@@ -70,6 +70,7 @@ export function DesignStage({
   mediaUrl,
   fill = false,
   refresh = 0,
+  still = false,
   children,
 }: {
   alert: RenderedAlert | null
@@ -91,6 +92,8 @@ export function DesignStage({
   fill?: boolean
   /** Redraws when this changes (the media library finished loading). */
   refresh?: number
+  /** At rest, show the alert at its fullest (a thumbnail), not the empty first frame. */
+  still?: boolean
   children?: React.ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -98,8 +101,8 @@ export function DesignStage({
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
   const raf = useRef(0)
   const sounding = useRef<HTMLAudioElement | null>(null)
-  const latest = useRef({ alert, loop, sound, onTick, onPart, mediaUrl })
-  latest.current = { alert, loop, sound, onTick, onPart, mediaUrl }
+  const latest = useRef({ alert, loop, sound, onTick, onPart, mediaUrl, still })
+  latest.current = { alert, loop, sound, onTick, onPart, mediaUrl, still }
   const reduce = useReducedMotion() ?? false
   const [playing, setPlaying] = useState(false)
 
@@ -149,6 +152,7 @@ export function DesignStage({
           node.addEventListener('click', () => latest.current.onPart?.(part))
         }
       }
+      if (!animate && latest.current.still) d.still()
       if (!animate) latest.current.onTick?.({ phase: 'idle', t: 0, total: a.duration_ms })
       return d
     },

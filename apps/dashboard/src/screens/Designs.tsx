@@ -63,6 +63,7 @@ import { rememberPrevAlert } from '../lib/store-undo'
 import { go, href, type GalleryTab } from '../lib/router'
 import type { PillId } from '../lib/themes-library'
 import { isCloud } from '../lib/boot'
+import { sparkyFirst } from '../lib/alert-order'
 import { useLive } from '../lib/store'
 import { useWidePage } from '../lib/wide'
 
@@ -125,6 +126,7 @@ function Tile({
             handle={stage}
             className="rounded-none border-0"
             label={`${design.name} preview`}
+            still
           >
             <div className="absolute right-2 bottom-2 opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
               <Button
@@ -304,7 +306,7 @@ export function Designs({
       : (t === 'mine' ? mine : built).filter((d) => inTab(t, d)).length
   const motionTags = MOTION_GROUPS.find((m) => m.value === motion)?.tags ?? []
   const query = q.trim().toLowerCase()
-  const items = source.filter(
+  const matching = source.filter(
     (d) =>
       (!style || d.tags.style === style) &&
       (motionTags.length === 0 || motionTags.includes(d.tags.motion)) &&
@@ -313,6 +315,8 @@ export function Designs({
           .toLowerCase()
           .includes(query)),
   )
+  // Alerts: Sparky's first (Sparky peeks is the default), then Spark's, then the rest.
+  const items = tab === 'alerts' ? sparkyFirst(matching) : matching
   const filtered = !!(style || motion || query)
   const stylesHere = STYLE_TAGS.filter((t) => source.some((d) => d.tags.style === t))
   const clear = () => {
