@@ -436,20 +436,22 @@ export function AlertDesigner({
     if (!rm) return undefined
     const saved = await switches.saveCustomLooks(rm.rule.id, d, ev)
     if (!saved) return undefined
-    const shown = ruleToDesign(saved, ev, alerts.media)
+    // The editor's own media list: a picture uploaded here is not in the page's older one.
+    const shown = ruleToDesign(saved, ev, media.data ?? alerts.media)
     alerts.onRuleSaved(saved, shown)
     applySavedDraft(h, draftRef.current, shown, d)
     return shown
   }
   const save = rm ? saveRule : saveDesign
   const saving = rm ? (switches.busyAction === 'save' ? 'save' : null) : designSaving
+  // The newest copy of the open rule (renamed or re-scoped from another tab or device).
+  const liveRule = rm ? (switches.rules.find((r) => r.id === rm.rule.id) ?? rm.rule) : null
   // A custom rule: the platforms it plays for (none listed on it = every one its kind has).
   const listening: AlertPlatform[] = rm
-    ? rm.rule.platforms.length > 0
-      ? rm.platforms.filter((p) => rm.rule.platforms.includes(p))
+    ? liveRule!.platforms.length > 0
+      ? rm.platforms.filter((p) => liveRule!.platforms.includes(p))
       : rm.platforms
     : []
-  const liveRule = rm ? (switches.rules.find((r) => r.id === rm.rule.id) ?? rm.rule) : null
   const [newRule, setNewRule] = useState<number | null>(null)
   const busy_custom = switches.busyAction?.startsWith('custom:')
     ? switches.busyAction.slice(7)
@@ -808,12 +810,12 @@ export function AlertDesigner({
         <Switch
           checked={switches.rules.find((r) => r.id === rm.rule.id)?.enabled ?? rm.rule.enabled}
           disabled={busy_custom === rm.rule.id}
-          label={`${rm.rule.name} alerts`}
+          label={`${liveRule?.name ?? rm.rule.name} alerts`}
           onChange={(next) =>
             void switches.patchCustom(
               rm.rule.id,
               { enabled: next },
-              `${rm.rule.name} ${next ? 'on' : 'off'}.`,
+              `${liveRule?.name ?? rm.rule.name} ${next ? 'on' : 'off'}.`,
             )
           }
         />
