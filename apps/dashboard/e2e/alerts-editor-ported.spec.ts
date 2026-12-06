@@ -117,18 +117,43 @@ test.describe('editing (alerts-a1, alerts-editor-v2, alerts-chance)', () => {
     await page.getByRole('tab', { name: 'Text' }).click()
     const headline = headlineOf(page)
     await headline.fill('Hi ')
-    await page
-      .getByRole('button', { name: /\{amount\}/ })
-      .first()
-      .click()
-    await expect(headline).toHaveValue('Hi {amount}')
-    await headline.fill('x'.repeat(295))
-    const chip = page.getByRole('button', { name: /\{months_text\}/ }).first()
+    await page.getByRole('button', { name: '{name}', exact: true }).first().click()
+    await expect(headline).toHaveValue('Hi {name}')
+    await headline.fill('x'.repeat(297))
+    const chip = page.getByRole('button', { name: '{name}', exact: true }).first()
     await chip.focus()
     await page.keyboard.press('Enter')
-    await expect(headline).toHaveValue('x'.repeat(295))
+    await expect(headline).toHaveValue('x'.repeat(297))
     await expect(chip).toBeFocused()
     await expect(page.getByText(/does not fit: Headline can be up to 300 characters/)).toBeVisible()
+  })
+
+  test('tokenchipfield: the palette shows what the event carries, in plain words, and the rest one click away', async ({
+    page,
+  }) => {
+    await open(page, 'alerts')
+    await pickEvent(page, /^Follow/)
+    await page.getByRole('tab', { name: 'Text' }).click()
+    const palette = page.getByRole('group', { name: 'Insert into headline' })
+    const chip = (k: string) => palette.getByRole('button', { name: `{${k}}`, exact: true })
+    await expect(chip('name')).toHaveAttribute('title', 'Viewer name')
+    await expect(chip('platform')).toBeVisible()
+    // A follow carries no amount or tier: those wait behind More tokens, and still work.
+    await expect(chip('amount')).toHaveCount(0)
+    await expect(chip('tier')).toHaveCount(0)
+    // A sub carries its months and tier up front.
+    await pickEvent(page, /^Sub/)
+    await expect(chip('tier')).toBeVisible()
+    await expect(chip('months_text')).toBeVisible()
+    await pickEvent(page, /^Follow/)
+    const more = palette.getByRole('button', { name: 'More tokens' })
+    await expect(more).toHaveAttribute('aria-expanded', 'false')
+    await more.click()
+    await expect(more).toHaveAttribute('aria-expanded', 'true')
+    await expect(chip('amount')).toHaveAttribute('title', 'Amount')
+    await headlineOf(page).fill('Hi ')
+    await chip('amount').click()
+    await expect(headlineOf(page)).toHaveValue('Hi {amount}')
   })
 
   test('a1: a look picked on the left opens on the right; Discard drops an added look and editing still lands', async ({
@@ -160,6 +185,26 @@ test.describe('editing (alerts-a1, alerts-editor-v2, alerts-chance)', () => {
     await expect(page.getByRole('figure', { name: 'Sub alert preview' })).toContainText(
       'subbed for',
     )
+  })
+
+  test('live preview: a new entrance plays on the held preview by itself, without Replay', async ({
+    page,
+  }) => {
+    test.setTimeout(60_000)
+    await open(page, 'alerts')
+    await pickEvent(page, /^Follow/)
+    await page.getByRole('tab', { name: 'Motion' }).click()
+    // The playhead (a red line on the timeline) is there while the alert plays in.
+    const head = page.getByTestId('alerts-editor').locator('span.pointer-events-none.bg-danger')
+    // The first play starts, then ends (the alert is held) and the playhead goes.
+    await expect(head.first()).toBeVisible({ timeout: 5000 })
+    await expect(head).toHaveCount(0, { timeout: 20_000 })
+    const entrance = page.locator('section[data-sec="in"]')
+    const header = entrance.getByRole('button', { name: /^Entrance/ })
+    if ((await header.getAttribute('aria-expanded')) !== 'true') await header.click()
+    await entrance.getByRole('button', { name: /^Slam/ }).first().click()
+    // No Replay press: the change plays the alert in again.
+    await expect(head.first()).toBeVisible({ timeout: 5000 })
   })
 
   test('v2: the timeline sliders work from the keyboard', async ({ page }) => {

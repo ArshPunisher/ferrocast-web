@@ -96,6 +96,25 @@ describe('Letters while showing', () => {
   })
 })
 
+describe('the text effect list (ported from the old AlertTimeline.test)', () => {
+  it('offers the 4.1 entrances, and picking one sets only the text effect', async () => {
+    const look = baseLook()
+    const set = await show(look)
+    const btn = host.querySelector<HTMLButtonElement>('section[data-sec="text"] h3 button')!
+    await act(async () => btn.click())
+    const rows = [
+      ...host.querySelectorAll<HTMLButtonElement>('section[data-sec="text"] button[aria-pressed]'),
+    ]
+    const names = rows.map((r) => r.textContent ?? '').join('|')
+    for (const w of ['Fade up', 'Zoom in', 'Flip in', 'Slide in', 'Words rise'])
+      expect(names, w).toContain(w)
+    await act(async () => rows.find((r) => r.textContent?.includes('Words rise'))!.click())
+    const patch = set.mock.calls[0]![0] as { anim: AlertLook['anim'] }
+    expect(patch.anim.text).toBe('word_rise')
+    expect(patch.anim.in).toBe(look.anim.in)
+  })
+})
+
 describe('the retired light sweeps', () => {
   const rowsOf = async (sec: string) => {
     const btn = host.querySelector<HTMLButtonElement>(`section[data-sec="${sec}"] h3 button`)!

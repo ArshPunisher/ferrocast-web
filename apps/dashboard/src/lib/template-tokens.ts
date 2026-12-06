@@ -1,5 +1,52 @@
 /** Token helpers for the alert text fields ({name}, {amount}...). */
 
+import { KNOWN_VARS, designSample, eventVars, type EventKey } from '@ferrocast/api'
+
+/** Each token in plain words (the palette's tooltips and the screen reader's description). */
+export const TOKEN_LABELS: Record<string, string> = {
+  name: 'Viewer name',
+  user: 'Username',
+  platform: 'Platform',
+  amount: 'Amount',
+  currency: 'Currency',
+  message: 'Message',
+  months: 'Months',
+  months_text: 'Months text',
+  tier: 'Tier',
+  gifter: 'Gifter',
+  count: 'Gift count',
+  count_text: 'Gift count text',
+  value: 'Bits / KICKs',
+  unit: 'Unit',
+  viewers: 'Raid viewers',
+  viewers_text: 'Viewers text',
+  reward: 'Reward name',
+  cost: 'Reward cost',
+}
+
+export interface TokenChoice {
+  key: string
+  label: string
+  /** The event carries it (its sample has a value); the rest still work but may come out empty. */
+  own: boolean
+}
+
+/**
+ * The palette for an event: the tokens its alert really carries first (the viewer name leading,
+ * the platform and username last of those), then every other token, so none is out of reach.
+ */
+export function tokensForEvent(ev: EventKey): TokenChoice[] {
+  const sample = designSample(ev)
+  const carried = new Set(sample ? Object.keys(eventVars(sample)) : [])
+  const known = KNOWN_VARS as readonly string[]
+  const rank = (k: string) => (k === 'name' ? 0 : k === 'user' ? 2 : k === 'platform' ? 3 : 1)
+  const own = known.filter((k) => carried.has(k)).sort((a, b) => rank(a) - rank(b))
+  const rest = known.filter((k) => !carried.has(k))
+  return [...own.map((k) => [k, true] as const), ...rest.map((k) => [k, false] as const)].map(
+    ([key, isOwn]) => ({ key, label: TOKEN_LABELS[key] ?? key, own: isOwn }),
+  )
+}
+
 export interface ParsedToken {
   raw: string
   key: string

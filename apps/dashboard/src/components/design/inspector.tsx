@@ -66,7 +66,7 @@ import {
 } from '@ferrocast/ui'
 import { PLATFORM_LABEL, describeError } from '@ferrocast/api'
 import { useClient } from '../../lib/hooks'
-import { insertTokenAt, scanTokens } from '../../lib/template-tokens'
+import { insertTokenAt, scanTokens, tokensForEvent } from '../../lib/template-tokens'
 import { ConditionBuilder } from '../alerts/ConditionBuilder'
 import {
   serializeClauses,
@@ -595,30 +595,23 @@ export function LookSection({ look, set, advanced, ev, media, onUploaded }: Sect
   )
 }
 
-const VARS = [
-  'name',
-  'amount',
-  'message',
-  'months_text',
-  'count_text',
-  'viewers_text',
-  'value',
-  'reward',
-] as const
-
 function TemplateField({
   label,
   value,
   onChange,
   max,
+  ev,
 }: {
   label: string
   value: string
   onChange: (v: string) => void
   max: number
+  ev: EventKey
 }) {
   const ref = useRef<HTMLInputElement>(null)
   const [note, setNote] = useState('')
+  const [more, setMore] = useState(false)
+  const choices = useMemo(() => tokensForEvent(ev), [ev])
   const known = useMemo(() => new Set<string>(KNOWN_VARS), [])
   const check = checkTemplate(value)
   const unknown = scanTokens(value, known).find((t) => !t.valid)
@@ -673,16 +666,27 @@ function TemplateField({
         aria-label={`Insert into ${label.toLowerCase()}`}
         role="group"
       >
-        {VARS.filter((v) => (KNOWN_VARS as readonly string[]).includes(v)).map((v) => (
-          <button
-            key={v}
-            type="button"
-            onClick={() => insert(v)}
-            className="fc-press rounded-full border border-line px-2 py-0.5 font-mono text-[13.5px] text-text-3 hover:border-line-strong hover:text-text"
-          >
-            {`{${v}}`}
-          </button>
-        ))}
+        {choices
+          .filter((c) => c.own || more)
+          .map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              title={c.label}
+              onClick={() => insert(c.key)}
+              className="fc-press rounded-full border border-line px-2 py-0.5 font-mono text-[13.5px] text-text-3 hover:border-line-strong hover:text-text"
+            >
+              {`{${c.key}}`}
+            </button>
+          ))}
+        <button
+          type="button"
+          aria-expanded={more}
+          onClick={() => setMore((v) => !v)}
+          className="fc-press rounded-full px-2 py-0.5 text-[13.5px] font-medium text-text-2 underline underline-offset-2 hover:text-text"
+        >
+          More tokens
+        </button>
       </div>
     </div>
   )
@@ -697,7 +701,7 @@ const SWATCHES: [string, string][] = [
   ['#ffffff', 'White'],
 ]
 
-export function TextSection({ look, set, advanced }: SectionProps) {
+export function TextSection({ look, set, advanced, ev }: SectionProps) {
   const font = (family: string) =>
     set({
       font: {
@@ -716,12 +720,14 @@ export function TextSection({ look, set, advanced }: SectionProps) {
         label="Headline"
         value={look.title}
         max={300}
+        ev={ev}
         onChange={(title) => set({ title })}
       />
       <TemplateField
         label="Message line"
         value={look.body}
         max={500}
+        ev={ev}
         onChange={(body) => set({ body })}
       />
       <Group label="Font">
