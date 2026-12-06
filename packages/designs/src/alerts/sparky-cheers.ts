@@ -12,8 +12,8 @@ export default characterDesign(
   },
   {
     graphic: 'sparky-cheers',
-    media_size: 146,
-    font_size: 30,
+    media_size: 250,
+    font_size: 56,
     text_delay_ms: 420,
     sound: 'kalimba',
   },

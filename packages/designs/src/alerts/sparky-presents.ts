@@ -12,8 +12,8 @@ export default characterDesign(
   },
   {
     graphic: 'sparky-presents',
-    media_size: 125,
-    font_size: 30,
+    media_size: 210,
+    font_size: 56,
     text_delay_ms: 520,
     sound: 'cascade',
     layout: 'left',
