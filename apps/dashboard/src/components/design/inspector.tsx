@@ -45,7 +45,6 @@ import { SoundPicker } from './SoundPicker'
 import { MediaPicker } from '../MediaPicker'
 import { mp4Codec, type Mp4Codec } from '../../lib/mp4-codec'
 import {
-  PLATFORM_PRIORITY_BONUS,
   onlyOn,
   onlyOnChoices,
   priorityFor,
@@ -1209,7 +1208,7 @@ function VariationEditor({
   // highest priority that matches, then the default).
   const setCondition = (b: Condition | null, p: Platform | null = only) => {
     const c = withPlatform(b, p)
-    const plain = only ? v.priority - PLATFORM_PRIORITY_BONUS : v.priority
+    const plain = plainPriority(v)
     onChange({ ...v, condition: c, priority: priorityFor(c, Math.max(-100, plain)) })
   }
   const kind = condKind(base)

@@ -106,9 +106,12 @@ export function withPlatform(c: Condition | null, platform: Only | null): Condit
 
 /**
  * A look limited to a platform must beat the looks for every platform, so it gets a higher
- * priority than any look without one (the engine takes the highest matching priority).
+ * priority than any look without one (the engine takes the highest matching priority). The
+ * bonus is larger than the whole range the field offers (-100..100) plus the old, unbounded
+ * numbers people typed, so a boosted look's number can be told from a plain one: a priority this
+ * high (see `isBoosted` in look-weight) came from the editor, a lower one is the look's own.
  */
-export const PLATFORM_PRIORITY_BONUS = 100
+export const PLATFORM_PRIORITY_BONUS = 1000
 export function priorityFor(c: Condition | null, base: number): number {
   return onlyOn(c) ? base + PLATFORM_PRIORITY_BONUS : base
 }

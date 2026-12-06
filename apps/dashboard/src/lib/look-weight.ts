@@ -18,13 +18,21 @@ export function withChance(v: DesignVariation, chance: number): DesignVariation 
   return w === 1 ? rest : { ...rest, weight: w }
 }
 
-/** The priority people see: without the bonus a platform-limited look gets over the others. */
-export function plainPriority(v: DesignVariation): number {
-  return onlyOn(v.condition) ? v.priority - PLATFORM_PRIORITY_BONUS : v.priority
-}
-
 /** The most a priority can be, up or down (the field's own limit; the platform bonus is on top). */
 export const MAX_PLAIN_PRIORITY = 100
+
+/**
+ * A platform-limited look the editor boosted (its number is the bonus plus a number the field
+ * allows). A look saved before the bonus existed (a platform condition, any small priority) is
+ * not: its number is shown and kept as it is.
+ */
+export const isBoosted = (v: Pick<DesignVariation, 'condition' | 'priority'>): boolean =>
+  onlyOn(v.condition) !== null && v.priority >= PLATFORM_PRIORITY_BONUS - MAX_PLAIN_PRIORITY
+
+/** The priority people see: without the bonus a platform-limited look gets over the others. */
+export function plainPriority(v: DesignVariation): number {
+  return isBoosted(v) ? v.priority - PLATFORM_PRIORITY_BONUS : v.priority
+}
 
 /** The look with this priority (a platform-limited look keeps its bonus). */
 export function withPriority(v: DesignVariation, plain: number): DesignVariation {

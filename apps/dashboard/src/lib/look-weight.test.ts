@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { baseLook, type DesignVariation } from '@ferrocast/api'
-import { chanceOf, reorderLooks, reorderLooksAt, withChance, withPriority } from './look-weight'
+import { PLATFORM_PRIORITY_BONUS } from './event-platforms'
+import {
+  chanceOf,
+  plainPriority,
+  reorderLooks,
+  reorderLooksAt,
+  withChance,
+  withPriority,
+} from './look-weight'
 
 const v = (extra: Partial<DesignVariation> = {}): DesignVariation => ({
   id: 'a',
@@ -36,9 +44,9 @@ describe('a look’s priority', () => {
   it('a platform-limited look keeps its bonus over every platform when the number changes', () => {
     const onKick = v({
       condition: { type: 'platform_is', platform: 'kick' },
-      priority: 105,
+      priority: PLATFORM_PRIORITY_BONUS + 5,
     })
-    expect(withPriority(onKick, 7).priority).toBe(107)
+    expect(withPriority(onKick, 7).priority).toBe(PLATFORM_PRIORITY_BONUS + 7)
     expect(withPriority(v(), 7).priority).toBe(7)
   })
 })
@@ -62,7 +70,7 @@ describe('look order', () => {
   it('keeps the default look last and at 0, and a platform look keeps its bonus', () => {
     const out = reorderLooks([a, kick, def], 'a', 'k')
     expect(out.map((x) => x.id)).toEqual(['k', 'a', 'd'])
-    expect(out.find((x) => x.id === 'k')!.priority).toBeGreaterThanOrEqual(100)
+    expect(out.find((x) => x.id === 'k')!.priority).toBeGreaterThanOrEqual(PLATFORM_PRIORITY_BONUS)
     expect(out.find((x) => x.id === 'd')!.priority).toBe(0)
   })
   it('an unknown id changes nothing but the numbering', () => {
@@ -81,6 +89,31 @@ describe('look order', () => {
   })
 })
 
+describe('plainPriority (review #13)', () => {
+  const only = (priority: number) =>
+    ({
+      id: 'k',
+      name: 'K',
+      condition: { type: 'platform_is', platform: 'twitch' },
+      priority,
+      look: {},
+    }) as never
+  it('shows a saved platform look’s own priority as it is: it never had the bonus', () => {
+    // Looks saved by 4.1 (WhenBuilder) with a platform condition and any number.
+    for (const n of [10, 0, -50, 100, 99, 250, -300]) expect(plainPriority(only(n))).toBe(n)
+  })
+  it('takes the bonus off a look the editor limited to a platform, so the field round-trips', () => {
+    for (const n of [-100, -1, 0, 7, 100]) {
+      const set = withPriority(only(0), n) as { priority: number }
+      expect(plainPriority(set as never)).toBe(n)
+    }
+  })
+  it('a platform look still beats every plain look the field can make', () => {
+    const top = (withPriority(only(0), -100) as { priority: number }).priority
+    expect(top).toBeGreaterThan(100)
+  })
+})
+
 describe('withPriority', () => {
   const v = {
     id: 'a',
@@ -96,6 +129,8 @@ describe('withPriority', () => {
   })
   it('a look limited to a platform keeps its bonus on top of the held number', () => {
     const only = { ...(v as object), condition: { type: 'platform_is', platform: 'kick' } } as never
-    expect((withPriority(only, 500) as { priority: number }).priority).toBe(200)
+    expect((withPriority(only, 500) as { priority: number }).priority).toBe(
+      PLATFORM_PRIORITY_BONUS + 100,
+    )
   })
 })
