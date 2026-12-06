@@ -327,7 +327,7 @@ test.describe('picking a character replays the preview', () => {
 test.describe('Live and Play once are different', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
-  // The least opacity the alert's card reaches over `ms`: an exit fades it out, a held alert never dims.
+  // The least opacity the alert's card reaches over `ms`: a held alert never dims.
   const dimmest = (page: Page, ms: number) =>
     page.evaluate(
       (ms) =>
@@ -366,9 +366,13 @@ test.describe('Live and Play once are different', () => {
     await page.getByRole('tab', { name: 'Look' }).click()
     await page.getByRole('radiogroup', { name: 'Character' }).getByRole('radio').first().click()
     expect(await dimmest(page, 11_000), 'Live faded the alert out').toBeGreaterThan(0.9)
-    // Play once: it plays in at once and goes through its exit.
+    // Play once: the stage marks the run (data-playing) from the entrance until its exit has
+    // finished. That is watched rather than the exit's dip in opacity, which a loaded machine, drawing
+    // only a few frames a second, can skip between two frames.
+    const run = page.locator('[data-playing]')
     await bar(page).getByRole('button', { name: 'Play once' }).click()
-    expect(await dimmest(page, 11_000), 'Play once never played the exit').toBeLessThan(0.5)
+    await expect(run, 'Play once never played').toHaveCount(1)
+    await expect(run, 'Play once never played the exit').toHaveCount(0, { timeout: 20_000 })
   })
 })
 
