@@ -9,7 +9,19 @@ async function seriousA11y(page: Page) {
     .analyze()
   return r.violations
     .filter((v) => v.impact === 'serious' || v.impact === 'critical')
-    .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)
+    .map(
+      (v) =>
+        `${v.id}: ${v.nodes
+          .map((n) => {
+            // The measured colours say whether a contrast failure is a real pair or a sample taken
+            // mid-transition (they are the first thing needed to find the cause of a flake).
+            const d = n.any.find((c) => c.id === 'color-contrast')?.data as
+              { fgColor?: string; bgColor?: string; contrastRatio?: number } | undefined
+            const measured = d ? ` [${d.fgColor} on ${d.bgColor}, ${d.contrastRatio}]` : ''
+            return n.target.join(' ') + measured
+          })
+          .join(', ')}`,
+    )
 }
 
 test.describe('My links, real labels, and token resolution', () => {
