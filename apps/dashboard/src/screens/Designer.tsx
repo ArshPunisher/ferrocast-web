@@ -43,6 +43,7 @@ import {
   type Condition,
   type Design,
   type DesignVariation,
+  type Variation,
   type EventKey,
   type Media,
   type Platform,
@@ -403,7 +404,18 @@ export function AlertDesigner({
     alerts.adopt,
   )
   const dirty = JSON.stringify(draft) !== JSON.stringify(design)
-  const leaving = useLeaveGuard(dirty)
+  // Custom code written and not saved yet (by rule and look): it lives here so that another tab
+  // or event does not throw it away, and leaving the page asks first.
+  const [codeDrafts, setCodeDrafts] = useState<ReadonlyMap<string, Variation>>(new Map())
+  const setCodeDraft = (key: string, v: Variation | null) =>
+    setCodeDrafts((prev) => {
+      if (!v && !prev.has(key)) return prev
+      const next = new Map(prev)
+      if (v) next.set(key, v)
+      else next.delete(key)
+      return next
+    })
+  const leaving = useLeaveGuard(dirty || codeDrafts.size > 0)
   // A custom rule is saved through the rules API (its looks are the rule's variations).
   const saveRule = async (d: AlertDesign): Promise<Design | undefined> => {
     if (!rm) return undefined
@@ -891,6 +903,8 @@ export function AlertDesigner({
       }
       platform={rm ? (rm.platforms[0] ?? 'twitch') : (codeTarget?.platform ?? 'twitch')}
       busy={switches.busyAction?.startsWith('code:') ?? false}
+      drafts={codeDrafts}
+      onDraft={setCodeDraft}
       onSave={(ruleId, lookId, patch) =>
         // Under "All platforms" the shared rule is what is edited; under one platform, that
         // platform gets its own copy first.
@@ -1436,13 +1450,21 @@ export function AlertDesigner({
         open={leaving.pending !== null}
         onClose={leaving.stay}
         size="sm"
-        title={rm ? 'Save your changes first?' : 'Save your design first?'}
+        title={
+          codeDrafts.size > 0
+            ? 'Leave without saving your custom code?'
+            : rm
+              ? 'Save your changes first?'
+              : 'Save your design first?'
+        }
         description={
-          rm
-            ? 'You changed this rule. Alerts keep using the saved version until you save.'
-            : design.built_in
-              ? 'Your changes to this built-in only stay if you save them as your own copy.'
-              : 'You changed this design. Overlays keep the saved version until you save.'
+          codeDrafts.size > 0
+            ? 'Custom code is saved with its own Save custom code button (Advanced tab). Stay to save it, or Discard to drop it.'
+            : rm
+              ? 'You changed this rule. Alerts keep using the saved version until you save.'
+              : design.built_in
+                ? 'Your changes to this built-in only stay if you save them as your own copy.'
+                : 'You changed this design. Overlays keep the saved version until you save.'
         }
         footer={
           <>
@@ -1453,18 +1475,21 @@ export function AlertDesigner({
               variant="secondary"
               onClick={() => {
                 h.reset(design)
+                setCodeDrafts(new Map())
                 leaving.leave()
               }}
             >
               Discard
             </Button>
-            <Button
-              variant="primary"
-              busy={saving === 'save'}
-              onClick={() => void save(draft).then((d) => d && leaving.leave())}
-            >
-              {design.built_in ? 'Save my copy' : 'Save and leave'}
-            </Button>
+            {codeDrafts.size === 0 && (
+              <Button
+                variant="primary"
+                busy={saving === 'save'}
+                onClick={() => void save(draft).then((d) => d && leaving.leave())}
+              >
+                {design.built_in ? 'Save my copy' : 'Save and leave'}
+              </Button>
+            )}
           </>
         }
       />

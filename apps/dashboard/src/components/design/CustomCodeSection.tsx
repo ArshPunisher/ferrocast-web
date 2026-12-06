@@ -25,6 +25,8 @@ export function CustomCodeSection({
   platform,
   busy,
   onSave,
+  drafts,
+  onDraft,
 }: {
   /** The rule that answers this event (none until its switch has been turned on once). */
   rule: AlertRule | null
@@ -32,6 +34,12 @@ export function CustomCodeSection({
   platform: Platform
   busy: boolean
   onSave: (ruleId: string, variationId: string, patch: Partial<Variation>) => Promise<unknown>
+  /**
+   * Code being written and not saved yet, by `rule:look`. It lives with the editor, not here, so
+   * switching tab or event does not throw it away and leaving the page can ask first.
+   */
+  drafts: ReadonlyMap<string, Variation>
+  onDraft: (key: string, draft: Variation | null) => void
 }) {
   const [vid, setVid] = useState<string | null>(null)
   if (!rule)
@@ -47,8 +55,11 @@ export function CustomCodeSection({
     return <p className="m-0 text-[14.5px] text-text-3">This rule has no looks to add code to.</p>
   return (
     <Inner
-      // The panel starts again from the saved copy after a save, and for another look or rule.
-      key={`${rule.id}:${shown.id}:${codeOf(shown)}`}
+      // Another look or rule is another panel.
+      key={`${rule.id}:${shown.id}`}
+      draftKey={`${rule.id}:${shown.id}`}
+      draft={drafts.get(`${rule.id}:${shown.id}`) ?? null}
+      onDraft={onDraft}
       rule={rule}
       saved={shown}
       platform={platform}
@@ -75,6 +86,9 @@ export function CustomCodeSection({
 function Inner({
   rule,
   saved,
+  draftKey,
+  draft: kept,
+  onDraft,
   platform,
   busy,
   onSave,
@@ -82,12 +96,17 @@ function Inner({
 }: {
   rule: AlertRule
   saved: Variation
+  draftKey: string
+  draft: Variation | null
+  onDraft: (key: string, draft: Variation | null) => void
   platform: Platform
   busy: boolean
   onSave: (ruleId: string, variationId: string, patch: Partial<Variation>) => Promise<unknown>
   picker: React.ReactNode
 }) {
-  const [draft, setDraft] = useState<Variation>(saved)
+  const draft = kept ?? saved
+  // Back to the saved code is not a change worth keeping or asking about.
+  const setDraft = (v: Variation) => onDraft(draftKey, codeOf(v) === codeOf(saved) ? null : v)
   const dirty = codeOf(draft) !== codeOf(saved)
   const problem = useMemo(() => {
     if (draft.custom_enabled) {
@@ -133,7 +152,12 @@ function Inner({
         />
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button size="sm" variant="ghost" disabled={!dirty || busy} onClick={() => setDraft(saved)}>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={!dirty || busy}
+          onClick={() => onDraft(draftKey, null)}
+        >
           Discard code changes
         </Button>
         <Button
@@ -146,7 +170,10 @@ function Inner({
               rule.id,
               saved.id,
               Object.fromEntries(CODE_FIELDS.map((k) => [k, draft[k]])),
-            )
+            ).then((done) => {
+              // Saved: the draft is the saved code now. A refused save keeps it for another try.
+              if (done) onDraft(draftKey, null)
+            })
           }
         >
           Save custom code

@@ -122,6 +122,50 @@ test.describe('custom code in the A2 editor', () => {
     )
   })
 
+  // Review #5: code written and not saved was thrown away by switching tab, or by leaving.
+  test('unsaved custom code survives a tab or event switch, and leaving asks first', async ({
+    page,
+  }) => {
+    await openCode(page)
+    await page.getByRole('switch', { name: 'Use custom HTML & CSS' }).click()
+    await page.getByLabel('Custom HTML', { exact: true }).fill('<p id="viewer">Kept {name}</p>')
+    await expect(saveCode(page)).toBeEnabled()
+    await page.getByRole('tab', { name: 'Look' }).click()
+    await page.getByRole('tab', { name: 'Advanced' }).click()
+    await expect(page.getByLabel('Custom HTML', { exact: true })).toHaveValue(
+      '<p id="viewer">Kept {name}</p>',
+    )
+    await expect(saveCode(page)).toBeEnabled()
+    // Another event and back.
+    await page
+      .getByRole('navigation', { name: 'Alert events' })
+      .getByRole('button', { name: /^Raid/ })
+      .first()
+      .click()
+    await page
+      .getByRole('navigation', { name: 'Alert events' })
+      .getByRole('button', { name: /^Follow/ })
+      .first()
+      .click()
+    await page.getByRole('tab', { name: 'Advanced' }).click()
+    await expect(page.getByLabel('Custom HTML', { exact: true })).toHaveValue(
+      '<p id="viewer">Kept {name}</p>',
+    )
+    // Leaving the page asks, and says what is at stake; Stay keeps everything.
+    await page.getByRole('link', { name: 'Home' }).click()
+    const ask = page.getByRole('dialog', { name: 'Leave without saving your custom code?' })
+    await expect(ask).toBeVisible()
+    await ask.getByRole('button', { name: 'Stay' }).click()
+    await expect(page.getByLabel('Custom HTML', { exact: true })).toHaveValue(
+      '<p id="viewer">Kept {name}</p>',
+    )
+    // Saving it clears the question.
+    await saveCode(page).click()
+    await expect(page.getByText(/Custom code saved/)).toBeVisible()
+    await page.getByRole('link', { name: 'Home' }).click()
+    await expect(page).toHaveURL(/#\/home/)
+  })
+
   test('a custom rule has it too, and a refused save says why', async ({ page }) => {
     await open(page, 'alerts')
     await page
