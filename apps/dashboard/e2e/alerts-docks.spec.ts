@@ -44,14 +44,23 @@ for (const [width, height] of [
       await page.mouse.move(lb2.x + 600, lb2.y + 200, { steps: 5 })
       await page.mouse.up()
       await expect.poll(() => num(left)).toBeLessThanOrEqual(360)
-      // The inspector grows when its edge is dragged left.
-      const r0 = await num(right)
+      // The inspector grows when its edge is dragged left and narrows when dragged right. It
+      // starts from its least, so the room the wide events column leaves is never the limit.
+      await right.focus()
+      await page.keyboard.press('Home')
+      await expect(right).toHaveAttribute('aria-valuenow', '300')
       const rb = (await right.boundingBox())!
       await page.mouse.move(rb.x + rb.width / 2, rb.y + 200)
       await page.mouse.down()
-      await page.mouse.move(rb.x + rb.width / 2 - 50, rb.y + 200, { steps: 5 })
+      await page.mouse.move(rb.x + rb.width / 2 - 30, rb.y + 200, { steps: 5 })
       await page.mouse.up()
-      await expect(right).toHaveAttribute('aria-valuenow', String(r0 + 50))
+      await expect(right).toHaveAttribute('aria-valuenow', '330')
+      const rb2 = (await right.boundingBox())!
+      await page.mouse.move(rb2.x + rb2.width / 2, rb2.y + 200)
+      await page.mouse.down()
+      await page.mouse.move(rb2.x + rb2.width / 2 + 10, rb2.y + 200, { steps: 5 })
+      await page.mouse.up()
+      await expect(right).toHaveAttribute('aria-valuenow', '320')
       await expect.poll(() => noSideScroll(page)).toBe(true)
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight))
@@ -65,10 +74,12 @@ for (const [width, height] of [
       const right = page.getByRole('separator', { name: 'Resize the inspector column' })
       const def = await num(right)
       await right.focus()
-      await page.keyboard.press('ArrowLeft')
-      await expect(right).toHaveAttribute('aria-valuenow', String(def + 16))
+      await page.keyboard.press('ArrowRight')
+      await expect(right).toHaveAttribute('aria-valuenow', String(def - 16))
       await page.keyboard.press('Shift+ArrowRight')
-      await expect(right).toHaveAttribute('aria-valuenow', String(def + 16 - 48))
+      await expect(right).toHaveAttribute('aria-valuenow', String(def - 64))
+      await page.keyboard.press('Shift+ArrowLeft')
+      await expect(right).toHaveAttribute('aria-valuenow', String(def - 16))
       await page.keyboard.press('End')
       await expect.poll(() => num(right)).toBeLessThanOrEqual(520)
       await page.keyboard.press('Home')
@@ -88,11 +99,67 @@ for (const [width, height] of [
   })
 }
 
+test.describe('the inspector opens wide enough for the Character tiles', () => {
+  test.skip(({ isMobile }) => isMobile, 'desktop layout')
+
+  test('about 440 wide at 1440, and the preview keeps 55% of what the events column leaves', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await open(page, 'alerts/follow')
+    const right = page.getByRole('separator', { name: 'Resize the inspector column' })
+    await expect(right).toHaveAttribute('aria-valuenow', /^(43\d|44\d)$/)
+    const m = await page.evaluate(() => {
+      const w = (s: string) => document.querySelector(s)!.getBoundingClientRect().width
+      return {
+        editor: w('[data-testid="alerts-editor"]'),
+        left: w('aside[aria-label="Events"]'),
+        inspector: w('section[aria-label="Inspector"]'),
+        stage: w('[data-testid="alerts-editor"] > div:nth-child(2)'),
+      }
+    })
+    expect(Math.abs(m.inspector - 440)).toBeLessThanOrEqual(4)
+    expect(m.stage / (m.editor - m.left)).toBeGreaterThanOrEqual(0.54)
+    // The Character tiles are not cramped: each is at least 150 px wide.
+    const tile = await page
+      .getByRole('radiogroup', { name: 'Character' })
+      .getByRole('radio')
+      .first()
+      .boundingBox()
+    expect(tile?.width ?? 0).toBeGreaterThanOrEqual(150)
+  })
+
+  test('at 1280 it gives some back, so the preview still keeps its share', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await open(page, 'alerts/follow')
+    await expect(page.getByTestId('alerts-editor')).toBeVisible()
+    const m = await page.evaluate(() => {
+      const w = (s: string) => document.querySelector(s)!.getBoundingClientRect().width
+      return {
+        editor: w('[data-testid="alerts-editor"]'),
+        left: w('aside[aria-label="Events"]'),
+        inspector: w('section[aria-label="Inspector"]'),
+        stage: w('[data-testid="alerts-editor"] > div:nth-child(2)'),
+      }
+    })
+    expect(m.inspector).toBeLessThan(440)
+    expect(m.inspector).toBeGreaterThanOrEqual(300)
+    expect(m.stage / (m.editor - m.left)).toBeGreaterThanOrEqual(0.54)
+  })
+})
+
 test.describe('the columns at other sizes', () => {
   test.skip(({ isMobile }) => isMobile, 'desktop layout')
 
   test('below 1280px there are no handles (the layout stacks)', async ({ page }) => {
     await page.setViewportSize({ width: 1100, height: 800 })
+    await open(page, 'alerts/follow')
+    await expect(page.getByTestId('alerts-editor')).toBeVisible()
+    await expect(page.getByRole('separator', { name: /Resize the/ })).toHaveCount(0)
+  })
+
+  test('on a phone there is no handle (the inspector is a bottom sheet)', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 })
     await open(page, 'alerts/follow')
     await expect(page.getByTestId('alerts-editor')).toBeVisible()
     await expect(page.getByRole('separator', { name: /Resize the/ })).toHaveCount(0)

@@ -183,7 +183,8 @@ describe('useDockWidth & DockHandle stability', () => {
     }
 
     await act(async () => root!.render(<Harness />))
-    expect(latest).toEqual({ l: 360, r: 520 })
+    // The stage keeps 55% of what the events column leaves, so the inspector is held to 391.
+    expect(latest).toEqual({ l: 360, r: 391 })
 
     // Unfold sidebar (240px) AND shrink viewport to 1200px -> room = 960, max sum = 580
     await act(async () => {
@@ -194,7 +195,7 @@ describe('useDockWidth & DockHandle stability', () => {
 
     expect(960 - latest.l - latest.r).toBeGreaterThanOrEqual(MIN_STAGE)
     expect(latest.l).toBeGreaterThan(LEFT_DOCK.min)
-    expect(latest.r).toBeGreaterThan(RIGHT_DOCK.min)
+    expect(latest.r).toBeGreaterThanOrEqual(RIGHT_DOCK.min)
     document.documentElement.removeAttribute('style')
   })
 

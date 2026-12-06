@@ -49,7 +49,9 @@ describe('dock widths', () => {
   })
 
   it('clampDockPair trims both docks proportionally when room shrinks', () => {
-    const [l, r] = clampDockPair(LEFT_DOCK, RIGHT_DOCK, 360, 520, 960)
+    // (Without the stage-share rule, which has its own tests below.)
+    const { stageShare: _share, ...loose } = RIGHT_DOCK
+    const [l, r] = clampDockPair(LEFT_DOCK, loose, 360, 520, 960)
     expect(960 - l - r).toBeGreaterThanOrEqual(MIN_STAGE)
     expect(l).toBeGreaterThan(LEFT_DOCK.min)
     expect(r).toBeGreaterThan(RIGHT_DOCK.min)
@@ -58,5 +60,22 @@ describe('dock widths', () => {
       LEFT_DOCK.min,
       RIGHT_DOCK.min,
     ])
+  })
+
+  it('the inspector opens about 440 wide at 1440, and the stage keeps 55% of what the events column leaves', () => {
+    expect(RIGHT_DOCK.def).toBe(440)
+    // 1440 wide with the sidebar folded away: the room is 1380 (the editor 1332).
+    expect(clampDock(RIGHT_DOCK, RIGHT_DOCK.def, 232, 1380)).toBe(440)
+    // Narrower windows give some of it back, never taking the stage under 55%.
+    for (const room of [1220, 1288, 1380, 1548, 1860]) {
+      const w = clampDock(RIGHT_DOCK, 520, 232, room)
+      const stage = room - 48 - 232 - w - 28
+      if (w > RIGHT_DOCK.min) expect(stage / (room - 48 - 232)).toBeGreaterThanOrEqual(0.54)
+    }
+    expect(clampDock(RIGHT_DOCK, 520, 232, 1220)).toBeLessThan(440)
+  })
+
+  it('the events column has no stage share, so it is held to its own limits only', () => {
+    expect(clampDock(LEFT_DOCK, 360, 440, 1332)).toBe(360)
   })
 })

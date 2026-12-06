@@ -6,17 +6,39 @@ export interface DockSpec {
   def: number
   min: number
   max: number
+  /** The least share of the editor (left of this dock, bar the events column) the stage keeps. */
+  stageShare?: number
 }
 
 export const LEFT_DOCK: DockSpec = { key: 'fc-alerts-dock-left', def: 232, min: 200, max: 360 }
-export const RIGHT_DOCK: DockSpec = { key: 'fc-alerts-dock-right', def: 332, min: 300, max: 520 }
+export const RIGHT_DOCK: DockSpec = {
+  key: 'fc-alerts-dock-right',
+  def: 440,
+  min: 300,
+  max: 520,
+  stageShare: 0.55,
+}
 /** The stage never gets narrower than this (it keeps 16:9 and shrinks down to it). */
 export const MIN_STAGE = 380
+
+/** The two gaps between the columns of the editor grid. */
+const GRID_GAPS = 28
+/** The page's side padding: `room` (window minus sidebar) is this much wider than the editor. */
+const PAGE_PAD = 48
+
+/** The most a dock with a `stageShare` may take: the stage keeps that share of what the events column leaves. */
+export function shareCap(spec: DockSpec, otherWidth: number, room: number): number {
+  if (spec.stageShare === undefined) return Infinity
+  const rest = room - PAGE_PAD - otherWidth
+  return Math.max(spec.min, Math.round(rest * (1 - spec.stageShare)) - GRID_GAPS)
+}
 
 /** `w` held to the dock's own limits, and to the room the other dock and the stage leave. */
 export function clampDock(spec: DockSpec, w: number, otherWidth: number, room: number): number {
   const fits = Math.max(spec.min, room - otherWidth - MIN_STAGE)
-  return Math.round(Math.max(spec.min, Math.min(spec.max, fits, w)))
+  return Math.round(
+    Math.max(spec.min, Math.min(spec.max, fits, shareCap(spec, otherWidth, room), w)),
+  )
 }
 
 /** Clamps both docks together when room shrinks so neither stalls waiting on the other. */
@@ -28,7 +50,9 @@ export function clampDockPair(
   room: number,
 ): [number, number] {
   let l = Math.round(Math.max(leftSpec.min, Math.min(leftSpec.max, leftWidth)))
-  let r = Math.round(Math.max(rightSpec.min, Math.min(rightSpec.max, rightWidth)))
+  let r = Math.round(
+    Math.max(rightSpec.min, Math.min(rightSpec.max, shareCap(rightSpec, l, room), rightWidth)),
+  )
   const excess = l + r - (room - MIN_STAGE)
   if (excess <= 0) return [l, r]
   const lSlack = l - leftSpec.min
