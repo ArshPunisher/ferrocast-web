@@ -8,7 +8,7 @@ test.describe('settings: Ferrocast Pro', () => {
   test('shows Pro as not on sale yet, calmly, with nothing to buy', async ({ page }) => {
     await open(page, 'settings/pro')
     const pro = panel(page)
-    await expect(pro.getByRole('heading', { name: 'Ferrocast Pro' })).toBeVisible()
+    await expect(pro.getByRole('heading', { name: 'Plan and billing' })).toBeVisible()
     await expect(pro.getByTestId('pro-summary')).toHaveText(/launches after version 1/)
     await expect(pro.getByText('Free', { exact: true })).toBeVisible()
     await expect(pro.getByRole('button', { name: 'Continue to Razorpay' })).toHaveCount(0)

@@ -668,7 +668,7 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
     await expect
       .poll(() =>
         page.evaluate(() => {
-          const nav = document.querySelector('nav[aria-label="Settings sections"]')
+          const nav = document.querySelector('[data-settings-menu]')
           const sb = document.querySelector('footer[aria-label="Studio status"]')
           if (!nav || !sb) return Number.POSITIVE_INFINITY
           return nav.getBoundingClientRect().bottom - sb.getBoundingClientRect().top
@@ -681,7 +681,7 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
       .poll(() =>
         page.evaluate(() => {
           const hdr = document.querySelector('header')
-          const nav = document.querySelector('nav[aria-label="Settings sections"]')
+          const nav = document.querySelector('[data-settings-menu]')
           if (!hdr || !nav) return Number.NEGATIVE_INFINITY
           return nav.getBoundingClientRect().top - hdr.getBoundingClientRect().bottom
         }),

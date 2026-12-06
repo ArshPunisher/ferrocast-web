@@ -9,7 +9,9 @@ const toasts = (page: Page) => page.getByRole('region', { name: 'Notifications' 
 test('adds, tests, switches off and removes a rule', async ({ page }) => {
   await open(page, 'settings/automations', 'autoplay=0&latency=0')
   const p = page$(page)
-  await expect(p.getByRole('heading', { name: 'Automations', exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Automations', exact: true }),
+  ).toBeVisible()
   // The demo's sample: its when and steps in a few words.
   await expect(p.getByText('Clip it')).toBeVisible()
   await expect(p.getByText('!clip in chat')).toBeVisible()

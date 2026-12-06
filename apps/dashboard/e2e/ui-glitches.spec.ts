@@ -565,26 +565,15 @@ test.describe('Dialogs, toasts and screens', () => {
       .toEqual([])
   })
 
-  test('on a phone the Settings strip shows the open section', async ({ page }) => {
+  test('on a phone a Settings page opens on its own, and Back returns to the list', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 375, height: 812 })
     await open(page, 'settings/advanced')
+    await expect(page.locator('[data-settings-page="advanced"]')).toBeVisible()
+    await expect(page.locator('nav[aria-label="Settings sections"]')).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 2, name: 'Advanced' })).toBeVisible()
+    await page.getByRole('link', { name: 'Settings', exact: true }).click()
     await expect(page.locator('nav[aria-label="Settings sections"]')).toBeVisible()
-    await settled(page)
-    // The strip scrolls the open section into view smoothly: it has arrived once the section
-    // sits inside the strip.
-    await page.waitForFunction(() => {
-      const nav = document.querySelector('nav[aria-label="Settings sections"]')
-      const cur = nav?.querySelector('[aria-current="page"]')?.getBoundingClientRect()
-      const box = nav?.getBoundingClientRect()
-      return !!cur && !!box && cur.left >= box.left - 1 && cur.right <= box.right + 1
-    })
-    const m = await page.evaluate(() => {
-      const nav = document.querySelector('nav[aria-label="Settings sections"]')!
-      const cur = nav.querySelector('[aria-current="page"]')!.getBoundingClientRect()
-      const box = nav.getBoundingClientRect()
-      return { left: cur.left, right: cur.right, navLeft: box.left, navRight: box.right }
-    })
-    expect(m.left).toBeGreaterThanOrEqual(m.navLeft - 1)
-    expect(m.right).toBeLessThanOrEqual(m.navRight + 1)
   })
 })

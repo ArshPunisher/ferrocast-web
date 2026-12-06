@@ -161,7 +161,7 @@ test.describe('crash report prompt', () => {
     // Another change on this page writes the whole settings back: Always must survive it.
     await page.getByRole('link', { name: 'Appearance' }).click()
     await expect(page.getByRole('heading', { name: 'Appearance' }).first()).toBeVisible()
-    await page.getByRole('link', { name: 'Privacy' }).click()
+    await page.getByRole('link', { name: 'Backups and data' }).click()
     await expect(page.getByRole('radio', { name: 'Always' })).toBeChecked()
   })
 
@@ -339,7 +339,7 @@ test.describe('Settings › Privacy', () => {
   test('Ask, Always, Never, saved and remembered, with an (i) tip', async ({ page }) => {
     await open(page, 'settings/privacy', Q)
     await expect(
-      page.locator('#settings-privacy').getByRole('heading', { name: 'Privacy' }),
+      page.locator('#settings-privacy').getByRole('heading', { name: 'Crash reports' }),
     ).toBeVisible()
     const group = page.getByRole('radiogroup', { name: 'Send crash reports' })
     await expect(group).toBeVisible()
@@ -358,12 +358,15 @@ test.describe('Settings › Privacy', () => {
     await expect(text).toContainText('90 days')
   })
 
-  test('is a section in the list, and a phone doesn’t get it', async ({ page }) => {
+  test('is on Backups and data, and a phone doesn’t get it', async ({ page }) => {
     await open(page, 'settings/privacy', Q)
     const nav = page.getByRole('navigation', { name: 'Settings sections' })
-    await expect(nav.getByRole('link', { name: 'Privacy' })).toHaveAttribute('aria-current', 'page')
+    await expect(nav.getByRole('link', { name: 'Backups and data' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
     await open(page, 'settings', `${Q}&remote=owner`)
-    await expect(nav.getByRole('link', { name: 'Privacy' })).toHaveCount(0)
+    await expect(nav.getByRole('link', { name: 'Backups and data' })).toHaveCount(0)
   })
 
   test('at 375 px it fits', async ({ page }) => {

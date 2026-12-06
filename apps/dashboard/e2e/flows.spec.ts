@@ -554,15 +554,15 @@ test.describe('tips and settings', () => {
   })
 
   test('the main currency is saved and the TTS minimum uses it', async ({ page }) => {
-    await open(page, 'settings/appearance')
+    await open(page, 'settings/obs')
     await page.getByLabel('Main currency').selectOption('USD')
     await expect(page.getByLabel('Main currency')).toHaveValue('USD')
     // The TTS minimum's hint follows, without a reload.
-    await page.getByRole('link', { name: 'Text-to-speech' }).click()
+    await page.getByRole('link', { name: 'Voices and TTS' }).click()
     // The amounts show once reading aloud is on (Settings layout A, 10 Nov).
     await page.getByRole('switch', { name: 'Read messages aloud' }).click()
-    await expect(page.getByText('In USD (set in Appearance).')).toBeVisible()
-    await page.getByRole('link', { name: 'Appearance' }).click()
+    await expect(page.getByText('In USD (set in Going live).')).toBeVisible()
+    await page.getByRole('link', { name: 'Going live' }).click()
     await expect(page.getByLabel('Main currency')).toHaveValue('USD')
   })
 })
