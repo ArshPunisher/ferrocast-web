@@ -11,5 +11,5 @@ export default characterDesign(
     style: 'playful',
     motion: 'bouncy',
   },
-  { graphic: 'spark-buddy', media_size: 175, font_size: 27, text_delay_ms: 420, sound: 'sparkle' },
+  { graphic: 'spark-buddy', media_size: 270, font_size: 58, text_delay_ms: 420, sound: 'sparkle' },
 )

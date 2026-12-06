@@ -10,5 +10,5 @@ export default characterDesign(
     style: 'minimal',
     motion: 'smooth',
   },
-  { graphic: 'spark-glow', media_size: 117, font_size: 27, text_delay_ms: 200, sound: 'halo' },
+  { graphic: 'spark-glow', media_size: 200, font_size: 58, text_delay_ms: 200, sound: 'halo' },
 )

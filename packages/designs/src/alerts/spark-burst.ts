@@ -10,5 +10,5 @@ export default characterDesign(
     style: 'bold',
     motion: 'lively',
   },
-  { graphic: 'spark-burst', media_size: 175, font_size: 27, text_delay_ms: 520, sound: 'bloom' },
+  { graphic: 'spark-burst', media_size: 270, font_size: 58, text_delay_ms: 520, sound: 'bloom' },
 )

@@ -54,6 +54,72 @@ test(
   },
 )
 
+// Owner pick 6 Dec (design/alert-size/sizes.png, B): the built-in character alerts show about a
+// third of the stream wide (about 640 px on 1920), up from a sixth. The alerts box is 800 px wide
+// in the default overlay, so the card is measured against the 1920x1080 page.
+const CHARACTERS = [
+  'spark-buddy',
+  'spark-burst',
+  'spark-glow',
+  'spark-snap',
+  'sparky-cheers',
+  'sparky-peeks',
+  'sparky-presents',
+  'sparky-reacts',
+]
+const cardWidth = (page: Page) =>
+  page.evaluate(() => {
+    const host = document.querySelector('.fc-design-host')
+    return host?.shadowRoot?.querySelector('.fa')?.getBoundingClientRect().width ?? 0
+  })
+
+for (const slug of CHARACTERS) {
+  test(`${slug} shows 30 to 36 percent of the stream width`, async ({ page }) => {
+    await open(page)
+    await page.evaluate(async (id) => {
+      const d = (window as unknown as { __ferroDemo: Demo }).__ferroDemo
+      await d.client.testAlert({ kind: 'follow', design_id: `builtin.${id}` })
+    }, slug)
+    await expect.poll(() => inAlert(page, '.fa')).toBe(1)
+    // The letters rise in and the card settles; wait until the width stops moving.
+    await page.waitForTimeout(2500)
+    const share = (await cardWidth(page)) / 1920
+    expect(share).toBeGreaterThanOrEqual(0.3)
+    expect(share).toBeLessThanOrEqual(0.36)
+  })
+}
+
+test('a copy saved at the old size keeps it, and the size control still works', async ({
+  page,
+}) => {
+  await open(page)
+  const sizes = await page.evaluate(async () => {
+    type Look = { media_size: number; font: { size: number } }
+    type Full = {
+      schema: number
+      content: { events: Record<string, { variations: { look: Look }[] }> }
+    }
+    const d = (
+      window as unknown as { __ferroDemo: Demo & { client: { design(id: string): Promise<Full> } } }
+    ).__ferroDemo
+    const mine = await d.client.duplicateDesign('builtin.sparky-peeks')
+    const full = (await d.client.design(mine.id)) as unknown as Full
+    const looks = Object.values(full.content.events).flatMap((e) => e.variations.map((v) => v.look))
+    const builtin = looks[0]?.media_size ?? 0
+    for (const l of looks) {
+      l.media_size = 158
+      l.font.size = 30
+    }
+    await d.client.saveDesign(full)
+    await d.client.testAlert({ kind: 'follow', design_id: mine.id })
+    return { builtin }
+  })
+  expect(sizes.builtin).toBeGreaterThan(158)
+  await expect.poll(() => inAlert(page, '.fa')).toBe(1)
+  await page.waitForTimeout(2500)
+  expect((await cardWidth(page)) / 1920).toBeLessThan(0.25)
+})
+
 test('your own copy plays without the mark', async ({ page }) => {
   await open(page)
   await page.evaluate(async () => {

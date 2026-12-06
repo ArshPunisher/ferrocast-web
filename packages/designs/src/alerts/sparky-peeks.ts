@@ -12,8 +12,8 @@ export default characterDesign(
   },
   {
     graphic: 'sparky-peeks',
-    media_size: 158,
-    font_size: 30,
+    media_size: 270,
+    font_size: 56,
     text_delay_ms: 760,
     sound: 'wink',
     palette: BRAND_MIX,
