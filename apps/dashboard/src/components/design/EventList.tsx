@@ -50,6 +50,21 @@ export interface CustomRules {
   busy: string | null
 }
 
+/**
+ * A Move button that has just reached its end of the list turns disabled and drops focus to the
+ * page; the keyboard goes to the other direction's button of the same look instead (after the
+ * move has been drawn).
+ */
+function focusMove(lookId: string, dir: 'up' | 'down'): void {
+  requestAnimationFrame(() =>
+    document
+      .querySelector<HTMLElement>(
+        `[data-move-look="${CSS.escape(lookId)}"][data-move-dir="${dir}"]`,
+      )
+      ?.focus(),
+  )
+}
+
 export function EventList({
   design,
   event,
@@ -400,7 +415,13 @@ function LookList({
                   variant="ghost"
                   label={`Move ${v.name || 'look'} up`}
                   disabled={si === 0}
-                  onClick={() => onMoveLook?.(v.id, special[si - 1]!.id)}
+                  data-move-look={v.id}
+                  data-move-dir="up"
+                  onClick={() => {
+                    onMoveLook?.(v.id, special[si - 1]!.id)
+                    // At the top it can only go down: focus goes there, not to the page.
+                    if (si - 1 === 0) focusMove(v.id, 'down')
+                  }}
                 >
                   <ArrowUp size={13} />
                 </IconButton>
@@ -409,7 +430,12 @@ function LookList({
                   variant="ghost"
                   label={`Move ${v.name || 'look'} down`}
                   disabled={si === special.length - 1}
-                  onClick={() => onMoveLook?.(v.id, special[si + 1]!.id)}
+                  data-move-look={v.id}
+                  data-move-dir="down"
+                  onClick={() => {
+                    onMoveLook?.(v.id, special[si + 1]!.id)
+                    if (si + 1 === special.length - 1) focusMove(v.id, 'up')
+                  }}
                 >
                   <ArrowDown size={13} />
                 </IconButton>
