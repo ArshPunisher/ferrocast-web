@@ -93,6 +93,35 @@ test.describe('custom code in the A2 editor', () => {
     await expect(saveCode(page)).toBeDisabled()
   })
 
+  // Review #3: with the list filtered to one platform, custom code was written on the rule every
+  // platform shares, so Twitch and YouTube alerts silently changed too.
+  test('custom code saved for one platform leaves the other platforms on the shared rule alone', async ({
+    page,
+  }) => {
+    await open(page, 'alerts')
+    await page.getByRole('combobox', { name: 'Show alerts for' }).click()
+    await page
+      .getByRole('listbox', { name: 'Show alerts for' })
+      .getByRole('option', { name: 'Kick' })
+      .click()
+    await page.getByRole('tab', { name: 'Advanced' }).click()
+    await page.getByRole('switch', { name: 'Use custom HTML & CSS' }).click()
+    await page.getByLabel('Custom HTML', { exact: true }).fill('<p id="viewer">Hi {name}</p>')
+    await saveCode(page).click()
+    await expect(page.getByText(/Custom code saved/)).toBeVisible()
+    const rules = await demo<
+      { id: string; platforms: string[]; variations: { custom_enabled?: boolean }[] }[]
+    >(page, '(d) => d.rules.filter((r) => r.kinds.includes("follow"))')
+    const custom = rules.filter((r) => r.variations.some((v) => v.custom_enabled))
+    // Only a rule that is Kick's own carries the code.
+    expect(custom.length).toBeGreaterThan(0)
+    for (const r of custom) expect(r.platforms).toEqual(['kick'])
+    const others = rules.filter((r) => !r.variations.some((v) => v.custom_enabled))
+    expect(others.some((r) => r.platforms.length === 0 || r.platforms.includes('twitch'))).toBe(
+      true,
+    )
+  })
+
   test('a custom rule has it too, and a refused save says why', async ({ page }) => {
     await open(page, 'alerts')
     await page

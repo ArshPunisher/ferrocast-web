@@ -197,8 +197,17 @@ export function useEventSwitches(
         }),
       { once: true, ...(success ? { success } : {}) },
     )
-  /** Writes some fields of one look of a rule (its custom code) onto the rule's newest copy. */
-  const saveRuleLook = (ruleId: string, lookId: string, patch: Partial<Variation>) =>
+  /**
+   * Writes some fields of one look of a rule (its custom code) onto the rule's newest copy. With a
+   * `target` (an event's own platform filter) a rule shared with other platforms or events is
+   * copied for that platform first, so the others are not changed (as the event switches do).
+   */
+  const saveRuleLook = (
+    ruleId: string,
+    lookId: string,
+    patch: Partial<Variation>,
+    target?: RuleTarget,
+  ) =>
     run(
       `code:${ruleId}`,
       () =>
@@ -208,11 +217,13 @@ export function useEventSwitches(
           if (!rule) throw new Error('That rule is gone. Reload the page.')
           if (!rule.variations.some((v) => v.id === lookId))
             throw new Error('That look is gone. Reload the page.')
-          const next = {
-            ...rule,
-            variations: rule.variations.map((v) => (v.id === lookId ? { ...v, ...patch } : v)),
+          const variations = rule.variations.map((v) => (v.id === lookId ? { ...v, ...patch } : v))
+          if (target) {
+            const after = await writeRule(current, rule, target, { variations })
+            publish(after)
+            return after.find((r) => r.id === ruleId) ?? rule
           }
-          const saved = await client.saveAlertRule(next)
+          const saved = await client.saveAlertRule({ ...rule, variations })
           publish(current.map((r) => (r.id === ruleId ? saved : r)))
           return saved
         }),

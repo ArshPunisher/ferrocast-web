@@ -891,7 +891,16 @@ export function AlertDesigner({
       }
       platform={rm ? (rm.platforms[0] ?? 'twitch') : (codeTarget?.platform ?? 'twitch')}
       busy={switches.busyAction?.startsWith('code:') ?? false}
-      onSave={switches.saveRuleLook}
+      onSave={(ruleId, lookId, patch) =>
+        // Under "All platforms" the shared rule is what is edited; under one platform, that
+        // platform gets its own copy first.
+        switches.saveRuleLook(
+          ruleId,
+          lookId,
+          patch,
+          platform === 'all' ? undefined : (codeTarget ?? undefined),
+        )
+      }
     />
   ) : null
   const legacyLooks = olderLooks ? platformLookCount(draft) : 0
