@@ -12,7 +12,7 @@ import { buildDesignAlert, playBuiltin, type DesignAlert } from '@ferrocast/over
 import type { RenderedAlert } from '@ferrocast/api'
 import { cx } from '@ferrocast/ui'
 
-export type Scene = 'game' | 'light' | 'checker'
+export type Scene = 'game' | 'light' | 'checker' | 'colour'
 
 export interface StageTick {
   phase: 'idle' | 'in' | 'hold' | 'out'
@@ -37,13 +37,30 @@ const FIT_FILL = 0.85
 const FIT_MAX_ZOOM = 3
 
 /** A backdrop that reads like a game behind the alert, so contrast looks like it will on stream. */
-function Backdrop({ scene, shot }: { scene: Scene; shot?: string | null }) {
+function Backdrop({
+  scene,
+  shot,
+  colour,
+}: {
+  scene: Scene
+  shot?: string | null
+  colour?: string | undefined
+}) {
   if (shot)
     return (
       <div
         aria-hidden="true"
         className="absolute inset-0 bg-[#0d1016] bg-cover bg-center"
         style={{ backgroundImage: `url("${shot.replace(/["\\]/g, '')}")` }}
+      />
+    )
+  if (scene === 'colour')
+    return (
+      <div
+        aria-hidden="true"
+        data-testid="backdrop-colour"
+        className="absolute inset-0"
+        style={{ backgroundColor: colour ?? '#181818' }}
       />
     )
   if (scene === 'checker')
@@ -77,6 +94,7 @@ function Backdrop({ scene, shot }: { scene: Scene; shot?: string | null }) {
 export function DesignStage({
   alert,
   scene = 'game',
+  colour,
   shot = null,
   autoplay = false,
   loop = false,
@@ -96,6 +114,8 @@ export function DesignStage({
 }: {
   alert: RenderedAlert | null
   scene?: Scene
+  /** The flat colour behind the alert when `scene` is `colour`. */
+  colour?: string | undefined
   /** A screenshot of the streamer's scene to preview over (an object URL). */
   shot?: string | null
   autoplay?: boolean
@@ -363,7 +383,7 @@ export function DesignStage({
       aria-label={label}
     >
       <div ref={frame} className={fill ? 'absolute inset-0' : 'relative aspect-video w-full'}>
-        <Backdrop scene={scene} shot={shot} />
+        <Backdrop scene={scene} shot={shot} colour={colour} />
         <div
           ref={box}
           className={real ? 'absolute top-0 left-0 origin-top-left' : 'absolute inset-0'}

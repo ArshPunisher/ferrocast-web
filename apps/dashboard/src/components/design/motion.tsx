@@ -71,6 +71,7 @@ import { mountMotionSwatch, type SwatchKind } from '@ferrocast/overlays'
 import { Button, Segmented, Select, Switch, cx, toast } from '@ferrocast/ui'
 import { Range, type SectionProps } from './inspector'
 import type { Scene, StageTick } from './DesignStage'
+import { BackdropColour } from './BackdropColour'
 import { tempoOf } from '../../lib/tempo'
 
 /** What the Motion area needs from the designer around it (the stage and the test bar). */
@@ -80,6 +81,9 @@ export interface MotionStage {
   onSound: () => void
   scene: Scene
   onScene: (s: Scene) => void
+  /** The flat colour behind the alert on the Colour backdrop. */
+  colour: string
+  onColour: (hex: string) => void
   /** A screenshot to preview over (an object URL), or null for the built-in backdrops. */
   onShot: (url: string | null) => void
   amount: number | null
@@ -862,6 +866,7 @@ export function MotionSection({
                   { value: 'game', label: 'Game' },
                   { value: 'light', label: 'Bright' },
                   { value: 'checker', label: 'Clear' },
+                  { value: 'colour', label: 'Colour' },
                 ]}
                 onChange={(s) => {
                   stage.onShot(null)
@@ -882,6 +887,9 @@ export function MotionSection({
                 />
               </label>
             </div>
+            {stage.scene === 'colour' && (
+              <BackdropColour value={stage.colour} onChange={stage.onColour} />
+            )}
             {shotErr && (
               <p role="alert" className="text-[14px] text-danger">
                 {shotErr}

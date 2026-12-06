@@ -70,6 +70,8 @@ import {
   type StageHandle,
   type StageTick,
 } from '../components/design/DesignStage'
+import { BackdropColour } from '../components/design/BackdropColour'
+import { readBackdropColour, saveBackdropColour } from '../lib/backdrop-colour'
 import { Timeline } from '../components/design/Timeline'
 import { EventList } from '../components/design/EventList'
 import { MotionSection, type MotionStage } from '../components/design/motion'
@@ -110,6 +112,13 @@ import { previewMediaUrl } from '../lib/media-url'
 import { unlockAudio, unlockImpactAudio } from '@ferrocast/overlays'
 
 export type DesignerView = 'stage' | 'guided'
+const SCENE_NAME: Record<Scene, string> = {
+  game: 'Game',
+  light: 'Bright',
+  checker: 'Clear',
+  colour: 'Colour',
+}
+
 const VIEW_KEY = 'fc.designer.view'
 
 export function readView(): DesignerView {
@@ -283,6 +292,11 @@ function AlertDesigner({
   const [amount, setAmount] = useState<number | null>(null)
   const [longName, setLongName] = useState(false)
   const [scene, setScene] = useState<Scene>('game')
+  const [colour, setColourState] = useState(readBackdropColour)
+  const setColour = (hex: string) => {
+    setColourState(hex)
+    saveBackdropColour(hex)
+  }
   // A screenshot of the streamer's own scene to preview over (an object URL, never uploaded).
   const [shot, setShot] = useState<string | null>(null)
   useEffect(() => () => void (shot && URL.revokeObjectURL(shot)), [shot])
@@ -552,11 +566,19 @@ function AlertDesigner({
           variant="secondary"
           icon={<Monitor size={14} />}
           onClick={() =>
-            setScene((s) => (s === 'game' ? 'light' : s === 'light' ? 'checker' : 'game'))
+            setScene(
+              scene === 'game'
+                ? 'light'
+                : scene === 'light'
+                  ? 'checker'
+                  : scene === 'checker'
+                    ? 'colour'
+                    : 'game',
+            )
           }
-          aria-label={`Backdrop: ${scene}. Change backdrop`}
+          aria-label={`Backdrop: ${SCENE_NAME[scene]}. Change backdrop`}
         >
-          {scene === 'game' ? 'Game' : scene === 'light' ? 'Bright' : 'Clear'}
+          {SCENE_NAME[scene]}
         </Button>
         <Button
           size="sm"
@@ -568,6 +590,9 @@ function AlertDesigner({
           {framing === 'fit' ? 'Fit' : 'Real size'}
         </Button>
       </div>
+      {scene === 'colour' && !shot && (
+        <BackdropColour value={colour} onChange={setColour} className="absolute top-12 left-2.5" />
+      )}
       <div className="absolute top-2.5 right-2.5 flex gap-1">
         <IconButton
           size="sm"
@@ -675,6 +700,7 @@ function AlertDesigner({
     <DesignStage
       alert={alert}
       scene={scene}
+      colour={colour}
       shot={shot}
       sound={sound}
       // Every change replays the alert, so the effect of a setting is seen (and heard).
@@ -704,6 +730,8 @@ function AlertDesigner({
     },
     scene,
     onScene: setScene,
+    colour,
+    onColour: setColour,
     onShot: setShot,
     amount,
     onAmount: setAmount,
