@@ -120,6 +120,8 @@ import { go, href, leaveTo } from '../lib/router'
 import { galleryTab } from '../components/design/gallery'
 import { useLeaveGuard } from '../lib/unsaved'
 import { useWidePage } from '../lib/wide'
+import { DockHandle, useDockPair } from '../components/alerts/DockHandle'
+import { LEFT_DOCK, RIGHT_DOCK } from '../lib/dock-size'
 import {
   EVENT_SOURCES,
   FILTERS,
@@ -1811,6 +1813,8 @@ function StageView({
   const phone = useMediaQuery('(max-width: 899px)')
   // Three columns (events, stage, inspector) need room; narrower windows keep the event dropdown and a docked inspector.
   const threeColumns = useMediaQuery('(min-width: 1280px)')
+  // The widths of the events and inspector columns: dragged, kept in this browser.
+  const { left: leftCol, right: rightCol } = useDockPair(LEFT_DOCK, RIGHT_DOCK)
   const inspectorRef = useRef<HTMLElement>(null)
   const testBarRef = useRef<HTMLDivElement>(null)
   useToastAvoid(inspectorRef, phone, [sheetOpen])
@@ -1875,9 +1879,28 @@ function StageView({
     return (
       <div
         data-testid="alerts-editor"
-        className="grid h-[max(600px,calc(100dvh-172px-var(--fc-banners,0px)-var(--fc-statusbar,0px)))] min-h-0 grid-cols-[clamp(220px,17vw,280px)_minmax(0,1fr)_clamp(330px,26vw,420px)] overflow-hidden rounded-panel border border-line bg-surface-1"
+        className="grid h-[max(600px,calc(100dvh-172px-var(--fc-banners,0px)-var(--fc-statusbar,0px)))] min-h-0 grid-cols-[var(--col-l)_minmax(0,1fr)_var(--col-r)] overflow-hidden rounded-panel border border-line bg-surface-1"
+        style={
+          {
+            '--col-l': `${leftCol.width}px`,
+            '--col-r': `${rightCol.width}px`,
+          } as React.CSSProperties
+        }
       >
-        <div className="flex min-h-0 flex-col border-r border-line">{eventList}</div>
+        <div className="relative flex min-h-0 flex-col border-r border-line">
+          {eventList}
+          <DockHandle
+            spec={LEFT_DOCK}
+            label="Resize the events column"
+            width={leftCol.width}
+            otherWidth={rightCol.width}
+            growsRight={1}
+            onResize={leftCol.set}
+            onReset={leftCol.reset}
+            autoFit={false}
+            className="-right-1.5"
+          />
+        </div>
         <div className="flex min-h-0 min-w-0 flex-col">
           <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
             <Icon size={18} className="shrink-0 text-icon" aria-hidden="true" />
@@ -1894,8 +1917,19 @@ function StageView({
         <section
           ref={inspectorRef}
           aria-label="Inspector"
-          className="flex min-h-0 flex-col border-l border-line bg-surface-1"
+          className="relative flex min-h-0 flex-col border-l border-line bg-surface-1"
         >
+          <DockHandle
+            spec={RIGHT_DOCK}
+            label="Resize the inspector column"
+            width={rightCol.width}
+            otherWidth={leftCol.width}
+            growsRight={-1}
+            onResize={rightCol.set}
+            onReset={rightCol.reset}
+            autoFit={false}
+            className="-left-1.5"
+          />
           {tabs}
           <div
             id="designer-pane"
