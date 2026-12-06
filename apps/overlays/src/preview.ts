@@ -264,12 +264,10 @@ function widgetScene(d: Extract<Design, { kind: 'widget' }>): Scene {
   }
 }
 
-function drawAlert(d: Design, key: EventKey, w: number, label: string): HTMLElement {
-  const h = Math.round((w * 450) / 800)
-  const fig = box(w, h, label)
-  const stage = fig.firstElementChild as HTMLElement
+/** An alert drawn into a stage that is already there (a bare box, or a scene). */
+function mountAlert(stage: HTMLElement, d: Design, key: EventKey): boolean {
   const a = previewAlert(d, key, { id: `${d.id}-${key}`, longName: q.has('long') })
-  if (!a) return fig
+  if (!a) return false
   const shell = document.createElement('div')
   shell.className = 'fc-ov'
   shell.style.cssText = 'position:absolute;inset:0'
@@ -281,6 +279,20 @@ function drawAlert(d: Design, key: EventKey, w: number, label: string): HTMLElem
   alert.host.style.cssText = 'position:absolute;inset:0'
   shell.appendChild(alert.host)
   requestAnimationFrame(() => alert.start())
+  return true
+}
+
+function drawAlert(d: Design, key: EventKey, w: number, label: string): HTMLElement {
+  const h = Math.round((w * 450) / 800)
+  const fig = box(w, h, label)
+  mountAlert(fig.firstElementChild as HTMLElement, d, key)
+  return fig
+}
+
+/** A pack's scene with its alert showing on top, as it looks on a stream. */
+function drawAlertOverScene(scene: Scene, d: Design, key: EventKey, label: string): HTMLElement {
+  const fig = drawScene(scene, scene.width, label)
+  mountAlert(fig.firstElementChild as HTMLElement, d, key)
   return fig
 }
 
@@ -357,7 +369,19 @@ function render(): void {
         const key = q.get('key') ?? 'starting_soon'
         const s = theme.content.scenes.find((x) => x.key === key)
         if (s) main.appendChild(drawScene(s, s.width, `${theme.name} · ${s.name}`))
-        else if (key === 'alert' && alertDesign) {
+        else if (key.startsWith('alert@') && alertDesign) {
+          // `alert@in_game`: the pack's alert on top of that scene.
+          const over = theme.content.scenes.find((x) => x.key === key.slice(6))
+          if (over)
+            main.appendChild(
+              drawAlertOverScene(
+                over,
+                alertDesign,
+                (q.get('event') ?? 'follow') as EventKey,
+                'alert',
+              ),
+            )
+        } else if (key === 'alert' && alertDesign) {
           const w = Number(q.get('w') ?? 1920)
           main.appendChild(
             drawAlert(alertDesign, (q.get('event') ?? 'follow') as EventKey, w, 'alert'),
