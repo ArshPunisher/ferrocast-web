@@ -4,7 +4,7 @@
 // designer preview and validate before saving, and the demo engine answer like the real one.
 
 import { TEXT_LOOPS } from './text-loops'
-import { amountOf, defaultRules, matches, render, select } from './alert'
+import { MAX_WEIGHT, amountOf, defaultRules, matches, render, select } from './alert'
 import {
   COUNTER_LOOKS,
   COUNTER_MAX_GOAL,
@@ -871,6 +871,7 @@ export function fallbacks(key: EventKey): EventKey[] {
 export function pickLook(
   d: Design,
   e: FerroEvent,
+  rand: () => number = Math.random,
 ): { key: EventKey; variation: DesignVariation } | null {
   if (d.kind !== 'alert') return null
   const key = eventKey(e)
@@ -888,12 +889,30 @@ export function pickLook(
     }
   }
   if (!looks) return null
-  let best: DesignVariation | null = null
-  for (const v of looks.variations)
-    if (v.condition && matches(v.condition, e) && (best === null || v.priority > best.priority))
-      best = v
+  const matching = looks.variations.filter((v) => v.condition && matches(v.condition, e))
+  const top = Math.max(...matching.map((v) => v.priority))
+  const tied = matching.filter((v) => v.priority === top)
+  // The first of the highest priority; looks given a chance share the alerts by it (every
+  // weight at the default: the first, so existing designs play as they did).
+  const best: DesignVariation | null =
+    tied.length <= 1 || tied.every((v) => (v.weight ?? 1) === 1)
+      ? (tied[0] ?? null)
+      : pickByWeight(tied, rand)
   const v = best ?? looks.variations.find((x) => x.condition === null) ?? null
   return v ? { key, variation: v } : null
+}
+
+/** core::design::pick_by_weight: a zero weight never wins beside a weighted look; all zero are equal. */
+function pickByWeight(tied: DesignVariation[], rand: () => number): DesignVariation {
+  const w = (v: DesignVariation) => Math.max(0, Math.trunc(v.weight ?? 1))
+  const total = tied.reduce((n, v) => n + w(v), 0)
+  if (total === 0) return tied[Math.min(tied.length - 1, Math.floor(rand() * tied.length))]!
+  let roll = Math.floor(rand() * total)
+  for (const v of tied) {
+    if (roll < w(v)) return v
+    roll -= w(v)
+  }
+  return tied[tied.length - 1]!
 }
 
 /** The variation for a design event key directly (the designer's or platform editor's preview). */
@@ -2051,6 +2070,11 @@ function validateAlertLooksMap(
       ids.add(v.id)
       const vn = Array.from(v.name.trim()).length
       if (vn === 0 || vn > 40) return `${p}.name: give the look a name of 1 to 40 characters.`
+      if (
+        v.weight !== undefined &&
+        (!Number.isInteger(v.weight) || v.weight < 0 || v.weight > MAX_WEIGHT)
+      )
+        return `${p}.weight: use 0 to ${MAX_WEIGHT}.`
       if (v.condition) {
         const e = checkCondition(`${p}.condition`, v.condition, 0)
         if (e) return e

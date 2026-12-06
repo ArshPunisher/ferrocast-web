@@ -30,6 +30,7 @@ import {
   remapMedia,
   renderAlert,
   renderOnto,
+  seededRandom,
   requiredDesignSchema,
   sample,
   validateDesign,
@@ -1455,5 +1456,74 @@ describe('retired frame rings (owner rule, 4 Dec)', () => {
     expect([...FRAME_VARIANTS_PICK].sort()).toEqual(
       FRAME_VARIANTS.filter((v) => v !== 'gold' && v !== 'holo').sort(),
     )
+  })
+})
+
+describe('a look’s chance (weight)', () => {
+  function tipWith(weights: number[]): Design {
+    const d = newAlertDesign('x')
+    if (d.kind !== 'alert') throw new Error()
+    const tip = d.content.events.tip!
+    const base = tip.variations[0]!
+    tip.variations = [
+      base,
+      ...weights.map((weight, i) => ({
+        ...structuredClone(base),
+        id: `w${i}`,
+        name: `Look ${i}`,
+        condition: { type: 'has_message' as const },
+        priority: 5,
+        weight,
+      })),
+    ]
+    return d
+  }
+  const withMessage = () => {
+    const e = designSample('tip')!
+    if (e.kind.type === 'tip') e.kind.message = 'hello'
+    return e
+  }
+  const counts = (d: Design, seed: number, n: number) => {
+    const rand = seededRandom(seed)
+    const c: Record<string, number> = {}
+    for (let i = 0; i < n; i++) {
+      const id = pickLook(d, withMessage(), rand)!.variation.id
+      c[id] = (c[id] ?? 0) + 1
+    }
+    return c
+  }
+
+  it('shares equal-priority looks by weight, as the engine does', () => {
+    const c = counts(tipWith([1, 3]), 7, 20_000)
+    expect(c.w1! / c.w0!).toBeGreaterThan(2.7)
+    expect(c.w1! / c.w0!).toBeLessThan(3.3)
+  })
+
+  it('keeps the first look while every weight is the default (existing designs play as before)', () => {
+    expect(counts(tipWith([1, 1]), 3, 100)).toEqual({ w0: 100 })
+  })
+
+  it('never picks a zero weight beside a weighted look; all zero still alerts', () => {
+    expect(counts(tipWith([0, 2, 0]), 1, 300)).toEqual({ w1: 300 })
+    const c = counts(tipWith([0, 0]), 3, 2_000)
+    expect(c.w0).toBeGreaterThan(800)
+    expect(c.w1).toBeGreaterThan(800)
+  })
+
+  it('is checked like the engine: 0 to 1000, whole numbers', () => {
+    const d = tipWith([1, 1])
+    expect(validateDesign(d)).toBeNull()
+    if (d.kind !== 'alert') throw new Error()
+    d.content.events.tip!.variations[1]!.weight = 1001
+    expect(validateDesign(d)).toMatch(/weight/)
+    d.content.events.tip!.variations[1]!.weight = 2.5
+    expect(validateDesign(d)).toMatch(/weight/)
+  })
+
+  it('a look without the field reads as the default', () => {
+    const d = newAlertDesign('x')
+    if (d.kind !== 'alert') throw new Error()
+    expect(d.content.events.tip!.variations[0]!.weight).toBeUndefined()
+    expect(validateDesign(d)).toBeNull()
   })
 })

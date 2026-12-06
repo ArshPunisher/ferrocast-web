@@ -146,13 +146,19 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
 })
 
 export interface SwitchProps {
-  checked: boolean
+  /**
+   * `mixed`: on for some of what it covers and off for the rest; a press turns it all on. ARIA has
+   * no mixed switch, so it reads as off and `describedBy` should point at the text that says where.
+   */
+  checked: boolean | 'mixed'
   onChange: (next: boolean) => void
   label: string
   /** Hide the visible label (still announced). */
   hideLabel?: boolean
   disabled?: boolean
   description?: string
+  /** The id of text that explains the state (read after the name). */
+  describedBy?: string | undefined
   id?: string
 }
 
@@ -163,6 +169,7 @@ export function Switch({
   hideLabel,
   disabled,
   description,
+  describedBy,
   id,
 }: SwitchProps) {
   const auto = useId()
@@ -181,17 +188,23 @@ export function Switch({
         id={sid}
         type="button"
         role="switch"
-        aria-checked={Boolean(checked)}
+        aria-checked={checked === true}
+        aria-describedby={describedBy}
+        data-mixed={checked === 'mixed' ? 'true' : undefined}
         aria-label={hideLabel ? label : undefined}
         disabled={disabled}
-        onClick={() => onChange(!checked)}
+        onClick={() => onChange(checked === 'mixed' ? true : !checked)}
         className={cx(
           'relative h-6 w-10 shrink-0 rounded-full border transition-colors duration-200',
           // The tap area reaches 40 px tall and 48 wide though the track is 24 by 40.
           "after:absolute after:-inset-x-1 after:-inset-y-2 after:content-['']",
           description && 'mt-0.5',
           'focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none disabled:opacity-40',
-          checked ? 'border-arc bg-arc' : 'border-transparent bg-line-strong',
+          checked === 'mixed'
+            ? 'border-arc bg-[color-mix(in_srgb,var(--color-arc)_45%,var(--color-line-strong))]'
+            : checked
+              ? 'border-arc bg-arc'
+              : 'border-transparent bg-line-strong',
         )}
       >
         <span
@@ -200,7 +213,7 @@ export function Switch({
             'absolute top-[3px] left-[3px] size-4 rounded-full shadow-sm transition-transform duration-200 ease-[var(--fc-ease-out)]',
             // A white knob both ways, as the system's own switches.
             'bg-white',
-            checked ? 'translate-x-4' : 'translate-x-0',
+            checked === 'mixed' ? 'translate-x-2' : checked ? 'translate-x-4' : 'translate-x-0',
           )}
         />
       </button>

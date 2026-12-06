@@ -1197,6 +1197,11 @@ export interface DesignVariation {
   name: string
   condition: Condition | null
   priority: number
+  /**
+   * How often this look is chosen among matching looks of the same priority (0 to 1000; absent
+   * means 1). Only written when it is not 1, so a design without chances is what 4.1 wrote.
+   */
+  weight?: number
   look: AlertLook
 }
 
