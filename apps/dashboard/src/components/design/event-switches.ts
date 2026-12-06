@@ -48,6 +48,11 @@ export function useEventSwitches(
   const queue = useRef<Promise<void>>(Promise.resolve())
   const seq = useRef(0)
   const rules: AlertRule[] = res.data ?? []
+  // Every change to the list goes to the page's own copy too.
+  const publish = (next: AlertRule[]) => {
+    res.set(next)
+    onRules?.(next)
+  }
 
   // One rule write at a time, each from the newest list: writing a whole rule from an older copy
   // would overwrite another screen's change to it.
@@ -115,7 +120,7 @@ export function useEventSwitches(
         platforms: [t.platform],
         enabled: true,
       })
-      res.set((prev) => [...(prev ?? []), created])
+      publish([...current, created])
       return null
     }
     const note = splitNote(rule, t.platform, t.spec)
@@ -132,10 +137,10 @@ export function useEventSwitches(
     } catch (e) {
       // Some writes may have gone through: show what the engine has now, and keep the error.
       const settled = await client.alertRules().catch(() => null)
-      res.set(settled ?? after)
+      publish(settled ?? after)
       throw e
     }
-    res.set(after)
+    publish(after)
     return note
   }
 
@@ -152,17 +157,13 @@ export function useEventSwitches(
             const current = await client.alertRules()
             const rule = resolvePlatformRule(current, t.platform, t.spec.ruleKind)
             if (!rule || rule.interrupt === next) continue
-            res.set(await writeRule(current, rule, t, { interrupt: next }))
+            publish(await writeRule(current, rule, t, { interrupt: next }))
           }
         }),
       { once: true, success: `Interrupt turned ${next ? 'on' : 'off'}.` },
     )
 
   // ---- Custom rules: any rule that is not one of the event switches' own ----
-  const publish = (next: AlertRule[]) => {
-    res.set(next)
-    onRules?.(next)
-  }
   const createCustom = (kind: string, name: string) =>
     run(
       'custom:new',
@@ -205,6 +206,8 @@ export function useEventSwitches(
           const current = await client.alertRules()
           const rule = current.find((r) => r.id === ruleId)
           if (!rule) throw new Error('That rule is gone. Reload the page.')
+          if (!rule.variations.some((v) => v.id === lookId))
+            throw new Error('That look is gone. Reload the page.')
           const next = {
             ...rule,
             variations: rule.variations.map((v) => (v.id === lookId ? { ...v, ...patch } : v)),

@@ -140,6 +140,7 @@ test.describe('platform choice in the alert editor', () => {
       'Sub',
       'Gift',
       'KICKs',
+      '+ New rule',
     ])
   })
 })

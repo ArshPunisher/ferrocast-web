@@ -156,7 +156,10 @@ test.describe('Test voice in the alert editor', () => {
         page.evaluate(() => (window as unknown as { __played: string[] }).__played.length),
       )
       .toBe(1)
-    await expect(page.getByRole('status')).toHaveCount(0)
+    // No warning toast (a voice that had to fall back would say so).
+    await expect(
+      page.getByRole('region', { name: 'Notifications' }).getByRole('status'),
+    ).toHaveCount(0)
   })
 
   test('says so when the engine cannot speak', async ({ page }) => {

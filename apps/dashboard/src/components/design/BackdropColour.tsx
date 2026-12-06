@@ -55,7 +55,7 @@ export function BackdropColour({
             setText(e.target.value)
             setBad(false)
           }}
-          onBlur={() => parseHex(text) && commit()}
+          onBlur={commit}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault()

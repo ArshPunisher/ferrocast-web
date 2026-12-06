@@ -55,6 +55,8 @@ export function AlertsEditor({
         onRetry={() => {
           active.reload()
           res.reload()
+          rules.reload()
+          media.reload()
         }}
       />
     )

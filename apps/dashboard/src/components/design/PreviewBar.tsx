@@ -53,12 +53,18 @@ export function PreviewBar({
   const [open, setOpen] = useState(false)
   const id = useId()
   const wrap = useRef<HTMLDivElement>(null)
+  const more = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!open) return
     const away = (e: PointerEvent) => {
       if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false)
     }
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      // The control that had focus goes with the popup: focus goes back to its button.
+      if (wrap.current?.contains(document.activeElement)) more.current?.focus()
+    }
     document.addEventListener('pointerdown', away)
     document.addEventListener('keydown', esc)
     return () => {
@@ -97,6 +103,7 @@ export function PreviewBar({
             />
           ))}
           <button
+            ref={more}
             type="button"
             aria-label="More backdrops"
             aria-expanded={open}

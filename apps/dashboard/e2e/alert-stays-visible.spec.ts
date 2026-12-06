@@ -108,7 +108,7 @@ test.describe('live preview: an edit updates the held alert in place', () => {
       await open(page, 'designs/alerts')
       await page
         .locator('[aria-live="polite"]')
-        .getByRole('article', { name: 'Pixel arcade', exact: true })
+        .getByRole('article', { name: 'Sparky peeks', exact: true })
         .getByRole('button', { name: 'Duplicate & customise' })
         .click()
       await page

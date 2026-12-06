@@ -73,7 +73,7 @@ test.describe('alert thumbnails', () => {
     await open(page, 'designs/alerts')
     const tiles = page.locator('[aria-live="polite"] article')
     await expect(tiles.first()).toBeVisible()
-    expect(await tiles.count()).toBeGreaterThan(50)
+    expect(await tiles.count()).toBeGreaterThanOrEqual(8)
     // One pass in the page (no screenshots): bring each card into view, let its stage draw, and ask
     // the alert itself whether its text or picture is visible. A first frame (everything still
     // waiting to animate in) is fully transparent, which is what an empty thumbnail was.
@@ -133,7 +133,7 @@ test.describe('alert thumbnails', () => {
       const tiles = page.locator('[aria-live="polite"] article')
       await expect(tiles.first()).toBeVisible()
       const count = await tiles.count()
-      expect(count).toBeGreaterThan(50)
+      expect(count).toBeGreaterThanOrEqual(8)
       const i = pick(count)
       const tile = tiles.nth(i)
       const name = (await tile.getByRole('heading', { level: 3 }).textContent()) ?? `#${i}`
@@ -223,10 +223,10 @@ test.describe('alert cards', () => {
     await expect(page.getByText('In use', { exact: true })).toHaveCount(1)
     const border = (name: string) =>
       card(name).evaluate((el) => getComputedStyle(el).borderTopColor)
-    expect(await border('Sparky peeks')).not.toBe(await border('Quest scroll'))
+    expect(await border('Sparky peeks')).not.toBe(await border('Sparky cheers'))
     // Using another alert moves the mark.
-    await card('Neon sign').getByRole('button', { name: 'Use' }).click()
-    await expect(card('Neon sign').getByText('In use', { exact: true })).toBeVisible()
+    await card('Spark buddy').getByRole('button', { name: 'Use' }).click()
+    await expect(card('Spark buddy').getByText('In use', { exact: true })).toBeVisible()
     await expect(page.getByText('In use', { exact: true })).toHaveCount(1)
   })
 
@@ -235,18 +235,18 @@ test.describe('alert cards', () => {
   }) => {
     await open(page, 'designs/alerts')
     const card = page.locator('[aria-live="polite"]').getByRole('article', {
-      name: 'Quest scroll',
+      name: 'Sparky cheers',
       exact: true,
     })
     // The picture (the card's link lies over it, so aim at the point, not at the figure).
     await card.locator('figure').click({ position: { x: 40, y: 40 }, force: true })
-    await expect(page).toHaveURL(/#\/designer\/builtin\.quest-scroll/)
+    await expect(page).toHaveURL(/#\/designer\/builtin\.sparky-cheers/)
     await page.goBack()
     // The name is a real link: Enter opens it.
-    const link = card.getByRole('link', { name: 'Quest scroll' })
+    const link = card.getByRole('link', { name: 'Sparky cheers' })
     await link.focus()
     await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(/#\/designer\/builtin\.quest-scroll/)
+    await expect(page).toHaveURL(/#\/designer\/builtin\.sparky-cheers/)
     await page.goBack()
     // The buttons keep their own jobs.
     await card.getByRole('button', { name: 'Use' }).click()

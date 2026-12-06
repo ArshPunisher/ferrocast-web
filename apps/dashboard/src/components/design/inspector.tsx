@@ -1180,7 +1180,7 @@ function VariationEditor({
   const setCondition = (b: Condition | null, p: Platform | null = only) => {
     const c = withPlatform(b, p)
     const plain = only ? v.priority - PLATFORM_PRIORITY_BONUS : v.priority
-    onChange({ ...v, condition: c, priority: priorityFor(c, Math.max(0, plain)) })
+    onChange({ ...v, condition: c, priority: priorityFor(c, Math.max(-100, plain)) })
   }
   const kind = condKind(base)
   // One plain condition is the select below; several clauses (or a saved match-any rule) are
@@ -1263,7 +1263,7 @@ function VariationEditor({
                     setCondition({
                       type: 'amount_at_least',
                       value: Math.max(0, Number(e.target.value) || 0),
-                      currency: null,
+                      currency: base.currency,
                     })
                   }
                 />

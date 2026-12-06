@@ -340,7 +340,7 @@ export function DesignStage({
           node.addEventListener('click', () => latest.current.onPart?.(part))
         }
       }
-      if (!animate && latest.current.still) d.still()
+      if (!animate && (latest.current.still || latest.current.hold)) d.still()
       if (!animate && latest.current.real) measureCard(a, d.host.style.cssText)
       if (!animate) latest.current.onTick?.({ phase: 'idle', t: 0, total: a.duration_ms })
       return d

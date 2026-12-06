@@ -36,6 +36,23 @@ test.describe('preview background colour', () => {
     ).toHaveCSS('background-color', 'rgb(51, 102, 153)')
   })
 
+  test('a word typed and left (no Enter) is refused too; Escape puts focus back on the dot', async ({
+    page,
+  }) => {
+    await open(page, DESIGN)
+    const bar = page.getByTestId('preview-bar')
+    const more = bar.getByRole('button', { name: 'More backdrops' })
+    await more.click()
+    const hex = page.getByRole('textbox', { name: 'Backdrop colour', exact: true })
+    await hex.fill('#gggggg')
+    await hex.blur()
+    await expect(page.getByRole('alert').filter({ hasText: /colour/i })).toBeVisible()
+    await hex.focus()
+    await page.keyboard.press('Escape')
+    await expect(hex).toHaveCount(0)
+    await expect(more).toBeFocused()
+  })
+
   test('a dot picks its colour at once', async ({ page }) => {
     await open(page, DESIGN)
     await page.getByTestId('preview-bar').getByRole('button', { name: 'Backdrop green' }).click()

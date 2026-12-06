@@ -265,6 +265,7 @@ describe('Designer: a save that another screen got ahead of', () => {
     const { client, host } = await open(made.id)
     await act(async () => typeInto(nameInput(host), 'Test guard'))
     const { saveSpy, release } = holdNextSave(client)
+    const sendSpy = vi.spyOn(client, 'testAlert')
 
     await flushTicks(10, () => button(host, 'Send to stream')?.disabled === false)
     expect(button(host, 'Send to stream')?.disabled).toBe(false)
@@ -274,6 +275,8 @@ describe('Designer: a save that another screen got ahead of', () => {
     })
     await flushTicks(3)
     expect(saveSpy).toHaveBeenCalledTimes(1)
+    // The held save blocks the stream request: nothing was sent while it is in flight.
+    expect(sendSpy).not.toHaveBeenCalled()
     expect(button(host, 'Send to stream')?.disabled).toBe(true)
 
     await act(async () => release())

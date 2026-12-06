@@ -663,15 +663,19 @@ export function AlertDesigner({
   // Where Send goes: the platform picked in the list.
   const sendFrom: PlatformChoice = platform
   // Test and Send to stream need a platform that can send this alert.
+  const lookOnly = rm ? null : onlyOn(variations[index]?.condition ?? null)
   const canSend = rm
     ? listening.some((p) => connected.includes(p))
-    : ruleTargets(ev).some(
+    : // A look for one platform is sent as that platform, so that platform has to be connected.
+      (lookOnly ? (connected as readonly string[]).includes(lookOnly) : true) &&
+      ruleTargets(ev).some(
         (t) => (sendFrom === 'all' || t.platform === sendFrom) && connected.includes(t.platform),
       )
   // Events that alert at all (on for some platform): "Used by N events".
-  const usedBy = switches.loaded
-    ? EVENT_KEYS.filter((k) => switches.stateOf(k).state !== 'off').length
-    : null
+  const usedBy =
+    switches.loaded && (alerts.liveId === design.id || alerts.liveId === null)
+      ? EVENT_KEYS.filter((k) => switches.stateOf(k).state !== 'off').length
+      : null
   // Apply: save what is on screen (a built-in becomes my copy first), then make it the design the
   // alerts use. A custom rule has no design to switch to: saving it is applying it.
   const apply = async () => {

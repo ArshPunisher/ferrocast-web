@@ -101,6 +101,12 @@ test.describe('editor preview', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 1440, height: 900 })
     await open(page, 'designer/builtin.sparky-peeks')
+    await page.getByRole('button', { name: 'More backdrops' }).first().click()
+    await page
+      .getByRole('group', { name: 'Preview size' })
+      .getByRole('button', { name: /^Fit/ })
+      .click()
+    await page.keyboard.press('Escape')
     const stage = page.locator('figure[aria-label$="alert preview"]')
     await expect
       .poll(async () =>

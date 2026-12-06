@@ -81,6 +81,28 @@ test.describe('The platform in the list decides where Send goes', () => {
     await expect(page.getByRole('button', { name: 'Send to stream' })).toBeEnabled()
   })
 
+  test('a look for Kick cannot be sent while Kick is not connected, whatever platform is listed', async ({
+    page,
+  }) => {
+    await open(page, 'home')
+    await page.evaluate(() => (location.hash = '#/alerts/follow'))
+    await pickPlatform(page, /^Kick/)
+    await events(page).getByRole('button', { name: 'Add look for Kick' }).click()
+    await demo(
+      page,
+      `(d) => {
+        d.connectors.kick = { ...d.connectors.kick, state: 'off' }
+        d.broadcastLive({ v: 1, type: 'status', data: { connectors: JSON.parse(JSON.stringify(d.connectors)) } })
+      }`,
+    )
+    await pickPlatform(page, /^All/)
+    await expect(events(page).getByRole('button', { name: /Kick follow/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await expect(page.getByRole('button', { name: 'Send to stream' })).toBeDisabled()
+  })
+
   test('a custom rule that listens on several platforms sends as the one picked in the list', async ({
     page,
   }) => {
