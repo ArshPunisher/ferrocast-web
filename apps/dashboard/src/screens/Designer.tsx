@@ -8,6 +8,7 @@ import {
   ArrowArcLeft,
   ArrowArcRight,
   ArrowsClockwise,
+  ArrowsOutSimple,
   CaretLeft,
   CaretRight,
   Check,
@@ -268,6 +269,22 @@ function AlertDesigner({
       }
       return next
     })
+  // How the preview is framed: the alert box large (Fit) or the whole 1080p scene (Real size).
+  const [framing, setFramingState] = useState<'fit' | 'scene'>(() => {
+    try {
+      return localStorage.getItem('fc.previewFraming') === 'scene' ? 'scene' : 'fit'
+    } catch {
+      return 'fit'
+    }
+  })
+  const setFraming = (f: 'fit' | 'scene') => {
+    setFramingState(f)
+    try {
+      localStorage.setItem('fc.previewFraming', f)
+    } catch {
+      // ignore
+    }
+  }
   const [tick, setTick] = useState<StageTick | null>(null)
   const media = useResource((c) => c.media())
   const stage = useRef<StageHandle>(null)
@@ -488,6 +505,15 @@ function AlertDesigner({
         >
           {scene === 'game' ? 'Game' : scene === 'light' ? 'Bright' : 'Clear'}
         </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          icon={<ArrowsOutSimple size={14} />}
+          onClick={() => setFraming(framing === 'fit' ? 'scene' : 'fit')}
+          aria-label={`Preview size: ${framing === 'fit' ? 'Fit' : 'Real size'}. Change preview size`}
+        >
+          {framing === 'fit' ? 'Fit' : 'Real size'}
+        </Button>
       </div>
       <div className="absolute top-2.5 right-2.5 flex gap-1">
         <IconButton
@@ -587,6 +613,7 @@ function AlertDesigner({
       label={`${EVENT_LABEL[ev]} alert preview`}
       fill={view === 'stage'}
       real
+      framing={framing}
       className={view === 'stage' ? 'h-full' : ''}
     >
       {stageTools}
@@ -969,6 +996,8 @@ function StageView({
   const [tab, setTab] = useState<TabId>('look')
   const [sheetOpen, setSheetOpen] = useState(false)
   const phone = useMediaQuery('(max-width: 899px)')
+  // Three columns (events, stage, inspector) need room; narrower windows keep the event dropdown and a docked inspector.
+  const threeColumns = useMediaQuery('(min-width: 1280px)')
   const inspectorRef = useRef<HTMLElement>(null)
   const testBarRef = useRef<HTMLDivElement>(null)
   useToastAvoid(inspectorRef, phone, [sheetOpen])
@@ -1028,7 +1057,7 @@ function StageView({
       ))}
     </div>
   )
-  if (!phone)
+  if (threeColumns)
     return (
       <div className="grid h-[max(600px,calc(100dvh-150px))] min-h-0 grid-cols-[clamp(220px,17vw,280px)_minmax(0,1fr)_clamp(330px,26vw,420px)] overflow-hidden rounded-panel border border-line bg-surface-1">
         <div className="flex min-h-0 flex-col border-r border-line">{eventList}</div>

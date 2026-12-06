@@ -116,7 +116,7 @@ test.describe('Motion area', () => {
     await motionTab(page)
     const group = page.getByRole('radiogroup', { name: 'Test amount' })
     await group.getByText('₹50,000').click()
-    await expect(page.getByLabel('Test amount', { exact: true }).last()).toHaveValue('50000')
+    await expect(page.getByRole('spinbutton', { name: 'Test amount' })).toHaveValue('50000')
   })
 
   test('a screenshot backdrop refuses the wrong file and an oversized one, in words', async ({

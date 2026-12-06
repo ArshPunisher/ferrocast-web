@@ -32,6 +32,9 @@ const SCENE_H = 1080
 /** Below this width the stage frames the alert box, not the whole scene. */
 const NARROW_PX = 640
 const ALERT_BOX = { x: 560, y: 360, w: 800, h: 360 } as const
+/** Fit: how much of the stage the alert's card fills, and the most it is magnified (drawn large, not stretched). */
+const FIT_FILL = 0.85
+const FIT_MAX_ZOOM = 3
 
 /** A backdrop that reads like a game behind the alert, so contrast looks like it will on stream. */
 function Backdrop({ scene, shot }: { scene: Scene; shot?: string | null }) {
@@ -88,6 +91,7 @@ export function DesignStage({
   refresh = 0,
   still = false,
   real = false,
+  framing = 'fit',
   children,
 }: {
   alert: RenderedAlert | null
@@ -117,6 +121,11 @@ export function DesignStage({
    * text stays sharp (stretching a small picture up is what blurred the old preview).
    */
   real?: boolean
+  /**
+   * With `real`: `fit` frames the alert box as large as the stage allows (never past its real
+   * size), `scene` shows the whole 1920x1080 scene as OBS does. A narrow stage always frames.
+   */
+  framing?: 'fit' | 'scene'
   children?: React.ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -127,8 +136,14 @@ export function DesignStage({
   const latest = useRef({ alert, loop, sound, onTick, onPart, mediaUrl, still, real })
   latest.current = { alert, loop, sound, onTick, onPart, mediaUrl, still, real }
   const frame = useRef<HTMLDivElement>(null)
-  // The scene's size on screen (real mode): how far the 1920x1080 scene is shrunk, and where it sits.
-  const [fit, setFit] = useState({ k: 0.4, x: 0, y: 0 })
+  // The scene's size on screen (real mode): how far the 1920x1080 scene is scaled, where it sits, and whether
+  // it is laid out at its final size with `zoom` (magnified, so the text is drawn large and crisp) or shrunk
+  // with one transform.
+  const [fit, setFit] = useState({ k: 0.4, x: 0, y: 0, zoom: false })
+  // Where the alert card sits in the scene (1920x1080 pixels), measured when it is drawn at rest.
+  const [content, setContent] = useState<{ cx: number; cy: number; w: number; h: number } | null>(
+    null,
+  )
   useLayoutEffect(() => {
     const el = frame.current
     if (!real || !el) return
@@ -136,17 +151,33 @@ export function DesignStage({
       const w = el.clientWidth
       const h = el.clientHeight
       if (!w || !h) return
-      // A phone-width stage would shrink a 1080p scene to a speck: it frames the alert box
-      // instead (still only ever smaller than real size).
-      const narrow = w < NARROW_PX
-      const k = narrow ? Math.min(w / (ALERT_BOX.w * 1.1), 1) : Math.min(w / SCENE_W, h / SCENE_H)
+      // Fit frames the alert's card, as large as the stage allows. A phone-width stage frames the
+      // alert box (a 1080p scene would shrink to a speck). Real size shows the whole scene.
+      const framed = framing === 'fit' || w < NARROW_PX
+      const boxK = Math.min(w / (ALERT_BOX.w * 1.05), h / (ALERT_BOX.h * 1.15), 1)
+      let k = framed ? boxK : Math.min(w / SCENE_W, h / SCENE_H, 1)
+      let cx = SCENE_W / 2
+      let cy = ALERT_BOX.y + ALERT_BOX.h / 2
+      if (framing === 'fit' && content) {
+        // The card fills about three quarters of the stage (up to 3x), never less than the alert box would.
+        k = Math.max(
+          boxK,
+          Math.min((FIT_FILL * w) / content.w, (FIT_FILL * h) / content.h, FIT_MAX_ZOOM),
+        )
+        cx = content.cx
+        cy = content.cy
+      }
+      const zoom = framing === 'fit' && k > 1
       setFit((f) => {
-        const cx = SCENE_W / 2
-        const cy = ALERT_BOX.y + ALERT_BOX.h / 2
-        const next = narrow
-          ? { k, x: w / 2 - cx * k, y: h / 2 - cy * k }
-          : { k, x: (w - SCENE_W * k) / 2, y: (h - SCENE_H * k) / 2 }
-        return Math.abs(f.k - next.k) < 1e-4 && f.x === next.x && f.y === next.y ? f : next
+        const next = framed
+          ? { k, x: w / 2 - cx * k, y: h / 2 - cy * k, zoom }
+          : { k, x: (w - SCENE_W * k) / 2, y: (h - SCENE_H * k) / 2, zoom: false }
+        return Math.abs(f.k - next.k) < 1e-4 &&
+          f.x === next.x &&
+          f.y === next.y &&
+          f.zoom === next.zoom
+          ? f
+          : next
       })
     }
     measure()
@@ -154,7 +185,7 @@ export function DesignStage({
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [real, fill])
+  }, [real, fill, framing, content])
   const reduce = useReducedMotion() ?? false
   const [playing, setPlaying] = useState(false)
 
@@ -166,6 +197,42 @@ export function DesignStage({
     cancelAnimationFrame(raf.current)
     current.current?.destroy()
     current.current = null
+  }, [])
+
+  // Where the alert's card sits once it has played in (its resting place, not its first frame, which
+  // is moved off by the entrance): a hidden copy is drawn at real size, to its final frame, in a plain
+  // 1920x1080 box (no zoom or transform to read through) and measured.
+  const measureCard = useCallback((a: RenderedAlert, hostCss: string) => {
+    let probe: DesignAlert | null = null
+    const scene = document.createElement('div')
+    scene.setAttribute('aria-hidden', 'true')
+    scene.style.cssText = `position:fixed;left:0;top:0;width:${SCENE_W}px;height:${SCENE_H}px;visibility:hidden;pointer-events:none;overflow:hidden`
+    try {
+      const toUrl = latest.current.mediaUrl
+      probe = buildDesignAlert(
+        a,
+        toUrl ? { lowMotion: true, mediaUrl: toUrl } : { lowMotion: true },
+      )
+      probe.host.style.cssText = hostCss
+      scene.appendChild(probe.host)
+      document.body.appendChild(scene)
+      probe.still()
+      const card = probe.host.shadowRoot?.querySelector<HTMLElement>('.fa')
+      if (!card) return
+      const rc = card.getBoundingClientRect()
+      if (rc.width > 4 && rc.height > 4)
+        setContent({
+          cx: rc.left + rc.width / 2,
+          cy: rc.top + rc.height / 2,
+          w: rc.width,
+          h: rc.height,
+        })
+    } catch {
+      // No measure: Fit frames the alert box instead.
+    } finally {
+      probe?.destroy()
+      scene.remove()
+    }
   }, [])
 
   const mount = useCallback(
@@ -207,10 +274,11 @@ export function DesignStage({
         }
       }
       if (!animate && latest.current.still) d.still()
+      if (!animate && latest.current.real) measureCard(a, d.host.style.cssText)
       if (!animate) latest.current.onTick?.({ phase: 'idle', t: 0, total: a.duration_ms })
       return d
     },
-    [clear, reduce],
+    [clear, reduce, measureCard],
   )
 
   const play = useCallback(() => {
@@ -301,11 +369,20 @@ export function DesignStage({
           className={real ? 'absolute top-0 left-0 origin-top-left' : 'absolute inset-0'}
           style={
             real
-              ? {
-                  width: SCENE_W,
-                  height: SCENE_H,
-                  transform: `translate(${fit.x}px, ${fit.y}px) scale(${fit.k})`,
-                }
+              ? fit.zoom
+                ? {
+                    // Magnified: laid out at its final size, so the text is drawn large, not stretched.
+                    width: SCENE_W,
+                    height: SCENE_H,
+                    zoom: fit.k,
+                    left: fit.x / fit.k,
+                    top: fit.y / fit.k,
+                  }
+                : {
+                    width: SCENE_W,
+                    height: SCENE_H,
+                    transform: `translate(${fit.x}px, ${fit.y}px) scale(${fit.k})`,
+                  }
               : undefined
           }
           data-playing={playing ? 'true' : undefined}

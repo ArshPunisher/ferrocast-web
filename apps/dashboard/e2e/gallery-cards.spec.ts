@@ -70,20 +70,56 @@ function changedShare(a: Buffer, b: Buffer): number {
 
 test.describe('alert thumbnails', () => {
   test('every built-in alert thumbnail shows its alert, not an empty stage', async ({ page }) => {
-    test.setTimeout(180_000)
     await open(page, 'designs/alerts')
     const tiles = page.locator('[aria-live="polite"] article')
     await expect(tiles.first()).toBeVisible()
+    expect(await tiles.count()).toBeGreaterThan(50)
+    // One pass in the page (no screenshots): bring each card into view, let its stage draw, and ask
+    // the alert itself whether its text or picture is visible. A first frame (everything still
+    // waiting to animate in) is fully transparent, which is what an empty thumbnail was.
+    const empty = await page.evaluate(async () => {
+      const raf = () => new Promise<void>((r) => requestAnimationFrame(() => r()))
+      const bad: string[] = []
+      const cards = Array.from(document.querySelectorAll('[aria-live="polite"] article'))
+      for (const [i, card] of cards.entries()) {
+        const name = card.querySelector('h3')?.textContent ?? `#${i}`
+        const fig = card.querySelector('figure')
+        if (!fig) continue
+        card.scrollIntoView({ block: 'center' })
+        let shown = 0
+        for (let tries = 0; tries < 30 && !shown; tries++) {
+          await raf()
+          const find = (root: ParentNode): ShadowRoot | null => {
+            for (const n of Array.from(root.querySelectorAll('div')))
+              if (n.shadowRoot) return n.shadowRoot
+            return null
+          }
+          const root = find(fig)
+          if (!root) continue
+          for (const part of Array.from(
+            root.querySelectorAll<HTMLElement>('.fa-text, .fa-media'),
+          )) {
+            let o = 1
+            for (let n: Element | null = part; n; n = n.parentElement)
+              o *= Number(getComputedStyle(n).opacity)
+            const r = part.getBoundingClientRect()
+            if (o > 0.9 && r.width > 4 && r.height > 4) shown = o
+          }
+        }
+        if (!shown) bad.push(name)
+      }
+      return bad
+    })
+    expect(empty, `thumbnails with nothing visible: ${JSON.stringify(empty)}`).toEqual([])
+    // And a few of them in pixels (a screenshot each is slow, so a spread of the list, not all):
+    // the picture with the alert differs from the same picture with the alert hidden.
     const count = await tiles.count()
-    expect(count).toBeGreaterThan(50)
-    const empty: string[] = []
-    const shares: Record<string, number> = {}
-    for (let i = 0; i < count; i++) {
+    const flat: string[] = []
+    for (const i of [0, 1, 2, Math.floor(count / 3), Math.floor(count / 2), count - 1]) {
       const tile = tiles.nth(i)
       const name = (await tile.getByRole('heading', { level: 3 }).textContent()) ?? `#${i}`
       const stage = tile.locator('figure')
       await stage.scrollIntoViewIfNeeded()
-      // Let the first frame of a fresh stage settle (fonts, the thumbnail's own still).
       await page.waitForTimeout(60)
       const withAlert = await stage.screenshot({ animations: 'disabled' })
       await stage.evaluate((el) => {
@@ -95,12 +131,11 @@ test.describe('alert thumbnails', () => {
         for (const d of el.querySelectorAll('div'))
           if (d.shadowRoot) (d as HTMLElement).style.visibility = ''
       })
+      // A character alert's first frame is a speck of text (about 1% of the picture).
       const share = changedShare(withAlert, backdrop)
-      shares[name] = Math.round(share * 10_000) / 100
-      // A character alert's first frame is a speck of text (about 1% of the picture; the sparsest real alert is 2.4%).
-      if (share < 0.02) empty.push(`${name} (${(share * 100).toFixed(2)}% differs)`)
+      if (share < 0.02) flat.push(`${name} (${(share * 100).toFixed(2)}% differs)`)
     }
-    expect(empty, `empty thumbnails: ${JSON.stringify(shares)}`).toEqual([])
+    expect(flat, `empty thumbnails: ${JSON.stringify(flat)}`).toEqual([])
   })
 
   test('Sparky alerts come first (Sparky peeks, the default), then Spark, then the rest', async ({
