@@ -68,6 +68,7 @@ import {
   type StageTick,
 } from '../components/design/DesignStage'
 import { Timeline } from '../components/design/Timeline'
+import { EventList } from '../components/design/EventList'
 import { MotionSection, type MotionStage } from '../components/design/motion'
 import {
   CssSection,
@@ -90,6 +91,7 @@ import { useAction, useClient, useMediaQuery, useResource } from '../lib/hooks'
 import { go, href, leaveTo } from '../lib/router'
 import { galleryTab } from '../components/design/gallery'
 import { useLeaveGuard } from '../lib/unsaved'
+import { useWidePage } from '../lib/wide'
 import { previewMediaUrl } from '../lib/media-url'
 import { unlockAudio, unlockImpactAudio } from '@ferrocast/overlays'
 
@@ -231,6 +233,8 @@ function AlertDesigner({
   onReload: () => Promise<unknown>
 }) {
   const client = useClient()
+  // The editor uses the whole window, not the page's usual 1400px column.
+  useWidePage()
   const { run, busy } = useAction()
   const h = useHistory<AlertDesign>(design)
   useUndoKeys(h)
@@ -527,6 +531,16 @@ function AlertDesigner({
       </Select>
     </div>
   )
+  const eventList = (
+    <EventList
+      design={draft}
+      event={ev}
+      look={index}
+      onEvent={(k) => (setEv(k), setVi(0))}
+      onLook={setVi}
+      onAddLook={addVariation}
+    />
+  )
   const variationTabs = (
     <div
       role="group"
@@ -606,6 +620,7 @@ function AlertDesigner({
       {view === 'stage' ? (
         <StageView
           eventSelect={eventSelect}
+          eventList={eventList}
           variationTabs={variationTabs}
           testBar={testBar}
           preview={preview}
@@ -912,16 +927,16 @@ export function DuplicateDialog({
 const TABS = [
   { id: 'look', label: 'Look', icon: ImageIcon },
   { id: 'text', label: 'Text', icon: TextAa },
-  { id: 'style', label: 'Style', icon: Palette },
   { id: 'motion', label: 'Motion', icon: Sparkle },
   { id: 'sound', label: 'Sound', icon: SpeakerHigh },
   { id: 'when', label: 'When', icon: Shuffle },
-  { id: 'css', label: 'CSS', icon: Code },
+  { id: 'advanced', label: 'Advanced', icon: Code },
 ] as const
 type TabId = (typeof TABS)[number]['id']
 
 function StageView({
   eventSelect,
+  eventList,
   variationTabs,
   testBar,
   preview,
@@ -936,6 +951,8 @@ function StageView({
   brand,
 }: {
   eventSelect: React.ReactNode
+  /** Wide screens: every event with its looks, in place of the dropdown. */
+  eventList: React.ReactNode
   variationTabs: React.ReactNode
   testBar: React.ReactNode
   preview: React.ReactNode
@@ -966,12 +983,12 @@ function StageView({
     <div className="flex flex-col gap-4 p-4">
       {tab === 'look' && brand}
       {tab === 'look' && <LookSection {...props} />}
+      {tab === 'look' && <StyleSection {...props} />}
       {tab === 'text' && <TextSection {...props} />}
-      {tab === 'style' && <StyleSection {...props} />}
       {tab === 'motion' && <MotionSection {...props} stage={motion} />}
       {tab === 'sound' && <SoundSection {...props} />}
       {tab === 'when' && when}
-      {tab === 'css' && <CssSection {...props} />}
+      {tab === 'advanced' && <CssSection {...props} />}
     </div>
   )
   const tabs = (
@@ -1011,6 +1028,40 @@ function StageView({
       ))}
     </div>
   )
+  if (!phone)
+    return (
+      <div className="grid h-[max(600px,calc(100dvh-150px))] min-h-0 grid-cols-[clamp(220px,17vw,280px)_minmax(0,1fr)_clamp(330px,26vw,420px)] overflow-hidden rounded-panel border border-line bg-surface-1">
+        <div className="flex min-h-0 flex-col border-r border-line">{eventList}</div>
+        <div className="flex min-h-0 min-w-0 flex-col">
+          <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
+            <Icon size={18} className="shrink-0 text-icon" aria-hidden="true" />
+            <div className="min-w-0 flex-1">{variationTabs}</div>
+          </div>
+          <div className="relative min-h-0 flex-1 bg-inset p-4">
+            <div className="relative h-full w-full">{preview}</div>
+          </div>
+          <Timeline look={look} set={setLook} tick={tick} onCommit={onReplay} />
+          <div ref={testBarRef} className="border-t border-line px-3 py-2.5">
+            {testBar}
+          </div>
+        </div>
+        <section
+          ref={inspectorRef}
+          aria-label="Inspector"
+          className="flex min-h-0 flex-col border-l border-line bg-surface-1"
+        >
+          {tabs}
+          <div
+            id="designer-pane"
+            role="tabpanel"
+            aria-labelledby={`tab-${tab}`}
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line"
+          >
+            {body}
+          </div>
+        </section>
+      </div>
+    )
   return (
     <div className="flex flex-col overflow-hidden rounded-panel border border-line bg-surface-1 max-[899px]:pb-[calc(64px+env(safe-area-inset-bottom))]">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">

@@ -15,6 +15,14 @@ function mp3s(page: Page): string[] {
   return seen
 }
 
+/** Picks an alert event in the editor's left list. */
+const pickEvent = (page: Page, event: string) =>
+  page
+    .getByRole('navigation', { name: 'Alert events' })
+    .getByRole('button', { name: new RegExp(`^${event}`) })
+    .first()
+    .click()
+
 const picker = (page: Page) => page.getByTestId('sound-picker')
 const selected = (page: Page) => picker(page).locator('[role=option][aria-selected=true]')
 
@@ -25,7 +33,7 @@ test.describe('built-in sounds', () => {
     await expect(page).toHaveURL(/#\/designer\/d/)
     await page.getByRole('tab', { name: 'Sound' }).click()
     const expectSound = async (event: string, sound: string) => {
-      await page.getByRole('combobox', { name: 'Event' }).selectOption({ label: event })
+      await pickEvent(page, event)
       await expect(selected(page)).toContainText(sound)
     }
     await expectSound('Follow', 'Glint')
@@ -76,14 +84,14 @@ test.describe('built-in sounds', () => {
       .getByRole('button', { name: 'Duplicate & customise' })
       .click()
     await page.getByRole('tab', { name: 'Sound' }).click()
-    await page.getByRole('combobox', { name: 'Event' }).selectOption({ label: 'Raid' })
+    await pickEvent(page, 'Raid')
     await expect(selected(page)).toContainText('Glint')
     await page.getByRole('button', { name: 'Use suggested sounds' }).click()
     await expect(page.getByText('Each event has its suggested sound now.')).toBeVisible()
     await expect(selected(page)).toContainText('Lift')
-    await page.getByRole('combobox', { name: 'Event' }).selectOption({ label: 'Follow' })
+    await pickEvent(page, 'Follow')
     await expect(selected(page)).toContainText('Glint')
-    await page.getByRole('combobox', { name: 'Event' }).selectOption({ label: 'Sub' })
+    await pickEvent(page, 'Sub')
     await expect(selected(page)).toContainText('Cascade')
     await page.getByRole('button', { name: 'Undo' }).click()
     await expect(selected(page)).toContainText('Glint')

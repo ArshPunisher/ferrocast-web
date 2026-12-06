@@ -276,7 +276,11 @@ test.describe('designer', () => {
       page.getByRole('group', { name: 'Variations' }).getByRole('button', { name: 'Variation 1' }),
     ).toBeVisible()
     await page.getByLabel('Amount', { exact: true }).fill('2500')
-    await expect(page.getByText('Amount ≥ 2,500')).toBeVisible()
+    await expect(page.getByRole('tabpanel').getByText('Amount ≥ 2,500')).toBeVisible()
+    // The events list shows the same look and its condition.
+    await expect(
+      page.getByRole('navigation', { name: 'Alert events' }).getByText('Amount ≥ 2,500'),
+    ).toBeVisible()
   })
 
   test('leaving with unsaved changes asks first', async ({ page }) => {
