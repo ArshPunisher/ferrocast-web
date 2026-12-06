@@ -111,11 +111,30 @@ test.describe('alert thumbnails', () => {
       return bad
     })
     expect(empty, `thumbnails with nothing visible: ${JSON.stringify(empty)}`).toEqual([])
-    // And a few of them in pixels (a screenshot each is slow, so a spread of the list, not all):
-    // the picture with the alert differs from the same picture with the alert hidden.
-    const count = await tiles.count()
-    const flat: string[] = []
-    for (const i of [0, 1, 2, Math.floor(count / 3), Math.floor(count / 2), count - 1]) {
+  })
+
+  // And a spread of them in pixels (a screenshot each is slow, so a spread of the list, not all):
+  // the picture with the alert differs from the same picture with the alert hidden. One test per
+  // card, each with its own time budget: all six in one test took 46 s on a CI runner, which is
+  // the whole 45 s limit, and failed there while passing in 7 s on a laptop.
+  const SPREAD: Array<[string, (count: number) => number]> = [
+    ['the first', () => 0],
+    ['the second', () => 1],
+    ['the third', () => 2],
+    ['a third of the way down', (n) => Math.floor(n / 3)],
+    ['the middle', (n) => Math.floor(n / 2)],
+    ['the last', (n) => n - 1],
+  ]
+  for (const [where, pick] of SPREAD) {
+    test(`the thumbnail of ${where} built-in alert differs from its empty stage`, async ({
+      page,
+    }) => {
+      await open(page, 'designs/alerts')
+      const tiles = page.locator('[aria-live="polite"] article')
+      await expect(tiles.first()).toBeVisible()
+      const count = await tiles.count()
+      expect(count).toBeGreaterThan(50)
+      const i = pick(count)
       const tile = tiles.nth(i)
       const name = (await tile.getByRole('heading', { level: 3 }).textContent()) ?? `#${i}`
       const stage = tile.locator('figure')
@@ -127,16 +146,11 @@ test.describe('alert thumbnails', () => {
           if (d.shadowRoot) (d as HTMLElement).style.visibility = 'hidden'
       })
       const backdrop = await stage.screenshot({ animations: 'disabled' })
-      await stage.evaluate((el) => {
-        for (const d of el.querySelectorAll('div'))
-          if (d.shadowRoot) (d as HTMLElement).style.visibility = ''
-      })
       // A character alert's first frame is a speck of text (about 1% of the picture).
       const share = changedShare(withAlert, backdrop)
-      if (share < 0.02) flat.push(`${name} (${(share * 100).toFixed(2)}% differs)`)
-    }
-    expect(flat, `empty thumbnails: ${JSON.stringify(flat)}`).toEqual([])
-  })
+      expect(share, `${name} is an empty thumbnail`).toBeGreaterThanOrEqual(0.02)
+    })
+  }
 
   test('Sparky alerts come first (Sparky peeks, the default), then Spark, then the rest', async ({
     page,
