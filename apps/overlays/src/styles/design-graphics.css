@@ -45,6 +45,46 @@
   display: block;
 }
 
+/* ---------------------------------------------------------------- side layouts
+   With the picture beside the words (Image left, Image right) the card centres the text block
+   on the picture's whole box. Some drawings sit off the middle of their box (Sparky peeks shows
+   only head and hands, with the rest ducked below), so each says how far, in picture widths,
+   the words move to sit on the middle of what is VISIBLE (`--vy`, down is positive). */
+.fa.lay-left[data-g] .fa-text,
+.fa.lay-right[data-g] .fa-text {
+  position: relative;
+  top: calc(var(--ms, 0px) * var(--vy, 0));
+}
+.fa[data-g='spark-buddy'] {
+  --vy: -0.002;
+}
+.fa[data-g='spark-burst'],
+.fa[data-g='spark-snap'] {
+  --vy: -0.032;
+}
+.fa[data-g='spark-glow'] {
+  --vy: -0.028;
+}
+.fa[data-g='sparky-cheers'] {
+  --vy: 0.003;
+}
+.fa[data-g='sparky-peeks'] {
+  --vy: 0.065;
+}
+.fa[data-g='sparky-presents'] {
+  --vy: -0.071;
+}
+.fa[data-g='sparky-reacts'] {
+  --vy: -0.113;
+}
+/* Its arms and face change with the event, so the visible picture's middle does too. */
+.fa[data-g='sparky-reacts'][data-ge='follow'] {
+  --vy: -0.033;
+}
+.fa[data-g='sparky-reacts'][data-ge='raid'] {
+  --vy: 0;
+}
+
 /* ---------------------------------------------------------------- the letters
    Each letter rises in (staggered), then a gentle loop runs through the words until the alert
    leaves. The letters are the alert's own `.ch` spans; the card tells them their place
