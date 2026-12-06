@@ -2,7 +2,7 @@
 // as the old Alerts page did. A switch under All platforms sets every platform the event comes
 // from; the engine and the rules API are untouched.
 
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import {
   defaultRules,
   type AlertDesign,
@@ -31,6 +31,7 @@ import {
   newRuleName,
   resolvePlatformRule,
   rulesAfterClone,
+  splitNote,
   validatePlatformVariations,
 } from '../alerts/platform-events'
 
@@ -90,12 +91,18 @@ export function useEventSwitches(
     return rulesAfterClone(current, out)
   }
 
-  /** Sets one platform's rule for the event; makes the rule when there is none. */
-  const setOne = async (t: RuleTarget, next: boolean) => {
+  /**
+   * Sets one platform's rule for the event; makes the rule when there is none. Returns what the
+   * person is told when the platform got its own copy of a rule it shared (else null).
+   */
+  const setOne = async (
+    t: RuleTarget,
+    next: boolean,
+  ): Promise<{ line: string; detail: string } | null> => {
     const current = await client.alertRules()
     const rule = resolvePlatformRule(current, t.platform, t.spec.ruleKind)
     if (!rule) {
-      if (!next) return
+      if (!next) return null
       const starter =
         defaultRules().find((d) => d.kinds.includes(t.spec.ruleKind)) ?? defaultRules()[0]!
       const created = await client.createAlertRule({
@@ -109,8 +116,9 @@ export function useEventSwitches(
         enabled: true,
       })
       res.set((prev) => [...(prev ?? []), created])
-      return
+      return null
     }
+    const note = splitNote(rule, t.platform, t.spec)
     let after = current
     try {
       after = await writeRule(current, rule, t, { enabled: next })
@@ -128,6 +136,7 @@ export function useEventSwitches(
       throw e
     }
     res.set(after)
+    return note
   }
 
   /** Interrupt: the alert on screen is cut short by this one (written on the rules). */
@@ -249,6 +258,29 @@ export function useEventSwitches(
       { once: true, success: (r) => (r ? 'Rule saved. New alerts use it right away.' : null) },
     )
 
+  /** Starter rules that failed to come back last time: offered again until they do. */
+  const [restoreLeft, setRestoreLeft] = useState(0)
+  const restoreDefaults = () =>
+    run(
+      'restore',
+      () =>
+        serialize(async () => {
+          const current = await client.alertRules()
+          // Only what is missing, so a retry after a partial failure does not clash with the
+          // rules that did get made.
+          const have = new Set(current.map((r) => r.id))
+          const todo = defaultRules().filter((r) => !have.has(r.id))
+          const results = await Promise.allSettled(todo.map((r) => client.createAlertRule(r)))
+          const made = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
+          publish([...current, ...made])
+          const failed = results.length - made.length
+          setRestoreLeft(failed)
+          const first = results.find((r) => r.status === 'rejected')
+          if (failed > 0 && first?.status === 'rejected') throw first.reason
+        }),
+      { once: true, success: 'Starter alert rules restored.' },
+    )
+
   const stateOf = (event: EventKey): SwitchState => switchState(rules, event, filter)
 
   const toggle = (event: EventKey, next: boolean) => {
@@ -266,15 +298,30 @@ export function useEventSwitches(
             ? ` for ${ALERT_PLATFORM_LABEL[first.platform]}`
             : ''
         : ''
+    const said = `${named} alerts turned ${next ? 'on' : 'off'}${where}.`
     return run(
       `switch:${event}`,
       () =>
         serialize(async () => {
-          for (const t of targets) await setOne(t, next)
+          const notes: { line: string; detail: string }[] = []
+          for (const t of targets) {
+            const note = await setOne(t, next)
+            if (note) notes.push(note)
+          }
+          return notes
         }),
       {
         once: true,
-        success: `${named} alerts turned ${next ? 'on' : 'off'}${where}.`,
+        // A platform that got its own copy of a shared rule says so, with the why under (i).
+        success: (notes) => {
+          if (notes.length === 0) return said
+          toast({
+            tone: 'ok',
+            message: `${said} ${notes.map((n) => `${n.line}.`).join(' ')}`,
+            hint: notes.map((n) => n.detail).join(' '),
+          })
+          return null
+        },
       },
     )
   }
@@ -294,6 +341,8 @@ export function useEventSwitches(
     saveCustomLooks,
     interruptOf,
     setInterrupt,
+    restoreDefaults,
+    restoreLeft,
     busyAction: busy,
     busy: busyEvent,
   }

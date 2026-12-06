@@ -33,7 +33,9 @@ import {
   EVENT_KEYS,
   EVENT_LABEL,
   EVENT_SAMPLE,
+  PLATFORM_LABEL,
   baseLook,
+  designSample,
   errorSentence,
   hasAmount,
   isDesignChanged,
@@ -79,7 +81,7 @@ import { readBackdropColour, saveBackdropColour } from '../lib/backdrop-colour'
 import { Timeline } from '../components/design/Timeline'
 import { EventList } from '../components/design/EventList'
 import { useEventSwitches } from '../components/design/event-switches'
-import { ruleTargets } from '../lib/event-switch'
+import { ruleTargets, switchState } from '../lib/event-switch'
 import { customRules, standardRuleFor } from '../lib/custom-rules'
 import { CustomCodeSection } from '../components/design/CustomCodeSection'
 import { ruleToDesign } from '../lib/rule-design'
@@ -338,8 +340,11 @@ export function AlertDesigner({
       return 'all'
     }
   })
+  // Which platform's sample the preview shows; the list's platform leads until one is picked.
+  const [previewAs, setPreviewAs] = useState<AlertPlatform | null>(null)
   const setPlatform = (f: PlatformChoice) => {
     setPlatformState(f)
+    setPreviewAs(null)
     try {
       localStorage.setItem('fc.designer.platform', f)
     } catch {
@@ -465,6 +470,21 @@ export function AlertDesigner({
   const index = Math.min(vi, Math.max(0, variations.length - 1))
   const variation = variations[index]
   const look = variation?.look ?? baseLook()
+  // Preview as: the platforms this event comes from (a custom rule: the ones it can play for).
+  const sourcePlatforms: AlertPlatform[] = alerts
+    ? rm
+      ? rm.platforms
+      : [...new Set(ruleTargets(ev).map((t) => t.platform))]
+    : []
+  const listPlatform: AlertPlatform | null =
+    platform === 'twitch' || platform === 'youtube' || platform === 'kick' || platform === 'tips'
+      ? platform
+      : null
+  const asPlatform: AlertPlatform | undefined =
+    [previewAs, listPlatform].find((p): p is AlertPlatform => !!p && sourcePlatforms.includes(p)) ??
+    undefined
+  // Looks an older editor saved per platform would be picked by the platform: leave them as before.
+  const olderLooks = !rm && platformLookCount(draft) > 0
   const alert = useMemo(
     () =>
       previewAlert(draft, ev, {
@@ -472,9 +492,24 @@ export function AlertDesigner({
         longName,
         variationId: variation?.id ?? null,
         id: `designer-${ev}`,
+        ...(asPlatform && !olderLooks ? { platform: asPlatform } : {}),
       }),
-    [draft, ev, amount, longName, variation?.id],
+    [draft, ev, amount, longName, variation?.id, asPlatform, olderLooks],
   )
+  const sampleFrom: Platform | null = alerts
+    ? (designSample(ev, asPlatform ? { platform: asPlatform } : {})?.platform ?? null)
+    : null
+  const asOff =
+    alerts && sampleFrom && sourcePlatforms.length > 1
+      ? rm
+        ? !listening.includes(sampleFrom as AlertPlatform)
+        : switches.loaded &&
+          (sampleFrom === 'twitch' ||
+            sampleFrom === 'youtube' ||
+            sampleFrom === 'kick' ||
+            sampleFrom === 'tips') &&
+          switchState(switches.rules, ev, sampleFrom).state === 'off'
+      : false
   // Through the client: the engine's own url needs the session (1.0.0 showed the event art
   // instead of an uploaded picture because the request was refused).
   const mediaUrl = (mid: string) => previewMediaUrl(client, media.data, mid)
@@ -594,12 +629,23 @@ export function AlertDesigner({
           (t) => (platform === 'all' || t.platform === platform) && connected.includes(t.platform),
         )?.platform
       : undefined
+    // Preview as: a platform picked there that is connected is the one the test goes out as.
+    const picked =
+      alerts &&
+      previewAs &&
+      previewAs !== 'tips' &&
+      connected.includes(previewAs) &&
+      ruleTargets(ev).some((t) => t.platform === previewAs)
+        ? previewAs
+        : undefined
     const from =
       chosen === 'twitch' || chosen === 'youtube' || chosen === 'kick'
         ? chosen
-        : live && live !== 'tips'
-          ? live
-          : (s.platform ?? undefined)
+        : picked
+          ? picked
+          : live && live !== 'tips'
+            ? live
+            : (s.platform ?? undefined)
     await run(
       'test',
       () =>
@@ -850,7 +896,7 @@ export function AlertDesigner({
         onSave={switches.saveRuleLook}
       />
     ) : null
-  const legacyLooks = rm ? 0 : platformLookCount(draft)
+  const legacyLooks = olderLooks ? platformLookCount(draft) : 0
   const banners = alerts ? (
     <>
       {alerts.noActive && !rm && (
@@ -868,6 +914,42 @@ export function AlertDesigner({
           className="m-0 rounded-control border border-warn/30 bg-warn-soft px-3 py-2 text-[14.5px] font-medium text-warn"
         >
           Alerts are paused. Live alerts queue until you resume them.
+        </p>
+      )}
+      {switches.loaded && switches.rules.length === 0 && (
+        <p
+          role="status"
+          data-testid="no-rules"
+          className="m-0 flex flex-wrap items-center gap-3 rounded-control border border-line bg-surface-2 px-3 py-2 text-[14.5px] text-text-2"
+        >
+          <span className="min-w-0 flex-1">
+            There are no alert rules, so no alert plays. Restore the starter rules here, or import
+            alerts from StreamElements or Streamlabs in Settings.
+          </span>
+          <Button
+            size="sm"
+            variant="primary"
+            busy={switches.busyAction === 'restore'}
+            onClick={() => void switches.restoreDefaults()}
+          >
+            Restore default rules
+          </Button>
+        </p>
+      )}
+      {switches.restoreLeft > 0 && (
+        <p
+          role="status"
+          className="m-0 flex flex-wrap items-center gap-3 rounded-control border border-warn/30 bg-warn-soft px-3 py-2 text-[14.5px] font-medium text-warn"
+        >
+          {switches.restoreLeft} starter {switches.restoreLeft === 1 ? 'rule' : 'rules'}{' '}
+          couldn&apos;t be restored.
+          <Button
+            size="sm"
+            busy={switches.busyAction === 'restore'}
+            onClick={() => void switches.restoreDefaults()}
+          >
+            Restore the rest
+          </Button>
         </p>
       )}
       {switches.error != null && (
@@ -924,6 +1006,35 @@ export function AlertDesigner({
     ) : null
   const testBar = (
     <div className="flex flex-wrap items-center gap-2">
+      {alerts && sourcePlatforms.length > 1 && (
+        <div className="flex items-center gap-1.5">
+          <div role="group" aria-label="Preview as" className="flex gap-1">
+            {sourcePlatforms.map((p) => (
+              <button
+                key={p}
+                type="button"
+                data-platform-test={p}
+                aria-label={`Preview as ${PLATFORM_LABEL[p]}`}
+                aria-pressed={sampleFrom === p}
+                onClick={() => setPreviewAs(p)}
+                className={cx(
+                  'fc-press inline-flex h-8 min-w-8 items-center justify-center rounded-control border px-1.5 max-[899px]:h-10 max-[899px]:min-w-10',
+                  sampleFrom === p
+                    ? 'fc-picked border-transparent'
+                    : 'border-line text-text-2 hover:border-line-strong',
+                )}
+              >
+                <PlatformMark platform={p} size={15} />
+              </button>
+            ))}
+          </div>
+          {sampleFrom && (
+            <span className="text-[13px] text-text-3">
+              Simulated {PLATFORM_LABEL[sampleFrom]} sample
+            </span>
+          )}
+        </div>
+      )}
       {hasAmount(ev) && (
         <label className="flex items-center gap-1.5 text-[14.5px] text-text-3">
           Amount
@@ -992,6 +1103,13 @@ export function AlertDesigner({
         >
           {waiting > 0 ? `Clear queue (${waiting})` : 'Clear queue'}
         </Button>
+      )}
+      {asOff && sampleFrom && (
+        <p role="status" className="m-0 basis-full text-[14px] font-medium text-warn">
+          {rm
+            ? `This rule does not listen on ${PLATFORM_LABEL[sampleFrom]}, so it will not play there.`
+            : `${EVENT_LABEL[ev]} is off on ${PLATFORM_LABEL[sampleFrom]}, so it will not play there.`}
+        </p>
       )}
       {alerts && !canSend && (
         <p
