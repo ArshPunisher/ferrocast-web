@@ -1032,6 +1032,7 @@ function VariationEditor({
   defaultName: string
   onChange: (v: DesignVariation) => void
 }) {
+  const chanceId = useId()
   const only = onlyOn(v.condition)
   const base = withoutPlatform(v.condition)
   const choices = onlyOnChoices(event)
@@ -1175,6 +1176,21 @@ function VariationEditor({
         format={(n) => (n === 1 ? 'Equal' : n === 0 ? 'Never' : String(n))}
         onChange={(n) => onChange(withChance(v, n))}
       />
+      <div className="flex items-center gap-2 text-[14px] text-text-3">
+        <label htmlFor={chanceId}>Exact chance (0 to 1000)</label>
+        <div className="w-24">
+          <Input
+            id={chanceId}
+            type="number"
+            min={0}
+            max={1000}
+            value={chanceOf(v)}
+            onChange={(e) =>
+              e.target.value !== '' && onChange(withChance(v, Number(e.target.value)))
+            }
+          />
+        </div>
+      </div>
       <p className="m-0 text-[13px] text-text-3">
         Looks with the same priority share the alerts by this number. Equal gives each the same
         chance; Never skips this look while another has a chance.

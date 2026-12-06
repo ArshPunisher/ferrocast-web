@@ -81,6 +81,7 @@ import { EventList } from '../components/design/EventList'
 import { useEventSwitches } from '../components/design/event-switches'
 import { ruleTargets } from '../lib/event-switch'
 import { customRules, standardRuleFor } from '../lib/custom-rules'
+import { CustomCodeSection } from '../components/design/CustomCodeSection'
 import { ruleToDesign } from '../lib/rule-design'
 import {
   DeleteRuleDialog,
@@ -89,7 +90,11 @@ import {
 } from '../components/design/CustomRuleDialogs'
 import { mergePlatformLooks, platformLookCount } from '../lib/platform-looks'
 import { migrateRuleChance } from '../lib/rule-chance'
-import { connectedAlertPlatforms, type AlertPlatform } from '../components/alerts/platform-events'
+import {
+  connectedAlertPlatforms,
+  resolvePlatformRule,
+  type AlertPlatform,
+} from '../components/alerts/platform-events'
 import { useLive } from '../lib/store'
 import { MotionSection, type MotionStage } from '../components/design/motion'
 import {
@@ -818,6 +823,27 @@ export function AlertDesigner({
           },
         }
       : undefined
+  // Custom code: on the rule that answers this event (under a platform, that platform's rule).
+  const codeTarget = rm
+    ? null
+    : (ruleTargets(ev).find((t) => platform === 'all' || t.platform === platform) ??
+      ruleTargets(ev)[0] ??
+      null)
+  const customCode =
+    alerts && switches.loaded ? (
+      <CustomCodeSection
+        rule={
+          liveRule ??
+          (codeTarget
+            ? (resolvePlatformRule(switches.rules, codeTarget.platform, codeTarget.spec.ruleKind) ??
+              null)
+            : null)
+        }
+        platform={rm ? (rm.platforms[0] ?? 'twitch') : (codeTarget?.platform ?? 'twitch')}
+        busy={switches.busyAction?.startsWith('code:') ?? false}
+        onSave={switches.saveRuleLook}
+      />
+    ) : null
   const legacyLooks = rm ? 0 : platformLookCount(draft)
   const banners = alerts ? (
     <>
@@ -1251,6 +1277,7 @@ export function AlertDesigner({
           tick={tick}
           motion={motionStage}
           onReplay={() => stage.current?.play()}
+          customCode={customCode}
           when={
             <WhenSection
               interrupt={interrupt}
@@ -1294,6 +1321,7 @@ export function AlertDesigner({
               Send test
             </Button>
           }
+          customCode={customCode}
           when={
             <WhenSection
               interrupt={interrupt}
@@ -1720,6 +1748,7 @@ function StageView({
   motion,
   onReplay,
   when,
+  customCode,
   brand,
 }: {
   eventSelect: React.ReactNode
@@ -1736,6 +1765,7 @@ function StageView({
   motion: MotionStage
   onReplay: () => void
   when: React.ReactNode
+  customCode: React.ReactNode
   brand: React.ReactNode
 }) {
   const [tab, setTab] = useState<TabId>('look')
@@ -1763,6 +1793,7 @@ function StageView({
       {tab === 'sound' && <SoundSection {...props} />}
       {tab === 'when' && when}
       {tab === 'advanced' && <CssSection {...props} />}
+      {tab === 'advanced' && customCode}
     </div>
   )
   const tabs = (
@@ -1915,6 +1946,7 @@ function GuidedView({
   saving,
   onSave,
   when,
+  customCode,
   sendButton,
 }: {
   sendButton: React.ReactNode
@@ -1934,6 +1966,7 @@ function GuidedView({
   saving?: boolean
   onSave: () => void
   when: React.ReactNode
+  customCode: React.ReactNode
 }) {
   const [advanced, setAdvanced] = useState(false)
   const [step, setStep] = useState(0)
@@ -2083,6 +2116,7 @@ function GuidedView({
                         </span>
                         {when}
                         <CssSection {...p} />
+                        {customCode}
                       </div>
                     )}
                     <div className="flex justify-end">

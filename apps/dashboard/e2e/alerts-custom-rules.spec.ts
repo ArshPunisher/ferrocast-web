@@ -2,8 +2,9 @@
 // with New rule, rename, delete and an on/off switch; their looks, Interrupt, platform scope,
 // priority and Chance are edited in the same editor and saved through the rules API.
 
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { demo, open } from './helpers'
+import { demo, layoutSettled, noMotion, open } from './helpers'
 
 const events = (page: Page) => page.getByRole('navigation', { name: 'Alert events' })
 const custom = (page: Page) => events(page).getByRole('list', { name: 'Custom rules' })
@@ -248,3 +249,31 @@ test.describe('custom rules on a phone', () => {
     await expect(bar.getByRole('button', { name: /^Phone raids/ })).toHaveCount(0)
   })
 })
+
+for (const scheme of ['dark', 'light'] as const)
+  test(`an open custom rule and its When tab have no serious accessibility problems (${scheme})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+    await open(page, 'alerts')
+    await newRule(page, 'Big raids', 'Raid')
+    await page.getByRole('tab', { name: 'When' }).click()
+    await page.getByRole('button', { name: 'Add a variation' }).last().click()
+    await noMotion(page)
+    await layoutSettled(page)
+    const r = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .exclude('[data-overlay-preview]')
+      .analyze()
+    const bad = r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    expect(
+      bad.map(
+        (v) =>
+          `${v.id}: ${v.nodes
+            .map((n) => n.target.join(' '))
+            .slice(0, 3)
+            .join(' | ')}`,
+      ),
+    ).toEqual([])
+  })

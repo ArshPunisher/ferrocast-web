@@ -9,6 +9,7 @@ import {
   type AlertRule,
   type EventKey,
   type Platform,
+  type Variation,
 } from '@ferrocast/api'
 import { toast } from '@ferrocast/ui'
 import { newCustomRule } from '../../lib/custom-rules'
@@ -186,6 +187,25 @@ export function useEventSwitches(
         }),
       { once: true, ...(success ? { success } : {}) },
     )
+  /** Writes some fields of one look of a rule (its custom code) onto the rule's newest copy. */
+  const saveRuleLook = (ruleId: string, lookId: string, patch: Partial<Variation>) =>
+    run(
+      `code:${ruleId}`,
+      () =>
+        serialize(async () => {
+          const current = await client.alertRules()
+          const rule = current.find((r) => r.id === ruleId)
+          if (!rule) throw new Error('That rule is gone. Reload the page.')
+          const next = {
+            ...rule,
+            variations: rule.variations.map((v) => (v.id === lookId ? { ...v, ...patch } : v)),
+          }
+          const saved = await client.saveAlertRule(next)
+          publish(current.map((r) => (r.id === ruleId ? saved : r)))
+          return saved
+        }),
+      { once: true, success: 'Custom code saved. New alerts use it right away.' },
+    )
   const removeCustom = (id: string) =>
     run(
       `custom:${id}`,
@@ -270,6 +290,7 @@ export function useEventSwitches(
     createCustom,
     patchCustom,
     removeCustom,
+    saveRuleLook,
     saveCustomLooks,
     interruptOf,
     setInterrupt,
