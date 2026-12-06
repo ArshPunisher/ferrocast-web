@@ -1,7 +1,7 @@
 // The designer's controls, shown as tabs in the inspector. Each section edits one look; `advanced` reveals the finer controls.
 
 import { TestVoiceButton } from '../tts-voices'
-import { Children, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Children, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowsClockwise,
   ChatCircleText,
@@ -491,11 +491,28 @@ export function FrameSection({ look, set }: SectionProps) {
 }
 
 /** The eight characters as real thumbnails: pick one, the alert on the stage changes at once. */
+/** `value` once it has stayed the same for `ms` (a slider being dragged changes it every move). */
+function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(() => value)
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(() => value), ms)
+    return () => clearTimeout(t)
+  }, [value, ms])
+  return settled
+}
+
 function CharacterGrid({
   look,
   set,
-  characterAlert,
+  characterAlert: liveAlert,
 }: Pick<SectionProps, 'look' | 'set' | 'characterAlert'>) {
+  // Each tile is a shadow DOM and a measuring pass: they follow the look once it stops moving, not
+  // on every pointer move of the Size slider or the colour picker.
+  const characterAlert = useSettled(liveAlert, 200)
+  const alerts = useMemo(
+    () => new Map(GRAPHIC_IDS.map((g) => [g, characterAlert?.(g) ?? null] as const)),
+    [characterAlert],
+  )
   const pick = (g: GraphicId) => set({ media: { ...look.media, kind: 'graphic', graphic: g } })
   // One tab stop for the group (the picked one); the arrow keys move and pick, as a radio group does.
   const current = GRAPHIC_IDS.find((g) => g === look.media.graphic) ?? GRAPHIC_IDS[0]
@@ -520,7 +537,7 @@ function CharacterGrid({
       <div role="radiogroup" aria-label="Character" className="grid grid-cols-2 gap-2">
         {GRAPHIC_IDS.map((g, i) => {
           const on = look.media.graphic === g
-          const alert = characterAlert?.(g) ?? null
+          const alert = alerts.get(g) ?? null
           return (
             <button
               key={g}
