@@ -62,6 +62,39 @@ test.describe('chat', () => {
     ).toHaveCount(3)
   })
 
+  test('the chat and events columns do not move while the page opens', async ({ page }) => {
+    // The page asked for the full width only after its first paint, so the Events column
+    // opened at one width and jumped to another a moment later (and a click aimed at a
+    // line missed when the rows moved under it). Every painted frame must show the same widths.
+    await page.addInitScript(() => {
+      const frames: string[] = []
+      ;(window as unknown as { __cols: string[] }).__cols = frames
+      const sample = () => {
+        const events = document.querySelector('[data-testid="chat-events-pane"]')
+        const chat = document.querySelector('[role="log"]')
+        if (events && chat)
+          frames.push(
+            `${Math.round(chat.getBoundingClientRect().width)}/${Math.round(events.getBoundingClientRect().width)}`,
+          )
+      }
+      // Read after the frame is painted (a task after the animation frame), so a width that
+      // React corrects before the paint is not counted as a jump.
+      const tick = () => {
+        setTimeout(sample, 0)
+        requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    await open(page, 'chat')
+    await expect(page.getByRole('log', { name: 'Merged chat' })).toBeVisible()
+    // Give a late jump (the old one came a frame or more after the first paint) time to show.
+    await page.waitForFunction(() => (window as unknown as { __cols: string[] }).__cols.length > 40)
+    const seen = await page.evaluate(() => [
+      ...new Set((window as unknown as { __cols: string[] }).__cols),
+    ])
+    expect(seen).toHaveLength(1)
+  })
+
   test('reply goes only to the source platform', async ({ page }) => {
     await open(page, 'chat')
     const line = page

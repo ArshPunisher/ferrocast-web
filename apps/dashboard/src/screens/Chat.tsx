@@ -37,7 +37,7 @@ import { isCloud } from '../lib/boot'
 import { useRoute } from '../lib/router'
 import { useAction, useClient, useNow } from '../lib/hooks'
 import { useHeldItems, useHeldSync } from '../lib/held'
-import { useFlushPage, useWidePage } from '../lib/wide'
+import { useFlushPage, useIsFlush, useIsWide, useWidePage } from '../lib/wide'
 import { FEED_FILTERS, filterEvents, type FeedFilter } from '../lib/mini-feed'
 import {
   clampEventsWidth,
@@ -133,6 +133,18 @@ export function Chat() {
       ro.disconnect()
     }
   }, [mod, limited])
+
+  // The page widens (and drops its gutters) as this screen opens. Measure again once it has,
+  // before the first paint: measured a frame later, the Events column opened at one width
+  // and jumped to another (and the rows moved under a click).
+  const pageWide = useIsWide()
+  const pageFlush = useIsFlush()
+  useLayoutEffect(() => {
+    const el = splitRef.current
+    if (!el) return
+    const w = Math.floor(el.clientWidth)
+    if (w > 0) setContainerWidth((prev) => (prev === w ? prev : w))
+  }, [pageWide, pageFlush, mod, limited])
 
   const bounds = useMemo(() => eventsWidthBounds(containerWidth), [containerWidth])
   const eventsWidth = useMemo(
