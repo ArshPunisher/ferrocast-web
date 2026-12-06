@@ -43,12 +43,18 @@ test('a picked sound starts on a running audio context', async ({ page }) => {
     .getByTestId('sound-picker')
     .getByRole('option', { name: /Cascade/ })
     .click()
-  // Cascade is 1.81 s long: it started, and every start so far was on a running context.
+  // Cascade is about 1.8 s long (1.81 s decoded on a Mac, 1.85 s by WebKit on Linux, where the
+  // decoder keeps a little more padding): it started, and every start so far was on a running context.
   await expect
     .poll(() =>
-      page.evaluate(() => (window as unknown as { __probe: Probe }).__probe.starts.join(',')),
+      page.evaluate(() =>
+        (window as unknown as { __probe: Probe }).__probe.starts.some((s) => {
+          const [secs, state] = s.split(':')
+          return Number(secs) >= 1.7 && Number(secs) <= 1.95 && state === 'running'
+        }),
+      ),
     )
-    .toContain('1.81:running')
+    .toBe(true)
   const starts = await page.evaluate(() => (window as unknown as { __probe: Probe }).__probe.starts)
   expect(starts.filter((s) => !s.endsWith(':running'))).toEqual([])
 })
