@@ -17,7 +17,7 @@ import { Skeleton } from '@ferrocast/ui'
 import { LoadError } from '../components/Panel'
 import { useClient, useResource } from '../lib/hooks'
 import { eventForRule, ruleTargets } from '../lib/event-switch'
-import { go } from '../lib/router'
+import { href, leaveTo } from '../lib/router'
 import { isStandardRule } from '../lib/custom-rules'
 import { rememberPrevAlert } from '../lib/store-undo'
 import { ruleToDesign } from '../lib/rule-design'
@@ -103,7 +103,8 @@ export function AlertsEditor({
     setOpenId(copy.id)
     res.set(copy)
     // Opened from Designs (a design in the address): the address follows to the copy.
-    if (designId) go({ name: 'designer', id: copy.id })
+    // Past the unsaved-changes guard: the draft was just saved as this copy.
+    if (designId) leaveTo(href({ name: 'designer', id: copy.id }))
   }
   // Apply: this saved design becomes the one the alerts use (undoable from Designs).
   const apply = async (design: Design) => {

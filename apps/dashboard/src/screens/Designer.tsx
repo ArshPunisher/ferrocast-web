@@ -213,7 +213,11 @@ export function useDesignSave(
   const { run, busy } = useAction()
   // Another screen saved this design first: the draft stays and the notice offers Reload.
   const [stale, setStale] = useState(false)
-  const save = async (draft: Design): Promise<Design | undefined> => {
+  const save = async (
+    draft: Design,
+    /** Apply: make the copy live first, and open it after (the editor is replaced when it opens). */
+    opts: { holdAdopt?: boolean } = {},
+  ): Promise<Design | undefined> => {
     // A built-in's copy drops the Ferrocast mark layers before it's checked and saved.
     const candidate = design.built_in
       ? { ...stripBrand(draft), built_in: false, branded: false }
@@ -234,7 +238,7 @@ export function useDesignSave(
         },
       )
       // The draft is saved as the copy: leave without asking to save it again.
-      if (mine) {
+      if (mine && !opts.holdAdopt) {
         if (adopt) await adopt(mine)
         else leaveTo(href({ name: 'designer', id: mine.id }))
       }
@@ -705,16 +709,24 @@ export function AlertDesigner({
       return
     }
     let target: Design | undefined = design
-    if (dirty || design.built_in) {
+    const copying = design.built_in
+    if (dirty || copying) {
       if (saving === 'save') return
-      target = await saveDesign(draft)
+      // A built-in's copy opens after it is live: opening it replaces this editor, and the one
+      // that takes over would not know an Apply is in flight (its button would be clickable).
+      target = await saveDesign(draft, { holdAdopt: true })
     }
     if (!target) return
     const chosen = target
-    await run('apply', () => alerts.apply(chosen), {
-      once: true,
-      success: `${chosen.name} now plays your alerts.`,
-    })
+    try {
+      await run('apply', () => alerts.apply(chosen), {
+        once: true,
+        success: `${chosen.name} now plays your alerts.`,
+      })
+    } finally {
+      // The copy exists whether or not it went live: open it, so a second Apply is not another copy.
+      if (copying) await alerts.adopt(chosen)
+    }
   }
   // Which design this is, and how many events use it (the header's row is for the event).
   const designLine = !rm && (

@@ -94,4 +94,30 @@ test.describe('Save, Apply and Discard', () => {
     await expect(page.getByText('Live: your alerts use this design')).toBeVisible()
     expect(await live(page)).toBe(id)
   })
+  // Review #6a: a built-in opened from Designs has its address named; the copy then moved the
+  // address through the unsaved-changes guard, which asked "Save your design first?" right after
+  // the save that had just kept the edits.
+  test('Save on a built-in opened from Designs does not ask to save again', async ({ page }) => {
+    await open(page, 'designer/builtin.sparky-peeks')
+    await edit(page)
+    await btn(page, 'Save').click()
+    await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
+    const id = (await mine(page))[0]!
+    await expect(page).toHaveURL(new RegExp(`#/designer/${id}$`))
+    await expect(page.getByRole('dialog', { name: 'Save your design first?' })).toHaveCount(0)
+  })
+
+  // Review #6b: Apply on a built-in saved the copy and opened it, which replaced the editor before
+  // the Apply request was sent, so the new editor's Apply was clickable while it was in flight.
+  test('Apply on an unsaved built-in keeps Apply busy until it has played', async ({ page }) => {
+    // Only the "make it live" request is slow, so its in-flight state can be looked at.
+    await open(page, 'alerts', 'autoplay=0&latency=1500&latency_path=active-alert')
+    await edit(page)
+    await btn(page, 'Apply').click()
+    await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
+    // The Apply button shows it is working (a busy button) until the design is live.
+    await expect(page.locator('button[aria-busy="true"]')).toHaveCount(1)
+    await expect(page.getByText('Live: your alerts use this design')).toBeVisible()
+    expect(await live(page)).toBe((await mine(page))[0])
+  })
 })
