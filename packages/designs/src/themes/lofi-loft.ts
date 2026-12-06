@@ -405,5 +405,5 @@ export default themeDesign(
       ),
     ]),
   ],
-  'builtin.lofi-cassette',
+  'builtin.sparky-peeks',
 )

@@ -1,4 +1,4 @@
-// The Themes library: Store themes, built-ins and yours in one grid of still posters, with
+// The Themes library: Store themes, built-ins and yours in one grid of real thumbnails, with
 // genre pills, search, sort, Install / Update / Installed / Undo, "Make it yours" on the sheet,
 // and calm empty and offline states. Runs the built dashboard in demo mode.
 
@@ -24,7 +24,7 @@ async function reopen(page: Page) {
 }
 
 test.describe('Themes library', () => {
-  test('one grid of posters: Store packs, built-ins and Mine, no scene drawn until you hover', async ({
+  test('one grid of real thumbnails: Store packs, built-ins and Mine, nothing plays until you hover', async ({
     page,
   }) => {
     await open(page, 'designs')
@@ -42,21 +42,25 @@ test.describe('Themes library', () => {
     await expect(card(page, 'Forge').getByRole('button', { name: 'Use theme' })).toBeVisible()
     await expect(card(page, 'Forge').getByText('Built-in')).toBeVisible()
     await expect(card(page, 'Tracer Grid').getByText('3,120 installs')).toBeVisible()
-    // Posters, not scenes: the grid draws no overlay at all.
-    await expect(grid(page).locator('[data-testid="theme-poster"]')).toHaveCount(46)
-    expect(await grid(page).locator('[data-overlay-preview]').count()).toBe(0)
+    // Real thumbnails, not gradients: a built-in is its own first scene drawn still, a Store
+    // pack in the demo (no pictures to serve) the same from its preview design. Nothing plays.
+    await expect(grid(page).locator('[data-testid="theme-poster"]')).toHaveCount(0)
+    await expect(card(page, 'Forge').locator('[data-overlay-preview]')).toHaveCount(1)
+    await expect(card(page, 'Tracer Grid').locator('[data-overlay-preview]')).toHaveCount(1)
+    await expect(grid(page).locator('[data-live="true"]')).toHaveCount(0)
   })
 
   test('only the card under the pointer plays its scene', async ({ page }) => {
     await open(page, 'designs')
+    const playing = grid(page).locator('[data-live="true"]')
     await card(page, 'Forge').hover()
-    await expect(grid(page).locator('[data-overlay-preview]')).toHaveCount(1)
-    await expect(card(page, 'Forge').locator('[data-overlay-preview]')).toHaveCount(1)
+    await expect(playing).toHaveCount(1)
+    await expect(card(page, 'Forge').locator('[data-live="true"]')).toHaveCount(1)
     await card(page, 'Tracer Grid').hover()
-    await expect(card(page, 'Tracer Grid').locator('[data-overlay-preview]')).toHaveCount(1)
-    await expect(grid(page).locator('[data-overlay-preview]')).toHaveCount(1)
+    await expect(card(page, 'Tracer Grid').locator('[data-live="true"]')).toHaveCount(1)
+    await expect(playing).toHaveCount(1)
     await page.mouse.move(2, 2)
-    await expect(grid(page).locator('[data-overlay-preview]')).toHaveCount(0)
+    await expect(playing).toHaveCount(0)
   })
 
   test('genre pills, search and sort', async ({ page }) => {

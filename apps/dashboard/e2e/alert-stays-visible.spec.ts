@@ -76,7 +76,7 @@ test.describe('the alert preview holds the alert on screen', () => {
   }
 
   test('Replay plays it in again and it holds again', async ({ page }) => {
-    await open(page, 'designer/builtin.pixel-arcade')
+    await open(page, 'designer/builtin.sparky-peeks')
     await expect(page.getByRole('button', { name: 'Replay' })).toBeVisible()
     await page.waitForTimeout(3_000)
     await page.getByRole('button', { name: 'Replay' }).click()

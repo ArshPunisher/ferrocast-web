@@ -34,5 +34,5 @@ export default fxTheme({
   mark: [1850, 320, 32, 32],
   speed: 0.8,
   density: 1,
-  alert: 'builtin.glass-card',
+  alert: 'builtin.sparky-peeks',
 })

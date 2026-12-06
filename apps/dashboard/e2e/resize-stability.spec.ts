@@ -432,7 +432,7 @@ const SCREEN_GROUP_CORE = [
 
 const SCREEN_GROUP_SECONDARY = [
   'designs',
-  'designer/builtin.neon-sign',
+  'designer/builtin.sparky-cheers',
   'store',
   'moderation',
   'bot',
@@ -715,7 +715,7 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
 
     // 3. Designer keeps a healthy preview width at 1024x600 with unfolded sidebar and stacks at 375px.
     await page.evaluate(() => {
-      location.hash = '#/designer/builtin.neon-sign'
+      location.hash = '#/designer/builtin.sparky-cheers'
     })
     await page.setViewportSize({ width: 1024, height: 600 })
     await expect(page.locator('figure[aria-label*="alert preview"]')).toBeVisible()

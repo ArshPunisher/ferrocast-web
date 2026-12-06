@@ -19,7 +19,7 @@ const SCREENS = [
   'designs',
   'store',
   'store/creator/mira-atelier',
-  'designer/builtin.molten-plate',
+  'designer/builtin.sparky-peeks',
   'designer/builtin.forge',
   'designer/builtin.goal-segments',
 ]
@@ -102,7 +102,7 @@ for (const scheme of ['dark', 'light'] as const) {
     page,
   }) => {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
-    await open(page, 'designer/builtin.molten-plate')
+    await open(page, 'designer/builtin.sparky-peeks')
     for (const tab of ['Text', 'Motion']) {
       await page.getByRole('tab', { name: tab }).click()
       if (tab === 'Text') {

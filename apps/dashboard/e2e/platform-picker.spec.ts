@@ -5,7 +5,7 @@
 import { expect, test } from '@playwright/test'
 import { open } from './helpers'
 
-const DESIGN = 'designer/builtin.pixel-arcade'
+const DESIGN = 'designer/builtin.sparky-peeks'
 
 test.describe('platform choice in the alert editor', () => {
   test.beforeEach(async ({ page }) => {

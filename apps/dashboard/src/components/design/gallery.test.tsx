@@ -153,13 +153,13 @@ describe('ThemeCard paused preview', () => {
     })
     await flushMicrotasks()
 
-    // The library's cards are still posters; the one under the pointer plays its scene.
+    // The library's cards show a still of the theme; the one under the pointer plays its scene.
     const gridCard = host.querySelector<HTMLElement>(
       `article[aria-labelledby="lib-design_${lofi.id.replace(/[^a-z0-9_-]/gi, '_')}"]`,
     )!
     expect(gridCard).toBeTruthy()
     const gridPreview = () => gridCard.querySelector(`[data-testid="scene-preview-${lofi.id}"]`)
-    expect(gridPreview()).toBeNull()
+    expect(gridPreview()?.getAttribute('data-live')).toBe('false')
 
     await act(async () => dispatchPointer(gridCard, 'pointerover', 'mouse'))
     expect(gridPreview()?.getAttribute('data-live')).toBe('true')
@@ -170,7 +170,7 @@ describe('ThemeCard paused preview', () => {
     )!
     await act(async () => previewBtn.click())
     await flushMicrotasks()
-    expect(gridPreview()).toBeNull()
+    expect(gridPreview()?.getAttribute('data-live')).toBe('false')
 
     // Closing Preview sheet restores hover state.
     const closeBtn = [...document.querySelectorAll('button')].find(
@@ -186,6 +186,6 @@ describe('ThemeCard paused preview', () => {
     )!
     await act(async () => useBtn.click())
     await flushMicrotasks()
-    expect(gridPreview()).toBeNull()
+    expect(gridPreview()?.getAttribute('data-live')).toBe('false')
   })
 })

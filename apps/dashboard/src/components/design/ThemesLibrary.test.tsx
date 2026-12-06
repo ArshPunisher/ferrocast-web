@@ -11,13 +11,26 @@ import { ThemesLibrary } from './ThemesLibrary'
 
 // The real scene is only drawn for the one card the pointer is on (and the preview sheet).
 vi.mock('./previews', () => ({
-  ScenePreview: ({ design, live }: { design: { id: string }; live?: boolean }) => (
-    <div data-testid={`scene-preview-${design.id}`} data-live={String(!!live)} />
+  ScenePreview: ({ design }: { design: { id: string } }) => (
+    <div data-testid={`scene-preview-${design.id}`} />
   ),
   WidgetPreview: () => <div />,
   useSampleState: () => ({ events: [], chat: [], links: null, labels: null }),
 }))
 vi.mock('./DesignStage', () => ({ DesignStage: () => <div /> }))
+// A store pack with real preview pictures (the engine serves them; demo mode has none).
+const PICTURED = 'tracer-grid'
+vi.mock('../store/StorePreviews', async (orig) => ({
+  ...(await orig<typeof import('../store/StorePreviews')>()),
+  useStorePictures: (item: { id: string }) =>
+    item.id.includes(PICTURED)
+      ? [
+          { name: 'landscape-in_game.webp', url: 'blob:in-game' },
+          { name: 'landscape-starting_soon.webp', url: 'blob:starting-soon' },
+          { name: 'landscape-alert.webp', url: 'blob:alert' },
+        ]
+      : [],
+}))
 vi.mock('./theme-obs', () => ({
   MakeItYoursDialog: ({ design, onClose }: { design: { name: string }; onClose: () => void }) => (
     <div role="dialog" aria-label={`Make ${design.name} yours`}>
@@ -142,15 +155,50 @@ const hover = async (n: Element, type: 'pointerover' | 'pointerout') => {
 }
 
 describe('the grid', () => {
-  it('merges the Store’s themes, the built-ins and yours into still posters', async () => {
+  it('merges the Store’s themes, the built-ins and yours into one grid of real thumbnails', async () => {
     const el = await mount()
     const articles = el.querySelectorAll('[aria-live="polite"] > article')
     expect(articles.length).toBe(BUILT_IN_THEMES.length + 7)
-    // Cards are pictures, not scenes: nothing is drawn until the pointer is on a card.
-    expect(el.querySelectorAll('[data-testid^="scene-preview"]')).toHaveLength(0)
-    expect(el.querySelectorAll('[data-testid="theme-poster"]').length).toBe(articles.length)
     expect(card(el, 'Tracer Grid')).toBeTruthy()
     expect(card(el, 'Forge')).toBeTruthy()
+    // Every card shows a picture of its theme, not a gradient: a built-in is its own scene drawn
+    // still, a Store pack is its real preview picture (below).
+    for (const t of BUILT_IN_THEMES) {
+      const c = card(el, t.name)
+      expect(
+        c.querySelector('[data-testid="theme-poster"]'),
+        `${t.name} has no gradient`,
+      ).toBeNull()
+      const still = c.querySelector(`[data-testid="scene-preview-${t.id}"]`)
+      expect(still, `${t.name} draws its scene`).toBeTruthy()
+      expect(still?.parentElement?.getAttribute('data-live'), `${t.name} is a still`).toBe('false')
+    }
+    // Nothing plays until the pointer is on a card.
+    expect(el.querySelectorAll('[data-live="true"]')).toHaveLength(0)
+  })
+
+  it('a Store pack shows its own preview picture, the first scene and not the alert', async () => {
+    const el = await mount()
+    const c = card(el, 'Tracer Grid')
+    const img = c.querySelector('img[data-testid="theme-picture"]') as HTMLImageElement
+    expect(img, 'the pack has a picture').toBeTruthy()
+    expect(img.getAttribute('src')).toBe('blob:starting-soon')
+    expect(img.getAttribute('alt')).toBe('')
+    expect(c.querySelector('[data-testid="theme-poster"]')).toBeNull()
+    // What the bundle holds is on the line under the title.
+    expect(c.textContent).toMatch(/scenes?/)
+  })
+
+  it('a picture that fails to load falls back to a drawn thumbnail, never a broken image', async () => {
+    const el = await mount()
+    const c = card(el, 'Tracer Grid')
+    const img = c.querySelector('img[data-testid="theme-picture"]') as HTMLImageElement
+    await act(async () => img.dispatchEvent(new Event('error')))
+    expect(c.querySelector('img[data-testid="theme-picture"]')).toBeNull()
+    expect(
+      c.querySelector('[data-testid^="scene-preview"]') ??
+        c.querySelector('[data-testid="theme-poster"]'),
+    ).toBeTruthy()
   })
 
   it('plays one scene at most: the card under the pointer', async () => {
@@ -158,14 +206,16 @@ describe('the grid', () => {
     const a = card(el, 'Forge')
     const b = card(el, 'Tracer Grid')
     await hover(a, 'pointerover')
-    expect(el.querySelectorAll('[data-testid^="scene-preview"]')).toHaveLength(1)
+    expect(el.querySelectorAll('[data-live="true"]')).toHaveLength(1)
     expect(
-      el.querySelector('[data-testid="scene-preview-builtin.forge"]')?.getAttribute('data-live'),
+      el
+        .querySelector('[data-testid="scene-preview-builtin.forge"]')
+        ?.parentElement?.getAttribute('data-live'),
     ).toBe('true')
     await hover(b, 'pointerover')
-    expect(el.querySelectorAll('[data-testid^="scene-preview"]')).toHaveLength(1)
+    expect(el.querySelectorAll('[data-live="true"]')).toHaveLength(1)
     await hover(b, 'pointerout')
-    expect(el.querySelectorAll('[data-testid^="scene-preview"]')).toHaveLength(0)
+    expect(el.querySelectorAll('[data-live="true"]')).toHaveLength(0)
   })
 
   it('a touch or a pen never starts a preview', async () => {
@@ -173,7 +223,7 @@ describe('the grid', () => {
     const ev = new Event('pointerover', { bubbles: true })
     Object.defineProperty(ev, 'pointerType', { value: 'touch' })
     await act(async () => card(el, 'Forge').dispatchEvent(ev))
-    expect(el.querySelectorAll('[data-testid^="scene-preview"]')).toHaveLength(0)
+    expect(el.querySelectorAll('[data-live="true"]')).toHaveLength(0)
   })
 
   it('shows Install on a pack, Use theme on a built-in, and where each is from', async () => {

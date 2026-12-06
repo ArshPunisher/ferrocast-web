@@ -272,5 +272,5 @@ export default themeDesign(
       ),
     ]),
   ],
-  'builtin.vanguard-strike',
+  'builtin.sparky-peeks',
 )

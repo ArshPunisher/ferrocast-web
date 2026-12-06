@@ -31,7 +31,7 @@ for (const scheme of ['dark', 'light'] as const) {
     test('designer: the inspector is a bottom sheet, and Send to stream stays in reach', async ({
       page,
     }) => {
-      await open(page, 'designer/builtin.glass-card')
+      await open(page, 'designer/builtin.sparky-cheers')
       await noSideScroll(page)
       await expect(page.getByRole('button', { name: 'Send to stream' })).toBeVisible()
       await page.getByRole('tab', { name: 'Text' }).click()

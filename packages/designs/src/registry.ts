@@ -3,12 +3,6 @@
 // See docs/CONTRIBUTING-designs.md. Future packs append to this list; ids never change once shipped.
 
 import type { Design } from '@ferrocast/api'
-import moltenPlate from './alerts/molten-plate'
-import neonSign from './alerts/neon-sign'
-import comicBurst from './alerts/comic-burst'
-import glassCard from './alerts/glass-card'
-import pixelArcade from './alerts/pixel-arcade'
-import esportsBanner from './alerts/esports-banner'
 import forge from './themes/forge'
 import arcadeNight from './themes/arcade-night'
 import goalBar from './widgets/goal-bar'
@@ -17,34 +11,7 @@ import labelLatest from './widgets/label-latest'
 import labelTop from './widgets/label-top'
 import eventList from './widgets/event-list'
 import chatBox from './widgets/chat-box'
-import synthwaveChrome from './alerts/synthwave-chrome'
 import synthwaveDrive from './themes/synthwave-drive'
-import overclockHud from './alerts/overclock-hud'
-import chaiSteam from './alerts/chai-steam'
-import doodleNote from './alerts/doodle-note'
-import questDialog from './alerts/quest-dialog'
-import vanguardStrike from './alerts/vanguard-strike'
-import prismHolo from './alerts/prism-holo'
-import gildedDeco from './alerts/gilded-deco'
-import mochiSticker from './alerts/mochi-sticker'
-import orbitRing from './alerts/orbit-ring'
-import diyaGlow from './alerts/diya-glow'
-import midnightHowl from './alerts/midnight-howl'
-import rewindVhs from './alerts/rewind-vhs'
-import ticketStub from './alerts/ticket-stub'
-import minimalLines from './alerts/minimal-lines'
-import inkBrush from './alerts/ink-brush'
-import paperCollage from './alerts/paper-collage'
-import holiSplash from './alerts/holi-splash'
-import canopyLeaf from './alerts/canopy-leaf'
-import polaroidSnap from './alerts/polaroid-snap'
-import speechBubble from './alerts/speech-bubble'
-import trophyGold from './alerts/trophy-gold'
-import lowerThird from './alerts/lower-third'
-import marqueeBulbs from './alerts/marquee-bulbs'
-import snowfallRibbon from './alerts/snowfall-ribbon'
-import cricketSixer from './alerts/cricket-sixer'
-import confettiPop from './alerts/confetti-pop'
 import goalChevron from './widgets/goal-chevron'
 import goalLiquid from './widgets/goal-liquid'
 import goalTube from './widgets/goal-tube'
@@ -90,21 +57,13 @@ import mochiPop from './themes/mochi-pop'
 import deepSpace from './themes/deep-space'
 import diwaliLights from './themes/diwali-lights'
 import midnightManor from './themes/midnight-manor'
-import lofiCassette from './alerts/lofi-cassette'
 import lofiLoft from './themes/lofi-loft'
-import glitchSlice from './alerts/glitch-slice'
 import glitchDistrict from './themes/glitch-district'
-import chromePop from './alerts/chrome-pop'
 import chromeBubble from './themes/chrome-bubble'
-import sakuraPetal from './alerts/sakura-petal'
 import sakuraBloom from './themes/sakura-bloom'
-import terminalBoot from './alerts/terminal-boot'
 import phosphorTerminal from './themes/phosphor-terminal'
-import scoreboardFlash from './alerts/scoreboard-flash'
 import floodlight from './themes/floodlight'
-import pitBoard from './alerts/pit-board'
 import pitWall from './themes/pit-wall'
-import brutalStamp from './alerts/brutal-stamp'
 import brutalMono from './themes/brutal-mono'
 import chatLoft from './widgets/chat-loft'
 import labelHazard from './widgets/label-hazard'
@@ -114,17 +73,11 @@ import chatPhosphor from './widgets/chat-phosphor'
 import labelScoreboard from './widgets/label-scoreboard'
 import labelTiming from './widgets/label-timing'
 import eventsCredits from './widgets/events-credits'
-import cabinWindow from './alerts/cabin-window'
 import winterCabin from './themes/winter-cabin'
-import questScroll from './alerts/quest-scroll'
 import tavernQuest from './themes/tavern-quest'
-import abyssGlow from './alerts/abyss-glow'
 import oceanDepths from './themes/ocean-depths'
-import neonKanban from './alerts/neon-kanban'
 import tokyoNeon from './themes/tokyo-neon'
-import studioCaption from './alerts/studio-caption'
 import cleanStudio from './themes/clean-studio'
-import chalkMenu from './alerts/chalk-menu'
 import cafeCorner from './themes/cafe-corner'
 import labelKraft from './widgets/label-kraft'
 import eventsQuestLog from './widgets/events-quest-log'
@@ -151,12 +104,6 @@ import sparkyPeeks from './alerts/sparky-peeks'
 import sparkyPresents from './alerts/sparky-presents'
 
 export const BUILTINS: readonly Design[] = [
-  moltenPlate,
-  neonSign,
-  comicBurst,
-  glassCard,
-  pixelArcade,
-  esportsBanner,
   forge,
   arcadeNight,
   goalBar,
@@ -165,19 +112,7 @@ export const BUILTINS: readonly Design[] = [
   labelTop,
   eventList,
   chatBox,
-  synthwaveChrome,
   synthwaveDrive,
-  overclockHud,
-  chaiSteam,
-  doodleNote,
-  questDialog,
-  vanguardStrike,
-  prismHolo,
-  gildedDeco,
-  mochiSticker,
-  orbitRing,
-  diyaGlow,
-  midnightHowl,
   overclock,
   chaiRain,
   doodleDesk,
@@ -189,21 +124,6 @@ export const BUILTINS: readonly Design[] = [
   deepSpace,
   diwaliLights,
   midnightManor,
-  rewindVhs,
-  ticketStub,
-  minimalLines,
-  inkBrush,
-  paperCollage,
-  holiSplash,
-  canopyLeaf,
-  polaroidSnap,
-  speechBubble,
-  trophyGold,
-  lowerThird,
-  marqueeBulbs,
-  snowfallRibbon,
-  cricketSixer,
-  confettiPop,
   goalChevron,
   goalLiquid,
   goalTube,
@@ -238,21 +158,13 @@ export const BUILTINS: readonly Design[] = [
   timerPixel,
   nowPlayingCassette,
   nowPlayingVinyl,
-  lofiCassette,
   lofiLoft,
-  glitchSlice,
   glitchDistrict,
-  chromePop,
   chromeBubble,
-  sakuraPetal,
   sakuraBloom,
-  terminalBoot,
   phosphorTerminal,
-  scoreboardFlash,
   floodlight,
-  pitBoard,
   pitWall,
-  brutalStamp,
   brutalMono,
   chatLoft,
   labelHazard,
@@ -262,17 +174,11 @@ export const BUILTINS: readonly Design[] = [
   labelScoreboard,
   labelTiming,
   eventsCredits,
-  cabinWindow,
   winterCabin,
-  questScroll,
   tavernQuest,
-  abyssGlow,
   oceanDepths,
-  neonKanban,
   tokyoNeon,
-  studioCaption,
   cleanStudio,
-  chalkMenu,
   cafeCorner,
   labelKraft,
   eventsQuestLog,

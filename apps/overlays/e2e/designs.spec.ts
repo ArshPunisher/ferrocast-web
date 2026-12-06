@@ -32,7 +32,7 @@ const inAlert = (page: Page, sel: string) =>
   }, sel)
 
 test(
-  'a built-in alert design plays with its frame, highlight and mark',
+  'a built-in alert design plays with its character and highlight',
   { tag: '@smoke' },
   async ({ page }) => {
     const errors: string[] = []
@@ -40,12 +40,14 @@ test(
     await open(page)
     await page.evaluate(async () => {
       const d = (window as unknown as { __ferroDemo: Demo }).__ferroDemo
-      await d.client.setActiveAlertDesign('builtin.esports-banner')
+      await d.client.setActiveAlertDesign('builtin.sparky-peeks')
       await d.client.testAlert({ kind: 'tip' })
     })
-    await expect.poll(() => inAlert(page, '.fa.f-banner')).toBe(1)
+    await expect.poll(() => inAlert(page, '.fa')).toBe(1)
     expect(await inAlert(page, '.fa-title .hl')).toBeGreaterThan(0)
-    expect(await inAlert(page, '.fa-spark.spot-edge')).toBe(1)
+    // The character is the picture, and no small Spark sits beside it.
+    expect(await inAlert(page, '.fa-media.is-graphic')).toBe(1)
+    expect(await inAlert(page, '.fa-spark')).toBe(0)
     // It leaves after its length, acknowledged.
     await expect.poll(() => inAlert(page, '.fa'), { timeout: 12_000 }).toBe(0)
     expect(errors).toEqual([])
@@ -56,10 +58,10 @@ test('your own copy plays without the mark', async ({ page }) => {
   await open(page)
   await page.evaluate(async () => {
     const d = (window as unknown as { __ferroDemo: Demo }).__ferroDemo
-    const mine = await d.client.duplicateDesign('builtin.comic-burst')
+    const mine = await d.client.duplicateDesign('builtin.sparky-peeks')
     await d.client.testAlert({ kind: 'follow', design_id: mine.id })
   })
-  await expect.poll(() => inAlert(page, '.fa.f-comic')).toBe(1)
+  await expect.poll(() => inAlert(page, '.fa')).toBe(1)
   expect(await inAlert(page, '.fa-spark, .al-spikes')).toBe(0)
 })
 
@@ -68,9 +70,9 @@ test('reduced motion still shows the alert, with fades only', async ({ page }) =
   await open(page)
   await page.evaluate(async () => {
     const d = (window as unknown as { __ferroDemo: Demo }).__ferroDemo
-    await d.client.testAlert({ kind: 'raid', design_id: 'builtin.pixel-arcade' })
+    await d.client.testAlert({ kind: 'raid', design_id: 'builtin.sparky-peeks' })
   })
-  await expect.poll(() => inAlert(page, '.fa.f-pixel')).toBe(1)
+  await expect.poll(() => inAlert(page, '.fa')).toBe(1)
   const moving = await page.evaluate(() => {
     const host = document.querySelector('.fc-design-host')
     const anims = host?.shadowRoot?.querySelector('.fa')?.getAnimations({ subtree: true }) ?? []
@@ -103,7 +105,7 @@ test('a long name with no spaces wraps inside the alert instead of running off',
   await open(page)
   await page.evaluate(async () => {
     const d = (window as unknown as { __ferroDemo: Demo }).__ferroDemo
-    await d.client.setActiveAlertDesign('builtin.molten-plate')
+    await d.client.setActiveAlertDesign('builtin.sparky-peeks')
     await d.client.testAlert({ kind: 'tip' })
   })
   await expect.poll(() => inAlert(page, '.fa-title')).toBe(1)
@@ -135,10 +137,15 @@ async function ownLoopDesign(page: Page, text: string, loop: string): Promise<st
   return page.evaluate(
     async ([t, l]) => {
       const d = (window as unknown as { __ferroDemo: Demo }).__ferroDemo
-      const mine = await d.client.duplicateDesign('builtin.molten-plate')
+      const mine = await d.client.duplicateDesign('builtin.sparky-peeks')
       const full = await d.client.design(mine.id)
       for (const ev of Object.values(full.content.events))
         for (const v of ev.variations) {
+          // A card with a plain emblem: the shipped designs are all drawn characters now.
+          const look = v.look as Record<string, unknown>
+          look.frame = 'plate'
+          look.media = { ...(look.media as object), kind: 'emblem', graphic: null }
+          v.look.anim.text_delay_ms = 150
           v.look.anim.text = t
           v.look.anim.text_loop = l
         }

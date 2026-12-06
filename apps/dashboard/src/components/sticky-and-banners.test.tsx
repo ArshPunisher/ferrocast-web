@@ -258,7 +258,7 @@ describe('Chrome CSS custom property coordination and viewport height/sticky cla
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
     await act(async () => {
-      root!.render(<Designer id="builtin.neon-sign" />)
+      root!.render(<Designer id="builtin.sparky-cheers" />)
     })
     await flushUntil(() => !!host.querySelector('section[aria-label="Inspector"]'))
     const editor = host.querySelector<HTMLElement>('[data-testid="alerts-editor"]')!

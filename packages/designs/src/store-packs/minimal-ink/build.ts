@@ -26,12 +26,9 @@ const FRAME = 'none' as const
 
 function buildInkCss(form: PackFormFactor, indexTag: string, polarity: InkPolarity): string {
   const isVertical = form === 'vertical'
-  // The emblem is always a dark box with a light glyph, so it shows on a light stream too
-  // (on ink the plate is the dark one, on paper the text is).
-  const emblem =
-    polarity === 'ink'
-      ? 'background: var(--plate); color: var(--c);'
-      : 'background: var(--c); color: var(--plate);'
+  // The emblem is Ferrocast's mark in the light colour of the pair (the text on ink, the plate on
+  // paper), with no painted tile, so it shows on a dark stream.
+  const emblem = polarity === 'ink' ? 'color: var(--c);' : 'color: var(--plate);'
   const raw = css(`
     @keyframes fc-mi-rule {
       from {

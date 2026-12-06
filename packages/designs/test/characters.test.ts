@@ -33,7 +33,7 @@ describe('character alerts', () => {
     // They are the last eight: nothing that shipped moves, and no existing user's design
     // choice changes (the design in use is a saved id, never a position).
     expect(BUILTINS.slice(-8).map((d) => d.id)).toEqual(characters.map((d) => d.id))
-    expect(BUILTINS[0]?.id).toBe('builtin.molten-plate')
+    expect(BUILTINS[0]?.id).toBe('builtin.forge')
   })
 
   it('every look passes the engine checks and is branded, free and built in', () => {

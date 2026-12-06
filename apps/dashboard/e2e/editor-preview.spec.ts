@@ -37,7 +37,7 @@ test.describe('editor preview', () => {
   ] as const) {
     test(`draws the alert in its real 800 x 360 box (${w}px)`, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h })
-      await open(page, 'designer/builtin.quest-scroll')
+      await open(page, 'designer/builtin.sparky-peeks')
       await expect.poll(() => alertScale(page)).not.toBeNull()
       const s = (await alertScale(page))!
       // The alert box is what OBS gives it on a 1080p scene: 800 x 360.
@@ -51,7 +51,7 @@ test.describe('editor preview', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
-    await open(page, 'designer/builtin.quest-scroll')
+    await open(page, 'designer/builtin.sparky-peeks')
     await expect.poll(() => alertScale(page)).not.toBeNull()
     const stage = page.locator('figure[aria-label$="alert preview"]')
     const share = async () =>
@@ -100,7 +100,7 @@ test.describe('editor preview', () => {
     // Reduced motion: the entrances only fade, so the card's place is its resting place.
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 1440, height: 900 })
-    await open(page, 'designer/builtin.molten-plate')
+    await open(page, 'designer/builtin.sparky-peeks')
     const stage = page.locator('figure[aria-label$="alert preview"]')
     await expect
       .poll(async () =>

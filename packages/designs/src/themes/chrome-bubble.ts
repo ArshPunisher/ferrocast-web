@@ -364,5 +364,5 @@ export default themeDesign(
       }),
     ]),
   ],
-  'builtin.chrome-pop',
+  'builtin.sparky-peeks',
 )

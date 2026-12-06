@@ -301,5 +301,5 @@ export default themeDesign(
       ),
     ]),
   ],
-  'builtin.doodle-note',
+  'builtin.sparky-peeks',
 )

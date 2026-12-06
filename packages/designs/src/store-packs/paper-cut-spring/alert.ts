@@ -36,7 +36,7 @@ const paperCss = css(
   `.fa-title .hl{color:var(--hl);text-decoration:underline;text-decoration-color:${PAPER_SPRING.blushPetal};text-decoration-thickness:4px;text-underline-offset:4px}`,
   '.fa-body{font-family:"Hanken Grotesk Variable",sans-serif;font-size:21px;font-weight:600;color:var(--c);opacity:0.86}',
   `.f-plate .fa-media{z-index:1;border-radius:50%;border:3px solid var(--accent);background:${PAPER_SPRING.skyPaper};box-shadow:0 6px 0 ${PAPER_SPRING.mintHill}}`,
-  `.fa-emblem{background:radial-gradient(circle at 35% 30%,var(--plate) 0 42%,${PAPER_SPRING.sageWash} 43% 100%);color:var(--hl)}`,
+  '.fa-emblem{color:var(--hl)}',
   '.fa-emblem svg{filter:none}',
   `.fa-stage::before,.fa-stage::after{content:"";position:absolute;width:22px;height:16px;border-radius:100% 0 100% 0;background:${PAPER_SPRING.petalHex};animation:fc-paper-petal 1.8s ease-out .35s both}`,
   '.fa-stage::before{left:148px;top:84px;rotate:-24deg}',

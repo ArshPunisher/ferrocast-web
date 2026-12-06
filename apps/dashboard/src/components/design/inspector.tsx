@@ -1,5 +1,6 @@
 // The designer's controls, shown as tabs in the inspector. Each section edits one look; `advanced` reveals the finer controls.
 
+import { TestVoiceButton } from '../tts-voices'
 import { Children, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowsClockwise,
@@ -1053,6 +1054,9 @@ export function SoundSection({
         label="Read the message aloud"
         description="Uses your computer’s voices, after the sound. Your TTS settings (word filter, approval) still apply."
       />
+      <div>
+        <TestVoiceButton />
+      </div>
       {look.tts.enabled && paid && (
         <Field label="Only for amounts of at least" hint="0 reads every message.">
           {(p) => (

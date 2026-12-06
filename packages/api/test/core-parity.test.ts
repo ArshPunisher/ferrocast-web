@@ -175,6 +175,7 @@ describe('alert rules', () => {
   })
   it('an empty needle never matches', () => {
     const tip = anySample('tip') as FerroEvent
+    if (tip.kind.type === 'tip') tip.kind.message = 'Keep it up!'
     expect(matches({ type: 'message_contains', text: '' }, tip)).toBe(false)
     expect(matches({ type: 'message_contains', text: 'KEEP' }, tip)).toBe(true)
   })
@@ -209,6 +210,7 @@ describe('alert rules', () => {
   })
   it('clamps and reads TTS only with text', () => {
     const e = anySample('tip') as FerroEvent
+    if (e.kind.type === 'tip') e.kind.message = 'Keep it up!'
     const v = { ...newVariation('v', '{name}'), duration_ms: 999_999, volume: 250, tts: true }
     const rule: AlertRule = {
       id: 'r',

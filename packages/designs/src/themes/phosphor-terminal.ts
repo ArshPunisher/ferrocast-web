@@ -282,5 +282,5 @@ export default themeDesign(
       rotator('socials', [146, 920, 1200, 50], SOCIALS, { ...vt(40), shadow: 'glow' }),
     ]),
   ],
-  'builtin.terminal-boot',
+  'builtin.sparky-peeks',
 )

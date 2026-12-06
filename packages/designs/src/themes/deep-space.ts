@@ -271,5 +271,5 @@ export default themeDesign(
       rotator('socials', [120, 960, 700, 44], SOCIALS, { ...detail, size: 26, color: WHITE }, 5),
     ]),
   ],
-  'builtin.orbit-ring',
+  'builtin.sparky-peeks',
 )

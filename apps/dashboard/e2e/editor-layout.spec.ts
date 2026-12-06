@@ -23,7 +23,7 @@ const EVENTS = [
 test.describe('alert editor layout', () => {
   test('lists every alert event on the left, with its looks and Add look', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
-    await open(page, 'designer/builtin.quest-scroll')
+    await open(page, 'designer/builtin.sparky-peeks')
     const list = page.getByRole('navigation', { name: 'Alert events' })
     await expect(list).toBeVisible()
     const names = await list.getByRole('button', { name: /^(?!Add look)/ }).allTextContents()
@@ -45,7 +45,7 @@ test.describe('alert editor layout', () => {
 
   test('Add look adds a look to the chosen event and selects it', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
-    await open(page, 'designer/builtin.pixel-arcade')
+    await open(page, 'designer/builtin.sparky-peeks')
     const list = page.getByRole('navigation', { name: 'Alert events' })
     await list.getByRole('button', { name: /^Bits/ }).click()
     await list.getByRole('button', { name: 'Add look' }).click()
@@ -60,7 +60,7 @@ test.describe('alert editor layout', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
-    await open(page, 'designer/builtin.quest-scroll')
+    await open(page, 'designer/builtin.sparky-peeks')
     const tabs = page.getByRole('tablist', { name: 'Inspector sections' }).getByRole('tab')
     await expect(tabs).toHaveText(['Look', 'Text', 'Motion', 'Sound', 'When', 'Advanced'])
     // The colours that had a Style tab sit in Look; custom CSS sits in Advanced.
@@ -72,7 +72,7 @@ test.describe('alert editor layout', () => {
 
   test('uses the whole page width, not a 1400px column', async ({ page }) => {
     await page.setViewportSize({ width: 1800, height: 1000 })
-    await open(page, 'designer/builtin.quest-scroll')
+    await open(page, 'designer/builtin.sparky-peeks')
     const editor = page.getByRole('navigation', { name: 'Alert events' }).locator('xpath=../..')
     const box = (await editor.boundingBox())!
     expect(box.width).toBeGreaterThan(1500)
@@ -80,7 +80,7 @@ test.describe('alert editor layout', () => {
 
   test('on a phone the event is a dropdown, as in the a2 phone design', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 800 })
-    await open(page, 'designer/builtin.quest-scroll')
+    await open(page, 'designer/builtin.sparky-peeks')
     await expect(page.getByRole('combobox', { name: 'Event' })).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Alert events' })).toHaveCount(0)
   })
