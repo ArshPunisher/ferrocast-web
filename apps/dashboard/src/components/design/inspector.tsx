@@ -1395,8 +1395,9 @@ function VariationEditor({
         </div>
       </div>
       <p className="m-0 text-[13px] text-text-3">
-        Looks with the same priority share the alerts by this number. Equal gives each the same
-        chance; Never skips this look while another has a chance.
+        Looks with the same priority share the alerts by this number. While all of them are at
+        Equal, the first one in the list plays; give any of them another number and they share by
+        the numbers. Never skips this look while another has a chance.
       </p>
     </div>
   )
