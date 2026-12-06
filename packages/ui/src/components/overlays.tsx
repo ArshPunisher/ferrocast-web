@@ -1079,6 +1079,10 @@ export function Toaster() {
       }
 
       const activeEl = typeof document !== 'undefined' ? document.activeElement : null
+      // Focus moved into the stack itself (a press on a notice's Close or action): keep the lift
+      // as it is. Dropping it now would slide the button out from under the pointer before it is
+      // released. It is worked out again when focus leaves the stack or the stack changes.
+      if (activeEl instanceof HTMLElement && el.contains(activeEl)) return
       if (
         typeof HTMLElement !== 'undefined' &&
         activeEl instanceof HTMLElement &&

@@ -195,6 +195,19 @@ describe('Toaster positioning, ordering, avoidance, and reduced motion', () => {
           await new Promise<void>((r) => requestAnimationFrame(() => r()))
         })
         expect(section.style.getPropertyValue('--fc-toast-avoid'), id).toBe('68px')
+        // Pressing the notice's own Close moves focus into the stack: it must not drop back down
+        // under the pointer before the button is released.
+        await act(async () => {
+          // (jsdom will not move focus onto the Close button, so focus is reported by hand.)
+          const cl = section.querySelector<HTMLElement>('[aria-label="Close notification"]')!
+          Object.defineProperty(document, 'activeElement', { configurable: true, get: () => cl })
+          cl.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+          await new Promise<void>((r) => requestAnimationFrame(() => r()))
+          delete (document as { activeElement?: unknown }).activeElement
+        })
+        expect(section.style.getPropertyValue('--fc-toast-avoid'), `${id} close focused`).toBe(
+          '68px',
+        )
         await act(async () => {
           ;(document.activeElement as HTMLElement).blur()
           await new Promise<void>((r) => requestAnimationFrame(() => r()))
