@@ -279,4 +279,22 @@ test.describe('what only the old rule editor had, now in the When tab', () => {
     await only.getByText('All', { exact: true }).click()
     await expect(page.getByLabel('Amount', { exact: true })).toHaveCount(0)
   })
+  // Review #24a: Move up on the second look disables it (it is now first); focus fell to the page.
+  test('moving a look to the end of the list keeps the keyboard on the Move buttons', async ({
+    page,
+  }) => {
+    await open(page, 'alerts/follow')
+    await page.getByRole('tab', { name: 'When' }).click()
+    await page.getByRole('button', { name: 'Add a variation' }).last().click()
+    await page.getByRole('button', { name: 'Add a variation' }).last().click()
+    const up = page.getByRole('button', { name: /^Move .* up$/ })
+    const down = page.getByRole('button', { name: /^Move .* down$/ })
+    await up.focus()
+    await page.keyboard.press('Enter')
+    await expect(up).toBeDisabled()
+    await expect(down).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(down).toBeDisabled()
+    await expect(up).toBeFocused()
+  })
 })
