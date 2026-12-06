@@ -253,33 +253,17 @@ describe('Chrome CSS custom property coordination and viewport height/sticky cla
     expect(nav.className).toContain('var(--fc-statusbar,0px)')
   })
 
-  it('Designer GuidedView clears sticky header and StageView avoids fixed right-[392px] squeeze', async () => {
+  it('Designer: the editor has no fixed-position squeeze (the inspector sits in the page flow)', async () => {
     makeClient()
-    localStorage.setItem('fc.designer.view', 'guided')
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
     await act(async () => {
       root!.render(<Designer id="builtin.neon-sign" />)
     })
-    await flushUntil(() => !!host.querySelector('aside[aria-label="Preview"]'))
-    const previewAside = host.querySelector<HTMLElement>('aside[aria-label="Preview"]')!
-    expect(previewAside.className).not.toContain('max-lg:top-0')
-    expect(previewAside.className).not.toContain('lg:top-4')
-    expect(previewAside.className).toContain('max-lg:top-[var(--fc-top,56px)]')
-    expect(previewAside.className).toContain('lg:top-[calc(var(--fc-top,56px)+16px)]')
-
-    await act(async () => root!.unmount())
-    localStorage.setItem('fc.designer.view', 'stage')
-    root = createRoot(host)
-    await act(async () => {
-      root!.render(<Designer id="builtin.neon-sign" />)
-    })
     await flushUntil(() => !!host.querySelector('section[aria-label="Inspector"]'))
-    const inspector = host.querySelector<HTMLElement>('section[aria-label="Inspector"]')!
-    const stageGrid = inspector.parentElement!
-    expect(stageGrid.innerHTML).not.toContain('right-[392px]')
-    expect(stageGrid.className).toContain('grid-cols-')
-    expect(stageGrid.className).toContain('clamp(')
+    const editor = host.querySelector<HTMLElement>('[data-testid="alerts-editor"]')!
+    expect(editor).not.toBeNull()
+    expect(editor.innerHTML).not.toContain('right-[392px]')
   })
 
   it('Designs, Store, and Studio Vertical clear sticky header via --fc-top', async () => {

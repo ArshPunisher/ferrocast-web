@@ -214,11 +214,17 @@ describe('Designer: a save that another screen got ahead of', () => {
       saveSpy.mockClear()
       await act(async () => typeInto(nameInput(host), 'Second try'))
       await act(async () => button(host, 'Save')!.click())
-      await flushTicks(40, () => saveSpy.mock.results.length > 0 && button(host, 'Saved') != null)
+      await flushTicks(
+        40,
+        () => saveSpy.mock.results.length > 0 && button(host, 'Save')?.disabled === true,
+      )
       expect((await client.design(made.id)).name).toBe('Second try')
       await act(async () => typeInto(nameInput(host), 'Third try'))
       await act(async () => button(host, 'Save')!.click())
-      await flushTicks(40, () => saveSpy.mock.calls.length === 2 && button(host, 'Saved') != null)
+      await flushTicks(
+        40,
+        () => saveSpy.mock.calls.length === 2 && button(host, 'Save')?.disabled === true,
+      )
       expect((await client.design(made.id)).name).toBe('Third try')
       expect(staleNotice(host)).toBeNull()
     },
@@ -236,32 +242,19 @@ describe('Designer: a save that another screen got ahead of', () => {
     return { saveSpy, release }
   }
 
-  it('Guided View: pressing Save alert twice while a save is in flight saves once (no self-409)', async () => {
-    localStorage.setItem('fc.designer.view', 'guided')
+  it('pressing Save twice while a save is in flight saves once (no self-409)', async () => {
     const made = await kinds[0]![1]()
     const { client, host } = await open(made.id)
-    await act(async () => {
-      const motionStep = [
-        ...host.querySelectorAll<HTMLButtonElement>('nav[aria-label="Steps"] button'),
-      ].find((b) => b.textContent?.includes('Motion'))!
-      motionStep.click()
-    })
     await act(async () => typeInto(nameInput(host), 'Double-click guard'))
     const { saveSpy, release } = holdNextSave(client)
-
-    const saveAlertBtns = [...host.querySelectorAll<HTMLButtonElement>('button')].filter(
-      (b) => b.textContent?.trim() === 'Save alert',
-    )
-    expect(saveAlertBtns.length).toBeGreaterThanOrEqual(1)
     await act(async () => {
-      saveAlertBtns[0]!.click()
-      saveAlertBtns[0]!.click()
+      button(host, 'Save')!.click()
+      button(host, 'Save')!.click()
     })
     await flushTicks(3)
     expect(saveSpy).toHaveBeenCalledTimes(1)
-
     await act(async () => release())
-    await flushTicks(40, () => button(host, 'Saved') != null)
+    await flushTicks(40, () => button(host, 'Save')?.disabled === true)
     expect(saveSpy).toHaveBeenCalledTimes(1)
     expect(host.querySelector('[data-testid="design-stale"]')).toBeNull()
     expect((await client.design(made.id)).name).toBe('Double-click guard')
@@ -273,16 +266,18 @@ describe('Designer: a save that another screen got ahead of', () => {
     await act(async () => typeInto(nameInput(host), 'Test guard'))
     const { saveSpy, release } = holdNextSave(client)
 
+    await flushTicks(10, () => button(host, 'Send to stream')?.disabled === false)
+    expect(button(host, 'Send to stream')?.disabled).toBe(false)
     await act(async () => {
       button(host, 'Save')!.click()
-      button(host, 'Send test alert')?.click()
+      button(host, 'Send to stream')?.click()
     })
     await flushTicks(3)
     expect(saveSpy).toHaveBeenCalledTimes(1)
-    expect(button(host, 'Send test alert')?.disabled).toBe(true)
+    expect(button(host, 'Send to stream')?.disabled).toBe(true)
 
     await act(async () => release())
-    await flushTicks(40, () => button(host, 'Saved') != null)
+    await flushTicks(40, () => button(host, 'Save')?.disabled === true)
     expect(saveSpy).toHaveBeenCalledTimes(1)
     expect(host.querySelector('[data-testid="design-stale"]')).toBeNull()
     expect((await client.design(made.id)).name).toBe('Test guard')
@@ -314,10 +309,7 @@ describe('Designer: a save that another screen got ahead of', () => {
       await act(async () => {
         release()
       })
-      await flushTicks(
-        40,
-        () => !(button(host, 'Save') ?? button(host, 'Saved'))?.hasAttribute('aria-busy'),
-      )
+      await flushTicks(40, () => !button(host, 'Save')?.hasAttribute('aria-busy'))
 
       // The mid-save edit stays instead of being overwritten by h.reset(d).
       expect(nameInput(host).value).toBe('Edited while saving')
@@ -326,7 +318,10 @@ describe('Designer: a save that another screen got ahead of', () => {
       expect(saveBtn.disabled).toBe(false)
 
       await act(async () => saveBtn.click())
-      await flushTicks(40, () => saveSpy.mock.calls.length === 2 && button(host, 'Saved') != null)
+      await flushTicks(
+        40,
+        () => saveSpy.mock.calls.length === 2 && button(host, 'Save')?.disabled === true,
+      )
       expect(saveSpy).toHaveBeenCalledTimes(2)
       expect(saveSpy.mock.calls[1]![1]).toBeGreaterThan(made.updated_at)
       expect(host.querySelector('[data-testid="design-stale"]')).toBeNull()

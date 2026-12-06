@@ -342,7 +342,7 @@ export function MotionSection({
   timing = false,
 }: SectionProps & {
   stage?: MotionStage
-  /** Show the length sliders (the guided view has no timeline). */
+  /** Show the length sliders (when the page has no timeline). */
   timing?: boolean
 }) {
   const m = motionOf(look)

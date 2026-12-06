@@ -46,11 +46,17 @@ export function Timeline({
   set,
   tick,
   onCommit,
+  card = false,
+  children,
 }: {
   look: AlertLook
   set: SetLook
   tick: StageTick | null
   onCommit: () => void
+  /** A card of its own (the editor's centre column) instead of a strip with a top border. */
+  card?: boolean
+  /** Under the lanes, inside the card (the motion pickers). */
+  children?: React.ReactNode
 }) {
   const lane = useRef<HTMLDivElement>(null)
   const drag = useRef<Handle | null>(null)
@@ -241,7 +247,10 @@ export function Timeline({
   return (
     <section
       aria-label="Timeline"
-      className="border-t border-line bg-surface-1 px-4 pt-2.5 pb-3 select-none"
+      className={cx(
+        'bg-surface-1 px-4 pt-2.5 pb-3 select-none',
+        card ? 'shrink-0 rounded-panel border border-line' : 'border-t border-line',
+      )}
       onPointerMove={onMove}
       onPointerUp={onUp}
       onPointerCancel={onUp}
@@ -289,6 +298,7 @@ export function Timeline({
           </div>
         ))}
       </div>
+      {children && <div className="mt-3">{children}</div>}
     </section>
   )
 }

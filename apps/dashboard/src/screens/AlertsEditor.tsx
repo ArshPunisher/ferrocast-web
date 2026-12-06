@@ -6,19 +6,30 @@
 import { useMemo, useState } from 'react'
 import { DEFAULT_ALERT_ID } from '@ferrocast/designs'
 import type { AlertDesign, AlertRule, Design, EventKey, Media } from '@ferrocast/api'
-import { Skeleton, toast } from '@ferrocast/ui'
+import { Skeleton } from '@ferrocast/ui'
 import { LoadError } from '../components/Panel'
 import { useClient, useResource } from '../lib/hooks'
 import { eventForRule, ruleTargets } from '../lib/event-switch'
+import { go } from '../lib/router'
 import { isStandardRule } from '../lib/custom-rules'
+import { rememberPrevAlert } from '../lib/store-undo'
 import { ruleToDesign } from '../lib/rule-design'
 import { AlertDesigner } from './Designer'
 
-export function AlertsEditor({ ruleId }: { ruleId?: string | undefined }) {
+export function AlertsEditor({
+  ruleId,
+  designId,
+}: {
+  ruleId?: string | undefined
+  /** Edit this design (Designs > Open) instead of the one that plays the alerts. */
+  designId?: string | undefined
+}) {
   const client = useClient()
   const active = useResource((c) => c.activeAlertDesign(), [])
+  // A copy made here (Save on a built-in) is opened without being made live.
+  const [openId, setOpenId] = useState<string | null>(null)
   // No design plays the alerts yet: the default built-in is the starting point.
-  const id = active.data ? (active.data.design_id ?? DEFAULT_ALERT_ID) : null
+  const id = active.data ? (openId ?? designId ?? active.data.design_id ?? DEFAULT_ALERT_ID) : null
   const res = useResource((c) => (id ? c.design(id) : Promise.resolve(null)), [id], {
     enabled: id !== null,
   })
@@ -62,19 +73,18 @@ export function AlertsEditor({ ruleId }: { ruleId?: string | undefined }) {
     res.set(await client.design(d.id))
     setEpoch((n) => n + 1)
   }
-  // A built-in's copy starts playing your alerts, and the page opens on it.
+  // A built-in's copy is opened here; it plays your alerts only once Apply says so.
   const adopt = async (copy: Design) => {
-    try {
-      await client.useDesign(copy.id)
-    } catch {
-      toast({
-        tone: 'error',
-        message: `Saved ${copy.name}, but your alerts still use the old design.`,
-        hint: 'Open Designs and press Use on it.',
-      })
-    }
-    active.set({ design_id: copy.id })
+    setOpenId(copy.id)
     res.set(copy)
+    // Opened from Designs (a design in the address): the address follows to the copy.
+    if (designId) go({ name: 'designer', id: copy.id })
+  }
+  // Apply: this saved design becomes the one the alerts use (undoable from Designs).
+  const apply = async (design: Design) => {
+    await rememberPrevAlert(client, design)
+    await client.useDesign(design.id)
+    active.set({ design_id: design.id })
   }
   const common = {
     onRules: (next: AlertRule[]) => rules.set(next),
@@ -99,7 +109,9 @@ export function AlertsEditor({ ruleId }: { ruleId?: string | undefined }) {
       alerts={{
         event,
         noActive: active.data.design_id === null,
+        liveId: active.data.design_id,
         adopt,
+        apply,
         rules: rules.data,
         onRuleSaved: () => undefined,
         ...common,
@@ -132,7 +144,9 @@ function CustomRuleEditor({
       alerts={{
         event,
         noActive: false,
+        liveId: null,
         adopt: async () => undefined,
+        apply: async () => undefined,
         rules: [],
         rule: { rule, platforms },
         onRules,

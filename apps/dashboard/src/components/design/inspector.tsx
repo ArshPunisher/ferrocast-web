@@ -1,5 +1,4 @@
-// The designer's controls, shared by the stage view (tabs in a floating inspector) and the
-// guided view (cards). Each section edits one look; `advanced` reveals the finer controls.
+// The designer's controls, shown as tabs in the inspector. Each section edits one look; `advanced` reveals the finer controls.
 
 import { Children, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import {

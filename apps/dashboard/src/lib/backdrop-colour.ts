@@ -12,11 +12,11 @@ export function parseHex(input: string): string | null {
   return `#${h.length === 3 ? [...h].map((c) => c + c).join('') : h}`
 }
 
-export function readBackdropColour(): string {
+export function readBackdropColour(fallback: string = DEFAULT_BACKDROP): string {
   try {
-    return parseHex(localStorage.getItem(KEY) ?? '') ?? DEFAULT_BACKDROP
+    return parseHex(localStorage.getItem(KEY) ?? '') ?? fallback
   } catch {
-    return DEFAULT_BACKDROP
+    return fallback
   }
 }
 

@@ -26,14 +26,12 @@ const alert = {
 } as unknown as RenderedAlert
 
 let root: Root | null = null
-const mount = async (props: { hold?: boolean; identity?: string; sound?: boolean }) => {
+type StageProps = { hold?: boolean; identity?: string; sound?: boolean; replayOnEdit?: boolean }
+const mount = async (props: StageProps) => {
   const host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
   const handle = createRef<StageHandle>()
-  const render = async (
-    a: RenderedAlert,
-    p: { hold?: boolean; identity?: string; sound?: boolean },
-  ) =>
+  const render = async (a: RenderedAlert, p: StageProps) =>
     act(async () => {
       root!.render(<DesignStage alert={a} autoplay still handle={handle} {...p} />)
     })
@@ -128,6 +126,21 @@ describe('DesignStage: the alert stays on screen when held', () => {
     await act(async () => void vi.advanceTimersByTime(2000))
     expect(start).toHaveBeenCalledTimes(2)
     expect(exit).not.toHaveBeenCalled()
+  })
+
+  it('Play once: a change to the motion redraws it but does not play it again until asked', async () => {
+    const h = await mount({ hold: true, identity: 'tip:look-1', replayOnEdit: false })
+    await act(async () => void vi.advanceTimersByTime(2000))
+    expect(start).toHaveBeenCalledTimes(1)
+    await h.rerender(withLook({ anim: { ...look0.anim, in: 'slam' } }), {
+      hold: true,
+      identity: 'tip:look-1',
+      replayOnEdit: false,
+    })
+    await act(async () => void vi.advanceTimersByTime(2000))
+    expect(start).toHaveBeenCalledTimes(1)
+    await act(async () => h.handle.current?.play())
+    expect(start).toHaveBeenCalledTimes(2)
   })
 
   it('held: a stream of slider moves plays it once, after the last one', async () => {

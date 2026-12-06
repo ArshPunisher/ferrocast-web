@@ -112,6 +112,7 @@ export function DesignStage({
   still = false,
   real = false,
   framing = 'fit',
+  replayOnEdit = true,
   children,
 }: {
   alert: RenderedAlert | null
@@ -158,6 +159,11 @@ export function DesignStage({
    * size), `scene` shows the whole 1920x1080 scene as OBS does. A narrow stage always frames.
    */
   framing?: 'fit' | 'scene'
+  /**
+   * Held: an edit to the motion or the sound plays the alert in again on its own (Live). Off
+   * (Play once): the edit is drawn in place and it plays again only when asked.
+   */
+  replayOnEdit?: boolean
   children?: React.ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -171,13 +177,26 @@ export function DesignStage({
     hold,
     identity,
     sound,
+    replayOnEdit,
     onTick,
     onPart,
     mediaUrl,
     still,
     real,
   })
-  latest.current = { alert, loop, hold, identity, sound, onTick, onPart, mediaUrl, still, real }
+  latest.current = {
+    alert,
+    loop,
+    hold,
+    identity,
+    sound,
+    replayOnEdit,
+    onTick,
+    onPart,
+    mediaUrl,
+    still,
+    real,
+  }
   // The alert that has played in and is being held (an edit to it redraws in place).
   const settled = useRef<string | null>(null)
   const frame = useRef<HTMLDivElement>(null)
@@ -400,7 +419,10 @@ export function DesignStage({
   useEffect(() => {
     const was = seen.current
     seen.current = { motionKey, soundKey }
-    if (was.motionKey !== motionKey || (was.soundKey !== soundKey && latest.current.sound))
+    if (
+      latest.current.replayOnEdit &&
+      (was.motionKey !== motionKey || (was.soundKey !== soundKey && latest.current.sound))
+    )
       wanted.current = true
     mount(false)
     if (!(autoplay || loop) || reduce) return

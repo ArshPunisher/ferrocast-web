@@ -1,29 +1,23 @@
-// The designer: an alert design edited in one of two views over the same data. Stage (A2):
-// a big live stage, a floating tabbed inspector and a timeline. Guided (A3): cards for
-// Look, Text, Sound and Motion beside a sticky preview, with an Advanced switch. The view
-// is remembered per person. Theme, scene and widget designs open their own editors.
+// The designer. An alert design opens in the one alert editor (owner's layout, 6 Dec): events on the
+// left, the classic editor centre (big preview, bar, timeline, motion pickers) and a tabbed
+// inspector on the right. Theme, scene and widget designs open their own editors.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowArcLeft,
   ArrowArcRight,
   ArrowsClockwise,
-  ArrowsOutSimple,
   CaretLeft,
-  CaretRight,
   Check,
   Code,
   Copy,
   Image as ImageIcon,
-  Monitor,
-  Palette,
   PaperPlaneTilt,
   PencilSimple,
   Play,
   Plus,
   Shuffle,
   SpeakerHigh,
-  SpeakerSlash,
   Sparkle,
   TextAa,
   Trash,
@@ -61,7 +55,6 @@ import {
   IconButton,
   PlatformMark,
   Input,
-  Segmented,
   Select,
   Skeleton,
   Switch,
@@ -76,7 +69,6 @@ import {
   type StageHandle,
   type StageTick,
 } from '../components/design/DesignStage'
-import { BackdropColour } from '../components/design/BackdropColour'
 import { readBackdropColour, saveBackdropColour } from '../lib/backdrop-colour'
 import { Timeline } from '../components/design/Timeline'
 import { EventList } from '../components/design/EventList'
@@ -87,6 +79,16 @@ import { CustomCodeSection } from '../components/design/CustomCodeSection'
 import { ruleToDesign } from '../lib/rule-design'
 import { reorderLooks, reorderLooksAt } from '../lib/look-weight'
 import { newLookId } from '../lib/ids'
+import { AlertsEditor } from './AlertsEditor'
+import {
+  readPreviewMode,
+  readPreviewScene,
+  savePreviewMode,
+  savePreviewScene,
+  type PreviewMode,
+} from '../lib/preview-prefs'
+import { PreviewBar } from '../components/design/PreviewBar'
+import { MotionPicks } from '../components/design/MotionPicks'
 import { usePreviewSound } from '../lib/preview-sound'
 import {
   DeleteRuleDialog,
@@ -116,7 +118,6 @@ import {
 } from '../components/design/inspector'
 import { BrandChip } from '../components/design/brand-chip'
 import { StaleNotice } from '../components/design/StaleNotice'
-import { StylePicker } from '../components/design/StylePicker'
 import { SceneDesigner, WidgetDesigner } from '../components/design/LayoutDesigners'
 import { useHistory, useUndoKeys, type History } from '../lib/history'
 import { useAction, useClient, useMediaQuery, useResource } from '../lib/hooks'
@@ -140,14 +141,6 @@ import {
 import { previewMediaUrl } from '../lib/media-url'
 import { unlockAudio, unlockImpactAudio } from '@ferrocast/overlays'
 
-export type DesignerView = 'stage' | 'guided'
-const SCENE_NAME: Record<Scene, string> = {
-  game: 'Game',
-  light: 'Bright',
-  checker: 'Clear',
-  colour: 'Colour',
-}
-
 /** The buttons on the preview sit on a picture that can be any colour: a solid dark pill with
  *  white text and a pale edge (about 18:1), the same in every theme. */
 const STAGE_PILL = {
@@ -155,23 +148,6 @@ const STAGE_PILL = {
   color: '#ffffff',
   borderColor: 'rgb(255 255 255 / 0.35)',
 } as const
-
-const VIEW_KEY = 'fc.designer.view'
-
-export function readView(): DesignerView {
-  try {
-    return localStorage.getItem(VIEW_KEY) === 'guided' ? 'guided' : 'stage'
-  } catch {
-    return 'stage'
-  }
-}
-function saveView(v: DesignerView): void {
-  try {
-    localStorage.setItem(VIEW_KEY, v)
-  } catch {
-    /* private window: the choice lasts this visit */
-  }
-}
 
 export function Designer({ id }: { id: string }) {
   const client = useClient()
@@ -193,7 +169,8 @@ export function Designer({ id }: { id: string }) {
   const d = res.data
   const key = `${d.id}:${epoch}`
   const common = { onSaved: (x: Design) => res.set(x), onReload: reloadLatest }
-  if (d.kind === 'alert') return <AlertDesigner key={key} design={d} {...common} />
+  // An alert design opens in the one alert editor (events, stage, inspector), as the Alerts page.
+  if (d.kind === 'alert') return <AlertsEditor key={key} designId={d.id} />
   if (d.kind === 'widget') return <WidgetDesigner key={key} design={d} {...common} />
   return <SceneDesigner key={key} design={d} {...common} />
 }
@@ -292,10 +269,14 @@ export function useDesignSave(
 export interface AlertsMode {
   /** The event to open on (a link to one rule's page). */
   event?: EventKey | undefined
-  /** No design plays the alerts yet: the default built-in is shown; Save makes a copy and starts it. */
+  /** No design plays the alerts yet: the default built-in is shown; Apply makes a copy and starts it. */
   noActive: boolean
-  /** A copy of a built-in was made: start using it, and open it here. */
+  /** The design that plays the alerts now (null: none picked yet). */
+  liveId: string | null
+  /** A copy of a built-in was made: open it here (it is not made live; Apply does that). */
   adopt: (copy: Design) => Promise<void>
+  /** Makes a saved design the one the alerts use. Throws when it could not be done. */
+  apply: (design: Design) => Promise<void>
   /** Every alert rule (their old Chance values are moved onto the design's looks on opening). */
   rules: AlertRule[]
   /** A custom rule is open: the editor edits its looks, and Save writes the rule. */
@@ -358,11 +339,19 @@ export function AlertDesigner({
       setVi(0)
     }
   }
-  const [view, setView] = useState<DesignerView>(readView)
   const [amount, setAmount] = useState<number | null>(null)
   const [longName, setLongName] = useState(false)
-  const [scene, setScene] = useState<Scene>('game')
-  const [colour, setColourState] = useState(readBackdropColour)
+  const [scene, setSceneState] = useState<Scene>(readPreviewScene)
+  const setScene = (v: Scene) => {
+    setSceneState(v)
+    savePreviewScene(v)
+  }
+  const [mode, setModeState] = useState<PreviewMode>(readPreviewMode)
+  const setMode = (m: PreviewMode) => {
+    setModeState(m)
+    savePreviewMode(m)
+  }
+  const [colour, setColourState] = useState(() => readBackdropColour('#ffffff'))
   const setColour = (hex: string) => {
     setColourState(hex)
     saveBackdropColour(hex)
@@ -450,9 +439,6 @@ export function AlertDesigner({
   )
 
   const variations = looksFor(draft, ev)
-  const ownKey = draft.content.events[ev]
-    ? ev
-    : (EVENT_KEYS.find((k) => draft.content.events[k]) ?? 'tip')
   const index = Math.min(vi, Math.max(0, variations.length - 1))
   const variation = variations[index]
   const look = variation?.look ?? baseLook()
@@ -576,10 +562,6 @@ export function AlertDesigner({
     media: media.data ?? [],
     onUploaded,
   }
-  const changeView = (v: DesignerView) => {
-    setView(v)
-    saveView(v)
-  }
 
   const sendTest = async () => {
     // A built-in tests as it is; your own design tests with what's on screen (saved first).
@@ -593,10 +575,10 @@ export function AlertDesigner({
     if (rm) {
       // A custom rule is tested through the rule itself (it is not a design).
       const kind = rm.rule.kinds[0] ?? s.kind
-      // The platform picked in Preview as, when the rule plays there and it is connected.
+      // The platform picked in the list, when the rule plays there and it is connected.
       const live =
-        previewAs && listening.includes(previewAs) && connected.includes(previewAs)
-          ? previewAs
+        asPlatform && listening.includes(asPlatform) && connected.includes(asPlatform)
+          ? asPlatform
           : listening.find((p) => connected.includes(p))
       await run(
         'test',
@@ -685,8 +667,6 @@ export function AlertDesigner({
       name={draft.name}
       onName={(name) => h.set((d) => ({ ...d, name }), { merge: true })}
       history={h}
-      view={view}
-      onView={changeView}
       dirty={dirty}
       saving={saving === 'save'}
       onSave={() => void save(draft)}
@@ -700,30 +680,90 @@ export function AlertDesigner({
   const usedBy = switches.loaded
     ? EVENT_KEYS.filter((k) => switches.stateOf(k).state !== 'off').length
     : null
+  // Apply: save what is on screen (a built-in becomes my copy first), then make it the design the
+  // alerts use. A custom rule has no design to switch to: saving it is applying it.
+  const apply = async () => {
+    if (!alerts) return
+    if (rm) {
+      await save(draft)
+      return
+    }
+    let target: Design | undefined = design
+    if (dirty || design.built_in) {
+      if (saving === 'save') return
+      target = await saveDesign(draft)
+    }
+    if (!target) return
+    const chosen = target
+    await run('apply', () => alerts.apply(chosen), {
+      once: true,
+      success: `${chosen.name} now plays your alerts.`,
+    })
+  }
+  // Which design this is, and how many events use it (the header's row is for the event).
+  const designLine = alerts && !rm && (
+    <div className="flex flex-col gap-2">
+      {!design.built_in && (
+        <label className="flex flex-col gap-1 text-[13.5px] font-semibold text-text-3">
+          Design name
+          <Input
+            aria-label="Design name"
+            value={draft.name}
+            maxLength={60}
+            spellCheck={false}
+            onChange={(e) => h.set((d) => ({ ...d, name: e.target.value }), { merge: true })}
+          />
+        </label>
+      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <a
+          href={href({ name: 'designs', tab: design.built_in ? galleryTab(design) : 'mine' })}
+          className="fc-press inline-flex h-9 min-w-0 max-w-full items-center gap-2 rounded-control border border-line-strong bg-surface-2 px-3 text-[15px] font-semibold text-text hover:bg-surface-3"
+        >
+          <span className="min-w-0 truncate">{design.name}</span>
+          {design.built_in ? <BrandChip label="Built-in" /> : <Badge tone="accent">Mine</Badge>}
+          <span className="sr-only">Change design</span>
+          <CaretDown size={14} aria-hidden="true" className="shrink-0 text-icon" />
+        </a>
+        {usedBy !== null && (
+          <span className="text-[14.5px] text-text-3" data-testid="used-by">
+            Used by {usedBy} {usedBy === 1 ? 'event' : 'events'}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+  const eventState = alerts && switches.loaded && !rm ? switches.stateOf(ev).state : null
+  const ruleLive = rm && switches.loaded ? (liveRule?.enabled ?? null) : null
+  const liveHere = alerts ? !rm && alerts.liveId === design.id : false
+  // A custom rule is live as soon as it is saved: Apply is Save there.
+  const applied = rm ? !dirty : liveHere && !dirty
   const header = alerts ? (
     <AlertsHeader
-      design={design}
       history={h}
-      view={view}
-      onView={changeView}
+      crumb={`${FILTER_LABEL[platform]} · ${EVENT_LABEL[ev]}`}
+      rule={rm?.rule.name ?? null}
+      state={rm ? (ruleLive === null ? null : ruleLive ? 'on' : 'off') : eventState}
       dirty={dirty}
       saving={saving === 'save'}
+      applying={busy === 'apply'}
+      live={liveHere}
+      applied={applied}
+      saveDisabled={rm ? !dirty : !dirty && !design.built_in}
       onSave={() => void save(draft)}
+      onApply={() => void apply()}
       onDiscard={() => h.reset(design)}
-      onDuplicate={() => setAskDuplicate(true)}
-      usedBy={rm ? null : usedBy}
-      rule={rm?.rule.name ?? null}
       notice={notice}
     />
   ) : (
     designerHeader
   )
-  // Narrow windows and the Guided view have no event list, so the switch of the event on screen
+  // Narrow windows have no event list, so the switch of the event on screen
   // sits above it (the wide stage view has one beside every event).
   const wide = useMediaQuery('(min-width: 1280px)')
   const evSwitch = switches.loaded && !rm ? switches.stateOf(ev) : null
   const ruleSwitchRow =
-    rm && switches.loaded && (view === 'guided' || !wide) ? (
+    rm && switches.loaded && !wide ? (
       <div
         data-testid="event-switch-row"
         className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-control border border-line bg-surface-1 px-3 py-2"
@@ -743,7 +783,7 @@ export function AlertDesigner({
       </div>
     ) : null
   const ruleBar =
-    alerts && switches.loaded && (view === 'guided' || !wide) ? (
+    alerts && switches.loaded && !wide ? (
       <div
         role="group"
         aria-label="Custom rules"
@@ -799,7 +839,7 @@ export function AlertDesigner({
       </div>
     ) : null
   const switchRow =
-    alerts && evSwitch && evSwitch.state !== 'none' && (view === 'guided' || !wide) ? (
+    alerts && evSwitch && evSwitch.state !== 'none' && !wide ? (
       <div
         data-testid="event-switch-row"
         className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-control border border-line bg-surface-1 px-3 py-2"
@@ -887,8 +927,8 @@ export function AlertDesigner({
           role="status"
           className="m-0 rounded-control border border-line bg-surface-2 px-3 py-2 text-[14.5px] text-text-2"
         >
-          No design plays your alerts yet, so your alert rules play as they are. Saving makes your
-          own copy of {design.name} and starts using it.
+          No design plays your alerts yet, so your alert rules play as they are. Apply makes your
+          own copy of {design.name} and starts using it; Save only keeps the copy.
         </p>
       )}
       {queue?.paused && (
@@ -989,34 +1029,10 @@ export function AlertDesigner({
     ) : null
   const testBar = (
     <div className="flex flex-wrap items-center gap-2">
-      {alerts && sourcePlatforms.length > 1 && (
-        <div className="flex items-center gap-1.5">
-          <div role="group" aria-label="Preview as" className="flex gap-1">
-            {sourcePlatforms.map((p) => (
-              <button
-                key={p}
-                type="button"
-                data-platform-test={p}
-                aria-label={`Preview as ${PLATFORM_LABEL[p]}`}
-                aria-pressed={sampleFrom === p}
-                onClick={() => setPreviewAs(p)}
-                className={cx(
-                  'fc-press inline-flex h-8 min-w-8 items-center justify-center rounded-control border px-1.5 max-[899px]:h-10 max-[899px]:min-w-10',
-                  sampleFrom === p
-                    ? 'fc-picked border-transparent'
-                    : 'border-line text-text-2 hover:border-line-strong',
-                )}
-              >
-                <PlatformMark platform={p} size={15} />
-              </button>
-            ))}
-          </div>
-          {sampleFrom && (
-            <span className="text-[13px] text-text-3">
-              Simulated {PLATFORM_LABEL[sampleFrom]} sample
-            </span>
-          )}
-        </div>
+      {alerts && sampleFrom && sourcePlatforms.length > 1 && (
+        <span data-testid="sample-caption" className="text-[13px] text-text-3">
+          Simulated {PLATFORM_LABEL[sampleFrom]} sample
+        </span>
       )}
       {hasAmount(ev) && (
         <label className="flex items-center gap-1.5 text-[14.5px] text-text-3">
@@ -1046,23 +1062,6 @@ export function AlertDesigner({
       >
         Long name
       </Button>
-      {alerts && (
-        <Button
-          size="sm"
-          variant="secondary"
-          className="max-[899px]:min-h-10"
-          icon={<Play size={14} weight="fill" />}
-          disabled={!canSend}
-          aria-describedby={canSend ? undefined : 'alerts-not-connected'}
-          onClick={() => {
-            unlockAudio()
-            unlockImpactAudio()
-            stage.current?.play()
-          }}
-        >
-          Test
-        </Button>
-      )}
       <Button
         size="sm"
         variant="primary"
@@ -1118,73 +1117,54 @@ export function AlertDesigner({
       )}
     </div>
   )
+  // Live: the alert stays on screen and follows every edit. The badge says so, over the picture;
+  // Replay plays it in again whichever mode it is in.
   const stageTools = (
-    <>
-      <div className="absolute top-2.5 left-2.5 flex gap-1">
-        <Button
-          size="sm"
-          variant="secondary"
+    <div className="absolute top-3 right-3 flex items-center gap-1.5">
+      {mode === 'live' && (
+        <span
+          data-testid="live-badge"
           style={STAGE_PILL}
-          className="hover:brightness-125"
-          icon={<Monitor size={14} />}
-          onClick={() =>
-            setScene(
-              scene === 'game'
-                ? 'light'
-                : scene === 'light'
-                  ? 'checker'
-                  : scene === 'checker'
-                    ? 'colour'
-                    : 'game',
-            )
-          }
-          aria-label={`Backdrop: ${SCENE_NAME[scene]}. Change backdrop`}
+          className="inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[13px] font-bold"
         >
-          {SCENE_NAME[scene]}
-        </Button>
-        <Button
-          size="sm"
-          variant="secondary"
-          style={STAGE_PILL}
-          className="hover:brightness-125"
-          icon={<ArrowsOutSimple size={14} />}
-          onClick={() => setFraming(framing === 'fit' ? 'scene' : 'fit')}
-          aria-label={`Preview size: ${framing === 'fit' ? 'Fit' : 'Real size'}. Change preview size`}
-        >
-          {framing === 'fit' ? 'Fit' : 'Real size'}
-        </Button>
-      </div>
-      {scene === 'colour' && !shot && (
-        <BackdropColour value={colour} onChange={setColour} className="absolute top-12 left-2.5" />
+          <span aria-hidden="true" className="size-2 rounded-full bg-[#2ecc71]" />
+          Live preview
+        </span>
       )}
-      <div className="absolute top-2.5 right-2.5 flex gap-1">
-        <IconButton
-          size="sm"
-          variant="secondary"
-          style={STAGE_PILL}
-          className="hover:brightness-125"
-          label={sound ? 'Mute preview' : 'Play preview sound'}
-          aria-pressed={sound}
-          onClick={() => {
-            unlockAudio()
-            unlockImpactAudio()
-            setSound((v) => !v)
-          }}
-        >
-          {sound ? <SpeakerHigh size={15} /> : <SpeakerSlash size={15} />}
-        </IconButton>
-        <IconButton
-          size="sm"
-          variant="secondary"
-          style={STAGE_PILL}
-          className="hover:brightness-125"
-          label="Replay"
-          onClick={() => stage.current?.play()}
-        >
-          <ArrowsClockwise size={15} />
-        </IconButton>
-      </div>
-    </>
+      <IconButton
+        size="sm"
+        variant="secondary"
+        style={STAGE_PILL}
+        className="hover:brightness-125"
+        label="Replay"
+        onClick={() => stage.current?.play()}
+      >
+        <ArrowsClockwise size={15} />
+      </IconButton>
+    </div>
+  )
+  const previewBar = (
+    <PreviewBar
+      scene={scene}
+      colour={colour}
+      onScene={setScene}
+      onColour={setColour}
+      framing={framing}
+      onFraming={setFraming}
+      sound={sound}
+      onSound={() => {
+        unlockAudio()
+        unlockImpactAudio()
+        setSound((v) => !v)
+      }}
+      mode={mode}
+      onMode={setMode}
+      onPlay={() => {
+        unlockAudio()
+        unlockImpactAudio()
+        stage.current?.play()
+      }}
+    />
   )
   /** Opens an event: in place, or its own page again when a custom rule is open. */
   const openEvent = (k: EventKey) => {
@@ -1342,10 +1322,11 @@ export function AlertDesigner({
       mediaUrl={mediaUrl}
       refresh={media.data?.length ?? 0}
       label={`${EVENT_LABEL[ev]} alert preview`}
-      fill={view === 'stage'}
       real
       framing={framing}
-      className={view === 'stage' ? 'h-full' : ''}
+      replayOnEdit={mode === 'live'}
+      fill
+      className="h-full !rounded-[10px] border-0 !bg-transparent"
     >
       {stageTools}
     </DesignStage>
@@ -1383,82 +1364,42 @@ export function AlertDesigner({
       {ruleBar}
       {switchRow}
       {ruleSwitchRow}
-      {view === 'stage' ? (
-        <StageView
-          eventSelect={eventSelect}
-          eventList={eventList}
-          variationTabs={variationTabs}
-          testBar={testBar}
-          preview={preview}
-          props={props}
-          ev={ev}
-          look={look}
-          setLook={setLook}
-          tick={tick}
-          motion={motionStage}
-          onReplay={() => stage.current?.play()}
-          customCode={customCode}
-          when={
-            <WhenSection
-              interrupt={interrupt}
-              scope={scope}
-              platform={whenPlatform}
-              event={ev}
-              variations={variations}
-              selected={index}
-              onSelect={setVi}
-              onAdd={addVariation}
-              onRemove={removeVariation}
-              onChange={(i, v) => editVariations((vs) => vs.map((x, k) => (k === i ? v : x)))}
-            />
-          }
-          brand={design.built_in ? <BrandNote onDuplicate={() => setAskDuplicate(true)} /> : null}
-        />
-      ) : (
-        <GuidedView
-          ev={ev}
-          ownKey={ownKey}
-          onEv={openEvent}
-          ruleOpen={rm !== null}
-          draft={draft}
-          testBar={testBar}
-          preview={preview}
-          props={props}
-          variationTabs={variationTabs}
-          motion={motionStage}
-          onReplay={() => stage.current?.play()}
-          brand={design.built_in ? <BrandNote onDuplicate={() => setAskDuplicate(true)} /> : null}
-          saving={saving === 'save'}
-          onSave={() => void save(draft)}
-          sendButton={
-            <Button
-              variant="primary"
-              icon={<PaperPlaneTilt size={15} />}
-              busy={busy === 'test'}
-              disabled={saving === 'save'}
-              onClick={() => void sendTest()}
-              className="flex-1"
-            >
-              Send test
-            </Button>
-          }
-          customCode={customCode}
-          when={
-            <WhenSection
-              interrupt={interrupt}
-              scope={scope}
-              platform={whenPlatform}
-              event={ev}
-              variations={variations}
-              selected={index}
-              onSelect={setVi}
-              onAdd={addVariation}
-              onRemove={removeVariation}
-              onChange={(i, v) => editVariations((vs) => vs.map((x, k) => (k === i ? v : x)))}
-            />
-          }
-        />
-      )}
+      <StageView
+        eventSelect={eventSelect}
+        eventList={eventList}
+        variationTabs={variationTabs}
+        testBar={testBar}
+        previewBar={previewBar}
+        preview={preview}
+        props={props}
+        ev={ev}
+        look={look}
+        setLook={setLook}
+        tick={tick}
+        motion={motionStage}
+        onReplay={() => stage.current?.play()}
+        customCode={customCode}
+        when={
+          <WhenSection
+            interrupt={interrupt}
+            scope={scope}
+            platform={whenPlatform}
+            event={ev}
+            variations={variations}
+            selected={index}
+            onSelect={setVi}
+            onAdd={addVariation}
+            onRemove={removeVariation}
+            onChange={(i, v) => editVariations((vs) => vs.map((x, k) => (k === i ? v : x)))}
+          />
+        }
+        brand={
+          <>
+            {designLine}
+            {design.built_in ? <BrandNote onDuplicate={() => setAskDuplicate(true)} /> : null}
+          </>
+        }
+      />
       {alerts && (
         <>
           <NewRuleDialog
@@ -1576,8 +1517,6 @@ export function DesignerHeader({
   name,
   onName,
   history,
-  view,
-  onView,
   dirty,
   saving,
   onSave,
@@ -1590,8 +1529,6 @@ export function DesignerHeader({
   name: string
   onName: (n: string) => void
   history: { undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean }
-  view?: DesignerView
-  onView?: (v: DesignerView) => void
   dirty: boolean
   saving: boolean
   onSave: () => void
@@ -1643,18 +1580,6 @@ export function DesignerHeader({
           {design.built_in ? <BrandChip label="Built-in" /> : <Badge tone="accent">Mine</Badge>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {view && onView && (
-            <Segmented
-              label="Designer view"
-              size="sm"
-              value={view}
-              options={[
-                { value: 'stage', label: 'Stage', title: 'Big stage, inspector and timeline' },
-                { value: 'guided', label: 'Guided', title: 'Step by step cards' },
-              ]}
-              onChange={onView}
-            />
-          )}
           <IconButton size="sm" label="Undo" disabled={!history.canUndo} onClick={history.undo}>
             <ArrowArcLeft size={16} />
           </IconButton>
@@ -1701,35 +1626,56 @@ export function DesignerHeader({
   )
 }
 
-/** The Alerts page's header: the design that plays your alerts, and how many events use it. */
+/**
+ * The Alerts page's header, in the top row like the Studio's (owner mock-up, 6 Dec): where I am
+ * (platform and event, or the custom rule), whether that event is on, and three buttons.
+ * Save keeps my copy and changes nothing that plays; Apply saves, then makes this the design
+ * the alerts use; Discard drops unsaved edits.
+ */
 function AlertsHeader({
-  design,
   history,
-  view,
-  onView,
+  crumb,
+  rule,
+  state,
   dirty,
   saving,
+  applying,
+  live,
+  applied,
+  saveDisabled,
   onSave,
+  onApply,
   onDiscard,
-  onDuplicate,
-  usedBy,
-  rule,
   notice,
 }: {
-  design: Design
   history: { undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean }
-  view: DesignerView
-  onView: (v: DesignerView) => void
+  /** "Twitch · Follow". */
+  crumb: string
+  /** A custom rule is open: its name shows where the crumb would. */
+  rule: string | null
+  /** Whether the event is on: shown as the pill after the crumb (none: no pill). */
+  state: 'on' | 'off' | 'mixed' | 'none' | null
   dirty: boolean
   saving: boolean
+  applying: boolean
+  /** This design is the one the alerts use. */
+  live: boolean
+  /** Live and nothing unsaved: Apply has nothing to do. */
+  applied: boolean
+  saveDisabled: boolean
   onSave: () => void
+  onApply: () => void
   onDiscard: () => void
-  onDuplicate: () => void
-  usedBy: number | null
-  /** A custom rule is open: its name shows where the design's does. */
-  rule: string | null
   notice?: ReactNode
 }) {
+  const pill =
+    state === 'on'
+      ? { text: 'On', cls: 'bg-ok-soft text-ok' }
+      : state === 'off'
+        ? { text: 'Off', cls: 'bg-surface-3 text-text-2' }
+        : state === 'mixed'
+          ? { text: 'Some on', cls: 'bg-warn-soft text-warn' }
+          : null
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -1738,39 +1684,39 @@ function AlertsHeader({
           {rule !== null ? (
             <span
               data-testid="custom-rule-name"
-              className="inline-flex h-9 min-w-0 max-w-full items-center gap-2 rounded-control border border-line-strong bg-surface-2 px-3 text-[15px] font-semibold text-text"
+              className="inline-flex min-w-0 max-w-full items-center gap-2 text-[16px] font-semibold text-text-2"
             >
               <span className="min-w-0 truncate">{rule}</span>
               <Badge tone="accent">Custom rule</Badge>
             </span>
           ) : (
-            <a
-              href={href({ name: 'designs', tab: design.built_in ? galleryTab(design) : 'mine' })}
-              aria-label={`Design: ${design.name}. Change design`}
-              className="fc-press inline-flex h-9 min-w-0 max-w-full items-center gap-2 rounded-control border border-line-strong bg-surface-2 px-3 text-[15px] font-semibold text-text hover:bg-surface-3"
-            >
-              <span className="min-w-0 truncate">{design.name}</span>
-              {design.built_in ? <BrandChip label="Built-in" /> : <Badge tone="accent">Mine</Badge>}
-              <CaretDown size={14} aria-hidden="true" className="shrink-0 text-icon" />
-            </a>
+            <span data-testid="crumb" className="text-[16px] font-semibold text-text-2">
+              {crumb}
+            </span>
           )}
-          {usedBy !== null && (
-            <span className="text-[14.5px] text-text-3" data-testid="used-by">
-              Used by {usedBy} {usedBy === 1 ? 'event' : 'events'}
+          {pill && (
+            <span
+              data-testid="event-state"
+              className={cx(
+                'inline-flex h-6 items-center rounded-full px-2.5 text-[13px] font-bold',
+                pill.cls,
+              )}
+            >
+              {pill.text}
+            </span>
+          )}
+          {live && (
+            <span
+              role="status"
+              data-testid="live-note"
+              className="inline-flex items-center gap-1.5 text-[14px] font-semibold text-ok"
+            >
+              <span aria-hidden="true" className="size-2 rounded-full bg-ok" />
+              Live: your alerts use this design
             </span>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Segmented
-            label="Designer view"
-            size="sm"
-            value={view}
-            options={[
-              { value: 'stage', label: 'Stage', title: 'Big stage, inspector and timeline' },
-              { value: 'guided', label: 'Guided', title: 'Step by step cards' },
-            ]}
-            onChange={onView}
-          />
           <IconButton size="sm" label="Undo" disabled={!history.canUndo} onClick={history.undo}>
             <ArrowArcLeft size={16} />
           </IconButton>
@@ -1781,34 +1727,32 @@ function AlertsHeader({
             size="sm"
             variant="ghost"
             className="max-[899px]:min-h-10"
-            disabled={!dirty || saving}
+            disabled={!dirty || saving || applying}
             onClick={onDiscard}
           >
             Discard
           </Button>
-          {design.built_in && !dirty ? (
-            <Button
-              size="sm"
-              variant="secondary"
-              className="max-[899px]:min-h-10"
-              icon={<Copy size={14} />}
-              onClick={onDuplicate}
-            >
-              Duplicate to edit
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              variant={dirty ? 'primary' : 'secondary'}
-              className="max-[899px]:min-h-10"
-              icon={design.built_in ? <Copy size={14} /> : <Check size={14} />}
-              busy={saving}
-              disabled={!dirty}
-              onClick={onSave}
-            >
-              {design.built_in ? 'Save my copy' : dirty ? 'Save' : 'Saved'}
-            </Button>
-          )}
+          <Button
+            size="sm"
+            variant="outline"
+            className="max-[899px]:min-h-10"
+            busy={saving}
+            disabled={saveDisabled || applying}
+            onClick={onSave}
+          >
+            Save
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            className="max-[899px]:min-h-10"
+            icon={<Check size={14} />}
+            busy={applying}
+            disabled={applied || saving}
+            onClick={onApply}
+          >
+            {applied ? 'Applied' : 'Apply'}
+          </Button>
         </div>
       </div>
       {notice}
@@ -1882,6 +1826,7 @@ function StageView({
   eventList,
   variationTabs,
   testBar,
+  previewBar,
   preview,
   props,
   ev,
@@ -1899,6 +1844,7 @@ function StageView({
   eventList: React.ReactNode
   variationTabs: React.ReactNode
   testBar: React.ReactNode
+  previewBar: React.ReactNode
   preview: React.ReactNode
   props: SectionProps
   ev: EventKey
@@ -1945,7 +1891,7 @@ function StageView({
     <div
       role="tablist"
       aria-label="Inspector sections"
-      className="flex shrink-0 flex-wrap gap-0.5 p-1.5"
+      className="grid shrink-0 grid-cols-6 gap-0.5 p-1.5"
     >
       {TABS.map((t) => (
         <button
@@ -1966,7 +1912,7 @@ function StageView({
             }
           }}
           className={cx(
-            'flex min-h-12 flex-1 shrink-0 flex-col items-center justify-center gap-0.5 rounded-[9px] px-2 text-[13.5px] font-semibold',
+            'flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-[9px] px-0.5 text-[13px] font-semibold',
             t.id === tab
               ? 'bg-surface-3 text-text [&_svg]:text-accent-text'
               : 'text-text-3 hover:bg-surface-2 hover:text-text [&_svg]:text-icon',
@@ -1978,11 +1924,40 @@ function StageView({
       ))}
     </div>
   )
+  // The centre column: the preview card (picture, its bar, the send row) and the timeline card
+  // with the four motion pickers.
+  const centre = (
+    <>
+      <section
+        aria-label="Preview"
+        className={cx(
+          'flex min-w-0 flex-col gap-0 rounded-panel border border-line bg-surface-1 p-3',
+          threeColumns ? 'min-h-0 flex-1' : 'shrink-0',
+        )}
+      >
+        <div
+          className={cx(
+            'relative mb-3 w-full',
+            threeColumns ? 'min-h-[200px] flex-1' : 'aspect-video',
+          )}
+        >
+          {preview}
+        </div>
+        {previewBar}
+        <div ref={testBarRef} className="border-t border-line pt-3">
+          {testBar}
+        </div>
+      </section>
+      <Timeline look={look} set={setLook} tick={tick} onCommit={onReplay} card>
+        <MotionPicks look={look} set={setLook} />
+      </Timeline>
+    </>
+  )
   if (threeColumns)
     return (
       <div
         data-testid="alerts-editor"
-        className="grid h-[max(600px,calc(100dvh-172px-var(--fc-banners,0px)-var(--fc-statusbar,0px)))] min-h-0 grid-cols-[var(--col-l)_minmax(0,1fr)_var(--col-r)] overflow-hidden rounded-panel border border-line bg-surface-1"
+        className="grid h-[max(600px,calc(100dvh-172px-var(--fc-banners,0px)-var(--fc-statusbar,0px)))] min-h-0 grid-cols-[var(--col-l)_minmax(0,1fr)_var(--col-r)] gap-3.5"
         style={
           {
             '--col-l': `${leftCol.width}px`,
@@ -1990,7 +1965,10 @@ function StageView({
           } as React.CSSProperties
         }
       >
-        <div className="relative flex min-h-0 flex-col border-r border-line">
+        <aside
+          aria-label="Events"
+          className="relative flex min-h-0 flex-col rounded-panel border border-line bg-surface-1"
+        >
           {eventList}
           <DockHandle
             spec={LEFT_DOCK}
@@ -2001,26 +1979,16 @@ function StageView({
             onResize={leftCol.set}
             onReset={() => leftCol.reset(rightCol.width)}
             autoFit={false}
-            className="-right-1.5"
+            className="-right-2.5"
           />
-        </div>
-        <div className="flex min-h-0 min-w-0 flex-col">
-          <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
-            <Icon size={18} className="shrink-0 text-icon" aria-hidden="true" />
-            <div className="min-w-0 flex-1">{variationTabs}</div>
-          </div>
-          <div className="relative min-h-0 flex-1 bg-inset p-4">
-            <div className="relative h-full w-full">{preview}</div>
-          </div>
-          <Timeline look={look} set={setLook} tick={tick} onCommit={onReplay} />
-          <div ref={testBarRef} className="border-t border-line px-3 py-2.5">
-            {testBar}
-          </div>
+        </aside>
+        <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain">
+          {centre}
         </div>
         <section
           ref={inspectorRef}
           aria-label="Inspector"
-          className="relative flex min-h-0 flex-col border-l border-line bg-surface-1"
+          className="relative flex min-h-0 flex-col rounded-panel border border-line bg-surface-1"
         >
           <DockHandle
             spec={RIGHT_DOCK}
@@ -2031,7 +1999,7 @@ function StageView({
             onResize={rightCol.set}
             onReset={() => rightCol.reset(leftCol.width)}
             autoFit={false}
-            className="-left-1.5"
+            className="-left-2.5"
           />
           {tabs}
           <div
@@ -2048,305 +2016,45 @@ function StageView({
   return (
     <div
       data-testid="alerts-editor"
-      className="flex flex-col overflow-hidden rounded-panel border border-line bg-surface-1 max-[899px]:pb-[calc(64px+env(safe-area-inset-bottom))]"
+      className="flex flex-col gap-3 max-[899px]:pb-[calc(64px+env(safe-area-inset-bottom))]"
     >
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
+      <div className="flex flex-wrap items-center gap-2 rounded-panel border border-line bg-surface-1 px-3 py-2.5">
         <Icon size={18} className="shrink-0 text-icon" aria-hidden="true" />
         {eventSelect}
         <div className="min-w-0 flex-1 max-[899px]:order-5 max-[899px]:basis-full">
           {variationTabs}
         </div>
       </div>
-      <div className="relative min-h-0 bg-inset p-3 min-[900px]:grid min-[900px]:h-[min(64dvh,620px)] min-[900px]:grid-cols-[minmax(0,1fr)_clamp(268px,27vw,356px)] min-[900px]:gap-5 min-[900px]:p-5">
-        <div className="relative aspect-video w-full min-[900px]:aspect-auto min-[900px]:h-full min-[900px]:min-h-0">
-          {preview}
-        </div>
-        <section
-          ref={inspectorRef}
-          aria-label="Inspector"
-          className={cx(
-            'flex flex-col overflow-hidden border border-line-strong bg-surface-1 shadow-pop',
-            'min-[900px]:h-full min-[900px]:min-h-0 min-[900px]:rounded-panel',
-            'max-[899px]:fixed max-[899px]:inset-x-0 max-[899px]:bottom-[calc(64px+env(safe-area-inset-bottom))] max-[899px]:z-40 max-[899px]:rounded-t-[18px]',
-            phone && sheetOpen ? 'max-[899px]:h-[62dvh]' : '',
-          )}
-        >
-          {phone && (
-            <span
-              aria-hidden="true"
-              className="mx-auto mt-2 block h-1 w-9 shrink-0 rounded bg-line-strong"
-            />
-          )}
-          {!phone && tabs}
-          {(!phone || sheetOpen) && (
-            <div
-              id="designer-pane"
-              role="tabpanel"
-              aria-labelledby={`tab-${tab}`}
-              className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line"
-            >
-              {body}
-            </div>
-          )}
-          {phone && <div className="border-t border-line">{tabs}</div>}
-        </section>
-      </div>
-      <Timeline look={look} set={setLook} tick={tick} onCommit={onReplay} />
-      <div ref={testBarRef} className="border-t border-line px-3 py-2.5">
-        {testBar}
-      </div>
-    </div>
-  )
-}
-
-// ------------------------------------------------------------------ A3: guided view
-
-const STEPS = [
-  { id: 'look', label: 'Look', sub: 'Pick a frame, a layout and a picture', icon: Palette },
-  { id: 'text', label: 'Text', sub: 'What it says and how it looks', icon: TextAa },
-  {
-    id: 'sound',
-    label: 'Sound',
-    sub: 'A sound, and whether to read messages aloud',
-    icon: SpeakerHigh,
-  },
-  { id: 'motion', label: 'Motion', sub: 'How it comes in and goes out', icon: Sparkle },
-] as const
-
-function GuidedView({
-  ev,
-  onEv,
-  ruleOpen,
-  draft,
-  testBar,
-  preview,
-  props,
-  variationTabs,
-  motion,
-  brand,
-  saving,
-  onSave,
-  when,
-  customCode,
-  sendButton,
-}: {
-  sendButton: React.ReactNode
-  ev: EventKey
-  ownKey: EventKey
-  onEv: (k: EventKey) => void
-  /** A custom rule is open: no event is. */
-  ruleOpen: boolean
-  draft: AlertDesign
-  testBar: React.ReactNode
-  preview: React.ReactNode
-  props: SectionProps
-  variationTabs: React.ReactNode
-  motion: MotionStage
-  onReplay: () => void
-  brand: React.ReactNode
-  saving?: boolean
-  onSave: () => void
-  when: React.ReactNode
-  customCode: React.ReactNode
-}) {
-  const [advanced, setAdvanced] = useState(false)
-  const [step, setStep] = useState(0)
-  const [done, setDone] = useState<Set<number>>(new Set())
-  const cards = useRef<(HTMLElement | null)[]>([])
-  const mobileBarRef = useRef<HTMLDivElement>(null)
-  useToastAvoid(mobileBarRef)
-  const p = { ...props, advanced }
-  const goTo = (i: number, scroll: boolean) => {
-    if (i > step)
-      setDone((d) => new Set([...d, ...Array.from({ length: i - step }, (_, k) => step + k)]))
-    setStep(i)
-    if (scroll)
-      requestAnimationFrame(() =>
-        cards.current[i]?.scrollIntoView({
-          block: 'start',
-          behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-        }),
-      )
-  }
-  useEffect(() => setStep((s) => s), [ev])
-  const last = step === STEPS.length - 1
-  return (
-    <div className="flex flex-col gap-4 pb-[calc(72px)] lg:pb-0">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="font-display text-xl font-extrabold tracking-tight">
-          Make your {EVENT_LABEL[ev].toLowerCase()} alert
-        </h2>
-        <span className="flex-1" />
-        <div className="flex h-10 items-center gap-2.5 rounded-full border border-line bg-surface-1 pr-1.5 pl-3">
-          <Switch checked={advanced} onChange={setAdvanced} label="Advanced" />
-        </div>
-      </div>
-      <div
-        role="group"
-        aria-label="Which event is this for?"
-        className="fc-focus-inset -mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+      {centre}
+      <section
+        ref={inspectorRef}
+        aria-label="Inspector"
+        className={cx(
+          'flex flex-col overflow-hidden border border-line-strong bg-surface-1 shadow-pop',
+          'min-[900px]:min-h-[420px] min-[900px]:rounded-panel',
+          'max-[899px]:fixed max-[899px]:inset-x-0 max-[899px]:bottom-[calc(64px+env(safe-area-inset-bottom))] max-[899px]:z-40 max-[899px]:rounded-t-[18px]',
+          phone && sheetOpen ? 'max-[899px]:h-[62dvh]' : '',
+        )}
       >
-        {EVENT_KEYS.map((k) => {
-          const I = EVENT_ICON[k]
-          return (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={!ruleOpen && k === ev}
-              onClick={() => onEv(k)}
-              className={cx(
-                'fc-press inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[14.5px] font-medium',
-                !ruleOpen && k === ev
-                  ? 'fc-picked border-transparent'
-                  : 'border-line text-text-2 hover:border-line-strong',
-                !draft.content.events[k] && 'border-dashed',
-              )}
-            >
-              <I size={15} />
-              {EVENT_LABEL[k]}
-            </button>
-          )
-        })}
-      </div>
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,520px)]">
-        <div className="flex min-w-0 flex-col gap-2.5 max-lg:order-2">
-          {variationTabs}
-          <nav
-            aria-label="Steps"
-            className="fc-focus-inset flex gap-1.5 overflow-x-auto [scrollbar-width:none]"
+        {phone && (
+          <span
+            aria-hidden="true"
+            className="mx-auto mt-2 block h-1 w-9 shrink-0 rounded bg-line-strong"
+          />
+        )}
+        {!phone && tabs}
+        {(!phone || sheetOpen) && (
+          <div
+            id="designer-pane"
+            role="tabpanel"
+            aria-labelledby={`tab-${tab}`}
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line"
           >
-            {STEPS.map((s, i) => (
-              <button
-                key={s.id}
-                type="button"
-                aria-current={i === step ? 'step' : undefined}
-                onClick={() => goTo(i, false)}
-                className={cx(
-                  'flex min-h-10 flex-1 shrink-0 items-center gap-2 rounded-full border pr-3.5 pl-2 text-[14.5px] font-semibold',
-                  i === step
-                    ? 'border-accent-text bg-accent-soft text-text'
-                    : 'border-line bg-surface-1 text-text-3',
-                )}
-              >
-                <span
-                  className={cx(
-                    'grid size-6 place-items-center rounded-full font-mono text-[13.5px] font-bold',
-                    done.has(i) && i !== step
-                      ? 'bg-btn-primary text-on-btn-primary'
-                      : i === step
-                        ? 'bg-accent-text text-bg'
-                        : 'bg-surface-3 text-text-2',
-                  )}
-                >
-                  {done.has(i) && i !== step ? <Check size={13} weight="bold" /> : i + 1}
-                </span>
-                {s.label}
-              </button>
-            ))}
-          </nav>
-          {STEPS.map((s, i) => {
-            const open = i === step
-            return (
-              <section
-                key={s.id}
-                ref={(el) => void (cards.current[i] = el)}
-                aria-labelledby={`card-${s.id}`}
-                className="overflow-hidden rounded-[18px] border border-line bg-surface-1"
-              >
-                <h3 className="m-0">
-                  <button
-                    type="button"
-                    id={`card-${s.id}`}
-                    aria-expanded={open}
-                    aria-controls={`card-body-${s.id}`}
-                    onClick={() => goTo(i, false)}
-                    className="flex min-h-16 w-full items-center gap-3 px-4 text-left focus-visible:shadow-[inset_0_0_0_2px_var(--fc-accent-text)] focus-visible:outline-none"
-                  >
-                    <span
-                      className={cx(
-                        'grid size-9 shrink-0 place-items-center rounded-[10px]',
-                        open
-                          ? 'bg-[color-mix(in_srgb,var(--fc-accent)_16%,transparent)] text-molten-text'
-                          : 'bg-surface-3 text-text-2',
-                      )}
-                    >
-                      <s.icon size={20} />
-                    </span>
-                    <span className="flex min-w-0 flex-col">
-                      <b className="font-display text-[18px] font-bold tracking-tight text-text">
-                        {s.label}
-                      </b>
-                      <span className="truncate text-[14.5px] text-text-3" title={s.sub}>
-                        {s.sub}
-                      </span>
-                    </span>
-                  </button>
-                </h3>
-                {open && (
-                  <div id={`card-body-${s.id}`} className="flex flex-col gap-4 px-4 pt-1 pb-4">
-                    {s.id === 'look' && <StylePicker ev={ev} look={p.look} set={p.set} />}
-                    {s.id === 'look' && <LookSection {...p} />}
-                    {s.id === 'text' && <TextSection {...p} />}
-                    {s.id === 'text' && advanced && <StyleSection {...p} />}
-                    {s.id === 'sound' && <SoundSection {...p} />}
-                    {s.id === 'motion' && <MotionSection {...p} stage={motion} timing={advanced} />}
-                    {s.id === 'motion' && advanced && (
-                      <div className="flex flex-col gap-3 rounded-[14px] border border-dashed border-line-strong bg-surface-2 p-3.5">
-                        <span className="font-mono text-[13.5px] font-semibold text-accent-text">
-                          Advanced
-                        </span>
-                        {when}
-                        <CssSection {...p} />
-                        {customCode}
-                      </div>
-                    )}
-                    <div className="flex justify-end">
-                      {i < STEPS.length - 1 ? (
-                        <Button variant="secondary" onClick={() => goTo(i + 1, true)}>
-                          Next: {STEPS[i + 1]?.label}
-                          <CaretRight size={15} />
-                        </Button>
-                      ) : (
-                        <Button
-                          variant="secondary"
-                          icon={<Check size={16} />}
-                          busy={Boolean(saving)}
-                          onClick={onSave}
-                        >
-                          Save alert
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </section>
-            )
-          })}
-        </div>
-        <aside
-          aria-label="Preview"
-          className="flex flex-col gap-2.5 lg:sticky lg:top-[calc(var(--fc-top,56px)+16px)] max-lg:sticky max-lg:top-[var(--fc-top,56px)] max-lg:z-10 max-lg:-mx-4 max-lg:border-b max-lg:border-line max-lg:bg-bg max-lg:px-4 max-lg:py-2.5"
-        >
-          <div className="mx-auto w-full max-lg:max-w-[calc(32dvh*16/9)]">{preview}</div>
-          <div className="max-lg:hidden">{testBar}</div>
-          <div className="max-lg:hidden">{brand}</div>
-        </aside>
-      </div>
-      <div className="flex flex-col gap-2 lg:hidden">{brand}</div>
-      <div className="lg:hidden">{testBar}</div>
-      <div
-        ref={mobileBarRef}
-        className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 flex gap-2 border-t border-line bg-surface-1 px-4 py-2.5 lg:hidden"
-      >
-        {sendButton}
-        <Button
-          variant="secondary"
-          busy={last && Boolean(saving)}
-          onClick={() => (last ? onSave() : goTo(step + 1, true))}
-        >
-          {last ? 'Save alert' : `Next: ${STEPS[step + 1]?.label}`}
-        </Button>
-      </div>
+            {body}
+          </div>
+        )}
+        {phone && <div className="border-t border-line">{tabs}</div>}
+      </section>
     </div>
   )
 }
