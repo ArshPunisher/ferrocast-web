@@ -1,0 +1,29 @@
+// A look's chance (its `weight`) and priority as the editor shows them.
+
+import type { DesignVariation } from '@ferrocast/api'
+import { MAX_WEIGHT } from '@ferrocast/api'
+import { PLATFORM_PRIORITY_BONUS, onlyOn } from './event-platforms'
+
+/** The chance a look has among looks of the same priority (1 when it has none: equal). */
+export function chanceOf(v: DesignVariation): number {
+  return v.weight ?? 1
+}
+
+/** The look with this chance; at the default (1) the field is dropped, so files stay as they were. */
+export function withChance(v: DesignVariation, chance: number): DesignVariation {
+  const { weight: _old, ...rest } = v
+  if (!Number.isFinite(chance)) return rest
+  const w = Math.min(MAX_WEIGHT, Math.max(0, Math.round(chance)))
+  return w === 1 ? rest : { ...rest, weight: w }
+}
+
+/** The priority people see: without the bonus a platform-limited look gets over the others. */
+export function plainPriority(v: DesignVariation): number {
+  return onlyOn(v.condition) ? v.priority - PLATFORM_PRIORITY_BONUS : v.priority
+}
+
+/** The look with this priority (a platform-limited look keeps its bonus). */
+export function withPriority(v: DesignVariation, plain: number): DesignVariation {
+  const n = Math.round(plain)
+  return { ...v, priority: onlyOn(v.condition) ? n + PLATFORM_PRIORITY_BONUS : n }
+}

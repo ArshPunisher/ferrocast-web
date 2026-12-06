@@ -4,8 +4,9 @@
 
 import { Plus } from '@phosphor-icons/react'
 import { EVENT_LABEL, looksFor, type AlertDesign, type EventKey } from '@ferrocast/api'
-import { PlatformMark, cx } from '@ferrocast/ui'
+import { PlatformMark, Switch, cx } from '@ferrocast/ui'
 import { EVENT_ICON, conditionText } from './inspector'
+import type { SwitchState } from '../../lib/event-switch'
 import { FilterMark, PlatformFilter } from './PlatformFilter'
 import {
   EVENT_SOURCES,
@@ -18,6 +19,14 @@ import {
 
 const MAX_LOOKS = 10
 
+/** The on/off switch beside each event (the alert rules' own `enabled`, see event-switches). */
+export interface EventSwitches {
+  stateOf: (k: EventKey) => SwitchState
+  toggle: (k: EventKey, next: boolean) => void
+  /** The event whose switch is being written right now. */
+  busy: string | null
+}
+
 export function EventList({
   design,
   event,
@@ -27,6 +36,7 @@ export function EventList({
   onAddLook,
   platform,
   onPlatform,
+  switches,
 }: {
   design: AlertDesign
   event: EventKey
@@ -38,6 +48,8 @@ export function EventList({
   /** Which platform's alerts are listed. */
   platform: Filter
   onPlatform: (f: Filter) => void
+  /** Per-event on/off switches (the Alerts page); the designer lists no switches. */
+  switches?: EventSwitches | undefined
 }) {
   const events = eventsFor(platform)
   return (
@@ -59,31 +71,56 @@ export function EventList({
           const Icon = EVENT_ICON[k]
           const open = k === event
           const looks = looksFor(design, k)
+          const sw = switches?.stateOf(k)
           return (
             <li key={k}>
-              <button
-                type="button"
-                aria-current={open ? 'true' : undefined}
-                onClick={() => onEvent(k)}
-                className={cx(
-                  'fc-press flex min-h-10 w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left text-[15px]',
-                  open
-                    ? 'bg-surface-3 font-semibold text-text'
-                    : 'text-text-2 hover:bg-surface-2 hover:text-text',
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-current={open ? 'true' : undefined}
+                  onClick={() => onEvent(k)}
+                  className={cx(
+                    'fc-press flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded-[9px] px-2.5 text-left text-[15px]',
+                    open
+                      ? 'bg-surface-3 font-semibold text-text'
+                      : 'text-text-2 hover:bg-surface-2 hover:text-text',
+                    sw?.state === 'off' && 'opacity-60',
+                  )}
+                >
+                  <Icon
+                    size={18}
+                    aria-hidden="true"
+                    className={open ? 'shrink-0 text-accent-text' : 'shrink-0 text-icon'}
+                  />
+                  <span className="min-w-0 flex-1 truncate">{EVENT_LABEL[k]}</span>
+                  <span className="flex shrink-0 items-center gap-1" data-testid="event-platforms">
+                    {EVENT_SOURCES[k].map((src) => (
+                      <PlatformMark key={src} platform={src} size={14} />
+                    ))}
+                  </span>
+                </button>
+                {sw && sw.state !== 'none' && (
+                  <span className="shrink-0 pr-1">
+                    <Switch
+                      hideLabel
+                      checked={sw.state === 'mixed' ? 'mixed' : sw.state === 'on'}
+                      disabled={switches?.busy === k}
+                      label={`${EVENT_LABEL[k]} alerts`}
+                      describedBy={sw.hint || sw.note ? `sw-note-${k}` : undefined}
+                      onChange={(next) => switches?.toggle(k, next)}
+                    />
+                  </span>
                 )}
-              >
-                <Icon
-                  size={18}
-                  aria-hidden="true"
-                  className={open ? 'shrink-0 text-accent-text' : 'shrink-0 text-icon'}
-                />
-                <span className="min-w-0 flex-1 truncate">{EVENT_LABEL[k]}</span>
-                <span className="flex shrink-0 items-center gap-1" data-testid="event-platforms">
-                  {EVENT_SOURCES[k].map((src) => (
-                    <PlatformMark key={src} platform={src} size={14} />
-                  ))}
-                </span>
-              </button>
+              </div>
+              {sw && (sw.hint || sw.note) && (
+                <p
+                  id={`sw-note-${k}`}
+                  data-testid={`switch-note-${k}`}
+                  className="m-0 px-2.5 pb-1 text-[12px] leading-snug text-text-3"
+                >
+                  {sw.hint ?? sw.note}
+                </p>
+              )}
               {open && (
                 <ul
                   aria-label={`${EVENT_LABEL[k]} looks`}

@@ -101,50 +101,60 @@ async function mediaLeftOfText(page: Page): Promise<boolean> {
 }
 
 test.describe('live preview: an edit updates the held alert in place', () => {
-  test('changing the layout does not replay or blank the alert', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 })
-    await open(page, 'designer/builtin.pixel-arcade')
-    await page.getByRole('button', { name: 'Duplicate & customise' }).first().click()
-    await page.getByRole('button', { name: 'Make my copy' }).click()
-    // Into the copy, which can be edited; the alert plays in and holds.
-    await expect(page.getByRole('button', { name: 'Image left' })).toBeVisible()
-    await page.waitForTimeout(4_000)
-    expect((await cardShown(page)).ok).toBe(true)
-    // Watch the card every frame while the layout is changed: it must never dip or vanish.
-    const watch = page.evaluate(
-      () =>
-        new Promise<{ frames: number; dips: number; absent: number }>((resolve) => {
-          const fig = document.querySelector('figure[aria-label$="alert preview"]')!
-          let frames = 0
-          let dips = 0
-          let absent = 0
-          const t0 = performance.now()
-          const step = () => {
-            frames++
-            let card: HTMLElement | null | undefined
-            for (const el of Array.from(fig.querySelectorAll('*')))
-              card ??= el.shadowRoot?.querySelector<HTMLElement>('.fa')
-            if (!card) absent++
-            else if (Number(getComputedStyle(card).opacity) < 0.9) dips++
-            if (performance.now() - t0 < 2_500) requestAnimationFrame(step)
-            else resolve({ frames, dips, absent })
-          }
-          requestAnimationFrame(step)
-        }),
-    )
-    await page.waitForTimeout(400)
-    await page.getByRole('button', { name: 'Image left' }).click()
-    // The edit lands on the held alert within a second: the picture is now left of the text.
-    await expect
-      .poll(() => mediaLeftOfText(page), { timeout: 1_000, intervals: [50, 100] })
-      .toBe(true)
-    const r = await watch
-    expect(r.frames).toBeGreaterThan(30)
-    expect(r.absent, 'the card was removed for a frame').toBe(0)
-    expect(r.dips, 'the card faded or replayed').toBe(0)
-    await expect(page.getByRole('button', { name: 'Image left' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-  })
+  // Tip has looks of its own; Redeem starts on its plainer look, so the first edit gives it its
+  // own (a new look id), which must not read as a different alert and replay.
+  for (const event of ['Tip', 'Redeem']) {
+    test(`changing the layout does not replay or blank the ${event} alert`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await open(page, 'designer/builtin.pixel-arcade')
+      await page.getByRole('button', { name: 'Duplicate & customise' }).first().click()
+      await page.getByRole('button', { name: 'Make my copy' }).click()
+      // Into the copy, which can be edited; the alert plays in and holds.
+      await page
+        .getByRole('navigation', { name: 'Alert events' })
+
+        .getByRole('button', { name: new RegExp(`^${event}`) })
+        .first()
+        .click()
+      await expect(page.getByRole('button', { name: 'Image left' })).toBeVisible()
+      await page.waitForTimeout(4_000)
+      expect((await cardShown(page)).ok).toBe(true)
+      // Watch the card every frame while the layout is changed: it must never dip or vanish.
+      const watch = page.evaluate(
+        () =>
+          new Promise<{ frames: number; dips: number; absent: number }>((resolve) => {
+            const fig = document.querySelector('figure[aria-label$="alert preview"]')!
+            let frames = 0
+            let dips = 0
+            let absent = 0
+            const t0 = performance.now()
+            const step = () => {
+              frames++
+              let card: HTMLElement | null | undefined
+              for (const el of Array.from(fig.querySelectorAll('*')))
+                card ??= el.shadowRoot?.querySelector<HTMLElement>('.fa')
+              if (!card) absent++
+              else if (Number(getComputedStyle(card).opacity) < 0.9) dips++
+              if (performance.now() - t0 < 2_500) requestAnimationFrame(step)
+              else resolve({ frames, dips, absent })
+            }
+            requestAnimationFrame(step)
+          }),
+      )
+      await page.waitForTimeout(400)
+      await page.getByRole('button', { name: 'Image left' }).click()
+      // The edit lands on the held alert within a second: the picture is now left of the text.
+      await expect
+        .poll(() => mediaLeftOfText(page), { timeout: 1_000, intervals: [50, 100] })
+        .toBe(true)
+      const r = await watch
+      expect(r.frames).toBeGreaterThan(30)
+      expect(r.absent, 'the card was removed for a frame').toBe(0)
+      expect(r.dips, 'the card faded or replayed').toBe(0)
+      await expect(page.getByRole('button', { name: 'Image left' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
+    })
+  }
 })

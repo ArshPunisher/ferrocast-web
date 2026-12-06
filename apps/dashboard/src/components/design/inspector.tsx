@@ -64,6 +64,7 @@ import {
 } from '@ferrocast/ui'
 import { describeError } from '@ferrocast/api'
 import { useClient } from '../../lib/hooks'
+import { chanceOf, plainPriority, withChance, withPriority } from '../../lib/look-weight'
 
 export type SetLook = (patch: Partial<AlertLook>, opts?: { merge?: boolean }) => void
 
@@ -1153,6 +1154,30 @@ function VariationEditor({
           )}
         </Field>
       )}
+      <Field label="Priority" hint="When several looks match, the highest wins.">
+        {(p) => (
+          <Input
+            {...p}
+            type="number"
+            min={-100}
+            max={100}
+            value={plainPriority(v)}
+            onChange={(e) => onChange(withPriority(v, Number(e.target.value) || 0))}
+          />
+        )}
+      </Field>
+      <Range
+        label="Chance"
+        value={chanceOf(v)}
+        min={0}
+        max={Math.max(100, chanceOf(v))}
+        format={(n) => (n === 1 ? 'Equal' : n === 0 ? 'Never' : String(n))}
+        onChange={(n) => onChange(withChance(v, n))}
+      />
+      <p className="m-0 text-[13px] text-text-3">
+        Looks with the same priority share the alerts by this number. Equal gives each the same
+        chance; Never skips this look while another has a chance.
+      </p>
     </div>
   )
 }
@@ -1166,6 +1191,7 @@ export function WhenSection({
   onAdd,
   onRemove,
   onChange,
+  interrupt,
 }: {
   event: EventKey
   variations: DesignVariation[]
@@ -1174,9 +1200,35 @@ export function WhenSection({
   onAdd: () => void
   onRemove: (i: number) => void
   onChange: (i: number, v: DesignVariation) => void
+  /** The Alerts page: whether this event's alerts cut the one on screen short (a rule setting). */
+  interrupt?:
+    | {
+        state: 'on' | 'off' | 'mixed' | 'none'
+        onChange: (next: boolean) => void
+        busy: boolean
+      }
+    | undefined
 }) {
+  const noteId = useId()
   return (
     <div className="flex flex-col gap-3">
+      {interrupt && interrupt.state !== 'none' && (
+        <div className="flex flex-col gap-1 rounded-[12px] border border-line bg-surface-2 p-3">
+          <Switch
+            checked={interrupt.state === 'mixed' ? 'mixed' : interrupt.state === 'on'}
+            disabled={interrupt.busy}
+            label="Interrupt the alert on screen"
+            description="A new one replaces the alert playing now instead of waiting. While alerts are paused it waits."
+            describedBy={interrupt.state === 'mixed' ? noteId : undefined}
+            onChange={interrupt.onChange}
+          />
+          {interrupt.state === 'mixed' && (
+            <p id={noteId} className="m-0 text-[13px] text-text-3">
+              On for some platforms and off for others. Press the switch to turn it on for all.
+            </p>
+          )}
+        </div>
+      )}
       <p className="text-[14.5px] text-text-3">
         Variations play a different look for some events, like a bigger alert for big tips. The most
         specific match wins.

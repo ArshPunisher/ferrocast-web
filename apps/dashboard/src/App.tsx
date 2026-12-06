@@ -55,9 +55,8 @@ import { CrashReportPrompt } from './components/crash-report-prompt'
 
 // Home is in the first bundle; other screens load when first opened.
 const Chat = lazy(() => import('./screens/Chat').then((m) => ({ default: m.Chat })))
-const Alerts = lazy(() => import('./screens/Alerts').then((m) => ({ default: m.Alerts })))
-const AlertsStage = lazy(() =>
-  import('./screens/AlertsStage').then((m) => ({ default: m.AlertsStage })),
+const AlertsEditor = lazy(() =>
+  import('./screens/AlertsEditor').then((m) => ({ default: m.AlertsEditor })),
 )
 const Overlays = lazy(() => import('./screens/Overlays').then((m) => ({ default: m.Overlays })))
 const OverlayEditor = lazy(() =>
@@ -407,11 +406,7 @@ export function App() {
       screen = <Chat />
       break
     case 'alerts':
-      screen = shown.rule ? (
-        <Alerts ruleId={shown.rule === 'legacy' ? undefined : shown.rule} />
-      ) : (
-        <AlertsStage />
-      )
+      screen = <AlertsEditor ruleId={shown.rule === 'legacy' ? undefined : shown.rule} />
       break
     case 'overlays':
       screen = <Overlays />

@@ -1,0 +1,252 @@
+// The Alerts page is ONE editor, the A2 alert editor: events with on/off switches on the left,
+// the stage in the middle, the inspector on the right, and Test / Send to stream / Clear queue.
+
+import { expect, test, type Page } from '@playwright/test'
+import { demo, open } from './helpers'
+
+const pick = async (page: Page, platform: string) => {
+  await page.getByRole('combobox', { name: 'Show alerts for' }).click()
+  await page
+    .getByRole('listbox', { name: 'Show alerts for' })
+    .getByRole('option', { name: new RegExp(platform) })
+    .click()
+}
+const events = (page: Page) => page.getByRole('navigation', { name: 'Alert events' })
+const follow = (page: Page) => events(page).getByRole('switch', { name: 'Follow alerts' })
+
+test.describe('Alerts page = the A2 editor', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+
+  test('opens the editor, with the design, switches and the page’s actions', async ({ page }) => {
+    await open(page, 'alerts')
+    await expect(page.getByRole('heading', { level: 1, name: 'Alerts' })).toBeVisible()
+    await expect(page.getByRole('link', { name: /^Design: .*Change design/ })).toBeVisible()
+    await expect(page.getByTestId('used-by')).toContainText(/Used by \d+ events?/)
+    // The old page's layout and Classic editor link are gone.
+    await expect(page.getByTestId('alerts-stage')).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Classic editor' })).toHaveCount(0)
+    // The A2 parts.
+    await expect(events(page)).toBeVisible()
+    await expect(page.getByRole('tablist', { name: 'Inspector sections' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Test', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Send to stream' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Clear queue/ })).toBeVisible()
+    // Every listed event has a switch.
+    await expect(events(page).getByRole('switch')).toHaveCount(12)
+  })
+
+  test('a switch under one platform sets that platform only; All platforms shows the mix', async ({
+    page,
+  }) => {
+    await open(page, 'alerts')
+    await expect(follow(page)).toHaveAttribute('aria-checked', 'true')
+    await pick(page, 'Twitch')
+    await follow(page).click()
+    await expect(follow(page)).toHaveAttribute('aria-checked', 'false')
+    await expect(
+      page.getByText('Follow alerts turned off for Twitch.', { exact: false }),
+    ).toHaveCount(0)
+    await pick(page, 'Kick')
+    await expect(follow(page)).toHaveAttribute('aria-checked', 'true')
+
+    // All platforms: on for Kick, off for Twitch = mixed, said in words.
+    await pick(page, 'All platforms')
+    await expect(follow(page)).toHaveAttribute('data-mixed', 'true')
+    await expect(page.getByTestId('switch-note-follow')).toHaveText('On for Kick only')
+    await expect(follow(page)).toHaveAccessibleDescription('On for Kick only')
+
+    // A press from mixed turns every platform on.
+    await follow(page).click()
+    await expect(follow(page)).toHaveAttribute('aria-checked', 'true')
+    await expect(follow(page)).not.toHaveAttribute('data-mixed', 'true')
+    await expect(page.getByTestId('switch-note-follow')).toHaveCount(0)
+    await pick(page, 'Twitch')
+    await expect(follow(page)).toHaveAttribute('aria-checked', 'true')
+
+    // Off under All platforms sets every platform.
+    await pick(page, 'All platforms')
+    await follow(page).click()
+    await expect(follow(page)).toHaveAttribute('aria-checked', 'false')
+    await pick(page, 'Kick')
+    await expect(follow(page)).toHaveAttribute('aria-checked', 'false')
+  })
+
+  test('Resub shares Sub’s switch on Twitch, and says so', async ({ page }) => {
+    await open(page, 'alerts')
+    const resub = events(page).getByRole('switch', { name: 'Resub alerts' })
+    const sub = events(page).getByRole('switch', { name: 'Sub alerts', exact: true })
+    await expect(page.getByTestId('switch-note-resub')).toHaveText('Switches with Sub on Twitch')
+    await sub.click()
+    await expect(resub).toHaveAttribute('aria-checked', 'false')
+    // Resub is Twitch only, so turning it on leaves Sub on for Twitch and still off for Kick.
+    await resub.click()
+    await expect(resub).toHaveAttribute('aria-checked', 'true')
+    await expect(sub).toHaveAttribute('data-mixed', 'true')
+    await expect(page.getByTestId('switch-note-sub')).toHaveText('On for Twitch only')
+  })
+
+  test('Send to stream queues the alert, and Clear queue empties it', async ({ page }) => {
+    await open(page, 'alerts')
+    await page.getByRole('button', { name: 'Send to stream' }).click()
+    await expect(page.getByText('Alert sent to stream.')).toBeVisible()
+    await page.getByRole('button', { name: /^Clear queue/ }).click()
+    await expect(page.getByText('Alert queue cleared.')).toBeVisible()
+  })
+
+  test('the old routes open this editor on the rule’s event', async ({ page }) => {
+    await open(page, 'alerts/legacy')
+    await expect(events(page)).toBeVisible()
+    await open(page, 'alerts/raid')
+    await expect(events(page).getByRole('button', { name: /^Raid/ })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+  })
+
+  test('with a built-in playing, Save makes your copy, uses it, and stays on the page', async ({
+    page,
+  }) => {
+    await open(page, 'alerts')
+    await page.getByRole('button', { name: 'Image left' }).click()
+    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
+    await expect(page).toHaveURL(/#\/alerts$/)
+    // The page now shows your copy ("Mine"), not the built-in, and it is the design that plays.
+    await expect(page.getByRole('link', { name: /^Design:/ }).getByText('Mine')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible()
+  })
+})
+
+test.describe('Alerts page without the event list (phone, narrow window, Guided view)', () => {
+  for (const size of [
+    { name: '375', width: 375, height: 812 },
+    { name: '1100', width: 1100, height: 800 },
+  ]) {
+    test(`the event on screen has its switch at ${size.name} px`, async ({ page }) => {
+      await page.setViewportSize({ width: size.width, height: size.height })
+      await open(page, 'alerts')
+      const row = page.getByTestId('event-switch-row')
+      const sw = row.getByRole('switch', { name: 'Follow alerts' })
+      await expect(sw).toHaveAttribute('aria-checked', 'true')
+      await sw.click()
+      await expect(sw).toHaveAttribute('aria-checked', 'false')
+      await expect(page.getByText('Follow alerts turned off for Twitch, Kick.')).toBeVisible()
+      // The page does not scroll sideways.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      )
+    })
+  }
+
+  test('the Guided view has it too', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await open(page, 'alerts')
+    await page.getByRole('radio', { name: 'Guided' }).check({ force: true })
+    const sw = page.getByTestId('event-switch-row').getByRole('switch', { name: 'Follow alerts' })
+    await expect(sw).toHaveAttribute('aria-checked', 'true')
+    await page.getByRole('button', { name: 'Raid' }).click()
+    await expect(
+      page.getByTestId('event-switch-row').getByRole('switch', { name: 'Raid alerts' }),
+    ).toBeVisible()
+  })
+})
+
+test.describe('what only the old rule editor had, now in the When tab', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+
+  test('Interrupt is a rule setting: off by default, on after a press, kept by the engine', async ({
+    page,
+  }) => {
+    await open(page, 'alerts')
+    await events(page).getByRole('button', { name: /^Tip/ }).first().click()
+    await page.getByRole('tab', { name: 'When' }).click()
+    const sw = page.getByRole('switch', { name: 'Interrupt the alert on screen' })
+    await expect(sw).toHaveAttribute('aria-checked', 'false')
+    await sw.click()
+    await expect(sw).toHaveAttribute('aria-checked', 'true')
+    expect(await demo<boolean>(page, '(d) => d.rules.find((r) => r.id === "tip").interrupt')).toBe(
+      true,
+    )
+    // Under one platform's switch it is that platform's: Follow on Twitch only.
+    await pick(page, 'Twitch')
+    await events(page)
+      .getByRole('button', { name: /^Follow/ })
+      .first()
+      .click()
+    await page.getByRole('tab', { name: 'When' }).click()
+    await page.getByRole('switch', { name: 'Interrupt the alert on screen' }).click()
+    await pick(page, 'Kick')
+    await expect(
+      page.getByRole('switch', { name: 'Interrupt the alert on screen' }),
+    ).toHaveAttribute('aria-checked', 'false')
+  })
+
+  test('a variation has a Chance (default Equal) and a Priority, saved on the look', async ({
+    page,
+  }) => {
+    await open(page, 'alerts')
+    await events(page).getByRole('button', { name: /^Tip/ }).first().click()
+    await page.getByRole('tab', { name: 'When' }).click()
+    await page.getByRole('button', { name: 'Add a variation' }).last().click()
+    // The default look has no chance; the new variation starts at Equal.
+    const chance = page.getByRole('slider', { name: 'Chance' })
+    await expect(chance).toHaveValue('1')
+    await expect(page.getByText('Equal', { exact: true })).toBeVisible()
+    await chance.fill('7')
+    await expect(chance).toHaveValue('7')
+    await page.getByLabel('Priority').fill('9')
+    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
+    const saved = await demo<{ weight?: number; priority: number }[]>(
+      page,
+      '(d) => d.designs.all().filter((x) => !x.built_in)[0].content.events.tip.variations.slice(1)',
+    )
+    expect(saved[0]!.weight).toBe(7)
+    expect(saved[0]!.priority).toBe(9)
+    // Back to Equal: the field goes away, so the file is what 4.1 would write.
+    // The page reopened on your copy: pick the variation again, then Equal.
+    await events(page).getByRole('button', { name: /^Tip/ }).first().click()
+    await events(page)
+      .getByRole('button', { name: /^Variation 1/ })
+      .click()
+    await page.getByRole('tab', { name: 'When' }).click()
+    await expect(page.getByRole('slider', { name: 'Chance' })).toHaveValue('7')
+    await page.getByRole('slider', { name: 'Chance' }).fill('1')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByText('Design saved.')).toBeVisible()
+    const after = await demo<Record<string, unknown>[]>(
+      page,
+      '(d) => d.designs.all().filter((x) => !x.built_in)[0].content.events.tip.variations.slice(1)',
+    )
+    expect('weight' in after[0]!).toBe(false)
+  })
+
+  test('Chance saved on a rule’s look by the old page moves onto the design look on opening', async ({
+    page,
+  }) => {
+    await open(page, 'home')
+    // What 4.1 left behind: the rule's look has a Chance; the design look with its id has none.
+    const id = await demo<string>(
+      page,
+      `(d) => {
+        const design = d.designs.all().find((x) => x.id === 'builtin.sparky-peeks')
+        const lookId = design.content.events.tip.variations[0].id
+        const rule = d.rules.find((r) => r.id === 'tip')
+        rule.variations[0].id = lookId
+        rule.variations[0].weight = 4
+        return lookId
+      }`,
+    )
+    await page.goto('./?autoplay=0&latency=0#/alerts')
+    await events(page).getByRole('button', { name: /^Tip/ }).first().click()
+    await expect(page.getByTestId('moved-chance')).toContainText('A Chance value')
+    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
+    const weight = await demo<number | undefined>(
+      page,
+      `(d) => d.designs.all().filter((x) => !x.built_in)[0].content.events.tip.variations.find((v) => v.id === ${JSON.stringify(id)}).weight`,
+    )
+    expect(weight).toBe(4)
+    await expect(page.getByTestId('moved-chance')).toHaveCount(0)
+  })
+})
