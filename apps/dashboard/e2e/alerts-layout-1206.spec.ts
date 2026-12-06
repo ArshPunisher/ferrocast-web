@@ -137,6 +137,24 @@ test.describe('the editor layout', () => {
     await expect(page.getByRole('button', { name: /^Style \d$/ })).toHaveCount(8)
   })
 
+  test('the Character grid is one tab stop and the arrow keys pick the next character', async ({
+    page,
+  }) => {
+    await open(page, 'alerts/follow')
+    const who = page.getByRole('radiogroup', { name: 'Character' })
+    await expect(who.locator('[role=radio][tabindex="0"]')).toHaveCount(1)
+    const checked = () => who.getByRole('radio', { checked: true }).getAttribute('data-character')
+    const before = await checked()
+    await who.getByRole('radio', { checked: true }).focus()
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(checked).not.toBe(before)
+    // Focus follows the pick, so the next arrow key goes on from there.
+    const now = await checked()
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.getAttribute('data-character')))
+      .toBe(now)
+  })
+
   test('no setup banner and no Duplicate box; a built-in gets one short line', async ({ page }) => {
     await open(page, 'alerts/follow')
     await expect(page.getByText(/No design plays your alerts yet/)).toHaveCount(0)

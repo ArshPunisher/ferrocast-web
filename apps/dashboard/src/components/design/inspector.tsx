@@ -490,10 +490,29 @@ function CharacterGrid({
   set,
   characterAlert,
 }: Pick<SectionProps, 'look' | 'set' | 'characterAlert'>) {
+  const pick = (g: GraphicId) => set({ media: { ...look.media, kind: 'graphic', graphic: g } })
+  // One tab stop for the group (the picked one); the arrow keys move and pick, as a radio group does.
+  const current = GRAPHIC_IDS.find((g) => g === look.media.graphic) ?? GRAPHIC_IDS[0]
+  const onKey = (e: React.KeyboardEvent<HTMLElement>, i: number) => {
+    const step =
+      e.key === 'ArrowRight' || e.key === 'ArrowDown'
+        ? 1
+        : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
+          ? -1
+          : 0
+    if (!step) return
+    e.preventDefault()
+    const to = GRAPHIC_IDS[(i + step + GRAPHIC_IDS.length) % GRAPHIC_IDS.length]!
+    pick(to)
+    const group = e.currentTarget.parentElement
+    requestAnimationFrame(() =>
+      group?.querySelector<HTMLElement>(`[data-character="${to}"]`)?.focus(),
+    )
+  }
   return (
     <Group label="Character">
       <div role="radiogroup" aria-label="Character" className="grid grid-cols-2 gap-2">
-        {GRAPHIC_IDS.map((g) => {
+        {GRAPHIC_IDS.map((g, i) => {
           const on = look.media.graphic === g
           const alert = characterAlert?.(g) ?? null
           return (
@@ -503,7 +522,10 @@ function CharacterGrid({
               role="radio"
               aria-checked={on}
               aria-label={graphicLabel(g)}
-              onClick={() => set({ media: { ...look.media, kind: 'graphic', graphic: g } })}
+              data-character={g}
+              tabIndex={g === current ? 0 : -1}
+              onKeyDown={(e) => onKey(e, i)}
+              onClick={() => pick(g)}
               className={cx(
                 'fc-press flex flex-col overflow-hidden rounded-[12px] border text-left',
                 on ? 'border-accent-text outline outline-2 outline-accent-text' : 'border-line',
