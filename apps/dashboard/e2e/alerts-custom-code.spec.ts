@@ -82,6 +82,8 @@ test.describe('custom code in the A2 editor', () => {
     await expect(saveCode(page)).toBeEnabled()
     await saveCode(page).click()
     await expect(page.getByText(/Custom code saved/)).toBeVisible()
+    // Review #20b: the stage still shows the design, so the page says what plays on stream.
+    await expect(page.getByTestId('custom-code-replaces')).toBeVisible()
     const look = await demo<{ custom_enabled: boolean; html: string }>(
       page,
       '(d) => d.rules.find((r) => r.id === "follow").variations[0]',
@@ -164,6 +166,32 @@ test.describe('custom code in the A2 editor', () => {
     await expect(page.getByText(/Custom code saved/)).toBeVisible()
     await page.getByRole('link', { name: 'Home' }).click()
     await expect(page).toHaveURL(/#\/home/)
+  })
+
+  // Review #20a: under All platforms the code panel looked only at the first platform (Twitch);
+  // with just Kick's rule on, it said to turn the event's switch on first.
+  test('under All platforms the panel finds the rule of whichever platform has one', async ({
+    page,
+  }) => {
+    await open(page, 'home')
+    await demo(
+      page,
+      `async (d) => {
+        const hdr = { Authorization: 'Bearer demo-session', 'Content-Type': 'application/json' }
+        const list = await (await d.fetch(d.base + '/api/v1/alert-rules', { headers: hdr })).json()
+        const follow = list.find((r) => r.id === 'follow')
+        await d.fetch(d.base + '/api/v1/alert-rules/follow', { method: 'DELETE', headers: hdr })
+        await d.fetch(d.base + '/api/v1/alert-rules', {
+          method: 'POST',
+          headers: hdr,
+          body: JSON.stringify({ ...follow, id: 'follow_kick', name: 'Kick follow', platforms: ['kick'], enabled: true }),
+        })
+      }`,
+    )
+    await page.evaluate(() => (location.hash = '#/alerts/follow_kick'))
+    await page.getByRole('tab', { name: 'Advanced' }).click()
+    await expect(page.getByText('Custom code replaces the design for this event.')).toBeVisible()
+    await expect(page.getByText(/Turn the event.s switch on first/)).toHaveCount(0)
   })
 
   test('a custom rule has it too, and a refused save says why', async ({ page }) => {

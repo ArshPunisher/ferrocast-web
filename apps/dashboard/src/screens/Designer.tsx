@@ -909,21 +909,28 @@ export function AlertDesigner({
   // Custom code: on the rule that answers this event (under a platform, that platform's rule).
   const codeTarget = rm
     ? null
-    : (ruleTargets(ev).find((t) => platform === 'all' || t.platform === platform) ??
-      ruleTargets(ev)[0] ??
-      null)
+    : (() => {
+        const shown = ruleTargets(ev).filter((t) => platform === 'all' || t.platform === platform)
+        // Under All platforms, the first platform that has a rule (Twitch may have none while Kick
+        // has one); with none, the first, which says to turn the event's switch on.
+        return (
+          shown.find((t) => resolvePlatformRule(switches.rules, t.platform, t.spec.ruleKind)) ??
+          shown[0] ??
+          ruleTargets(ev)[0] ??
+          null
+        )
+      })()
   const whenPlatform: AlertPlatform = rm
     ? (rm.platforms[0] ?? 'twitch')
     : (codeTarget?.platform ?? ruleTargets(ev)[0]?.platform ?? 'twitch')
+  const codeRule =
+    liveRule ??
+    (codeTarget
+      ? (resolvePlatformRule(switches.rules, codeTarget.platform, codeTarget.spec.ruleKind) ?? null)
+      : null)
   const customCode = switches.loaded ? (
     <CustomCodeSection
-      rule={
-        liveRule ??
-        (codeTarget
-          ? (resolvePlatformRule(switches.rules, codeTarget.platform, codeTarget.spec.ruleKind) ??
-            null)
-          : null)
-      }
+      rule={codeRule}
       platform={rm ? (rm.platforms[0] ?? 'twitch') : (codeTarget?.platform ?? 'twitch')}
       busy={switches.busyAction?.startsWith('code:') ?? false}
       drafts={codeDrafts}
@@ -941,8 +948,20 @@ export function AlertDesigner({
     />
   ) : null
   const legacyLooks = olderLooks ? platformLookCount(draft) : 0
+  // Custom code on a rule replaces the design on stream: say so, since the stage shows the design.
+  const codeReplaces = switches.loaded && codeRule?.variations.some((x) => x.custom_enabled)
   const banners = (
     <>
+      {codeReplaces && (
+        <p
+          role="status"
+          data-testid="custom-code-replaces"
+          className="m-0 rounded-control border border-warn/30 bg-warn-soft px-3 py-2 text-[14.5px] font-medium text-warn"
+        >
+          Custom code is on for this event, so on stream it plays instead of this design. Turn it
+          off in the Advanced tab to use the design.
+        </p>
+      )}
       {queue?.paused && (
         <p
           role="status"
