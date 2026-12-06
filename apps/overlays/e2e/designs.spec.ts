@@ -45,7 +45,9 @@ test(
     })
     await expect.poll(() => inAlert(page, '.fa.f-banner')).toBe(1)
     expect(await inAlert(page, '.fa-title .hl')).toBeGreaterThan(0)
-    expect(await inAlert(page, '.fa-spark.spot-edge')).toBe(1)
+    // One Ferrocast mark: the F in the picture slot, and no small Spark beside it.
+    expect(await inAlert(page, '.fa-emblem-mark')).toBe(1)
+    expect(await inAlert(page, '.fa-spark')).toBe(0)
     // It leaves after its length, acknowledged.
     await expect.poll(() => inAlert(page, '.fa'), { timeout: 12_000 }).toBe(0)
     expect(errors).toEqual([])
