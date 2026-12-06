@@ -87,6 +87,13 @@ test('an alert in Montserrat 300 is lighter than the same alert in 800', async (
     }, weight)
     const title = page.locator('.fc-design-host').locator('.fa-title').first()
     await expect(title).toBeVisible()
+    // `fonts.ready` can be early: the font file starts loading when the words are first laid out.
+    // Until a Montserrat face is loaded both weights draw in the fallback font, at one width.
+    await page.waitForFunction(() =>
+      [...document.fonts].some(
+        (f) => f.family.replace(/["']/g, '') === 'Montserrat' && f.status === 'loaded',
+      ),
+    )
     await page.evaluate(() => document.fonts.ready)
     // The entry animation (the letters settle) is over after a moment.
     await page.waitForTimeout(1800)
