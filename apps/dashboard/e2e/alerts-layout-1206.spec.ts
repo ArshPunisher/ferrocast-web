@@ -563,3 +563,42 @@ test.describe('the motion pickers follow their own column', () => {
     })
   }
 })
+
+// Review #25b: the stage's cleanup. A redraw at rest ends a run, and a browser without CSS zoom
+// still shows the magnified alert (with a scale instead).
+test.describe('the preview stage’s bookkeeping', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+
+  test('a redraw at rest ends the run it cut short', async ({ page }) => {
+    await open(page, 'alerts/follow')
+    const run = page.locator('[data-playing]')
+    await page.getByRole('tab', { name: 'Look' }).click()
+    await page.getByRole('radiogroup', { name: 'Character' }).getByRole('radio').first().click()
+    await expect(run, 'the pick never played').toHaveCount(1, { timeout: 8_000 })
+    // Live holds the alert on screen: a headline edit redraws it at rest, nothing is playing.
+    await page.getByRole('tab', { name: 'Text' }).click()
+    await page.getByRole('textbox', { name: 'Headline' }).first().fill('Hello there')
+    await expect(run, 'a run that was cut short still shows as playing').toHaveCount(0, {
+      timeout: 8_000,
+    })
+  })
+
+  test('without CSS zoom the magnified alert is scaled, not left small', async ({ page }) => {
+    await page.addInitScript(() => {
+      const supports = CSS.supports.bind(CSS)
+      CSS.supports = ((p: string, v?: string) =>
+        p === 'zoom'
+          ? false
+          : v === undefined
+            ? supports(p)
+            : supports(p, v)) as typeof CSS.supports
+    })
+    await page.setViewportSize({ width: 2560, height: 1440 })
+    await open(page, 'alerts/follow')
+    const box = page.locator('figure[aria-label$="alert preview"] > div > div').nth(1)
+    await expect(box).toBeVisible()
+    const style = await box.evaluate((el) => (el as HTMLElement).getAttribute('style') ?? '')
+    expect(style).not.toMatch(/zoom/)
+    expect(style).toMatch(/scale\(/)
+  })
+})

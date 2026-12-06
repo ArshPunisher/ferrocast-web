@@ -30,6 +30,10 @@ export interface StageHandle {
 const SCENE_W = 1920
 const SCENE_H = 1080
 /** Below this width the stage frames the alert box, not the whole scene. */
+/** Whether this browser has the CSS `zoom` property (Firefox before 126 does not). */
+const canZoom = (): boolean =>
+  typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('zoom', '1')
+
 const NARROW_PX = 480
 const ALERT_BOX = { x: 560, y: 360, w: 800, h: 360 } as const
 /** Fit: how much of the stage the alert's card fills, and the most it is magnified (drawn large, not stretched). */
@@ -226,7 +230,8 @@ export function DesignStage({
         cx = content.cx
         cy = content.cy
       }
-      const zoom = framing !== 'scene' && k > 1
+      // `zoom` lays the scene out at its final size; a browser without it scales it instead.
+      const zoom = framing !== 'scene' && k > 1 && canZoom()
       setFit((f) => {
         const next = framed
           ? { k, x: w / 2 - cx * k, y: h / 2 - cy * k, zoom }
@@ -277,7 +282,10 @@ export function DesignStage({
       document.body.appendChild(scene)
       probe.still()
       const card = probe.host.shadowRoot?.querySelector<HTMLElement>('.fa')
-      if (!card) return
+      if (!card) {
+        setContent(null)
+        return
+      }
       const rc = card.getBoundingClientRect()
       if (rc.width > 4 && rc.height > 4)
         setContent({
@@ -286,8 +294,10 @@ export function DesignStage({
           w: rc.width,
           h: rc.height,
         })
+      else setContent(null)
     } catch {
-      // No measure: Fit frames the alert box instead.
+      // No measure: Fit frames the alert box instead (not the last alert's card).
+      setContent(null)
     } finally {
       probe?.destroy()
       scene.remove()
@@ -297,6 +307,8 @@ export function DesignStage({
   const mount = useCallback(
     (animate: boolean) => {
       clear()
+      // Whatever was running has just been cut off (its exit timer went with it).
+      setPlaying(false)
       const el = box.current
       const a = latest.current.alert
       if (!el || !a?.design) return null
@@ -423,7 +435,11 @@ export function DesignStage({
     if (was.motionKey !== motionKey || (was.soundKey !== soundKey && latest.current.sound))
       wanted.current = true
     mount(false)
-    if (!(autoplay || loop) || reduce) return
+    if (!(autoplay || loop) || reduce) {
+      // Nothing will play it: a later, unrelated edit must not inherit this one's replay.
+      wanted.current = false
+      return
+    }
     // Held and already on screen: the edit is drawn (above); only a change you would otherwise
     // have to press Replay to see (motion, or a sound you can hear) plays it again.
     if (hold && identity !== undefined && settled.current === identity && !wanted.current) return
