@@ -78,6 +78,58 @@ test.describe('Preview as', () => {
   })
 })
 
+test.describe('Preview as decides where Test and Send go', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+  const captureTests = (page: Page) =>
+    demo(
+      page,
+      `(d) => {
+        const real = d.test.bind(d)
+        window.__sent = []
+        d.test = (b) => { window.__sent.push(b); return real(b) }
+      }`,
+    )
+  const sent = (page: Page) =>
+    page.evaluate(() => (window as unknown as { __sent: { platform?: string }[] }).__sent)
+
+  test('with Twitch not connected, picking a connected platform in Preview as turns Test and Send on', async ({
+    page,
+  }) => {
+    await open(page, 'home')
+    await demo(
+      page,
+      `(d) => {
+        d.connectors.twitch = { ...d.connectors.twitch, state: 'off' }
+        d.broadcastLive({ v: 1, type: 'status', data: { connectors: JSON.parse(JSON.stringify(d.connectors)) } })
+      }`,
+    )
+    await page.evaluate(() => (location.hash = '#/alerts/follow'))
+    await pickPlatform(page, /^Twitch/)
+    await expect(page.getByRole('button', { name: 'Send to stream' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Test', exact: true })).toBeDisabled()
+    await previewAs(page).getByRole('button', { name: 'Preview as Kick' }).click()
+    await expect(page.getByRole('button', { name: 'Send to stream' })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Test', exact: true })).toBeEnabled()
+  })
+
+  test('a custom rule that listens on several platforms sends as the one picked in Preview as', async ({
+    page,
+  }) => {
+    await open(page, 'alerts')
+    await events(page).getByRole('button', { name: 'New rule' }).click()
+    const dlg = page.getByRole('dialog', { name: 'New rule' })
+    await dlg.getByLabel('Rule name').fill('Every sub')
+    await dlg.getByLabel('Alert type').selectOption({ label: 'Sub, Resub, Member' })
+    await dlg.getByRole('button', { name: 'Create rule' }).click()
+    await expect(dlg).toHaveCount(0)
+    await captureTests(page)
+    await previewAs(page).getByRole('button', { name: 'Preview as Kick' }).click()
+    await page.getByRole('button', { name: 'Send to stream' }).click()
+    await expect.poll(async () => (await sent(page)).length).toBe(1)
+    expect((await sent(page))[0]!.platform).toBe('kick')
+  })
+})
+
 test.describe('Restore default rules', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
   const wipe = (page: Page) =>

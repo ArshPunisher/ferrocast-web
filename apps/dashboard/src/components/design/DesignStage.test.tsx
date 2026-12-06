@@ -144,6 +144,20 @@ describe('DesignStage: the alert stays on screen when held', () => {
     expect(start).toHaveBeenCalledTimes(2)
   })
 
+  it('held: a headline edit right after a motion edit does not cancel the replay', async () => {
+    const h = await mount({ hold: true, identity: 'tip:look-1' })
+    await act(async () => void vi.advanceTimersByTime(2000))
+    const moved = withLook({ anim: { ...look0.anim, in: 'slam' } })
+    await h.rerender(moved, { hold: true, identity: 'tip:look-1' })
+    await act(async () => void vi.advanceTimersByTime(100))
+    await h.rerender({ ...moved, title: 'Asha tipped $9' } as RenderedAlert, {
+      hold: true,
+      identity: 'tip:look-1',
+    })
+    await act(async () => void vi.advanceTimersByTime(2000))
+    expect(start).toHaveBeenCalledTimes(2)
+  })
+
   it('held: a new sound is heard at once when the preview sound is on', async () => {
     const h = await mount({ hold: true, identity: 'tip:look-1', sound: true })
     await act(async () => void vi.advanceTimersByTime(2000))

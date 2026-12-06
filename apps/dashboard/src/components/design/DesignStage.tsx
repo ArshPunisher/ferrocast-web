@@ -328,9 +328,13 @@ export function DesignStage({
 
   // The replay an edit has queued: a Replay (or the timeline's own) first takes its place.
   const queued = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // A replay an edit asked for stays wanted across other redraws (a headline typed 100 ms later
+  // must not cancel it) until a play starts.
+  const wanted = useRef(false)
   const play = useCallback(() => {
     if (queued.current) clearTimeout(queued.current)
     queued.current = null
+    wanted.current = false
     settled.current = latest.current.hold ? (latest.current.identity ?? null) : null
     const d = mount(true)
     const a = latest.current.alert
@@ -396,19 +400,18 @@ export function DesignStage({
   useEffect(() => {
     const was = seen.current
     seen.current = { motionKey, soundKey }
+    if (was.motionKey !== motionKey || (was.soundKey !== soundKey && latest.current.sound))
+      wanted.current = true
     mount(false)
     if (!(autoplay || loop) || reduce) return
     // Held and already on screen: the edit is drawn (above); only a change you would otherwise
     // have to press Replay to see (motion, or a sound you can hear) plays it again.
-    if (hold && identity !== undefined && settled.current === identity) {
-      const motionMoved = was.motionKey !== motionKey
-      const soundMoved = was.soundKey !== soundKey && latest.current.sound
-      if (!motionMoved && !soundMoved) return
-    }
+    if (hold && identity !== undefined && settled.current === identity && !wanted.current) return
     const t = setTimeout(play, 500)
     queued.current = t
     return () => clearTimeout(t)
   }, [key, autoplay, loop, hold, identity, mount, play, reduce, motionKey, soundKey])
+  useEffect(() => clear, [clear])
   useEffect(() => clear, [clear])
   // Sound switched on: play it now, so the click is heard. Off: stop what's playing.
   const wasSound = useRef(sound)

@@ -236,6 +236,24 @@ describe('useDockWidth & DockHandle stability', () => {
     expect(localStorage.getItem(RIGHT_DOCK.key)).toBe('520')
   })
 
+  it('reset gives the usual width, but never takes the stage below its minimum', async () => {
+    document.documentElement.style.setProperty('--fc-nav-w', '240px')
+    vi.stubGlobal('innerWidth', 1280)
+    let pair: ReturnType<typeof useDockPair> | null = null
+    function Harness() {
+      pair = useDockPair(LEFT_DOCK, RIGHT_DOCK, 1280)
+      return null
+    }
+    await act(async () => root!.render(<Harness />))
+    // 1280 - 240 = 1040 of room; a 360px left column leaves 680, so the right one can have 300.
+    await act(async () => pair!.left.set(360, pair!.right.width, { save: false }))
+    await act(async () => pair!.right.reset(360))
+    expect(1040 - 360 - pair!.right.width).toBeGreaterThanOrEqual(MIN_STAGE)
+    // What is written down is the usual width, not the squeezed one.
+    expect(localStorage.getItem(RIGHT_DOCK.key)).toBe(String(RIGHT_DOCK.def))
+    document.documentElement.removeAttribute('style')
+  })
+
   it('does not run viewport clamp or overwrite saved dock widths below lg (< 1024 px)', async () => {
     localStorage.setItem(LEFT_DOCK.key, '340')
     localStorage.setItem(RIGHT_DOCK.key, '480')

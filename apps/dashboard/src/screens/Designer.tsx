@@ -607,7 +607,11 @@ export function AlertDesigner({
     if (rm) {
       // A custom rule is tested through the rule itself (it is not a design).
       const kind = rm.rule.kinds[0] ?? s.kind
-      const live = listening.find((p) => connected.includes(p))
+      // The platform picked in Preview as, when the rule plays there and it is connected.
+      const live =
+        previewAs && listening.includes(previewAs) && connected.includes(previewAs)
+          ? previewAs
+          : listening.find((p) => connected.includes(p))
       await run(
         'test',
         () => client.test(kind, live && live !== 'tips' ? live : (s.platform ?? undefined)),
@@ -626,26 +630,15 @@ export function AlertDesigner({
     // On the Alerts page it goes out as a platform that is connected (it is not sent otherwise).
     const live = alerts
       ? ruleTargets(ev).find(
-          (t) => (platform === 'all' || t.platform === platform) && connected.includes(t.platform),
+          (t) => (sendFrom === 'all' || t.platform === sendFrom) && connected.includes(t.platform),
         )?.platform
       : undefined
-    // Preview as: a platform picked there that is connected is the one the test goes out as.
-    const picked =
-      alerts &&
-      previewAs &&
-      previewAs !== 'tips' &&
-      connected.includes(previewAs) &&
-      ruleTargets(ev).some((t) => t.platform === previewAs)
-        ? previewAs
-        : undefined
     const from =
       chosen === 'twitch' || chosen === 'youtube' || chosen === 'kick'
         ? chosen
-        : picked
-          ? picked
-          : live && live !== 'tips'
-            ? live
-            : (s.platform ?? undefined)
+        : live && live !== 'tips'
+          ? live
+          : (s.platform ?? undefined)
     await run(
       'test',
       () =>
@@ -683,13 +676,17 @@ export function AlertDesigner({
       { success: 'Alert queue cleared.' },
     )
   const waiting = queue?.waiting.length ?? 0
+  // Where Test and Send go: the platform picked in Preview as (when this event has it), else the
+  // list's platform.
+  const sendFrom: PlatformChoice =
+    previewAs && sourcePlatforms.includes(previewAs) ? previewAs : platform
   // Test and Send to stream need a platform that can send this alert.
   const canSend =
     !alerts ||
     (rm
       ? listening.some((p) => connected.includes(p))
       : ruleTargets(ev).some(
-          (t) => (platform === 'all' || t.platform === platform) && connected.includes(t.platform),
+          (t) => (sendFrom === 'all' || t.platform === sendFrom) && connected.includes(t.platform),
         ))
   const use = () =>
     void run('use', () => client.useDesign(draft.id), {
@@ -1117,18 +1114,18 @@ export function AlertDesigner({
           data-testid="alerts-not-connected"
           className="m-0 basis-full text-[14px] font-medium text-text-2"
         >
-          {platform === 'tips'
+          {sendFrom === 'tips'
             ? 'Tips is not set up, so Test and Send to stream are off.'
-            : platform === 'all'
+            : sendFrom === 'all'
               ? 'No platform that sends this alert is connected, so Test and Send to stream are off.'
-              : `${FILTER_LABEL[platform]} is not connected, so Test and Send to stream are off.`}{' '}
+              : `${FILTER_LABEL[sendFrom]} is not connected, so Test and Send to stream are off.`}{' '}
           <a
             href={href(
-              platform === 'tips' ? { name: 'tips' } : { name: 'settings', section: 'accounts' },
+              sendFrom === 'tips' ? { name: 'tips' } : { name: 'settings', section: 'accounts' },
             )}
             className="font-semibold text-text underline underline-offset-2"
           >
-            {platform === 'tips' ? 'Set up tips' : 'Connect it'}
+            {sendFrom === 'tips' ? 'Set up tips' : 'Connect it'}
           </a>
           . Your alerts for it stay and can still be edited.
         </p>
@@ -2016,7 +2013,7 @@ function StageView({
             otherWidth={rightCol.width}
             growsRight={1}
             onResize={leftCol.set}
-            onReset={leftCol.reset}
+            onReset={() => leftCol.reset(rightCol.width)}
             autoFit={false}
             className="-right-1.5"
           />
@@ -2046,7 +2043,7 @@ function StageView({
             otherWidth={leftCol.width}
             growsRight={-1}
             onResize={rightCol.set}
-            onReset={rightCol.reset}
+            onReset={() => rightCol.reset(leftCol.width)}
             autoFit={false}
             className="-left-1.5"
           />

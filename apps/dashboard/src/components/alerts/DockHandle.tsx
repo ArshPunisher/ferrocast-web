@@ -15,7 +15,8 @@ export type DockResizeHandler = (w: number, other: number, opts?: { save?: boole
 export function useDockWidth(spec: DockSpec): {
   width: number
   set: DockResizeHandler
-  reset: () => void
+  /** The usual width (held to the room the other column leaves); the usual width is what is saved. */
+  reset: (otherWidth?: number) => void
 } {
   const { key, def, min, max } = spec
   const [width, setWidth] = useState(() => readDock(spec))
@@ -28,10 +29,14 @@ export function useDockWidth(spec: DockSpec): {
     },
     [key, def, min, max],
   )
-  const reset = useCallback(() => {
-    setWidth(def)
-    saveDock({ key, def, min, max }, def)
-  }, [key, def, min, max])
+  const reset = useCallback(
+    (other = 0) => {
+      const room = window.innerWidth < 1024 ? Infinity : window.innerWidth - navWidth()
+      setWidth(clampDock({ key, def, min, max }, def, other, room))
+      saveDock({ key, def, min, max }, def)
+    },
+    [key, def, min, max],
+  )
   return { width, set, reset }
 }
 
