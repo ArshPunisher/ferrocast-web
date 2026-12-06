@@ -159,3 +159,48 @@ test.describe('theme card live loop', () => {
     expect(c.transform).toMatch(/^matrix\(0\.\d+,/)
   })
 })
+
+test.describe('alert cards', () => {
+  test('the alert in use is plain to see: a badge and a strong border, on that card only', async ({
+    page,
+  }) => {
+    await open(page, 'designs/alerts')
+    const card = (name: string) =>
+      page.locator('[aria-live="polite"]').getByRole('article', { name, exact: true })
+    const inUse = card('Sparky peeks')
+    await inUse.getByRole('button', { name: 'Use' }).click()
+    await expect(inUse.getByText('In use', { exact: true })).toBeVisible()
+    await expect(inUse).toHaveAttribute('aria-current', 'true')
+    await expect(page.getByText('In use', { exact: true })).toHaveCount(1)
+    const border = (name: string) =>
+      card(name).evaluate((el) => getComputedStyle(el).borderTopColor)
+    expect(await border('Sparky peeks')).not.toBe(await border('Quest scroll'))
+    // Using another alert moves the mark.
+    await card('Neon sign').getByRole('button', { name: 'Use' }).click()
+    await expect(card('Neon sign').getByText('In use', { exact: true })).toBeVisible()
+    await expect(page.getByText('In use', { exact: true })).toHaveCount(1)
+  })
+
+  test('a click anywhere on a card opens that alert in the editor, by keyboard too', async ({
+    page,
+  }) => {
+    await open(page, 'designs/alerts')
+    const card = page.locator('[aria-live="polite"]').getByRole('article', {
+      name: 'Quest scroll',
+      exact: true,
+    })
+    // The picture (the card's link lies over it, so aim at the point, not at the figure).
+    await card.locator('figure').click({ position: { x: 40, y: 40 }, force: true })
+    await expect(page).toHaveURL(/#\/designer\/builtin\.quest-scroll/)
+    await page.goBack()
+    // The name is a real link: Enter opens it.
+    const link = card.getByRole('link', { name: 'Quest scroll' })
+    await link.focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/#\/designer\/builtin\.quest-scroll/)
+    await page.goBack()
+    // The buttons keep their own jobs.
+    await card.getByRole('button', { name: 'Use' }).click()
+    await expect(page).toHaveURL(/#\/designs\/alerts/)
+  })
+})

@@ -114,7 +114,13 @@ function Tile({
   return (
     <article
       aria-labelledby={titleId}
-      className="group relative flex flex-col overflow-hidden rounded-panel border border-line bg-surface-1 transition-[border-color,box-shadow] duration-150 focus-within:border-line-strong focus-within:shadow-2 hover:border-line-strong hover:shadow-2"
+      aria-current={active ? 'true' : undefined}
+      className={cx(
+        'group relative flex flex-col overflow-hidden rounded-panel border bg-surface-1 transition-[border-color,box-shadow] duration-150 focus-within:shadow-2 hover:shadow-2',
+        active
+          ? 'border-accent shadow-[0_0_0_2px_var(--color-accent)]'
+          : 'border-line focus-within:border-line-strong hover:border-line-strong',
+      )}
       onPointerEnter={(e) => e.pointerType === 'mouse' && setHover(true)}
       onPointerLeave={(e) => e.pointerType === 'mouse' && setHover(false)}
     >
@@ -128,7 +134,7 @@ function Tile({
             label={`${design.name} preview`}
             still
           >
-            <div className="absolute right-2 bottom-2 opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+            <div className="absolute right-2 bottom-2 z-10 opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
               <Button
                 size="sm"
                 variant="secondary"
@@ -152,8 +158,15 @@ function Tile({
             className="min-w-0 flex-1 truncate font-display text-[18px] font-extrabold tracking-tight"
             title={design.name}
           >
-            {design.name}
+            {/* The whole card is this link (it stretches over the picture); the buttons stay on top. */}
+            <a
+              href={href({ name: 'designer', id: design.id })}
+              className="outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:shadow-[var(--fc-focus)] focus-visible:after:rounded-panel"
+            >
+              {design.name}
+            </a>
           </h3>
+          {active && <Badge tone="accent">In use</Badge>}
           {design.built_in ? <BrandChip /> : <Badge tone="accent">Mine</Badge>}
         </div>
         <p
@@ -169,11 +182,8 @@ function Tile({
           {design.description ||
             (design.origin.from ? `From ${design.origin.from}.` : 'Your own design.')}
         </p>
-        {active && (
-          <p className="text-[14px] font-medium text-accent-text">Plays your alerts now</p>
-        )}
       </div>
-      <div className="mt-auto flex flex-wrap gap-2 px-3.5 pt-2.5 pb-3.5">
+      <div className="relative z-10 mt-auto flex flex-wrap gap-2 px-3.5 pt-2.5 pb-3.5">
         {design.built_in ? (
           <>
             <Button size="sm" variant="secondary" onClick={onUse} className="flex-1">

@@ -165,7 +165,7 @@ test.describe('gallery', () => {
     await open(page, 'designs/alerts')
     await tile(page, 'Neon sign').getByRole('button', { name: 'Use' }).click()
     await expect(page.getByText(/Neon sign now plays your alerts\. It is a built-in/)).toBeVisible()
-    await expect(tile(page, 'Neon sign').getByText('Plays your alerts now')).toBeVisible()
+    await expect(tile(page, 'Neon sign').getByText('In use', { exact: true })).toBeVisible()
   })
 
   test('Duplicate & customise makes an unbranded copy that opens in the designer', async ({
