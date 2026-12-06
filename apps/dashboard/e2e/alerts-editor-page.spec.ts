@@ -265,4 +265,18 @@ test.describe('what only the old rule editor had, now in the When tab', () => {
     await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
     await expect(page.getByTestId('moved-chance')).toHaveCount(0)
   })
+  // Review #19a: Only on Twitch, then back to All, gave a Follow look an Amount condition, which a
+  // follow can never match.
+  test('a Follow look taken off a platform gets a condition a follow can meet', async ({
+    page,
+  }) => {
+    await open(page, 'alerts/follow')
+    await page.getByRole('tab', { name: 'When' }).click()
+    await page.getByRole('button', { name: 'Add a variation' }).last().click()
+    const only = page.getByRole('radiogroup', { name: 'Only on' })
+    await only.getByText('Twitch', { exact: true }).click()
+    await page.getByLabel('Plays when').selectOption({ label: 'Every one' })
+    await only.getByText('All', { exact: true }).click()
+    await expect(page.getByLabel('Amount', { exact: true })).toHaveCount(0)
+  })
 })

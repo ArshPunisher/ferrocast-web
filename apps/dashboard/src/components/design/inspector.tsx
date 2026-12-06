@@ -1146,6 +1146,14 @@ const SIMPLE_CONDITIONS: Array<Condition['type']> = [
   'has_message',
   'tier_at_least',
 ]
+/**
+ * One plain condition the select below can show. An amount limited to a currency is not: the select
+ * has no currency, so such a look goes to the clause builder, which shows it and can clear it.
+ */
+export function isSimple(c: Condition): boolean {
+  if (!SIMPLE_CONDITIONS.includes(c.type)) return false
+  return !('currency' in c && c.currency)
+}
 const PLATFORM_NAME: Record<string, string> = {
   twitch: 'Twitch',
   youtube: 'YouTube',
@@ -1214,13 +1222,9 @@ function VariationEditor({
   const kind = condKind(base)
   // One plain condition is the select below; several clauses (or a saved match-any rule) are
   // the clause builder's, so a look with more than the select can show is never misread.
-  const simple = base === null || SIMPLE_CONDITIONS.includes(base.type)
+  const simple = base === null || isSimple(base)
   const setClauses = (c: Condition | null) =>
-    setCondition(
-      c?.type === 'all' && c.of.length === 1 && SIMPLE_CONDITIONS.includes(c.of[0]!.type)
-        ? c.of[0]!
-        : c,
-    )
+    setCondition(c?.type === 'all' && c.of.length === 1 && isSimple(c.of[0]!) ? c.of[0]! : c)
   return (
     <div className="mt-3 grid grid-cols-1 gap-2">
       <Field label="Name">
@@ -1247,7 +1251,7 @@ function VariationEditor({
             onChange={(val) => {
               if (val === 'all') {
                 // A look for all platforms needs a reason to play: its own condition.
-                setCondition(base ?? newCondition('amount'), null)
+                setCondition(base ?? defaultClauseForEvent(event, platform), null)
               } else setCondition(base, val)
             }}
           />
@@ -1287,6 +1291,7 @@ function VariationEditor({
                   {...p}
                   type="number"
                   min={0}
+                  step="any"
                   value={base.value}
                   onChange={(e) =>
                     setCondition({
@@ -1516,7 +1521,9 @@ export function WhenSection({
               <VariationEditor
                 v={v}
                 event={event}
-                defaultName={variations[0]?.name ?? 'the default look'}
+                defaultName={
+                  variations.find((x) => x.condition === null)?.name ?? 'the default look'
+                }
                 platform={platform}
                 onChange={(next) => onChange(i, next)}
               />
