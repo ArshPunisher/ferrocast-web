@@ -623,3 +623,22 @@ test.describe('what assistive tech is told', () => {
     await expect(nav.getByRole('link', { name: /^Platforms\b.*\bconnected$/ })).toBeVisible()
   })
 })
+
+// Review (smaller cases): the editor's three columns must not run under the top bar and leave the
+// page scrolling by the bar's height.
+test.describe('the editor fits the window under the top bar', () => {
+  for (const [width, height] of [
+    [1440, 900],
+    [1280, 800],
+  ] as const) {
+    test(`${width}x${height}: the page itself does not scroll`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await open(page, 'alerts/follow')
+      await expect(page.getByTestId('alerts-editor')).toBeVisible()
+      const over = await page.evaluate(
+        () => document.documentElement.scrollHeight - window.innerHeight,
+      )
+      expect(over).toBeLessThanOrEqual(1)
+    })
+  }
+})
