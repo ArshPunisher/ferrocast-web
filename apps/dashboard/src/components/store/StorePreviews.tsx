@@ -358,7 +358,8 @@ function PictureGallery({
           decoding="async"
           draggable={false}
           onError={() => onFailed(current.url)}
-          className="h-full w-full object-cover"
+          // Whole, never cropped: a vertical shot sits centred in the wide frame.
+          className="h-full w-full object-contain"
         />
         {many && (
           <>
@@ -403,7 +404,7 @@ function PictureGallery({
                   decoding="async"
                   draggable={false}
                   onError={() => onFailed(p.url)}
-                  className="aspect-video w-full object-cover"
+                  className="aspect-video w-full bg-surface-2 object-contain"
                 />
               </button>
             </li>

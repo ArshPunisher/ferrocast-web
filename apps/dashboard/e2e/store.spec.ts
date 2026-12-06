@@ -12,7 +12,8 @@ test.describe('Community Theme Store (R37)', () => {
     // Shows catalog items, read-only stats, and local perf pill.
     const aurora = page.getByTestId('store-card-aurora-pulse')
     await expect(aurora).toBeVisible()
-    await expect(aurora.getByText(/\/100 ·/)).toBeVisible()
+    await expect(aurora.getByText(/^(Very light|Runs smoothly|Needs a strong PC)$/)).toBeVisible()
+    await expect(aurora.getByText(/\/100/)).toHaveCount(0)
     await expect(aurora.getByText(/installs/)).toBeVisible()
 
     // Category filter & search.
@@ -37,6 +38,48 @@ test.describe('Community Theme Store (R37)', () => {
     await expect(page.getByText('@miraatelier')).toBeVisible()
     await page.getByRole('button', { name: 'Back to Community Store' }).click()
     await expect(page.getByTestId('store-card-aurora-pulse')).toBeVisible()
+  })
+
+  test('the detail view speaks plain words: one performance badge, no fingerprint, link line or timings', async ({
+    page,
+  }, info) => {
+    await open(page, 'store', 'autoplay=0&latency=0')
+    await page
+      .getByTestId('store-card-arcade-ticker-alert')
+      .getByRole('button', { name: /Arcade Ticker Alert/ })
+      .first()
+      .click()
+    const detail = page.getByTestId('store-item-detail')
+    await expect(detail).toBeVisible()
+    await expect(detail.getByText(/^(Very light|Runs smoothly|Needs a strong PC)$/)).toBeVisible()
+    for (const gone of [
+      /Fingerprint/,
+      /Link: ferrocast:/,
+      /local mount/,
+      /nodes/,
+      /Re-measure locally/,
+    ]) {
+      await expect(detail.getByText(gone)).toHaveCount(0)
+    }
+    await expect(detail.getByRole('button', { name: 'Install package' })).toBeVisible()
+    // Every text in the view is at least 12px.
+    const small = await detail.evaluate((el) =>
+      [...el.querySelectorAll<HTMLElement>('*')]
+        .filter(
+          (n) =>
+            n.childNodes.length &&
+            [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent?.trim()),
+        )
+        .filter((n) => parseFloat(getComputedStyle(n).fontSize) < 12)
+        .map((n) => n.textContent?.trim().slice(0, 30)),
+    )
+    expect(small).toEqual([])
+    await detail.getByRole('button', { name: 'Install package' }).scrollIntoViewIfNeeded()
+    await page.screenshot({
+      path: process.env.SHOT_DIR
+        ? `${process.env.SHOT_DIR}/store-detail-${info.project.name}.png`
+        : info.outputPath('detail.png'),
+    })
   })
 
   test('ferrocast:// link opens confirmation dialog first, installs only on confirmation, and supports Undo/Update/Uninstall', async ({

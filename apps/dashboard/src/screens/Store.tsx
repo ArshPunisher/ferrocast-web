@@ -59,7 +59,12 @@ import { useClient } from '../lib/hooks'
 import { useWidePage } from '../lib/wide'
 import { go, href, type Route } from '../lib/router'
 import { filterInstalled, latestOnly, withInstalled } from '../lib/store-state'
-import { estimateItemPerf, measureItemLocally, type LocalPerfReport } from '../lib/store-perf'
+import {
+  estimateItemPerf,
+  measureItemLocally,
+  perfWords,
+  type LocalPerfReport,
+} from '../lib/store-perf'
 
 type FilterKind = 'all' | StoreCategory | 'installed'
 
@@ -81,12 +86,9 @@ const KIND_LABEL: Record<StoreCategory, string> = {
   plugin: 'Plugin / Shader',
 }
 
-function formatBytes(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`
-}
-
+/** The pack's cost on this PC in plain words: no score, no timings (those stay in the report). */
 function PerfPill({ perf }: { perf: LocalPerfReport }) {
+  const words = perfWords(perf.tier)
   const tone =
     perf.tier === 'light'
       ? 'bg-ok-soft text-ok border-transparent'
@@ -96,15 +98,12 @@ function PerfPill({ perf }: { perf: LocalPerfReport }) {
   return (
     <span
       className={cx(
-        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[11.5px] font-semibold tabular-nums',
+        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12.5px] font-semibold',
         tone,
       )}
-      title={`Local benchmark on this PC: ${perf.summary}`}
     >
-      <Gauge size={12} aria-hidden="true" />
-      <span>
-        {perf.score}/100 · {perf.label}
-      </span>
+      <Gauge size={13} aria-hidden="true" />
+      <span>{words}</span>
     </span>
   )
 }
@@ -550,16 +549,6 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
     }
   }, [route.install, resolveAndAsk])
 
-  const remeasureItem = (item: StoreItem) => {
-    const report = measureItemLocally(item, true)
-    setPerfCache((prev) => {
-      const next = new Map(prev)
-      next.set(item.id, report)
-      return next
-    })
-    toast({ tone: 'info', message: `Measured locally: ${report.score}/100 (${report.mountMs} ms)` })
-  }
-
   const doInstall = async (id: string) => {
     // The dialog this install was confirmed in: it closes only if that is still the one on screen
     // (a link opened meanwhile is a different dialog and stays).
@@ -653,7 +642,9 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
   const selectedItem = route.item ? (catalog?.items.find((i) => i.id === route.item) ?? null) : null
 
   const filteredItems = useMemo(() => {
-    const list = catalog?.items ?? []
+    const all = catalog?.items ?? []
+    // Featured packs first (the store's own picks); the catalog's order holds inside each group.
+    const list = [...all.filter((i) => i.featured), ...all.filter((i) => !i.featured)]
     const q = search.trim().toLowerCase()
     return list.filter((item) => {
       if (filter === 'installed' && !item.installed_version) return false
@@ -1034,6 +1025,7 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                 <Badge tone="neutral">v{selectedItem.version}</Badge>
                 <Badge tone="neutral">{selectedItem.license}</Badge>
                 <SafetyBadge item={selectedItem} />
+                {selectedItemPerf && <PerfPill perf={selectedItemPerf} />}
               </div>
               {creatorsById.get(selectedItem.creator_id) && (
                 <button
@@ -1048,41 +1040,12 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
 
             <p className="text-[14.5px] leading-relaxed text-text-2">{selectedItem.summary}</p>
 
-            {/* Local Performance Score Panel */}
-            {selectedItemPerf && (
-              <div className="rounded-control border border-line bg-surface-2 p-3.5 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[13.5px] font-bold text-text">
-                      Local performance on this PC
-                    </span>
-                    <PerfPill perf={selectedItemPerf} />
-                  </div>
-                  <Button size="sm" variant="secondary" onClick={() => remeasureItem(selectedItem)}>
-                    Re-measure locally
-                  </Button>
-                </div>
-                <p className="font-mono text-[12.5px] text-text-3">{selectedItemPerf.summary}</p>
-              </div>
+            {selectedItem.kind === 'plugin' && (
+              <p className="rounded-control border border-line bg-surface-2 p-3.5 text-[13.5px] text-text-2">
+                {canWords(selectedItem.plugin_actions) ??
+                  'Shader effect only: runs on GPU with zero stream or account permissions.'}
+              </p>
             )}
-
-            {/* Security & Verification Breakdown */}
-            <div className="rounded-control border border-line bg-surface-2 p-3.5 space-y-1.5 text-[13px] text-text-2">
-              <p className="font-semibold text-text">Verified on this PC</p>
-              <p className="font-mono text-[12px] text-text-3 break-all">
-                Fingerprint: {selectedItem.package.sha256} ·{' '}
-                {formatBytes(selectedItem.package.size)}
-              </p>
-              {selectedItem.kind === 'plugin' && (
-                <p>
-                  {canWords(selectedItem.plugin_actions) ??
-                    'Shader effect only: runs on GPU with zero stream or account permissions.'}
-                </p>
-              )}
-              <p className="font-mono text-[12px] text-accent-text break-all">
-                Link: ferrocast://store/install/{selectedItem.id}
-              </p>
-            </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
               <Button

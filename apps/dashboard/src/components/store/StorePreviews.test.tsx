@@ -76,6 +76,23 @@ describe('Store card and detail pictures', () => {
     expect(host.querySelectorAll('img')).toHaveLength(1)
   })
 
+  it('the detail gallery shows every picture whole: a vertical shot is never cropped to the wide frame', async () => {
+    const item = await catalogItem('aurora-pulse', [
+      asset('landscape-starting_soon.webp'),
+      asset('vertical-brb.webp'),
+    ])
+    const host = await render(<StoreDetailPreview item={item} />)
+    const gallery = host.querySelector('[data-testid="store-detail-gallery"]')!
+    const big = gallery.querySelector('img')!
+    expect(big.className).toContain('object-contain')
+    expect(big.className).not.toContain('object-cover')
+    // The thumbnails are small previews of the same pictures: whole as well.
+    for (const t of gallery.querySelectorAll('ul img')) {
+      expect(t.className).toContain('object-contain')
+      expect(t.className).not.toContain('object-cover')
+    }
+  })
+
   it('demo mode requests no picture: the in-browser engine has no HTTP asset route', async () => {
     const item = await catalogItem('aurora-pulse', [asset('landscape-starting_soon.webp')])
     useLive.setState({ conn: { client, mode: 'demo' } as never })
