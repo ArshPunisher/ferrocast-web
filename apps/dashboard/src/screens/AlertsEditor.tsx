@@ -3,9 +3,16 @@
 // middle, the inspector on the right), plus what the page always had: Test, Send to stream and
 // Clear queue. `#/alerts/<rule>` opens it on that rule's event.
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { DEFAULT_ALERT_ID } from '@ferrocast/designs'
-import type { AlertDesign, AlertRule, Design, EventKey, Media } from '@ferrocast/api'
+import {
+  ApiError,
+  type AlertDesign,
+  type AlertRule,
+  type Design,
+  type EventKey,
+  type Media,
+} from '@ferrocast/api'
 import { Skeleton } from '@ferrocast/ui'
 import { LoadError } from '../components/Panel'
 import { useClient, useResource } from '../lib/hooks'
@@ -29,10 +36,26 @@ export function AlertsEditor({
   // A copy made here (Save on a built-in) is opened without being made live.
   const [openId, setOpenId] = useState<string | null>(null)
   // No design plays the alerts yet: the default built-in is the starting point.
-  const id = active.data ? (openId ?? designId ?? active.data.design_id ?? DEFAULT_ALERT_ID) : null
+  const asked = active.data
+    ? (openId ?? designId ?? active.data.design_id ?? DEFAULT_ALERT_ID)
+    : null
+  // A built-in alert design the catalogue no longer has (the generic ones were removed on 6 Dec)
+  // plays as the default everywhere else, so it opens as the default here: an old link or a saved
+  // choice an older engine did not map is not an error.
+  const [gone, setGone] = useState<string | null>(null)
+  const id = asked !== null && asked === gone ? DEFAULT_ALERT_ID : asked
   const res = useResource((c) => (id ? c.design(id) : Promise.resolve(null)), [id], {
     enabled: id !== null,
   })
+  const removed =
+    res.error instanceof ApiError &&
+    res.error.status === 404 &&
+    id !== null &&
+    id !== DEFAULT_ALERT_ID &&
+    id.startsWith('builtin.')
+  useEffect(() => {
+    if (removed && id) setGone(id)
+  }, [removed, id])
   const rules = useResource((c) => c.alertRules(), [])
   const media = useResource((c) => c.media())
   // Bumped by Reload so the editor starts again from the latest copy (a plain save keeps it).
@@ -47,7 +70,7 @@ export function AlertsEditor({
   // A custom rule (any rule that is not one of the events' own) opens in the same editor.
   const custom = rule && !isStandardRule(rule) ? rule : undefined
 
-  const error = active.error ?? res.error ?? rules.error ?? media.error
+  const error = active.error ?? (removed ? null : res.error) ?? rules.error ?? media.error
   if (error)
     return (
       <LoadError

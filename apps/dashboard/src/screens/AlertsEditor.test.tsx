@@ -92,7 +92,11 @@ describe('Alerts page: the event switches write the rules', () => {
     new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
 
   /** Opens the page on one platform (its switches then write that platform only). */
-  async function mount(client: FerroClient, platform: 'twitch' | 'kick' = 'twitch') {
+  async function mount(
+    client: FerroClient,
+    platform: 'twitch' | 'kick' = 'twitch',
+    designId?: string,
+  ) {
     localStorage.setItem('fc.designer.platform', platform)
     const status = await client.status()
     useLive.setState({
@@ -111,7 +115,7 @@ describe('Alerts page: the event switches write the rules', () => {
     await act(async () => {
       root!.render(
         <>
-          <AlertsEditor />
+          <AlertsEditor designId={designId} />
           <Toaster />
         </>,
       )
@@ -124,6 +128,19 @@ describe('Alerts page: the event switches write the rules', () => {
   }
   const sw = (host: HTMLElement, name: string) =>
     host.querySelector<HTMLButtonElement>(`button[role="switch"][aria-label="${name}"]`)!
+
+  // Review #10: a built-in alert design that a newer app removed (an old link, a saved choice an
+  // older engine did not map) opened a "not found" error instead of the editor.
+  it('a removed built-in alert design opens the default design instead of an error', async () => {
+    const host = await mount(newClient(), 'twitch', 'builtin.molten-plate')
+    expect(host.querySelector('button[role="switch"][aria-label="Follow alerts"]')).not.toBeNull()
+    expect(host.textContent).not.toMatch(/not found/i)
+  })
+
+  it('a design id that is not a built-in still says it was not found', async () => {
+    const host = await mount(newClient(), 'twitch', 'my-own-design')
+    expect(host.querySelector('button[role="switch"][aria-label="Follow alerts"]')).toBeNull()
+  })
 
   it('turning one event off leaves the other events of a shared rule on', async () => {
     const client = newClient()
