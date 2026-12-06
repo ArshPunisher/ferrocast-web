@@ -667,6 +667,24 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
     })
   }, [catalog, filter, search, trust, creatorsById, saved])
 
+  // The Saved view is empty because nothing is saved (not because a filter hides what is).
+  const noneSaved =
+    filter === 'saved' && !search.trim() && !(catalog?.items ?? []).some((i) => saved.has(i.id))
+
+  const copyInstallLink = async (id: string) => {
+    try {
+      if (!navigator.clipboard) throw new Error('no clipboard')
+      await navigator.clipboard.writeText(`ferrocast://store/install/${id}`)
+      toast({ tone: 'info', message: 'Link copied' })
+    } catch {
+      toast({
+        tone: 'error',
+        message: 'Couldn’t copy the link',
+        hint: 'Allow copying in this window, then try again.',
+      })
+    }
+  }
+
   const installedShown = useMemo(
     () => filterInstalled(installedFallback, search),
     [installedFallback, search],
@@ -904,9 +922,7 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                     {filteredItems.length === 0 ? (
                       <EmptyState
                         title={
-                          filter === 'saved' && !search.trim()
-                            ? 'No saved packs yet'
-                            : 'No store items match that search'
+                          noneSaved ? 'No saved packs yet' : 'No store items match that search'
                         }
                         action={
                           <Button
@@ -922,7 +938,7 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                           </Button>
                         }
                       >
-                        {filter === 'saved' && !search.trim()
+                        {noneSaved
                           ? 'Tap the heart in a pack’s window to keep it here.'
                           : 'Try clearing the category filter or search box.'}
                       </EmptyState>
@@ -1044,10 +1060,7 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
           busy={busyId === selectedItem.id}
           saved={saved.has(selectedItem.id)}
           onToggleSaved={() => setSaved((cur) => toggleSaved(cur, selectedItem.id))}
-          onCopyLink={() => {
-            void navigator.clipboard?.writeText(`ferrocast://store/install/${selectedItem.id}`)
-            toast({ tone: 'info', message: 'Link copied' })
-          }}
+          onCopyLink={() => void copyInstallLink(selectedItem.id)}
           onInstall={() => void doInstall(selectedItem.id)}
           onUpdate={() => void doUpdate(selectedItem.id)}
           onUninstall={() => void doUninstall(selectedItem.id)}

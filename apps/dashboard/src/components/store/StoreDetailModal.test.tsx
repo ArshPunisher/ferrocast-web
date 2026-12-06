@@ -206,6 +206,37 @@ describe('Store pack window', () => {
     expect(mainImg(d).src).toContain('/landscape-ending.webp')
   })
 
+  it('End, then a click on Vertical, leaves focus on Vertical (the old key press is spent)', async () => {
+    const d = await render(props(await pack('viper')))
+    const t = tabs(d)
+    t[0]!.focus()
+    await press(t[0]!, 'End')
+    expect(document.activeElement).toBe(t[4])
+    // Alerts is already the last: End again changes nothing, and must not leave a request behind.
+    await press(t[4]!, 'End')
+    const vertical = d.querySelector<HTMLButtonElement>(
+      '[aria-label="Preview shape"] button:last-child',
+    )!
+    vertical.focus()
+    await act(async () => vertical.click())
+    expect(document.activeElement).toBe(vertical)
+  })
+
+  it('one picture needs no tabs, and its panel has no dangling tab reference', async () => {
+    const d = await render(
+      props(
+        await pack('viper', {
+          assets: [asset('landscape-starting_soon.webp'), asset('vertical-brb.webp')],
+        }),
+      ),
+    )
+    expect(d.querySelector('[role="tablist"]')).toBeNull()
+    const panel = d.querySelector('[data-testid="store-shot"]')!
+    expect(panel.getAttribute('aria-labelledby')).toBeNull()
+    expect(panel.getAttribute('role')).not.toBe('tabpanel')
+    expect(panel.querySelector('img')?.alt).toBe('Viper Sight, starting soon')
+  })
+
   it('Wide and Vertical swap the set of scenes', async () => {
     const d = await render(props(await pack('viper')))
     const toggle = d.querySelector('[role="group"][aria-label="Preview shape"]')!

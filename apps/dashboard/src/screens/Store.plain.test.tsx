@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { FerroClient } from '@ferrocast/api'
@@ -102,6 +102,57 @@ describe('Store: plain words in the detail view', () => {
     )
     expect(names).toContain('Install')
     expect(names).toContain('Copy link')
+  })
+
+  it('Copy link says "Link copied" only after the clipboard accepted it, and says so when it refuses', async () => {
+    const write = vi.fn(async (_: string) => {})
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: write },
+      configurable: true,
+    })
+    await mount({ name: 'store', item: 'aurora-pulse' })
+    await flushUntil(() => !!document.querySelector('dialog[open]'))
+    const copy = () =>
+      document.querySelector<HTMLButtonElement>('dialog[open] button[aria-label="Copy link"]')!
+    await act(async () => copy().click())
+    await flushUntil(() => (document.body.textContent ?? '').includes('Link copied'))
+    expect(write).toHaveBeenCalledWith('ferrocast://store/install/aurora-pulse')
+    expect(document.body.textContent).not.toContain('store/install')
+
+    // A refused write (no permission): no success notice, a plain error with what to do.
+    const copied = () => (document.body.textContent ?? '').split('Link copied').length - 1
+    expect(copied()).toBe(1)
+    write.mockRejectedValueOnce(new DOMException('denied', 'NotAllowedError'))
+    await act(async () => copy().click())
+    await flushUntil(() => (document.body.textContent ?? '').includes('Couldn’t copy'))
+    expect(copied(), 'no second success notice').toBe(1)
+  })
+
+  it('the Saved list says "No saved packs yet" only when nothing is saved, not when a filter hides a saved pack', async () => {
+    localStorage.setItem('fc.store.saved', JSON.stringify(['aurora-pulse']))
+    const { host } = await mount({ name: 'store' })
+    await flushUntil(() => !!host.querySelector('[data-testid="store-card-aurora-pulse"]'))
+    const click = async (label: RegExp) =>
+      act(async () => {
+        ;[...host.querySelectorAll<HTMLButtonElement>('[aria-label="Store categories"] button')]
+          .find((b) => label.test(b.textContent ?? ''))!
+          .click()
+      })
+    await click(/^Saved/)
+    expect(host.querySelector('[data-testid="store-card-aurora-pulse"]')).not.toBeNull()
+    // Hide its trust group: the pack is still saved, so the page must not claim otherwise.
+    const pure = [...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((i) =>
+      /Pure data/.test(i.parentElement?.textContent ?? ''),
+    )!
+    const sandbox = [...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
+      (i) => /Sandboxed/.test(i.parentElement?.textContent ?? ''),
+    )!
+    await act(async () => pure.click())
+    await act(async () => sandbox.click())
+    expect(host.textContent).not.toContain('No saved packs yet')
+    expect(host.textContent).toContain('No store items match that search')
+    // Nothing saved at all: the plain message.
+    localStorage.clear()
   })
 
   it('the cards show the same plain badge instead of a score', async () => {

@@ -2,7 +2,7 @@
 // with a row of scene thumbnails under it, the pack's details on the right. It shows only what the
 // pack really is: no version, licence, fingerprint or link text.
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
   BellRinging,
   ChatCircleText,
@@ -308,14 +308,6 @@ function Stage({ item }: { item: StoreItem }) {
   )
   const current: Shot | undefined = shots[index]
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
-  const focusNext = useRef(false)
-  useEffect(() => {
-    if (focusNext.current) {
-      focusNext.current = false
-      tabRefs.current[index]?.focus()
-    }
-  }, [index])
-
   const fail = (url: string) => setFailed((prev) => new Set(prev).add(url))
 
   if (live || shown.length === 0 || !current) {
@@ -334,10 +326,12 @@ function Stage({ item }: { item: StoreItem }) {
   const move = (e: KeyboardEvent, to: number) => {
     e.preventDefault()
     const n = shots.length
-    const next = shots[((to % n) + n) % n]
+    const at = ((to % n) + n) % n
+    const next = shots[at]
     if (!next) return
-    focusNext.current = true
     setPicked(next.key)
+    // A thumbnail that is not the chosen one can take focus too (tabIndex -1), so no wait for the render.
+    tabRefs.current[at]?.focus()
   }
   const onKey = (e: KeyboardEvent) => {
     // From the thumbnail that has focus (a click or Tab put it there), not only the chosen one.
@@ -390,9 +384,11 @@ function Stage({ item }: { item: StoreItem }) {
       )}
 
       <div
-        role="tabpanel"
-        id="store-shot"
-        aria-labelledby={`store-tab-${index}`}
+        data-testid="store-shot"
+        // With one picture there are no tabs: the panel is just a frame round the named image.
+        {...(shots.length > 1
+          ? { role: 'tabpanel', id: 'store-shot', 'aria-labelledby': `store-tab-${index}` }
+          : {})}
         className="relative aspect-video w-full flex-none overflow-hidden rounded-[14px] bg-black"
       >
         <img
