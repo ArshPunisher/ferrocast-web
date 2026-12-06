@@ -1047,10 +1047,15 @@ export function AlertDesigner({
           size="sm"
           variant="secondary"
           onClick={() => {
-            h.set((d) => mergePlatformLooks(d).design)
+            const { design, merged } = mergePlatformLooks(draft)
+            h.set(() => design)
+            const stayed = platformLookCount(draft) - merged
             toast({
-              tone: 'ok',
-              message: 'Moved into the list as looks for their platform.',
+              tone: stayed > 0 ? 'info' : 'ok',
+              message:
+                stayed > 0
+                  ? `Moved ${merged} into the list. ${stayed} stay where they are: those events are full (10 looks).`
+                  : 'Moved into the list as looks for their platform.',
               hint: 'Undo puts them back. Save to keep them.',
             })
           }}
