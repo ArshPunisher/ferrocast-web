@@ -98,6 +98,8 @@ export function DesignStage({
   shot = null,
   autoplay = false,
   loop = false,
+  hold = false,
+  identity,
   sound = false,
   onTick,
   onPart,
@@ -120,6 +122,16 @@ export function DesignStage({
   shot?: string | null
   autoplay?: boolean
   loop?: boolean
+  /**
+   * Play in, then stay on screen: no exit, no empty stage. (The editor wants this, so a look is
+   * always seen; `loop` and the exit are for a preview that should behave like the stream.)
+   */
+  hold?: boolean
+  /**
+   * Which alert this is (the event and look). With `hold`, an edit to the same alert redraws it in
+   * place within a moment, with no replay; a different one (another event or look) plays in.
+   */
+  identity?: string
   sound?: boolean
   onTick?: (t: StageTick) => void
   /** Clicking the picture or the text on the stage (the designer opens that section). */
@@ -153,8 +165,21 @@ export function DesignStage({
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
   const raf = useRef(0)
   const sounding = useRef<HTMLAudioElement | null>(null)
-  const latest = useRef({ alert, loop, sound, onTick, onPart, mediaUrl, still, real })
-  latest.current = { alert, loop, sound, onTick, onPart, mediaUrl, still, real }
+  const latest = useRef({
+    alert,
+    loop,
+    hold,
+    identity,
+    sound,
+    onTick,
+    onPart,
+    mediaUrl,
+    still,
+    real,
+  })
+  latest.current = { alert, loop, hold, identity, sound, onTick, onPart, mediaUrl, still, real }
+  // The alert that has played in and is being held (an edit to it redraws in place).
+  const settled = useRef<string | null>(null)
   const frame = useRef<HTMLDivElement>(null)
   // The scene's size on screen (real mode): how far the 1920x1080 scene is scaled, where it sits, and whether
   // it is laid out at its final size with `zoom` (magnified, so the text is drawn large and crisp) or shrunk
@@ -302,6 +327,7 @@ export function DesignStage({
   )
 
   const play = useCallback(() => {
+    settled.current = latest.current.hold ? (latest.current.identity ?? null) : null
     const d = mount(true)
     const a = latest.current.alert
     if (!d || !a?.design) return
@@ -323,26 +349,28 @@ export function DesignStage({
         }
       } else if (look.sound.builtin !== 'none') playBuiltin(look.sound.builtin, look.sound.volume)
     }
-    timers.current.push(
-      setTimeout(
-        () => {
-          const ms = d.exit()
-          timers.current.push(
-            setTimeout(() => {
-              setPlaying(false)
-              if (latest.current.loop && !reduce) timers.current.push(setTimeout(play, 900))
-              else mount(false)
-            }, ms + 60),
-          )
-        },
-        Math.max(200, total - outMs),
-      ),
-    )
+    // Held: the alert stays as it is after it has played in. Only Replay or a change moves it.
+    if (!latest.current.hold)
+      timers.current.push(
+        setTimeout(
+          () => {
+            const ms = d.exit()
+            timers.current.push(
+              setTimeout(() => {
+                setPlaying(false)
+                if (latest.current.loop && !reduce) timers.current.push(setTimeout(play, 900))
+                else mount(false)
+              }, ms + 60),
+            )
+          },
+          Math.max(200, total - outMs),
+        ),
+      )
     const start = performance.now()
     const inMs = reduce ? 200 : look.anim.in_ms
     const tick = () => {
       const t = performance.now() - start
-      const phase = t < inMs ? 'in' : t < total - outMs ? 'hold' : 'out'
+      const phase = t < inMs ? 'in' : latest.current.hold || t < total - outMs ? 'hold' : 'out'
       latest.current.onTick?.({ phase, t, total })
       if (t < total + 60) raf.current = requestAnimationFrame(tick)
       else latest.current.onTick?.({ phase: 'idle', t: 0, total })
@@ -358,9 +386,11 @@ export function DesignStage({
   useEffect(() => {
     mount(false)
     if (!(autoplay || loop) || reduce) return
+    // Held and already on screen: the edit is drawn (above) and nothing replays.
+    if (hold && identity !== undefined && settled.current === identity) return
     const t = setTimeout(play, 500)
     return () => clearTimeout(t)
-  }, [key, autoplay, loop, mount, play, reduce])
+  }, [key, autoplay, loop, hold, identity, mount, play, reduce])
   useEffect(() => clear, [clear])
   // Sound switched on: play it now, so the click is heard. Off: stop what's playing.
   const wasSound = useRef(sound)

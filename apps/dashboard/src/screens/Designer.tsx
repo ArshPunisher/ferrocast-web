@@ -119,6 +119,14 @@ const SCENE_NAME: Record<Scene, string> = {
   colour: 'Colour',
 }
 
+/** The buttons on the preview sit on a picture that can be any colour: a solid dark pill with
+ *  white text and a pale edge (about 18:1), the same in every theme. */
+const STAGE_PILL = {
+  backgroundColor: '#0b0f14',
+  color: '#ffffff',
+  borderColor: 'rgb(255 255 255 / 0.35)',
+} as const
+
 const VIEW_KEY = 'fc.designer.view'
 
 export function readView(): DesignerView {
@@ -564,6 +572,8 @@ function AlertDesigner({
         <Button
           size="sm"
           variant="secondary"
+          style={STAGE_PILL}
+          className="hover:brightness-125"
           icon={<Monitor size={14} />}
           onClick={() =>
             setScene(
@@ -583,6 +593,8 @@ function AlertDesigner({
         <Button
           size="sm"
           variant="secondary"
+          style={STAGE_PILL}
+          className="hover:brightness-125"
           icon={<ArrowsOutSimple size={14} />}
           onClick={() => setFraming(framing === 'fit' ? 'scene' : 'fit')}
           aria-label={`Preview size: ${framing === 'fit' ? 'Fit' : 'Real size'}. Change preview size`}
@@ -597,6 +609,8 @@ function AlertDesigner({
         <IconButton
           size="sm"
           variant="secondary"
+          style={STAGE_PILL}
+          className="hover:brightness-125"
           label={sound ? 'Mute preview' : 'Play preview sound'}
           aria-pressed={sound}
           onClick={() => {
@@ -610,6 +624,8 @@ function AlertDesigner({
         <IconButton
           size="sm"
           variant="secondary"
+          style={STAGE_PILL}
+          className="hover:brightness-125"
           label="Replay"
           onClick={() => stage.current?.play()}
         >
@@ -703,9 +719,13 @@ function AlertDesigner({
       colour={colour}
       shot={shot}
       sound={sound}
-      // Every change replays the alert, so the effect of a setting is seen (and heard).
+      // A new event or look plays in; an edit to the one on screen updates it in place (Replay
+      // plays it again), so a change never flashes the alert away.
       autoplay
-      loop={view === 'guided'}
+      // The alert plays in and then stays: an editor that goes empty hides what is being made.
+      hold
+      identity={`${design.id}:${ev}:${variation?.id ?? ''}`}
+      still
       handle={stage}
       onTick={setTick}
       mediaUrl={mediaUrl}
