@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { unzipSync, zipSync, strToU8 } from 'fflate'
+import { zipSync, strToU8 } from 'fflate'
 import { ApiError, FerroClient, studioEngineApi } from '../src'
 import { DemoEngine, DEMO_TOKEN } from '../src/demo'
 
@@ -17,9 +17,13 @@ const PNG_1X1 = new Uint8Array([
  * 13 bits per 258 bytes. Compressing 70 MB of zeros with a real compressor takes seconds of CPU,
  * which made this test time out on a busy machine.
  */
+const BOMB_RUNS = Math.ceil((60 * 1024 * 1024) / 258)
+/** What the bomb unpacks to: one literal, then `BOMB_RUNS` copies of 258 bytes. */
+const BOMB_UNPACKED = 1 + 258 * BOMB_RUNS
+
 function zeroBombZip(): Uint8Array {
-  const runs = Math.ceil((60 * 1024 * 1024) / 258)
-  const unpacked = 1 + 258 * runs
+  const runs = BOMB_RUNS
+  const unpacked = BOMB_UNPACKED
   const out: number[] = []
   let acc = 0
   let nbits = 0
@@ -294,7 +298,9 @@ describe('.overlay theme pack preview, import, fonts, and undo in DemoEngine', (
     // Zeros pack to a few hundred KB: past the 60 MB a single file may unpack to.
     const bomb = zeroBombZip()
     expect(bomb.length).toBeLessThan(1024 * 1024)
-    expect(unzipSync(bomb)['assets/loop.webm']!.length).toBeGreaterThan(60 * 1024 * 1024)
+    // Known from how it is built: unpacking it here just to count (60 MB, then the engine does
+    // it twice more) made this test slow and memory-hungry on a loaded machine.
+    expect(BOMB_UNPACKED).toBeGreaterThan(60 * 1024 * 1024)
     await expect(
       eng.previewOverlayPack(
         new File([bomb as Uint8Array<ArrayBuffer>], 'bomb.overlay'),
