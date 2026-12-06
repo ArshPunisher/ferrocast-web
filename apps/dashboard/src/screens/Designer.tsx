@@ -1509,8 +1509,10 @@ export function AlertDesigner({
             onClose={() => setDeleting(null)}
             onDelete={(r) =>
               void switches.removeCustom(r.id).then((done) => {
+                // A refused delete leaves the dialog open (the toast says why) so it can be retried.
+                if (!done) return
                 setDeleting(null)
-                if (done && rm?.rule.id === r.id) leaveTo(href({ name: 'alerts' }))
+                if (rm?.rule.id === r.id) leaveTo(href({ name: 'alerts' }))
               })
             }
           />
@@ -1932,7 +1934,7 @@ function StageView({
   // Three columns (events, stage, inspector) need room; narrower windows keep the event dropdown and a docked inspector.
   const threeColumns = useMediaQuery('(min-width: 1280px)')
   // The widths of the events and inspector columns: dragged, kept in this browser.
-  const { left: leftCol, right: rightCol } = useDockPair(LEFT_DOCK, RIGHT_DOCK)
+  const { left: leftCol, right: rightCol } = useDockPair(LEFT_DOCK, RIGHT_DOCK, 1280)
   const inspectorRef = useRef<HTMLElement>(null)
   const testBarRef = useRef<HTMLDivElement>(null)
   useToastAvoid(inspectorRef, phone, [sheetOpen])

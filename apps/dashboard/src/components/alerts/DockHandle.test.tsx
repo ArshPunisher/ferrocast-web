@@ -198,6 +198,44 @@ describe('useDockWidth & DockHandle stability', () => {
     document.documentElement.removeAttribute('style')
   })
 
+  it('a squeeze only shrinks the columns on screen: the saved widths stay what the person chose', async () => {
+    localStorage.setItem(LEFT_DOCK.key, '360')
+    localStorage.setItem(RIGHT_DOCK.key, '520')
+    document.documentElement.style.setProperty('--fc-nav-w', '60px')
+    vi.stubGlobal('innerWidth', 1400)
+    let latest = { l: 0, r: 0 }
+    function Harness() {
+      const pair = useDockPair(LEFT_DOCK, RIGHT_DOCK, 1280)
+      latest = { l: pair.left.width, r: pair.right.width }
+      return null
+    }
+    await act(async () => root!.render(<Harness />))
+    await act(async () => {
+      vi.stubGlobal('innerWidth', 1290)
+      window.dispatchEvent(new Event('resize'))
+    })
+    expect(latest.l + latest.r).toBeLessThan(880)
+    expect(localStorage.getItem(LEFT_DOCK.key)).toBe('360')
+    expect(localStorage.getItem(RIGHT_DOCK.key)).toBe('520')
+    document.documentElement.removeAttribute('style')
+  })
+
+  it('does nothing below the width where the columns are shown (the layout stacks)', async () => {
+    localStorage.setItem(LEFT_DOCK.key, '360')
+    localStorage.setItem(RIGHT_DOCK.key, '520')
+    vi.stubGlobal('innerWidth', 1100)
+    let latest = { l: 0, r: 0 }
+    function Harness() {
+      const pair = useDockPair(LEFT_DOCK, RIGHT_DOCK, 1280)
+      latest = { l: pair.left.width, r: pair.right.width }
+      return null
+    }
+    await act(async () => root!.render(<Harness />))
+    expect(latest).toEqual({ l: 360, r: 520 })
+    expect(localStorage.getItem(LEFT_DOCK.key)).toBe('360')
+    expect(localStorage.getItem(RIGHT_DOCK.key)).toBe('520')
+  })
+
   it('does not run viewport clamp or overwrite saved dock widths below lg (< 1024 px)', async () => {
     localStorage.setItem(LEFT_DOCK.key, '340')
     localStorage.setItem(RIGHT_DOCK.key, '480')
