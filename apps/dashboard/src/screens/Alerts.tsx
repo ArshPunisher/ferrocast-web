@@ -58,6 +58,7 @@ import {
 } from '@ferrocast/ui'
 import { LoadError, PageHeader } from '../components/Panel'
 import { TestAlertMenu } from '../components/alerts-live'
+import { TestVoiceButton } from '../components/tts-voices'
 import { AlertStage, alertHasSound } from '../components/AlertStage'
 import { AlertTimeline } from '../components/alerts/AlertTimeline'
 import { CustomCodePanel } from '../components/alerts/CustomCodePanel'
@@ -442,6 +443,9 @@ function VariationEditor({
           label="Read the message aloud"
           description="Follows your TTS rules. Turn TTS on in Settings first."
         />
+        <div>
+          <TestVoiceButton />
+        </div>
         {!isDefault && (
           <>
             <Field label="Priority" hint="When several looks match, the highest wins.">

@@ -136,3 +136,41 @@ test.describe('Ferrocast voices at 375 px', () => {
     })
   }
 })
+
+// The alert editor's Read aloud section can speak a sample line without leaving the page.
+test.describe('Test voice in the alert editor', () => {
+  test('speaks a sample through the engine preview', async ({ page }) => {
+    await page.addInitScript(() => {
+      const played: string[] = []
+      ;(window as unknown as { __played: string[] }).__played = played
+      HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+        played.push(this.src)
+        return Promise.resolve()
+      }
+    })
+    await open(page, 'alerts/sub', 'autoplay=0&latency=0')
+    await page.getByText('Read aloud (TTS)').click()
+    await page.getByRole('button', { name: 'Test voice' }).click()
+    await expect
+      .poll(() =>
+        page.evaluate(() => (window as unknown as { __played: string[] }).__played.length),
+      )
+      .toBe(1)
+    await expect(page.getByRole('status')).toHaveCount(0)
+  })
+
+  test('says so when the engine cannot speak', async ({ page }) => {
+    await open(page, 'alerts/sub', 'autoplay=0&latency=0')
+    await page.getByText('Read aloud (TTS)').click()
+    await fault(page, {
+      method: 'POST',
+      path: '/api/v1/tts/preview',
+      status: 503,
+      code: 'unavailable',
+      message: 'This computer has no voice Ferrocast can use.',
+      hint: 'On Linux, install espeak-ng from your package manager.',
+    })
+    await page.getByRole('button', { name: 'Test voice' }).click()
+    await expect(page.getByText('This computer has no voice Ferrocast can use.')).toBeVisible()
+  })
+})
