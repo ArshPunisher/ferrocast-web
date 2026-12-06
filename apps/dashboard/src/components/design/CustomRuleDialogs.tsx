@@ -7,6 +7,10 @@ import { kindChoices } from '../../lib/custom-rules'
 
 const MAX_NAME = 40
 
+// While a request is running the dialog stays: closing it would leave the request to finish and
+// move the page with nobody there.
+const noop = () => undefined
+
 export function NewRuleDialog({
   open,
   busy,
@@ -25,13 +29,13 @@ export function NewRuleDialog({
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={busy ? noop : onClose}
       size="sm"
       title="New rule"
       description="A rule of its own for one kind of alert, with its own looks. Rules are checked in the order they were made, so it plays when the rules made before it are off or for other platforms."
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button
@@ -96,12 +100,12 @@ export function RenameRuleDialog({
   return (
     <Dialog
       open={rule !== null}
-      onClose={onClose}
+      onClose={busy ? noop : onClose}
       size="sm"
       title="Rename rule"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button
@@ -151,13 +155,13 @@ export function DeleteRuleDialog({
   return (
     <Dialog
       open={rule !== null}
-      onClose={onClose}
+      onClose={busy ? noop : onClose}
       size="sm"
       title={`Delete “${rule?.name ?? ''}”?`}
       description="Its looks are deleted with it. Alerts it handled go back to the other rules. This can't be undone."
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button variant="danger" busy={busy} onClick={() => rule && onDelete(rule)}>
