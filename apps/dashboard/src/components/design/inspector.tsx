@@ -23,11 +23,13 @@ import {
   EVENT_LABEL,
   FRAMES,
   FRAME_LABEL,
+  GRAPHIC_IDS,
   KNOWN_VARS,
   LAYOUTS,
   LAYOUT_LABEL,
   checkCss,
   isColor,
+  isGraphicId,
   type AlertLook,
   type Condition,
   type DesignVariation,
@@ -71,6 +73,9 @@ export const EVENT_ICON: Record<EventKey, typeof Heart> = {
   raid: RocketLaunch,
   redeem: Sparkle,
 }
+
+/** "sparky-peeks" as "Sparky peeks" (a character's name in the Look tab). */
+const graphicLabel = (g: string) => g.charAt(0).toUpperCase() + g.slice(1).replace(/-/g, ' ')
 
 export const BUNDLED_FONTS = ['Bricolage Grotesque', 'Hanken Grotesk', 'JetBrains Mono'] as const
 
@@ -474,12 +479,40 @@ export function LookSection({ look, set, advanced, ev, media, onUploaded }: Sect
           size="sm"
           value={look.media.kind === 'video' ? 'image' : look.media.kind}
           options={[
+            // A copy of one of Ferrocast's character alerts keeps its character (it can be
+            // swapped for another below, or replaced by any other picture).
+            ...(look.media.kind === 'graphic'
+              ? [{ value: 'graphic' as const, label: 'Character' }]
+              : []),
             { value: 'emblem', label: `${EVENT_LABEL[ev]} art` },
             { value: 'image', label: 'Your file' },
             { value: 'none', label: 'None' },
           ]}
-          onChange={(k) => set({ media: { kind: k, ref: k === 'image' ? look.media.ref : null } })}
+          onChange={(k) =>
+            set({
+              media:
+                k === 'graphic'
+                  ? look.media
+                  : { kind: k, ref: k === 'image' ? look.media.ref : null },
+            })
+          }
         />
+        {look.media.kind === 'graphic' && (
+          <Select
+            aria-label="Character"
+            value={look.media.graphic ?? ''}
+            onChange={(e) =>
+              isGraphicId(e.target.value) &&
+              set({ media: { ...look.media, kind: 'graphic', graphic: e.target.value } })
+            }
+          >
+            {GRAPHIC_IDS.map((g) => (
+              <option key={g} value={g}>
+                {graphicLabel(g)}
+              </option>
+            ))}
+          </Select>
+        )}
         {(look.media.kind === 'image' || look.media.kind === 'video') && (
           <MediaChoice
             kind="visual"

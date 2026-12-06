@@ -255,7 +255,7 @@ describe('built-in characters (media.graphic)', () => {
     return c
   }
 
-  it('a built-in may name each character; the same design as the streamer’s own is refused', () => {
+  it('a built-in may name each character, and so may the streamer’s own design (as format 4)', () => {
     for (const id of GRAPHIC_IDS) {
       const d = withGraphic(builtinAlert(), id)
       expect(validateDesign(d), id).toBeNull()
@@ -267,8 +267,19 @@ describe('built-in characters (media.graphic)', () => {
         graphic: id,
       })
     }
+    // 6 Dec: the owner's own copy keeps the character. It is a new design format, so 4.1.x and
+    // older say "made by a newer Ferrocast" instead of failing to read the media kind.
     const mine = { ...withGraphic(builtinAlert(), 'spark-buddy'), built_in: false, branded: false }
-    expect(validateDesign(mine)).toMatch(/^look\.media\.graphic: .*only in built-in designs/)
+    expect(validateDesign(mine)).toBeNull()
+    expect(requiredDesignSchema(mine)).toBe(4)
+    expect(validateDesign({ ...mine, schema: 4 })).toBeNull()
+    expect(
+      validateDesign({
+        ...withGraphic(builtinAlert(), 'sparky-dances'),
+        built_in: false,
+        branded: false,
+      }),
+    ).toMatch(/isn't one of Ferrocast's characters/)
   })
 
   it('needs a known id, and nothing else takes one (same messages as the engine)', () => {
@@ -293,7 +304,7 @@ describe('built-in characters (media.graphic)', () => {
     )
   })
 
-  it('the platform checks come first, like the engine', () => {
+  it('the platform checks still run for a streamer’s design that carries a character', () => {
     const mine = {
       ...withGraphic(builtinAlert(), 'spark-buddy'),
       built_in: false,
@@ -303,19 +314,30 @@ describe('built-in characters (media.graphic)', () => {
     withPlat.content.platform_events = {
       facebook: structuredClone(mine.content.events),
     } as never
-    // Two faults: a platform with no alerts and a character in a streamer's design.
     expect(validateDesign(withPlat)).toMatch(/content\.platform_events\.facebook: that platform/)
   })
 
-  it('Duplicate swaps the character for the event icon, platform looks included', () => {
+  it('Duplicate keeps the character and its motion, platform looks included, as format 4', () => {
     const d = withGraphic(builtinAlert(), 'sparky-reacts')
+    if (d.kind !== 'alert') throw new Error('alert expected')
+    const first = Object.values(d.content.events)[0]?.variations[0]
+    if (first) first.look.anim.in_ms = 777
     const mine = intoUser(d, 'mine', { type: 'duplicate', from: 'Sparky reacts' }, 1)
     expect(validateDesign(mine)).toBeNull()
-    const kinds = Object.values(mine.kind === 'alert' ? mine.content.events : {}).flatMap((e) =>
-      (e?.variations ?? []).map((v) => [v.look.media.kind, v.look.media.graphic]),
+    expect(mine.schema).toBe(4)
+    expect(mine.built_in).toBe(false)
+    const looks = Object.values(mine.kind === 'alert' ? mine.content.events : {}).flatMap(
+      (e) => e?.variations ?? [],
     )
-    expect(kinds.length).toBeGreaterThan(0)
-    for (const k of kinds) expect(k).toEqual(['emblem', undefined])
+    expect(looks.length).toBeGreaterThan(0)
+    for (const v of looks) {
+      expect(v.look.media.kind).toBe('graphic')
+      expect(v.look.media.graphic).toBe('sparky-reacts')
+    }
+    expect(looks[0]?.look.anim.in_ms).toBe(777)
+    // The built-in itself is not touched, and a plain alert's copy stays format 1.
+    expect(requiredDesignSchema(d)).toBe(1)
+    expect(intoUser(builtinAlert(), 'p', { type: 'duplicate', from: null }, 1).schema).toBe(1)
   })
 
   it('a character alert carries no media id', () => {

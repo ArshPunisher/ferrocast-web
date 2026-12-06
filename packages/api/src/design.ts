@@ -70,7 +70,7 @@ import type {
 } from './types'
 
 export const DESIGN_SCHEMA = 1
-export const MAX_DESIGN_SCHEMA = 3
+export const MAX_DESIGN_SCHEMA = 4
 export const MAX_DESIGN_NAME = 60
 export const MAX_DESCRIPTION = 200
 export const MAX_VARIATIONS = 10
@@ -984,18 +984,14 @@ export function renderOnto(
 
 export const isBrandLayer = (l: Widget) => l.kind === 'layer' && l.config.type === 'brand'
 
-/** Removes the Spark mark layers (and a widget design's mark) from a copy. */
+/** Removes the Spark mark layers (and a widget design's mark) from a copy; a character stays. */
 export function stripBrand<T extends Design>(d: T): T {
   const c = structuredClone(d)
   if (c.kind === 'theme')
     for (const s of c.content.scenes) s.layers = s.layers.filter((l) => !isBrandLayer(l))
   if (c.kind === 'scene') c.content.layers = c.content.layers.filter((l) => !isBrandLayer(l))
   if (c.kind === 'widget') delete c.content.style.brand
-  // The character is Ferrocast's branding too: the streamer's copy gets the event icon.
-  if (c.kind === 'alert')
-    for (const looks of alertLooksList(c.content))
-      for (const v of looks?.variations ?? [])
-        if (v.look.media.kind === 'graphic') v.look.media = { kind: 'emblem', ref: null }
+  // The characters stay (6 Dec): Duplicate & customise on Sparky keeps Sparky, editable.
   return c
 }
 
@@ -1080,9 +1076,11 @@ export function usesV3DesignFeatures(d: Design): boolean {
 
 /**
  * Minimum design schema: `1` compatible with 3.x, `2` when 4.0-only fields are used, `3` when
- * 4.1-only fields are used.
+ * 4.1-only fields are used, `4` when a streamer's own alert draws one of the app's characters
+ * (4.1.x and older can't read that media kind, so they say "made by a newer Ferrocast").
  */
-export function requiredDesignSchema(d: Design): 1 | 2 | 3 {
+export function requiredDesignSchema(d: Design): 1 | 2 | 3 | 4 {
+  if (usesV4DesignFeatures(d)) return 4
   if (usesV3DesignFeatures(d)) return 3
   return usesV2DesignFeatures(d) ? 2 : 1
 }
@@ -1104,7 +1102,8 @@ export function intoUser<T extends Design>(
     origin,
     created_at: now,
     updated_at: now,
-    schema: requiredDesignSchema(c),
+    // Not built-in any more, so a character makes it format 4 (as the engine's into_user does).
+    schema: requiredDesignSchema({ ...c, built_in: false }),
   }
 }
 
@@ -1119,6 +1118,15 @@ function alertLooksList(c: AlertContent): ({ variations: DesignVariation[] } | u
 }
 
 const usesGraphic = (v: DesignVariation) => v?.look?.media?.kind === 'graphic'
+
+/** core::design::Design::uses_v4_features: a streamer's alert with a character (a built-in never leaves the catalogue). */
+function usesV4DesignFeatures(d: Design): boolean {
+  return (
+    !d.built_in &&
+    d.kind === 'alert' &&
+    alertLooksList(d.content).some((l) => l?.variations?.some(usesGraphic))
+  )
+}
 
 /** Library media ids a design uses (not bundled `asset:` files). */
 export function designMediaIds(d: Design): string[] {
@@ -2102,9 +2110,6 @@ export function validateDesign(d: Design): string | null {
         const err = validateAlertLooksMap(platMapEntries, `content.platform_events.${plat}`)
         if (err) return err
       }
-      // After every other check, as the engine does (a character is the last thing it looks at).
-      if (!d.built_in && alertLooksList(d.content).some((l) => l?.variations?.some(usesGraphic)))
-        return "look.media.graphic: Ferrocast's own characters are only in built-in designs; pick the event art or your own file."
       return null
     }
     case 'theme': {

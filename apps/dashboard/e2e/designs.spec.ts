@@ -181,6 +181,34 @@ test.describe('gallery', () => {
     expect(await deepCount(page, '.fa-spark, .al-spikes'), 'the copy has no Ferrocast mark').toBe(0)
   })
 
+  test('Duplicate & customise on a character alert keeps the character, editable', async ({
+    page,
+  }) => {
+    await open(page, 'designs/alerts')
+    await tile(page, 'Sparky peeks').getByRole('button', { name: 'Duplicate & customise' }).click()
+    await expect(page).toHaveURL(/#\/designer\/d/)
+    await expect(page.getByRole('textbox', { name: 'Design name' })).toHaveValue(
+      'Sparky peeks copy',
+    )
+    // Sparky is still drawn on the stage (not the tip icon on a plain "Text only" alert).
+    await expect.poll(() => deepCount(page, '.fa-graphic')).toBeGreaterThan(0)
+    // The Look tab shows it as the picture, and it can be swapped for another character.
+    const picture = page.getByRole('radiogroup', { name: 'Picture' })
+    await expect(picture.getByRole('radio', { name: 'Character' })).toBeChecked()
+    const who = page.getByRole('combobox', { name: 'Character' })
+    await expect(who).toHaveValue('sparky-peeks')
+    await who.selectOption('spark-buddy')
+    await expect.poll(() => deepCount(page, '.fa-graphic')).toBeGreaterThan(0)
+    // It saves, and the motion tab is open to edit as for any design.
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible()
+    await expect(picture.getByRole('radio', { name: 'Character' })).toBeChecked()
+    // Choosing the event art instead is allowed: the character goes.
+    await picture.getByText(/ art$/).click()
+    await expect.poll(() => deepCount(page, '.fa-graphic')).toBe(0)
+    await expect(page.getByRole('combobox', { name: 'Character' })).toHaveCount(0)
+  })
+
   test('using a theme makes one overlay per scene', async ({ page, browserName }) => {
     // The gallery behind the dialog plays every theme's preview; Linux WebKit in CI draws
     // without a GPU (a frame every few seconds there), so it gets the slow test's time.
