@@ -84,7 +84,7 @@ test.describe('looks: multi-clause conditions and order (alerts-per-platform)', 
     const looks = events(page).getByRole('list', { name: 'Tip looks' })
     await expect(looks.getByRole('listitem')).toHaveCount(4)
     // Saved as one design: the two new looks did not collide (a clash is refused on Save).
-    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
   })
 
@@ -125,7 +125,7 @@ test.describe('editing (alerts-a1, alerts-editor-v2, alerts-chance)', () => {
     await expect(headline).toHaveValue(original)
     await expect(page.getByRole('button', { name: 'Discard' })).toBeDisabled()
     await headline.fill('{name} joined the crew!')
-    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Discard' })).toBeDisabled()
   })
@@ -266,10 +266,10 @@ test.describe('editing (alerts-a1, alerts-editor-v2, alerts-chance)', () => {
       page,
       `(d) => d.addFault({ path: /\\/api\\/v1\\/designs/, method: 'POST', status: 400, message: "variation 'x': weight must be 0 to 1000", hint: 'Pick a smaller number.' })`,
     )
-    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText('weight must be 0 to 1000')).toBeVisible()
     await expect(page.getByText('Pick a smaller number.')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Save my copy' })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
   })
 
   test('v2: loading, an unknown token, a server error and a save that works', async ({ page }) => {
@@ -286,10 +286,10 @@ test.describe('editing (alerts-a1, alerts-editor-v2, alerts-chance)', () => {
       page,
       `(d) => d.addFault({ path: /\\/api\\/v1\\/designs/, method: 'POST', status: 500, message: 'Disk full' })`,
     )
-    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText('Disk full').first()).toBeVisible()
     await demo(page, '(d) => d.clearFaults()')
-    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
   })
 
@@ -334,14 +334,14 @@ test.describe('layout (alerts-a1, alerts-editor-2, alerts-layout-u4)', () => {
     [1440, 900],
     [1280, 800],
   ] as const) {
-    test(`the editor is one screen with the timeline and Test in view, and no inner sideways scroll, at ${width}x${height}`, async ({
+    test(`the editor is one screen with the timeline and Send in view, and no inner sideways scroll, at ${width}x${height}`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height })
       await open(page, 'alerts')
       await pickEvent(page, /^Follow/)
       await settled(page)
-      for (const name of ['Test', 'Send to stream', 'Clear queue']) {
+      for (const name of ['Send to stream', 'Clear queue']) {
         await expect(page.getByRole('button', { name: new RegExp(`^${name}`) })).toBeInViewport({
           ratio: 1,
         })
@@ -384,18 +384,18 @@ test.describe('layout (alerts-a1, alerts-editor-2, alerts-layout-u4)', () => {
     expect(await noSideScroll(page)).toBe(true)
     await page.getByRole('tab', { name: 'Text' }).click()
     await headlineOf(page).fill('{name} edited')
-    for (const name of ['Discard', 'Save my copy']) {
+    for (const name of ['Discard', 'Save']) {
       const b = page.getByRole('button', { name })
       await b.scrollIntoViewIfNeeded()
       await expect(b).toBeInViewport({ ratio: 1 })
       expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(36)
     }
-    for (const name of ['Test', 'Send to stream', 'Clear queue']) {
+    for (const name of ['Send to stream', 'Clear queue']) {
       const b = page.getByRole('button', { name: new RegExp(`^${name}`) })
       await b.scrollIntoViewIfNeeded()
       expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(36)
     }
-    for (const name of ['Backdrop', 'Preview size', 'Mute preview', 'Replay']) {
+    for (const name of ['Backdrop white', 'More backdrops', 'Mute preview', 'Replay']) {
       const b = page.getByRole('button', { name: new RegExp(`^${name}`) })
       const box = (await b.boundingBox())!
       expect(box.height, `${name} tap height`).toBeGreaterThanOrEqual(32)
@@ -467,7 +467,7 @@ test.describe('platforms, queue and empty rules (alerts-per-platform, alerts-a1)
     const streamTests = () =>
       page.evaluate(() => (window as unknown as { __streamTests: number }).__streamTests)
     const before = await readQueue()
-    await page.getByRole('button', { name: 'Test', exact: true }).click()
+    await page.getByRole('button', { name: 'Play once' }).click()
     await settled(page)
     const afterTest = await readQueue()
     expect(afterTest.playing).toEqual(before.playing)

@@ -1,5 +1,5 @@
 // Checks the old rule editor made that the A2 editor lost and now has again: Preview as (a
-// sample from each platform, and a hint when the event is off there), Restore default rules, and
+// sample from the platform picked in Show alerts for; the toggles on the preview are gone, owner 6 Dec, and a hint when the event is off there), Restore default rules, and
 // the note that a platform gets its own copy of a shared rule. Old specs: alerts-editor-2
 // (one Preview as control), alerts-per-platform (preview of a platform the rule does not listen
 // on), alerts-rule-truth (Kick gets its own copy), alerts-a1 (Restore the rest).
@@ -12,43 +12,19 @@ const pickPlatform = async (page: Page, name: RegExp) => {
   await page.getByRole('combobox', { name: 'Show alerts for' }).click()
   await page.getByRole('listbox', { name: 'Show alerts for' }).getByRole('option', { name }).click()
 }
-const previewAs = (page: Page) => page.getByRole('group', { name: 'Preview as' })
 
-test.describe('Preview as', () => {
+test.describe('Preview as (the platform picked in Show alerts for)', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
-  test('one button per platform the event comes from, with the caption of the sample', async ({
+  test('the sample is from the platform in the list, with a caption; there are no platform toggles on the preview', async ({
     page,
   }) => {
     await open(page, 'alerts/follow')
-    const group = previewAs(page)
-    await expect(group).toBeVisible()
-    await expect(group.locator('[data-platform-test]')).toHaveCount(2)
-    await expect(group.getByRole('button', { name: 'Preview as Twitch' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-    await expect(page.getByText('Simulated Twitch sample')).toBeVisible()
-    await group.getByRole('button', { name: 'Preview as Kick' }).click()
-    await expect(group.getByRole('button', { name: 'Preview as Kick' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-    await expect(page.getByText('Simulated Kick sample')).toBeVisible()
-    // Platform names appear in exactly these buttons, not as a second set of controls.
-    await expect(page.locator('[data-platform-test]')).toHaveCount(2)
-  })
-
-  test('picking a platform in the list previews it, and Test and Send keep working', async ({
-    page,
-  }) => {
-    await open(page, 'alerts')
+    await expect(page.getByTestId('sample-caption')).toHaveText('Simulated Twitch sample')
+    await expect(page.locator('[data-platform-test]')).toHaveCount(0)
+    await expect(page.getByRole('group', { name: 'Preview as' })).toHaveCount(0)
     await pickPlatform(page, /^Kick/)
-    await expect(page.getByText('Simulated Kick sample')).toBeVisible()
-    await expect(previewAs(page).getByRole('button', { name: 'Preview as Kick' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    await expect(page.getByTestId('sample-caption')).toHaveText('Simulated Kick sample')
   })
 
   test('previewing a platform the event is off on says so', async ({ page }) => {
@@ -59,26 +35,21 @@ test.describe('Preview as', () => {
       .click()
     await expect(events(page).getByRole('switch', { name: /Follow alerts/ })).not.toBeChecked()
     await expect(page.getByText(/off on Kick, so it will not play there/)).toBeVisible()
-    await previewAs(page).getByRole('button', { name: 'Preview as Twitch' }).click()
+    await pickPlatform(page, /^Twitch/)
     await expect(page.getByText(/so it will not play there/)).toHaveCount(0)
   })
 
-  test('a phone: the buttons are big enough to tap', async ({ page }) => {
+  test('a phone: no sideways scroll, and the platform list is a dropdown', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 })
     await open(page, 'alerts/follow')
-    await expect(previewAs(page).locator('[data-platform-test]')).toHaveCount(2)
-    for (const b of await previewAs(page).locator('[data-platform-test]').all()) {
-      const box = (await b.boundingBox())!
-      expect(box.height).toBeGreaterThanOrEqual(40)
-      expect(box.width).toBeGreaterThanOrEqual(40)
-    }
+    await expect(page.getByRole('combobox', { name: 'Show alerts for' })).toBeVisible()
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true)
   })
 })
 
-test.describe('Preview as decides where Test and Send go', () => {
+test.describe('The platform in the list decides where Send goes', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
   const captureTests = (page: Page) =>
     demo(
@@ -92,7 +63,7 @@ test.describe('Preview as decides where Test and Send go', () => {
   const sent = (page: Page) =>
     page.evaluate(() => (window as unknown as { __sent: { platform?: string }[] }).__sent)
 
-  test('with Twitch not connected, picking a connected platform in Preview as turns Test and Send on', async ({
+  test('with Twitch not connected, picking a connected platform in the list turns Send on', async ({
     page,
   }) => {
     await open(page, 'home')
@@ -106,13 +77,11 @@ test.describe('Preview as decides where Test and Send go', () => {
     await page.evaluate(() => (location.hash = '#/alerts/follow'))
     await pickPlatform(page, /^Twitch/)
     await expect(page.getByRole('button', { name: 'Send to stream' })).toBeDisabled()
-    await expect(page.getByRole('button', { name: 'Test', exact: true })).toBeDisabled()
-    await previewAs(page).getByRole('button', { name: 'Preview as Kick' }).click()
+    await pickPlatform(page, /^Kick/)
     await expect(page.getByRole('button', { name: 'Send to stream' })).toBeEnabled()
-    await expect(page.getByRole('button', { name: 'Test', exact: true })).toBeEnabled()
   })
 
-  test('a custom rule that listens on several platforms sends as the one picked in Preview as', async ({
+  test('a custom rule that listens on several platforms sends as the one picked in the list', async ({
     page,
   }) => {
     await open(page, 'alerts')
@@ -123,7 +92,7 @@ test.describe('Preview as decides where Test and Send go', () => {
     await dlg.getByRole('button', { name: 'Create rule' }).click()
     await expect(dlg).toHaveCount(0)
     await captureTests(page)
-    await previewAs(page).getByRole('button', { name: 'Preview as Kick' }).click()
+    await pickPlatform(page, /^Kick/)
     await page.getByRole('button', { name: 'Send to stream' }).click()
     await expect.poll(async () => (await sent(page)).length).toBe(1)
     expect((await sent(page))[0]!.platform).toBe('kick')

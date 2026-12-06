@@ -20,7 +20,7 @@ test.describe('Alerts page = the A2 editor', () => {
   test('opens the editor, with the design, switches and the page’s actions', async ({ page }) => {
     await open(page, 'alerts')
     await expect(page.getByRole('heading', { level: 1, name: 'Alerts' })).toBeVisible()
-    await expect(page.getByRole('link', { name: /^Design: .*Change design/ })).toBeVisible()
+    await expect(page.getByRole('link', { name: /Change design$/ })).toBeVisible()
     await expect(page.getByTestId('used-by')).toContainText(/Used by \d+ events?/)
     // The old page's layout and Classic editor link are gone.
     await expect(page.getByTestId('alerts-stage')).toHaveCount(0)
@@ -28,7 +28,9 @@ test.describe('Alerts page = the A2 editor', () => {
     // The A2 parts.
     await expect(events(page)).toBeVisible()
     await expect(page.getByRole('tablist', { name: 'Inspector sections' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Test', exact: true })).toBeVisible()
+    for (const name of ['Discard', 'Save', 'Apply'])
+      await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
+    await expect(page.getByRole('group', { name: 'Preview mode' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Send to stream' })).toBeVisible()
     await expect(page.getByRole('button', { name: /^Clear queue/ })).toBeVisible()
     // Every listed event has a switch.
@@ -103,21 +105,22 @@ test.describe('Alerts page = the A2 editor', () => {
     )
   })
 
-  test('with a built-in playing, Save makes your copy, uses it, and stays on the page', async ({
+  test('with a built-in open, Save makes your copy and stays on the page (it does not play yet)', async ({
     page,
   }) => {
     await open(page, 'alerts')
     await page.getByRole('button', { name: 'Image left' }).click()
-    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
     await expect(page).toHaveURL(/#\/alerts$/)
-    // The page now shows your copy ("Mine"), not the built-in, and it is the design that plays.
-    await expect(page.getByRole('link', { name: /^Design:/ }).getByText('Mine')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible()
+    // The page now shows your copy ("Mine"), not the built-in. Nothing is live until Apply.
+    await expect(page.getByRole('link', { name: /Change design$/ }).getByText('Mine')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+    await expect(page.getByText('Live: your alerts use this design')).toHaveCount(0)
   })
 })
 
-test.describe('Alerts page without the event list (phone, narrow window, Guided view)', () => {
+test.describe('Alerts page without the event list (phone, narrow window)', () => {
   for (const size of [
     { name: '375', width: 375, height: 812 },
     { name: '1100', width: 1100, height: 800 },
@@ -137,18 +140,6 @@ test.describe('Alerts page without the event list (phone, narrow window, Guided 
       )
     })
   }
-
-  test('the Guided view has it too', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 })
-    await open(page, 'alerts')
-    await page.getByRole('radio', { name: 'Guided' }).check({ force: true })
-    const sw = page.getByTestId('event-switch-row').getByRole('switch', { name: 'Follow alerts' })
-    await expect(sw).toHaveAttribute('aria-checked', 'true')
-    await page.getByRole('button', { name: 'Raid' }).click()
-    await expect(
-      page.getByTestId('event-switch-row').getByRole('switch', { name: 'Raid alerts' }),
-    ).toBeVisible()
-  })
 })
 
 test.describe('what only the old rule editor had, now in the When tab', () => {
@@ -195,7 +186,7 @@ test.describe('what only the old rule editor had, now in the When tab', () => {
     await chance.fill('7')
     await expect(chance).toHaveValue('7')
     await page.getByLabel('Priority').fill('9')
-    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
     const saved = await demo<{ weight?: number; priority: number }[]>(
       page,
@@ -240,7 +231,7 @@ test.describe('what only the old rule editor had, now in the When tab', () => {
     await page.goto('./?autoplay=0&latency=0#/alerts')
     await events(page).getByRole('button', { name: /^Tip/ }).first().click()
     await expect(page.getByTestId('moved-chance')).toContainText('A Chance value')
-    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
     const weight = await demo<number | undefined>(
       page,

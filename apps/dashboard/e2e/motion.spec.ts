@@ -56,8 +56,8 @@ test.describe('Motion area', () => {
       'true',
     )
     // A built-in saves as your own copy, and the copy opens.
-    await page.getByRole('button', { name: 'Save my copy' }).click()
-    await expect(page.getByText(/your own copy/)).toBeVisible()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
     await page.locator('#tab-motion').click()
     await expect(section(page, 'Entrance')).toContainText('Bolt strike')
     await expect(section(page, 'While on screen')).toContainText('Jelly')
@@ -114,6 +114,13 @@ test.describe('Motion area', () => {
 
   test('tip-size test amounts change the preview amount', async ({ page }) => {
     await motionTab(page)
+    // Tip is the event with an amount; the list on the left picks it.
+    await page
+      .getByRole('navigation', { name: 'Alert events' })
+      .getByRole('button', { name: /^Tip/ })
+      .first()
+      .click()
+    await page.locator('#tab-motion').click()
     const group = page.getByRole('radiogroup', { name: 'Test amount' })
     await group.getByText('₹50,000').click()
     await expect(page.getByRole('spinbutton', { name: 'Test amount' })).toHaveValue('50000')

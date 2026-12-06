@@ -54,8 +54,8 @@ test.describe('smoke', () => {
     { tag: '@smoke' },
     async ({ page }) => {
       await open(page, 'designer/builtin.molten-plate')
-      await page.getByRole('button', { name: 'Send test alert' }).first().click()
-      await expect(page.getByText(/Test alert sent/)).toBeVisible()
+      await page.getByRole('button', { name: 'Send to stream' }).first().click()
+      await expect(page.getByText(/Alert sent to stream/)).toBeVisible()
     },
   )
 })
@@ -201,7 +201,7 @@ test.describe('gallery', () => {
     await expect.poll(() => deepCount(page, '.fa-graphic')).toBeGreaterThan(0)
     // It saves, and the motion tab is open to edit as for any design.
     await page.getByRole('button', { name: 'Save', exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
     await expect(picture.getByRole('radio', { name: 'Character' })).toBeChecked()
     // Choosing the event art instead is allowed: the character goes.
     await picture.getByText(/ art$/).click()
@@ -239,32 +239,21 @@ test.describe('gallery', () => {
 })
 
 test.describe('designer', () => {
-  test('both views edit the same design; the choice is remembered', async ({ page }) => {
+  test('Duplicate & customise opens the one editor; a headline edit saves', async ({ page }) => {
     await open(page, 'designs/alerts')
     await tile(page, 'Molten plate').getByRole('button', { name: 'Duplicate & customise' }).click()
     await expect(page.getByRole('tablist', { name: 'Inspector sections' })).toBeVisible()
-    // Stage view: change the headline in the Text tab, see it on the stage.
+    // There is no Stage/Guided switch any more.
+    await expect(page.getByRole('radio', { name: 'Guided' })).toHaveCount(0)
     await page.getByRole('tab', { name: 'Text' }).click()
     await page.getByRole('textbox', { name: 'Headline' }).fill('{name} is a legend')
     await expect.poll(() => deepText(page, '.fa-title')).toMatch(/is a legend/)
-    // Guided view shows the same draft.
-    await page.getByRole('radio', { name: 'Guided' }).check({ force: true })
-    await expect(page.getByRole('heading', { name: 'Make your tip alert' })).toBeVisible()
-    await page.getByRole('button', { name: /Text/ }).filter({ hasText: 'What it says' }).click()
-    await expect(page.getByRole('textbox', { name: 'Headline' })).toHaveValue('{name} is a legend')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText('Design saved.')).toBeVisible()
-    // The view is remembered: leave and come back through My designs.
-    await page.getByRole('link', { name: 'Back to designs' }).click()
-    await tile(page, 'Molten plate copy').getByRole('link', { name: 'Edit' }).click()
-    await expect(page.getByRole('heading', { name: 'Make your tip alert' })).toBeVisible()
-    await expect.poll(() => deepText(page, '.fa-title')).toMatch(/is a legend/)
-    expect(await page.evaluate(() => localStorage.getItem('fc.designer.view'))).toBe('guided')
   })
 
   test('undo and redo with the keyboard and the buttons', async ({ page }) => {
     await open(page, 'designer/builtin.esports-banner')
-    await page.getByRole('radio', { name: 'Stage' }).check({ force: true })
     await page.getByRole('button', { name: 'Neon sign' }).click()
     await expect.poll(() => deepCount(page, '.fa.f-neon')).toBe(1)
     await page.keyboard.press('ControlOrMeta+z')
@@ -275,14 +264,13 @@ test.describe('designer', () => {
     await expect.poll(() => deepCount(page, '.fa.f-banner')).toBe(1)
     // A built-in with edits saves as your own copy.
     await page.getByRole('button', { name: 'Redo' }).click()
-    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText(/your own copy without Ferrocast branding/)).toBeVisible()
     await expect(page).toHaveURL(/#\/designer\/d/)
   })
 
   test('the timeline edges are sliders that change the timing', async ({ page }) => {
     await open(page, 'designer/builtin.molten-plate')
-    await page.getByRole('radio', { name: 'Stage' }).check({ force: true })
     const length = page.getByRole('slider', { name: 'Alert length' })
     await expect(length).toHaveAttribute('aria-valuenow', '6500')
     await length.focus()
@@ -295,14 +283,15 @@ test.describe('designer', () => {
     await expect(delay).toHaveAttribute('aria-valuenow', '700')
   })
 
-  test('variations: add one with a condition', async ({ page }) => {
-    await open(page, 'designer/builtin.pixel-arcade')
-    await page.getByRole('radio', { name: 'Stage' }).check({ force: true })
+  test('variations: add one with a condition (more in alerts-editor-ported)', async ({ page }) => {
+    await open(page, 'alerts')
+    await page
+      .getByRole('navigation', { name: 'Alert events' })
+      .getByRole('button', { name: /^Tip/ })
+      .first()
+      .click()
     await page.getByRole('tab', { name: 'When' }).click()
     await page.getByRole('button', { name: 'Add a variation' }).last().click()
-    await expect(
-      page.getByRole('group', { name: 'Variations' }).getByRole('button', { name: 'Variation 1' }),
-    ).toBeVisible()
     await page.getByLabel('Amount', { exact: true }).fill('2500')
     await expect(page.getByRole('tabpanel').getByText('Amount ≥ 2,500')).toBeVisible()
     // The events list shows the same look and its condition.
@@ -311,36 +300,14 @@ test.describe('designer', () => {
     ).toBeVisible()
   })
 
-  test('variations: Add condition makes a match-all list, and the look rows move up and down', async ({
-    page,
-  }) => {
-    await open(page, 'designer/builtin.pixel-arcade')
-    await page.getByRole('radio', { name: 'Stage' }).check({ force: true })
-    await page.getByRole('tab', { name: 'When' }).click()
-    await page.getByRole('button', { name: 'Add a variation' }).last().click()
-    await page.getByLabel('Amount', { exact: true }).fill('2500')
-    await page.getByRole('button', { name: 'Add condition' }).click()
-    const when = page.getByTestId('when-builder')
-    await expect(when.getByRole('combobox', { name: 'Condition 2 rule' })).toBeVisible()
-    await when.getByRole('button', { name: 'Remove condition 2' }).click()
-    await expect(page.getByTestId('when-builder')).toHaveCount(0)
-    // A second look, then Move up on it puts it first among the special looks.
-    await page.getByRole('button', { name: 'Add a variation' }).last().click()
-    const events = page.getByRole('navigation', { name: 'Alert events' })
-    await events.getByRole('button', { name: 'Move Variation 2 up' }).click()
-    await expect(events.getByRole('button', { name: 'Move Variation 2 up' })).toBeDisabled()
-    await expect(events.getByRole('button', { name: 'Move Variation 2 down' })).toBeEnabled()
-  })
-
   test('leaving with unsaved changes asks first', async ({ page }) => {
     await open(page, 'designer/builtin.comic-burst')
-    await page.getByRole('radio', { name: 'Stage' }).check({ force: true })
     await page.getByRole('button', { name: 'Glass card' }).click()
-    await page.getByRole('link', { name: 'Back to designs' }).click()
+    await page.getByRole('link', { name: 'Designs', exact: true }).first().click()
     const ask = page.getByRole('dialog', { name: 'Save your design first?' })
     await expect(ask).toBeVisible()
     await ask.getByRole('button', { name: 'Discard' }).click()
-    await expect(page).toHaveURL(/#\/designs\/alerts$/)
+    await expect(page).toHaveURL(/#\/designs(\/alerts)?$/)
   })
 })
 

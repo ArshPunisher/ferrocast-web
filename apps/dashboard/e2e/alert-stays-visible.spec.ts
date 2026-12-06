@@ -48,10 +48,9 @@ test.describe('the alert preview holds the alert on screen', () => {
   // Real time: the entrance and exit are drawn by the browser's own animations, which a fake
   // clock does not move. The first event of each design; the logic for every event and look is
   // the same code (DesignStage.test.tsx checks it never exits).
-  for (const view of ['stage', 'guided']) {
+  {
     for (const d of alerts) {
-      test(`${d.name} (${view} view): never empty once it has played in`, async ({ page }) => {
-        await page.addInitScript((v) => localStorage.setItem('fc.designer.view', v), view)
+      test(`${d.name}: never empty once it has played in`, async ({ page }) => {
         await open(page, `designer/${d.id}`)
         await expect(page.getByRole('figure', { name: /alert preview/ })).toBeVisible()
         // The on-screen time, from the timeline when the view has one (8 s otherwise).
@@ -106,10 +105,12 @@ test.describe('live preview: an edit updates the held alert in place', () => {
   for (const event of ['Tip', 'Redeem']) {
     test(`changing the layout does not replay or blank the ${event} alert`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 })
-      await open(page, 'designer/builtin.pixel-arcade')
-      await page.getByRole('button', { name: 'Duplicate & customise' }).first().click()
-      await page.getByRole('button', { name: 'Make my copy' }).click()
-      // Into the copy, which can be edited; the alert plays in and holds.
+      await open(page, 'designs/alerts')
+      await page
+        .locator('[aria-live="polite"]')
+        .getByRole('article', { name: 'Pixel arcade', exact: true })
+        .getByRole('button', { name: 'Duplicate & customise' })
+        .click()
       await page
         .getByRole('navigation', { name: 'Alert events' })
 

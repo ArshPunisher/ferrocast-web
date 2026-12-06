@@ -4,7 +4,7 @@
 import { expect, test } from '@playwright/test'
 import { open } from './helpers'
 
-const DESIGN = 'designer/builtin.pixel-arcade'
+const DESIGN = 'alerts/follow'
 
 test.describe('preview background colour', () => {
   test.skip(({ isMobile }) => isMobile, 'desktop stage controls')
@@ -12,22 +12,18 @@ test.describe('preview background colour', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
   })
 
-  test('Colour is a backdrop: type a hex, the stage takes it, and it is remembered', async ({
+  test('the rainbow dot opens a colour field: type a hex, the stage takes it, and it is remembered', async ({
     page,
   }) => {
     await open(page, DESIGN)
-    const stage = page.getByRole('figure', { name: /alert preview/ })
-    const btn = stage.getByRole('button', { name: /^Backdrop:/ })
-    await expect(stage.getByRole('textbox', { name: 'Backdrop colour', exact: true })).toHaveCount(
-      0,
-    )
-    for (let i = 0; i < 4 && !(await btn.textContent())?.includes('Colour'); i++) await btn.click()
-    await expect(btn).toContainText('Colour')
-    const hex = stage.getByRole('textbox', { name: 'Backdrop colour', exact: true })
-    await expect(hex).toHaveValue('#181818')
+    const bar = page.getByTestId('preview-bar')
+    await bar.getByRole('button', { name: 'More backdrops' }).click()
+    const hex = page.getByRole('textbox', { name: 'Backdrop colour', exact: true })
+    // A first visit starts on white, as in the owner's mock-up.
+    await expect(hex).toHaveValue('#ffffff')
     await hex.fill('#336699')
     await hex.press('Enter')
-    const bg = stage.getByTestId('backdrop-colour')
+    const bg = page.getByTestId('backdrop-colour')
     await expect(bg).toHaveCSS('background-color', 'rgb(51, 102, 153)')
     // A word that is not a colour is refused with a message, and the stage keeps the last colour.
     await hex.fill('blue')
@@ -35,13 +31,18 @@ test.describe('preview background colour', () => {
     await expect(page.getByRole('alert').filter({ hasText: /colour/i })).toBeVisible()
     await expect(bg).toHaveCSS('background-color', 'rgb(51, 102, 153)')
     await page.reload()
-    const again = page.getByRole('figure', { name: /alert preview/ })
-    const btn2 = again.getByRole('button', { name: /^Backdrop:/ })
-    for (let i = 0; i < 4 && !(await btn2.textContent())?.includes('Colour'); i++)
-      await btn2.click()
-    await expect(again.getByTestId('backdrop-colour')).toHaveCSS(
+    await expect(page.getByTestId('backdrop-colour')).toHaveCSS(
       'background-color',
       'rgb(51, 102, 153)',
+    )
+  })
+
+  test('a dot picks its colour at once', async ({ page }) => {
+    await open(page, DESIGN)
+    await page.getByTestId('preview-bar').getByRole('button', { name: 'Backdrop green' }).click()
+    await expect(page.getByTestId('backdrop-colour')).toHaveCSS(
+      'background-color',
+      'rgb(0, 177, 64)',
     )
   })
 })
@@ -51,14 +52,14 @@ test.describe('preview corner buttons', () => {
 
   // Colour of the text against the pill behind it, as the eye gets them (WCAG ratio).
   for (const theme of ['slate', 'daylight']) {
-    test(`are readable on the dark stage (${theme}): 4.5:1 or better`, async ({ page }) => {
+    test(`are readable on any backdrop (${theme}): 4.5:1 or better`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 })
       await open(page, DESIGN)
       await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme)
       const stage = page.getByRole('figure', { name: /alert preview/ })
-      const names = [/^Backdrop:/, /^Preview size:/, /preview( sound)?$/i, /^Replay$/]
-      for (const name of names) {
-        const b = stage.getByRole('button', { name })
+      // The pills sit on the picture, which can be any colour: Replay and the Live badge.
+      const pills = [stage.getByRole('button', { name: 'Replay' }), stage.getByTestId('live-badge')]
+      for (const b of pills) {
         await expect(b).toBeVisible()
         const ratio = await b.evaluate((el) => {
           const lum = (c: string) => {
@@ -76,7 +77,7 @@ test.describe('preview corner buttons', () => {
           const [hi, lo] = fg.l > bg.l ? [fg.l, bg.l] : [bg.l, fg.l]
           return (hi + 0.05) / (lo + 0.05)
         })
-        expect(ratio, `${String(name)} in ${theme}`).toBeGreaterThanOrEqual(4.5)
+        expect(ratio, `${theme}`).toBeGreaterThanOrEqual(4.5)
       }
     })
   }

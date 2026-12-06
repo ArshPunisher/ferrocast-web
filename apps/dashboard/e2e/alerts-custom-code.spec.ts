@@ -89,7 +89,6 @@ test.describe('custom code in the A2 editor', () => {
     expect(look.custom_enabled).toBe(true)
     expect(look.html).toBe('<p id="viewer">Hi {name}</p>')
     // The design draft is clean: custom code is not part of it.
-    await expect(page.getByRole('button', { name: 'Duplicate to edit' }).first()).toBeVisible()
     await expect(page.getByRole('button', { name: 'Discard', exact: true })).toBeDisabled()
     await expect(saveCode(page)).toBeDisabled()
   })

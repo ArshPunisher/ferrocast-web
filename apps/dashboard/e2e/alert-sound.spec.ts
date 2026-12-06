@@ -39,7 +39,10 @@ test('a picked sound starts on a running audio context', async ({ page }) => {
       }),
     )
     .toBe(true)
-  await page.getByRole('option', { name: /Cascade/ }).click()
+  await page
+    .getByTestId('sound-picker')
+    .getByRole('option', { name: /Cascade/ })
+    .click()
   // Cascade is 1.81 s long: it started, and every start so far was on a running context.
   await expect
     .poll(() =>

@@ -157,7 +157,7 @@ test.describe('alerts', () => {
       .click()
     await page.getByRole('tab', { name: 'Text' }).click()
     await page.getByLabel('Headline', { exact: true }).fill('{name} joined the crew!')
-    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
   })
 
@@ -169,7 +169,7 @@ test.describe('alerts', () => {
       .click()
     await page.getByRole('tab', { name: 'Text' }).click()
     await page.getByLabel('Headline', { exact: true }).fill('{name followed')
-    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText(/can’t be saved yet/)).toBeVisible()
     await expect(page.getByText(/is never closed/).first()).toBeVisible()
     await expect(page.getByText(/Saved as .* your own copy/)).toHaveCount(0)
@@ -181,7 +181,7 @@ test.describe('alerts', () => {
     await events(page).getByRole('button', { name: 'Add look' }).click()
     await page.getByRole('tab', { name: 'When' }).click()
     await expect(page.getByLabel('Plays when')).toBeVisible()
-    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
   })
 

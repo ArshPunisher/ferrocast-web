@@ -713,9 +713,8 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
         .toBeGreaterThanOrEqual(-1)
     }
 
-    // 3. Designer StageView keeps healthy preview width at 1024x600 with unfolded sidebar; GuidedView clears header at 375px.
+    // 3. Designer keeps a healthy preview width at 1024x600 with unfolded sidebar and stacks at 375px.
     await page.evaluate(() => {
-      localStorage.setItem('fc.designer.view', 'stage')
       location.hash = '#/designer/builtin.neon-sign'
     })
     await page.setViewportSize({ width: 1024, height: 600 })
@@ -728,24 +727,11 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
       )
       .toBeGreaterThanOrEqual(360)
 
-    await page.evaluate(() => {
-      localStorage.setItem('fc.designer.view', 'guided')
-      location.hash = '#/designer/builtin.neon-sign'
-    })
-    await page.reload()
+    // At 375 px the same editor stacks: the preview sits below the header, with no sideways scroll.
     await page.setViewportSize({ width: 375, height: 812 })
-    await expect(page.locator('aside[aria-label="Preview"]')).toBeVisible()
+    await expect(page.locator('figure[aria-label*="alert preview"]')).toBeVisible()
     await page.evaluate(() => window.scrollTo(0, 320))
-    await expect
-      .poll(() =>
-        page.evaluate(() => {
-          const hdr = document.querySelector('header')
-          const aside = document.querySelector('aside[aria-label="Preview"]')
-          if (!hdr || !aside) return Number.NEGATIVE_INFINITY
-          return aside.getBoundingClientRect().top - hdr.getBoundingClientRect().bottom
-        }),
-      )
-      .toBeGreaterThanOrEqual(-1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 
     // 4. Chat stays mounted (preserves composer DOM node, typed text & focus) across 1024px.
     await page.setViewportSize({ width: 1280, height: 800 })
