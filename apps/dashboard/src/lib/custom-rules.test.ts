@@ -23,6 +23,9 @@ describe('which rules are custom', () => {
     expect(isStandardRule(rule('custom-abc'))).toBe(false)
     expect(isStandardRule(rule('big-tips'))).toBe(false)
     expect(isStandardRule(rule('tipping'))).toBe(false)
+    // Review #11: a custom id that merely starts like a starter rule's is still custom.
+    for (const id of ['tip_big', 'follow-vip', 'sub_tier3', 'raid_squad', 'tip-big-1x'])
+      expect(isStandardRule(rule(id)), id).toBe(false)
     expect(customRules([rule('tip'), rule('big-tips'), rule('custom-1')]).map((r) => r.id)).toEqual(
       ['big-tips', 'custom-1'],
     )

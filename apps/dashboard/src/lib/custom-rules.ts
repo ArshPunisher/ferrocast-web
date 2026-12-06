@@ -2,11 +2,18 @@
 // and the per-platform rules made from them). They have their own group at the bottom of the
 // editor's event list, where they can be added, renamed and deleted.
 
-import { defaultRules, type AlertRule, type EventKey } from '@ferrocast/api'
+import { PLATFORMS, defaultRules, type AlertRule, type EventKey } from '@ferrocast/api'
 import { resolvePlatformRule } from '../components/alerts/platform-events'
 import { ruleTargets } from './event-switch'
 
-const STANDARD = /^(follow|sub|gift|bits|superchat|tip|raid|redeem)([_-].+)?$/
+// The ids the event switches make: a starter rule's (`tip`), a platform's copy of it (`tip_kick`,
+// and a copy of a copy), and the same with the time-and-count tail a taken id gets
+// (`tip_kick-lq3x-1`). Anything else that merely starts with a starter's name (`tip_big`,
+// `follow-vip`) is somebody's own rule.
+const PLATFORM_WORDS = PLATFORMS.join('|')
+const STANDARD = new RegExp(
+  `^(follow|sub|gift|bits|superchat|tip|raid|redeem)(_(${PLATFORM_WORDS}))*(-[a-z0-9]+-\\d+)?$`,
+)
 
 export function isStandardRule(r: Pick<AlertRule, 'id'>): boolean {
   return !r.id.startsWith('custom') && STANDARD.test(r.id)
