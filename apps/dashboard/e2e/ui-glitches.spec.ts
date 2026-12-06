@@ -461,7 +461,9 @@ test.describe('Rows that grew with their content stay inside their box', () => {
     for (const width of [1024, 375]) {
       await page.setViewportSize({ width, height: 800 })
       await open(page, 'alerts')
-      await page.getByRole('button', { name: 'New rule' }).first().click()
+      const newRule = page.getByRole('button', { name: 'New rule' }).first()
+      if (await newRule.isVisible()) await newRule.click()
+      else await page.getByRole('combobox', { name: 'Event' }).selectOption({ label: '+ New rule' })
       const dlg = page.getByRole('dialog', { name: 'New rule' })
       await dlg
         .getByLabel('Rule name')

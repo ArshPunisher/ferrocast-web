@@ -106,7 +106,6 @@ import { useLive } from '../lib/store'
 import { MotionSection, type MotionStage } from '../components/design/motion'
 import {
   CssSection,
-  EVENT_ICON,
   FrameSection,
   LookSection,
   SoundSection,
@@ -287,6 +286,8 @@ export interface AlertsMode {
   /** Media, for converting the rule's looks. */
   media: readonly Media[]
 }
+
+const NEW_RULE = '__new_rule'
 
 export function AlertDesigner({
   design,
@@ -770,60 +771,35 @@ export function AlertDesigner({
         />
       </div>
     ) : null
+  // A custom rule open: its Rename and Delete (the rules themselves, and New rule, are in the
+  // Event list above).
   const ruleBar =
-    switches.loaded && !wide ? (
+    switches.loaded && !wide && liveRule ? (
       <div
         role="group"
-        aria-label="Custom rules"
+        aria-label="Custom rule"
         data-testid="custom-rule-bar"
         className="flex flex-wrap items-center gap-1.5"
       >
-        <span className="text-[14px] font-semibold text-text-2">Custom</span>
-        {customRules(switches.rules).map((r) => (
-          <button
-            key={r.id}
-            type="button"
-            aria-pressed={rm?.rule.id === r.id}
-            onClick={() => go({ name: 'alerts', rule: r.id })}
-            className={cx(
-              'fc-press inline-flex h-9 items-center rounded-full border px-3 text-[14.5px] font-medium',
-              rm?.rule.id === r.id
-                ? 'fc-picked border-transparent'
-                : 'border-line text-text-2 hover:border-line-strong',
-              !r.enabled && 'opacity-60',
-            )}
-          >
-            {r.name}
-          </button>
-        ))}
-        <Button
+        <span className="min-w-0 truncate text-[14.5px] font-semibold text-text-2">
+          {liveRule.name}
+        </span>
+        <IconButton
           size="sm"
           variant="ghost"
-          icon={<Plus size={14} />}
-          onClick={() => setNewRule((n) => (n ?? 0) + 1)}
+          label={`Rename ${liveRule.name}`}
+          onClick={() => setRenaming(liveRule)}
         >
-          New rule
-        </Button>
-        {liveRule && (
-          <>
-            <IconButton
-              size="sm"
-              variant="ghost"
-              label={`Rename ${liveRule.name}`}
-              onClick={() => setRenaming(liveRule)}
-            >
-              <PencilSimple size={15} />
-            </IconButton>
-            <IconButton
-              size="sm"
-              variant="danger-ghost"
-              label={`Delete ${liveRule.name}`}
-              onClick={() => setDeleting(liveRule)}
-            >
-              <Trash size={15} />
-            </IconButton>
-          </>
-        )}
+          <PencilSimple size={15} />
+        </IconButton>
+        <IconButton
+          size="sm"
+          variant="danger-ghost"
+          label={`Delete ${liveRule.name}`}
+          onClick={() => setDeleting(liveRule)}
+        >
+          <Trash size={15} />
+        </IconButton>
       </div>
     ) : null
   const switchRow =
@@ -1162,8 +1138,8 @@ export function AlertDesigner({
     }
   }
   const eventSelect = (
-    <div className="flex shrink-0 gap-2">
-      <div className="w-36">
+    <div className="flex min-w-0 flex-1 flex-wrap gap-2">
+      <div className="min-w-0 flex-[1.5_1_9rem]">
         <Select
           aria-label="Show alerts for"
           value={platform}
@@ -1177,13 +1153,15 @@ export function AlertDesigner({
           ))}
         </Select>
       </div>
-      <div className="w-44">
+      <div className="min-w-0 flex-1 basis-28">
         <Select
           aria-label="Event"
           value={rm ? `custom:${rm.rule.id}` : ev}
           onChange={(e) => {
             const v = e.target.value
-            if (v.startsWith('custom:')) go({ name: 'alerts', rule: v.slice('custom:'.length) })
+            if (v === NEW_RULE) setNewRule((n) => (n ?? 0) + 1)
+            else if (v.startsWith('custom:'))
+              go({ name: 'alerts', rule: v.slice('custom:'.length) })
             else openEvent(v as EventKey)
           }}
           className="h-9"
@@ -1194,13 +1172,14 @@ export function AlertDesigner({
               {draft.content.events[k] ? '' : ' (uses its plainer look)'}
             </option>
           ))}
-          {switches.loaded && customRules(switches.rules).length > 0 && (
+          {switches.loaded && (
             <optgroup label="Custom rules">
               {customRules(switches.rules).map((r) => (
                 <option key={r.id} value={`custom:${r.id}`}>
                   {r.name}
                 </option>
               ))}
+              <option value={NEW_RULE}>+ New rule</option>
             </optgroup>
           )}
         </Select>
@@ -1357,7 +1336,6 @@ export function AlertDesigner({
         previewBar={previewBar}
         preview={preview}
         props={props}
-        ev={ev}
         look={look}
         setLook={setLook}
         tick={tick}
@@ -1788,7 +1766,6 @@ function StageView({
   previewBar,
   preview,
   props,
-  ev,
   look,
   setLook,
   tick,
@@ -1806,7 +1783,6 @@ function StageView({
   previewBar: React.ReactNode
   preview: React.ReactNode
   props: SectionProps
-  ev: EventKey
   look: AlertLook
   setLook: SetLook
   tick: StageTick | null
@@ -1832,7 +1808,6 @@ function StageView({
     setTab(t)
     if (phone) setSheetOpen(true)
   }
-  const Icon = EVENT_ICON[ev]
   const body = (
     <div className="flex flex-col gap-4 p-4">
       {tab === 'look' && brand}
@@ -1976,10 +1951,16 @@ function StageView({
   return (
     <div
       data-testid="alerts-editor"
-      className="flex flex-col gap-3 max-[899px]:pb-[calc(64px+env(safe-area-inset-bottom))]"
+      className={cx(
+        'flex flex-col gap-3',
+        // The bottom bar, then the Inspector sheet (its tab row, or the open sheet) sit over the
+        // page: keep room for them so the whole preview bar and Send to stream can be scrolled clear.
+        phone && sheetOpen
+          ? 'pb-[calc(64px+62dvh+env(safe-area-inset-bottom))]'
+          : 'max-[899px]:pb-[calc(64px+96px+env(safe-area-inset-bottom))]',
+      )}
     >
       <div className="flex flex-wrap items-center gap-2 rounded-panel border border-line bg-surface-1 px-3 py-2.5">
-        <Icon size={18} className="shrink-0 text-icon" aria-hidden="true" />
         {eventSelect}
         <div className="min-w-0 flex-1 max-[899px]:order-5 max-[899px]:basis-full">
           {variationTabs}

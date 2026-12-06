@@ -280,6 +280,66 @@ test.describe('the editor layout', () => {
 
 test.describe('the editor layout on a phone', () => {
   test.use({ viewport: { width: 375, height: 812 } })
+
+  test('the platform and event selects sit inside their card, with no stray icon or Custom row', async ({
+    page,
+  }) => {
+    await open(page, 'alerts/follow')
+    const platform = page.getByRole('combobox', { name: 'Show alerts for' })
+    const event = page.getByRole('combobox', { name: 'Event' })
+    await expect(platform).toBeVisible()
+    await expect(event).toBeVisible()
+    const card = await page
+      .getByTestId('alerts-editor')
+      .locator('div.rounded-panel')
+      .filter({ has: platform })
+      .first()
+      .boundingBox()
+    for (const sel of [platform, event]) {
+      const b = (await sel.boundingBox())!
+      expect(b.x).toBeGreaterThanOrEqual(card!.x)
+      expect(b.x + b.width).toBeLessThanOrEqual(card!.x + card!.width)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    // Custom rules and New rule live in the event list, not in a row of their own.
+    await expect(page.getByText('Custom', { exact: true })).toHaveCount(0)
+    await expect(page.getByTestId('custom-rule-bar')).toHaveCount(0)
+    await expect(event.locator('option', { hasText: '+ New rule' })).toHaveCount(1)
+    await event.selectOption({ label: '+ New rule' })
+    await expect(page.getByRole('dialog', { name: 'New rule' })).toBeVisible()
+  })
+
+  test('the whole preview bar and Send to stream can be scrolled clear of the bottom sheet', async ({
+    page,
+  }) => {
+    await open(page, 'alerts/follow')
+    await expect(page.getByTestId('preview-bar')).toBeVisible()
+    // The last thing on the page, scrolled to the bottom, ends above the Inspector sheet.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await page.waitForTimeout(300)
+    const sheet = (await page.getByRole('region', { name: 'Inspector' }).boundingBox())!
+    const last = (await page.getByTestId('motion-picks').boundingBox())!
+    expect(last.y + last.height).toBeLessThanOrEqual(sheet.y + 1)
+    // Every control of the bar, and Send to stream, can be put on screen and is the thing hit.
+    for (const target of [
+      page.getByTestId('preview-bar').getByRole('button', { name: 'Backdrop white' }),
+      page.getByTestId('preview-bar').getByRole('button', { name: 'More backdrops' }),
+      page.getByTestId('preview-bar').getByRole('button', { name: /preview sound|Mute preview/ }),
+      page.getByTestId('preview-bar').getByRole('button', { name: 'Play once' }),
+      page.getByTestId('preview-bar').getByRole('button', { name: 'Live' }),
+      page.getByRole('button', { name: 'Send to stream' }),
+    ]) {
+      await target.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      await page.waitForTimeout(100)
+      const hit = await target.evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+        return !!top && (el === top || el.contains(top))
+      })
+      expect(hit, 'nothing covers it').toBe(true)
+    }
+  })
+
   test('no sideways scroll; the bar and the pickers are reachable', async ({ page }) => {
     await open(page, 'alerts/follow')
     await expect(bar(page)).toBeVisible()

@@ -211,20 +211,21 @@ test.describe('custom rules in the A2 editor', () => {
 test.describe('custom rules on a phone', () => {
   test.use({ viewport: { width: 375, height: 800 } })
 
-  test('a row of custom rules with New rule, rename and delete replaces the list', async ({
+  test('the Event menu lists custom rules and New rule; the open rule has rename and delete', async ({
     page,
   }) => {
     await open(page, 'alerts')
-    const bar = page.getByTestId('custom-rule-bar')
-    await bar.getByRole('button', { name: 'New rule' }).click()
+    // New rule and the rules themselves are in the Event menu; the open rule shows Rename and Delete.
+    await page.getByRole('combobox', { name: 'Event' }).selectOption({ label: '+ New rule' })
     const dlg = page.getByRole('dialog', { name: 'New rule' })
     await dlg.getByLabel('Rule name').fill('Phone raids')
     await dlg.getByLabel('Alert type').selectOption({ label: 'Raid' })
     await dlg.getByRole('button', { name: 'Create rule' }).click()
-    await expect(bar.getByRole('button', { name: 'Phone raids', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    const bar = page.getByTestId('custom-rule-bar')
+    await expect(bar).toContainText('Phone raids')
+    await expect(
+      page.getByRole('combobox', { name: 'Event' }).locator('option', { hasText: 'Phone raids' }),
+    ).toHaveCount(1)
     // Its own switch sits above the stage; the Event menu lists it; no sideways scroll.
     await expect(page.getByRole('switch', { name: 'Phone raids alerts' })).toBeVisible()
     await expect(page.getByRole('combobox', { name: 'Event' })).toHaveValue(/^custom:/)
@@ -240,13 +241,13 @@ test.describe('custom rules on a phone', () => {
       .getByRole('dialog', { name: 'Rename rule' })
       .getByRole('button', { name: 'Save name' })
       .click()
-    await expect(bar.getByRole('button', { name: 'Phone raids 2', exact: true })).toBeVisible()
+    await expect(bar).toContainText('Phone raids 2')
     await bar.getByRole('button', { name: 'Delete Phone raids 2' }).click()
     await page
       .getByRole('dialog', { name: /Delete/ })
       .getByRole('button', { name: 'Delete rule' })
       .click()
-    await expect(bar.getByRole('button', { name: /^Phone raids/ })).toHaveCount(0)
+    await expect(page.getByTestId('custom-rule-bar')).toHaveCount(0)
   })
 })
 

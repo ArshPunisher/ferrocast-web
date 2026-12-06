@@ -217,8 +217,8 @@ test.describe('editing (alerts-a1, alerts-editor-v2, alerts-chance)', () => {
     await page.getByRole('tab', { name: 'Motion' }).click()
     // The playhead (a red line on the timeline) is there while the alert plays in.
     const head = page.getByTestId('alerts-editor').locator('span.pointer-events-none.bg-danger')
-    // The first play starts, then ends (the alert is held) and the playhead goes.
-    await expect(head.first()).toBeVisible({ timeout: 5000 })
+    // The first play ends (the alert is held) and the playhead goes. A loaded browser can be past
+    // that point already by the time the Motion tab is open, so only its end is waited for.
     await expect(head).toHaveCount(0, { timeout: 20_000 })
     const entrance = page.locator('section[data-sec="in"]')
     const header = entrance.getByRole('button', { name: /^Entrance/ })
