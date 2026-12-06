@@ -143,6 +143,29 @@ test.describe('Community Theme Store (R37)', () => {
     // the gap between two cards and the strip under the stack belong to the page.
     const cards = page.getByRole('region', { name: 'Notifications' }).getByRole('status')
     await expect(cards).not.toHaveCount(0)
+    // Cards slide into place when one comes or goes (a 0.18 s layout animation that squeezes the
+    // gap to a few pixels on the way, and to nothing on a slow runner). Probe a stack at rest.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () =>
+              new Promise<boolean>((done) => {
+                const at = () =>
+                  [
+                    ...document.querySelectorAll(
+                      'section[aria-label="Notifications"] [role="status"],section[aria-label="Notifications"] [role="alert"]',
+                    ),
+                  ]
+                    .map((c) => `${Math.round(c.getBoundingClientRect().top * 10)}`)
+                    .join(',')
+                const before = at()
+                requestAnimationFrame(() => requestAnimationFrame(() => done(at() === before)))
+              }),
+          ),
+        { message: 'the notices have stopped moving' },
+      )
+      .toBe(true)
     const reach = await page.evaluate(() => {
       const section = document.querySelector('section[aria-label="Notifications"]')!
       const rects = [...section.querySelectorAll('[role="status"],[role="alert"]')]
