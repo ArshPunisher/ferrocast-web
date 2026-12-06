@@ -169,19 +169,19 @@ export function Timeline({
           'bg-accent-soft text-accent-text shadow-[inset_0_0_0_1px_var(--fc-accent-line)]',
           wait,
           Math.max(0, inMs - wait),
-          IN_INFO[look.anim.in].name,
+          IN_INFO[look.anim.in]?.name ?? String(look.anim.in),
         )}
         {seg(
           'bg-surface-3 text-text-2 shadow-[inset_0_0_0_1px_var(--fc-line-strong)]',
           inMs,
           hold,
-          m.idle === 'none' ? 'Hold' : IDLE_INFO[m.idle].name,
+          m.idle === 'none' ? 'Hold' : (IDLE_INFO[m.idle]?.name ?? String(m.idle)),
         )}
         {seg(
           'bg-accent-soft text-accent-text shadow-[inset_0_0_0_1px_var(--fc-accent-line)]',
           inMs + hold,
           outMs,
-          OUT_INFO[look.anim.out].name,
+          OUT_INFO[look.anim.out]?.name ?? String(look.anim.out),
         )}
         {!freshIn && handle('in', inMs, 'Entrance length', inMs, `${inMs} ms`)}
         {!freshOut && handle('out', inMs + hold, 'Exit length', outMs, `${outMs} ms`)}
@@ -209,7 +209,7 @@ export function Timeline({
             'bg-[color-mix(in_srgb,var(--fc-accent)_14%,transparent)] text-text shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--fc-accent)_45%,transparent)]',
             textStart,
             Math.max(textLen, span * 0.06),
-            TEXT_INFO[look.anim.text].name,
+            TEXT_INFO[look.anim.text]?.name ?? String(look.anim.text),
           )}
         {handle(
           'delay',

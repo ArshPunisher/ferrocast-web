@@ -546,7 +546,7 @@ export function MotionSection({
         <Section
           id="in"
           label="Entrance"
-          value={IN_INFO[look.anim.in].name}
+          value={IN_INFO[look.anim.in]?.name ?? String(look.anim.in)}
           open={open === 'in'}
           onToggle={() => toggle('in')}
         >
@@ -570,7 +570,7 @@ export function MotionSection({
         <Section
           id="text"
           label="Text"
-          value={TEXT_INFO[look.anim.text].name}
+          value={TEXT_INFO[look.anim.text]?.name ?? String(look.anim.text)}
           open={open === 'text'}
           onToggle={() => toggle('text')}
         >
@@ -594,7 +594,10 @@ export function MotionSection({
         <Section
           id="loop"
           label="Letters while showing"
-          value={TEXT_LOOP_INFO[look.anim.text_loop ?? 'none'].name}
+          value={
+            TEXT_LOOP_INFO[look.anim.text_loop ?? 'none']?.name ??
+            String(look.anim.text_loop ?? 'none')
+          }
           open={open === 'loop'}
           onToggle={() => toggle('loop')}
         >
@@ -611,7 +614,7 @@ export function MotionSection({
         <Section
           id="out"
           label="Exit"
-          value={OUT_INFO[look.anim.out].name}
+          value={OUT_INFO[look.anim.out]?.name ?? String(look.anim.out)}
           open={open === 'out'}
           onToggle={() => toggle('out')}
         >
@@ -635,7 +638,7 @@ export function MotionSection({
         <Section
           id="idle"
           label="While on screen"
-          value={IDLE_INFO[m.idle].name}
+          value={IDLE_INFO[m.idle]?.name ?? String(m.idle)}
           open={open === 'idle'}
           onToggle={() => toggle('idle')}
         >
@@ -652,7 +655,7 @@ export function MotionSection({
         <Section
           id="parts"
           label="Particles"
-          value={PARTICLE_INFO[m.particles].name}
+          value={PARTICLE_INFO[m.particles]?.name ?? String(m.particles)}
           open={open === 'parts'}
           onToggle={() => toggle('parts')}
         >
