@@ -195,9 +195,12 @@ test.describe('gallery', () => {
     // The Look tab shows it as the picture, and it can be swapped for another character.
     const picture = page.getByRole('radiogroup', { name: 'Picture' })
     await expect(picture.getByRole('radio', { name: 'Character' })).toBeChecked()
-    const who = page.getByRole('combobox', { name: 'Character' })
-    await expect(who).toHaveValue('sparky-peeks')
-    await who.selectOption('spark-buddy')
+    // A grid of the eight characters, each a real thumbnail of the alert with it.
+    const who = page.getByRole('radiogroup', { name: 'Character' })
+    await expect(who.getByRole('radio')).toHaveCount(8)
+    await expect(who.getByRole('radio', { name: /Sparky peeks/ })).toBeChecked()
+    await who.getByRole('radio', { name: /Spark buddy/ }).click()
+    await expect(who.getByRole('radio', { name: /Spark buddy/ })).toBeChecked()
     await expect.poll(() => deepCount(page, '.fa-graphic')).toBeGreaterThan(0)
     // It saves, and the motion tab is open to edit as for any design.
     await page.getByRole('button', { name: 'Save', exact: true }).click()
@@ -206,7 +209,7 @@ test.describe('gallery', () => {
     // Choosing the event art instead is allowed: the character goes.
     await picture.getByText(/ art$/).click()
     await expect.poll(() => deepCount(page, '.fa-graphic')).toBe(0)
-    await expect(page.getByRole('combobox', { name: 'Character' })).toHaveCount(0)
+    await expect(page.getByRole('radiogroup', { name: 'Character' })).toHaveCount(0)
   })
 
   test('using a theme makes one overlay per scene', async ({ page, browserName }) => {
@@ -254,7 +257,9 @@ test.describe('designer', () => {
 
   test('undo and redo with the keyboard and the buttons', async ({ page }) => {
     await open(page, 'designer/builtin.esports-banner')
-    await page.getByRole('button', { name: 'Neon sign' }).click()
+    // The frame styles live under Advanced, with neutral names (Style 2 is the neon one).
+    await page.getByRole('tab', { name: 'Advanced' }).click()
+    await page.getByRole('button', { name: 'Style 2' }).click()
     await expect.poll(() => deepCount(page, '.fa.f-neon')).toBe(1)
     await page.keyboard.press('ControlOrMeta+z')
     await expect.poll(() => deepCount(page, '.fa.f-banner')).toBe(1)
@@ -302,7 +307,8 @@ test.describe('designer', () => {
 
   test('leaving with unsaved changes asks first', async ({ page }) => {
     await open(page, 'designer/builtin.comic-burst')
-    await page.getByRole('button', { name: 'Glass card' }).click()
+    await page.getByRole('tab', { name: 'Advanced' }).click()
+    await page.getByRole('button', { name: 'Style 4' }).click()
     await page.getByRole('link', { name: 'Designs', exact: true }).first().click()
     const ask = page.getByRole('dialog', { name: 'Save your design first?' })
     await expect(ask).toBeVisible()

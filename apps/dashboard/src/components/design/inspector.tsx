@@ -21,7 +21,6 @@ import {
 import {
   EVENT_LABEL,
   FRAMES,
-  FRAME_LABEL,
   GRAPHIC_IDS,
   KNOWN_VARS,
   checkTemplate,
@@ -29,15 +28,17 @@ import {
   LAYOUT_LABEL,
   checkCss,
   isColor,
-  isGraphicId,
   type AlertLook,
   type Condition,
   type DesignVariation,
   type EventKey,
+  type GraphicId,
   type Media,
+  type RenderedAlert,
   type Platform,
 } from '@ferrocast/api'
 import { DESIGN_FONTS, GOOGLE_FONTS, SYSTEM_FONTS } from '@ferrocast/overlays'
+import { DesignStage } from './DesignStage'
 import { FontPicker } from './FontPicker'
 import { SoundPicker } from './SoundPicker'
 import { MediaPicker } from '../MediaPicker'
@@ -466,19 +467,83 @@ export interface SectionProps {
   ev: EventKey
   media: Media[]
   onUploaded: (m: Media) => void
+  /** The alert drawn with this character (its tile in the Character grid). */
+  characterAlert?: ((g: GraphicId) => RenderedAlert | null) | undefined
 }
 
-export function LookSection({ look, set, advanced, ev, media, onUploaded }: SectionProps) {
+/** The frame styles, under Advanced. Neutral numbers: the names belong to Ferrocast's own designs. */
+export function FrameSection({ look, set }: SectionProps) {
+  return (
+    <Tiles
+      label="Frame style"
+      value={look.frame}
+      columns={4}
+      options={FRAMES.map((f, i) => ({ value: f, label: `Style ${i + 1}` }))}
+      onChange={(frame) => set({ frame })}
+    />
+  )
+}
+
+/** The eight characters as real thumbnails: pick one, the alert on the stage changes at once. */
+function CharacterGrid({
+  look,
+  set,
+  characterAlert,
+}: Pick<SectionProps, 'look' | 'set' | 'characterAlert'>) {
+  return (
+    <Group label="Character">
+      <div role="radiogroup" aria-label="Character" className="grid grid-cols-2 gap-2">
+        {GRAPHIC_IDS.map((g) => {
+          const on = look.media.graphic === g
+          const alert = characterAlert?.(g) ?? null
+          return (
+            <button
+              key={g}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-label={graphicLabel(g)}
+              onClick={() => set({ media: { ...look.media, kind: 'graphic', graphic: g } })}
+              className={cx(
+                'fc-press flex flex-col overflow-hidden rounded-[12px] border text-left',
+                on ? 'border-accent-text outline outline-2 outline-accent-text' : 'border-line',
+              )}
+            >
+              <span className="pointer-events-none block bg-white">
+                {alert && (
+                  <DesignStage
+                    alert={alert}
+                    still
+                    scene="colour"
+                    colour="#ffffff"
+                    label={`${graphicLabel(g)} thumbnail`}
+                  />
+                )}
+              </span>
+              <span className="px-2 py-1.5 text-[14px] font-medium text-text">
+                {graphicLabel(g)}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </Group>
+  )
+}
+
+export function LookSection({
+  look,
+  set,
+  advanced,
+  ev,
+  media,
+  onUploaded,
+  characterAlert,
+}: SectionProps) {
   return (
     <div className="flex flex-col gap-4">
-      {advanced && (
-        <Tiles
-          label="Frame"
-          value={look.frame}
-          columns={2}
-          options={FRAMES.map((f) => ({ value: f, label: FRAME_LABEL[f] }))}
-          onChange={(frame) => set({ frame })}
-        />
+      {look.media.kind === 'graphic' && (
+        <CharacterGrid look={look} set={set} characterAlert={characterAlert} />
       )}
       <Tiles
         label="Layout"
@@ -514,22 +579,6 @@ export function LookSection({ look, set, advanced, ev, media, onUploaded }: Sect
             })
           }
         />
-        {look.media.kind === 'graphic' && (
-          <Select
-            aria-label="Character"
-            value={look.media.graphic ?? ''}
-            onChange={(e) =>
-              isGraphicId(e.target.value) &&
-              set({ media: { ...look.media, kind: 'graphic', graphic: e.target.value } })
-            }
-          >
-            {GRAPHIC_IDS.map((g) => (
-              <option key={g} value={g}>
-                {graphicLabel(g)}
-              </option>
-            ))}
-          </Select>
-        )}
         {(look.media.kind === 'image' || look.media.kind === 'video') && (
           <MediaChoice
             kind="visual"
@@ -551,7 +600,7 @@ export function LookSection({ look, set, advanced, ev, media, onUploaded }: Sect
       </Group>
       {look.layout !== 'text' && look.media.kind !== 'none' && (
         <Range
-          label="Image size"
+          label="Size"
           value={look.media_size}
           min={40}
           max={320}
@@ -559,6 +608,11 @@ export function LookSection({ look, set, advanced, ev, media, onUploaded }: Sect
           onChange={(v, m) => set({ media_size: v }, { merge: m })}
         />
       )}
+      <ColorField
+        label="Name colour"
+        value={look.colors.highlight}
+        onChange={(highlight) => set({ colors: { ...look.colors, highlight } })}
+      />
       {advanced && (
         <>
           <Switch

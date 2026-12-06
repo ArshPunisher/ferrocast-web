@@ -23,7 +23,7 @@ test.describe('preview background colour', () => {
     await expect(hex).toHaveValue('#ffffff')
     await hex.fill('#336699')
     await hex.press('Enter')
-    const bg = page.getByTestId('backdrop-colour')
+    const bg = page.getByRole('region', { name: 'Preview' }).getByTestId('backdrop-colour')
     await expect(bg).toHaveCSS('background-color', 'rgb(51, 102, 153)')
     // A word that is not a colour is refused with a message, and the stage keeps the last colour.
     await hex.fill('blue')
@@ -31,19 +31,17 @@ test.describe('preview background colour', () => {
     await expect(page.getByRole('alert').filter({ hasText: /colour/i })).toBeVisible()
     await expect(bg).toHaveCSS('background-color', 'rgb(51, 102, 153)')
     await page.reload()
-    await expect(page.getByTestId('backdrop-colour')).toHaveCSS(
-      'background-color',
-      'rgb(51, 102, 153)',
-    )
+    await expect(
+      page.getByRole('region', { name: 'Preview' }).getByTestId('backdrop-colour'),
+    ).toHaveCSS('background-color', 'rgb(51, 102, 153)')
   })
 
   test('a dot picks its colour at once', async ({ page }) => {
     await open(page, DESIGN)
     await page.getByTestId('preview-bar').getByRole('button', { name: 'Backdrop green' }).click()
-    await expect(page.getByTestId('backdrop-colour')).toHaveCSS(
-      'background-color',
-      'rgb(0, 177, 64)',
-    )
+    await expect(
+      page.getByRole('region', { name: 'Preview' }).getByTestId('backdrop-colour'),
+    ).toHaveCSS('background-color', 'rgb(0, 177, 64)')
   })
 })
 

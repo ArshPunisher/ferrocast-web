@@ -87,10 +87,9 @@ test.describe('the editor layout', () => {
     await expect(more.getByRole('textbox', { name: 'Backdrop colour', exact: true })).toBeVisible()
     await more.getByRole('textbox', { name: 'Backdrop colour', exact: true }).fill('#336699')
     await more.getByRole('textbox', { name: 'Backdrop colour', exact: true }).press('Enter')
-    await expect(page.getByTestId('backdrop-colour')).toHaveCSS(
-      'background-color',
-      'rgb(51, 102, 153)',
-    )
+    await expect(
+      page.getByRole('region', { name: 'Preview' }).getByTestId('backdrop-colour'),
+    ).toHaveCSS('background-color', 'rgb(51, 102, 153)')
     await more.getByRole('button', { name: 'Real size' }).click()
     await expect(more.getByRole('button', { name: 'Real size' })).toHaveAttribute(
       'aria-pressed',
@@ -120,27 +119,59 @@ test.describe('the editor layout', () => {
     await expect(page.getByRole('button', { name: 'Discard', exact: true })).toBeEnabled()
   })
 
-  test('the stage is a sharp 1:1 draw, never empty', async ({ page }) => {
+  test('the Look tab: Character thumbnails, Layout, Size and Name colour; frame styles under Advanced', async ({
+    page,
+  }) => {
     await open(page, 'alerts/follow')
-    await page.waitForTimeout(3_000)
-    const fig = page.getByRole('figure', { name: /alert preview/ })
-    await expect(fig).toBeVisible()
-    // Drawn at its own size and scaled down only: no blurring zoom-in transform bigger than 1.
-    const scale = await page.evaluate(() => {
+    const who = page.getByRole('radiogroup', { name: 'Character' })
+    await expect(who.getByRole('radio')).toHaveCount(8)
+    // Each tile is a real drawing of the alert, not a name alone.
+    await expect(who.getByRole('figure')).toHaveCount(8)
+    await expect.poll(() => who.locator('.fc-design-host').count()).toBeGreaterThan(0)
+    for (const name of ['Layout', 'Size', 'Name colour'])
+      await expect(page.getByText(name, { exact: true }).first()).toBeVisible()
+    // The names of Ferrocast's own designs are not offered as frames here.
+    for (const old of ['Molten plate', 'Neon sign', 'Comic burst', 'Glass card', 'Pixel arcade'])
+      await expect(page.getByRole('button', { name: old, exact: true })).toHaveCount(0)
+    await page.getByRole('tab', { name: 'Advanced' }).click()
+    await expect(page.getByRole('button', { name: /^Style \d$/ })).toHaveCount(8)
+  })
+
+  test('no setup banner and no Duplicate box; a built-in gets one short line', async ({ page }) => {
+    await open(page, 'alerts/follow')
+    await expect(page.getByText(/No design plays your alerts yet/)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Duplicate to edit' })).toHaveCount(0)
+    await expect(page.getByTestId('built-in-note')).toHaveText(
+      'Built-in. Apply saves your own copy.',
+    )
+  })
+
+  test('the stage shows the whole alert: its box sits inside the stage, centred', async ({
+    page,
+  }) => {
+    await open(page, 'alerts/follow')
+    // After it has played in (the preview holds it on screen).
+    await page.waitForTimeout(6_000)
+    const m = await page.evaluate(() => {
       const f = document.querySelector('figure[aria-label$="alert preview"]')!
-      for (const el of Array.from(f.querySelectorAll('div'))) {
-        const t = getComputedStyle(el).transform
-        const m = /matrix\(([-\d.]+),/.exec(t)
-        if (
-          m &&
-          el.getBoundingClientRect().width > 0 &&
-          el.parentElement?.className.includes('inset')
-        )
-          return Number(m[1])
+      const s = f.getBoundingClientRect()
+      for (const el of Array.from(f.querySelectorAll('*'))) {
+        const card = el.shadowRoot?.querySelector<HTMLElement>('.fa')
+        if (!card) continue
+        const c = card.getBoundingClientRect()
+        return { s: [s.left, s.top, s.right, s.bottom], c: [c.left, c.top, c.right, c.bottom] }
       }
-      return 1
+      return null
     })
-    expect(scale).toBeLessThanOrEqual(1.001)
+    expect(m).not.toBeNull()
+    const [sl, st, sr, sb] = m!.s as number[]
+    const [cl, ct, cr, cb] = m!.c as number[]
+    expect(cl).toBeGreaterThanOrEqual(sl!)
+    expect(ct).toBeGreaterThanOrEqual(st!)
+    expect(cr).toBeLessThanOrEqual(sr!)
+    expect(cb).toBeLessThanOrEqual(sb!)
+    expect(Math.abs((cl! + cr!) / 2 - (sl! + sr!) / 2)).toBeLessThan(4)
+    expect(Math.abs((ct! + cb!) / 2 - (st! + sb!) / 2)).toBeLessThan(6)
   })
 })
 

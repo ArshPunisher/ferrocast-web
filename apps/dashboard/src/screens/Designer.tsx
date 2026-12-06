@@ -107,6 +107,7 @@ import { MotionSection, type MotionStage } from '../components/design/motion'
 import {
   CssSection,
   EVENT_ICON,
+  FrameSection,
   LookSection,
   SoundSection,
   StyleSection,
@@ -269,8 +270,6 @@ export function useDesignSave(
 export interface AlertsMode {
   /** The event to open on (a link to one rule's page). */
   event?: EventKey | undefined
-  /** No design plays the alerts yet: the default built-in is shown; Apply makes a copy and starts it. */
-  noActive: boolean
   /** The design that plays the alerts now (null: none picked yet). */
   liveId: string | null
   /** A copy of a built-in was made: open it here (it is not made live; Apply does that). */
@@ -298,7 +297,7 @@ export function AlertDesigner({
   design: AlertDesign
   onSaved: (d: Design) => void
   onReload: () => Promise<unknown>
-  alerts?: AlertsMode
+  alerts: AlertsMode
 }) {
   const client = useClient()
   // The editor uses the whole window, not the page's usual 1400px column.
@@ -306,13 +305,13 @@ export function AlertDesigner({
   const { run, busy } = useAction()
   // Chance used to sit on a rule's looks: the design's looks take it over when the page opens,
   // as an edit to save (so it is plain that something moved, and Undo puts it back).
-  const [opened] = useState(() => (alerts ? migrateRuleChance(design, alerts.rules) : null))
+  const [opened] = useState(() => migrateRuleChance(design, alerts.rules))
   const h = useHistory<AlertDesign>(opened?.design ?? design)
   useUndoKeys(h)
   const draft = h.value
   const draftRef = useRef(draft)
   draftRef.current = draft
-  const [ev, setEv] = useState<EventKey>(alerts?.event ?? (alerts ? 'follow' : 'tip'))
+  const [ev, setEv] = useState<EventKey>(alerts.event ?? 'follow')
   const [vi, setVi] = useState(0)
   // Which platform's alerts the event list shows (kept for next time).
   const [platform, setPlatformState] = useState<PlatformChoice>(() => {
@@ -323,11 +322,8 @@ export function AlertDesigner({
       return 'all'
     }
   })
-  // Which platform's sample the preview shows; the list's platform leads until one is picked.
-  const [previewAs, setPreviewAs] = useState<AlertPlatform | null>(null)
   const setPlatform = (f: PlatformChoice) => {
     setPlatformState(f)
-    setPreviewAs(null)
     try {
       localStorage.setItem('fc.designer.platform', f)
     } catch {
@@ -380,8 +376,8 @@ export function AlertDesigner({
   const [tick, setTick] = useState<StageTick | null>(null)
   const media = useResource((c) => c.media())
   const stage = useRef<StageHandle>(null)
-  const switches = useEventSwitches(platform, alerts !== undefined, alerts?.onRules)
-  const rm = alerts?.rule ?? null
+  const switches = useEventSwitches(platform, true, alerts.onRules)
+  const rm = alerts.rule ?? null
   const {
     save: saveDesign,
     busy: designSaving,
@@ -393,13 +389,13 @@ export function AlertDesigner({
       applySavedDraft(h, draftRef.current, d, sent)
     },
     onReload,
-    alerts?.adopt,
+    alerts.adopt,
   )
   const dirty = JSON.stringify(draft) !== JSON.stringify(design)
   const leaving = useLeaveGuard(dirty)
   // A custom rule is saved through the rules API (its looks are the rule's variations).
   const saveRule = async (d: AlertDesign): Promise<Design | undefined> => {
-    if (!rm || !alerts) return undefined
+    if (!rm) return undefined
     const saved = await switches.saveCustomLooks(rm.rule.id, d, ev)
     if (!saved) return undefined
     const shown = ruleToDesign(saved, ev, alerts.media)
@@ -422,16 +418,14 @@ export function AlertDesigner({
     : null
   const [renaming, setRenaming] = useState<AlertRule | null>(null)
   const [deleting, setDeleting] = useState<AlertRule | null>(null)
-  const [askDuplicate, setAskDuplicate] = useState(false)
   // The Alerts page only: per-event switches (the alert rules), what is connected, the queue.
   const liveConnectors = useLive((s) => s.connectors)
   const queue = useLive((s) => s.queue)
   const setQueue = useLive((s) => s.setQueue)
-  const tips = useResource((c) => c.tips().catch(() => null), [], { enabled: alerts !== undefined })
+  const tips = useResource((c) => c.tips().catch(() => null), [])
   const status = useResource(
     (c) => (liveConnectors ? Promise.resolve(null) : c.status().catch(() => null)),
     [liveConnectors === null],
-    { enabled: alerts !== undefined },
   )
   const connected = connectedAlertPlatforms(
     liveConnectors ?? status.data?.connectors ?? null,
@@ -443,18 +437,15 @@ export function AlertDesigner({
   const variation = variations[index]
   const look = variation?.look ?? baseLook()
   // Preview as: the platforms this event comes from (a custom rule: the ones it can play for).
-  const sourcePlatforms: AlertPlatform[] = alerts
-    ? rm
-      ? rm.platforms
-      : [...new Set(ruleTargets(ev).map((t) => t.platform))]
-    : []
+  const sourcePlatforms: AlertPlatform[] = rm
+    ? rm.platforms
+    : [...new Set(ruleTargets(ev).map((t) => t.platform))]
   const listPlatform: AlertPlatform | null =
     platform === 'twitch' || platform === 'youtube' || platform === 'kick' || platform === 'tips'
       ? platform
       : null
   const asPlatform: AlertPlatform | undefined =
-    [previewAs, listPlatform].find((p): p is AlertPlatform => !!p && sourcePlatforms.includes(p)) ??
-    undefined
+    listPlatform && sourcePlatforms.includes(listPlatform) ? listPlatform : undefined
   // Looks an older editor saved per platform would be picked by the platform: leave them as before.
   const olderLooks = !rm && platformLookCount(draft) > 0
   const alert = useMemo(
@@ -468,11 +459,10 @@ export function AlertDesigner({
       }),
     [draft, ev, amount, longName, variation?.id, asPlatform, olderLooks],
   )
-  const sampleFrom: Platform | null = alerts
-    ? (designSample(ev, asPlatform ? { platform: asPlatform } : {})?.platform ?? null)
-    : null
+  const sampleFrom: Platform | null =
+    designSample(ev, asPlatform ? { platform: asPlatform } : {})?.platform ?? null
   const asOff =
-    alerts && sampleFrom && sourcePlatforms.length > 1
+    sampleFrom && sourcePlatforms.length > 1
       ? rm
         ? !listening.includes(sampleFrom as AlertPlatform)
         : switches.loaded &&
@@ -561,6 +551,33 @@ export function AlertDesigner({
     ev,
     media: media.data ?? [],
     onUploaded,
+    characterAlert: (g) =>
+      previewAlert(
+        {
+          ...draft,
+          content: {
+            ...draft.content,
+            events: {
+              ...draft.content.events,
+              [ev]: {
+                variations: variations.map((v, i) =>
+                  i === index
+                    ? {
+                        ...v,
+                        look: {
+                          ...v.look,
+                          media: { ...v.look.media, kind: 'graphic', graphic: g },
+                        },
+                      }
+                    : v,
+                ),
+              },
+            },
+          },
+        },
+        ev,
+        { variationId: variation?.id ?? null, id: `character-${g}` },
+      ),
   }
 
   const sendTest = async () => {
@@ -596,11 +613,9 @@ export function AlertDesigner({
     // A look limited to a platform is tested as coming from it (else it would never match).
     const chosen = onlyOn(variations[index]?.condition ?? null)
     // On the Alerts page it goes out as a platform that is connected (it is not sent otherwise).
-    const live = alerts
-      ? ruleTargets(ev).find(
-          (t) => (sendFrom === 'all' || t.platform === sendFrom) && connected.includes(t.platform),
-        )?.platform
-      : undefined
+    const live = ruleTargets(ev).find(
+      (t) => (sendFrom === 'all' || t.platform === sendFrom) && connected.includes(t.platform),
+    )?.platform
     const from =
       chosen === 'twitch' || chosen === 'youtube' || chosen === 'kick'
         ? chosen
@@ -626,12 +641,10 @@ export function AlertDesigner({
         success:
           design.built_in && dirty
             ? 'Test alert sent with the built-in look. Save your copy to test your changes.'
-            : alerts
-              ? 'Alert sent to stream.'
-              : 'Test alert sent to your overlays.',
+            : 'Alert sent to stream.',
       },
     )
-    if (alerts) void client.queue().then(setQueue, () => undefined)
+    void client.queue().then(setQueue, () => undefined)
   }
   const clearQueue = () =>
     void run(
@@ -644,38 +657,14 @@ export function AlertDesigner({
       { success: 'Alert queue cleared.' },
     )
   const waiting = queue?.waiting.length ?? 0
-  // Where Test and Send go: the platform picked in Preview as (when this event has it), else the
-  // list's platform.
-  const sendFrom: PlatformChoice =
-    previewAs && sourcePlatforms.includes(previewAs) ? previewAs : platform
+  // Where Send goes: the platform picked in the list.
+  const sendFrom: PlatformChoice = platform
   // Test and Send to stream need a platform that can send this alert.
-  const canSend =
-    !alerts ||
-    (rm
-      ? listening.some((p) => connected.includes(p))
-      : ruleTargets(ev).some(
-          (t) => (sendFrom === 'all' || t.platform === sendFrom) && connected.includes(t.platform),
-        ))
-  const use = () =>
-    void run('use', () => client.useDesign(draft.id), {
-      success: `${draft.name} now plays your alerts.${design.built_in ? ' It is a built-in, so it keeps the small Ferrocast mark.' : ''}`,
-    })
-
-  const designerHeader = (
-    <DesignerHeader
-      design={design}
-      name={draft.name}
-      onName={(name) => h.set((d) => ({ ...d, name }), { merge: true })}
-      history={h}
-      dirty={dirty}
-      saving={saving === 'save'}
-      onSave={() => void save(draft)}
-      onUse={use}
-      using={busy === 'use'}
-      onDuplicate={() => setAskDuplicate(true)}
-      notice={notice}
-    />
-  )
+  const canSend = rm
+    ? listening.some((p) => connected.includes(p))
+    : ruleTargets(ev).some(
+        (t) => (sendFrom === 'all' || t.platform === sendFrom) && connected.includes(t.platform),
+      )
   // Events that alert at all (on for some platform): "Used by N events".
   const usedBy = switches.loaded
     ? EVENT_KEYS.filter((k) => switches.stateOf(k).state !== 'off').length
@@ -683,7 +672,6 @@ export function AlertDesigner({
   // Apply: save what is on screen (a built-in becomes my copy first), then make it the design the
   // alerts use. A custom rule has no design to switch to: saving it is applying it.
   const apply = async () => {
-    if (!alerts) return
     if (rm) {
       await save(draft)
       return
@@ -701,7 +689,7 @@ export function AlertDesigner({
     })
   }
   // Which design this is, and how many events use it (the header's row is for the event).
-  const designLine = alerts && !rm && (
+  const designLine = !rm && (
     <div className="flex flex-col gap-2">
       {!design.built_in && (
         <label className="flex flex-col gap-1 text-[13.5px] font-semibold text-text-3">
@@ -733,12 +721,12 @@ export function AlertDesigner({
       </div>
     </div>
   )
-  const eventState = alerts && switches.loaded && !rm ? switches.stateOf(ev).state : null
+  const eventState = switches.loaded && !rm ? switches.stateOf(ev).state : null
   const ruleLive = rm && switches.loaded ? (liveRule?.enabled ?? null) : null
-  const liveHere = alerts ? !rm && alerts.liveId === design.id : false
+  const liveHere = !rm && alerts.liveId === design.id
   // A custom rule is live as soon as it is saved: Apply is Save there.
   const applied = rm ? !dirty : liveHere && !dirty
-  const header = alerts ? (
+  const header = (
     <AlertsHeader
       history={h}
       crumb={`${FILTER_LABEL[platform]} · ${EVENT_LABEL[ev]}`}
@@ -755,8 +743,6 @@ export function AlertDesigner({
       onDiscard={() => h.reset(design)}
       notice={notice}
     />
-  ) : (
-    designerHeader
   )
   // Narrow windows have no event list, so the switch of the event on screen
   // sits above it (the wide stage view has one beside every event).
@@ -783,7 +769,7 @@ export function AlertDesigner({
       </div>
     ) : null
   const ruleBar =
-    alerts && switches.loaded && !wide ? (
+    switches.loaded && !wide ? (
       <div
         role="group"
         aria-label="Custom rules"
@@ -839,7 +825,7 @@ export function AlertDesigner({
       </div>
     ) : null
   const switchRow =
-    alerts && evSwitch && evSwitch.state !== 'none' && !wide ? (
+    evSwitch && evSwitch.state !== 'none' && !wide ? (
       <div
         data-testid="event-switch-row"
         className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-control border border-line bg-surface-1 px-3 py-2"
@@ -858,25 +844,24 @@ export function AlertDesigner({
         )}
       </div>
     ) : null
-  const interrupt =
-    alerts && switches.loaded
-      ? liveRule
-        ? {
-            state: liveRule.interrupt ? ('on' as const) : ('off' as const),
-            onChange: (v: boolean) =>
-              void switches.patchCustom(
-                liveRule.id,
-                { interrupt: v },
-                `Interrupt turned ${v ? 'on' : 'off'}.`,
-              ),
-            busy: busy_custom === liveRule.id,
-          }
-        : {
-            state: switches.interruptOf(ev),
-            onChange: (v: boolean) => void switches.setInterrupt(ev, v),
-            busy: switches.busyAction === `interrupt:${ev}`,
-          }
-      : undefined
+  const interrupt = switches.loaded
+    ? liveRule
+      ? {
+          state: liveRule.interrupt ? ('on' as const) : ('off' as const),
+          onChange: (v: boolean) =>
+            void switches.patchCustom(
+              liveRule.id,
+              { interrupt: v },
+              `Interrupt turned ${v ? 'on' : 'off'}.`,
+            ),
+          busy: busy_custom === liveRule.id,
+        }
+      : {
+          state: switches.interruptOf(ev),
+          onChange: (v: boolean) => void switches.setInterrupt(ev, v),
+          busy: switches.busyAction === `interrupt:${ev}`,
+        }
+    : undefined
   const scope =
     rm && liveRule && switches.loaded
       ? {
@@ -904,33 +889,23 @@ export function AlertDesigner({
   const whenPlatform: AlertPlatform = rm
     ? (rm.platforms[0] ?? 'twitch')
     : (codeTarget?.platform ?? ruleTargets(ev)[0]?.platform ?? 'twitch')
-  const customCode =
-    alerts && switches.loaded ? (
-      <CustomCodeSection
-        rule={
-          liveRule ??
-          (codeTarget
-            ? (resolvePlatformRule(switches.rules, codeTarget.platform, codeTarget.spec.ruleKind) ??
-              null)
-            : null)
-        }
-        platform={rm ? (rm.platforms[0] ?? 'twitch') : (codeTarget?.platform ?? 'twitch')}
-        busy={switches.busyAction?.startsWith('code:') ?? false}
-        onSave={switches.saveRuleLook}
-      />
-    ) : null
+  const customCode = switches.loaded ? (
+    <CustomCodeSection
+      rule={
+        liveRule ??
+        (codeTarget
+          ? (resolvePlatformRule(switches.rules, codeTarget.platform, codeTarget.spec.ruleKind) ??
+            null)
+          : null)
+      }
+      platform={rm ? (rm.platforms[0] ?? 'twitch') : (codeTarget?.platform ?? 'twitch')}
+      busy={switches.busyAction?.startsWith('code:') ?? false}
+      onSave={switches.saveRuleLook}
+    />
+  ) : null
   const legacyLooks = olderLooks ? platformLookCount(draft) : 0
-  const banners = alerts ? (
+  const banners = (
     <>
-      {alerts.noActive && !rm && (
-        <p
-          role="status"
-          className="m-0 rounded-control border border-line bg-surface-2 px-3 py-2 text-[14.5px] text-text-2"
-        >
-          No design plays your alerts yet, so your alert rules play as they are. Apply makes your
-          own copy of {design.name} and starts using it; Save only keeps the copy.
-        </p>
-      )}
       {queue?.paused && (
         <p
           role="status"
@@ -987,7 +962,7 @@ export function AlertDesigner({
         </p>
       )}
     </>
-  ) : null
+  )
   const movedChance =
     opened && opened.moved > 0 && dirty ? (
       <p
@@ -1029,7 +1004,7 @@ export function AlertDesigner({
     ) : null
   const testBar = (
     <div className="flex flex-wrap items-center gap-2">
-      {alerts && sampleFrom && sourcePlatforms.length > 1 && (
+      {sampleFrom && sourcePlatforms.length > 1 && (
         <span data-testid="sample-caption" className="text-[13px] text-text-3">
           Simulated {PLATFORM_LABEL[sampleFrom]} sample
         </span>
@@ -1072,20 +1047,18 @@ export function AlertDesigner({
         onClick={() => void sendTest()}
         className="ml-auto max-[899px]:min-h-10"
       >
-        {alerts ? 'Send to stream' : 'Send test alert'}
+        Send to stream
       </Button>
-      {alerts && (
-        <Button
-          size="sm"
-          variant="outline"
-          className="max-[899px]:min-h-10"
-          icon={<Trash size={14} />}
-          busy={busy === 'clear-queue'}
-          onClick={clearQueue}
-        >
-          {waiting > 0 ? `Clear queue (${waiting})` : 'Clear queue'}
-        </Button>
-      )}
+      <Button
+        size="sm"
+        variant="outline"
+        className="max-[899px]:min-h-10"
+        icon={<Trash size={14} />}
+        busy={busy === 'clear-queue'}
+        onClick={clearQueue}
+      >
+        {waiting > 0 ? `Clear queue (${waiting})` : 'Clear queue'}
+      </Button>
       {asOff && sampleFrom && (
         <p role="status" className="m-0 basis-full text-[14px] font-medium text-warn">
           {rm
@@ -1093,7 +1066,7 @@ export function AlertDesigner({
             : `${EVENT_LABEL[ev]} is off on ${PLATFORM_LABEL[sampleFrom]}, so it will not play there.`}
         </p>
       )}
-      {alerts && !canSend && (
+      {!canSend && (
         <p
           id="alerts-not-connected"
           data-testid="alerts-not-connected"
@@ -1209,7 +1182,7 @@ export function AlertDesigner({
               {draft.content.events[k] ? '' : ' (uses its plainer look)'}
             </option>
           ))}
-          {alerts && switches.loaded && customRules(switches.rules).length > 0 && (
+          {switches.loaded && customRules(switches.rules).length > 0 && (
             <optgroup label="Custom rules">
               {customRules(switches.rules).map((r) => (
                 <option key={r.id} value={`custom:${r.id}`}>
@@ -1245,12 +1218,12 @@ export function AlertDesigner({
       platform={platform}
       onPlatform={setPlatform}
       switches={
-        alerts && switches.loaded
+        switches.loaded
           ? { stateOf: switches.stateOf, toggle: switches.toggle, busy: switches.busy }
           : undefined
       }
       custom={
-        alerts && switches.loaded
+        switches.loaded
           ? {
               rules: customRules(switches.rules),
               selectedId: rm?.rule.id ?? null,
@@ -1396,11 +1369,15 @@ export function AlertDesigner({
         brand={
           <>
             {designLine}
-            {design.built_in ? <BrandNote onDuplicate={() => setAskDuplicate(true)} /> : null}
+            {design.built_in ? (
+              <p className="m-0 text-[14px] text-text-3" data-testid="built-in-note">
+                Built-in. Apply saves your own copy.
+              </p>
+            ) : null}
           </>
         }
       />
-      {alerts && (
+      {
         <>
           <NewRuleDialog
             key={newRule ?? 0}
@@ -1441,17 +1418,7 @@ export function AlertDesigner({
             }
           />
         </>
-      )}
-      <DuplicateDialog
-        open={askDuplicate}
-        design={design}
-        onClose={() => setAskDuplicate(false)}
-        onDone={(d) => {
-          setAskDuplicate(false)
-          if (alerts) void alerts.adopt(d)
-          else go({ name: 'designer', id: d.id })
-        }}
-      />
+      }
       <Dialog
         open={leaving.pending !== null}
         onClose={leaving.stay}
@@ -1488,26 +1455,6 @@ export function AlertDesigner({
           </>
         }
       />
-    </div>
-  )
-}
-
-function BrandNote({ onDuplicate }: { onDuplicate: () => void }) {
-  return (
-    <div className="flex flex-col items-start gap-2.5 rounded-[14px] border border-line bg-surface-2 px-3.5 py-3">
-      <p className="text-[14.5px] leading-snug text-text-2">
-        <b className="font-semibold text-text">Built-in design.</b> It shows a small Ferrocast mark
-        on stream. Your edits stay a draft until you save your own copy.
-      </p>
-      <Button
-        size="sm"
-        variant="secondary"
-        className="max-[899px]:min-h-10"
-        icon={<Copy size={14} />}
-        onClick={onDuplicate}
-      >
-        Duplicate to edit
-      </Button>
     </div>
   )
 }
@@ -1883,6 +1830,7 @@ function StageView({
       {tab === 'motion' && <MotionSection {...props} stage={motion} />}
       {tab === 'sound' && <SoundSection {...props} />}
       {tab === 'when' && when}
+      {tab === 'advanced' && <FrameSection {...props} />}
       {tab === 'advanced' && <CssSection {...props} />}
       {tab === 'advanced' && customCode}
     </div>

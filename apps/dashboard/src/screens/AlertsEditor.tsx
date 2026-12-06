@@ -108,7 +108,6 @@ export function AlertsEditor({
       onReload={reloadLatest}
       alerts={{
         event,
-        noActive: active.data.design_id === null,
         liveId: active.data.design_id,
         adopt,
         apply,
@@ -143,7 +142,6 @@ function CustomRuleEditor({
       onReload={async () => undefined}
       alerts={{
         event,
-        noActive: false,
         liveId: null,
         adopt: async () => undefined,
         apply: async () => undefined,
