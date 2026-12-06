@@ -251,8 +251,12 @@ describe('Store pack window', () => {
       'BRB',
       'Ending',
     ])
+    // Vertical shots are shown whole, in the big frame and in the thumbnails.
+    expect(mainImg(d).className).toContain('object-contain')
+    for (const t of tabs(d)) expect(t.querySelector('img')!.className).toContain('object-contain')
     await act(async () => wide!.click())
     expect(tabs(d)).toHaveLength(5)
+    expect(mainImg(d).className).toContain('object-cover')
   })
 
   it('has no Wide/Vertical choice when the pack has only wide pictures', async () => {
@@ -282,6 +286,41 @@ describe('Store pack window', () => {
       'Chat boxMatches the theme',
       'Vertical tooFor Shorts and TikTok',
     ])
+  })
+
+  it('every scene the pack says it has has a thumbnail, wide and vertical', async () => {
+    const keys = ['starting_soon', 'in_game', 'just_chatting', 'brb', 'ending']
+    const base = await pack('viper')
+    const item: StoreItem = {
+      ...base,
+      assets: [
+        ...keys.map((k) => asset(`landscape-${k}.webp`)),
+        asset('landscape-alert.webp'),
+        ...keys.map((k) => asset(`vertical-${k}.webp`)),
+      ],
+      preview: {
+        ...base.preview,
+        design: {
+          kind: 'theme',
+          content: {
+            alert_design: 'store.viper.alert',
+            scenes: keys.map((key) => ({ key, name: key, layers: [{ kind: 'layer' }] })),
+          },
+        } as never,
+      },
+    }
+    const d = await render(props(item))
+    const counted = Number(
+      d.querySelector('[data-testid="store-get-tile"]')!.textContent!.match(/^(\d+) scenes/)![1],
+    )
+    const names = tabs(d).map((t) => t.textContent)
+    expect(names).toEqual(['Starting soon', 'In game', 'Just chatting', 'BRB', 'Ending', 'Alerts'])
+    expect(names.filter((n) => n !== 'Alerts')).toHaveLength(counted)
+    const vertical = d.querySelectorAll<HTMLButtonElement>(
+      '[aria-label="Preview shape"] button',
+    )[1]!
+    await act(async () => vertical.click())
+    expect(tabs(d)).toHaveLength(counted)
   })
 
   it('"Runs smooth on this PC" is one plain line', async () => {

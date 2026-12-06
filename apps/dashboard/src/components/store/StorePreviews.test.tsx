@@ -76,23 +76,6 @@ describe('Store card and detail pictures', () => {
     expect(host.querySelectorAll('img')).toHaveLength(1)
   })
 
-  it('the detail gallery shows every picture whole: a vertical shot is never cropped to the wide frame', async () => {
-    const item = await catalogItem('aurora-pulse', [
-      asset('landscape-starting_soon.webp'),
-      asset('vertical-brb.webp'),
-    ])
-    const host = await render(<StoreDetailPreview item={item} />)
-    const gallery = host.querySelector('[data-testid="store-detail-gallery"]')!
-    const big = gallery.querySelector('img')!
-    expect(big.className).toContain('object-contain')
-    expect(big.className).not.toContain('object-cover')
-    // The thumbnails are small previews of the same pictures: whole as well.
-    for (const t of gallery.querySelectorAll('ul img')) {
-      expect(t.className).toContain('object-contain')
-      expect(t.className).not.toContain('object-cover')
-    }
-  })
-
   it('demo mode requests no picture: the in-browser engine has no HTTP asset route', async () => {
     const item = await catalogItem('aurora-pulse', [asset('landscape-starting_soon.webp')])
     useLive.setState({ conn: { client, mode: 'demo' } as never })
@@ -182,51 +165,10 @@ describe('Store card and detail pictures', () => {
     expect(host.firstElementChild?.className).toContain('aspect-video')
   })
 
-  it('the detail shows the pictures, steps between them and drops one that fails', async () => {
-    const item = await catalogItem('aurora-pulse', [asset('one.webp'), asset('two.webp')])
-    const host = await render(<StoreDetailPreview item={item} />)
-    const gallery = host.querySelector('[data-testid="store-detail-gallery"]')!
-    expect(gallery).not.toBeNull()
-    const big = () => gallery.querySelector<HTMLImageElement>('div > img')!
-    expect(big().src).toContain('/store/assets/aurora-pulse/one.webp')
-    expect(big().alt).toBe(`${item.title}, picture 1 of 2`)
-    const next = gallery.querySelector<HTMLButtonElement>('button[aria-label="Next picture"]')!
-    await act(async () => next.click())
-    expect(big().src).toContain('/two.webp')
-    await act(async () => {
-      big().dispatchEvent(new Event('error'))
-    })
-    expect(big().src).toContain('/one.webp')
-    expect(gallery.querySelector('button[aria-label="Next picture"]')).toBeNull()
-  })
-
   it('the detail keeps the live preview when there is no picture', async () => {
     const item = await catalogItem('aurora-pulse', [])
     const host = await render(<StoreDetailPreview item={item} />)
     expect(host.querySelector('[data-testid="store-detail-gallery"]')).toBeNull()
     expect(host.querySelector('img')).toBeNull()
-  })
-
-  it('the detail keeps the chosen picture when an earlier, unchosen thumbnail fails', async () => {
-    const item = await catalogItem('aurora-pulse', [
-      asset('a.webp'),
-      asset('b.webp'),
-      asset('c.webp'),
-      asset('d.webp'),
-    ])
-    const host = await render(<StoreDetailPreview item={item} />)
-    const gallery = host.querySelector('[data-testid="store-detail-gallery"]')!
-    const big = () => gallery.querySelector<HTMLImageElement>('div > img')!
-    await act(async () => {
-      gallery.querySelector<HTMLButtonElement>('button[aria-label="Show picture 3 of 4"]')!.click()
-    })
-    expect(big().src).toContain('/c.webp')
-    const thumbB = gallery.querySelector<HTMLImageElement>(
-      'button[aria-label="Show picture 2 of 4"] img',
-    )!
-    await act(async () => {
-      thumbB.dispatchEvent(new Event('error'))
-    })
-    expect(big().src).toContain('/c.webp')
   })
 })

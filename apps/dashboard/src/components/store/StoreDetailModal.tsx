@@ -438,7 +438,9 @@ function Stage({ item }: { item: StoreItem }) {
                   draggable={false}
                   onError={() => fail(s.url)}
                   className={cx(
-                    'block aspect-video w-full rounded-[9px] bg-black object-cover outline-2 outline-offset-2 transition-opacity group-focus-visible:outline-[var(--fc-arc)]',
+                    'block aspect-video w-full rounded-[9px] bg-black outline-2 outline-offset-2 transition-opacity group-focus-visible:outline-[var(--fc-arc)]',
+                    // A vertical shot is shown whole in its wide frame, never cropped.
+                    activeShape === 'vertical' ? 'object-contain' : 'object-cover',
                     on
                       ? 'opacity-100 outline-white'
                       : 'opacity-65 outline-transparent hover:opacity-90',
