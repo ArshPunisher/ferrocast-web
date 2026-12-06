@@ -49,6 +49,7 @@ import {
   Skeleton,
   cx,
   toast,
+  useToastAvoid,
 } from '@ferrocast/ui'
 import { LoadError, PageHeader, Panel } from '../components/Panel'
 import { StoreCardPreview, StoreDetailPreview } from '../components/store/StorePreviews'
@@ -665,6 +666,10 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
     () => filterInstalled(installedFallback, search),
     [installedFallback, search],
   )
+  // The notices (Updated, Undid, Removed) sit above the installed rows instead of over their
+  // Update and Uninstall buttons, which are what a person reaches for right after one.
+  const installedListRef = useRef<HTMLUListElement>(null)
+  useToastAvoid(installedListRef, installedShown.length > 0, [installedShown.length])
 
   /** How many items each category holds (the rail's numbers), whatever the search says. */
   const counts = useMemo(() => {
@@ -944,7 +949,7 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                       No installed items match “{search.trim()}”. Clear the search to see them all.
                     </p>
                   ) : (
-                    <ul className="divide-y divide-line">
+                    <ul ref={installedListRef} className="divide-y divide-line">
                       {installedShown.map((rec) => (
                         <li
                           key={rec.item_id}

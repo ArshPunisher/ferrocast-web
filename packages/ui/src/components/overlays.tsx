@@ -1085,7 +1085,9 @@ export function Toaster() {
         !el.contains(activeEl) &&
         typeof activeEl.matches === 'function' &&
         activeEl.matches(
-          'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled]), [contenteditable="true"], [contenteditable=""]',
+          // Anything the person is using: typing fields, and buttons and links too, so a notice
+          // never sits over the control they just reached (a row's Uninstall, an Update).
+          'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), a[href], summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [contenteditable="true"], [contenteditable=""]',
         ) &&
         !activeEl.closest('dialog:not([open])') &&
         isToastAvoidElementVisible(activeEl) &&

@@ -133,6 +133,37 @@ test.describe('Community Theme Store (R37)', () => {
     await page.getByTestId('store-undo-bar').getByRole('button', { name: 'Undo' }).click()
     await expect(page.getByTestId('installed-row-aurora-pulse').getByText('v1.2.0')).toBeVisible()
 
+    // The notices of the Update and Undo steps are up. Outside their cards they take no clicks:
+    // the gap between two cards and the strip under the stack belong to the page.
+    const cards = page.getByRole('region', { name: 'Notifications' }).getByRole('status')
+    await expect(cards).not.toHaveCount(0)
+    const reach = await page.evaluate(() => {
+      const section = document.querySelector('section[aria-label="Notifications"]')!
+      const rects = [...section.querySelectorAll('[role="status"],[role="alert"]')]
+        .map((c) => c.getBoundingClientRect())
+        .sort((a, b) => a.top - b.top)
+      const first = rects[0]!
+      const last = rects[rects.length - 1]!
+      const x = first.left + first.width / 2
+      const probes = [
+        ['under the stack', x, last.bottom + 3],
+        ['beside the stack', first.left - 6, (first.top + last.bottom) / 2],
+        ...(rects.length > 1
+          ? ([['between two cards', x, (rects[0]!.bottom + rects[1]!.top) / 2]] as const)
+          : []),
+      ] as const
+      return probes
+        .filter(([, px, py]) => px > 0 && py > 0 && py < innerHeight)
+        .map(([name, px, py]) => ({
+          name,
+          inside: !!document
+            .elementsFromPoint(px, py)[0]
+            ?.closest('section[aria-label="Notifications"]'),
+        }))
+    })
+    expect(reach.length).toBeGreaterThan(0)
+    for (const r of reach) expect(r.inside, `${r.name} must pass clicks through`).toBe(false)
+
     // Tampered/bad signature catalog error shows error while installed item remains removable.
     await page.evaluate(() => {
       window.__ferrocastDemo?.setStoreFault('bad_signature')
@@ -140,17 +171,8 @@ test.describe('Community Theme Store (R37)', () => {
     await page.getByRole('button', { name: 'Refresh catalog' }).click()
     await expect(page.getByText(/signature isn’t valid/)).toBeVisible()
     await expect(page.getByTestId('installed-row-aurora-pulse')).toBeVisible()
-    // The notice of the Undo above is still on screen in the bottom-right corner, over the
-    // Uninstall button. In CI the click landed on the notice and the row was never removed.
-    // Close what is showing; a notice that times out by itself meanwhile is just as good, so the
-    // block repeats until none is left instead of counting them up front.
-    const closeNotice = page
-      .getByRole('region', { name: 'Notifications' })
-      .getByRole('button', { name: 'Close notification' })
-    await expect(async () => {
-      if ((await closeNotice.count()) > 0) await closeNotice.first().click({ timeout: 1500 })
-      expect(await closeNotice.count()).toBe(0)
-    }).toPass({ timeout: 20_000 })
+    // Straight to Uninstall with the notices of the steps above still on screen, as a person
+    // does: the notices keep clear of the row's buttons, so the click reaches the button.
     await page
       .getByTestId('installed-row-aurora-pulse')
       .getByRole('button', { name: 'Uninstall' })
@@ -161,6 +183,63 @@ test.describe('Community Theme Store (R37)', () => {
     await page.evaluate(() => {
       window.__ferrocastDemo?.setStoreFault(null)
     })
+  })
+
+  test('a notice never covers the Update and Uninstall buttons of an installed row', async ({
+    page,
+  }) => {
+    // A short window, where the stack and the end of the page share the same corner.
+    await page.setViewportSize({ width: 1280, height: 380 })
+    await open(page, 'store', 'autoplay=0&latency=0')
+    await expect(page.getByTestId('store-card-aurora-pulse')).toBeVisible()
+    await page.evaluate(() => {
+      window.location.hash = `#/store?link=${encodeURIComponent('ferrocast://store/install/aurora-pulse')}`
+    })
+    await page
+      .getByRole('button', { name: 'Inspect', exact: true })
+      .or(page.getByRole('button', { name: 'Confirm & Install' }))
+      .first()
+      .waitFor()
+    await page.getByRole('button', { name: 'Confirm & Install' }).click()
+    // "Installed" is on screen now; bring the row's buttons into view while it still is.
+    const notices = page.getByRole('region', { name: 'Notifications' }).getByRole('status')
+    await expect(notices.first()).toBeVisible()
+    const uninstall = page
+      .getByTestId('installed-row-aurora-pulse')
+      .getByRole('button', { name: 'Uninstall' })
+    await uninstall.scrollIntoViewIfNeeded()
+    // Park the row's buttons right where the stack sits, the corner a notice would take.
+    await page.evaluate(() => {
+      const b = [...document.querySelectorAll('[data-testid="installed-row-aurora-pulse"] button')]
+        .find((x) => x.textContent?.trim() === 'Uninstall')!
+        .getBoundingClientRect()
+      window.scrollBy(0, b.bottom - (window.innerHeight - 40))
+    })
+    await expect(notices.first()).toBeVisible()
+    // While a notice is still showing (they last a few seconds), none of them is over the button.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const b = [
+              ...document.querySelectorAll('[data-testid="installed-row-aurora-pulse"] button'),
+            ]
+              .find((x) => x.textContent?.trim() === 'Uninstall')!
+              .getBoundingClientRect()
+            const cards = [
+              ...document.querySelectorAll('section[aria-label="Notifications"] [role="status"]'),
+            ]
+            return {
+              shown: cards.length > 0,
+              over: cards.some((c) => {
+                const r = c.getBoundingClientRect()
+                return r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top
+              }),
+            }
+          }),
+        { timeout: 2500 },
+      )
+      .toEqual({ shown: true, over: false })
   })
 
   test('renders cleanly at 375px mobile width and supports keyboard + Escape close', async ({
