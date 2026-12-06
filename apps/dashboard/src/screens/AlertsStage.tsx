@@ -90,6 +90,7 @@ import {
 import { useAction, useClient, useResource } from '../lib/hooks'
 import { previewMediaUrl } from '../lib/media-url'
 import { href } from '../lib/router'
+import { usePreviewSound } from '../lib/preview-sound'
 import { useLive } from '../lib/store'
 import { useLeaveGuard } from '../lib/unsaved'
 
@@ -210,7 +211,7 @@ export function AlertsStage() {
 
   const [rightTab, setRightTab] = useState<RightTab>('look')
   const [scene, setScene] = useState<Scene>('game')
-  const [previewSound, setPreviewSound] = useState(false)
+  const [previewSound, setPreviewSound] = usePreviewSound()
   const [customReplay, setCustomReplay] = useState(0)
   const [testAmount, setTestAmount] = useState<number | null>(null)
   const [selectedVarId, setSelectedVarId] = useState<string>('')

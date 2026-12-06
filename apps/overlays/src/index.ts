@@ -35,6 +35,7 @@ export { IN as ANIM_IN_FRAMES, OUT as ANIM_OUT_FRAMES, textAnimation } from './d
 export { sparkSvg } from './design/spark'
 export { mountMotionSwatch, type MotionSwatch, type SwatchKind } from './design/motion-swatch'
 export { unlockImpactAudio } from './design/impact-sound'
+export { installAudioUnlock } from './design/audio-unlock'
 export { playScreenSound, unlockScreenAudio, type Playing } from './design/screen-sounds'
 export { FX_PALETTE } from './design/fx'
 

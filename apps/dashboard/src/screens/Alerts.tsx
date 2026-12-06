@@ -69,6 +69,7 @@ import { VariationCards } from '../components/alerts/VariationCards'
 import { useAction, useClient, useResource } from '../lib/hooks'
 import { href } from '../lib/router'
 import { useUnsavedWarning } from '../lib/unsaved'
+import { usePreviewSound } from '../lib/preview-sound'
 import { useLive } from '../lib/store'
 import { previewMediaUrl } from '../lib/media-url'
 import { MediaPicker } from '../components/MediaPicker'
@@ -524,7 +525,7 @@ function RuleEditor({
   )
   const [previewStatus, setPreviewStatus] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<{ message: string; hint?: string } | null>(null)
-  const [sound, setSound] = useState(false)
+  const [sound, setSound] = usePreviewSound()
   const [replay, setReplay] = useState(0)
   const reduce = useReducedMotion()
   // A different rule replaces the draft. The same rule changing underneath (saved, or

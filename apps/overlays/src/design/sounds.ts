@@ -111,6 +111,21 @@ export function preloadBuiltins(names: readonly BuiltinSound[]): void {
   }
 }
 
+/**
+ * True once the context is running. A suspended one (made outside a click) is woken and
+ * given a moment; if it still won't run the sound is dropped, never queued: a source started
+ * on a blocked context comes out seconds late, or in a burst with the next ones.
+ */
+function running(a: AudioContext): Promise<boolean> {
+  if (a.state === 'running') return Promise.resolve(true)
+  const woke = a
+    .resume()
+    .then(() => a.state === 'running')
+    .catch(() => false)
+  const gaveUp = new Promise<boolean>((r) => setTimeout(() => r(false), 600))
+  return Promise.race([woke, gaveUp])
+}
+
 let current: { src: AudioBufferSourceNode; gain: GainNode } | null = null
 /** Bumped by every exclusive play and every stop: a preview still loading then never starts. */
 let generation = 0
@@ -140,8 +155,8 @@ export function playBuiltin(name: BuiltinSound, volume: number, exclusive = fals
   if (exclusive) stopBuiltin()
   const gen = generation
   const gainValue = Math.max(0, Math.min(100, Number.isFinite(volume) ? volume : 70)) / 100
-  void load(a, url).then((buf) => {
-    if (!buf || (exclusive && gen !== generation)) return
+  void Promise.all([load(a, url), running(a)]).then(([buf, ok]) => {
+    if (!buf || !ok || (exclusive && gen !== generation)) return
     try {
       const src = a.createBufferSource()
       const gain = a.createGain()

@@ -87,6 +87,7 @@ import { CustomCodeSection } from '../components/design/CustomCodeSection'
 import { ruleToDesign } from '../lib/rule-design'
 import { reorderLooks, reorderLooksAt } from '../lib/look-weight'
 import { newLookId } from '../lib/ids'
+import { usePreviewSound } from '../lib/preview-sound'
 import {
   DeleteRuleDialog,
   NewRuleDialog,
@@ -369,24 +370,8 @@ export function AlertDesigner({
   // A screenshot of the streamer's own scene to preview over (an object URL, never uploaded).
   const [shot, setShot] = useState<string | null>(null)
   useEffect(() => () => void (shot && URL.revokeObjectURL(shot)), [shot])
-  // On unless the streamer muted it last time (the preview used to start muted every time).
-  const [sound, setSoundState] = useState(() => {
-    try {
-      return localStorage.getItem('fc.previewSound') !== '0'
-    } catch {
-      return true
-    }
-  })
-  const setSound = (f: (v: boolean) => boolean) =>
-    setSoundState((v) => {
-      const next = f(v)
-      try {
-        localStorage.setItem('fc.previewSound', next ? '1' : '0')
-      } catch {
-        // ignore
-      }
-      return next
-    })
+  // On unless the streamer muted it last time (shared with the classic editor).
+  const [sound, setSound] = usePreviewSound()
   // How the preview is framed: the alert box large (Fit) or the whole 1080p scene (Real size).
   const [framing, setFramingState] = useState<'fit' | 'scene'>(() => {
     try {
