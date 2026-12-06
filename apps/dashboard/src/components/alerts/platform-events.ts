@@ -3,6 +3,7 @@ import {
   EVENT_SAMPLE,
   EVENT_TEXT,
   MAX_VARIATIONS,
+  PLATFORMS,
   SUGGESTED_SOUND,
   baseLook,
   looksFor,
@@ -165,6 +166,22 @@ export function newRuleName(spec: PlatformEventSpec, platform: AlertPlatform): s
   return `${spec.label} (${ALERT_PLATFORM_LABEL[platform]})`
 }
 
+// The ids the event switches make: a starter rule's (`tip`), a platform's copy of it (`tip_kick`,
+// and a copy of a copy), and the same with the time-and-count tail a taken id gets
+// (`tip_kick-lq3x-1`). Anything else that merely starts with a starter's name (`tip_big`,
+// `follow-vip`) is somebody's own rule.
+const STANDARD_RULE = new RegExp(
+  `^(follow|sub|gift|bits|superchat|tip|raid|redeem)(_(${PLATFORMS.join('|')}))*(-[a-z0-9]+-\\d+)?$`,
+)
+
+/** A rule the event switches manage (see above); every other rule is a custom rule. */
+export function isStandardRule(r: Pick<AlertRule, 'id'>): boolean {
+  return !isNewRule(r) && STANDARD_RULE.test(r.id)
+}
+
+/** A rule made with New rule in the editor (its id starts with `custom-`). */
+export const isNewRule = (r: Pick<AlertRule, 'id'>): boolean => r.id.startsWith('custom')
+
 /** True when `rule` answers `ruleKind` on `platform` (an empty platform list answers them all). */
 function answers(rule: AlertRule, platform: AlertPlatform, ruleKind: string): boolean {
   return (
@@ -196,9 +213,12 @@ export function resolvePlatformRule(
   platform: AlertPlatform,
   ruleKind: string,
 ): AlertRule | null {
+  // A rule made with New rule has its own switch and editor: the event's switch and looks never
+  // write it, even when the starter rule is off and that rule is what answers.
+  const own = rules.filter((r) => !isNewRule(r))
   return (
-    enginePlatformRule(rules, platform, ruleKind) ??
-    rules.find((r) => answers(r, platform, ruleKind)) ??
+    enginePlatformRule(own, platform, ruleKind) ??
+    own.find((r) => answers(r, platform, ruleKind)) ??
     null
   )
 }

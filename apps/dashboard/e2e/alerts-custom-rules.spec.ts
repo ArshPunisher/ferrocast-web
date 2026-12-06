@@ -94,6 +94,31 @@ test.describe('custom rules in the A2 editor', () => {
     await expect(save).toBeDisabled()
   })
 
+  // Review #11: with the starter Tip rule off, the Tip switch picked the custom Tip rule as "the"
+  // rule for the event and split or switched that one instead.
+  test('an event switch never rewrites a custom rule of the same kind', async ({ page }) => {
+    await open(page, 'alerts')
+    await newRule(page, 'Big tips', 'Tip')
+    const before = (await rules(page)).find((r) => r.name === 'Big tips')!
+    await page
+      .getByRole('navigation', { name: 'Alert events' })
+      .getByRole('button', { name: /^Tip/ })
+      .first()
+      .click()
+    const sw = events(page).getByRole('switch', { name: 'Tip alerts' })
+    await sw.click()
+    await expect(sw).toHaveAttribute('aria-checked', 'false')
+    await sw.click()
+    await expect(sw).toHaveAttribute('aria-checked', 'true')
+    const after = await rules(page)
+    const mine = after.find((r) => r.id === before.id)!
+    expect(mine).toMatchObject({ enabled: true, kinds: before.kinds, platforms: before.platforms })
+    expect(after.filter((r) => r.name === 'Big tips')).toHaveLength(1)
+    expect(after.filter((r) => r.kinds.includes('tip') && r.id.startsWith('custom-'))).toHaveLength(
+      1,
+    )
+  })
+
   test('rename, switch and delete a custom rule', async ({ page }) => {
     await open(page, 'alerts')
     await newRule(page, 'Tip jar', 'Tip')

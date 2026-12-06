@@ -28,6 +28,7 @@ import {
   ALERT_PLATFORM_LABEL,
   enginePlatformRule,
   eventRuleWriteMode,
+  isNewRule,
   newRuleName,
   resolvePlatformRule,
   rulesAfterClone,
@@ -130,7 +131,11 @@ export function useEventSwitches(
       // Off means nothing fires: another enabled rule further down the list that also answers
       // this event here would still raise it, so it is turned off for this platform too.
       for (let guard = 0; !next && guard < current.length + 4; guard += 1) {
-        const still = enginePlatformRule(after, t.platform, t.spec.ruleKind)
+        const still = enginePlatformRule(
+          after.filter((r) => !isNewRule(r)),
+          t.platform,
+          t.spec.ruleKind,
+        )
         if (!still) break
         after = await writeRule(after, still, t, { enabled: false })
       }
