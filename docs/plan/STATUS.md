@@ -11,7 +11,7 @@
   (one of eight ids). Additive, built-in only: save/import of a user design with one gives 422
   (`media.graphic`), Duplicate and Alerts-page saves swap it for the event art. Design format
   number, relay and dashboard inspector are unchanged. See `docs/API.md` in the engine repo.
-- **Font:** Montserrat 800 (latin and latin-ext, OFL, bundled; the rupee sign is in latin-ext).
+- **Font:** Montserrat, every weight 100 to 900 (one variable font each for latin and latin-ext, OFL, bundled, `font-display: swap`; the rupee sign is in latin-ext). It was ExtraBold only, so a design or the designer's Weight slider asking for another weight got the 800 face. The character alerts still use 800. Italic is not bundled (the browser slants it).
 - **Checks:** designs, api, overlays and dashboard unit tests; Rust catalogue check
   (`real_catalogue_loads_whole`, ignored, needs `FERROCAST_CATALOG_FILE`). Screenshots of all
   eight (follow, sub, tip, raid; dark and white; 375 px) in `design/builtin-alerts8-shots/`.

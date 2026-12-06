@@ -35,7 +35,15 @@ export async function mountDemo(
   const engine = new DemoEngine({ autoplay: false, latencyMs: 0, setupDone: true, ...opts })
   const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
   await prepare?.(client, engine)
-  useLive.setState({ conn: { mode: 'local', client, socket: () => null } as never })
+  // A cloud mode demo is a cloud connection (as `boot.ts` makes it), from the first render.
+  useLive.setState({
+    conn: {
+      mode: 'local',
+      client,
+      socket: () => null,
+      ...(opts.cloudMode ? { cloud: true } : {}),
+    } as never,
+  })
   const host = document.body.appendChild(document.createElement('div'))
   const root: Root = createRoot(host)
   await act(async () => {

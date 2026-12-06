@@ -1,12 +1,14 @@
 // The bot in cloud mode (ferrocast docs/CLOUD.md §6): one switch. It speaks as your own
 // channel account in the channels connected on the Cloud page, with the commands and timers
-// on this page; Ferrocast's servers run it, so no PC needs to be on.
+// on this page; Ferrocast's servers run it, so no PC needs to be on. The cloud bot is Pro
+// only: without Pro the whole Bot page is the locked state below (the saved settings are kept
+// on the servers and come back with Pro).
 
 import { useState } from 'react'
-import { Robot } from '@phosphor-icons/react'
+import { Lock, Robot, Sparkle } from '@phosphor-icons/react'
 import { cloudBotApi, describeError, type CloudBotView } from '@ferrocast/api'
-import { Badge, Skeleton, Switch, toast } from '@ferrocast/ui'
-import { LoadError, Panel } from '../Panel'
+import { Badge, ProBadge, Skeleton, Switch, toast } from '@ferrocast/ui'
+import { LoadError, PageHeader, Panel } from '../Panel'
 import { useClient, useResource } from '../../lib/hooks'
 import { href } from '../../lib/router'
 
@@ -103,5 +105,44 @@ export function CloudModeBotPanel({ className }: { className?: string }) {
         </div>
       )}
     </Panel>
+  )
+}
+
+/**
+ * The Bot page of a cloud account without Pro: what Pro adds, where to get it, and that
+ * nothing saved is lost. The PC's own bot is free and not on this page.
+ */
+export function CloudBotLocked() {
+  return (
+    <div>
+      <PageHeader
+        title="Bot"
+        description="Commands and timers that answer chat for you, from Ferrocast’s servers."
+      />
+      <Panel id="cloud-bot-locked" title="The cloud bot is part of Pro" actions={<ProBadge />}>
+        <div className="flex flex-col items-start gap-3" data-testid="cloud-bot-locked">
+          <div className="flex items-start gap-3">
+            <Lock
+              size={22}
+              weight="duotone"
+              className="mt-0.5 shrink-0 text-accent-text"
+              aria-hidden="true"
+            />
+            <p className="min-w-0 text-[15px] text-text-2">
+              With Pro the bot answers your commands and posts your timers on Twitch and Kick with
+              your PC off. Anything you saved is kept and comes back when you have Pro. The free
+              Ferrocast app on your PC keeps its own bot.
+            </p>
+          </div>
+          <a
+            href={href({ name: 'plans' })}
+            className="fc-press inline-flex h-9 items-center gap-1.5 rounded-control border border-line-strong bg-surface-3 px-3.5 text-[14.5px] font-semibold text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none max-sm:min-h-11"
+          >
+            <Sparkle size={15} aria-hidden="true" />
+            See Pro plans
+          </a>
+        </div>
+      </Panel>
+    </div>
   )
 }

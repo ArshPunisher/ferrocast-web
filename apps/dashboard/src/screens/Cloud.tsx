@@ -114,7 +114,7 @@ export function Cloud({ connected }: { connected?: string | undefined }) {
     <div>
       <PageHeader
         title="Cloud mode"
-        description="Alerts, overlays, chat, tips, goals and the bot run on Ferrocast’s servers. No PC needed. Twitch and Kick are free; YouTube is part of Pro."
+        description="Alerts, overlays, chat, tips, goals and the bot run on Ferrocast’s servers. No PC needed. Twitch and Kick are free. The cloud bot and YouTube are part of Pro."
         actions={
           <Button variant="ghost" icon={<Desktop size={17} />} onClick={usePc}>
             Use my PC instead

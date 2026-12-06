@@ -117,6 +117,11 @@ export interface CloudBotView {
    * `pro_available`.
    */
   pro_available?: boolean
+  /**
+   * Cloud mode's Bot page only (CLOUD.md §6): the account has Pro. The cloud bot is Pro only:
+   * `false` means locked (`enabled` is false too, and every other bot route answers 402).
+   */
+  pro?: boolean
   sync: CloudBotSync
   /**
    * Cloud mode's Bot page only (CLOUD.md §11): YouTube is bound to the account's Pro
@@ -168,6 +173,16 @@ export function cloudChannel(
   p: CloudBotPlatform,
 ): CloudBotChannel | null {
   return v.channels.find((c) => c.platform === p) ?? null
+}
+
+/** Cloud mode's Bot page is locked: the account has no Pro (its saved settings are kept). */
+export function cloudBotLocked(v: Pick<CloudBotView, 'pro'>): boolean {
+  return v.pro === false
+}
+
+/** The answer that says "the cloud bot is part of Pro" (402 `pro_required`). */
+export function isProRequired(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 402 && e.code === 'pro_required'
 }
 
 /** Whether the switch may go on: at least one channel is ready. */

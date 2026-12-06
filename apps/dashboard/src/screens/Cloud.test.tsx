@@ -21,8 +21,8 @@ describe('Cloud mode page', () => {
     await waitFor(() => /Free limits/.test(pageText()), 'usage')
     expect(pageText()).toMatch(/sleeps until you open the dashboard again/)
     expect(pageText()).not.toMatch(/until you sign in again/)
-    // The header does not promise "free" for YouTube, which is part of Pro.
+    // The header does not promise "free" for YouTube or the bot, which are part of Pro.
     expect(pageText()).not.toMatch(/No PC needed, and it’s free/)
-    expect(pageText()).toMatch(/YouTube is part of Pro/)
+    expect(pageText()).toMatch(/The cloud bot and YouTube are part of Pro/)
   })
 })

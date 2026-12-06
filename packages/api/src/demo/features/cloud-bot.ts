@@ -67,10 +67,10 @@ export class DemoCloudBot implements DemoFeature {
     moderation: boolean
   } | null = null
 
-  /** `free`: cloud mode (`?web=cloud`), where the bot is part of the free cloud (CLOUD.md §6). */
+  /** `cloud`: cloud mode (`?web=cloud`): the account's own bot, Pro only (CLOUD.md §6). */
   constructor(
     private readonly pro: () => ProView,
-    private readonly free: () => boolean = () => false,
+    private readonly cloud: () => boolean = () => false,
   ) {
     this.channels = [this.twitchReady()]
   }
@@ -164,20 +164,36 @@ export class DemoCloudBot implements DemoFeature {
     }
   }
 
+  /** Pro is active (cloud mode: the account's; the PC: with the feature on the relay). */
   private on(): boolean {
-    if (this.free()) return true
     const p = this.pro()
-    return p.active && p.features.cloud_bot
+    return this.cloud() ? p.active : p.active && p.features.cloud_bot
   }
 
   private gate(): void {
-    if (!this.on())
-      throw new HttpError(
-        402,
-        'pro_required',
-        'This runs on Ferrocast’s servers and is part of Pro.',
-        'See Settings › Pro. Everything free in Ferrocast stays free.',
-      )
+    if (!this.on()) throw this.locked()
+  }
+
+  /** 402 `pro_required`: what the relay says (cloud mode) or the PC's engine does. */
+  private locked(): HttpError {
+    return this.cloud()
+      ? new HttpError(
+          402,
+          'pro_required',
+          'The cloud bot is part of Pro.',
+          'See Plans on the Account page. Your bot settings are kept and come back with Pro.',
+        )
+      : new HttpError(
+          402,
+          'pro_required',
+          'This runs on Ferrocast’s servers and is part of Pro.',
+          'See Settings › Pro. Everything free in Ferrocast stays free.',
+        )
+  }
+
+  /** Cloud mode's commands, timers and config: Pro only, like the relay (CLOUD.md §6). */
+  requireCloudPro(): void {
+    if (this.cloud()) this.gate()
   }
 
   private ready(): boolean {
@@ -185,10 +201,13 @@ export class DemoCloudBot implements DemoFeature {
   }
 
   private view(): CloudBotView {
-    const on = this.enabled && this.ready()
+    // Cloud mode without Pro: whatever was saved, nothing answers (the saved switch stays).
+    const entitled = !this.cloud() || this.on()
+    const enabled = this.enabled && entitled
+    const on = enabled && this.ready()
     const who = on ? (this.onDuty ? 'cloud' : 'desktop') : 'off'
     return clone({
-      enabled: this.enabled,
+      enabled,
       duty: {
         who,
         since: on ? (this.onDuty ? this.since : Date.now() - 3 * 3_600_000) : null,
@@ -203,7 +222,8 @@ export class DemoCloudBot implements DemoFeature {
       available: { twitch: true, kick: true, youtube: true },
       limits: { ...CLOUD_BOT_LIMITS, youtube_daily_units: DEMO_YOUTUBE_UNITS },
       pro_available: true,
-      sync: this.enabled
+      ...(this.cloud() ? { pro: entitled } : {}),
+      sync: enabled
         ? { state: 'synced', version: 14, synced_at: Date.now() - 3_600_000, error: null }
         : { state: 'off', version: 14, synced_at: null, error: null },
     } satisfies CloudBotView)
@@ -266,6 +286,9 @@ export class DemoCloudBot implements DemoFeature {
   route(method: string, seg: string[], body: unknown): Routed {
     if (seg[0] !== 'pro' || seg[1] !== 'bot') return NOT_MINE
     const rest = seg.slice(2)
+    // Cloud mode's Bot page still loads without Pro: locked (`pro: false`, nothing on duty), so
+    // it can say so. The saved switch is kept for when Pro is back.
+    if (this.cloud() && !this.on() && rest.length === 0 && method === 'GET') return this.view()
     this.gate()
     if (rest.length === 0 && method === 'GET') {
       this.settle()
