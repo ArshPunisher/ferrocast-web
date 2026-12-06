@@ -86,18 +86,18 @@ test.describe('Studio collections, profiles, preview aspect & toggle pills', () 
     await page.getByRole('button', { name: /^profile:/ }).click()
     const item = page.getByRole('menuitem', { name: 'New profile' })
     await expect(item).toBeVisible()
-    const stackTop = () =>
-      page.evaluate(
-        () =>
-          document.querySelector('section[aria-label="Notifications"]')!.getBoundingClientRect()
-            .top,
-      )
-    // Let the stack settle for the open menu, then let the pointer reach an item.
-    await page.waitForTimeout(600)
-    const before = await stackTop()
+    // Let the pointer reach the item, and give the notices time to move, if they are going to.
     await item.hover()
     await page.waitForTimeout(600)
-    expect(await stackTop(), 'the notices moved when the pointer reached a menu item').toBe(before)
+    // What the pointer is over is the item itself, not a notice that moved on top of it.
+    const topmost = await item.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      return hit === el || el.contains(hit)
+        ? 'item'
+        : (hit?.closest('section')?.getAttribute('aria-label') ?? 'other')
+    })
+    expect(topmost, 'a notice moved over the menu item').toBe('item')
     await item.click()
     await expect(dialog.getByRole('textbox')).toBeVisible()
   })
