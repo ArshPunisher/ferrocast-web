@@ -25,12 +25,14 @@ test('each weight from 100 to 900 is its own width, and the rupee sign is in the
   page,
 }) => {
   await open(page)
+  // Measured big: on Linux the browser rounds each glyph's advance to whole pixels, so at 40px
+  // two neighbouring weights can come out the same width although the font differs.
   const widths = await page.evaluate(async () => {
     const out: Record<number, number> = {}
     const c = document.createElement('canvas').getContext('2d')!
     for (let w = 100; w <= 900; w += 100) {
-      await document.fonts.load(`${w} 40px Montserrat`, 'Ferrocast ₹3,999')
-      c.font = `${w} 40px Montserrat`
+      await document.fonts.load(`${w} 400px Montserrat`, 'Ferrocast ₹3,999')
+      c.font = `${w} 400px Montserrat`
       out[w] = c.measureText('Ferrocast tips ₹3,999').width
     }
     return out
