@@ -77,8 +77,8 @@ import sairaBold from '../fonts/saira-condensed/saira-condensed-latin-700-normal
 import nunito from '../fonts/nunito/nunito-latin-wght-normal.woff2?url'
 import italiana from '../fonts/italiana/italiana-latin-400-normal.woff2?url'
 import jost from '../fonts/jost/jost-latin-wght-normal.woff2?url'
-import montserrat800 from '../fonts/montserrat/montserrat-latin-800-normal.woff2?url'
-import montserrat800Ext from '../fonts/montserrat/montserrat-latin-ext-800-normal.woff2?url'
+import montserrat from '../fonts/montserrat/montserrat-latin-wght-normal.woff2?url'
+import montserratExt from '../fonts/montserrat/montserrat-latin-ext-wght-normal.woff2?url'
 
 const LATIN =
   'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'
@@ -173,9 +173,10 @@ export const DESIGN_FONT_FACES: readonly Face[] = [
   { family: 'Nunito', url: nunito, weight: '200 1000' },
   { family: 'Italiana', url: italiana, weight: '400' },
   { family: 'Jost', url: jost, weight: '100 900' },
-  // The built-in character alerts' headline (ExtraBold only; 4.2).
-  { family: 'Montserrat', url: montserrat800, weight: '800', range: LATIN },
-  { family: 'Montserrat', url: montserrat800Ext, weight: '800', range: LATIN_EXT },
+  // Montserrat, every weight (one variable font per subset). The built-in character alerts
+  // use ExtraBold (4.2); the designer offers 300 to 900, and a design may name 100 to 900.
+  { family: 'Montserrat', url: montserrat, weight: '100 900', range: LATIN },
+  { family: 'Montserrat', url: montserratExt, weight: '100 900', range: LATIN_EXT },
 ]
 
 let done = false

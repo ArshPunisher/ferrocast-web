@@ -54,6 +54,33 @@ describe('design fonts', () => {
     expect(DESIGN_FONTS.length).toBeGreaterThanOrEqual(15)
   })
 
+  it('Montserrat covers every weight, so none is a stretched face or a faux bold', () => {
+    const faces = DESIGN_FONT_FACES.filter((f) => f.family === 'Montserrat')
+    // Latin and Latin Extended (the rupee sign), each a variable font from 100 to 900.
+    expect(faces.map((f) => f.weight)).toEqual(['100 900', '100 900'])
+    expect(faces.every((f) => !!f.range)).toBe(true)
+    const [lo, hi] = faces[0]!.weight.split(' ').map(Number) as [number, number]
+    // Every weight the designer offers (300 to 900, steps of 50), and every one a design names.
+    const asked = new Set<number>()
+    for (let w = 300; w <= 900; w += 50) asked.add(w)
+    for (const d of [
+      ...BUILTINS,
+      ...FLOW_STORE_PACKS.flatMap((p) => p.designs as unknown as Design[]),
+    ])
+      if (d.kind === 'alert')
+        for (const e of Object.values(d.content.events))
+          for (const v of e?.variations ?? [])
+            if (v.look.font.family === 'Montserrat') asked.add(v.look.font.weight)
+    for (const w of asked) expect(w >= lo && w <= hi, `weight ${w}`).toBe(true)
+    // Exactly these two files ship (the licence and woff2 headers are checked below).
+    const dir = `${process.cwd()}/src/fonts/montserrat`
+    expect(
+      readdirSync(dir)
+        .filter((n) => n.endsWith('.woff2'))
+        .sort(),
+    ).toEqual(['montserrat-latin-ext-wght-normal.woff2', 'montserrat-latin-wght-normal.woff2'])
+  })
+
   it("turns End Credits' 'system' into the system UI stack, not a font called system", () => {
     const stack = fontStack('system')
     expect(stack).not.toContain("'system'")
