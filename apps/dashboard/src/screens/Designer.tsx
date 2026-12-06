@@ -49,6 +49,7 @@ import {
   type DesignVariation,
   type EventKey,
   type Media,
+  type Platform,
   withSuggestedSounds,
 } from '@ferrocast/api'
 import {
@@ -79,9 +80,16 @@ import { Timeline } from '../components/design/Timeline'
 import { EventList } from '../components/design/EventList'
 import { useEventSwitches } from '../components/design/event-switches'
 import { ruleTargets } from '../lib/event-switch'
+import { customRules, standardRuleFor } from '../lib/custom-rules'
+import { ruleToDesign } from '../lib/rule-design'
+import {
+  DeleteRuleDialog,
+  NewRuleDialog,
+  RenameRuleDialog,
+} from '../components/design/CustomRuleDialogs'
 import { mergePlatformLooks, platformLookCount } from '../lib/platform-looks'
 import { migrateRuleChance } from '../lib/rule-chance'
-import { connectedAlertPlatforms } from '../components/alerts/platform-events'
+import { connectedAlertPlatforms, type AlertPlatform } from '../components/alerts/platform-events'
 import { useLive } from '../lib/store'
 import { MotionSection, type MotionStage } from '../components/design/motion'
 import {
@@ -278,6 +286,14 @@ export interface AlertsMode {
   adopt: (copy: Design) => Promise<void>
   /** Every alert rule (their old Chance values are moved onto the design's looks on opening). */
   rules: AlertRule[]
+  /** A custom rule is open: the editor edits its looks, and Save writes the rule. */
+  rule?: { rule: AlertRule; platforms: AlertPlatform[] } | undefined
+  /** The page keeps its own copy of the rules: told when they change here. */
+  onRules: (rules: AlertRule[]) => void
+  /** The open rule was saved: the page's copy of the rule and of what the editor shows. */
+  onRuleSaved: (rule: AlertRule, design: AlertDesign) => void
+  /** Media, for converting the rule's looks. */
+  media: readonly Media[]
 }
 
 export function AlertDesigner({
@@ -322,7 +338,7 @@ export function AlertDesigner({
       // ignore
     }
     const shown = eventsFor(f)
-    if (shown.length > 0 && !shown.includes(ev)) {
+    if (!rm && shown.length > 0 && !shown.includes(ev)) {
       setEv(shown[0]!)
       setVi(0)
     }
@@ -376,9 +392,11 @@ export function AlertDesigner({
   const [tick, setTick] = useState<StageTick | null>(null)
   const media = useResource((c) => c.media())
   const stage = useRef<StageHandle>(null)
+  const switches = useEventSwitches(platform, alerts !== undefined, alerts?.onRules)
+  const rm = alerts?.rule ?? null
   const {
-    save,
-    busy: saving,
+    save: saveDesign,
+    busy: designSaving,
     notice,
   } = useDesignSave(
     design,
@@ -391,9 +409,33 @@ export function AlertDesigner({
   )
   const dirty = JSON.stringify(draft) !== JSON.stringify(design)
   const leaving = useLeaveGuard(dirty)
+  // A custom rule is saved through the rules API (its looks are the rule's variations).
+  const saveRule = async (d: AlertDesign): Promise<Design | undefined> => {
+    if (!rm || !alerts) return undefined
+    const saved = await switches.saveCustomLooks(rm.rule.id, d, ev)
+    if (!saved) return undefined
+    const shown = ruleToDesign(saved, ev, alerts.media)
+    alerts.onRuleSaved(saved, shown)
+    applySavedDraft(h, draftRef.current, shown, d)
+    return shown
+  }
+  const save = rm ? saveRule : saveDesign
+  const saving = rm ? (switches.busyAction === 'save' ? 'save' : null) : designSaving
+  // A custom rule: the platforms it plays for (none listed on it = every one its kind has).
+  const listening: AlertPlatform[] = rm
+    ? rm.rule.platforms.length > 0
+      ? rm.platforms.filter((p) => rm.rule.platforms.includes(p))
+      : rm.platforms
+    : []
+  const liveRule = rm ? (switches.rules.find((r) => r.id === rm.rule.id) ?? rm.rule) : null
+  const [newRule, setNewRule] = useState<number | null>(null)
+  const busy_custom = switches.busyAction?.startsWith('custom:')
+    ? switches.busyAction.slice(7)
+    : null
+  const [renaming, setRenaming] = useState<AlertRule | null>(null)
+  const [deleting, setDeleting] = useState<AlertRule | null>(null)
   const [askDuplicate, setAskDuplicate] = useState(false)
   // The Alerts page only: per-event switches (the alert rules), what is connected, the queue.
-  const switches = useEventSwitches(platform, alerts !== undefined)
   const liveConnectors = useLive((s) => s.connectors)
   const queue = useLive((s) => s.queue)
   const setQueue = useLive((s) => s.setQueue)
@@ -513,12 +555,29 @@ export function AlertDesigner({
   const sendTest = async () => {
     // A built-in tests as it is; your own design tests with what's on screen (saved first).
     let target: Design | undefined = design
-    if (!design.built_in && dirty) {
+    if (!design.built_in && dirty && !rm) {
       if (saving === 'save') return
       target = await save(draft)
     }
     if (!target) return
     const s = EVENT_SAMPLE[ev]
+    if (rm) {
+      // A custom rule is tested through the rule itself (it is not a design).
+      const kind = rm.rule.kinds[0] ?? s.kind
+      const live = listening.find((p) => connected.includes(p))
+      await run(
+        'test',
+        () => client.test(kind, live && live !== 'tips' ? live : (s.platform ?? undefined)),
+        {
+          once: true,
+          success: dirty
+            ? 'Alert sent with the saved rule. Save to test your changes.'
+            : 'Alert sent to stream.',
+        },
+      )
+      void client.queue().then(setQueue, () => undefined)
+      return
+    }
     // A look limited to a platform is tested as coming from it (else it would never match).
     const chosen = onlyOn(variations[index]?.condition ?? null)
     // On the Alerts page it goes out as a platform that is connected (it is not sent otherwise).
@@ -573,9 +632,11 @@ export function AlertDesigner({
   // Test and Send to stream need a platform that can send this alert.
   const canSend =
     !alerts ||
-    ruleTargets(ev).some(
-      (t) => (platform === 'all' || t.platform === platform) && connected.includes(t.platform),
-    )
+    (rm
+      ? listening.some((p) => connected.includes(p))
+      : ruleTargets(ev).some(
+          (t) => (platform === 'all' || t.platform === platform) && connected.includes(t.platform),
+        ))
   const use = () =>
     void run('use', () => client.useDesign(draft.id), {
       success: `${draft.name} now plays your alerts.${design.built_in ? ' It is a built-in, so it keeps the small Ferrocast mark.' : ''}`,
@@ -613,7 +674,8 @@ export function AlertDesigner({
       onSave={() => void save(draft)}
       onDiscard={() => h.reset(design)}
       onDuplicate={() => setAskDuplicate(true)}
-      usedBy={usedBy}
+      usedBy={rm ? null : usedBy}
+      rule={rm?.rule.name ?? null}
       notice={notice}
     />
   ) : (
@@ -622,7 +684,83 @@ export function AlertDesigner({
   // Narrow windows and the Guided view have no event list, so the switch of the event on screen
   // sits above it (the wide stage view has one beside every event).
   const wide = useMediaQuery('(min-width: 1280px)')
-  const evSwitch = switches.loaded ? switches.stateOf(ev) : null
+  const evSwitch = switches.loaded && !rm ? switches.stateOf(ev) : null
+  const ruleSwitchRow =
+    rm && switches.loaded && (view === 'guided' || !wide) ? (
+      <div
+        data-testid="event-switch-row"
+        className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-control border border-line bg-surface-1 px-3 py-2"
+      >
+        <Switch
+          checked={switches.rules.find((r) => r.id === rm.rule.id)?.enabled ?? rm.rule.enabled}
+          disabled={busy_custom === rm.rule.id}
+          label={`${rm.rule.name} alerts`}
+          onChange={(next) =>
+            void switches.patchCustom(
+              rm.rule.id,
+              { enabled: next },
+              `${rm.rule.name} ${next ? 'on' : 'off'}.`,
+            )
+          }
+        />
+      </div>
+    ) : null
+  const ruleBar =
+    alerts && switches.loaded && (view === 'guided' || !wide) ? (
+      <div
+        role="group"
+        aria-label="Custom rules"
+        data-testid="custom-rule-bar"
+        className="flex flex-wrap items-center gap-1.5"
+      >
+        <span className="text-[14px] font-semibold text-text-2">Custom</span>
+        {customRules(switches.rules).map((r) => (
+          <button
+            key={r.id}
+            type="button"
+            aria-pressed={rm?.rule.id === r.id}
+            onClick={() => go({ name: 'alerts', rule: r.id })}
+            className={cx(
+              'fc-press inline-flex h-9 items-center rounded-full border px-3 text-[14.5px] font-medium',
+              rm?.rule.id === r.id
+                ? 'fc-picked border-transparent'
+                : 'border-line text-text-2 hover:border-line-strong',
+              !r.enabled && 'opacity-60',
+            )}
+          >
+            {r.name}
+          </button>
+        ))}
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<Plus size={14} />}
+          onClick={() => setNewRule((n) => (n ?? 0) + 1)}
+        >
+          New rule
+        </Button>
+        {liveRule && (
+          <>
+            <IconButton
+              size="sm"
+              variant="ghost"
+              label={`Rename ${liveRule.name}`}
+              onClick={() => setRenaming(liveRule)}
+            >
+              <PencilSimple size={15} />
+            </IconButton>
+            <IconButton
+              size="sm"
+              variant="danger-ghost"
+              label={`Delete ${liveRule.name}`}
+              onClick={() => setDeleting(liveRule)}
+            >
+              <Trash size={15} />
+            </IconButton>
+          </>
+        )}
+      </div>
+    ) : null
   const switchRow =
     alerts && evSwitch && evSwitch.state !== 'none' && (view === 'guided' || !wide) ? (
       <div
@@ -643,10 +781,47 @@ export function AlertDesigner({
         )}
       </div>
     ) : null
-  const legacyLooks = platformLookCount(draft)
+  const interrupt =
+    alerts && switches.loaded
+      ? liveRule
+        ? {
+            state: liveRule.interrupt ? ('on' as const) : ('off' as const),
+            onChange: (v: boolean) =>
+              void switches.patchCustom(
+                liveRule.id,
+                { interrupt: v },
+                `Interrupt turned ${v ? 'on' : 'off'}.`,
+              ),
+            busy: busy_custom === liveRule.id,
+          }
+        : {
+            state: switches.interruptOf(ev),
+            onChange: (v: boolean) => void switches.setInterrupt(ev, v),
+            busy: switches.busyAction === `interrupt:${ev}`,
+          }
+      : undefined
+  const scope =
+    rm && liveRule && switches.loaded
+      ? {
+          shown: rm.platforms,
+          on: rm.platforms.filter(
+            (p) => liveRule.platforms.length === 0 || liveRule.platforms.includes(p),
+          ),
+          busy: busy_custom === liveRule.id,
+          toggle: (p: Platform) => {
+            const all = liveRule.platforms.length === 0 ? [...rm.platforms] : liveRule.platforms
+            const next = all.includes(p) ? all.filter((x) => x !== p) : [...all, p]
+            if (next.length === 0) return
+            void switches.patchCustom(liveRule.id, {
+              platforms: next.length === rm.platforms.length ? [] : next,
+            })
+          },
+        }
+      : undefined
+  const legacyLooks = rm ? 0 : platformLookCount(draft)
   const banners = alerts ? (
     <>
-      {alerts.noActive && (
+      {alerts.noActive && !rm && (
         <p
           role="status"
           className="m-0 rounded-control border border-line bg-surface-2 px-3 py-2 text-[14.5px] text-text-2"
@@ -876,6 +1051,16 @@ export function AlertDesigner({
       </div>
     </>
   )
+  /** Opens an event: in place, or its own page again when a custom rule is open. */
+  const openEvent = (k: EventKey) => {
+    if (rm) {
+      const id = standardRuleFor(switches.rules, k)
+      go(id ? { name: 'alerts', rule: id } : { name: 'alerts' })
+    } else {
+      setEv(k)
+      setVi(0)
+    }
+  }
   const eventSelect = (
     <div className="flex shrink-0 gap-2">
       <div className="w-36">
@@ -895,8 +1080,12 @@ export function AlertDesigner({
       <div className="w-44">
         <Select
           aria-label="Event"
-          value={ev}
-          onChange={(e) => (setEv(e.target.value as EventKey), setVi(0))}
+          value={rm ? `custom:${rm.rule.id}` : ev}
+          onChange={(e) => {
+            const v = e.target.value
+            if (v.startsWith('custom:')) go({ name: 'alerts', rule: v.slice('custom:'.length) })
+            else openEvent(v as EventKey)
+          }}
           className="h-9"
         >
           {(eventsFor(platform).length > 0 ? eventsFor(platform) : EVENT_KEYS).map((k) => (
@@ -905,6 +1094,15 @@ export function AlertDesigner({
               {draft.content.events[k] ? '' : ' (uses its plainer look)'}
             </option>
           ))}
+          {alerts && switches.loaded && customRules(switches.rules).length > 0 && (
+            <optgroup label="Custom rules">
+              {customRules(switches.rules).map((r) => (
+                <option key={r.id} value={`custom:${r.id}`}>
+                  {r.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </Select>
       </div>
     </div>
@@ -912,9 +1110,10 @@ export function AlertDesigner({
   const eventList = (
     <EventList
       design={draft}
-      event={ev}
+      event={rm ? null : ev}
+      ruleEvent={rm ? ev : undefined}
       look={index}
-      onEvent={(k) => (setEv(k), setVi(0))}
+      onEvent={openEvent}
       onLook={setVi}
       onAddLook={addVariation}
       platform={platform}
@@ -922,6 +1121,25 @@ export function AlertDesigner({
       switches={
         alerts && switches.loaded
           ? { stateOf: switches.stateOf, toggle: switches.toggle, busy: switches.busy }
+          : undefined
+      }
+      custom={
+        alerts && switches.loaded
+          ? {
+              rules: customRules(switches.rules),
+              selectedId: rm?.rule.id ?? null,
+              onSelect: (id) => go({ name: 'alerts', rule: id }),
+              onNew: () => setNewRule((n) => (n ?? 0) + 1),
+              onRename: setRenaming,
+              onDelete: setDeleting,
+              onToggle: (r, next) =>
+                void switches.patchCustom(
+                  r.id,
+                  { enabled: next },
+                  `${r.name} ${next ? 'on' : 'off'}.`,
+                ),
+              busy: busy_custom,
+            }
           : undefined
       }
     />
@@ -1016,7 +1234,9 @@ export function AlertDesigner({
       {banners}
       {movedChance}
       {legacyNote}
+      {ruleBar}
       {switchRow}
+      {ruleSwitchRow}
       {view === 'stage' ? (
         <StageView
           eventSelect={eventSelect}
@@ -1033,15 +1253,8 @@ export function AlertDesigner({
           onReplay={() => stage.current?.play()}
           when={
             <WhenSection
-              interrupt={
-                alerts && switches.loaded
-                  ? {
-                      state: switches.interruptOf(ev),
-                      onChange: (v) => void switches.setInterrupt(ev, v),
-                      busy: switches.busyAction === `interrupt:${ev}`,
-                    }
-                  : undefined
-              }
+              interrupt={interrupt}
+              scope={scope}
               event={ev}
               variations={variations}
               selected={index}
@@ -1057,7 +1270,8 @@ export function AlertDesigner({
         <GuidedView
           ev={ev}
           ownKey={ownKey}
-          onEv={(k) => (setEv(k), setVi(0))}
+          onEv={openEvent}
+          ruleOpen={rm !== null}
           draft={draft}
           testBar={testBar}
           preview={preview}
@@ -1082,15 +1296,8 @@ export function AlertDesigner({
           }
           when={
             <WhenSection
-              interrupt={
-                alerts && switches.loaded
-                  ? {
-                      state: switches.interruptOf(ev),
-                      onChange: (v) => void switches.setInterrupt(ev, v),
-                      busy: switches.busyAction === `interrupt:${ev}`,
-                    }
-                  : undefined
-              }
+              interrupt={interrupt}
+              scope={scope}
               event={ev}
               variations={variations}
               selected={index}
@@ -1101,6 +1308,46 @@ export function AlertDesigner({
             />
           }
         />
+      )}
+      {alerts && (
+        <>
+          <NewRuleDialog
+            key={newRule ?? 0}
+            open={newRule !== null}
+            busy={switches.busyAction === 'custom:new'}
+            onClose={() => setNewRule(null)}
+            onCreate={(kind, name) =>
+              void switches.createCustom(kind, name).then((made) => {
+                if (!made) return
+                setNewRule(null)
+                go({ name: 'alerts', rule: made.id })
+              })
+            }
+          />
+          <RenameRuleDialog
+            key={renaming?.id ?? 'none'}
+            rule={renaming}
+            busy={renaming !== null && busy_custom === renaming.id}
+            onClose={() => setRenaming(null)}
+            onRename={(r, name) =>
+              void switches.patchCustom(r.id, { name }, `Renamed to ${name}.`).then((saved) => {
+                if (!saved) return
+                setRenaming(null)
+              })
+            }
+          />
+          <DeleteRuleDialog
+            rule={deleting}
+            busy={deleting !== null && busy_custom === deleting.id}
+            onClose={() => setDeleting(null)}
+            onDelete={(r) =>
+              void switches.removeCustom(r.id).then((done) => {
+                setDeleting(null)
+                if (done && rm?.rule.id === r.id) leaveTo(href({ name: 'alerts' }))
+              })
+            }
+          />
+        </>
       )}
       <DuplicateDialog
         open={askDuplicate}
@@ -1116,11 +1363,13 @@ export function AlertDesigner({
         open={leaving.pending !== null}
         onClose={leaving.stay}
         size="sm"
-        title="Save your design first?"
+        title={rm ? 'Save your changes first?' : 'Save your design first?'}
         description={
-          design.built_in
-            ? 'Your changes to this built-in only stay if you save them as your own copy.'
-            : 'You changed this design. Overlays keep the saved version until you save.'
+          rm
+            ? 'You changed this rule. Alerts keep using the saved version until you save.'
+            : design.built_in
+              ? 'Your changes to this built-in only stay if you save them as your own copy.'
+              : 'You changed this design. Overlays keep the saved version until you save.'
         }
         footer={
           <>
@@ -1306,6 +1555,7 @@ function AlertsHeader({
   onDiscard,
   onDuplicate,
   usedBy,
+  rule,
   notice,
 }: {
   design: Design
@@ -1318,6 +1568,8 @@ function AlertsHeader({
   onDiscard: () => void
   onDuplicate: () => void
   usedBy: number | null
+  /** A custom rule is open: its name shows where the design's does. */
+  rule: string | null
   notice?: ReactNode
 }) {
   return (
@@ -1325,15 +1577,25 @@ function AlertsHeader({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="font-display text-2xl font-extrabold tracking-tight">Alerts</h1>
-          <a
-            href={href({ name: 'designs', tab: design.built_in ? galleryTab(design) : 'mine' })}
-            aria-label={`Design: ${design.name}. Change design`}
-            className="fc-press inline-flex h-9 min-w-0 max-w-full items-center gap-2 rounded-control border border-line-strong bg-surface-2 px-3 text-[15px] font-semibold text-text hover:bg-surface-3"
-          >
-            <span className="min-w-0 truncate">{design.name}</span>
-            {design.built_in ? <BrandChip label="Built-in" /> : <Badge tone="accent">Mine</Badge>}
-            <CaretDown size={14} aria-hidden="true" className="shrink-0 text-icon" />
-          </a>
+          {rule !== null ? (
+            <span
+              data-testid="custom-rule-name"
+              className="inline-flex h-9 min-w-0 max-w-full items-center gap-2 rounded-control border border-line-strong bg-surface-2 px-3 text-[15px] font-semibold text-text"
+            >
+              <span className="min-w-0 truncate">{rule}</span>
+              <Badge tone="accent">Custom rule</Badge>
+            </span>
+          ) : (
+            <a
+              href={href({ name: 'designs', tab: design.built_in ? galleryTab(design) : 'mine' })}
+              aria-label={`Design: ${design.name}. Change design`}
+              className="fc-press inline-flex h-9 min-w-0 max-w-full items-center gap-2 rounded-control border border-line-strong bg-surface-2 px-3 text-[15px] font-semibold text-text hover:bg-surface-3"
+            >
+              <span className="min-w-0 truncate">{design.name}</span>
+              {design.built_in ? <BrandChip label="Built-in" /> : <Badge tone="accent">Mine</Badge>}
+              <CaretDown size={14} aria-hidden="true" className="shrink-0 text-icon" />
+            </a>
+          )}
           {usedBy !== null && (
             <span className="text-[14.5px] text-text-3" data-testid="used-by">
               Used by {usedBy} {usedBy === 1 ? 'event' : 'events'}
@@ -1642,6 +1904,7 @@ const STEPS = [
 function GuidedView({
   ev,
   onEv,
+  ruleOpen,
   draft,
   testBar,
   preview,
@@ -1658,6 +1921,8 @@ function GuidedView({
   ev: EventKey
   ownKey: EventKey
   onEv: (k: EventKey) => void
+  /** A custom rule is open: no event is. */
+  ruleOpen: boolean
   draft: AlertDesign
   testBar: React.ReactNode
   preview: React.ReactNode
@@ -1713,11 +1978,11 @@ function GuidedView({
             <button
               key={k}
               type="button"
-              aria-pressed={k === ev}
+              aria-pressed={!ruleOpen && k === ev}
               onClick={() => onEv(k)}
               className={cx(
                 'fc-press inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[14.5px] font-medium',
-                k === ev
+                !ruleOpen && k === ev
                   ? 'fc-picked border-transparent'
                   : 'border-line text-text-2 hover:border-line-strong',
                 !draft.content.events[k] && 'border-dashed',

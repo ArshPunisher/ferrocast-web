@@ -55,6 +55,7 @@ import {
   Field,
   IconButton,
   Input,
+  PlatformMark,
   Segmented,
   Select,
   Switch,
@@ -62,7 +63,7 @@ import {
   cx,
   toast,
 } from '@ferrocast/ui'
-import { describeError } from '@ferrocast/api'
+import { PLATFORM_LABEL, describeError } from '@ferrocast/api'
 import { useClient } from '../../lib/hooks'
 import { chanceOf, plainPriority, withChance, withPriority } from '../../lib/look-weight'
 
@@ -1192,6 +1193,7 @@ export function WhenSection({
   onRemove,
   onChange,
   interrupt,
+  scope,
 }: {
   event: EventKey
   variations: DesignVariation[]
@@ -1206,6 +1208,15 @@ export function WhenSection({
         state: 'on' | 'off' | 'mixed' | 'none'
         onChange: (next: boolean) => void
         busy: boolean
+      }
+    | undefined
+  /** A custom rule: the platforms it plays for (every look of the rule). */
+  scope?:
+    | {
+        shown: Platform[]
+        on: Platform[]
+        busy: boolean
+        toggle: (p: Platform) => void
       }
     | undefined
 }) {
@@ -1228,6 +1239,36 @@ export function WhenSection({
             </p>
           )}
         </div>
+      )}
+      {scope && scope.shown.length > 0 && (
+        <fieldset
+          aria-label="Plays on"
+          className="m-0 flex min-w-0 flex-col gap-0.5 rounded-[12px] border border-line bg-surface-2 p-3"
+        >
+          <legend className="sr-only">Plays on</legend>
+          <span className="text-[14.5px] font-semibold text-text">Plays on</span>
+          {scope.shown.map((p) => {
+            const on = scope.on.includes(p)
+            return (
+              <label
+                key={p}
+                className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-[8px] px-1.5 text-[14.5px] font-medium text-text hover:bg-surface-2 has-[:disabled]:cursor-default"
+              >
+                <input
+                  type="checkbox"
+                  checked={on}
+                  // At least one stays: an empty list would mean every platform.
+                  disabled={scope.busy || (on && scope.on.length === 1)}
+                  onChange={() => scope.toggle(p)}
+                  className="size-4 accent-[var(--fc-accent)]"
+                />
+                <PlatformMark platform={p} size={14} />
+                {p === 'tips' ? 'Tip page' : PLATFORM_LABEL[p]}
+              </label>
+            )
+          })}
+          <p className="m-0 pt-1 text-[13px] text-text-3">Applies to every look of this rule.</p>
+        </fieldset>
       )}
       <p className="text-[14.5px] text-text-3">
         Variations play a different look for some events, like a bigger alert for big tips. The most

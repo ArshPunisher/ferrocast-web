@@ -3,7 +3,16 @@
 // from; the engine and the rules API are untouched.
 
 import { useCallback, useRef } from 'react'
-import { defaultRules, type AlertRule, type EventKey } from '@ferrocast/api'
+import {
+  defaultRules,
+  type AlertDesign,
+  type AlertRule,
+  type EventKey,
+  type Platform,
+} from '@ferrocast/api'
+import { toast } from '@ferrocast/ui'
+import { newCustomRule } from '../../lib/custom-rules'
+import { designToRule } from '../../lib/rule-design'
 import { useAction, useClient, useResource } from '../../lib/hooks'
 import { useLive } from '../../lib/store'
 import {
@@ -21,9 +30,15 @@ import {
   newRuleName,
   resolvePlatformRule,
   rulesAfterClone,
+  validatePlatformVariations,
 } from '../alerts/platform-events'
 
-export function useEventSwitches(filter: PlatformFilter, enabled = true) {
+export function useEventSwitches(
+  filter: PlatformFilter,
+  enabled = true,
+  /** Told whenever this list of rules changes through here (the page keeps its own copy). */
+  onRules?: (rules: AlertRule[]) => void,
+) {
   const client = useClient()
   const resyncs = useLive((s) => s.resyncs)
   const res = useResource((c) => c.alertRules(), [resyncs], { enabled })
@@ -133,6 +148,87 @@ export function useEventSwitches(filter: PlatformFilter, enabled = true) {
       { once: true, success: `Interrupt turned ${next ? 'on' : 'off'}.` },
     )
 
+  // ---- Custom rules: any rule that is not one of the event switches' own ----
+  const publish = (next: AlertRule[]) => {
+    res.set(next)
+    onRules?.(next)
+  }
+  const createCustom = (kind: string, name: string) =>
+    run(
+      'custom:new',
+      () =>
+        serialize(async () => {
+          const current = await client.alertRules()
+          const made = await client.createAlertRule(
+            newCustomRule(
+              kind,
+              name,
+              current.map((r) => r.id),
+            ),
+          )
+          publish([...current, made])
+          return made
+        }),
+      { once: true, success: (r) => `${r.name} added.` },
+    )
+  /** Writes some rule-level fields of a custom rule onto its newest copy (its looks stay). */
+  const patchCustom = (id: string, patch: Partial<AlertRule>, success?: string) =>
+    run(
+      `custom:${id}`,
+      () =>
+        serialize(async () => {
+          const current = await client.alertRules()
+          const rule = current.find((r) => r.id === id)
+          if (!rule) throw new Error('That rule is gone. Reload the page.')
+          const saved = await client.saveAlertRule({ ...rule, ...patch })
+          publish(current.map((r) => (r.id === id ? saved : r)))
+          return saved
+        }),
+      { once: true, ...(success ? { success } : {}) },
+    )
+  const removeCustom = (id: string) =>
+    run(
+      `custom:${id}`,
+      () =>
+        serialize(async () => {
+          await client.deleteAlertRule(id)
+          publish((await client.alertRules()).filter((r) => r.id !== id))
+          return true as const
+        }),
+      { once: true, success: 'Rule deleted.' },
+    )
+  /** Saves the looks the editor shows onto the rule's newest copy; null when it can't be saved yet. */
+  const saveCustomLooks = (
+    id: string,
+    draft: AlertDesign,
+    event: EventKey,
+  ): Promise<AlertRule | null | undefined> =>
+    run(
+      'save',
+      () =>
+        serialize(async () => {
+          const current = await client.alertRules()
+          const rule = current.find((r) => r.id === id)
+          if (!rule) throw new Error('That rule is gone. Reload the page.')
+          const next = designToRule(rule, draft, event, {
+            interrupt: rule.interrupt,
+            platforms: rule.platforms as Platform[],
+          })
+          const problem = validatePlatformVariations(
+            draft.content.events[event]?.variations ?? [],
+            next,
+          )
+          if (problem) {
+            toast({ tone: 'error', message: 'This rule can’t be saved yet.', hint: problem })
+            return null
+          }
+          const saved = await client.saveAlertRule(next)
+          publish(current.map((r) => (r.id === id ? saved : r)))
+          return saved
+        }),
+      { once: true, success: (r) => (r ? 'Rule saved. New alerts use it right away.' : null) },
+    )
+
   const stateOf = (event: EventKey): SwitchState => switchState(rules, event, filter)
 
   const toggle = (event: EventKey, next: boolean) => {
@@ -171,6 +267,10 @@ export function useEventSwitches(filter: PlatformFilter, enabled = true) {
     reload: res.reload,
     stateOf,
     toggle,
+    createCustom,
+    patchCustom,
+    removeCustom,
+    saveCustomLooks,
     interruptOf,
     setInterrupt,
     busyAction: busy,

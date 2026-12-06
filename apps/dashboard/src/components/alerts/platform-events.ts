@@ -473,7 +473,7 @@ export function validatePlatformVariations(
 }
 
 /** Merges an overlay/rule `Variation` onto a template `AlertLook` when no platform design exists yet. */
-function lookFromRuleVariation(
+export function lookFromRuleVariation(
   v: Variation,
   template: AlertLook,
   key: EventKey,

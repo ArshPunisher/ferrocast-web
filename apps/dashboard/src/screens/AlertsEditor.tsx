@@ -5,11 +5,13 @@
 
 import { useMemo, useState } from 'react'
 import { DEFAULT_ALERT_ID } from '@ferrocast/designs'
-import type { Design } from '@ferrocast/api'
+import type { AlertDesign, AlertRule, Design, EventKey, Media } from '@ferrocast/api'
 import { Skeleton, toast } from '@ferrocast/ui'
 import { LoadError } from '../components/Panel'
 import { useClient, useResource } from '../lib/hooks'
-import { eventForRule } from '../lib/event-switch'
+import { eventForRule, ruleTargets } from '../lib/event-switch'
+import { isStandardRule } from '../lib/custom-rules'
+import { ruleToDesign } from '../lib/rule-design'
 import { AlertDesigner } from './Designer'
 
 export function AlertsEditor({ ruleId }: { ruleId?: string | undefined }) {
@@ -21,14 +23,20 @@ export function AlertsEditor({ ruleId }: { ruleId?: string | undefined }) {
     enabled: id !== null,
   })
   const rules = useResource((c) => c.alertRules(), [])
+  const media = useResource((c) => c.media())
   // Bumped by Reload so the editor starts again from the latest copy (a plain save keeps it).
   const [epoch, setEpoch] = useState(0)
-  const event = useMemo(() => {
-    const rule = ruleId ? rules.data?.find((r) => r.id === ruleId) : undefined
-    return rule ? (eventForRule(rule) ?? undefined) : undefined
-  }, [rules.data, ruleId])
+  const rule = ruleId ? rules.data?.find((r) => r.id === ruleId) : undefined
+  const event = useMemo(
+    () => (rule ? (eventForRule(rule) ?? undefined) : undefined),
+    // Only the rule's identity matters: its kind and platforms do not move the open event.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rule?.id],
+  )
+  // A custom rule (any rule that is not one of the events' own) opens in the same editor.
+  const custom = rule && !isStandardRule(rule) ? rule : undefined
 
-  const error = active.error ?? res.error ?? rules.error
+  const error = active.error ?? res.error ?? rules.error ?? media.error
   if (error)
     return (
       <LoadError
@@ -40,7 +48,7 @@ export function AlertsEditor({ ruleId }: { ruleId?: string | undefined }) {
       />
     )
   const d = res.data
-  if (!d || active.data === null || rules.data === null)
+  if (!d || active.data === null || rules.data === null || media.data === null)
     return (
       <div className="flex flex-col gap-4">
         <Skeleton className="h-10 w-72" />
@@ -68,13 +76,68 @@ export function AlertsEditor({ ruleId }: { ruleId?: string | undefined }) {
     active.set({ design_id: copy.id })
     res.set(copy)
   }
+  const common = {
+    onRules: (next: AlertRule[]) => rules.set(next),
+    media: media.data,
+  }
+  if (custom)
+    return (
+      <CustomRuleEditor
+        key={`${custom.id}:${epoch}`}
+        rule={custom}
+        media={media.data}
+        onRules={common.onRules}
+      />
+    )
   return (
     <AlertDesigner
       key={`${d.id}:${epoch}`}
       design={d}
       onSaved={(x) => res.set(x)}
       onReload={reloadLatest}
-      alerts={{ event, noActive: active.data.design_id === null, adopt, rules: rules.data }}
+      alerts={{
+        event,
+        noActive: active.data.design_id === null,
+        adopt,
+        rules: rules.data,
+        onRuleSaved: () => undefined,
+        ...common,
+      }}
+    />
+  )
+}
+
+/**
+ * A custom rule in the editor: its looks are the rule's variations, shown as a small design of
+ * one event (built once when the rule opens) and written back to the rule on Save.
+ */
+function CustomRuleEditor({
+  rule,
+  media,
+  onRules,
+}: {
+  rule: AlertRule
+  media: Media[]
+  onRules: (rules: AlertRule[]) => void
+}) {
+  const event: EventKey = eventForRule(rule) ?? 'follow'
+  const [shown, setShown] = useState<AlertDesign>(() => ruleToDesign(rule, event, media))
+  const platforms = useMemo(() => [...new Set(ruleTargets(event).map((t) => t.platform))], [event])
+  return (
+    <AlertDesigner
+      design={shown}
+      onSaved={() => undefined}
+      onReload={async () => undefined}
+      alerts={{
+        event,
+        noActive: false,
+        adopt: async () => undefined,
+        rules: [],
+        rule: { rule, platforms },
+        onRules,
+        onRuleSaved: (_saved, next) => setShown(next),
+        media,
+      }}
     />
   )
 }
