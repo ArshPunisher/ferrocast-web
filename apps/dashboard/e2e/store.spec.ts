@@ -146,7 +146,10 @@ test.describe('Community Theme Store (R37)', () => {
     const closeNotice = page
       .getByRole('region', { name: 'Notifications' })
       .getByRole('button', { name: 'Close notification' })
-    for (const b of await closeNotice.all()) await b.click()
+    // One at a time: the first button is gone after its click, so a list taken up front would go stale.
+    for (let open = await closeNotice.count(); open > 0; open--) {
+      await closeNotice.first().click()
+    }
     await expect(closeNotice).toHaveCount(0)
     await page
       .getByTestId('installed-row-aurora-pulse')
