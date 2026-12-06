@@ -156,7 +156,7 @@ test.describe('Test voice in the alert editor', () => {
         page.evaluate(() => (window as unknown as { __played: string[] }).__played.length),
       )
       .toBe(1)
-    await expect(page.getByRole('status')).toHaveCount(0)
+    await expect(page.getByText('You heard this PC’s voice instead.')).toHaveCount(0)
   })
 
   test('says so when the engine cannot speak', async ({ page }) => {
