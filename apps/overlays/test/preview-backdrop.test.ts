@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Widget } from '@ferrocast/api'
 import { ALL_PACKS_FOR_PREVIEW } from '../src/preview-packs'
-import { ownBackdrop } from '../src/preview-backdrop'
+import { barsOnly, ownBackdrop, withoutCamera } from '../src/preview-backdrop'
 
 const typeOf = (l: Widget): string =>
   l.kind === 'layer' ? String((l.config as { type?: string }).type) : l.kind
@@ -46,5 +46,79 @@ describe('the pack own backdrop for the in-game store shots', () => {
       const start = theme.content.scenes.find((s) => s.key === 'starting_soon')!
       expect(['video', 'image']).toContain(typeOf(ownBackdrop(start, pack)[0]!))
     }
+  })
+})
+
+describe('the store shots carry no camera', () => {
+  const camScenes = themes.flatMap(({ theme }) =>
+    theme.content.scenes
+      .filter((s) => s.layers.some((l) => typeOf(l) === 'webcam'))
+      .map((s) => ({ id: `${theme.id} ${s.key}`, scene: s })),
+  )
+
+  it('finds the in-game and just-chatting scenes of all 46 themes', () => {
+    expect(camScenes.filter((c) => c.scene.key === 'in_game').length).toBe(46)
+    expect(camScenes.filter((c) => c.scene.key === 'just_chatting').length).toBe(46)
+  })
+
+  it.each(camScenes.map((c) => [c.id, c.scene] as const))(
+    '%s: no webcam, no frame shape around it; the bars and alert area stay',
+    (_id, scene) => {
+      const out = withoutCamera(scene.layers)
+      expect(out.some((l) => typeOf(l) === 'webcam')).toBe(false)
+      const cams = scene.layers.filter((l) => typeOf(l) === 'webcam')
+      // Nothing left that is a tall shape sitting on the camera's rectangle.
+      for (const l of out) {
+        if (typeOf(l) !== 'shape') continue
+        for (const c of cams) {
+          const around =
+            l.x >= c.x - 80 &&
+            l.y >= c.y - 80 &&
+            l.x + l.w <= c.x + c.w + 80 &&
+            l.y + l.h <= c.y + c.h + 80
+          expect(around && l.h >= c.h * 0.6, 'a frame shape was left around the camera').toBe(false)
+        }
+      }
+      // The link bar's text and the alert area are never taken away with it.
+      for (const keep of scene.layers.filter((l) => typeOf(l) === 'text' || l.kind === 'alerts'))
+        expect(out).toContain(keep)
+      expect(scene.layers.length - out.length).toBeLessThanOrEqual(5)
+    },
+  )
+
+  it('a scene without a camera is returned as it is', () => {
+    const start = themes[0]!.theme.content.scenes.find((s) => s.key === 'starting_soon')!
+    expect(withoutCamera(start.layers)).toBe(start.layers)
+  })
+})
+
+describe('the Just chatting store shot is the bars over the backdrop', () => {
+  const chats = themes.map((t) => ({
+    id: t.theme.id,
+    scene: t.theme.content.scenes.find((s) => s.key === 'just_chatting')!,
+  }))
+
+  it.each(chats.map((c) => [c.id, c.scene] as const))(
+    '%s: no camera, picture or frame; every bar stays',
+    (_id, scene) => {
+      const out = barsOnly(scene).layers
+      const area = scene.width * scene.height
+      for (const l of out) {
+        expect(['video', 'image', 'webcam', 'fx']).not.toContain(typeOf(l))
+        if (typeOf(l) === 'shape') expect(l.w * l.h).toBeLessThanOrEqual(area * 0.2)
+      }
+      const bars = scene.layers.filter(
+        (l) => !['shape', 'video', 'image', 'webcam', 'fx'].includes(typeOf(l)),
+      )
+      expect(bars.length, 'the scene has bars').toBeGreaterThan(0)
+      for (const b of bars) expect(out).toContain(b)
+    },
+  )
+
+  it('keeps the plate under the chat (Still Pond) and drops its mat around the camera', () => {
+    const sp = chats.find((c) => c.id === 'store.still-pond.theme')!.scene
+    const out = barsOnly(sp).layers
+    expect(out.some((l) => typeOf(l) === 'shape' && l.w === 480 && l.h === 480)).toBe(true)
+    expect(out.some((l) => typeOf(l) === 'shape' && l.w === 1920)).toBe(false)
   })
 })

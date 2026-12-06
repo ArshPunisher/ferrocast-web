@@ -23,7 +23,7 @@ import {
 } from '@ferrocast/api'
 import { BUILTINS } from '@ferrocast/designs'
 import { ALL_PACKS_FOR_PREVIEW } from './preview-packs'
-import { ownBackdrop } from './preview-backdrop'
+import { ownBackdrop, withoutCamera, barsOnly } from './preview-backdrop'
 import { createOverlay } from './runtime'
 import { buildDesignAlert } from './design/alert'
 import { registerDesignFonts } from './design/font-files'
@@ -187,6 +187,9 @@ function drawScene(
       },
     } as never)
   }
+  // `&cam=none`: no camera at all (no frame, no grey stand-in), for the store pictures.
+  const noCam = q.get('cam') === 'none'
+  if (noCam) scene = { ...scene, layers: withoutCamera(scene.layers) }
   // A grey "camera" behind webcam frames, so the frame reads like it will on stream.
   for (const l of scene.layers)
     if (l.kind === 'layer' && l.config.type === 'webcam') {
@@ -409,9 +412,15 @@ function render(): void {
         // `&bg=own`: the in-game scene over the pack's OWN art (its starting-soon backdrop without the
         // title card), not a shared picture, so each pack's in-game shot looks like that pack.
         const start = theme.content.scenes.find((x) => x.key === 'starting_soon')
-        const behind =
-          s && key === 'in_game' && q.get('bg') === 'own' && start ? ownBackdrop(start, id) : []
-        if (s) main.appendChild(drawScene(s, s.width, `${theme.name} · ${s.name}`, true, behind))
+        const own =
+          s && (key === 'in_game' || key === 'just_chatting') && q.get('bg') === 'own' && start
+        const behind = own && start ? ownBackdrop(start, id) : []
+        // Just chatting: the bars only, over the pack's whole backdrop.
+        const shown = s && own && key === 'just_chatting' ? barsOnly(s) : s
+        if (shown)
+          main.appendChild(
+            drawScene(shown, shown.width, `${theme.name} · ${shown.name}`, true, behind),
+          )
         else if (key.startsWith('alert@') && alertDesign) {
           // `alert@in_game`: the pack's alert on top of that scene.
           const over = theme.content.scenes.find((x) => x.key === key.slice(6))
