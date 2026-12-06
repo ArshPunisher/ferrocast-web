@@ -41,6 +41,7 @@ export const paperCutSpringPack = {
   alert: paperCutSpringAlert,
   widgets: PAPER_CUT_SPRING_WIDGETS,
   designs: PAPER_CUT_SPRING_DESIGNS,
+  version: '1.0.1',
 } as const
 
 export {

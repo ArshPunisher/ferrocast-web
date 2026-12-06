@@ -151,6 +151,76 @@ describe('Toaster positioning, ordering, avoidance, and reduced motion', () => {
     }
   })
 
+  it('lifts the stack above a focused button or link, so a notice never covers the control being used', async () => {
+    const origInnerW = window.innerWidth
+    const origInnerH = window.innerHeight
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 })
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.getAttribute('aria-label') === 'Notifications') {
+          const avoid = parseFloat(this.style.getPropertyValue('--fc-toast-avoid') || '0') || 0
+          return makeRect(880, 756 - 56 - avoid, 384, 56)
+        }
+        if (this.dataset.testid === 'row-action') return makeRect(1180, 700, 70, 32)
+        if (this.dataset.testid === 'row-link') return makeRect(1180, 700, 70, 32)
+        return makeRect(0, 0, 0, 0)
+      })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    try {
+      await act(async () =>
+        root!.render(
+          <>
+            <button type="button" data-testid="row-action">
+              Uninstall
+            </button>
+            <a href="#/x" data-testid="row-link">
+              Open
+            </a>
+            <Toaster />
+          </>,
+        ),
+      )
+      await act(async () => {
+        toast({ tone: 'info', message: 'Updated.' })
+      })
+      const section = host.querySelector<HTMLElement>('section[aria-label="Notifications"]')!
+      expect(section.style.getPropertyValue('--fc-toast-avoid')).toBe('')
+      // The stack's top is 700 and the control's top 700: the control is under it, so it lifts.
+      for (const id of ['row-action', 'row-link']) {
+        await act(async () => {
+          host.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.focus()
+          await new Promise<void>((r) => requestAnimationFrame(() => r()))
+        })
+        expect(section.style.getPropertyValue('--fc-toast-avoid'), id).toBe('68px')
+        // Pressing the notice's own Close moves focus into the stack: it must not drop back down
+        // under the pointer before the button is released.
+        await act(async () => {
+          // (jsdom will not move focus onto the Close button, so focus is reported by hand.)
+          const cl = section.querySelector<HTMLElement>('[aria-label="Close notification"]')!
+          Object.defineProperty(document, 'activeElement', { configurable: true, get: () => cl })
+          cl.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+          await new Promise<void>((r) => requestAnimationFrame(() => r()))
+          delete (document as { activeElement?: unknown }).activeElement
+        })
+        expect(section.style.getPropertyValue('--fc-toast-avoid'), `${id} close focused`).toBe(
+          '68px',
+        )
+        await act(async () => {
+          ;(document.activeElement as HTMLElement).blur()
+          await new Promise<void>((r) => requestAnimationFrame(() => r()))
+        })
+        expect(section.style.getPropertyValue('--fc-toast-avoid'), `${id} blurred`).toBe('')
+      }
+    } finally {
+      rectSpy.mockRestore()
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerW })
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: origInnerH })
+    }
+  })
+
   it('skips opacity fade-in and transform motion when reduced motion is active', async () => {
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)

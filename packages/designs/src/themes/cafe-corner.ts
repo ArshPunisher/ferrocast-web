@@ -394,5 +394,5 @@ export default themeDesign(
       rotator('socials', [300, 960, 900, 40], SOCIALS, { ...hand(34, CHALK), align: 'center' }),
     ]),
   ],
-  'builtin.chalk-menu',
+  'builtin.sparky-peeks',
 )

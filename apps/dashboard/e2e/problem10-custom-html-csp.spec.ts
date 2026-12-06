@@ -22,7 +22,7 @@ test.describe('Problem 10: Custom HTML preview must not emit CSP console errors'
       await page.clock.install()
       await open(page, 'alerts/follow')
 
-      await page.getByRole('button', { name: /^Custom HTML, CSS and schema/ }).click()
+      await page.getByRole('tab', { name: 'Advanced' }).click()
       await page.getByRole('switch', { name: 'Use custom HTML & CSS' }).click()
       const htmlBox = page.getByLabel('Custom HTML', { exact: true })
       await expect(htmlBox).toBeVisible()
@@ -39,7 +39,7 @@ test.describe('Problem 10: Custom HTML preview must not emit CSP console errors'
       await page.clock.runFor(500)
       await frames(page)
 
-      await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+      await expect(page.getByRole('button', { name: 'Save custom code' })).toBeDisabled()
       await expect(
         page
           .getByRole('alert')

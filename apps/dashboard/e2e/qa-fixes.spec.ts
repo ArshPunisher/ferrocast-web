@@ -197,7 +197,7 @@ test.describe('settings', () => {
   })
 
   test('"Allow other devices" says it needs a restart, and so does the link', async ({ page }) => {
-    await open(page, 'settings/advanced')
+    await open(page, 'settings/devices')
     await page.getByRole('switch', { name: 'Allow other devices on my network' }).click()
     await expect(
       page.getByText('Other devices can connect after you restart Ferrocast.'),

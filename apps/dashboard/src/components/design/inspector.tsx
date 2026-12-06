@@ -1,7 +1,7 @@
-// The designer's controls, shared by the stage view (tabs in a floating inspector) and the
-// guided view (cards). Each section edits one look; `advanced` reveals the finer controls.
+// The designer's controls, shown as tabs in the inspector. Each section edits one look; `advanced` reveals the finer controls.
 
-import { Children, useId, useRef, useState, type ReactNode } from 'react'
+import { TestVoiceButton } from '../tts-voices'
+import { Children, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowsClockwise,
   ChatCircleText,
@@ -22,8 +22,9 @@ import {
 import {
   EVENT_LABEL,
   FRAMES,
-  FRAME_LABEL,
+  GRAPHIC_IDS,
   KNOWN_VARS,
+  checkTemplate,
   LAYOUTS,
   LAYOUT_LABEL,
   checkCss,
@@ -32,19 +33,31 @@ import {
   type Condition,
   type DesignVariation,
   type EventKey,
+  type GraphicId,
   type Media,
+  type RenderedAlert,
   type Platform,
 } from '@ferrocast/api'
 import { DESIGN_FONTS, GOOGLE_FONTS, SYSTEM_FONTS } from '@ferrocast/overlays'
+import { DesignStage } from './DesignStage'
 import { FontPicker } from './FontPicker'
 import { SoundPicker } from './SoundPicker'
 import { MediaPicker } from '../MediaPicker'
 import { mp4Codec, type Mp4Codec } from '../../lib/mp4-codec'
 import {
+  PLATFORM_PRIORITY_BONUS,
+  onlyOn,
+  onlyOnChoices,
+  priorityFor,
+  withPlatform,
+  withoutPlatform,
+} from '../../lib/event-platforms'
+import {
   Button,
   Field,
   IconButton,
   Input,
+  PlatformMark,
   Segmented,
   Select,
   Switch,
@@ -52,8 +65,16 @@ import {
   cx,
   toast,
 } from '@ferrocast/ui'
-import { describeError } from '@ferrocast/api'
+import { PLATFORM_LABEL, describeError } from '@ferrocast/api'
 import { useClient } from '../../lib/hooks'
+import { insertTokenAt, scanTokens, tokensForEvent } from '../../lib/template-tokens'
+import { ConditionBuilder } from '../alerts/ConditionBuilder'
+import {
+  serializeClauses,
+  defaultClauseForEvent,
+  type AlertPlatform,
+} from '../alerts/platform-events'
+import { chanceOf, plainPriority, withChance, withPriority } from '../../lib/look-weight'
 
 export type SetLook = (patch: Partial<AlertLook>, opts?: { merge?: boolean }) => void
 
@@ -71,6 +92,9 @@ export const EVENT_ICON: Record<EventKey, typeof Heart> = {
   raid: RocketLaunch,
   redeem: Sparkle,
 }
+
+/** "sparky-peeks" as "Sparky peeks" (a character's name in the Look tab). */
+const graphicLabel = (g: string) => g.charAt(0).toUpperCase() + g.slice(1).replace(/-/g, ' ')
 
 export const BUNDLED_FONTS = ['Bricolage Grotesque', 'Hanken Grotesk', 'JetBrains Mono'] as const
 
@@ -444,19 +468,110 @@ export interface SectionProps {
   ev: EventKey
   media: Media[]
   onUploaded: (m: Media) => void
+  /** The alert drawn with this character (its tile in the Character grid). */
+  characterAlert?: ((g: GraphicId) => RenderedAlert | null) | undefined
 }
 
-export function LookSection({ look, set, advanced, ev, media, onUploaded }: SectionProps) {
+/** The frame styles, under Advanced. Neutral numbers: the names belong to Ferrocast's own designs. */
+export function FrameSection({ look, set }: SectionProps) {
+  return (
+    <Tiles
+      label="Frame style"
+      value={look.frame}
+      columns={4}
+      options={FRAMES.map((f, i) => ({ value: f, label: `Style ${i + 1}` }))}
+      onChange={(frame) => set({ frame })}
+    />
+  )
+}
+
+/** The eight characters as real thumbnails: pick one, the alert on the stage changes at once. */
+function CharacterGrid({
+  look,
+  set,
+  characterAlert,
+}: Pick<SectionProps, 'look' | 'set' | 'characterAlert'>) {
+  const pick = (g: GraphicId) => set({ media: { ...look.media, kind: 'graphic', graphic: g } })
+  // One tab stop for the group (the picked one); the arrow keys move and pick, as a radio group does.
+  const current = GRAPHIC_IDS.find((g) => g === look.media.graphic) ?? GRAPHIC_IDS[0]
+  const onKey = (e: React.KeyboardEvent<HTMLElement>, i: number) => {
+    const step =
+      e.key === 'ArrowRight' || e.key === 'ArrowDown'
+        ? 1
+        : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
+          ? -1
+          : 0
+    if (!step) return
+    e.preventDefault()
+    const to = GRAPHIC_IDS[(i + step + GRAPHIC_IDS.length) % GRAPHIC_IDS.length]!
+    pick(to)
+    const group = e.currentTarget.parentElement
+    requestAnimationFrame(() =>
+      group?.querySelector<HTMLElement>(`[data-character="${to}"]`)?.focus(),
+    )
+  }
+  return (
+    <Group label="Character">
+      <div role="radiogroup" aria-label="Character" className="grid grid-cols-2 gap-2">
+        {GRAPHIC_IDS.map((g, i) => {
+          const on = look.media.graphic === g
+          const alert = characterAlert?.(g) ?? null
+          return (
+            <button
+              key={g}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-label={graphicLabel(g)}
+              data-character={g}
+              tabIndex={g === current ? 0 : -1}
+              onKeyDown={(e) => onKey(e, i)}
+              onClick={() => pick(g)}
+              className={cx(
+                'fc-press flex flex-col overflow-hidden rounded-[12px] border text-left',
+                on ? 'border-accent-text outline outline-2 outline-accent-text' : 'border-line',
+              )}
+            >
+              <span className="pointer-events-none relative block aspect-[16/10] bg-white">
+                {/* Framed on the alert's own box (the character and the words), at rest. */}
+                {alert && (
+                  <DesignStage
+                    alert={alert}
+                    still
+                    real
+                    framing="fit"
+                    fill
+                    className="h-full w-full"
+                    scene="colour"
+                    colour="#ffffff"
+                    label={`${graphicLabel(g)} thumbnail`}
+                  />
+                )}
+              </span>
+              <span className="px-2 py-1.5 text-[14px] font-medium text-text">
+                {graphicLabel(g)}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </Group>
+  )
+}
+
+export function LookSection({
+  look,
+  set,
+  advanced,
+  ev,
+  media,
+  onUploaded,
+  characterAlert,
+}: SectionProps) {
   return (
     <div className="flex flex-col gap-4">
-      {advanced && (
-        <Tiles
-          label="Frame"
-          value={look.frame}
-          columns={2}
-          options={FRAMES.map((f) => ({ value: f, label: FRAME_LABEL[f] }))}
-          onChange={(frame) => set({ frame })}
-        />
+      {look.media.kind === 'graphic' && (
+        <CharacterGrid look={look} set={set} characterAlert={characterAlert} />
       )}
       <Tiles
         label="Layout"
@@ -474,11 +589,23 @@ export function LookSection({ look, set, advanced, ev, media, onUploaded }: Sect
           size="sm"
           value={look.media.kind === 'video' ? 'image' : look.media.kind}
           options={[
+            // A copy of one of Ferrocast's character alerts keeps its character (it can be
+            // swapped for another below, or replaced by any other picture).
+            ...(look.media.kind === 'graphic'
+              ? [{ value: 'graphic' as const, label: 'Character' }]
+              : []),
             { value: 'emblem', label: `${EVENT_LABEL[ev]} art` },
             { value: 'image', label: 'Your file' },
             { value: 'none', label: 'None' },
           ]}
-          onChange={(k) => set({ media: { kind: k, ref: k === 'image' ? look.media.ref : null } })}
+          onChange={(k) =>
+            set({
+              media:
+                k === 'graphic'
+                  ? look.media
+                  : { kind: k, ref: k === 'image' ? look.media.ref : null },
+            })
+          }
         />
         {(look.media.kind === 'image' || look.media.kind === 'video') && (
           <MediaChoice
@@ -501,7 +628,7 @@ export function LookSection({ look, set, advanced, ev, media, onUploaded }: Sect
       </Group>
       {look.layout !== 'text' && look.media.kind !== 'none' && (
         <Range
-          label="Image size"
+          label="Size"
           value={look.media_size}
           min={40}
           max={320}
@@ -509,6 +636,11 @@ export function LookSection({ look, set, advanced, ev, media, onUploaded }: Sect
           onChange={(v, m) => set({ media_size: v }, { merge: m })}
         />
       )}
+      <ColorField
+        label="Name colour"
+        value={look.colors.highlight}
+        onChange={(highlight) => set({ colors: { ...look.colors, highlight } })}
+      />
       {advanced && (
         <>
           <Switch
@@ -544,34 +676,43 @@ export function LookSection({ look, set, advanced, ev, media, onUploaded }: Sect
   )
 }
 
-const VARS = [
-  'name',
-  'amount',
-  'message',
-  'months_text',
-  'count_text',
-  'viewers_text',
-  'value',
-  'reward',
-] as const
-
 function TemplateField({
   label,
   value,
   onChange,
   max,
+  ev,
 }: {
   label: string
   value: string
   onChange: (v: string) => void
   max: number
+  ev: EventKey
 }) {
   const ref = useRef<HTMLInputElement>(null)
+  const [note, setNote] = useState('')
+  const [more, setMore] = useState(false)
+  const choices = useMemo(() => tokensForEvent(ev), [ev])
+  const known = useMemo(() => new Set<string>(KNOWN_VARS), [])
+  const check = checkTemplate(value)
+  const unknown = scanTokens(value, known).find((t) => !t.valid)
+  const problem = !check.ok
+    ? check.error
+    : unknown
+      ? `Unknown token '${unknown.raw}'. Pick one from the list below.`
+      : null
   const insert = (v: string) => {
     const el = ref.current
     const at = el?.selectionStart ?? value.length
-    const next = `${value.slice(0, at)}{${v}}${value.slice(el?.selectionEnd ?? at)}`
-    onChange(next.slice(0, max))
+    const next = insertTokenAt(value, at, el?.selectionEnd ?? at, `{${v}}`, max)
+    // A token that does not fit is left out whole: cutting it would leave an unclosed "{".
+    if (next === null) {
+      // The chip keeps the focus: nothing changed.
+      setNote(`{${v}} does not fit: ${label} can be up to ${max} characters.`)
+      return
+    }
+    setNote('')
+    onChange(next)
     requestAnimationFrame(() => el?.focus())
   }
   return (
@@ -583,25 +724,50 @@ function TemplateField({
             ref={ref}
             value={value}
             maxLength={max}
-            onChange={(e) => onChange(e.target.value)}
+            aria-invalid={problem ? true : undefined}
+            onChange={(e) => {
+              setNote('')
+              onChange(e.target.value)
+            }}
           />
         )}
       </Field>
+      {problem && (
+        <p role="alert" className="m-0 text-[13px] text-danger">
+          {problem}
+        </p>
+      )}
+      {note && (
+        <p role="status" className="m-0 text-[13px] text-text-3">
+          {note}
+        </p>
+      )}
       <div
         className="flex flex-wrap gap-1"
         aria-label={`Insert into ${label.toLowerCase()}`}
         role="group"
       >
-        {VARS.filter((v) => (KNOWN_VARS as readonly string[]).includes(v)).map((v) => (
-          <button
-            key={v}
-            type="button"
-            onClick={() => insert(v)}
-            className="fc-press rounded-full border border-line px-2 py-0.5 font-mono text-[13.5px] text-text-3 hover:border-line-strong hover:text-text"
-          >
-            {`{${v}}`}
-          </button>
-        ))}
+        {choices
+          .filter((c) => c.own || more)
+          .map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              title={c.label}
+              onClick={() => insert(c.key)}
+              className="fc-press rounded-full border border-line px-2 py-0.5 font-mono text-[13.5px] text-text-3 hover:border-line-strong hover:text-text"
+            >
+              {`{${c.key}}`}
+            </button>
+          ))}
+        <button
+          type="button"
+          aria-expanded={more}
+          onClick={() => setMore((v) => !v)}
+          className="fc-press rounded-full px-2 py-0.5 text-[13.5px] font-medium text-text-2 underline underline-offset-2 hover:text-text"
+        >
+          More tokens
+        </button>
       </div>
     </div>
   )
@@ -616,7 +782,7 @@ const SWATCHES: [string, string][] = [
   ['#ffffff', 'White'],
 ]
 
-export function TextSection({ look, set, advanced }: SectionProps) {
+export function TextSection({ look, set, advanced, ev }: SectionProps) {
   const font = (family: string) =>
     set({
       font: {
@@ -635,12 +801,14 @@ export function TextSection({ look, set, advanced }: SectionProps) {
         label="Headline"
         value={look.title}
         max={300}
+        ev={ev}
         onChange={(title) => set({ title })}
       />
       <TemplateField
         label="Message line"
         value={look.body}
         max={500}
+        ev={ev}
         onChange={(body) => set({ body })}
       />
       <Group label="Font">
@@ -886,6 +1054,9 @@ export function SoundSection({
         label="Read the message aloud"
         description="Uses your computer’s voices, after the sound. Your TTS settings (word filter, approval) still apply."
       />
+      <div>
+        <TestVoiceButton />
+      </div>
       {look.tts.enabled && paid && (
         <Field label="Only for amounts of at least" hint="0 reads every message.">
           {(p) => (
@@ -906,29 +1077,29 @@ export function SoundSection({
   )
 }
 
-type CondKind = 'amount' | 'months' | 'message' | 'tier' | 'platform'
+type CondKind = 'always' | 'amount' | 'months' | 'message' | 'tier'
 const COND_LABEL: Record<CondKind, string> = {
+  always: 'Every one',
   amount: 'Amount at least',
   months: 'Months at least',
   message: 'Has a message',
   tier: 'Tier at least',
-  platform: 'Platform is',
 }
 function condKind(c: Condition | null): CondKind {
   switch (c?.type) {
+    case undefined:
+      return 'always'
     case 'months_at_least':
       return 'months'
     case 'has_message':
       return 'message'
     case 'tier_at_least':
       return 'tier'
-    case 'platform_is':
-      return 'platform'
     default:
       return 'amount'
   }
 }
-function newCondition(k: CondKind): Condition {
+function newCondition(k: Exclude<CondKind, 'always'>): Condition {
   switch (k) {
     case 'months':
       return { type: 'months_at_least', months: 12 }
@@ -936,12 +1107,24 @@ function newCondition(k: CondKind): Condition {
       return { type: 'has_message' }
     case 'tier':
       return { type: 'tier_at_least', tier: 2 }
-    case 'platform':
-      return { type: 'platform_is', platform: 'twitch' }
     default:
       return { type: 'amount_at_least', value: 1000, currency: null }
   }
 }
+const SIMPLE_CONDITIONS: Array<Condition['type']> = [
+  'amount_at_least',
+  'months_at_least',
+  'has_message',
+  'tier_at_least',
+]
+const PLATFORM_NAME: Record<string, string> = {
+  twitch: 'Twitch',
+  youtube: 'YouTube',
+  kick: 'Kick',
+  facebook: 'Facebook',
+  tips: 'Tip page',
+}
+
 export function conditionText(c: Condition | null): string {
   if (!c) return 'Default'
   switch (c.type) {
@@ -958,30 +1141,311 @@ export function conditionText(c: Condition | null): string {
     case 'tier_is':
       return `Tier ${c.tier}`
     case 'platform_is':
-      return `On ${c.platform}`
+      return `Only on ${PLATFORM_NAME[c.platform] ?? c.platform}`
+    case 'all': {
+      // Each clause on its own (a match-all inside a match-all must not call itself again).
+      const parts = c.of.map((x) => (x.type === 'platform_is' ? '' : conditionText(x)))
+      const on = onlyOn(c)
+      return [parts.filter(Boolean).join(' and '), on ? `Only on ${PLATFORM_NAME[on] ?? on}` : '']
+        .filter(Boolean)
+        .join(' · ')
+    }
     default:
       return 'Custom condition'
   }
 }
 
+/** One look's name, platform and condition. */
+function VariationEditor({
+  v,
+  event,
+  defaultName,
+  platform,
+  onChange,
+}: {
+  v: DesignVariation
+  event: EventKey
+  defaultName: string
+  /** The platform the event is edited for (event-aware wording of the conditions). */
+  platform: AlertPlatform
+  onChange: (v: DesignVariation) => void
+}) {
+  const chanceId = useId()
+  const only = onlyOn(v.condition)
+  const base = withoutPlatform(v.condition)
+  const choices = onlyOnChoices(event)
+  const label = (EVENT_LABEL[event] ?? event).toLowerCase()
+  // A look limited to a platform outranks the looks for every platform (the engine plays the
+  // highest priority that matches, then the default).
+  const setCondition = (b: Condition | null, p: Platform | null = only) => {
+    const c = withPlatform(b, p)
+    const plain = only ? v.priority - PLATFORM_PRIORITY_BONUS : v.priority
+    onChange({ ...v, condition: c, priority: priorityFor(c, Math.max(-100, plain)) })
+  }
+  const kind = condKind(base)
+  // One plain condition is the select below; several clauses (or a saved match-any rule) are
+  // the clause builder's, so a look with more than the select can show is never misread.
+  const simple = base === null || SIMPLE_CONDITIONS.includes(base.type)
+  const setClauses = (c: Condition | null) =>
+    setCondition(
+      c?.type === 'all' && c.of.length === 1 && SIMPLE_CONDITIONS.includes(c.of[0]!.type)
+        ? c.of[0]!
+        : c,
+    )
+  return (
+    <div className="mt-3 grid grid-cols-1 gap-2">
+      <Field label="Name">
+        {(p) => (
+          <Input
+            {...p}
+            value={v.name}
+            maxLength={40}
+            onChange={(e) => onChange({ ...v, name: e.target.value })}
+          />
+        )}
+      </Field>
+      {choices.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[14px] font-semibold text-text-2">Only on</span>
+          <Segmented
+            label="Only on"
+            even
+            value={only ?? 'all'}
+            options={[
+              { value: 'all', label: 'All' },
+              ...choices.map((c) => ({ value: c, label: PLATFORM_NAME[c] ?? c })),
+            ]}
+            onChange={(val) => {
+              if (val === 'all') {
+                // A look for all platforms needs a reason to play: its own condition.
+                setCondition(base ?? newCondition('amount'), null)
+              } else setCondition(base, val)
+            }}
+          />
+          <p className="m-0 text-[13px] text-text-3">
+            {only
+              ? `This look plays only for ${PLATFORM_NAME[only] ?? only} ${label}s. Other platforms fall back to “${defaultName}”.`
+              : 'This look plays on every platform when its condition matches.'}
+          </p>
+        </div>
+      )}
+      {simple ? (
+        <>
+          <Field label="Plays when">
+            {(p) => (
+              <Select
+                {...p}
+                value={kind}
+                onChange={(e) => {
+                  const k = e.target.value as CondKind
+                  setCondition(k === 'always' ? null : newCondition(k))
+                }}
+              >
+                {(Object.keys(COND_LABEL) as CondKind[])
+                  .filter((k) => k !== 'always' || only)
+                  .map((k) => (
+                    <option key={k} value={k}>
+                      {COND_LABEL[k]}
+                    </option>
+                  ))}
+              </Select>
+            )}
+          </Field>
+          {base?.type === 'amount_at_least' && (
+            <Field label="Amount">
+              {(p) => (
+                <Input
+                  {...p}
+                  type="number"
+                  min={0}
+                  value={base.value}
+                  onChange={(e) =>
+                    setCondition({
+                      type: 'amount_at_least',
+                      value: Math.max(0, Number(e.target.value) || 0),
+                      currency: base.currency,
+                    })
+                  }
+                />
+              )}
+            </Field>
+          )}
+          {base?.type === 'months_at_least' && (
+            <Field label="Months">
+              {(p) => (
+                <Input
+                  {...p}
+                  type="number"
+                  min={0}
+                  value={base.months}
+                  onChange={(e) =>
+                    setCondition({
+                      type: 'months_at_least',
+                      months: Math.max(0, Math.round(Number(e.target.value) || 0)),
+                    })
+                  }
+                />
+              )}
+            </Field>
+          )}
+          {base?.type === 'tier_at_least' && (
+            <Field label="Tier">
+              {(p) => (
+                <Select
+                  {...p}
+                  value={String(base.tier)}
+                  onChange={(e) =>
+                    setCondition({ type: 'tier_at_least', tier: Number(e.target.value) })
+                  }
+                >
+                  <option value="1">Tier 1</option>
+                  <option value="2">Tier 2</option>
+                  <option value="3">Tier 3</option>
+                </Select>
+              )}
+            </Field>
+          )}
+          {base !== null && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Plus size={14} />}
+              className="self-start"
+              onClick={() =>
+                setCondition(serializeClauses([base, defaultClauseForEvent(event, platform)]))
+              }
+            >
+              Add condition
+            </Button>
+          )}
+        </>
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[14px] font-semibold text-text-2">Plays when</span>
+          <ConditionBuilder
+            condition={base}
+            eventKey={event}
+            platform={platform}
+            onChange={setClauses}
+          />
+        </div>
+      )}
+      <Field label="Priority" hint="When several looks match, the highest wins.">
+        {(p) => (
+          <Input
+            {...p}
+            type="number"
+            min={-100}
+            max={100}
+            value={plainPriority(v)}
+            onChange={(e) => onChange(withPriority(v, Number(e.target.value) || 0))}
+          />
+        )}
+      </Field>
+      <Range
+        label="Chance"
+        value={chanceOf(v)}
+        min={0}
+        max={Math.max(100, chanceOf(v))}
+        format={(n) => (n === 1 ? 'Equal' : n === 0 ? 'Never' : String(n))}
+        onChange={(n) => onChange(withChance(v, n))}
+      />
+      <div className="flex items-center gap-2 text-[14px] text-text-3">
+        <label htmlFor={chanceId}>Exact chance (0 to 1000)</label>
+        <div className="w-24">
+          <Input
+            id={chanceId}
+            type="number"
+            min={0}
+            max={1000}
+            value={chanceOf(v)}
+            onChange={(e) =>
+              e.target.value !== '' && onChange(withChance(v, Number(e.target.value)))
+            }
+          />
+        </div>
+      </div>
+      <p className="m-0 text-[13px] text-text-3">
+        Looks with the same priority share the alerts by this number. Equal gives each the same
+        chance; Never skips this look while another has a chance.
+      </p>
+    </div>
+  )
+}
+
 /** Variations: a different look for some events (a bigger alert for big tips). */
 export function WhenSection({
+  event,
   variations,
   selected,
   onSelect,
   onAdd,
   onRemove,
   onChange,
+  interrupt,
+  scope,
+  platform,
 }: {
+  event: EventKey
   variations: DesignVariation[]
   selected: number
   onSelect: (i: number) => void
   onAdd: () => void
   onRemove: (i: number) => void
   onChange: (i: number, v: DesignVariation) => void
+  /** The Alerts page: whether this event's alerts cut the one on screen short (a rule setting). */
+  interrupt?:
+    | {
+        state: 'on' | 'off' | 'mixed' | 'none'
+        onChange: (next: boolean) => void
+        busy: boolean
+      }
+    | undefined
+  /** A custom rule: the platforms it plays for (every look of the rule). */
+  /** The platform the event is edited for (wording of the conditions). */
+  platform: AlertPlatform
+  scope?:
+    | {
+        shown: Platform[]
+        on: Platform[]
+        busy: boolean
+        toggle: (p: Platform) => void
+      }
+    | undefined
 }) {
+  const noteId = useId()
   return (
     <div className="flex flex-col gap-3">
+      {scope && scope.shown.length > 0 && (
+        <fieldset
+          aria-label="Plays on"
+          className="m-0 flex min-w-0 flex-col gap-0.5 rounded-[12px] border border-line bg-surface-2 p-3"
+        >
+          <legend className="sr-only">Plays on</legend>
+          <span className="text-[14.5px] font-semibold text-text">Plays on</span>
+          {scope.shown.map((p) => {
+            const on = scope.on.includes(p)
+            return (
+              <label
+                key={p}
+                className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-[8px] px-1.5 text-[14.5px] font-medium text-text hover:bg-surface-2 has-[:disabled]:cursor-default"
+              >
+                <input
+                  type="checkbox"
+                  checked={on}
+                  // At least one stays: an empty list would mean every platform.
+                  disabled={scope.busy || (on && scope.on.length === 1)}
+                  onChange={() => scope.toggle(p)}
+                  className="size-4 accent-[var(--fc-accent)]"
+                />
+                <PlatformMark platform={p} size={14} />
+                {p === 'tips' ? 'Tip page' : PLATFORM_LABEL[p]}
+              </label>
+            )
+          })}
+          <p className="m-0 pt-1 text-[13px] text-text-3">Applies to every look of this rule.</p>
+        </fieldset>
+      )}
       <p className="text-[14.5px] text-text-3">
         Variations play a different look for some events, like a bigger alert for big tips. The most
         specific match wins.
@@ -1019,141 +1483,34 @@ export function WhenSection({
               )}
             </div>
             {i === selected && v.condition !== null && (
-              <div className="mt-3 grid grid-cols-1 gap-2">
-                <Field label="Name">
-                  {(p) => (
-                    <Input
-                      {...p}
-                      value={v.name}
-                      maxLength={40}
-                      onChange={(e) => onChange(i, { ...v, name: e.target.value })}
-                    />
-                  )}
-                </Field>
-                <Field label="Plays when">
-                  {(p) => (
-                    <Select
-                      {...p}
-                      value={condKind(v.condition)}
-                      onChange={(e) =>
-                        onChange(i, { ...v, condition: newCondition(e.target.value as CondKind) })
-                      }
-                    >
-                      {(Object.keys(COND_LABEL) as CondKind[]).map((k) => (
-                        <option key={k} value={k}>
-                          {COND_LABEL[k]}
-                        </option>
-                      ))}
-                    </Select>
-                  )}
-                </Field>
-                {v.condition.type === 'amount_at_least' && (
-                  <Field label="Amount">
-                    {(p) => (
-                      <Input
-                        {...p}
-                        type="number"
-                        min={0}
-                        value={
-                          v.condition && v.condition.type === 'amount_at_least'
-                            ? v.condition.value
-                            : 0
-                        }
-                        onChange={(e) =>
-                          onChange(i, {
-                            ...v,
-                            condition: {
-                              type: 'amount_at_least',
-                              value: Math.max(0, Number(e.target.value) || 0),
-                              currency: null,
-                            },
-                          })
-                        }
-                      />
-                    )}
-                  </Field>
-                )}
-                {v.condition.type === 'months_at_least' && (
-                  <Field label="Months">
-                    {(p) => (
-                      <Input
-                        {...p}
-                        type="number"
-                        min={0}
-                        value={
-                          v.condition && v.condition.type === 'months_at_least'
-                            ? v.condition.months
-                            : 0
-                        }
-                        onChange={(e) =>
-                          onChange(i, {
-                            ...v,
-                            condition: {
-                              type: 'months_at_least',
-                              months: Math.max(0, Math.round(Number(e.target.value) || 0)),
-                            },
-                          })
-                        }
-                      />
-                    )}
-                  </Field>
-                )}
-                {v.condition.type === 'tier_at_least' && (
-                  <Field label="Tier">
-                    {(p) => (
-                      <Select
-                        {...p}
-                        value={String(
-                          v.condition && v.condition.type === 'tier_at_least'
-                            ? v.condition.tier
-                            : 1,
-                        )}
-                        onChange={(e) =>
-                          onChange(i, {
-                            ...v,
-                            condition: { type: 'tier_at_least', tier: Number(e.target.value) },
-                          })
-                        }
-                      >
-                        <option value="1">Tier 1</option>
-                        <option value="2">Tier 2</option>
-                        <option value="3">Tier 3</option>
-                      </Select>
-                    )}
-                  </Field>
-                )}
-                {v.condition.type === 'platform_is' && (
-                  <Field label="Platform">
-                    {(p) => (
-                      <Select
-                        {...p}
-                        value={
-                          v.condition && v.condition.type === 'platform_is'
-                            ? v.condition.platform
-                            : 'twitch'
-                        }
-                        onChange={(e) =>
-                          onChange(i, {
-                            ...v,
-                            condition: {
-                              type: 'platform_is',
-                              platform: e.target.value as Platform,
-                            },
-                          })
-                        }
-                      >
-                        <option value="twitch">Twitch</option>
-                        <option value="youtube">YouTube</option>
-                        <option value="kick">Kick</option>
-                      </Select>
-                    )}
-                  </Field>
-                )}
-              </div>
+              <VariationEditor
+                v={v}
+                event={event}
+                defaultName={variations[0]?.name ?? 'the default look'}
+                platform={platform}
+                onChange={(next) => onChange(i, next)}
+              />
             )}
           </li>
         ))}
       </ul>
+      {interrupt && interrupt.state !== 'none' && (
+        <div className="flex flex-col gap-1 rounded-[12px] border border-line bg-surface-2 p-3">
+          <Switch
+            checked={interrupt.state === 'mixed' ? 'mixed' : interrupt.state === 'on'}
+            disabled={interrupt.busy}
+            label="Interrupt the alert on screen"
+            description="A new one replaces the alert playing now instead of waiting. While alerts are paused it waits."
+            describedBy={interrupt.state === 'mixed' ? noteId : undefined}
+            onChange={interrupt.onChange}
+          />
+          {interrupt.state === 'mixed' && (
+            <p id={noteId} className="m-0 text-[13px] text-text-3">
+              On for some platforms and off for others. Press the switch to turn it on for all.
+            </p>
+          )}
+        </div>
+      )}
       {variations.length < 10 && (
         <Button
           size="sm"

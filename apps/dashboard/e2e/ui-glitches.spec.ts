@@ -455,27 +455,40 @@ test.describe('Rows that grew with their content stay inside their box', () => {
     expect(after!.height).toBe(before!.height)
   })
 
-  test('the Alerts top bar grows with its buttons instead of spilling over the editor', async ({
+  test('the Alerts page header keeps its buttons inside, whatever a custom rule is called', async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1024, height: 800 })
-    await open(page, 'alerts/sub')
-    const editor = page.getByTestId('alert-editor')
-    await expect(editor).toBeVisible()
-    await editor.getByLabel('Rule name').fill('A rule with a long and unusual name')
-    await settled(page)
-    await expect
-      .poll(() =>
-        editor.evaluate((ed) => {
-          const header = ed.querySelector('header')!.getBoundingClientRect()
-          let worst = 0
-          for (const b of ed.querySelectorAll('header button')) {
-            worst = Math.max(worst, b.getBoundingClientRect().bottom - header.bottom)
-          }
-          return worst
-        }),
-      )
-      .toBeLessThanOrEqual(1)
+    for (const width of [1024, 375]) {
+      await page.setViewportSize({ width, height: 800 })
+      await open(page, 'alerts')
+      const newRule = page.getByRole('button', { name: 'New rule' }).first()
+      if (await newRule.isVisible()) await newRule.click()
+      else await page.getByRole('combobox', { name: 'Event' }).selectOption({ label: '+ New rule' })
+      const dlg = page.getByRole('dialog', { name: 'New rule' })
+      await dlg
+        .getByLabel('Rule name')
+        .fill('A rule with a long and unusual name that keeps going and going')
+      await dlg.getByRole('button', { name: 'Create rule' }).click()
+      await expect(dlg).toHaveCount(0)
+      await settled(page)
+      await expect
+        .poll(
+          () =>
+            page.evaluate(() => {
+              const w = window.innerWidth
+              let worst = -1e9
+              for (const b of document
+                .getElementById('main')!
+                .querySelectorAll('button, [role=tab]')) {
+                const r = b.getBoundingClientRect()
+                if (r.width > 0 && r.top < 260) worst = Math.max(worst, r.right - w)
+              }
+              return worst <= 0 && document.documentElement.scrollWidth <= w
+            }),
+          { message: `a header button runs past the window at ${width}px` },
+        )
+        .toBe(true)
+    }
   })
 })
 
@@ -565,26 +578,15 @@ test.describe('Dialogs, toasts and screens', () => {
       .toEqual([])
   })
 
-  test('on a phone the Settings strip shows the open section', async ({ page }) => {
+  test('on a phone a Settings page opens on its own, and Back returns to the list', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 375, height: 812 })
     await open(page, 'settings/advanced')
+    await expect(page.locator('[data-settings-page="advanced"]')).toBeVisible()
+    await expect(page.locator('nav[aria-label="Settings sections"]')).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 2, name: 'Advanced' })).toBeVisible()
+    await page.getByRole('link', { name: 'Settings', exact: true }).click()
     await expect(page.locator('nav[aria-label="Settings sections"]')).toBeVisible()
-    await settled(page)
-    // The strip scrolls the open section into view smoothly: it has arrived once the section
-    // sits inside the strip.
-    await page.waitForFunction(() => {
-      const nav = document.querySelector('nav[aria-label="Settings sections"]')
-      const cur = nav?.querySelector('[aria-current="page"]')?.getBoundingClientRect()
-      const box = nav?.getBoundingClientRect()
-      return !!cur && !!box && cur.left >= box.left - 1 && cur.right <= box.right + 1
-    })
-    const m = await page.evaluate(() => {
-      const nav = document.querySelector('nav[aria-label="Settings sections"]')!
-      const cur = nav.querySelector('[aria-current="page"]')!.getBoundingClientRect()
-      const box = nav.getBoundingClientRect()
-      return { left: cur.left, right: cur.right, navLeft: box.left, navRight: box.right }
-    })
-    expect(m.left).toBeGreaterThanOrEqual(m.navLeft - 1)
-    expect(m.right).toBeLessThanOrEqual(m.navRight + 1)
   })
 })

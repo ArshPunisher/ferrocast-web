@@ -319,5 +319,5 @@ export default themeDesign(
       brand([1508, 868, 30, 30], 'watermark', WHITE),
     ]),
   ],
-  'builtin.prism-holo',
+  'builtin.sparky-peeks',
 )

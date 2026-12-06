@@ -343,5 +343,5 @@ export default themeDesign(
       ),
     ]),
   ],
-  'builtin.gilded-deco',
+  'builtin.sparky-peeks',
 )

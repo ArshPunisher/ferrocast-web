@@ -1324,3 +1324,13 @@ body[data-scene-drag] iframe {
     }
   }
 }
+
+/* Settings › Account and Pro: the Pro plan card (the owner's mock of 6 Dec). A brand surface,
+   the same in every theme: white text on deep blue, 5:1 or more. */
+.fc-pro-banner {
+  background: linear-gradient(120deg, #0e2533, #0f5277);
+  color: #fff;
+}
+.fc-pro-banner-sub {
+  color: #d3e4ee;
+}

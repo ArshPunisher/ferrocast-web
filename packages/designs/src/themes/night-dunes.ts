@@ -27,5 +27,5 @@ export default fxTheme({
   mark: [944, 70, 32, 32],
   speed: 0.7,
   density: 1,
-  alert: 'builtin.minimal-lines',
+  alert: 'builtin.sparky-peeks',
 })

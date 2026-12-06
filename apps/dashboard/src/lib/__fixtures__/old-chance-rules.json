@@ -1,0 +1,105 @@
+{
+  "note": "What a 4.1.x install holds after the old Alerts page saved two big-tip looks with a Chance: the rule's looks carry `weight`, the design's looks (same ids) carry none because 4.1 designs have no such field.",
+  "rules": [
+    {
+      "id": "tip",
+      "name": "Tips",
+      "enabled": true,
+      "kinds": ["tip"],
+      "platforms": [],
+      "interrupt": false,
+      "variations": [
+        {
+          "id": "tip-0",
+          "name": "Every tip",
+          "condition": null,
+          "priority": 0,
+          "weight": 1,
+          "title": "{name} tipped {amount}!",
+          "body": "{message}",
+          "image": null,
+          "sound": null,
+          "volume": 0.8,
+          "duration_ms": 6000,
+          "tts": false,
+          "layout": "banner",
+          "css": ""
+        },
+        {
+          "id": "tip-big",
+          "name": "Big tip",
+          "condition": { "type": "has_message" },
+          "priority": 5,
+          "weight": 3,
+          "title": "{name} tipped {amount}!",
+          "body": "{message}",
+          "image": null,
+          "sound": null,
+          "volume": 0.8,
+          "duration_ms": 6000,
+          "tts": false,
+          "layout": "banner",
+          "css": ""
+        },
+        {
+          "id": "tip-huge",
+          "name": "Huge tip",
+          "condition": { "type": "has_message" },
+          "priority": 5,
+          "weight": 0,
+          "title": "{name} tipped {amount}!",
+          "body": "{message}",
+          "image": null,
+          "sound": null,
+          "volume": 0.8,
+          "duration_ms": 6000,
+          "tts": false,
+          "layout": "banner",
+          "css": ""
+        },
+        {
+          "id": "tip-only-on-the-rule",
+          "name": "Rule only",
+          "condition": { "type": "has_message" },
+          "priority": 5,
+          "weight": 9,
+          "title": "x",
+          "body": "",
+          "image": null,
+          "sound": null,
+          "volume": 0.8,
+          "duration_ms": 6000,
+          "tts": false,
+          "layout": "banner",
+          "css": ""
+        }
+      ]
+    },
+    {
+      "id": "follow",
+      "name": "Follows",
+      "enabled": true,
+      "kinds": ["follow"],
+      "platforms": [],
+      "interrupt": false,
+      "variations": [
+        {
+          "id": "follow-0",
+          "name": "Every follow",
+          "condition": null,
+          "priority": 0,
+          "weight": 1,
+          "title": "{name} followed!",
+          "body": "",
+          "image": null,
+          "sound": null,
+          "volume": 0.8,
+          "duration_ms": 6000,
+          "tts": false,
+          "layout": "banner",
+          "css": ""
+        }
+      ]
+    }
+  ]
+}

@@ -256,5 +256,5 @@ export default themeDesign(
       cut('coin', [1300, 820, 44, 44], 'octagon', { fill: GOLD }),
     ]),
   ],
-  'builtin.pixel-arcade',
+  'builtin.sparky-peeks',
 )

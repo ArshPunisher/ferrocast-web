@@ -338,5 +338,5 @@ export default themeDesign(
       }),
     ]),
   ],
-  'builtin.sakura-petal',
+  'builtin.sparky-peeks',
 )

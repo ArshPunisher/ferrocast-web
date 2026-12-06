@@ -384,5 +384,5 @@ export default themeDesign(
       widget('events', 'events', [160, 950, 1600, 70], live.events(tickerEvents)),
     ]),
   ],
-  'builtin.scoreboard-flash',
+  'builtin.sparky-peeks',
 )

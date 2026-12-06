@@ -35,7 +35,8 @@ test.describe('Problem 11.4: Unified 3.4.x demo versions and unobstructed Settin
       await expect(page.getByRole('heading', { name: 'Appearance' })).toBeVisible()
 
       if (vp.width >= 1024) {
-        const nav = page.getByRole('navigation', { name: 'Settings sections' })
+        // The menu (title, search and the list) is what sticks and must clear the status bar.
+        const nav = page.locator('[data-settings-menu]')
         const versionLink = page.getByTestId('app-version')
         await expect(versionLink).toContainText('Version 3.4.0')
         const statusBar = page.locator('footer[aria-label="Studio status"]')

@@ -33,5 +33,5 @@ export default fxTheme({
   mark: [1600, 40, 32, 32],
   speed: 1,
   density: 1,
-  alert: 'builtin.ticket-stub',
+  alert: 'builtin.sparky-peeks',
 })

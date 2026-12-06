@@ -3,18 +3,18 @@ import { expect, test, type Page } from '@playwright/test'
 import { layoutSettled, noMotion, open, settled } from './helpers'
 
 const SETTINGS_SECTIONS = [
-  'Accounts',
-  'OBS',
-  'Cloud mode',
+  'Account and Pro',
+  'Platforms',
+  'Going live',
+  'Voices and TTS',
   'Music',
-  'Text-to-speech',
-  'Discord',
   'Automations',
+  'Discord',
   'Appearance',
-  'Your data',
-  'Updates',
-  'Pro',
-  'Plugins',
+  'Start and updates',
+  'Other devices',
+  'Backups and data',
+  'Advanced',
 ] as const
 
 async function transparentBorderedTiles(page: Page) {
@@ -70,8 +70,10 @@ test.describe('Settings tiles use themed surface background (U5)', () => {
     const settingsNav = page.getByRole('navigation', { name: 'Settings sections' })
     for (const theme of ['linen', 'slate'] as const) {
       await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme)
-      await settingsNav.getByRole('link', { name: 'Accounts', exact: true }).click()
-      await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeVisible()
+      await settingsNav.getByRole('link', { name: /^Platforms/ }).click()
+      await expect(
+        page.getByRole('heading', { name: 'Platforms', exact: true }).first(),
+      ).toBeVisible()
 
       await expect
         .poll(() =>
@@ -94,10 +96,9 @@ test.describe('Settings tiles use themed surface background (U5)', () => {
                 break
               }
             }
-            const heading = Array.from(document.querySelectorAll('h2, h3, p')).find(
-              (el) => el.textContent?.trim() === 'Platforms',
+            const list = Array.from(document.querySelectorAll('main ul')).find((u) =>
+              u.textContent?.includes('Twitch'),
             )
-            const list = heading?.parentElement?.querySelector('ul')
             const rows = list
               ? Array.from(list.children).map((li) => ({
                   name: li.textContent?.trim().slice(0, 24) ?? '',
@@ -117,7 +118,8 @@ test.describe('Settings tiles use themed surface background (U5)', () => {
 
       // Sweep every other Settings section for bordered tiles with transparent composited backgrounds.
       for (const tab of SETTINGS_SECTIONS) {
-        const link = settingsNav.getByRole('link', { name: tab, exact: true })
+        // A badge (Pro, how many platforms are connected) is part of the link's name.
+        const link = settingsNav.getByRole('link', { name: new RegExp(`^${tab}`) })
         if ((await link.count()) > 0) {
           await link.click()
           await layoutSettled(page)
@@ -138,8 +140,9 @@ test.describe('Settings tiles use themed surface background (U5)', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     for (const width of [1440, 1280, 1024, 375]) {
       await page.setViewportSize({ width, height: 800 })
-      await open(page, 'settings')
-      await expect(page.getByRole('heading', { name: 'Accounts' })).toBeVisible()
+      // A phone opens the list first, so ask for the page itself.
+      await open(page, width < 1024 ? 'settings/account' : 'settings')
+      await expect(page.getByRole('heading', { name: 'Account and Pro' })).toBeVisible()
       await expect
         .poll(
           () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

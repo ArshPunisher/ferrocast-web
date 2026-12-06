@@ -15,7 +15,8 @@ export type DockResizeHandler = (w: number, other: number, opts?: { save?: boole
 export function useDockWidth(spec: DockSpec): {
   width: number
   set: DockResizeHandler
-  reset: () => void
+  /** The usual width (held to the room the other column leaves); the usual width is what is saved. */
+  reset: (otherWidth?: number) => void
 } {
   const { key, def, min, max } = spec
   const [width, setWidth] = useState(() => readDock(spec))
@@ -28,15 +29,19 @@ export function useDockWidth(spec: DockSpec): {
     },
     [key, def, min, max],
   )
-  const reset = useCallback(() => {
-    setWidth(def)
-    saveDock({ key, def, min, max }, def)
-  }, [key, def, min, max])
+  const reset = useCallback(
+    (other = 0) => {
+      const room = window.innerWidth < 1024 ? Infinity : window.innerWidth - navWidth()
+      setWidth(clampDock({ key, def, min, max }, def, other, room))
+      saveDock({ key, def, min, max }, def)
+    },
+    [key, def, min, max],
+  )
   return { width, set, reset }
 }
 
 /** Manages both Alert docks together so viewport shrinks and sidebar toggles clamp them in one pass. */
-export function useDockPair(leftSpec: DockSpec, rightSpec: DockSpec) {
+export function useDockPair(leftSpec: DockSpec, rightSpec: DockSpec, minWindow = 1024) {
   const left = useDockWidth(leftSpec)
   const right = useDockWidth(rightSpec)
   const refs = useRef({
@@ -58,11 +63,14 @@ export function useDockPair(leftSpec: DockSpec, rightSpec: DockSpec) {
 
   useEffect(() => {
     const fit = () => {
-      if (window.innerWidth < 1024) return
+      // Below `minWindow` the columns are not shown at all: leave them be.
+      if (window.innerWidth < minWindow) return
       const { leftSpec: ls, rightSpec: rs, lw, rw, setLeft, setRight } = refs.current
       const [nl, nr] = clampDockPair(ls, rs, lw, rw, window.innerWidth - navWidth())
-      if (nl !== lw) setLeft(nl, nr)
-      if (nr !== rw) setRight(nr, nl)
+      // A squeeze shrinks what is on screen but is not written down: the saved width is the
+      // person's choice, and it comes back when there is room again.
+      if (nl !== lw) setLeft(nl, nr, { save: false })
+      if (nr !== rw) setRight(nr, nl, { save: false })
     }
     fit()
     window.addEventListener('resize', fit)
@@ -71,7 +79,7 @@ export function useDockPair(leftSpec: DockSpec, rightSpec: DockSpec) {
       window.removeEventListener('resize', fit)
       window.removeEventListener('fc:nav-width-change', fit)
     }
-  }, [])
+  }, [minWindow])
 
   return { left, right }
 }

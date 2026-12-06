@@ -20,7 +20,7 @@ async function noSideScroll(page: Page): Promise<void> {
 test.describe('Dashboard anywhere on the PC', () => {
   test('hidden without the feature; one calm line on sale without Pro', async ({ page }) => {
     await open(page, 'settings/remote', 'autoplay=0&latency=0')
-    await expect(page.locator('#s-advanced')).toBeVisible()
+    await expect(page.locator('#s-devices')).toBeVisible()
     await expect(panel(page)).toHaveCount(0)
     await open(page, 'settings/remote', 'autoplay=0&latency=0&pro=open&pro_features=on')
     await expect(panel(page).getByTestId('pro-line')).toContainText('part of Pro')
@@ -203,7 +203,10 @@ test.describe('The dashboard on the streamer’s phone', () => {
     for (const gone of ['#s-accounts', '#s-discord', '#s-data', '#s-pro', '#s-advanced', '#remote'])
       await expect(page.locator(gone)).toHaveCount(0)
     const sections = page.getByRole('navigation', { name: 'Settings sections' })
-    await expect(sections.getByRole('link', { name: 'Accounts' })).toHaveCount(0)
+    // A phone opens the page itself; the menu is one tap back.
+    if ((await sections.count()) === 0)
+      await page.getByRole('link', { name: 'Settings', exact: true }).click()
+    await expect(sections.getByRole('link', { name: 'Platforms' })).toHaveCount(0)
     await expect(sections.getByRole('link', { name: 'Appearance' })).toBeVisible()
     await page.evaluate(() => (location.hash = '#/alerts'))
     await expect(page.getByRole('heading', { name: 'Alerts', exact: true }).first()).toBeVisible()

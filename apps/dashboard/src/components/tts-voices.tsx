@@ -4,7 +4,7 @@
 // backup, which reads whenever a Ferrocast voice can't. Preview plays a sample line through
 // the same path alerts use. Not Pro but on sale: one calm line, no nagging.
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Play, WarningCircle } from '@phosphor-icons/react'
 import {
   cloudUsageLine,
@@ -242,5 +242,49 @@ function CloudCard({ view }: { view: TtsCloudView }) {
         </p>
       )}
     </div>
+  )
+}
+
+/**
+ * "Test voice": speaks a sample line in the voice saved in Settings, through the same path
+ * alerts use (the engine synthesises it, a Ferrocast voice counts its characters). Used in the
+ * alert editor's Read aloud section, so the voice can be heard without leaving the page.
+ */
+export function TestVoiceButton({ className }: { className?: string }) {
+  const client = useClient()
+  const { run, busy } = useAction()
+  const audio = useRef<HTMLAudioElement | null>(null)
+  useEffect(() => () => audio.current?.pause(), [])
+
+  const test = async () => {
+    const p = await run('test-voice', () => ttsVoicesApi(client).preview())
+    if (!p) return
+    if (p.notice)
+      toast({ tone: 'warn', message: p.notice, hint: 'You heard this PC’s voice instead.' })
+    const url =
+      p.url.startsWith('data:') || p.url.startsWith('blob:') ? p.url : client.mediaUrl(p.media_id)
+    audio.current?.pause()
+    const a = new Audio(url)
+    audio.current = a
+    a.play().catch(() =>
+      toast({
+        tone: 'error',
+        message: 'Couldn’t play the sample here.',
+        hint: 'Check this device’s sound output, then try again.',
+      }),
+    )
+  }
+
+  return (
+    <Button
+      variant="outline"
+      icon={<Play size={16} weight="fill" />}
+      busy={busy === 'test-voice'}
+      onClick={() => void test()}
+      className={className}
+      data-testid="test-voice"
+    >
+      Test voice
+    </Button>
   )
 }

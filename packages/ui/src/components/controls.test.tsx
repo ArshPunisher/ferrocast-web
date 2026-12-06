@@ -2,7 +2,7 @@
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Button, IconButton } from './controls'
+import { Button, IconButton, Switch } from './controls'
 import { InfoLine, InfoTip } from './infotip'
 import { Dialog, Sheet } from './overlays'
 import { resetPreviewOverlayRegistry } from './preview-overlay-registry'
@@ -171,5 +171,47 @@ describe('idle icon classes in shared UI controls', () => {
     )!
     expect(lineBtn.className).toContain('text-icon')
     expect(lineBtn.className).not.toContain('text-text-3')
+  })
+})
+
+describe('Switch with a mixed state', () => {
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    host?.remove()
+    host = null
+  })
+
+  it('mixed is not a switch value (ARIA): it reads off, points at its hint, and a press turns it on', async () => {
+    const seen: boolean[] = []
+    const el = await render(
+      <>
+        <Switch
+          checked="mixed"
+          hideLabel
+          label="Follow alerts"
+          describedBy="hint"
+          onChange={(v) => seen.push(v)}
+        />
+        <span id="hint">On for Twitch only</span>
+      </>,
+    )
+    const sw = el.querySelector<HTMLButtonElement>('[role="switch"]')!
+    expect(sw.getAttribute('aria-checked')).toBe('false')
+    expect(sw.getAttribute('data-mixed')).toBe('true')
+    expect(sw.getAttribute('aria-describedby')).toBe('hint')
+    await act(async () => sw.click())
+    expect(seen).toEqual([true])
+  })
+
+  it('stays a plain on/off switch for a boolean', async () => {
+    const seen: boolean[] = []
+    const el = await render(
+      <Switch checked hideLabel label="Follow alerts" onChange={(v) => seen.push(v)} />,
+    )
+    const sw = el.querySelector<HTMLButtonElement>('[role="switch"]')!
+    expect(sw.getAttribute('aria-checked')).toBe('true')
+    await act(async () => sw.click())
+    expect(seen).toEqual([false])
   })
 })

@@ -344,5 +344,5 @@ export default themeDesign(
       brand([1834, 674, 30, 30], 'badge', CYAN),
     ]),
   ],
-  'builtin.synthwave-chrome',
+  'builtin.sparky-peeks',
 )

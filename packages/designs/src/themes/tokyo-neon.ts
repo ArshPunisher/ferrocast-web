@@ -369,5 +369,5 @@ export default themeDesign(
       }),
     ]),
   ],
-  'builtin.neon-kanban',
+  'builtin.sparky-peeks',
 )

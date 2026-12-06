@@ -1120,7 +1120,7 @@ export type PlayableSound =
 export type LegacySound = 'chime' | 'coin' | 'whoosh' | 'boing' | 'bass'
 export type BuiltinSound = 'none' | PlayableSound | LegacySound
 export type BrandSpot = 'corner' | 'divider' | 'watermark' | 'notch' | 'badge' | 'edge'
-/** Ferrocast's own drawn characters a built-in alert look may show (`media.graphic`). */
+/** Ferrocast's own drawn characters an alert look may show (`media.graphic`). */
 export type GraphicId =
   | 'spark-buddy'
   | 'spark-burst'
@@ -1152,7 +1152,7 @@ export interface AlertLook {
     alt_ref?: string | null
     /**
      * With kind `graphic`: one of Ferrocast's own drawn, looping characters (`GRAPHIC_IDS`).
-     * Built-in designs only; the streamer's copy gets the event icon instead (API.md §4).
+     * Built-ins use it and so does a streamer's copy of one (design format 4; API.md §4).
      */
     graphic?: GraphicId | null
   }
@@ -1197,6 +1197,11 @@ export interface DesignVariation {
   name: string
   condition: Condition | null
   priority: number
+  /**
+   * How often this look is chosen among matching looks of the same priority (0 to 1000; absent
+   * means 1). Only written when it is not 1, so a design without chances is what 4.1 wrote.
+   */
+  weight?: number
   look: AlertLook
 }
 
@@ -1230,7 +1235,7 @@ export interface WidgetContent {
 }
 
 interface DesignBase {
-  schema: 1 | 2 | 3
+  schema: 1 | 2 | 3 | 4
   id: string
   name: string
   description: string

@@ -1,9 +1,10 @@
 // The Themes library (Themes tab of Designs): Store themes, the built-ins and your own in one
-// grid. Cards are still posters (a gradient from the theme's own colours): the real scene only
-// plays for the one card the pointer is on, and in the preview sheet. Install, Update, Installed
+// grid. Cards show the theme itself, as the Store window does: a Store pack's own preview picture,
+// else the theme's first scene drawn still (never a gradient made up from its colours). The scene
+// only plays for the one card the pointer is on, and in the preview sheet. Install, Update, Installed
 // and Undo come from the Store API; an empty or unreachable Store never hides the built-ins.
 
-import { useEffect, useMemo, useState, type FocusEvent } from 'react'
+import { useEffect, useMemo, useState, type FocusEvent, type ReactNode } from 'react'
 import {
   ArrowClockwise,
   ArrowCounterClockwise,
@@ -16,12 +17,14 @@ import {
 import {
   storeNeedsAppText,
   type Design,
+  type StoreItem,
   type StoreUndoSummary,
   type ThemeDesign,
 } from '@ferrocast/api'
 import { Badge, Button, Input, Select, Skeleton, cx } from '@ferrocast/ui'
 import { LoadError } from '../Panel'
 import { useThemeStore } from '../../lib/theme-store'
+import { shotsFor } from '../../lib/store-detail'
 import {
   PILLS,
   PILL_LABEL,
@@ -43,6 +46,7 @@ import { BrandChip } from './brand-chip'
 import { ThemeSheet } from './gallery'
 import { useStoreUndoConfirm } from './store-undo'
 import { ScenePreview } from './previews'
+import { useStorePictures } from '../store/StorePreviews'
 import { MakeItYoursDialog } from './theme-obs'
 
 const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3'
@@ -52,27 +56,13 @@ function bundleText(e: LibraryEntry): string {
   return `${e.scenes} scene${e.scenes === 1 ? '' : 's'}${e.alerts ? ' + alerts' : ''}`
 }
 
-/** The still picture of a theme: its own colours and its name. Never draws a scene. */
-function Poster({ entry }: { entry: LibraryEntry }) {
-  const p = useMemo(() => posterOf(entry), [entry])
+/** The chips on a thumbnail: Animated and Vertical. */
+function Chips({ entry }: { entry: LibraryEntry }) {
   const animated = entry.pills.includes('animated')
   return (
-    <div
-      data-testid="theme-poster"
-      aria-hidden="true"
-      className="relative flex aspect-video w-full items-center justify-center overflow-hidden p-4"
-      style={{
-        background: `linear-gradient(135deg, ${p.from}, ${p.to} 55%, ${p.accent} 150%)`,
-      }}
-    >
-      {/* On a solid plate of the theme's own ground, so the name reads whatever the gradient does. */}
-      <span
-        className="line-clamp-2 max-w-full rounded-[12px] px-4 py-2 text-center font-display text-[24px] leading-tight font-extrabold tracking-tight"
-        style={{ background: p.from, color: p.ink }}
-      >
-        {entry.name}
-      </span>
-      <span className="absolute top-2.5 left-2.5 flex gap-1.5">
+    <>
+      {/* Small and in the corner: the scenes count is on the line under the title. */}
+      <span className="absolute top-2.5 right-2.5 flex gap-1.5">
         {animated && (
           <span
             className="inline-flex h-6 items-center gap-1 rounded-full px-2 text-[12.5px] font-semibold"
@@ -92,10 +82,79 @@ function Poster({ entry }: { entry: LibraryEntry }) {
           </span>
         )}
       </span>
-      {/* A solid chip (no backdrop blur: it stalled painting in the Linux webview). */}
-      <span className="absolute bottom-2.5 left-2.5 rounded-full bg-black/75 px-2.5 py-1 font-mono text-[13px] font-semibold text-white">
-        {bundleText(entry)}
+    </>
+  )
+}
+
+/**
+ * Last resort, for a theme with neither a design nor a picture to draw (a Store pack the Store
+ * has not described yet): its own colours and its name.
+ */
+function Poster({ entry }: { entry: LibraryEntry }) {
+  const p = useMemo(() => posterOf(entry), [entry])
+  return (
+    <div
+      data-testid="theme-poster"
+      aria-hidden="true"
+      className="relative flex aspect-video w-full items-center justify-center overflow-hidden p-4"
+      style={{
+        background: `linear-gradient(135deg, ${p.from}, ${p.to} 55%, ${p.accent} 150%)`,
+      }}
+    >
+      {/* On a solid plate of the theme's own ground, so the name reads whatever the gradient does. */}
+      <span
+        className="line-clamp-2 max-w-full rounded-[12px] px-4 py-2 text-center font-display text-[24px] leading-tight font-extrabold tracking-tight"
+        style={{ background: p.from, color: p.ink }}
+      >
+        {entry.name}
       </span>
+      <Chips entry={entry} />
+    </div>
+  )
+}
+
+/** The theme's first scene, drawn still (it plays on hover). */
+function SceneStill({ entry, live }: { entry: LibraryEntry; live: boolean }) {
+  if (!entry.design) return <Poster entry={entry} />
+  return (
+    <div
+      data-live={String(live)}
+      className="relative aspect-video w-full overflow-hidden bg-surface-2"
+    >
+      <ScenePreview design={entry.design} live={live} lazy className="absolute inset-0" />
+      <Chips entry={entry} />
+    </div>
+  )
+}
+
+/** A Store pack's own preview picture; if it can't load, the drawn thumbnail stands in. */
+function StoreShot({
+  entry,
+  item,
+  fallback,
+}: {
+  entry: LibraryEntry
+  item: StoreItem
+  fallback: ReactNode
+}) {
+  const pictures = useStorePictures(item)
+  const [bad, setBad] = useState(false)
+  const shots = shotsFor(pictures, 'landscape')
+  const shot = shots.find((s) => s.key !== 'alert') ?? shots[0]
+  if (!shot || bad) return <>{fallback}</>
+  return (
+    <div className="relative aspect-video w-full overflow-hidden bg-surface-2">
+      <img
+        data-testid="theme-picture"
+        src={shot.url}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        onError={() => setBad(true)}
+        className="absolute inset-0 h-full w-full object-cover"
+      />
+      <Chips entry={entry} />
     </div>
   )
 }
@@ -144,13 +203,15 @@ function Card({
         tabIndex={-1}
         aria-hidden="true"
       >
-        {hovered && entry.design ? (
-          // The one card that plays: the pointer is on it.
-          <div className="relative aspect-video w-full bg-surface-2">
-            <ScenePreview design={entry.design} live className="absolute inset-0" />
-          </div>
+        {entry.store && !(hovered && entry.design) ? (
+          <StoreShot
+            entry={entry}
+            item={entry.store}
+            fallback={<SceneStill entry={entry} live={false} />}
+          />
         ) : (
-          <Poster entry={entry} />
+          // The one card that plays is the one the pointer is on; the rest are stills.
+          <SceneStill entry={entry} live={hovered && !!entry.design} />
         )}
       </button>
       <div className="flex flex-col gap-1.5 px-3.5 pt-3">

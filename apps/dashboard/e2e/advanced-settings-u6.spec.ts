@@ -30,7 +30,7 @@ test.describe('Settings > Advanced cleanup (U6)', () => {
             p.textContent?.includes('Scoped keys for local scripts'),
           )
           const startHeading = Array.from(document.querySelectorAll('h3')).find(
-            (h) => h.textContent?.trim() === 'Starting and closing',
+            (h) => h.textContent?.trim() === 'Plugins',
           )
 
           const preview = sup.querySelector(

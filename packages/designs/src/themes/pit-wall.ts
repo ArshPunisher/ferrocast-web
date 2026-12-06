@@ -305,5 +305,5 @@ export default themeDesign(
       brand([1866, 1046, 28, 28], 'mark', '#ffd400'),
     ]),
   ],
-  'builtin.pit-board',
+  'builtin.sparky-peeks',
 )

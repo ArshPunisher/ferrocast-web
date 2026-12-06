@@ -283,5 +283,5 @@ export default themeDesign(
       ...diya('d4', 1640, 920),
     ]),
   ],
-  'builtin.diya-glow',
+  'builtin.sparky-peeks',
 )

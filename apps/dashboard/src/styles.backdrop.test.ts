@@ -56,12 +56,12 @@ describe('dialog backdrop consistency', () => {
     }
   })
 
-  it('uses solid surfaces without backdrop-blur or backdrop-filter in Alerts, Shell, and UI overlays, and scopes lg:p-0 to legacy alerts', () => {
+  it('uses solid surfaces without backdrop-blur or backdrop-filter in Alerts, Shell, and UI overlays', () => {
     const checkedFiles = [
-      'apps/dashboard/src/screens/AlertsStage.tsx',
-      'apps/dashboard/src/screens/Alerts.tsx',
+      'apps/dashboard/src/screens/AlertsEditor.tsx',
+      'apps/dashboard/src/screens/Designer.tsx',
       'apps/dashboard/src/components/Shell.tsx',
-      'apps/dashboard/src/components/alerts/WhenBuilder.tsx',
+      'apps/dashboard/src/components/alerts/ConditionBuilder.tsx',
       'packages/ui/src/components/overlays.tsx',
       'packages/ui/src/components/infotip.tsx',
       'apps/dashboard/src/styles.css',
@@ -72,14 +72,5 @@ describe('dialog backdrop consistency', () => {
       expect(content, `${rel} must not use backdrop-blur`).not.toMatch(/\bbackdrop-blur\b/)
       expect(content, `${rel} must not use backdrop-filter`).not.toContain('backdrop-filter')
     }
-
-    const shellTsx = fs.readFileSync(
-      path.join(root, 'apps/dashboard/src/components/Shell.tsx'),
-      'utf8',
-    )
-    expect(shellTsx).toContain(
-      "const legacyAlerts = route.name === 'alerts' && Boolean(route.rule)",
-    )
-    expect(shellTsx).toMatch(/legacyAlerts\s*\?\s*'max-w-none lg:p-0'/)
   })
 })

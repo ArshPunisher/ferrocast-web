@@ -32,7 +32,7 @@ const inAlert = (page: Page, sel: string) =>
   }, sel)
 
 test(
-  'a built-in alert design plays with its frame, highlight and mark',
+  'a built-in alert design plays with its character and highlight',
   { tag: '@smoke' },
   async ({ page }) => {
     const errors: string[] = []
@@ -40,26 +40,94 @@ test(
     await open(page)
     await page.evaluate(async () => {
       const d = (window as unknown as { __ferroDemo: Demo }).__ferroDemo
-      await d.client.setActiveAlertDesign('builtin.esports-banner')
+      await d.client.setActiveAlertDesign('builtin.sparky-peeks')
       await d.client.testAlert({ kind: 'tip' })
     })
-    await expect.poll(() => inAlert(page, '.fa.f-banner')).toBe(1)
+    await expect.poll(() => inAlert(page, '.fa')).toBe(1)
     expect(await inAlert(page, '.fa-title .hl')).toBeGreaterThan(0)
-    expect(await inAlert(page, '.fa-spark.spot-edge')).toBe(1)
+    // The character is the picture, and no small Spark sits beside it.
+    expect(await inAlert(page, '.fa-media.is-graphic')).toBe(1)
+    expect(await inAlert(page, '.fa-spark')).toBe(0)
     // It leaves after its length, acknowledged.
     await expect.poll(() => inAlert(page, '.fa'), { timeout: 12_000 }).toBe(0)
     expect(errors).toEqual([])
   },
 )
 
+// Owner pick 6 Dec (design/alert-size/sizes.png, B): the built-in character alerts show about a
+// third of the stream wide (about 640 px on 1920), up from a sixth. The alerts box is 800 px wide
+// in the default overlay, so the card is measured against the 1920x1080 page.
+const CHARACTERS = [
+  'spark-buddy',
+  'spark-burst',
+  'spark-glow',
+  'spark-snap',
+  'sparky-cheers',
+  'sparky-peeks',
+  'sparky-presents',
+  'sparky-reacts',
+]
+const cardWidth = (page: Page) =>
+  page.evaluate(() => {
+    const host = document.querySelector('.fc-design-host')
+    return host?.shadowRoot?.querySelector('.fa')?.getBoundingClientRect().width ?? 0
+  })
+
+for (const slug of CHARACTERS) {
+  test(`${slug} shows 30 to 36 percent of the stream width`, async ({ page }) => {
+    await open(page)
+    await page.evaluate(async (id) => {
+      const d = (window as unknown as { __ferroDemo: Demo }).__ferroDemo
+      await d.client.testAlert({ kind: 'follow', design_id: `builtin.${id}` })
+    }, slug)
+    await expect.poll(() => inAlert(page, '.fa')).toBe(1)
+    // The letters rise in and the card settles; wait until the width stops moving.
+    await page.waitForTimeout(2500)
+    const share = (await cardWidth(page)) / 1920
+    expect(share).toBeGreaterThanOrEqual(0.3)
+    expect(share).toBeLessThanOrEqual(0.36)
+  })
+}
+
+test('a copy saved at the old size keeps it, and the size control still works', async ({
+  page,
+}) => {
+  await open(page)
+  const sizes = await page.evaluate(async () => {
+    type Look = { media_size: number; font: { size: number } }
+    type Full = {
+      schema: number
+      content: { events: Record<string, { variations: { look: Look }[] }> }
+    }
+    const d = (
+      window as unknown as { __ferroDemo: Demo & { client: { design(id: string): Promise<Full> } } }
+    ).__ferroDemo
+    const mine = await d.client.duplicateDesign('builtin.sparky-peeks')
+    const full = (await d.client.design(mine.id)) as unknown as Full
+    const looks = Object.values(full.content.events).flatMap((e) => e.variations.map((v) => v.look))
+    const builtin = looks[0]?.media_size ?? 0
+    for (const l of looks) {
+      l.media_size = 158
+      l.font.size = 30
+    }
+    await d.client.saveDesign(full)
+    await d.client.testAlert({ kind: 'follow', design_id: mine.id })
+    return { builtin }
+  })
+  expect(sizes.builtin).toBeGreaterThan(158)
+  await expect.poll(() => inAlert(page, '.fa')).toBe(1)
+  await page.waitForTimeout(2500)
+  expect((await cardWidth(page)) / 1920).toBeLessThan(0.25)
+})
+
 test('your own copy plays without the mark', async ({ page }) => {
   await open(page)
   await page.evaluate(async () => {
     const d = (window as unknown as { __ferroDemo: Demo }).__ferroDemo
-    const mine = await d.client.duplicateDesign('builtin.comic-burst')
+    const mine = await d.client.duplicateDesign('builtin.sparky-peeks')
     await d.client.testAlert({ kind: 'follow', design_id: mine.id })
   })
-  await expect.poll(() => inAlert(page, '.fa.f-comic')).toBe(1)
+  await expect.poll(() => inAlert(page, '.fa')).toBe(1)
   expect(await inAlert(page, '.fa-spark, .al-spikes')).toBe(0)
 })
 
@@ -68,9 +136,9 @@ test('reduced motion still shows the alert, with fades only', async ({ page }) =
   await open(page)
   await page.evaluate(async () => {
     const d = (window as unknown as { __ferroDemo: Demo }).__ferroDemo
-    await d.client.testAlert({ kind: 'raid', design_id: 'builtin.pixel-arcade' })
+    await d.client.testAlert({ kind: 'raid', design_id: 'builtin.sparky-peeks' })
   })
-  await expect.poll(() => inAlert(page, '.fa.f-pixel')).toBe(1)
+  await expect.poll(() => inAlert(page, '.fa')).toBe(1)
   const moving = await page.evaluate(() => {
     const host = document.querySelector('.fc-design-host')
     const anims = host?.shadowRoot?.querySelector('.fa')?.getAnimations({ subtree: true }) ?? []
@@ -103,7 +171,7 @@ test('a long name with no spaces wraps inside the alert instead of running off',
   await open(page)
   await page.evaluate(async () => {
     const d = (window as unknown as { __ferroDemo: Demo }).__ferroDemo
-    await d.client.setActiveAlertDesign('builtin.molten-plate')
+    await d.client.setActiveAlertDesign('builtin.sparky-peeks')
     await d.client.testAlert({ kind: 'tip' })
   })
   await expect.poll(() => inAlert(page, '.fa-title')).toBe(1)
@@ -135,10 +203,15 @@ async function ownLoopDesign(page: Page, text: string, loop: string): Promise<st
   return page.evaluate(
     async ([t, l]) => {
       const d = (window as unknown as { __ferroDemo: Demo }).__ferroDemo
-      const mine = await d.client.duplicateDesign('builtin.molten-plate')
+      const mine = await d.client.duplicateDesign('builtin.sparky-peeks')
       const full = await d.client.design(mine.id)
       for (const ev of Object.values(full.content.events))
         for (const v of ev.variations) {
+          // A card with a plain emblem: the shipped designs are all drawn characters now.
+          const look = v.look as Record<string, unknown>
+          look.frame = 'plate'
+          look.media = { ...(look.media as object), kind: 'emblem', graphic: null }
+          v.look.anim.text_delay_ms = 150
           v.look.anim.text = t
           v.look.anim.text_loop = l
         }

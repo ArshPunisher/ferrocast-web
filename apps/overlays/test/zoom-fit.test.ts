@@ -34,12 +34,12 @@ describe('a dashboard preview (fit: contain) is placed the same way by either pa
     vi.stubGlobal('navigator', { userAgent: ua })
     vi.stubGlobal('CSS', { supports: (p: string) => zoom && p === 'zoom' })
   }
-  const drawn = () => {
+  const drawn = (exact = false) => {
     const root = document.createElement('div')
     // A 600 x 270 box holding a 1920 x 1080 canvas: 0.25 across, so 480 x 270, centred 60 in.
     root.getBoundingClientRect = () => ({ width: 600, height: 270 }) as DOMRect
     document.body.replaceChildren(root)
-    const rt = createOverlay(root, { audio: false, fit: 'contain' })
+    const rt = createOverlay(root, { audio: false, fit: 'contain', ...(exact ? { exact } : {}) })
     rt.apply(snapshot())
     const canvas = root.querySelector<HTMLElement>('.fc-ov-canvas')!
     return { rt, canvas }
@@ -54,6 +54,15 @@ describe('a dashboard preview (fit: contain) is placed the same way by either pa
     // 60 px in from the left on screen is 240 px of the zoomed element's own pixels.
     expect(canvas.style.left).toBe('240px')
     expect(canvas.style.top).toBe('0px')
+    rt.destroy()
+  })
+
+  it('desktop WebKit with exact: the real-size scene scaled by transform, never zoom', () => {
+    stubBrowser(WEBKIT_LINUX, true)
+    const { rt, canvas } = drawn(true)
+    expect(canvas.style.getPropertyValue('zoom')).toBe('')
+    expect(canvas.style.transform).toBe('scale(0.25)')
+    expect(canvas.style.left).toBe('60px')
     rt.destroy()
   })
 

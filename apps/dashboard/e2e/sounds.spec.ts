@@ -4,7 +4,7 @@
 
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { open } from './helpers'
+import { demo, open } from './helpers'
 
 /** Counts the sound files the page fetched. */
 function mp3s(page: Page): string[] {
@@ -14,6 +14,14 @@ function mp3s(page: Page): string[] {
   })
   return seen
 }
+
+/** Picks an alert event in the editor's left list. */
+const pickEvent = (page: Page, event: string) =>
+  page
+    .getByRole('navigation', { name: 'Alert events' })
+    .getByRole('button', { name: new RegExp(`^${event}`) })
+    .first()
+    .click()
 
 const picker = (page: Page) => page.getByTestId('sound-picker')
 const selected = (page: Page) => picker(page).locator('[role=option][aria-selected=true]')
@@ -25,7 +33,7 @@ test.describe('built-in sounds', () => {
     await expect(page).toHaveURL(/#\/designer\/d/)
     await page.getByRole('tab', { name: 'Sound' }).click()
     const expectSound = async (event: string, sound: string) => {
-      await page.getByRole('combobox', { name: 'Event' }).selectOption({ label: event })
+      await pickEvent(page, event)
       await expect(selected(page)).toContainText(sound)
     }
     await expectSound('Follow', 'Glint')
@@ -41,7 +49,7 @@ test.describe('built-in sounds', () => {
     await open(page, 'designs/alerts')
     await page
       .locator('[aria-live="polite"]')
-      .getByRole('article', { name: 'Molten plate', exact: true })
+      .getByRole('article', { name: 'Sparky peeks', exact: true })
       .getByRole('button', { name: 'Duplicate & customise' })
       .click()
     await page.getByRole('tab', { name: 'Sound' }).click()
@@ -49,7 +57,9 @@ test.describe('built-in sounds', () => {
     for (const g of ['Crystal', 'Felt', 'Classic'])
       await expect(lb.getByText(g, { exact: true })).toBeVisible()
     await expect(lb.getByRole('option')).toHaveCount(18)
-    // Saved before 1.1 with Chime: shows (and plays) Glint.
+    // Sparky peeks plays Wink on every event.
+    await expect(selected(page)).toContainText('Wink')
+    await lb.getByRole('option', { name: /Glint/ }).click()
     await expect(selected(page)).toContainText('Glint')
     await lb.focus()
     await page.keyboard.press('ArrowDown')
@@ -72,39 +82,37 @@ test.describe('built-in sounds', () => {
     await open(page, 'designs/alerts')
     await page
       .locator('[aria-live="polite"]')
-      .getByRole('article', { name: 'Molten plate', exact: true })
+      .getByRole('article', { name: 'Sparky peeks', exact: true })
       .getByRole('button', { name: 'Duplicate & customise' })
       .click()
     await page.getByRole('tab', { name: 'Sound' }).click()
-    await page.getByRole('combobox', { name: 'Event' }).selectOption({ label: 'Raid' })
-    await expect(selected(page)).toContainText('Glint')
+    await pickEvent(page, 'Raid')
+    await expect(selected(page)).toContainText('Wink')
     await page.getByRole('button', { name: 'Use suggested sounds' }).click()
     await expect(page.getByText('Each event has its suggested sound now.')).toBeVisible()
     await expect(selected(page)).toContainText('Lift')
-    await page.getByRole('combobox', { name: 'Event' }).selectOption({ label: 'Follow' })
+    await pickEvent(page, 'Follow')
     await expect(selected(page)).toContainText('Glint')
-    await page.getByRole('combobox', { name: 'Event' }).selectOption({ label: 'Sub' })
+    await pickEvent(page, 'Sub')
     await expect(selected(page)).toContainText('Cascade')
     await page.getByRole('button', { name: 'Undo' }).click()
-    await expect(selected(page)).toContainText('Glint')
+    await expect(selected(page)).toContainText('Wink')
   })
 
-  test('a new install’s alert rules start with a built-in sound', async ({ page }) => {
-    const heard = mp3s(page)
-    await open(page, 'alerts/legacy')
-    await page
-      .getByRole('link', { name: /Follows/ })
-      .first()
-      .click()
-    const sound = page.getByRole('combobox', { name: 'Sound' })
-    await expect(sound).toHaveValue('builtin:glint')
-    // Crystal, Felt and Classic, then the streamer's own files.
-    await expect(sound.locator('optgroup')).toHaveCount(4)
-    await expect(sound.locator('optgroup').last()).toHaveAttribute('label', 'Your sounds')
-    await page.getByRole('button', { name: 'Play Glint' }).click()
-    await expect.poll(() => heard.some((f) => f.startsWith('glint'))).toBe(true)
-    await sound.selectOption({ label: 'Hearth' })
-    await expect(page.getByRole('button', { name: 'Play Hearth' })).toBeVisible()
+  test('a new install’s alert rules start with a built-in sound, and the editor offers the picker', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await open(page, 'alerts')
+    // The engine's starter rules carry Glint for follows (the rule that plays until a design is saved).
+    expect(
+      await demo<string>(page, '(d) => d.rules.find((r) => r.id === "follow").variations[0].sound'),
+    ).toBe('builtin:glint')
+    await pickEvent(page, 'Follow')
+    await page.getByRole('tab', { name: 'Sound' }).click()
+    await expect(picker(page)).toBeVisible()
+    // Crystal, Felt and Classic groups of built-in sounds are offered.
+    await expect(picker(page).getByRole('option', { name: /Glint/ })).toBeVisible()
   })
 
   test('has no accessibility violations in the picker', async ({ page, browserName }) => {

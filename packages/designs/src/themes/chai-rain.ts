@@ -332,5 +332,5 @@ export default themeDesign(
       ),
     ]),
   ],
-  'builtin.chai-steam',
+  'builtin.sparky-peeks',
 )

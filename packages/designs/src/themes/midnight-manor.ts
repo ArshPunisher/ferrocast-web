@@ -306,5 +306,5 @@ export default themeDesign(
       ),
     ]),
   ],
-  'builtin.midnight-howl',
+  'builtin.sparky-peeks',
 )
