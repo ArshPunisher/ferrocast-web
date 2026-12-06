@@ -70,42 +70,52 @@ test('each weight from 100 to 900 is its own width, and the rupee sign is in the
   expect(faces.some((f) => f.status === 'loaded')).toBe(true)
 })
 
-test('an alert in Montserrat 300 is lighter than the same alert in 800', async ({ page }) => {
-  await open(page)
+/** The title's width for an alert drawn at font weight `weight`, once the letters have settled. */
+async function titleWidth(page: Page, weight: number) {
   const shot = process.env.FC_SHOT_DIR
   if (shot) mkdirSync(shot, { recursive: true })
-  const titleWidth = async (weight: number) => {
-    await page.evaluate(async (w) => {
-      const d = (window as unknown as { __ferroDemo: Demo }).__ferroDemo
-      const copy = await d.client.duplicateDesign('builtin.sparky-peeks')
-      const full = await d.client.design(copy.id)
-      for (const e of Object.values(full.content.events))
-        for (const v of e.variations) v.look.font.weight = w
-      await d.client.saveDesign(full)
-      await d.client.setActiveAlertDesign(copy.id)
-      await d.client.testAlert({ kind: 'tip', design_id: copy.id })
-    }, weight)
-    const title = page.locator('.fc-design-host').locator('.fa-title').first()
-    await expect(title).toBeVisible()
-    // `fonts.ready` can be early: the font file starts loading when the words are first laid out.
-    // Until a Montserrat face is loaded both weights draw in the fallback font, at one width.
-    await page.waitForFunction(() =>
-      [...document.fonts].some(
-        (f) => f.family.replace(/["']/g, '') === 'Montserrat' && f.status === 'loaded',
-      ),
-    )
-    await page.evaluate(() => document.fonts.ready)
-    // The entry animation (the letters settle) is over after a moment.
-    await page.waitForTimeout(1800)
-    const width = (await title.boundingBox())!.width
-    if (shot)
-      await page.locator('.fc-design-host').screenshot({ path: `${shot}/montserrat-${weight}.png` })
-    await expect
-      .poll(() => page.locator('.fc-design-host').locator('.fa').count(), { timeout: 14_000 })
-      .toBe(0)
-    return width
-  }
-  const light = await titleWidth(300)
-  const heavy = await titleWidth(800)
-  expect(light).toBeLessThan(heavy - 4)
+  await page.evaluate(async (w) => {
+    const d = (window as unknown as { __ferroDemo: Demo }).__ferroDemo
+    const copy = await d.client.duplicateDesign('builtin.sparky-peeks')
+    const full = await d.client.design(copy.id)
+    for (const e of Object.values(full.content.events))
+      for (const v of e.variations) v.look.font.weight = w
+    await d.client.saveDesign(full)
+    await d.client.setActiveAlertDesign(copy.id)
+    await d.client.testAlert({ kind: 'tip', design_id: copy.id })
+  }, weight)
+  const title = page.locator('.fc-design-host').locator('.fa-title').first()
+  await expect(title).toBeVisible()
+  // `fonts.ready` can be early: the font file starts loading when the words are first laid out.
+  // Until a Montserrat face is loaded both weights draw in the fallback font, at one width.
+  await page.waitForFunction(() =>
+    [...document.fonts].some(
+      (f) => f.family.replace(/["']/g, '') === 'Montserrat' && f.status === 'loaded',
+    ),
+  )
+  await page.evaluate(() => document.fonts.ready)
+  // The entry animation (the letters settle) is over after a moment.
+  await page.waitForTimeout(1800)
+  const width = (await title.boundingBox())!.width
+  if (shot)
+    await page.locator('.fc-design-host').screenshot({ path: `${shot}/montserrat-${weight}.png` })
+  await expect
+    .poll(() => page.locator('.fc-design-host').locator('.fa').count(), { timeout: 14_000 })
+    .toBe(0)
+  return width
+}
+
+test('an alert in Montserrat 300 is lighter than the same alert in 800', async ({ page }) => {
+  await open(page)
+  const light = await titleWidth(page, 300)
+  const heavy = await titleWidth(page, 800)
+  // If this ever fails again, the message says what the page had: the widths, the font faces and
+  // the family the title really used (a flake on obs-parity d98d278f showed 470.4 for both).
+  const seen = await page.evaluate(() => ({
+    faces: [...document.fonts].map((f) => `${f.family} ${f.weight} ${f.status}`),
+    scale: document.documentElement.clientWidth,
+  }))
+  expect(light, `light ${light}, heavy ${heavy}, page ${JSON.stringify(seen)}`).toBeLessThan(
+    heavy - 4,
+  )
 })
