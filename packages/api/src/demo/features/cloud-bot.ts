@@ -201,10 +201,13 @@ export class DemoCloudBot implements DemoFeature {
   }
 
   private view(): CloudBotView {
-    const on = this.enabled && this.ready()
+    // Cloud mode without Pro: whatever was saved, nothing answers (the saved switch stays).
+    const entitled = !this.cloud() || this.on()
+    const enabled = this.enabled && entitled
+    const on = enabled && this.ready()
     const who = on ? (this.onDuty ? 'cloud' : 'desktop') : 'off'
     return clone({
-      enabled: this.enabled,
+      enabled,
       duty: {
         who,
         since: on ? (this.onDuty ? this.since : Date.now() - 3 * 3_600_000) : null,
@@ -219,8 +222,8 @@ export class DemoCloudBot implements DemoFeature {
       available: { twitch: true, kick: true, youtube: true },
       limits: { ...CLOUD_BOT_LIMITS, youtube_daily_units: DEMO_YOUTUBE_UNITS },
       pro_available: true,
-      ...(this.cloud() ? { pro: true } : {}),
-      sync: this.enabled
+      ...(this.cloud() ? { pro: entitled } : {}),
+      sync: enabled
         ? { state: 'synced', version: 14, synced_at: Date.now() - 3_600_000, error: null }
         : { state: 'off', version: 14, synced_at: null, error: null },
     } satisfies CloudBotView)
@@ -283,9 +286,9 @@ export class DemoCloudBot implements DemoFeature {
   route(method: string, seg: string[], body: unknown): Routed {
     if (seg[0] !== 'pro' || seg[1] !== 'bot') return NOT_MINE
     const rest = seg.slice(2)
-    // Cloud mode's Bot page still loads without Pro: locked, `enabled: false`, so it can say so.
-    if (this.cloud() && !this.on() && rest.length === 0 && method === 'GET')
-      return { ...this.view(), enabled: false, pro: false }
+    // Cloud mode's Bot page still loads without Pro: locked (`pro: false`, nothing on duty), so
+    // it can say so. The saved switch is kept for when Pro is back.
+    if (this.cloud() && !this.on() && rest.length === 0 && method === 'GET') return this.view()
     this.gate()
     if (rest.length === 0 && method === 'GET') {
       this.settle()
