@@ -1501,7 +1501,7 @@ export function Settings({ section }: { section?: string | undefined }) {
       searchRef.current.focus()
     }
   }, [at])
-  const results = useMemo(() => searchSettings(query, visible), [query, remote]) // eslint-disable-line react-hooks/exhaustive-deps
+  const results = useMemo(() => searchSettings(query, visible, show), [query, remote]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const menu = (
     <div

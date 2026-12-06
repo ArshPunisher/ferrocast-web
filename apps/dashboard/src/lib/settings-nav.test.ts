@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { OWNER_HIDDEN_SETTINGS } from '@ferrocast/api'
 import { ALL_PAGES, GROUPS, PAGES, SEARCH, resolvePage, searchSettings } from './settings-nav'
 
 describe('settings pages', () => {
@@ -55,6 +56,23 @@ describe('searchSettings', () => {
     expect(searchSettings('start login')[0]).toMatchObject({
       label: 'Start Ferrocast when I log in',
     })
+  })
+
+  // Review #12: on an owner's phone a page can be partly shown; search listed the hidden parts.
+  it('leaves out the settings of a section the phone does not get', () => {
+    const phone = (id: string) => !OWNER_HIDDEN_SETTINGS.includes(id)
+    const found = (q: string) => searchSettings(q, () => true, phone).map((e) => e.label)
+    expect(found('crash')).toEqual([])
+    expect(found('startup')).toEqual([])
+    expect(found('wifi')).toEqual([])
+    expect(found('plugins')).toEqual([])
+    expect(found('api')).toEqual([])
+    expect(found('support')).toEqual([])
+    // What the phone does get is still found.
+    expect(found('theme')).toContain('Theme')
+    expect(found('backup')).toContain('Backups on this PC')
+    // And without a filter (the PC) all of it is.
+    expect(searchSettings('crash').map((e) => e.label)).toContain('Crash reports')
   })
 
   it('ranks a label match above a keyword match', () => {

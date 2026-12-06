@@ -154,6 +154,11 @@ export interface SearchEntry {
   label: string
   /** Other words people use for it. */
   words?: string
+  /**
+   * The section it sits in when that section can be hidden on its own (the old section names the
+   * relay's hidden list uses). A page can be shown while this part of it is not.
+   */
+  section?: string
 }
 
 /** Every setting people look for, with the page it is on. */
@@ -183,11 +188,17 @@ export const SEARCH: readonly SearchEntry[] = [
   { page: 'appearance', label: 'Text size', words: 'font bigger smaller zoom' },
   { page: 'appearance', label: 'Reduce motion', words: 'animation accessibility' },
   { page: 'appearance', label: 'Meter colours', words: 'audio level colorblind' },
-  { page: 'updates', label: 'Start Ferrocast when I log in', words: 'startup launch boot login' },
+  {
+    page: 'updates',
+    label: 'Start Ferrocast when I log in',
+    words: 'startup launch boot login',
+    section: 'advanced',
+  },
   {
     page: 'updates',
     label: 'Keep running in the tray when the window closes',
     words: 'close minimise background',
+    section: 'advanced',
   },
   { page: 'updates', label: 'This version', words: 'update check new release roll back' },
   { page: 'updates', label: 'When to update', words: 'automatic download install' },
@@ -195,15 +206,31 @@ export const SEARCH: readonly SearchEntry[] = [
     page: 'devices',
     label: 'Allow other devices on my network',
     words: 'lan wifi phone remote dashboard anywhere mod qr',
+    section: 'advanced',
   },
-  { page: 'devices', label: 'Allow API keys from other devices', words: 'lan script' },
-  { page: 'devices', label: 'Open in another browser', words: 'link pair' },
+  {
+    page: 'devices',
+    label: 'Allow API keys from other devices',
+    words: 'lan script',
+    section: 'advanced',
+  },
+  { page: 'devices', label: 'Open in another browser', words: 'link pair', section: 'advanced' },
   { page: 'data', label: 'Move your setup', words: 'export import ferropack move pc' },
   { page: 'data', label: 'Backups on this PC', words: 'restore backup' },
-  { page: 'data', label: 'Crash reports', words: 'privacy diagnostics send' },
-  { page: 'advanced', label: 'Plugins', words: 'extensions catalog wasm panel' },
-  { page: 'advanced', label: 'API keys', words: 'token script local api' },
-  { page: 'advanced', label: 'Support report', words: 'diagnostics zip help bug' },
+  { page: 'data', label: 'Crash reports', words: 'privacy diagnostics send', section: 'privacy' },
+  {
+    page: 'advanced',
+    label: 'Plugins',
+    words: 'extensions catalog wasm panel',
+    section: 'plugins',
+  },
+  { page: 'advanced', label: 'API keys', words: 'token script local api', section: 'advanced' },
+  {
+    page: 'advanced',
+    label: 'Support report',
+    words: 'diagnostics zip help bug',
+    section: 'advanced',
+  },
 ]
 
 const norm = (s: string) =>
@@ -222,12 +249,13 @@ const norm = (s: string) =>
 export function searchSettings(
   query: string,
   visible: (page: SettingsPage) => boolean = () => true,
+  sectionShown: (section: string) => boolean = () => true,
 ): SearchEntry[] {
   const words = norm(query).split(' ').filter(Boolean)
   if (words.length === 0) return []
   const scored: Array<{ e: SearchEntry; score: number; i: number }> = []
   SEARCH.forEach((e, i) => {
-    if (!visible(e.page)) return
+    if (!visible(e.page) || (e.section && !sectionShown(e.section))) return
     const label = norm(e.label).split(' ')
     const other = norm(e.words ?? '').split(' ')
     const page = norm(PAGES[e.page].label).split(' ')
