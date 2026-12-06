@@ -681,8 +681,8 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
             'sticky top-0 z-20 border-b border-line bg-bg pt-[env(safe-area-inset-top)]',
             // The Studio on a computer starts at its own one-row header (owner, 10 Nov): no
             // platform strip or Panic above it. Hidden, not removed, so Panic's shortcut still
-            // works there.
-            studio && 'lg:hidden',
+            // works there. The Alerts editor wants the room too (owner, 6 Dec).
+            (studio || alerts) && 'lg:hidden',
           )}
         >
           {remote && <RemoteStrip remote={remote} />}
