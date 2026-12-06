@@ -35,6 +35,8 @@ const ALERT_BOX = { x: 560, y: 360, w: 800, h: 360 } as const
 /** Fit: how much of the stage the alert's card fills, and the most it is magnified (drawn large, not stretched). */
 const FIT_FILL = 0.85
 const FIT_MAX_ZOOM = 3
+/** Zoomed (the editor's default): the card is about this share of the stage width, centred. */
+const ZOOM_FILL = 0.55
 
 /** A backdrop that reads like a game behind the alert, so contrast looks like it will on stream. */
 function Backdrop({
@@ -158,7 +160,7 @@ export function DesignStage({
    * With `real`: `fit` frames the alert box as large as the stage allows (never past its real
    * size), `scene` shows the whole 1920x1080 scene as OBS does. A narrow stage always frames.
    */
-  framing?: 'fit' | 'scene'
+  framing?: 'zoom' | 'fit' | 'scene'
   /**
    * Held: an edit to the motion or the sound plays the alert in again on its own (Live). Off
    * (Play once): the edit is drawn in place and it plays again only when asked.
@@ -217,21 +219,22 @@ export function DesignStage({
       if (!w || !h) return
       // Fit frames the alert's card, as large as the stage allows. A phone-width stage frames the
       // alert box (a 1080p scene would shrink to a speck). Real size shows the whole scene.
-      const framed = framing === 'fit' || w < NARROW_PX
+      const framed = framing !== 'scene' || w < NARROW_PX
       const boxK = Math.min(w / (ALERT_BOX.w * 1.05), h / (ALERT_BOX.h * 1.15), 1)
       let k = framed ? boxK : Math.min(w / SCENE_W, h / SCENE_H, 1)
       let cx = SCENE_W / 2
       let cy = ALERT_BOX.y + ALERT_BOX.h / 2
-      if (framing === 'fit' && content) {
+      if (framing !== 'scene' && content) {
+        const fill = framing === 'fit' ? FIT_FILL : ZOOM_FILL
         // The card fills about three quarters of the stage (up to 3x), never less than the alert box would.
         k = Math.max(
           boxK,
-          Math.min((FIT_FILL * w) / content.w, (FIT_FILL * h) / content.h, FIT_MAX_ZOOM),
+          Math.min((fill * w) / content.w, (FIT_FILL * h) / content.h, FIT_MAX_ZOOM),
         )
         cx = content.cx
         cy = content.cy
       }
-      const zoom = framing === 'fit' && k > 1
+      const zoom = framing !== 'scene' && k > 1
       setFit((f) => {
         const next = framed
           ? { k, x: w / 2 - cx * k, y: h / 2 - cy * k, zoom }

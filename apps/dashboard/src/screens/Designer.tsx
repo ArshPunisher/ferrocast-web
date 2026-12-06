@@ -357,16 +357,17 @@ export function AlertDesigner({
   useEffect(() => () => void (shot && URL.revokeObjectURL(shot)), [shot])
   // On unless the streamer muted it last time (shared with the classic editor).
   const [sound, setSound] = usePreviewSound()
-  // How the preview is framed: the whole 1080p scene as the stream draws it (Real size, the default) or the alert box large (Fit).
-  const [framing, setFramingState] = useState<'fit' | 'scene'>(() => {
+  // How the preview is framed: Zoomed (default), Fit, or Real size (the 1080p scene as the stream draws it).
+  const [framing, setFramingState] = useState<'zoom' | 'fit' | 'scene'>(() => {
     try {
-      // Default: as the stream draws it (the whole 1920x1080 scene, scaled evenly); Fit is a choice.
-      return localStorage.getItem('fc.previewFraming') === 'fit' ? 'fit' : 'scene'
+      // Default: zoomed, the alert box about 55% of the stage. Real size is the stream's own scale.
+      const v = localStorage.getItem('fc.previewFraming')
+      return v === 'fit' || v === 'scene' ? v : 'zoom'
     } catch {
-      return 'scene'
+      return 'zoom'
     }
   })
-  const setFraming = (f: 'fit' | 'scene') => {
+  const setFraming = (f: 'zoom' | 'fit' | 'scene') => {
     setFramingState(f)
     try {
       localStorage.setItem('fc.previewFraming', f)
@@ -1095,6 +1096,16 @@ export function AlertDesigner({
   // Replay plays it in again whichever mode it is in.
   const stageTools = (
     <div className="absolute top-3 right-3 flex items-center gap-1.5">
+      {framing !== 'scene' && (
+        <span
+          data-testid="zoom-label"
+          title="Magnified to edit. Real size shows it as on stream."
+          style={STAGE_PILL}
+          className="inline-flex h-7 items-center rounded-full border px-3 text-[13px] font-semibold"
+        >
+          Zoomed
+        </span>
+      )}
       {mode === 'live' && (
         <span
           data-testid="live-badge"

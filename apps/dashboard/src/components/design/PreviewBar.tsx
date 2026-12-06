@@ -41,8 +41,8 @@ export function PreviewBar({
   colour: string
   onScene: (s: Scene) => void
   onColour: (hex: string) => void
-  framing: 'fit' | 'scene'
-  onFraming: (f: 'fit' | 'scene') => void
+  framing: 'zoom' | 'fit' | 'scene'
+  onFraming: (f: 'zoom' | 'fit' | 'scene') => void
   sound: boolean
   onSound: () => void
   mode: PreviewMode
@@ -127,7 +127,7 @@ export function PreviewBar({
                   aria-pressed={scene === s.id}
                   onClick={() => onScene(s.id)}
                   className={cx(
-                    'fc-press h-9 flex-1 rounded-control border text-[14px] font-semibold',
+                    'fc-press h-9 flex-1 rounded-control border px-1 text-[13px] font-semibold leading-tight',
                     scene === s.id
                       ? 'fc-picked border-transparent'
                       : 'border-line text-text-2 hover:border-line-strong',
@@ -147,8 +147,9 @@ export function PreviewBar({
             <div role="group" aria-label="Preview size" className="flex gap-1.5">
               {(
                 [
+                  ['zoom', 'Zoomed'],
                   ['fit', 'Fit'],
-                  ['scene', 'Real size'],
+                  ['scene', 'Real size (as on stream)'],
                 ] as const
               ).map(([v, label]) => (
                 <button
@@ -157,7 +158,7 @@ export function PreviewBar({
                   aria-pressed={framing === v}
                   onClick={() => onFraming(v)}
                   className={cx(
-                    'fc-press h-9 flex-1 rounded-control border text-[14px] font-semibold',
+                    'fc-press h-9 flex-1 rounded-control border px-1 text-[13px] font-semibold leading-tight',
                     framing === v
                       ? 'fc-picked border-transparent'
                       : 'border-line text-text-2 hover:border-line-strong',

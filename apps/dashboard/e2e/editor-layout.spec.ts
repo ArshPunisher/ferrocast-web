@@ -49,10 +49,11 @@ test.describe('alert editor layout', () => {
     const list = page.getByRole('navigation', { name: 'Alert events' })
     await list.getByRole('button', { name: /^Bits/ }).click()
     await list.getByRole('button', { name: 'Add look' }).click()
-    await expect(
-      page.getByRole('group', { name: 'Variations' }).getByRole('button', { name: 'Variation 1' }),
-    ).toHaveAttribute('aria-pressed', 'true')
-    await expect(list.getByRole('button', { name: /Variation 1/ })).toBeVisible()
+    // The new look is listed under its event, and it is the one open.
+    await expect(list.getByRole('button', { name: /Variation 1/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
   })
 
   test('the tabs are Look, Text, Motion, Sound, When, Advanced (nothing dropped)', async ({

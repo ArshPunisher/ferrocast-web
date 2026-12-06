@@ -90,8 +90,8 @@ test.describe('the editor layout', () => {
     await expect(
       page.getByRole('region', { name: 'Preview' }).getByTestId('backdrop-colour'),
     ).toHaveCSS('background-color', 'rgb(51, 102, 153)')
-    // The stage starts as the stream draws it (Real size); Fit is the choice.
-    await expect(more.getByRole('button', { name: 'Real size' })).toHaveAttribute(
+    // The stage starts Zoomed (to edit); Fit and Real size (as on stream) are the choices.
+    await expect(more.getByRole('button', { name: 'Zoomed' })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
@@ -198,10 +198,40 @@ test.describe('the editor layout', () => {
     )
   })
 
-  test('the stage draws the alert at the stream scale: the 1920x1080 scene scaled evenly', async ({
+  const cardAndStage = (page: Page) =>
+    page.evaluate(() => {
+      const f = document.querySelector('figure[aria-label$="alert preview"]')!
+      const s = f.getBoundingClientRect()
+      for (const el of Array.from(f.querySelectorAll('*'))) {
+        const card = el.shadowRoot?.querySelector<HTMLElement>('.fa')
+        if (!card) continue
+        const c = card.getBoundingClientRect()
+        return { sw: s.width, sx: s.left + s.width / 2, cw: c.width, cx: c.left + c.width / 2 }
+      }
+      return null
+    })
+
+  test('the stage starts Zoomed: the alert box is about 55% of the stage width, centred, labelled', async ({
     page,
   }) => {
     await open(page, 'alerts/follow')
+    await page.waitForTimeout(6_000)
+    await expect(page.getByTestId('zoom-label')).toHaveText('Zoomed')
+    const m = await cardAndStage(page)
+    expect(m).not.toBeNull()
+    expect(m!.cw / m!.sw).toBeGreaterThan(0.5)
+    expect(m!.cw / m!.sw).toBeLessThan(0.6)
+    expect(Math.abs(m!.cx - m!.sx)).toBeLessThan(4)
+  })
+
+  test('Real size (as on stream) draws the 1920x1080 scene scaled evenly, with no Zoomed label', async ({
+    page,
+  }) => {
+    await open(page, 'alerts/follow')
+    await page.getByTestId('preview-bar').getByRole('button', { name: 'More backdrops' }).click()
+    await page.getByRole('button', { name: /^Real size/ }).click()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('zoom-label')).toHaveCount(0)
     await page.waitForTimeout(1500)
     const m = await page.evaluate(() => {
       const f = document.querySelector('figure[aria-label$="alert preview"]')!
@@ -213,7 +243,7 @@ test.describe('the editor layout', () => {
       return null
     })
     expect(m).not.toBeNull()
-    // One scale for both directions: the stage width over 1920 (or the height over 1080 when the
+    // One scale in both directions: the stage width over 1920 (the height over 1080 when the
     // stage is wider than 16:9), never a zoom.
     expect(m!.k).toBeCloseTo(Math.min(m!.w / 1920, m!.h / 1080), 3)
     expect(m!.k).toBeLessThan(1)

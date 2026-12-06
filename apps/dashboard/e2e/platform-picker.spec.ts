@@ -91,7 +91,8 @@ test.describe('platform choice in the alert editor', () => {
     await list.getByRole('button', { name: /^Sub/ }).click()
     // Add look under Kick makes a look for Kick.
     await list.getByRole('button', { name: 'Add look for Kick' }).click()
-    const chips = page.getByRole('group', { name: 'Variations' })
+    // The looks are listed under the event on the left.
+    const chips = list
     await expect(chips.getByRole('button', { name: /Kick sub/ })).toHaveAttribute(
       'aria-pressed',
       'true',

@@ -47,47 +47,51 @@ test.describe('editor preview', () => {
     })
   }
 
-  test('Fit frames the alert big and sharp, Real size shows the whole 1080p scene', async ({
+  test('Zoomed (the default), Fit and Real size frame the alert three ways, and it is remembered', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await open(page, 'designer/builtin.quest-scroll')
     await expect.poll(() => alertScale(page)).not.toBeNull()
-    const fit = page.getByRole('button', { name: 'Preview size: Fit' })
-    await expect(fit).toBeVisible()
     const stage = page.locator('figure[aria-label$="alert preview"]')
     const share = async () =>
       stage.evaluate((fig) => {
         const f = fig.getBoundingClientRect()
-        const card = (() => {
-          const find = (root: ParentNode): HTMLElement | null => {
-            for (const n of Array.from(root.querySelectorAll<HTMLElement>('*'))) {
-              if (n.classList.contains('fa')) return n
-              if (n.shadowRoot) {
-                const hit = find(n.shadowRoot)
-                if (hit) return hit
-              }
+        const find = (root: ParentNode): HTMLElement | null => {
+          for (const n of Array.from(root.querySelectorAll<HTMLElement>('*'))) {
+            if (n.classList.contains('fa')) return n
+            if (n.shadowRoot) {
+              const hit = find(n.shadowRoot)
+              if (hit) return hit
             }
-            return null
           }
-          return find(fig)
-        })()
-        const c = card?.getBoundingClientRect()
+          return null
+        }
+        const c = find(fig)?.getBoundingClientRect()
         return c ? Math.max(c.width / f.width, c.height / f.height) : 0
       })
-    // Fit: the alert's card fills most of the preview (at least 60% of its width or height).
+    const choose = async (name: RegExp) => {
+      await page.getByRole('button', { name: 'More backdrops' }).first().click()
+      await page.getByRole('group', { name: 'Preview size' }).getByRole('button', { name }).click()
+      await page.keyboard.press('Escape')
+    }
+    // Zoomed: the alert is about 55% of the preview (and labelled so).
+    await expect.poll(share).toBeGreaterThanOrEqual(0.45)
+    await expect.poll(share).toBeLessThan(0.65)
+    await expect(page.getByTestId('zoom-label')).toBeVisible()
+    const zoomed = (await alertScale(page))!.scale
+    // Fit: as large as the stage allows (at least 60%).
+    await choose(/^Fit/)
     await expect.poll(share).toBeGreaterThanOrEqual(0.6)
-    const framed = (await alertScale(page))!.scale
-    await fit.click()
-    const real = page.getByRole('button', { name: 'Preview size: Real size' })
-    await expect(real).toBeVisible()
     // Real size: the whole scene, only ever shrunk, so the card is a small part of the preview.
-    await expect.poll(async () => (await alertScale(page))!.scale).toBeLessThan(framed * 0.8)
+    await choose(/^Real size/)
+    await expect.poll(async () => (await alertScale(page))!.scale).toBeLessThan(zoomed * 0.8)
     expect((await alertScale(page))!.scale).toBeLessThanOrEqual(0.8 + 0.001)
     await expect.poll(share).toBeLessThan(0.45)
+    await expect(page.getByTestId('zoom-label')).toHaveCount(0)
     // The choice is remembered.
     await page.reload()
-    await expect(page.getByRole('button', { name: 'Preview size: Real size' })).toBeVisible()
+    await expect.poll(share).toBeLessThan(0.45)
   })
 
   test('Fit puts the alert card in the middle of the preview, not off to a side', async ({
