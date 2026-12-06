@@ -98,7 +98,15 @@ async function titleWidth(page: Page, weight: number) {
   await page.evaluate(() => document.fonts.ready)
   // The entry animation (the letters settle) is over after a moment.
   await page.waitForTimeout(1800)
-  const width = (await title.boundingBox())!.width
+  // The words' own width (a range over the text), not the title's box: in a layout where the
+  // title block stretches to its card (an alert with the event icon, not a character) the box is
+  // the same width at every weight, though the words are not.
+  const width = await title.evaluate((el) => {
+    const r = document.createRange()
+    r.selectNodeContents(el)
+    return r.getBoundingClientRect().width
+  })
+  const box = (await title.boundingBox())!.width
   const seen = await title.evaluate((el, w) => {
     const cs = getComputedStyle(el)
     return {
@@ -112,7 +120,7 @@ async function titleWidth(page: Page, weight: number) {
       text: (el.textContent ?? '').slice(0, 40),
     }
   }, weight)
-  diag.push(`w${weight}=${width} ${JSON.stringify(seen)}`)
+  diag.push(`w${weight}=${width} box=${box} ${JSON.stringify(seen)}`)
   if (shot)
     await page.locator('.fc-design-host').screenshot({ path: `${shot}/montserrat-${weight}.png` })
   await expect
