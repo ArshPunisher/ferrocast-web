@@ -316,11 +316,15 @@ describe('Store pack window', () => {
     const names = tabs(d).map((t) => t.textContent)
     expect(names).toEqual(['Starting soon', 'In game', 'Just chatting', 'BRB', 'Ending', 'Alerts'])
     expect(names.filter((n) => n !== 'Alerts')).toHaveLength(counted)
+    // Six thumbnails share the desktop row (no sideways scrolling at 1440); fewer keep five columns.
+    const row = d.querySelector<HTMLElement>('[role="tablist"]')!
+    expect(row.style.getPropertyValue('--n')).toBe('6')
     const vertical = d.querySelectorAll<HTMLButtonElement>(
       '[aria-label="Preview shape"] button',
     )[1]!
     await act(async () => vertical.click())
     expect(tabs(d)).toHaveLength(counted)
+    expect(row.style.getPropertyValue('--n')).toBe('5')
   })
 
   it('"Runs smooth on this PC" is one plain line', async () => {

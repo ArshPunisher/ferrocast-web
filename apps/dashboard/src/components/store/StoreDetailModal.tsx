@@ -411,6 +411,9 @@ function Stage({ item }: { item: StoreItem }) {
           role="tablist"
           aria-label="Scenes"
           onKeyDown={onKey}
+          // On a desktop the row shows up to 6 thumbnails side by side (5 scenes and Alerts are 6);
+          // narrower windows scroll it sideways.
+          style={{ ['--n' as string]: Math.max(5, shots.length) }}
           className="-mx-1 -my-1 flex gap-2.5 overflow-x-auto p-1"
         >
           {shots.map((s, i) => {
@@ -428,7 +431,7 @@ function Stage({ item }: { item: StoreItem }) {
                 aria-controls="store-shot"
                 tabIndex={on ? 0 : -1}
                 onClick={() => setPicked(s.key)}
-                className="group w-[34%] shrink-0 text-left focus-visible:outline-none min-[900px]:w-[calc((100%-40px)/5)]"
+                className="group w-[34%] shrink-0 text-left focus-visible:outline-none min-[900px]:w-[calc((100%-(var(--n)-1)*10px)/var(--n))]"
               >
                 <img
                   src={s.url}
