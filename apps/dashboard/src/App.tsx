@@ -483,6 +483,42 @@ export function App() {
   )
 }
 
+/** Browsers word a failed `import()` of a vanished file in their own way. */
+const STALE_CHUNK =
+  /dynamically imported module|importing a module script failed|loading chunk|loading css chunk/i
+
+export function isStaleChunkError(error: unknown): boolean {
+  const text = error instanceof Error ? `${error.name} ${error.message}` : String(error)
+  return STALE_CHUNK.test(text)
+}
+
+const RELOAD_STAMP = 'fc-stale-chunk-reload'
+let reloadingForNewBuild = false
+
+/**
+ * Reloads once for a new build. A second failure within a minute is not a stale page (the file
+ * is really missing), so it shows the error with its Reload button instead of looping.
+ */
+export function reloadForNewBuild(): boolean {
+  try {
+    const last = Number(sessionStorage.getItem(RELOAD_STAMP) ?? 0)
+    if (Date.now() - last < 60_000) return false
+    sessionStorage.setItem(RELOAD_STAMP, String(Date.now()))
+  } catch {
+    return false
+  }
+  reloadingForNewBuild = true
+  location.reload()
+  return true
+}
+
+// Vite reports a screen's preloaded files that fail to load; the same recovery applies.
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    if (reloadForNewBuild()) event.preventDefault()
+  })
+}
+
 /**
  * Keeps one broken screen (a render bug, or a chunk that vanished because the app updated
  * while this tab was open) from blanking the whole dashboard.
@@ -494,9 +530,14 @@ class ScreenBoundary extends Component<{ children: ReactNode }, { failed: boolea
   }
   override componentDidCatch(error: unknown, info: ErrorInfo): void {
     console.error('Screen failed to render', error, info.componentStack)
+    // A screen file that is gone (the app was rebuilt or updated under this open window) heals by
+    // itself: the new page has the new file names.
+    if (isStaleChunkError(error)) reloadForNewBuild()
   }
   override render(): ReactNode {
     if (!this.state.failed) return this.props.children
+    // Reloading is under way: show the loading state, not an error that is about to vanish.
+    if (reloadingForNewBuild) return <ScreenLoading />
     return (
       <div
         role="alert"

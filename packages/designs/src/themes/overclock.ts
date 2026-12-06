@@ -322,5 +322,5 @@ export default themeDesign(
       brand([1300, 834, 30, 30], 'badge', ACID),
     ]),
   ],
-  'builtin.overclock-hud',
+  'builtin.sparky-peeks',
 )

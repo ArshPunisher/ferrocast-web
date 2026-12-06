@@ -317,5 +317,5 @@ export default themeDesign(
       ...footer('session_follows', 'New followers  {value}'),
     ]),
   ],
-  'builtin.studio-caption',
+  'builtin.sparky-peeks',
 )

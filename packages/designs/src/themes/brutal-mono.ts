@@ -248,5 +248,5 @@ export default themeDesign(
       brand([1840, 1004, 28, 28], 'mark', INK),
     ]),
   ],
-  'builtin.brutal-stamp',
+  'builtin.sparky-peeks',
 )

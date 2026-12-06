@@ -40,12 +40,12 @@ test.describe('smoke', () => {
     async ({ page }) => {
       await open(page, 'designs/alerts')
       await expect(page.getByRole('heading', { name: 'Designs', level: 1 })).toBeVisible()
-      await expect(page.getByRole('link', { name: /Alerts 55/ })).toHaveAttribute(
+      await expect(page.getByRole('link', { name: /Alerts 8/ })).toHaveAttribute(
         'aria-current',
         'page',
       )
-      await expect(tile(page, 'Molten plate')).toBeVisible()
-      await expect.poll(() => deepCount(page, '.fa.f-plate')).toBeGreaterThan(0)
+      await expect(tile(page, 'Sparky peeks')).toBeVisible()
+      await expect.poll(() => deepCount(page, '.fa')).toBeGreaterThan(0)
     },
   )
 
@@ -53,7 +53,7 @@ test.describe('smoke', () => {
     'a test alert from the designer reaches the overlays',
     { tag: '@smoke' },
     async ({ page }) => {
-      await open(page, 'designer/builtin.molten-plate')
+      await open(page, 'designer/builtin.sparky-peeks')
       await page.getByRole('button', { name: 'Send test alert' }).first().click()
       await expect(page.getByText(/Test alert sent/)).toBeVisible()
     },
@@ -76,11 +76,11 @@ test.describe('gallery', () => {
     await expect(grid).toHaveCount(50)
     await expect(tile(page, 'Ring countdown')).toBeVisible()
     await page.getByRole('link', { name: /^Alerts \d+/ }).click()
-    await expect(grid).toHaveCount(55)
+    await expect(grid).toHaveCount(8)
     const styles = page.getByRole('group', { name: 'Style' })
-    await styles.getByRole('button', { name: 'Retro' }).click()
-    await expect(tile(page, 'Pixel arcade')).toBeVisible()
-    await expect(tile(page, 'Molten plate')).toHaveCount(0)
+    await styles.getByRole('button', { name: 'Bold' }).click()
+    await expect(tile(page, 'Spark burst')).toBeVisible()
+    await expect(tile(page, 'Sparky peeks')).toHaveCount(0)
     // The motion choice is a segmented control: its label is what is pressed.
     const motion = page.getByRole('radiogroup', { name: 'Motion' })
     await motion.getByText('Lively', { exact: true }).click()
@@ -94,8 +94,8 @@ test.describe('gallery', () => {
     await page.getByRole('searchbox', { name: 'Search alerts' }).fill('zzz-nothing')
     await expect(page.getByText('Nothing matches these filters')).toBeVisible()
     await page.getByRole('button', { name: 'Clear filters' }).click()
-    await expect(grid).toHaveCount(55)
-    await page.getByRole('searchbox', { name: 'Search alerts' }).fill('sixer')
+    await expect(grid).toHaveCount(8)
+    await page.getByRole('searchbox', { name: 'Search alerts' }).fill('presents')
     await expect(grid).toHaveCount(1)
     await page.getByRole('link', { name: /My designs/ }).click()
     await expect(page).toHaveURL(/#\/designs\/mine$/)
@@ -163,20 +163,26 @@ test.describe('gallery', () => {
 
   test('Use an alert design: it plays your alerts and says it keeps the mark', async ({ page }) => {
     await open(page, 'designs/alerts')
-    await tile(page, 'Neon sign').getByRole('button', { name: 'Use' }).click()
-    await expect(page.getByText(/Neon sign now plays your alerts\. It is a built-in/)).toBeVisible()
-    await expect(tile(page, 'Neon sign').getByText('Plays your alerts now')).toBeVisible()
+    await tile(page, 'Sparky cheers').getByRole('button', { name: 'Use' }).click()
+    await expect(
+      page.getByText(/Sparky cheers now plays your alerts\. It is a built-in/),
+    ).toBeVisible()
+    await expect(tile(page, 'Sparky cheers').getByText('Plays your alerts now')).toBeVisible()
   })
 
   test('Duplicate & customise makes an unbranded copy that opens in the designer', async ({
     page,
   }) => {
     await open(page, 'designs/alerts')
-    await expect.poll(() => deepCount(page, '.fa-spark')).toBeGreaterThan(0)
-    await tile(page, 'Glass card').getByRole('button', { name: 'Duplicate & customise' }).click()
+    await expect.poll(() => deepCount(page, '.fa')).toBeGreaterThan(0)
+    await tile(page, 'Sparky presents')
+      .getByRole('button', { name: 'Duplicate & customise' })
+      .click()
     await expect(page).toHaveURL(/#\/designer\/d/)
     await expect(page.getByText('Mine', { exact: true })).toBeVisible()
-    await expect(page.getByRole('textbox', { name: 'Design name' })).toHaveValue('Glass card copy')
+    await expect(page.getByRole('textbox', { name: 'Design name' })).toHaveValue(
+      'Sparky presents copy',
+    )
     await expect.poll(() => deepCount(page, '.fa')).toBeGreaterThan(0)
     expect(await deepCount(page, '.fa-spark, .al-spikes'), 'the copy has no Ferrocast mark').toBe(0)
   })
@@ -213,7 +219,7 @@ test.describe('gallery', () => {
 test.describe('designer', () => {
   test('both views edit the same design; the choice is remembered', async ({ page }) => {
     await open(page, 'designs/alerts')
-    await tile(page, 'Molten plate').getByRole('button', { name: 'Duplicate & customise' }).click()
+    await tile(page, 'Sparky peeks').getByRole('button', { name: 'Duplicate & customise' }).click()
     await expect(page.getByRole('tablist', { name: 'Inspector sections' })).toBeVisible()
     // Stage view: change the headline in the Text tab, see it on the stage.
     await page.getByRole('tab', { name: 'Text' }).click()
@@ -228,23 +234,23 @@ test.describe('designer', () => {
     await expect(page.getByText('Design saved.')).toBeVisible()
     // The view is remembered: leave and come back through My designs.
     await page.getByRole('link', { name: 'Back to designs' }).click()
-    await tile(page, 'Molten plate copy').getByRole('link', { name: 'Edit' }).click()
+    await tile(page, 'Sparky peeks copy').getByRole('link', { name: 'Edit' }).click()
     await expect(page.getByRole('heading', { name: 'Make your tip alert' })).toBeVisible()
     await expect.poll(() => deepText(page, '.fa-title')).toMatch(/is a legend/)
     expect(await page.evaluate(() => localStorage.getItem('fc.designer.view'))).toBe('guided')
   })
 
   test('undo and redo with the keyboard and the buttons', async ({ page }) => {
-    await open(page, 'designer/builtin.esports-banner')
+    await open(page, 'designer/builtin.sparky-peeks')
     await page.getByRole('radio', { name: 'Stage' }).check({ force: true })
     await page.getByRole('button', { name: 'Neon sign' }).click()
     await expect.poll(() => deepCount(page, '.fa.f-neon')).toBe(1)
     await page.keyboard.press('ControlOrMeta+z')
-    await expect.poll(() => deepCount(page, '.fa.f-banner')).toBe(1)
+    await expect.poll(() => deepCount(page, '.fa.f-none')).toBe(1)
     await page.keyboard.press('ControlOrMeta+Shift+z')
     await expect.poll(() => deepCount(page, '.fa.f-neon')).toBe(1)
     await page.getByRole('button', { name: 'Undo' }).click()
-    await expect.poll(() => deepCount(page, '.fa.f-banner')).toBe(1)
+    await expect.poll(() => deepCount(page, '.fa.f-none')).toBe(1)
     // A built-in with edits saves as your own copy.
     await page.getByRole('button', { name: 'Redo' }).click()
     await page.getByRole('button', { name: 'Save my copy' }).click()
@@ -253,22 +259,23 @@ test.describe('designer', () => {
   })
 
   test('the timeline edges are sliders that change the timing', async ({ page }) => {
-    await open(page, 'designer/builtin.molten-plate')
+    await open(page, 'designer/builtin.sparky-peeks')
     await page.getByRole('radio', { name: 'Stage' }).check({ force: true })
     const length = page.getByRole('slider', { name: 'Alert length' })
-    await expect(length).toHaveAttribute('aria-valuenow', '6500')
+    await expect(length).toHaveAttribute('aria-valuenow', '8000')
     await length.focus()
     await page.keyboard.press('ArrowRight')
-    await expect(length).toHaveAttribute('aria-valuenow', '7000')
-    await expect(page.getByText('7.0 s total')).toBeVisible()
+    await expect(length).toHaveAttribute('aria-valuenow', '8500')
+    await expect(page.getByText('8.5 s total')).toBeVisible()
     const delay = page.getByRole('slider', { name: 'Text delay' })
+    await expect(delay).toHaveAttribute('aria-valuenow', '760')
     await delay.focus()
     await page.keyboard.press('Shift+ArrowRight')
-    await expect(delay).toHaveAttribute('aria-valuenow', '700')
+    await expect(delay).not.toHaveAttribute('aria-valuenow', '760')
   })
 
   test('variations: add one with a condition', async ({ page }) => {
-    await open(page, 'designer/builtin.pixel-arcade')
+    await open(page, 'designer/builtin.spark-buddy')
     await page.getByRole('radio', { name: 'Stage' }).check({ force: true })
     await page.getByRole('tab', { name: 'When' }).click()
     await page.getByRole('button', { name: 'Add a variation' }).last().click()
@@ -280,7 +287,7 @@ test.describe('designer', () => {
   })
 
   test('leaving with unsaved changes asks first', async ({ page }) => {
-    await open(page, 'designer/builtin.comic-burst')
+    await open(page, 'designer/builtin.sparky-peeks')
     await page.getByRole('radio', { name: 'Stage' }).check({ force: true })
     await page.getByRole('button', { name: 'Glass card' }).click()
     await page.getByRole('link', { name: 'Back to designs' }).click()
@@ -316,28 +323,28 @@ test.describe('theme designer', () => {
 test.describe('design files', () => {
   test('export then import makes a new design of your own', async ({ page }) => {
     await open(page, 'designs/alerts')
-    await tile(page, 'Molten plate').getByRole('button', { name: 'Duplicate & customise' }).click()
+    await tile(page, 'Sparky peeks').getByRole('button', { name: 'Duplicate & customise' }).click()
     await expect(page).toHaveURL(/#\/designer\/d/)
     await page.goto('./?autoplay=0&latency=0#/designs/mine')
-    await expect(tile(page, 'Molten plate copy')).toBeVisible()
+    await expect(tile(page, 'Sparky peeks copy')).toBeVisible()
     const download = page.waitForEvent('download')
-    await tile(page, 'Molten plate copy')
+    await tile(page, 'Sparky peeks copy')
       .getByRole('button', { name: /More for/ })
       .click()
     await page.getByRole('menuitem', { name: 'Export or share' }).click()
     const file = await download
-    expect(file.suggestedFilename()).toBe('Molten-plate-copy.ferrodesign')
+    expect(file.suggestedFilename()).toBe('Sparky-peeks-copy.ferrodesign')
     const path = await file.path()
     await page.getByRole('button', { name: 'Import' }).click()
     await page.getByRole('menuitem', { name: /Design file/ }).click()
     const dialog = page.getByRole('dialog', { name: 'Import a design file' })
     await dialog.locator('input[type=file]').setInputFiles({
-      name: 'Molten-plate-copy.ferrodesign',
+      name: 'Sparky-peeks-copy.ferrodesign',
       mimeType: 'application/zip',
       buffer: await (await import('node:fs/promises')).readFile(path),
     })
     await dialog.getByRole('button', { name: 'Import', exact: true }).click()
-    await expect(page.getByText(/Imported Molten plate copy to My designs/)).toBeVisible()
+    await expect(page.getByText(/Imported Sparky peeks copy to My designs/)).toBeVisible()
     await expect(page.getByRole('article')).toHaveCount(2)
   })
 

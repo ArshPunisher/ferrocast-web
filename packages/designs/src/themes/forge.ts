@@ -263,5 +263,5 @@ export default themeDesign(
       cut('spark-l', [600, 822, 20, 20], 'sparkle', { fill: MOLTEN }),
     ]),
   ],
-  'builtin.molten-plate',
+  'builtin.sparky-peeks',
 )

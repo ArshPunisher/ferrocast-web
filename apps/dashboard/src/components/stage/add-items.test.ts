@@ -221,7 +221,7 @@ describe('add-items theme styling and API validation', () => {
   it('extracts tokens from SceneDesign, WidgetDesign, AlertDesign and legacy Theme objects', () => {
     const ringScene = getDesign('builtin.timer-ring')
     const goalWidget = getDesign('builtin.goal-molten')
-    const moltenAlert = getDesign('builtin.molten-plate')
+    const moltenAlert = getDesign('builtin.sparky-peeks')
     const legacyDaylight: Theme = {
       id: 'daylight',
       name: 'Daylight',

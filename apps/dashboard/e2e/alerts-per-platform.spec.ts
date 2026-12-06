@@ -168,7 +168,7 @@ test('keeps old Alerts and Designer screens reachable until part 9 and restores 
   await open(page, 'alerts/legacy')
   await expect(page.getByRole('navigation', { name: 'Alert rules' })).toBeVisible()
 
-  await open(page, 'designer/builtin.molten-plate')
+  await open(page, 'designer/builtin.sparky-peeks')
   await expect(page.getByRole('tab', { name: 'Look' })).toBeVisible()
 
   await demo(

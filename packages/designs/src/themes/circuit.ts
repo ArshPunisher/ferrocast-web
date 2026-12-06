@@ -34,5 +34,5 @@ export default fxTheme({
   mark: [1850, 940, 32, 32],
   speed: 1,
   density: 1,
-  alert: 'builtin.lower-third',
+  alert: 'builtin.sparky-peeks',
 })

@@ -35,7 +35,7 @@ const neonCss = css(
   `.fa-title .hl{color:var(--hl);text-shadow:0 0 12px ${NEON_NIGHT.cyanGlow}}`,
   '.fa-body{font-family:"Hanken Grotesk Variable",sans-serif;font-size:21px;font-weight:600;color:var(--c);text-transform:none;opacity:0.88}',
   `.f-neon .fa-media{border-radius:14px;border:2px solid ${NEON_NIGHT.magenta};background:var(--olc);box-shadow:0 0 22px ${NEON_NIGHT.magentaGlow}}`,
-  `.fa-emblem{background:linear-gradient(145deg,${NEON_NIGHT.panelGradientTop},var(--olc));color:var(--hl)}`,
+  '.fa-emblem{color:var(--hl)}',
   '.fa-emblem svg{filter:none}',
 )
 

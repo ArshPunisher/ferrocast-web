@@ -89,19 +89,23 @@ describe('built-in alert designs', () => {
           a.title.replace(/\s+/g, ' ').trim(),
         )
         expect(deepAll(root, '.fa-title .hl').length, 'the name is highlighted').toBeGreaterThan(0)
-        // The mark sits where this design puts it, once. A character is the mark already
-        // (the small Spark is left off beside it, and the character is there instead).
-        const marks = deepAll(root, '.fa-spark')
+        // One Ferrocast mark at most, never two (6 Dec): the F in the picture slot, or, where
+        // that is not drawn (a text-only look, a picture of its own), the small Spark where this
+        // design puts it. A character is the mark already.
+        const spark = deepAll(root, '.fa-spark')
+        const marks = deepAll(root, '.fa-spark, .fa-emblem-mark')
         if (look.media.kind === 'graphic') {
           expect(marks).toHaveLength(0)
           expect(deepAll(root, '.fa-media .fa-graphic'), 'the character is drawn').toHaveLength(1)
         } else {
-          expect(marks).toHaveLength(1)
+          expect(marks, 'one mark, not two').toHaveLength(1)
           expect(deepAll(root, '.fa-graphic')).toHaveLength(0)
-          if (look.brand === 'divider')
-            expect(deepAll(root, '.fa-divider .fa-spark')).toHaveLength(1)
-          else expect(marks[0]?.getAttribute('class')).toContain(`spot-${look.brand}`)
-          expect(marks[0]?.getAttribute('class')).toContain('al-spikes')
+          if (spark.length === 1) {
+            if (look.brand === 'divider')
+              expect(deepAll(root, '.fa-divider .fa-spark')).toHaveLength(1)
+            else expect(spark[0]?.getAttribute('class')).toContain(`spot-${look.brand}`)
+            expect(spark[0]?.getAttribute('class')).toContain('al-spikes')
+          }
         }
         // An entrance played, with the look's timing.
         const entrance = calls.find((c) => c.el === card)
@@ -151,7 +155,16 @@ describe('built-in alert designs', () => {
     rt.destroy()
     root.replaceChildren()
     rt = createOverlay(root, { send: () => undefined, audio: false, lowMotion: true })
-    const d = alertDesigns.find((x) => x.id === 'builtin.comic-burst')!
+    // A card with a bouncing headline: Sparky peeks with a plate frame and a plain emblem (no
+    // shipped design has one now).
+    const d = structuredClone(alertDesigns.find((x) => x.id === 'builtin.sparky-peeks')!)
+    for (const g of Object.values(d.content.events))
+      for (const v of g?.variations ?? []) {
+        v.look.frame = 'plate'
+        v.look.media = { ...v.look.media, kind: 'emblem', graphic: null }
+        v.look.anim.in = 'pop'
+        v.look.anim.text = 'bounce'
+      }
     const card = play(previewAlert(d, 'follow') as RenderedAlert)
     const entrance = calls.find((c) => c.el === card)
     expect(entrance?.kf).toEqual([{ opacity: 0 }, { opacity: 1 }])
@@ -582,19 +595,24 @@ describe('library alerts', () => {
 })
 
 describe('frames and layouts a design wasn’t drawn for', () => {
-  it('a built-in look’s CSS only applies on its own frame', () => {
-    const sakura = alertDesigns.find((d) => d.id === 'builtin.sakura-petal')!
-    const look = sakura.content.events.tip!.variations[0]!.look
-    expect(look.css).toContain(':where(.f-plate) .fa-emblem')
-    expect(look.css).not.toMatch(/(^|[},])\.fa-emblem/)
-  })
-
   it('Text over keeps the picture under the words, whatever a design or frame says', async () => {
     const { readFileSync } = await import('node:fs')
     const css = readFileSync(`${process.cwd()}/src/styles/design-alert.css`, 'utf8')
     const rule = (sel: string) => css.slice(css.indexOf(`${sel} {`)).split('}')[0]!
     expect(rule('.fa.lay-over .fa-media')).toContain('z-index: 0')
     expect(rule('.fa.lay-over .fa-text')).toContain('z-index: 1')
+  })
+
+  it('no built-in look sets light text on a light glass pane (Glass card was white on white)', () => {
+    const bad: string[] = []
+    for (const d of alertDesigns)
+      for (const [key, group] of Object.entries(d.content.events))
+        for (const v of group?.variations ?? []) {
+          const c = v.look.colors
+          if (v.look.frame === 'glass' && isLightColor(c.plate) && isLightColor(c.text))
+            bad.push(`${d.id}/${key}`)
+        }
+    expect(bad).toEqual([])
   })
 
   it('a light plate gets a light glass pane', () => {
