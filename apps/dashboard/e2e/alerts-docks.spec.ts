@@ -165,3 +165,20 @@ test.describe('the columns at other sizes', () => {
     await expect(page.getByRole('separator', { name: /Resize the/ })).toHaveCount(0)
   })
 })
+
+// Review #18a: a squeeze (a narrower window) is not the person's choice; the saved width has to
+// come back when the room does.
+test.describe('the inspector column after the window is narrowed and widened', () => {
+  test.skip(({ isMobile }) => isMobile, 'desktop layout')
+  test('goes back to the width it had', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await open(page, 'alerts/follow')
+    const right = page.getByRole('separator', { name: 'Resize the inspector column' })
+    const before = await num(right)
+    expect(before).toBeGreaterThanOrEqual(430)
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await expect.poll(() => num(right)).toBeLessThan(before)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect.poll(() => num(right)).toBe(before)
+  })
+})

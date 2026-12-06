@@ -12,6 +12,10 @@ import {
 
 beforeEach(() => localStorage.clear())
 
+// The page's side padding and the gaps between the columns: what room has that the stage has not
+// (review #18b: MIN_STAGE was held without them, so the stage could be 76px narrower).
+const EDGES = 48 + 28
+
 describe('dock widths', () => {
   it('holds a width to its own limits', () => {
     expect(clampDock(LEFT_DOCK, 50, 300, 2000)).toBe(200)
@@ -22,7 +26,7 @@ describe('dock widths', () => {
 
   it('leaves the stage its room on a small window', () => {
     const w = clampDock(RIGHT_DOCK, 520, 232, 1000)
-    expect(1000 - 232 - w).toBeGreaterThanOrEqual(MIN_STAGE)
+    expect(1000 - EDGES - 232 - w).toBeGreaterThanOrEqual(MIN_STAGE)
     // Never below the dock's own minimum, even when the window is too small for both.
     expect(clampDock(RIGHT_DOCK, 520, 232, 600)).toBe(300)
   })
@@ -52,7 +56,7 @@ describe('dock widths', () => {
     // (Without the stage-share rule, which has its own tests below.)
     const { stageShare: _share, ...loose } = RIGHT_DOCK
     const [l, r] = clampDockPair(LEFT_DOCK, loose, 360, 520, 960)
-    expect(960 - l - r).toBeGreaterThanOrEqual(MIN_STAGE)
+    expect(960 - EDGES - l - r).toBeGreaterThanOrEqual(MIN_STAGE)
     expect(l).toBeGreaterThan(LEFT_DOCK.min)
     expect(r).toBeGreaterThan(RIGHT_DOCK.min)
     expect(clampDockPair(LEFT_DOCK, RIGHT_DOCK, 232, 332, 1400)).toEqual([232, 332])

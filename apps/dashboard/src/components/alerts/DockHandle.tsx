@@ -71,7 +71,15 @@ export function useDockPair(leftSpec: DockSpec, rightSpec: DockSpec, minWindow =
       // Below `minWindow` the columns are not shown at all: leave them be.
       if (window.innerWidth < minWindow) return
       const { leftSpec: ls, rightSpec: rs, lw, rw, setLeft, setRight } = refs.current
-      const [nl, nr] = clampDockPair(ls, rs, lw, rw, window.innerWidth - navWidth())
+      // From what the person chose (saved, or the usual width), not from what a squeeze left on
+      // screen: the width comes back when the room does.
+      const [nl, nr] = clampDockPair(
+        ls,
+        rs,
+        readDock(ls),
+        readDock(rs),
+        window.innerWidth - navWidth(),
+      )
       // A squeeze shrinks what is on screen but is not written down: the saved width is the
       // person's choice, and it comes back when there is room again.
       if (nl !== lw) setLeft(nl, nr, { save: false })

@@ -35,7 +35,7 @@ export function shareCap(spec: DockSpec, otherWidth: number, room: number): numb
 
 /** `w` held to the dock's own limits, and to the room the other dock and the stage leave. */
 export function clampDock(spec: DockSpec, w: number, otherWidth: number, room: number): number {
-  const fits = Math.max(spec.min, room - otherWidth - MIN_STAGE)
+  const fits = Math.max(spec.min, room - PAGE_PAD - GRID_GAPS - otherWidth - MIN_STAGE)
   return Math.round(
     Math.max(spec.min, Math.min(spec.max, fits, shareCap(spec, otherWidth, room), w)),
   )
@@ -53,7 +53,7 @@ export function clampDockPair(
   let r = Math.round(
     Math.max(rightSpec.min, Math.min(rightSpec.max, shareCap(rightSpec, l, room), rightWidth)),
   )
-  const excess = l + r - (room - MIN_STAGE)
+  const excess = l + r - (room - PAGE_PAD - GRID_GAPS - MIN_STAGE)
   if (excess <= 0) return [l, r]
   const lSlack = l - leftSpec.min
   const rSlack = r - rightSpec.min
