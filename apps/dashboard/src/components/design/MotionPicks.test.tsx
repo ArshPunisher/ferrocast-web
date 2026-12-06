@@ -72,9 +72,7 @@ describe('MotionPicks', () => {
       },
     } as unknown as typeof base
     await act(async () => createRoot(el).render(<MotionPicks look={look} set={vi.fn()} />))
-    const shown = [...el.querySelectorAll('select')].map(
-      (s) => s.selectedOptions[0]?.textContent,
-    )
+    const shown = [...el.querySelectorAll('select')].map((s) => s.selectedOptions[0]?.textContent)
     expect(shown).toEqual(['future-in', 'future-text', 'future-loop', 'future-out'])
   })
 })
