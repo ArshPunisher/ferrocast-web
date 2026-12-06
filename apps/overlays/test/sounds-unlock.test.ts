@@ -33,7 +33,31 @@ class FakeContext {
     return Promise.resolve({ duration: 1 })
   }
   createGain() {
-    return { gain: { value: 1 }, connect: (n: unknown) => n }
+    const param = {
+      value: 1,
+      setValueAtTime: () => param,
+      linearRampToValueAtTime: () => param,
+      exponentialRampToValueAtTime: () => param,
+      setTargetAtTime: () => param,
+    }
+    return { gain: param, connect: (n: unknown) => n, disconnect() {} }
+  }
+  createOscillator() {
+    const startedOn = () => this.state
+    const freq = {
+      setValueAtTime: () => freq,
+      exponentialRampToValueAtTime: () => freq,
+      value: 0,
+    }
+    return {
+      type: 'sine',
+      frequency: freq,
+      connect: (n: unknown) => n,
+      start() {
+        startedWhile.push('osc:' + startedOn())
+      },
+      stop() {},
+    }
   }
   createBufferSource() {
     const startedOn = () => this.state
@@ -81,6 +105,35 @@ describe('the preview sound and the audio context', () => {
     resumeWorks = false
     const { playBuiltin } = await import('../src/design/sounds')
     playBuiltin('cascade', 70)
+    await new Promise((r) => setTimeout(r, 900))
+    expect(startedWhile).toEqual([])
+  })
+
+  it('holds an impact hit until its context runs, and drops it if it never does', async () => {
+    const { playImpact } = await import('../src/design/impact-sound')
+    playImpact('blip', 1, 70)
+    await flush()
+    expect(startedWhile).toEqual(['osc:running'])
+    startedWhile = []
+    made.length = 0
+    vi.resetModules()
+    resumeWorks = false
+    const again = await import('../src/design/impact-sound')
+    again.playImpact('blip', 1, 70)
+    await new Promise((r) => setTimeout(r, 500))
+    expect(startedWhile).toEqual([])
+  })
+
+  it('holds a screen sound until its context runs, and drops it if it never does', async () => {
+    const { playUrl } = await import('../src/design/screen-sounds')
+    playUrl('/a.mp3', 0.7)
+    await flush()
+    expect(startedWhile).toEqual(['running'])
+    startedWhile = []
+    vi.resetModules()
+    resumeWorks = false
+    const again = await import('../src/design/screen-sounds')
+    again.playUrl('/b.mp3', 0.7)
     await new Promise((r) => setTimeout(r, 900))
     expect(startedWhile).toEqual([])
   })

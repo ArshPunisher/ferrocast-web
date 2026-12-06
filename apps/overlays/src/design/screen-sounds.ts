@@ -4,6 +4,7 @@
 // library. One audio context for the page; OBS hears it as the browser
 // source's audio ("Control audio via OBS", which Ferrocast switches on).
 
+import { whenRunning } from './audio-ready'
 import type { SoundLoop, Stinger } from '@ferrocast/api/types'
 
 import whoosh from './sounds/screen/whoosh.mp3'
@@ -88,8 +89,8 @@ export function playUrl(url: string, volume: number, loop = false, loopMs = 0): 
   gain.connect(a.destination)
   let src: AudioBufferSourceNode | null = null
   let stopped = false
-  void load(a, url).then((buf) => {
-    if (!buf || stopped) return
+  void Promise.all([load(a, url), whenRunning(a)]).then(([buf, ok]) => {
+    if (!buf || !ok || stopped) return
     try {
       src = a.createBufferSource()
       src.buffer = buf
