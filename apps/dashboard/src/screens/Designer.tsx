@@ -310,9 +310,13 @@ export function AlertDesigner({
   useWidePage()
   const { run, busy } = useAction()
   // Chance used to sit on a rule's looks: the design's looks take it over when the page opens,
-  // as an edit to save (so it is plain that something moved, and Undo puts it back).
+  // as an edit to save (so it is plain that something moved; it is the page's starting point, so
+  // Undo does not go back past it: Discard does).
   const [opened] = useState(() => migrateRuleChance(design, alerts.rules))
-  const h = useHistory<AlertDesign>(opened?.design ?? design)
+  // The notice is for the edit the page made on opening: it goes once that is saved or discarded
+  // (not on every later edit of the same page).
+  const [movedCount, setMovedCount] = useState(opened.moved)
+  const h = useHistory<AlertDesign>(opened.design)
   useUndoKeys(h)
   const draft = h.value
   const draftRef = useRef(draft)
@@ -412,6 +416,9 @@ export function AlertDesigner({
     alerts.adopt,
   )
   const dirty = JSON.stringify(draft) !== JSON.stringify(design)
+  useEffect(() => {
+    if (!dirty) setMovedCount(0)
+  }, [dirty])
   // Custom code written and not saved yet (by rule and look): it lives here so that another tab
   // or event does not throw it away, and leaving the page asks first.
   const [codeDrafts, setCodeDrafts] = useState<ReadonlyMap<string, Variation>>(new Map())
@@ -994,15 +1001,14 @@ export function AlertDesigner({
     </>
   )
   const movedChance =
-    opened && opened.moved > 0 && dirty ? (
+    movedCount > 0 && dirty ? (
       <p
         role="status"
         data-testid="moved-chance"
         className="m-0 rounded-control border border-warn/30 bg-warn-soft px-3 py-2 text-[14.5px] text-text"
       >
-        {opened.moved === 1 ? 'A Chance value' : `${opened.moved} Chance values`} from your alert
-        rules moved onto the looks, where they play. Save to keep{' '}
-        {opened.moved === 1 ? 'it' : 'them'}.
+        {movedCount === 1 ? 'A Chance value' : `${movedCount} Chance values`} from your alert rules
+        moved onto the looks, where they play. Save to keep {movedCount === 1 ? 'it' : 'them'}.
       </p>
     ) : null
   const legacyNote =

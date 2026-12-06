@@ -64,6 +64,33 @@ describe('moving the Chance values of old alert rules into the design looks', ()
     expect(moved).toBe(1)
   })
 
+  // Review #15a: a rule made with New rule, or a platform's copy of a starter rule, carries the
+  // starter's look ids, so its chance landed on the design's looks of the same id.
+  it('ignores the chance of a custom rule, and keeps a platform rule to its platform', () => {
+    const base = rules.find((r) => r.id === 'tip')!
+    const withWeight = (r: Partial<AlertRule>, w: number): AlertRule => ({
+      ...structuredClone(base),
+      ...r,
+      variations: base.variations.map((v) => ({ ...v, weight: v.id === 'tip-big' ? w : 1 })),
+    })
+    const custom = withWeight({ id: 'custom-1', name: 'Big tips', platforms: [] }, 7)
+    expect(migrateRuleChance(oldDesign(), [custom]).moved).toBe(0)
+    // tip_kick's chance is for Kick's looks only: a design without Kick's own looks has none to take it.
+    const kick = withWeight({ id: 'tip_kick', platforms: ['kick'] }, 7)
+    expect(migrateRuleChance(oldDesign(), [kick]).moved).toBe(0)
+    const d = oldDesign()
+    d.content.platform_events = {
+      kick: { tip: { variations: structuredClone(d.content.events.tip!.variations) } },
+    }
+    const out = migrateRuleChance(d, [kick])
+    expect(out.moved).toBe(1)
+    expect(
+      out.design.content.platform_events!.kick!.tip!.variations.find((v) => v.id === 'tip-big')!
+        .weight,
+    ).toBe(7)
+    expect(out.design.content.events.tip!.variations.some((v) => v.weight === 7)).toBe(false)
+  })
+
   it('leaves a design with nothing to move exactly as it is', () => {
     const d = newAlertDesign('Plain') as AlertDesign
     expect(migrateRuleChance(d, rules)).toEqual({ design: d, moved: 0 })

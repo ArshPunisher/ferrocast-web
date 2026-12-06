@@ -239,5 +239,30 @@ test.describe('what only the old rule editor had, now in the When tab', () => {
     )
     expect(weight).toBe(4)
     await expect(page.getByTestId('moved-chance')).toHaveCount(0)
+    // Review #15b: on a design of my own (the page stays on it when saving), a later edit is not
+    // "moved Chance values" again. Another old chance is put on the rule, and the copy opened.
+    const copy = (
+      await demo<string[]>(
+        page,
+        '(d) => d.designs.all().filter((x) => !x.built_in).map((x) => x.id)',
+      )
+    )[0]!
+    await demo(
+      page,
+      `(d) => {
+        const design = d.designs.all().find((x) => x.id === ${JSON.stringify(copy)})
+        const rule = d.rules.find((r) => r.id === 'follow')
+        rule.variations[0].id = design.content.events.follow.variations[0].id
+        rule.variations[0].weight = 6
+      }`,
+    )
+    await page.evaluate((id) => (location.hash = '#/designer/' + id), copy)
+    await expect(page.getByTestId('moved-chance')).toContainText('A Chance value')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByText('Design saved.')).toBeVisible()
+    await expect(page.getByTestId('moved-chance')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Image left' }).click()
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
+    await expect(page.getByTestId('moved-chance')).toHaveCount(0)
   })
 })
