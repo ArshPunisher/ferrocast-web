@@ -91,15 +91,18 @@ export function PlatformFilter({
         role="combobox"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-controls={listId}
-        aria-labelledby={`${id}-label`}
+        aria-controls={open ? listId : undefined}
+        // The label and the picked platform: the name is all a combobox button announces.
+        aria-labelledby={`${id}-label ${id}-value`}
         aria-activedescendant={open ? `${id}-${FILTERS[active]}` : undefined}
         onClick={() => (open ? setOpen(false) : show())}
         onKeyDown={onKey}
         className="fc-press flex h-11 w-full items-center gap-2.5 rounded-control border-[1.5px] border-accent-line bg-surface-1 px-3 text-left text-[15px] font-semibold text-text"
       >
         <FilterMark filter={value} />
-        <span className="min-w-0 flex-1 truncate">{FILTER_LABEL[value]}</span>
+        <span id={`${id}-value`} className="min-w-0 flex-1 truncate">
+          {FILTER_LABEL[value]}
+        </span>
         <CaretDown size={14} aria-hidden="true" className="shrink-0 text-text-3" />
       </button>
       {open && (

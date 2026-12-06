@@ -115,7 +115,9 @@ test.describe('platform choice in the alert editor', () => {
     // Back to All: the look needs its own condition to play, and the mark goes.
     await only.getByText('All', { exact: true }).click()
     await expect(only.getByRole('radio', { name: 'All' })).toBeChecked()
-    await expect(page.getByLabel('Amount', { exact: true })).toBeVisible()
+    // (A sub has no amount to be at least: its own condition is the event's first one, a tier.)
+    await expect(page.getByLabel('Amount', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('combobox', { name: 'Condition 1 rule' })).toBeVisible()
     await expect(
       page.getByText('This look plays on every platform when its condition matches.'),
     ).toBeVisible()

@@ -527,3 +527,21 @@ test.describe('the backdrop menu buttons hold their labels', () => {
     })
   }
 })
+
+// Review #23: a screen reader heard "Show alerts for, combobox" with no word of which platform is
+// picked, and aria-controls pointed at a list that is not in the page while it is closed.
+test.describe('the platform picker for assistive tech', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+  test('names the picked platform, and points at the list only while it is open', async ({
+    page,
+  }) => {
+    await open(page, 'alerts/follow')
+    const picker = page.getByRole('combobox', { name: /^Show alerts for/ })
+    await expect(picker).toHaveAccessibleName(/^Show alerts for\s+All platforms$/)
+    await expect(picker).not.toHaveAttribute('aria-controls', /.+/)
+    await picker.click()
+    await expect(picker).toHaveAttribute('aria-controls', /.+/)
+    const list = await picker.getAttribute('aria-controls')
+    await expect(page.locator(`[id="${list}"]`)).toBeVisible()
+  })
+})
