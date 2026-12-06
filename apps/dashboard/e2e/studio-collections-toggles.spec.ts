@@ -46,6 +46,62 @@ async function expect16By9Canvas(page: Page) {
 }
 
 test.describe('Studio collections, profiles, preview aspect & toggle pills', () => {
+  // Seen in CI (webkit): four notices were on screen, the profile menu opened under them, and when
+  // the pointer reached "New profile" the notices lifted over the menu, so the click hit a notice
+  // and no dialog opened. A notice never moves over a menu that is open.
+  test('notices stay clear of an open menu, so its items can be clicked', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!!isMobile, 'Desktop top-bar menus.')
+    await openDesk(page, { width: 1280, height: 800 })
+    const colBtn = page.getByRole('button', { name: /^scene collection:/ })
+    const dialog = page.getByRole('dialog')
+    await colBtn.click()
+    await page.getByRole('menuitem', { name: 'New scene collection' }).click()
+    await dialog.getByRole('textbox').fill('Podcast Pack')
+    await dialog.getByRole('button', { name: 'Make it' }).click()
+    await colBtn.click()
+    await page.getByRole('menuitem', { name: 'Rename' }).click()
+    await dialog.getByRole('textbox').fill('Podcast Studio')
+    await dialog.getByRole('button', { name: 'Rename' }).click()
+    await colBtn.click()
+    await page.getByRole('menuitem', { name: 'Duplicate' }).click()
+    await dialog.getByRole('button', { name: 'Make it' }).click()
+    // A 100-letter name makes the import notice three lines tall: the stack is at its tallest.
+    await page.locator('input[type="file"][accept*="json"]').setInputFiles({
+      name: 'long-collection.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(
+        JSON.stringify({ name: 'A'.repeat(120), sources: [{ id: 's', name: 'X' }] }),
+      ),
+    })
+    await expect(page.getByText(/A{100}: 1 scenes/)).toBeVisible()
+    await colBtn.click()
+    await page.getByRole('menuitemcheckbox', { name: 'Untitled' }).click()
+    const notices = page.getByRole('region', { name: 'Notifications' })
+    await expect(notices.getByText('Now using Untitled.')).toBeVisible()
+    await expect(notices.getByRole('button', { name: /Dismiss|Close/ })).toHaveCount(4)
+
+    await page.getByRole('button', { name: /^profile:/ }).click()
+    const item = page.getByRole('menuitem', { name: 'New profile' })
+    await expect(item).toBeVisible()
+    const stackTop = () =>
+      page.evaluate(
+        () =>
+          document.querySelector('section[aria-label="Notifications"]')!.getBoundingClientRect()
+            .top,
+      )
+    // Let the stack settle for the open menu, then let the pointer reach an item.
+    await page.waitForTimeout(600)
+    const before = await stackTop()
+    await item.hover()
+    await page.waitForTimeout(600)
+    expect(await stackTop(), 'the notices moved when the pointer reached a menu item').toBe(before)
+    await item.click()
+    await expect(dialog.getByRole('textbox')).toBeVisible()
+  })
+
   test('collection & profile switch/new/duplicate/rename/import/error flow and non-16:9 canvas aspect', async ({
     page,
     isMobile,

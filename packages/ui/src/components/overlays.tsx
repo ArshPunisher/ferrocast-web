@@ -1107,6 +1107,10 @@ export function Toaster() {
           'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), a[href], summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [contenteditable="true"], [contenteditable=""]',
         ) &&
         !activeEl.closest('dialog:not([open])') &&
+        // An open menu is not something to lift over: its items take focus as the pointer passes,
+        // and a stack that jumps up on that focus lands over the item about to be clicked (the
+        // press then hits a notice and the item never fires).
+        !activeEl.closest('[role="menu"], [role="listbox"]') &&
         isToastAvoidElementVisible(activeEl) &&
         !registeredEls.some((obs) => obs === activeEl || obs.contains(activeEl))
       ) {
