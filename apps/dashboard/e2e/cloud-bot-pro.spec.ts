@@ -24,16 +24,19 @@ test.describe('Cloud bot is Pro only', () => {
     await expect(page).toHaveURL(/#\/plans$/)
   })
 
-  test('the link works from the keyboard, and the page passes axe in both themes', async ({
-    page,
-  }) => {
-    for (const theme of ['light', 'dark']) {
+  for (const theme of ['light', 'dark']) {
+    test(`the locked page passes axe in the ${theme} theme`, async ({ page }) => {
       await page.addInitScript((t) => localStorage.setItem('fc-theme', t), theme)
       await open(page, 'bot', FREE)
       await expect(page.getByTestId('cloud-bot-locked')).toBeVisible()
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
       const r = await new AxeBuilder({ page }).include('#main').analyze()
       expect(r.violations.map((v) => v.id)).toEqual([])
-    }
+    })
+  }
+
+  test('the upgrade link works from the keyboard', async ({ page }) => {
+    await open(page, 'bot', FREE)
     const plans = page.getByRole('link', { name: 'See Pro plans' })
     await plans.focus()
     await expect(plans).toBeFocused()
