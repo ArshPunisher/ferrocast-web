@@ -116,7 +116,8 @@ export function sample(kind: string, platform: Platform, at = Date.now()): Ferro
         type: 'tip',
         actor: namedActor('tips', 'Asha'),
         money: { minor: 50_000, currency: 'INR' },
-        message: 'Keep it up!',
+        // No made-up second line: a test alert shows what the design makes of the event alone.
+        message: null,
         provider: 'razorpay',
         payment_ref: 'test',
         status: 'captured',
