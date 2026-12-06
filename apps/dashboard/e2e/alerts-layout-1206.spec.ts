@@ -8,6 +8,36 @@ import { open } from './helpers'
 const bar = (page: Page) => page.getByTestId('preview-bar')
 const dots = ['white', 'black', 'green', 'blue']
 
+/** The character the preview stage draws (the alert's `data-g`), or null while none is on it. */
+const stageCharacter = (page: Page) =>
+  page.evaluate(() => {
+    const fig = document.querySelector('figure[aria-label$="alert preview"]')
+    for (const el of Array.from(fig?.querySelectorAll('*') ?? [])) {
+      const g = el.shadowRoot?.querySelector('.fa')?.getAttribute('data-g')
+      if (g) return g
+    }
+    return null
+  })
+/** Where the timeline's playhead is, 0 to 100 (null while the alert is not playing). */
+const playhead = (page: Page) =>
+  page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>(
+      '[data-testid="alerts-editor"] span.pointer-events-none.bg-danger',
+    )
+    return el ? Number.parseFloat(el.style.left) : null
+  })
+
+/** Picks a character, and expects the preview to start over from the entrance with it. */
+async function pickAndExpectRestart(page: Page, name: string, graphic: string) {
+  await page.getByRole('tab', { name: 'Look' }).click()
+  // Let the alert that is on screen finish playing in, so a restart is plain to see.
+  await expect.poll(() => playhead(page), { timeout: 20_000 }).toBeNull()
+  await page.getByRole('radiogroup', { name: 'Character' }).getByRole('radio', { name }).click()
+  // The playhead is back near the start (not at the end, not gone) and the stage has the pick.
+  await expect.poll(() => playhead(page), { timeout: 4_000 }).toBeLessThan(25)
+  await expect.poll(() => stageCharacter(page)).toBe(graphic)
+}
+
 test.describe('the editor layout', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -278,8 +308,29 @@ test.describe('the editor layout', () => {
   })
 })
 
+test.describe('picking a character replays the preview', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+
+  test('Live: the stage restarts from the entrance with the picked character', async ({ page }) => {
+    await open(page, 'alerts/follow')
+    await pickAndExpectRestart(page, 'Sparky reacts', 'sparky-reacts')
+    await pickAndExpectRestart(page, 'Spark burst', 'spark-burst')
+  })
+
+  test('Play once: the same', async ({ page }) => {
+    await open(page, 'alerts/follow')
+    await bar(page).getByRole('button', { name: 'Play once' }).click()
+    await pickAndExpectRestart(page, 'Sparky reacts', 'sparky-reacts')
+  })
+})
+
 test.describe('the editor layout on a phone', () => {
   test.use({ viewport: { width: 375, height: 812 } })
+
+  test('picking a character plays the preview again from the start (375px)', async ({ page }) => {
+    await open(page, 'alerts/follow')
+    await pickAndExpectRestart(page, 'Sparky reacts', 'sparky-reacts')
+  })
 
   test('the platform and event selects sit inside their card, with no stray icon or Custom row', async ({
     page,

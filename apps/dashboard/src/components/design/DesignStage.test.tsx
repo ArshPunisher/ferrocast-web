@@ -26,7 +26,7 @@ const alert = {
 } as unknown as RenderedAlert
 
 let root: Root | null = null
-type StageProps = { hold?: boolean; identity?: string; sound?: boolean; replayOnEdit?: boolean }
+type StageProps = { hold?: boolean; identity?: string; sound?: boolean }
 const mount = async (props: StageProps) => {
   const host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
@@ -128,18 +128,15 @@ describe('DesignStage: the alert stays on screen when held', () => {
     expect(exit).not.toHaveBeenCalled()
   })
 
-  it('Play once: a change to the motion redraws it but does not play it again until asked', async () => {
-    const h = await mount({ hold: true, identity: 'tip:look-1', replayOnEdit: false })
+  it('held: a different character or picture plays the alert in again from the start', async () => {
+    const h = await mount({ hold: true, identity: 'tip:look-1' })
     await act(async () => void vi.advanceTimersByTime(2000))
     expect(start).toHaveBeenCalledTimes(1)
-    await h.rerender(withLook({ anim: { ...look0.anim, in: 'slam' } }), {
+    await h.rerender(withLook({ media: { kind: 'character', id: 'sparky-reacts' } }), {
       hold: true,
       identity: 'tip:look-1',
-      replayOnEdit: false,
     })
     await act(async () => void vi.advanceTimersByTime(2000))
-    expect(start).toHaveBeenCalledTimes(1)
-    await act(async () => h.handle.current?.play())
     expect(start).toHaveBeenCalledTimes(2)
   })
 

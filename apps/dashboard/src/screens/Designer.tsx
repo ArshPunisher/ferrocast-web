@@ -1292,7 +1292,6 @@ export function AlertDesigner({
       label={`${EVENT_LABEL[ev]} alert preview`}
       real
       framing={framing}
-      replayOnEdit={mode === 'live'}
       fill
       className="h-full !rounded-[10px] border-0 !bg-transparent"
     >

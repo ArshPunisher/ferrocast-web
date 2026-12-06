@@ -30,7 +30,7 @@ export interface StageHandle {
 const SCENE_W = 1920
 const SCENE_H = 1080
 /** Below this width the stage frames the alert box, not the whole scene. */
-const NARROW_PX = 640
+const NARROW_PX = 480
 const ALERT_BOX = { x: 560, y: 360, w: 800, h: 360 } as const
 /** Fit: how much of the stage the alert's card fills, and the most it is magnified (drawn large, not stretched). */
 const FIT_FILL = 0.85
@@ -114,7 +114,6 @@ export function DesignStage({
   still = false,
   real = false,
   framing = 'fit',
-  replayOnEdit = true,
   children,
 }: {
   alert: RenderedAlert | null
@@ -161,11 +160,6 @@ export function DesignStage({
    * size), `scene` shows the whole 1920x1080 scene as OBS does. A narrow stage always frames.
    */
   framing?: 'zoom' | 'fit' | 'scene'
-  /**
-   * Held: an edit to the motion or the sound plays the alert in again on its own (Live). Off
-   * (Play once): the edit is drawn in place and it plays again only when asked.
-   */
-  replayOnEdit?: boolean
   children?: React.ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -179,7 +173,6 @@ export function DesignStage({
     hold,
     identity,
     sound,
-    replayOnEdit,
     onTick,
     onPart,
     mediaUrl,
@@ -192,7 +185,6 @@ export function DesignStage({
     hold,
     identity,
     sound,
-    replayOnEdit,
     onTick,
     onPart,
     mediaUrl,
@@ -413,19 +405,22 @@ export function DesignStage({
   // A changed look shows at once; with autoplay or loop it replays a moment later.
   const key =
     JSON.stringify(alert?.design ?? null) + (alert?.title ?? '') + (alert?.body ?? '') + refresh
-  // What an edit to the motion (entrances, exits, text effects, loops, effects) or the sound
-  // changes: held at rest it would show nothing until Replay, so these play it in again.
+  // What an edit to the motion (entrances, exits, text effects, loops, effects), to the picture
+  // (a different character, icon or file) or the sound changes: held at rest it would show
+  // nothing new until Replay, so these play it in again from the entrance.
   const look = alert?.design?.look
-  const motionKey = JSON.stringify([look?.anim ?? null, look?.motion ?? null, alert?.duration_ms])
+  const motionKey = JSON.stringify([
+    look?.anim ?? null,
+    look?.motion ?? null,
+    look?.media ?? null,
+    alert?.duration_ms,
+  ])
   const soundKey = JSON.stringify(look?.sound ?? null)
   const seen = useRef({ motionKey, soundKey })
   useEffect(() => {
     const was = seen.current
     seen.current = { motionKey, soundKey }
-    if (
-      latest.current.replayOnEdit &&
-      (was.motionKey !== motionKey || (was.soundKey !== soundKey && latest.current.sound))
-    )
+    if (was.motionKey !== motionKey || (was.soundKey !== soundKey && latest.current.sound))
       wanted.current = true
     mount(false)
     if (!(autoplay || loop) || reduce) return
