@@ -20,8 +20,9 @@ test.describe('Alerts page = the A2 editor', () => {
   test('opens the editor, with the design, switches and the page’s actions', async ({ page }) => {
     await open(page, 'alerts')
     await expect(page.getByRole('heading', { level: 1, name: 'Alerts' })).toBeVisible()
-    await expect(page.getByRole('link', { name: /Change design$/ })).toBeVisible()
-    await expect(page.getByTestId('used-by')).toContainText(/Used by \d+ events?/)
+    // No design dropdown on the Look tab (the gallery is where a design is picked).
+    await expect(page.getByRole('link', { name: /Change design$/ })).toHaveCount(0)
+    await expect(page.getByTestId('used-by')).toHaveCount(0)
     // The old page's layout and Classic editor link are gone.
     await expect(page.getByTestId('alerts-stage')).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Classic editor' })).toHaveCount(0)
@@ -114,7 +115,8 @@ test.describe('Alerts page = the A2 editor', () => {
     await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
     await expect(page).toHaveURL(/#\/alerts$/)
     // The page now shows your copy ("Mine"), not the built-in. Nothing is live until Apply.
-    await expect(page.getByRole('link', { name: /Change design$/ }).getByText('Mine')).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'Design name' })).toBeVisible()
+    await expect(page.getByTestId('built-in-note')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
     await expect(page.getByText('Live: your alerts use this design')).toHaveCount(0)
   })

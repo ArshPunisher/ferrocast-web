@@ -21,7 +21,7 @@ import {
   Sparkle,
   TextAa,
   Trash,
-  CaretDown,
+  ArrowCounterClockwise,
 } from '@phosphor-icons/react'
 import {
   EVENT_KEYS,
@@ -79,6 +79,13 @@ import { customRules, standardRuleFor } from '../lib/custom-rules'
 import { CustomCodeSection } from '../components/design/CustomCodeSection'
 import { ruleToDesign } from '../lib/rule-design'
 import { reorderLooks, reorderLooksAt } from '../lib/look-weight'
+import {
+  characterDesign,
+  defaultLook,
+  defaultSource,
+  lookForCharacter,
+  sameLook,
+} from '../lib/alert-defaults'
 import { newLookId } from '../lib/ids'
 import { AlertsEditor } from './AlertsEditor'
 import {
@@ -592,8 +599,12 @@ export function AlertDesigner({
     media: media.data ?? [],
     onUploaded,
     ruleMode: rm !== null,
-    characterAlert: (g) =>
-      previewAlert(
+    // Each tile draws the alert as picking it would leave it: that character's own settings, not
+    // this look's colours and size carried over. The picked one shows the look as it is now.
+    characterAlert: (g) => {
+      const shown = g === look.media.graphic ? look : lookForCharacter(g, look, ev)
+      if (!shown) return null
+      return previewAlert(
         {
           ...draft,
           content: {
@@ -601,24 +612,33 @@ export function AlertDesigner({
             events: {
               ...draft.content.events,
               [ev]: {
-                variations: variations.map((v, i) =>
-                  i === index
-                    ? {
-                        ...v,
-                        look: {
-                          ...v.look,
-                          media: { ...v.look.media, kind: 'graphic', graphic: g },
-                        },
-                      }
-                    : v,
-                ),
+                variations: variations.map((v, i) => (i === index ? { ...v, look: shown } : v)),
               },
             },
           },
         },
         ev,
         { variationId: variation?.id ?? null, id: `character-${g}` },
-      ),
+      )
+    },
+    // One undo step: the look takes the character's own settings (what I wrote stays). Picking the
+    // character already shown does nothing (it would throw away my edits for no change).
+    onCharacter: (g) => {
+      if (g === look.media.graphic) return
+      const next = lookForCharacter(g, look, ev)
+      if (!next) return setLook({ media: { ...look.media, kind: 'graphic', graphic: g } })
+      const prev = defaultSource(design, look)
+      const was = prev && defaultLook(prev, ev)
+      const edited =
+        !was || !sameLook({ ...look, title: was.title, body: was.body, tts: was.tts }, was)
+      editVariations((vs) => vs.map((v, i) => (i === index ? { ...v, look: next } : v)))
+      if (edited)
+        toast({
+          tone: 'ok',
+          message: `${characterDesign(g)?.name ?? g} has its own settings, so they are loaded.`,
+          hint: 'Undo puts your changes back.',
+        })
+    },
   }
 
   const sendTest = async () => {
@@ -709,11 +729,6 @@ export function AlertDesigner({
       ruleTargets(ev).some(
         (t) => (sendFrom === 'all' || t.platform === sendFrom) && connected.includes(t.platform),
       )
-  // Events that alert at all (on for some platform): "Used by N events".
-  const usedBy =
-    switches.loaded && (alerts.liveId === design.id || alerts.liveId === null)
-      ? EVENT_KEYS.filter((k) => switches.stateOf(k).state !== 'off').length
-      : null
   // Apply: save what is on screen (a built-in becomes my copy first), then make it the design the
   // alerts use. A custom rule has no design to switch to: saving it is applying it.
   const apply = async () => {
@@ -741,7 +756,23 @@ export function AlertDesigner({
       if (copying) await alerts.adopt(chosen)
     }
   }
-  // Which design this is, and how many events use it (the header's row is for the event).
+  // The design's name (a copy can be renamed here) and what Reset puts back. Which design this is
+  // is the gallery's to change, not this editor's.
+  const resetSource = rm ? null : defaultSource(design, look)
+  const resetLook = resetSource ? defaultLook(resetSource, ev) : null
+  const atDefault = !resetLook || sameLook(look, resetLook)
+  // One undo step: the look on screen takes the source's settings (words included), Undo puts it back.
+  const resetToDefault = () => {
+    if (!resetLook || !resetSource) return
+    editVariations((vs) =>
+      vs.map((v, i) => (i === index ? { ...v, look: { ...resetLook, brand: v.look.brand } } : v)),
+    )
+    toast({
+      tone: 'ok',
+      message: `Back to the settings of ${resetSource.name}.`,
+      hint: 'Undo puts your changes back.',
+    })
+  }
   const designLine = !rm && (
     <div className="flex flex-col gap-2">
       {!design.built_in && (
@@ -756,22 +787,25 @@ export function AlertDesigner({
           />
         </label>
       )}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <a
-          href={href({ name: 'designs', tab: design.built_in ? galleryTab(design) : 'mine' })}
-          className="fc-press inline-flex h-9 min-w-0 max-w-full items-center gap-2 rounded-control border border-line-strong bg-surface-2 px-3 text-[15px] font-semibold text-text hover:bg-surface-3"
-        >
-          <span className="min-w-0 truncate">{design.name}</span>
-          {design.built_in ? <BrandChip label="Built-in" /> : <Badge tone="accent">Mine</Badge>}
-          <span className="sr-only">Change design</span>
-          <CaretDown size={14} aria-hidden="true" className="shrink-0 text-icon" />
-        </a>
-        {usedBy !== null && (
-          <span className="text-[14.5px] text-text-3" data-testid="used-by">
-            Used by {usedBy} {usedBy === 1 ? 'event' : 'events'}
+      {resetSource && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<ArrowCounterClockwise size={14} />}
+            disabled={atDefault}
+            onClick={resetToDefault}
+            aria-describedby="reset-hint"
+          >
+            Reset to default
+          </Button>
+          <span id="reset-hint" className="min-w-0 flex-1 text-[13.5px] text-text-3">
+            {atDefault
+              ? `This look is as ${resetSource.name} made it.`
+              : `Puts this look back as ${resetSource.name} made it.`}
           </span>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   )
   const eventState = switches.loaded && !rm ? switches.stateOf(ev).state : null

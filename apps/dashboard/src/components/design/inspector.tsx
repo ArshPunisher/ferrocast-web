@@ -470,6 +470,11 @@ export interface SectionProps {
   /** The alert drawn with this character (its tile in the Character grid). */
   characterAlert?: ((g: GraphicId) => RenderedAlert | null) | undefined
   /**
+   * Picks a character. The Designer loads that character's own settings (one undo step); without
+   * it only the picture changes (the look keeps everything else).
+   */
+  onCharacter?: ((g: GraphicId) => void) | undefined
+  /**
    * A custom rule is being edited. A rule keeps its text, picture, sound, timing and layout; its
    * colours, font, frame and motion come from the alert design, so those controls are left out
    * (they would be thrown away on Save).
@@ -505,7 +510,8 @@ function CharacterGrid({
   look,
   set,
   characterAlert: liveAlert,
-}: Pick<SectionProps, 'look' | 'set' | 'characterAlert'>) {
+  onCharacter,
+}: Pick<SectionProps, 'look' | 'set' | 'characterAlert' | 'onCharacter'>) {
   // Each tile is a shadow DOM and a measuring pass: they follow the look once it stops moving, not
   // on every pointer move of the Size slider or the colour picker.
   const characterAlert = useSettled(liveAlert, 200)
@@ -513,7 +519,8 @@ function CharacterGrid({
     () => new Map(GRAPHIC_IDS.map((g) => [g, characterAlert?.(g) ?? null] as const)),
     [characterAlert],
   )
-  const pick = (g: GraphicId) => set({ media: { ...look.media, kind: 'graphic', graphic: g } })
+  const pick = (g: GraphicId) =>
+    onCharacter ? onCharacter(g) : set({ media: { ...look.media, kind: 'graphic', graphic: g } })
   // One tab stop for the group (the picked one); the arrow keys move and pick, as a radio group does.
   const current = GRAPHIC_IDS.find((g) => g === look.media.graphic) ?? GRAPHIC_IDS[0]
   const onKey = (e: React.KeyboardEvent<HTMLElement>, i: number) => {
@@ -589,12 +596,18 @@ export function LookSection({
   media,
   onUploaded,
   characterAlert,
+  onCharacter,
   ruleMode,
 }: SectionProps) {
   return (
     <div className="flex flex-col gap-4">
       {!ruleMode && look.media.kind === 'graphic' && (
-        <CharacterGrid look={look} set={set} characterAlert={characterAlert} />
+        <CharacterGrid
+          look={look}
+          set={set}
+          characterAlert={characterAlert}
+          onCharacter={onCharacter}
+        />
       )}
       <Tiles
         label="Layout"

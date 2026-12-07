@@ -1,5 +1,27 @@
 # Status
 
+## 7 Dec 2026 (alerts round after the 4.1.2 hands-on, branch fix/alerts-1207)
+
+- **Words unreadable on white (owner 42):** the built-in character alerts have no box behind
+  the words, so only a dark halo keeps them readable. It was drawn in fixed canvas pixels
+  (0.4 to 2 px, `design-graphics.css`) and was a hairline from the start (outline 0, shadow none
+  in the looks); the 5 Dec size change (words twice as big) made it thinner still, and the new
+  white backdrop dot showed it. The halo is now an outline and soft glow sized from the words'
+  own font size (4.2% of the headline, 3.2% of the message), so it also reaches saved copies and
+  follows the Size control. Guards: `apps/overlays/e2e/alert-readability.spec.ts` (computed
+  outline on all 8 alerts, 4 events) and the colour check in `packages/designs/test/alert-contrast.test.ts`.
+- **Character grid tile garbled:** a still frame (Sparky peeks is taken at 1.8 s) caught the last
+  letters of a long headline mid-entrance; letter entrances are now always finished in a still.
+- **Cards (40):** one button per alert card (Customise, or Edit on my own); a click anywhere on
+  the card does it. Use/Apply is in the editor. In use is a quiet tick label (words, not colour),
+  and a built-in card says "Your copy is in use" when the live design is a copy made from it.
+- **Editor (41, 43, 44):** no design dropdown or "Used by" line on the Look tab; "Reset to default"
+  puts the look on screen back as its built-in made it (one Undo step); picking another character
+  loads that character's own settings (keeps the headline and message I wrote; one Undo step), and
+  the tiles draw each character with its own settings.
+- **Not verified:** the in-use label on a built-in that is live itself (the demo starts with none);
+  real engine; Windows.
+
 ## 5 Dec 2026 (4.2: eight built-in character alerts, branch feat/builtin-alerts-8, unpushed)
 
 - **New:** Spark buddy, Spark burst, Spark glow, Spark snap and Sparky cheers, reacts, peeks,
