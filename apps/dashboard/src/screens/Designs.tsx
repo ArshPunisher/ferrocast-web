@@ -417,7 +417,9 @@ export function Designs({
     ).then((r) => r && active.set({ design_id: r.alert_design }))
   }
   const duplicate = (d: Design) =>
+    // `once`: the whole card is the button now, so a second click while the copy is made is easy.
     void run('dup', () => client.duplicateDesign(d.id), {
+      once: true,
       success: (c) => `${c.name} added to My designs, with no Ferrocast branding.`,
     }).then((c) => {
       if (c) go({ name: 'designer', id: c.id })

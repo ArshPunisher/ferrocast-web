@@ -4,7 +4,7 @@
 
 import { expect, test, type Page } from '@playwright/test'
 import { inflateSync } from 'node:zlib'
-import { open } from './helpers'
+import { demo, open } from './helpers'
 
 /** Decodes an 8-bit RGB or RGBA PNG (what Playwright screenshots are) into raw pixels. */
 function decodePng(buf: Buffer): { w: number; h: number; ch: number; px: Uint8Array } {
@@ -251,6 +251,38 @@ test.describe('alert cards', () => {
     await expect(card(page, 'Spark buddy copy').getByRole('button', { name: 'Edit' })).toHaveCount(
       1,
     )
+  })
+
+  test('a built-in that is itself the live design says "In use" on its own card', async ({
+    page,
+  }) => {
+    // Streamers who pressed Use on a built-in before copies existed are in this state.
+    await open(page, 'designs/alerts')
+    await demo(
+      page,
+      `async (d) => {
+        await d.fetch(d.base + '/api/v1/designs/active-alert', {
+          method: 'PUT',
+          headers: { Authorization: 'Bearer demo-session', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ design_id: 'builtin.sparky-cheers' }),
+        })
+      }`,
+    )
+    await page.goto('./?autoplay=0&latency=0#/designs/mine')
+    await page.goto('./?autoplay=0&latency=0#/designs/alerts')
+    await expect(page.getByTestId('in-use')).toHaveCount(1)
+    await expect(card(page, 'Sparky cheers').getByTestId('in-use')).toHaveText('In use')
+  })
+
+  test('a double click makes one copy, not two', async ({ page }) => {
+    // Slow answers, so the second click lands while the first copy is still being made.
+    await open(page, 'designs/alerts', 'autoplay=0&latency=400')
+    await card(page, 'Sparky cheers').getByRole('button', { name: 'Customise' }).dblclick()
+    await expect(page).toHaveURL(/#\/designer\/d/)
+    // A hash change keeps the demo (and its copies); another query string would reload it.
+    await page.evaluate(() => (location.hash = '#/designs/mine'))
+    await expect(card(page, 'Sparky cheers copy')).toHaveCount(1)
+    await expect(page.getByRole('article', { name: /^Sparky cheers copy/ })).toHaveCount(1)
   })
 
   test('a click anywhere on a card opens the editor on a copy, by keyboard too', async ({
