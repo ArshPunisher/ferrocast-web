@@ -1,5 +1,13 @@
 # Status
 
+## 7 Dec 2026 (selling outside India goes live on the site, for Paddle's website review)
+
+- Owner approved putting the US$ pages live. `apps/site/src/data/flags.ts` now defaults `INTERNATIONAL` to ON in code (no hosting setting needed): US$13 a month and US$129 a year plus tax, Paddle.com as Merchant of Record in terms, refunds, privacy and FAQ, the 14-day refund, and the `/checkout/` page. The India price (₹399, ₹3,999, Razorpay) stays. `PUBLIC_FC_INTERNATIONAL=0` builds the India-only site again.
+- A second switch, `INTL_CHECKOUT_OPEN` (env `PUBLIC_FC_INTL_CHECKOUT=1`), is OFF: Paddle is not approved yet, the relay has no Paddle and there is no live client token. Pricing and the FAQ say "International checkout opens soon" with hello@ to write to, and `/checkout/` shows that and loads no Paddle.js. **To open US$ buying:** relay with Paddle deployed, live client token set, then set the default to true in flags.ts (or the env var) and redeploy.
+- A browser in India's time zone starts the pricing page on rupees; everyone else starts on US$; the switch and the relay's answer still apply.
+- Tests: three builds. `dist` (shipped) is covered by `intl-default.spec.ts`; `dist-intl` (checkout open) by `*.intl.spec.ts`; `dist-india` (`PUBLIC_FC_INTERNATIONAL=0`) by `*.india.spec.ts`. Playwright pins the time zone to UTC.
+- Rebased onto main (bc6b0b28): the cloud bot is Pro, and the Pro list says it can run from cloud mode's Bot page.
+
 ## 6 Dec 2026 (later: site shippable before Paddle, branch feat/paddle-site, unpushed)
 
 **Done**
