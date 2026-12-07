@@ -47,10 +47,13 @@ test.describe('Ferrocast account', () => {
     await page.addInitScript(() => {
       window.open = (() => null) as typeof window.open
     })
-    await open(page, 'home', 'autoplay=0&latency=0')
+    // The demo's browser would come back after 1.2 s and a slow CI machine can take longer than
+    // that to click Cancel, so it is held for a minute: the test cancels what is still waiting.
+    await open(page, 'home', 'autoplay=0&latency=0&signinms=60000')
     await bar(page)
       .getByRole('button', { name: /Sign in/ })
       .click()
+    await expect(bar(page)).toHaveAttribute('data-state', 'pending')
     await bar(page).getByRole('button', { name: 'Cancel' }).click()
     await expect(bar(page)).toHaveAttribute('data-state', 'signed_out')
   })

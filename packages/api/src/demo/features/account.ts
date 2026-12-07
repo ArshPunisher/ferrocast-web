@@ -9,7 +9,7 @@ import { NOT_MINE, clone, requireObj, type DemoHost, type Routed } from './host'
 
 export type DemoAccountSetup = 'signed_out' | 'signed_in' | 'disabled'
 
-/** How long the demo's browser takes to come back. */
+/** How long the demo's browser takes to come back (a test that must act while it waits sets more). */
 const BROWSER_MS = 1200
 
 export class DemoAccount {
@@ -21,6 +21,7 @@ export class DemoAccount {
     private readonly host: DemoHost,
     private readonly pro: () => ProView,
     setup: DemoAccountSetup = 'signed_out',
+    private readonly browserMs: number = BROWSER_MS,
   ) {
     this.setup(setup)
   }
@@ -125,7 +126,7 @@ export class DemoAccount {
       this.error = null
       this.host.later(() => {
         if (this.state === 'pending') this.setup('signed_in')
-      }, BROWSER_MS)
+      }, this.browserMs)
       return {
         url: 'https://ferrocast.clearcraftlabs.com/login/?flow=af_demo',
         expires_at: Date.now() + 600_000,
