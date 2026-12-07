@@ -171,7 +171,13 @@ test('a visitor’s own choice is not undone when the relay answers late', async
   await page.goto('/pricing/')
   await toggle(page, 'India (₹)').click()
   await toggle(page, 'Outside India (US$)').click()
+  const answered = page.waitForResponse(`${RELAY_ORIGIN}/v1/pro/prices`)
   release()
+  await answered
+  // The page has read and applied the answer once it has drawn another frame.
+  await page.evaluate(
+    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+  )
   await expect(page.locator('[data-live-failed]')).toBeHidden()
   await expect(usd(page)).toBeVisible()
   await expect(toggle(page, 'Outside India (US$)')).toHaveAttribute('aria-pressed', 'true')
