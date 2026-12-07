@@ -1,13 +1,27 @@
 /**
- * Build-time switches. Read once at build, never from a visitor's browser.
+ * Build-time switches. Read once at build, never from a visitor's browser. The shipped defaults
+ * live here in code, so a deploy never depends on a hosting dashboard setting.
  *
- * `PUBLIC_FC_INTERNATIONAL=1` turns on selling Pro outside India: the US dollar prices, Paddle.com
- * as the reseller in the legal pages, and the /checkout/ page. It stays OFF until Paddle is live
- * (relay set up, domain approved, a real sandbox purchase seen), so the site today shows only the
- * truthful India price through Razorpay.
+ * `INTERNATIONAL` is ON unless `PUBLIC_FC_INTERNATIONAL` is `0` or `false`. On: the US dollar
+ * prices, Paddle.com as the Merchant of Record in the legal pages, the 14-day refund wording and
+ * the /checkout/ page. Off: the India-only site (rupees through Razorpay), kept as a build the
+ * tests check so selling abroad can be switched off again.
+ *
+ * `INTL_CHECKOUT_OPEN` is OFF unless `PUBLIC_FC_INTL_CHECKOUT` is `1` or `true`. Until Paddle is
+ * approved, the relay serves it and a live client token exists, an overseas buyer cannot pay, so
+ * the pricing page, the FAQ and /checkout/ say "opens soon" and /checkout/ loads no Paddle.js.
+ * Turning it on (one line here, or the env var) is the step that opens US$ buying.
  */
-const raw: string | undefined =
-  (import.meta.env?.PUBLIC_FC_INTERNATIONAL as string | undefined) ??
-  (typeof process !== 'undefined' ? process.env.PUBLIC_FC_INTERNATIONAL : undefined)
+function read(name: 'PUBLIC_FC_INTERNATIONAL' | 'PUBLIC_FC_INTL_CHECKOUT'): string | undefined {
+  const fromVite = import.meta.env?.[name] as string | undefined
+  const fromNode = typeof process !== 'undefined' ? process.env[name] : undefined
+  return (fromVite ?? fromNode)?.trim().toLowerCase()
+}
 
-export const INTERNATIONAL: boolean = raw === '1' || raw === 'true'
+const intl = read('PUBLIC_FC_INTERNATIONAL')
+const checkout = read('PUBLIC_FC_INTL_CHECKOUT')
+
+export const INTERNATIONAL: boolean = !(intl === '0' || intl === 'false')
+
+export const INTL_CHECKOUT_OPEN: boolean =
+  INTERNATIONAL && (checkout === '1' || checkout === 'true')

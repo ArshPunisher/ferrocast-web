@@ -3,6 +3,7 @@ import { defineConfig, devices } from '@playwright/test'
 // Tests run against the built site (`astro build` first), served by `astro preview`.
 const port = Number(process.env.SITE_TEST_PORT ?? 5301)
 const intlPort = port + 1
+const indiaPort = port + 2
 
 export default defineConfig({
   testDir: 'e2e',
@@ -10,7 +11,8 @@ export default defineConfig({
   fullyParallel: true,
   retries: 0,
   reporter: [['list']],
-  use: { baseURL: `http://localhost:${port}` },
+  // A fixed time zone: the pricing page's first region depends on it (India starts on rupees).
+  use: { baseURL: `http://localhost:${port}`, timezoneId: 'UTC' },
   webServer: [
     {
       // --ignore-lock: astro allows one preview at a time, and a dev preview may already run.
@@ -19,12 +21,19 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
     },
     {
-      // The site is tested in two states: the one that ships today (selling outside India off,
-      // built into dist by `pnpm build`) and the one that ships when Paddle is live
-      // (PUBLIC_FC_INTERNATIONAL=1). This builds the second one into dist-intl and serves it.
-      command: `FC_OUT_DIR=dist-intl PUBLIC_FC_INTERNATIONAL=1 pnpm exec astro build && FC_OUT_DIR=dist-intl pnpm exec astro preview --ignore-lock --port ${intlPort}`,
+      // The site is tested in three states. dist is the one that ships (`pnpm build`, no
+      // environment): selling outside India on, international checkout not open yet. dist-intl is
+      // the state after Paddle goes live (PUBLIC_FC_INTL_CHECKOUT=1). dist-india is the India-only
+      // site (PUBLIC_FC_INTERNATIONAL=0), the switch that turns selling abroad off again.
+      command: `FC_OUT_DIR=dist-intl PUBLIC_FC_INTERNATIONAL=1 PUBLIC_FC_INTL_CHECKOUT=1 pnpm exec astro build && FC_OUT_DIR=dist-intl pnpm exec astro preview --ignore-lock --port ${intlPort}`,
       timeout: 180_000,
       url: `http://localhost:${intlPort}/`,
+      reuseExistingServer: false,
+    },
+    {
+      command: `FC_OUT_DIR=dist-india PUBLIC_FC_INTERNATIONAL=0 pnpm exec astro build && FC_OUT_DIR=dist-india pnpm exec astro preview --ignore-lock --port ${indiaPort}`,
+      timeout: 180_000,
+      url: `http://localhost:${indiaPort}/`,
       reuseExistingServer: false,
     },
   ],
@@ -32,10 +41,10 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
-      testIgnore: /mobile\.spec\.ts|\.intl\.spec\.ts/,
+      testIgnore: /mobile\.spec\.ts|\.intl\.spec\.ts|\.india\.spec\.ts/,
     },
     {
-      // The site with selling outside India on (the state after Paddle goes live).
+      // The site with international checkout open (the state after Paddle goes live).
       name: 'chromium-intl',
       use: {
         ...devices['Desktop Chrome'],
@@ -43,6 +52,16 @@ export default defineConfig({
         baseURL: `http://localhost:${intlPort}`,
       },
       testMatch: /\.intl\.spec\.ts/,
+    },
+    {
+      // The India-only site (selling outside India switched off).
+      name: 'chromium-india',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1440, height: 900 },
+        baseURL: `http://localhost:${indiaPort}`,
+      },
+      testMatch: /\.india\.spec\.ts/,
     },
     {
       name: 'webkit-mobile',

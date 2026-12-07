@@ -10,6 +10,7 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/dist/**',
       '**/dist-intl/**',
+      '**/dist-india/**',
       '**/.astro/**',
       'apps/video/out/**',
       'apps/site/public/**',

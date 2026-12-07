@@ -7,7 +7,7 @@
 import Checkout from '../../layouts/Checkout.astro'
 import { COMPANY, PADDLE } from '../../data/company'
 import { RELAY_ORIGIN } from '../../data/api'
-import { INTERNATIONAL } from '../../data/flags'
+import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../../data/flags'
 
 // One page at /checkout/, and only when selling outside India is on (src/data/flags.ts): with the
 // switch off nothing is built, so the live site has no checkout page and loads no Paddle code.
@@ -23,7 +23,12 @@ const mail = `mailto:${COMPANY.billingEmail}`
   description="Pay for Ferrocast Pro outside India. Paddle.com, our Merchant of Record, takes the payment and adds the tax that applies."
 >
   <div class="container wrap">
-    <div class="card" data-checkout data-relay={RELAY_ORIGIN}>
+    <div
+      class="card"
+      data-checkout
+      data-relay={RELAY_ORIGIN}
+      data-open={INTL_CHECKOUT_OPEN ? '1' : '0'}
+    >
       <h1 class="title">Ferrocast Pro checkout</h1>
 
       <noscript>
@@ -48,6 +53,24 @@ const mail = `mailto:${COMPANY.billingEmail}`
         <p class="note">
           International payments are made in US dollars through {PADDLE.name}, our Merchant of
           Record. Local tax is worked out before you pay.
+        </p>
+      </section>
+
+      <section class="state" data-state="soon" role="status" hidden>
+        <h2 tabindex="-1">International checkout opens soon</h2>
+        <p>
+          Paying for Ferrocast Pro outside India is not open yet. You have not been charged. Write
+          to
+          <a href={mail}>{COMPANY.billingEmail}</a> and we will tell you the day it opens. In India,
+          choose Razorpay (UPI and Indian cards) in the Ferrocast app instead.
+        </p>
+        <p class="actions">
+          <a class="btn btn-primary" href="/pricing/">
+            View Pro pricing
+          </a>
+          <a class="btn btn-secondary" href="/app/#/account">
+            Go to your Ferrocast account
+          </a>
         </p>
       </section>
 

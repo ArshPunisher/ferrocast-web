@@ -1,5 +1,5 @@
 // FAQ answers. Plain text only: the same strings feed the page and the FAQPage JSON-LD.
-import { INTERNATIONAL } from './flags'
+import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from './flags'
 
 export interface QA {
   q: string
@@ -88,7 +88,7 @@ export const FAQ: FaqGroup[] = [
       {
         q: 'Can I buy Pro now?',
         a: INTERNATIONAL
-          ? 'Yes. Buy it in the app under Settings › Pro. In India it is ₹399 a month or ₹3,999 a year, paid in rupees through Razorpay. Outside India it is US$13 a month or US$129 a year, plus tax, paid in US dollars through Paddle.com. Everything in the free app works without it.'
+          ? `Yes${INTL_CHECKOUT_OPEN ? '' : ' in India'}. Buy it in the app under Settings › Pro. In India it is ₹399 a month or ₹3,999 a year, paid in rupees through Razorpay. Outside India it is US$13 a month or US$129 a year, plus tax, paid in US dollars through Paddle.com.${INTL_CHECKOUT_OPEN ? '' : ' International checkout opens soon; write to hello@clearcraftlabs.com and we will tell you the day it opens.'} Everything in the free app works without it.`
           : 'Yes. Buy it in the app under Settings › Pro. It is ₹399 a month or ₹3,999 a year, paid in rupees through Razorpay with UPI and Indian cards. Paying from outside India is not open yet. Everything in the free app works without it.',
       },
       {

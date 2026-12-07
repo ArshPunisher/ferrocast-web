@@ -1,13 +1,14 @@
-// The site that ships today: selling outside India is off (PUBLIC_FC_INTERNATIONAL unset), so
-// nothing says an overseas buyer can pay, no dollar price of ours is shown and there is no
-// checkout page. Only the India price through Razorpay and the honest limits are on the site.
-// The same site with selling outside India on is tested by the *.intl.spec.ts files.
+// The India-only site: selling outside India is switched off (PUBLIC_FC_INTERNATIONAL=0, built
+// into dist-india), so nothing says an overseas buyer can pay, no dollar price of ours is shown
+// and there is no checkout page. Only the India price through Razorpay and the honest limits are
+// on the site. The shipped site (dollar prices on) is tested by intl-default.spec.ts and the
+// *.intl.spec.ts files.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './test'
 import { builtHtmlFiles, sitemapPaths } from './pages'
 
-const dist = join(process.cwd(), 'dist')
+const dist = join(process.cwd(), 'dist-india')
 const page = (path: string) => readFileSync(join(dist, path, 'index.html'), 'utf8')
 const text = (path: string) =>
   page(path)
@@ -17,7 +18,7 @@ const text = (path: string) =>
 
 test('no page of the site names Paddle, our dollar prices or a checkout', () => {
   const bad: string[] = []
-  for (const f of builtHtmlFiles()) {
+  for (const f of builtHtmlFiles(dist)) {
     const h = readFileSync(f, 'utf8')
     // What a visitor can read: no scripts or styles. A script may still hold the relay's gateway
     // key (`paddle`), which names nothing to the visitor and loads nothing.
@@ -37,7 +38,7 @@ test('no page of the site names Paddle, our dollar prices or a checkout', () => 
 
 test('there is no checkout page and it is not in the sitemap', () => {
   expect(existsSync(join(dist, 'checkout'))).toBe(false)
-  expect(sitemapPaths().filter((p) => p.includes('checkout'))).toEqual([])
+  expect(sitemapPaths(dist).filter((p) => p.includes('checkout'))).toEqual([])
 })
 
 test('/checkout/ is a 404, not a page that loads Paddle', async ({ request }) => {

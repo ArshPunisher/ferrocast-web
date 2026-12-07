@@ -5,7 +5,7 @@ import Icon from '../components/Icon.astro'
 import { PAGES } from '../data/pages'
 import { COMPANY, PADDLE, PRO, REFUND_DAYS, SAVES, inr, taxNote, usd } from '../data/company'
 import { RELAY_ORIGIN } from '../data/api'
-import { INTERNATIONAL } from '../data/flags'
+import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
 
 const page = PAGES.pricing
 const intl = INTERNATIONAL
@@ -199,6 +199,13 @@ const promises = [
           </div>
           <!-- prettier-ignore -->
           <p class="bill-note">Paid in US dollars by card, PayPal or the wallets shown at checkout. Our reseller and Merchant of Record is <a href={PADDLE.buyerTerms} rel="noopener">{PADDLE.name}</a>. Local VAT, GST or sales tax is added before you pay. Renews automatically until you cancel. Your first payment has a {REFUND_DAYS}-day full refund.</p>
+          {!INTL_CHECKOUT_OPEN && (
+            <p class="soon-note" data-intl-soon>
+              International checkout opens soon. Until then you can pay in rupees from India, or
+              write to <a href={`mailto:${COMPANY.billingEmail}`}>{COMPANY.billingEmail}</a> and we
+              will tell you the day it opens.
+            </p>
+          )}
           <p class="switch-note">
             In India? You pay in rupees through Razorpay instead.{' '}
             <button type="button" class="text-link link-btn" data-region-btn="inr">
@@ -481,6 +488,16 @@ const promises = [
       clearTimeout(timer)
     }
   }
+  // Until the relay says which gateway fits, a browser set to India's time zone starts on the
+  // rupee prices. It is only a first guess; the switch and the relay's answer still apply.
+  const IN_ZONES = ['Asia/Kolkata', 'Asia/Calcutta']
+  let zone = ''
+  try {
+    zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''
+  } catch {
+    // No time zone to read: the page keeps its first region.
+  }
+  if (INTL && IN_ZONES.includes(zone)) setRegion('inr', false)
   void live()
 
   // Pricing station: plan cards tilt a few degrees toward the pointer (fine pointers only).
@@ -713,6 +730,7 @@ const promises = [
   .tile-note,
   .bill-note,
   .switch-note,
+  .soon-note,
   .legal-links {
     margin: 0;
     color: var(--fc-text-2);
@@ -720,8 +738,16 @@ const promises = [
   }
   .bill-note a,
   .switch-note a,
+  .soon-note a,
   .legal-links a {
     color: var(--fc-accent-text);
+  }
+  .soon-note {
+    padding: 10px 14px;
+    border: 1px solid var(--fc-line);
+    border-radius: var(--fc-radius-panel);
+    background: var(--fc-surface-2);
+    color: var(--fc-text);
   }
   .link-btn {
     display: none;

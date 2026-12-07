@@ -230,3 +230,14 @@ test('at 375 px nothing scrolls sideways in either region and text stays 12 px o
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
   }
 })
+
+test('with international checkout open, no page says it opens soon, and /checkout/ is armed', () => {
+  const read = (p: string) =>
+    readFileSync(join(process.cwd(), 'dist-intl', p, 'index.html'), 'utf8')
+      .replace(/<(script|style)[\s\S]*?<\/\1>/g, ' ')
+      .replace(/<[^>]+>/g, ' ')
+  expect(read('pricing')).not.toContain('opens soon')
+  expect(read('faq')).not.toContain('opens soon')
+  const checkout = readFileSync(join(process.cwd(), 'dist-intl', 'checkout', 'index.html'), 'utf8')
+  expect(checkout).toContain('data-open="1"')
+})

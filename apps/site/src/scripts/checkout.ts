@@ -1,6 +1,7 @@
 // /checkout/: opens a Paddle transaction the relay made. The visitor arrives from the Ferrocast
 // app, the web dashboard or a Paddle email with `?_ptxn=txn_...` in the address. In order:
 //
+//   0. while international checkout is not open, say so and stop (data-open="0");
 //   1. check the id (nothing is loaded from Paddle for a missing or odd one);
 //   2. ask the relay which Paddle to use (`GET /v1/pro/prices`: environment and client token,
 //      so switching sandbox and live is a relay setting, not a site rebuild);
@@ -21,6 +22,7 @@ const CONFIG_MS = 8_000
 type Env = 'sandbox' | 'live'
 type State =
   | 'loading'
+  | 'soon'
   | 'missing'
   | 'invalid'
   | 'relay'
@@ -212,6 +214,10 @@ function run(root: HTMLElement): void {
       if (!open()) show('failed')
     }
   })
+
+  // 0. While international checkout is not open (the page says so with data-open="0"), nothing
+  // is asked of the relay, no Paddle.js is loaded and any `_ptxn` in the address is left alone.
+  if (root.dataset.open !== '1') return show('soon')
 
   // 1. The id. It is taken out of the address before Paddle.js loads: Paddle.js would open any
   // `_ptxn` it finds there by itself, and the id stays in memory for "try again" instead.
