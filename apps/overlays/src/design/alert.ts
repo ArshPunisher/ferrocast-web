@@ -640,8 +640,13 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
         try {
           an.pause()
           const end = an.effect?.getComputedTiming().endTime
-          an.currentTime =
-            typeof end === 'number' && Number.isFinite(end) ? Math.min(atMs, end) : atMs
+          const finite = typeof end === 'number' && Number.isFinite(end)
+          // A letter's entrance is finished whatever the frame time: a long headline's last
+          // letters arrive after the frame (a still of Sparky peeks is taken at 1.8 s), and a
+          // half-arrived letter is the garbled words the Character grid showed.
+          const target = (an.effect as KeyframeEffect | null)?.target
+          const letter = !!graphic && target instanceof Element && target.classList.contains('ch')
+          an.currentTime = finite ? (letter ? end : Math.min(atMs, end)) : atMs
         } catch {
           /* an animation that cannot be moved stays where it is */
         }
