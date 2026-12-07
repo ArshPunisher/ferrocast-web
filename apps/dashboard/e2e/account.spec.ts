@@ -15,7 +15,9 @@ test.describe('Ferrocast account', () => {
       // The desktop app hands sign-in pages to the browser; here a new window stands in.
       window.open = (() => null) as typeof window.open
     })
-    await open(page, 'home')
+    // The demo's browser comes back by itself; held for 10 s so a slow machine can still read the
+    // waiting line before it does (WebKit on CI took longer than the default 1.2 s to look).
+    await open(page, 'home', 'autoplay=0&latency=0&signinms=10000')
     await expect(bar(page)).toHaveAttribute('data-state', 'signed_out')
     await expect(page.getByTestId('get-pro')).toBeVisible()
     await bar(page)
@@ -26,7 +28,7 @@ test.describe('Ferrocast account', () => {
     // When the browser didn't come up, the same line opens the sign-in page again.
     await expect(bar(page).getByRole('button', { name: /Finish in browser/ })).toBeVisible()
     // The demo's browser comes back by itself.
-    await expect(bar(page)).toHaveAttribute('data-state', 'signed_in')
+    await expect(bar(page)).toHaveAttribute('data-state', 'signed_in', { timeout: 20_000 })
     const acct = bar(page).getByRole('button', { name: /Kabir Sethi/ })
     await acct.click()
     const menu = page.getByRole('menu', { name: 'Account' })
