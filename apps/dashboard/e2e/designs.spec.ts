@@ -161,25 +161,18 @@ test.describe('gallery', () => {
     await expect.poll(() => deepText(page, '.fa-title')).toMatch(/raid|viewers/i)
   })
 
-  test('Use an alert design: it plays your alerts and says it keeps the mark', async ({ page }) => {
+  test('Apply in the editor makes the copy play your alerts', async ({ page }) => {
     await open(page, 'designs/alerts')
-    await tile(page, 'Sparky cheers').getByRole('button', { name: 'Use' }).click()
-    await expect(
-      page.getByText(/Sparky cheers now plays your alerts\. It is a built-in/),
-    ).toBeVisible()
-    await expect(tile(page, 'Sparky cheers').getByText('In use', { exact: true })).toBeVisible()
+    await tile(page, 'Sparky cheers').getByRole('button', { name: 'Customise' }).click()
+    await page.getByRole('button', { name: 'Apply' }).click()
+    await expect(page.getByText(/Sparky cheers copy now plays your alerts\./)).toBeVisible()
   })
 
-  test('Duplicate & customise makes an unbranded copy that opens in the designer', async ({
-    page,
-  }) => {
+  test('Customise makes an unbranded copy that opens in the designer', async ({ page }) => {
     await open(page, 'designs/alerts')
     await expect.poll(() => deepCount(page, '.fa')).toBeGreaterThan(0)
-    await tile(page, 'Sparky presents')
-      .getByRole('button', { name: 'Duplicate & customise' })
-      .click()
+    await tile(page, 'Sparky presents').getByRole('button', { name: 'Customise' }).click()
     await expect(page).toHaveURL(/#\/designer\/d/)
-    await expect(page.getByText('Mine', { exact: true })).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Design name' })).toHaveValue(
       'Sparky presents copy',
     )
@@ -187,11 +180,9 @@ test.describe('gallery', () => {
     expect(await deepCount(page, '.fa-spark, .al-spikes'), 'the copy has no Ferrocast mark').toBe(0)
   })
 
-  test('Duplicate & customise on a character alert keeps the character, editable', async ({
-    page,
-  }) => {
+  test('Customise on a character alert keeps the character, editable', async ({ page }) => {
     await open(page, 'designs/alerts')
-    await tile(page, 'Sparky peeks').getByRole('button', { name: 'Duplicate & customise' }).click()
+    await tile(page, 'Sparky peeks').getByRole('button', { name: 'Customise' }).click()
     await expect(page).toHaveURL(/#\/designer\/d/)
     await expect(page.getByRole('textbox', { name: 'Design name' })).toHaveValue(
       'Sparky peeks copy',
@@ -248,9 +239,9 @@ test.describe('gallery', () => {
 })
 
 test.describe('designer', () => {
-  test('Duplicate & customise opens the one editor; a headline edit saves', async ({ page }) => {
+  test('Customise opens the one editor; a headline edit saves', async ({ page }) => {
     await open(page, 'designs/alerts')
-    await tile(page, 'Sparky peeks').getByRole('button', { name: 'Duplicate & customise' }).click()
+    await tile(page, 'Sparky peeks').getByRole('button', { name: 'Customise' }).click()
     await expect(page.getByRole('tablist', { name: 'Inspector sections' })).toBeVisible()
     // There is no Stage/Guided switch any more.
     await expect(page.getByRole('radio', { name: 'Guided' })).toHaveCount(0)
@@ -349,7 +340,7 @@ test.describe('theme designer', () => {
 test.describe('design files', () => {
   test('export then import makes a new design of your own', async ({ page }) => {
     await open(page, 'designs/alerts')
-    await tile(page, 'Sparky peeks').getByRole('button', { name: 'Duplicate & customise' }).click()
+    await tile(page, 'Sparky peeks').getByRole('button', { name: 'Customise' }).click()
     await expect(page).toHaveURL(/#\/designer\/d/)
     await page.goto('./?autoplay=0&latency=0#/designs/mine')
     await expect(tile(page, 'Sparky peeks copy')).toBeVisible()
@@ -490,11 +481,27 @@ test.describe('Designs cards, keyboard', () => {
   test('a design card shows a focus ring inside the card, where it is not clipped', async ({
     page,
   }) => {
-    await open(page, 'designs/alerts')
+    await open(page, 'designs/widgets')
     const link = page.locator('article h3 a').first()
     await link.focus()
     await expect(link).toBeFocused()
     const shadow = await link.evaluate((a) => getComputedStyle(a, '::after').boxShadow)
+    expect(shadow).not.toBe('none')
+    expect(shadow, 'an outer ring is clipped by the card').toContain('inset')
+  })
+
+  test('an alert card’s one button shows its focus ring inside the card too', async ({ page }) => {
+    await open(page, 'designs/alerts')
+    const button = page
+      .locator('article')
+      .first()
+      .getByRole('button', { name: /^Customise/ })
+    await page.keyboard.press('Tab')
+    // Reach the card's button by keyboard (the Tab order is: filters, then each card).
+    for (let i = 0; i < 60 && !(await button.evaluate((b) => b === document.activeElement)); i++)
+      await page.keyboard.press('Tab')
+    await expect(button).toBeFocused()
+    const shadow = await button.evaluate((b) => getComputedStyle(b, '::after').boxShadow)
     expect(shadow).not.toBe('none')
     expect(shadow, 'an outer ring is clipped by the card').toContain('inset')
   })

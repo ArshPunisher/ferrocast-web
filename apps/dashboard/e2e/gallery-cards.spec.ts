@@ -210,46 +210,67 @@ test.describe('theme card live loop', () => {
 })
 
 test.describe('alert cards', () => {
-  test('the alert in use is plain to see: a badge and a strong border, on that card only', async ({
-    page,
-  }) => {
+  const card = (page: Page, name: string) =>
+    page.locator('[aria-live="polite"]').getByRole('article', { name, exact: true })
+
+  test('one button per card: no Use, no Duplicate & customise', async ({ page }) => {
     await open(page, 'designs/alerts')
-    const card = (name: string) =>
-      page.locator('[aria-live="polite"]').getByRole('article', { name, exact: true })
-    const inUse = card('Sparky peeks')
-    await inUse.getByRole('button', { name: 'Use' }).click()
-    await expect(inUse.getByText('In use', { exact: true })).toBeVisible()
-    await expect(inUse).toHaveAttribute('aria-current', 'true')
-    await expect(page.getByText('In use', { exact: true })).toHaveCount(1)
-    const border = (name: string) =>
-      card(name).evaluate((el) => getComputedStyle(el).borderTopColor)
-    expect(await border('Sparky peeks')).not.toBe(await border('Sparky cheers'))
-    // Using another alert moves the mark.
-    await card('Spark buddy').getByRole('button', { name: 'Use' }).click()
-    await expect(card('Spark buddy').getByText('In use', { exact: true })).toBeVisible()
-    await expect(page.getByText('In use', { exact: true })).toHaveCount(1)
+    const c = card(page, 'Sparky cheers')
+    await expect(c.getByRole('button', { name: 'Customise' })).toHaveCount(1)
+    await expect(c.getByRole('button', { name: 'Use', exact: true })).toHaveCount(0)
+    await expect(c.getByRole('button', { name: 'Duplicate & customise' })).toHaveCount(0)
+    // Only the hover-loop's Preview comes with it; nothing else is a button.
+    await expect(c.getByRole('button')).toHaveCount(2)
+    await expect(c.getByRole('button', { name: 'Preview' })).toHaveCount(1)
   })
 
-  test('a click anywhere on a card opens that alert in the editor, by keyboard too', async ({
+  test('the alert in use says so in words, quietly, on that card only', async ({ page }) => {
+    await open(page, 'designs/alerts')
+    // Nothing is playing in the demo until an Apply.
+    await expect(page.getByTestId('in-use')).toHaveCount(0)
+    // Apply from the editor on a copy of another alert: that card says its copy is the one in use.
+    await card(page, 'Spark buddy').getByRole('button', { name: 'Customise' }).click()
+    await expect(page).toHaveURL(/#\/designer\/d/)
+    await page.getByRole('button', { name: 'Apply' }).click()
+    await expect(page.getByText(/Spark buddy copy now plays your alerts\./)).toBeVisible()
+    await page.goto('./?autoplay=0&latency=0#/designs/alerts')
+    const used = card(page, 'Spark buddy')
+    await expect(used.getByTestId('in-use')).toHaveText('Your copy is in use')
+    await expect(page.getByTestId('in-use')).toHaveCount(1)
+    // Calm: the card keeps its 1px edge, no thick coloured ring round the one in use.
+    const edge = (c: ReturnType<typeof card>) =>
+      c.evaluate((el) => {
+        const cs = getComputedStyle(el)
+        return { width: cs.borderTopWidth, ring: cs.boxShadow }
+      })
+    const mine = await edge(used)
+    expect(mine.width).toBe('1px')
+    expect(mine.ring).toBe((await edge(card(page, 'Sparky cheers'))).ring)
+    await page.goto('./?autoplay=0&latency=0#/designs/mine')
+    await expect(card(page, 'Spark buddy copy').getByTestId('in-use')).toHaveText('In use')
+    await expect(card(page, 'Spark buddy copy').getByRole('button', { name: 'Edit' })).toHaveCount(
+      1,
+    )
+  })
+
+  test('a click anywhere on a card opens the editor on a copy, by keyboard too', async ({
     page,
   }) => {
     await open(page, 'designs/alerts')
-    const card = page.locator('[aria-live="polite"]').getByRole('article', {
-      name: 'Sparky cheers',
-      exact: true,
-    })
-    // The picture (the card's link lies over it, so aim at the point, not at the figure).
-    await card.locator('figure').click({ position: { x: 40, y: 40 }, force: true })
-    await expect(page).toHaveURL(/#\/designer\/builtin\.sparky-cheers/)
+    // The picture (the card's one button lies over it, so aim at the point, not at the figure).
+    await card(page, 'Sparky cheers')
+      .locator('figure')
+      .click({ position: { x: 40, y: 40 }, force: true })
+    await expect(page).toHaveURL(/#\/designer\/d/)
+    await expect(page.getByRole('textbox', { name: 'Design name' })).toHaveValue(
+      'Sparky cheers copy',
+    )
     await page.goBack()
-    // The name is a real link: Enter opens it.
-    const link = card.getByRole('link', { name: 'Sparky cheers' })
-    await link.focus()
+    // The button is a real one: Enter opens it.
+    await card(page, 'Sparky reacts').getByRole('button', { name: 'Customise' }).focus()
     await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(/#\/designer\/builtin\.sparky-cheers/)
-    await page.goBack()
-    // The buttons keep their own jobs.
-    await card.getByRole('button', { name: 'Use' }).click()
-    await expect(page).toHaveURL(/#\/designs\/alerts/)
+    await expect(page.getByRole('textbox', { name: 'Design name' })).toHaveValue(
+      'Sparky reacts copy',
+    )
   })
 })
