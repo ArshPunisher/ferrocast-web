@@ -19,8 +19,18 @@
   puts the look on screen back as its built-in made it (one Undo step); picking another character
   loads that character's own settings (keeps the headline and message I wrote; one Undo step), and
   the tiles draw each character with its own settings.
-- **Not verified:** the in-use label on a built-in that is live itself (the demo starts with none);
-  real engine; Windows.
+- **Double click:** the whole card is the button now, so a second click while the copy is made
+  made two copies; the copy is made once (test fails 2 copies before, 1 after).
+- **CI flakes fixed on PR 17 (WebKit, slow machine):** the demo's sign-in browser answers after
+  1.2 s, which the two account tests raced (Cancel gone before the click; waiting line gone before
+  it was read). New demo setting `signinms` (`?signinms=10000`, `signInMs` on `DemoEngine`) holds
+  it; Cancel has a unit test, the sign-in test holds 10 s and waits up to 20 s for the return.
+  The 375 px My links check turns motion off before axe (Save links eases out of its disabled
+  look when a row is added; axe sampled it half-way). These were not reproduced failing locally
+  before the fix; the account specs also took 4 to 11 s in WebKit on the green obs-parity runs, so
+  the race was old.
+- **Not verified:** real engine (the demo only); Windows; OBS; the in-motion look of the new halo
+  on a real stream (stills and the computed outline only).
 
 ## 5 Dec 2026 (4.2: eight built-in character alerts, branch feat/builtin-alerts-8, unpushed)
 
