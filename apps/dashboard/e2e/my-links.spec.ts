@@ -135,6 +135,10 @@ test.describe('My links, real labels, and token resolution', () => {
   }) => {
     await page.setViewportSize({ width: 375, height: 812 })
     await open(page, 'settings/accounts')
+    // Axe reads computed colours: a button still easing between two colours (the Pro card's
+    // buttons change look while the plan is checked) is measured half-way, which WebKit on a
+    // slow CI machine did (grey text on a half-faded orange). The desktop test above does this too.
+    await noMotion(page)
 
     const group = page.locator('#my-links')
     await expect(group).toBeVisible()
