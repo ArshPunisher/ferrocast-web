@@ -337,8 +337,11 @@ export function sanitizeBillingUrl(
   try {
     const rel = raw.startsWith('/') && !raw.startsWith('//')
     if (rel && !relayBase) return null
-    const u = rel ? new URL(raw, relayBase) : new URL(raw)
-    if (rel && new URL(relayBase!).protocol !== 'https:') return null
+    const base = rel ? new URL(relayBase!) : null
+    if (base && base.protocol !== 'https:') return null
+    const u = base ? new URL(raw, base) : new URL(raw)
+    // Backslashes and control chars in `raw` can resolve `new URL('/\\evil', base)` to another origin.
+    if (base && u.origin !== base.origin) return null
     return u.protocol === 'https:' && !u.username && !u.password ? u.href : null
   } catch {
     return null
@@ -371,8 +374,13 @@ export function describeProError(
     return { message: d.message, hint: d.hint ?? 'Try again in a moment.' }
   }
   const T = (message: string, hint: string) => ({ message, hint })
-  if (err.hint && err.code !== 'invalid_subscription' && err.code !== 'not_found')
-    return { message: err.message, hint: err.hint }
+  const unavailable = err.code === 'razorpay_unavailable' || err.code === 'paddle_unavailable'
+  if (err.hint && err.code !== 'invalid_subscription' && err.code !== 'not_found') {
+    const hint = unavailable
+      ? `${/[.!?]$/.test(err.hint.trim()) ? err.hint : `${err.hint}.`}${alt}`
+      : err.hint
+    return { message: err.message, hint }
+  }
   switch (err.code) {
     case 'pro_not_on_sale':
       return T(

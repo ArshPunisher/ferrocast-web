@@ -365,7 +365,7 @@ export class DemoPro {
           plan,
           amount: discounted ? Math.floor(USD_PRICES.monthly * 0.8) : USD_PRICES[plan],
           list_amount: USD_PRICES[plan],
-          ...(discounted ? { code_applied: code } : {}),
+          ...(discounted ? { code_applied: true } : {}),
           currency: 'USD',
         }
       }

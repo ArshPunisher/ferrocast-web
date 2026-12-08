@@ -100,6 +100,8 @@ describe('sanitizeBillingUrl', () => {
       'data:text/html,hi',
       'https://user:pw@pay.example.com/x',
       '//evil.example.com/x',
+      '/\\evil.example.com/x',
+      '/\t/evil.example.com/x',
       '/pro/manage/abc',
       'not a url',
       '',
@@ -107,6 +109,8 @@ describe('sanitizeBillingUrl', () => {
       undefined,
     ])
       expect(sanitizeBillingUrl(bad as string)).toBeNull()
+    expect(sanitizeBillingUrl('/\\evil.example.com/x', relay)).toBeNull()
+    expect(sanitizeBillingUrl('/\t/evil.example.com/x', relay)).toBeNull()
     expect(sanitizeBillingUrl('/pro/manage/abc', 'http://relay.example.com')).toBeNull()
   })
 })
@@ -168,6 +172,11 @@ describe('describeProError', () => {
     const inrDown = new ApiError(502, 'razorpay_unavailable', 'x')
     expect(describeProError(inrDown, { alternate: 'paddle' }).hint).toMatch(/pay in US\$/)
     expect(describeProError(inrDown).hint).not.toMatch(/US\$/)
+    const withHint = new ApiError(502, 'paddle_unavailable', 'Down.', 'Wait a moment.')
+    expect(describeProError(withHint, { alternate: 'razorpay' }).hint).toBe(
+      'Wait a moment. Or pay in ₹ instead.',
+    )
+    expect(describeProError(withHint).hint).toBe('Wait a moment.')
   })
 
   it('keeps the relay words when it sent a hint, except for Restore, which names one gateway', () => {

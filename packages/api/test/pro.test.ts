@@ -158,7 +158,7 @@ describe('demo Pro: two ways to pay', () => {
     expect(usd).toBe(1_040)
     const r = await a.checkout('monthly', 'me@example.com', 'DEMO-SAVE20', 'paddle')
     expect(r.amount).toBe(usd)
-    expect(r).toMatchObject({ code_applied: 'DEMO-SAVE20', list_amount: 1_300 })
+    expect(r).toMatchObject({ code_applied: true, list_amount: 1_300 })
     const plain = await a.checkout('monthly', 'me@example.com', undefined, 'paddle')
     expect(plain.amount).toBe(1_300)
     const yearly = await a.checkout('yearly', 'me@example.com', 'DEMO-SAVE20', 'paddle')
