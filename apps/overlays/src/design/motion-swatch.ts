@@ -31,6 +31,39 @@ import { buildGraphic, graphicStyles } from './graphics'
 
 export type SwatchKind = 'in' | 'text' | 'loop' | 'out' | 'idle' | 'parts' | 'recipe'
 
+/**
+ * How many swatches may play at once. The designer lists up to a dozen live tiles; each is a
+ * small alert with Sparky, animations, shards and a canvas, and all of them playing at the same
+ * time kept the page's main thread busy (a pick lagged: 8 Dec trace, frames over 100 ms with
+ * them, none without). Tiles now take turns; a tile that is not playing rests on its finished
+ * card, with Sparky still. With this many or fewer on screen nothing changes.
+ */
+export const MAX_LIVE_SWATCHES = 4
+let liveNow = 0
+const turn: (() => void)[] = []
+function takeTurn(go: () => void): void {
+  if (liveNow < MAX_LIVE_SWATCHES) {
+    liveNow++
+    go()
+  } else turn.push(go)
+}
+function giveTurn(): void {
+  liveNow = Math.max(0, liveNow - 1)
+  const next = turn.shift()
+  if (next) {
+    liveNow++
+    next()
+  }
+}
+function leaveQueue(go: () => void): void {
+  const i = turn.indexOf(go)
+  if (i >= 0) turn.splice(i, 1)
+}
+/** For tests: how many swatches are playing, and how many wait. */
+export function swatchTurns(): { playing: number; waiting: number } {
+  return { playing: liveNow, waiting: turn.length }
+}
+
 export interface MotionSwatch {
   start(): void
   stop(): void
@@ -130,7 +163,6 @@ export function mountMotionSwatch(
   // Sparky, awake (`.on`), above the name. Its own styles come with it: the tile is a shadow root.
   const bot = el('span', 'bg')
   const sparky = buildGraphic('sparky-peeks', 'tip')
-  sparky.classList.add('on')
   bot.appendChild(sparky)
   card.classList.add('bot')
   const botStyle = document.createElement('style')
@@ -224,6 +256,7 @@ export function mountMotionSwatch(
   const loop = () => {
     if (!alive) return
     reset()
+    sparky.classList.add('on')
     let m = motionOf(look)
     let next = 1500
     const speed = Math.min(1.6, Math.max(0.6, m.speed / 100))
@@ -271,8 +304,41 @@ export function mountMotionSwatch(
     }
     const g = clock
     g.at(Math.max(400, next), () => {
-      if (g === clock) loop()
+      if (g !== clock) return
+      // This round is over: rest on the finished card and let the next tile play.
+      reset()
+      sparky.classList.remove('on')
+      giveBack()
+      request()
     })
+  }
+
+  // The turn this tile holds (it plays one round), or is queued for.
+  let holding = false
+  let queued: (() => void) | null = null
+  function request() {
+    if (!alive || holding || queued) return
+    const go = () => {
+      queued = null
+      if (!alive) {
+        giveTurn()
+        return
+      }
+      holding = true
+      loop()
+    }
+    queued = go
+    takeTurn(go)
+  }
+  function giveBack() {
+    if (queued) {
+      leaveQueue(queued)
+      queued = null
+    }
+    if (holding) {
+      holding = false
+      giveTurn()
+    }
   }
 
   return {
@@ -280,14 +346,17 @@ export function mountMotionSwatch(
       if (alive || reduced()) return
       alive = true
       // A small random start, so a column of swatches doesn't move in lockstep.
-      setTimeout(loop, Math.random() * 400)
+      setTimeout(request, Math.random() * 400)
     },
     stop() {
       alive = false
+      giveBack()
       reset()
+      sparky.classList.remove('on')
     },
     destroy() {
       alive = false
+      giveBack()
       reset()
       clock.kill()
       fx.destroy()
