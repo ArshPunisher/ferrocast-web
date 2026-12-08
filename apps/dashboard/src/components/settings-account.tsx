@@ -174,6 +174,10 @@ export function renewalLine(p: ProView): string {
     return isForever(end) ? 'Given to you, never ends.' : end ? `Test Pro until ${day(end)}.` : ''
   }
   if (p.cancel_at_period_end) return end ? `Ends ${day(end)}.` : ''
+  if (p.status === 'past_due')
+    return end
+      ? `Renewal payment didn’t go through. On until ${day(end)}.`
+      : 'Renewal payment didn’t go through.'
   if (p.status === 'pending') return end ? `Renewal is being retried. On until ${day(end)}.` : ''
   return p.current_end ? `Renews ${day(p.current_end)}.` : ''
 }

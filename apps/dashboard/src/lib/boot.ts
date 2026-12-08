@@ -454,10 +454,10 @@ export async function demo(opts: { setupDone?: boolean } = {}): Promise<Connecti
         : web === 'cloud-sleeping'
           ? 'sleeping'
           : null
-  const [{ DemoEngine, DEMO_TOKEN, DEMO_PRO_SUBSCRIPTION }, { BUILTINS }] = await Promise.all([
-    import('@ferrocast/api/demo'),
-    import('@ferrocast/designs'),
-  ])
+  const [
+    { DemoEngine, DEMO_TOKEN, DEMO_PRO_SUBSCRIPTION, DEMO_PADDLE_SUBSCRIPTION },
+    { BUILTINS },
+  ] = await Promise.all([import('@ferrocast/api/demo'), import('@ferrocast/designs')])
   const params = new URLSearchParams(location.search)
   // `?international=1`: the US$ way to buy Pro (Paddle) is on; it is off in a normal build.
   if (params.get('international') === '1') setInternational(true)
@@ -563,7 +563,10 @@ export async function demo(opts: { setupDone?: boolean } = {}): Promise<Connecti
   // `?pro=active` is a PC that was already Pro, so the one-time unlock doesn't cover the
   // screen under test; `&unlock=1` plays it.
   if (params.get('pro') === 'active' && params.get('unlock') !== '1')
-    markUnlockShown({ subscription_id: DEMO_PRO_SUBSCRIPTION })
+    markUnlockShown({
+      subscription_id:
+        params.get('pro_gateway') === 'paddle' ? DEMO_PADDLE_SUBSCRIPTION : DEMO_PRO_SUBSCRIPTION,
+    })
   const role = params.get('remote')
   const remote: RemoteState | undefined =
     role === 'owner' || role === 'mod'

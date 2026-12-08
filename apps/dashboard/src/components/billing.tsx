@@ -153,23 +153,22 @@ export function WaitingForPayment({
   const checkRef = useRef(check)
   checkRef.current = check
   const last = useRef(0)
-  const inFlight = useRef(false)
+  const pending = useRef<Promise<boolean> | null>(null)
+  const checking = useRef(false)
 
   useEffect(() => {
     const until = Date.now() + POLL_FOR_MS
     let alive = true
     const ask = () => {
-      if (!alive || inFlight.current || Date.now() > until) return
+      if (!alive || pending.current || Date.now() > until) return
       if (document.visibilityState === 'hidden' || Date.now() - last.current < MIN_GAP_MS) return
-      inFlight.current = true
       last.current = Date.now()
       // Quiet: a failed look just waits for the next one.
-      checkRef
-        .current()
-        .catch(() => undefined)
-        .finally(() => {
-          inFlight.current = false
-        })
+      const p = checkRef.current()
+      pending.current = p
+      p.catch(() => undefined).finally(() => {
+        if (pending.current === p) pending.current = null
+      })
     }
     const t = setInterval(ask, POLL_MS)
     window.addEventListener('focus', ask)
@@ -183,18 +182,23 @@ export function WaitingForPayment({
   }, [])
 
   const press = async () => {
-    if (busy) return
-    if (Date.now() - last.current < MIN_GAP_MS) {
+    if (busy || checking.current) return
+    const existing = pending.current
+    if (!existing && Date.now() - last.current < MIN_GAP_MS) {
       setNote('Just checked. If you finished paying, try again in a few seconds.')
       return
     }
+    checking.current = true
     setBusy(true)
     setError(null)
     setNote('Checking…')
-    last.current = Date.now()
-    inFlight.current = true
+    const p = existing ?? checkRef.current()
+    if (!existing) {
+      last.current = Date.now()
+      pending.current = p
+    }
     try {
-      const paid = await checkRef.current()
+      const paid = await p
       setNote(
         paid
           ? 'Ferrocast Pro is active.'
@@ -204,7 +208,8 @@ export function WaitingForPayment({
       setNote('')
       setError(e)
     } finally {
-      inFlight.current = false
+      if (pending.current === p) pending.current = null
+      checking.current = false
       setBusy(false)
     }
   }
