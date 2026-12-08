@@ -643,7 +643,7 @@
 .fc-ov .fc-w-viewers[data-variant='clean_glass'] {
   padding: 0 20px;
   gap: 12px;
-  border-radius: 999px;
+  border-radius: var(--w-radius, 999px);
   background:
     linear-gradient(145deg, rgb(255 255 255 / 0.35), rgb(226 232 240 / 0.08)), var(--t-surface);
   border: 1px solid rgb(255 255 255 / 0.72);
@@ -678,7 +678,11 @@
   background: var(--t-track);
 }
 .fc-ov .fc-w-goal[data-variant='clean_glass'] .fc-goal-fill {
-  background: linear-gradient(90deg, var(--t-accent), #0ea5e9);
+  background: linear-gradient(
+    90deg,
+    var(--t-accent),
+    color-mix(in srgb, var(--t-accent) 75%, #ffffff)
+  );
 }
 .fc-ov .fc-w-goal[data-variant='clean_glass'].is-done .fc-goal-fill {
   background: linear-gradient(90deg, #059669, #10b981);
@@ -829,7 +833,7 @@
   box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.72);
 }
 .fc-ov .fc-w-goal[data-variant='bold_streamer'] .fc-goal-nums {
-  color: #ffb347;
+  color: var(--w-muted, #ffb347);
 }
 .fc-ov .fc-w-goal[data-variant='bold_streamer'] .fc-goal-bar {
   height: 8px;
@@ -837,7 +841,12 @@
 }
 .fc-ov .fc-w-goal[data-variant='bold_streamer'] .fc-goal-fill {
   border-radius: 4px;
-  background: linear-gradient(90deg, #d95a00, var(--t-accent), #ffc15e);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--t-accent) 82%, #000000),
+    var(--t-accent),
+    color-mix(in srgb, var(--t-accent) 72%, #ffffff)
+  );
 }
 .fc-ov .fc-w-goal[data-variant='bold_streamer'].is-done .fc-goal-fill {
   background: linear-gradient(90deg, #10b981, #34d399);
@@ -876,7 +885,7 @@
   border-radius: 5px;
   font-size: 13px;
   font-weight: 700;
-  color: #ffb347;
+  color: var(--w-muted, #ffb347);
   background: rgb(255 154 31 / 0.16);
   border: 1px solid transparent;
 }

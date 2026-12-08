@@ -526,6 +526,9 @@
   box-shadow: var(--t-shadow);
   text-shadow: var(--t-text-shadow);
 }
+.fc-ov .fc-w-viewers.is-styled {
+  border-radius: var(--w-radius, 999px);
+}
 .fc-ov .fc-w-viewers[data-theme='arcade'] {
   border-radius: var(--t-radius);
 }
@@ -840,8 +843,10 @@
   font-size: var(--w-size, inherit);
 }
 .fc-ov .fc-w.is-styled .fc-goal-title,
+.fc-ov .fc-w.is-styled .fc-goal-nums,
 .fc-ov .fc-w.is-styled .fc-label-text,
-.fc-ov .fc-w.is-styled .fc-ev-name {
+.fc-ov .fc-w.is-styled .fc-ev-name,
+.fc-ov .fc-w.is-styled .fc-viewers-count {
   font-family: var(--t-display);
   text-transform: var(--t-case);
 }
@@ -850,7 +855,19 @@
   gap: 8px;
 }
 .fc-ov .fc-w-goal.is-styled .fc-goal-title {
-  font-size: 19px;
+  font-size: var(--w-size, 19px);
+}
+.fc-ov .fc-w-goal.is-styled .fc-goal-nums {
+  font-size: var(--w-size-sub, 18px);
+}
+.fc-ov .fc-w.is-styled .fc-label-text {
+  font-size: var(--w-size, 24px);
+}
+.fc-ov .fc-w.is-styled .fc-events {
+  font-size: var(--w-size, 19px);
+}
+.fc-ov .fc-w.is-styled .fc-viewers-count {
+  font-size: var(--w-size, 26px);
 }
 .fc-ov .fc-w-goal[data-variant='segments'] .fc-goal-bar {
   height: 18px;

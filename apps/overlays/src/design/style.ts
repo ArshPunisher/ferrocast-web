@@ -20,6 +20,9 @@ const VARS = [
   '--t-case',
   '--t-text-2',
   '--w-size',
+  '--w-size-sub',
+  '--w-radius',
+  '--w-muted',
 ]
 
 export function applyWidgetStyle(el: HTMLElement, config: unknown): void {
@@ -42,19 +45,30 @@ export function applyWidgetStyle(el: HTMLElement, config: unknown): void {
     if (v !== null) el.style.setProperty(name, v)
   }
   const c = (v: unknown) => (isColor(v) ? (v as string) : null)
+  const muted = c(style.muted)
   set('--t-text', c(style.text))
-  set('--t-text-2', c(style.muted) ?? c(style.text))
+  set('--t-text-2', muted ?? c(style.text))
+  if (muted && (style.variant !== 'bold_streamer' || muted.toLowerCase() !== '#cbd5e1')) {
+    set('--w-muted', muted)
+  }
   set('--t-accent', c(style.accent))
   set('--t-fill', c(style.accent))
   set('--t-track', c(style.track))
   set('--t-surface', c(style.background))
   set('--t-flat', c(style.background))
-  if (typeof style.radius === 'number' && Number.isFinite(style.radius))
-    set('--t-radius', `${Math.min(Math.max(style.radius, 0), 64)}px`)
+  if (typeof style.radius === 'number' && Number.isFinite(style.radius)) {
+    const r = `${Math.min(Math.max(style.radius, 0), 64)}px`
+    set('--t-radius', r)
+    set('--w-radius', r)
+  }
   if (typeof style.font === 'string') set('--t-display', fontStack(style.font))
   if (style.uppercase === true) set('--t-case', 'uppercase')
-  if (typeof style.font_size === 'number' && Number.isFinite(style.font_size))
-    set('--w-size', `${Math.min(Math.max(style.font_size, 8), 120)}px`)
+  else if (style.uppercase === false) set('--t-case', 'none')
+  if (typeof style.font_size === 'number' && Number.isFinite(style.font_size)) {
+    const sz = Math.min(Math.max(style.font_size, 8), 120)
+    set('--w-size', `${sz}px`)
+    set('--w-size-sub', `${Math.max(8, Math.round(sz * 0.85))}px`)
+  }
   if (typeof style.variant === 'string' && /^[a-z_]{1,24}$/.test(style.variant))
     el.dataset.variant = style.variant
   else delete el.dataset.variant
