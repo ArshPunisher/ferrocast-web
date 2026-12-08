@@ -2,7 +2,15 @@
 // left, the classic editor centre (big preview, bar, timeline, motion pickers) and a tabbed
 // inspector on the right. Theme, scene and widget designs open their own editors.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   ArrowArcLeft,
   ArrowArcRight,
@@ -483,10 +491,10 @@ export function AlertDesigner({
     tips.data,
   )
 
-  const variations = looksFor(draft, ev)
+  const variations = useMemo(() => looksFor(draft, ev), [draft, ev])
   const index = Math.min(vi, Math.max(0, variations.length - 1))
   const variation = variations[index]
-  const look = variation?.look ?? baseLook()
+  const look = useMemo(() => variation?.look ?? baseLook(), [variation])
   // Preview as: the platforms this event comes from (a custom rule: the ones it can play for).
   const sourcePlatforms: AlertPlatform[] = rm
     ? rm.platforms
@@ -605,25 +613,9 @@ export function AlertDesigner({
     setVi(0)
   }
   const onUploaded = (m: Media) => media.set((prev) => [...(prev ?? []), m])
-  const props: SectionProps = {
-    look,
-    set: setLook,
-    onSuggestSounds: () => {
-      h.set((d) => withSuggestedSounds(d))
-      toast({
-        tone: 'ok',
-        message: 'Each event has its suggested sound now.',
-        hint: 'Undo puts them back. Save to keep them.',
-      })
-    },
-    advanced: true,
-    ev,
-    media: media.data ?? [],
-    onUploaded,
-    ruleMode: rm !== null,
-    // Each tile draws the alert as picking it would leave it: that character's own settings, not
-    // this look's colours and size carried over. The picked one shows the look as it is now.
-    characterAlert: (g) => {
+  // Keep characterAlert stable across timeline ticks so CharacterGrid's 200ms debounce settles.
+  const characterAlert = useCallback<NonNullable<SectionProps['characterAlert']>>(
+    (g) => {
       const shown = g === look.media.graphic ? look : lookForCharacter(g, look, ev)
       if (!shown) return null
       return previewAlert(
@@ -643,6 +635,27 @@ export function AlertDesigner({
         { variationId: variation?.id ?? null, id: `character-${g}` },
       )
     },
+    [draft, ev, variations, index, look, variation?.id],
+  )
+  const props: SectionProps = {
+    look,
+    set: setLook,
+    onSuggestSounds: () => {
+      h.set((d) => withSuggestedSounds(d))
+      toast({
+        tone: 'ok',
+        message: 'Each event has its suggested sound now.',
+        hint: 'Undo puts them back. Save to keep them.',
+      })
+    },
+    advanced: true,
+    ev,
+    media: media.data ?? [],
+    onUploaded,
+    ruleMode: rm !== null,
+    // Each tile draws the alert as picking it would leave it: that character's own settings, not
+    // this look's colours and size carried over. The picked one shows the look as it is now.
+    characterAlert,
     // One undo step: the look takes the character's own settings (what I wrote stays). Picking the
     // character already shown does nothing (it would throw away my edits for no change).
     onCharacter: (g) => {
@@ -795,46 +808,19 @@ export function AlertDesigner({
       hint: 'Undo puts your changes back.',
     })
   }
-  const designLine = !rm && (
-    <div className="flex flex-col gap-2">
-      {!design.built_in && (
-        <label className="flex flex-col gap-1 text-[13.5px] font-semibold text-text-3">
-          Design name
-          <Input
-            aria-label="Design name"
-            value={draft.name}
-            maxLength={60}
-            spellCheck={false}
-            onChange={(e) => h.set((d) => ({ ...d, name: e.target.value }), { merge: true })}
-          />
-        </label>
-      )}
-    </div>
-  )
-  // Reset to default: a quiet text button on the right of the Look tab's first row (not a
-  // coloured action in the flow of the settings). What it does is in its hint, for screen readers
-  // and on hover.
-  const resetButton = !rm && resetSource && (
-    <>
-      <Button
-        size="sm"
-        variant="ghost"
-        icon={<ArrowCounterClockwise size={14} />}
-        disabled={atDefault}
-        onClick={resetToDefault}
-        aria-describedby="reset-hint"
-        title={`Puts this look back as ${resetSource.name} made it`}
-        className="-mr-2 shrink-0 text-text-2 hover:text-text"
-      >
-        Reset to default
-      </Button>
-      <span id="reset-hint" className="sr-only">
-        {atDefault
-          ? `This look is as ${resetSource.name} made it.`
-          : `Puts this look back as ${resetSource.name} made it.`}
-      </span>
-    </>
-  )
+  const designLine =
+    !rm && !design.built_in ? (
+      <label className="flex flex-col gap-1 text-[13.5px] font-semibold text-text-3">
+        Design name
+        <Input
+          aria-label="Design name"
+          value={draft.name}
+          maxLength={60}
+          spellCheck={false}
+          onChange={(e) => h.set((d) => ({ ...d, name: e.target.value }), { merge: true })}
+        />
+      </label>
+    ) : null
   const eventState = switches.loaded && !rm ? switches.stateOf(ev).state : null
   const ruleLive = rm && switches.loaded ? (liveRule?.enabled ?? null) : null
   const liveHere = !rm && alerts.liveId === design.id
@@ -852,6 +838,11 @@ export function AlertDesigner({
       live={liveHere}
       applied={applied}
       saveDisabled={rm ? !dirty : !dirty && !design.built_in}
+      reset={
+        !rm && resetSource
+          ? { sourceName: resetSource.name, atDefault, onReset: resetToDefault }
+          : null
+      }
       onSave={() => void save(draft)}
       onApply={() => void apply()}
       onDiscard={() => h.reset(design)}
@@ -1526,23 +1517,7 @@ export function AlertDesigner({
             />
           ) : null
         }
-        brand={
-          <>
-            {designLine}
-            {design.built_in || resetButton ? (
-              <div className="flex min-h-8 items-center justify-between gap-3">
-                {design.built_in ? (
-                  <p className="m-0 text-[14px] text-text-3" data-testid="built-in-note">
-                    Built-in. Apply saves your own copy.
-                  </p>
-                ) : (
-                  <span />
-                )}
-                {resetButton}
-              </div>
-            ) : null}
-          </>
-        }
+        brand={designLine}
       />
       {
         <>
@@ -1753,9 +1728,9 @@ export function DesignerHeader({
 
 /**
  * The Alerts page's header, in the top row like the Studio's (owner mock-up, 6 Dec): where I am
- * (platform and event, or the custom rule), whether that event is on, and three buttons.
- * Save keeps my copy and changes nothing that plays; Apply saves, then makes this the design
- * the alerts use; Discard drops unsaved edits.
+ * (platform and event, or the custom rule), whether that event is on, and the action row.
+ * Reset puts the look on screen back to its default; Save keeps my copy and changes nothing that
+ * plays; Apply saves, then makes this the design the alerts use; Discard drops unsaved edits.
  */
 function AlertsHeader({
   history,
@@ -1768,6 +1743,7 @@ function AlertsHeader({
   live,
   applied,
   saveDisabled,
+  reset,
   onSave,
   onApply,
   onDiscard,
@@ -1788,6 +1764,11 @@ function AlertsHeader({
   /** Live and nothing unsaved: Apply has nothing to do. */
   applied: boolean
   saveDisabled: boolean
+  reset?: {
+    sourceName: string
+    atDefault: boolean
+    onReset: () => void
+  } | null
   onSave: () => void
   onApply: () => void
   onDiscard: () => void
@@ -1841,7 +1822,32 @@ function AlertsHeader({
             </span>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          data-testid="alerts-header-actions"
+          className="flex flex-wrap items-center gap-1.5 sm:gap-2"
+        >
+          {reset && (
+            <>
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={<ArrowCounterClockwise size={14} aria-hidden="true" />}
+                disabled={reset.atDefault}
+                onClick={reset.onReset}
+                aria-label="Reset to default"
+                aria-describedby="reset-hint"
+                title={`Puts this look back as ${reset.sourceName} made it`}
+                className="max-[899px]:min-h-10 max-sm:w-10 max-sm:px-0"
+              >
+                <span className="hidden sm:inline">Reset</span>
+              </Button>
+              <span id="reset-hint" className="sr-only">
+                {reset.atDefault
+                  ? `This look is as ${reset.sourceName} made it.`
+                  : `Puts this look back as ${reset.sourceName} made it.`}
+              </span>
+            </>
+          )}
           <IconButton size="sm" label="Undo" disabled={!history.canUndo} onClick={history.undo}>
             <ArrowArcLeft size={16} />
           </IconButton>
@@ -1851,7 +1857,7 @@ function AlertsHeader({
           <Button
             size="sm"
             variant="ghost"
-            className="max-[899px]:min-h-10"
+            className="max-[899px]:min-h-10 max-sm:px-2"
             disabled={!dirty || saving || applying}
             onClick={onDiscard}
           >
@@ -1860,7 +1866,7 @@ function AlertsHeader({
           <Button
             size="sm"
             variant="outline"
-            className="max-[899px]:min-h-10"
+            className="max-[899px]:min-h-10 max-sm:px-2"
             busy={saving}
             disabled={saveDisabled || applying}
             onClick={onSave}
@@ -1870,7 +1876,7 @@ function AlertsHeader({
           <Button
             size="sm"
             variant="primary"
-            className="max-[899px]:min-h-10"
+            className="max-[899px]:min-h-10 max-sm:px-2"
             icon={<Check size={14} />}
             busy={applying}
             disabled={applied || saving}

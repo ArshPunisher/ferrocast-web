@@ -46,8 +46,10 @@ test.describe('the editor layout', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Alerts' })).toBeVisible()
     await expect(page.getByTestId('crumb')).toHaveText('All platforms · Follow')
     await expect(page.getByTestId('event-state')).toHaveText('On')
-    for (const name of ['Discard', 'Save', 'Apply'])
-      await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
+    for (const name of ['Reset to default', 'Discard', 'Save', 'Apply'])
+      await expect(
+        page.getByRole('button', { name, exact: name !== 'Reset to default' }),
+      ).toBeVisible()
     // No Stage / Guided switch, and no Guided view anywhere.
     await expect(page.getByRole('radio', { name: /Guided|Stage/ })).toHaveCount(0)
     await expect(page.getByText('Guided', { exact: true })).toHaveCount(0)
@@ -221,13 +223,12 @@ test.describe('the editor layout', () => {
       .toBe(now)
   })
 
-  test('no setup banner and no Duplicate box; a built-in gets one short line', async ({ page }) => {
+  test('no setup banner, no Duplicate box and no built-in note', async ({ page }) => {
     await open(page, 'alerts/follow')
     await expect(page.getByText(/No design plays your alerts yet/)).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Duplicate to edit' })).toHaveCount(0)
-    await expect(page.getByTestId('built-in-note')).toHaveText(
-      'Built-in. Apply saves your own copy.',
-    )
+    await expect(page.getByTestId('built-in-note')).toHaveCount(0)
+    await expect(page.getByText('Built-in. Apply saves your own copy.')).toHaveCount(0)
   })
 
   const cardAndStage = (page: Page) =>
@@ -445,11 +446,18 @@ test.describe('the editor layout on a phone', () => {
     }
   })
 
-  test('no sideways scroll; the bar and the pickers are reachable', async ({ page }) => {
+  test('no sideways scroll; the bar, header actions and pickers are reachable', async ({
+    page,
+  }) => {
     await open(page, 'alerts/follow')
     await expect(bar(page)).toBeVisible()
     await expect(page.getByTestId('motion-picks')).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const actions = page.getByTestId('alerts-header-actions')
+    await expect(actions.getByRole('button', { name: 'Reset to default' })).toBeVisible()
+    const actionsBox = (await actions.boundingBox())!
+    expect(actionsBox.height).toBeLessThanOrEqual(44)
+    expect(actionsBox.x + actionsBox.width).toBeLessThanOrEqual(375)
     for (const b of await bar(page).getByRole('button').all()) {
       const box = (await b.boundingBox())!
       expect(box.width).toBeGreaterThanOrEqual(24)

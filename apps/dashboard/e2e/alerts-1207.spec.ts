@@ -33,8 +33,12 @@ test.describe('Look tab', () => {
     await expect(page.getByRole('link', { name: /Change design/ })).toHaveCount(0)
     await expect(page.getByTestId('used-by')).toHaveCount(0)
     await expect(page.getByText(/Used by \d+ events?/)).toHaveCount(0)
-    // The built-in's note about Apply stays: it is about Apply, not the dropdown.
-    await expect(page.getByTestId('built-in-note')).toBeVisible()
+    // The built-in note and its row are gone; Reset lives in the header action row instead.
+    await expect(page.getByTestId('built-in-note')).toHaveCount(0)
+    await expect(page.getByText('Built-in. Apply saves your own copy.')).toHaveCount(0)
+    await expect(
+      page.getByRole('region', { name: 'Inspector' }).getByRole('button', { name: /Reset/ }),
+    ).toHaveCount(0)
   })
 
   test('a copy still has its name field', async ({ page }) => {
@@ -51,9 +55,19 @@ test.describe('Look tab', () => {
 })
 
 test.describe('Reset to default', () => {
-  test('is off while the look is as the built-in made it', async ({ page }) => {
+  test('sits in the header action row left of Undo and is off while the look is at default', async ({
+    page,
+  }) => {
     await open(page, 'alerts/follow')
-    await expect(page.getByRole('button', { name: 'Reset to default' })).toBeDisabled()
+    const actions = page.getByTestId('alerts-header-actions')
+    const reset = actions.getByRole('button', { name: 'Reset to default' })
+    await expect(reset).toBeVisible()
+    await expect(reset).toBeDisabled()
+    await expect(reset).toHaveText('Reset')
+    const order = await actions
+      .locator('button')
+      .evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label') || b.textContent?.trim()))
+    expect(order).toEqual(['Reset to default', 'Undo', 'Redo', 'Discard', 'Save', 'Apply'])
   })
 
   test('puts the look back as the built-in made it, and Undo brings my edits back', async ({
@@ -66,19 +80,20 @@ test.describe('Reset to default', () => {
     await setNameColour(page, '#ff00ff')
     await page.getByRole('tab', { name: 'Text' }).click()
     await page.getByRole('textbox', { name: 'Headline' }).fill('{name} is a legend')
-    await page.getByRole('tab', { name: 'Look' }).click()
-    const reset = page.getByRole('button', { name: 'Reset to default' })
+    // Reset sits in the header, so it works from any tab and resets the whole look.
+    const reset = page
+      .getByTestId('alerts-header-actions')
+      .getByRole('button', { name: 'Reset to default' })
     await expect(reset).toBeEnabled()
     await reset.click()
     await expect(page.getByText(/Back to the settings of Sparky peeks\./)).toBeVisible()
-    await expect(layout(page, 'Image above')).toHaveAttribute('aria-pressed', 'true')
-    await expect(nameColour(page)).toHaveValue(original)
-    await page.getByRole('tab', { name: 'Text' }).click()
     await expect(page.getByRole('textbox', { name: 'Headline' })).toHaveValue(
       '{name} just tipped {amount}!',
     )
-    await page.getByRole('tab', { name: 'Look' }).click()
     await expect(reset).toBeDisabled()
+    await page.getByRole('tab', { name: 'Look' }).click()
+    await expect(layout(page, 'Image above')).toHaveAttribute('aria-pressed', 'true')
+    await expect(nameColour(page)).toHaveValue(original)
     // One Undo gives it all back.
     await undo(page)
     await expect(layout(page, 'Image left')).toHaveAttribute('aria-pressed', 'true')
@@ -109,6 +124,30 @@ test.describe('Reset to default', () => {
     await layout(page, 'Image above').click()
     await page.getByRole('button', { name: 'Reset to default' }).click()
     await expect(layout(page, 'Image left')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('at 375px shows icon-only in the header without overflow and resets when tapped', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 })
+    await open(page, 'alerts/follow')
+    const actions = page.getByTestId('alerts-header-actions')
+    const reset = actions.getByRole('button', { name: 'Reset to default' })
+    await expect(reset).toBeVisible()
+    await expect(reset).toBeDisabled()
+    // Icon-only on 375px: the "Reset" label is hidden so the action row stays on one line.
+    await expect(reset.locator('span')).toBeHidden()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const rowBox = (await actions.boundingBox())!
+    expect(rowBox.height).toBeLessThanOrEqual(44)
+    expect(rowBox.x + rowBox.width).toBeLessThanOrEqual(375)
+
+    await page.getByRole('tab', { name: 'Look' }).click()
+    await layout(page, 'Image left').click()
+    await expect(reset).toBeEnabled()
+    await reset.click()
+    await expect(layout(page, 'Image above')).toHaveAttribute('aria-pressed', 'true')
+    await expect(reset).toBeDisabled()
   })
 })
 

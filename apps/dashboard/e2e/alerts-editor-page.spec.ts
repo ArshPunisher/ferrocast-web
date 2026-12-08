@@ -110,6 +110,8 @@ test.describe('Alerts page = the A2 editor', () => {
     page,
   }) => {
     await open(page, 'alerts')
+    await expect(page.getByTestId('built-in-note')).toHaveCount(0)
+    await expect(page.getByText('Built-in. Apply saves your own copy.')).toHaveCount(0)
     await page.getByRole('button', { name: 'Image left' }).click()
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
