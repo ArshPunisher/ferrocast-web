@@ -33,10 +33,13 @@ import {
   seededRandom,
   requiredDesignSchema,
   sample,
+  WIDGET_ANIMS,
+  WIDGET_SHADOWS,
   validateDesign,
   validateLabelConfig,
   validateRule,
   validateLayer,
+  validateWidgetStyle,
   withAmount,
   type Design,
   type Widget,
@@ -1525,5 +1528,73 @@ describe('a look’s chance (weight)', () => {
     if (d.kind !== 'alert') throw new Error()
     expect(d.content.events.tip!.variations[0]!.weight).toBeUndefined()
     expect(validateDesign(d)).toBeNull()
+  })
+})
+
+describe('validateWidgetStyle extended fields', () => {
+  it('accepts bar_height, border, shadow, outline, title/value typography, and enter/exit within bounds and rejects bad values', () => {
+    expect(
+      validateWidgetStyle({
+        bar_height: 12,
+        border_width: 2.5,
+        border: '#ffa42480',
+        shadow: 'soft',
+        shadow_color: '#00000080',
+        outline_width: 1.5,
+        outline: '#112233',
+        title_font: 'Bricolage Grotesque',
+        title_color: '#eef0f4',
+        title_size: 28,
+        value_font: 'JetBrains-Mono',
+        value_color: 'transparent',
+        value_size: 42,
+        enter: 'slide_up',
+        exit: 'fade',
+        anim_ms: 450,
+      }),
+    ).toBeNull()
+
+    for (const [key, lo, mid, hi, below, above] of [
+      ['bar_height', 2, 14.5, 40, 1.99, 40.01],
+      ['border_width', 0, 3.5, 8, -0.01, 8.01],
+      ['outline_width', 0, 1.5, 4, -0.01, 4.01],
+      ['title_size', 8, 24.5, 120, 7.99, 120.01],
+      ['value_size', 8, 36.5, 120, 7.99, 120.01],
+      ['anim_ms', 100, 350, 2000, 99.9, 2000.1],
+    ] as const) {
+      expect(validateWidgetStyle({ [key]: lo })).toBeNull()
+      expect(validateWidgetStyle({ [key]: mid })).toBeNull()
+      expect(validateWidgetStyle({ [key]: hi })).toBeNull()
+      expect(validateWidgetStyle({ [key]: below })).toMatch(new RegExp(`^config\\.style\\.${key}:`))
+      expect(validateWidgetStyle({ [key]: above })).toMatch(new RegExp(`^config\\.style\\.${key}:`))
+      expect(validateWidgetStyle({ [key]: '10' })).toMatch(new RegExp(`^config\\.style\\.${key}:`))
+    }
+
+    for (const s of WIDGET_SHADOWS) expect(validateWidgetStyle({ shadow: s })).toBeNull()
+    for (const bad of ['hard', 'glow', 'Soft', '']) {
+      expect(validateWidgetStyle({ shadow: bad })).toMatch(/^config\.style\.shadow:/)
+    }
+
+    for (const key of ['enter', 'exit'] as const) {
+      for (const anim of WIDGET_ANIMS) expect(validateWidgetStyle({ [key]: anim })).toBeNull()
+      for (const bad of ['rise', 'drop', 'bounce', 'Fade', '']) {
+        expect(validateWidgetStyle({ [key]: bad })).toMatch(new RegExp(`^config\\.style\\.${key}:`))
+      }
+    }
+
+    for (const key of ['border', 'shadow_color', 'outline', 'title_color', 'value_color'] as const) {
+      expect(validateWidgetStyle({ [key]: '#ffa42480' })).toBeNull()
+      expect(validateWidgetStyle({ [key]: 'transparent' })).toBeNull()
+      expect(validateWidgetStyle({ [key]: 'rgb(0,0,0)' })).toMatch(
+        new RegExp(`^config\\.style\\.${key}:`),
+      )
+    }
+
+    for (const key of ['title_font', 'value_font'] as const) {
+      expect(validateWidgetStyle({ [key]: 'Space Grotesk' })).toBeNull()
+      expect(validateWidgetStyle({ [key]: 'Bad;Font' })).toMatch(
+        new RegExp(`^config\\.style\\.${key}:`),
+      )
+    }
   })
 })
