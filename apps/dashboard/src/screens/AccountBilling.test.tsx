@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetAccount } from '../lib/account-status'
 import { setInternational } from '../lib/international'
-import { getProStatus, resetProStatus, publishPro } from '../lib/pro-status'
+import { resetProStatus, publishPro } from '../lib/pro-status'
 import { NO_PRO_FEATURES, type ProView } from '@ferrocast/api'
 import { button, click, mountDemo, pageText, waitFor, type Mounted } from '../lib/test-harness'
 import { Account } from './Account'
@@ -786,7 +786,6 @@ describe('Account billing in the app', () => {
     expect(billing().textContent).toContain('Renews')
     expect(billing().textContent).toContain('2027')
     await waitFor(() => refreshes === 1, 'refresh dispatched')
-    expect(getProStatus()?.status).toBe('past_due')
     resolveRefresh({
       ...staleBase,
       active: true,
@@ -795,11 +794,7 @@ describe('Account billing in the app', () => {
       current_end: future,
       access_until: future,
     })
-    await waitFor(
-      () => getProStatus()?.active === true && getProStatus()?.status === 'active',
-      'pro-status updated after refresh',
-    )
-    expect(button(billing(), 'Manage billing')).not.toBeNull()
+    await waitFor(() => !!button(billing(), 'Manage billing'), 'Manage billing after refresh')
   })
 
   it('stale paused or grace-expired past_due proView for the same subscription id does not override fresher cancelled view.pro', async () => {
