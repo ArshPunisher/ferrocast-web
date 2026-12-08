@@ -440,3 +440,125 @@ describe('AlertDesigner: header Reset button and no built-in note', () => {
     expect(host.querySelector('button[aria-label="Reset to default"]')).toBeNull()
   })
 })
+
+describe('AlertDesigner: resizable side drawers', () => {
+  let root: Root | null = null
+  let engine: DemoEngine | null = null
+  const origMatchMedia = window.matchMedia
+
+  function mockViewport(width: number) {
+    vi.stubGlobal('innerWidth', width)
+    window.matchMedia = ((query: string) => {
+      const minMatch = /\(min-width:\s*(\d+)px\)/.exec(query)
+      const maxMatch = /\(max-width:\s*(\d+)px\)/.exec(query)
+      const matches = minMatch
+        ? width >= Number(minMatch[1])
+        : maxMatch
+          ? width <= Number(maxMatch[1])
+          : false
+      return {
+        matches,
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }
+    }) as unknown as typeof window.matchMedia
+  }
+
+  beforeEach(() => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0, setupDone: true, designs: BUILTINS })
+  })
+
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    engine?.dispose()
+    engine = null
+    document.body.innerHTML = ''
+    localStorage.clear()
+    useLive.setState({ conn: null, connectors: null, status: null, queue: null, resyncs: 0 })
+    window.matchMedia = origMatchMedia
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  async function mountWide(width: number) {
+    mockViewport(width)
+    const client = new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
+    useLive.setState({
+      conn: { mode: 'local', client, socket: () => null } as never,
+      status: await client.status(),
+      resyncs: 0,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <>
+          <Designer id="builtin.sparky-peeks" />
+          <Toaster />
+        </>,
+      )
+    })
+    await flushTicks(80, () => !!host.querySelector('[data-testid="alerts-editor"]'))
+    return host
+  }
+
+  it('renders both resize handles at 1440px, enforces [240..420] / [320..560] and centre >= 480, and persists', async () => {
+    const host = await mountWide(1440)
+    const editor = host.querySelector<HTMLElement>('[data-testid="alerts-editor"]')!
+    const left = host.querySelector<HTMLElement>(
+      '[role="separator"][aria-label="Resize the events column"]',
+    )!
+    const right = host.querySelector<HTMLElement>(
+      '[role="separator"][aria-label="Resize the inspector column"]',
+    )!
+    expect(left).not.toBeNull()
+    expect(right).not.toBeNull()
+    expect(left.getAttribute('aria-valuemin')).toBe('240')
+    expect(left.getAttribute('aria-valuenow')).toBe('240')
+    expect(right.getAttribute('aria-valuemin')).toBe('320')
+    expect(right.getAttribute('aria-valuemax')).toBe('560')
+    expect(right.getAttribute('aria-valuenow')).toBe('440')
+    expect(editor.style.getPropertyValue('--col-l')).toBe('240px')
+    expect(editor.style.getPropertyValue('--col-r')).toBe('440px')
+
+    // Narrow right via Home (320), then left End can reach 420 while centre >= 480.
+    await act(async () => {
+      right.focus()
+      right.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
+    })
+    expect(right.getAttribute('aria-valuenow')).toBe('320')
+    expect(localStorage.getItem('fc-alerts-dock-right')).toBe('320')
+    expect(left.getAttribute('aria-valuemax')).toBe('420')
+
+    await act(async () => {
+      left.focus()
+      left.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    })
+    expect(left.getAttribute('aria-valuenow')).toBe('420')
+    expect(localStorage.getItem('fc-alerts-dock-left')).toBe('420')
+    // Right max now clamps to 1304 - 480 - 420 = 404 to keep 480px centre preview.
+    expect(right.getAttribute('aria-valuemax')).toBe('404')
+  })
+
+  it('omits handles at 1024px and 375px stacked layouts without overwriting stored widths', async () => {
+    localStorage.setItem('fc-alerts-dock-left', '320')
+    localStorage.setItem('fc-alerts-dock-right', '480')
+    for (const vw of [1024, 375]) {
+      const host = await mountWide(vw)
+      expect(host.querySelectorAll('[role="separator"][aria-orientation="vertical"]')).toHaveLength(
+        0,
+      )
+      expect(localStorage.getItem('fc-alerts-dock-left')).toBe('320')
+      expect(localStorage.getItem('fc-alerts-dock-right')).toBe('480')
+      await act(async () => root?.unmount())
+      root = null
+      host.remove()
+    }
+  })
+})

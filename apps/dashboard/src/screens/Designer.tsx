@@ -64,11 +64,13 @@ import {
   IconButton,
   PlatformMark,
   Input,
+  ResizeHandle,
   Select,
   Skeleton,
   Switch,
   cx,
   toast,
+  useResizableWidthPair,
   useToastAvoid,
 } from '@ferrocast/ui'
 import { LoadError } from '../components/Panel'
@@ -145,8 +147,7 @@ import { go, href, leaveTo } from '../lib/router'
 import { galleryTab } from '../components/design/gallery'
 import { useLeaveGuard } from '../lib/unsaved'
 import { useWidePage } from '../lib/wide'
-import { DockHandle, useDockPair } from '../components/alerts/DockHandle'
-import { LEFT_DOCK, RIGHT_DOCK } from '../lib/dock-size'
+import { navWidth } from '../components/alerts/DockHandle'
 import {
   EVENT_SOURCES,
   FILTERS,
@@ -1942,6 +1943,23 @@ export function DuplicateDialog({
 
 // ------------------------------------------------------------------ A2: stage view
 
+const ALERTS_LEFT_PANEL = {
+  storageKey: 'fc-alerts-dock-left',
+  defaultWidth: 240,
+  minWidth: 240,
+  maxWidth: 420,
+} as const
+const ALERTS_RIGHT_PANEL = {
+  storageKey: 'fc-alerts-dock-right',
+  defaultWidth: 440,
+  minWidth: 320,
+  maxWidth: 560,
+} as const
+const ALERTS_CENTRE_MIN = 480
+const ALERTS_GRID_GAPS = 28
+const ALERTS_PAGE_PAD = 48
+const ALERTS_SYNC_EVENTS = ['fc:nav-width-change'] as const
+
 const TABS = [
   { id: 'look', label: 'Look', icon: ImageIcon },
   { id: 'text', label: 'Text', icon: TextAa },
@@ -1999,8 +2017,30 @@ function StageView({
   const threeColumns = useMediaQuery('(min-width: 1280px)')
   const grid = useRef<HTMLDivElement>(null)
   const fill = useFillHeight(grid, threeColumns)
-  // The widths of the events and inspector columns: dragged, kept in this browser.
-  const { left: leftCol, right: rightCol } = useDockPair(LEFT_DOCK, RIGHT_DOCK, 1280)
+  // The widths of the events and inspector columns: dragged, kept in this browser, leaving
+  // at least 480 px for the centre preview between them.
+  const { left: leftCol, right: rightCol } = useResizableWidthPair({
+    left: ALERTS_LEFT_PANEL,
+    right: ALERTS_RIGHT_PANEL,
+    minCenterWidth: ALERTS_CENTRE_MIN,
+    enabled: threeColumns,
+    observeRef: grid,
+    syncEvents: ALERTS_SYNC_EVENTS,
+    getAvailableWidth: () => {
+      if (typeof window === 'undefined') return 0
+      const el = grid.current
+      if (el) {
+        const w = el.clientWidth > 0 ? el.clientWidth : el.getBoundingClientRect().width
+        if (w > 0) {
+          const cs = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null
+          const rawGap = cs ? Number.parseFloat(cs.columnGap || cs.gap) : Number.NaN
+          const gaps = Number.isFinite(rawGap) ? rawGap * 2 : ALERTS_GRID_GAPS
+          return Math.max(0, w - gaps)
+        }
+      }
+      return Math.max(0, window.innerWidth - navWidth() - ALERTS_PAGE_PAD - ALERTS_GRID_GAPS)
+    },
+  })
   const inspectorRef = useRef<HTMLElement>(null)
   const testBarRef = useRef<HTMLDivElement>(null)
   useToastAvoid(inspectorRef, phone, [sheetOpen])
@@ -2095,13 +2135,13 @@ function StageView({
         aria-label="Preview"
         className={cx(
           'flex min-w-0 flex-col gap-0 rounded-panel border border-line bg-surface-1 p-3',
-          threeColumns ? 'min-h-0 flex-1' : 'shrink-0',
+          threeColumns ? 'flex-1' : 'shrink-0',
         )}
       >
         <div
           className={cx(
             'relative mb-3 w-full',
-            threeColumns ? 'min-h-[200px] flex-1' : 'aspect-video',
+            threeColumns ? 'min-h-[160px] flex-1' : 'aspect-video',
           )}
         >
           {preview}
@@ -2137,16 +2177,11 @@ function StageView({
           className="relative flex min-h-0 flex-col rounded-panel border border-line bg-surface-1"
         >
           {eventList}
-          <DockHandle
-            spec={LEFT_DOCK}
+          <ResizeHandle
+            {...leftCol.handleProps}
             label="Resize the events column"
-            width={leftCol.width}
-            otherWidth={rightCol.width}
-            growsRight={1}
-            onResize={leftCol.set}
-            onReset={() => leftCol.reset(rightCol.width)}
-            autoFit={false}
-            className="-right-2.5"
+            data-resize-handle="left"
+            className="-right-[13px]"
           />
         </aside>
         <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain">
@@ -2157,16 +2192,11 @@ function StageView({
           aria-label="Inspector"
           className="relative flex min-h-0 flex-col rounded-panel border border-line bg-surface-1"
         >
-          <DockHandle
-            spec={RIGHT_DOCK}
+          <ResizeHandle
+            {...rightCol.handleProps}
             label="Resize the inspector column"
-            width={rightCol.width}
-            otherWidth={leftCol.width}
-            growsRight={-1}
-            onResize={rightCol.set}
-            onReset={() => rightCol.reset(leftCol.width)}
-            autoFit={false}
-            className="-left-2.5"
+            data-resize-handle="right"
+            className="-left-[13px]"
           />
           {tabs}
           <div
