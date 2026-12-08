@@ -9,15 +9,19 @@ const still = vi.fn()
 const rest = vi.fn()
 const fade = vi.fn()
 const destroyed = vi.fn()
+const built = vi.fn()
 vi.mock('@ferrocast/overlays', () => ({
-  buildDesignAlert: () => ({
-    host: Object.assign(document.createElement('div'), { animate: fade }),
-    start,
-    exit,
-    still,
-    rest,
-    destroy: destroyed,
-  }),
+  buildDesignAlert: (...args: unknown[]) => {
+    built(...args)
+    return {
+      host: Object.assign(document.createElement('div'), { animate: fade }),
+      start,
+      exit,
+      still,
+      rest,
+      destroy: destroyed,
+    }
+  },
   playBuiltin: vi.fn(),
 }))
 import { DesignStage, type StageHandle } from './DesignStage'
@@ -58,6 +62,7 @@ describe('DesignStage: the alert stays on screen when held', () => {
     rest.mockClear()
     fade.mockClear()
     destroyed.mockClear()
+    built.mockClear()
   })
   afterEach(async () => {
     await act(async () => root?.unmount())
@@ -240,5 +245,54 @@ describe('DesignStage: the alert stays on screen when held', () => {
     })
     await act(async () => void vi.advanceTimersByTime(2000))
     expect(start).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('DesignStage: the card is measured again when a web font arrives', () => {
+  beforeEach(() => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    ;(globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.useFakeTimers()
+    built.mockClear()
+  })
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    document.body.innerHTML = ''
+    vi.useRealTimers()
+    delete (document as { fonts?: unknown }).fonts
+  })
+
+  it('a font that finishes loading after the first measure measures the card again', async () => {
+    const fonts = new EventTarget()
+    ;(document as unknown as { fonts: EventTarget }).fonts = fonts
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(<DesignStage alert={alert} real still />)
+    })
+    const measured = () =>
+      built.mock.calls.filter((c) => (c[1] as { lowMotion?: boolean } | undefined)?.lowMotion)
+        .length
+    const before = measured()
+    expect(before).toBeGreaterThan(0)
+    await act(async () => void fonts.dispatchEvent(new Event('loadingdone')))
+    expect(measured()).toBe(before + 1)
+  })
+
+  it('a stage that is not real (a thumbnail) does not listen', async () => {
+    const fonts = new EventTarget()
+    const add = vi.spyOn(fonts, 'addEventListener')
+    ;(document as unknown as { fonts: EventTarget }).fonts = fonts
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(<DesignStage alert={alert} still />)
+    })
+    expect(add).not.toHaveBeenCalled()
   })
 })

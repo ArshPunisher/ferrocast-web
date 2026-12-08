@@ -302,14 +302,24 @@ export function DesignStage({
         return
       }
       const rc = card.getBoundingClientRect()
-      if (rc.width > 4 && rc.height > 4)
-        setContent({
+      if (rc.width > 4 && rc.height > 4) {
+        const next = {
           cx: rc.left + rc.width / 2,
           cy: rc.top + rc.height / 2,
           w: rc.width,
           h: rc.height,
-        })
-      else setContent(null)
+        }
+        // The same place again changes nothing (a font that finishes loading measures again).
+        setContent((prev) =>
+          prev &&
+          Math.abs(prev.cx - next.cx) < 0.5 &&
+          Math.abs(prev.cy - next.cy) < 0.5 &&
+          Math.abs(prev.w - next.w) < 0.5 &&
+          Math.abs(prev.h - next.h) < 0.5
+            ? prev
+            : next,
+        )
+      } else setContent(null)
     } catch {
       // No measure: Fit frames the alert box instead (not the last alert's card).
       setContent(null)
@@ -528,6 +538,19 @@ export function DesignStage({
     hostCss,
   ])
   useEffect(() => clear, [clear])
+  // A web font that arrives after the card was measured makes the words wider: the card is
+  // measured again, or the framing stays sized for the narrow fallback font (the preview came out
+  // about a sixth too big when the font was slow to load, 8 Dec).
+  useEffect(() => {
+    const fonts = typeof document === 'undefined' ? undefined : document.fonts
+    if (!real || !fonts?.addEventListener) return
+    const again = () => {
+      const a = latest.current.alert
+      if (a?.design && latest.current.real) measureCard(a, hostCss())
+    }
+    fonts.addEventListener('loadingdone', again)
+    return () => fonts.removeEventListener('loadingdone', again)
+  }, [real, measureCard, hostCss])
   useEffect(() => dropLeaving, [dropLeaving])
   // Sound switched on: play it now, so the click is heard. Off: stop what's playing.
   const wasSound = useRef(sound)
