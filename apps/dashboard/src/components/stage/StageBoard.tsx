@@ -264,11 +264,11 @@ export function StageBoard({
         data-testid="stage-bottom-bar"
         className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-t border-line bg-surface-1 px-2.5 py-1.5"
       >
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="-mx-0.5 -my-1 flex max-w-full min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto px-0.5 py-1 [scrollbar-width:none]">
           <div
             role="group"
             aria-label="Canvas options"
-            className="flex flex-wrap items-center gap-1"
+            className="flex shrink-0 items-center gap-1"
           >
             <button
               type="button"
@@ -320,7 +320,7 @@ export function StageBoard({
           <div
             role="group"
             aria-label="History"
-            className="flex items-center gap-0.5 border-l border-line pl-1.5"
+            className="flex shrink-0 items-center gap-0.5 border-l border-line pl-1.5"
           >
             <IconButton
               size="xs"
@@ -349,7 +349,7 @@ export function StageBoard({
           <div
             role="group"
             aria-label="Zoom"
-            className="flex flex-wrap items-center gap-0.5 border-l border-line pl-1.5"
+            className="flex shrink-0 items-center gap-0.5 border-l border-line pl-1.5"
           >
             <IconButton
               size="xs"
@@ -401,7 +401,7 @@ export function StageBoard({
         <div
           role="group"
           aria-label="Alert preview and stream actions"
-          className="flex flex-wrap items-center gap-1"
+          className="-mx-0.5 -my-1 flex max-w-full min-w-0 flex-nowrap items-center gap-1 overflow-x-auto px-0.5 py-1 [scrollbar-width:none] [&_button]:shrink-0"
         >
           <div className="w-[8rem] max-w-full shrink-0">
             <Select
