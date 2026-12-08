@@ -561,13 +561,15 @@ function CharacterGrid({
               onKeyDown={(e) => onKey(e, i)}
               onClick={() => pick(g)}
               className={cx(
-                'fc-press flex flex-col overflow-hidden rounded-[12px] border text-left',
-                // One clean edge: the tile's own border (2 px wide when picked, the ring), and the
-                // picture inside it has none and takes the tile's rounded corners.
-                on ? 'border-accent-text ring-1 ring-[var(--fc-accent-text)]' : 'border-line',
+                'fc-press flex flex-col overflow-hidden rounded-[12px] bg-surface-1 text-left transition-[box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text motion-reduce:transition-none',
+                // One clean card: thumbnail fills the top edge-to-edge under the card's own
+                // radius; selected state uses only the card's own ring (no inner box or inset).
+                on
+                  ? 'ring-2 ring-[var(--fc-accent-text)]'
+                  : 'ring-1 ring-line hover:ring-line-strong',
               )}
             >
-              <span className="pointer-events-none relative block aspect-[16/10] bg-white">
+              <span className="pointer-events-none relative block aspect-[16/10] w-full bg-white">
                 {/* Framed on the alert's own box (the character and the words), at rest. */}
                 {alert && (
                   <DesignStage
@@ -576,14 +578,14 @@ function CharacterGrid({
                     real
                     framing="fit"
                     fill
-                    className="h-full w-full !rounded-none !border-0"
+                    className="h-full w-full rounded-none! border-0! bg-transparent! shadow-none!"
                     scene="colour"
                     colour="#ffffff"
                     label={`${graphicLabel(g)} thumbnail`}
                   />
                 )}
               </span>
-              <span className="px-2 py-1.5 text-[14px] font-medium text-text">
+              <span className="border-t border-line/60 px-2.5 py-1.5 text-[14px] font-medium text-text">
                 {graphicLabel(g)}
               </span>
             </button>
