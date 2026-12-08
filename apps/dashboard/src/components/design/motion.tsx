@@ -70,6 +70,7 @@ import { Range, type SectionProps } from './inspector'
 import type { Scene, StageTick } from './DesignStage'
 import { BackdropColour } from './BackdropColour'
 import { tempoOf } from '../../lib/tempo'
+import { normalizePreviewScene } from '../../lib/preview-prefs'
 
 /** What the Motion area needs from the designer around it (the stage and the test bar). */
 export interface MotionStage {
@@ -841,11 +842,12 @@ export function MotionSection({
               <Segmented
                 label="Preview backdrop"
                 size="sm"
-                value={stage.scene}
+                value={normalizePreviewScene(stage.scene)}
                 options={[
-                  { value: 'game', label: 'Game' },
-                  { value: 'light', label: 'Bright' },
-                  { value: 'checker', label: 'Clear' },
+                  { value: 'bright', label: 'Bright snow' },
+                  { value: 'mixed', label: 'Mixed arena' },
+                  { value: 'dark', label: 'Dark night' },
+                  { value: 'checker', label: 'Checker' },
                   { value: 'colour', label: 'Colour' },
                 ]}
                 onChange={(s) => {

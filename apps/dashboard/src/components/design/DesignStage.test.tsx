@@ -296,3 +296,72 @@ describe('DesignStage: the card is measured again when a web font arrives', () =
     expect(add).not.toHaveBeenCalled()
   })
 })
+
+describe('DesignStage: shared mountain scene backdrops', () => {
+  beforeEach(() => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    ;(globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  })
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    document.body.innerHTML = ''
+  })
+
+  it('renders Bright snow mountain backdrop by default and supports Mixed arena, Dark night, Checker, and colour', async () => {
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+
+    await act(async () => {
+      root!.render(<DesignStage alert={alert} still />)
+    })
+    const bright = host.querySelector('[data-backdrop-layer="bright"]')
+    expect(bright).toBeTruthy()
+    expect(bright?.querySelector('svg')).toBeTruthy()
+    expect(bright?.querySelectorAll('img')).toHaveLength(0)
+    expect(bright?.querySelector('[data-backdrop-grid="true"]')).toBeNull()
+
+    for (const [scene, expected] of [
+      ['mixed', 'mixed'],
+      ['dark', 'dark'],
+      ['game', 'mixed'],
+      ['light', 'bright'],
+    ] as const) {
+      await act(async () => {
+        root!.render(<DesignStage alert={alert} scene={scene} still />)
+      })
+      const layer = host.querySelector(`[data-backdrop-layer="${expected}"]`)
+      expect(layer, scene).toBeTruthy()
+      expect(layer?.querySelector('svg'), scene).toBeTruthy()
+    }
+
+    await act(async () => {
+      root!.render(<DesignStage alert={alert} scene="checker" still />)
+    })
+    const checker = host.querySelector('[data-backdrop-layer="checker"]')
+    expect(checker).toBeTruthy()
+
+    await act(async () => {
+      root!.render(<DesignStage alert={alert} scene="colour" colour="#123456" still />)
+    })
+    const colourLayer = host.querySelector<HTMLElement>('[data-testid="backdrop-colour"]')
+    expect(colourLayer?.style.backgroundColor).toBe('rgb(18, 52, 86)')
+  })
+
+  it('keeps empty-state text readable in a high-contrast pill over Bright snow', async () => {
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+
+    await act(async () => {
+      root!.render(<DesignStage alert={null} scene="bright" />)
+    })
+    const msg = host.querySelector('p')
+    expect(msg?.textContent).toContain('Nothing to preview for this event yet.')
+    expect(msg?.className).toContain('text-white')
+    expect(msg?.className).toContain('bg-[#0b0f14]')
+  })
+})

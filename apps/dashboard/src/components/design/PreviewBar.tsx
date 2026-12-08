@@ -1,16 +1,17 @@
-// The bar under the editor's preview (owner pick A, 6 Dec): the backdrop (four colour dots and
-// a rainbow dot that opens the rest), the sound switch, and the choice of how the preview
-// behaves: Live (the alert stays on screen and updates as you edit) or Play once (it plays in
-// once, and plays again only when you press it).
+// The bar under the editor's preview (owner pick A, 6 Dec): the backdrop (three mountain
+// swatches first, four chroma/contrast colour dots, and a rainbow dot that opens the rest), the
+// sound switch, and the choice of how the preview behaves: Live (the alert stays on screen and
+// updates as you edit) or Play once (it plays in once, and plays again only when you press it).
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { Broadcast, Play, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react'
 import { IconButton, cx } from '@ferrocast/ui'
 import type { Scene } from './DesignStage'
 import { BackdropColour } from './BackdropColour'
-import type { PreviewMode } from '../../lib/preview-prefs'
+import { CANVAS_BACKDROPS, type CanvasBackdropId } from '../stage/backdrop'
+import { normalizePreviewScene, type PreviewMode } from '../../lib/preview-prefs'
 
-/** The quick backdrops: the colours an alert most often has to read on. */
+/** The quick flat-colour backdrops: chroma and contrast checks. */
 export const BACKDROP_DOTS = [
   { name: 'white', hex: '#ffffff' },
   { name: 'black', hex: '#000000' },
@@ -18,11 +19,49 @@ export const BACKDROP_DOTS = [
   { name: 'blue', hex: '#3a5f8a' },
 ] as const
 
-const SCENES: { id: Scene; label: string }[] = [
-  { id: 'game', label: 'Game' },
-  { id: 'light', label: 'Bright' },
-  { id: 'checker', label: 'Clear' },
-]
+const MOUNTAIN_IDS = ['bright', 'mixed', 'dark'] as const
+type MountainBackdropId = (typeof MOUNTAIN_IDS)[number]
+
+/** Mountain scene swatches shown first in the alert preview bar (default Bright snow first). */
+export const MOUNTAIN_BACKDROPS = MOUNTAIN_IDS.map(
+  (id) => CANVAS_BACKDROPS.find((b) => b.id === id)!,
+)
+
+const SCENE_OPTIONS = (['bright', 'mixed', 'dark', 'checker'] as const).map(
+  (id) => CANVAS_BACKDROPS.find((b) => b.id === id)!,
+)
+
+const BACKDROP_SWATCH_STYLE: Readonly<Record<CanvasBackdropId, CSSProperties>> = {
+  bright: {
+    backgroundImage: [
+      'radial-gradient(115% 68% at 78% 102%, #6d8cb0 50%, transparent 52%)',
+      'radial-gradient(130% 72% at 22% 104%, #9fb9d4 50%, transparent 52%)',
+      'linear-gradient(155deg, #f8fbff 0%, #d4e6f7 58%, #bfd4ea 100%)',
+    ].join(', '),
+  },
+  mixed: {
+    backgroundImage: [
+      'radial-gradient(115% 68% at 78% 102%, #0e1422 50%, transparent 52%)',
+      'radial-gradient(130% 72% at 22% 104%, #273452 50%, transparent 52%)',
+      'linear-gradient(155deg, #2b3c5e 0%, #7d6272 55%, #38486c 100%)',
+    ].join(', '),
+  },
+  dark: {
+    backgroundImage: [
+      'radial-gradient(115% 68% at 78% 102%, #050811 50%, transparent 52%)',
+      'radial-gradient(130% 72% at 22% 104%, #11192f 50%, transparent 52%)',
+      'linear-gradient(155deg, #0b1222 0%, #192b4d 58%, #17223d 100%)',
+    ].join(', '),
+  },
+  checker: {
+    backgroundImage:
+      'repeating-conic-gradient(var(--fc-surface-3) 0% 25%, var(--fc-surface-2) 0% 50%)',
+    backgroundSize: '8px 8px',
+  },
+}
+
+const isMountainBackdrop = (id: CanvasBackdropId | 'colour'): id is MountainBackdropId =>
+  id === 'bright' || id === 'mixed' || id === 'dark'
 
 export function PreviewBar({
   scene,
@@ -72,24 +111,47 @@ export function PreviewBar({
       document.removeEventListener('keydown', esc)
     }
   }, [open])
-  const dot = scene === 'colour' ? colour.toLowerCase() : null
-  const custom = scene !== 'colour' || !BACKDROP_DOTS.some((d) => d.hex === dot)
+  const resolvedScene = normalizePreviewScene(scene)
+  const mountain = isMountainBackdrop(resolvedScene) ? resolvedScene : null
+  const dot = resolvedScene === 'colour' ? colour.toLowerCase() : null
+  const custom =
+    !mountain && (resolvedScene !== 'colour' || !BACKDROP_DOTS.some((d) => d.hex === dot))
   const ring = 'outline outline-2 outline-offset-2 outline-accent-text'
   return (
     <div
       data-testid="preview-bar"
       className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-t border-line py-3"
     >
-      <div ref={wrap} className="relative flex min-h-9 items-center gap-2.5">
+      <div ref={wrap} className="relative flex min-h-9 min-w-0 flex-wrap items-center gap-2.5">
         <span id={`${id}-l`} className="mr-0.5 text-[14.5px] font-semibold text-text-2">
           Backdrop
         </span>
-        <div role="group" aria-labelledby={`${id}-l`} className="flex items-center gap-2.5">
+        <div
+          role="group"
+          aria-labelledby={`${id}-l`}
+          className="flex flex-wrap items-center gap-2 sm:gap-2.5"
+        >
+          {MOUNTAIN_BACKDROPS.map((b) => (
+            <button
+              key={b.id}
+              type="button"
+              aria-label={`Backdrop ${b.label}`}
+              title={b.label}
+              aria-pressed={mountain === b.id}
+              onClick={() => onScene(b.id)}
+              style={BACKDROP_SWATCH_STYLE[b.id]}
+              className={cx(
+                'fc-press size-6 shrink-0 rounded-full border border-line-strong max-[899px]:size-8',
+                mountain === b.id && ring,
+              )}
+            />
+          ))}
           {BACKDROP_DOTS.map((d) => (
             <button
               key={d.hex}
               type="button"
               aria-label={`Backdrop ${d.name}`}
+              title={d.name}
               aria-pressed={dot === d.hex}
               onClick={() => {
                 onColour(d.hex)
@@ -97,7 +159,7 @@ export function PreviewBar({
               }}
               style={{ backgroundColor: d.hex }}
               className={cx(
-                'fc-press size-6 shrink-0 rounded-full border border-black/25 max-[899px]:size-8',
+                'fc-press size-6 shrink-0 rounded-full border border-line-strong max-[899px]:size-8',
                 dot === d.hex && ring,
               )}
             />
@@ -126,21 +188,26 @@ export function PreviewBar({
             aria-label="More backdrops"
             className="absolute bottom-full left-0 z-20 mb-2 flex w-72 flex-col gap-3 rounded-panel border border-line-strong bg-surface-1 p-3 shadow-pop"
           >
-            <div className="flex gap-1.5">
-              {SCENES.map((s) => (
+            <div className="grid grid-cols-2 gap-1.5">
+              {SCENE_OPTIONS.map((s) => (
                 <button
                   key={s.id}
                   type="button"
-                  aria-pressed={scene === s.id}
+                  aria-pressed={resolvedScene === s.id}
                   onClick={() => onScene(s.id)}
                   className={cx(
-                    'fc-press h-9 flex-1 rounded-control border px-1 text-[13px] font-semibold leading-tight',
-                    scene === s.id
+                    'fc-press flex h-9 items-center gap-2 rounded-control border px-2 text-left text-[13px] font-semibold leading-tight whitespace-nowrap',
+                    resolvedScene === s.id
                       ? 'fc-picked border-transparent'
-                      : 'border-line text-text-2 hover:border-line-strong',
+                      : 'border-line text-text-2 hover:border-line-strong hover:text-text',
                   )}
                 >
-                  {s.label}
+                  <span
+                    aria-hidden="true"
+                    className="size-4 shrink-0 rounded-full border border-line-strong"
+                    style={BACKDROP_SWATCH_STYLE[s.id]}
+                  />
+                  <span>{s.label}</span>
                 </button>
               ))}
             </div>

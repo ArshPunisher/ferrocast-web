@@ -11,8 +11,10 @@ import { useReducedMotion } from 'motion/react'
 import { buildDesignAlert, playBuiltin, type DesignAlert } from '@ferrocast/overlays'
 import type { RenderedAlert } from '@ferrocast/api'
 import { cx } from '@ferrocast/ui'
+import { CanvasBackdropLayer, type CanvasBackdropId } from '../stage/backdrop'
+import { DEFAULT_PREVIEW_SCENE, normalizePreviewScene } from '../../lib/preview-prefs'
 
-export type Scene = 'game' | 'light' | 'checker' | 'colour'
+export type Scene = CanvasBackdropId | 'colour' | 'game' | 'light'
 
 export interface StageTick {
   phase: 'idle' | 'in' | 'hold' | 'out'
@@ -64,7 +66,8 @@ function Backdrop({
         style={{ backgroundImage: `url("${shot.replace(/["\\]/g, '')}")` }}
       />
     )
-  if (scene === 'colour')
+  const resolved = normalizePreviewScene(scene)
+  if (resolved === 'colour')
     return (
       <div
         aria-hidden="true"
@@ -73,27 +76,7 @@ function Backdrop({
         style={{ backgroundColor: colour ?? '#181818' }}
       />
     )
-  if (scene === 'checker')
-    return (
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 bg-[repeating-conic-gradient(#2a2e36_0%_25%,#1c1f25_0%_50%)] [background-size:24px_24px]"
-      />
-    )
-  if (scene === 'light')
-    return (
-      <div aria-hidden="true" className="absolute inset-0 overflow-hidden bg-[#c9d6e3]">
-        <div className="absolute -top-1/4 -left-1/4 h-3/4 w-3/4 rounded-full bg-[radial-gradient(circle,rgb(255_255_255/0.85),transparent_65%)]" />
-        <div className="absolute -right-1/5 -bottom-1/3 h-3/4 w-2/3 rounded-full bg-[radial-gradient(circle,rgb(120_170_110/0.6),transparent_65%)]" />
-      </div>
-    )
-  return (
-    <div aria-hidden="true" className="absolute inset-0 overflow-hidden bg-[#0d1016]">
-      <div className="absolute -top-1/4 -left-1/4 h-3/4 w-3/4 rounded-full bg-[radial-gradient(circle,rgb(64_92_160/0.55),transparent_65%)]" />
-      <div className="absolute -right-1/5 -bottom-1/3 h-3/4 w-2/3 rounded-full bg-[radial-gradient(circle,rgb(150_90_60/0.4),transparent_65%)]" />
-      <div className="absolute inset-x-0 bottom-0 h-1/3 bg-[linear-gradient(to_top,rgb(10_12_16/0.9),transparent)]" />
-    </div>
-  )
+  return <CanvasBackdropLayer backdrop={resolved} showGrid={resolved === 'checker'} />
 }
 
 /**
@@ -103,7 +86,7 @@ function Backdrop({
  */
 export function DesignStage({
   alert,
-  scene = 'game',
+  scene = DEFAULT_PREVIEW_SCENE,
   colour,
   shot = null,
   autoplay = false,
@@ -567,7 +550,7 @@ export function DesignStage({
   return (
     <figure
       className={cx(
-        'relative m-0 overflow-hidden rounded-panel border border-line bg-black',
+        'relative m-0 overflow-hidden rounded-panel border border-line bg-surface-2',
         className,
       )}
       aria-label={label}
@@ -598,9 +581,11 @@ export function DesignStage({
           data-playing={playing ? 'true' : undefined}
         />
         {!alert?.design && (
-          <p className="absolute inset-0 flex items-center justify-center text-sm text-white/70">
-            Nothing to preview for this event yet.
-          </p>
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
+            <p className="m-0 rounded-full border border-white/25 bg-[#0b0f14]/90 px-4 py-1.5 text-center text-sm font-medium text-white shadow-sm">
+              Nothing to preview for this event yet.
+            </p>
+          </div>
         )}
       </div>
       {children}
