@@ -12,6 +12,7 @@ import {
 afterEach(() => {
   vi.restoreAllMocks()
   localStorage.clear()
+  delete (window as { __FERROCAST__?: unknown }).__FERROCAST__
   setInternational(false)
 })
 
@@ -61,6 +62,20 @@ describe('the unpaid checkout', () => {
     expect(loadPending()).toBeNull()
     put({ ...good, checkout_url: 'https://user:pw@ferrocast.clearcraftlabs.com/x' })
     expect(loadPending()).toBeNull()
+    put({ ...good, checkout_url: 'https://evil.example/pay' })
+    expect(loadPending()).toBeNull()
+    expect(localStorage.getItem('fc.pendingCheckout')).toBeNull()
+    put({ ...good, checkout_url: 'https://relay.test/checkout/?_ptxn=txn_1' })
+    expect(loadPending()).toBeNull()
+    ;(window as { __FERROCAST__?: unknown }).__FERROCAST__ = {
+      api: 'https://relay.test/r',
+      remote: true,
+    }
+    put({ ...good, checkout_url: 'https://relay.test/checkout/?_ptxn=txn_1' })
+    expect(loadPending()).toMatchObject({
+      checkout_url: 'https://relay.test/checkout/?_ptxn=txn_1',
+    })
+    delete (window as { __FERROCAST__?: unknown }).__FERROCAST__
     put({ ...good, plan: 'weekly' })
     expect(loadPending()).toBeNull()
     localStorage.setItem('fc.pendingCheckout', '{not json')

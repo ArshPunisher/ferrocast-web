@@ -6,6 +6,7 @@
 // is checked again as an https page when read back.
 
 import { sanitizeBillingUrl, type CheckoutGateway, type ProPlan } from '@ferrocast/api'
+import { relayOrigin } from './account-status'
 
 const GATEWAY_KEY = 'fc.payGateway'
 const PENDING_KEY = 'fc.pendingCheckout'
@@ -64,12 +65,13 @@ export function clearPending(): void {
 }
 
 /** The unpaid checkout, if one is still fresh and its address is a safe https page. */
-export function loadPending(now = Date.now()): PendingCheckout | null {
+export function loadPending(now = Date.now(), relayBase = relayOrigin()): PendingCheckout | null {
   try {
     const raw = store()?.getItem(PENDING_KEY)
     if (!raw) return null
     const v = JSON.parse(raw) as Partial<PendingCheckout> | null
-    const url = typeof v?.checkout_url === 'string' ? sanitizeBillingUrl(v.checkout_url) : null
+    const url =
+      typeof v?.checkout_url === 'string' ? sanitizeBillingUrl(v.checkout_url, relayBase) : null
     const fresh = typeof v?.at === 'number' && now - v.at >= 0 && now - v.at < PENDING_TTL_MS
     if (!url || !fresh || (v?.plan !== 'monthly' && v?.plan !== 'yearly')) {
       clearPending()

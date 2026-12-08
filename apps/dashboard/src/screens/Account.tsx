@@ -34,6 +34,7 @@ import { LoadError } from '../components/Panel'
 import { useClient } from '../lib/hooks'
 import {
   accountApi,
+  refreshAccount,
   reloadAccount,
   useAccount,
   useAccountLoadFailed,
@@ -42,6 +43,7 @@ import {
 import { isTestGrant, publishPro, useProStatus } from '../lib/pro-status'
 import { href } from '../lib/router'
 import { externalLink } from '../lib/external'
+import { internationalOn } from '../lib/international'
 import { BillingError, openBillingPage } from '../components/billing'
 import { day } from '../components/pro'
 import { CodeInline } from '../components/account/CodeInline'
@@ -146,6 +148,15 @@ function NotSignedIn({ view }: { view: AccountView }) {
   )
 }
 
+function accountPlanIsComp(p: NonNullable<AccountView['pro']>): boolean {
+  return (
+    p.source === 'grant' ||
+    p.gateway === 'comp' ||
+    p.plan === 'comp' ||
+    !!p.subscription_id?.startsWith('comp_')
+  )
+}
+
 function SignedIn({ view }: { view: AccountView }) {
   const proView = useProStatus()
   const [signingOut, setSigningOut] = useState(false)
@@ -153,53 +164,68 @@ function SignedIn({ view }: { view: AccountView }) {
   const web = !!webApi()
   // The account's Pro; in the app this PC's own Pro counts too (bought before signing in).
   const pro = accountIsPro(view) || (!web && !!proView?.active)
-  // In the app the buttons below act on this PC's subscription, so when it has one, the plan
-  // wording comes from the same subscription (not from a different account plan).
-  const pcOwnsPlan = !web && !!proView?.active && !!proView.subscription_id
-  const plan = view.pro?.active && !pcOwnsPlan ? view.pro : null
-  const planName =
-    plan?.plan === 'yearly'
-      ? 'Yearly'
-      : plan?.plan === 'monthly'
-        ? 'Monthly'
-        : proView?.plan === 'yearly'
-          ? 'Yearly'
-          : proView?.plan === 'monthly'
-            ? 'Monthly'
-            : 'Pro'
+  // In the app the buttons below act on this PC's subscription, so only claim PC ownership when
+  // that subscription matches what the billing card displays.
+  const pcOwnsPlan =
+    !web &&
+    !!proView?.subscription_id &&
+    (proView.active || !view.pro?.active || proView.subscription_id === view.pro.subscription_id)
+  const plan = !pcOwnsPlan && (view.pro?.active || view.pro?.subscription_id) ? view.pro : null
+  const planCode = plan ? plan.plan : !web ? proView?.plan : null
+  const planName = planCode === 'yearly' ? 'Yearly' : planCode === 'monthly' ? 'Monthly' : 'Pro'
+  const status = plan ? plan.status : !web ? (proView?.status ?? null) : null
+  const pastDue = status === 'past_due'
+  const paused = status === 'paused'
+  const stopped = plan ? plan.cancel_at_period_end : !web ? !!proView?.cancel_at_period_end : false
+  const ended =
+    ['cancelled', 'completed', 'expired', 'halted'].includes(status ?? '') || (pastDue && !pro)
+  const endSource = plan ?? (!web ? proView : null)
   const ends =
-    plan?.current_end ?? plan?.access_until ?? proView?.current_end ?? proView?.access_until ?? null
-  const renews = plan
-    ? plan.renews && !plan.cancel_at_period_end
-    : !!proView && !proView.cancel_at_period_end
+    (pastDue || stopped
+      ? (endSource?.access_until ?? endSource?.current_end)
+      : (endSource?.current_end ?? endSource?.access_until)) ?? null
+  const renews =
+    !pastDue && !paused && !ended && !stopped && (plan ? plan.renews : !web && !!proView)
+  const canCancel =
+    !stopped && !paused && !ended && (plan ? plan.renews || pastDue : !web && !!proView)
   const when = isForever(ends)
     ? 'never ends'
-    : ends
-      ? `${renews ? 'renews' : 'ends'} ${day(ends)}`
-      : ''
+    : pastDue
+      ? ends
+        ? `payment due, ends ${day(ends)}`
+        : 'payment due'
+      : ends
+        ? `${renews ? 'renews' : 'ends'} ${day(ends)}`
+        : ''
   const name = accountName(view.account)
-  // The subscription behind the plan: this account's on the web, this PC's in the app.
+  // The subscription behind the displayed plan: on the web `view.pro`; in the app only `proView`
+  // can be managed directly (other PC/account plans stay read-only unless it's this PC's own sub).
   const sub: Sub | null = web
     ? plan
       ? {
           id: plan.subscription_id,
           gateway: plan.gateway ?? null,
           status: plan.status,
-          comp:
-            plan.source === 'grant' ||
-            plan.gateway === 'comp' ||
-            plan.plan === 'comp' ||
-            !!plan.subscription_id?.startsWith('comp_'),
+          comp: accountPlanIsComp(plan),
         }
       : null
-    : proView?.subscription_id
+    : pcOwnsPlan && proView?.subscription_id
       ? {
           id: proView.subscription_id,
           gateway: proView.gateway ?? null,
           status: proView.status,
           comp: isTestGrant(proView),
         }
-      : null
+      : plan
+        ? {
+            id: null,
+            gateway: plan.gateway ?? null,
+            status: plan.status,
+            comp: accountPlanIsComp(plan),
+          }
+        : null
+  const showBilling =
+    pro || (!!sub?.id && !sub.comp && (!web || internationalOn() || !!sub.gateway))
   return (
     <>
       <header
@@ -260,11 +286,17 @@ function SignedIn({ view }: { view: AccountView }) {
         </div>
       </header>
 
-      {pro && (
+      {showBilling && (
         <Billing
           planName={planName}
+          pro={pro}
+          pastDue={pastDue}
+          paused={paused}
           ends={ends}
           renews={renews}
+          canCancel={canCancel}
+          stopped={stopped}
+          ended={ended}
           pcs={view.pcs ?? null}
           web={web}
           sub={sub}
@@ -349,17 +381,38 @@ function receiptsLine(g: ProGateway | null): string {
   return 'Each receipt is emailed to you. All of them are on the billing page.'
 }
 
+function isMissingWebRoute(web: boolean, e: unknown): boolean {
+  return (
+    web &&
+    e instanceof ApiError &&
+    e.status === 404 &&
+    (e.code === 'not_found' || e.code === 'http_404')
+  )
+}
+
 function Billing({
   planName,
+  pro,
+  pastDue,
+  paused,
   ends,
   renews,
+  canCancel,
+  stopped,
+  ended,
   pcs,
   web,
   sub,
 }: {
   planName: string
+  pro: boolean
+  pastDue: boolean
+  paused: boolean
   ends: number | null
   renews: boolean
+  canCancel: boolean
+  stopped: boolean
+  ended: boolean
   pcs: number | null
   web: boolean
   sub: Sub | null
@@ -371,8 +424,9 @@ function Billing({
   const [notice, setNotice] = useState('')
   const [error, setError] = useState<unknown>(null)
   const [cancelError, setCancelError] = useState<unknown>(null)
-  const manageable = !!sub?.id && !sub.comp
-  const pastDue = sub?.status === 'past_due'
+  const [webUnavailable, setWebUnavailable] = useState(false)
+  const legacyWebOnly = web && !internationalOn() && !sub?.gateway
+  const manageable = !!sub?.id && !sub.comp && !legacyWebOnly && !webUnavailable
   // The web talks to the relay with the account's session, the app to this PC's engine.
   const api = () => webApi() ?? proApi(client)
   const manage = async (want: 'overview' | 'update') => {
@@ -388,7 +442,8 @@ function Billing({
       if (url) setOpened(url)
       else setError(new ApiError(502, 'unsafe_billing_link', 'Unsafe billing page.'))
     } catch (e) {
-      setError(e)
+      if (isMissingWebRoute(web, e)) setWebUnavailable(true)
+      else setError(e)
     } finally {
       setBusy(null)
     }
@@ -398,8 +453,11 @@ function Billing({
     setBusy('refresh')
     setError(null)
     try {
-      if (!web) publishPro(await proApi(client).refresh())
-      await reloadAccount(true)
+      if (web) await refreshAccount()
+      else {
+        publishPro(await proApi(client).refresh())
+        await reloadAccount(true)
+      }
       setNotice('Status refreshed.')
     } catch (e) {
       setError(e)
@@ -427,8 +485,13 @@ function Billing({
       setNotice(`Renewal stopped.${until}`)
       toast({ tone: 'ok', message: `Renewal stopped.${until}` })
     } catch (e) {
-      // A failed call keeps the question open: say why, inside it.
-      setCancelError(e)
+      if (isMissingWebRoute(web, e)) {
+        setConfirm(false)
+        setWebUnavailable(true)
+      } else {
+        // A failed call keeps the question open: say why, inside it.
+        setCancelError(e)
+      }
     } finally {
       setBusy(null)
     }
@@ -452,23 +515,41 @@ function Billing({
             Your renewal payment didn’t go through.
           </p>
           <p className="text-[14px] text-text-2">
-            {ends
-              ? `Pro keeps working until ${day(ends)}. Update your payment method to keep it.`
-              : 'Update your payment method to keep Pro.'}
+            {pro
+              ? ends
+                ? `Pro keeps working until ${day(ends)}. Update your payment method to keep it.`
+                : 'Update your payment method to keep Pro.'
+              : 'Your grace period has ended, so Pro features are off. Update your payment method to get Pro back.'}
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="primary"
-              busy={busy === 'manage'}
-              onClick={() => void manage('update')}
-            >
-              Update payment method
-            </Button>
+            {manageable && (
+              <Button
+                size="sm"
+                variant="primary"
+                busy={busy === 'manage'}
+                onClick={() => void manage('update')}
+              >
+                Update payment method
+              </Button>
+            )}
             <Button size="sm" busy={busy === 'refresh'} onClick={() => void refresh()}>
               Refresh status
             </Button>
           </div>
+        </div>
+      )}
+      {paused && (
+        <div
+          role="status"
+          data-testid="paused-plan"
+          className="flex flex-col gap-1 rounded-[14px] border border-warn bg-warn-soft px-3.5 py-3"
+        >
+          <p className="text-[14.5px] font-semibold text-text">Pro is paused.</p>
+          <p className="text-[14px] text-text-2">
+            {manageable
+              ? 'Pro features are off until you resume it. Open Manage billing to resume.'
+              : 'Pro features are off until you resume it.'}
+          </p>
         </div>
       )}
       <div className="flex flex-col gap-3.5 rounded-[14px] border border-line bg-surface-1 p-4">
@@ -484,9 +565,11 @@ function Billing({
             </dd>
           </div>
           <div>
-            <dt className="text-[13.5px] text-text-3">{renews ? 'Renews' : 'Ends'}</dt>
+            <dt className="text-[13.5px] text-text-3">
+              {paused ? 'Status' : renews ? 'Renews' : ended ? 'Ended' : 'Ends'}
+            </dt>
             <dd className="text-[15.5px] font-semibold text-text">
-              {isForever(ends) ? 'Never' : ends ? day(ends) : 'Not set'}
+              {paused ? 'Paused' : isForever(ends) ? 'Never' : ends ? day(ends) : 'Not set'}
             </dd>
           </div>
           {pcs !== null && (
@@ -496,7 +579,7 @@ function Billing({
             </div>
           )}
         </dl>
-        {!renews && manageable && ends && !isForever(ends) && (
+        {stopped && manageable && ends && !isForever(ends) && (
           <p className="text-[14px] text-text-2" data-testid="renewal-stopped">
             Renewal stopped. Pro stays on until {day(ends)}.
           </p>
@@ -512,7 +595,7 @@ function Billing({
               Manage billing
               <ArrowSquareOut size={15} aria-hidden />
             </Button>
-            {renews && (
+            {canCancel && (
               <Button
                 size="sm"
                 variant="ghost"

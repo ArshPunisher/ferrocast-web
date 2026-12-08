@@ -1,12 +1,24 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { NO_PRO_FEATURES, formatProPrice, type ProView } from '@ferrocast/api'
+import { Toaster, currentToasts, dismissToast } from '@ferrocast/ui'
 import { ProChip } from './ProChip'
 import { PRO_LINE, ProPanelView } from './ProPanel'
 import { href, parseRoute } from '../../lib/router'
 import { setInternational } from '../../lib/international'
-import { accountInitials, proPlanLine } from '../../lib/pro-status'
+import { accountInitials, proPlanLine, resetProStatus } from '../../lib/pro-status'
 import {
+  button,
+  click,
+  field,
+  mountDemo,
+  type,
+  waitFor,
+  type Mounted,
+} from '../../lib/test-harness'
+import {
+  ProSettings,
   canBuyPro,
   canManagePro,
   emailProblem,
@@ -406,5 +418,142 @@ describe('the Pro account chip', () => {
     expect(accountInitials('ålborg gamer')).toBe('ÅG')
     expect(accountInitials('___')).toBe('FC')
     expect(accountInitials('')).toBe('FC')
+  })
+})
+
+describe('ProSettings interactions', () => {
+  let m: Mounted | null = null
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    await m?.unmount()
+    m = null
+    for (const t of currentToasts()) dismissToast(t.id)
+    resetProStatus()
+    setInternational(false)
+  })
+
+  it('Restore uses describeProError so Razorpay hints never leak', async () => {
+    m = await mountDemo(
+      <>
+        <ProSettings />
+        <Toaster />
+      </>,
+      { pro: { salesOpen: true } },
+      (_c, e) => {
+        e.addFault({
+          path: '/api/v1/pro/restore',
+          method: 'POST',
+          status: 404,
+          code: 'not_found',
+          message: 'We couldn’t find Ferrocast Pro with that subscription id and email.',
+          hint: 'Check the id (sub_…) in Razorpay’s email, and use the email you gave at checkout.',
+        })
+      },
+    )
+    await waitFor(() => !!button(m!.host, 'Already have Pro?'), 'restore toggle')
+    await click(button(m.host, 'Already have Pro?'))
+    await type(field(m.host, 'Subscription id'), 'sub_Wrong0001')
+    await type(field(m.host, 'Email you used at checkout'), 'noor@example.com')
+    await click(button(m.host, 'Move Pro here'))
+    await waitFor(
+      () => /Check the sub_ id in your receipt/.test(document.body.textContent ?? ''),
+      'gateway-neutral restore hint',
+    )
+    expect(document.body.textContent).not.toMatch(/Razorpay/)
+  })
+
+  it('StatusCard Manage and Check again use describeProError', async () => {
+    m = await mountDemo(
+      <>
+        <ProSettings />
+        <Toaster />
+      </>,
+      { pro: { active: true, gateway: 'paddle' } },
+      (_c, e) => {
+        e.addFault({
+          path: '/api/v1/pro/manage',
+          method: 'POST',
+          status: 502,
+          code: 'paddle_unavailable',
+          message: 'Down.',
+        })
+        e.addFault({
+          path: '/api/v1/pro/refresh',
+          method: 'POST',
+          status: 503,
+          code: 'billing_unavailable',
+          message: 'Down.',
+        })
+      },
+    )
+    await waitFor(() => !!button(m!.host, 'Manage'), 'Manage button')
+    await click(button(m.host, 'Manage'))
+    await waitFor(
+      () => /Paying in US\$ isn’t reachable right now\./.test(document.body.textContent ?? ''),
+      'manage pro error',
+    )
+    await click(button(m.host, 'Check again'))
+    await waitFor(
+      () => /Billing is offline for now\./.test(document.body.textContent ?? ''),
+      'refresh pro error',
+    )
+  })
+
+  it('CodeField rejects a US$-only discount during an INR sale when US$ selling is off, and accepts it when on', async () => {
+    setInternational(false)
+    m = await mountDemo(
+      <>
+        <ProSettings />
+        <Toaster />
+      </>,
+      { pro: { salesOpen: true, sale: true } },
+    )
+    await waitFor(() => !!button(m!.host, 'Have a code?'), 'code toggle')
+    await click(button(m.host, 'Have a code?'))
+    await type(field(m.host, 'Code'), 'DEMO-SAVE20')
+    await click(button(m.host, 'Apply code'))
+    await waitFor(
+      () => /Today’s price is already lower/.test(m!.host.textContent ?? ''),
+      'rejected INR-only',
+    )
+    expect(document.body.textContent).not.toContain('Code DEMO-SAVE20 applied')
+
+    await m.unmount()
+    setInternational(true)
+    m = await mountDemo(
+      <>
+        <ProSettings />
+        <Toaster />
+      </>,
+      { pro: { salesOpen: true, sale: true, country: 'US' } },
+    )
+    await waitFor(() => !!button(m!.host, 'Have a code?'), 'code toggle 2')
+    await click(button(m.host, 'Have a code?'))
+    await type(field(m.host, 'Code'), 'DEMO-SAVE20')
+    await click(button(m.host, 'Apply code'))
+    await waitFor(() => /US\$10\.40/.test(m!.host.textContent ?? ''), 'applied USD')
+  })
+
+  it('Checkout.pay ignores a double-click while a checkout call is in flight', async () => {
+    setInternational(true)
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    m = await mountDemo(<ProSettings />, {
+      pro: { salesOpen: true, country: 'US' },
+      latencyMs: 60,
+    })
+    const req = vi.spyOn(m.client, 'request')
+    await waitFor(() => !!button(m!.host, 'Continue'), 'Continue')
+    await click(button(m.host, 'Continue'))
+    await type(field(m.host, 'Email'), 'noor@example.com')
+    await click(button(m.host, 'Review'))
+    await waitFor(() => !!button(m!.host, /^Pay /), 'Pay button')
+    const payBtn = button(m.host, /^Pay /)!
+    await act(async () => {
+      payBtn.click()
+      payBtn.click()
+    })
+    await waitFor(() => /Waiting for payment/.test(m!.host.textContent ?? ''), 'waiting')
+    const checkouts = req.mock.calls.filter((c) => String(c[1]).endsWith('/pro/checkout'))
+    expect(checkouts).toHaveLength(1)
   })
 })

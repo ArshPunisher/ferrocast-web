@@ -18,6 +18,7 @@ import { publishPro } from './pro-status'
 
 let current: AccountView | null = null
 let loading: Promise<void> | null = null
+let inFlight: { fresh: boolean; raw: Promise<AccountView | null> } | null = null
 /** The first read of the account failed (nothing known yet): the Account page says so. */
 let loadFailed = false
 let poll: ReturnType<typeof setTimeout> | null = null
@@ -56,7 +57,9 @@ export function publishAccount(v: AccountView | null): void {
 export function resetAccount(): void {
   current = null
   loading = null
+  inFlight = null
   loadFailed = false
+  lastAsked = 0
   api = null
   if (poll) clearTimeout(poll)
   poll = null
@@ -82,6 +85,11 @@ export function onWebHost(): boolean {
   return window.__FERROCAST__?.remote === true
 }
 
+/** The relay's origin when running on the web host, else undefined. */
+export function relayOrigin(): string | undefined {
+  return typeof window !== 'undefined' && onWebHost() ? serverOrigin() : undefined
+}
+
 /** The account API for this dashboard (the app's engine, or the web host's relay). */
 export function accountApi(): AccountApi | null {
   if (api) return api
@@ -103,29 +111,52 @@ export function webApi(): WebAccountApi | null {
 /** Each ask's number: only the latest one's answer is shown (a slow one can't overwrite it). */
 let asking = 0
 
-export async function reloadAccount(fresh = false): Promise<AccountView | null> {
-  const a = accountApi()
-  if (!a) return null
+function startStatus(a: AccountApi, fresh: boolean): Promise<AccountView | null> {
+  if (inFlight && (inFlight.fresh || !fresh || a.where === 'web')) return inFlight.raw
   const mine = ++asking
   // Asking again after a failure: show loading, so a second failure is seen to be a new answer.
   if (loadFailed && !current) {
     loadFailed = false
     subs.forEach((f) => f())
   }
+  lastAsked = Date.now()
+  const raw = a
+    .status(fresh)
+    .then((v) => {
+      if (mine !== asking) return current
+      publishAccount(v)
+      return v
+    })
+    .finally(() => {
+      if (inFlight?.raw === raw) inFlight = null
+    })
+  inFlight = { fresh, raw }
+  return raw
+}
+
+export async function reloadAccount(fresh = false): Promise<AccountView | null> {
+  const a = accountApi()
+  if (!a) return null
+  const hadInFlight = !!inFlight
+  const beforeAsking = asking
   try {
-    const v = await a.status(fresh)
-    if (mine !== asking) return current
-    publishAccount(v)
-    return v
+    return await startStatus(a, fresh)
   } catch {
     // Quiet: the account bar keeps what it last knew (or stays hidden). The Account page,
     // when there is nothing known, offers Try again.
-    if (mine === asking && !current) {
+    if (!hadInFlight && beforeAsking + 1 === asking && !current) {
       loadFailed = true
       subs.forEach((f) => f())
     }
     return current
   }
+}
+
+/** Refreshes the account and throws on failure (for interactive status buttons). */
+export async function refreshAccount(fresh = true): Promise<AccountView | null> {
+  const a = accountApi()
+  if (!a) return null
+  return startStatus(a, fresh)
 }
 
 /** True when the account could not be read and nothing is known yet. */

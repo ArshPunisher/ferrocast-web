@@ -179,6 +179,7 @@ export function renewalLine(p: ProView): string {
       ? `Renewal payment didn’t go through. On until ${day(end)}.`
       : 'Renewal payment didn’t go through.'
   if (p.status === 'pending') return end ? `Renewal is being retried. On until ${day(end)}.` : ''
+  if (p.status === 'paused') return 'Pro is paused.'
   return p.current_end ? `Renews ${day(p.current_end)}.` : ''
 }
 
@@ -200,14 +201,19 @@ function toPlan() {
 
 /** When an account's plan renews or ends ('' when no date is known: never "Ends ."). */
 export function accountPlanLine(p: {
+  status?: string | null
   cancel_at_period_end: boolean
   access_until: number | null
   current_end: number | null
 }): string {
-  if (p.cancel_at_period_end) {
-    const end = p.access_until ?? p.current_end
-    return end ? `Ends ${day(end)}.` : ''
-  }
+  const end = p.access_until ?? p.current_end
+  if (p.cancel_at_period_end) return end ? `Ends ${day(end)}.` : ''
+  if (p.status === 'past_due')
+    return end
+      ? `Renewal payment didn’t go through. On until ${day(end)}.`
+      : 'Renewal payment didn’t go through.'
+  if (p.status === 'pending') return end ? `Renewal is being retried. On until ${day(end)}.` : ''
+  if (p.status === 'paused') return 'Pro is paused.'
   if (isForever(p.access_until)) return 'Never ends.'
   return p.current_end ? `Renews ${day(p.current_end)}.` : ''
 }

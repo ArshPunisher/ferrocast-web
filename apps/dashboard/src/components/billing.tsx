@@ -7,10 +7,14 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { ArrowSquareOut, Warning } from '@phosphor-icons/react'
 import { describeProError, sanitizeBillingUrl, type CheckoutGateway } from '@ferrocast/api'
 import { Button } from '@ferrocast/ui'
+import { relayOrigin } from '../lib/account-status'
 import { externalLink, openExternal } from '../lib/external'
 
 /** Opens a billing page when it is a safe https address. Returns that address, else null. */
-export function openBillingPage(raw: string | null | undefined, relayBase?: string): string | null {
+export function openBillingPage(
+  raw: string | null | undefined,
+  relayBase: string | undefined = relayOrigin(),
+): string | null {
   const url = sanitizeBillingUrl(raw, relayBase)
   if (!url) return null
   return openExternal(url) ? url : null
@@ -162,11 +166,15 @@ export function WaitingForPayment({
     const ask = () => {
       if (!alive || pending.current || Date.now() > until) return
       if (document.visibilityState === 'hidden' || Date.now() - last.current < MIN_GAP_MS) return
-      last.current = Date.now()
-      // Quiet: a failed look just waits for the next one.
+      // Quiet: a failed look just waits for the next one (and never counts against MIN_GAP_MS).
       const p = checkRef.current()
       pending.current = p
-      p.catch(() => undefined).finally(() => {
+      p.then(
+        () => {
+          last.current = Date.now()
+        },
+        () => undefined,
+      ).finally(() => {
         if (pending.current === p) pending.current = null
       })
     }
@@ -181,10 +189,10 @@ export function WaitingForPayment({
     }
   }, [])
 
-  const press = async () => {
+  const press = async (retry = false) => {
     if (busy || checking.current) return
     const existing = pending.current
-    if (!existing && Date.now() - last.current < MIN_GAP_MS) {
+    if (!retry && error == null && !existing && Date.now() - last.current < MIN_GAP_MS) {
       setNote('Just checked. If you finished paying, try again in a few seconds.')
       return
     }
@@ -193,12 +201,10 @@ export function WaitingForPayment({
     setError(null)
     setNote('Checking…')
     const p = existing ?? checkRef.current()
-    if (!existing) {
-      last.current = Date.now()
-      pending.current = p
-    }
+    if (!existing) pending.current = p
     try {
       const paid = await p
+      last.current = Date.now()
       setNote(
         paid
           ? 'Ferrocast Pro is active.'
@@ -234,7 +240,7 @@ export function WaitingForPayment({
         <p role="status" data-testid="waiting-note" className="min-h-5 text-[14px] text-text-2">
           {note}
         </p>
-        {error != null && <BillingError error={error} onRetry={() => void press()} />}
+        {error != null && <BillingError error={error} onRetry={() => void press(true)} />}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Button size="sm" busy={busy} onClick={() => void press()}>
             Check payment status

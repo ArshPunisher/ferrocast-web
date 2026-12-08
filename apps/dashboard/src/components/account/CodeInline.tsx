@@ -2,19 +2,21 @@
 // code turns Pro on here; a discount code lowers the plan prices it's shown with.
 
 import { useId, useState } from 'react'
-import { describeError, proApi, type ProView } from '@ferrocast/api'
+import { describeError, proApi, type ProPricingSource, type ProView } from '@ferrocast/api'
 import { Button, Input, toast } from '@ferrocast/ui'
 import { useClient } from '../../lib/hooks'
 import { publishPro } from '../../lib/pro-status'
-import { day, type Discount } from '../pro'
+import { day, discountApplies, type Discount } from '../pro'
 
 export function CodeInline({
   onDiscount,
   canBuy = true,
+  source,
 }: {
   /** Where a discount code goes (the plans page); without it a discount is explained. */
   onDiscount?: (d: Discount) => void
   canBuy?: boolean
+  source?: ProPricingSource
 }) {
   const pro = proApi(useClient())
   const id = useId()
@@ -39,7 +41,9 @@ export function CodeInline({
         setErr('That code takes money off Pro. Use it on the plans page.')
       } else if (!canBuy) {
         setErr('That code is a discount. It works once Pro is on sale.')
-      } else if (!Object.values(r.prices).some((q) => q.code_applies)) {
+      } else if (
+        !(source ? discountApplies(r, source) : Object.values(r.prices).some((q) => q.code_applies))
+      ) {
         setErr('Today’s price is already lower than this code, so you don’t need it.')
       } else {
         onDiscount(r)

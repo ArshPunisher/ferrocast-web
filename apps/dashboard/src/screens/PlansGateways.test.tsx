@@ -2,7 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetAccount } from '../lib/account-status'
 import { resetProStatus } from '../lib/pro-status'
 import { setInternational } from '../lib/international'
-import { button, click, mountDemo, pageText, waitFor, type Mounted } from '../lib/test-harness'
+import {
+  button,
+  click,
+  field,
+  mountDemo,
+  pageText,
+  type,
+  waitFor,
+  type Mounted,
+} from '../lib/test-harness'
 import { Plans } from './Plans'
 
 let m: Mounted | null = null
@@ -172,6 +181,109 @@ describe('Plans: two ways to pay', () => {
     m = await mountDemo(<Plans />, { pro: { salesOpen: false }, account: 'signed_in' })
     await waitFor(() => /launches after version 1/.test(aside().textContent ?? ''), 'closed note')
     expect(document.querySelector('[data-testid="plans-continue"]')).toBeNull()
+  })
+
+  it('when Pro is on sale but status is paused, past_due or authenticated, shows proSummary instead of launch_note', async () => {
+    for (const [status, match] of [
+      ['paused', /Pro is paused/],
+      ['past_due', /renewal payment didn’t go through/],
+      ['authenticated', /Payment set up/],
+    ] as const) {
+      await m?.unmount()
+      resetAccount()
+      resetProStatus()
+      m = await mountDemo(
+        <Plans />,
+        { pro: { salesOpen: true }, account: 'signed_in' },
+        (client) => {
+          const orig = client.request.bind(client)
+          vi.spyOn(client, 'request').mockImplementation(async (method, path, body) => {
+            if (method === 'GET' && path === '/api/v1/pro') {
+              const base = (await orig(method, path, body)) as Record<string, unknown>
+              return {
+                ...base,
+                active: status === 'past_due',
+                status,
+                subscription_id: 'sub_01x',
+                access_until: Date.UTC(2027, 5, 20, 12),
+              }
+            }
+            return orig(method, path, body)
+          })
+        },
+      )
+      if (status === 'past_due') {
+        await waitFor(() => /You have Pro/.test(aside().textContent ?? ''), 'have pro')
+      } else {
+        await waitFor(() => match.test(aside().textContent ?? ''), `summary for ${status}`)
+        expect(aside().textContent).not.toContain('launches after version 1')
+      }
+    }
+    // Also check non-active past_due (grace expired) in AppChoose:
+    await m?.unmount()
+    resetAccount()
+    resetProStatus()
+    m = await mountDemo(<Plans />, { pro: { salesOpen: true }, account: 'signed_in' }, (client) => {
+      const orig = client.request.bind(client)
+      vi.spyOn(client, 'request').mockImplementation(async (method, path, body) => {
+        if (method === 'GET' && path === '/api/v1/pro') {
+          const base = (await orig(method, path, body)) as Record<string, unknown>
+          return {
+            ...base,
+            active: false,
+            status: 'past_due',
+            subscription_id: 'sub_01x',
+            access_until: Date.UTC(2027, 5, 20, 12),
+          }
+        }
+        return orig(method, path, body)
+      })
+    })
+    await waitFor(
+      () => /renewal payment didn’t go through/.test(aside().textContent ?? ''),
+      'non-active past_due summary',
+    )
+    expect(aside().textContent).not.toContain('launches after version 1')
+  })
+
+  it('moves focus into WaitingForPayment and back to the heading on Choose a different plan', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    m = await mountDemo(<Plans />, {
+      pro: { salesOpen: true, country: 'US' },
+      account: 'signed_in',
+    })
+    await ready()
+    await click(document.querySelector('[data-testid="plans-continue"]'))
+    await waitFor(() => /Waiting for payment/.test(aside().textContent ?? ''), 'waiting')
+    expect(document.activeElement?.textContent).toBe('Waiting for payment')
+    await click(button(aside(), 'Choose a different plan'))
+    await waitFor(() => !!document.querySelector('[data-testid="plans-continue"]'), 'plans again')
+    expect(document.activeElement?.id).toBe('plans-choose')
+  })
+
+  it('CodeInline accepts a US$-only discount during an INR sale when US$ selling is on, and rejects it when off', async () => {
+    m = await mountDemo(<Plans />, {
+      pro: { salesOpen: true, sale: true, country: 'US' },
+      account: 'signed_in',
+    })
+    await ready()
+    await type(field(aside(), 'Have a code?'), 'DEMO-SAVE20')
+    await click(button(aside(), 'Redeem'))
+    await waitFor(() => /US\$10\.40/.test(aside().textContent ?? ''), 'USD discount applied')
+
+    await m.unmount()
+    setInternational(false)
+    m = await mountDemo(<Plans />, {
+      pro: { salesOpen: true, sale: true, country: 'US' },
+      account: 'signed_in',
+    })
+    await ready()
+    await type(field(aside(), 'Have a code?'), 'DEMO-SAVE20')
+    await click(button(aside(), 'Redeem'))
+    await waitFor(
+      () => /Today’s price is already lower/.test(aside().textContent ?? ''),
+      'INR-only rejected',
+    )
   })
 })
 
@@ -430,6 +542,103 @@ describe('Plans on the web', () => {
     expect(open).not.toHaveBeenCalled()
   })
 
+  it('refuses an untrusted https checkout host and never opens it', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    stub(pricesBody(), () =>
+      json(201, {
+        checkout_url: 'https://evil.example/pay',
+        subscription_id: null,
+        plan: 'yearly',
+        amount: 1,
+        currency: 'USD',
+      }),
+    )
+    m = await mountDemo(<Plans />, { account: 'signed_in' })
+    await ready()
+    await click(document.querySelector('[data-testid="plans-continue"]'))
+    await waitFor(() => !!aside().querySelector('[role="alert"]'), 'error')
+    expect(aside().textContent).toMatch(/Couldn’t open a secure billing page/)
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('Check payment status on web shows a real error on 503 instead of lying, and focus does not duplicate GET /v1/account', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    let accountFails = false
+    calls.length = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = new URL(url).pathname
+        const headers = (init?.headers ?? {}) as Record<string, string>
+        calls.push({
+          path,
+          body: init?.body ? JSON.parse(String(init.body)) : null,
+          csrf: headers['X-CSRF-Token'] ?? null,
+        })
+        if (path === '/v1/pro/prices') return json(200, pricesBody())
+        if (path === '/v1/account') {
+          if (accountFails)
+            return json(503, {
+              error: { code: 'billing_unavailable', message: 'Down.', hint: null },
+            })
+          return json(200, {
+            account: {
+              id: 'a',
+              email: 'noor@example.com',
+              name: 'Noor',
+              avatar_url: null,
+              created_at: 0,
+              providers: ['email'],
+            },
+            pro: null,
+            csrf_token: 'csrf9',
+          })
+        }
+        if (path === '/r/v1/pro/checkout')
+          return json(201, {
+            gateway: 'paddle',
+            checkout_url: 'https://relay.test/checkout/?_ptxn=txn_1',
+            subscription_id: null,
+            transaction_id: 'txn_1',
+            plan: 'yearly',
+            amount: 12_900,
+            currency: 'USD',
+          })
+        return json(404, { error: { code: 'not_found', message: 'No.', hint: null } })
+      }),
+    )
+    ;(window as { __FERROCAST__?: unknown }).__FERROCAST__ = {
+      api: 'https://relay.test/r',
+      remote: true,
+    }
+    m = await mountDemo(<Plans />, { account: 'signed_in' })
+    await ready()
+    await click(document.querySelector('[data-testid="plans-continue"]'))
+    await waitFor(() => /Waiting for payment/.test(aside().textContent ?? ''), 'waiting')
+
+    // Focus/visibility return: watchAccount and WaitingForPayment must not duplicate GET /v1/account.
+    const beforeFocus = calls.filter((c) => c.path === '/v1/account').length
+    const realDateNow = Date.now
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(realDateNow() + 25_000)
+    try {
+      window.dispatchEvent(new Event('focus'))
+      document.dispatchEvent(new Event('visibilitychange'))
+      await new Promise((r) => setTimeout(r, 30))
+      const afterFocus = calls.filter((c) => c.path === '/v1/account').length
+      expect(afterFocus - beforeFocus).toBe(1)
+
+      // Make /v1/account fail with 503, advance past MIN_GAP_MS, click Check payment status.
+      nowSpy.mockReturnValue(realDateNow() + 30_000)
+      accountFails = true
+      await click(button(aside(), 'Check payment status'))
+      await waitFor(() => !!aside().querySelector('[role="alert"]'), '503 error')
+      expect(aside().textContent).not.toContain('Payment hasn’t come through yet')
+      expect(aside().textContent).toContain('Billing is offline')
+    } finally {
+      nowSpy.mockRestore()
+    }
+  })
+
   it('before launch it says so and offers no checkout', async () => {
     stub(pricesBody({ sales_open: false }))
     m = await mountDemo(<Plans />, { account: 'signed_in' })
@@ -450,5 +659,65 @@ describe('Plans on the web', () => {
     }
     m = await mountDemo(<Plans />, { account: 'signed_in' })
     await waitFor(() => !!button(aside(), 'Try again'), 'Try again')
+  })
+
+  it('waits for /v1/account before rendering checkout so Continue sends X-CSRF-Token', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    let resolveAccount!: (r: Response) => void
+    calls.length = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = new URL(url).pathname
+        const headers = (init?.headers ?? {}) as Record<string, string>
+        calls.push({
+          path,
+          body: init?.body ? JSON.parse(String(init.body)) : null,
+          csrf: headers['X-CSRF-Token'] ?? null,
+        })
+        if (path === '/v1/pro/prices') return json(200, pricesBody())
+        if (path === '/v1/account')
+          return new Promise<Response>((r) => {
+            resolveAccount = r
+          })
+        if (path === '/r/v1/pro/checkout')
+          return json(201, {
+            gateway: 'paddle',
+            checkout_url: 'https://relay.test/checkout/?_ptxn=txn_1',
+            subscription_id: null,
+            plan: 'yearly',
+            amount: 12_900,
+            currency: 'USD',
+          })
+        return json(404, { error: { code: 'not_found', message: 'No.', hint: null } })
+      }),
+    )
+    ;(window as { __FERROCAST__?: unknown }).__FERROCAST__ = {
+      api: 'https://relay.test/r',
+      remote: true,
+    }
+    m = await mountDemo(<Plans />, { account: 'signed_in' })
+    // Even after /v1/pro/prices resolves, Continue must not render until /v1/account returns csrf_token.
+    await new Promise((r) => setTimeout(r, 30))
+    expect(document.querySelector('[data-testid="plans-continue"]')).toBeNull()
+
+    resolveAccount(
+      json(200, {
+        account: {
+          id: 'a',
+          email: 'noor@example.com',
+          name: 'Noor',
+          avatar_url: null,
+          created_at: 0,
+          providers: ['email'],
+        },
+        pro: null,
+        csrf_token: 'csrf-late',
+      }),
+    )
+    await ready()
+    await click(document.querySelector('[data-testid="plans-continue"]'))
+    await waitFor(() => /Waiting for payment/.test(aside().textContent ?? ''), 'waiting')
+    expect(calls.find((c) => c.path === '/r/v1/pro/checkout')!.csrf).toBe('csrf-late')
   })
 })

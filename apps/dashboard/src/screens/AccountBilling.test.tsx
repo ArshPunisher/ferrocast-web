@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetAccount } from '../lib/account-status'
+import { setInternational } from '../lib/international'
 import { resetProStatus } from '../lib/pro-status'
 import { button, click, mountDemo, pageText, waitFor, type Mounted } from '../lib/test-harness'
 import { Account } from './Account'
@@ -11,6 +12,7 @@ afterEach(async () => {
   delete (window as { __FERROCAST__?: unknown }).__FERROCAST__
   await m?.unmount()
   m = null
+  setInternational(false)
   resetAccount()
   resetProStatus()
 })
@@ -19,7 +21,9 @@ const billing = () => document.querySelector('[aria-labelledby="acct-billing"]')
 const dialog = () => document.querySelector('dialog[open]')
 const ready = () =>
   waitFor(
-    () => !!button(document.body, 'Manage billing') || /Complimentary|managed on/.test(pageText()),
+    () =>
+      !!button(document.body, 'Manage billing') ||
+      /Complimentary|managed on|Manage billing from the Ferrocast app/.test(pageText()),
     'billing',
   )
 
@@ -172,6 +176,115 @@ describe('Account billing in the app', () => {
     expect(button(billing(), 'Cancel renewal')).toBeNull()
     expect(billing().textContent).not.toMatch(/Razorpay|Paddle/)
   })
+
+  it('app past_due prefers access_until over expired current_end and never says Renews, and paused still exposes Manage billing', async () => {
+    const past = Date.UTC(2025, 0, 10, 12)
+    const grace = Date.UTC(2027, 5, 20, 12)
+    m = await mountDemo(<Account />, { account: 'signed_in' }, (client) => {
+      const orig = client.request.bind(client)
+      vi.spyOn(client, 'request').mockImplementation(async (method, path, body) => {
+        if (method === 'GET' && path === '/api/v1/pro') {
+          const base = (await orig(method, path, body)) as Record<string, unknown>
+          return {
+            ...base,
+            active: true,
+            pro: true,
+            status: 'past_due',
+            plan: 'monthly',
+            subscription_id: 'sub_01pastdue',
+            gateway: 'paddle',
+            current_end: past,
+            access_until: grace,
+            cancel_at_period_end: false,
+          }
+        }
+        return orig(method, path, body)
+      })
+    })
+    await waitFor(() => !!document.querySelector('[data-testid="past-due"]'), 'past_due banner')
+    expect(document.body.textContent).not.toMatch(/renews|Renews/)
+    expect(document.body.textContent).not.toContain('2025')
+    expect(billing().textContent).toContain('2027')
+    expect(document.querySelector('[data-testid="past-due"]')?.textContent).toContain('2027')
+    expect(button(billing(), 'Manage billing')).not.toBeNull()
+    expect(button(billing(), 'Update payment method')).not.toBeNull()
+    await m.unmount()
+    resetProStatus()
+    resetAccount()
+
+    m = await mountDemo(<Account />, { account: 'signed_in' }, (client) => {
+      const orig = client.request.bind(client)
+      vi.spyOn(client, 'request').mockImplementation(async (method, path, body) => {
+        if (method === 'GET' && path === '/api/v1/pro') {
+          const base = (await orig(method, path, body)) as Record<string, unknown>
+          return {
+            ...base,
+            active: false,
+            pro: false,
+            status: 'paused',
+            plan: 'monthly',
+            subscription_id: 'sub_01paused',
+            gateway: 'paddle',
+            current_end: past,
+            access_until: past,
+            cancel_at_period_end: false,
+          }
+        }
+        return orig(method, path, body)
+      })
+    })
+    await ready()
+    expect(billing().textContent).toMatch(/paused/i)
+    expect(billing().textContent).not.toMatch(/renews|Renews/)
+    expect(button(billing(), 'Manage billing')).not.toBeNull()
+    expect(button(billing(), 'Cancel renewal')).toBeNull()
+  })
+
+  it('when PC subscription is paused/inactive and account has active Pro, billing does not wire PC actions to account details', async () => {
+    m = await mountDemo(
+      <Account />,
+      {
+        account: 'signed_in',
+        accountPro: {
+          active: true,
+          status: 'active',
+          plan: 'yearly',
+          gateway: 'paddle',
+          currency: 'USD',
+          subscription_id: 'sub_01acctyearly000001',
+          current_end: Date.now() + 200 * 86_400_000,
+        },
+      },
+      (client) => {
+        const orig = client.request.bind(client)
+        vi.spyOn(client, 'request').mockImplementation(async (method, path, body) => {
+          if (method === 'GET' && path === '/api/v1/pro') {
+            const base = (await orig(method, path, body)) as Record<string, unknown>
+            return {
+              ...base,
+              active: false,
+              pro: false,
+              status: 'paused',
+              plan: 'monthly',
+              subscription_id: 'sub_01pcpaused00000001',
+              gateway: 'paddle',
+              current_end: Date.UTC(2025, 0, 10, 12),
+              access_until: Date.UTC(2025, 0, 10, 12),
+              cancel_at_period_end: false,
+            }
+          }
+          return orig(method, path, body)
+        })
+      },
+    )
+    await ready()
+    expect(document.body.textContent).toMatch(/Yearly/)
+    expect(billing().textContent).toContain('Pro, yearly')
+    expect(billing().textContent).not.toMatch(/paused/i)
+    expect(billing().textContent).toContain('Billing is managed on the PC that bought Pro.')
+    expect(button(billing(), 'Cancel renewal')).toBeNull()
+    expect(button(billing(), 'Manage billing')).toBeNull()
+  })
 })
 
 describe('Account billing on the web', () => {
@@ -316,6 +429,123 @@ describe('Account billing on the web', () => {
     m = await mountDemo(<Account />, { account: 'signed_in' })
     await ready()
     await click(button(billing(), 'Manage billing'))
-    await waitFor(() => /sign back in/.test(document.body.textContent ?? ''), 'error')
+    await waitFor(() => /Your sign-in has ended\./.test(document.body.textContent ?? ''), 'error')
+    expect(document.body.textContent).toContain('Sign in again, then try once more.')
+    expect(document.body.textContent).not.toContain(
+      'Open the dashboard again from the Ferrocast app',
+    )
+  })
+
+  it('Refresh status on web shows a real error when /v1/account fails with 503', async () => {
+    let failRefresh = false
+    stub(account({ status: 'past_due' }), {
+      '/v1/account': () =>
+        failRefresh
+          ? json(503, { error: { code: 'billing_unavailable', message: 'Down.', hint: null } })
+          : json(200, account({ status: 'past_due' })),
+    })
+    m = await mountDemo(<Account />, { account: 'signed_in' })
+    await waitFor(() => !!document.querySelector('[data-testid="past-due"]'), 'banner')
+    failRefresh = true
+    await click(button(billing(), 'Refresh status'))
+    await waitFor(() => !!billing().querySelector('[role="alert"]'), 'refresh error')
+    expect(billing().querySelector('[role="alert"]')?.textContent).toContain('Billing is offline')
+    expect(document.body.textContent).not.toContain('Status refreshed.')
+  })
+
+  it('with US$ selling off against a pre-Paddle relay (no gateway), behaves like obs-parity with no Manage/Cancel calls', async () => {
+    setInternational(false)
+    stub({
+      ...account({}),
+      pro: {
+        active: true,
+        source: 'subscription',
+        plan: 'yearly',
+        status: 'active',
+        subscription_id: 'sub_legacy',
+        current_end: Date.now() + 100 * 86_400_000,
+        access_until: Date.now() + 103 * 86_400_000,
+        renews: true,
+        cancel_at_period_end: false,
+      },
+    })
+    m = await mountDemo(<Account />, { account: 'signed_in' })
+    await ready()
+    expect(billing().textContent).toContain('Manage billing from the Ferrocast app on your PC.')
+    expect(button(billing(), 'Manage billing')).toBeNull()
+    expect(button(billing(), 'Cancel renewal')).toBeNull()
+    expect(
+      calls.some(
+        (c) => c.url.includes('/r/v1/pro/manage-link') || c.url.includes('/r/v1/pro/cancel'),
+      ),
+    ).toBe(false)
+  })
+
+  it('handles 404 on web manage-link by falling back to PC-only copy instead of Restore error', async () => {
+    setInternational(true)
+    stub(account({}))
+    m = await mountDemo(<Account />, { account: 'signed_in' })
+    await ready()
+    await click(button(billing(), 'Manage billing'))
+    await waitFor(
+      () => /Manage billing from the Ferrocast app on your PC\./.test(billing().textContent ?? ''),
+      'pc-only fallback',
+    )
+    expect(document.body.textContent).not.toMatch(/subscription id/)
+  })
+
+  it('web past_due prefers access_until and never says Renews; paused and grace-expired keep Manage billing', async () => {
+    const past = Date.UTC(2025, 0, 10, 12)
+    const grace = Date.UTC(2027, 5, 20, 12)
+    stub(account({ status: 'past_due', current_end: past, access_until: grace, renews: true }))
+    m = await mountDemo(<Account />, { account: 'signed_in' })
+    await waitFor(() => !!document.querySelector('[data-testid="past-due"]'), 'banner')
+    expect(document.body.textContent).not.toMatch(/renews|Renews/)
+    expect(document.body.textContent).not.toContain('2025')
+    expect(billing().textContent).toContain('2027')
+    expect(document.querySelector('[data-testid="past-due"]')?.textContent).toContain('2027')
+    expect(button(billing(), 'Manage billing')).not.toBeNull()
+    await m.unmount()
+
+    resetAccount()
+    stub({
+      ...account({
+        active: false,
+        status: 'paused',
+        current_end: past,
+        access_until: past,
+        renews: false,
+      }),
+      plan: 'free',
+    })
+    m = await mountDemo(<Account />, { account: 'signed_in' })
+    await ready()
+    expect(billing().textContent).toMatch(/paused/i)
+    expect(billing().textContent).not.toMatch(/renews|Renews/)
+    expect(button(billing(), 'Manage billing')).not.toBeNull()
+    expect(button(billing(), 'Cancel renewal')).toBeNull()
+    await m.unmount()
+
+    resetAccount()
+    stub({
+      ...account({
+        active: false,
+        status: 'past_due',
+        current_end: past,
+        access_until: past,
+        renews: false,
+      }),
+      plan: 'free',
+    })
+    m = await mountDemo(<Account />, { account: 'signed_in' })
+    await waitFor(() => !!document.querySelector('[data-testid="past-due"]'), 'expired banner')
+    expect(document.querySelector('[data-testid="past-due"]')?.textContent).toMatch(
+      /grace period has ended/,
+    )
+    expect(document.querySelector('[data-testid="past-due"]')?.textContent).not.toMatch(
+      /Pro keeps working until/,
+    )
+    expect(button(billing(), 'Update payment method')).not.toBeNull()
+    expect(button(billing(), 'Manage billing')).not.toBeNull()
   })
 })

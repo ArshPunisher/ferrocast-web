@@ -17,6 +17,34 @@ describe('the account plan line', () => {
       accountPlanLine({ cancel_at_period_end: false, access_until: null, current_end: end }),
     ).toMatch(/^Renews .*2027\.$/)
   })
+  it('prefers access_until and uses past-due copy instead of Renews for past_due/pending/paused', () => {
+    const past = Date.UTC(2025, 0, 10, 12)
+    const grace = Date.UTC(2027, 5, 20, 12)
+    expect(
+      accountPlanLine({
+        status: 'past_due',
+        cancel_at_period_end: false,
+        current_end: past,
+        access_until: grace,
+      }),
+    ).toMatch(/^Renewal payment didn’t go through\. On until .*2027\.$/)
+    expect(
+      accountPlanLine({
+        status: 'pending',
+        cancel_at_period_end: false,
+        current_end: past,
+        access_until: grace,
+      }),
+    ).toMatch(/^Renewal is being retried\. On until .*2027\.$/)
+    expect(
+      accountPlanLine({
+        status: 'paused',
+        cancel_at_period_end: false,
+        current_end: past,
+        access_until: grace,
+      }),
+    ).toBe('Pro is paused.')
+  })
 })
 
 describe('the PC plan renewal line', () => {

@@ -25,6 +25,7 @@ import {
 import {
   ApiError,
   describeError,
+  describeProError,
   formatProPrice,
   isSubscriptionId,
   proApi,
@@ -342,7 +343,13 @@ export function ProSettings() {
         />
       )}
       {!p.active && (
-        <CodeField discount={discount} onDiscount={setDiscount} onView={res.set} canBuy={buy} />
+        <CodeField
+          discount={discount}
+          onDiscount={setDiscount}
+          onView={res.set}
+          canBuy={buy}
+          source={p}
+        />
       )}
       {canRestore(p) && <Restore onView={res.set} />}
     </div>
@@ -370,7 +377,7 @@ function StatusCard({
     return openBillingPage(target)
   }
   const manage = (want: 'update' | 'overview') =>
-    void run('manage', () => pro.manage()).then((r) => {
+    void run('manage', () => pro.manage(), { describe: describeProError }).then((r) => {
       if (!r) return
       const url = open(r, want)
       if (!url)
@@ -438,7 +445,11 @@ function StatusCard({
           <Button
             size="sm"
             busy={busy === 'refresh'}
-            onClick={() => void run('refresh', () => pro.refresh()).then((v) => v && onView(v))}
+            onClick={() =>
+              void run('refresh', () => pro.refresh(), { describe: describeProError }).then(
+                (v) => v && onView(v),
+              )
+            }
           >
             Check again
           </Button>
@@ -494,6 +505,7 @@ function Checkout({
   const [plan, setPlan] = useState<ProPlan>('yearly')
   const [emailErr, setEmailErr] = useState<string | null>(null)
   const [paying, setPaying] = useState(false)
+  const payingRef = useRef(false)
   // A checkout opened before and not paid yet (a reload, a closed tab) comes back as waiting.
   const [checkout, setCheckout] = useState<ProCheckout | null>(() => resumedCheckout())
   const [payError, setPayError] = useState<unknown>(null)
@@ -515,6 +527,8 @@ function Checkout({
   }
 
   const pay = async () => {
+    if (payingRef.current) return
+    payingRef.current = true
     setPaying(true)
     setPayError(null)
     try {
@@ -539,6 +553,7 @@ function Checkout({
           .then(onView)
           .catch(() => undefined)
     } finally {
+      payingRef.current = false
       setPaying(false)
     }
   }
@@ -940,17 +955,37 @@ export function offer(
   return out
 }
 
+function selectableCurrencies(src: ProPricingSource): ProCurrency[] {
+  if (!internationalOn() || !src.gateways) return src.prices ? ['INR'] : []
+  const out: ProCurrency[] = []
+  for (const gw of ['razorpay', 'paddle'] as const) {
+    const g = src.gateways[gw]
+    if (g?.available && g.prices) out.push(g.currency)
+  }
+  return out
+}
+
+/** True when `d` lowers at least one plan price in a currency the streamer can pick here. */
+export function discountApplies(d: Discount, src: ProPricingSource): boolean {
+  return selectableCurrencies(src).some((cur) => {
+    const prices = d.by_currency?.[cur]?.prices ?? (cur === 'INR' ? d.prices : undefined)
+    return !!prices && Object.values(prices).some((q) => q.code_applies)
+  })
+}
+
 /** "Have a code?": a free-Pro code turns Pro on; a discount code lowers the prices above. */
 function CodeField({
   discount,
   onDiscount,
   onView,
   canBuy,
+  source,
 }: {
   discount: Discount | null
   onDiscount: (d: Discount | null) => void
   onView: (v: ProView) => void
   canBuy: boolean
+  source: ProPricingSource
 }) {
   const pro = proApi(useClient())
   const [code, setCode] = useState('')
@@ -972,12 +1007,7 @@ function CodeField({
         toast({ tone: 'ok', message: `Pro is on until ${day(r.redeemed.until)}.` })
       } else if (!canBuy) {
         setErr('That code is a discount. It works once Pro is on sale.')
-      } else if (
-        !Object.values({ ...r.prices }).some((q) => q.code_applies) &&
-        !Object.values(r.by_currency ?? {}).some((c) =>
-          Object.values(c?.prices ?? {}).some((q) => q.code_applies),
-        )
-      ) {
+      } else if (!discountApplies(r, source)) {
         setErr('Today’s price is already lower than this code, so you don’t need it.')
       } else {
         onDiscount(r)
@@ -1077,6 +1107,7 @@ function Restore({ onView }: { onView: (v: ProView) => void }) {
           void run('restore', () => pro.restore(restoreId.trim(), restoreEmail.trim()), {
             success: (v) =>
               v.active ? 'Pro is on for this PC.' : 'Found it, but it isn’t active right now.',
+            describe: (err) => describeProError(err, { restore: true }),
           }).then((v) => v && onView(v))
         }}
       >

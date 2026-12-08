@@ -19,7 +19,13 @@ import { Button, LogoMark, Skeleton } from '@ferrocast/ui'
 import { LoadError } from '../components/Panel'
 import { useClient } from '../lib/hooks'
 import { publishPro, useProStatus, useProStatusFailure } from '../lib/pro-status'
-import { reloadAccount, useAccount, webApi } from '../lib/account-status'
+import {
+  refreshAccount,
+  reloadAccount,
+  useAccount,
+  useAccountLoadFailed,
+  webApi,
+} from '../lib/account-status'
 import { href } from '../lib/router'
 import {
   BillingError,
@@ -33,6 +39,7 @@ import {
   canBuyPro,
   offer,
   planCopy,
+  proSummary,
   useGatewayChoice,
   type Discount,
   type Offer,
@@ -43,6 +50,7 @@ import { startSignIn } from '../components/account/parts'
 
 export function Plans() {
   const account = useAccount()
+  const accountFailed = useAccountLoadFailed()
   const proView = useProStatus()
   const proFailure = useProStatusFailure()
   const web = webApi()
@@ -104,10 +112,21 @@ export function Plans() {
         {pro ? (
           <HavePro />
         ) : web ? (
-          webPrices ? (
+          webErr ? (
+            <LoadError
+              error={webErr}
+              onRetry={() => {
+                setWebTry((n) => n + 1)
+                if (accountFailed) void reloadAccount(true)
+              }}
+            />
+          ) : !account && accountFailed ? (
+            <LoadError
+              error={new Error('Couldn’t read your account.')}
+              onRetry={() => void reloadAccount(true)}
+            />
+          ) : webPrices && account ? (
             <WebChoose p={webPrices} />
-          ) : webErr ? (
-            <LoadError error={webErr} onRetry={() => setWebTry((n) => n + 1)} />
           ) : (
             <Skeleton className="h-72" />
           )
@@ -172,15 +191,21 @@ function AppChoose({ p }: { p: ProView }) {
   const buy = canBuyPro(p)
   if (!buy)
     return (
-      <Closed note={p.launch_note || 'Pro isn’t on sale right now. Everything free keeps working.'}>
+      <Closed
+        note={
+          p.sales_open
+            ? proSummary(p).text
+            : p.launch_note || 'Pro isn’t on sale right now. Everything free keeps working.'
+        }
+      >
         <hr className="my-1 border-line" />
-        <CodeInline canBuy={false} />
+        <CodeInline canBuy={false} source={p} />
       </Closed>
     )
   return (
     <Choose o={offer(p, discount, selected)} onSwitch={setSelected}>
       <hr className="my-1 border-line" />
-      <CodeInline onDiscount={setDiscount} />
+      <CodeInline onDiscount={setDiscount} source={p} />
     </Choose>
   )
 }
@@ -211,6 +236,14 @@ function Choose({
 
   // One checkout at a time: a second call (a double click, the effect below running twice) is ignored.
   const paying = useRef(false)
+  const waitHeading = useRef<HTMLHeadingElement>(null)
+  const chooseHeading = useRef<HTMLParagraphElement>(null)
+  const moved = useRef(false)
+  useEffect(() => {
+    if (!moved.current) return
+    if (checkoutUrl) waitHeading.current?.focus()
+    else chooseHeading.current?.focus()
+  }, [checkoutUrl])
   const pay = async () => {
     if (paying.current) return
     paying.current = true
@@ -226,6 +259,7 @@ function Choose({
       // Only a secure page is opened. The link below it is there for a blocked pop-up.
       const url = openBillingPage(r.checkout_url)
       if (!url) throw new ApiError(502, 'unsafe_billing_link', 'Unsafe billing page.')
+      moved.current = true
       setCheckoutUrl(url)
       savePending({ checkout_url: url, plan, gateway: r.gateway ?? gateway })
     } catch (e) {
@@ -270,7 +304,7 @@ function Choose({
   // active; Paddle makes none until it is paid). The web asks the account.
   const refreshPro = async (): Promise<boolean> => {
     if (webApi()) {
-      const paid = accountIsPro(await reloadAccount(true))
+      const paid = accountIsPro(await refreshAccount())
       if (paid) clearPending()
       return paid
     }
@@ -286,14 +320,21 @@ function Choose({
   const label = checkoutUrl ? 'Your plan' : 'Choose a plan'
   return (
     <>
-      <p id="plans-choose" className="text-[16px] font-semibold text-text">
+      <p
+        id="plans-choose"
+        ref={chooseHeading}
+        tabIndex={-1}
+        className="text-[16px] font-semibold text-text outline-none"
+      >
         {label}
       </p>
       {checkoutUrl ? (
         <WaitingForPayment
           checkoutUrl={checkoutUrl}
+          heading={waitHeading}
           check={refreshPro}
           onBack={() => {
+            moved.current = true
             clearPending()
             setCheckoutUrl(null)
           }}
