@@ -227,6 +227,8 @@ function toPlan() {
 
 export interface PlanDateLike {
   status?: string | null
+  source?: string | null
+  renews?: boolean
   cancel_at_period_end: boolean
   access_until: number | null
   current_end: number | null
@@ -251,6 +253,10 @@ export function accountPlanLine(p: PlanDateLike): string {
   if (p.status === 'pending') {
     const until = futureDay(end, now)
     return until ? `Renewal is being retried. On until ${until}.` : ''
+  }
+  if (p.renews === false || p.source === 'grant') {
+    const until = futureDay(end, now)
+    return until ? `Ends ${until}.` : ''
   }
   const renews = futureDay(pickFutureEnd(now, p.current_end, p.access_until), now)
   return renews ? `Renews ${renews}.` : ''

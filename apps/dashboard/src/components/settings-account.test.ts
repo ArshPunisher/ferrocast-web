@@ -98,6 +98,71 @@ describe('the account plan line', () => {
       }),
     ).toBe('Never ends.')
   })
+
+  it('treats renews === false or source === "grant" as Ends, never Renews, while preserving past_due and pending copy', () => {
+    const past = Date.UTC(2025, 0, 10, 12)
+    const future = Date.UTC(2027, 5, 20, 12)
+    const forever = Date.UTC(9999, 11, 31, 23, 59, 59)
+    expect(
+      accountPlanLine({
+        status: 'active',
+        source: 'grant',
+        renews: false,
+        cancel_at_period_end: false,
+        current_end: null,
+        access_until: future,
+      }),
+    ).toMatch(/^Ends .*2027\.$/)
+    expect(
+      accountPlanLine({
+        status: 'active',
+        source: 'subscription',
+        renews: false,
+        cancel_at_period_end: false,
+        current_end: null,
+        access_until: future,
+      }),
+    ).toMatch(/^Ends .*2027\.$/)
+    expect(
+      accountPlanLine({
+        status: 'active',
+        source: 'grant',
+        cancel_at_period_end: false,
+        current_end: null,
+        access_until: future,
+      }),
+    ).toMatch(/^Ends .*2027\.$/)
+    expect(
+      accountPlanLine({
+        status: 'past_due',
+        source: 'subscription',
+        renews: false,
+        cancel_at_period_end: false,
+        current_end: past,
+        access_until: future,
+      }),
+    ).toMatch(/^Renewal payment didn’t go through\. On until .*2027\.$/)
+    expect(
+      accountPlanLine({
+        status: 'pending',
+        source: 'subscription',
+        renews: false,
+        cancel_at_period_end: false,
+        current_end: past,
+        access_until: future,
+      }),
+    ).toMatch(/^Renewal is being retried\. On until .*2027\.$/)
+    expect(
+      accountPlanLine({
+        status: 'active',
+        source: 'grant',
+        renews: false,
+        cancel_at_period_end: false,
+        current_end: null,
+        access_until: forever,
+      }),
+    ).toBe('Never ends.')
+  })
 })
 
 describe('the PC plan renewal line', () => {

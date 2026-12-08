@@ -154,7 +154,7 @@ describe('PlanCard and useIsPro same-subscription display', () => {
     expect(button(m.host, 'Upgrade')).not.toBeNull()
   })
 
-  it('shows plan-card when fresher same-id accountPro is active', async () => {
+  it('prefers fresher accountPro grant dates over stale same-id comp_ proView and shows plan-card when fresher same-id accountPro is active', async () => {
     publishPro(
       basePro({
         active: false,
@@ -182,6 +182,38 @@ describe('PlanCard and useIsPro same-subscription display', () => {
     expect(m.host.querySelector('[data-testid="use-is-pro"]')?.textContent).toBe('yes')
     expect(m.host.querySelector('[data-testid="plan-card"]')!.textContent).toContain('Renews')
     expect(m.host.querySelector('[data-testid="plan-card"]')!.textContent).toContain('2027')
+
+    await m.unmount()
+    resetAccount()
+    resetProStatus()
+    publishPro(
+      basePro({
+        subscription_id: 'comp_01grant0001',
+        gateway: 'comp',
+        current_end: null,
+        access_until: past,
+      }),
+    )
+    m = await mountDemo(<Probe />, {
+      account: 'signed_in',
+      accountPro: {
+        active: true,
+        source: 'grant',
+        status: 'active',
+        plan: 'comp',
+        gateway: 'comp',
+        subscription_id: 'comp_01grant0001',
+        current_end: null,
+        access_until: future,
+        renews: false,
+        cancel_at_period_end: false,
+      },
+    })
+    await waitFor(() => !!m!.host.querySelector('[data-testid="plan-card"]'), 'grant plan card')
+    const grantText = m.host.querySelector('[data-testid="plan-card"]')!.textContent ?? ''
+    expect(grantText).toContain('Ends')
+    expect(grantText).toContain('2027')
+    expect(grantText).not.toContain('Renews')
   })
 
   it('keeps using local active proView when subscription_ids differ', async () => {
