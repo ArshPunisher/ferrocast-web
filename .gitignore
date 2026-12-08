@@ -11,3 +11,4 @@ apps/video/out/
 .env.*
 .playwright-cli/
 .coderabbit/
+tools/out/

@@ -10,3 +10,4 @@ apps/site/public/media/
 apps/video/out/
 brand/png/
 .claude/
+tools/out/
