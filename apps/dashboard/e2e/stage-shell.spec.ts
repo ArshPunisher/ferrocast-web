@@ -1,5 +1,79 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 import { fault, layoutSettled, open, tabKey } from './helpers'
+
+async function expectBottomBarControlsUnclipped(page: Page): Promise<void> {
+  const bottomBar = page.getByTestId('stage-bottom-bar')
+  await expect(bottomBar).toBeVisible()
+
+  const audit = await bottomBar.evaluate((bar) => {
+    const vpW = window.innerWidth
+    const barRect = bar.getBoundingClientRect()
+    const board = bar.closest('section.fc-stage-board')
+    const boardRect = board ? board.getBoundingClientRect() : barRect
+
+    const clippingContainers = [bar, ...bar.querySelectorAll<HTMLElement>('*')]
+      .filter((el) => {
+        if (el.classList.contains('sr-only')) return false
+        const cs = getComputedStyle(el)
+        return (
+          cs.overflowX === 'auto' ||
+          cs.overflowX === 'scroll' ||
+          (cs.overflowX === 'hidden' &&
+            el.tagName !== 'SELECT' &&
+            el.scrollWidth > el.clientWidth + 1)
+        )
+      })
+      .map((el) => `${el.tagName}.${el.className}`)
+
+    const controls = [
+      ...bar.querySelectorAll<HTMLElement>('button, select, [data-testid="stage-zoom-percent"]'),
+    ]
+    const problems: string[] = []
+    for (const c of controls) {
+      const r = c.getBoundingClientRect()
+      const name =
+        c.getAttribute('aria-label') ||
+        c.textContent?.trim() ||
+        c.getAttribute('data-testid') ||
+        c.tagName
+      if (r.width <= 0 || r.height <= 0) {
+        problems.push(`${name}: zero size`)
+        continue
+      }
+      if (r.left < 0 || r.right > vpW + 0.5) {
+        problems.push(
+          `${name}: outside viewport (${r.left.toFixed(1)}..${r.right.toFixed(1)} vs ${vpW})`,
+        )
+      }
+      if (r.left < barRect.left + 3.5 || r.right > barRect.right - 3.5) {
+        problems.push(`${name}: <4px horiz clearance in bottomBar`)
+      }
+      if (r.top < barRect.top + 3.5 || r.bottom > barRect.bottom - 3.5) {
+        problems.push(`${name}: <4px vert clearance in bottomBar`)
+      }
+      if (
+        r.left < boardRect.left + 3.5 ||
+        r.right > boardRect.right - 3.5 ||
+        r.bottom > boardRect.bottom - 3.5
+      ) {
+        problems.push(`${name}: <4px clearance inside stage board overflow-hidden`)
+      }
+    }
+    return {
+      docOverflow: document.documentElement.scrollWidth > vpW,
+      barOverflow: bar.scrollWidth > bar.clientWidth + 1,
+      count: controls.length,
+      clippingContainers,
+      problems,
+    }
+  })
+
+  expect(audit.docOverflow).toBe(false)
+  expect(audit.barOverflow).toBe(false)
+  expect(audit.clippingContainers).toEqual([])
+  expect(audit.count).toBeGreaterThanOrEqual(17)
+  expect(audit.problems).toEqual([])
+}
 
 test.describe('Stage overlay editor shell (S1)', () => {
   test('desktop 1280x800: top bar, zoom presets & keys, snap guides, 1px/10px nudge, Test vs Send to stream, empty & error states', async ({
@@ -181,6 +255,10 @@ test.describe('Stage overlay editor shell (S1)', () => {
     const startY = Number(beforeCoords![2])
 
     await layer.press('ArrowRight')
+    await expect(layer).toHaveAttribute('aria-label', new RegExp(`at ${startX + 1}, ${startY},`))
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await expect(layer).toHaveAttribute('aria-label', new RegExp(`at ${startX}, ${startY},`))
+    await page.getByRole('button', { name: 'Redo' }).click()
     await expect(layer).toHaveAttribute('aria-label', new RegExp(`at ${startX + 1}, ${startY},`))
     await layer.press('Shift+ArrowDown')
     await expect(layer).toHaveAttribute(
@@ -522,6 +600,32 @@ test.describe('Stage overlay editor shell (S1)', () => {
       await page.mouse.click(x, y)
       await expect(main).toHaveAttribute('aria-pressed', 'true')
       await expect(row.getByRole('button', { name: /^(Show|Unlock) / })).toHaveCount(0)
+    }
+  })
+
+  test('bottom bar keeps every control unclipped with >=4px focus clearance at 1440px, 1024px, and 375px', async ({
+    page,
+  }) => {
+    for (const vp of [
+      { width: 1440, height: 900 },
+      { width: 1024, height: 768 },
+      { width: 375, height: 812 },
+    ]) {
+      await page.setViewportSize(vp)
+      await open(page, 'overlays/ov-main')
+      await layoutSettled(page)
+      await expectBottomBarControlsUnclipped(page)
+
+      const shortcutsTip = page.getByRole('button', { name: 'Stage keyboard shortcuts' })
+      const broadcastTip = page.getByRole('button', { name: 'About editor vs live broadcast' })
+      const alertsGroup = page.getByRole('group', { name: 'Alert preview and stream actions' })
+      await expect(
+        alertsGroup.getByRole('button', { name: 'About editor vs live broadcast' }),
+      ).toBeVisible()
+      await expect(
+        alertsGroup.getByRole('button', { name: 'Stage keyboard shortcuts' }),
+      ).toHaveCount(0)
+      expect(await shortcutsTip.innerHTML()).not.toBe(await broadcastTip.innerHTML())
     }
   })
 })

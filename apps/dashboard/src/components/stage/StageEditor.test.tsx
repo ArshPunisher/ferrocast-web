@@ -1547,4 +1547,54 @@ describe('StageEditor', () => {
     expect(errAlert.className).not.toContain('truncate')
     expect(errAlert.className).toContain('break-words')
   })
+
+  it('wraps all bottom bar groups without overflow-x-auto clipping, keeps focus-ring padding, and invokes Undo/Redo from bottom bar buttons', async () => {
+    const onUndo = vi.fn()
+    const onRedo = vi.fn()
+    const { host } = renderStageHarness()
+    await act(async () =>
+      root!.render(
+        <StageEditor
+          overlay={makeOverlay()}
+          dirty={false}
+          saving={false}
+          saveError={null}
+          canUndo={true}
+          canRedo={true}
+          onUndo={onUndo}
+          onRedo={onRedo}
+          onSave={vi.fn()}
+          onDiscard={vi.fn()}
+          onWidgets={vi.fn()}
+          brandLocked={false}
+          state={sampleState}
+          themes={[{ id: 'molten', name: 'Molten', description: '', pro: false }]}
+          goals={[]}
+          media={[]}
+          onGoalCreated={vi.fn()}
+          usesObs={true}
+          addingToObs={false}
+          onAddToObs={vi.fn()}
+          onAddToStudio={vi.fn()}
+        />,
+      ),
+    )
+
+    const bottomBar = host.querySelector<HTMLElement>('[data-testid="stage-bottom-bar"]')!
+    expect(bottomBar.className).toContain('flex-wrap')
+    expect(bottomBar.className).toContain('px-3')
+    expect(bottomBar.className).toContain('py-2')
+    expect(bottomBar.innerHTML).not.toContain('overflow-x-auto')
+    expect(bottomBar.innerHTML).not.toContain('flex-nowrap')
+
+    // All inner groups use flex-wrap so controls remain visible at 375px / narrow columns
+    for (const grp of [...bottomBar.querySelectorAll<HTMLElement>('[role="group"]')]) {
+      expect(grp.className).toContain('flex-wrap')
+    }
+
+    await act(async () => findButton(bottomBar, 'Undo').click())
+    await act(async () => findButton(bottomBar, 'Redo').click())
+    expect(onUndo).toHaveBeenCalledTimes(1)
+    expect(onRedo).toHaveBeenCalledTimes(1)
+  })
 })

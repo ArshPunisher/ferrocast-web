@@ -271,13 +271,13 @@ export function StageBoard({
 
       <div
         data-testid="stage-bottom-bar"
-        className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-t border-line bg-surface-1 px-2.5 py-1.5"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-line bg-surface-1 px-3 py-2"
       >
-        <div className="-mx-0.5 -my-1 flex max-w-full min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto px-0.5 py-1 [scrollbar-width:none]">
+        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
           <div
             role="group"
             aria-label="Canvas options"
-            className="flex shrink-0 items-center gap-1"
+            className="flex max-w-full flex-wrap items-center gap-1"
           >
             <button
               type="button"
@@ -329,7 +329,7 @@ export function StageBoard({
           <div
             role="group"
             aria-label="History"
-            className="flex shrink-0 items-center gap-0.5 border-l border-line pl-1.5"
+            className="flex max-w-full flex-wrap items-center gap-0.5"
           >
             <IconButton
               size="xs"
@@ -358,7 +358,7 @@ export function StageBoard({
           <div
             role="group"
             aria-label="Zoom"
-            className="flex shrink-0 items-center gap-0.5 border-l border-line pl-1.5"
+            className="flex max-w-full flex-wrap items-center gap-0.5"
           >
             <IconButton
               size="xs"
@@ -419,7 +419,7 @@ export function StageBoard({
         <div
           role="group"
           aria-label="Alert preview and stream actions"
-          className="-mx-0.5 -my-1 flex max-w-full min-w-0 flex-nowrap items-center gap-1 overflow-x-auto px-0.5 py-1 [scrollbar-width:none] [&_button]:shrink-0"
+          className="flex max-w-full min-w-0 flex-wrap items-center gap-1.5 [&_button]:shrink-0"
         >
           <div className="w-[8rem] max-w-full shrink-0">
             <Select
