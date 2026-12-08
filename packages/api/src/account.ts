@@ -4,7 +4,17 @@
 
 import type { FerroClient, FetchLike } from './client'
 import { ApiError, errorFromResponse, offlineError } from './errors'
-import type { ProCheckout, ProPlan } from './pro'
+import {
+  sanitizeBillingUrl,
+  type CheckoutGateway,
+  type ProCheckout,
+  type ProCurrency,
+  type ProGateway,
+  type ProManageLink,
+  type ProPlan,
+  type ProPricesResponse,
+  type ProView,
+} from './pro'
 
 export interface FerroAccount {
   id: string
@@ -26,6 +36,9 @@ export interface AccountPro {
   access_until: number | null
   renews: boolean
   cancel_at_period_end: boolean
+  /** Who bills it; missing from a relay from before Paddle (then copy stays gateway-neutral). */
+  gateway?: ProGateway | null
+  currency?: ProCurrency | null
 }
 
 export interface AccountView {
@@ -118,10 +131,14 @@ export function appAccountApi(c: FerroClient): AccountApi {
 }
 
 export interface WebAccountApi extends AccountApi {
-  /** `POST /r/v1/pro/checkout {plan, code?}`: Razorpay's page, for the signed-in account. */
-  checkout(plan: ProPlan, code?: string): Promise<ProCheckout>
-  /** `GET /v1/pro/prices` (no sign-in needed). */
-  prices(): Promise<{ currency: 'INR'; monthly: number; yearly: number } | null>
+  /** `POST /r/v1/pro/checkout {plan, gateway?, code?}`: the gateway's page, for the signed-in account. */
+  checkout(plan: ProPlan, code?: string, gateway?: CheckoutGateway): Promise<ProCheckout>
+  /** `GET /v1/pro/prices` (no sign-in needed): INR on top, each gateway under `gateways`. */
+  prices(): Promise<ProPricesResponse>
+  /** `POST /r/v1/pro/manage-link`: the billing page, https only (a Razorpay path is made whole). */
+  manage(): Promise<ProManageLink>
+  /** `POST /r/v1/pro/cancel`: stops renewing; Pro lasts until the period ends. */
+  cancel(): Promise<ProView>
   /** `GET /r/v1/pcs`: the account's signed-in PCs (ACCOUNTS.md §7). */
   pcs(): Promise<AccountPc[]>
   /** `POST /r/v1/pcs/{id}/connect`: this browser becomes an owner device of that PC. */
@@ -235,8 +252,31 @@ export function webAccountApi(
         (r) => r.sessions ?? [],
       ),
     revoke: (id) => call<void>('DELETE', `/v1/account/sessions/${encodeURIComponent(id)}`),
-    checkout: (plan, code) =>
-      call<ProCheckout>('POST', '/r/v1/pro/checkout', code ? { plan, code } : { plan }),
+    checkout: (plan, code, gateway) =>
+      call<ProCheckout>('POST', '/r/v1/pro/checkout', {
+        plan,
+        ...(code ? { code } : {}),
+        ...(gateway ? { gateway } : {}),
+      }),
+    manage: async () => {
+      const r = await call<ProManageLink>('POST', '/r/v1/pro/manage-link')
+      // Only https pages are passed on; Razorpay's `/pro/manage/<token>` is on the relay.
+      const url = sanitizeBillingUrl(r.url, base)
+      if (!url) throw unsafeBillingLink()
+      const u = r.urls
+      return {
+        ...r,
+        url,
+        urls: u
+          ? {
+              overview: sanitizeBillingUrl(u.overview, base),
+              cancel: sanitizeBillingUrl(u.cancel, base),
+              update_payment_method: sanitizeBillingUrl(u.update_payment_method, base),
+            }
+          : null,
+      }
+    },
+    cancel: () => call<ProView>('POST', '/r/v1/pro/cancel'),
     pcs: () => call<{ pcs: AccountPc[] }>('GET', '/r/v1/pcs').then((r) => r.pcs ?? []),
     connectPc: (id) => call('POST', `/r/v1/pcs/${encodeURIComponent(id)}/connect`, {}),
     csrfToken: () => csrf,
@@ -246,9 +286,16 @@ export function webAccountApi(
     youtubeBot: (enabled) => call<YoutubeCloudView>('PUT', '/r/v1/pro/youtube/bot', { enabled }),
     youtubeDisconnect: () => call<YoutubeCloudView>('DELETE', '/r/v1/pro/youtube'),
     prices: () =>
-      call<{ prices?: { currency: 'INR'; monthly: number; yearly: number } }>(
-        'GET',
-        '/v1/pro/prices',
-      ).then((r) => r?.prices ?? null),
+      call<ProPricesResponse | null>('GET', '/v1/pro/prices').then((r) => r ?? { prices: null }),
   }
+}
+
+/** A billing page the relay or gateway sent that is not a plain https address. */
+export function unsafeBillingLink(): ApiError {
+  return new ApiError(
+    502,
+    'unsafe_billing_link',
+    'Couldn’t open a secure billing page.',
+    'Press Check again and try once more. If it keeps happening, tell support.',
+  )
 }

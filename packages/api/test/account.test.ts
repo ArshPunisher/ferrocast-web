@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   accountIsPro,
   accountName,
@@ -9,6 +9,10 @@ import {
 } from '../src/account'
 import { FerroClient } from '../src/client'
 import { DEMO_TOKEN, DemoEngine } from '../src/demo'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 const json = (status: number, body: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), {
@@ -91,6 +95,88 @@ describe('webAccountApi', () => {
   })
 })
 
+describe('webAccountApi billing', () => {
+  const calls: { url: string; init: RequestInit | undefined }[] = []
+  const make = (answer: unknown, status = 200) =>
+    webAccountApi('https://relay.example', async (url, init) => {
+      calls.push({ url, init })
+      if (url.endsWith('/v1/account')) return json(200, { csrf_token: 'tok' })
+      return json(status, answer)
+    })
+
+  it('prices() reads GET /v1/pro/prices and keeps the gateways', async () => {
+    calls.length = 0
+    const api = make({
+      prices: { currency: 'INR', monthly: 39900, yearly: 399900 },
+      recommended_gateway: 'paddle',
+      gateways: { paddle: { available: true, currency: 'USD', prices: null } },
+    })
+    const r = await api.prices()
+    expect(calls[0]?.url).toBe('https://relay.example/v1/pro/prices')
+    expect(calls[0]?.init?.method).toBe('GET')
+    expect(r.recommended_gateway).toBe('paddle')
+    expect(r.gateways?.paddle?.available).toBe(true)
+  })
+
+  it('checkout sends the plan, and the code and gateway only when given, with the CSRF token', async () => {
+    calls.length = 0
+    const api = make({ checkout_url: 'https://x.test/c', subscription_id: null })
+    await api.status()
+    await api.checkout('yearly', 'SAVE', 'paddle')
+    await api.checkout('monthly')
+    const [, a, b] = calls
+    expect(a?.url).toBe('https://relay.example/r/v1/pro/checkout')
+    expect(JSON.parse(String(a?.init?.body))).toEqual({
+      plan: 'yearly',
+      code: 'SAVE',
+      gateway: 'paddle',
+    })
+    expect((a?.init?.headers as Record<string, string>)['X-CSRF-Token']).toBe('tok')
+    expect(JSON.parse(String(b?.init?.body))).toEqual({ plan: 'monthly' })
+  })
+
+  it('manage() posts to manage-link and makes the Razorpay path a whole https address', async () => {
+    calls.length = 0
+    const api = make({ gateway: 'razorpay', url: '/pro/manage/abc', expires_at: 1, urls: null })
+    const r = await api.manage()
+    expect(calls[0]?.url).toBe('https://relay.example/r/v1/pro/manage-link')
+    expect(calls[0]?.init?.method).toBe('POST')
+    expect(r.url).toBe('https://relay.example/pro/manage/abc')
+  })
+
+  it('manage() keeps Paddle portal pages and drops any that are not https', async () => {
+    const api = make({
+      gateway: 'paddle',
+      url: 'https://customer-portal.paddle.com/a',
+      expires_at: null,
+      urls: {
+        overview: null,
+        cancel: 'javascript:alert(1)',
+        update_payment_method: 'https://customer-portal.paddle.com/u',
+      },
+    })
+    const r = await api.manage()
+    expect(r.urls).toEqual({
+      overview: null,
+      cancel: null,
+      update_payment_method: 'https://customer-portal.paddle.com/u',
+    })
+  })
+
+  it('manage() refuses a page that is not https, with a plain error', async () => {
+    const api = make({ url: 'http://evil.example/x', expires_at: null })
+    await expect(api.manage()).rejects.toMatchObject({ code: 'unsafe_billing_link' })
+  })
+
+  it('cancel() posts to /r/v1/pro/cancel', async () => {
+    calls.length = 0
+    const api = make({ status: 'active', cancel_at_period_end: true })
+    const v = await api.cancel()
+    expect(calls[0]?.url).toBe('https://relay.example/r/v1/pro/cancel')
+    expect(v.cancel_at_period_end).toBe(true)
+  })
+})
+
 describe('demo account', () => {
   it('signs in through the "browser", lists devices, signs out', async () => {
     const e = new DemoEngine({ autoplay: false, latencyMs: 0 })
@@ -126,6 +212,47 @@ describe('demo account', () => {
     expect((await c.request<AccountView>('GET', '/api/v1/pro/account')).state).toBe('pending')
     await c.request('POST', '/api/v1/pro/account/sign-in/cancel', {})
     expect((await c.request<AccountView>('GET', '/api/v1/pro/account')).state).toBe('signed_out')
+    e.dispose()
+  })
+
+  it('manual sign-in mode holds pending until setAccount("signed_in") is called', async () => {
+    vi.useFakeTimers()
+    const e = new DemoEngine({ autoplay: false, latencyMs: 0, accountSignIn: 'manual' })
+    const c = new FerroClient({ base: 'http://127.0.0.1:47820', token: DEMO_TOKEN, fetch: e.fetch })
+    await c.request('POST', '/api/v1/pro/account/sign-in', {})
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect((await c.request<AccountView>('GET', '/api/v1/pro/account')).state).toBe('pending')
+    e.setAccount('signed_in')
+    expect((await c.request<AccountView>('GET', '/api/v1/pro/account')).state).toBe('signed_in')
+    e.dispose()
+  })
+
+  it('cancelling or resetting sign-in cancels and versions the old auto-complete timer', async () => {
+    vi.useFakeTimers()
+    const e = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    const c = new FerroClient({ base: 'http://127.0.0.1:47820', token: DEMO_TOKEN, fetch: e.fetch })
+
+    // Cancel at 1000 ms, start a fresh sign-in immediately: at 1500 ms the old 1200 ms timer must not fire.
+    await c.request('POST', '/api/v1/pro/account/sign-in', {})
+    await vi.advanceTimersByTimeAsync(1000)
+    await c.request('POST', '/api/v1/pro/account/sign-in/cancel', {})
+    expect((await c.request<AccountView>('GET', '/api/v1/pro/account')).state).toBe('signed_out')
+    await c.request('POST', '/api/v1/pro/account/sign-in', {})
+    await vi.advanceTimersByTimeAsync(500)
+    expect((await c.request<AccountView>('GET', '/api/v1/pro/account')).state).toBe('pending')
+    await vi.advanceTimersByTimeAsync(800)
+    expect((await c.request<AccountView>('GET', '/api/v1/pro/account')).state).toBe('signed_in')
+
+    // Same across setup() reset:
+    e.setAccount('signed_out')
+    await c.request('POST', '/api/v1/pro/account/sign-in', {})
+    await vi.advanceTimersByTimeAsync(1000)
+    e.setAccount('signed_out')
+    await c.request('POST', '/api/v1/pro/account/sign-in', {})
+    await vi.advanceTimersByTimeAsync(500)
+    expect((await c.request<AccountView>('GET', '/api/v1/pro/account')).state).toBe('pending')
+    await vi.advanceTimersByTimeAsync(800)
+    expect((await c.request<AccountView>('GET', '/api/v1/pro/account')).state).toBe('signed_in')
     e.dispose()
   })
 })

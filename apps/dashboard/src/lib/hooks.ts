@@ -78,7 +78,12 @@ export function useAction() {
     async <T>(
       key: string,
       fn: () => Promise<T>,
-      opts: { success?: string | ((v: T) => string | null); quiet?: boolean; once?: boolean } = {},
+      opts: {
+        success?: string | ((v: T) => string | null)
+        quiet?: boolean
+        once?: boolean
+        describe?: (e: unknown) => { message: string; hint: string | null }
+      } = {},
     ): Promise<T | undefined> => {
       if (opts.once && running.current.has(key)) return undefined
       running.current.add(key)
@@ -90,7 +95,7 @@ export function useAction() {
         return v
       } catch (e) {
         if (!opts.quiet) {
-          const d = describeError(e)
+          const d = (opts.describe ?? describeError)(e)
           toast({ tone: 'error', message: d.message, hint: d.hint })
         }
         return undefined

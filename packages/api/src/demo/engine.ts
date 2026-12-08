@@ -110,7 +110,7 @@ import { DemoObsDetect } from './features/obs-detect'
 import { DemoStarter } from './features/starter'
 import { DemoImporters } from './features/importers'
 import { DemoPro, type DemoProSetup } from './features/pro'
-import { DemoAccount, type DemoAccountSetup } from './features/account'
+import { DemoAccount, type DemoAccountSetup, type DemoAccountSignIn } from './features/account'
 import { DemoStudio } from './features/studio'
 import { DemoStudioEngine, type DemoStudioEngineOptions } from './features/studio-engine'
 import { DemoGoLive, type DemoGoLiveSetup } from './features/golive'
@@ -199,6 +199,10 @@ export interface DemoOptions {
   pro?: DemoProSetup
   /** The Ferrocast account on this PC: signed out (default), signed in or disabled. */
   account?: DemoAccountSetup
+  /** How sign-in finishes: `'auto'` (1.2 s timer, default) or `'manual'` (holds `'pending'` until `setAccount`). */
+  accountSignIn?: DemoAccountSignIn
+  /** The account's own plan when it is not this PC's (a plan bought on another PC or the web). */
+  accountPro?: Partial<ProView>
   /** Pro stream history: a demo year of streams (default) or none yet. */
   history?: 'demo' | 'empty'
   /** Pro cloud backups: a few from this PC (default), none yet, or a new PC's view. */
@@ -740,6 +744,8 @@ export class DemoEngine {
       this.host,
       () => this.pro.route('GET', ['pro'], undefined) as ProView,
       opts.account,
+      opts.accountPro ?? null,
+      opts.accountSignIn,
       opts.signInMs,
     )
     this.loyalty = new DemoLoyalty(this.host)
@@ -4800,12 +4806,16 @@ export class DemoEngine {
     step(0)
   }
 
-  private later(fn: () => void, ms: number): void {
+  private later(fn: () => void, ms: number): () => void {
     const t = setTimeout(() => {
       this.timers.delete(t)
       fn()
     }, ms)
     this.timers.add(t)
+    return () => {
+      clearTimeout(t)
+      this.timers.delete(t)
+    }
   }
 }
 

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { open, openSidebar } from './helpers'
+import { demo, open, openSidebar } from './helpers'
 
 const bar = (page: import('@playwright/test').Page) => page.getByTestId('account-bar')
 
@@ -15,20 +15,17 @@ test.describe('Ferrocast account', () => {
       // The desktop app hands sign-in pages to the browser; here a new window stands in.
       window.open = (() => null) as typeof window.open
     })
-    // The demo's browser comes back by itself; held for 10 s so a slow machine can still read the
-    // waiting line before it does (WebKit on CI took longer than the default 1.2 s to look).
-    await open(page, 'home', 'autoplay=0&latency=0&signinms=10000')
+    await open(page, 'home', 'autoplay=0&latency=0&account_signin=manual')
     await expect(bar(page)).toHaveAttribute('data-state', 'signed_out')
     await expect(page.getByTestId('get-pro')).toBeVisible()
     await bar(page)
       .getByRole('button', { name: /Sign in/ })
       .click()
     await expect(bar(page)).toHaveAttribute('data-state', 'pending')
-    await expect(bar(page).getByText('Finish in browser')).toBeVisible()
     // When the browser didn't come up, the same line opens the sign-in page again.
     await expect(bar(page).getByRole('button', { name: /Finish in browser/ })).toBeVisible()
-    // The demo's browser comes back by itself.
-    await expect(bar(page)).toHaveAttribute('data-state', 'signed_in', { timeout: 20_000 })
+    await demo(page, "(d) => d.setAccount('signed_in')")
+    await expect(bar(page)).toHaveAttribute('data-state', 'signed_in')
     const acct = bar(page).getByRole('button', { name: /Kabir Sethi/ })
     await acct.click()
     const menu = page.getByRole('menu', { name: 'Account' })
@@ -49,9 +46,7 @@ test.describe('Ferrocast account', () => {
     await page.addInitScript(() => {
       window.open = (() => null) as typeof window.open
     })
-    // The demo's browser would come back after 1.2 s and a slow CI machine can take longer than
-    // that to click Cancel, so it is held for a minute: the test cancels what is still waiting.
-    await open(page, 'home', 'autoplay=0&latency=0&signinms=60000')
+    await open(page, 'home', 'autoplay=0&latency=0&account_signin=manual')
     await bar(page)
       .getByRole('button', { name: /Sign in/ })
       .click()

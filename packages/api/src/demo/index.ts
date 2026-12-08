@@ -11,6 +11,7 @@ export { DEMO_SE_TOKEN } from './features/importers'
 export {
   DEMO_DISCOUNT_CODE,
   DEMO_GRANT_CODE,
+  DEMO_PADDLE_SUBSCRIPTION,
   DEMO_PRO_SUBSCRIPTION,
   type DemoProSetup,
 } from './features/pro'

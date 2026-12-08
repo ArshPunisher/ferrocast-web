@@ -55,7 +55,14 @@ import {
 import { isLimited, useLive } from '../lib/store'
 import { isCloud } from '../lib/boot'
 import { useClient, useMediaQuery } from '../lib/hooks'
-import { PRO_UNLOCKED_EVENT, accountInitials, proPlanLine, useProStatus } from '../lib/pro-status'
+import {
+  PRO_UNLOCKED_EVENT,
+  accountInitials,
+  proPlanLine,
+  useProLiveAt,
+  useProStatus,
+} from '../lib/pro-status'
+import { accountProOf, effectivePro, isEffectivePro } from '../lib/effective-pro'
 import { ProUnlock } from './pro/ProUnlock'
 import { StatusStrip } from './StatusStrip'
 import { SafeModeBanner } from './safe-mode'
@@ -63,7 +70,7 @@ import { PanicButton } from './PanicButton'
 import { RemoteStrip } from './remote'
 import { UpdateDialogHost, UpdateNavItem } from './update'
 import { AccountAvatar, SidebarAccount } from './account/parts'
-import { useAccount } from '../lib/account-status'
+import { useAccount, useAccountAt } from '../lib/account-status'
 import { useUpdateWatch } from '../lib/update'
 import { useIsFlush, useIsWide } from '../lib/wide'
 import { StudioStatusBar } from './studio/desk/status-bar'
@@ -487,11 +494,18 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
 
   const isActive = (i: NavItem) => i.match.includes(route.name)
   // Pro entries show only when their panel would (no nagging): a failed check hides them.
-  const proView = useProStatus()
+  const rawProView = useProStatus()
+  const proLiveAt = useProLiveAt()
   const account = useAccount()
+  const accountAt = useAccountAt()
   const browser = useOpenInBrowser()
+  const proView = remote
+    ? null
+    : effectivePro(rawProView, accountProOf(account), { proLiveAt, accountAt })
   // Pro on this PC, or (on the web dashboard) on the signed-in account.
-  const isPro = (!remote && !!proView?.active) || accountIsPro(account)
+  const isPro = remote
+    ? accountIsPro(account)
+    : isEffectivePro(rawProView, account, { proLiveAt, accountAt })
   // The account bar: the app always (signing in is optional), the web host once it has
   // accounts. A mod's phone never shows it.
   const showAccount = !!account && account.state !== 'off' && (!remote || remote.role === 'owner')

@@ -684,3 +684,30 @@ Requested (all optional, absent = what plays today):
   Never drop part of a name silently.
 
 Nothing of this is built in the dashboard yet; it waits for the engine fields.
+
+## Pro with two gateways (Razorpay ₹, Paddle US$): what the web dashboard still needs
+
+Built against `ferrocast-paddle2/docs/API.md` (§ Ferrocast Pro and the relay's Pro routes). The
+dashboard treats every new field as optional, so an older engine or relay still works (₹ only,
+no gateway sent, no gateway named in the copy). The demo engine implements all of it
+(`?pro_country=US|IN`, `?pro_legacy=1`, `?pro_paddle=off|down`, `?pro_gateway=paddle`,
+`?pro_state=past_due|paused`).
+
+- **`GET /v1/account` (web) `pro`**: add `gateway` (`razorpay | paddle | comp`) and `currency`.
+  Without them the web Account page cannot tell which gateway's invoices to describe, so it says
+  "Each receipt is emailed to you" and names neither. Manage billing and Cancel renewal on the web
+  still work through `POST /r/v1/pro/manage-link` and `/r/v1/pro/cancel`.
+- **`GET /v1/pro/prices`**: confirm it carries `sales_open`. The web Plans page shows "Pro launches
+  after version 1" only when `sales_open === false`; if the field is never sent it always shows
+  the plans.
+- **Restore errors** (`422 invalid_subscription`, `404 not_found`): the relay's hint says the id is
+  "in Razorpay's emails". With Paddle that is wrong. The dashboard replaces both with
+  gateway-neutral words; the relay text should be neutral too. Restore also checks the id with
+  `razorpay::is_id(&id, "sub_")`: confirm a Paddle `sub_01…` id passes.
+- **Paddle checkout page**: the dashboard opens `checkout_url` as given (https only). It assumes
+  the site's `/checkout/?_ptxn=…` page returns the buyer to Pro on its own; the dashboard keeps
+  asking (every 6 s while visible, and when the window comes back) and never waits on a
+  subscription status for Paddle.
+- **Wording to confirm with the owner**: the Paddle footer says "Billed in US$ through Paddle,
+  which adds any tax at checkout" instead of "merchant of record". The switch link says "(cards &
+  PayPal)" for US$: confirm Paddle's checkout offers PayPal for this account.
