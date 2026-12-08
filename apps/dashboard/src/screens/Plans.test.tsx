@@ -21,8 +21,8 @@ describe('Plans: signed out, Continue signs in and then opens checkout by itself
     const request = vi.spyOn(m.client, 'request')
     await waitFor(() => !!document.querySelector('[data-testid="plans-continue"]'), 'Continue')
     await click(document.querySelector('[data-testid="plans-continue"]'))
-    // The demo's browser takes 1.2 s to come back signed in.
-    await waitFor(() => checkouts() >= 1, 'checkout to open', 5000)
+    // The demo's browser takes ~3.2 s to come back signed in (checked on 1.5 s polls).
+    await waitFor(() => checkouts() >= 1, 'checkout to open', 8000)
     await new Promise((r) => setTimeout(r, 300))
     expect(checkouts()).toBe(1)
   }, 15_000)

@@ -9,8 +9,8 @@ import { NOT_MINE, clone, requireObj, type DemoHost, type Routed } from './host'
 
 export type DemoAccountSetup = 'signed_out' | 'signed_in' | 'disabled'
 
-/** How long the demo's browser takes to come back. */
-const BROWSER_MS = 1200
+/** How long the demo's browser takes to come back (longer than two 1.5 s account polls so slow CI checks of pending state never race). */
+const BROWSER_MS = 3200
 
 export class DemoAccount {
   private state: DemoAccountSetup | 'pending' = 'signed_out'
