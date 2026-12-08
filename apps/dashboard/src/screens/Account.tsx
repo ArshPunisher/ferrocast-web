@@ -163,16 +163,12 @@ function SignedIn({ view }: { view: AccountView }) {
   const [signingOut, setSigningOut] = useState(false)
   const [signOutBusy, setSignOutBusy] = useState(false)
   const web = !!webApi()
-  const proView = web
-    ? null
-    : effectivePro(rawProView, view.pro ?? null, { proLiveAt, accountAt })
+  const proView = web ? null : effectivePro(rawProView, view.pro ?? null, { proLiveAt, accountAt })
   const sameSub = !web && isSameSubscription(rawProView, view.pro ?? null)
   const liveWins = sameSub && proLiveAt > accountAt
   // The account's Pro; in the app this PC's own Pro counts too (for matching subscription ids,
   // effectivePro/isEffectivePro resolves between live PC refresh and fresher account snapshot).
-  const pro = web
-    ? accountIsPro(view)
-    : isEffectivePro(rawProView, view, { proLiveAt, accountAt })
+  const pro = web ? accountIsPro(view) : isEffectivePro(rawProView, view, { proLiveAt, accountAt })
   // An account sub takes priority over an expired PC sub or comp_ grant; an ended account sub
   // for a different subscription must not shadow a paused or past-due subscription on this PC.
   const pcHasRecoverableSub =

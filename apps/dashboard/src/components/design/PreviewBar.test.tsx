@@ -58,11 +58,13 @@ describe('PreviewBar backdrop swatches', () => {
       'More backdrops',
     ])
     expect(
-      group.querySelector('button[aria-label="Backdrop Bright snow"]')?.getAttribute('aria-pressed'),
+      group
+        .querySelector('button[aria-label="Backdrop Bright snow"]')
+        ?.getAttribute('aria-pressed'),
     ).toBe('true')
-    expect(
-      group.querySelector('button[aria-label="More backdrops"]')?.className,
-    ).not.toContain('outline-accent-text')
+    expect(group.querySelector('button[aria-label="More backdrops"]')?.className).not.toContain(
+      'outline-accent-text',
+    )
   })
 
   it('calls onScene for mountain swatches and highlights More backdrops for Checker or custom hex', () => {

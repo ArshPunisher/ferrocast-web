@@ -280,9 +280,9 @@ describe('Overlays card previews', () => {
     await act(async () => {
       window.dispatchEvent(new StorageEvent('storage', { key: CANVAS_BACKDROP_STORAGE_KEY }))
     })
-    expect(mainCard.querySelector<HTMLElement>('[data-backdrop-layer]')?.dataset.backdropLayer).toBe(
-      'dark',
-    )
+    expect(
+      mainCard.querySelector<HTMLElement>('[data-backdrop-layer]')?.dataset.backdropLayer,
+    ).toBe('dark')
 
     window.localStorage.setItem(CANVAS_BACKDROP_STORAGE_KEY, 'checker')
     await act(async () => {
@@ -347,14 +347,19 @@ describe('Overlays card previews', () => {
       ],
     }
     const origOverlays = client.overlays.bind(client)
-    vi.spyOn(client, 'overlays').mockImplementation(async () => [...(await origOverlays()), customBrb])
+    vi.spyOn(client, 'overlays').mockImplementation(async () => [
+      ...(await origOverlays()),
+      customBrb,
+    ])
 
     const host = await mountOverlays(client)
     await flushTicks(40, () => {
       const brbCard = [...host.querySelectorAll<HTMLElement>('li')].find(
         (li) => li.querySelector('h2')?.textContent?.trim() === 'Be right back',
       )
-      return !!brbCard?.querySelector('[data-overlay-preview] > div')?.shadowRoot?.querySelector('.fc-alert-host')
+      return !!brbCard
+        ?.querySelector('[data-overlay-preview] > div')
+        ?.shadowRoot?.querySelector('.fc-alert-host')
     })
 
     const brbCard = cardByName(host, 'Be right back')
@@ -442,7 +447,11 @@ describe('Overlays card previews', () => {
 
   it('re-dispatches static sample alert when an alerts-only overlay replaces the Alerts widget id or rule_ids', async () => {
     const { SavedOverlayPreview } = await import('../components/design/previews')
-    const makeAlertsOverlay = (widgetId: string, ruleIds: string[] | null, theme: string): Overlay => ({
+    const makeAlertsOverlay = (
+      widgetId: string,
+      ruleIds: string[] | null,
+      theme: string,
+    ): Overlay => ({
       id: 'ov-swap',
       name: 'Swap alerts',
       url: '',
@@ -467,19 +476,30 @@ describe('Overlays card previews', () => {
     await act(async () => {
       root!.render(<SavedOverlayPreview overlay={makeAlertsOverlay('a1', ['follow'], 'molten')} />)
     })
-    await flushTicks(20, () => !!host.querySelector('[data-overlay-preview] > div')?.shadowRoot?.querySelector('.fc-alert-host'))
+    await flushTicks(
+      20,
+      () =>
+        !!host
+          .querySelector('[data-overlay-preview] > div')
+          ?.shadowRoot?.querySelector('.fc-alert-host'),
+    )
     expect(
       host
         .querySelector('[data-overlay-preview] > div')!
-        .shadowRoot!.querySelector('.fc-alert-host')!
-        .shadowRoot!.textContent,
+        .shadowRoot!.querySelector('.fc-alert-host')!.shadowRoot!.textContent,
     ).toContain('followed!')
 
     // Replace widget id (same theme and rule_ids): replacement widget still receives the static alert.
     await act(async () => {
       root!.render(<SavedOverlayPreview overlay={makeAlertsOverlay('a2', ['follow'], 'molten')} />)
     })
-    await flushTicks(20, () => !!host.querySelector('[data-overlay-preview] > div')?.shadowRoot?.querySelector('.fc-alert-host'))
+    await flushTicks(
+      20,
+      () =>
+        !!host
+          .querySelector('[data-overlay-preview] > div')
+          ?.shadowRoot?.querySelector('.fc-alert-host'),
+    )
     expect(
       host
         .querySelector('[data-overlay-preview] > div')!

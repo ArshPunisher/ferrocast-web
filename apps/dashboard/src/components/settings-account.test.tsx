@@ -365,8 +365,7 @@ describe('PlanCard and useIsPro same-subscription display', () => {
     )
     await waitFor(
       () =>
-        !!m!.host.querySelector('[data-testid="upgrade-card"]') &&
-        !!button(m!.host, 'Check again'),
+        !!m!.host.querySelector('[data-testid="upgrade-card"]') && !!button(m!.host, 'Check again'),
       'paused PlanCard + ProSettings',
     )
     expect(m.host.querySelector('[data-testid="use-is-pro"]')?.textContent).toBe('no')

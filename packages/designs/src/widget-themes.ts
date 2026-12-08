@@ -107,11 +107,7 @@ export interface ResolvedWidgetStyle {
   readonly anim_ms: number
 }
 
-export type WidgetStyleSelection =
-  | ''
-  | WidgetThemeStyleOption['id']
-  | `design:${string}`
-  | 'custom'
+export type WidgetStyleSelection = '' | WidgetThemeStyleOption['id'] | `design:${string}` | 'custom'
 
 export interface WidgetStyleInspection {
   readonly selection: WidgetStyleSelection
@@ -424,8 +420,7 @@ function isMainSceneStyledWidget(w: Widget): w is MainSceneStyledWidget {
   return isMainSceneStyledKind(w.kind)
 }
 
-const hasOwn = (obj: object, key: string): boolean =>
-  Object.prototype.hasOwnProperty.call(obj, key)
+const hasOwn = (obj: object, key: string): boolean => Object.prototype.hasOwnProperty.call(obj, key)
 
 export function normalizeWidgetThemeId(look: unknown): WidgetThemeId {
   return typeof look === 'string' && hasOwn(BASE_THEME_DEFAULTS, look)
@@ -613,7 +608,9 @@ function clampStyleNumber(value: number, min: number, max: number): number {
 }
 
 /** Filters and clamps a `WidgetStyle` object to values accepted by `validate_widget_style`. */
-export function sanitizeWidgetStyle(input: WidgetStyle | null | undefined): WidgetStyle | undefined {
+export function sanitizeWidgetStyle(
+  input: WidgetStyle | null | undefined,
+): WidgetStyle | undefined {
   if (!input || typeof input !== 'object') return undefined
   const out: Record<string, unknown> = {}
   if (typeof input.variant === 'string' && VALID_VARIANT_RE.test(input.variant)) {
@@ -666,11 +663,7 @@ export function sanitizeWidgetStyle(input: WidgetStyle | null | undefined): Widg
     )
   }
   if (typeof input.anim_ms === 'number' && Number.isFinite(input.anim_ms)) {
-    out.anim_ms = clampStyleInt(
-      input.anim_ms,
-      WIDGET_STYLE_ANIM_MS_MIN,
-      WIDGET_STYLE_ANIM_MS_MAX,
-    )
+    out.anim_ms = clampStyleInt(input.anim_ms, WIDGET_STYLE_ANIM_MS_MIN, WIDGET_STYLE_ANIM_MS_MAX)
   }
   if (typeof input.uppercase === 'boolean') {
     out.uppercase = input.uppercase
@@ -727,16 +720,14 @@ export function resolveWidgetStyle(
 
   const lookKindDefaultFont =
     k === 'chat' || k === 'events' ? 'Hanken Grotesk' : 'Bricolage Grotesque'
-  const baseFont =
-    s.font ?? preset?.font ?? gallery?.font ?? lookKindDefaultFont
+  const baseFont = s.font ?? preset?.font ?? gallery?.font ?? lookKindDefaultFont
 
   const chatDefaultSize =
     k === 'chat' && typeof opts?.chatFontSize === 'number' && Number.isFinite(opts.chatFontSize)
       ? clampStyleInt(opts.chatFontSize, 10, 72)
       : DEFAULT_KIND_FONT_SIZE[k]
 
-  const baseSizeFallback =
-    gallery?.font_size ?? preset?.font_size ?? chatDefaultSize
+  const baseSizeFallback = gallery?.font_size ?? preset?.font_size ?? chatDefaultSize
   const fontSize = s.font_size ?? baseSizeFallback
 
   const defaultUppercase = baseOpt ? false : (gallery?.uppercase ?? themeDefaults.uppercase)
@@ -749,7 +740,8 @@ export function resolveWidgetStyle(
   const baseMuted = preset?.muted ?? themeDefaults.muted
   const muted = s.muted ?? baseMuted
 
-  const baseAccent = preset?.accent ?? (k === 'goal' ? themeDefaults.goalFill : themeDefaults.accent)
+  const baseAccent =
+    preset?.accent ?? (k === 'goal' ? themeDefaults.goalFill : themeDefaults.accent)
   const accent = s.accent ?? baseAccent
 
   const baseBackground = preset?.background ?? themeDefaults.background
@@ -758,10 +750,11 @@ export function resolveWidgetStyle(
   const baseTrack = preset?.track ?? presetBox?.track ?? themeDefaults.track
   const track = s.track ?? baseTrack
 
-  const viewersDefaultRadius =
-    baseTheme === 'arcade' ? 6 : baseTheme === 'minimal' ? 0 : 32
+  const viewersDefaultRadius = baseTheme === 'arcade' ? 6 : baseTheme === 'minimal' ? 0 : 32
   const radiusFallback =
-    preset?.radius ?? gallery?.radius ?? (k === 'viewers' ? viewersDefaultRadius : themeDefaults.radius)
+    preset?.radius ??
+    gallery?.radius ??
+    (k === 'viewers' ? viewersDefaultRadius : themeDefaults.radius)
   const radius = s.radius ?? radiusFallback
 
   const barHeight =
@@ -784,8 +777,7 @@ export function resolveWidgetStyle(
   const titleSize =
     s.title_size ?? s.font_size ?? gallery?.title_size ?? preset?.font_size ?? chatDefaultSize
 
-  const defaultGoalValueFont =
-    baseOpt ? (preset?.font ?? 'Hanken Grotesk') : 'Hanken Grotesk'
+  const defaultGoalValueFont = baseOpt ? (preset?.font ?? 'Hanken Grotesk') : 'Hanken Grotesk'
   const valueFont = s.value_font ?? s.font ?? gallery?.font ?? defaultGoalValueFont
   const valueColor = s.value_color ?? muted
   const defaultGoalValueSize = gallery?.value_size ?? (k === 'goal' ? 18 : chatDefaultSize)
@@ -864,7 +856,12 @@ function styleValuesEqual(key: WidgetStyleOverrideKey, a: unknown, b: unknown): 
 }
 
 const LEGACY_PRESET_MUTED: Readonly<
-  Partial<Record<WidgetThemeStyleOption['variant'], Readonly<Partial<Record<MainSceneStyledKind, string>>>>>
+  Partial<
+    Record<
+      WidgetThemeStyleOption['variant'],
+      Readonly<Partial<Record<MainSceneStyledKind, string>>>
+    >
+  >
 > = {
   bold_streamer: {
     viewers: '#cbd5e1',
@@ -900,7 +897,10 @@ function isLegacyUntouchedPreset(
     }
     if (val === undefined) return false
     if (key === 'muted') {
-      if (!styleValuesEqual('muted', val, legacyMuted) && !styleValuesEqual('muted', val, preset.muted)) {
+      if (
+        !styleValuesEqual('muted', val, legacyMuted) &&
+        !styleValuesEqual('muted', val, preset.muted)
+      ) {
         return false
       }
     } else if (!styleValuesEqual(key, val, preset[key])) {
@@ -1003,7 +1003,10 @@ function extractSparseOverrides(
   return out as WidgetStyle
 }
 
-function designLook(design: WidgetDesign, matchingOpt: WidgetThemeStyleOption | undefined): WidgetThemeId {
+function designLook(
+  design: WidgetDesign,
+  matchingOpt: WidgetThemeStyleOption | undefined,
+): WidgetThemeId {
   const cfg = design.content.config as { theme?: unknown } | undefined
   if (typeof cfg?.theme === 'string' && hasOwn(BASE_THEME_DEFAULTS, cfg.theme)) {
     return cfg.theme as WidgetThemeId
@@ -1078,10 +1081,7 @@ export function inspectWidgetStyle(
 }
 
 /** Returns whether any `config.style` override key is active relative to its Look/variant preset. */
-export function isWidgetStyleCustom(
-  w: Widget,
-  userThemes: readonly WidgetDesign[] = [],
-): boolean {
+export function isWidgetStyleCustom(w: Widget, userThemes: readonly WidgetDesign[] = []): boolean {
   return inspectWidgetStyle(w, userThemes).customized
 }
 
@@ -1152,7 +1152,10 @@ export function applyUserWidgetDesign(w: Widget, design: WidgetDesign): Widget {
 
   if (!sanitized) {
     delete restConfig.style
-    return { ...w, config: { ...restConfig, ...designMeta, theme: restoredTheme } } as unknown as Widget
+    return {
+      ...w,
+      config: { ...restConfig, ...designMeta, theme: restoredTheme },
+    } as unknown as Widget
   }
   delete sanitized.brand
 
@@ -1167,7 +1170,10 @@ export function applyUserWidgetDesign(w: Widget, design: WidgetDesign): Widget {
 
   if (Object.keys(filteredStyle).length === 0) {
     delete restConfig.style
-    return { ...w, config: { ...restConfig, ...designMeta, theme: restoredTheme } } as unknown as Widget
+    return {
+      ...w,
+      config: { ...restConfig, ...designMeta, theme: restoredTheme },
+    } as unknown as Widget
   }
 
   return {
@@ -1255,10 +1261,7 @@ export function resetWidgetStyleToTheme(w: Widget): Widget {
  * Copies the source widget's Look, `variant`, and applicable sparse override keys onto all
  * unlocked styleable widgets without writing derived values or marking untouched widgets Custom.
  */
-export function applyWidgetStyleToAll(
-  widgets: readonly Widget[],
-  source: Widget,
-): Widget[] {
+export function applyWidgetStyleToAll(widgets: readonly Widget[], source: Widget): Widget[] {
   if (!isMainSceneStyledWidget(source)) return [...widgets]
   const sourceTheme = baseThemeForWidget(source)
   const sanitizedSource = sanitizeWidgetStyle(source.config.style)

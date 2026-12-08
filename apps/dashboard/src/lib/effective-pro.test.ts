@@ -157,7 +157,12 @@ describe('effectivePro', () => {
     expect(eff.refunded).toBe(false)
     expect('gateway' in eff).toBe(false)
 
-    const refundedLocal = basePro({ active: false, pro: false, refunded: true, status: 'cancelled' })
+    const refundedLocal = basePro({
+      active: false,
+      pro: false,
+      refunded: true,
+      status: 'cancelled',
+    })
     const effRefunded = effectivePro(
       refundedLocal,
       baseAccountPro({ active: false, status: 'cancelled' }),

@@ -1588,9 +1588,9 @@ test.describe('Stage overlay editor shell (S1)', () => {
     await expect(resizer).toHaveAttribute('aria-valuemax', '280')
     await expect(resizer).toHaveAttribute('aria-valuenow', '280')
     expect((await inspector.boundingBox())!.width).toBeCloseTo(280, 0)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-      true,
-    )
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true)
 
     // Widening to 1500px allows 560px; shrinking back to 1024px re-clamps to 280px with zero overflow
     await page.setViewportSize({ width: 1500, height: 800 })
@@ -1605,9 +1605,9 @@ test.describe('Stage overlay editor shell (S1)', () => {
     await expect(resizer).toHaveAttribute('aria-valuemax', '280')
     await expect(resizer).toHaveAttribute('aria-valuenow', '280')
     expect((await inspector.boundingBox())!.width).toBeCloseTo(280, 0)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-      true,
-    )
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true)
 
     // Verify Chat outline draws inside .fc-msg box (negative outlineOffset) in real Chromium
     const canvas = page.locator('[data-canvas-surface]')

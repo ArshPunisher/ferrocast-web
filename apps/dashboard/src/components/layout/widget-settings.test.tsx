@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { DEFAULT_THEME, validateWidgetStyle, type Theme, type Widget, type WidgetDesign } from '@ferrocast/api'
+import {
+  DEFAULT_THEME,
+  validateWidgetStyle,
+  type Theme,
+  type Widget,
+  type WidgetDesign,
+} from '@ferrocast/api'
 import { BUNDLED_FONTS, FONT_GROUPS } from '@ferrocast/overlays'
 import { Toaster } from '@ferrocast/ui'
 import { useLive } from '../../lib/store'
@@ -455,9 +461,7 @@ describe('WidgetStylePanel rules, colour popover, Custom detection, and reset', 
       (b) => b.textContent?.trim() === 'Box',
     )!
     await act(async () => boxToggle.click())
-    const radNum = el.querySelector<HTMLInputElement>(
-      'input[aria-label="Corner roundness value"]',
-    )!
+    const radNum = el.querySelector<HTMLInputElement>('input[aria-label="Corner roundness value"]')!
     await act(async () => {
       radNum.focus()
       setVal.call(radNum, '99')
@@ -470,7 +474,9 @@ describe('WidgetStylePanel rules, colour popover, Custom detection, and reset', 
     expect(validateWidgetStyle(afterRad.config.style)).toBeNull()
 
     // Toggle ALL CAPS switch ON
-    const capsSwitch = el.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="ALL CAPS"]')!
+    const capsSwitch = el.querySelector<HTMLButtonElement>(
+      'button[role="switch"][aria-label="ALL CAPS"]',
+    )!
     await act(async () => capsSwitch.click())
     const afterCaps = onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>
     expect(afterCaps.config.style?.uppercase).toBe(true)
@@ -573,7 +579,9 @@ describe('WidgetStylePanel rules, colour popover, Custom detection, and reset', 
       )!
 
     // Bricolage Grotesque replaces Poppins in quick fonts
-    const fontBtns = [...el.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Font"] button')]
+    const fontBtns = [
+      ...el.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Font"] button'),
+    ]
     expect(fontBtns.some((b) => b.textContent?.includes('Bricolage Grotesque'))).toBe(true)
     expect(fontBtns.some((b) => b.textContent?.includes('Poppins'))).toBe(false)
 
@@ -585,7 +593,10 @@ describe('WidgetStylePanel rules, colour popover, Custom detection, and reset', 
       titleFontSel.value = 'Cinzel'
       titleFontSel.dispatchEvent(new Event('change', { bubbles: true }))
     })
-    expect((onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style?.title_font).toBe('Cinzel')
+    expect(
+      (onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style
+        ?.title_font,
+    ).toBe('Cinzel')
 
     const titleSize = el.querySelector<HTMLInputElement>('input[aria-label="Title size value"]')!
     await act(async () => {
@@ -594,7 +605,10 @@ describe('WidgetStylePanel rules, colour popover, Custom detection, and reset', 
       titleSize.dispatchEvent(new Event('change', { bubbles: true }))
       titleSize.blur()
     })
-    expect((onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style?.title_size).toBe(120)
+    expect(
+      (onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style
+        ?.title_size,
+    ).toBe(120)
 
     const valSize = el.querySelector<HTMLInputElement>('input[aria-label="Numbers size value"]')!
     await act(async () => {
@@ -603,7 +617,10 @@ describe('WidgetStylePanel rules, colour popover, Custom detection, and reset', 
       valSize.dispatchEvent(new Event('change', { bubbles: true }))
       valSize.blur()
     })
-    expect((onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style?.value_size).toBe(8)
+    expect(
+      (onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style
+        ?.value_size,
+    ).toBe(8)
 
     // Box section: border_width (0..8), shadow (soft|strong|none), outline_width (0..4)
     await act(async () => findSection('Box').click())
@@ -614,13 +631,19 @@ describe('WidgetStylePanel rules, colour popover, Custom detection, and reset', 
       borderW.dispatchEvent(new Event('change', { bubbles: true }))
       borderW.blur()
     })
-    expect((onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style?.border_width).toBe(8)
+    expect(
+      (onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style
+        ?.border_width,
+    ).toBe(8)
 
     const strongBtn = [
       ...el.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Shadow"] button'),
     ].find((b) => b.textContent?.trim() === 'Strong')!
     await act(async () => strongBtn.click())
-    expect((onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style?.shadow).toBe('strong')
+    expect(
+      (onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style
+        ?.shadow,
+    ).toBe('strong')
 
     const outlineW = el.querySelector<HTMLInputElement>('input[aria-label="Outline width value"]')!
     await act(async () => {
@@ -629,7 +652,10 @@ describe('WidgetStylePanel rules, colour popover, Custom detection, and reset', 
       outlineW.dispatchEvent(new Event('change', { bubbles: true }))
       outlineW.blur()
     })
-    expect((onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style?.outline_width).toBe(4)
+    expect(
+      (onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style
+        ?.outline_width,
+    ).toBe(4)
 
     // Bar section (goal only): bar_height (2..40)
     await act(async () => findSection('Bar').click())
@@ -640,7 +666,10 @@ describe('WidgetStylePanel rules, colour popover, Custom detection, and reset', 
       barH.dispatchEvent(new Event('change', { bubbles: true }))
       barH.blur()
     })
-    expect((onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style?.bar_height).toBe(40)
+    expect(
+      (onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style
+        ?.bar_height,
+    ).toBe(40)
 
     // Motion section: enter, exit, anim_ms (100..2000), Preview motion button
     await act(async () => findSection('Motion').click())
@@ -797,14 +826,19 @@ describe('WidgetStylePanel rules, colour popover, Custom detection, and reset', 
       valSel.value = 'JetBrains Mono'
       valSel.dispatchEvent(new Event('change', { bubbles: true }))
     })
-    expect((onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style?.value_font).toBe('JetBrains Mono')
+    expect(
+      (onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style
+        ?.value_font,
+    ).toBe('JetBrains Mono')
 
     // Custom font entry via "Custom font…" option
     await act(async () => {
       titleSel.value = '__custom__'
       titleSel.dispatchEvent(new Event('change', { bubbles: true }))
     })
-    const customInput = el.querySelector<HTMLInputElement>('input[aria-label="Title font custom font name"]')!
+    const customInput = el.querySelector<HTMLInputElement>(
+      'input[aria-label="Title font custom font name"]',
+    )!
     expect(customInput).toBeTruthy()
     const setVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
     await act(async () => {
@@ -812,7 +846,10 @@ describe('WidgetStylePanel rules, colour popover, Custom detection, and reset', 
       customInput.dispatchEvent(new Event('change', { bubbles: true }))
       customInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     })
-    expect((onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style?.title_font).toBe('Syne')
+    expect(
+      (onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style
+        ?.title_font,
+    ).toBe('Syne')
     expect(titleSel.value).toBe('Syne')
 
     // Switch to Default Look -> Numbers font default displays Default (Hanken Grotesk)
@@ -821,7 +858,9 @@ describe('WidgetStylePanel rules, colour popover, Custom detection, and reset', 
       themeSel.value = ''
       themeSel.dispatchEvent(new Event('change', { bubbles: true }))
     })
-    expect(selectFor('Title font').options[0]?.textContent).toBe('Match widget font (Bricolage Grotesque)')
+    expect(selectFor('Title font').options[0]?.textContent).toBe(
+      'Match widget font (Bricolage Grotesque)',
+    )
     expect(selectFor('Numbers font').options[0]?.textContent).toBe('Default (Hanken Grotesk)')
   })
 
@@ -864,7 +903,9 @@ describe('WidgetStylePanel rules, colour popover, Custom detection, and reset', 
       (b) => b.getAttribute('aria-haspopup') === 'dialog' && b.textContent?.includes('Text'),
     )!
     await act(async () => textSwatch.click())
-    const popover1 = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Text colour"]')!
+    const popover1 = document.body.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Text colour"]',
+    )!
     await act(async () => {
       popover1.querySelector<HTMLButtonElement>('button[aria-label="Close colour picker"]')!.click()
     })

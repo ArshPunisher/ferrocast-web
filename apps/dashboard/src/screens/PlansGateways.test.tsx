@@ -812,7 +812,15 @@ describe('Plans: same-subscription resolution', () => {
     await m.unmount()
     resetAccount()
     resetProStatus()
-    publishPro(basePro({ active: false, pro: false, status: 'paused', current_end: past, access_until: past }))
+    publishPro(
+      basePro({
+        active: false,
+        pro: false,
+        status: 'paused',
+        current_end: past,
+        access_until: past,
+      }),
+    )
     m = await mountDemo(<Plans />, {
       pro: { salesOpen: true, country: 'US' },
       account: 'signed_in',
@@ -837,7 +845,15 @@ describe('Plans: same-subscription resolution', () => {
     let offset = 0
     vi.spyOn(Date, 'now').mockImplementation(() => realNow() + offset)
 
-    publishPro(basePro({ active: false, pro: false, status: 'paused', current_end: past, access_until: past }))
+    publishPro(
+      basePro({
+        active: false,
+        pro: false,
+        status: 'paused',
+        current_end: past,
+        access_until: past,
+      }),
+    )
     m = await mountDemo(<Plans />, {
       pro: { salesOpen: true, country: 'US' },
       account: 'signed_in',

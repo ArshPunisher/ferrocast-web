@@ -310,7 +310,10 @@ function StyleSliderRow({
           disabled={disabled}
           onCommit={onNumberCommit}
           style={{ width: '4.5rem' }}
-          className={cx('shrink-0 px-1.5 text-center font-mono tabular-nums', compact && 'min-h-10')}
+          className={cx(
+            'shrink-0 px-1.5 text-center font-mono tabular-nums',
+            compact && 'min-h-10',
+          )}
         />
       </div>
     </div>
@@ -700,7 +703,7 @@ export function WidgetStylePanel({
 
   const allColorSpecs: readonly ColorFieldSpec[] = [...baseColorSpecs, ...EXTRA_COLOR_SPECS]
   const activeColorSpec = openColorKey
-    ? allColorSpecs.find((c) => c.key === openColorKey) ?? null
+    ? (allColorSpecs.find((c) => c.key === openColorKey) ?? null)
     : null
   const activeColorValue = openColorKey ? resolved[openColorKey] : '#ffffff'
   const activeParsed = parseWidgetStyleColor(activeColorValue)
@@ -970,9 +973,7 @@ export function WidgetStylePanel({
                 buttonRef={(el) => {
                   swatchRefs.current[spec.key] = el
                 }}
-                onClick={() =>
-                  setOpenColorKey((prev) => (prev === spec.key ? null : spec.key))
-                }
+                onClick={() => setOpenColorKey((prev) => (prev === spec.key ? null : spec.key))}
               />
             ))}
           </div>
@@ -1189,9 +1190,7 @@ export function WidgetStylePanel({
         </StyleSection>
       </fieldset>
 
-      <div
-        className="sticky -bottom-3.5 z-10 -mx-3.5 -mb-3.5 flex flex-col gap-2 rounded-b-panel border-t border-line bg-surface-1 px-3.5 pt-3 pb-3.5"
-      >
+      <div className="sticky -bottom-3.5 z-10 -mx-3.5 -mb-3.5 flex flex-col gap-2 rounded-b-panel border-t border-line bg-surface-1 px-3.5 pt-3 pb-3.5">
         <div className="flex items-center justify-between gap-2">
           <Button
             type="button"
@@ -1286,7 +1285,12 @@ export function WidgetStylePanel({
                   )}
                 >
                   {selected && (
-                    <Check size={14} weight="bold" style={{ color: checkColor }} aria-hidden="true" />
+                    <Check
+                      size={14}
+                      weight="bold"
+                      style={{ color: checkColor }}
+                      aria-hidden="true"
+                    />
                   )}
                 </button>
               )

@@ -3,7 +3,16 @@ import { publishAccount, resetAccount } from '../lib/account-status'
 import { setInternational } from '../lib/international'
 import { resetProStatus, publishPro, proLiveAt } from '../lib/pro-status'
 import { NO_PRO_FEATURES, type ProView } from '@ferrocast/api'
-import { button, click, field, mountDemo, pageText, type, waitFor, type Mounted } from '../lib/test-harness'
+import {
+  button,
+  click,
+  field,
+  mountDemo,
+  pageText,
+  type,
+  waitFor,
+  type Mounted,
+} from '../lib/test-harness'
 import { Account } from './Account'
 
 let m: Mounted | null = null

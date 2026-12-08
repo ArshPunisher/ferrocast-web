@@ -312,9 +312,9 @@ describe('sparse overrides, Low 9 CSS vars, chat font & icon scaling, and new co
     expect(cs.paddingTop).toBe('16px')
     expect(getComputedStyle(el.querySelector('.fc-goal-title')!).fontSize).toBe('22px')
     expect(el.style.getPropertyValue('--t-text-2')).toBe('')
-    expect(
-      colorsClose(getComputedStyle(el.querySelector('.fc-goal-nums')!).color, '#b8bec9'),
-    ).toBe(true)
+    expect(colorsClose(getComputedStyle(el.querySelector('.fc-goal-nums')!).color, '#b8bec9')).toBe(
+      true,
+    )
   })
 
   it('applies style.font, style.font_size, and em-scaled platform glyph to chat', () => {
@@ -420,7 +420,9 @@ describe('sparse overrides, Low 9 CSS vars, chat font & icon scaling, and new co
     rt.apply(snapshot({ events: [follow('LunaLagoon')] }, overlay([{ ...exitOnly, hidden: true }])))
     expect(el.classList.contains('is-anim-out')).toBe(true)
 
-    rt.apply(snapshot({ events: [follow('LunaLagoon')] }, overlay([{ ...exitOnly, hidden: false }])))
+    rt.apply(
+      snapshot({ events: [follow('LunaLagoon')] }, overlay([{ ...exitOnly, hidden: false }])),
+    )
     expect(el.classList.contains('is-anim-out')).toBe(false)
     expect(el.classList.contains('is-user-hidden')).toBe(false)
     vi.advanceTimersByTime(600)
@@ -441,7 +443,9 @@ describe('sparse overrides, Low 9 CSS vars, chat font & icon scaling, and new co
         anim_ms: 100,
       })
       lowRt.apply(snapshot({ events: [follow('LunaLagoon')] }, overlay([fastFade])))
-      lowRt.apply(snapshot({ events: [follow('LunaLagoon')] }, overlay([{ ...fastFade, hidden: true }])))
+      lowRt.apply(
+        snapshot({ events: [follow('LunaLagoon')] }, overlay([{ ...fastFade, hidden: true }])),
+      )
       const lowEl = lowRoot.querySelector('.fc-w-label') as HTMLElement
       expect(lowEl.classList.contains('is-anim-out')).toBe(true)
       vi.advanceTimersByTime(100)
@@ -463,25 +467,35 @@ describe('sparse overrides, Low 9 CSS vars, chat font & icon scaling, and new co
       expect(getComputedStyle(chatEl.querySelector('.fc-text')!).textTransform).toBe('none')
 
       const eventsEl = renderWidget(makeWidget('events', 'arcade', style))
-      expect(getComputedStyle(eventsEl.querySelector('.fc-ev-name')!).textTransform).toBe('uppercase')
+      expect(getComputedStyle(eventsEl.querySelector('.fc-ev-name')!).textTransform).toBe(
+        'uppercase',
+      )
       expect(getComputedStyle(eventsEl.querySelector('.fc-ev-what')!).textTransform).toBe('none')
     }
 
     const goalEl = renderWidget(makeWidget('goal', 'arcade', { border_width: 2 }))
-    expect(getComputedStyle(goalEl.querySelector('.fc-goal-title')!).textTransform).toBe('uppercase')
+    expect(getComputedStyle(goalEl.querySelector('.fc-goal-title')!).textTransform).toBe(
+      'uppercase',
+    )
     expect(getComputedStyle(goalEl.querySelector('.fc-goal-nums')!).textTransform).toBe('uppercase')
 
     const labelEl = renderWidget(makeWidget('label', 'arcade', { border_width: 2 }))
-    expect(getComputedStyle(labelEl.querySelector('.fc-label-text')!).textTransform).toBe('uppercase')
+    expect(getComputedStyle(labelEl.querySelector('.fc-label-text')!).textTransform).toBe(
+      'uppercase',
+    )
 
     const viewersEl = renderWidget(makeWidget('viewers', 'arcade', { border_width: 2 }))
-    expect(getComputedStyle(viewersEl.querySelector('.fc-viewers-count')!).textTransform).toBe('uppercase')
+    expect(getComputedStyle(viewersEl.querySelector('.fc-viewers-count')!).textTransform).toBe(
+      'uppercase',
+    )
 
     const hudOn = renderWidget(makeWidget('events', 'molten', { variant: 'hud', uppercase: true }))
     expect(getComputedStyle(hudOn.querySelector('.fc-ev-name')!).textTransform).toBe('uppercase')
     expect(getComputedStyle(hudOn.querySelector('.fc-ev-what')!).textTransform).toBe('none')
 
-    const hudOff = renderWidget(makeWidget('events', 'molten', { variant: 'hud', uppercase: false }))
+    const hudOff = renderWidget(
+      makeWidget('events', 'molten', { variant: 'hud', uppercase: false }),
+    )
     expect(getComputedStyle(hudOff.querySelector('.fc-ev-name')!).textTransform).toBe('none')
     expect(getComputedStyle(hudOff.querySelector('.fc-ev-what')!).textTransform).toBe('none')
   })
@@ -523,20 +537,26 @@ describe('sparse overrides, Low 9 CSS vars, chat font & icon scaling, and new co
     // Verify CSS rules themselves draw outline inward (-1 * var(--w-outline-w)) and reduced motion matches specificity
     expect(styleEl.textContent).toContain('outline-offset: calc(-1 * var(--w-outline-w, 0px))')
     expect(styleEl.textContent).not.toMatch(/outline-offset:\s*2px/)
-    expect(styleEl.textContent).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.is-anim-in\[data-enter\]/)
-    expect(styleEl.textContent).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.is-anim-out\[data-exit\]/)
+    expect(styleEl.textContent).toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.is-anim-in\[data-enter\]/,
+    )
+    expect(styleEl.textContent).toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.is-anim-out\[data-exit\]/,
+    )
 
     // liquid Goal honours muted and value_color overrides
-    const liquidMuted = renderWidget(makeWidget('goal', 'molten', { variant: 'liquid', muted: '#10b981' }))
-    expect(colorsClose(getComputedStyle(liquidMuted.querySelector('.fc-goal-nums')!).color, '#10b981')).toBe(
-      true,
+    const liquidMuted = renderWidget(
+      makeWidget('goal', 'molten', { variant: 'liquid', muted: '#10b981' }),
     )
+    expect(
+      colorsClose(getComputedStyle(liquidMuted.querySelector('.fc-goal-nums')!).color, '#10b981'),
+    ).toBe(true)
     const liquidValue = renderWidget(
       makeWidget('goal', 'molten', { variant: 'liquid', value_color: '#ffa424' }),
     )
-    expect(colorsClose(getComputedStyle(liquidValue.querySelector('.fc-goal-nums')!).color, '#ffa424')).toBe(
-      true,
-    )
+    expect(
+      colorsClose(getComputedStyle(liquidValue.querySelector('.fc-goal-nums')!).color, '#ffa424'),
+    ).toBe(true)
   })
 
   it('clears pending exit timer and removes is-user-hidden when shown with enter=none while document.hidden', () => {

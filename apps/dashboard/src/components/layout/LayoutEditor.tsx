@@ -2153,7 +2153,10 @@ export function LayerInspector({
         )}
         {sel.kind === 'layer' ? (
           !brandOrReadOnly ? (
-            <fieldset disabled={userLocked} className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
+            <fieldset
+              disabled={userLocked}
+              className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0"
+            >
               <LayerSettings
                 key={sel.id}
                 w={sel}

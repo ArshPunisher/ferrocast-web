@@ -47,7 +47,8 @@ export function focusInitialMenuItem(
   }
   if (focusTarget === 'checked') {
     const checked = items.find(
-      (el) => el.getAttribute('role') === 'menuitemradio' && el.getAttribute('aria-checked') === 'true',
+      (el) =>
+        el.getAttribute('role') === 'menuitemradio' && el.getAttribute('aria-checked') === 'true',
     )
     if (checked) {
       checked.focus({ preventScroll: true })

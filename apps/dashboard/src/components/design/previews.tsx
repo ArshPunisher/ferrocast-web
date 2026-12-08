@@ -358,7 +358,7 @@ function hashKey(s: string): number {
     h ^= s.charCodeAt(i)
     h = Math.imul(h, 16777619)
   }
-  return (h >>> 0) || 1
+  return h >>> 0 || 1
 }
 
 function overlayAlertSignature(widgets: readonly Widget[]): string {

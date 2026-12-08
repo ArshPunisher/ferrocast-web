@@ -1746,9 +1746,7 @@ describe('StageEditor', () => {
     await flush()
     expect(createDesign).toHaveBeenCalledTimes(1)
     expect(validateDesign(createDesign.mock.calls[0]![0]!)).toBeNull()
-    expect(
-      [...styleSelect.options].some((o) => o.value === 'design:user.theme-1'),
-    ).toBe(true)
+    expect([...styleSelect.options].some((o) => o.value === 'design:user.theme-1')).toBe(true)
     // Save as my theme never mutates the widget (never infers user theme from overrides)
     expect(styleSelect.value).toBe('custom')
 
@@ -1757,9 +1755,9 @@ describe('StageEditor', () => {
       styleSelect.value = 'design:user.theme-1'
       styleSelect.dispatchEvent(new Event('change', { bubbles: true }))
     })
-    expect((latestWidgets[0] as unknown as { config: { design_id?: string } }).config.design_id).toBe(
-      'user.theme-1',
-    )
+    expect(
+      (latestWidgets[0] as unknown as { config: { design_id?: string } }).config.design_id,
+    ).toBe('user.theme-1')
     expect(styleSelect.value).toBe('design:user.theme-1')
 
     // Undo after Save/Apply immediately reverts back to the prior state cleanly
@@ -1777,7 +1775,9 @@ describe('StageEditor', () => {
     await act(async () => motionToggle.click())
     const previewMotionBtn = findButton(inspector, 'Preview motion')
     expect(previewMotionBtn.disabled).toBe(true)
-    const enterLabel = [...inspector.querySelectorAll('label')].find((l) => l.textContent === 'Enter')!
+    const enterLabel = [...inspector.querySelectorAll('label')].find(
+      (l) => l.textContent === 'Enter',
+    )!
     const enterSelect = inspector.querySelector<HTMLSelectElement>(
       `#${enterLabel.getAttribute('for')!}`,
     )!
@@ -1845,7 +1845,9 @@ describe('StageEditor', () => {
       window.dispatchEvent(
         new PointerEvent('pointermove', { bubbles: true, pointerId: 2, clientX: 900 }),
       )
-      window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 2, clientX: 900 }))
+      window.dispatchEvent(
+        new PointerEvent('pointerup', { bubbles: true, pointerId: 2, clientX: 900 }),
+      )
       window.dispatchEvent(
         new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: 1000 }),
       )
@@ -1898,17 +1900,17 @@ describe('StageEditor', () => {
           toJSON: () => ({}),
         } as DOMRect
       })
-    const cwSpy = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      if (
-        this.querySelector(':scope > aside[aria-label="Inspector"]') &&
-        this.querySelector(':scope > aside[aria-label="Layers dock"]')
-      ) {
-        return mockRowWidth
-      }
-      return 0
-    })
+    const cwSpy = vi
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        if (
+          this.querySelector(':scope > aside[aria-label="Inspector"]') &&
+          this.querySelector(':scope > aside[aria-label="Layers dock"]')
+        ) {
+          return mockRowWidth
+        }
+        return 0
+      })
 
     try {
       // Stored 560px clamps on load at 1024px unfolded workspace (756 - 360 - (240 + 24) = 132 -> min 280)

@@ -1582,7 +1582,13 @@ describe('validateWidgetStyle extended fields', () => {
       }
     }
 
-    for (const key of ['border', 'shadow_color', 'outline', 'title_color', 'value_color'] as const) {
+    for (const key of [
+      'border',
+      'shadow_color',
+      'outline',
+      'title_color',
+      'value_color',
+    ] as const) {
       expect(validateWidgetStyle({ [key]: '#ffa42480' })).toBeNull()
       expect(validateWidgetStyle({ [key]: 'transparent' })).toBeNull()
       expect(validateWidgetStyle({ [key]: 'rgb(0,0,0)' })).toMatch(

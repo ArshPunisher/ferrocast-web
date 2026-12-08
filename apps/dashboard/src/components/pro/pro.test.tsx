@@ -606,24 +606,21 @@ describe('ProSettings interactions', () => {
     const future = Date.UTC(2027, 5, 20, 12)
 
     // 1) Stale active GET /api/v1/pro vs fresher cancelled accountPro shows Ended + checkout form.
-    m = await mountDemo(
-      <ProSettings />,
-      {
-        pro: { salesOpen: true, active: true, gateway: 'paddle' },
-        account: 'signed_in',
-        accountPro: {
-          active: false,
-          status: 'cancelled',
-          plan: 'monthly',
-          gateway: 'paddle',
-          currency: 'USD',
-          subscription_id: 'sub_01demopaddle00000001',
-          current_end: past,
-          access_until: past,
-          cancel_at_period_end: true,
-        },
+    m = await mountDemo(<ProSettings />, {
+      pro: { salesOpen: true, active: true, gateway: 'paddle' },
+      account: 'signed_in',
+      accountPro: {
+        active: false,
+        status: 'cancelled',
+        plan: 'monthly',
+        gateway: 'paddle',
+        currency: 'USD',
+        subscription_id: 'sub_01demopaddle00000001',
+        current_end: past,
+        access_until: past,
+        cancel_at_period_end: true,
       },
-    )
+    })
     await waitFor(() => !!m!.host.querySelector('[data-testid="pro-summary"]'), 'pro summary')
     expect(proLiveAt()).toBe(0)
     expect(accountAt()).toBeGreaterThan(0)
@@ -734,7 +731,10 @@ describe('ProSettings interactions', () => {
       },
     )
     await waitFor(
-      () => /Pro is paused/.test(m!.host.querySelector('[data-testid="pro-summary"]')?.textContent ?? ''),
+      () =>
+        /Pro is paused/.test(
+          m!.host.querySelector('[data-testid="pro-summary"]')?.textContent ?? '',
+        ),
       'initial paused',
     )
 

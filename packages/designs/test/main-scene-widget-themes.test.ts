@@ -516,7 +516,9 @@ describe('Main-scene built-in widget theme styles (Clean glass, Solid minimal, B
       uppercase: true,
       radius: 24,
     })
-    expect((customGoal.config as { style?: { variant?: string } }).style?.variant).toBe('clean_glass')
+    expect((customGoal.config as { style?: { variant?: string } }).style?.variant).toBe(
+      'clean_glass',
+    )
     expect(inspectWidgetStyle(customGoal)).toMatchObject({
       selection: 'custom',
       customized: true,
@@ -544,12 +546,17 @@ describe('Main-scene built-in widget theme styles (Clean glass, Solid minimal, B
     // Applying a saved theme sets config.design_id and selects it ONLY on that widget
     const revertedUserGoal = applyUserWidgetDesign(goal, savedTheme)
     expect((revertedUserGoal.config as { design_id?: string }).design_id).toBe('user.warm-glass')
-    expect(inspectWidgetStyle(revertedUserGoal, [savedTheme]).selection).toBe('design:user.warm-glass')
+    expect(inspectWidgetStyle(revertedUserGoal, [savedTheme]).selection).toBe(
+      'design:user.warm-glass',
+    )
     expect(inspectWidgetStyle(revertedUserGoal, [savedTheme]).customized).toBe(false)
 
     // Untouched widgets of any kind are never hijacked by saved themes (even with Goal-only or empty overrides)
     const goalOnlySaved: WidgetDesign = {
-      ...buildWidgetThemeDesign('Green goal', applyWidgetStylePatch(goal, { bar_height: 24, accent: '#10b981' })),
+      ...buildWidgetThemeDesign(
+        'Green goal',
+        applyWidgetStylePatch(goal, { bar_height: 24, accent: '#10b981' }),
+      ),
       id: 'user.green-goal',
     }
     const emptySaved: WidgetDesign = {
@@ -575,7 +582,9 @@ describe('Main-scene built-in widget theme styles (Clean glass, Solid minimal, B
     expect(allApplied[1]).toBe(labelLocked)
     expect(allApplied[3]).toBe(alerts)
     const styledChat = allApplied[2]!
-    expect((styledChat.config as { theme?: string; style?: { accent?: string; brand?: unknown } }).theme).toBe('daylight')
+    expect(
+      (styledChat.config as { theme?: string; style?: { accent?: string; brand?: unknown } }).theme,
+    ).toBe('daylight')
     expect((styledChat.config as { style?: { accent?: string } }).style?.accent).toBe('#f26b1d')
     expect(validateWidgetStyle((styledChat.config as { style?: unknown }).style)).toBeNull()
   })
@@ -679,10 +688,12 @@ describe('Main-scene built-in widget theme styles (Clean glass, Solid minimal, B
       variant: 'clean_glass',
       accent: '#f26b1d',
     })
-    expect(inspectWidgetStyle(restoredChat, [{ ...saved, id: 'user.arcade-glass' }])).toMatchObject({
-      selection: 'design:user.arcade-glass',
-      customized: false,
-    })
+    expect(inspectWidgetStyle(restoredChat, [{ ...saved, id: 'user.arcade-glass' }])).toMatchObject(
+      {
+        selection: 'design:user.arcade-glass',
+        customized: false,
+      },
+    )
 
     // 5. Apply to all from unmodified Clean glass never marks untouched widgets Custom and keeps per-kind radii
     const cleanGlassGoal = applyWidgetThemeStyleOption(arcadeGoal, 'builtin.clean-glass')
@@ -899,6 +910,8 @@ describe('Main-scene built-in widget theme styles (Clean glass, Solid minimal, B
       id: 'g-other',
     }
     const copied = applyWidgetStyleToAll([withBorderAfter, otherGoal], withBorderAfter)
-    expect((copied[1] as Extract<Widget, { kind: 'goal' }>).config.style?.title_color).toBe('#0f172a')
+    expect((copied[1] as Extract<Widget, { kind: 'goal' }>).config.style?.title_color).toBe(
+      '#0f172a',
+    )
   })
 })

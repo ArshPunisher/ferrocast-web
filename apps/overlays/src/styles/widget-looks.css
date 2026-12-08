@@ -947,9 +947,7 @@
   outline-offset: calc(-1 * var(--w-outline-w, 0px));
 }
 .fc-ov .fc-w-events.is-styled:not([data-variant='ticker']) .fc-ev,
-.fc-ov
-  .fc-w-chat.is-styled:not([data-variant='terminal']):not([data-variant='paper'])
-  .fc-msg {
+.fc-ov .fc-w-chat.is-styled:not([data-variant='terminal']):not([data-variant='paper']) .fc-msg {
   outline: var(--w-outline-w, 0px) solid var(--w-outline, transparent);
   outline-offset: calc(-1 * var(--w-outline-w, 0px));
 }

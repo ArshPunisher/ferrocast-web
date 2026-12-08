@@ -1,9 +1,4 @@
-import {
-  accountIsPro,
-  type AccountPro,
-  type AccountView,
-  type ProView,
-} from '@ferrocast/api'
+import { accountIsPro, type AccountPro, type AccountView, type ProView } from '@ferrocast/api'
 
 const PRO_STATUSES: ReadonlySet<string> = new Set<ProView['status']>([
   'none',

@@ -62,11 +62,7 @@ function resolveCustomShadowCss(
   return `0 12px 28px -10px ${shadowColor}`
 }
 
-export function applyWidgetStyle(
-  el: HTMLElement,
-  config: unknown,
-  kind?: Widget['kind'],
-): void {
+export function applyWidgetStyle(el: HTMLElement, config: unknown, kind?: Widget['kind']): void {
   const cfg = (typeof config === 'object' && config !== null ? config : {}) as {
     theme?: unknown
     font_size?: unknown
@@ -174,11 +170,7 @@ export function applyWidgetStyle(
     }
     if (resolved.enter !== 'none') el.dataset.enter = resolved.enter
     if (resolved.exit !== 'none') el.dataset.exit = resolved.exit
-    if (
-      sanitized.anim_ms !== undefined ||
-      resolved.enter !== 'none' ||
-      resolved.exit !== 'none'
-    ) {
+    if (sanitized.anim_ms !== undefined || resolved.enter !== 'none' || resolved.exit !== 'none') {
       set('--w-anim-ms', `${resolved.anim_ms}ms`)
     }
   } else {

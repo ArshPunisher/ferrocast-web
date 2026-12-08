@@ -87,7 +87,10 @@ describe('Shell same-subscription Pro resolution', () => {
         },
       },
     )
-    await waitFor(() => !!m!.host.querySelector('[data-testid="account-bar"][data-state="signed_in"]'), 'signed in bar')
+    await waitFor(
+      () => !!m!.host.querySelector('[data-testid="account-bar"][data-state="signed_in"]'),
+      'signed in bar',
+    )
     const bar = m.host.querySelector('[data-testid="account-bar"]')!
     expect(bar.getAttribute('data-pro')).toBeNull()
     expect(bar.textContent).toContain('Free plan')
@@ -96,7 +99,15 @@ describe('Shell same-subscription Pro resolution', () => {
   })
 
   it('shows Pro chrome and account planLine when stale same-sub proView is paused but fresher accountPro is active', async () => {
-    publishPro(basePro({ active: false, pro: false, status: 'paused', current_end: past, access_until: past }))
+    publishPro(
+      basePro({
+        active: false,
+        pro: false,
+        status: 'paused',
+        current_end: past,
+        access_until: past,
+      }),
+    )
     m = await mountDemo(
       <Shell demo={false}>
         <div>Body</div>
@@ -116,8 +127,13 @@ describe('Shell same-subscription Pro resolution', () => {
         },
       },
     )
-    await waitFor(() => !!m!.host.querySelector('[data-testid="account-bar"][data-pro="true"]'), 'pro bar')
-    expect(m.host.querySelector('[data-testid="account-bar"]')!.textContent).toContain('Pro, yearly')
+    await waitFor(
+      () => !!m!.host.querySelector('[data-testid="account-bar"][data-pro="true"]'),
+      'pro bar',
+    )
+    expect(m.host.querySelector('[data-testid="account-bar"]')!.textContent).toContain(
+      'Pro, yearly',
+    )
     expect(m.host.querySelector('[data-testid="get-pro"]')).toBeNull()
     expect(m.host.querySelector('[data-testid="pro-seam"]')).not.toBeNull()
   })
@@ -127,7 +143,15 @@ describe('Shell same-subscription Pro resolution', () => {
     let offset = 0
     vi.spyOn(Date, 'now').mockImplementation(() => realNow() + offset)
 
-    publishPro(basePro({ active: false, pro: false, status: 'paused', current_end: past, access_until: past }))
+    publishPro(
+      basePro({
+        active: false,
+        pro: false,
+        status: 'paused',
+        current_end: past,
+        access_until: past,
+      }),
+    )
     m = await mountDemo(
       <Shell demo={false}>
         <div>Body</div>
@@ -147,15 +171,22 @@ describe('Shell same-subscription Pro resolution', () => {
         },
       },
     )
-    await waitFor(() => !!m!.host.querySelector('[data-testid="account-bar"][data-state="signed_in"]'), 'signed in bar')
+    await waitFor(
+      () => !!m!.host.querySelector('[data-testid="account-bar"][data-state="signed_in"]'),
+      'signed in bar',
+    )
     expect(m.host.querySelector('[data-testid="account-bar"]')!.textContent).toContain('Free plan')
 
     offset += 1000
     await act(async () => {
       publishPro(basePro({ plan: 'monthly' }), { live: true })
     })
-    expect(m.host.querySelector('[data-testid="account-bar"]')!.getAttribute('data-pro')).toBe('true')
-    expect(m.host.querySelector('[data-testid="account-bar"]')!.textContent).toContain('Pro, monthly')
+    expect(m.host.querySelector('[data-testid="account-bar"]')!.getAttribute('data-pro')).toBe(
+      'true',
+    )
+    expect(m.host.querySelector('[data-testid="account-bar"]')!.textContent).toContain(
+      'Pro, monthly',
+    )
     expect(m.host.querySelector('[data-testid="pro-seam"]')).not.toBeNull()
 
     offset += 1000

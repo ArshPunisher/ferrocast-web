@@ -23,12 +23,12 @@ const MOUNTAIN_IDS = ['bright', 'mixed', 'dark'] as const
 type MountainBackdropId = (typeof MOUNTAIN_IDS)[number]
 
 /** Mountain scene swatches shown first in the alert preview bar (default Bright snow first). */
-export const MOUNTAIN_BACKDROPS = MOUNTAIN_IDS.map(
-  (id) => CANVAS_BACKDROPS.find((b) => b.id === id)!,
+export const MOUNTAIN_BACKDROPS = MOUNTAIN_IDS.map((id) =>
+  CANVAS_BACKDROPS.find((b) => b.id === id)!,
 )
 
-const SCENE_OPTIONS = (['bright', 'mixed', 'dark', 'checker'] as const).map(
-  (id) => CANVAS_BACKDROPS.find((b) => b.id === id)!,
+const SCENE_OPTIONS = (['bright', 'mixed', 'dark', 'checker'] as const).map((id) =>
+  CANVAS_BACKDROPS.find((b) => b.id === id)!,
 )
 
 const BACKDROP_SWATCH_STYLE: Readonly<Record<CanvasBackdropId, CSSProperties>> = {

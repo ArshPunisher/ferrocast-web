@@ -631,14 +631,7 @@ export interface ChannelTotalsResponse {
 
 export type WidgetShadow = 'none' | 'soft' | 'strong'
 export type WidgetAnim =
-  | 'none'
-  | 'fade'
-  | 'slide_up'
-  | 'slide_down'
-  | 'slide_left'
-  | 'slide_right'
-  | 'pop'
-  | 'zoom'
+  'none' | 'fade' | 'slide_up' | 'slide_down' | 'slide_left' | 'slide_right' | 'pop' | 'zoom'
 
 /** How a widget design styles a live widget (`config.style`, API.md §4 Overlays). */
 export interface WidgetStyle {
