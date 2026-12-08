@@ -1411,4 +1411,90 @@ describe('StageEditor', () => {
       vi.useRealTimers()
     }
   })
+
+  it('uses high-contrast semantic soft fills for Saved/Unsaved pills and accessible borders/fills on active toggles and zoom presets', async () => {
+    const { host } = renderStageHarness()
+    await act(async () =>
+      root!.render(
+        <StageEditor
+          overlay={makeOverlay()}
+          dirty={false}
+          saving={false}
+          saveError={null}
+          canUndo={false}
+          canRedo={false}
+          onUndo={vi.fn()}
+          onRedo={vi.fn()}
+          onSave={vi.fn()}
+          onDiscard={vi.fn()}
+          onWidgets={vi.fn()}
+          brandLocked={false}
+          state={sampleState}
+          themes={[{ id: 'molten', name: 'Molten', description: '', pro: false }]}
+          goals={[]}
+          media={[]}
+          onGoalCreated={vi.fn()}
+          usesObs={true}
+          addingToObs={false}
+          onAddToObs={vi.fn()}
+          onAddToStudio={vi.fn()}
+        />,
+      ),
+    )
+
+    const statusBar = host.querySelector<HTMLElement>('[data-testid="overlay-status-bar"]')!
+    const savedPill = [...statusBar.querySelectorAll<HTMLElement>('[role="status"]')].find((el) =>
+      el.textContent?.includes('Saved'),
+    )!
+    expect(savedPill.className).toContain('bg-ok-soft')
+    expect(savedPill.className).toContain('text-ok')
+    expect(savedPill.className).not.toContain('bg-inset')
+
+    const bottomBar = host.querySelector<HTMLElement>('[data-testid="stage-bottom-bar"]')!
+    const gridBtn = findButton(bottomBar, 'Grid')
+    expect(gridBtn.getAttribute('aria-pressed')).toBe('true')
+    expect(gridBtn.className).toContain('border-text-3')
+    expect(gridBtn.className).toContain('bg-surface-3')
+    expect(gridBtn.className).not.toContain('border-line-strong')
+
+    const fitBtn = findButton(bottomBar, /^Fit$/)
+    expect(fitBtn.getAttribute('aria-pressed')).toBe('true')
+    expect(fitBtn.className).toContain('bg-pick')
+    expect(fitBtn.className).toContain('text-on-pick')
+
+    // Re-render dirty=true -> Unsaved pill uses bg-warn-soft + text-warn
+    await act(async () =>
+      root!.render(
+        <StageEditor
+          overlay={makeOverlay()}
+          dirty={true}
+          saving={false}
+          saveError={null}
+          canUndo={false}
+          canRedo={false}
+          onUndo={vi.fn()}
+          onRedo={vi.fn()}
+          onSave={vi.fn()}
+          onDiscard={vi.fn()}
+          onWidgets={vi.fn()}
+          brandLocked={false}
+          state={sampleState}
+          themes={[{ id: 'molten', name: 'Molten', description: '', pro: false }]}
+          goals={[]}
+          media={[]}
+          onGoalCreated={vi.fn()}
+          usesObs={true}
+          addingToObs={false}
+          onAddToObs={vi.fn()}
+          onAddToStudio={vi.fn()}
+        />,
+      ),
+    )
+    const unsavedPill = [...statusBar.querySelectorAll<HTMLElement>('[role="status"]')].find((el) =>
+      el.textContent?.includes('Unsaved'),
+    )!
+    expect(unsavedPill.className).toContain('bg-warn-soft')
+    expect(unsavedPill.className).toContain('text-warn')
+    expect(unsavedPill.className).not.toContain('bg-inset')
+  })
 })

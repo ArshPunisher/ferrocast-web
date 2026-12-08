@@ -41,7 +41,15 @@ const neutralToggleClass = (active: boolean) =>
   cx(
     'fc-press inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-[6px] border px-2 text-[12px] font-semibold whitespace-nowrap select-none transition-colors focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
     active
-      ? 'border-line-strong bg-surface-3 text-text'
+      ? 'border-text-3 bg-surface-3 text-text'
+      : 'border-transparent bg-transparent text-text-2 hover:bg-surface-2 hover:text-text',
+  )
+
+const zoomPresetClass = (active: boolean) =>
+  cx(
+    'fc-press inline-flex h-7 shrink-0 items-center justify-center rounded-[6px] border px-1.5 text-[12px] font-semibold whitespace-nowrap select-none transition-colors focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
+    active
+      ? 'border-transparent bg-pick text-on-pick'
       : 'border-transparent bg-transparent text-text-2 hover:bg-surface-2 hover:text-text',
   )
 
@@ -372,7 +380,7 @@ export function StageBoard({
                   aria-pressed={active}
                   title={preset === 'fit' ? 'Fit to space (Ctrl/Cmd 0)' : `Zoom to ${label}`}
                   onClick={() => onZoomChange(preset)}
-                  className={cx(neutralToggleClass(active), 'px-1.5')}
+                  className={zoomPresetClass(active)}
                 >
                   {label}
                 </button>

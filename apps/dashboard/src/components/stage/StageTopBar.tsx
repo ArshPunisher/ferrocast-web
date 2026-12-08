@@ -134,7 +134,7 @@ export function StageTopBar({
               <span
                 role="status"
                 aria-live="polite"
-                className="inline-flex h-7 items-center rounded-[6px] border border-line bg-inset px-2 text-[12px] font-semibold text-warn"
+                className="inline-flex h-7 items-center rounded-[6px] border border-transparent bg-warn-soft px-2 text-[12px] font-semibold text-warn"
               >
                 Unsaved
               </span>
@@ -149,7 +149,7 @@ export function StageTopBar({
             <span
               role="status"
               aria-live="polite"
-              className="inline-flex h-7 items-center gap-1 rounded-[6px] border border-line bg-inset px-2 text-[12px] font-semibold text-ok"
+              className="inline-flex h-7 items-center gap-1 rounded-[6px] border border-transparent bg-ok-soft px-2 text-[12px] font-semibold text-ok"
             >
               <Check size={12} weight="bold" aria-hidden="true" />
               Saved
