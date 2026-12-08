@@ -22,6 +22,7 @@ const BG = '#0b0e15'
 const CARD = '#0d0f14f0'
 const INK = '#ffffff'
 const MUTED = '#cbd5e1'
+const WIDGET_MUTED = '#ffb347'
 const ACCENT = '#ff9a1f'
 const TRACK = '#ffffff1f'
 const HEAD = 'Bricolage Grotesque'
@@ -32,7 +33,7 @@ const baseStyle: WidgetStyle = {
   variant: 'bold_streamer',
   accent: ACCENT,
   text: INK,
-  muted: MUTED,
+  muted: WIDGET_MUTED,
   background: CARD,
   radius: 10,
   font: HEAD,

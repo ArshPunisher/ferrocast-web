@@ -48,7 +48,7 @@ export const SOLID_MINIMAL_WIDGET_STYLES: Readonly<{
   goal: { ...baseStyle, track: TRACK, radius: 14 },
   label: { ...baseStyle, radius: 14 },
   chat: { ...baseStyle, radius: 16 },
-  events: { ...baseStyle, radius: 16 },
+  events: { ...baseStyle, muted: ACCENT, radius: 16 },
 }
 
 const mainScenePerimeterWidgets = () => [

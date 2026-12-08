@@ -25,14 +25,21 @@ import {
   builtin,
   formatWidgetStyleColor,
   inspectWidgetStyle,
+  normalizeWidgetThemeId,
   parseWidgetStyleColor,
   resetWidgetStyleToTheme,
+  resolveWidgetStyle,
   resolveWidgetStyleValues,
   sanitizeWidgetStyle,
   sceneWidgetThemeStyleId,
+  widgetStyleSupportsGoalBar,
+  widgetStyleSupportsTitleValue,
+  widgetStyleSupportsUppercase,
+  widgetStyleUsesAccent,
+  widgetStyleUsesMuted,
   widgetThemeStyleId,
 } from '../src'
-import type { MainSceneStyledKind } from '../src/widget-themes'
+import type { MainSceneStyledKind, WidgetThemeId } from '../src/widget-themes'
 
 interface Rgba {
   r: number
@@ -344,7 +351,7 @@ describe('Main-scene built-in widget theme styles (Clean glass, Solid minimal, B
         expect(widgetThemeStyleId(w)).toBe(item.id)
         if (w.kind !== 'layer') {
           expect(w.config.theme).toBe(item.baseTheme)
-          expect(w.config.style?.variant).toBe(item.variant)
+          expect(w.config.style).toEqual({ variant: item.variant })
         }
       }
       // Preserves existing widget configuration values
@@ -549,5 +556,320 @@ describe('Main-scene built-in widget theme styles (Clean glass, Solid minimal, B
     expect((styledChat.config as { theme?: string; style?: { accent?: string; brand?: unknown } }).theme).toBe('daylight')
     expect((styledChat.config as { style?: { accent?: string } }).style?.accent).toBe('#f26b1d')
     expect(validateWidgetStyle((styledChat.config as { style?: unknown }).style)).toBeNull()
+  })
+
+  it('keeps overrides sparse, keeps Text & Muted independent, preserves Look on reset, and restores Look + variant + overrides from My themes', () => {
+    const arcadeGoal: Widget = {
+      id: 'g-arc',
+      kind: 'goal',
+      x: 40,
+      y: 40,
+      w: 440,
+      h: 112,
+      config: {
+        goal_id: 'g1',
+        theme: 'arcade',
+        design_id: 'builtin.some',
+        branded: true,
+        style: { brand: 'corner' },
+      } as never,
+    }
+
+    // 1. Changing Text writes ONLY text; Muted stays Look's muted; stale brand stripped
+    const textEdited = applyWidgetStylePatch(arcadeGoal, { text: '#10b981' })
+    expect((textEdited.config as { style?: unknown }).style).toEqual({ text: '#10b981' })
+    expect((textEdited.config as { design_id?: unknown }).design_id).toBeUndefined()
+    expect((textEdited.config as { branded?: unknown }).branded).toBeUndefined()
+    expect(resolveWidgetStyleValues(textEdited)).toMatchObject({
+      text: '#10b981',
+      title_color: '#10b981',
+      muted: '#c3c9d4',
+      value_color: '#c3c9d4',
+      accent: '#ffa424',
+      uppercase: true,
+    })
+
+    // 2. Toggling ALL CAPS off -> on on Arcade removes uppercase override and clears Custom
+    const capsOff = applyWidgetStylePatch(arcadeGoal, { uppercase: false })
+    expect((capsOff.config as { style?: unknown }).style).toEqual({ uppercase: false })
+    expect(inspectWidgetStyle(capsOff).customized).toBe(true)
+    const capsBackOn = applyWidgetStylePatch(capsOff, { uppercase: true })
+    expect((capsBackOn.config as { style?: unknown }).style).toBeUndefined()
+    expect(inspectWidgetStyle(capsBackOn).customized).toBe(false)
+
+    // 3. Reset deletes override keys ONLY, preserving Look ('arcade') and variant
+    const customArcadeGlass = applyWidgetStylePatch(
+      {
+        ...arcadeGoal,
+        config: { goal_id: 'g1', theme: 'arcade', style: { variant: 'clean_glass' } },
+      },
+      { accent: '#f26b1d', bar_height: 22 },
+    )
+    const resetGlass = resetWidgetStyleToTheme(customArcadeGlass)
+    expect((resetGlass.config as { theme?: string }).theme).toBe('arcade')
+    expect((resetGlass.config as { style?: unknown }).style).toEqual({ variant: 'clean_glass' })
+    expect(inspectWidgetStyle(resetGlass)).toMatchObject({
+      selection: 'builtin.clean-glass',
+      customized: false,
+      hasOverrides: false,
+    })
+
+    const resetDefaultArcade = resetWidgetStyleToTheme(textEdited)
+    expect((resetDefaultArcade.config as { theme?: string }).theme).toBe('arcade')
+    expect((resetDefaultArcade.config as { style?: unknown }).style).toBeUndefined()
+
+    // 4. Save as my theme stores Look + variant + sparse overrides (and emoji-safe 60-char trim)
+    const emojiName = `${'🔥'.repeat(59)}🎉🚀`
+    const saved = buildWidgetThemeDesign(emojiName, customArcadeGlass)
+    expect(Array.from(saved.name).length).toBe(60)
+    expect(saved.content.config).toEqual({ goal_id: 'g1', theme: 'arcade' })
+    expect(saved.content.style).toEqual({
+      variant: 'clean_glass',
+      accent: '#f26b1d',
+      bar_height: 22,
+    })
+    expect(validateDesign(saved)).toBeNull()
+
+    // Applying saved theme to a Molten Chat restores Look ('arcade'), variant ('clean_glass'),
+    // and applicable overrides (accent '#f26b1d'), stripping Goal-only bar_height
+    const moltenChat: Widget = {
+      id: 'c-molten',
+      kind: 'chat',
+      x: 40,
+      y: 200,
+      w: 400,
+      h: 320,
+      config: {
+        platforms: ['twitch'],
+        max_messages: 20,
+        fade_after_s: null,
+        show_badges: true,
+        show_platform: true,
+        hide_commands: true,
+        hide_bots: true,
+        font_size: 26,
+        theme: 'molten',
+      },
+    }
+    const restoredChat = applyUserWidgetDesign(moltenChat, { ...saved, id: 'user.arcade-glass' })
+    expect((restoredChat.config as { theme?: string }).theme).toBe('arcade')
+    expect((restoredChat.config as { style?: unknown }).style).toEqual({
+      variant: 'clean_glass',
+      accent: '#f26b1d',
+    })
+    expect(inspectWidgetStyle(restoredChat, [{ ...saved, id: 'user.arcade-glass' }])).toMatchObject({
+      selection: 'design:user.arcade-glass',
+      customized: false,
+    })
+
+    // 5. Apply to all from unmodified Clean glass never marks untouched widgets Custom and keeps per-kind radii
+    const cleanGlassGoal = applyWidgetThemeStyleOption(arcadeGoal, 'builtin.clean-glass')
+    const plainViewers: Widget = {
+      id: 'v1',
+      kind: 'viewers',
+      x: 40,
+      y: 40,
+      w: 220,
+      h: 52,
+      config: { platforms: ['twitch'], theme: 'molten' },
+    }
+    const appliedFromPreset = applyWidgetStyleToAll([cleanGlassGoal, plainViewers], cleanGlassGoal)
+    expect((appliedFromPreset[1]!.config as { style?: unknown }).style).toEqual({
+      variant: 'clean_glass',
+    })
+    expect(inspectWidgetStyle(appliedFromPreset[1]!).customized).toBe(false)
+    expect(resolveWidgetStyleValues(appliedFromPreset[1]!).radius).toBe(32)
+
+    // Apply to all with Goal-only overrides does NOT mark Viewers Custom
+    const goalOnlyBar = applyWidgetStylePatch(cleanGlassGoal, { bar_height: 24, track: '#112233' })
+    const appliedGoalOnly = applyWidgetStyleToAll([goalOnlyBar, plainViewers], goalOnlyBar)
+    expect((appliedGoalOnly[1]!.config as { style?: unknown }).style).toEqual({
+      variant: 'clean_glass',
+    })
+    expect(inspectWidgetStyle(appliedGoalOnly[1]!).customized).toBe(false)
+  })
+
+  it('sanitizes and resolves all new extended fields within engine bounds and enforces per-kind visibility rules', () => {
+    const sanitized = sanitizeWidgetStyle({
+      bar_height: 99,
+      border_width: -3,
+      border: '#33D4FF',
+      shadow: 'strong',
+      shadow_color: '#00000080',
+      outline_width: 9,
+      outline: '#ffffff',
+      title_font: 'Space Grotesk',
+      title_color: '#EEF0F4',
+      title_size: 4,
+      value_font: 'JetBrains Mono',
+      value_color: '#FFA424',
+      value_size: 200,
+      enter: 'slide_up',
+      exit: 'pop',
+      anim_ms: 50,
+    })
+    expect(sanitized).toEqual({
+      bar_height: 40,
+      border_width: 0,
+      border: '#33d4ff',
+      shadow: 'strong',
+      shadow_color: '#00000080',
+      outline_width: 4,
+      outline: '#ffffff',
+      title_font: 'Space Grotesk',
+      title_color: '#eef0f4',
+      title_size: 8,
+      value_font: 'JetBrains Mono',
+      value_color: '#ffa424',
+      value_size: 120,
+      enter: 'slide_up',
+      exit: 'pop',
+      anim_ms: 100,
+    })
+    expect(validateWidgetStyle(sanitized)).toBeNull()
+
+    // Resolver Goal bar fills per Look on Default
+    const looks: readonly WidgetThemeId[] = ['molten', 'daylight', 'arcade', 'minimal', 'sticker']
+    const expectedGoalFill: Record<WidgetThemeId, string> = {
+      molten: '#ffa424',
+      daylight: '#b86600',
+      arcade: '#ffa424',
+      minimal: '#ffffff',
+      sticker: '#b86600',
+    }
+    for (const look of looks) {
+      expect(resolveWidgetStyle('goal', look).accent).toBe(expectedGoalFill[look])
+      expect(resolveWidgetStyle('goal', look).font_size).toBe(22)
+    }
+
+    // Per-kind visibility helpers
+    expect(widgetStyleSupportsGoalBar('goal')).toBe(true)
+    expect(widgetStyleSupportsGoalBar('chat')).toBe(false)
+    expect(widgetStyleSupportsTitleValue('goal')).toBe(true)
+    expect(widgetStyleSupportsTitleValue('label')).toBe(false)
+    expect(widgetStyleSupportsUppercase('viewers')).toBe(false)
+    expect(widgetStyleSupportsUppercase('goal')).toBe(true)
+    expect(widgetStyleUsesMuted('goal')).toBe(true)
+    expect(widgetStyleUsesMuted('events')).toBe(true)
+    expect(widgetStyleUsesMuted('label')).toBe(false)
+    expect(widgetStyleUsesMuted('viewers')).toBe(false)
+    expect(widgetStyleUsesMuted('chat')).toBe(false)
+    expect(widgetStyleUsesMuted('chat', 'terminal')).toBe(true)
+    expect(widgetStyleUsesAccent('goal')).toBe(true)
+    expect(widgetStyleUsesAccent('chat')).toBe(true)
+    expect(widgetStyleUsesAccent('label')).toBe(false)
+    expect(widgetStyleUsesAccent('label', 'bold_streamer')).toBe(true)
+    expect(widgetStyleUsesAccent('events')).toBe(false)
+    expect(widgetStyleUsesAccent('events', 'bold_streamer')).toBe(true)
+    expect(widgetStyleUsesAccent('viewers')).toBe(false)
+    expect(widgetStyleUsesAccent('viewers', 'solid_minimal')).toBe(true)
+  })
+
+  it('handles legacy untouched presets, inherited look keys, variant+radius merges, and dependent color/size retention', () => {
+    // Inherited property names like "constructor" fall back cleanly to DEFAULT_THEME
+    expect(normalizeWidgetThemeId('constructor')).toBe(DEFAULT_THEME)
+    expect(resolveWidgetStyle('goal', 'constructor').text).toBe('#eef0f4')
+
+    // Legacy pre-palette untouched Bold streamer goal (muted: #cbd5e1) is NOT marked Custom
+    const legacyBoldGoal: Widget = {
+      id: 'g-legacy-bold',
+      kind: 'goal',
+      x: 40,
+      y: 40,
+      w: 420,
+      h: 110,
+      config: {
+        goal_id: 'g1',
+        theme: 'molten',
+        style: {
+          variant: 'bold_streamer',
+          accent: '#ff9a1f',
+          text: '#ffffff',
+          muted: '#cbd5e1',
+          background: '#0d0f14f0',
+          track: '#ffffff1f',
+          radius: 10,
+          font: 'Bricolage Grotesque',
+        },
+      },
+    }
+    const legacyInspect = inspectWidgetStyle(legacyBoldGoal)
+    expect(legacyInspect.selection).toBe('builtin.bold-streamer')
+    expect(legacyInspect.customized).toBe(false)
+    expect(legacyInspect.hasOverrides).toBe(false)
+
+    // Deliberately setting muted to #cbd5e1 on sparse bold_streamer IS still an explicit override
+    const sparseBoldMutedEdit: Widget = {
+      ...legacyBoldGoal,
+      config: {
+        goal_id: 'g1',
+        theme: 'molten',
+        style: { variant: 'bold_streamer', muted: '#cbd5e1' },
+      },
+    }
+    expect(inspectWidgetStyle(sparseBoldMutedEdit).selection).toBe('custom')
+    expect(inspectWidgetStyle(sparseBoldMutedEdit).customized).toBe(true)
+
+    // Merging variant + radius retains radius 14 against Clean glass baseline (16), not old Molten (14)
+    const plainGoal: Widget = {
+      id: 'g-plain',
+      kind: 'goal',
+      x: 40,
+      y: 40,
+      w: 420,
+      h: 110,
+      config: { goal_id: 'g1', theme: 'molten' },
+    }
+    const mergedCleanGlass = applyWidgetStylePatch(plainGoal, {
+      variant: 'clean_glass',
+      radius: 14,
+    }) as Extract<Widget, { kind: 'goal' }>
+    expect(mergedCleanGlass.config.style).toEqual({ variant: 'clean_glass', radius: 14 })
+
+    // Font size 22 override on Goal changes derived value_size (19 vs 18), so unrelated edits preserve it
+    const goalFont22 = applyWidgetStylePatch(plainGoal, { font_size: 22 })
+    expect((goalFont22 as Extract<Widget, { kind: 'goal' }>).config.style?.font_size).toBe(22)
+    const goalFont22WithBorder = applyWidgetStylePatch(goalFont22, { border_width: 3 }) as Extract<
+      Widget,
+      { kind: 'goal' }
+    >
+    expect(goalFont22WithBorder.config.style).toEqual({ font_size: 22, border_width: 3 })
+
+    // Clean glass Goal with text: red and explicit title_color: preset ink (#0f172a) keeps title_color
+    // across subsequent patches, save round-trip, and Apply to all
+    const cleanGlassGoal: Widget = {
+      id: 'g-cg',
+      kind: 'goal',
+      x: 40,
+      y: 40,
+      w: 420,
+      h: 110,
+      config: { goal_id: 'g1', theme: 'daylight', style: { variant: 'clean_glass' } },
+    }
+    const withRedText = applyWidgetStylePatch(cleanGlassGoal, { text: '#ff0000' })
+    const withExplicitInkTitle = applyWidgetStylePatch(withRedText, {
+      title_color: '#0f172a',
+    }) as Extract<Widget, { kind: 'goal' }>
+    expect(withExplicitInkTitle.config.style).toEqual({
+      variant: 'clean_glass',
+      text: '#ff0000',
+      title_color: '#0f172a',
+    })
+    const withBorderAfter = applyWidgetStylePatch(withExplicitInkTitle, {
+      border_width: 2,
+    }) as Extract<Widget, { kind: 'goal' }>
+    expect(withBorderAfter.config.style?.title_color).toBe('#0f172a')
+    expect(buildWidgetThemeDesign('Ink title', withBorderAfter).content.style).toEqual({
+      variant: 'clean_glass',
+      text: '#ff0000',
+      border_width: 2,
+      title_color: '#0f172a',
+    })
+    const otherGoal: Widget = {
+      ...plainGoal,
+      id: 'g-other',
+    }
+    const copied = applyWidgetStyleToAll([withBorderAfter, otherGoal], withBorderAfter)
+    expect((copied[1] as Extract<Widget, { kind: 'goal' }>).config.style?.title_color).toBe('#0f172a')
   })
 })

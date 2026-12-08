@@ -48,7 +48,7 @@ export const CLEAN_GLASS_WIDGET_STYLES: Readonly<{
   goal: { ...baseStyle, track: TRACK, radius: 16 },
   label: { ...baseStyle, radius: 14 },
   chat: { ...baseStyle, radius: 18 },
-  events: { ...baseStyle, radius: 16 },
+  events: { ...baseStyle, muted: INK, radius: 16 },
 }
 
 const mainScenePerimeterWidgets = () => [
