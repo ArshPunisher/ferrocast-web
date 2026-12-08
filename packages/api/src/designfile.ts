@@ -2,7 +2,13 @@
 // `packages/api/src/demo/features/designs.ts`.
 
 import { strToU8, unzipSync, zipSync } from 'fflate'
-import { BUILTIN_PREFIX, designMediaIds, stripBrand, validateDesign } from './design'
+import {
+  BUILTIN_PREFIX,
+  designMediaIds,
+  requiredDesignSchema,
+  stripBrand,
+  validateDesign,
+} from './design'
 import type { Design, DesignKind } from './types'
 
 export const FERRODESIGN_FORMAT = 'ferrodesign' as const
@@ -176,6 +182,7 @@ export function buildFerrodesignArchive(input: BuildFerrodesignInput): BuiltFerr
     clean.built_in = false
     clean.branded = false
     clean.pro = false
+    clean.schema = requiredDesignSchema(clean)
     if (clean.kind === 'theme') {
       const alertRef = clean.content.alert_design
       if (alertRef === null) {

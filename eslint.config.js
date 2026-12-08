@@ -15,6 +15,7 @@ export default tseslint.config(
       'brand/png/**',
       '**/test-results/**',
       '**/playwright-report/**',
+      'tools/out/**',
     ],
   },
   js.configs.recommended,

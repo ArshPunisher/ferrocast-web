@@ -15,7 +15,8 @@
     "lint": "eslint .",
     "test": "pnpm -r test",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "export:builtins": "node tools/export-builtins.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
