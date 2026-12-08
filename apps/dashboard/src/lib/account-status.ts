@@ -11,11 +11,10 @@ import {
   webAccountApi,
   type AccountApi,
   type AccountView,
-  type ProView,
   type WebAccountApi,
 } from '@ferrocast/api'
 import { useLive } from './store'
-import { getProStatus, onProLoaded, refreshProStatus } from './pro-status'
+import { publishPro } from './pro-status'
 
 let current: AccountView | null = null
 let loading: Promise<void> | null = null
@@ -30,59 +29,30 @@ const SHOWN_POLL_MS = 3 * 60_000
 /** …and when the window comes back, at most this often. */
 const BACK_MIN_MS = 20_000
 
-function sameSubDisagrees(pro: ProView | null, acct: AccountView | null): boolean {
-  if (acct?.state !== 'signed_in' || !acct.pro?.subscription_id || !pro?.subscription_id)
-    return false
-  if (pro.subscription_id !== acct.pro.subscription_id) return false
-  return (
-    Boolean(pro.active) !== Boolean(acct.pro.active) ||
-    pro.status !== acct.pro.status ||
-    Boolean(pro.cancel_at_period_end) !== Boolean(acct.pro.cancel_at_period_end)
-  )
-}
-
-function accountPlanKey(v: AccountView | null): string | null {
-  if (v?.state !== 'signed_in') return null
-  return `${v.plan}:${v.pro?.active}:${v.pro?.status ?? ''}:${!!v.pro?.cancel_at_period_end}`
-}
-
-function triggerAppProRefresh(): void {
-  const c = useLive.getState().conn
-  if (c) void refreshProStatus(c.client)
-}
-
-let hookedProLoad = false
-function ensureProLoadHook(): void {
-  if (hookedProLoad) return
-  hookedProLoad = true
-  onProLoaded((p) => {
-    if (api?.where === 'app' && sameSubDisagrees(p, current)) triggerAppProRefresh()
-  })
-}
-
 export function publishAccount(v: AccountView | null): void {
-  ensureProLoadHook()
   asking++
   inFlight = null
   loadFailed = false
   const wasPending = current?.state === 'pending'
-  const planBefore = accountPlanKey(current)
+  const planBefore =
+    current?.state === 'signed_in' ? `${current.plan}:${current.pro?.active}` : null
   current = v
   subs.forEach((f) => f())
   if (poll) clearTimeout(poll)
   poll = null
   if (v?.state === 'pending' && api) poll = setTimeout(() => void reloadAccount(), PENDING_POLL_MS)
-  // Signing in, a plan change, or a cached Pro view that disagrees with the account's copy of
-  // the same subscription can leave this PC's Pro stale: ask for it again.
+  // Signing in, or a plan that changed (Pro given, bought or ended), can change this PC's Pro:
+  // ask for the install's Pro again.
   const planChanged =
-    planBefore !== null && v?.state === 'signed_in' && planBefore !== accountPlanKey(v)
-  const staleSameSub = sameSubDisagrees(getProStatus(), v)
-  if (
-    (wasPending || planChanged || staleSameSub) &&
-    v?.state === 'signed_in' &&
-    api?.where === 'app'
-  )
-    triggerAppProRefresh()
+    planBefore !== null && v?.state === 'signed_in' && planBefore !== `${v.plan}:${v.pro?.active}`
+  if ((wasPending || planChanged) && v?.state === 'signed_in' && api?.where === 'app') {
+    const c = useLive.getState().conn
+    if (c)
+      void c.client
+        .request<Parameters<typeof publishPro>[0]>('POST', '/api/v1/pro/refresh', {})
+        .then(publishPro)
+        .catch(() => undefined)
+  }
 }
 
 /** Test hook. */
@@ -125,7 +95,6 @@ export function relayOrigin(): string | undefined {
 
 /** The account API for this dashboard (the app's engine, or the web host's relay). */
 export function accountApi(): AccountApi | null {
-  ensureProLoadHook()
   if (api) return api
   const conn = useLive.getState().conn
   // The server's address comes from the config script (`<api host>/r`), so the dashboard

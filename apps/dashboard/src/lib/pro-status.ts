@@ -13,28 +13,10 @@ let loading: Promise<void> | null = null
 let failure: unknown = null
 /** Bumped by a reset: an answer from before it belongs to an old connection and is dropped. */
 let generation = 0
-/** Bumped by every publishPro: an older initial GET won't overwrite a fresher refresh/publish. */
-let publishSeq = 0
-let refreshSeq = 0
 const subs = new Set<() => void>()
-const loadListeners = new Set<(p: ProView) => void>()
-
-export function getProStatus(): ProView | null {
-  return current
-}
-
-/** Runs once for each initial `GET /api/v1/pro` response from `loadPro` (never on `publishPro`). */
-export function onProLoaded(fn: (p: ProView) => void): () => void {
-  loadListeners.add(fn)
-  return () => {
-    loadListeners.delete(fn)
-  }
-}
 
 /** Settings › Pro (and the loader below) hand every new status here. */
 export function publishPro(v: ProView | null): void {
-  publishSeq++
-  refreshSeq++
   // A good answer ends any earlier failure for good (it must not come back with a later null).
   if (v) failure = null
   current = v
@@ -47,8 +29,6 @@ export function resetProStatus(): void {
   loading = null
   failure = null
   generation++
-  publishSeq++
-  refreshSeq++
   subs.forEach((f) => f())
 }
 
@@ -76,7 +56,6 @@ export function useProStatus(): ProView | null {
 
 function loadPro(client: FerroClient): void {
   const mine = generation
-  const seq = publishSeq
   // Asking again: the old failure is over, the screen shows loading until this one answers.
   if (failure !== null) {
     failure = null
@@ -85,10 +64,9 @@ function loadPro(client: FerroClient): void {
   loading = proApi(client)
     .status()
     .then((p) => {
-      if (mine !== generation || seq !== publishSeq) return
+      if (mine !== generation) return
       failure = null
       publishPro(p)
-      loadListeners.forEach((fn) => fn(p))
     })
     .catch((e: unknown) => {
       if (mine !== generation) return
@@ -98,20 +76,6 @@ function loadPro(client: FerroClient): void {
     .finally(() => {
       if (mine === generation) loading = null
     })
-}
-
-/** Ask the engine to refresh Pro from the relay; drops answers superseded by reset or newer refresh. */
-export function refreshProStatus(client: FerroClient): Promise<ProView | null> {
-  const mine = generation
-  const seq = ++refreshSeq
-  return proApi(client)
-    .refresh()
-    .then((p) => {
-      if (mine !== generation || seq !== refreshSeq) return null
-      publishPro(p)
-      return p
-    })
-    .catch(() => null)
 }
 
 /** Set when the shared Pro check failed; `retry` asks again. For screens that need the answer. */
