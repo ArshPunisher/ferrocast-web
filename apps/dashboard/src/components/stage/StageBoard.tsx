@@ -1,9 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { Eye, EyeSlash, GridFour, Plus } from '@phosphor-icons/react'
+import { Plus } from '@phosphor-icons/react'
 import type { Media, OverlayState, RenderedAlert, Widget } from '@ferrocast/api'
-import { Button, InfoTip, cx } from '@ferrocast/ui'
+import { Button, cx } from '@ferrocast/ui'
 import { Canvas, type Layout } from '../layout/LayoutEditor'
+import { readStoredBackdrop, type CanvasBackdropId } from './backdrop'
 import { resolveCanvasMetrics, type ZoomMode } from './geometry'
+
+export { StageBottomBar, type StageBottomBarProps } from './StageBottomBar'
 
 export interface StageBoardProps {
   layout: Layout
@@ -14,15 +17,14 @@ export interface StageBoardProps {
   readOnly?: boolean | undefined
   brandLocked?: boolean | undefined
   preview: boolean
-  onTogglePreview: () => void
   showGrid: boolean
-  onToggleGrid: () => void
   snapEnabled: boolean
-  onToggleSnap: () => void
   zoom: ZoomMode
+  backdrop?: CanvasBackdropId | undefined
   onFitScaleChange: (fitScale: number) => void
   state: OverlayState
   testAlert?: { key: number; alert: RenderedAlert } | null | undefined
+  motionPreview?: { id: string; seq: number } | null | undefined
   /** The media library, so pictures and videos in the live view load their own files. */
   media?: Media[] | null | undefined
   canvasRef?: RefObject<HTMLDivElement | null> | undefined
@@ -33,7 +35,7 @@ const JSDOM_FALLBACK_BOARD = { width: 720, height: 420 }
 
 /**
  * Center Stage workspace board: auto-fits canvas between dock and card, applies manual zoom
- * with centered scrollbars, renders edge/center snap guides, and handles 1 px / 10 px nudges.
+ * with centered scrollbars, and renders edge/center snap guides.
  */
 export function StageBoard({
   layout,
@@ -44,20 +46,21 @@ export function StageBoard({
   readOnly = false,
   brandLocked = false,
   preview,
-  onTogglePreview,
   showGrid,
-  onToggleGrid,
   snapEnabled,
-  onToggleSnap,
   zoom,
+  backdrop: backdropProp,
   onFitScaleChange,
   state,
   testAlert,
+  motionPreview,
   media,
   canvasRef,
   className,
 }: StageBoardProps) {
   const viewportRef = useRef<HTMLDivElement>(null)
+  const [uncontrolledBackdrop] = useState<CanvasBackdropId>(() => readStoredBackdrop())
+  const backdrop = backdropProp ?? uncontrolledBackdrop
   const [boardSize, setBoardSize] = useState<{ width: number; height: number }>({
     width: 0,
     height: 0,
@@ -152,8 +155,10 @@ export function StageBoard({
               snapMode="guides"
               nudgeMode="pixel"
               showGrid={showGrid}
+              backdrop={backdrop}
               showDimensionBadge
               testAlert={testAlert}
+              motionPreview={motionPreview}
               media={media}
             />
           </div>
@@ -181,54 +186,6 @@ export function StageBoard({
             </div>
           </div>
         )}
-      </div>
-
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-surface-1 px-3 py-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={preview ? <Eye size={15} /> : <EyeSlash size={15} />}
-            aria-pressed={preview}
-            onClick={onTogglePreview}
-          >
-            {preview ? 'Preview on' : 'Preview off'}
-          </Button>
-          <Button
-            size="sm"
-            variant={showGrid ? 'secondary' : 'ghost'}
-            icon={<GridFour size={15} />}
-            aria-pressed={showGrid}
-            onClick={onToggleGrid}
-          >
-            Grid
-          </Button>
-          <Button
-            size="sm"
-            variant={snapEnabled ? 'secondary' : 'ghost'}
-            aria-pressed={snapEnabled}
-            onClick={onToggleSnap}
-          >
-            Snap
-          </Button>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="hidden text-[12px] text-text-2 sm:inline">
-            Arrows move 1 px · Shift 10 px
-          </span>
-          <InfoTip label="Stage keyboard shortcuts" above>
-            Drag layers to align with canvas and neighbour guides. Arrow keys nudge 1 px, Shift +
-            Arrow nudges 10 px, Alt + Arrow resizes, Delete removes, and Ctrl/Cmd + +, -, or 0
-            zooms.
-          </InfoTip>
-          <span
-            data-testid="board-zoom-readout"
-            className="rounded-[6px] border border-line bg-inset px-2 py-0.5 font-mono text-[12px] font-semibold text-text-2 tabular-nums"
-          >
-            {metrics.percent}%
-          </span>
-        </div>
       </div>
     </section>
   )

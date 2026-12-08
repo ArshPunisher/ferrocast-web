@@ -26,7 +26,12 @@ test.describe('Problem 4: Overlay Editor More-to-add menu stays inside safe view
       await expect(page.locator('#main')).toBeVisible()
 
       await page.locator('a[href^="#/overlays/"]').first().click()
-      await expect(page.getByTestId('stage-size-chip')).toBeVisible({ timeout: 10_000 })
+      await expect(page.getByTestId('stage-bottom-bar')).toBeVisible({ timeout: 10_000 })
+      if (vp.width >= 640) {
+        await expect(page.getByTestId('stage-size-chip')).toBeVisible()
+      } else {
+        await expect(page.getByRole('button', { name: 'More scene actions' })).toBeVisible()
+      }
 
       if (vp.width < 1024) {
         await page.getByRole('button', { name: 'Layers', exact: true }).click()

@@ -24,6 +24,7 @@ export {
 } from './design/sounds'
 export {
   fontStack,
+  BUNDLED_FONTS,
   DESIGN_FONTS,
   FONT_GROUPS,
   GOOGLE_FONTS,

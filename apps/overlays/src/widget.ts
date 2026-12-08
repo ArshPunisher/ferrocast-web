@@ -12,6 +12,8 @@ export interface WidgetContext {
   send(data: string): void
   readonly audio: boolean
   readonly preview?: boolean
+  /** Hold alerts statically at their resting frame with zero motion or auto-dismiss timer. */
+  readonly staticAlerts?: boolean
   lowMotion(): boolean
   /** Whether the overlay source is currently visible (defaults to true when omitted). */
   visible?(): boolean

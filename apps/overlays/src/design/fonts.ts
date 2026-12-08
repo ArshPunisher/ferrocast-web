@@ -19,6 +19,13 @@ const BUNDLED: Record<string, string> = {
   'JetBrains Mono': MONO,
 }
 
+/** Core font families bundled directly in the overlay shell. */
+export const BUNDLED_FONTS = [
+  'Bricolage Grotesque',
+  'Hanken Grotesk',
+  'JetBrains Mono',
+] as const
+
 /** The Google Fonts families the designer offers, with what to fall back to. */
 export const GOOGLE_FONTS: Record<string, string> = {
   Bangers: CONDENSED,

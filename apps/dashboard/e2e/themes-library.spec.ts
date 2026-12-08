@@ -35,9 +35,9 @@ test.describe('Themes library', () => {
     )
     await expect(card(page, 'Tracer Grid')).toBeVisible()
     await expect(card(page, 'Forge')).toBeVisible()
-    // 39 built-ins and 7 Store themes in the demo; the tab's number is the library's.
-    await expect(grid(page).locator('> article')).toHaveCount(46)
-    await expect(page.getByRole('link', { name: /^Themes 46/ })).toBeVisible()
+    // 42 built-ins and 7 Store themes in the demo; the tab's number is the library's.
+    await expect(grid(page).locator('> article')).toHaveCount(49)
+    await expect(page.getByRole('link', { name: /^Themes 49/ })).toBeVisible()
     await expect(card(page, 'Tracer Grid').getByRole('button', { name: 'Install' })).toBeVisible()
     await expect(card(page, 'Forge').getByRole('button', { name: 'Use theme' })).toBeVisible()
     await expect(card(page, 'Forge').getByText('Built-in')).toBeVisible()
@@ -88,7 +88,7 @@ test.describe('Themes library', () => {
     await search.fill('zzz-nothing')
     await expect(page.getByText('Nothing matches these filters')).toBeVisible()
     await page.getByRole('button', { name: 'Clear filters' }).click()
-    await expect(grid(page).locator('> article')).toHaveCount(46)
+    await expect(grid(page).locator('> article')).toHaveCount(49)
     // Sort: Featured is first; Most used is there because the Store gives install counts.
     const sort = page.getByLabel('Sort by')
     await expect(sort.locator('option')).toHaveText(['Featured', 'Most used', 'Newest', 'Name'])
@@ -195,7 +195,7 @@ test.describe('Themes library states', () => {
     await expect(page.getByTestId('themes-store-empty')).toHaveText(
       'More themes arrive here without an app update.',
     )
-    await expect(grid(page).locator('> article')).toHaveCount(39)
+    await expect(grid(page).locator('> article')).toHaveCount(42)
     await expect(page.getByTestId('themes-offline')).toHaveCount(0)
     // No install counts from the Store, so no "Most used".
     await expect(page.getByLabel('Sort by').locator('option')).toHaveText([
@@ -221,7 +221,7 @@ test.describe('Themes library states', () => {
     await reopen(page)
     const bar = page.getByTestId('themes-offline')
     await expect(bar).toContainText('can’t be reached')
-    await expect(grid(page).locator('> article')).toHaveCount(39)
+    await expect(grid(page).locator('> article')).toHaveCount(42)
     await expect(page.getByTestId('themes-store-empty')).toHaveCount(0)
     await demo(page, `(d) => d.setStoreFault(null)`)
     await bar.getByRole('button', { name: 'Try again' }).click()

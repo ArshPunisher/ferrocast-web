@@ -66,7 +66,9 @@ import type {
   TextEffect,
   TextPart,
   Widget,
+  WidgetAnim,
   WidgetKind,
+  WidgetShadow,
 } from './types'
 
 export const DESIGN_SCHEMA = 1
@@ -346,6 +348,19 @@ export const COUNTDOWN_LOOK_LABEL: Record<CountdownLook, string> = {
   words: 'Words',
 }
 const SHADOWS = ['none', 'soft', 'hard', 'glow'] as const
+/** Drop-shadow presets a widget style (`config.style.shadow`) accepts. */
+export const WIDGET_SHADOWS: readonly WidgetShadow[] = ['none', 'soft', 'strong']
+/** Entrance and exit presets a widget style (`config.style.enter` / `exit`) accepts. */
+export const WIDGET_ANIMS: readonly WidgetAnim[] = [
+  'none',
+  'fade',
+  'slide_up',
+  'slide_down',
+  'slide_left',
+  'slide_right',
+  'pop',
+  'zoom',
+]
 const LOOPS = ['none', 'float', 'pulse', 'shimmer', 'drift'] as const
 /** Richer layer options (API-REQUESTS R20). The engine passes them through untouched. */
 export const SHAPE_CLIPS: readonly ShapeClip[] = [
@@ -1566,6 +1581,15 @@ export function validateLabelConfig(config: unknown): string | null {
   return null
 }
 
+function optFont(o: Obj, path: string, key: string): string | null {
+  const f = optStr(o, path, key)
+  if (f === null) return null
+  if (typeof f !== 'string') return f.err
+  return isFontFamily(f)
+    ? null
+    : `${path}.${key}: "${clip(f)}" isn't a font name (letters, digits, spaces and hyphens).`
+}
+
 /** core::layer::validate_widget_style */
 export function validateWidgetStyle(style: unknown, path = 'config.style'): string | null {
   if (!isObj(style)) return `${path}: must be an object.`
@@ -1575,18 +1599,33 @@ export function validateWidgetStyle(style: unknown, path = 'config.style'): stri
     if (v.length === 0 || v.length > 24 || !/^[a-z_]+$/.test(v))
       return `${path}.variant: use a short name in lowercase letters.`
   }
-  const f = optStr(style, path, 'font')
-  if (f !== null) {
-    if (typeof f !== 'string') return f.err
-    if (!isFontFamily(f))
-      return `${path}.font: "${clip(f)}" isn't a font name (letters, digits, spaces and hyphens).`
-  }
   return first(
-    ...['text', 'accent', 'background', 'track', 'muted'].map((c) => optColor(style, path, c)),
+    ...['font', 'title_font', 'value_font'].map((k) => optFont(style, path, k)),
+    ...[
+      'text',
+      'accent',
+      'background',
+      'track',
+      'muted',
+      'border',
+      'shadow_color',
+      'outline',
+      'title_color',
+      'value_color',
+    ].map((c) => optColor(style, path, c)),
     numIn(style, path, 'radius', 0, 64),
     numIn(style, path, 'font_size', 8, 120),
+    numIn(style, path, 'bar_height', 2, 40),
+    numIn(style, path, 'border_width', 0, 8),
+    numIn(style, path, 'outline_width', 0, 4),
+    numIn(style, path, 'title_size', 8, 120),
+    numIn(style, path, 'value_size', 8, 120),
+    numIn(style, path, 'anim_ms', 100, 2000),
     optBool(style, path, 'uppercase'),
     oneOf(style, path, 'brand', BRAND_SPOTS),
+    oneOf(style, path, 'shadow', WIDGET_SHADOWS),
+    oneOf(style, path, 'enter', WIDGET_ANIMS),
+    oneOf(style, path, 'exit', WIDGET_ANIMS),
   )
 }
 

@@ -482,6 +482,36 @@ describe('state, config and visibility', () => {
     )
     expect(root.querySelector('.fc-w-goal')?.classList.contains('is-done')).toBe(true)
     expect((root.querySelector('.fc-goal-fill') as HTMLElement).style.transform).toBe('scaleX(1)')
+    const complete = root.querySelector<HTMLElement>('.fc-goal-complete')
+    expect(complete?.hidden).toBe(false)
+    expect(complete?.textContent).toBe('Complete')
+  })
+
+  it('hides Goal Complete pill below target and shows it at exact target', () => {
+    rt.apply(snapshot())
+    const complete = root.querySelector<HTMLElement>('.fc-goal-complete')!
+    expect(complete.hidden).toBe(true)
+    expect(root.querySelector('.fc-w-goal')?.classList.contains('is-done')).toBe(false)
+
+    rt.apply(
+      frame('state', {
+        goals: [
+          {
+            id: 'g1',
+            title: 'Sub goal',
+            kind: 'subs',
+            target: 50,
+            currency: null,
+            starts_at: 0,
+            ends_at: null,
+            current: 50,
+          },
+        ],
+      }),
+    )
+    expect(complete.hidden).toBe(false)
+    expect(complete.textContent).toBe('Complete')
+    expect(root.querySelector('.fc-w-goal')?.classList.contains('is-done')).toBe(true)
   })
 
   it('formats money goals in major units', () => {
@@ -1791,6 +1821,292 @@ describe('review fixes', () => {
       expect(animateCalls.filter((el) => el === tokWrap)).toHaveLength(1)
     } finally {
       ;(Element.prototype as unknown as { animate: unknown }).animate = origAnimate
+    }
+  })
+})
+
+describe('main-scene widget looks and long-name truncation', () => {
+  async function attachOverlayStyles(): Promise<HTMLStyleElement> {
+    const { readFileSync } = await import('node:fs')
+    const rawOverlay = readFileSync(`${process.cwd()}/src/styles/overlay.css`, 'utf8').replace(
+      /@import\s+['"][^'"]+['"];?/g,
+      '',
+    )
+    const rawLooks = readFileSync(`${process.cwd()}/src/styles/widget-looks.css`, 'utf8')
+    const styleEl = document.createElement('style')
+    styleEl.textContent = `${rawOverlay}\n${rawLooks}`
+    document.head.appendChild(styleEl)
+    return styleEl
+  }
+
+  function parseColor(val: string): { r: number; g: number; b: number; a: number } | null {
+    const clean = val.trim().toLowerCase()
+    if (clean.startsWith('#')) {
+      const hex = clean.slice(1)
+      if (hex.length === 6 || hex.length === 8) {
+        return {
+          r: Number.parseInt(hex.slice(0, 2), 16),
+          g: Number.parseInt(hex.slice(2, 4), 16),
+          b: Number.parseInt(hex.slice(4, 6), 16),
+          a: hex.length === 8 ? Number.parseInt(hex.slice(6, 8), 16) / 255 : 1,
+        }
+      }
+      return null
+    }
+    const m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/i.exec(
+      clean,
+    )
+    if (!m) return null
+    return {
+      r: Number(m[1]),
+      g: Number(m[2]),
+      b: Number(m[3]),
+      a: m[4] === undefined ? 1 : Number(m[4]),
+    }
+  }
+
+  function contrastRgb(
+    fg: { r: number; g: number; b: number },
+    bg: { r: number; g: number; b: number },
+  ) {
+    const lum = (rgb: { r: number; g: number; b: number }) => {
+      const f = (c: number) => {
+        const s = c / 255
+        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+      }
+      return 0.2126 * f(rgb.r) + 0.7152 * f(rgb.g) + 0.0722 * f(rgb.b)
+    }
+    const l1 = lum(fg)
+    const l2 = lum(bg)
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+  }
+
+  it('truncates long names with ellipsis on EventsWidget without truncating action/amount text', async () => {
+    const styleEl = await attachOverlayStyles()
+    try {
+      const raidEvent = {
+        ...follow('UltraLongStreamerNameForTestingEllipsis'),
+        kind: {
+          type: 'raid' as const,
+          from: actor('UltraLongStreamerNameForTestingEllipsis'),
+          viewers: 42,
+        },
+      }
+      rt.apply(
+        snapshot(
+          {
+            events: [raidEvent],
+          },
+          overlay([
+            {
+              id: 'e-main',
+              kind: 'events',
+              x: 20,
+              y: 20,
+              w: 380,
+              h: 240,
+              config: {
+                kinds: ['raid'],
+                max_items: 5,
+                theme: 'daylight',
+                style: {
+                  variant: 'clean_glass',
+                  accent: '#0369a1',
+                  text: '#0f172a',
+                  background: '#f8fafce6',
+                  radius: 16,
+                },
+              },
+            },
+          ]),
+        ),
+      )
+
+      const ovRoot = root.querySelector('.fc-ov') ?? root
+      if (ovRoot === root && !root.classList.contains('fc-ov')) root.classList.add('fc-ov')
+      const eventsEl = deepAll(root, '.fc-w-events')[0] as HTMLElement
+      expect(eventsEl.dataset.variant).toBe('clean_glass')
+      const nameEl = deepAll(root, '.fc-ev-name')[0] as HTMLElement
+      const whatEl = deepAll(root, '.fc-ev-what')[0] as HTMLElement
+      expect(nameEl.textContent).toBe('UltraLongStreamerNameForTestingEllipsis')
+      expect(whatEl.textContent).toBe('raided with 42 viewers')
+
+      const nameCs = getComputedStyle(nameEl)
+      const whatCs = getComputedStyle(whatEl)
+      expect(nameCs.textOverflow).toBe('ellipsis')
+      expect(nameCs.minWidth).toMatch(/^0(?:px)?$/)
+      expect(nameCs.whiteSpace).toBe('nowrap')
+      expect(whatCs.flexShrink).toBe('0')
+      expect(whatCs.textOverflow).not.toBe('ellipsis')
+    } finally {
+      styleEl.remove()
+    }
+  })
+
+  it('places .fc-goal-meta in ring grid row 2 and ensures Complete badge passes >= 4.5:1 on light molten goals', async () => {
+    const styleEl = await attachOverlayStyles()
+    try {
+      rt.apply(
+        snapshot(
+          {
+            goals: [
+              {
+                id: 'g1',
+                title: 'Sub goal',
+                kind: 'subs',
+                target: 50,
+                currency: null,
+                starts_at: 0,
+                ends_at: null,
+                current: 60,
+              },
+            ],
+          },
+          overlay([
+            {
+              id: 'g-ring',
+              kind: 'goal',
+              x: 40,
+              y: 40,
+              w: 440,
+              h: 96,
+              config: {
+                goal_id: 'g1',
+                theme: 'molten',
+                style: {
+                  variant: 'ring',
+                  accent: '#ffa424',
+                  text: '#0f172a',
+                  background: '#fffffff2',
+                },
+              },
+            },
+            {
+              id: 'g-light-molten',
+              kind: 'goal',
+              x: 40,
+              y: 160,
+              w: 460,
+              h: 96,
+              config: {
+                goal_id: 'g1',
+                theme: 'molten',
+                style: {
+                  variant: 'ticks',
+                  accent: '#1c1d20',
+                  track: '#d3cec5',
+                  text: '#1c1d20',
+                  background: '#fffffff2',
+                },
+              },
+            },
+          ]),
+        ),
+      )
+
+      const ringMeta = deepAll(root, "[data-variant='ring'] .fc-goal-meta")[0] as HTMLElement
+      expect(ringMeta).toBeTruthy()
+      const ringMetaCs = getComputedStyle(ringMeta)
+      expect(ringMetaCs.gridColumn || ringMetaCs.gridColumnStart).toMatch(/^2\b/)
+      expect(ringMetaCs.gridRow || ringMetaCs.gridRowStart).toMatch(/^2\b/)
+      expect(ringMetaCs.alignSelf).toBe('start')
+      expect(ringMetaCs.flexWrap).toBe('wrap')
+
+      const completeBadge = deepAll(
+        root,
+        "[data-variant='ticks'] .fc-goal-complete",
+      )[0] as HTMLElement
+      expect(completeBadge).toBeTruthy()
+      expect(completeBadge.hidden).toBe(false)
+      const badgeCs = getComputedStyle(completeBadge)
+      const fg = parseColor(badgeCs.color)
+      const bg = parseColor(badgeCs.backgroundColor)
+      expect(fg).not.toBeNull()
+      expect(bg).not.toBeNull()
+      // Light-surface molten goal: background must not remain low-alpha white with mint #6ee7b7 ink
+      const effectiveBg =
+        bg!.a < 1
+          ? {
+              r: 255 * (1 - bg!.a) + bg!.r * bg!.a,
+              g: 255 * (1 - bg!.a) + bg!.g * bg!.a,
+              b: 255 * (1 - bg!.a) + bg!.b * bg!.a,
+            }
+          : bg!
+      expect(contrastRgb(fg!, effectiveBg)).toBeGreaterThanOrEqual(4.5)
+    } finally {
+      styleEl.remove()
+    }
+  })
+
+  it('keeps Clean glass, Solid minimal, and Bold streamer styles aligned with mockup and free of backdrop-filter', async () => {
+    const styleEl = await attachOverlayStyles()
+    try {
+      const css = styleEl.textContent ?? ''
+      expect(css).not.toMatch(/backdrop-filter/i)
+      expect(css).not.toContain('color-mix(in srgb, var(--t-surface) 66%, transparent)')
+
+      rt.apply(
+        snapshot(
+          { viewers: { twitch: 100 } },
+          overlay([
+            {
+              id: 'v-glass',
+              kind: 'viewers',
+              x: 20,
+              y: 20,
+              w: 240,
+              h: 52,
+              config: {
+                platforms: ['twitch'],
+                theme: 'daylight',
+                style: { variant: 'clean_glass' },
+              },
+            },
+            {
+              id: 'v-solid',
+              kind: 'viewers',
+              x: 20,
+              y: 90,
+              w: 240,
+              h: 52,
+              config: {
+                platforms: ['twitch'],
+                theme: 'molten',
+                style: { variant: 'solid_minimal' },
+              },
+            },
+            {
+              id: 'v-bold',
+              kind: 'viewers',
+              x: 20,
+              y: 160,
+              w: 240,
+              h: 52,
+              config: {
+                platforms: ['twitch'],
+                theme: 'molten',
+                style: { variant: 'bold_streamer' },
+              },
+            },
+          ]),
+        ),
+      )
+
+      const glassDot = deepAll(root, "[data-variant='clean_glass'] .fc-live-dot")[0] as HTMLElement
+      expect(parseColor(getComputedStyle(glassDot).backgroundColor)).toEqual({
+        r: 225,
+        g: 29,
+        b: 72,
+        a: 1,
+      })
+
+      const solidViewers = deepAll(root, "[data-variant='solid_minimal']")[0] as HTMLElement
+      expect(getComputedStyle(solidViewers).borderTopWidth).toMatch(/^0(?:px)?$/)
+
+      const boldViewers = deepAll(root, "[data-variant='bold_streamer']")[0] as HTMLElement
+      expect(getComputedStyle(boldViewers).borderTopWidth).toBe('1px')
+    } finally {
+      styleEl.remove()
     }
   })
 })
