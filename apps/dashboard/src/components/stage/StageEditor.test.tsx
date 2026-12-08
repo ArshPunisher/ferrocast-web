@@ -1371,4 +1371,44 @@ describe('StageEditor', () => {
       )!.value,
     ).toBe('builtin.clean-glass')
   })
+
+  it('auto-clears testAlert after duration + exit so Alerts placeholder reappears and re-triggering restarts the timer', async () => {
+    vi.useFakeTimers()
+    try {
+      const { host, Harness } = renderStageHarness()
+      await act(async () => root!.render(<Harness />))
+
+      expect(host.textContent).toContain('Alerts appear here')
+      const previewEl = () => host.querySelector<HTMLElement>('[data-overlay-preview]')!
+      expect(previewEl().getAttribute('data-test-alert-key')).toBe('')
+
+      await act(async () => findButton(host, 'Test').click())
+      expect(previewEl().getAttribute('data-test-alert-key')).toBe('1')
+      expect(host.textContent).not.toContain('Alerts appear here')
+
+      // Still active before alert duration finishes (~7000ms); triggering Test again restarts timer
+      await act(async () => {
+        vi.advanceTimersByTime(6900)
+      })
+      expect(previewEl().getAttribute('data-test-alert-key')).toBe('1')
+
+      await act(async () => findButton(host, 'Test').click())
+      expect(previewEl().getAttribute('data-test-alert-key')).toBe('2')
+
+      // Advance past original timer (~7150ms total would have expired first): second alert still active
+      await act(async () => {
+        vi.advanceTimersByTime(6900)
+      })
+      expect(previewEl().getAttribute('data-test-alert-key')).toBe('2')
+
+      // Advance past second alert's full duration + exit buffer (6900 + 500 > 7150ms)
+      await act(async () => {
+        vi.advanceTimersByTime(500)
+      })
+      expect(previewEl().getAttribute('data-test-alert-key')).toBe('')
+      expect(host.textContent).toContain('Alerts appear here')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

@@ -95,6 +95,21 @@ function useIsCompactViewport(): boolean {
  * Full Stage overlay editor shell (Screen S1): top bar, left dock (or drawer < 1024 px),
  * auto-fitting canvas board with zoom/snap/nudge, and right inspector (or drawer < 1024 px).
  */
+function testAlertLifetimeMs(a: RenderedAlert): number {
+  const durationMs = Number.isFinite(a.duration_ms)
+    ? Math.min(Math.max(a.duration_ms, 1000), 60_000)
+    : 7000
+  if (a.design) {
+    const rawOut = a.design.look?.anim?.out_ms
+    const outMs =
+      typeof rawOut === 'number' && Number.isFinite(rawOut)
+        ? Math.max(220, Math.min(3000, rawOut))
+        : 500
+    return durationMs + outMs + 150
+  }
+  return durationMs + (a.anim ? 0 : 300) + 150
+}
+
 export function StageEditor({
   overlay,
   dirty,
@@ -141,6 +156,14 @@ export function StageEditor({
   const [testKind, setTestKind] = useState<string>('follow')
   const [testAlert, setTestAlert] = useState<{ key: number; alert: RenderedAlert } | null>(null)
   const testSeq = useRef(0)
+  const testAlertTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const clearTestAlertTimer = useCallback(() => {
+    if (testAlertTimer.current) {
+      clearTimeout(testAlertTimer.current)
+      testAlertTimer.current = null
+    }
+  }, [])
+  useEffect(() => clearTestAlertTimer, [clearTestAlertTimer])
   const [alertRules, setAlertRules] = useState<AlertRule[]>(() => defaultRules())
 
   const [announcement, setAnnouncement] = useState<{ seq: number; text: string } | null>(null)
@@ -400,6 +423,11 @@ export function StageEditor({
     )
     if (!preview) setPreview(true)
     setTestAlert({ key: seqNum, alert: rendered })
+    clearTestAlertTimer()
+    testAlertTimer.current = setTimeout(() => {
+      testAlertTimer.current = null
+      if (testSeq.current === seqNum) setTestAlert(null)
+    }, testAlertLifetimeMs(rendered))
     const hasVisibleAlertsWidget = overlay.widgets.some((w) => w.kind === 'alerts' && !w.hidden)
     if (!hasVisibleAlertsWidget) {
       toast({
@@ -549,7 +577,10 @@ export function StageEditor({
           brandLocked={brandLocked}
           preview={preview}
           onTogglePreview={() => {
-            if (preview) setTestAlert(null)
+            if (preview) {
+              clearTestAlertTimer()
+              setTestAlert(null)
+            }
             setPreview((p) => !p)
           }}
           showGrid={showGrid}
