@@ -123,33 +123,42 @@ test.describe('live preview: an edit updates the held alert in place', () => {
       // Watch the card every frame while the layout is changed: it must never dip or vanish.
       const watch = page.evaluate(
         () =>
-          new Promise<{ frames: number; dips: number; absent: number }>((resolve) => {
-            const fig = document.querySelector('figure[aria-label$="alert preview"]')!
-            let frames = 0
-            let dips = 0
-            let absent = 0
-            const t0 = performance.now()
-            const step = () => {
-              frames++
-              let card: HTMLElement | null | undefined
-              for (const el of Array.from(fig.querySelectorAll('*')))
-                card ??= el.shadowRoot?.querySelector<HTMLElement>('.fa')
-              if (!card) absent++
-              else if (Number(getComputedStyle(card).opacity) < 0.9) dips++
-              if (performance.now() - t0 < 2_500) requestAnimationFrame(step)
-              else resolve({ frames, dips, absent })
-            }
-            requestAnimationFrame(step)
-          }),
+          new Promise<{ frames: number; after: number; dips: number; absent: number }>(
+            (resolve) => {
+              const fig = document.querySelector('figure[aria-label$="alert preview"]')!
+              let frames = 0
+              // Frames drawn once the edit was made (the test sets the flag just before the click).
+              let after = 0
+              let dips = 0
+              let absent = 0
+              const t0 = performance.now()
+              const step = () => {
+                frames++
+                if ((window as unknown as { __edited?: boolean }).__edited) after++
+                let card: HTMLElement | null | undefined
+                for (const el of Array.from(fig.querySelectorAll('*')))
+                  card ??= el.shadowRoot?.querySelector<HTMLElement>('.fa')
+                if (!card) absent++
+                else if (Number(getComputedStyle(card).opacity) < 0.9) dips++
+                if (performance.now() - t0 < 2_500) requestAnimationFrame(step)
+                else resolve({ frames, after, dips, absent })
+              }
+              requestAnimationFrame(step)
+            },
+          ),
       )
       await page.waitForTimeout(400)
+      await page.evaluate(() => ((window as unknown as { __edited?: boolean }).__edited = true))
       await page.getByRole('button', { name: 'Image left' }).click()
       // The edit lands on the held alert within a second: the picture is now left of the text.
       await expect
         .poll(() => mediaLeftOfText(page), { timeout: 1_000, intervals: [50, 100] })
         .toBe(true)
       const r = await watch
-      expect(r.frames).toBeGreaterThan(30)
+      // The card was looked at while the edit landed. A count of frames over the whole window
+      // depends on how busy the machine is (a loaded CI runner drew 27 in 2.5 s), so it counts
+      // only the frames after the edit, and needs a few: enough to see a dip or a blank.
+      expect(r.after, 'frames watched after the edit').toBeGreaterThan(5)
       expect(r.absent, 'the card was removed for a frame').toBe(0)
       expect(r.dips, 'the card faded or replayed').toBe(0)
       await expect(page.getByRole('button', { name: 'Image left' })).toHaveAttribute(

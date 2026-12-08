@@ -281,7 +281,9 @@ test.describe('editing (alerts-a1, alerts-editor-v2, alerts-chance)', () => {
   })
 
   test('v2: loading, an unknown token, a server error and a save that works', async ({ page }) => {
-    await page.goto('index.html?autoplay=0&latency=900#/alerts')
+    // Only the design's own requests are slow (the save below too): slowing every request made the
+    // app's start-up alone take five seconds, close to the seven the heading is given.
+    await page.goto('index.html?autoplay=0&latency=900&latency_path=/design#/alerts')
     await expect(page.getByRole('heading', { name: 'Alerts', exact: true })).toBeVisible()
     await pickEvent(page, /^Follow/)
     await page.getByRole('tab', { name: 'Text' }).click()
