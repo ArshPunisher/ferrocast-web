@@ -171,7 +171,7 @@ export function Designer({ id }: { id: string }) {
   const key = `${d.id}:${epoch}`
   const common = { onSaved: (x: Design) => res.set(x), onReload: reloadLatest }
   // An alert design opens in the one alert editor (events, stage, inspector), as the Alerts page.
-  if (d.kind === 'alert') return <AlertsEditor key={key} designId={d.id} />
+  if (d.kind === 'alert') return <AlertsEditor key={key} designId={d.id} initialDesign={d} />
   if (d.kind === 'widget') return <WidgetDesigner key={key} design={d} {...common} />
   return <SceneDesigner key={key} design={d} {...common} />
 }
