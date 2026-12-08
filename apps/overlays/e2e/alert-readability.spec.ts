@@ -6,7 +6,9 @@
 // in light blue was lost on a white backdrop (owner round, 7 Dec). It is sized from the
 // words' font size now. This reads the outline the browser really computed on the shown words,
 // for the four event looks of each of the eight alerts, so a change to either the look's size
-// or the stylesheet that thins the outline again fails here.
+// or the stylesheet that thins the outline again fails here. It is also capped: the owner found
+// the first fix too heavy and too black (8 Dec; the model is Streamlabs: thin, soft, clean), so
+// the outline may not grow past a thin line and the soft shadow stays faint and tight.
 
 import { expect, test } from '@playwright/test'
 
@@ -28,7 +30,14 @@ const CHARACTERS = [
 const KINDS = ['follow', 'subscription', 'tip', 'raid'] as const
 
 /** The thinnest outline that still reads: this share of the words' font size, on each side. */
-const MIN_OUTLINE_EM = 0.025
+const MIN_OUTLINE_EM = 0.02
+/** ...and the thickest it may be (a heavy black rim looked crude). */
+const MAX_OUTLINE_EM = 0.036
+/** The message is half the headline's size but its outline is sized from the headline's. */
+const MAX_BODY_OUTLINE_EM = 0.055
+/** The soft shadow under the words: no wider than this, and no darker than this. */
+const MAX_SOFT_BLUR_EM = 0.08
+const MAX_SOFT_ALPHA = 0.45
 
 for (const slug of CHARACTERS) {
   test(`${slug}: the headline and message keep a dark outline on every side`, async ({ page }) => {
@@ -79,6 +88,22 @@ for (const slug of CHARACTERS) {
         })
         // Dark (the page's near-black), so light words read on it and it shows on a pale backdrop.
         expect(hard.every((s) => /^1[01], 1[0-3], 1[3-7]/.test(s.rgb))).toBe(true)
+        // Thin: no side reaches past the cap.
+        const widest = Math.max(...hard.map((s) => Math.max(Math.abs(s.x), Math.abs(s.y))))
+        expect(widest, `${slug} ${kind} ${sel} outline too heavy`).toBeLessThanOrEqual(
+          size * (sel === '.fa-body' ? MAX_BODY_OUTLINE_EM : MAX_OUTLINE_EM),
+        )
+        // Soft: whatever blurs is tight and faint (no wide black halo, no boxy glow).
+        const soft = [
+          ...filter.matchAll(
+            /drop-shadow\(rgba?\(([^)]*)\)\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px\)/g,
+          ),
+        ].filter((m) => parseFloat(m[4]!) > 0)
+        for (const m of soft) {
+          expect(parseFloat(m[4]!), 'soft shadow blur').toBeLessThanOrEqual(size * MAX_SOFT_BLUR_EM)
+          const alpha = parseFloat(m[1]!.split(',')[3] ?? '1')
+          expect(alpha, 'soft shadow alpha').toBeLessThanOrEqual(MAX_SOFT_ALPHA)
+        }
       }
     }
   })
