@@ -2745,4 +2745,28 @@ describe('Canvas polish: unselected borders, hidden empty alerts, top-edge Goal 
     expect(tightBadge.className).toContain('bottom-1')
     expect(tightBadge.className).not.toContain('-bottom-6')
   })
+
+  it('defaults Canvas backdrop to checker rather than forcing mixed when no backdrop prop is passed', async () => {
+    useLive.setState({
+      conn: { client: { request: vi.fn(async () => undefined), mediaUrl } } as never,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () =>
+      root!.render(
+        <Canvas
+          layout={{ name: 'Main', width: 1920, height: 1080, widgets: [] }}
+          selected={null}
+          onSelect={vi.fn()}
+          onChange={vi.fn()}
+          preview={false}
+          state={EMPTY_STATE}
+          readOnly={false}
+          brandLocked={false}
+        />,
+      ),
+    )
+    const canvasSurface = host.querySelector<HTMLElement>('[data-canvas-backdrop]')!
+    expect(canvasSurface.dataset.canvasBackdrop).toBe('checker')
+  })
 })

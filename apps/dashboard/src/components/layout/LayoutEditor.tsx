@@ -124,11 +124,7 @@ import {
   snapDragRect,
   snapThresholdForScale,
 } from '../stage/geometry'
-import {
-  CanvasBackdropLayer,
-  DEFAULT_CANVAS_BACKDROP,
-  type CanvasBackdropId,
-} from '../stage/backdrop'
+import { CanvasBackdropLayer, type CanvasBackdropId } from '../stage/backdrop'
 
 export interface Layout {
   name: string
@@ -385,7 +381,7 @@ export function Canvas({
   snapMode = 'grid',
   nudgeMode = 'grid',
   showGrid = true,
-  backdrop = DEFAULT_CANVAS_BACKDROP,
+  backdrop = 'checker',
   showDimensionBadge = false,
   testAlert,
 }: {
