@@ -418,18 +418,12 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   line-height: 1.4;
-  color: #6ee7b7;
-  background: rgb(16 185 129 / 0.16);
-  border: 1px solid rgb(52 211 153 / 0.36);
+  color: #ffffff;
+  background: #047857;
+  border: 1px solid rgb(16 185 129 / 0.45);
 }
 .fc-ov .fc-goal-complete[hidden] {
   display: none;
-}
-.fc-ov [data-theme='daylight'] .fc-goal-complete,
-.fc-ov [data-theme='sticker'] .fc-goal-complete {
-  color: #065f46;
-  background: rgb(16 185 129 / 0.14);
-  border-color: rgb(5 150 105 / 0.35);
 }
 .fc-ov .fc-goal-nums {
   flex: none;

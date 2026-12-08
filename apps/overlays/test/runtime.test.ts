@@ -1943,6 +1943,101 @@ describe('main-scene widget looks and long-name truncation', () => {
     }
   })
 
+  it('places .fc-goal-meta in ring grid row 2 and ensures Complete badge passes >= 4.5:1 on light molten goals', async () => {
+    const styleEl = await attachOverlayStyles()
+    try {
+      rt.apply(
+        snapshot(
+          {
+            goals: [
+              {
+                id: 'g1',
+                title: 'Sub goal',
+                kind: 'subs',
+                target: 50,
+                currency: null,
+                starts_at: 0,
+                ends_at: null,
+                current: 60,
+              },
+            ],
+          },
+          overlay([
+            {
+              id: 'g-ring',
+              kind: 'goal',
+              x: 40,
+              y: 40,
+              w: 440,
+              h: 96,
+              config: {
+                goal_id: 'g1',
+                theme: 'molten',
+                style: {
+                  variant: 'ring',
+                  accent: '#ffa424',
+                  text: '#0f172a',
+                  background: '#fffffff2',
+                },
+              },
+            },
+            {
+              id: 'g-light-molten',
+              kind: 'goal',
+              x: 40,
+              y: 160,
+              w: 460,
+              h: 96,
+              config: {
+                goal_id: 'g1',
+                theme: 'molten',
+                style: {
+                  variant: 'ticks',
+                  accent: '#1c1d20',
+                  track: '#d3cec5',
+                  text: '#1c1d20',
+                  background: '#fffffff2',
+                },
+              },
+            },
+          ]),
+        ),
+      )
+
+      const ringMeta = deepAll(root, "[data-variant='ring'] .fc-goal-meta")[0] as HTMLElement
+      expect(ringMeta).toBeTruthy()
+      const ringMetaCs = getComputedStyle(ringMeta)
+      expect(ringMetaCs.gridColumn || ringMetaCs.gridColumnStart).toMatch(/^2\b/)
+      expect(ringMetaCs.gridRow || ringMetaCs.gridRowStart).toMatch(/^2\b/)
+      expect(ringMetaCs.alignSelf).toBe('start')
+      expect(ringMetaCs.flexWrap).toBe('wrap')
+
+      const completeBadge = deepAll(
+        root,
+        "[data-variant='ticks'] .fc-goal-complete",
+      )[0] as HTMLElement
+      expect(completeBadge).toBeTruthy()
+      expect(completeBadge.hidden).toBe(false)
+      const badgeCs = getComputedStyle(completeBadge)
+      const fg = parseColor(badgeCs.color)
+      const bg = parseColor(badgeCs.backgroundColor)
+      expect(fg).not.toBeNull()
+      expect(bg).not.toBeNull()
+      // Light-surface molten goal: background must not remain low-alpha white with mint #6ee7b7 ink
+      const effectiveBg =
+        bg!.a < 1
+          ? {
+              r: 255 * (1 - bg!.a) + bg!.r * bg!.a,
+              g: 255 * (1 - bg!.a) + bg!.g * bg!.a,
+              b: 255 * (1 - bg!.a) + bg!.b * bg!.a,
+            }
+          : bg!
+      expect(contrastRgb(fg!, effectiveBg)).toBeGreaterThanOrEqual(4.5)
+    } finally {
+      styleEl.remove()
+    }
+  })
+
   it('keeps Clean glass, Solid minimal, and Bold streamer styles aligned with mockup and free of backdrop-filter', async () => {
     const styleEl = await attachOverlayStyles()
     try {
