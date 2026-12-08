@@ -96,7 +96,7 @@ export class EventsWidget implements WidgetView {
     if (g) li.appendChild(g)
     const who = actorOf(e)
     li.appendChild(textSpan('fc-ev-name', who?.display_name ?? '', 40))
-    li.appendChild(textSpan('fc-ev-what', ` ${d.title}`, 80))
+    li.appendChild(textSpan('fc-ev-what', d.title, 80))
     this.list.prepend(li)
     this.trim()
   }

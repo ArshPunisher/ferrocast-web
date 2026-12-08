@@ -1824,3 +1824,68 @@ describe('review fixes', () => {
     }
   })
 })
+
+describe('main-scene widget looks and long-name truncation', () => {
+  it('truncates long names with ellipsis on EventsWidget without truncating action/amount text or leading spaces', async () => {
+    const raidEvent = {
+      ...follow('UltraLongStreamerNameForTestingEllipsis'),
+      kind: {
+        type: 'raid' as const,
+        from: actor('UltraLongStreamerNameForTestingEllipsis'),
+        viewers: 42,
+      },
+    }
+    rt.apply(
+      snapshot(
+        {
+          events: [raidEvent],
+        },
+        overlay([
+          {
+            id: 'e-main',
+            kind: 'events',
+            x: 20,
+            y: 20,
+            w: 380,
+            h: 240,
+            config: {
+              kinds: ['raid'],
+              max_items: 5,
+              theme: 'molten',
+              style: {
+                variant: 'clean_glass',
+                accent: '#38bdf8',
+                text: '#f4f7fb',
+                background: '#0f141dc9',
+                radius: 12,
+              },
+            },
+          },
+        ]),
+      ),
+    )
+
+    const eventsEl = deepAll(root, '.fc-w-events')[0] as HTMLElement
+    expect(eventsEl.dataset.variant).toBe('clean_glass')
+    const nameEl = deepAll(root, '.fc-ev-name')[0] as HTMLElement
+    const whatEl = deepAll(root, '.fc-ev-what')[0] as HTMLElement
+    expect(nameEl.textContent).toBe('UltraLongStreamerNameForTestingEllipsis')
+    expect(whatEl.textContent).toBe('raided with 42 viewers')
+
+    // Verify CSS rules enforce ellipsis on .fc-ev-name and zero truncation on .fc-ev-what
+    const { readFileSync } = await import('node:fs')
+    const css =
+      readFileSync(`${process.cwd()}/src/styles/overlay.css`, 'utf8') +
+      '\n' +
+      readFileSync(`${process.cwd()}/src/styles/widget-looks.css`, 'utf8')
+    const evNameRule = /\.fc-ov \.fc-ev-name\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+    const evWhatRule = /\.fc-ov \.fc-ev-what\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(evNameRule).toContain('text-overflow: ellipsis')
+    expect(evNameRule).toContain('min-width: 0')
+    expect(evWhatRule).toContain('flex: none')
+    expect(evWhatRule).not.toContain('text-overflow')
+    expect(css).toContain("[data-variant='clean_glass']")
+    expect(css).toContain("[data-variant='solid_minimal']")
+    expect(css).toContain("[data-variant='bold_streamer']")
+  })
+})

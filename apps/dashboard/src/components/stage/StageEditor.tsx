@@ -16,7 +16,11 @@ import {
   type Theme,
   type Widget,
 } from '@ferrocast/api'
-import { builtin } from '@ferrocast/designs'
+import {
+  applyWidgetThemeStyleOption,
+  builtin,
+  type WidgetThemeStyleOption,
+} from '@ferrocast/designs'
 import { toast } from '@ferrocast/ui'
 import { useAction, useClient } from '../../lib/hooks'
 import { hasOpenDialog, isEditableElement, isTextEditingElement } from '../../lib/keys'
@@ -474,6 +478,11 @@ export function StageEditor({
       onUpdate={updateWidget}
       onDuplicate={(w) => insertWidget(w)}
       onRemove={removeWidget}
+      onApplyWidgetThemeStyle={(optionId: WidgetThemeStyleOption['id'] | '') =>
+        onWidgetsRef.current(
+          overlayWidgetsRef.current.map((w) => applyWidgetThemeStyleOption(w, optionId)),
+        )
+      }
       inDrawer={inDrawer}
     />
   )

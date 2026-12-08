@@ -633,3 +633,278 @@
 .fc-ov .fc-w-chat.is-styled {
   font-size: var(--w-size, var(--chat-size));
 }
+
+/* ------------------------------------------------------------------ main-scene looks (Clean glass, Solid minimal, Bold streamer) */
+
+/* Option A: Clean glass (translucent smoked dark glass with specular top edge; no blur for OBS compat). */
+.fc-ov .fc-w-viewers[data-variant='clean_glass'] {
+  padding: 0 18px;
+  gap: 10px;
+  border-radius: 999px;
+  background:
+    linear-gradient(160deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.04)),
+    color-mix(in srgb, var(--t-surface) 66%, transparent);
+  border: 1px solid rgb(255 255 255 / 0.18);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.24),
+    0 10px 24px -12px rgb(0 0 0 / 0.72);
+}
+.fc-ov .fc-w-viewers[data-variant='clean_glass'] .fc-live-dot {
+  background: #34d399;
+  box-shadow: 0 0 0 3px rgb(52 211 153 / 0.25);
+}
+.fc-ov .fc-w-viewers[data-variant='clean_glass'] .fc-viewers-marks {
+  padding-left: 10px;
+  border-left: 1px solid rgb(255 255 255 / 0.16);
+}
+.fc-ov .fc-w-goal[data-variant='clean_glass'] {
+  padding: 12px 18px;
+  gap: 9px;
+  background:
+    linear-gradient(165deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.04)),
+    color-mix(in srgb, var(--t-surface) 66%, transparent);
+  border: 1px solid rgb(255 255 255 / 0.18);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.24),
+    0 10px 24px -12px rgb(0 0 0 / 0.72);
+}
+.fc-ov .fc-w-goal[data-variant='clean_glass'] .fc-goal-bar {
+  height: 8px;
+  background: rgb(255 255 255 / 0.16);
+}
+.fc-ov .fc-w-goal[data-variant='clean_glass'] .fc-goal-fill {
+  background: linear-gradient(
+    90deg,
+    var(--t-accent),
+    color-mix(in srgb, var(--t-accent) 68%, #fff)
+  );
+}
+.fc-ov .fc-w-goal[data-variant='clean_glass'].is-done .fc-goal-fill {
+  background: linear-gradient(90deg, #10b981, #34d399);
+}
+.fc-ov .fc-w-label[data-variant='clean_glass'] {
+  padding: 0 16px;
+  gap: 10px;
+  background:
+    linear-gradient(160deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.04)),
+    color-mix(in srgb, var(--t-surface) 66%, transparent);
+  border: 1px solid rgb(255 255 255 / 0.18);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.24),
+    0 10px 24px -12px rgb(0 0 0 / 0.72);
+}
+.fc-ov .fc-w-label[data-variant='clean_glass']::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--t-accent);
+  box-shadow: 0 0 10px var(--t-accent);
+}
+.fc-ov .fc-w-events[data-variant='clean_glass'] .fc-events {
+  gap: 7px;
+}
+.fc-ov .fc-w-events[data-variant='clean_glass'] .fc-ev {
+  padding: 9px 13px;
+  background:
+    linear-gradient(160deg, rgb(255 255 255 / 0.15), rgb(255 255 255 / 0.03)),
+    color-mix(in srgb, var(--t-surface) 66%, transparent);
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: var(--t-radius);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    0 8px 20px -12px rgb(0 0 0 / 0.68);
+}
+.fc-ov .fc-w-events[data-variant='clean_glass'] .fc-ev-what {
+  margin-left: auto;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--t-text);
+  background: rgb(255 255 255 / 0.11);
+  border: 1px solid rgb(255 255 255 / 0.16);
+}
+.fc-ov .fc-w-chat[data-variant='clean_glass'] .fc-msg {
+  background:
+    linear-gradient(160deg, rgb(255 255 255 / 0.15), rgb(255 255 255 / 0.04)),
+    color-mix(in srgb, var(--t-flat) 64%, transparent);
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: var(--t-radius);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    0 8px 20px -12px rgb(0 0 0 / 0.65);
+}
+
+/* Option B: Solid minimal (crisp opaque paper surfaces, hairline slate edges, obsidian ink). */
+.fc-ov .fc-w-viewers[data-variant='solid_minimal'] {
+  padding: 0 18px;
+  gap: 10px;
+  border-radius: 999px;
+  background: var(--t-surface);
+  border: 1px solid rgb(15 23 42 / 0.14);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    0 4px 14px -4px rgb(15 23 42 / 0.16);
+  text-shadow: none;
+}
+.fc-ov .fc-w-viewers[data-variant='solid_minimal'] .fc-viewers-marks {
+  padding-left: 10px;
+  border-left: 1px solid rgb(15 23 42 / 0.12);
+}
+.fc-ov .fc-w-goal[data-variant='solid_minimal'] {
+  padding: 12px 18px;
+  gap: 9px;
+  background: var(--t-surface);
+  border: 1px solid rgb(15 23 42 / 0.14);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    0 4px 14px -4px rgb(15 23 42 / 0.16);
+  text-shadow: none;
+}
+.fc-ov .fc-w-goal[data-variant='solid_minimal'] .fc-goal-bar {
+  height: 8px;
+  background: var(--t-track);
+}
+.fc-ov .fc-w-goal[data-variant='solid_minimal'] .fc-goal-complete {
+  color: #065f46;
+  background: rgb(16 185 129 / 0.14);
+  border-color: rgb(5 150 105 / 0.35);
+}
+.fc-ov .fc-w-label[data-variant='solid_minimal'] {
+  padding: 0 16px;
+  background: var(--t-surface);
+  border: 1px solid rgb(15 23 42 / 0.14);
+  border-left: 4px solid var(--t-accent);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    0 4px 14px -4px rgb(15 23 42 / 0.16);
+  text-shadow: none;
+}
+.fc-ov .fc-w-events[data-variant='solid_minimal'] .fc-events {
+  gap: 6px;
+}
+.fc-ov .fc-w-events[data-variant='solid_minimal'] .fc-ev {
+  padding: 9px 13px;
+  background: var(--t-surface);
+  border: 1px solid rgb(15 23 42 / 0.14);
+  border-left: 3px solid var(--t-accent);
+  border-radius: var(--t-radius);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    0 3px 10px -4px rgb(15 23 42 / 0.12);
+  text-shadow: none;
+}
+.fc-ov .fc-w-events[data-variant='solid_minimal'] .fc-ev-what {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--t-text-2);
+  background: rgb(15 23 42 / 0.06);
+}
+.fc-ov .fc-w-chat[data-variant='solid_minimal'] .fc-msg {
+  background: var(--t-flat);
+  border: 1px solid rgb(15 23 42 / 0.14);
+  border-left: 3px solid var(--t-accent);
+  border-radius: var(--t-radius);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    0 3px 10px -4px rgb(15 23 42 / 0.12);
+  text-shadow: none;
+}
+
+/* Option C: Bold streamer (high-impact dark broadcast plates with strong accent borders). */
+.fc-ov .fc-w-viewers[data-variant='bold_streamer'] {
+  padding: 0 18px;
+  gap: 10px;
+  border-radius: var(--t-radius);
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--t-surface) 92%, #fff),
+    var(--t-surface)
+  );
+  border: 2px solid color-mix(in srgb, var(--t-accent) 46%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    0 10px 22px -8px rgb(0 0 0 / 0.8);
+}
+.fc-ov .fc-w-viewers[data-variant='bold_streamer'] .fc-viewers-marks {
+  padding-left: 10px;
+  border-left: 1px solid rgb(255 255 255 / 0.2);
+}
+.fc-ov .fc-w-goal[data-variant='bold_streamer'] {
+  padding: 13px 18px;
+  gap: 10px;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--t-surface) 92%, #fff),
+    var(--t-surface)
+  );
+  border: 2px solid color-mix(in srgb, var(--t-accent) 42%, transparent);
+  border-left: 5px solid var(--t-accent);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    0 10px 24px -8px rgb(0 0 0 / 0.82);
+}
+.fc-ov .fc-w-goal[data-variant='bold_streamer'] .fc-goal-bar {
+  height: 14px;
+  border-radius: 6px;
+}
+.fc-ov .fc-w-goal[data-variant='bold_streamer'] .fc-goal-fill {
+  background: linear-gradient(90deg, var(--t-accent), #ffd166);
+}
+.fc-ov .fc-w-goal[data-variant='bold_streamer'].is-done .fc-goal-fill {
+  background: linear-gradient(90deg, #10b981, #34d399);
+}
+.fc-ov .fc-w-label[data-variant='bold_streamer'] {
+  padding: 0 16px;
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--t-surface) 92%, #fff),
+    var(--t-surface)
+  );
+  border: 2px solid color-mix(in srgb, var(--t-accent) 42%, transparent);
+  border-left: 6px solid var(--t-accent);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    0 10px 22px -8px rgb(0 0 0 / 0.8);
+}
+.fc-ov .fc-w-events[data-variant='bold_streamer'] .fc-events {
+  gap: 8px;
+}
+.fc-ov .fc-w-events[data-variant='bold_streamer'] .fc-ev {
+  padding: 9px 13px;
+  background: var(--t-surface);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-left: 4px solid var(--t-accent);
+  border-radius: var(--t-radius);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.1),
+    0 8px 20px -10px rgb(0 0 0 / 0.8);
+}
+.fc-ov .fc-w-events[data-variant='bold_streamer'] .fc-ev[data-kind='tip'],
+.fc-ov .fc-w-events[data-variant='bold_streamer'] .fc-ev[data-kind='paid_message'] {
+  border-left-color: var(--ov-molten);
+}
+.fc-ov .fc-w-events[data-variant='bold_streamer'] .fc-ev-what {
+  margin-left: auto;
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--t-text);
+  background: color-mix(in srgb, var(--t-accent) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--t-accent) 42%, transparent);
+}
+.fc-ov .fc-w-chat[data-variant='bold_streamer'] .fc-msg {
+  background: var(--t-flat);
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-left: 4px solid var(--t-accent);
+  border-radius: var(--t-radius);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    0 8px 20px -10px rgb(0 0 0 / 0.78);
+}

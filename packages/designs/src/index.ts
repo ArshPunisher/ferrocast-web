@@ -31,3 +31,14 @@ export function catalog(): Catalog {
 export function builtin(id: string): Design | undefined {
   return BUILTINS.find((d) => d.id === id)
 }
+
+export {
+  MAIN_SCENE_STYLED_KINDS,
+  WIDGET_THEME_STYLE_OPTIONS,
+  applyWidgetThemeStyleOption,
+  isMainSceneStyledKind,
+  sceneWidgetThemeStyleId,
+  widgetThemeStyleId,
+  type MainSceneStyledKind,
+  type WidgetThemeStyleOption,
+} from './widget-themes'

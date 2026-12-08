@@ -1186,4 +1186,93 @@ describe('StageEditor', () => {
     expect(surface().dataset.canvasBackdrop).toBe('bright')
     window.localStorage.clear()
   })
+
+  it('applies Clean glass / Solid minimal / Bold streamer across main-scene widgets via Scene widget theme without altering default overlays', async () => {
+    const mainWidgets: Widget[] = [
+      {
+        id: 'v',
+        kind: 'viewers',
+        x: 40,
+        y: 40,
+        w: 220,
+        h: 48,
+        config: { platforms: ['twitch'], theme: 'molten' },
+      },
+      {
+        id: 'g',
+        kind: 'goal',
+        x: 40,
+        y: 110,
+        w: 460,
+        h: 100,
+        config: { goal_id: 'g1', theme: 'molten' },
+      },
+      {
+        id: 'l',
+        kind: 'label',
+        x: 40,
+        y: 230,
+        w: 380,
+        h: 52,
+        config: { source: 'latest_follower', template: 'Latest: {value}', theme: 'molten' },
+      },
+      {
+        id: 'c',
+        kind: 'chat',
+        x: 1400,
+        y: 80,
+        w: 420,
+        h: 360,
+        config: {
+          platforms: [],
+          max_messages: 20,
+          fade_after_s: null,
+          show_badges: true,
+          show_platform: true,
+          hide_commands: true,
+          hide_bots: true,
+          font_size: 20,
+          theme: 'molten',
+        },
+      },
+      {
+        id: 'e',
+        kind: 'events',
+        x: 1400,
+        y: 500,
+        w: 420,
+        h: 280,
+        config: { kinds: ['follow'], max_items: 5, theme: 'molten' },
+      },
+    ]
+    const { host, Harness } = renderStageHarness({ initialOverlay: makeOverlay(mainWidgets) })
+    await act(async () => root!.render(<Harness />))
+
+    const inspector = host.querySelector<HTMLElement>('aside[aria-label="Inspector"]')!
+    const lbl = [...inspector.querySelectorAll('label')].find(
+      (l) => l.textContent === 'Scene widget theme',
+    )!
+    expect(lbl).toBeTruthy()
+    const select = inspector.querySelector<HTMLSelectElement>(`#${lbl.getAttribute('for')!}`)!
+    expect(select.value).toBe('')
+
+    await act(async () => {
+      select.value = 'builtin.clean-glass'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(select.value).toBe('builtin.clean-glass')
+
+    // Select Chat widget: Inspector WidgetSettings reflects Theme style = builtin.clean-glass
+    const chatBtn = host.querySelector<HTMLElement>('[role="button"][aria-label^="Chat widget"]')!
+    await act(async () => {
+      chatBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    const styleLbl = [...inspector.querySelectorAll('label')].find(
+      (l) => l.textContent === 'Theme style',
+    )!
+    const styleSel = inspector.querySelector<HTMLSelectElement>(
+      `#${styleLbl.getAttribute('for')!}`,
+    )!
+    expect(styleSel.value).toBe('builtin.clean-glass')
+  })
 })

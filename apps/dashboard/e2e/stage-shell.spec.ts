@@ -87,6 +87,39 @@ test.describe('Stage overlay editor shell (S1)', () => {
     )
     await page.getByTestId('stage-bottom-bar').getByLabel('Canvas backdrop').selectOption('mixed')
 
+    // Default theme remains molten; Scene widget theme picker applies Clean glass / Solid minimal / Bold streamer across main widgets
+    const sceneThemePicker = page.getByLabel('Scene widget theme')
+    await expect(sceneThemePicker).toHaveValue('')
+    await sceneThemePicker.selectOption('builtin.clean-glass')
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const shadow = document.querySelector('[data-overlay-preview] > div')?.shadowRoot
+          return shadow ? shadow.querySelectorAll('[data-variant="clean_glass"]').length : 0
+        }),
+      )
+      .toBeGreaterThanOrEqual(5)
+    await sceneThemePicker.selectOption('builtin.solid-minimal')
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const shadow = document.querySelector('[data-overlay-preview] > div')?.shadowRoot
+          return shadow ? shadow.querySelectorAll('[data-variant="solid_minimal"]').length : 0
+        }),
+      )
+      .toBeGreaterThanOrEqual(5)
+    await sceneThemePicker.selectOption('builtin.bold-streamer')
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const shadow = document.querySelector('[data-overlay-preview] > div')?.shadowRoot
+          return shadow ? shadow.querySelectorAll('[data-variant="bold_streamer"]').length : 0
+        }),
+      )
+      .toBeGreaterThanOrEqual(5)
+    await page.getByTestId('overlay-status-bar').getByRole('button', { name: 'Discard' }).click()
+    await expect(sceneThemePicker).toHaveValue('')
+
     // Auto-fits canvas between dock and inspector card
     const surface = page.locator('[data-canvas-surface]')
     const fitBox = (await surface.boundingBox())!

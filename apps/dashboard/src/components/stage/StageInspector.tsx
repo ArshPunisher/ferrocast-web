@@ -2,7 +2,13 @@ import { useId } from 'react'
 import { SlidersHorizontal } from '@phosphor-icons/react'
 import type { Goal, Media, OverlayState, Theme, Widget } from '@ferrocast/api'
 import { isBrandLayer } from '@ferrocast/api'
-import { cx } from '@ferrocast/ui'
+import {
+  WIDGET_THEME_STYLE_OPTIONS,
+  isMainSceneStyledKind,
+  sceneWidgetThemeStyleId,
+  type WidgetThemeStyleOption,
+} from '@ferrocast/designs'
+import { Field, Select, cx } from '@ferrocast/ui'
 import { LayerInspector, type Layout } from '../layout/LayoutEditor'
 import { BoundedNumberInput } from '../layout/widget-settings'
 import { MIN_LAYER_HEIGHT, MIN_LAYER_WIDTH } from './geometry'
@@ -22,6 +28,7 @@ export interface StageInspectorProps {
   onUpdate: (w: Widget, opts?: { merge?: boolean }) => void
   onDuplicate: (w: Widget) => void
   onRemove: (id: string) => void
+  onApplyWidgetThemeStyle?: ((optionId: WidgetThemeStyleOption['id'] | '') => void) | undefined
   inDrawer?: boolean | undefined
   className?: string | undefined
 }
@@ -44,12 +51,15 @@ export function StageInspector({
   onUpdate,
   onDuplicate,
   onRemove,
+  onApplyWidgetThemeStyle,
   inDrawer = false,
   className,
 }: StageInspectorProps) {
   const baseId = useId()
   const lockedBrandOrReadOnly = !!sel && (readOnly || (isBrandLayer(sel) && brandLocked))
   const unseen = sel?.kind === 'layer' && sel.config.type === 'sound'
+  const hasStyleableWidgets = layout.widgets.some((w) => isMainSceneStyledKind(w.kind))
+  const sceneThemeStyleId = sceneWidgetThemeStyleId(layout.widgets)
 
   return (
     <aside
@@ -132,6 +142,30 @@ export function StageInspector({
             Canvas: {layout.width} × {layout.height} · {layout.widgets.length}{' '}
             {layout.widgets.length === 1 ? 'layer' : 'layers'}
           </div>
+          {hasStyleableWidgets && onApplyWidgetThemeStyle && (
+            <Field
+              label="Scene widget theme"
+              hint="Applies Clean glass, Solid minimal, or Bold streamer across main widgets."
+            >
+              {(p) => (
+                <Select
+                  {...p}
+                  value={sceneThemeStyleId}
+                  disabled={readOnly}
+                  onChange={(e) =>
+                    onApplyWidgetThemeStyle(e.target.value as WidgetThemeStyleOption['id'] | '')
+                  }
+                >
+                  <option value="">Default</option>
+                  {WIDGET_THEME_STYLE_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
         </div>
       )}
     </aside>

@@ -42,6 +42,13 @@ import {
   type WidgetKind,
 } from '@ferrocast/api'
 import { DESIGN_FONTS } from '@ferrocast/overlays'
+import {
+  WIDGET_THEME_STYLE_OPTIONS,
+  applyWidgetThemeStyleOption,
+  isMainSceneStyledKind,
+  widgetThemeStyleId,
+  type WidgetThemeStyleOption,
+} from '@ferrocast/designs'
 import { Button, Field, IconButton, Input, PlatformMark, Select, Switch, cx } from '@ferrocast/ui'
 import { useAction, useClient } from '../../lib/hooks'
 import { CounterSettings } from './CounterSettings'
@@ -497,6 +504,28 @@ export function WidgetSettings({
         )}
       </Field>
     )
+  const themeStyle = isMainSceneStyledKind(w.kind) ? (
+    <Field label="Theme style">
+      {(p) => (
+        <Select
+          {...p}
+          value={widgetThemeStyleId(w)}
+          onChange={(e) =>
+            onChange(
+              applyWidgetThemeStyleOption(w, e.target.value as WidgetThemeStyleOption['id'] | ''),
+            )
+          }
+        >
+          <option value="">Default</option>
+          {WIDGET_THEME_STYLE_OPTIONS.map((opt) => (
+            <option key={opt.id} value={opt.id}>
+              {opt.name}
+            </option>
+          ))}
+        </Select>
+      )}
+    </Field>
+  ) : null
   return (
     <div className="flex flex-col gap-4">
       {!hideHeader && (
@@ -515,6 +544,7 @@ export function WidgetSettings({
       )}
       <fieldset disabled={disabled} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
         {theme}
+        {themeStyle}
         {w.kind === 'chat' && (
           <>
             <PlatformChecks

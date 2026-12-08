@@ -337,8 +337,8 @@
   padding: 2px 0;
 }
 .fc-ov .fc-ev-name {
-  flex: none;
-  max-width: 55%;
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -346,9 +346,7 @@
   text-transform: var(--t-case);
 }
 .fc-ov .fc-ev-what {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: none;
   white-space: nowrap;
   color: var(--t-text-2);
 }
@@ -435,6 +433,7 @@
 }
 .fc-ov .fc-goal-nums {
   flex: none;
+  white-space: nowrap;
   font-size: 18px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -551,6 +550,8 @@
   box-shadow: 0 0 0 3px rgb(255 59 78 / 0.25);
 }
 .fc-ov .fc-viewers-count {
+  flex: none;
+  white-space: nowrap;
   font-family: var(--t-display);
   font-weight: 700;
   font-size: 26px;
@@ -558,6 +559,7 @@
   font-variant-numeric: tabular-nums;
 }
 .fc-ov .fc-viewers-marks {
+  flex: none;
   display: inline-flex;
   gap: 6px;
   margin-left: auto;

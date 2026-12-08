@@ -279,3 +279,52 @@ describe('newWidget ID uniqueness (Extra bug #5)', () => {
     expect(new Set([w1.id, w2.id, w3.id]).size).toBe(3)
   })
 })
+
+describe('WidgetSettings built-in theme style picker (A/B/C)', () => {
+  it('switches a main-scene widget between Clean glass, Solid minimal, Bold streamer, and Default', async () => {
+    const goalWidget: Widget = {
+      id: 'w-goal-test',
+      kind: 'goal',
+      x: 40,
+      y: 40,
+      w: 460,
+      h: 108,
+      config: { goal_id: 'g1', theme: DEFAULT_THEME },
+    }
+    const { el, onSpyChange } = await mountSettings(goalWidget)
+    const labelEl = [...el.querySelectorAll('label')].find((l) => l.textContent === 'Theme style')!
+    expect(labelEl).toBeTruthy()
+    const select = el.querySelector<HTMLSelectElement>(`#${labelEl.getAttribute('for')!}`)!
+    expect(select.value).toBe('')
+    expect([...select.options].map((o) => o.textContent)).toEqual([
+      'Default',
+      'Clean glass',
+      'Solid minimal',
+      'Bold streamer',
+    ])
+
+    await act(async () => {
+      select.value = 'builtin.solid-minimal'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const solid = onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>
+    expect(solid.config.theme).toBe('daylight')
+    expect(solid.config.style?.variant).toBe('solid_minimal')
+
+    await act(async () => {
+      select.value = 'builtin.bold-streamer'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const bold = onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>
+    expect(bold.config.theme).toBe('molten')
+    expect(bold.config.style?.variant).toBe('bold_streamer')
+
+    await act(async () => {
+      select.value = ''
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const reset = onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>
+    expect(reset.config.theme).toBe('molten')
+    expect(reset.config.style).toBeUndefined()
+  })
+})
