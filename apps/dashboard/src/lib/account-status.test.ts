@@ -1,8 +1,9 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { FerroClient, type AccountView } from '@ferrocast/api'
+import { FerroClient, NO_PRO_FEATURES, type AccountView, type ProView } from '@ferrocast/api'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cancelSignIn, signOut, startSignIn } from '../components/account/parts'
+import { publishPro, resetProStatus, useProStatus } from './pro-status'
 import { useLive } from './store'
 import {
   publishAccount,
@@ -45,6 +46,7 @@ describe('account status', () => {
     host = null
     useLive.setState({ conn: null })
     resetAccount()
+    resetProStatus()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     delete (window as { __FERROCAST__?: unknown }).__FERROCAST__
@@ -266,5 +268,152 @@ describe('account status', () => {
     })
     expect(snap().account).toBeNull()
     expect(snap().failed).toBe(true)
+  })
+
+  const basePro = (over: Partial<ProView> = {}): ProView => ({
+    active: false,
+    pro: false,
+    status: 'paused',
+    plan: 'monthly',
+    subscription_id: 'sub_01same000001',
+    current_end: null,
+    access_until: null,
+    cancel_at_period_end: false,
+    refunded: false,
+    installs: 1,
+    sales_open: true,
+    prices: null,
+    checked_at: 0,
+    stale: false,
+    offline_grace_days: 7,
+    launch_note: '',
+    warning: null,
+    features: { ...NO_PRO_FEATURES },
+    quotas: {},
+    ...over,
+  })
+
+  const activeAccount = (subscription_id = 'sub_01same000001'): AccountView => ({
+    state: 'signed_in',
+    plan: 'pro',
+    pro: {
+      active: true,
+      source: 'subscription',
+      plan: 'monthly',
+      status: 'active',
+      subscription_id,
+      current_end: Date.now() + 86_400_000,
+      access_until: Date.now() + 86_400_000,
+      renews: true,
+      cancel_at_period_end: false,
+      gateway: 'paddle',
+    },
+    account: {
+      id: 'ac_1',
+      email: 'a@b.c',
+      name: 'A',
+      avatar_url: null,
+      created_at: 0,
+      providers: ['email'],
+    },
+  })
+
+  it('initial account load triggers /api/v1/pro/refresh when cached proView for the same subscription disagrees', async () => {
+    let refreshes = 0
+    appConn(async (method, path) => {
+      if (method === 'GET' && path.startsWith('/api/v1/pro/account')) return activeAccount()
+      if (method === 'POST' && path === '/api/v1/pro/refresh') {
+        refreshes++
+        return basePro({ active: true, pro: true, status: 'active' })
+      }
+      throw new Error(`Unexpected ${method} ${path}`)
+    })
+
+    publishPro(basePro({ status: 'paused', active: false }))
+    mountProbe()
+    await act(async () => {
+      await vi.waitFor(() => expect(refreshes).toBe(1))
+      await Promise.resolve()
+    })
+  })
+
+  it('initial GET /api/v1/pro resolving stale after account load triggers /api/v1/pro/refresh once', async () => {
+    let refreshes = 0
+    const acctDef = deferred<AccountView>()
+    const proDef = deferred<ProView>()
+    appConn(async (method, path) => {
+      if (method === 'GET' && path.startsWith('/api/v1/pro/account')) return acctDef.promise
+      if (method === 'GET' && path === '/api/v1/pro') return proDef.promise
+      if (method === 'POST' && path === '/api/v1/pro/refresh') {
+        refreshes++
+        // Even if refresh still disagrees, it must not loop.
+        return basePro({ status: 'paused', active: false })
+      }
+      throw new Error(`Unexpected ${method} ${path}`)
+    })
+
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    function Both() {
+      useAccount()
+      useProStatus()
+      return null
+    }
+    host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    void act(() => {
+      root!.render(createElement(Both))
+    })
+
+    await act(async () => {
+      acctDef.resolve(activeAccount())
+      await Promise.resolve()
+    })
+    expect(refreshes).toBe(0)
+
+    await act(async () => {
+      proDef.resolve(basePro({ status: 'paused', active: false }))
+      await Promise.resolve()
+    })
+    await vi.waitFor(() => expect(refreshes).toBe(1))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(refreshes).toBe(1)
+  })
+
+  it('explicit publishPro supersedes an older in-flight automatic pro refresh', async () => {
+    const autoRefresh = deferred<ProView>()
+    const observed: { pro: ProView | null } = { pro: null }
+    appConn(async (method, path) => {
+      if (method === 'GET' && path.startsWith('/api/v1/pro/account')) return activeAccount()
+      if (method === 'POST' && path === '/api/v1/pro/refresh') return autoRefresh.promise
+      throw new Error(`Unexpected ${method} ${path}`)
+    })
+
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    function Probe() {
+      useAccount()
+      observed.pro = useProStatus()
+      return null
+    }
+    publishPro(basePro({ status: 'paused', active: false }))
+    host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(createElement(Probe))
+      await Promise.resolve()
+    })
+
+    // Explicit refresh publishes active state while automatic refresh is still in flight.
+    await act(async () => {
+      publishPro(basePro({ status: 'active', active: true, pro: true }))
+    })
+    expect(observed.pro?.status).toBe('active')
+
+    // Late automatic refresh must not overwrite the newer explicit result with stale paused state.
+    await act(async () => {
+      autoRefresh.resolve(basePro({ status: 'paused', active: false }))
+      await Promise.resolve()
+    })
+    expect(observed.pro?.status).toBe('active')
+    expect(observed.pro?.active).toBe(true)
   })
 })

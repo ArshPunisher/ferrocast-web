@@ -186,11 +186,15 @@ function SignedIn({ view }: { view: AccountView }) {
       (!ENDED_STATUSES.has(view.pro.status ?? '') || !pcHasRecoverableSub))
   )
   // In the app the buttons below act on this PC's subscription, so only claim PC ownership when
-  // that subscription matches what the billing card displays.
+  // that subscription matches what the billing card displays (never over a fresher active view.pro).
+  const sameSub =
+    !!proView?.subscription_id && proView.subscription_id === view.pro?.subscription_id
   const pcOwnsPlan =
     !web &&
     !!proView?.subscription_id &&
-    (proView.active || !accountHasSub || proView.subscription_id === view.pro?.subscription_id)
+    (proView.active ||
+      !accountHasSub ||
+      (sameSub && !view.pro?.active && proView.status === view.pro?.status))
   const plan = !pcOwnsPlan && (view.pro?.active || view.pro?.subscription_id) ? view.pro : null
   const planCode = plan ? plan.plan : !web ? proView?.plan : null
   const planName = planCode === 'yearly' ? 'Yearly' : planCode === 'monthly' ? 'Monthly' : 'Pro'
@@ -259,7 +263,7 @@ function SignedIn({ view }: { view: AccountView }) {
       : plan
         ? {
             id: plan.subscription_id,
-            canManage: false,
+            canManage: sameSub,
             gateway: plan.gateway ?? null,
             status: plan.status,
             comp: accountPlanIsComp(plan),
@@ -330,7 +334,7 @@ function SignedIn({ view }: { view: AccountView }) {
       {showBilling && (
         <Billing
           planName={planName}
-          pro={pro}
+          active={subActive}
           pastDue={pastDue}
           paused={paused}
           ends={ends}
@@ -435,7 +439,7 @@ function isMissingWebRoute(web: boolean, e: unknown): boolean {
 
 function Billing({
   planName,
-  pro,
+  active,
   pastDue,
   paused,
   ends,
@@ -448,7 +452,7 @@ function Billing({
   sub,
 }: {
   planName: string
-  pro: boolean
+  active: boolean
   pastDue: boolean
   paused: boolean
   ends: number | null
@@ -472,7 +476,7 @@ function Billing({
   const manageable = !!sub?.canManage && !!sub?.id && !sub.comp && !legacyWebOnly && !webUnavailable
   const status = sub?.status ?? null
   const unpaid = status === 'created' || status === 'authenticated'
-  const pendingOff = status === 'pending' && !pro
+  const pendingOff = status === 'pending' && !active
   // The web talks to the relay with the account's session, the app to this PC's engine.
   const api = () => webApi() ?? proApi(client)
   const manage = async (want: 'overview' | 'update') => {
@@ -563,7 +567,7 @@ function Billing({
             Your renewal payment didn’t go through.
           </p>
           <p className="text-[14px] text-text-2">
-            {pro
+            {active
               ? ends && ends > Date.now() && !isForever(ends)
                 ? `Pro keeps working until ${day(ends)}. Update your payment method to keep it.`
                 : 'Update your payment method to keep Pro.'
@@ -645,7 +649,7 @@ function Billing({
             </div>
           )}
         </dl>
-        {pro &&
+        {active &&
           stopped &&
           manageable &&
           !paused &&

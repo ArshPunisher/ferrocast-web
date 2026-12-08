@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetAccount } from '../lib/account-status'
 import { setInternational } from '../lib/international'
-import { resetProStatus } from '../lib/pro-status'
+import { resetProStatus, publishPro } from '../lib/pro-status'
+import { NO_PRO_FEATURES, type ProView } from '@ferrocast/api'
 import { button, click, mountDemo, pageText, waitFor, type Mounted } from '../lib/test-harness'
 import { Account } from './Account'
 
@@ -632,6 +633,168 @@ describe('Account billing in the app', () => {
     await click(button(billing(), 'Cancel renewal'))
     expect(dialog()!.textContent).not.toContain('2025')
     expect(dialog()!.textContent).not.toContain('You’ll keep Pro until')
+  })
+
+  it('stale cached proView for the same subscription id does not keep pcOwnsPlan true over active view.pro and triggers refresh', async () => {
+    const past = Date.UTC(2025, 0, 10, 12)
+    const future = Date.UTC(2027, 5, 20, 12)
+    const staleBase: ProView = {
+      active: false,
+      pro: false,
+      status: 'paused',
+      plan: 'monthly',
+      subscription_id: 'sub_01samesub0000001',
+      gateway: 'paddle',
+      currency: 'USD',
+      current_end: past,
+      access_until: past,
+      cancel_at_period_end: false,
+      refunded: false,
+      installs: 1,
+      sales_open: true,
+      prices: null,
+      checked_at: Date.now(),
+      stale: false,
+      offline_grace_days: 7,
+      launch_note: '',
+      warning: null,
+      features: { ...NO_PRO_FEATURES },
+      quotas: {},
+    }
+
+    // 1) Pre-cached paused proView while /api/v1/pro/refresh fails: header and billing still agree on active view.pro.
+    publishPro(staleBase)
+    let refreshes = 0
+    m = await mountDemo(
+      <Account />,
+      {
+        account: 'signed_in',
+        accountPro: {
+          active: true,
+          status: 'active',
+          plan: 'monthly',
+          gateway: 'paddle',
+          currency: 'USD',
+          subscription_id: 'sub_01samesub0000001',
+          current_end: future,
+          access_until: future,
+          cancel_at_period_end: false,
+        },
+      },
+      (client) => {
+        const orig = client.request.bind(client)
+        vi.spyOn(client, 'request').mockImplementation(async (method, path, body) => {
+          if (method === 'POST' && path === '/api/v1/pro/refresh') {
+            refreshes++
+            const { ApiError } = await import('@ferrocast/api')
+            throw new ApiError(503, 'billing_unavailable', 'Down.')
+          }
+          return orig(method, path, body)
+        })
+      },
+    )
+    await ready()
+    expect(document.querySelector('header[data-pro]')).not.toBeNull()
+    expect(billing().textContent).not.toMatch(/paused/i)
+    expect(billing().textContent).toContain('Renews')
+    expect(billing().textContent).toContain('2027')
+    expect(button(billing(), 'Manage billing')).not.toBeNull()
+    expect(button(billing(), 'Cancel renewal')).not.toBeNull()
+    await waitFor(() => refreshes === 1, 'initial pro refresh attempted')
+
+    // 1b) Stale cancelled proView for the same id must not override fresh paused view.pro.
+    await m.unmount()
+    resetProStatus()
+    resetAccount()
+    publishPro({ ...staleBase, status: 'cancelled' })
+    refreshes = 0
+    m = await mountDemo(
+      <Account />,
+      {
+        account: 'signed_in',
+        accountPro: {
+          active: false,
+          status: 'paused',
+          plan: 'monthly',
+          gateway: 'paddle',
+          currency: 'USD',
+          subscription_id: 'sub_01samesub0000001',
+          current_end: past,
+          access_until: past,
+          cancel_at_period_end: false,
+        },
+      },
+      (client) => {
+        const orig = client.request.bind(client)
+        vi.spyOn(client, 'request').mockImplementation(async (method, path, body) => {
+          if (method === 'POST' && path === '/api/v1/pro/refresh') {
+            refreshes++
+            const { ApiError } = await import('@ferrocast/api')
+            throw new ApiError(503, 'billing_unavailable', 'Down.')
+          }
+          return orig(method, path, body)
+        })
+      },
+    )
+    await ready()
+    expect(document.querySelector('header[data-pro]')).toBeNull()
+    expect(billing().textContent).toMatch(/Pro is paused/i)
+    expect(button(billing(), 'Manage billing')).not.toBeNull()
+    await waitFor(() => refreshes === 1, 'refresh attempted for cancelled vs paused mismatch')
+
+    // 2) Stale grace-expired past_due proView while view.pro is active, then /api/v1/pro/refresh catches up.
+    await m.unmount()
+    resetProStatus()
+    resetAccount()
+    publishPro({ ...staleBase, status: 'past_due' })
+    let resolveRefresh!: (v: ProView) => void
+    refreshes = 0
+    m = await mountDemo(
+      <Account />,
+      {
+        account: 'signed_in',
+        accountPro: {
+          active: true,
+          status: 'active',
+          plan: 'monthly',
+          gateway: 'paddle',
+          currency: 'USD',
+          subscription_id: 'sub_01samesub0000001',
+          current_end: future,
+          access_until: future,
+          cancel_at_period_end: false,
+        },
+      },
+      (client) => {
+        const orig = client.request.bind(client)
+        vi.spyOn(client, 'request').mockImplementation(async (method, path, body) => {
+          if (method === 'POST' && path === '/api/v1/pro/refresh') {
+            refreshes++
+            return new Promise<ProView>((r) => {
+              resolveRefresh = r
+            })
+          }
+          return orig(method, path, body)
+        })
+      },
+    )
+    await ready()
+    expect(document.querySelector('header[data-pro]')).not.toBeNull()
+    expect(document.querySelector('[data-testid="past-due"]')).toBeNull()
+    expect(billing().textContent).not.toContain('Ended')
+    expect(billing().textContent).not.toContain('2025')
+    expect(billing().textContent).toContain('Renews')
+    expect(billing().textContent).toContain('2027')
+    await waitFor(() => refreshes === 1, 'refresh dispatched')
+    resolveRefresh({
+      ...staleBase,
+      active: true,
+      pro: true,
+      status: 'active',
+      current_end: future,
+      access_until: future,
+    })
+    await waitFor(() => !!button(billing(), 'Manage billing'), 'Manage billing after refresh')
   })
 })
 
