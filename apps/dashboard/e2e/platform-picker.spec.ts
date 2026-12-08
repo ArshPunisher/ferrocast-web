@@ -104,25 +104,21 @@ test.describe('platform choice in the alert editor', () => {
       list.getByRole('button', { name: /Kick sub/ }).locator('[aria-label]'),
     ).toHaveAccessibleName('Kick')
     await page.getByRole('tab', { name: 'When' }).click()
-    const only = page.getByRole('radiogroup', { name: 'Only on' })
-    await expect(only.getByRole('radio', { name: 'Kick' })).toBeChecked()
-    await expect(only.getByRole('radio', { name: 'All' })).not.toBeChecked()
-    // Sub is Twitch or Kick: those are the choices.
-    await expect(only.getByRole('radio')).toHaveCount(3)
+    const only = page.getByLabel('Only on')
+    await expect(only).toHaveValue('kick')
+    // Sub is Twitch or Kick: those are the choices, and All.
+    await expect(only.locator('option')).toHaveText(['All platforms', 'Twitch', 'Kick'])
     await expect(
-      page.getByText(/plays only for Kick subs. Other platforms fall back to/),
-    ).toBeVisible()
+      page.getByText(/Plays only for Kick subs. Other platforms do not use this look/),
+    ).toBeAttached()
     // Back to All: the look needs its own condition to play, and the mark goes.
-    await only.getByText('All', { exact: true }).click()
-    await expect(only.getByRole('radio', { name: 'All' })).toBeChecked()
+    await only.selectOption('all')
+    await expect(only).toHaveValue('all')
     // (A sub has no amount to be at least: its own condition is the event's first one, a tier.)
     await expect(page.getByLabel('Amount', { exact: true })).toHaveCount(0)
     await expect(page.getByRole('combobox', { name: 'Condition 1 rule' })).toBeVisible()
-    await expect(
-      page.getByText('This look plays on every platform when its condition matches.'),
-    ).toBeVisible()
     // Twitch: its own look, with an Amount too.
-    await only.getByText('Twitch', { exact: true }).click()
+    await only.selectOption('twitch')
     await expect(
       chips.getByRole('button', { name: /Kick sub/ }).locator('[aria-label]'),
     ).toHaveAccessibleName('Twitch')

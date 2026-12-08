@@ -165,6 +165,45 @@ describe('the motion designer’s entrances', () => {
     d.destroy()
   })
 
+  it('draws no vignette box over a real alert (8 Dec: a grey rectangle with hard edges)', () => {
+    // Slam has a shake, so with the vignette on (the default) it used to darken the box's edges.
+    const { d, root } = mount(alertWith({ in: 'slam' }, { vignette: true }))
+    d.start()
+    vi.advanceTimersByTime(400)
+    expect(root.querySelector('.fa-vig')).toBeNull()
+    // The flash is a soft glow, not a lit rectangle.
+    const flash = root.querySelector<HTMLElement>('.fa-flash')
+    expect(flash).not.toBeNull()
+    const bg = calls.find((c) => c.el === flash)?.kf.map((k) => String(k.background))
+    expect(bg?.every((b) => b.startsWith('radial-gradient('))).toBe(true)
+    d.destroy()
+  })
+
+  it('still loads a saved design that names a frame, and draws no frame for it (53)', () => {
+    for (const frame of ['neon', 'plate', 'none', 'comic'] as const) {
+      const look = baseLook({ frame })
+      const a = previewAlert(newAlertDesign('Framed', look), 'tip', { id: 'f1' })
+      if (!a) throw new Error('no preview')
+      const { d, root, card } = mount(a)
+      // The design's own scoping class is kept (its CSS is scoped to it); no ornament is added.
+      expect(card.className).toContain(`f-${frame}`)
+      expect(root.querySelector('.fa-deco')).toBeNull()
+      expect(() => d.start()).not.toThrow()
+      d.destroy()
+    }
+  })
+
+  it('lets particles fly past the alert box (no invisible edge)', () => {
+    const { d, root } = mount(alertWith({ in: 'slam' }, {}))
+    d.start()
+    vi.advanceTimersByTime(400)
+    const cv = root.querySelector<HTMLElement>('canvas.fa-fx')
+    expect(cv).not.toBeNull()
+    // The canvas reaches past the 800 x 450 box on every side (styles/design-alert.css).
+    expect(Number.parseFloat(cv?.style.getPropertyValue('--fx-m') ?? '0')).toBeGreaterThan(200)
+    d.destroy()
+  })
+
   it('waits for the beat before the entrance', () => {
     const { d, card } = mount(alertWith({ in: 'bolt' }, { beat: true, bpm: 120 }))
     d.start()

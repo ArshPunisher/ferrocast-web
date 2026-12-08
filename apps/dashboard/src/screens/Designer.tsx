@@ -2,7 +2,15 @@
 // left, the classic editor centre (big preview, bar, timeline, motion pickers) and a tabbed
 // inspector on the right. Theme, scene and widget designs open their own editors.
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   ArrowArcLeft,
   ArrowArcRight,
@@ -21,7 +29,7 @@ import {
   Sparkle,
   TextAa,
   Trash,
-  CaretDown,
+  ArrowCounterClockwise,
 } from '@phosphor-icons/react'
 import {
   EVENT_KEYS,
@@ -56,11 +64,13 @@ import {
   IconButton,
   PlatformMark,
   Input,
+  ResizeHandle,
   Select,
   Skeleton,
   Switch,
   cx,
   toast,
+  useResizableWidthPair,
   useToastAvoid,
 } from '@ferrocast/ui'
 import { LoadError } from '../components/Panel'
@@ -79,6 +89,13 @@ import { customRules, standardRuleFor } from '../lib/custom-rules'
 import { CustomCodeSection } from '../components/design/CustomCodeSection'
 import { ruleToDesign } from '../lib/rule-design'
 import { reorderLooks, reorderLooksAt } from '../lib/look-weight'
+import {
+  characterDesign,
+  defaultLook,
+  defaultSource,
+  lookForCharacter,
+  sameLook,
+} from '../lib/alert-defaults'
 import { newLookId } from '../lib/ids'
 import { AlertsEditor } from './AlertsEditor'
 import {
@@ -100,6 +117,8 @@ import { mergePlatformLooks, platformLookCount } from '../lib/platform-looks'
 import { migrateRuleChance } from '../lib/rule-chance'
 import {
   connectedAlertPlatforms,
+  defaultLookCondition,
+  defaultLookPlatform,
   resolvePlatformRule,
   type AlertPlatform,
 } from '../components/alerts/platform-events'
@@ -107,13 +126,15 @@ import { useLive } from '../lib/store'
 import { MotionSection, type MotionStage } from '../components/design/motion'
 import {
   CssSection,
-  FrameSection,
   LookSection,
+  PlaysWhen,
   SoundSection,
   StyleSection,
   TextSection,
   WhenSection,
   conditionText,
+  lookTitles,
+  nextVariationNumber,
   type SectionProps,
   type SetLook,
 } from '../components/design/inspector'
@@ -126,8 +147,7 @@ import { go, href, leaveTo } from '../lib/router'
 import { galleryTab } from '../components/design/gallery'
 import { useLeaveGuard } from '../lib/unsaved'
 import { useWidePage } from '../lib/wide'
-import { DockHandle, useDockPair } from '../components/alerts/DockHandle'
-import { LEFT_DOCK, RIGHT_DOCK } from '../lib/dock-size'
+import { navWidth } from '../components/alerts/DockHandle'
 import {
   EVENT_SOURCES,
   FILTERS,
@@ -472,10 +492,10 @@ export function AlertDesigner({
     tips.data,
   )
 
-  const variations = looksFor(draft, ev)
+  const variations = useMemo(() => looksFor(draft, ev), [draft, ev])
   const index = Math.min(vi, Math.max(0, variations.length - 1))
   const variation = variations[index]
-  const look = variation?.look ?? baseLook()
+  const look = useMemo(() => variation?.look ?? baseLook(), [variation])
   // Preview as: the platforms this event comes from (a custom rule: the ones it can play for).
   const sourcePlatforms: AlertPlatform[] = rm
     ? rm.platforms
@@ -551,18 +571,26 @@ export function AlertDesigner({
         EVENT_SOURCES[ev].includes(platform)
           ? platform
           : null
-      const condition: Condition = only
-        ? { type: 'platform_is', platform: only }
-        : hasAmount(ev)
-          ? { type: 'amount_at_least', value: 1000, currency: null }
-          : { type: 'has_message' }
+      // A follow carries nothing to compare, so its new look is for a platform that has none yet;
+      // every other event starts with a rule it can carry (a tip over 500, a sub at tier 2).
+      const target =
+        only ??
+        (defaultLookCondition(ev) === null
+          ? defaultLookPlatform(
+              ev,
+              vs.map((v) => onlyOn(v.condition)),
+            )
+          : null)
+      const condition: Condition = target
+        ? { type: 'platform_is', platform: target }
+        : (defaultLookCondition(ev) ?? { type: 'has_message' })
       return [
         ...vs,
         {
           id: newLookId(ev),
-          name: only
-            ? `${FILTER_LABEL[only]} ${EVENT_LABEL[ev].toLowerCase()}`
-            : `Variation ${vs.length}`,
+          name: target
+            ? `${FILTER_LABEL[target]} ${EVENT_LABEL[ev].toLowerCase()}`
+            : `Variation ${nextVariationNumber(vs)}`,
           condition,
           priority: priorityFor(condition, vs.length * 5),
           look: structuredClone(base.look),
@@ -571,11 +599,45 @@ export function AlertDesigner({
     })
     setVi(variations.length)
   }
+  // "Add look" in the list on the left: the right panel moves to the When tab, where the new look is
+  // open and its first control has the keyboard, so nobody has to hunt for where its rule is set.
+  const [whenAsked, setWhenAsked] = useState(0)
+  const focusNewLook = useRef(false)
+  const addLookFromList = () => {
+    focusNewLook.current = true
+    window.setTimeout(() => (focusNewLook.current = false), 2000)
+    setWhenAsked((n) => n + 1)
+    addVariation()
+  }
   const removeVariation = (i: number) => {
     editVariations((vs) => vs.filter((_, k) => k !== i))
     setVi(0)
   }
   const onUploaded = (m: Media) => media.set((prev) => [...(prev ?? []), m])
+  // Keep characterAlert stable across timeline ticks so CharacterGrid's 200ms debounce settles.
+  const characterAlert = useCallback<NonNullable<SectionProps['characterAlert']>>(
+    (g) => {
+      const shown = g === look.media.graphic ? look : lookForCharacter(g, look, ev)
+      if (!shown) return null
+      return previewAlert(
+        {
+          ...draft,
+          content: {
+            ...draft.content,
+            events: {
+              ...draft.content.events,
+              [ev]: {
+                variations: variations.map((v, i) => (i === index ? { ...v, look: shown } : v)),
+              },
+            },
+          },
+        },
+        ev,
+        { variationId: variation?.id ?? null, id: `character-${g}` },
+      )
+    },
+    [draft, ev, variations, index, look, variation?.id],
+  )
   const props: SectionProps = {
     look,
     set: setLook,
@@ -592,33 +654,27 @@ export function AlertDesigner({
     media: media.data ?? [],
     onUploaded,
     ruleMode: rm !== null,
-    characterAlert: (g) =>
-      previewAlert(
-        {
-          ...draft,
-          content: {
-            ...draft.content,
-            events: {
-              ...draft.content.events,
-              [ev]: {
-                variations: variations.map((v, i) =>
-                  i === index
-                    ? {
-                        ...v,
-                        look: {
-                          ...v.look,
-                          media: { ...v.look.media, kind: 'graphic', graphic: g },
-                        },
-                      }
-                    : v,
-                ),
-              },
-            },
-          },
-        },
-        ev,
-        { variationId: variation?.id ?? null, id: `character-${g}` },
-      ),
+    // Each tile draws the alert as picking it would leave it: that character's own settings, not
+    // this look's colours and size carried over. The picked one shows the look as it is now.
+    characterAlert,
+    // One undo step: the look takes the character's own settings (what I wrote stays). Picking the
+    // character already shown does nothing (it would throw away my edits for no change).
+    onCharacter: (g) => {
+      if (g === look.media.graphic) return
+      const next = lookForCharacter(g, look, ev)
+      if (!next) return setLook({ media: { ...look.media, kind: 'graphic', graphic: g } })
+      const prev = defaultSource(design, look)
+      const was = prev && defaultLook(prev, ev)
+      const edited =
+        !was || !sameLook({ ...look, title: was.title, body: was.body, tts: was.tts }, was)
+      editVariations((vs) => vs.map((v, i) => (i === index ? { ...v, look: next } : v)))
+      if (edited)
+        toast({
+          tone: 'ok',
+          message: `${characterDesign(g)?.name ?? g} has its own settings, so they are loaded.`,
+          hint: 'Undo puts your changes back.',
+        })
+    },
   }
 
   const sendTest = async () => {
@@ -709,11 +765,6 @@ export function AlertDesigner({
       ruleTargets(ev).some(
         (t) => (sendFrom === 'all' || t.platform === sendFrom) && connected.includes(t.platform),
       )
-  // Events that alert at all (on for some platform): "Used by N events".
-  const usedBy =
-    switches.loaded && (alerts.liveId === design.id || alerts.liveId === null)
-      ? EVENT_KEYS.filter((k) => switches.stateOf(k).state !== 'off').length
-      : null
   // Apply: save what is on screen (a built-in becomes my copy first), then make it the design the
   // alerts use. A custom rule has no design to switch to: saving it is applying it.
   const apply = async () => {
@@ -741,39 +792,36 @@ export function AlertDesigner({
       if (copying) await alerts.adopt(chosen)
     }
   }
-  // Which design this is, and how many events use it (the header's row is for the event).
-  const designLine = !rm && (
-    <div className="flex flex-col gap-2">
-      {!design.built_in && (
-        <label className="flex flex-col gap-1 text-[13.5px] font-semibold text-text-3">
-          Design name
-          <Input
-            aria-label="Design name"
-            value={draft.name}
-            maxLength={60}
-            spellCheck={false}
-            onChange={(e) => h.set((d) => ({ ...d, name: e.target.value }), { merge: true })}
-          />
-        </label>
-      )}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <a
-          href={href({ name: 'designs', tab: design.built_in ? galleryTab(design) : 'mine' })}
-          className="fc-press inline-flex h-9 min-w-0 max-w-full items-center gap-2 rounded-control border border-line-strong bg-surface-2 px-3 text-[15px] font-semibold text-text hover:bg-surface-3"
-        >
-          <span className="min-w-0 truncate">{design.name}</span>
-          {design.built_in ? <BrandChip label="Built-in" /> : <Badge tone="accent">Mine</Badge>}
-          <span className="sr-only">Change design</span>
-          <CaretDown size={14} aria-hidden="true" className="shrink-0 text-icon" />
-        </a>
-        {usedBy !== null && (
-          <span className="text-[14.5px] text-text-3" data-testid="used-by">
-            Used by {usedBy} {usedBy === 1 ? 'event' : 'events'}
-          </span>
-        )}
-      </div>
-    </div>
-  )
+  // The design's name (a copy can be renamed here) and what Reset puts back. Which design this is
+  // is the gallery's to change, not this editor's.
+  const resetSource = rm ? null : defaultSource(design, look)
+  const resetLook = resetSource ? defaultLook(resetSource, ev) : null
+  const atDefault = !resetLook || sameLook(look, resetLook)
+  // One undo step: the look on screen takes the source's settings (words included), Undo puts it back.
+  const resetToDefault = () => {
+    if (!resetLook || !resetSource) return
+    editVariations((vs) =>
+      vs.map((v, i) => (i === index ? { ...v, look: { ...resetLook, brand: v.look.brand } } : v)),
+    )
+    toast({
+      tone: 'ok',
+      message: `Back to the settings of ${resetSource.name}.`,
+      hint: 'Undo puts your changes back.',
+    })
+  }
+  const designLine =
+    !rm && !design.built_in ? (
+      <label className="flex flex-col gap-1 text-[13.5px] font-semibold text-text-3">
+        Design name
+        <Input
+          aria-label="Design name"
+          value={draft.name}
+          maxLength={60}
+          spellCheck={false}
+          onChange={(e) => h.set((d) => ({ ...d, name: e.target.value }), { merge: true })}
+        />
+      </label>
+    ) : null
   const eventState = switches.loaded && !rm ? switches.stateOf(ev).state : null
   const ruleLive = rm && switches.loaded ? (liveRule?.enabled ?? null) : null
   const liveHere = !rm && alerts.liveId === design.id
@@ -791,6 +839,11 @@ export function AlertDesigner({
       live={liveHere}
       applied={applied}
       saveDisabled={rm ? !dirty : !dirty && !design.built_in}
+      reset={
+        !rm && resetSource
+          ? { sourceName: resetSource.name, atDefault, onReset: resetToDefault }
+          : null
+      }
       onSave={() => void save(draft)}
       onApply={() => void apply()}
       onDiscard={() => h.reset(design)}
@@ -1065,62 +1118,71 @@ export function AlertDesigner({
       </p>
     ) : null
   const testBar = (
-    <div className="flex flex-wrap items-center gap-2">
-      {sampleFrom && sourcePlatforms.length > 1 && (
-        <span data-testid="sample-caption" className="text-[13px] text-text-3">
-          Simulated {PLATFORM_LABEL[sampleFrom]} sample
-        </span>
-      )}
-      {hasAmount(ev) && (
-        <label className="flex items-center gap-1.5 text-[14.5px] text-text-3">
-          Amount
-          <div className="w-24">
-            <Input
-              type="number"
-              min={0}
-              step={50}
-              inputMode="decimal"
-              value={amount ?? ''}
-              placeholder="750"
-              onChange={(e) =>
-                setAmount(e.target.value ? Math.max(0, Number(e.target.value)) : null)
-              }
-              className="h-8"
-              aria-label="Test amount"
-            />
-          </div>
-        </label>
-      )}
-      <Button
-        size="sm"
-        variant="ghost"
-        aria-pressed={longName}
-        onClick={() => setLongName((v) => !v)}
-      >
-        Long name
-      </Button>
-      <Button
-        size="sm"
-        variant="primary"
-        icon={<PaperPlaneTilt size={15} />}
-        busy={busy === 'test'}
-        disabled={saving === 'save' || !canSend}
-        aria-describedby={canSend ? undefined : 'alerts-not-connected'}
-        onClick={() => void sendTest()}
-        className="ml-auto max-[899px]:min-h-10"
-      >
-        Send to stream
-      </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        className="max-[899px]:min-h-10"
-        icon={<Trash size={14} />}
-        busy={busy === 'clear-queue'}
-        onClick={clearQueue}
-      >
-        {waiting > 0 ? `Clear queue (${waiting})` : 'Clear queue'}
-      </Button>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
+      <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+        {sampleFrom && sourcePlatforms.length > 1 && (
+          <span data-testid="sample-caption" className="text-[14px] font-medium text-text-3">
+            Simulated {PLATFORM_LABEL[sampleFrom]} sample
+          </span>
+        )}
+        {hasAmount(ev) && (
+          <label className="flex items-center gap-1.5 text-[14.5px] text-text-3">
+            Amount
+            <div className="w-24">
+              <Input
+                type="number"
+                min={0}
+                step={50}
+                inputMode="decimal"
+                value={amount ?? ''}
+                placeholder="750"
+                onChange={(e) =>
+                  setAmount(e.target.value ? Math.max(0, Number(e.target.value)) : null)
+                }
+                className="h-8"
+                aria-label="Test amount"
+              />
+            </div>
+          </label>
+        )}
+        <button
+          type="button"
+          aria-pressed={longName}
+          onClick={() => setLongName((v) => !v)}
+          className={cx(
+            'fc-press inline-flex h-8 items-center rounded-full border px-3 text-[14px] font-semibold focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none max-[899px]:min-h-10',
+            longName
+              ? 'fc-picked border-transparent'
+              : 'border-line text-text-2 hover:border-line-strong hover:text-text',
+          )}
+        >
+          Long name
+        </button>
+      </div>
+      <div className="ml-auto flex items-center gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
+        <Button
+          size="sm"
+          variant="outline"
+          className="min-h-9 max-[899px]:min-h-10"
+          icon={<Trash size={14} />}
+          busy={busy === 'clear-queue'}
+          onClick={clearQueue}
+        >
+          {waiting > 0 ? `Clear queue (${waiting})` : 'Clear queue'}
+        </Button>
+        <Button
+          size="sm"
+          variant="primary"
+          icon={<PaperPlaneTilt size={15} />}
+          busy={busy === 'test'}
+          disabled={saving === 'save' || !canSend}
+          aria-describedby={canSend ? undefined : 'alerts-not-connected'}
+          onClick={() => void sendTest()}
+          className="min-h-9 max-[899px]:min-h-10"
+        >
+          Send to stream
+        </Button>
+      </div>
       {asOff && sampleFrom && (
         <p role="status" className="m-0 basis-full text-[14px] font-medium text-warn">
           {rm
@@ -1209,6 +1271,11 @@ export function AlertDesigner({
         unlockImpactAudio()
         setMode(m)
       }}
+      onPlay={() => {
+        unlockAudio()
+        unlockImpactAudio()
+        stage.current?.play()
+      }}
     />
   )
   /** Opens an event: in place, or its own page again when a custom rule is open. */
@@ -1278,7 +1345,7 @@ export function AlertDesigner({
       look={index}
       onEvent={openEvent}
       onLook={setVi}
-      onAddLook={addVariation}
+      onAddLook={addLookFromList}
       onMoveLook={(from, to) => {
         const fi = variations.findIndex((x) => x.id === from)
         const ti = variations.findIndex((x) => x.id === to)
@@ -1318,6 +1385,7 @@ export function AlertDesigner({
       }
     />
   )
+  const chipTitles = lookTitles(variations)
   const variationTabs = (
     <div
       role="group"
@@ -1341,11 +1409,11 @@ export function AlertDesigner({
           {onlyOn(v.condition) && (
             <PlatformMark platform={onlyOn(v.condition)!} size={14} className="mr-1.5" />
           )}
-          {v.name}
+          {chipTitles[i] ?? v.name}
         </button>
       ))}
       {variations.length < 10 && (
-        <IconButton size="sm" variant="ghost" label="Add a variation" onClick={addVariation}>
+        <IconButton size="sm" variant="ghost" label="Add a variation" onClick={addLookFromList}>
           <Plus size={14} />
         </IconButton>
       )}
@@ -1382,13 +1450,6 @@ export function AlertDesigner({
   )
 
   const motionStage: MotionStage = {
-    play: () => stage.current?.play(),
-    sound,
-    onSound: () => {
-      unlockAudio()
-      unlockImpactAudio()
-      setSound((v) => !v)
-    },
     scene,
     onScene: setScene,
     colour,
@@ -1437,20 +1498,27 @@ export function AlertDesigner({
             selected={index}
             onSelect={setVi}
             onAdd={addVariation}
+            takeFocus={() => {
+              const ask = focusNewLook.current
+              focusNewLook.current = false
+              return ask
+            }}
             onRemove={removeVariation}
             onChange={(i, v) => editVariations((vs) => vs.map((x, k) => (k === i ? v : x)))}
           />
         }
-        brand={
-          <>
-            {designLine}
-            {design.built_in ? (
-              <p className="m-0 text-[14px] text-text-3" data-testid="built-in-note">
-                Built-in. Apply saves your own copy.
-              </p>
-            ) : null}
-          </>
+        whenAsked={whenAsked}
+        playsWhen={(change) =>
+          !rm && variations.length > 1 && variations[index] ? (
+            <PlaysWhen
+              look={variations[index]}
+              event={ev}
+              platform={whenPlatform}
+              onChange={change}
+            />
+          ) : null
         }
+        brand={designLine}
       />
       {
         <>
@@ -1661,9 +1729,9 @@ export function DesignerHeader({
 
 /**
  * The Alerts page's header, in the top row like the Studio's (owner mock-up, 6 Dec): where I am
- * (platform and event, or the custom rule), whether that event is on, and three buttons.
- * Save keeps my copy and changes nothing that plays; Apply saves, then makes this the design
- * the alerts use; Discard drops unsaved edits.
+ * (platform and event, or the custom rule), whether that event is on, and the action row.
+ * Reset puts the look on screen back to its default; Save keeps my copy and changes nothing that
+ * plays; Apply saves, then makes this the design the alerts use; Discard drops unsaved edits.
  */
 function AlertsHeader({
   history,
@@ -1676,6 +1744,7 @@ function AlertsHeader({
   live,
   applied,
   saveDisabled,
+  reset,
   onSave,
   onApply,
   onDiscard,
@@ -1696,6 +1765,11 @@ function AlertsHeader({
   /** Live and nothing unsaved: Apply has nothing to do. */
   applied: boolean
   saveDisabled: boolean
+  reset?: {
+    sourceName: string
+    atDefault: boolean
+    onReset: () => void
+  } | null
   onSave: () => void
   onApply: () => void
   onDiscard: () => void
@@ -1749,7 +1823,32 @@ function AlertsHeader({
             </span>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          data-testid="alerts-header-actions"
+          className="flex flex-wrap items-center gap-1.5 sm:gap-2"
+        >
+          {reset && (
+            <>
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={<ArrowCounterClockwise size={14} aria-hidden="true" />}
+                disabled={reset.atDefault}
+                onClick={reset.onReset}
+                aria-label="Reset to default"
+                aria-describedby="reset-hint"
+                title={`Puts this look back as ${reset.sourceName} made it`}
+                className="max-[899px]:min-h-10 max-sm:w-10 max-sm:px-0"
+              >
+                <span className="hidden sm:inline">Reset</span>
+              </Button>
+              <span id="reset-hint" className="sr-only">
+                {reset.atDefault
+                  ? `This look is as ${reset.sourceName} made it.`
+                  : `Puts this look back as ${reset.sourceName} made it.`}
+              </span>
+            </>
+          )}
           <IconButton size="sm" label="Undo" disabled={!history.canUndo} onClick={history.undo}>
             <ArrowArcLeft size={16} />
           </IconButton>
@@ -1759,7 +1858,7 @@ function AlertsHeader({
           <Button
             size="sm"
             variant="ghost"
-            className="max-[899px]:min-h-10"
+            className="max-[899px]:min-h-10 max-sm:px-2"
             disabled={!dirty || saving || applying}
             onClick={onDiscard}
           >
@@ -1768,7 +1867,7 @@ function AlertsHeader({
           <Button
             size="sm"
             variant="outline"
-            className="max-[899px]:min-h-10"
+            className="max-[899px]:min-h-10 max-sm:px-2"
             busy={saving}
             disabled={saveDisabled || applying}
             onClick={onSave}
@@ -1778,7 +1877,7 @@ function AlertsHeader({
           <Button
             size="sm"
             variant="primary"
-            className="max-[899px]:min-h-10"
+            className="max-[899px]:min-h-10 max-sm:px-2"
             icon={<Check size={14} />}
             busy={applying}
             disabled={applied || saving}
@@ -1844,6 +1943,23 @@ export function DuplicateDialog({
 
 // ------------------------------------------------------------------ A2: stage view
 
+const ALERTS_LEFT_PANEL = {
+  storageKey: 'fc-alerts-dock-left',
+  defaultWidth: 240,
+  minWidth: 240,
+  maxWidth: 420,
+} as const
+const ALERTS_RIGHT_PANEL = {
+  storageKey: 'fc-alerts-dock-right',
+  defaultWidth: 440,
+  minWidth: 320,
+  maxWidth: 560,
+} as const
+const ALERTS_CENTRE_MIN = 480
+const ALERTS_GRID_GAPS = 28
+const ALERTS_PAGE_PAD = 48
+const ALERTS_SYNC_EVENTS = ['fc:nav-width-change'] as const
+
 const TABS = [
   { id: 'look', label: 'Look', icon: ImageIcon },
   { id: 'text', label: 'Text', icon: TextAa },
@@ -1870,6 +1986,8 @@ function StageView({
   when,
   customCode,
   brand,
+  playsWhen,
+  whenAsked,
 }: {
   eventSelect: React.ReactNode
   /** Wide screens: every event with its looks, in place of the dropdown. */
@@ -1887,14 +2005,42 @@ function StageView({
   when: React.ReactNode
   customCode: React.ReactNode
   brand: React.ReactNode
+  /** When the selected look plays, in words, with a link that opens the When tab. */
+  playsWhen: (change: () => void) => React.ReactNode
+  /** Counts up each time something asks for the When tab (Add look in the list). */
+  whenAsked: number
 }) {
   const [tab, setTab] = useState<TabId>('look')
   const [sheetOpen, setSheetOpen] = useState(false)
   const phone = useMediaQuery('(max-width: 899px)')
   // Three columns (events, stage, inspector) need room; narrower windows keep the event dropdown and a docked inspector.
   const threeColumns = useMediaQuery('(min-width: 1280px)')
-  // The widths of the events and inspector columns: dragged, kept in this browser.
-  const { left: leftCol, right: rightCol } = useDockPair(LEFT_DOCK, RIGHT_DOCK, 1280)
+  const grid = useRef<HTMLDivElement>(null)
+  const fill = useFillHeight(grid, threeColumns)
+  // The widths of the events and inspector columns: dragged, kept in this browser, leaving
+  // at least 480 px for the centre preview between them.
+  const { left: leftCol, right: rightCol } = useResizableWidthPair({
+    left: ALERTS_LEFT_PANEL,
+    right: ALERTS_RIGHT_PANEL,
+    minCenterWidth: ALERTS_CENTRE_MIN,
+    enabled: threeColumns,
+    observeRef: grid,
+    syncEvents: ALERTS_SYNC_EVENTS,
+    getAvailableWidth: () => {
+      if (typeof window === 'undefined') return 0
+      const el = grid.current
+      if (el) {
+        const w = el.clientWidth > 0 ? el.clientWidth : el.getBoundingClientRect().width
+        if (w > 0) {
+          const cs = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null
+          const rawGap = cs ? Number.parseFloat(cs.columnGap || cs.gap) : Number.NaN
+          const gaps = Number.isFinite(rawGap) ? rawGap * 2 : ALERTS_GRID_GAPS
+          return Math.max(0, w - gaps)
+        }
+      }
+      return Math.max(0, window.innerWidth - navWidth() - ALERTS_PAGE_PAD - ALERTS_GRID_GAPS)
+    },
+  })
   const inspectorRef = useRef<HTMLElement>(null)
   const testBarRef = useRef<HTMLDivElement>(null)
   useToastAvoid(inspectorRef, phone, [sheetOpen])
@@ -1904,6 +2050,13 @@ function StageView({
     setTab(t)
     if (phone) setSheetOpen(true)
   }
+  const asked = useRef(whenAsked)
+  useEffect(() => {
+    if (whenAsked === asked.current) return
+    asked.current = whenAsked
+    setTab('when')
+    if (phone) setSheetOpen(true)
+  }, [whenAsked, phone])
   const body = (
     <div className="flex flex-col gap-4 p-4">
       {props.ruleMode && (tab === 'look' || tab === 'text') && (
@@ -1911,10 +2064,11 @@ function StageView({
           data-testid="rule-design-note"
           className="rounded-control bg-surface-2 px-3 py-2 text-[14px] text-text-2"
         >
-          This rule keeps its text, picture, sound and timing. Colours, font, frame and motion come
-          from your alert design.
+          This rule keeps its text, picture, sound and timing. Colours, font and motion come from
+          your alert design.
         </p>
       )}
+      {tab === 'look' && playsWhen(() => pick('when'))}
       {tab === 'look' && brand}
       {tab === 'look' && <LookSection {...props} />}
       {tab === 'look' && !props.ruleMode && <StyleSection {...props} />}
@@ -1928,7 +2082,6 @@ function StageView({
       )}
       {tab === 'sound' && <SoundSection {...props} />}
       {tab === 'when' && when}
-      {tab === 'advanced' && !props.ruleMode && <FrameSection {...props} />}
       {tab === 'advanced' && <CssSection {...props} />}
       {tab === 'advanced' && customCode}
     </div>
@@ -1982,13 +2135,13 @@ function StageView({
         aria-label="Preview"
         className={cx(
           'flex min-w-0 flex-col gap-0 rounded-panel border border-line bg-surface-1 p-3',
-          threeColumns ? 'min-h-0 flex-1' : 'shrink-0',
+          threeColumns ? 'flex-1' : 'shrink-0',
         )}
       >
         <div
           className={cx(
             'relative mb-3 w-full',
-            threeColumns ? 'min-h-[200px] flex-1' : 'aspect-video',
+            threeColumns ? 'min-h-[160px] flex-1' : 'aspect-video',
           )}
         >
           {preview}
@@ -2006,12 +2159,16 @@ function StageView({
   if (threeColumns)
     return (
       <div
+        ref={grid}
         data-testid="alerts-editor"
-        className="grid h-[max(600px,calc(100dvh-172px-var(--fc-banners,0px)-var(--fc-statusbar,0px)))] min-h-0 grid-cols-[var(--col-l)_minmax(0,1fr)_var(--col-r)] gap-3.5"
+        // Down to the window's bottom edge (measured: what sits above it changes), never shorter
+        // than 600 px. Until the first measure, a close guess from the usual header.
+        className="grid h-[var(--fill,max(600px,calc(100dvh-100px-var(--fc-banners,0px)-var(--fc-statusbar,0px))))] min-h-0 grid-cols-[var(--col-l)_minmax(0,1fr)_var(--col-r)] gap-3.5"
         style={
           {
             '--col-l': `${leftCol.width}px`,
             '--col-r': `${rightCol.width}px`,
+            ...(fill === null ? {} : { '--fill': `${fill}px` }),
           } as React.CSSProperties
         }
       >
@@ -2020,16 +2177,11 @@ function StageView({
           className="relative flex min-h-0 flex-col rounded-panel border border-line bg-surface-1"
         >
           {eventList}
-          <DockHandle
-            spec={LEFT_DOCK}
+          <ResizeHandle
+            {...leftCol.handleProps}
             label="Resize the events column"
-            width={leftCol.width}
-            otherWidth={rightCol.width}
-            growsRight={1}
-            onResize={leftCol.set}
-            onReset={() => leftCol.reset(rightCol.width)}
-            autoFit={false}
-            className="-right-2.5"
+            data-resize-handle="left"
+            className="-right-[13px]"
           />
         </aside>
         <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain">
@@ -2040,16 +2192,11 @@ function StageView({
           aria-label="Inspector"
           className="relative flex min-h-0 flex-col rounded-panel border border-line bg-surface-1"
         >
-          <DockHandle
-            spec={RIGHT_DOCK}
+          <ResizeHandle
+            {...rightCol.handleProps}
             label="Resize the inspector column"
-            width={rightCol.width}
-            otherWidth={leftCol.width}
-            growsRight={-1}
-            onResize={rightCol.set}
-            onReset={() => rightCol.reset(leftCol.width)}
-            autoFit={false}
-            className="-left-2.5"
+            data-resize-handle="right"
+            className="-left-[13px]"
           />
           {tabs}
           <div
@@ -2113,6 +2260,42 @@ function StageView({
       </section>
     </div>
   )
+}
+
+/**
+ * The height that takes an element from where it starts down to the window's bottom edge (less
+ * the status bar and a page margin), never under `min`. The old fixed offset guessed what sits
+ * above the editor and left an empty band under it when the guess was too big (8 Dec).
+ */
+export function useFillHeight(
+  ref: React.RefObject<HTMLElement | null>,
+  on: boolean,
+  min = 600,
+  bottom = 32,
+): number | null {
+  const [h, setH] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!on || !el) return
+    const measure = () => {
+      const top = el.getBoundingClientRect().top + window.scrollY
+      const bar =
+        Number.parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue('--fc-statusbar'),
+        ) || 0
+      setH(Math.max(min, Math.round(window.innerHeight - top - bar - bottom)))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    // A banner or a wrapping header above moves the editor without a window resize.
+    const ro = new ResizeObserver(measure)
+    ro.observe(document.body)
+    return () => {
+      window.removeEventListener('resize', measure)
+      ro.disconnect()
+    }
+  }, [ref, on, min, bottom])
+  return on ? h : null
 }
 
 export function errorText(e: unknown): string {

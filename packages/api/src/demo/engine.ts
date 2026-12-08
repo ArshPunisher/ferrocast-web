@@ -185,6 +185,8 @@ export interface DemoOptions {
   latencyPath?: string
   /** How long a clips job takes per step (default 450 ms; a test that stops one makes it long). */
   clipStepMs?: number
+  /** How long the demo's sign-in browser takes to come back, ms (default 1200). */
+  signInMs?: number
   /** Accept any pairing code except these special ones (see `pair`). */
   token?: string
   /** Whether this build has a relay (default true). Without one, saving tips is a 422. */
@@ -738,6 +740,7 @@ export class DemoEngine {
       this.host,
       () => this.pro.route('GET', ['pro'], undefined) as ProView,
       opts.account,
+      opts.signInMs,
     )
     this.loyalty = new DemoLoyalty(this.host)
     this.polls = new DemoPolls(this.host)

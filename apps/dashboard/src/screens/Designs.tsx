@@ -5,6 +5,7 @@
 
 import { useMemo, useRef, useState } from 'react'
 import {
+  Check,
   Copy,
   DotsThree,
   DownloadSimple,
@@ -13,7 +14,6 @@ import {
   MonitorPlay,
   Package,
   PaintBrushBroad,
-  Play,
   Plus,
   Trash,
 } from '@phosphor-icons/react'
@@ -86,17 +86,20 @@ const MOTION_GROUPS: { value: '' | 'calm' | 'lively'; label: string; tags: Motio
   { value: 'lively', label: 'Lively', tags: ['lively', 'bouncy'] },
 ]
 
+/** How a card relates to the alert that plays now: it is that design, or the copy made from it. */
+type InUse = 'self' | 'copy' | null
+
 function Tile({
   design,
   ev,
-  active,
+  inUse,
   onUse,
   onDuplicate,
   onDelete,
 }: {
   design: Design
   ev: EventKey
-  active: boolean
+  inUse: InUse
   onUse: () => void
   onDuplicate: () => void
   onDelete: () => void
@@ -111,19 +114,69 @@ function Tile({
     [design, ev],
   )
   const titleId = `tile-${design.id}`
+  const isAlert = design.kind === 'alert'
+  // Alert cards: this design is the one in use (a copy being in use marks the copy, not this).
+  const mine = isAlert && inUse === 'self'
+  const moreItems = [
+    // Design files are made by the app on a PC (cloud mode has no export).
+    ...(cloud
+      ? []
+      : [
+          {
+            key: 'export',
+            label: 'Export or share',
+            icon: <DownloadSimple size={15} />,
+            onSelect: () => exportDesign(design),
+          },
+        ]),
+    { key: 'dup', label: 'Duplicate', icon: <Copy size={15} />, onSelect: onDuplicate },
+    {
+      key: 'del',
+      label: 'Delete',
+      icon: <Trash size={15} />,
+      danger: true,
+      onSelect: onDelete,
+    },
+  ]
   return (
     <article
       aria-labelledby={titleId}
-      aria-current={active ? 'true' : undefined}
+      aria-current={inUse === 'self' ? 'true' : undefined}
       className={cx(
-        'group relative flex flex-col overflow-hidden rounded-panel border bg-surface-1 transition-[border-color,box-shadow] duration-150 focus-within:shadow-2 hover:shadow-2',
-        active
-          ? 'border-accent shadow-[0_0_0_2px_var(--color-accent)]'
-          : 'border-line focus-within:border-line-strong hover:border-line-strong',
+        'group relative flex flex-col overflow-hidden rounded-panel bg-surface-1 transition-[transform,border-color,box-shadow] duration-150 motion-reduce:transition-none',
+        isAlert
+          ? // An alert card is one control (no buttons on it): a lift on hover and focus, and the
+            // one in use wears a ring in the brand blue, a tick and "In use" under its name.
+            cx(
+              'cursor-pointer hover:-translate-y-0.5 focus-within:-translate-y-0.5 motion-reduce:hover:translate-y-0 motion-reduce:focus-within:translate-y-0',
+              mine
+                ? 'border-2 border-[var(--fc-brand-arc)] shadow-[0_8px_28px_-12px_color-mix(in_srgb,var(--fc-brand-arc)_55%,transparent)]'
+                : 'border border-line hover:border-line-strong focus-within:border-line-strong hover:shadow-2 focus-within:shadow-2',
+            )
+          : cx(
+              'border focus-within:shadow-2 hover:shadow-2',
+              // The one in use is quiet: a firmer edge and a label with a tick (never colour alone).
+              inUse
+                ? 'border-line-strong focus-within:border-text-3 hover:border-text-3'
+                : 'border-line focus-within:border-line-strong hover:border-line-strong',
+            ),
       )}
       onPointerEnter={(e) => e.pointerType === 'mouse' && setHover(true)}
       onPointerLeave={(e) => e.pointerType === 'mouse' && setHover(false)}
     >
+      {isAlert && (
+        // The card's one control: it covers the whole card, so a click anywhere on the card is
+        // this button (the Menu and the name stay readable under it; the Menu sits above it). A
+        // built-in opens the editor on its own copy (the character and its motion kept), my own
+        // design opens as it is. Using it for the alerts is the editor's Apply. Its focus ring is
+        // inside the card, which clips what is drawn outside it.
+        <button
+          type="button"
+          onClick={design.built_in ? onDuplicate : () => go({ name: 'designer', id: design.id })}
+          aria-label={`${design.built_in ? 'Customise' : 'Edit'} ${design.name}`}
+          className="absolute inset-0 z-[1] cursor-pointer rounded-panel outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--fc-bg),inset_0_0_0_4px_var(--fc-accent-text)]"
+        />
+      )}
       <div className="relative">
         {design.kind === 'alert' ? (
           <DesignStage
@@ -133,22 +186,29 @@ function Tile({
             className="rounded-none border-0"
             label={`${design.name} preview`}
             still
-          >
-            <div className="absolute right-2 bottom-2 z-10 opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={<Play size={13} />}
-                onClick={() => stage.current?.play()}
-              >
-                Preview
-              </Button>
-            </div>
-          </DesignStage>
+          />
         ) : design.kind === 'widget' ? (
           <WidgetPreview design={design} lazy />
         ) : (
           <ScenePreview design={design} live={hover} lazy />
+        )}
+        {mine && (
+          <span
+            data-testid="in-use-tick"
+            aria-hidden="true"
+            className="pointer-events-none absolute top-2.5 right-2.5 z-10 grid size-7 place-items-center rounded-full bg-[var(--fc-brand-arc)] text-[#0f1820] shadow-[0_2px_6px_rgb(0_0_0/0.35)]"
+          >
+            <Check size={16} weight="bold" />
+          </span>
+        )}
+        {inUse && !isAlert && (
+          <span
+            data-testid="in-use"
+            className="pointer-events-none absolute top-2 left-2 z-10 inline-flex items-center gap-1 rounded-full border border-line-strong bg-surface-1/95 py-0.5 pr-2.5 pl-1.5 text-[13px] font-semibold text-text shadow-1"
+          >
+            <Check size={13} weight="bold" aria-hidden="true" className="text-ok" />
+            {inUse === 'self' ? 'In use' : 'Your copy is in use'}
+          </span>
         )}
       </div>
       <div className="flex flex-col gap-1 px-3.5 pt-3">
@@ -158,17 +218,35 @@ function Tile({
             className="min-w-0 flex-1 truncate font-display text-[18px] font-extrabold tracking-tight"
             title={design.name}
           >
-            {/* The whole card is this link (it stretches over the picture); the buttons stay on top.
-                Its focus ring is inside the card: the card clips what is drawn outside it. */}
-            <a
-              href={href({ name: 'designer', id: design.id })}
-              className="outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:rounded-panel focus-visible:after:shadow-[inset_0_0_0_2px_var(--fc-bg),inset_0_0_0_4px_var(--fc-accent-text)]"
-            >
-              {design.name}
-            </a>
+            {isAlert ? (
+              design.name
+            ) : (
+              // The whole card is this link (it stretches over the picture); the buttons stay on top.
+              // Its focus ring is inside the card: the card clips what is drawn outside it.
+              <a
+                href={href({ name: 'designer', id: design.id })}
+                className="outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:rounded-panel focus-visible:after:shadow-[inset_0_0_0_2px_var(--fc-bg),inset_0_0_0_4px_var(--fc-accent-text)]"
+              >
+                {design.name}
+              </a>
+            )}
           </h3>
-          {active && <Badge tone="accent">In use</Badge>}
           {design.built_in ? <BrandChip /> : <Badge tone="accent">Mine</Badge>}
+          {isAlert && !design.built_in && (
+            // Export, duplicate and delete stay, above the card's click layer.
+            <div className="relative z-10 -mr-1.5 shrink-0">
+              <Menu
+                label={`More for ${design.name}`}
+                align="end"
+                trigger={(p) => (
+                  <IconButton {...p} size="sm" variant="ghost" label={`More for ${design.name}`}>
+                    <DotsThree size={18} />
+                  </IconButton>
+                )}
+                items={moreItems}
+              />
+            </div>
+          )}
         </div>
         <p
           className="line-clamp-2 text-[14.5px] leading-snug text-text-3"
@@ -184,67 +262,74 @@ function Tile({
             (design.origin.from ? `From ${design.origin.from}.` : 'Your own design.')}
         </p>
       </div>
-      <div className="relative z-10 mt-auto flex flex-wrap gap-2 px-3.5 pt-2.5 pb-3.5">
-        {design.built_in ? (
-          <>
-            <Button size="sm" variant="secondary" onClick={onUse} className="flex-1">
-              Use
-            </Button>
-            <Button
-              size="sm"
-              variant="primary"
-              icon={<Copy size={14} />}
-              onClick={onDuplicate}
-              className="flex-[2]"
-            >
-              Duplicate & customise
-            </Button>
-          </>
-        ) : (
-          <>
-            <a
-              href={href({ name: 'designer', id: design.id })}
-              className="fc-press inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-control border border-line-strong bg-surface-3 px-3 text-[14.5px] font-semibold text-text hover:border-text-3"
-            >
-              <PaintBrushBroad size={14} />
-              Edit
-            </a>
-            <Button size="sm" variant="secondary" onClick={onUse} className="flex-1">
-              Use
-            </Button>
-            <Menu
-              label={`More for ${design.name}`}
-              align="end"
-              trigger={(p) => (
-                <IconButton {...p} size="sm" variant="secondary" label={`More for ${design.name}`}>
-                  <DotsThree size={18} />
-                </IconButton>
-              )}
-              items={[
-                // Design files are made by the app on a PC (cloud mode has no export).
-                ...(cloud
-                  ? []
-                  : [
-                      {
-                        key: 'export',
-                        label: 'Export or share',
-                        icon: <DownloadSimple size={15} />,
-                        onSelect: () => exportDesign(design),
-                      },
-                    ]),
-                { key: 'dup', label: 'Duplicate', icon: <Copy size={15} />, onSelect: onDuplicate },
-                {
-                  key: 'del',
-                  label: 'Delete',
-                  icon: <Trash size={15} />,
-                  danger: true,
-                  onSelect: onDelete,
-                },
-              ]}
-            />
-          </>
-        )}
-      </div>
+      {isAlert ? (
+        <p
+          data-testid="card-hint"
+          className={cx(
+            'm-0 mt-auto flex items-center gap-1.5 px-3.5 pt-2 pb-3.5 text-[14px]',
+            mine ? 'font-semibold text-[var(--fc-accent-text)]' : 'text-text-3',
+          )}
+        >
+          {mine ? (
+            <>
+              <Check size={14} weight="bold" aria-hidden="true" />
+              In use
+            </>
+          ) : (
+            // Shown on hover and focus; always on a touch screen (no hover there).
+            <span className="opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100">
+              Open editor
+            </span>
+          )}
+        </p>
+      ) : (
+        <div className="mt-auto flex flex-wrap gap-2 px-3.5 pt-2.5 pb-3.5">
+          {design.built_in ? (
+            <div className="relative z-10 flex w-full flex-wrap gap-2">
+              <Button size="sm" variant="secondary" onClick={onUse} className="flex-1">
+                Use
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                icon={<Copy size={14} />}
+                onClick={onDuplicate}
+                className="flex-[2]"
+              >
+                Duplicate & customise
+              </Button>
+            </div>
+          ) : (
+            <div className="relative z-10 flex w-full flex-wrap gap-2">
+              <a
+                href={href({ name: 'designer', id: design.id })}
+                className="fc-press inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-control border border-line-strong bg-surface-3 px-3 text-[14.5px] font-semibold text-text hover:border-text-3"
+              >
+                <PaintBrushBroad size={14} />
+                Edit
+              </a>
+              <Button size="sm" variant="secondary" onClick={onUse} className="flex-1">
+                Use
+              </Button>
+              <Menu
+                label={`More for ${design.name}`}
+                align="end"
+                trigger={(p) => (
+                  <IconButton
+                    {...p}
+                    size="sm"
+                    variant="secondary"
+                    label={`More for ${design.name}`}
+                  >
+                    <DotsThree size={18} />
+                  </IconButton>
+                )}
+                items={moreItems}
+              />
+            </div>
+          )}
+        </div>
+      )}
     </article>
   )
 }
@@ -335,6 +420,17 @@ export function Designs({
     setMotion('')
     setQ('')
   }
+  // The design that plays the alerts now. A built-in is never made live itself once Apply has made
+  // a copy of it, so its card also says when the copy made from it is the one in use.
+  const live = all.find((d) => d.id === active.data?.design_id)
+  const inUseOf = (d: Design): InUse =>
+    d.kind !== 'alert' || !live
+      ? null
+      : live.id === d.id
+        ? 'self'
+        : d.built_in && !live.built_in && live.origin.from === d.name
+          ? 'copy'
+          : null
   const use = (d: Design) => {
     if (d.kind !== 'alert') return setUsing({ design: d })
     void run(
@@ -349,7 +445,9 @@ export function Designs({
     ).then((r) => r && active.set({ design_id: r.alert_design }))
   }
   const duplicate = (d: Design) =>
+    // `once`: the whole card is the button now, so a second click while the copy is made is easy.
     void run('dup', () => client.duplicateDesign(d.id), {
+      once: true,
       success: (c) => `${c.name} added to My designs, with no Ferrocast branding.`,
     }).then((c) => {
       if (c) go({ name: 'designer', id: c.id })
@@ -636,7 +734,7 @@ export function Designs({
                         key={d.id}
                         design={d}
                         ev={ev}
-                        active={active.data?.design_id === d.id}
+                        inUse={inUseOf(d)}
                         onUse={() => use(d)}
                         onDuplicate={() => duplicate(d)}
                         onDelete={() => setDeleting(d)}

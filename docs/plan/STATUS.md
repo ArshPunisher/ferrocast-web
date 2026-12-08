@@ -1,5 +1,37 @@
 # Status
 
+## 7 Dec 2026 (alerts round after the 4.1.2 hands-on, branch fix/alerts-1207)
+
+- **Words unreadable on white (owner 42):** the built-in character alerts have no box behind
+  the words, so only a dark halo keeps them readable. It was drawn in fixed canvas pixels
+  (0.4 to 2 px, `design-graphics.css`) and was a hairline from the start (outline 0, shadow none
+  in the looks); the 5 Dec size change (words twice as big) made it thinner still, and the new
+  white backdrop dot showed it. The halo is now an outline and soft glow sized from the words'
+  own font size (4.2% of the headline, 3.2% of the message), so it also reaches saved copies and
+  follows the Size control. Guards: `apps/overlays/e2e/alert-readability.spec.ts` (computed
+  outline on all 8 alerts, 4 events) and the colour check in `packages/designs/test/alert-contrast.test.ts`.
+- **Character grid tile garbled:** a still frame (Sparky peeks is taken at 1.8 s) caught the last
+  letters of a long headline mid-entrance; letter entrances are now always finished in a still.
+- **Cards (40):** one button per alert card (Customise, or Edit on my own); a click anywhere on
+  the card does it. Use/Apply is in the editor. In use is a quiet tick label (words, not colour),
+  and a built-in card says "Your copy is in use" when the live design is a copy made from it.
+- **Editor (41, 43, 44):** no design dropdown or "Used by" line on the Look tab; "Reset to default"
+  puts the look on screen back as its built-in made it (one Undo step); picking another character
+  loads that character's own settings (keeps the headline and message I wrote; one Undo step), and
+  the tiles draw each character with its own settings.
+- **Double click:** the whole card is the button now, so a second click while the copy is made
+  made two copies; the copy is made once (test fails 2 copies before, 1 after).
+- **CI flakes fixed on PR 17 (WebKit, slow machine):** the demo's sign-in browser answers after
+  1.2 s, which the two account tests raced (Cancel gone before the click; waiting line gone before
+  it was read). New demo setting `signinms` (`?signinms=10000`, `signInMs` on `DemoEngine`) holds
+  it; Cancel has a unit test, the sign-in test holds 10 s and waits up to 20 s for the return.
+  The 375 px My links check turns motion off before axe (Save links eases out of its disabled
+  look when a row is added; axe sampled it half-way). These were not reproduced failing locally
+  before the fix; the account specs also took 4 to 11 s in WebKit on the green obs-parity runs, so
+  the race was old.
+- **Not verified:** real engine (the demo only); Windows; OBS; the in-motion look of the new halo
+  on a real stream (stills and the computed outline only).
+
 ## 5 Dec 2026 (4.2: eight built-in character alerts, branch feat/builtin-alerts-8, unpushed)
 
 - **New:** Spark buddy, Spark burst, Spark glow, Spark snap and Sparky cheers, reacts, peeks,

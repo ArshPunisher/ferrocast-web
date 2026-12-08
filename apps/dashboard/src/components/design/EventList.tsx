@@ -2,7 +2,7 @@
 // "Add look", in place of an event dropdown (the owner's A2 design). The event on screen is
 // open and lists its looks; the others show how many they have, or that they use the plainer look.
 
-import { ArrowDown, ArrowUp, PencilSimple, Plus, Trash } from '@phosphor-icons/react'
+import { ArrowDown, ArrowUp, PencilSimple, Plus, Trash, Warning } from '@phosphor-icons/react'
 import {
   EVENT_LABEL,
   looksFor,
@@ -13,8 +13,8 @@ import {
 } from '@ferrocast/api'
 import { useState } from 'react'
 import { IconButton, InfoTip, PlatformMark, Switch, cx } from '@ferrocast/ui'
-import { YOUTUBE_SUBSCRIBER_INFO } from '../alerts/platform-events'
-import { EVENT_ICON, conditionText } from './inspector'
+import { YOUTUBE_SUBSCRIBER_INFO, impossibleReason } from '../alerts/platform-events'
+import { EVENT_ICON, conditionText, hasOwnName, lookTitles } from './inspector'
 import type { SwitchState } from '../../lib/event-switch'
 import { FilterMark, PlatformFilter } from './PlatformFilter'
 import {
@@ -341,12 +341,15 @@ function LookList({
   const [dragId, setDragId] = useState<string | null>(null)
   const [overId, setOverId] = useState<string | null>(null)
   const special = looks.filter((x) => x.condition !== null)
+  const titles = lookTitles(looks)
   return (
     <ul
       aria-label={label}
       className="m-0 mt-0.5 mb-1 ml-5 flex list-none flex-col gap-0.5 border-l border-line pl-2"
     >
       {looks.map((v, i) => {
+        const title = titles[i] ?? v.name
+        const never = impossibleReason(v.condition, event)
         const si = special.findIndex((x) => x.id === v.id)
         const movable = onMoveLook !== undefined && si !== -1 && special.length > 1
         return (
@@ -385,7 +388,7 @@ function LookList({
             <button
               type="button"
               aria-pressed={i === look}
-              title={conditionText(v.condition)}
+              title={never ? `This look never plays: ${never}` : conditionText(v.condition)}
               onClick={() => onLook(i)}
               className={cx(
                 'fc-press flex min-h-9 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14.5px]',
@@ -394,9 +397,19 @@ function LookList({
                   : 'text-text-2 hover:bg-surface-2 hover:text-text',
               )}
             >
-              <span className="min-w-0 flex-1 truncate">{v.name}</span>
-              {withoutPlatform(v.condition) && !(movable && i === look) && (
-                <span className="shrink-0 truncate text-[13px] opacity-80">
+              <span className="min-w-0 flex-1 truncate">{title}</span>
+              {never && (
+                <span
+                  role="img"
+                  aria-label={`This look never plays: ${never}`}
+                  data-testid="look-never-plays"
+                  className="flex shrink-0 items-center text-warn"
+                >
+                  <Warning size={14} weight="fill" aria-hidden="true" />
+                </span>
+              )}
+              {hasOwnName(v) && withoutPlatform(v.condition) && !(movable && i === look) && (
+                <span className="max-w-[45%] shrink-0 truncate text-[13px] opacity-80">
                   {conditionText(withoutPlatform(v.condition))}
                 </span>
               )}
@@ -413,7 +426,7 @@ function LookList({
                 <IconButton
                   size="xs"
                   variant="ghost"
-                  label={`Move ${v.name || 'look'} up`}
+                  label={`Move ${title || 'look'} up`}
                   disabled={si === 0}
                   data-move-look={v.id}
                   data-move-dir="up"
@@ -428,7 +441,7 @@ function LookList({
                 <IconButton
                   size="xs"
                   variant="ghost"
-                  label={`Move ${v.name || 'look'} down`}
+                  label={`Move ${title || 'look'} down`}
                   disabled={si === special.length - 1}
                   data-move-look={v.id}
                   data-move-dir="down"
@@ -445,17 +458,21 @@ function LookList({
         )
       })}
       {looks.length < MAX_LOOKS && (
-        <li>
+        <li className="flex items-center gap-0.5">
           <button
             type="button"
             onClick={onAddLook}
-            className="fc-press flex min-h-9 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14.5px] text-text-3 hover:bg-surface-2 hover:text-text"
+            className="fc-press flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-[8px] px-2 text-left text-[14.5px] text-text-3 hover:bg-surface-2 hover:text-text"
           >
             <Plus size={14} aria-hidden="true" />
             {platform !== 'all' && EVENT_SOURCES[event].includes(platform)
               ? `Add look for ${FILTER_LABEL[platform]}`
               : 'Add look'}
           </button>
+          <InfoTip label="About looks">
+            A look can play instead of the normal one when something matches, e.g. a tip over ₹500
+            or a sub with a message. The normal look plays when nothing matches.
+          </InfoTip>
         </li>
       )}
     </ul>

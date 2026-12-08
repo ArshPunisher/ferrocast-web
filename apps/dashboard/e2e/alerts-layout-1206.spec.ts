@@ -6,6 +6,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { open } from './helpers'
 
 const bar = (page: Page) => page.getByTestId('preview-bar')
+const mountains = ['Bright snow', 'Mixed arena', 'Dark night']
 const dots = ['white', 'black', 'green', 'blue']
 
 /** The character the preview stage draws (the alert's `data-g`), or null while none is on it. */
@@ -46,8 +47,10 @@ test.describe('the editor layout', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Alerts' })).toBeVisible()
     await expect(page.getByTestId('crumb')).toHaveText('All platforms · Follow')
     await expect(page.getByTestId('event-state')).toHaveText('On')
-    for (const name of ['Discard', 'Save', 'Apply'])
-      await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
+    for (const name of ['Reset to default', 'Discard', 'Save', 'Apply'])
+      await expect(
+        page.getByRole('button', { name, exact: name !== 'Reset to default' }),
+      ).toBeVisible()
     // No Stage / Guided switch, and no Guided view anywhere.
     await expect(page.getByRole('radio', { name: /Guided|Stage/ })).toHaveCount(0)
     await expect(page.getByText('Guided', { exact: true })).toHaveCount(0)
@@ -80,9 +83,28 @@ test.describe('the editor layout', () => {
     await open(page, 'alerts/follow')
     const b = bar(page)
     await expect(b.getByText('Backdrop', { exact: true })).toBeVisible()
+    for (const m of mountains)
+      await expect(b.getByRole('button', { name: `Backdrop ${m}` })).toBeVisible()
     for (const d of dots)
       await expect(b.getByRole('button', { name: `Backdrop ${d}` })).toBeVisible()
     await expect(b.getByRole('button', { name: 'More backdrops' })).toBeVisible()
+    await expect(b.getByRole('button', { name: 'Backdrop Bright snow' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    const swatchOrder = await b
+      .locator('[role="group"][aria-labelledby] button')
+      .evaluateAll((bs) => bs.map((el) => el.getAttribute('aria-label')))
+    expect(swatchOrder).toEqual([
+      'Backdrop Bright snow',
+      'Backdrop Mixed arena',
+      'Backdrop Dark night',
+      'Backdrop white',
+      'Backdrop black',
+      'Backdrop green',
+      'Backdrop blue',
+      'More backdrops',
+    ])
     await expect(b.getByRole('button', { name: /preview sound|Mute preview/ })).toBeVisible()
     const mode = b.getByRole('group', { name: 'Preview mode' })
     await expect(mode.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'true')
@@ -113,7 +135,8 @@ test.describe('the editor layout', () => {
     await open(page, 'alerts/follow')
     await bar(page).getByRole('button', { name: 'More backdrops' }).click()
     const more = page.getByRole('group', { name: 'More backdrops' }).last()
-    await expect(more.getByRole('button', { name: 'Game' })).toBeVisible()
+    for (const label of ['Bright snow', 'Mixed arena', 'Dark night', 'Checker'])
+      await expect(more.getByRole('button', { name: label })).toBeVisible()
     await expect(more.getByRole('textbox', { name: 'Backdrop colour', exact: true })).toBeVisible()
     await more.getByRole('textbox', { name: 'Backdrop colour', exact: true }).fill('#336699')
     await more.getByRole('textbox', { name: 'Backdrop colour', exact: true }).press('Enter')
@@ -151,7 +174,7 @@ test.describe('the editor layout', () => {
     await expect(page.getByRole('button', { name: 'Discard', exact: true })).toBeEnabled()
   })
 
-  test('the Look tab: Character thumbnails, Layout, Size and Name colour; frame styles under Advanced', async ({
+  test('the Look tab: Character thumbnails, Layout, Size and Name colour; no frame styles', async ({
     page,
   }) => {
     await open(page, 'alerts/follow')
@@ -166,7 +189,9 @@ test.describe('the editor layout', () => {
     for (const old of ['Molten plate', 'Neon sign', 'Comic burst', 'Glass card', 'Pixel arcade'])
       await expect(page.getByRole('button', { name: old, exact: true })).toHaveCount(0)
     await page.getByRole('tab', { name: 'Advanced' }).click()
-    await expect(page.getByRole('button', { name: /^Style \d$/ })).toHaveCount(8)
+    // The frame picker was removed (8 Dec): frames are no longer drawn.
+    await expect(page.getByRole('button', { name: /^Style \d$/ })).toHaveCount(0)
+    await expect(page.getByText('Frame style')).toHaveCount(0)
   })
 
   test('thumbnails are framed on the alert and held at the rest pose, Sparky with his head up', async ({
@@ -219,13 +244,12 @@ test.describe('the editor layout', () => {
       .toBe(now)
   })
 
-  test('no setup banner and no Duplicate box; a built-in gets one short line', async ({ page }) => {
+  test('no setup banner, no Duplicate box and no built-in note', async ({ page }) => {
     await open(page, 'alerts/follow')
     await expect(page.getByText(/No design plays your alerts yet/)).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Duplicate to edit' })).toHaveCount(0)
-    await expect(page.getByTestId('built-in-note')).toHaveText(
-      'Built-in. Apply saves your own copy.',
-    )
+    await expect(page.getByTestId('built-in-note')).toHaveCount(0)
+    await expect(page.getByText('Built-in. Apply saves your own copy.')).toHaveCount(0)
   })
 
   const cardAndStage = (page: Page) =>
@@ -443,11 +467,18 @@ test.describe('the editor layout on a phone', () => {
     }
   })
 
-  test('no sideways scroll; the bar and the pickers are reachable', async ({ page }) => {
+  test('no sideways scroll; the bar, header actions and pickers are reachable', async ({
+    page,
+  }) => {
     await open(page, 'alerts/follow')
     await expect(bar(page)).toBeVisible()
     await expect(page.getByTestId('motion-picks')).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const actions = page.getByTestId('alerts-header-actions')
+    await expect(actions.getByRole('button', { name: 'Reset to default' })).toBeVisible()
+    const actionsBox = (await actions.boundingBox())!
+    expect(actionsBox.height).toBeLessThanOrEqual(44)
+    expect(actionsBox.x + actionsBox.width).toBeLessThanOrEqual(375)
     for (const b of await bar(page).getByRole('button').all()) {
       const box = (await b.boundingBox())!
       expect(box.width).toBeGreaterThanOrEqual(24)
@@ -641,4 +672,37 @@ test.describe('the editor fits the window under the top bar', () => {
       expect(over).toBeLessThanOrEqual(1)
     })
   }
+})
+
+test.describe('Preview mountain backdrop and persistence', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+
+  test('renders Bright snow mountain backdrop by default and persists picks in fc-stage-canvas-backdrop', async ({
+    page,
+  }) => {
+    await open(page, 'alerts/follow')
+    const preview = page.getByRole('region', { name: 'Preview' })
+    const layer = preview.locator('[data-backdrop-layer]')
+    await expect(layer).toHaveAttribute('data-backdrop-layer', 'bright')
+    await expect(layer.locator('svg')).toBeVisible()
+    await expect(layer.locator('img')).toHaveCount(0)
+    await expect(
+      page.getByTestId('preview-bar').getByRole('button', { name: 'Backdrop Bright snow' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+
+    await page
+      .getByTestId('preview-bar')
+      .getByRole('button', { name: 'Backdrop Mixed arena' })
+      .click()
+    await expect(layer).toHaveAttribute('data-backdrop-layer', 'mixed')
+    expect(await page.evaluate(() => localStorage.getItem('fc-stage-canvas-backdrop'))).toBe(
+      'mixed',
+    )
+
+    await page.reload()
+    await expect(preview.locator('[data-backdrop-layer="mixed"]')).toBeVisible()
+    await expect(
+      page.getByTestId('preview-bar').getByRole('button', { name: 'Backdrop Mixed arena' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+  })
 })

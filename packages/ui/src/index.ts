@@ -1,5 +1,6 @@
 export { cx } from './cx'
 export * from './components/controls'
+export * from './components/resize'
 export { InfoLine, InfoTip } from './components/infotip'
 export * from './components/overlays'
 export * from './components/popover-surface'

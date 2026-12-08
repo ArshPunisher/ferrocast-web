@@ -1,6 +1,6 @@
 // The alert designer's Motion area (the approved motion board, 20 Oct): recipes and the
 // entrance, text, exit, idle and particle lists as live swatches; feel, impact, placement and
-// sound under them; Play, Surprise me, Copy motion from another alert and tip-size test amounts
+// sound under them; Surprise me, Copy motion from another alert and tip-size test amounts
 // on top. Every swatch runs the overlay's own engine, so what plays here is what plays in OBS.
 
 import { useDeferredValue, useEffect, useId, useRef, useState, type ReactNode } from 'react'
@@ -11,10 +11,7 @@ import {
   ArrowUp,
   CaretDown,
   Check,
-  Play,
   Shuffle,
-  SpeakerHigh,
-  SpeakerSlash,
   UploadSimple,
   Waveform,
 } from '@phosphor-icons/react'
@@ -73,12 +70,10 @@ import { Range, type SectionProps } from './inspector'
 import type { Scene, StageTick } from './DesignStage'
 import { BackdropColour } from './BackdropColour'
 import { tempoOf } from '../../lib/tempo'
+import { normalizePreviewScene } from '../../lib/preview-prefs'
 
 /** What the Motion area needs from the designer around it (the stage and the test bar). */
 export interface MotionStage {
-  play: () => void
-  sound: boolean
-  onSound: () => void
   scene: Scene
   onScene: (s: Scene) => void
   /** The flat colour behind the alert on the Colour backdrop. */
@@ -458,14 +453,6 @@ export function MotionSection({
     <div className="flex flex-col gap-4">
       {stage && (
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={stage.play}
-            className="fc-press inline-flex min-h-12 flex-1 basis-full items-center justify-center gap-2 rounded-[12px] bg-btn-primary px-5 text-[17px] font-semibold text-on-btn-primary shadow-[0_1px_0_rgb(255_255_255/0.22)_inset] hover:bg-btn-primary-hover focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
-          >
-            <Play size={17} weight="fill" aria-hidden="true" />
-            Play alert
-          </button>
           <Button
             size="sm"
             variant="secondary"
@@ -473,15 +460,6 @@ export function MotionSection({
             onClick={() => apply(surpriseMotion(look))}
           >
             Surprise me
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            aria-pressed={stage.sound}
-            icon={stage.sound ? <SpeakerHigh size={15} /> : <SpeakerSlash size={15} />}
-            onClick={stage.onSound}
-          >
-            {stage.sound ? 'Sound on' : 'Sound off'}
           </Button>
           <div className="min-w-[11rem] flex-1">
             <Select
@@ -864,11 +842,12 @@ export function MotionSection({
               <Segmented
                 label="Preview backdrop"
                 size="sm"
-                value={stage.scene}
+                value={normalizePreviewScene(stage.scene)}
                 options={[
-                  { value: 'game', label: 'Game' },
-                  { value: 'light', label: 'Bright' },
-                  { value: 'checker', label: 'Clear' },
+                  { value: 'bright', label: 'Bright snow' },
+                  { value: 'mixed', label: 'Mixed arena' },
+                  { value: 'dark', label: 'Dark night' },
+                  { value: 'checker', label: 'Checker' },
                   { value: 'colour', label: 'Colour' },
                 ]}
                 onChange={(s) => {

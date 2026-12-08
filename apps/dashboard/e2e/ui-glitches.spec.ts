@@ -554,7 +554,7 @@ test.describe('Dialogs, toasts and screens', () => {
     await expect(count).toHaveCSS('visibility', 'hidden')
   })
 
-  test('Duplicate & customise stays inside every built-in card at 1280px', async ({ page }) => {
+  test('the Customise button stays inside every built-in card at 1280px', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
     await open(page, 'designs/alerts')
     const cards = page.locator('article')

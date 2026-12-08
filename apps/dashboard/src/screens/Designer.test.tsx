@@ -5,11 +5,13 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FerroClient, newAlertDesign, type Design } from '@ferrocast/api'
+import { FerroClient, baseLook, newAlertDesign, type Design } from '@ferrocast/api'
 import { BUILTINS } from '@ferrocast/designs'
 import { DEMO_TOKEN, DemoEngine } from '@ferrocast/api/demo'
 import { Toaster } from '@ferrocast/ui'
 import { useLive } from '../lib/store'
+import { newCustomRule } from '../lib/custom-rules'
+import { AlertsEditor } from './AlertsEditor'
 import { Designer } from './Designer'
 
 // The preview stage, the timeline, the layout and motion editors draw a lot and take no part in saving:
@@ -331,4 +333,232 @@ describe('Designer: a save that another screen got ahead of', () => {
       expect((await client.design(made.id)).name).toBe('Edited while saving')
     },
   )
+})
+
+describe('AlertDesigner: header Reset button and no built-in note', () => {
+  let root: Root | null = null
+  let engine: DemoEngine | null = null
+
+  beforeEach(() => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0, setupDone: true, designs: BUILTINS })
+  })
+
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    engine?.dispose()
+    engine = null
+    document.body.innerHTML = ''
+    localStorage.clear()
+    useLive.setState({ conn: null, connectors: null, status: null, queue: null, resyncs: 0 })
+    vi.restoreAllMocks()
+  })
+
+  async function mountEditor(ui: React.ReactElement, waitFor: (host: HTMLElement) => boolean) {
+    const client = new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
+    useLive.setState({
+      conn: { mode: 'local', client, socket: () => null } as never,
+      status: await client.status(),
+      resyncs: 0,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <>
+          {ui}
+          <Toaster />
+        </>,
+      )
+    })
+    await flushTicks(80, () => waitFor(host))
+    return { client, host }
+  }
+
+  it('places Reset in the header action row left of Undo, removes built-in-note, and resets on click', async () => {
+    const { host } = await mountEditor(
+      <Designer id="builtin.sparky-peeks" />,
+      (h) => !!h.querySelector('[data-testid="alerts-header-actions"]'),
+    )
+
+    expect(host.querySelector('[data-testid="built-in-note"]')).toBeNull()
+    expect(host.textContent).not.toContain('Built-in. Apply saves your own copy.')
+
+    const actions = host.querySelector('[data-testid="alerts-header-actions"]')!
+    const inspector = host.querySelector('#designer-pane')
+    const reset = actions.querySelector<HTMLButtonElement>('button[aria-label="Reset to default"]')!
+    expect(reset).not.toBeNull()
+    expect(inspector?.querySelector('button[aria-label="Reset to default"]')).toBeNull()
+    expect(reset.disabled).toBe(true)
+    expect(reset.getAttribute('aria-describedby')).toBe('reset-hint')
+    expect(reset.title).toContain('Sparky peeks')
+    expect(host.querySelector('#reset-hint')?.textContent).toContain('Sparky peeks')
+
+    const labels = [...actions.querySelectorAll('button')].map(
+      (b) => b.getAttribute('aria-label') || b.textContent?.trim(),
+    )
+    expect(labels).toEqual(['Reset to default', 'Undo', 'Redo', 'Discard', 'Save', 'Apply'])
+
+    await act(async () => button(host, 'Image left')!.click())
+    expect(reset.disabled).toBe(false)
+    expect(button(host, 'Image left')!.getAttribute('aria-pressed')).toBe('true')
+
+    await act(async () => reset.click())
+    expect(reset.disabled).toBe(true)
+    expect(button(host, 'Image above')!.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('hides Reset when there is no resetSource (scratch design without character)', async () => {
+    const c = new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
+    const scratch = await c.createDesign(
+      newAlertDesign('Scratch', {
+        ...baseLook(),
+        media: { ...baseLook().media, kind: 'none', graphic: null },
+      }),
+    )
+    const { host } = await mountEditor(
+      <Designer id={scratch.id} />,
+      (h) => !!h.querySelector('[data-testid="alerts-header-actions"]'),
+    )
+    expect(host.querySelector('button[aria-label="Reset to default"]')).toBeNull()
+  })
+
+  it('hides Reset in custom rule mode', async () => {
+    const c = new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
+    const existing = await c.alertRules()
+    const rule = newCustomRule(
+      'follow',
+      'VIP follow',
+      existing.map((r) => r.id),
+    )
+    await c.createAlertRule(rule)
+    const { host } = await mountEditor(
+      <AlertsEditor ruleId={rule.id} />,
+      (h) => !!h.querySelector('[data-testid="alerts-header-actions"]'),
+    )
+    expect(host.querySelector('[data-testid="custom-rule-name"]')).not.toBeNull()
+    expect(host.querySelector('button[aria-label="Reset to default"]')).toBeNull()
+  })
+})
+
+describe('AlertDesigner: resizable side drawers', () => {
+  let root: Root | null = null
+  let engine: DemoEngine | null = null
+  const origMatchMedia = window.matchMedia
+
+  function mockViewport(width: number) {
+    vi.stubGlobal('innerWidth', width)
+    window.matchMedia = ((query: string) => {
+      const minMatch = /\(min-width:\s*(\d+)px\)/.exec(query)
+      const maxMatch = /\(max-width:\s*(\d+)px\)/.exec(query)
+      const matches = minMatch
+        ? width >= Number(minMatch[1])
+        : maxMatch
+          ? width <= Number(maxMatch[1])
+          : false
+      return {
+        matches,
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }
+    }) as unknown as typeof window.matchMedia
+  }
+
+  beforeEach(() => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0, setupDone: true, designs: BUILTINS })
+  })
+
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    engine?.dispose()
+    engine = null
+    document.body.innerHTML = ''
+    localStorage.clear()
+    useLive.setState({ conn: null, connectors: null, status: null, queue: null, resyncs: 0 })
+    window.matchMedia = origMatchMedia
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  async function mountWide(width: number) {
+    mockViewport(width)
+    const client = new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
+    useLive.setState({
+      conn: { mode: 'local', client, socket: () => null } as never,
+      status: await client.status(),
+      resyncs: 0,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <>
+          <Designer id="builtin.sparky-peeks" />
+          <Toaster />
+        </>,
+      )
+    })
+    await flushTicks(80, () => !!host.querySelector('[data-testid="alerts-editor"]'))
+    return host
+  }
+
+  it('renders both resize handles at 1440px, enforces [240..420] / [320..560] and centre >= 480, and persists', async () => {
+    const host = await mountWide(1440)
+    const editor = host.querySelector<HTMLElement>('[data-testid="alerts-editor"]')!
+    const left = host.querySelector<HTMLElement>(
+      '[role="separator"][aria-label="Resize the events column"]',
+    )!
+    const right = host.querySelector<HTMLElement>(
+      '[role="separator"][aria-label="Resize the inspector column"]',
+    )!
+    expect(left).not.toBeNull()
+    expect(right).not.toBeNull()
+    expect(left.getAttribute('aria-valuemin')).toBe('240')
+    expect(left.getAttribute('aria-valuenow')).toBe('240')
+    expect(right.getAttribute('aria-valuemin')).toBe('320')
+    expect(right.getAttribute('aria-valuemax')).toBe('560')
+    expect(right.getAttribute('aria-valuenow')).toBe('440')
+    expect(editor.style.getPropertyValue('--col-l')).toBe('240px')
+    expect(editor.style.getPropertyValue('--col-r')).toBe('440px')
+
+    // Narrow right via Home (320), then left End can reach 420 while centre >= 480.
+    await act(async () => {
+      right.focus()
+      right.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
+    })
+    expect(right.getAttribute('aria-valuenow')).toBe('320')
+    expect(localStorage.getItem('fc-alerts-dock-right')).toBe('320')
+    expect(left.getAttribute('aria-valuemax')).toBe('420')
+
+    await act(async () => {
+      left.focus()
+      left.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    })
+    expect(left.getAttribute('aria-valuenow')).toBe('420')
+    expect(localStorage.getItem('fc-alerts-dock-left')).toBe('420')
+    // Right max now clamps to 1304 - 480 - 420 = 404 to keep 480px centre preview.
+    expect(right.getAttribute('aria-valuemax')).toBe('404')
+  })
+
+  it('omits handles at 1024px and 375px stacked layouts without overwriting stored widths', async () => {
+    localStorage.setItem('fc-alerts-dock-left', '320')
+    localStorage.setItem('fc-alerts-dock-right', '480')
+    for (const vw of [1024, 375]) {
+      const host = await mountWide(vw)
+      expect(host.querySelectorAll('[role="separator"][aria-orientation="vertical"]')).toHaveLength(
+        0,
+      )
+      expect(localStorage.getItem('fc-alerts-dock-left')).toBe('320')
+      expect(localStorage.getItem('fc-alerts-dock-right')).toBe('480')
+      await act(async () => root?.unmount())
+      root = null
+      host.remove()
+    }
+  })
 })
