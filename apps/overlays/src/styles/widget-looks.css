@@ -636,71 +636,60 @@
 
 /* ------------------------------------------------------------------ main-scene looks (Clean glass, Solid minimal, Bold streamer) */
 
-/* Option A: Clean glass (translucent smoked dark glass with specular top edge; no blur for OBS compat). */
+/* Option A: Clean glass (light frosted glass cards, hairline border, Cerulean accent; no blur for OBS compat per R-38). */
 .fc-ov .fc-w-viewers[data-variant='clean_glass'] {
-  padding: 0 18px;
-  gap: 10px;
+  padding: 0 20px;
+  gap: 12px;
   border-radius: 999px;
   background:
-    linear-gradient(160deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.04)),
-    color-mix(in srgb, var(--t-surface) 66%, transparent);
-  border: 1px solid rgb(255 255 255 / 0.18);
+    linear-gradient(145deg, rgb(255 255 255 / 0.35), rgb(226 232 240 / 0.08)), var(--t-surface);
+  border: 1px solid rgb(255 255 255 / 0.72);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.24),
-    0 10px 24px -12px rgb(0 0 0 / 0.72);
+    0 0 0 1px rgb(15 23 42 / 0.1),
+    inset 0 1px 0 rgb(255 255 255 / 0.92),
+    0 14px 34px -14px rgb(15 23 42 / 0.34);
+  text-shadow: none;
 }
 .fc-ov .fc-w-viewers[data-variant='clean_glass'] .fc-live-dot {
-  background: #34d399;
-  box-shadow: 0 0 0 3px rgb(52 211 153 / 0.25);
+  background: #e11d48;
+  box-shadow: 0 0 0 4px rgb(225 29 72 / 0.16);
 }
 .fc-ov .fc-w-viewers[data-variant='clean_glass'] .fc-viewers-marks {
   padding-left: 10px;
-  border-left: 1px solid rgb(255 255 255 / 0.16);
+  border-left: 1px solid rgb(15 23 42 / 0.12);
 }
 .fc-ov .fc-w-goal[data-variant='clean_glass'] {
-  padding: 12px 18px;
-  gap: 9px;
-  background:
-    linear-gradient(165deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.04)),
-    color-mix(in srgb, var(--t-surface) 66%, transparent);
-  border: 1px solid rgb(255 255 255 / 0.18);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.24),
-    0 10px 24px -12px rgb(0 0 0 / 0.72);
-}
-.fc-ov .fc-w-goal[data-variant='clean_glass'] .fc-goal-bar {
-  height: 8px;
-  background: rgb(255 255 255 / 0.16);
-}
-.fc-ov .fc-w-goal[data-variant='clean_glass'] .fc-goal-fill {
-  background: linear-gradient(
-    90deg,
-    var(--t-accent),
-    color-mix(in srgb, var(--t-accent) 68%, #fff)
-  );
-}
-.fc-ov .fc-w-goal[data-variant='clean_glass'].is-done .fc-goal-fill {
-  background: linear-gradient(90deg, #10b981, #34d399);
-}
-.fc-ov .fc-w-label[data-variant='clean_glass'] {
-  padding: 0 16px;
+  padding: 14px 20px;
   gap: 10px;
   background:
-    linear-gradient(160deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.04)),
-    color-mix(in srgb, var(--t-surface) 66%, transparent);
-  border: 1px solid rgb(255 255 255 / 0.18);
+    linear-gradient(145deg, rgb(255 255 255 / 0.35), rgb(226 232 240 / 0.08)), var(--t-surface);
+  border: 1px solid rgb(255 255 255 / 0.72);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.24),
-    0 10px 24px -12px rgb(0 0 0 / 0.72);
+    0 0 0 1px rgb(15 23 42 / 0.1),
+    inset 0 1px 0 rgb(255 255 255 / 0.92),
+    0 14px 34px -14px rgb(15 23 42 / 0.34);
+  text-shadow: none;
 }
-.fc-ov .fc-w-label[data-variant='clean_glass']::before {
-  content: '';
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--t-accent);
-  box-shadow: 0 0 10px var(--t-accent);
+.fc-ov .fc-w-goal[data-variant='clean_glass'] .fc-goal-bar {
+  height: 10px;
+  background: var(--t-track);
+}
+.fc-ov .fc-w-goal[data-variant='clean_glass'] .fc-goal-fill {
+  background: linear-gradient(90deg, var(--t-accent), #0ea5e9);
+}
+.fc-ov .fc-w-goal[data-variant='clean_glass'].is-done .fc-goal-fill {
+  background: linear-gradient(90deg, #059669, #10b981);
+}
+.fc-ov .fc-w-label[data-variant='clean_glass'] {
+  padding: 0 18px;
+  background:
+    linear-gradient(145deg, rgb(255 255 255 / 0.35), rgb(226 232 240 / 0.08)), var(--t-surface);
+  border: 1px solid rgb(255 255 255 / 0.72);
+  box-shadow:
+    0 0 0 1px rgb(15 23 42 / 0.1),
+    inset 0 1px 0 rgb(255 255 255 / 0.92),
+    0 14px 34px -14px rgb(15 23 42 / 0.34);
+  text-shadow: none;
 }
 .fc-ov .fc-w-events[data-variant='clean_glass'] .fc-events {
   gap: 7px;
@@ -708,13 +697,14 @@
 .fc-ov .fc-w-events[data-variant='clean_glass'] .fc-ev {
   padding: 9px 13px;
   background:
-    linear-gradient(160deg, rgb(255 255 255 / 0.15), rgb(255 255 255 / 0.03)),
-    color-mix(in srgb, var(--t-surface) 66%, transparent);
-  border: 1px solid rgb(255 255 255 / 0.18);
+    linear-gradient(145deg, rgb(255 255 255 / 0.35), rgb(226 232 240 / 0.08)), var(--t-surface);
+  border: 1px solid rgb(255 255 255 / 0.72);
   border-radius: var(--t-radius);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.2),
-    0 8px 20px -12px rgb(0 0 0 / 0.68);
+    0 0 0 1px rgb(15 23 42 / 0.1),
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    0 10px 26px -14px rgb(15 23 42 / 0.28);
+  text-shadow: none;
 }
 .fc-ov .fc-w-events[data-variant='clean_glass'] .fc-ev-what {
   margin-left: auto;
@@ -723,167 +713,155 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--t-text);
-  background: rgb(255 255 255 / 0.11);
-  border: 1px solid rgb(255 255 255 / 0.16);
+  background: rgb(2 132 199 / 0.12);
+  border: 1px solid rgb(2 132 199 / 0.22);
 }
 .fc-ov .fc-w-chat[data-variant='clean_glass'] .fc-msg {
   background:
-    linear-gradient(160deg, rgb(255 255 255 / 0.15), rgb(255 255 255 / 0.04)),
-    color-mix(in srgb, var(--t-flat) 64%, transparent);
-  border: 1px solid rgb(255 255 255 / 0.18);
+    linear-gradient(145deg, rgb(255 255 255 / 0.35), rgb(226 232 240 / 0.08)), var(--t-flat);
+  border: 1px solid rgb(255 255 255 / 0.72);
   border-radius: var(--t-radius);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.22),
-    0 8px 20px -12px rgb(0 0 0 / 0.65);
-}
-
-/* Option B: Solid minimal (crisp opaque paper surfaces, hairline slate edges, obsidian ink). */
-.fc-ov .fc-w-viewers[data-variant='solid_minimal'] {
-  padding: 0 18px;
-  gap: 10px;
-  border-radius: 999px;
-  background: var(--t-surface);
-  border: 1px solid rgb(15 23 42 / 0.14);
-  box-shadow:
+    0 0 0 1px rgb(15 23 42 / 0.1),
     inset 0 1px 0 rgb(255 255 255 / 0.9),
-    0 4px 14px -4px rgb(15 23 42 / 0.16);
+    0 10px 24px -14px rgb(15 23 42 / 0.26);
   text-shadow: none;
 }
-.fc-ov .fc-w-viewers[data-variant='solid_minimal'] .fc-viewers-marks {
-  padding-left: 10px;
-  border-left: 1px solid rgb(15 23 42 / 0.12);
+
+/* Option B: Solid minimal (flat matte dark cards, single Arc cyan accent, zero borders). */
+.fc-ov .fc-w-viewers[data-variant='solid_minimal'] {
+  padding: 0 20px;
+  gap: 12px;
+  border-radius: var(--t-radius);
+  background: var(--t-surface);
+  border: 0;
+  box-shadow: 0 14px 36px -12px rgb(0 0 0 / 0.65);
+  text-shadow: none;
+}
+.fc-ov .fc-w-viewers[data-variant='solid_minimal'] .fc-live-dot {
+  background: var(--t-accent);
+  box-shadow: 0 0 0 4px rgb(51 212 255 / 0.18);
 }
 .fc-ov .fc-w-goal[data-variant='solid_minimal'] {
-  padding: 12px 18px;
-  gap: 9px;
+  padding: 14px 20px;
+  gap: 10px;
   background: var(--t-surface);
-  border: 1px solid rgb(15 23 42 / 0.14);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.9),
-    0 4px 14px -4px rgb(15 23 42 / 0.16);
+  border: 0;
+  box-shadow: 0 14px 36px -12px rgb(0 0 0 / 0.65);
   text-shadow: none;
 }
 .fc-ov .fc-w-goal[data-variant='solid_minimal'] .fc-goal-bar {
   height: 8px;
   background: var(--t-track);
 }
+.fc-ov .fc-w-goal[data-variant='solid_minimal'] .fc-goal-fill {
+  background: var(--t-accent);
+}
+.fc-ov .fc-w-goal[data-variant='solid_minimal'].is-done .fc-goal-fill {
+  background: var(--t-accent);
+}
 .fc-ov .fc-w-goal[data-variant='solid_minimal'] .fc-goal-complete {
-  color: #065f46;
-  background: rgb(16 185 129 / 0.14);
-  border-color: rgb(5 150 105 / 0.35);
+  color: #7ee7ff;
+  background: rgb(51 212 255 / 0.16);
+  border-color: transparent;
 }
 .fc-ov .fc-w-label[data-variant='solid_minimal'] {
-  padding: 0 16px;
+  padding: 0 20px;
   background: var(--t-surface);
-  border: 1px solid rgb(15 23 42 / 0.14);
-  border-left: 4px solid var(--t-accent);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.9),
-    0 4px 14px -4px rgb(15 23 42 / 0.16);
+  border: 0;
+  box-shadow: 0 14px 36px -12px rgb(0 0 0 / 0.65);
   text-shadow: none;
 }
 .fc-ov .fc-w-events[data-variant='solid_minimal'] .fc-events {
-  gap: 6px;
+  gap: 7px;
 }
 .fc-ov .fc-w-events[data-variant='solid_minimal'] .fc-ev {
-  padding: 9px 13px;
+  padding: 9px 14px;
   background: var(--t-surface);
-  border: 1px solid rgb(15 23 42 / 0.14);
-  border-left: 3px solid var(--t-accent);
+  border: 0;
   border-radius: var(--t-radius);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.9),
-    0 3px 10px -4px rgb(15 23 42 / 0.12);
+  box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.6);
   text-shadow: none;
 }
 .fc-ov .fc-w-events[data-variant='solid_minimal'] .fc-ev-what {
   margin-left: auto;
-  padding: 2px 8px;
+  padding: 2px 9px;
   border-radius: 999px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--t-text-2);
-  background: rgb(15 23 42 / 0.06);
+  color: var(--t-accent);
+  background: rgb(51 212 255 / 0.14);
 }
 .fc-ov .fc-w-chat[data-variant='solid_minimal'] .fc-msg {
   background: var(--t-flat);
-  border: 1px solid rgb(15 23 42 / 0.14);
-  border-left: 3px solid var(--t-accent);
+  border: 0;
   border-radius: var(--t-radius);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.9),
-    0 3px 10px -4px rgb(15 23 42 / 0.12);
+  box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.6);
   text-shadow: none;
 }
 
-/* Option C: Bold streamer (high-impact dark broadcast plates with strong accent borders). */
+/* Option C: Bold streamer (obsidian cards with 1px subtle hairline, orange left accent stripe and badges). */
 .fc-ov .fc-w-viewers[data-variant='bold_streamer'] {
-  padding: 0 18px;
+  padding: 0 16px;
   gap: 10px;
   border-radius: var(--t-radius);
-  background: linear-gradient(
-    155deg,
-    color-mix(in srgb, var(--t-surface) 92%, #fff),
-    var(--t-surface)
-  );
-  border: 2px solid color-mix(in srgb, var(--t-accent) 46%, transparent);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.12),
-    0 10px 22px -8px rgb(0 0 0 / 0.8);
+  background: var(--t-surface);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.72);
+}
+.fc-ov .fc-w-viewers[data-variant='bold_streamer'] .fc-live-dot {
+  background: var(--t-accent);
+  box-shadow: 0 0 0 3px rgb(255 154 31 / 0.22);
 }
 .fc-ov .fc-w-viewers[data-variant='bold_streamer'] .fc-viewers-marks {
   padding-left: 10px;
-  border-left: 1px solid rgb(255 255 255 / 0.2);
+  border-left: 1px solid rgb(255 255 255 / 0.12);
 }
 .fc-ov .fc-w-goal[data-variant='bold_streamer'] {
-  padding: 13px 18px;
-  gap: 10px;
-  background: linear-gradient(
-    160deg,
-    color-mix(in srgb, var(--t-surface) 92%, #fff),
-    var(--t-surface)
-  );
-  border: 2px solid color-mix(in srgb, var(--t-accent) 42%, transparent);
-  border-left: 5px solid var(--t-accent);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.12),
-    0 10px 24px -8px rgb(0 0 0 / 0.82);
+  padding: 13px 16px 13px 19px;
+  gap: 9px;
+  background: var(--t-surface);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-left: 4px solid var(--t-accent);
+  box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.72);
+}
+.fc-ov .fc-w-goal[data-variant='bold_streamer'] .fc-goal-nums {
+  color: #ffb347;
 }
 .fc-ov .fc-w-goal[data-variant='bold_streamer'] .fc-goal-bar {
-  height: 14px;
-  border-radius: 6px;
+  height: 8px;
+  border-radius: 4px;
 }
 .fc-ov .fc-w-goal[data-variant='bold_streamer'] .fc-goal-fill {
-  background: linear-gradient(90deg, var(--t-accent), #ffd166);
+  border-radius: 4px;
+  background: linear-gradient(90deg, #d95a00, var(--t-accent), #ffc15e);
 }
 .fc-ov .fc-w-goal[data-variant='bold_streamer'].is-done .fc-goal-fill {
   background: linear-gradient(90deg, #10b981, #34d399);
 }
+.fc-ov .fc-w-goal[data-variant='bold_streamer'] .fc-goal-complete {
+  background: var(--t-accent);
+  color: #160a00;
+  border-color: transparent;
+  border-radius: 6px;
+}
 .fc-ov .fc-w-label[data-variant='bold_streamer'] {
-  padding: 0 16px;
-  background: linear-gradient(
-    155deg,
-    color-mix(in srgb, var(--t-surface) 92%, #fff),
-    var(--t-surface)
-  );
-  border: 2px solid color-mix(in srgb, var(--t-accent) 42%, transparent);
-  border-left: 6px solid var(--t-accent);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.12),
-    0 10px 22px -8px rgb(0 0 0 / 0.8);
+  padding: 0 16px 0 19px;
+  background: var(--t-surface);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-left: 4px solid var(--t-accent);
+  box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.72);
 }
 .fc-ov .fc-w-events[data-variant='bold_streamer'] .fc-events {
   gap: 8px;
 }
 .fc-ov .fc-w-events[data-variant='bold_streamer'] .fc-ev {
-  padding: 9px 13px;
+  padding: 9px 13px 9px 17px;
   background: var(--t-surface);
-  border: 1px solid rgb(255 255 255 / 0.14);
+  border: 1px solid rgb(255 255 255 / 0.08);
   border-left: 4px solid var(--t-accent);
   border-radius: var(--t-radius);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.1),
-    0 8px 20px -10px rgb(0 0 0 / 0.8);
+  box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.72);
 }
 .fc-ov .fc-w-events[data-variant='bold_streamer'] .fc-ev[data-kind='tip'],
 .fc-ov .fc-w-events[data-variant='bold_streamer'] .fc-ev[data-kind='paid_message'] {
@@ -891,20 +869,18 @@
 }
 .fc-ov .fc-w-events[data-variant='bold_streamer'] .fc-ev-what {
   margin-left: auto;
-  padding: 3px 10px;
-  border-radius: 6px;
+  padding: 2px 8px;
+  border-radius: 5px;
   font-size: 13px;
   font-weight: 700;
-  color: var(--t-text);
-  background: color-mix(in srgb, var(--t-accent) 22%, transparent);
-  border: 1px solid color-mix(in srgb, var(--t-accent) 42%, transparent);
+  color: #ffb347;
+  background: rgb(255 154 31 / 0.16);
+  border: 1px solid transparent;
 }
 .fc-ov .fc-w-chat[data-variant='bold_streamer'] .fc-msg {
   background: var(--t-flat);
-  border: 1px solid rgb(255 255 255 / 0.12);
+  border: 1px solid rgb(255 255 255 / 0.08);
   border-left: 4px solid var(--t-accent);
   border-radius: var(--t-radius);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.08),
-    0 8px 20px -10px rgb(0 0 0 / 0.78);
+  box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.72);
 }

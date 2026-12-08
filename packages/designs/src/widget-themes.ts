@@ -30,14 +30,14 @@ export const WIDGET_THEME_STYLE_OPTIONS: readonly WidgetThemeStyleOption[] = [
     id: 'builtin.clean-glass',
     name: 'Clean glass',
     variant: 'clean_glass',
-    baseTheme: 'molten',
+    baseTheme: 'daylight',
     styles: CLEAN_GLASS_WIDGET_STYLES,
   },
   {
     id: 'builtin.solid-minimal',
     name: 'Solid minimal',
     variant: 'solid_minimal',
-    baseTheme: 'daylight',
+    baseTheme: 'molten',
     styles: SOLID_MINIMAL_WIDGET_STYLES,
   },
   {

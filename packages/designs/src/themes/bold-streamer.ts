@@ -19,11 +19,11 @@ import {
 } from '../kit'
 
 const BG = '#0b0e15'
-const CARD = '#101520ed'
+const CARD = '#0d0f14f0'
 const INK = '#ffffff'
-const MUTED = '#c4cddb'
-const ACCENT = '#ff8c1a'
-const TRACK = '#202838'
+const MUTED = '#cbd5e1'
+const ACCENT = '#ff9a1f'
+const TRACK = '#ffffff1f'
 const HEAD = 'Bricolage Grotesque'
 const BODY = 'Hanken Grotesk'
 const SOCIALS = ['{socials}'] as const
@@ -141,14 +141,28 @@ export default themeDesign(
         accent: '#33d4ff',
         radius: 10,
       }),
-      rotator('socials', [540, 1004, 840, 36], SOCIALS, {
+      box('soc-bg', [540, 998, 840, 44], {
+        shape: 'rect',
+        fill: CARD,
+        stroke: '#ffffff14',
+        stroke_width: 1,
+        radius: 10,
+      }),
+      rotator('socials', [560, 1002, 800, 36], SOCIALS, {
         font: BODY,
         size: 20,
         weight: 700,
         color: INK,
         align: 'center',
       }),
-      brand([1850, 1020, 26, 26], 'mark', ACCENT),
+      box('brand-bg', [1836, 1004, 44, 44], {
+        shape: 'rect',
+        fill: CARD,
+        stroke: '#ffffff14',
+        stroke_width: 1,
+        radius: 10,
+      }),
+      brand([1845, 1013, 26, 26], 'mark', ACCENT),
     ]),
     scene('just_chatting', 'Just chatting', [
       ...surround('bg', [64, 140, 1200, 675], { shape: 'rect', fill: BG }),

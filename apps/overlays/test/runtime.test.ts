@@ -1826,66 +1826,192 @@ describe('review fixes', () => {
 })
 
 describe('main-scene widget looks and long-name truncation', () => {
-  it('truncates long names with ellipsis on EventsWidget without truncating action/amount text or leading spaces', async () => {
-    const raidEvent = {
-      ...follow('UltraLongStreamerNameForTestingEllipsis'),
-      kind: {
-        type: 'raid' as const,
-        from: actor('UltraLongStreamerNameForTestingEllipsis'),
-        viewers: 42,
-      },
+  async function attachOverlayStyles(): Promise<HTMLStyleElement> {
+    const { readFileSync } = await import('node:fs')
+    const rawOverlay = readFileSync(`${process.cwd()}/src/styles/overlay.css`, 'utf8').replace(
+      /@import\s+['"][^'"]+['"];?/g,
+      '',
+    )
+    const rawLooks = readFileSync(`${process.cwd()}/src/styles/widget-looks.css`, 'utf8')
+    const styleEl = document.createElement('style')
+    styleEl.textContent = `${rawOverlay}\n${rawLooks}`
+    document.head.appendChild(styleEl)
+    return styleEl
+  }
+
+  function parseColor(val: string): { r: number; g: number; b: number; a: number } | null {
+    const clean = val.trim().toLowerCase()
+    if (clean.startsWith('#')) {
+      const hex = clean.slice(1)
+      if (hex.length === 6 || hex.length === 8) {
+        return {
+          r: Number.parseInt(hex.slice(0, 2), 16),
+          g: Number.parseInt(hex.slice(2, 4), 16),
+          b: Number.parseInt(hex.slice(4, 6), 16),
+          a: hex.length === 8 ? Number.parseInt(hex.slice(6, 8), 16) / 255 : 1,
+        }
+      }
+      return null
     }
-    rt.apply(
-      snapshot(
-        {
-          events: [raidEvent],
+    const m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/i.exec(
+      clean,
+    )
+    if (!m) return null
+    return {
+      r: Number(m[1]),
+      g: Number(m[2]),
+      b: Number(m[3]),
+      a: m[4] === undefined ? 1 : Number(m[4]),
+    }
+  }
+
+  function contrastRgb(
+    fg: { r: number; g: number; b: number },
+    bg: { r: number; g: number; b: number },
+  ) {
+    const lum = (rgb: { r: number; g: number; b: number }) => {
+      const f = (c: number) => {
+        const s = c / 255
+        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+      }
+      return 0.2126 * f(rgb.r) + 0.7152 * f(rgb.g) + 0.0722 * f(rgb.b)
+    }
+    const l1 = lum(fg)
+    const l2 = lum(bg)
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+  }
+
+  it('truncates long names with ellipsis on EventsWidget without truncating action/amount text', async () => {
+    const styleEl = await attachOverlayStyles()
+    try {
+      const raidEvent = {
+        ...follow('UltraLongStreamerNameForTestingEllipsis'),
+        kind: {
+          type: 'raid' as const,
+          from: actor('UltraLongStreamerNameForTestingEllipsis'),
+          viewers: 42,
         },
-        overlay([
+      }
+      rt.apply(
+        snapshot(
           {
-            id: 'e-main',
-            kind: 'events',
-            x: 20,
-            y: 20,
-            w: 380,
-            h: 240,
-            config: {
-              kinds: ['raid'],
-              max_items: 5,
-              theme: 'molten',
-              style: {
-                variant: 'clean_glass',
-                accent: '#38bdf8',
-                text: '#f4f7fb',
-                background: '#0f141dc9',
-                radius: 12,
+            events: [raidEvent],
+          },
+          overlay([
+            {
+              id: 'e-main',
+              kind: 'events',
+              x: 20,
+              y: 20,
+              w: 380,
+              h: 240,
+              config: {
+                kinds: ['raid'],
+                max_items: 5,
+                theme: 'daylight',
+                style: {
+                  variant: 'clean_glass',
+                  accent: '#0369a1',
+                  text: '#0f172a',
+                  background: '#f8fafce6',
+                  radius: 16,
+                },
               },
             },
-          },
-        ]),
-      ),
-    )
+          ]),
+        ),
+      )
 
-    const eventsEl = deepAll(root, '.fc-w-events')[0] as HTMLElement
-    expect(eventsEl.dataset.variant).toBe('clean_glass')
-    const nameEl = deepAll(root, '.fc-ev-name')[0] as HTMLElement
-    const whatEl = deepAll(root, '.fc-ev-what')[0] as HTMLElement
-    expect(nameEl.textContent).toBe('UltraLongStreamerNameForTestingEllipsis')
-    expect(whatEl.textContent).toBe('raided with 42 viewers')
+      const ovRoot = root.querySelector('.fc-ov') ?? root
+      if (ovRoot === root && !root.classList.contains('fc-ov')) root.classList.add('fc-ov')
+      const eventsEl = deepAll(root, '.fc-w-events')[0] as HTMLElement
+      expect(eventsEl.dataset.variant).toBe('clean_glass')
+      const nameEl = deepAll(root, '.fc-ev-name')[0] as HTMLElement
+      const whatEl = deepAll(root, '.fc-ev-what')[0] as HTMLElement
+      expect(nameEl.textContent).toBe('UltraLongStreamerNameForTestingEllipsis')
+      expect(whatEl.textContent).toBe('raided with 42 viewers')
 
-    // Verify CSS rules enforce ellipsis on .fc-ev-name and zero truncation on .fc-ev-what
-    const { readFileSync } = await import('node:fs')
-    const css =
-      readFileSync(`${process.cwd()}/src/styles/overlay.css`, 'utf8') +
-      '\n' +
-      readFileSync(`${process.cwd()}/src/styles/widget-looks.css`, 'utf8')
-    const evNameRule = /\.fc-ov \.fc-ev-name\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
-    const evWhatRule = /\.fc-ov \.fc-ev-what\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
-    expect(evNameRule).toContain('text-overflow: ellipsis')
-    expect(evNameRule).toContain('min-width: 0')
-    expect(evWhatRule).toContain('flex: none')
-    expect(evWhatRule).not.toContain('text-overflow')
-    expect(css).toContain("[data-variant='clean_glass']")
-    expect(css).toContain("[data-variant='solid_minimal']")
-    expect(css).toContain("[data-variant='bold_streamer']")
+      const nameCs = getComputedStyle(nameEl)
+      const whatCs = getComputedStyle(whatEl)
+      expect(nameCs.textOverflow).toBe('ellipsis')
+      expect(nameCs.minWidth).toMatch(/^0(?:px)?$/)
+      expect(nameCs.whiteSpace).toBe('nowrap')
+      expect(whatCs.flexShrink).toBe('0')
+      expect(whatCs.textOverflow).not.toBe('ellipsis')
+    } finally {
+      styleEl.remove()
+    }
+  })
+
+  it('keeps Clean glass, Solid minimal, and Bold streamer styles aligned with mockup and free of backdrop-filter', async () => {
+    const styleEl = await attachOverlayStyles()
+    try {
+      const css = styleEl.textContent ?? ''
+      expect(css).not.toMatch(/backdrop-filter/i)
+      expect(css).not.toContain('color-mix(in srgb, var(--t-surface) 66%, transparent)')
+
+      rt.apply(
+        snapshot(
+          { viewers: { twitch: 100 } },
+          overlay([
+            {
+              id: 'v-glass',
+              kind: 'viewers',
+              x: 20,
+              y: 20,
+              w: 240,
+              h: 52,
+              config: {
+                platforms: ['twitch'],
+                theme: 'daylight',
+                style: { variant: 'clean_glass' },
+              },
+            },
+            {
+              id: 'v-solid',
+              kind: 'viewers',
+              x: 20,
+              y: 90,
+              w: 240,
+              h: 52,
+              config: {
+                platforms: ['twitch'],
+                theme: 'molten',
+                style: { variant: 'solid_minimal' },
+              },
+            },
+            {
+              id: 'v-bold',
+              kind: 'viewers',
+              x: 20,
+              y: 160,
+              w: 240,
+              h: 52,
+              config: {
+                platforms: ['twitch'],
+                theme: 'molten',
+                style: { variant: 'bold_streamer' },
+              },
+            },
+          ]),
+        ),
+      )
+
+      const glassDot = deepAll(root, "[data-variant='clean_glass'] .fc-live-dot")[0] as HTMLElement
+      expect(parseColor(getComputedStyle(glassDot).backgroundColor)).toEqual({
+        r: 225,
+        g: 29,
+        b: 72,
+        a: 1,
+      })
+
+      const solidViewers = deepAll(root, "[data-variant='solid_minimal']")[0] as HTMLElement
+      expect(getComputedStyle(solidViewers).borderTopWidth).toMatch(/^0(?:px)?$/)
+
+      const boldViewers = deepAll(root, "[data-variant='bold_streamer']")[0] as HTMLElement
+      expect(getComputedStyle(boldViewers).borderTopWidth).toBe('1px')
+    } finally {
+      styleEl.remove()
+    }
   })
 })

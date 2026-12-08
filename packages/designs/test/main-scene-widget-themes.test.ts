@@ -1,9 +1,11 @@
 import {
   DEFAULT_THEME,
   buildFerrodesignArchive,
+  isBrandLayer,
   isColor,
   requiredDesignSchema,
   validateDesign,
+  type Scene,
   type ThemeDesign,
   type Widget,
 } from '@ferrocast/api'
@@ -18,14 +20,98 @@ import {
   sceneWidgetThemeStyleId,
   widgetThemeStyleId,
 } from '../src'
+import type { MainSceneStyledKind } from '../src/widget-themes'
+
+interface Rgba {
+  r: number
+  g: number
+  b: number
+  a: number
+}
+
+const TEST_BACKDROPS: readonly { name: string; rgba: Rgba }[] = [
+  { name: 'dark-night', rgba: { r: 5, g: 8, b: 17, a: 1 } },
+  { name: 'mixed-arena', rgba: { r: 58, g: 73, b: 109, a: 1 } },
+  { name: 'bright-snow', rgba: { r: 244, g: 248, b: 252, a: 1 } },
+  { name: 'pure-white', rgba: { r: 255, g: 255, b: 255, a: 1 } },
+]
+
+function parseHex(hex: string): Rgba {
+  const clean = hex.trim().toLowerCase().slice(1)
+  const full =
+    clean.length === 3 || clean.length === 4
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean
+  return {
+    r: Number.parseInt(full.slice(0, 2), 16),
+    g: Number.parseInt(full.slice(2, 4), 16),
+    b: Number.parseInt(full.slice(4, 6), 16),
+    a: full.length === 8 ? Number.parseInt(full.slice(6, 8), 16) / 255 : 1,
+  }
+}
+
+function over(fg: Rgba, bg: Rgba): Rgba {
+  const a = fg.a + bg.a * (1 - fg.a)
+  if (a === 0) return { r: 0, g: 0, b: 0, a: 0 }
+  return {
+    r: (fg.r * fg.a + bg.r * bg.a * (1 - fg.a)) / a,
+    g: (fg.g * fg.a + bg.g * bg.a * (1 - fg.a)) / a,
+    b: (fg.b * fg.a + bg.b * bg.a * (1 - fg.a)) / a,
+    a,
+  }
+}
+
+function luminance(rgb: Rgba): number {
+  const lin = (c: number) => {
+    const s = c / 255
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * lin(rgb.r) + 0.7152 * lin(rgb.g) + 0.0722 * lin(rgb.b)
+}
+
+function contrastRatio(fgHex: string, bgHex: string, backdrop: Rgba): number {
+  const bg = over(parseHex(bgHex), backdrop)
+  const fg = over(parseHex(fgHex), bg)
+  const l1 = luminance(fg)
+  const l2 = luminance(bg)
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+}
+
+function surfaceUnder(layer: Widget, scene: Scene, backdrop: Rgba): Rgba {
+  const cx = layer.x + layer.w / 2
+  const cy = layer.y + layer.h / 2
+  let acc: Rgba =
+    scene.background && scene.background !== 'transparent'
+      ? over(parseHex(scene.background), backdrop)
+      : backdrop
+  for (const candidate of scene.layers) {
+    if (candidate === layer) break
+    if (candidate.hidden || candidate.kind !== 'layer' || candidate.config.type !== 'shape') {
+      continue
+    }
+    const inside =
+      cx >= candidate.x &&
+      cx <= candidate.x + candidate.w &&
+      cy >= candidate.y &&
+      cy <= candidate.y + candidate.h
+    if (!inside) continue
+    const fill = candidate.config.pattern ? candidate.config.fill2 : candidate.config.fill
+    if (!fill || fill === 'transparent') continue
+    acc = over(parseHex(fill), acc)
+  }
+  return acc
+}
 
 const EXPECTED = [
-  { id: 'builtin.clean-glass', name: 'Clean glass', variant: 'clean_glass', baseTheme: 'molten' },
+  { id: 'builtin.clean-glass', name: 'Clean glass', variant: 'clean_glass', baseTheme: 'daylight' },
   {
     id: 'builtin.solid-minimal',
     name: 'Solid minimal',
     variant: 'solid_minimal',
-    baseTheme: 'daylight',
+    baseTheme: 'molten',
   },
   {
     id: 'builtin.bold-streamer',
@@ -87,6 +173,89 @@ describe('Main-scene built-in widget theme styles (Clean glass, Solid minimal, B
       expect(validateDesign(archivedDesign)).toBeNull()
     }
     expect(builtin('builtin.clean-glass')?.name).toBe('Clean glass')
+  })
+
+  it('matches approved mockup polarity and clears >= 4.5:1 contrast over bright and dark backdrops', () => {
+    const cleanGlass = WIDGET_THEME_STYLE_OPTIONS.find((o) => o.id === 'builtin.clean-glass')!
+    const solidMinimal = WIDGET_THEME_STYLE_OPTIONS.find((o) => o.id === 'builtin.solid-minimal')!
+    const boldStreamer = WIDGET_THEME_STYLE_OPTIONS.find((o) => o.id === 'builtin.bold-streamer')!
+
+    // Clean glass is light frosted glass (#f8fafc card, dark #0f172a ink, daylight baseTheme)
+    expect(cleanGlass.baseTheme).toBe('daylight')
+    expect(luminance(parseHex(cleanGlass.styles.goal.background!))).toBeGreaterThan(0.8)
+    expect(luminance(parseHex(cleanGlass.styles.goal.text!))).toBeLessThan(0.05)
+
+    // Solid minimal is flat matte dark (#11141a card, light ink, molten baseTheme)
+    expect(solidMinimal.baseTheme).toBe('molten')
+    expect(luminance(parseHex(solidMinimal.styles.goal.background!))).toBeLessThan(0.05)
+    expect(luminance(parseHex(solidMinimal.styles.goal.text!))).toBeGreaterThan(0.8)
+
+    // Bold streamer is obsidian dark with orange accent
+    expect(boldStreamer.baseTheme).toBe('molten')
+    expect(luminance(parseHex(boldStreamer.styles.goal.background!))).toBeLessThan(0.05)
+
+    for (const opt of WIDGET_THEME_STYLE_OPTIONS) {
+      for (const kind of MAIN_SCENE_STYLED_KINDS as ReadonlySet<MainSceneStyledKind>) {
+        const s = opt.styles[kind]
+        for (const backdrop of TEST_BACKDROPS) {
+          const textRatio = contrastRatio(s.text!, s.background!, backdrop.rgba)
+          expect(
+            textRatio,
+            `${opt.id}/${kind} text contrast over ${backdrop.name} (${textRatio.toFixed(2)})`,
+          ).toBeGreaterThanOrEqual(4.5)
+          if (s.muted) {
+            const mutedRatio = contrastRatio(s.muted, s.background!, backdrop.rgba)
+            expect(
+              mutedRatio,
+              `${opt.id}/${kind} muted contrast over ${backdrop.name} (${mutedRatio.toFixed(2)})`,
+            ).toBeGreaterThanOrEqual(4.5)
+          }
+          if (s.accent) {
+            const accentRatio = contrastRatio(s.accent, s.background!, backdrop.rgba)
+            expect(
+              accentRatio,
+              `${opt.id}/${kind} accent contrast over ${backdrop.name} (${accentRatio.toFixed(2)})`,
+            ).toBeGreaterThanOrEqual(4.5)
+          }
+        }
+      }
+    }
+
+    // Check every scene's text/rotator/brand layers across all three built-in themes against bright + dark backdrops
+    for (const item of EXPECTED) {
+      const design = BUILTINS.find((d): d is ThemeDesign => d.id === item.id && d.kind === 'theme')!
+      for (const scene of design.content.scenes) {
+        for (const layer of scene.layers) {
+          if (layer.kind !== 'layer') continue
+          if (layer.config.type === 'text' && layer.config.color) {
+            for (const backdrop of TEST_BACKDROPS) {
+              const bg = surfaceUnder(layer, scene, backdrop.rgba)
+              const fg = over(parseHex(layer.config.color), bg)
+              const l1 = luminance(fg)
+              const l2 = luminance(bg)
+              const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+              expect(
+                ratio,
+                `${item.id}/${scene.key}/${layer.id} text over ${backdrop.name} (${ratio.toFixed(2)})`,
+              ).toBeGreaterThanOrEqual(4.5)
+            }
+          }
+          if (isBrandLayer(layer) && 'color' in layer.config && layer.config.color) {
+            for (const backdrop of TEST_BACKDROPS) {
+              const bg = surfaceUnder(layer, scene, backdrop.rgba)
+              const fg = over(parseHex(layer.config.color), bg)
+              const l1 = luminance(fg)
+              const l2 = luminance(bg)
+              const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+              expect(
+                ratio,
+                `${item.id}/${scene.key}/${layer.id} brand over ${backdrop.name} (${ratio.toFixed(2)})`,
+              ).toBeGreaterThanOrEqual(3)
+            }
+          }
+        }
+      }
+    }
   })
 
   it('applies Clean glass, Solid minimal, Bold streamer and resets back to default molten cleanly', () => {
