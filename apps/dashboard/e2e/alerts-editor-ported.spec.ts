@@ -29,15 +29,13 @@ test.describe('looks: multi-clause conditions and order (alerts-per-platform)', 
     await page.getByRole('button', { name: 'Add condition' }).click()
     const when = page.getByTestId('when-builder')
     await expect(when).toBeVisible()
+    // A new sub look starts at tier 2 (a rule a sub can meet), not at a message.
     await expect(when.getByRole('combobox', { name: 'Condition 1 rule' })).toHaveValue(
-      'has_message',
+      'tier_at_least',
     )
-    await when.getByRole('combobox', { name: 'Exact tier' }).selectOption('3')
     await when.getByRole('combobox', { name: 'Condition 2 rule' }).selectOption('months_at_least')
     await when.getByLabel('Months').fill('12')
-    await expect(
-      events(page).getByRole('button', { name: /With a message and Months/ }),
-    ).toBeVisible()
+    await expect(events(page).getByRole('button', { name: /Tier 2\+ and Months/ })).toBeVisible()
     await expect(when.getByRole('button', { name: 'Remove condition 2' })).toBeVisible()
     // Removing down to one clause goes back to the plain select.
     await when.getByRole('button', { name: 'Remove condition 2' }).click()
@@ -54,8 +52,8 @@ test.describe('looks: multi-clause conditions and order (alerts-per-platform)', 
     await looks.getByRole('button', { name: 'Add look' }).click()
     await looks.getByRole('button', { name: 'Add look' }).click()
     // Two new looks, with the same condition, so each carries its own number; the default last.
-    await looks.getByRole('button', { name: /^Amount ≥ 1,000 \(2\)/ }).click()
-    const up = looks.getByRole('button', { name: 'Move Amount ≥ 1,000 (2) up' })
+    await looks.getByRole('button', { name: /^Amount ≥ 500 \(2\)/ }).click()
+    const up = looks.getByRole('button', { name: 'Move Amount ≥ 500 (2) up' })
     const names = async () =>
       (await looks.getByRole('listitem').allTextContents()).map((t) => t.trim()).slice(0, 3)
     const before = await names()
@@ -65,8 +63,9 @@ test.describe('looks: multi-clause conditions and order (alerts-per-platform)', 
     expect(after[0]).toContain('(2)')
     expect(before[0]).not.toContain('(2)')
     // Priorities follow the order: the look moved to the top beats the other.
-    await expect(looks.getByRole('button', { name: 'Move Amount ≥ 1,000 (2) up' })).toBeDisabled()
+    await expect(looks.getByRole('button', { name: 'Move Amount ≥ 500 (2) up' })).toBeDisabled()
     await page.getByRole('tab', { name: 'When' }).click()
+    await page.getByRole('button', { name: 'More options' }).click()
     await expect(page.getByLabel('Priority').first()).not.toHaveValue('')
   })
 
@@ -79,6 +78,8 @@ test.describe('looks: multi-clause conditions and order (alerts-per-platform)', 
     const add = page.getByRole('button', { name: 'Add a variation' }).last()
     await add.click()
     await add.click()
+    // The look just added is the one open, and its priority is under More options.
+    await page.getByRole('button', { name: 'More options' }).click()
     const priority = page.getByLabel('Priority').first()
     await priority.fill('500')
     await expect(priority).toHaveValue('100')
@@ -187,15 +188,18 @@ test.describe('editing (alerts-a1, alerts-editor-v2, alerts-chance)', () => {
     await pickEvent(page, /^Sub/)
     const looks = events(page).getByRole('list', { name: 'Sub looks' })
     await looks.getByRole('button', { name: 'Add look' }).click()
-    await expect(looks.getByRole('button', { name: /^With a message/ })).toHaveAttribute(
+    await expect(looks.getByRole('button', { name: /^Tier 2\+/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
     await page.getByRole('tab', { name: 'When' }).click()
+    // The name is no longer in the way: it is under More options.
+    await expect(page.getByLabel('Name', { exact: true })).toHaveCount(0)
+    await page.getByRole('button', { name: 'More options' }).click()
     await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Variation 1')
     expect(await noSideScroll(page)).toBe(true)
     await page.getByRole('button', { name: 'Discard' }).click()
-    await expect(looks.getByRole('button', { name: /^With a message/ })).toHaveCount(0)
+    await expect(looks.getByRole('button', { name: /^Tier 2\+/ })).toHaveCount(0)
     await page.getByRole('tab', { name: 'Text' }).click()
     await headlineOf(page).fill('{name} again')
     await expect(page.getByRole('button', { name: 'Discard' })).toBeEnabled()
@@ -251,7 +255,8 @@ test.describe('editing (alerts-a1, alerts-editor-v2, alerts-chance)', () => {
       .getByRole('button', { name: 'Add look' })
       .click()
     await page.getByRole('tab', { name: 'When' }).click()
-    const chance = page.getByLabel('Exact chance (0 to 1000)')
+    await page.getByRole('button', { name: 'More options' }).click()
+    const chance = page.getByLabel('Chance', { exact: true })
     await chance.fill('5000')
     await expect(chance).toHaveValue('1000')
     await chance.fill('-4')

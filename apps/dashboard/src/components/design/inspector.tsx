@@ -1,9 +1,19 @@
 // The designer's controls, shown as tabs in the inspector. Each section edits one look; `advanced` reveals the finer controls.
 
 import { TestVoiceButton } from '../tts-voices'
-import { Children, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  Children,
+  type ComponentProps,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   ArrowsClockwise,
+  CaretRight,
   ChatCircleText,
   Crown,
   Diamond,
@@ -18,6 +28,7 @@ import {
   Star,
   Trash,
   UploadSimple,
+  Warning,
 } from '@phosphor-icons/react'
 import {
   EVENT_LABEL,
@@ -71,6 +82,12 @@ import { ConditionBuilder } from '../alerts/ConditionBuilder'
 import {
   serializeClauses,
   defaultClauseForEvent,
+  clauseOptionsForEvent,
+  defaultLookCondition,
+  eventCarries,
+  eventPlural,
+  impossibleReason,
+  ruleInWords,
   type AlertPlatform,
 } from '../alerts/platform-events'
 import { chanceOf, plainPriority, withChance, withPriority } from '../../lib/look-weight'
@@ -1146,7 +1163,22 @@ function condKind(c: Condition | null): CondKind {
       return 'amount'
   }
 }
-function newCondition(k: Exclude<CondKind, 'always'>): Condition {
+/**
+ * The plain conditions the select offers for an event: only what its alerts carry (a follow has no
+ * message, a raid no tier). The one a saved look already uses always stays, so it still shows.
+ */
+function condKindsFor(event: EventKey, current: CondKind): CondKind[] {
+  const has = eventCarries(event)
+  const out: CondKind[] = ['always']
+  // A sub's amount is its months, which has its own entry.
+  if (has.amount && !has.months) out.push('amount')
+  if (has.months) out.push('months')
+  if (has.message) out.push('message')
+  if (has.tier) out.push('tier')
+  if (current !== 'always' && !out.includes(current)) out.push(current)
+  return out
+}
+function newCondition(k: Exclude<CondKind, 'always'>, event: EventKey): Condition {
   switch (k) {
     case 'months':
       return { type: 'months_at_least', months: 12 }
@@ -1155,8 +1187,12 @@ function newCondition(k: Exclude<CondKind, 'always'>): Condition {
     case 'tier':
       return { type: 'tier_at_least', tier: 2 }
     default:
-      return { type: 'amount_at_least', value: 1000, currency: null }
+      return { type: 'amount_at_least', value: amountStart(event), currency: null }
   }
+}
+function amountStart(event: EventKey): number {
+  const c = defaultLookCondition(event)
+  return c?.type === 'amount_at_least' ? c.value : 1000
 }
 const SIMPLE_CONDITIONS: Array<Condition['type']> = [
   'amount_at_least',
@@ -1210,6 +1246,17 @@ export function conditionText(c: Condition | null): string {
   }
 }
 
+/** What a look plays for, short: "Amount ≥ 1,000 · Twitch" (the platform is part of its rule). */
+export function lookSummary(v: Pick<DesignVariation, 'condition'>): string {
+  const base = withoutPlatform(v.condition)
+  const on = onlyOn(v.condition)
+  const parts = [
+    base ? conditionText(base).replace(/^Has a message/, 'With a message') : '',
+    on ? (PLATFORM_NAME[on] ?? on) : '',
+  ].filter(Boolean)
+  return parts.length > 0 ? parts.join(' · ') : 'Every one'
+}
+
 /** "Variation 3": the name a new look gets. It says nothing, so lists show what it plays for. */
 const isAutoName = (name: string) => !name.trim() || /^Variation \d+$/.test(name.trim())
 
@@ -1253,22 +1300,121 @@ export function nextVariationNumber(looks: readonly { name: string }[]): number 
 export const hasOwnName = (v: Pick<DesignVariation, 'name' | 'condition'>): boolean =>
   !isAutoName(v.name) && v.condition !== null
 
+const capitalize = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+const platformOf = (c: Condition | null, fallback?: AlertPlatform): AlertPlatform | undefined => {
+  const on = onlyOn(c)
+  return on === 'twitch' || on === 'youtube' || on === 'kick' ? on : fallback
+}
+/** A look whose rule its event can never match: it is kept as saved, and says so. */
+export function NeverPlays({ reason }: { reason: string }) {
+  return (
+    <p
+      role="status"
+      data-testid="never-plays"
+      className="m-0 flex items-start gap-1.5 rounded-control bg-warn-soft px-2.5 py-1.5 text-[13.5px] font-medium text-warn"
+    >
+      <Warning size={15} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
+      <span>This look never plays: {reason}.</span>
+    </p>
+  )
+}
+
+/**
+ * The top of the Look tab: when the selected look plays, in words, with a link to the When tab where
+ * the rule is set; and a warning when the rule is one the event can never match.
+ */
+export function PlaysWhen({
+  look,
+  event,
+  platform,
+  onChange,
+}: {
+  look: Pick<DesignVariation, 'condition'>
+  event: EventKey
+  /** The platform the event is edited for (a Kick gift is KICKs, not bits). */
+  platform?: AlertPlatform
+  onChange: () => void
+}) {
+  const never = impossibleReason(look.condition, event)
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="plays-when">
+      <p className="m-0 flex flex-wrap items-baseline gap-x-2 text-[14.5px] text-text-2">
+        <span className="min-w-0">
+          <span className="font-semibold text-text">Plays when:</span>{' '}
+          {ruleInWords(look.condition, event, platformOf(look.condition, platform))}
+        </span>
+        <button
+          type="button"
+          onClick={onChange}
+          className="fc-press -my-1 min-h-8 shrink-0 rounded-[6px] px-1 text-[14.5px] font-semibold text-accent-text underline-offset-2 hover:underline max-lg:min-h-9"
+        >
+          Change<span className="sr-only"> when this look plays</span>
+        </button>
+      </p>
+      {never && <NeverPlays reason={never} />}
+    </div>
+  )
+}
+
+/**
+ * The Chance number: a whole number from 0 to 1000. It can be cleared while typing a new one;
+ * an empty or invalid box goes back to the saved number when the field is left.
+ */
+function ChanceInput({
+  value,
+  onCommit,
+  ...rest
+}: {
+  value: number
+  onCommit: (n: number) => void
+} & Omit<ComponentProps<typeof Input>, 'value' | 'onChange' | 'type' | 'min' | 'max'>) {
+  const [draft, setDraft] = useState<string | null>(null)
+  return (
+    <Input
+      {...rest}
+      type="number"
+      min={0}
+      max={1000}
+      value={draft ?? String(value)}
+      onChange={(e) => {
+        const raw = e.target.value
+        if (raw === '' || !Number.isFinite(Number(raw))) return setDraft('')
+        const n = Math.max(0, Math.min(1000, Math.round(Number(raw))))
+        setDraft(String(n))
+        onCommit(n)
+      }}
+      onBlur={() => setDraft(null)}
+    />
+  )
+}
+
 /** One look's name, platform and condition. */
 function VariationEditor({
   v,
   event,
-  defaultName,
   platform,
   onChange,
+  onDone,
+  takeFocus,
 }: {
   v: DesignVariation
   event: EventKey
-  defaultName: string
   /** The platform the event is edited for (event-aware wording of the conditions). */
   platform: AlertPlatform
   onChange: (v: DesignVariation) => void
+  /** Folds the card back to its one line (every edit is already in the design). */
+  onDone: () => void
+  takeFocus?: (() => boolean) | undefined
 }) {
-  const chanceId = useId()
+  const moreId = useId()
+  const top = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (takeFocus?.()) top.current?.querySelector<HTMLElement>('select, input')?.focus()
+    // Only when the card opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  // Name, priority and chance are rarely needed: folded away until asked for or already set.
+  const [more, setMore] = useState(() => hasOwnName(v) || chanceOf(v) !== 1)
   const only = onlyOn(v.condition)
   const base = withoutPlatform(v.condition)
   const choices = onlyOnChoices(event)
@@ -1281,77 +1427,52 @@ function VariationEditor({
     onChange({ ...v, condition: c, priority: priorityFor(c, Math.max(-100, plain)) })
   }
   const kind = condKind(base)
+  const never = impossibleReason(v.condition, event)
+  // A follow has no amount or message to compare: it is told by platform (Only on), nothing else.
+  const canAddCondition = clauseOptionsForEvent(event, platform).some(
+    (o) => o.type !== 'platform_is',
+  )
   // One plain condition is the select below; several clauses (or a saved match-any rule) are
   // the clause builder's, so a look with more than the select can show is never misread.
   const simple = base === null || isSimple(base)
   const setClauses = (c: Condition | null) =>
     setCondition(c?.type === 'all' && c.of.length === 1 && isSimple(c.of[0]!) ? c.of[0]! : c)
   return (
-    <div className="mt-3 grid grid-cols-1 gap-2">
-      <Field
-        label="Name"
-        hint={
-          isAutoName(v.name) && v.condition !== null
-            ? `Until you name it, the list calls this look “${lookTitle(v)}”.`
-            : undefined
-        }
-      >
-        {(p) => (
-          <Input
-            {...p}
-            value={v.name}
-            maxLength={40}
-            onChange={(e) => onChange({ ...v, name: e.target.value })}
-          />
-        )}
-      </Field>
-      {choices.length > 0 && (
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[14px] font-semibold text-text-2">Only on</span>
-          <Segmented
-            label="Only on"
-            even
-            value={only ?? 'all'}
-            options={[
-              { value: 'all', label: 'All' },
-              ...choices.map((c) => ({ value: c, label: PLATFORM_NAME[c] ?? c })),
-            ]}
-            onChange={(val) => {
-              if (val === 'all') {
-                // A look for all platforms needs a reason to play: its own condition.
-                setCondition(base ?? defaultClauseForEvent(event, platform), null)
-              } else setCondition(base, val)
-            }}
-          />
-          <p className="m-0 text-[13px] text-text-3">
-            {only
-              ? `This look plays only for ${PLATFORM_NAME[only] ?? only} ${label}s. Other platforms fall back to “${defaultName}”.`
-              : 'This look plays on every platform when its condition matches.'}
-          </p>
-        </div>
+    <div ref={top} className="grid grid-cols-1 gap-2.5 border-t border-line px-3 pt-3 pb-3">
+      {never && <NeverPlays reason={never} />}
+      {!canAddCondition && (
+        <p className="m-0 text-[13px] text-text-3" data-testid="when-platform-only">
+          {capitalize(eventPlural(event))} carry no amount or message, so a look for them is told by
+          platform: pick one in Only on.
+        </p>
       )}
       {simple ? (
         <>
-          <Field label="Plays when">
-            {(p) => (
-              <Select
-                {...p}
-                value={kind}
-                onChange={(e) => {
-                  const k = e.target.value as CondKind
-                  setCondition(k === 'always' ? null : newCondition(k))
-                }}
-              >
-                {(Object.keys(COND_LABEL) as CondKind[])
-                  .filter((k) => k !== 'always' || only)
-                  .map((k) => (
-                    <option key={k} value={k}>
-                      {COND_LABEL[k]}
-                    </option>
-                  ))}
-              </Select>
-            )}
-          </Field>
+          {(canAddCondition || base !== null) && (
+            <Field label="Plays when">
+              {(p) => (
+                <Select
+                  {...p}
+                  value={kind}
+                  onChange={(e) => {
+                    const k = e.target.value as CondKind
+                    // A follow look with no rule left is told by platform, so it keeps one.
+                    if (k === 'always')
+                      setCondition(null, only ?? (canAddCondition ? null : (choices[0] ?? null)))
+                    else setCondition(newCondition(k, event))
+                  }}
+                >
+                  {condKindsFor(event, kind)
+                    .filter((k) => k !== 'always' || only || !canAddCondition)
+                    .map((k) => (
+                      <option key={k} value={k}>
+                        {COND_LABEL[k]}
+                      </option>
+                    ))}
+                </Select>
+              )}
+            </Field>
+          )}
           {base?.type === 'amount_at_least' && (
             <Field label="Amount">
               {(p) => (
@@ -1407,7 +1528,7 @@ function VariationEditor({
               )}
             </Field>
           )}
-          {base !== null && (
+          {base !== null && canAddCondition && (
             <Button
               size="sm"
               variant="ghost"
@@ -1432,46 +1553,109 @@ function VariationEditor({
           />
         </div>
       )}
-      <Field label="Priority" hint="When several looks match, the highest wins.">
-        {(p) => (
-          <Input
-            {...p}
-            type="number"
-            min={-100}
-            max={100}
-            value={plainPriority(v)}
-            onChange={(e) => onChange(withPriority(v, Number(e.target.value) || 0))}
+      {choices.length > 0 && (
+        <Field
+          label="Only on"
+          hint={
+            only
+              ? `Plays only for ${PLATFORM_NAME[only] ?? only} ${label}s. Other platforms do not use this look.`
+              : 'Plays on every platform when the rule matches.'
+          }
+        >
+          {(p) => (
+            <Select
+              {...p}
+              value={only ?? 'all'}
+              onChange={(e) => {
+                const val = e.target.value as Platform | 'all'
+                if (val === 'all') {
+                  // A look for all platforms needs a reason to play: its own condition.
+                  setCondition(
+                    base ?? (canAddCondition ? defaultClauseForEvent(event, platform) : null),
+                    null,
+                  )
+                } else setCondition(base, val)
+              }}
+            >
+              {/* A follow look for every platform would have no rule at all, so it is for one. */}
+              {(canAddCondition || v.condition === null || !only) && (
+                <option value="all">All platforms</option>
+              )}
+              {choices.map((c) => (
+                <option key={c} value={c}>
+                  {PLATFORM_NAME[c] ?? c}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      )}
+      <div className="flex flex-col gap-2">
+        <button
+          type="button"
+          aria-expanded={more}
+          aria-controls={moreId}
+          onClick={() => setMore((m) => !m)}
+          className="fc-press -mx-1 flex min-h-9 items-center gap-1.5 self-start rounded-[8px] px-1 text-[14px] font-semibold text-text-2 hover:text-text"
+        >
+          <CaretRight
+            size={13}
+            weight="bold"
+            aria-hidden="true"
+            className={cx(
+              'transition-transform duration-150 ease-out motion-reduce:transition-none',
+              more && 'rotate-90',
+            )}
           />
+          More options
+        </button>
+        {more && (
+          <div id={moreId} className="grid grid-cols-1 gap-2.5">
+            <Field
+              label="Name"
+              hint="Optional. The list shows when the look plays; a name shows instead."
+            >
+              {(p) => (
+                <Input
+                  {...p}
+                  value={v.name}
+                  maxLength={40}
+                  onChange={(e) => onChange({ ...v, name: e.target.value })}
+                />
+              )}
+            </Field>
+            <div className="grid grid-cols-2 gap-2.5">
+              <Field label="Priority" hint="When several looks match, the highest wins.">
+                {(p) => (
+                  <Input
+                    {...p}
+                    type="number"
+                    min={-100}
+                    max={100}
+                    value={plainPriority(v)}
+                    onChange={(e) => onChange(withPriority(v, Number(e.target.value) || 0))}
+                  />
+                )}
+              </Field>
+              <Field
+                label="Chance"
+                hint="Looks with the same priority share the alerts by this number: 1 each is an equal share, and 0 never plays while another look has a chance. Up to 1000."
+              >
+                {(p) => (
+                  <ChanceInput
+                    {...p}
+                    value={chanceOf(v)}
+                    onCommit={(n) => onChange(withChance(v, n))}
+                  />
+                )}
+              </Field>
+            </div>
+          </div>
         )}
-      </Field>
-      <Range
-        label="Chance"
-        value={chanceOf(v)}
-        min={0}
-        max={Math.max(100, chanceOf(v))}
-        format={(n) => (n === 1 ? 'Equal' : n === 0 ? 'Never' : String(n))}
-        onChange={(n) => onChange(withChance(v, n))}
-      />
-      <div className="flex items-center gap-2 text-[14px] text-text-3">
-        <label htmlFor={chanceId}>Exact chance (0 to 1000)</label>
-        <div className="w-24">
-          <Input
-            id={chanceId}
-            type="number"
-            min={0}
-            max={1000}
-            value={chanceOf(v)}
-            onChange={(e) =>
-              e.target.value !== '' && onChange(withChance(v, Number(e.target.value)))
-            }
-          />
-        </div>
       </div>
-      <p className="m-0 text-[13px] text-text-3">
-        Looks with the same priority share the alerts by this number. While all of them are at
-        Equal, the first one in the list plays; give any of them another number and they share by
-        the numbers. Never skips this look while another has a chance.
-      </p>
+      <Button variant="outline" size="sm" className="justify-self-end" onClick={onDone}>
+        Done
+      </Button>
     </div>
   )
 }
@@ -1488,6 +1672,7 @@ export function WhenSection({
   interrupt,
   scope,
   platform,
+  takeFocus,
 }: {
   event: EventKey
   variations: DesignVariation[]
@@ -1496,6 +1681,8 @@ export function WhenSection({
   onAdd: () => void
   onRemove: (i: number) => void
   onChange: (i: number, v: DesignVariation) => void
+  /** True once when the look being opened was just added from the list: its first control takes focus. */
+  takeFocus?: () => boolean
   /** The Alerts page: whether this event's alerts cut the one on screen short (a rule setting). */
   interrupt?:
     | {
@@ -1518,6 +1705,28 @@ export function WhenSection({
 }) {
   const noteId = useId()
   const titles = lookTitles(variations)
+  // One look is open at a time. Arriving with a look picked (the Change link on the Look tab)
+  // opens it; a look just added opens at once.
+  const [openId, setOpenId] = useState<string | null>(() => {
+    const v = variations[selected]
+    return v && v.condition !== null ? v.id : null
+  })
+  const listRef = useRef<HTMLUListElement>(null)
+  const seen = useRef(variations.length)
+  const seenSelected = useRef(selected)
+  useEffect(() => {
+    const v = variations[selected]
+    // A look added, or another one picked in the list on the left: its card is the open one.
+    if (
+      (variations.length > seen.current || selected !== seenSelected.current) &&
+      v &&
+      v.condition !== null
+    )
+      setOpenId(v.id)
+    else if (selected !== seenSelected.current && v) setOpenId(null)
+    seen.current = variations.length
+    seenSelected.current = selected
+  }, [variations, selected])
   return (
     <div className="flex flex-col gap-3">
       {scope && scope.shown.length > 0 && (
@@ -1550,57 +1759,121 @@ export function WhenSection({
           <p className="m-0 pt-1 text-[13px] text-text-3">Applies to every look of this rule.</p>
         </fieldset>
       )}
-      <p className="text-[14.5px] text-text-3">
-        Variations play a different look for some events, like a bigger alert for big tips. The most
-        specific match wins.
+      <p className="m-0 flex items-center gap-1 text-[14.5px] text-text-2">
+        Choose when each look plays.
+        <InfoTip label="About variations">
+          Variations play a different look for some events, like a bigger alert for big tips. The
+          most specific match wins; the normal look plays when nothing else matches.
+        </InfoTip>
       </p>
-      <ul className="flex flex-col gap-2">
-        {variations.map((v, i) => (
-          <li
-            key={v.id}
-            className={cx(
-              'rounded-[12px] border p-3',
-              i === selected ? 'border-accent-line bg-accent-soft' : 'border-line bg-surface-2',
-            )}
-          >
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => onSelect(i)}
-                className="min-w-0 flex-1 truncate text-left text-[14.5px] font-semibold text-text"
-                aria-pressed={i === selected}
-              >
-                {titles[i] ?? v.name}
-              </button>
-              {hasOwnName(v) && (
-                <span className="shrink-0 text-[13.5px] text-text-3">
-                  {conditionText(v.condition)}
-                </span>
+      <ul ref={listRef} className="m-0 flex list-none flex-col gap-2 p-0">
+        {variations.map((v, i) => {
+          const special = v.condition !== null
+          const open = special && openId === v.id
+          const never = impossibleReason(v.condition, event)
+          const name = titles[i] ?? v.name
+          const toggle = () => {
+            if (!special) return onSelect(i)
+            if (open) return setOpenId(null)
+            onSelect(i)
+            setOpenId(v.id)
+          }
+          return (
+            <li
+              key={v.id}
+              data-look-open={open ? 'true' : undefined}
+              className={cx(
+                'overflow-hidden rounded-[12px] border bg-surface-2',
+                open || (i === selected && !special) ? 'border-line-strong' : 'border-line',
               )}
-              {v.condition !== null && (
-                <IconButton
-                  size="sm"
-                  variant="danger-ghost"
-                  label={`Remove ${titles[i] ?? v.name}`}
-                  onClick={() => onRemove(i)}
+            >
+              <div className="flex items-center">
+                <button
+                  type="button"
+                  onClick={toggle}
+                  {...(special ? { 'aria-expanded': open } : { 'aria-pressed': i === selected })}
+                  className={cx(
+                    'fc-press flex min-h-11 min-w-0 flex-1 items-center gap-2 px-3 text-left text-[14.5px]',
+                    'hover:bg-surface-3 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
+                  )}
                 >
-                  <Trash size={14} />
-                </IconButton>
+                  {special ? (
+                    <CaretRight
+                      size={13}
+                      weight="bold"
+                      aria-hidden="true"
+                      className={cx(
+                        'shrink-0 text-text-3 transition-transform duration-150 ease-out motion-reduce:transition-none',
+                        open && 'rotate-90',
+                      )}
+                    />
+                  ) : (
+                    <span className="w-[13px] shrink-0" aria-hidden="true" />
+                  )}
+                  {special ? (
+                    <span className="min-w-0 flex-1 truncate">
+                      {hasOwnName(v) ? (
+                        <>
+                          <span className="font-semibold text-text">{v.name}</span>{' '}
+                          <span className="text-text-3">{lookSummary(v)}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-text-3">Plays when</span>{' '}
+                          <span className="font-semibold text-text">
+                            {lookSummary(v)}
+                            {/\s\(\d+\)$/.exec(name)?.[0] ?? ''}
+                          </span>
+                        </>
+                      )}
+                    </span>
+                  ) : (
+                    <span className="min-w-0 flex-1 truncate">
+                      <span className="font-semibold text-text">Normal look</span>{' '}
+                      <span className="text-text-3">plays when nothing else matches</span>
+                    </span>
+                  )}
+                  {never && (
+                    <span
+                      role="img"
+                      aria-label={`This look never plays: ${never}`}
+                      className="flex shrink-0 text-warn"
+                    >
+                      <Warning size={15} weight="fill" aria-hidden="true" />
+                    </span>
+                  )}
+                </button>
+                {special && (
+                  <IconButton
+                    size="sm"
+                    variant="danger-ghost"
+                    label={`Remove ${name}`}
+                    className="mr-1 shrink-0"
+                    onClick={() => onRemove(i)}
+                  >
+                    <Trash size={14} />
+                  </IconButton>
+                )}
+              </div>
+              {open && (
+                <VariationEditor
+                  v={v}
+                  event={event}
+                  platform={platform}
+                  onChange={(next) => onChange(i, next)}
+                  onDone={() => {
+                    // The Done button goes away with the fold: keep the keyboard on this row.
+                    listRef.current
+                      ?.querySelector<HTMLButtonElement>('[data-look-open] button[aria-expanded]')
+                      ?.focus()
+                    setOpenId(null)
+                  }}
+                  takeFocus={takeFocus}
+                />
               )}
-            </div>
-            {i === selected && v.condition !== null && (
-              <VariationEditor
-                v={v}
-                event={event}
-                defaultName={
-                  variations.find((x) => x.condition === null)?.name ?? 'the default look'
-                }
-                platform={platform}
-                onChange={(next) => onChange(i, next)}
-              />
-            )}
-          </li>
-        ))}
+            </li>
+          )
+        })}
       </ul>
       {interrupt && interrupt.state !== 'none' && (
         <div className="flex flex-col gap-1 rounded-[12px] border border-line bg-surface-2 p-3">
@@ -1622,7 +1895,7 @@ export function WhenSection({
       {variations.length < 10 && (
         <Button
           size="sm"
-          variant="secondary"
+          variant="outline"
           icon={<Plus size={14} />}
           onClick={onAdd}
           className="self-start"

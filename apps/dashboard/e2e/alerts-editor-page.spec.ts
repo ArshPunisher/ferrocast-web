@@ -181,10 +181,10 @@ test.describe('what only the old rule editor had, now in the When tab', () => {
     await events(page).getByRole('button', { name: /^Tip/ }).first().click()
     await page.getByRole('tab', { name: 'When' }).click()
     await page.getByRole('button', { name: 'Add a variation' }).last().click()
-    // The default look has no chance; the new variation starts at Equal.
-    const chance = page.getByRole('slider', { name: 'Chance' })
+    // The default look has no chance; the new variation starts at 1 (an equal share), under More options.
+    await page.getByRole('button', { name: 'More options' }).click()
+    const chance = page.getByLabel('Chance', { exact: true })
     await expect(chance).toHaveValue('1')
-    await expect(page.getByText('Equal', { exact: true })).toBeVisible()
     await chance.fill('7')
     await expect(chance).toHaveValue('7')
     await page.getByLabel('Priority').fill('9')
@@ -200,11 +200,12 @@ test.describe('what only the old rule editor had, now in the When tab', () => {
     // The page reopened on your copy: pick the variation again, then Equal.
     await events(page).getByRole('button', { name: /^Tip/ }).first().click()
     await events(page)
-      .getByRole('button', { name: /^Amount ≥ 1,000/ })
+      .getByRole('button', { name: /^Amount ≥ 500/ })
       .click()
     await page.getByRole('tab', { name: 'When' }).click()
-    await expect(page.getByRole('slider', { name: 'Chance' })).toHaveValue('7')
-    await page.getByRole('slider', { name: 'Chance' }).fill('1')
+    // A look with its own chance opens with More options already shown.
+    await expect(page.getByLabel('Chance', { exact: true })).toHaveValue('7')
+    await page.getByLabel('Chance', { exact: true }).fill('1')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText('Design saved.')).toBeVisible()
     const after = await demo<Record<string, unknown>[]>(
@@ -275,10 +276,12 @@ test.describe('what only the old rule editor had, now in the When tab', () => {
     await open(page, 'alerts/follow')
     await page.getByRole('tab', { name: 'When' }).click()
     await page.getByRole('button', { name: 'Add a variation' }).last().click()
-    const only = page.getByRole('radiogroup', { name: 'Only on' })
-    await only.getByText('Twitch', { exact: true }).click()
-    await page.getByLabel('Plays when').selectOption({ label: 'Every one' })
-    await only.getByText('All', { exact: true }).click()
+    // A follow look starts as a Twitch look (a follow has no amount or message to tell it by), and
+    // can only be moved to another platform, never to "All" with no rule at all.
+    const only = page.getByLabel('Only on')
+    await expect(only).toHaveValue('twitch')
+    await expect(only.locator('option')).toHaveText(['Twitch', 'Kick'])
+    await expect(page.getByLabel('Plays when')).toHaveCount(0)
     await expect(page.getByLabel('Amount', { exact: true })).toHaveCount(0)
   })
   // Review #24a: Move up on the second look disables it (it is now first); focus fell to the page.

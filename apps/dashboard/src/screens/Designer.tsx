@@ -107,6 +107,8 @@ import { mergePlatformLooks, platformLookCount } from '../lib/platform-looks'
 import { migrateRuleChance } from '../lib/rule-chance'
 import {
   connectedAlertPlatforms,
+  defaultLookCondition,
+  defaultLookPlatform,
   resolvePlatformRule,
   type AlertPlatform,
 } from '../components/alerts/platform-events'
@@ -115,6 +117,7 @@ import { MotionSection, type MotionStage } from '../components/design/motion'
 import {
   CssSection,
   LookSection,
+  PlaysWhen,
   SoundSection,
   StyleSection,
   TextSection,
@@ -559,17 +562,25 @@ export function AlertDesigner({
         EVENT_SOURCES[ev].includes(platform)
           ? platform
           : null
-      const condition: Condition = only
-        ? { type: 'platform_is', platform: only }
-        : hasAmount(ev)
-          ? { type: 'amount_at_least', value: 1000, currency: null }
-          : { type: 'has_message' }
+      // A follow carries nothing to compare, so its new look is for a platform that has none yet;
+      // every other event starts with a rule it can carry (a tip over 500, a sub at tier 2).
+      const target =
+        only ??
+        (defaultLookCondition(ev) === null
+          ? defaultLookPlatform(
+              ev,
+              vs.map((v) => onlyOn(v.condition)),
+            )
+          : null)
+      const condition: Condition = target
+        ? { type: 'platform_is', platform: target }
+        : (defaultLookCondition(ev) ?? { type: 'has_message' })
       return [
         ...vs,
         {
           id: newLookId(ev),
-          name: only
-            ? `${FILTER_LABEL[only]} ${EVENT_LABEL[ev].toLowerCase()}`
+          name: target
+            ? `${FILTER_LABEL[target]} ${EVENT_LABEL[ev].toLowerCase()}`
             : `Variation ${nextVariationNumber(vs)}`,
           condition,
           priority: priorityFor(condition, vs.length * 5),
@@ -578,6 +589,16 @@ export function AlertDesigner({
       ]
     })
     setVi(variations.length)
+  }
+  // "Add look" in the list on the left: the right panel moves to the When tab, where the new look is
+  // open and its first control has the keyboard, so nobody has to hunt for where its rule is set.
+  const [whenAsked, setWhenAsked] = useState(0)
+  const focusNewLook = useRef(false)
+  const addLookFromList = () => {
+    focusNewLook.current = true
+    window.setTimeout(() => (focusNewLook.current = false), 2000)
+    setWhenAsked((n) => n + 1)
+    addVariation()
   }
   const removeVariation = (i: number) => {
     editVariations((vs) => vs.filter((_, k) => k !== i))
@@ -1332,7 +1353,7 @@ export function AlertDesigner({
       look={index}
       onEvent={openEvent}
       onLook={setVi}
-      onAddLook={addVariation}
+      onAddLook={addLookFromList}
       onMoveLook={(from, to) => {
         const fi = variations.findIndex((x) => x.id === from)
         const ti = variations.findIndex((x) => x.id === to)
@@ -1400,7 +1421,7 @@ export function AlertDesigner({
         </button>
       ))}
       {variations.length < 10 && (
-        <IconButton size="sm" variant="ghost" label="Add a variation" onClick={addVariation}>
+        <IconButton size="sm" variant="ghost" label="Add a variation" onClick={addLookFromList}>
           <Plus size={14} />
         </IconButton>
       )}
@@ -1485,9 +1506,25 @@ export function AlertDesigner({
             selected={index}
             onSelect={setVi}
             onAdd={addVariation}
+            takeFocus={() => {
+              const ask = focusNewLook.current
+              focusNewLook.current = false
+              return ask
+            }}
             onRemove={removeVariation}
             onChange={(i, v) => editVariations((vs) => vs.map((x, k) => (k === i ? v : x)))}
           />
+        }
+        whenAsked={whenAsked}
+        playsWhen={(change) =>
+          !rm && variations.length > 1 && variations[index] ? (
+            <PlaysWhen
+              look={variations[index]}
+              event={ev}
+              platform={whenPlatform}
+              onChange={change}
+            />
+          ) : null
         }
         brand={
           <>
@@ -1925,6 +1962,8 @@ function StageView({
   when,
   customCode,
   brand,
+  playsWhen,
+  whenAsked,
 }: {
   eventSelect: React.ReactNode
   /** Wide screens: every event with its looks, in place of the dropdown. */
@@ -1942,6 +1981,10 @@ function StageView({
   when: React.ReactNode
   customCode: React.ReactNode
   brand: React.ReactNode
+  /** When the selected look plays, in words, with a link that opens the When tab. */
+  playsWhen: (change: () => void) => React.ReactNode
+  /** Counts up each time something asks for the When tab (Add look in the list). */
+  whenAsked: number
 }) {
   const [tab, setTab] = useState<TabId>('look')
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -1961,6 +2004,13 @@ function StageView({
     setTab(t)
     if (phone) setSheetOpen(true)
   }
+  const asked = useRef(whenAsked)
+  useEffect(() => {
+    if (whenAsked === asked.current) return
+    asked.current = whenAsked
+    setTab('when')
+    if (phone) setSheetOpen(true)
+  }, [whenAsked, phone])
   const body = (
     <div className="flex flex-col gap-4 p-4">
       {props.ruleMode && (tab === 'look' || tab === 'text') && (
@@ -1972,6 +2022,7 @@ function StageView({
           your alert design.
         </p>
       )}
+      {tab === 'look' && playsWhen(() => pick('when'))}
       {tab === 'look' && brand}
       {tab === 'look' && <LookSection {...props} />}
       {tab === 'look' && !props.ruleMode && <StyleSection {...props} />}
