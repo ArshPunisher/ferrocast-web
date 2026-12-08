@@ -6,7 +6,6 @@ import { useState } from 'react'
 import { Check, Crown, EnvelopeSimple, SignOut } from '@phosphor-icons/react'
 import {
   PLATFORM_LABEL,
-  accountIsPro,
   type AccountPlatform,
   type AccountView,
   type ProView,
@@ -14,8 +13,14 @@ import {
 import { Badge, BrandIcon, Button, Dialog, Skeleton, cx, toast } from '@ferrocast/ui'
 import { done, useAction, useClient } from '../lib/hooks'
 import { useLive } from '../lib/store'
-import { useAccount, useAccountLoadFailed } from '../lib/account-status'
-import { isTestGrant, useProStatus } from '../lib/pro-status'
+import { useAccount, useAccountAt, useAccountLoadFailed } from '../lib/account-status'
+import { isTestGrant, useProLiveAt, useProStatus } from '../lib/pro-status'
+import {
+  accountProOf,
+  effectivePro,
+  isEffectivePro,
+  isSameSubscription,
+} from '../lib/effective-pro'
 import { Group, Row } from './settings-kit'
 import { useConnect } from './accounts'
 import { stateCopy } from './StatusStrip'
@@ -186,36 +191,31 @@ export function renewalLine(p: ProView): string {
 
 const FEATURES = 'Cloud bot, AI replies, recaps and voices.'
 
-const PRO_STATUSES: ReadonlySet<string> = new Set<ProView['status']>([
-  'none',
-  'created',
-  'authenticated',
-  'active',
-  'pending',
-  'halted',
-  'past_due',
-  'paused',
-  'cancelled',
-  'completed',
-  'expired',
-])
-
-function toProStatus(s: string | null | undefined, fallback: ProView['status']): ProView['status'] {
-  return s && PRO_STATUSES.has(s) ? (s as ProView['status']) : fallback
-}
-
-function resolvePlanCardPro(pro: ProView | null, account: AccountView | null) {
-  const accountPro = account?.state === 'signed_in' ? (account.pro ?? null) : null
-  const sameSub = !!pro?.subscription_id && pro.subscription_id === accountPro?.subscription_id
-  const isPro = sameSub ? !!accountPro?.active : !!pro?.active || accountIsPro(account)
-  return { isPro, sameSub, accountPro }
+function resolvePlanCardPro(
+  pro: ProView | null,
+  account: AccountView | null,
+  opts: { proLiveAt: number; accountAt: number },
+) {
+  const accountPro = accountProOf(account)
+  const sameSub = isSameSubscription(pro, accountPro)
+  const eff = effectivePro(pro, accountPro, opts)
+  const isPro = isEffectivePro(pro, account, opts)
+  return {
+    isPro,
+    sameSub,
+    accountPro,
+    eff,
+    liveWins: sameSub && opts.proLiveAt > opts.accountAt,
+  }
 }
 
 /** Whether this PC is Pro (its own plan, or the signed-in account's). */
 export function useIsPro(): boolean {
   const pro = useProStatus()
+  const proLiveAt = useProLiveAt()
   const account = useAccount()
-  return resolvePlanCardPro(pro, account).isPro
+  const accountAt = useAccountAt()
+  return isEffectivePro(pro, account, { proLiveAt, accountAt })
 }
 
 function toPlan() {
@@ -265,16 +265,23 @@ export function accountPlanLine(p: PlanDateLike): string {
 /** The card at the top of Account and Pro: Pro for Pro users, an Upgrade card for the rest. */
 export function PlanCard() {
   const pro = useProStatus()
+  const proLiveAt = useProLiveAt()
   const account = useAccount()
-  const { isPro, sameSub, accountPro } = resolvePlanCardPro(pro, account)
+  const accountAt = useAccountAt()
+  const { isPro, sameSub, accountPro, eff, liveWins } = resolvePlanCardPro(pro, account, {
+    proLiveAt,
+    accountAt,
+  })
   if (!pro && !accountPro)
     return <Skeleton className="h-[102px] rounded-panel" data-testid="plan-card-loading" />
   if (isPro) {
     const line =
       sameSub && accountPro
-        ? accountPlanLine(accountPro)
-        : pro?.active
-          ? renewalLine(pro)
+        ? liveWins && eff
+          ? renewalLine(eff)
+          : accountPlanLine(accountPro)
+        : eff?.active
+          ? renewalLine(eff)
           : accountPro
             ? accountPlanLine(accountPro)
             : ''
@@ -304,26 +311,7 @@ export function PlanCard() {
       </section>
     )
   }
-  // When both hold the same subscription id, project the fresher account status so an active
-  // local cache doesn't misreport "Pro is active" or hide Upgrade after ending on another device.
-  const displayPro: ProView | null =
-    pro && sameSub && accountPro
-      ? {
-          ...pro,
-          active: accountPro.active,
-          pro: accountPro.active,
-          status: toProStatus(accountPro.status, pro.status),
-          plan: accountPro.plan === 'comp' ? null : (accountPro.plan ?? pro.plan),
-          current_end: accountPro.current_end,
-          access_until: accountPro.access_until,
-          cancel_at_period_end: accountPro.cancel_at_period_end,
-          refunded: accountPro.active ? false : pro.refunded,
-          ...((accountPro.gateway ?? pro.gateway) !== undefined
-            ? { gateway: accountPro.gateway ?? pro.gateway ?? null }
-            : {}),
-        }
-      : pro
-  const sale = displayPro ? canBuyPro(displayPro) : false
+  const sale = eff ? canBuyPro(eff) : false
   return (
     <section
       data-testid="upgrade-card"
@@ -336,9 +324,7 @@ export function PlanCard() {
       <div className="min-w-0 flex-1">
         <h3 className="text-[18px] leading-tight font-extrabold text-text">Ferrocast Pro</h3>
         <p className="mt-0.5 text-[15px] text-text-2">
-          {displayPro && !sale
-            ? proSummary(displayPro).text
-            : `${FEATURES} Everything free stays free.`}
+          {eff && !sale ? proSummary(eff).text : `${FEATURES} Everything free stays free.`}
         </p>
       </div>
       {sale && (

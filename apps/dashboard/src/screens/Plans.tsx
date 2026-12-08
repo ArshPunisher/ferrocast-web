@@ -18,14 +18,16 @@ import {
 import { Button, LogoMark, Skeleton } from '@ferrocast/ui'
 import { LoadError } from '../components/Panel'
 import { useClient } from '../lib/hooks'
-import { publishPro, useProStatus, useProStatusFailure } from '../lib/pro-status'
+import { publishPro, useProLiveAt, useProStatus, useProStatusFailure } from '../lib/pro-status'
 import {
   refreshAccount,
   reloadAccount,
   useAccount,
+  useAccountAt,
   useAccountLoadFailed,
   webApi,
 } from '../lib/account-status'
+import { accountProOf, effectivePro, isEffectivePro } from '../lib/effective-pro'
 import { href } from '../lib/router'
 import {
   BillingError,
@@ -50,8 +52,10 @@ import { startSignIn } from '../components/account/parts'
 
 export function Plans() {
   const account = useAccount()
+  const accountAt = useAccountAt()
   const accountFailed = useAccountLoadFailed()
   const proView = useProStatus()
+  const proLiveAt = useProLiveAt()
   const proFailure = useProStatusFailure()
   const web = webApi()
   const [webPrices, setWebPrices] = useState<ProPricesResponse | null>(null)
@@ -71,7 +75,10 @@ export function Plans() {
     }
   }, [web, webTry])
 
-  const pro = (!!proView?.active && !web) || accountIsPro(account)
+  const eff = web ? null : effectivePro(proView, accountProOf(account), { proLiveAt, accountAt })
+  const pro = web
+    ? accountIsPro(account)
+    : isEffectivePro(proView, account, { proLiveAt, accountAt })
   useEffect(() => {
     if (pro) clearPending()
   }, [pro])
@@ -130,8 +137,8 @@ export function Plans() {
           ) : (
             <Skeleton className="h-72" />
           )
-        ) : proView ? (
-          <AppChoose p={proView} />
+        ) : eff ? (
+          <AppChoose p={eff} />
         ) : proFailure.error ? (
           <LoadError error={proFailure.error} onRetry={proFailure.retry} />
         ) : (
@@ -265,7 +272,12 @@ function Choose({
     } catch (e) {
       setPayError(e)
       // Already Pro (another tab, another PC): show it.
-      if (e instanceof ApiError && e.code === 'already_pro') void refreshPro()
+      if (e instanceof ApiError && e.code === 'already_pro')
+        void refreshPro()
+          .then((paid) => {
+            if (!paid) void reloadAccount(true, true)
+          })
+          .catch(() => undefined)
     } finally {
       paying.current = false
       setBusy(false)
@@ -312,7 +324,8 @@ function Choose({
     const paid = v.active || ['authenticated', 'active', 'pending'].includes(v.status)
     if (paid) {
       clearPending()
-      publishPro(v)
+      publishPro(v, { live: true })
+      void reloadAccount(true, true)
     }
     return paid
   }

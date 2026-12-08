@@ -8,6 +8,7 @@ import { PRO_LINE, ProPanelView } from './ProPanel'
 import { href, parseRoute } from '../../lib/router'
 import { setInternational } from '../../lib/international'
 import { accountInitials, proPlanLine, resetProStatus } from '../../lib/pro-status'
+import { resetAccount } from '../../lib/account-status'
 import {
   button,
   click,
@@ -468,6 +469,7 @@ describe('ProSettings interactions', () => {
     await m?.unmount()
     m = null
     for (const t of currentToasts()) dismissToast(t.id)
+    resetAccount()
     resetProStatus()
     setInternational(false)
   })
@@ -559,6 +561,8 @@ describe('ProSettings interactions', () => {
     expect(document.body.textContent).not.toContain('Code DEMO-SAVE20 applied')
 
     await m.unmount()
+    resetAccount()
+    resetProStatus()
     setInternational(true)
     m = await mountDemo(
       <>

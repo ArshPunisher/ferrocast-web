@@ -5,6 +5,7 @@ import { useId, useState } from 'react'
 import { describeError, proApi, type ProPricingSource, type ProView } from '@ferrocast/api'
 import { Button, Input, toast } from '@ferrocast/ui'
 import { useClient } from '../../lib/hooks'
+import { reloadAccount } from '../../lib/account-status'
 import { publishPro } from '../../lib/pro-status'
 import { day, discountApplies, type Discount } from '../pro'
 
@@ -34,7 +35,8 @@ export function CodeInline({
     try {
       const r = await pro.redeem(c)
       if (r.kind === 'grant') {
-        publishPro(r.status as ProView)
+        publishPro(r.status as ProView, { live: true })
+        void reloadAccount(true, true)
         setCode('')
         toast({ tone: 'ok', message: `Pro is on until ${day(r.redeemed.until)}.` })
       } else if (!onDiscount) {

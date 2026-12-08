@@ -37,16 +37,17 @@ import {
   refreshAccount,
   reloadAccount,
   useAccount,
+  useAccountAt,
   useAccountLoadFailed,
   webApi,
 } from '../lib/account-status'
-import { isTestGrant, publishPro, useProStatus } from '../lib/pro-status'
+import { isTestGrant, publishPro, useProLiveAt, useProStatus } from '../lib/pro-status'
+import { effectivePro, isEffectivePro, isSameSubscription } from '../lib/effective-pro'
 import { href } from '../lib/router'
 import { externalLink } from '../lib/external'
 import { internationalOn } from '../lib/international'
 import { BillingError, openBillingPage } from '../components/billing'
 import { day, isForever, pickFutureEnd } from '../components/pro'
-export { isForever }
 import { CodeInline } from '../components/account/CodeInline'
 import { YoutubeCloud } from '../components/account/youtube-cloud'
 import {
@@ -156,15 +157,22 @@ function accountPlanIsComp(p: NonNullable<AccountView['pro']>): boolean {
 const ENDED_STATUSES = new Set(['cancelled', 'completed', 'expired', 'halted'])
 
 function SignedIn({ view }: { view: AccountView }) {
-  const proView = useProStatus()
+  const rawProView = useProStatus()
+  const proLiveAt = useProLiveAt()
+  const accountAt = useAccountAt()
   const [signingOut, setSigningOut] = useState(false)
   const [signOutBusy, setSignOutBusy] = useState(false)
   const web = !!webApi()
-  const sameSub =
-    !web && !!proView?.subscription_id && proView.subscription_id === view.pro?.subscription_id
-  // The account's Pro; in the app this PC's own Pro counts too (unless both carry the same
-  // subscription id, in which case the fresher account copy wins).
-  const pro = accountIsPro(view) || (!web && !sameSub && !!proView?.active)
+  const proView = web
+    ? null
+    : effectivePro(rawProView, view.pro ?? null, { proLiveAt, accountAt })
+  const sameSub = !web && isSameSubscription(rawProView, view.pro ?? null)
+  const liveWins = sameSub && proLiveAt > accountAt
+  // The account's Pro; in the app this PC's own Pro counts too (for matching subscription ids,
+  // effectivePro/isEffectivePro resolves between live PC refresh and fresher account snapshot).
+  const pro = web
+    ? accountIsPro(view)
+    : isEffectivePro(rawProView, view, { proLiveAt, accountAt })
   // An account sub takes priority over an expired PC sub or comp_ grant; an ended account sub
   // for a different subscription must not shadow a paused or past-due subscription on this PC.
   const pcHasRecoverableSub =
@@ -178,9 +186,12 @@ function SignedIn({ view }: { view: AccountView }) {
       (!ENDED_STATUSES.has(view.pro.status ?? '') || !pcHasRecoverableSub))
   )
   // In the app the buttons below act on this PC's subscription, so only claim PC ownership when
-  // the billing card displays this PC's own subscription (for matching ids, prefer view.pro).
+  // the billing card displays this PC's own subscription (for matching ids, prefer view.pro
+  // unless an explicit live Pro call is newer than the latest account snapshot).
   const pcOwnsPlan =
-    !web && !!proView?.subscription_id && !sameSub && (proView.active || !accountHasSub)
+    !web &&
+    !!proView?.subscription_id &&
+    (liveWins || (!sameSub && (proView.active || !accountHasSub)))
   const plan = !pcOwnsPlan && (view.pro?.active || view.pro?.subscription_id) ? view.pro : null
   const planCode = plan ? plan.plan : !web ? proView?.plan : null
   const planName = planCode === 'yearly' ? 'Yearly' : planCode === 'monthly' ? 'Monthly' : 'Pro'
@@ -494,7 +505,7 @@ function Billing({
     try {
       if (web) await refreshAccount(true, true)
       else {
-        publishPro(await proApi(client).refresh())
+        publishPro(await proApi(client).refresh(), { live: true })
         await refreshAccount(true, true)
       }
       setNotice('Status refreshed.')
@@ -511,11 +522,11 @@ function Billing({
     try {
       try {
         const v = await api().cancel()
-        if (!web) publishPro(v)
+        if (!web) publishPro(v, { live: true })
       } catch (e) {
         // Already stopped (another tab, another PC): not an error, just look again.
         if (!(e instanceof ApiError && e.code === 'already_cancelled')) throw e
-        if (!web) publishPro(await proApi(client).refresh())
+        if (!web) publishPro(await proApi(client).refresh(), { live: true })
       }
       await reloadAccount(true, true)
       setConfirm(false)
