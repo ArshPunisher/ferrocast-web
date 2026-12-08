@@ -654,3 +654,33 @@ and an API key can never reach them), and the demo engine implements them.
   dialog is open. Settings › Privacy holds the choice.
 - Demo: `?crash=crash|error|unclean_exit|hang` leaves a report waiting, `&crash_after=<ms>` shows it
   only that long after start, `&crash_send=old|limited|other|fail` sets what Send does, `?crash_setting=always|never` starts the setting there.
+
+## Alert text box: width and lines (needs an engine change before the dashboard can offer it)
+
+Asked by the owner (8 Dec): a long name wraps into three narrow lines. The look has no setting for
+the width of the text box or for how many lines the headline may use (`AlertLook` in
+`packages/api/src/types.ts` and `ferrocast_core::design::AlertLook` have neither; the overlay
+wraps by the card's own width).
+
+**Checked against the engine (4.1.1, `crates/core/src/design.rs`, `crates/server/src/routes/designs.rs`):**
+`AlertLook` has no `deny_unknown_fields`, so a design with extra look fields is **accepted**, but
+`POST/PUT /designs` reads the body into the typed `Design` and stores that, so any field the
+struct does not know is **silently dropped on save**. A dashboard that writes new look fields
+would show them in the demo (which keeps the JSON as is) and lose them on the real app after
+Save. The fields have to exist in the engine first.
+
+Requested (all optional, absent = what plays today):
+
+- `look.text_box?: { width?: "narrow" | "normal" | "wide"; lines?: 1 | 2 | 3 }`, or flat
+  `look.text_width?` and `look.text_lines?`. Absent `width` = today's width. Absent `lines` = no
+  limit as today (the dashboard would offer 2 as the starting value only on a new look).
+- `Design.schema`: a look that uses either field is format 5 (`requiredDesignSchema` in the
+  dashboard); older apps then say "made by a newer Ferrocast" instead of dropping the fields.
+  Designs that do not use them stay at their current schema.
+- Validation: `lines` 1 to 3; `width` one of the three words (or a number of 40 to 100 per cent of
+  the card, if a slider is wanted). Unknown values are refused with a message naming the field.
+- Rendering (overlay, mirrored in `apps/overlays/src/design/alert.ts`): wrap at word boundaries up
+  to `lines`; then shrink the font to fit down to a floor (60 per cent); only then an ellipsis.
+  Never drop part of a name silently.
+
+Nothing of this is built in the dashboard yet; it waits for the engine fields.
