@@ -43,7 +43,11 @@ function setViewportWidth(width: number) {
       ? compact
       : query.includes('min-width: 1024px')
         ? !compact
-        : false
+        : query.includes('min-width: 640px')
+          ? width >= 640
+          : query.includes('max-width: 639px')
+            ? width < 640
+            : false
     return {
       matches,
       media: query,
@@ -123,6 +127,31 @@ function findButton(rootEl: HTMLElement, matcher: string | RegExp): HTMLButtonEl
   })
   if (!hit) throw new Error(`Missing button matching ${String(matcher)}`)
   return hit
+}
+
+function findMenuItem(menu: HTMLElement, matcher: string | RegExp): HTMLButtonElement {
+  const items = [...menu.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]')]
+  const hit = items.find((b) => {
+    const label = b.querySelector('span')?.textContent?.trim() ?? ''
+    const txt = b.textContent?.trim() ?? ''
+    return typeof matcher === 'string'
+      ? label === matcher || txt === matcher
+      : matcher.test(label) || matcher.test(txt)
+  })
+  if (!hit) throw new Error(`Missing menu item matching ${String(matcher)}`)
+  return hit
+}
+
+async function pickMenuOption(
+  trigger: HTMLButtonElement,
+  menuLabel: string,
+  matcher: string | RegExp,
+): Promise<void> {
+  await act(async () => trigger.click())
+  const menu = document.body.querySelector<HTMLElement>(`[role="menu"][aria-label="${menuLabel}"]`)
+  if (!menu) throw new Error(`Missing open menu ${menuLabel}`)
+  const hit = findMenuItem(menu, matcher)
+  await act(async () => hit.click())
 }
 
 function renderStageHarness({
@@ -232,6 +261,15 @@ describe('StageEditor', () => {
       unobserve() {}
       disconnect() {}
     }
+    if (typeof HTMLDialogElement !== 'undefined') {
+      HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) {
+        this.setAttribute('open', '')
+      }
+      HTMLDialogElement.prototype.close ??= function close(this: HTMLDialogElement) {
+        this.removeAttribute('open')
+        this.dispatchEvent(new Event('close'))
+      }
+    }
     HTMLElement.prototype.setPointerCapture = vi.fn()
     HTMLElement.prototype.scrollIntoView = vi.fn()
     setViewportWidth(1280)
@@ -248,37 +286,50 @@ describe('StageEditor', () => {
     vi.restoreAllMocks()
   })
 
-  it('supports zoom presets (Fit, 50%, 100%, 200%) and Ctrl/Cmd +/-/0 shortcuts while skipping inputs', async () => {
+  it('supports zoom presets (Fit, 50%, 100%, 200%) via zoom menu and Ctrl/Cmd +/-/0 shortcuts while skipping inputs', async () => {
     const { host, Harness } = renderStageHarness()
     await act(async () => root!.render(<Harness />))
 
     expect(host.querySelector('[data-testid="stage-size-chip"]')?.textContent).toBe('1920 × 1080')
     const surface = () => host.querySelector<HTMLElement>('[data-canvas-surface]')!
     const zoomReadout = () => host.querySelector('[data-testid="stage-zoom-percent"]')?.textContent
+    const zoomMenuBtn = () => findButton(host, 'Zoom presets')
+    const isFitChecked = async () => {
+      await act(async () => zoomMenuBtn().click())
+      const menu = document.body.querySelector<HTMLElement>('[role="menu"][aria-label="Zoom presets"]')!
+      const fitChecked = findMenuItem(menu, 'Fit').getAttribute('aria-checked')
+      await act(async () => {
+        menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      })
+      return fitChecked === 'true'
+    }
+
     expect(surface().className).toContain('fc-stage-fit-canvas')
     expect(surface().closest('.fc-stage-fit-wrap')).not.toBeNull()
     expect(surface().style.aspectRatio).toMatch(/1920\s*\/\s*1080/)
+    expect(await isFitChecked()).toBe(true)
+    expect(document.activeElement).toBe(zoomMenuBtn())
 
-    // Click explicit presets: 50%, 100%, 200%, Fit
-    await act(async () => findButton(host, '50%').click())
+    // Pick explicit presets from Zoom menu: 50%, 100%, 200%, Fit
+    await pickMenuOption(zoomMenuBtn(), 'Zoom presets', '50%')
     expect(surface().className).not.toContain('fc-stage-fit-canvas')
     expect(surface().closest('.fc-stage-fit-wrap')).toBeNull()
     expect(surface().style.width).toBe('960px')
     expect(surface().style.height).toBe('540px')
     expect(zoomReadout()).toBe('50%')
 
-    await act(async () => findButton(host, '100%').click())
+    await pickMenuOption(zoomMenuBtn(), 'Zoom presets', '100%')
     expect(surface().style.width).toBe('1920px')
     expect(surface().style.height).toBe('1080px')
     expect(zoomReadout()).toBe('100%')
 
-    await act(async () => findButton(host, '200%').click())
+    await pickMenuOption(zoomMenuBtn(), 'Zoom presets', '200%')
     expect(surface().style.width).toBe('3840px')
     expect(surface().style.height).toBe('2160px')
     expect(zoomReadout()).toBe('200%')
 
-    await act(async () => findButton(host, 'Fit').click())
-    expect(findButton(host, 'Fit').getAttribute('aria-pressed')).toBe('true')
+    await pickMenuOption(zoomMenuBtn(), 'Zoom presets', 'Fit')
+    expect(await isFitChecked()).toBe(true)
 
     // Ctrl/Cmd +/-/0 keyboard shortcuts
     await act(async () => {
@@ -317,7 +368,7 @@ describe('StageEditor', () => {
       input.blur()
       window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', metaKey: true, bubbles: true }))
     })
-    expect(findButton(host, 'Fit').getAttribute('aria-pressed')).toBe('true')
+    expect(await isFitChecked()).toBe(true)
   })
 
   it('nudges selected layers by 1 px normally and 10 px with Shift, and renders snap guides on drag', async () => {
@@ -340,7 +391,7 @@ describe('StageEditor', () => {
     expect(getLayer().getAttribute('aria-label')).toContain('at 201, 130,')
 
     // Drag left onto x = 0 canvas edge and verify snap guide mounts during drag and clears on pointerup
-    await act(async () => findButton(host, '100%').click())
+    await pickMenuOption(findButton(host, 'Zoom presets'), 'Zoom presets', '100%')
     const surface = host.querySelector<HTMLElement>('[data-canvas-surface]')!
     await act(async () => {
       getLayer().dispatchEvent(
@@ -434,19 +485,23 @@ describe('StageEditor', () => {
     expect(previewFrames).toHaveLength(1)
     expect(previewFrames[0]?.alert.kind).toBe('follow')
 
-    // Pick another kind and click Send to stream
-    const select = host.querySelector<HTMLSelectElement>('select[aria-label="Test alert kind"]')!
-    await act(async () => {
-      select.value = 'subscription'
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-    })
+    // Pick another kind via split button menu, trigger Test and Send to stream
+    const eventTrigger = findButton(host, 'Select alert event')
+    await pickMenuOption(eventTrigger, 'Alert event types', 'Sub')
+    expect(eventTrigger.textContent).toContain('Sub')
+    await act(async () => findButton(host, 'Test').click())
+    expect(previewFrames).toHaveLength(2)
+    expect(previewFrames[1]?.alert.kind).toBe('subscription')
+
     await act(async () => findButton(host, 'Send to stream').click())
     await flush()
     expect(client.test).toHaveBeenCalledTimes(1)
     expect(client.test).toHaveBeenCalledWith('subscription')
 
-    // Clear queue
-    await act(async () => findButton(host, /^Clear queue/).click())
+    // Clear queue icon button
+    const clearBtn = findButton(host, 'Clear queue')
+    expect(clearBtn.getAttribute('aria-label')).toBe('Clear queue')
+    await act(async () => clearBtn.click())
     await flush()
     expect(client.queueClear).toHaveBeenCalledTimes(1)
     expect(useLive.getState().queue?.waiting).toEqual([])
@@ -607,7 +662,6 @@ describe('StageEditor', () => {
       const zoomOutBtn = findButton(host, 'Zoom out')
       const zoomInBtn = findButton(host, 'Zoom in')
       expect(host.querySelector('[data-testid="stage-zoom-percent"]')?.textContent).toBe('16%')
-      expect(findButton(host, 'Fit').getAttribute('aria-pressed')).toBe('true')
       expect(zoomOutBtn.disabled).toBe(true)
       expect(zoomInBtn.disabled).toBe(false)
 
@@ -618,7 +672,6 @@ describe('StageEditor', () => {
         )
       })
       expect(host.querySelector('[data-testid="stage-zoom-percent"]')?.textContent).toBe('16%')
-      expect(findButton(host, 'Fit').getAttribute('aria-pressed')).toBe('true')
 
       // Zoom in goes to 25%, enabling Zoom out back to 16% Fit
       await act(async () => zoomInBtn.click())
@@ -626,7 +679,7 @@ describe('StageEditor', () => {
       expect(zoomOutBtn.disabled).toBe(false)
       await act(async () => zoomOutBtn.click())
       expect(host.querySelector('[data-testid="stage-zoom-percent"]')?.textContent).toBe('16%')
-      expect(findButton(host, 'Fit').getAttribute('aria-pressed')).toBe('true')
+      expect(zoomOutBtn.disabled).toBe(true)
 
       // Step to 300% and verify Zoom in disables at ceiling
       for (let i = 0; i < 12; i += 1) {
@@ -1112,7 +1165,7 @@ describe('StageEditor', () => {
     expect(document.body.querySelector('[role="dialog"][aria-label="Layers"]')).toBeNull()
   })
 
-  it('keeps TopBar as a slim single primary action row, places tools in StageBottomBar, and styles Grid/Snap neutrally', async () => {
+  it('keeps TopBar as a slim single primary action row, places Option A controls in StageBottomBar, and styles View toggles with Arc tokens', async () => {
     const { host, Harness } = renderStageHarness()
     await act(async () => root!.render(<Harness />))
 
@@ -1126,7 +1179,7 @@ describe('StageEditor', () => {
       b.className.includes('bg-btn-primary'),
     )
     expect(primaryInHeader.map((b) => b.textContent?.trim())).toEqual(['Add to OBS'])
-    expect(header.querySelector('select[aria-label="Test alert kind"]')).toBeNull()
+    expect(header.querySelector('button[aria-label="Select alert event"]')).toBeNull()
     expect(header.querySelector('[data-testid="stage-zoom-percent"]')).toBeNull()
 
     // Even when dirty, Add to OBS stays the only primary button in the top bar
@@ -1134,44 +1187,44 @@ describe('StageEditor', () => {
     await act(async () => {
       layer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
     })
-    // Confirm Undo, Zoom, Test alert controls live in bottom bar and Grid/Snap are neutral (no brown bg-btn-soft)
-    expect(bottomBar.querySelector('select[aria-label="Test alert kind"]')).toBeTruthy()
+    // Confirm Undo, Zoom, split Test alert controls live in bottom bar and Grid/Snap use Arc soft tint
+    expect(bottomBar.querySelector('button[aria-label="Select alert event"]')).toBeTruthy()
     expect(bottomBar.querySelector('[data-testid="stage-zoom-percent"]')).toBeTruthy()
     expect(findButton(bottomBar, 'Undo')).toBeTruthy()
     expect(findButton(bottomBar, 'Redo')).toBeTruthy()
     expect(findButton(bottomBar, 'Test').className).not.toContain('bg-btn-soft')
     expect(findButton(bottomBar, 'Send to stream').className).not.toContain('bg-btn-soft')
 
+    const previewBtn = findButton(bottomBar, 'Preview')
     const gridBtn = findButton(bottomBar, 'Grid')
     const snapBtn = findButton(bottomBar, 'Snap')
+    expect(previewBtn.getAttribute('aria-pressed')).toBe('true')
     expect(gridBtn.getAttribute('aria-pressed')).toBe('true')
     expect(snapBtn.getAttribute('aria-pressed')).toBe('true')
     expect(gridBtn.className).not.toContain('bg-btn-soft')
     expect(snapBtn.className).not.toContain('bg-btn-soft')
-    expect(gridBtn.className).toContain('bg-surface-3')
-    expect(snapBtn.className).toContain('bg-surface-3')
+    expect(gridBtn.className).toContain('bg-accent-soft')
+    expect(snapBtn.className).toContain('bg-accent-soft')
 
     await act(async () => gridBtn.click())
     expect(gridBtn.getAttribute('aria-pressed')).toBe('false')
-    expect(gridBtn.className).not.toContain('bg-surface-3')
+    expect(gridBtn.className).not.toContain('bg-accent-soft')
   })
 
-  it('persists editor-only backdrop choices in localStorage without dirtying or modifying the overlay', async () => {
+  it('persists editor-only backdrop choices via the backdrop menu in localStorage without dirtying or modifying the overlay', async () => {
     window.localStorage.clear()
     const { host, Harness } = renderStageHarness()
     await act(async () => root!.render(<Harness />))
 
     const surface = () => host.querySelector<HTMLElement>('[data-canvas-surface]')!
-    const picker = host.querySelector<HTMLSelectElement>('select[aria-label="Canvas backdrop"]')!
-    expect(picker.value).toBe('mixed')
+    const backdropTrigger = () => findButton(host, /^Canvas backdrop/)
+    expect(backdropTrigger().textContent).toContain('Mixed arena')
     expect(surface().dataset.canvasBackdrop).toBe('mixed')
     expect(surface().querySelector('[data-backdrop-layer="mixed"] svg')).toBeTruthy()
     expect(surface().querySelectorAll('img')).toHaveLength(0)
 
-    await act(async () => {
-      picker.value = 'bright'
-      picker.dispatchEvent(new Event('change', { bubbles: true }))
-    })
+    await pickMenuOption(backdropTrigger(), 'Canvas backdrop', 'Bright snow')
+    expect(backdropTrigger().textContent).toContain('Bright snow')
     expect(surface().dataset.canvasBackdrop).toBe('bright')
     expect(window.localStorage.getItem('fc-stage-canvas-backdrop')).toBe('bright')
     expect(host.querySelector('[data-testid="overlay-status-bar"]')?.textContent).toContain('Saved')
@@ -1180,9 +1233,7 @@ describe('StageEditor', () => {
     await act(async () => root!.unmount())
     root = createRoot(host)
     await act(async () => root!.render(<Harness />))
-    expect(
-      host.querySelector<HTMLSelectElement>('select[aria-label="Canvas backdrop"]')?.value,
-    ).toBe('bright')
+    expect(backdropTrigger().textContent).toContain('Bright snow')
     expect(surface().dataset.canvasBackdrop).toBe('bright')
     window.localStorage.clear()
   })
@@ -1412,7 +1463,7 @@ describe('StageEditor', () => {
     }
   })
 
-  it('uses high-contrast semantic soft fills for Saved/Unsaved pills and accessible borders/fills on active toggles and zoom presets', async () => {
+  it('uses high-contrast semantic soft fills for Saved/Unsaved pills and accessible Arc accents on active toggles and zoom menu', async () => {
     const { host } = renderStageHarness()
     await act(async () =>
       root!.render(
@@ -1453,14 +1504,17 @@ describe('StageEditor', () => {
     const bottomBar = host.querySelector<HTMLElement>('[data-testid="stage-bottom-bar"]')!
     const gridBtn = findButton(bottomBar, 'Grid')
     expect(gridBtn.getAttribute('aria-pressed')).toBe('true')
-    expect(gridBtn.className).toContain('border-text-3')
-    expect(gridBtn.className).toContain('bg-surface-3')
-    expect(gridBtn.className).not.toContain('border-line-strong')
+    expect(gridBtn.className).toContain('bg-accent-soft')
 
-    const fitBtn = findButton(bottomBar, /^Fit$/)
-    expect(fitBtn.getAttribute('aria-pressed')).toBe('true')
-    expect(fitBtn.className).toContain('bg-pick')
-    expect(fitBtn.className).toContain('text-on-pick')
+    const zoomTrigger = findButton(bottomBar, 'Zoom presets')
+    await act(async () => zoomTrigger.click())
+    const zoomMenu = document.body.querySelector<HTMLElement>('[role="menu"][aria-label="Zoom presets"]')!
+    const fitOpt = findMenuItem(zoomMenu, 'Fit')
+    expect(fitOpt.getAttribute('aria-checked')).toBe('true')
+    expect(fitOpt.className).toContain('bg-accent-soft')
+    await act(async () => {
+      zoomMenu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
 
     // Re-render dirty=true -> Unsaved pill uses bg-warn-soft + text-warn
     await act(async () =>
@@ -1548,7 +1602,7 @@ describe('StageEditor', () => {
     expect(errAlert.className).toContain('break-words')
   })
 
-  it('wraps all bottom bar groups without overflow-x-auto clipping, keeps focus-ring padding, and invokes Undo/Redo from bottom bar buttons', async () => {
+  it('uses Option A single-row 48px desktop bar with 1px dividers, wraps below 1024px without clipping, and invokes Undo/Redo', async () => {
     const onUndo = vi.fn()
     const onRedo = vi.fn()
     const { host } = renderStageHarness()
@@ -1581,20 +1635,151 @@ describe('StageEditor', () => {
     )
 
     const bottomBar = host.querySelector<HTMLElement>('[data-testid="stage-bottom-bar"]')!
+    expect(bottomBar.className).toContain('lg:h-12')
+    expect(bottomBar.className).toContain('lg:flex-nowrap')
     expect(bottomBar.className).toContain('flex-wrap')
-    expect(bottomBar.className).toContain('px-3')
-    expect(bottomBar.className).toContain('py-2')
     expect(bottomBar.innerHTML).not.toContain('overflow-x-auto')
-    expect(bottomBar.innerHTML).not.toContain('flex-nowrap')
-
-    // All inner groups use flex-wrap so controls remain visible at 375px / narrow columns
-    for (const grp of [...bottomBar.querySelectorAll<HTMLElement>('[role="group"]')]) {
-      expect(grp.className).toContain('flex-wrap')
-    }
 
     await act(async () => findButton(bottomBar, 'Undo').click())
     await act(async () => findButton(bottomBar, 'Redo').click())
     expect(onUndo).toHaveBeenCalledTimes(1)
     expect(onRedo).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens mobile View sheet with Preview/Grid/Snap switches and 4 backdrop swatches, traps Tab, closes on Escape/Close, and opens mobile overflow menu Stream URL', async () => {
+    setViewportWidth(375)
+    window.localStorage.clear()
+    const onDiscard = vi.fn()
+    const { host } = renderStageHarness()
+    await act(async () =>
+      root!.render(
+        <>
+          <StageEditor
+            overlay={makeOverlay()}
+            dirty={true}
+            saving={false}
+            saveError={null}
+            canUndo={false}
+            canRedo={false}
+            onUndo={vi.fn()}
+            onRedo={vi.fn()}
+            onSave={vi.fn()}
+            onDiscard={onDiscard}
+            onWidgets={vi.fn()}
+            brandLocked={false}
+            state={sampleState}
+            themes={[{ id: 'molten', name: 'Molten', description: '', pro: false }]}
+            goals={[]}
+            media={[]}
+            onGoalCreated={vi.fn()}
+            usesObs={true}
+            addingToObs={false}
+            onAddToObs={vi.fn()}
+            onAddToStudio={vi.fn()}
+          />
+          <Toaster />
+        </>,
+      ),
+    )
+
+    // Mobile overflow menu shows Stream URL, Discard, and canvas size
+    const moreBtn = findButton(host, 'More scene actions')
+    await act(async () => moreBtn.click())
+    const overflowMenu = document.body.querySelector<HTMLElement>(
+      '[role="menu"][aria-label="Scene overflow menu"]',
+    )!
+    expect(overflowMenu).toBeTruthy()
+    expect(overflowMenu.textContent).toContain('1920 × 1080')
+    await act(async () => findMenuItem(overflowMenu, 'Stream URL').click())
+
+    const urlDialog = document.body.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Stream browser source URL"]',
+    )!
+    expect(urlDialog).toBeTruthy()
+    expect(urlDialog.textContent).toContain('Overlay browser source URL')
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(
+      document.body.querySelector('[role="dialog"][aria-label="Stream browser source URL"]'),
+    ).toBeNull()
+
+    // Reopen overflow menu and trigger Discard
+    await act(async () => moreBtn.click())
+    const overflowMenu2 = document.body.querySelector<HTMLElement>(
+      '[role="menu"][aria-label="Scene overflow menu"]',
+    )!
+    await act(async () => findMenuItem(overflowMenu2, 'Discard').click())
+    expect(onDiscard).toHaveBeenCalledTimes(1)
+
+    // Open mobile View bottom sheet
+    const viewBtn = findButton(host, 'View')
+    await act(async () => viewBtn.focus())
+    await act(async () => viewBtn.click())
+
+    const sheetDialog = document.body.querySelector<HTMLDialogElement>('dialog[aria-label="View"][open]')!
+    expect(sheetDialog).toBeTruthy()
+
+    const switches = [...sheetDialog.querySelectorAll<HTMLButtonElement>('[role="switch"]')]
+    expect(switches).toHaveLength(3)
+    const gridSwitch = switches.find((s) => s.textContent?.includes('Grid'))!
+    expect(gridSwitch.getAttribute('aria-checked')).toBe('true')
+    await act(async () => gridSwitch.click())
+    expect(gridSwitch.getAttribute('aria-checked')).toBe('false')
+
+    const radios = [...sheetDialog.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+    expect(radios).toHaveLength(4)
+    const darkCard = radios.find((r) => r.textContent?.includes('Dark night'))!
+    const checkerCard = radios.find((r) => r.textContent?.includes('Checker'))!
+    await act(async () => darkCard.click())
+    expect(darkCard.getAttribute('aria-checked')).toBe('true')
+    expect(darkCard.tabIndex).toBe(0)
+    expect(checkerCard.tabIndex).toBe(-1)
+    expect(host.querySelector<HTMLElement>('[data-canvas-surface]')?.dataset.canvasBackdrop).toBe(
+      'dark',
+    )
+
+    // Arrow keys move focus and selection across the backdrop radio group
+    await act(async () => {
+      darkCard.focus()
+      darkCard.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    })
+    expect(document.activeElement).toBe(checkerCard)
+    expect(checkerCard.getAttribute('aria-checked')).toBe('true')
+    expect(checkerCard.tabIndex).toBe(0)
+    expect(darkCard.tabIndex).toBe(-1)
+    await act(async () => {
+      checkerCard.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+    })
+    expect(document.activeElement).toBe(darkCard)
+    expect(darkCard.getAttribute('aria-checked')).toBe('true')
+
+    // Tab wraps within the sheet (checked roving backdrop card -> Close button, Shift+Tab back)
+    const closeBtn = findButton(sheetDialog, 'Close View sheet')
+    await act(async () => {
+      darkCard.focus()
+      darkCard.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    })
+    expect(document.activeElement).toBe(closeBtn)
+    await act(async () => {
+      closeBtn.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }),
+      )
+    })
+    expect(document.activeElement).toBe(darkCard)
+
+    // Escape closes View sheet and restores focus to View button
+    await act(async () => {
+      closeBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(document.body.querySelector('dialog[aria-label="View"][open]')).toBeNull()
+    expect(document.activeElement).toBe(viewBtn)
+
+    // Reopen and close via Close button
+    await act(async () => viewBtn.click())
+    const reopened = document.body.querySelector<HTMLDialogElement>('dialog[aria-label="View"][open]')!
+    await act(async () => findButton(reopened, 'Close View sheet').click())
+    expect(document.body.querySelector('dialog[aria-label="View"][open]')).toBeNull()
+    window.localStorage.clear()
   })
 })
