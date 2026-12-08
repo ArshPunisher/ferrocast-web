@@ -6,6 +6,7 @@ import {
   Eye,
   EyeSlash,
   GridFour,
+  Keyboard,
   Magnet,
   MagnifyingGlassMinus,
   MagnifyingGlassPlus,
@@ -404,6 +405,15 @@ export function StageBoard({
               {zoomPercent}%
             </span>
           </div>
+          <InfoTip
+            label="Stage keyboard shortcuts"
+            icon={<Keyboard size={16} weight="bold" aria-hidden />}
+            above
+          >
+            Drag layers to align with canvas and neighbour guides. Arrow keys nudge 1 px, Shift +
+            Arrow nudges 10 px, Alt + Arrow resizes, Delete removes, and Ctrl/Cmd + +, -, or 0
+            zooms.
+          </InfoTip>
         </div>
 
         <div
@@ -448,11 +458,6 @@ export function StageBoard({
           <InfoTip label="About editor vs live broadcast" above>
             Test previews an alert only inside this editor canvas. Send to stream pushes a real test
             alert through the stream queue to connected overlays.
-          </InfoTip>
-          <InfoTip label="Stage keyboard shortcuts" above>
-            Drag layers to align with canvas and neighbour guides. Arrow keys nudge 1 px, Shift +
-            Arrow nudges 10 px, Alt + Arrow resizes, Delete removes, and Ctrl/Cmd + +, -, or 0
-            zooms.
           </InfoTip>
         </div>
       </div>

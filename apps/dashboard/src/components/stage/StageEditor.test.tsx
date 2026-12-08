@@ -1497,4 +1497,54 @@ describe('StageEditor', () => {
     expect(unsavedPill.className).toContain('text-warn')
     expect(unsavedPill.className).not.toContain('bg-inset')
   })
+
+  it('separates bottom-bar InfoTips with distinct icons and wraps long saveError messages without truncation', async () => {
+    const { host } = renderStageHarness()
+    const longErr =
+      'Could not save changes because the local engine timed out waiting for overlay reload acknowledgement.'
+    await act(async () =>
+      root!.render(
+        <StageEditor
+          overlay={makeOverlay()}
+          dirty={true}
+          saving={false}
+          saveError={longErr}
+          canUndo={false}
+          canRedo={false}
+          onUndo={vi.fn()}
+          onRedo={vi.fn()}
+          onSave={vi.fn()}
+          onDiscard={vi.fn()}
+          onWidgets={vi.fn()}
+          brandLocked={false}
+          state={sampleState}
+          themes={[{ id: 'molten', name: 'Molten', description: '', pro: false }]}
+          goals={[]}
+          media={[]}
+          onGoalCreated={vi.fn()}
+          usesObs={true}
+          addingToObs={false}
+          onAddToObs={vi.fn()}
+          onAddToStudio={vi.fn()}
+        />,
+      ),
+    )
+
+    const alertsGroup = host.querySelector<HTMLElement>(
+      '[role="group"][aria-label="Alert preview and stream actions"]',
+    )!
+    const aboutBtn = findButton(alertsGroup, 'About editor vs live broadcast')
+    expect(aboutBtn).toBeTruthy()
+    expect(alertsGroup.querySelector('button[aria-label="Stage keyboard shortcuts"]')).toBeNull()
+
+    const shortcutsBtn = findButton(host, 'Stage keyboard shortcuts')
+    expect(shortcutsBtn).toBeTruthy()
+    expect(shortcutsBtn.innerHTML).not.toBe(aboutBtn.innerHTML)
+
+    const statusBar = host.querySelector<HTMLElement>('[data-testid="overlay-status-bar"]')!
+    const errAlert = statusBar.querySelector<HTMLElement>('[role="alert"]')!
+    expect(errAlert.textContent).toBe(longErr)
+    expect(errAlert.className).not.toContain('truncate')
+    expect(errAlert.className).toContain('break-words')
+  })
 })

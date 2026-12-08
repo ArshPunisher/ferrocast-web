@@ -111,14 +111,17 @@ export function StageTopBar({
         <div
           ref={statusBarRef}
           data-testid="overlay-status-bar"
-          className="flex min-h-7 flex-wrap items-center gap-1.5 sm:flex-nowrap"
+          className={cx(
+            'flex min-h-7 flex-wrap items-center gap-1.5',
+            !saveError && 'sm:flex-nowrap',
+          )}
         >
           {saveError ? (
             <>
               <span
                 role="alert"
                 title={saveError}
-                className="inline-flex h-7 max-w-[16rem] items-center truncate rounded-[6px] border border-danger/40 bg-danger-soft px-2 text-[12px] font-semibold text-danger"
+                className="inline-flex min-h-7 max-w-full items-center rounded-[6px] border border-danger/40 bg-danger-soft px-2 py-1 text-[12px] leading-snug font-semibold break-words text-danger sm:max-w-[26rem]"
               >
                 {saveError}
               </span>
