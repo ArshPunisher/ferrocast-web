@@ -50,7 +50,7 @@ test.describe('built-in sounds', () => {
     await page
       .locator('[aria-live="polite"]')
       .getByRole('article', { name: 'Sparky peeks', exact: true })
-      .getByRole('button', { name: 'Duplicate & customise' })
+      .getByRole('button', { name: 'Customise' })
       .click()
     await page.getByRole('tab', { name: 'Sound' }).click()
     const lb = picker(page)
@@ -83,12 +83,12 @@ test.describe('built-in sounds', () => {
     await page
       .locator('[aria-live="polite"]')
       .getByRole('article', { name: 'Sparky peeks', exact: true })
-      .getByRole('button', { name: 'Duplicate & customise' })
+      .getByRole('button', { name: 'Customise' })
       .click()
     await page.getByRole('tab', { name: 'Sound' }).click()
     await pickEvent(page, 'Raid')
     await expect(selected(page)).toContainText('Wink')
-    await page.getByRole('button', { name: 'Use suggested sounds' }).click()
+    await page.getByRole('button', { name: 'Use for all events' }).click()
     await expect(page.getByText('Each event has its suggested sound now.')).toBeVisible()
     await expect(selected(page)).toContainText('Lift')
     await pickEvent(page, 'Follow')

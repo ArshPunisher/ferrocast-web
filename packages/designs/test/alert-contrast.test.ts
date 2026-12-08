@@ -86,3 +86,42 @@ describe('alert headline contrast', () => {
     expect([...new Set(bad)]).toEqual([])
   })
 })
+
+// The eight character alerts have no pane: their words sit straight on the stream, held up by the
+// dark outline the overlay draws round them (apps/overlays/src/styles/design-graphics.css, sized
+// from the font; apps/overlays/e2e/alert-readability.spec.ts measures it). That outline only works
+// if every colour the words are painted in reads against it (so the words stand out on a white,
+// green or blue backdrop) and against black (the outline melts into a black backdrop, so the
+// words must read there on their own). Owner round 7 Dec: light-blue words were lost on white.
+describe('character alerts: words read on white, black, green and blue', () => {
+  const OUTLINE = '#0b0c0f'
+  const alerts = BUILTINS.filter(
+    (d) =>
+      d.kind === 'alert' &&
+      Object.values(d.content.events).some((g) =>
+        g?.variations.some((v) => v.look.media.kind === 'graphic'),
+      ),
+  )
+  it('there are eight', () => expect(alerts).toHaveLength(8))
+  it.each(alerts.map((d) => [d.id, d] as const))('%s', (_id, d) => {
+    const bad: string[] = []
+    if (d.kind !== 'alert') return
+    for (const [key, group] of Object.entries(d.content.events))
+      for (const v of group?.variations ?? []) {
+        const { text, highlight, outline } = v.look.colors
+        for (const c of [text, highlight]) {
+          const against = (name: string, bg: string) => {
+            const r = contrast(c, bg)
+            if (r === null || r < 4.5) bad.push(`${key}: ${c} on ${name} is ${r?.toFixed(2)}:1`)
+          }
+          // The overlay's halo is this near-black whatever the look's outline colour says.
+          against('its outline', OUTLINE)
+          against('black', '#000000')
+        }
+        // The look's own outline colour is a dark one too, for a streamer who turns it up.
+        const dark = contrast(outline, '#ffffff')
+        if (dark === null || dark < 7) bad.push(`${key}: outline ${outline} is not dark`)
+      }
+    expect(bad).toEqual([])
+  })
+})

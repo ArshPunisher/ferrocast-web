@@ -179,7 +179,8 @@ test.describe('custom rules in the A2 editor', () => {
     await expect(scope.getByRole('checkbox', { name: 'Twitch' })).toBeDisabled()
     // A look with a Chance and a Priority, saved on the rule's variation (weight is 1 by default).
     await page.getByRole('button', { name: 'Add a variation' }).last().click()
-    await page.getByRole('slider', { name: 'Chance' }).fill('5')
+    await page.getByRole('button', { name: 'More options' }).click()
+    await page.getByLabel('Chance', { exact: true }).fill('5')
     await page.getByLabel('Priority').fill('7')
     await page.getByRole('button', { name: /^Saved?$/ }).click()
     await expect
@@ -215,7 +216,7 @@ test.describe('custom rules in the A2 editor', () => {
       .click()
     await events(page).getByRole('button', { name: /^Huge/ }).click()
     await page.getByRole('tab', { name: 'When' }).click()
-    await expect(page.getByRole('slider', { name: 'Chance' })).toHaveValue('4')
+    await expect(page.getByLabel('Chance', { exact: true })).toHaveValue('4')
     await page.getByRole('tab', { name: 'Text' }).click()
     await page.getByLabel('Headline').first().fill('Huge tip from {name}!')
     await page.getByRole('button', { name: /^Saved?$/ }).click()

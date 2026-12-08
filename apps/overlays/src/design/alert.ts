@@ -45,6 +45,8 @@ const SHADOW: Record<string, string> = {
 const LIGHT_PLATES = new Set(['comic'])
 
 /** How far into the show a thumbnail's picture is taken: the words are in, nothing is leaving. */
+/** How far the particle canvas reaches past the alert's 800 x 450 box (see Particles). */
+const FX_MARGIN = 360
 const STILL_MS = 2600
 /** Sparky peeks ducks behind the words for part of each loop (down at 2600 ms): a still frame takes him up. */
 const PEEKS_STILL_MS = 1800
@@ -72,6 +74,12 @@ export interface DesignAlert {
    * first frame of a character alert is empty.
    */
   still(atMs?: number): void
+  /**
+   * The alert at rest, still alive: like `still`, the entrance has played and the words are in,
+   * but the loops keep going (the character, the idle motion, a letters loop). This is what a
+   * "live" preview redraws after an edit, so the alert never freezes under the streamer's hands.
+   */
+  rest(atMs?: number): void
   /** Plays the exit and returns how long it takes, in ms. */
   exit(): number
   pause(): void
@@ -281,7 +289,6 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
   st.setProperty('--mx', `${num(off.media_x, -400, 400, 0)}px`)
   st.setProperty('--my', `${num(off.media_y, -400, 400, 0)}px`)
 
-  if (frame === 'comic' || frame === 'banner') card.appendChild(el('div', 'fa-deco'))
   const media = mediaNode(a, look, String(view.event_key ?? ''), opts)
   card.appendChild(media)
   const emblemShown = media.querySelector('.fa-emblem') !== null
@@ -378,20 +385,17 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       }
       return flash
     },
+    // No vignette on a real alert (see impact in motion-engine.ts): nothing is drawn or added.
     get vig() {
-      if (!vig) {
-        vig = el('div', 'fa-vig')
-        vig.setAttribute('aria-hidden', 'true')
-        stage.insertBefore(vig, flash)
-      }
-      return vig
+      return (vig ??= el('div'))
     },
     get fx() {
       if (!fx) {
         const cv = el('canvas', 'fa-fx')
+        cv.style.setProperty('--fx-m', `${FX_MARGIN}px`)
         cv.setAttribute('aria-hidden', 'true')
         shk.appendChild(cv)
-        fx = new Particles(cv, CANVAS_W, CANVAS_H)
+        fx = new Particles(cv, CANVAS_W, CANVAS_H, FX_MARGIN)
         fx.fit(scale * (globalThis.devicePixelRatio || 1))
         if (paused) fx.pause()
       }
@@ -466,6 +470,64 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
   const intensity = motion.by_amount ? num(view.intensity, 0.6, 2, 1) : 1
   const ctx = new Ctx(mv, motion, host1(enterClock), intensity)
   let idle: Animation[] = []
+
+  /**
+   * Draws the alert at its fullest (`atMs` into the show): the entrance and the words' arrival
+   * are finished and held there. With `alive`, what loops (the character, the idle motion, a
+   * letters loop) carries on from that moment; otherwise everything stands still.
+   */
+  const settle = (atMs: number, alive: boolean) => {
+    self.start()
+    finishEntrance()
+    // Whatever the entrance still had planned (particles, an idle loop) never starts.
+    enterClock.kill()
+    // A video holds on its first frame when still (autoplay would carry on after the picture is
+    // taken); a living alert lets it play.
+    if (!alive)
+      for (const v of Array.from(host.shadowRoot?.querySelectorAll('video') ?? [])) {
+        v.autoplay = false
+        v.loop = false
+        v.pause()
+      }
+    const all = new Set<Animation>(anims)
+    for (const an of host.shadowRoot?.getAnimations?.() ?? []) all.add(an)
+    // The moment asked for can be earlier than the alert has fully arrived (the Live preview draws
+    // a held alert at the point it had reached, and an edit 0.6 s into a play asks for 0.6 s):
+    // anything that arrives later, like the words of Sparky peeks "after 0.8 s", would be held
+    // hidden in its delay for good. The picture is drawn no earlier than its last arrival, and
+    // what loops carries on from there.
+    let at = atMs
+    for (const an of all) {
+      const target = (an.effect as KeyframeEffect | null)?.target
+      // (A letter of the headline is finished whatever the moment: below.)
+      if (!(target instanceof Element) || !card.contains(target) || target.classList.contains('ch'))
+        continue
+      // A short repeat (the headline glow, three pulses) is decoration, not an arrival: it
+      // must not drag the picture to the end of its run.
+      if ((an.effect?.getTiming().iterations ?? 1) > 1) continue
+      const end = an.effect?.getComputedTiming().endTime
+      if (typeof end === 'number' && Number.isFinite(end)) at = Math.max(at, end)
+    }
+    atMs = at
+    for (const an of all) {
+      try {
+        an.pause()
+        const end = an.effect?.getComputedTiming().endTime
+        const finite = typeof end === 'number' && Number.isFinite(end)
+        // A letter's entrance is finished whatever the frame time: a long headline's last
+        // letters arrive after the frame (a still of Sparky peeks is taken at 1.8 s), and a
+        // half-arrived letter is the garbled words the Character grid showed.
+        const target = (an.effect as KeyframeEffect | null)?.target
+        const letter = !!graphic && target instanceof Element && target.classList.contains('ch')
+        an.currentTime = finite ? (letter ? end : Math.min(atMs, end)) : atMs
+        if (alive && !finite && !paused) an.play()
+      } catch {
+        /* an animation that cannot be moved stays where it is */
+      }
+    }
+    // The idle loop the entrance would have started once it landed.
+    if (alive && !low && motion.idle !== 'none' && !paused) idle = runIdle(motion.idle, ctx)
+  }
 
   const self: DesignAlert = {
     host,
@@ -624,28 +686,10 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       fx?.resume()
     },
     still(atMs = graphic === 'sparky-peeks' ? PEEKS_STILL_MS : STILL_MS) {
-      self.start()
-      finishEntrance()
-      // Whatever the entrance still had planned (particles, an idle loop) never starts.
-      enterClock.kill()
-      // A video holds on its first frame too (autoplay would carry on after the picture is taken).
-      for (const v of Array.from(host.shadowRoot?.querySelectorAll('video') ?? [])) {
-        v.autoplay = false
-        v.loop = false
-        v.pause()
-      }
-      const all = new Set<Animation>(anims)
-      for (const an of host.shadowRoot?.getAnimations?.() ?? []) all.add(an)
-      for (const an of all) {
-        try {
-          an.pause()
-          const end = an.effect?.getComputedTiming().endTime
-          an.currentTime =
-            typeof end === 'number' && Number.isFinite(end) ? Math.min(atMs, end) : atMs
-        } catch {
-          /* an animation that cannot be moved stays where it is */
-        }
-      }
+      settle(atMs, false)
+    },
+    rest(atMs = graphic === 'sparky-peeks' ? PEEKS_STILL_MS : STILL_MS) {
+      settle(atMs, true)
     },
     destroy() {
       enterClock.kill()

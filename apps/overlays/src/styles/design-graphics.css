@@ -24,14 +24,29 @@
 .fa[data-g^='sparky'] .fa-text {
   max-width: calc(var(--u) * 1800);
 }
-/* A dark halo behind the whole headline, drawn on the finished words (one filter on the
-   block), so one letter's halo never paints over its neighbour's fill. */
+/* A thin, soft dark outline behind the whole headline, drawn on the finished words (filters on
+   the block), so one letter's outline never paints over its neighbour's fill. It is sized from the
+   words' own font size (`--hr`, em-based), not in fixed pixels: the card grows and shrinks with
+   its size setting, and a fixed hair of an outline went thin on the larger cards, so pale words
+   (white, the event's light blue or yellow) vanished on a white or light backdrop. Four crisp
+   shadows make the outline (slightly see-through, so its edge is soft, not a black rim), and one
+   faint shadow under it lifts the words off a busy scene. Streamlabs' own alerts are the model:
+   clean white words, a thin line round them, no halo. */
 .fa[data-g] .fa-title,
 .fa[data-g] .fa-body {
   text-shadow: none;
-  filter: drop-shadow(0 0 0.4px #0b0c0f) drop-shadow(0 0 0.8px #0b0c0f)
-    drop-shadow(0 0 1.3px rgb(11 12 15 / 0.92)) drop-shadow(0 0 2.1px rgb(11 12 15 / 0.6))
-    drop-shadow(0 1.2px 6px rgb(11 12 15 / 0.5));
+  filter: drop-shadow(var(--hr) 0 0 rgb(11 12 15 / 0.9))
+    drop-shadow(calc(var(--hr) * -1) 0 0 rgb(11 12 15 / 0.9))
+    drop-shadow(0 var(--hr) 0 rgb(11 12 15 / 0.9))
+    drop-shadow(0 calc(var(--hr) * -1) 0 rgb(11 12 15 / 0.9))
+    drop-shadow(0 calc(var(--hr) * 0.5) calc(var(--hr) * 1.6) rgb(11 12 15 / 0.32));
+}
+.fa[data-g] .fa-title {
+  --hr: calc(var(--fs) * 0.03);
+}
+.fa[data-g] .fa-body {
+  /* The message is small (half the headline), so its outline is relatively a little thicker. */
+  --hr: calc(var(--fs) * 0.024);
 }
 .fa[data-g] .fa-title {
   line-height: 1.2;

@@ -14,6 +14,13 @@ import {
 } from '@ferrocast/api'
 import { MotionSection } from './motion'
 
+// The section lists every option with a live swatch. These tests are about the list, not the
+// animation, so the swatches are stubbed: mounting dozens of real ones made the render slow
+// enough under load to run past the test timeout.
+vi.mock('@ferrocast/overlays', () => ({
+  mountMotionSwatch: vi.fn(() => ({ start: vi.fn(), stop: vi.fn(), destroy: vi.fn() })),
+}))
+
 let root: Root | null = null
 let host: HTMLDivElement
 

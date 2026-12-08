@@ -343,7 +343,7 @@ export function ConditionBuilder({
             })}
           </ul>
 
-          {parsed.clauses.length < 10 && (
+          {parsed.clauses.length < 10 && baseClauseOptions.length > 0 && (
             <Button
               size="sm"
               variant="ghost"

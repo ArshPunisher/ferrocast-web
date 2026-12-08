@@ -29,13 +29,13 @@ test.describe('looks: multi-clause conditions and order (alerts-per-platform)', 
     await page.getByRole('button', { name: 'Add condition' }).click()
     const when = page.getByTestId('when-builder')
     await expect(when).toBeVisible()
+    // A new sub look starts at tier 2 (a rule a sub can meet), not at a message.
     await expect(when.getByRole('combobox', { name: 'Condition 1 rule' })).toHaveValue(
-      'has_message',
+      'tier_at_least',
     )
-    await when.getByRole('combobox', { name: 'Exact tier' }).selectOption('3')
     await when.getByRole('combobox', { name: 'Condition 2 rule' }).selectOption('months_at_least')
     await when.getByLabel('Months').fill('12')
-    await expect(page.getByRole('button', { name: /Has a message and Months/ })).toBeVisible()
+    await expect(events(page).getByRole('button', { name: /Tier 2\+ and Months/ })).toBeVisible()
     await expect(when.getByRole('button', { name: 'Remove condition 2' })).toBeVisible()
     // Removing down to one clause goes back to the plain select.
     await when.getByRole('button', { name: 'Remove condition 2' }).click()
@@ -51,19 +51,21 @@ test.describe('looks: multi-clause conditions and order (alerts-per-platform)', 
     const looks = events(page).getByRole('list', { name: 'Tip looks' })
     await looks.getByRole('button', { name: 'Add look' }).click()
     await looks.getByRole('button', { name: 'Add look' }).click()
-    // Two new looks: Variation 1 and Variation 2, then the default look last.
-    await looks.getByRole('button', { name: /^Variation 2/ }).click()
-    const up = looks.getByRole('button', { name: 'Move Variation 2 up' })
+    // Two new looks, with the same condition, so each carries its own number; the default last.
+    await looks.getByRole('button', { name: /^Amount ≥ 500 \(2\)/ }).click()
+    const up = looks.getByRole('button', { name: 'Move Amount ≥ 500 (2) up' })
     const names = async () =>
       (await looks.getByRole('listitem').allTextContents()).map((t) => t.trim()).slice(0, 3)
     const before = await names()
     await up.click()
     const after = await names()
-    expect(after[0]).toContain('Variation 2')
-    expect(before[0]).not.toContain('Variation 2')
+    // The number stays with its look when the order changes.
+    expect(after[0]).toContain('(2)')
+    expect(before[0]).not.toContain('(2)')
     // Priorities follow the order: the look moved to the top beats the other.
-    await expect(looks.getByRole('button', { name: 'Move Variation 2 up' })).toBeDisabled()
+    await expect(looks.getByRole('button', { name: 'Move Amount ≥ 500 (2) up' })).toBeDisabled()
     await page.getByRole('tab', { name: 'When' }).click()
+    await page.getByRole('button', { name: 'More options' }).click()
     await expect(page.getByLabel('Priority').first()).not.toHaveValue('')
   })
 
@@ -76,6 +78,8 @@ test.describe('looks: multi-clause conditions and order (alerts-per-platform)', 
     const add = page.getByRole('button', { name: 'Add a variation' }).last()
     await add.click()
     await add.click()
+    // The look just added is the one open, and its priority is under More options.
+    await page.getByRole('button', { name: 'More options' }).click()
     const priority = page.getByLabel('Priority').first()
     await priority.fill('500')
     await expect(priority).toHaveValue('100')
@@ -95,10 +99,10 @@ test.describe('looks: multi-clause conditions and order (alerts-per-platform)', 
     await looks.getByRole('button', { name: 'Add look' }).click()
     await looks.getByRole('button', { name: 'Add look' }).click()
     const rows = looks.getByRole('listitem')
-    await expect(rows.nth(2)).toContainText('Variation 2')
+    await expect(rows.nth(2)).toContainText('(2)')
     await rows.nth(2).dragTo(rows.nth(1))
     // The dragged look now leads the special looks; the default look ends up last.
-    await expect(rows.nth(0)).toContainText('Variation 2')
+    await expect(rows.nth(0)).toContainText('(2)')
     await expect(rows.nth(2)).toContainText('Every tip')
   })
 })
@@ -184,15 +188,18 @@ test.describe('editing (alerts-a1, alerts-editor-v2, alerts-chance)', () => {
     await pickEvent(page, /^Sub/)
     const looks = events(page).getByRole('list', { name: 'Sub looks' })
     await looks.getByRole('button', { name: 'Add look' }).click()
-    await expect(looks.getByRole('button', { name: /^Variation 1/ })).toHaveAttribute(
+    await expect(looks.getByRole('button', { name: /^Tier 2\+/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
     await page.getByRole('tab', { name: 'When' }).click()
+    // The name is no longer in the way: it is under More options.
+    await expect(page.getByLabel('Name', { exact: true })).toHaveCount(0)
+    await page.getByRole('button', { name: 'More options' }).click()
     await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Variation 1')
     expect(await noSideScroll(page)).toBe(true)
     await page.getByRole('button', { name: 'Discard' }).click()
-    await expect(looks.getByRole('button', { name: /^Variation 1/ })).toHaveCount(0)
+    await expect(looks.getByRole('button', { name: /^Tier 2\+/ })).toHaveCount(0)
     await page.getByRole('tab', { name: 'Text' }).click()
     await headlineOf(page).fill('{name} again')
     await expect(page.getByRole('button', { name: 'Discard' })).toBeEnabled()
@@ -248,7 +255,8 @@ test.describe('editing (alerts-a1, alerts-editor-v2, alerts-chance)', () => {
       .getByRole('button', { name: 'Add look' })
       .click()
     await page.getByRole('tab', { name: 'When' }).click()
-    const chance = page.getByLabel('Exact chance (0 to 1000)')
+    await page.getByRole('button', { name: 'More options' }).click()
+    const chance = page.getByLabel('Chance', { exact: true })
     await chance.fill('5000')
     await expect(chance).toHaveValue('1000')
     await chance.fill('-4')
@@ -273,7 +281,9 @@ test.describe('editing (alerts-a1, alerts-editor-v2, alerts-chance)', () => {
   })
 
   test('v2: loading, an unknown token, a server error and a save that works', async ({ page }) => {
-    await page.goto('index.html?autoplay=0&latency=900#/alerts')
+    // Only the design's own requests are slow (the save below too): slowing every request made the
+    // app's start-up alone take five seconds, close to the seven the heading is given.
+    await page.goto('index.html?autoplay=0&latency=900&latency_path=/design#/alerts')
     await expect(page.getByRole('heading', { name: 'Alerts', exact: true })).toBeVisible()
     await pickEvent(page, /^Follow/)
     await page.getByRole('tab', { name: 'Text' }).click()

@@ -116,4 +116,16 @@ describe('demo account', () => {
     expect((await c.request<AccountView>('GET', '/api/v1/pro/account')).state).toBe('signed_out')
     e.dispose()
   })
+
+  it('keeps waiting for the browser as long as it is told to, and Cancel ends the wait', async () => {
+    // A test that cancels the wait must not race the demo's own 1.2 s answer.
+    const e = new DemoEngine({ autoplay: false, latencyMs: 0, signInMs: 60_000 })
+    const c = new FerroClient({ base: 'http://127.0.0.1:47820', token: DEMO_TOKEN, fetch: e.fetch })
+    await c.request('POST', '/api/v1/pro/account/sign-in', {})
+    await new Promise((r) => setTimeout(r, 1500))
+    expect((await c.request<AccountView>('GET', '/api/v1/pro/account')).state).toBe('pending')
+    await c.request('POST', '/api/v1/pro/account/sign-in/cancel', {})
+    expect((await c.request<AccountView>('GET', '/api/v1/pro/account')).state).toBe('signed_out')
+    e.dispose()
+  })
 })

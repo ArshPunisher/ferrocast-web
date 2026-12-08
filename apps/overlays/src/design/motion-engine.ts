@@ -20,6 +20,9 @@ import type {
 import {
   DEFAULT_MOTION,
   PALETTES,
+  RGB_JITTER_MS,
+  RGB_LETTER_MS,
+  RGB_STAGGER,
   entranceTiming,
   isMotionText,
   springOf,
@@ -345,17 +348,21 @@ function impact(c: Ctx, o: ImpactOpts): void {
   if (o.shake && m.shake) shake(c, o.shake * k)
   if (o.flash && m.flash) {
     const bg = o.fc ?? '#ffffff'
+    // A soft glow that fades out towards the edge of the box, never a lit rectangle.
+    const glow = `radial-gradient(closest-side, ${bg} 0%, ${bg} 35%, transparent 100%)`
     c.animate(
       v.flash,
       [
-        { opacity: 0, background: bg },
-        { opacity: Math.min(0.85, o.flash * (0.6 + 0.4 * k)), background: bg, offset: 0.08 },
-        { opacity: 0, background: bg },
+        { opacity: 0, background: glow },
+        { opacity: Math.min(0.85, o.flash * (0.6 + 0.4 * k)), background: glow, offset: 0.08 },
+        { opacity: 0, background: glow },
       ],
       { duration: 420, easing: EASE_OUT },
     )
   }
-  if (o.shake && m.vignette)
+  // The vignette darkens the edges of the alert's own box, which on a stream is a grey rectangle
+  // with hard edges over the game: only a designer swatch (whose box is the whole picture) draws it.
+  if (o.shake && m.vignette && v.mini)
     c.animate(
       v.vig,
       [{ opacity: 0 }, { opacity: Math.min(1, 0.55 + 0.25 * k), offset: 0.15 }, { opacity: 0 }],
@@ -1193,14 +1200,17 @@ export function runText(id: TextAnim, c: Ctx, d0: number): number {
     }
     case 'rgb': {
       const r = rng(21)
-      const steps = 14
+      const steps = 10
+      // Every letter is whole again 300 ms after its turn, and the turns follow each other
+      // closely: the words arrive in well under a second (a long, jittery arrival read as missing
+      // letters). A letter only dips to a flicker, never away.
       ch.forEach((e, i) => {
         const fr: Keyframe[] = []
         for (let j = 0; j <= steps; j++) {
           const p = j / steps
           const a = (1 - p) * 0.16
           fr.push({
-            opacity: j === 0 ? 0 : r() < 0.15 * (1 - p) ? 0.2 : 1,
+            opacity: j === 0 ? 0 : r() < 0.12 * (1 - p) ? 0.55 : 1,
             transform: `translate(${((r() * 2 - 1) * a).toFixed(3)}em, ${((r() * 2 - 1) * a * 0.6).toFixed(3)}em)`,
             textShadow:
               p < 1
@@ -1208,10 +1218,10 @@ export function runText(id: TextAnim, c: Ctx, d0: number): number {
                 : '0 0 0 transparent, 0 0 0 transparent',
           })
         }
-        c.anim(e, fr, 460, { delay: d0 + r() * 120 + i * stg * 0.3 })
+        c.anim(e, fr, RGB_LETTER_MS, { delay: d0 + r() * RGB_JITTER_MS + i * stg * RGB_STAGGER })
       })
       c.at(d0, () => c.sfx('glitch', 0.7))
-      return 580 + n * stg * 0.3
+      return RGB_LETTER_MS + RGB_JITTER_MS + n * stg * RGB_STAGGER
     }
     case 'stretch':
       ch.forEach((e, i) => {

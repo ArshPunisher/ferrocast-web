@@ -20,8 +20,9 @@ test.describe('Alerts page = the A2 editor', () => {
   test('opens the editor, with the design, switches and the page’s actions', async ({ page }) => {
     await open(page, 'alerts')
     await expect(page.getByRole('heading', { level: 1, name: 'Alerts' })).toBeVisible()
-    await expect(page.getByRole('link', { name: /Change design$/ })).toBeVisible()
-    await expect(page.getByTestId('used-by')).toContainText(/Used by \d+ events?/)
+    // No design dropdown on the Look tab (the gallery is where a design is picked).
+    await expect(page.getByRole('link', { name: /Change design$/ })).toHaveCount(0)
+    await expect(page.getByTestId('used-by')).toHaveCount(0)
     // The old page's layout and Classic editor link are gone.
     await expect(page.getByTestId('alerts-stage')).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Classic editor' })).toHaveCount(0)
@@ -109,12 +110,15 @@ test.describe('Alerts page = the A2 editor', () => {
     page,
   }) => {
     await open(page, 'alerts')
+    await expect(page.getByTestId('built-in-note')).toHaveCount(0)
+    await expect(page.getByText('Built-in. Apply saves your own copy.')).toHaveCount(0)
     await page.getByRole('button', { name: 'Image left' }).click()
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
     await expect(page).toHaveURL(/#\/alerts$/)
     // The page now shows your copy ("Mine"), not the built-in. Nothing is live until Apply.
-    await expect(page.getByRole('link', { name: /Change design$/ }).getByText('Mine')).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'Design name' })).toBeVisible()
+    await expect(page.getByTestId('built-in-note')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
     await expect(page.getByText('Live: your alerts use this design')).toHaveCount(0)
   })
@@ -179,10 +183,10 @@ test.describe('what only the old rule editor had, now in the When tab', () => {
     await events(page).getByRole('button', { name: /^Tip/ }).first().click()
     await page.getByRole('tab', { name: 'When' }).click()
     await page.getByRole('button', { name: 'Add a variation' }).last().click()
-    // The default look has no chance; the new variation starts at Equal.
-    const chance = page.getByRole('slider', { name: 'Chance' })
+    // The default look has no chance; the new variation starts at 1 (an equal share), under More options.
+    await page.getByRole('button', { name: 'More options' }).click()
+    const chance = page.getByLabel('Chance', { exact: true })
     await expect(chance).toHaveValue('1')
-    await expect(page.getByText('Equal', { exact: true })).toBeVisible()
     await chance.fill('7')
     await expect(chance).toHaveValue('7')
     await page.getByLabel('Priority').fill('9')
@@ -198,11 +202,12 @@ test.describe('what only the old rule editor had, now in the When tab', () => {
     // The page reopened on your copy: pick the variation again, then Equal.
     await events(page).getByRole('button', { name: /^Tip/ }).first().click()
     await events(page)
-      .getByRole('button', { name: /^Variation 1/ })
+      .getByRole('button', { name: /^Amount ≥ 500/ })
       .click()
     await page.getByRole('tab', { name: 'When' }).click()
-    await expect(page.getByRole('slider', { name: 'Chance' })).toHaveValue('7')
-    await page.getByRole('slider', { name: 'Chance' }).fill('1')
+    // A look with its own chance opens with More options already shown.
+    await expect(page.getByLabel('Chance', { exact: true })).toHaveValue('7')
+    await page.getByLabel('Chance', { exact: true }).fill('1')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText('Design saved.')).toBeVisible()
     const after = await demo<Record<string, unknown>[]>(
@@ -273,10 +278,12 @@ test.describe('what only the old rule editor had, now in the When tab', () => {
     await open(page, 'alerts/follow')
     await page.getByRole('tab', { name: 'When' }).click()
     await page.getByRole('button', { name: 'Add a variation' }).last().click()
-    const only = page.getByRole('radiogroup', { name: 'Only on' })
-    await only.getByText('Twitch', { exact: true }).click()
-    await page.getByLabel('Plays when').selectOption({ label: 'Every one' })
-    await only.getByText('All', { exact: true }).click()
+    // A follow look starts as a Twitch look (a follow has no amount or message to tell it by), and
+    // can only be moved to another platform, never to "All" with no rule at all.
+    const only = page.getByLabel('Only on')
+    await expect(only).toHaveValue('twitch')
+    await expect(only.locator('option')).toHaveText(['Twitch', 'Kick'])
+    await expect(page.getByLabel('Plays when')).toHaveCount(0)
     await expect(page.getByLabel('Amount', { exact: true })).toHaveCount(0)
   })
   // Review #24a: Move up on the second look disables it (it is now first); focus fell to the page.
