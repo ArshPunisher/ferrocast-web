@@ -7,8 +7,8 @@ import { ProChip } from './ProChip'
 import { PRO_LINE, ProPanelView } from './ProPanel'
 import { href, parseRoute } from '../../lib/router'
 import { setInternational } from '../../lib/international'
-import { accountInitials, proPlanLine, resetProStatus } from '../../lib/pro-status'
-import { resetAccount } from '../../lib/account-status'
+import { accountInitials, proLiveAt, proPlanLine, resetProStatus } from '../../lib/pro-status'
+import { accountAt, resetAccount } from '../../lib/account-status'
 import {
   button,
   click,
@@ -599,5 +599,204 @@ describe('ProSettings interactions', () => {
     await waitFor(() => /Waiting for payment/.test(m!.host.textContent ?? ''), 'waiting')
     const checkouts = req.mock.calls.filter((c) => String(c[1]).endsWith('/pro/checkout'))
     expect(checkouts).toHaveLength(1)
+  })
+
+  it('uses fresher same-sub accountPro over cached GET /api/v1/pro without marking proLiveAt', async () => {
+    const past = Date.UTC(2025, 0, 10, 12)
+    const future = Date.UTC(2027, 5, 20, 12)
+
+    // 1) Stale active GET /api/v1/pro vs fresher cancelled accountPro shows Ended + checkout form.
+    m = await mountDemo(
+      <ProSettings />,
+      {
+        pro: { salesOpen: true, active: true, gateway: 'paddle' },
+        account: 'signed_in',
+        accountPro: {
+          active: false,
+          status: 'cancelled',
+          plan: 'monthly',
+          gateway: 'paddle',
+          currency: 'USD',
+          subscription_id: 'sub_01demopaddle00000001',
+          current_end: past,
+          access_until: past,
+          cancel_at_period_end: true,
+        },
+      },
+    )
+    await waitFor(() => !!m!.host.querySelector('[data-testid="pro-summary"]'), 'pro summary')
+    expect(proLiveAt()).toBe(0)
+    expect(accountAt()).toBeGreaterThan(0)
+    expect(m.host.querySelector('[data-testid="pro-summary"]')!.textContent).toMatch(
+      /subscription has ended/,
+    )
+    expect(button(m.host, 'Continue')).not.toBeNull()
+
+    // 2) Stale active GET /api/v1/pro vs fresher past_due accountPro shows Payment due + Update payment method.
+    await m.unmount()
+    resetAccount()
+    resetProStatus()
+    m = await mountDemo(<ProSettings />, {
+      pro: { salesOpen: true, active: true, gateway: 'paddle' },
+      account: 'signed_in',
+      accountPro: {
+        active: true,
+        status: 'past_due',
+        plan: 'monthly',
+        gateway: 'paddle',
+        currency: 'USD',
+        subscription_id: 'sub_01demopaddle00000001',
+        current_end: past,
+        access_until: future,
+        cancel_at_period_end: false,
+      },
+    })
+    await waitFor(() => !!button(m!.host, 'Update payment method'), 'update payment method')
+    expect(m.host.querySelector('[data-testid="pro-summary"]')!.textContent).toMatch(
+      /renewal payment didn’t go through/,
+    )
+
+    // 3) Stale paused GET /api/v1/pro vs fresher active accountPro shows Pro is on / Renews.
+    await m.unmount()
+    resetAccount()
+    resetProStatus()
+    m = await mountDemo(<ProSettings />, {
+      pro: { salesOpen: true, active: true, gateway: 'paddle', paused: true },
+      account: 'signed_in',
+      accountPro: {
+        active: true,
+        status: 'active',
+        plan: 'monthly',
+        gateway: 'paddle',
+        currency: 'USD',
+        subscription_id: 'sub_01demopaddle00000001',
+        current_end: future,
+        access_until: future,
+        cancel_at_period_end: false,
+      },
+    })
+    await waitFor(() => /Pro is on/.test(m!.host.textContent ?? ''), 'Pro is on')
+    expect(m.host.querySelector('[data-testid="pro-summary"]')!.textContent).toContain('Renews on')
+    expect(m.host.querySelector('[data-testid="pro-summary"]')!.textContent).toContain('2027')
+  })
+
+  it('Check again (live) wins over stale accountPro until reloadAccount(true, true) lands', async () => {
+    const realNow = Date.now.bind(Date)
+    let offset = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + offset)
+    const past = Date.UTC(2025, 0, 10, 12)
+    const future = Date.UTC(2027, 5, 20, 12)
+    let resolveAccountReload!: (v: unknown) => void
+    let reloadCalls = 0
+
+    m = await mountDemo(
+      <ProSettings />,
+      {
+        pro: { salesOpen: true, active: true, gateway: 'paddle', paused: true },
+        account: 'signed_in',
+        accountPro: {
+          active: false,
+          status: 'paused',
+          plan: 'monthly',
+          gateway: 'paddle',
+          currency: 'USD',
+          subscription_id: 'sub_01demopaddle00000001',
+          current_end: past,
+          access_until: past,
+          cancel_at_period_end: false,
+        },
+      },
+      (client) => {
+        const orig = client.request.bind(client)
+        vi.spyOn(client, 'request').mockImplementation(async (method, path, body) => {
+          if (method === 'POST' && path === '/api/v1/pro/refresh') {
+            const base = (await orig(method, path, body)) as Record<string, unknown>
+            return {
+              ...base,
+              active: true,
+              pro: true,
+              status: 'active',
+              current_end: future,
+              access_until: future,
+              cancel_at_period_end: false,
+            }
+          }
+          if (method === 'GET' && path === '/api/v1/pro/account?refresh=1') {
+            reloadCalls++
+            const base = (await orig(method, path, body)) as Record<string, unknown>
+            return new Promise((r) => {
+              resolveAccountReload = (proPatch: unknown) =>
+                r({ ...base, plan: 'pro', pro: proPatch })
+            })
+          }
+          return orig(method, path, body)
+        })
+      },
+    )
+    await waitFor(
+      () => /Pro is paused/.test(m!.host.querySelector('[data-testid="pro-summary"]')?.textContent ?? ''),
+      'initial paused',
+    )
+
+    offset += 1000
+    await click(button(m.host, 'Check again'))
+    await waitFor(() => /Pro is on/.test(m!.host.textContent ?? ''), 'live Pro is on')
+    expect(reloadCalls).toBe(1)
+    expect(proLiveAt()).toBeGreaterThan(accountAt())
+    expect(m.host.querySelector('[data-testid="pro-summary"]')!.textContent).toContain('Renews on')
+
+    offset += 1000
+    resolveAccountReload({
+      active: true,
+      source: 'subscription',
+      plan: 'monthly',
+      status: 'active',
+      subscription_id: 'sub_01demopaddle00000001',
+      current_end: future,
+      access_until: future,
+      renews: false,
+      cancel_at_period_end: true,
+      gateway: 'paddle',
+      currency: 'USD',
+    })
+    await waitFor(
+      () =>
+        /won’t renew/.test(m!.host.querySelector('[data-testid="pro-summary"]')?.textContent ?? ''),
+      'account reload landed',
+    )
+    expect(accountAt()).toBeGreaterThanOrEqual(proLiveAt())
+  })
+
+  it('Restore and CodeField grant mark proLiveAt and trigger reloadAccount(true, true)', async () => {
+    const { DEMO_GRANT_CODE, DEMO_PADDLE_SUBSCRIPTION } = await import('@ferrocast/api/demo')
+    m = await mountDemo(<ProSettings />, {
+      pro: { salesOpen: true },
+      account: 'signed_in',
+    })
+    const req = vi.spyOn(m.client, 'request')
+    await waitFor(() => !!button(m!.host, 'Already have Pro?'), 'restore toggle')
+    await click(button(m.host, 'Already have Pro?'))
+    await type(field(m.host, 'Subscription id'), DEMO_PADDLE_SUBSCRIPTION)
+    await type(field(m.host, 'Email you used at checkout'), 'noor@example.com')
+    await click(button(m.host, 'Move Pro here'))
+    await waitFor(() => /Pro is on/.test(m!.host.textContent ?? ''), 'restored')
+    expect(proLiveAt()).toBeGreaterThan(0)
+    expect(req.mock.calls.some((c) => c[1] === '/api/v1/pro/account?refresh=1')).toBe(true)
+
+    await m.unmount()
+    resetAccount()
+    resetProStatus()
+    m = await mountDemo(<ProSettings />, {
+      pro: { salesOpen: true },
+      account: 'signed_in',
+    })
+    const req2 = vi.spyOn(m.client, 'request')
+    await waitFor(() => !!button(m!.host, 'Have a code?'), 'code toggle')
+    await click(button(m.host, 'Have a code?'))
+    await type(field(m.host, 'Code'), DEMO_GRANT_CODE)
+    await click(button(m.host, 'Apply code'))
+    await waitFor(() => /Test Pro is on/.test(m!.host.textContent ?? ''), 'grant applied')
+    expect(proLiveAt()).toBeGreaterThan(0)
+    expect(req2.mock.calls.some((c) => c[1] === '/api/v1/pro/account?refresh=1')).toBe(true)
   })
 })

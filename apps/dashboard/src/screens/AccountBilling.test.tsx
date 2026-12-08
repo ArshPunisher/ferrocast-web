@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { resetAccount } from '../lib/account-status'
+import { publishAccount, resetAccount } from '../lib/account-status'
 import { setInternational } from '../lib/international'
-import { resetProStatus, publishPro } from '../lib/pro-status'
+import { resetProStatus, publishPro, proLiveAt } from '../lib/pro-status'
 import { NO_PRO_FEATURES, type ProView } from '@ferrocast/api'
-import { button, click, mountDemo, pageText, waitFor, type Mounted } from '../lib/test-harness'
+import { button, click, field, mountDemo, pageText, type, waitFor, type Mounted } from '../lib/test-harness'
 import { Account } from './Account'
 
 let m: Mounted | null = null
@@ -908,6 +908,144 @@ describe('Account billing in the app', () => {
     expect(billing().textContent).toContain('2027')
     expect(button(billing(), 'Update payment method')).not.toBeNull()
     expect(button(billing(), 'Manage billing')).not.toBeNull()
+  })
+
+  it('live Check again and Cancel renewal win over stale same-sub view.pro until account reload lands', async () => {
+    const { act } = await import('react')
+    const realNow = Date.now.bind(Date)
+    let offset = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + offset)
+    const past = Date.UTC(2025, 0, 10, 12)
+    const future = Date.UTC(2027, 5, 20, 12)
+
+    m = await mountDemo(
+      <Account />,
+      {
+        account: 'signed_in',
+        pro: { active: true, gateway: 'paddle' },
+        accountPro: {
+          active: false,
+          status: 'paused',
+          plan: 'monthly',
+          gateway: 'paddle',
+          currency: 'USD',
+          subscription_id: 'sub_01demopaddle00000001',
+          current_end: past,
+          access_until: past,
+          cancel_at_period_end: false,
+        },
+      },
+      (client) => {
+        const orig = client.request.bind(client)
+        vi.spyOn(client, 'request').mockImplementation(async (method, path, body) => {
+          if (method === 'GET' && path === '/api/v1/pro') {
+            const base = (await orig(method, path, body)) as Record<string, unknown>
+            return {
+              ...base,
+              active: false,
+              pro: false,
+              status: 'paused',
+              current_end: past,
+              access_until: past,
+            }
+          }
+          if (method === 'GET' && path === '/api/v1/pro/account?refresh=1') {
+            const { ApiError } = await import('@ferrocast/api')
+            throw new ApiError(503, 'billing_unavailable', 'Down.')
+          }
+          return orig(method, path, body)
+        })
+      },
+    )
+    await ready()
+    expect(document.querySelector('header[data-pro]')).toBeNull()
+    expect(billing().textContent).toMatch(/Pro is paused/i)
+
+    // Live Check again arrives while account reload fails transiently: live Pro state wins.
+    offset += 1000
+    await act(async () => {
+      publishPro(
+        {
+          active: true,
+          pro: true,
+          status: 'active',
+          plan: 'monthly',
+          subscription_id: 'sub_01demopaddle00000001',
+          gateway: 'paddle',
+          currency: 'USD',
+          current_end: future,
+          access_until: future,
+          cancel_at_period_end: false,
+          refunded: false,
+          installs: 1,
+          sales_open: true,
+          prices: null,
+          checked_at: realNow(),
+          stale: false,
+          offline_grace_days: 7,
+          launch_note: '',
+          warning: null,
+          features: { ...NO_PRO_FEATURES },
+          quotas: {},
+        },
+        { live: true },
+      )
+    })
+    expect(document.querySelector('header[data-pro]')).not.toBeNull()
+    expect(billing().textContent).toContain('Renews')
+    expect(button(billing(), 'Cancel renewal')).not.toBeNull()
+
+    // Clicking Cancel renewal when reloadAccount fails transiently still shows stopped state immediately.
+    offset += 1000
+    await click(button(billing(), 'Cancel renewal'))
+    await click(button(dialog()!, 'Stop renewing'))
+    await waitFor(() => !dialog(), 'dialog closed')
+    expect(document.querySelector('[data-testid="renewal-stopped"]')).not.toBeNull()
+    expect(button(billing(), 'Cancel renewal')).toBeNull()
+
+    // Once account reload later lands, Account displays the landed account snapshot.
+    offset += 1000
+    await act(async () => {
+      publishAccount({
+        state: 'signed_in',
+        plan: 'free',
+        pro: {
+          active: false,
+          source: 'subscription',
+          plan: 'monthly',
+          status: 'paused',
+          subscription_id: 'sub_01demopaddle00000001',
+          current_end: past,
+          access_until: past,
+          renews: false,
+          cancel_at_period_end: false,
+          gateway: 'paddle',
+          currency: 'USD',
+        },
+        account: {
+          id: 'ac_demo',
+          email: 'kabir.sethi.live@gmail.com',
+          name: 'Kabir Sethi',
+          avatar_url: null,
+          created_at: 0,
+          providers: ['google'],
+        },
+      })
+    })
+    expect(document.querySelector('header[data-pro]')).toBeNull()
+    expect(billing().textContent).toMatch(/Pro is paused/i)
+  })
+
+  it('CodeInline grant on Account marks proLiveAt and triggers reloadAccount(true, true)', async () => {
+    const { DEMO_GRANT_CODE } = await import('@ferrocast/api/demo')
+    m = await mountDemo(<Account />, { account: 'signed_in' })
+    const req = vi.spyOn(m.client, 'request')
+    await waitFor(() => !!button(document.body, 'Redeem'), 'CodeInline')
+    await type(field(document.body, 'Have a code?'), DEMO_GRANT_CODE)
+    await click(button(document.body, 'Redeem'))
+    await waitFor(() => !!document.querySelector('header[data-pro]'), 'pro plate after redeem')
+    expect(proLiveAt()).toBeGreaterThan(0)
+    expect(req.mock.calls.some((c) => c[1] === '/api/v1/pro/account?refresh=1')).toBe(true)
   })
 })
 

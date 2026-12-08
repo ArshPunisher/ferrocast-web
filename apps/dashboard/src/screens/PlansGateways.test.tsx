@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { resetAccount } from '../lib/account-status'
-import { resetProStatus } from '../lib/pro-status'
+import { publishAccount, resetAccount } from '../lib/account-status'
+import { publishPro, resetProStatus } from '../lib/pro-status'
+import { NO_PRO_FEATURES, type ProView } from '@ferrocast/api'
 import { setInternational } from '../lib/international'
 import {
   button,
@@ -723,5 +724,164 @@ describe('Plans on the web', () => {
     await click(document.querySelector('[data-testid="plans-continue"]'))
     await waitFor(() => /Waiting for payment/.test(aside().textContent ?? ''), 'waiting')
     expect(calls.find((c) => c.path === '/r/v1/pro/checkout')!.csrf).toBe('csrf-late')
+  })
+})
+
+describe('Plans: same-subscription resolution', () => {
+  const past = Date.UTC(2025, 0, 10, 12)
+  const future = Date.UTC(2027, 5, 20, 12)
+  const basePro = (over: Partial<ProView> = {}): ProView => ({
+    active: true,
+    pro: true,
+    status: 'active',
+    plan: 'monthly',
+    subscription_id: 'sub_01planssame0001',
+    gateway: 'paddle',
+    currency: 'USD',
+    current_end: future,
+    access_until: future,
+    cancel_at_period_end: false,
+    refunded: false,
+    installs: 1,
+    sales_open: true,
+    prices: { currency: 'INR', monthly: 39_900, yearly: 399_900 },
+    recommended_gateway: 'paddle',
+    gateways: {
+      paddle: {
+        available: true,
+        currency: 'USD',
+        prices: { currency: 'USD', monthly: 1300, yearly: 12900 },
+      },
+    },
+    checked_at: Date.now(),
+    stale: false,
+    offline_grace_days: 7,
+    launch_note: '',
+    warning: null,
+    features: { ...NO_PRO_FEATURES },
+    quotas: {},
+    ...over,
+  })
+
+  it('uses fresher same-sub accountPro over stale proView (avoiding You have Pro dead-end loop)', async () => {
+    // 1) Stale active proView vs fresher cancelled accountPro -> shows checkout instead of HavePro.
+    publishPro(basePro())
+    m = await mountDemo(<Plans />, {
+      pro: { salesOpen: true, country: 'US' },
+      account: 'signed_in',
+      accountPro: {
+        active: false,
+        status: 'cancelled',
+        plan: 'monthly',
+        gateway: 'paddle',
+        currency: 'USD',
+        subscription_id: 'sub_01planssame0001',
+        current_end: past,
+        access_until: past,
+        cancel_at_period_end: true,
+      },
+    })
+    await ready()
+    expect(aside().textContent).not.toContain('You have Pro')
+
+    // 2) Stale active proView vs fresher paused accountPro -> AppChoose shows Pro is paused.
+    await m.unmount()
+    resetAccount()
+    resetProStatus()
+    publishPro(basePro())
+    m = await mountDemo(<Plans />, {
+      pro: { salesOpen: true, country: 'US' },
+      account: 'signed_in',
+      accountPro: {
+        active: false,
+        status: 'paused',
+        plan: 'monthly',
+        gateway: 'paddle',
+        currency: 'USD',
+        subscription_id: 'sub_01planssame0001',
+        current_end: past,
+        access_until: past,
+        cancel_at_period_end: false,
+      },
+    })
+    await waitFor(() => /Pro is paused/i.test(aside().textContent ?? ''), 'paused copy')
+    expect(aside().textContent).not.toContain('You have Pro')
+    expect(aside().textContent).not.toContain('is active')
+
+    // 3) Stale paused proView vs fresher active accountPro -> shows HavePro.
+    await m.unmount()
+    resetAccount()
+    resetProStatus()
+    publishPro(basePro({ active: false, pro: false, status: 'paused', current_end: past, access_until: past }))
+    m = await mountDemo(<Plans />, {
+      pro: { salesOpen: true, country: 'US' },
+      account: 'signed_in',
+      accountPro: {
+        active: true,
+        status: 'active',
+        plan: 'monthly',
+        gateway: 'paddle',
+        currency: 'USD',
+        subscription_id: 'sub_01planssame0001',
+        current_end: future,
+        access_until: future,
+        cancel_at_period_end: false,
+      },
+    })
+    await waitFor(() => /You have Pro/.test(aside().textContent ?? ''), 'HavePro')
+  })
+
+  it('live Check again wins over stale accountPro until account reload lands', async () => {
+    const { act } = await import('react')
+    const realNow = Date.now.bind(Date)
+    let offset = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + offset)
+
+    publishPro(basePro({ active: false, pro: false, status: 'paused', current_end: past, access_until: past }))
+    m = await mountDemo(<Plans />, {
+      pro: { salesOpen: true, country: 'US' },
+      account: 'signed_in',
+      accountPro: {
+        active: false,
+        status: 'paused',
+        plan: 'monthly',
+        gateway: 'paddle',
+        currency: 'USD',
+        subscription_id: 'sub_01planssame0001',
+        current_end: past,
+        access_until: past,
+        cancel_at_period_end: false,
+      },
+    })
+    await waitFor(() => /Pro is paused/i.test(aside().textContent ?? ''), 'paused')
+
+    offset += 1000
+    await act(async () => {
+      publishPro(basePro(), { live: true })
+    })
+    expect(aside().textContent).toContain('You have Pro')
+
+    offset += 1000
+    await act(async () => {
+      publishAccount({
+        state: 'signed_in',
+        plan: 'free',
+        pro: {
+          active: false,
+          source: 'subscription',
+          plan: 'monthly',
+          status: 'cancelled',
+          subscription_id: 'sub_01planssame0001',
+          current_end: past,
+          access_until: past,
+          renews: false,
+          cancel_at_period_end: true,
+          gateway: 'paddle',
+          currency: 'USD',
+        },
+      })
+    })
+    await ready()
+    expect(aside().textContent).not.toContain('You have Pro')
   })
 })

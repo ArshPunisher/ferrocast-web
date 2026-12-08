@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
 import { NO_PRO_FEATURES, type ProView } from '@ferrocast/api'
-import { resetAccount } from '../lib/account-status'
+import { publishAccount, resetAccount } from '../lib/account-status'
 import { publishPro, resetProStatus } from '../lib/pro-status'
-import { button, mountDemo, waitFor, type Mounted } from '../lib/test-harness'
+import { button, click, mountDemo, waitFor, type Mounted } from '../lib/test-harness'
+import { ProSettings } from './pro'
 import { PlanCard, useIsPro } from './settings-account'
 
 let m: Mounted | null = null
@@ -237,5 +239,162 @@ describe('PlanCard and useIsPro same-subscription display', () => {
     const text = m.host.querySelector('[data-testid="plan-card"]')!.textContent ?? ''
     expect(text).toContain('Renews')
     expect(text).toContain('2028')
+  })
+
+  it('live Check again wins over stale same-sub accountPro in both directions until account reload lands', async () => {
+    const realNow = Date.now.bind(Date)
+    let offset = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + offset)
+
+    const pausedLocal = basePro({
+      active: false,
+      pro: false,
+      status: 'paused',
+      current_end: past,
+      access_until: past,
+    })
+    publishPro(pausedLocal)
+    m = await mountDemo(<Probe />, {
+      account: 'signed_in',
+      accountPro: {
+        active: false,
+        status: 'paused',
+        plan: 'monthly',
+        gateway: 'paddle',
+        currency: 'USD',
+        subscription_id: 'sub_01plancard00001',
+        current_end: past,
+        access_until: past,
+        cancel_at_period_end: false,
+      },
+    })
+    await waitFor(() => !!m!.host.querySelector('[data-testid="upgrade-card"]'), 'paused upgrade')
+    expect(m.host.querySelector('[data-testid="use-is-pro"]')?.textContent).toBe('no')
+
+    // Live resume (Check again) arrives before account reload lands: PlanCard and useIsPro turn Pro.
+    offset += 1000
+    await act(async () => {
+      publishPro(basePro({ current_end: future, access_until: future }), { live: true })
+    })
+    expect(m.host.querySelector('[data-testid="use-is-pro"]')?.textContent).toBe('yes')
+    expect(m.host.querySelector('[data-testid="plan-card"]')?.textContent).toContain('Renews')
+
+    // Once account reload lands with an updated state, account wins again.
+    offset += 1000
+    await act(async () => {
+      publishAccount({
+        state: 'signed_in',
+        plan: 'pro',
+        pro: {
+          active: true,
+          source: 'subscription',
+          plan: 'monthly',
+          status: 'active',
+          subscription_id: 'sub_01plancard00001',
+          current_end: future,
+          access_until: future,
+          renews: false,
+          cancel_at_period_end: true,
+          gateway: 'paddle',
+          currency: 'USD',
+        },
+      })
+    })
+    expect(m.host.querySelector('[data-testid="plan-card"]')?.textContent).toContain('Ends')
+
+    // Reverse: live Check again reports paused while accountPro is still stale active.
+    offset += 1000
+    await act(async () => {
+      publishPro(pausedLocal, { live: true })
+    })
+    expect(m.host.querySelector('[data-testid="use-is-pro"]')?.textContent).toBe('no')
+    expect(m.host.querySelector('[data-testid="upgrade-card"]')?.textContent).toMatch(
+      /Pro is paused/i,
+    )
+
+    // Live Check again on ProSettings updates PlanCard and useIsPro before account reload lands.
+    await m.unmount()
+    resetAccount()
+    resetProStatus()
+    offset += 1000
+    let resolveReload!: (v: unknown) => void
+    m = await mountDemo(
+      <>
+        <Probe />
+        <ProSettings />
+      </>,
+      {
+        pro: { salesOpen: true, active: true, gateway: 'paddle', paused: true },
+        account: 'signed_in',
+        accountPro: {
+          active: false,
+          status: 'paused',
+          plan: 'monthly',
+          gateway: 'paddle',
+          currency: 'USD',
+          subscription_id: 'sub_01demopaddle00000001',
+          current_end: past,
+          access_until: past,
+          cancel_at_period_end: false,
+        },
+      },
+      (client) => {
+        const orig = client.request.bind(client)
+        vi.spyOn(client, 'request').mockImplementation(async (method, path, body) => {
+          if (method === 'POST' && path === '/api/v1/pro/refresh') {
+            const base = (await orig(method, path, body)) as Record<string, unknown>
+            return {
+              ...base,
+              active: true,
+              pro: true,
+              status: 'active',
+              current_end: future,
+              access_until: future,
+              cancel_at_period_end: false,
+            }
+          }
+          if (method === 'GET' && path === '/api/v1/pro/account?refresh=1') {
+            const base = (await orig(method, path, body)) as Record<string, unknown>
+            return new Promise((r) => {
+              resolveReload = (proPatch: unknown) => r({ ...base, plan: 'pro', pro: proPatch })
+            })
+          }
+          return orig(method, path, body)
+        })
+      },
+    )
+    await waitFor(
+      () =>
+        !!m!.host.querySelector('[data-testid="upgrade-card"]') &&
+        !!button(m!.host, 'Check again'),
+      'paused PlanCard + ProSettings',
+    )
+    expect(m.host.querySelector('[data-testid="use-is-pro"]')?.textContent).toBe('no')
+
+    offset += 1000
+    await click(button(m.host, 'Check again'))
+    await waitFor(() => !!m!.host.querySelector('[data-testid="plan-card"]'), 'live PlanCard')
+    expect(m.host.querySelector('[data-testid="use-is-pro"]')?.textContent).toBe('yes')
+    expect(m.host.querySelector('[data-testid="plan-card"]')?.textContent).toContain('Renews')
+
+    offset += 1000
+    resolveReload({
+      active: false,
+      source: 'subscription',
+      plan: 'monthly',
+      status: 'paused',
+      subscription_id: 'sub_01demopaddle00000001',
+      current_end: past,
+      access_until: past,
+      renews: false,
+      cancel_at_period_end: false,
+      gateway: 'paddle',
+      currency: 'USD',
+    })
+    await waitFor(
+      () => !!m!.host.querySelector('[data-testid="upgrade-card"]'),
+      'reloaded upgrade card',
+    )
+    expect(m.host.querySelector('[data-testid="use-is-pro"]')?.textContent).toBe('no')
   })
 })
