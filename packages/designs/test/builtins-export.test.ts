@@ -113,7 +113,7 @@ describe('built-in designs cloud store export', () => {
     for (const item of built.catalog.items) {
       counts[item.kind] = (counts[item.kind] ?? 0) + 1
     }
-    expect(counts).toEqual({ theme: 39, widget: 42, overlay: 8, alert: 8 })
+    expect(counts).toEqual({ theme: 42, widget: 42, overlay: 8, alert: 8 })
 
     const kindMap = { alert: 'alert', theme: 'theme', widget: 'widget', scene: 'overlay' } as const
     for (const [i, pack] of built.packs.entries()) {
