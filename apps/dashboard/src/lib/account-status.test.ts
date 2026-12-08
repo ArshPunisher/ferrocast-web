@@ -382,9 +382,13 @@ describe('account status', () => {
   it('explicit publishPro supersedes an older in-flight automatic pro refresh', async () => {
     const autoRefresh = deferred<ProView>()
     const observed: { pro: ProView | null } = { pro: null }
+    let refreshes = 0
     appConn(async (method, path) => {
       if (method === 'GET' && path.startsWith('/api/v1/pro/account')) return activeAccount()
-      if (method === 'POST' && path === '/api/v1/pro/refresh') return autoRefresh.promise
+      if (method === 'POST' && path === '/api/v1/pro/refresh') {
+        refreshes++
+        return autoRefresh.promise
+      }
       throw new Error(`Unexpected ${method} ${path}`)
     })
 
@@ -401,6 +405,7 @@ describe('account status', () => {
       root!.render(createElement(Probe))
       await Promise.resolve()
     })
+    await vi.waitFor(() => expect(refreshes).toBe(1))
 
     // Explicit refresh publishes active state while automatic refresh is still in flight.
     await act(async () => {
@@ -413,6 +418,7 @@ describe('account status', () => {
       autoRefresh.resolve(basePro({ status: 'paused', active: false }))
       await Promise.resolve()
     })
+    expect(refreshes).toBe(1)
     expect(observed.pro?.status).toBe('active')
     expect(observed.pro?.active).toBe(true)
   })
