@@ -146,7 +146,10 @@ describe('the demo schedule is the engine’s', () => {
     const frames: { data: { message: string } }[] = []
     const s = new DemoSchedule(
       {
-        later: (fn: () => void, ms: number) => later.push({ fn, ms }),
+        later: (fn: () => void, ms: number) => {
+          later.push({ fn, ms })
+          return () => undefined
+        },
         broadcastLive: (f: unknown) => frames.push(f as { data: { message: string } }),
       },
       () => connected,

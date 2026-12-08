@@ -1,16 +1,10 @@
 // Settings › Pro: what this install's Ferrocast Pro is, and the few things to do about it.
-// The engine asks the relay; Razorpay takes payment on its own page, opened in the browser.
-// Pro is marked calmly (never an upsell). Buying is three short steps (plan, where receipts
-// go, a receipt to check) and then the app waits for Razorpay by itself.
+// The engine asks the relay; Razorpay (₹) or Paddle (US$) takes payment on its own page,
+// opened in the browser. Pro is marked calmly (never an upsell). Buying is three short steps
+// (plan, where receipts go, a receipt to check) and then the app waits for the payment by
+// itself. The way to pay follows the relay's advice and can be switched in one line.
 
-import {
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-  type RefObject,
-} from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import {
   ArrowLeft,
@@ -31,19 +25,40 @@ import {
 import {
   ApiError,
   describeError,
+  describeProError,
+  formatProPrice,
+  isSubscriptionId,
   proApi,
-  rupeesFromPaise,
+  resolveGatewayOffer,
+  type CheckoutGateway,
   type ProCheckout,
+  type ProCurrency,
+  type ProManageLink,
   type ProPlan,
+  type ProPricesResponse,
+  type ProPricingSource,
+  type ProPrices,
   type ProRedeem,
   type ProView,
 } from '@ferrocast/api'
 import { Badge, Button, Field, Input, Skeleton, cx, toast } from '@ferrocast/ui'
 import { LoadError } from './Panel'
+import {
+  BillingError,
+  GatewaySwitch,
+  WaitingForPayment,
+  billedNote,
+  openBillingPage,
+  GATEWAY_NAME,
+} from './billing'
 import { useAction, useClient, useResource } from '../lib/hooks'
-import { externalLink, openExternal } from '../lib/external'
+import { externalLink } from '../lib/external'
 import { href } from '../lib/router'
-import { isTestGrant, publishPro } from '../lib/pro-status'
+import { isTestGrant, publishPro, useProLiveAt } from '../lib/pro-status'
+import { reloadAccount, useAccount, useAccountAt } from '../lib/account-status'
+import { accountProOf, effectivePro } from '../lib/effective-pro'
+import { internationalOn } from '../lib/international'
+import { clearPending, loadGateway, loadPending, saveGateway, savePending } from '../lib/pay-prefs'
 
 export function day(ms: number | null): string {
   if (!ms) return ''
@@ -52,6 +67,23 @@ export function day(ms: number | null): string {
     month: 'short',
     year: 'numeric',
   })
+}
+
+/** Pro given forever (Control Center): the relay sets its end to the last moment of 9999. */
+export function isForever(end: number | null | undefined): boolean {
+  return !!end && new Date(end).getUTCFullYear() >= 9999
+}
+
+export function pickFutureEnd(now: number, ...dates: (number | null | undefined)[]): number | null {
+  for (const ms of dates) {
+    if (ms && (ms > now || isForever(ms))) return ms
+  }
+  return null
+}
+
+export function futureDay(ms: number | null | undefined, now = Date.now()): string {
+  if (!ms || ms <= now || isForever(ms)) return ''
+  return day(ms)
 }
 
 /** The status in one plain sentence, plus a badge. */
@@ -63,32 +95,67 @@ export function proSummary(p: ProView): {
   const plan = p.plan === 'yearly' ? 'yearly' : 'monthly'
   if (p.refunded) return { badge: 'Ended', tone: 'neutral', text: 'Refunded. Pro has ended.' }
   if (isTestGrant(p)) {
-    return p.active
-      ? {
-          badge: 'Active',
-          tone: 'ok',
-          text: `Test Pro is on until ${day(p.access_until ?? p.current_end)}. There’s nothing to pay or manage.`,
-        }
-      : { badge: 'Ended', tone: 'neutral', text: 'Your test Pro has ended.' }
-  }
-  if (p.active && p.cancel_at_period_end)
+    if (!p.active) return { badge: 'Ended', tone: 'neutral', text: 'Your test Pro has ended.' }
+    const end = p.access_until ?? p.current_end
+    if (isForever(end))
+      return {
+        badge: 'Active',
+        tone: 'ok',
+        text: 'Test Pro is on and never ends. There’s nothing to pay or manage.',
+      }
+    const until = futureDay(end)
     return {
       badge: 'Active',
       tone: 'ok',
-      text: `Pro (${plan}) is on until ${day(p.access_until)}. It won’t renew.`,
+      text: until
+        ? `Test Pro is on until ${until}. There’s nothing to pay or manage.`
+        : 'Test Pro is on. There’s nothing to pay or manage.',
     }
-  if (p.active && p.status === 'pending')
+  }
+  if (p.status === 'past_due') {
+    if (!p.active)
+      return {
+        badge: 'Payment due',
+        tone: 'warn',
+        text: 'Your renewal payment didn’t go through. Your grace period has ended, so Pro features are off. Update your payment method to get Pro back.',
+      }
+    const until = futureDay(p.access_until) || futureDay(p.current_end)
+    return {
+      badge: 'Payment due',
+      tone: 'warn',
+      text: until
+        ? `Your renewal payment didn’t go through. Pro keeps working until ${until}. Update your payment method to keep it.`
+        : 'Your renewal payment didn’t go through. Update your payment method to keep Pro.',
+    }
+  }
+  if (p.active && p.cancel_at_period_end) {
+    const until = futureDay(p.access_until) || futureDay(p.current_end)
+    return {
+      badge: 'Active',
+      tone: 'ok',
+      text: until
+        ? `Pro (${plan}) is on until ${until}. It won’t renew.`
+        : `Pro (${plan}) is on. It won’t renew.`,
+    }
+  }
+  if (p.active && p.status === 'pending') {
+    const until = futureDay(p.access_until) || futureDay(p.current_end)
     return {
       badge: 'Active',
       tone: 'warn',
-      text: `Razorpay is retrying your renewal. Pro stays on until ${day(p.access_until)}.`,
+      text: until
+        ? `Your renewal payment is being retried. Pro stays on until ${until}.`
+        : 'Your renewal payment is being retried.',
     }
-  if (p.active)
+  }
+  if (p.active) {
+    const renews = futureDay(p.current_end) || futureDay(p.access_until)
     return {
       badge: 'Active',
       tone: 'ok',
-      text: `Pro (${plan}) is active. Renews on ${day(p.current_end)}.`,
+      text: renews ? `Pro (${plan}) is active. Renews on ${renews}.` : `Pro (${plan}) is active.`,
     }
+  }
   switch (p.status) {
     case 'created':
       return { badge: 'Not paid yet', tone: 'neutral', text: 'Checkout isn’t finished yet.' }
@@ -98,6 +165,12 @@ export function proSummary(p: ProView): {
         tone: 'neutral',
         text: 'Payment set up. Pro starts with the first charge.',
       }
+    case 'pending':
+      return {
+        badge: 'Pending',
+        tone: 'warn',
+        text: 'A renewal payment is still pending.',
+      }
     case 'halted':
       return {
         badge: 'Paused',
@@ -105,7 +178,11 @@ export function proSummary(p: ProView): {
         text: 'Every renewal attempt failed, so Pro is paused. Subscribe again to get it back.',
       }
     case 'paused':
-      return { badge: 'Paused', tone: 'warn', text: 'Pro is paused.' }
+      return {
+        badge: 'Paused',
+        tone: 'warn',
+        text: 'Pro is paused, so its features are off until you resume it. Open Manage to resume.',
+      }
     case 'cancelled':
     case 'completed':
     case 'expired':
@@ -121,17 +198,27 @@ export function proSummary(p: ProView): {
   }
 }
 
+/**
+ * Which way to pay and which prices to show. With selling in US$ switched off (see
+ * `lib/international`) this is the ₹ price at the top of the answer and nothing else: no
+ * switch, no gateway sent, the words from before Paddle.
+ */
+function resolve(src: ProPricingSource, selected?: CheckoutGateway | null) {
+  if (internationalOn()) return resolveGatewayOffer(src, selected)
+  return resolveGatewayOffer({ ...src, gateways: null, recommended_gateway: null }, null)
+}
+
 /** Whether this status can buy Pro now (on sale, and nothing running or starting). */
 export function canBuyPro(p: ProView): boolean {
   return (
     p.sales_open &&
-    !!p.prices &&
+    !!resolve(p).prices &&
     !p.active &&
-    !['authenticated', 'active', 'pending'].includes(p.status)
+    !['authenticated', 'active', 'pending', 'past_due', 'paused'].includes(p.status)
   )
 }
 
-/** Manage opens the relay's page for a Razorpay subscription; a test grant has none. */
+/** Manage opens the gateway's billing page for a subscription; a test grant has none. */
 export function canManagePro(p: ProView): boolean {
   return !!p.subscription_id && !isTestGrant(p)
 }
@@ -141,24 +228,27 @@ function canRestore(p: ProView): boolean {
   return !p.active && (!p.subscription_id || isTestGrant(p))
 }
 
-/** Prices in words for the plan cards and the receipt (paise in, rupees out). */
-export function planCopy(prices: NonNullable<ProView['prices']>, plan: ProPlan) {
+/** Prices in words for the plan cards and the receipt (paise or cents in, ₹ or US$ out). */
+export function planCopy(prices: ProPrices, plan: ProPlan) {
+  const cur = prices.currency
   if (plan === 'monthly')
     return {
       name: 'Monthly',
-      price: rupeesFromPaise(prices.monthly),
+      price: formatProPrice(prices.monthly, cur),
       per: 'a month',
       sub: 'Cancel any time',
       save: null as string | null,
     }
   const saved = prices.monthly * 12 - prices.yearly
+  // ₹: whole rupees ("About ₹333 a month", ₹3,999 / 12 = ₹333.25). US$: to the cent.
+  const perMonth =
+    cur === 'INR' ? Math.round(prices.yearly / 12 / 100) * 100 : Math.round(prices.yearly / 12)
   return {
     name: 'Yearly',
-    price: rupeesFromPaise(prices.yearly),
+    price: formatProPrice(prices.yearly, cur),
     per: 'a year',
-    // Whole rupees: "About ₹333 a month" (₹3,999 / 12 = ₹333.25).
-    sub: `About ${rupeesFromPaise(Math.round(prices.yearly / 12 / 100) * 100)} a month`,
-    save: saved > 0 ? `Save ${rupeesFromPaise(saved)}` : null,
+    sub: `About ${formatProPrice(perMonth, cur)} a month`,
+    save: saved > 0 ? `Save ${formatProPrice(saved, cur)}` : null,
   }
 }
 
@@ -240,12 +330,43 @@ function ExternalLink({ href, children }: { href: string; children: string }) {
   )
 }
 
+/** The unpaid checkout kept from an earlier visit, as the screen holds it. */
+export function resumedCheckout(): ProCheckout | null {
+  const p = loadPending()
+  if (!p) return null
+  return {
+    checkout_url: p.checkout_url,
+    subscription_id: null,
+    plan: p.plan,
+    amount: 0,
+    currency: p.gateway === 'paddle' ? 'USD' : 'INR',
+    ...(p.gateway ? { gateway: p.gateway } : {}),
+  }
+}
+
+/** The way to pay the streamer picked (kept for next time), and how to pick one. */
+export function useGatewayChoice(): [CheckoutGateway | null, (to: CheckoutGateway) => void] {
+  const [selected, setSelected] = useState<CheckoutGateway | null>(() => loadGateway())
+  return [
+    selected,
+    (to) => {
+      saveGateway(to)
+      setSelected(to)
+    },
+  ]
+}
+
 export function ProSettings() {
   const client = useClient()
   const pro = proApi(client)
   const res = useResource(() => pro.status())
+  const proLiveAt = useProLiveAt()
+  const account = useAccount()
+  const accountAt = useAccountAt()
   const [email, setEmail] = useState('')
   const [discount, setDiscount] = useState<Discount | null>(null)
+  // The streamer's own pick between ₹ and US$ (kept for next time); until then the relay's advice.
+  const [selected, pickGateway] = useGatewayChoice()
   const [waiting, setWaiting] = useState(false)
 
   // Every fresh answer reaches the rest of the app (the sidebar, Home, the unlock).
@@ -253,31 +374,50 @@ export function ProSettings() {
     if (res.data) publishPro(res.data)
   }, [res.data])
 
+  const p = effectivePro(res.data ?? null, accountProOf(account), { proLiveAt, accountAt })
+
+  // Paid (here or elsewhere): there is nothing left to wait for.
+  useEffect(() => {
+    if (p?.active) clearPending()
+  }, [p?.active])
+
   if (res.error) return <LoadError error={res.error} onRetry={res.reload} />
-  const p = res.data
   if (!p) return <Skeleton className="h-28" />
+  const applyLive = (v: ProView) => {
+    publishPro(v, { live: true })
+    res.set(v)
+    void reloadAccount(true, true)
+  }
   const buy = canBuyPro(p)
+  const o = offer(p, discount, selected)
 
   return (
     <div className="flex flex-col gap-5" data-testid="pro-card">
       {/* Shown even on the free app, so Check again can pick up Pro granted or bought
           elsewhere; only the checkout's own waiting screen (with its Check again) hides it. */}
       {!(waiting && p.status === 'none' && !p.stale && !p.warning) && (
-        <StatusCard p={p} onView={res.set} email={email} />
+        <StatusCard p={p} onView={applyLive} email={email} />
       )}
-      {buy && p.prices && (
+      {buy && o.prices.monthly > 0 && (
         <Checkout
-          {...offer(p, discount)}
+          {...o}
+          onSwitch={pickGateway}
           email={email}
           setEmail={setEmail}
-          onView={(v) => res.set(v)}
+          onView={applyLive}
           onWaiting={setWaiting}
         />
       )}
       {!p.active && (
-        <CodeField discount={discount} onDiscount={setDiscount} onView={res.set} canBuy={buy} />
+        <CodeField
+          discount={discount}
+          onDiscount={setDiscount}
+          onView={applyLive}
+          canBuy={buy}
+          source={p}
+        />
       )}
-      {canRestore(p) && <Restore onView={res.set} />}
+      {canRestore(p) && <Restore onView={applyLive} />}
     </div>
   )
 }
@@ -294,8 +434,26 @@ function StatusCard({
 }) {
   const pro = proApi(useClient())
   const { run, busy } = useAction()
-  const [manageUrl, setManageUrl] = useState<string | null>(null)
+  const [link, setLink] = useState<ProManageLink | null>(null)
   const s = proSummary(p)
+  const pastDue = p.status === 'past_due'
+  // Update payment method opens the card page when Paddle gave one, else the portal.
+  const open = (l: ProManageLink, want: 'update' | 'overview') => {
+    const target = want === 'update' ? (l.urls?.update_payment_method ?? l.url) : l.url
+    return openBillingPage(target)
+  }
+  const manage = (want: 'update' | 'overview') =>
+    void run('manage', () => pro.manage(), { describe: describeProError }).then((r) => {
+      if (!r) return
+      const url = open(r, want)
+      if (!url)
+        return toast({
+          tone: 'error',
+          message: 'Couldn’t open a secure billing page.',
+          hint: 'Press Check again and try once more. If it keeps happening, tell support.',
+        })
+      setLink({ ...r, url })
+    })
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 rounded-[12px] border border-line bg-surface-2 p-3.5 sm:flex-row sm:items-start">
@@ -309,7 +467,11 @@ function StatusCard({
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={s.tone}>{s.badge}</Badge>
           </div>
-          <p className="text-sm text-text-2" data-testid="pro-summary">
+          <p
+            className="text-sm text-text-2"
+            data-testid="pro-summary"
+            role={pastDue ? 'status' : undefined}
+          >
             {s.text}
             {p.active && email.trim() && (
               <>
@@ -336,31 +498,43 @@ function StatusCard({
           )}
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
+          {pastDue && canManagePro(p) && (
+            <Button
+              size="sm"
+              variant="primary"
+              busy={busy === 'manage'}
+              onClick={() => manage('update')}
+            >
+              Update payment method
+            </Button>
+          )}
           <Button
             size="sm"
             busy={busy === 'refresh'}
-            onClick={() => void run('refresh', () => pro.refresh()).then((v) => v && onView(v))}
+            onClick={() =>
+              void run('refresh', () => pro.refresh(), { describe: describeProError }).then(
+                (v) => v && onView(v),
+              )
+            }
           >
             Check again
           </Button>
           {canManagePro(p) && (
-            <Button
-              size="sm"
-              busy={busy === 'manage'}
-              onClick={() =>
-                void run('manage', () => pro.manage()).then((r) => r && setManageUrl(r.url))
-              }
-            >
+            <Button size="sm" busy={busy === 'manage'} onClick={() => manage('overview')}>
               Manage
             </Button>
           )}
         </div>
       </div>
-      {manageUrl && (
+      {link && (
         <div className="flex flex-col gap-2">
-          <ExternalLink href={manageUrl}>Open the manage page</ExternalLink>
-          <p className="text-[14.5px] text-text-2">
-            See your plan or stop renewing. The link works for 30 minutes.
+          <ExternalLink href={link.url}>Open the manage page</ExternalLink>
+          <p className="text-[14.5px] text-text-2" data-testid="manage-note">
+            {link.gateway === 'paddle'
+              ? 'Update your card or download invoices in the billing portal.'
+              : link.expires_at
+                ? 'See your plan or stop renewing. The link works for 30 minutes.'
+                : 'See your plan, update your card or stop renewing.'}
           </p>
         </div>
       )}
@@ -369,20 +543,22 @@ function StatusCard({
 }
 
 const STEPS = ['Plan', 'Receipts', 'Review'] as const
-/** How often the waiting screen asks again, and for how long. */
-const POLL_MS = 6_000
-const POLL_FOR_MS = 15 * 60_000
 
 function Checkout({
   prices,
   was,
   note,
   code,
+  currency,
+  gateway,
+  alternate,
+  onSwitch,
   email,
   setEmail,
   onView,
   onWaiting,
 }: Offer & {
+  onSwitch: (to: CheckoutGateway) => void
   email: string
   setEmail: (v: string) => void
   onView: (v: ProView) => void
@@ -395,7 +571,10 @@ function Checkout({
   const [plan, setPlan] = useState<ProPlan>('yearly')
   const [emailErr, setEmailErr] = useState<string | null>(null)
   const [paying, setPaying] = useState(false)
-  const [checkout, setCheckout] = useState<ProCheckout | null>(null)
+  const payingRef = useRef(false)
+  // A checkout opened before and not paid yet (a reload, a closed tab) comes back as waiting.
+  const [checkout, setCheckout] = useState<ProCheckout | null>(() => resumedCheckout())
+  const [payError, setPayError] = useState<unknown>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const moved = useRef(false)
 
@@ -414,21 +593,25 @@ function Checkout({
   }
 
   const pay = async () => {
+    if (payingRef.current) return
+    payingRef.current = true
     setPaying(true)
+    setPayError(null)
     try {
-      const r = await pro.checkout(plan, email.trim(), code ?? undefined)
-      setCheckout(r)
+      // `gateway` is left out for an older relay, which then uses Razorpay as it always did.
+      const r = await pro.checkout(plan, email.trim(), code ?? undefined, gateway ?? undefined)
+      // Only a secure page is opened; anything else never leaves the receipt.
+      const url = openBillingPage(r.checkout_url)
+      if (!url) throw new ApiError(502, 'unsafe_billing_link', 'Unsafe billing page.')
+      setCheckout({ ...r, checkout_url: url })
+      savePending({ checkout_url: url, plan, gateway: r.gateway ?? gateway })
       moved.current = true
-      // In the desktop app this hands the page to the browser; elsewhere a new tab (a
-      // blocked pop-up still has "Open checkout again" below).
-      openExternal(r.checkout_url)
     } catch (e) {
-      const d = describeError(e)
       if (e instanceof ApiError && e.code === 'invalid_email') {
+        const d = describeError(e)
         setEmailErr(d.hint ? `${d.message} ${d.hint}` : d.message)
         go(1)
-      }
-      toast({ tone: 'error', message: d.message, hint: d.hint })
+      } else setPayError(e)
       // Already Pro (another tab, another PC): show it.
       if (e instanceof ApiError && e.code === 'already_pro')
         void pro
@@ -436,8 +619,21 @@ function Checkout({
           .then(onView)
           .catch(() => undefined)
     } finally {
+      payingRef.current = false
       setPaying(false)
     }
+  }
+
+  // Paid? Razorpay shows a started subscription (authenticated, pending) before Pro is
+  // active; Paddle makes none until it is paid. Both end as `active`.
+  const check = async () => {
+    const v = await pro.refresh()
+    const paid = v.active || ['authenticated', 'active', 'pending'].includes(v.status)
+    if (paid) {
+      clearPending()
+      onView(v)
+    }
+    return paid
   }
 
   const c = planCopy(prices, plan)
@@ -456,7 +652,7 @@ function Checkout({
           Get Pro
         </h3>
         <span className="font-mono text-[13.5px] text-text-3" aria-live="polite">
-          {checkout ? 'Waiting for Razorpay' : `Step ${step + 1} of 3`}
+          {checkout ? 'Waiting for payment' : `Step ${step + 1} of 3`}
         </span>
       </div>
       <div className="mt-3.5 grid grid-cols-3 gap-1.5" aria-hidden="true">
@@ -487,11 +683,12 @@ function Checkout({
         className="mt-5 flex min-h-[220px] flex-col gap-4"
       >
         {checkout ? (
-          <Waiting
-            checkout={checkout}
+          <WaitingForPayment
+            checkoutUrl={checkout.checkout_url}
             heading={heading}
-            onView={onView}
-            onRestart={() => {
+            check={check}
+            onBack={() => {
+              clearPending()
               setCheckout(null)
               go(0)
             }}
@@ -517,6 +714,7 @@ function Checkout({
               </p>
             )}
             <PlanCards prices={prices} was={was} plan={plan} setPlan={setPlan} />
+            <GatewaySwitch alternate={alternate} onSwitch={onSwitch} />
             <ul className="grid grid-cols-1 gap-x-5 gap-y-2.5 border-y border-line py-4 sm:grid-cols-2">
               {FEATURES.map((f) => (
                 <li key={f.title} className="grid grid-cols-[20px_1fr] items-start gap-2.5">
@@ -600,7 +798,7 @@ function Checkout({
                     {was[plan] && (
                       <s className="mr-2 text-text-3">
                         <span className="sr-only">was </span>
-                        {rupeesFromPaise(was[plan])}
+                        {formatProPrice(was[plan], currency)}
                       </s>
                     )}
                     {c.price}
@@ -617,10 +815,21 @@ function Checkout({
                 <dd className="font-mono">{c.price}</dd>
               </div>
             </dl>
-            <p className="text-[14px] text-text-3">
-              Billed in INR through Razorpay. Your price stays the same for at least 12 months.
-              Cancel any time and keep Pro until the period ends.
+            <p className="text-[14px] text-text-3" data-testid="pro-billed">
+              {billedNote(gateway)}
             </p>
+            <GatewaySwitch alternate={alternate} onSwitch={onSwitch} />
+            {payError != null && (
+              <BillingError
+                error={payError}
+                alternate={alternate}
+                onRetry={() => void pay()}
+                onSwitch={(to) => {
+                  setPayError(null)
+                  onSwitch(to)
+                }}
+              />
+            )}
             <StepNav onBack={() => go(1)}>
               <Button
                 variant="primary"
@@ -629,7 +838,9 @@ function Checkout({
                 className="max-[480px]:flex-1"
                 onClick={() => void pay()}
               >
-                {paying ? 'Opening Razorpay…' : `Pay ${c.price} on Razorpay`}
+                {paying
+                  ? `Opening ${GATEWAY_NAME[gateway ?? 'razorpay']}…`
+                  : `Pay ${c.price} on ${GATEWAY_NAME[gateway ?? 'razorpay']}`}
                 {!paying && <ArrowSquareOut size={17} aria-hidden />}
               </Button>
             </StepNav>
@@ -667,7 +878,7 @@ function PlanCards({
   plan,
   setPlan,
 }: {
-  prices: NonNullable<ProView['prices']>
+  prices: ProPrices
   was: Partial<Record<ProPlan, number>>
   plan: ProPlan
   setPlan: (p: ProPlan) => void
@@ -730,7 +941,7 @@ function PlanCards({
               {was[k] && (
                 <s className="mr-1.5 font-sans text-[17px] font-medium tracking-normal text-text-3">
                   <span className="sr-only">was </span>
-                  {rupeesFromPaise(was[k])}
+                  {formatProPrice(was[k], prices.currency)}
                 </s>
               )}
               {c.price}{' '}
@@ -746,140 +957,59 @@ function PlanCards({
   )
 }
 
-/**
- * After Pay: Razorpay is open in the browser. Ask the relay again every few seconds (and
- * whenever this window comes back), so Pro turns on here without a click.
- */
-function Waiting({
-  checkout,
-  heading,
-  onView,
-  onRestart,
-}: {
-  checkout: ProCheckout
-  heading: RefObject<HTMLHeadingElement | null>
-  onView: (v: ProView) => void
-  onRestart: () => void
-}) {
-  const pro = proApi(useClient())
-  const { run, busy } = useAction()
-  const onViewRef = useRef(onView)
-  onViewRef.current = onView
-  const proRef = useRef(pro)
-  proRef.current = pro
-
-  useEffect(() => {
-    const until = Date.now() + POLL_FOR_MS
-    let alive = true
-    let inFlight = false
-    const ask = () => {
-      if (!alive || inFlight || Date.now() > until || document.visibilityState === 'hidden') return
-      inFlight = true
-      proRef.current
-        .refresh()
-        .then((v) => {
-          // Quiet: a failed look just waits for the next one. Only a change matters.
-          if (alive && (v.active || ['authenticated', 'active', 'pending'].includes(v.status)))
-            onViewRef.current(v)
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          inFlight = false
-        })
-    }
-    const t = setInterval(ask, POLL_MS)
-    const back = () => ask()
-    window.addEventListener('focus', back)
-    document.addEventListener('visibilitychange', back)
-    return () => {
-      alive = false
-      clearInterval(t)
-      window.removeEventListener('focus', back)
-      document.removeEventListener('visibilitychange', back)
-    }
-  }, [])
-
-  return (
-    <>
-      <h4
-        ref={heading}
-        tabIndex={-1}
-        className="font-display text-[22px] leading-tight font-bold tracking-tight text-text outline-none"
-      >
-        Finish paying in your browser
-      </h4>
-      <div
-        role="status"
-        className="flex flex-col gap-3 rounded-[12px] border border-accent-line bg-accent-soft px-4 py-3.5"
-      >
-        <p className="text-[15.5px] text-text-2">
-          <span
-            aria-hidden="true"
-            className="fc-pro-pulse mr-2 inline-block size-2 rounded-full bg-arc align-middle"
-          />
-          Pro turns on here by itself once Razorpay says paid. You can close that tab afterwards.
-        </p>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <Button
-            size="sm"
-            busy={busy === 'check'}
-            onClick={() =>
-              void run('check', () => pro.refresh()).then((v) => {
-                if (!v) return
-                if (v.active || ['authenticated', 'active', 'pending'].includes(v.status)) onView(v)
-                else
-                  toast({
-                    tone: 'info',
-                    message: 'Not paid yet.',
-                    hint: 'Razorpay can take a minute after you pay.',
-                  })
-              })
-            }
-          >
-            Check again
-          </Button>
-          <a
-            {...externalLink(checkout.checkout_url)}
-            className="rounded-[6px] text-[14.5px] font-semibold text-accent-text underline-offset-2 hover:underline focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
-          >
-            Open checkout again
-          </a>
-          <Button size="sm" variant="ghost" className="sm:ml-auto" onClick={onRestart}>
-            Change plan or email
-          </Button>
-        </div>
-      </div>
-    </>
-  )
-}
-
 /** A discount code the relay accepted, waiting for checkout. */
 export type Discount = Extract<ProRedeem, { kind: 'discount' }>
 
 /** What the plan cards show: today's prices, the old ones struck through, and why. */
-interface Offer {
-  prices: NonNullable<ProView['prices']>
+export interface Offer {
+  prices: ProPrices
   was: Partial<Record<ProPlan, number>>
   note: string | null
+  /** The discount code to send: only one that really lowers a price in this currency. */
   code: string | null
+  currency: ProCurrency
+  /** What to send as `gateway`; null for an older relay (then the checkout is Razorpay). */
+  gateway: CheckoutGateway | null
+  /** The other way to pay, when both are on (the one calm switch). */
+  alternate: CheckoutGateway | null
 }
 
-/** Prices with the live sale, or a discount code when that's lower. */
-export function offer(p: ProView, d: Discount | null): Offer {
-  const prices = p.prices ?? { currency: 'INR' as const, monthly: 0, yearly: 0 }
-  const sale = p.sale ?? null
+/**
+ * Prices with the live sale, or a discount code when that's lower, in the currency of the
+ * way to pay that is picked (`selected`, else the relay's advice). A code that has no price
+ * in that currency is not applied, and the note says so.
+ */
+export function offer(
+  src: ProPricingSource | ProPricesResponse,
+  d: Discount | null,
+  selected?: CheckoutGateway | null,
+): Offer {
+  const r = resolve(src, selected)
+  const prices: ProPrices = r.prices ?? { currency: r.currency, monthly: 0, yearly: 0 }
+  const sale = r.sale
   const until = sale?.ends_at ? ` Ends ${day(sale.ends_at)}.` : ''
   const base: Offer = {
     prices,
     was: sale?.was ?? {},
     note: sale ? `${sale.headline}.${until}` : null,
     code: null,
+    currency: r.currency,
+    gateway: r.gateway,
+    alternate: r.alternate,
   }
   if (!d) return base
-  const out: Offer = { prices: { ...prices }, was: { ...base.was }, note: base.note, code: d.code }
+  // The relay's per-currency prices; INR is also the top level of the answer.
+  const codePrices =
+    d.by_currency?.[r.currency]?.prices ?? (r.currency === 'INR' ? d.prices : undefined)
+  if (!codePrices)
+    return {
+      ...base,
+      note: `Code ${d.code} doesn’t work for ${r.currency === 'USD' ? 'US$' : '₹'} prices.`,
+    }
+  const out: Offer = { ...base, prices: { ...prices }, was: { ...base.was }, code: d.code }
   let better = false
   for (const k of ['monthly', 'yearly'] as const) {
-    const q = d.prices[k]
+    const q = codePrices[k]
     if (q?.code_applies && q.amount < out.prices[k]) {
       out.prices[k] = q.amount
       out.was[k] = q.list
@@ -887,7 +1017,26 @@ export function offer(p: ProView, d: Discount | null): Offer {
     }
   }
   if (better) out.note = `Code ${d.code}: ${d.percent_off}% off.`
+  else out.code = null
   return out
+}
+
+function selectableCurrencies(src: ProPricingSource): ProCurrency[] {
+  if (!internationalOn() || !src.gateways) return src.prices ? ['INR'] : []
+  const out: ProCurrency[] = []
+  for (const gw of ['razorpay', 'paddle'] as const) {
+    const g = src.gateways[gw]
+    if (g?.available && g.prices) out.push(g.currency)
+  }
+  return out
+}
+
+/** True when `d` lowers at least one plan price in a currency the streamer can pick here. */
+export function discountApplies(d: Discount, src: ProPricingSource): boolean {
+  return selectableCurrencies(src).some((cur) => {
+    const prices = d.by_currency?.[cur]?.prices ?? (cur === 'INR' ? d.prices : undefined)
+    return !!prices && Object.values(prices).some((q) => q.code_applies)
+  })
 }
 
 /** "Have a code?": a free-Pro code turns Pro on; a discount code lowers the prices above. */
@@ -896,11 +1045,13 @@ function CodeField({
   onDiscount,
   onView,
   canBuy,
+  source,
 }: {
   discount: Discount | null
   onDiscount: (d: Discount | null) => void
   onView: (v: ProView) => void
   canBuy: boolean
+  source: ProPricingSource
 }) {
   const pro = proApi(useClient())
   const [code, setCode] = useState('')
@@ -922,7 +1073,7 @@ function CodeField({
         toast({ tone: 'ok', message: `Pro is on until ${day(r.redeemed.until)}.` })
       } else if (!canBuy) {
         setErr('That code is a discount. It works once Pro is on sale.')
-      } else if (!Object.values(r.prices).some((q) => q.code_applies)) {
+      } else if (!discountApplies(r, source)) {
         setErr('Today’s price is already lower than this code, so you don’t need it.')
       } else {
         onDiscount(r)
@@ -997,6 +1148,7 @@ function Restore({ onView }: { onView: (v: ProView) => void }) {
   const { run, busy } = useAction()
   const [restoreId, setRestoreId] = useState('')
   const [restoreEmail, setRestoreEmail] = useState('')
+  const [idErr, setIdErr] = useState<string | null>(null)
   return (
     <details className="group max-w-[640px] border-t border-line pt-4">
       <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-text [&::-webkit-details-marker]:hidden">
@@ -1011,17 +1163,29 @@ function Restore({ onView }: { onView: (v: ProView) => void }) {
         className="mt-3 flex max-w-md flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault()
+          if (!isSubscriptionId(restoreId)) {
+            setIdErr(
+              'That doesn’t look like a subscription id. Paste the whole id that starts with sub_.',
+            )
+            return
+          }
+          setIdErr(null)
           void run('restore', () => pro.restore(restoreId.trim(), restoreEmail.trim()), {
             success: (v) =>
               v.active ? 'Pro is on for this PC.' : 'Found it, but it isn’t active right now.',
+            describe: (err) => describeProError(err, { restore: true }),
           }).then((v) => v && onView(v))
         }}
       >
         <p className="text-sm text-text-2">
-          Pro follows your subscription, not your PC. Enter the two things from your Razorpay
-          receipt.
+          Pro follows your subscription, not your PC. Enter the subscription id (starts with sub_)
+          and email from your receipt.
         </p>
-        <Field label="Subscription id" hint="Starts with sub_. It’s in Razorpay’s emails.">
+        <Field
+          label="Subscription id"
+          hint="Starts with sub_. It’s in the payment emails about Pro."
+          error={idErr}
+        >
           {(f) => (
             <Input
               {...f}
@@ -1031,7 +1195,10 @@ function Restore({ onView }: { onView: (v: ProView) => void }) {
               className="font-mono"
               placeholder="sub_"
               value={restoreId}
-              onChange={(e) => setRestoreId(e.target.value)}
+              onChange={(e) => {
+                setRestoreId(e.target.value)
+                if (idErr) setIdErr(null)
+              }}
             />
           )}
         </Field>
