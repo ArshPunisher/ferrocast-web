@@ -1,12 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
-} from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Palette, SlidersHorizontal } from '@phosphor-icons/react'
 import type { Goal, Media, OverlayState, Theme, Widget, WidgetDesign } from '@ferrocast/api'
 import { isBrandLayer } from '@ferrocast/api'
@@ -16,7 +8,14 @@ import {
   sceneWidgetThemeStyleId,
   type WidgetThemeStyleOption,
 } from '@ferrocast/designs'
-import { Field, Select, cx } from '@ferrocast/ui'
+import {
+  Field,
+  ResizeHandle,
+  Select,
+  computeAvailableMaxWidth,
+  cx,
+  useResizableWidth,
+} from '@ferrocast/ui'
 import { useLive } from '../../lib/store'
 import { LayerInspector, type Layout } from '../layout/LayoutEditor'
 import { BoundedNumberInput } from '../layout/widget-settings'
@@ -28,17 +27,17 @@ export const INSPECTOR_WIDTH_MIN = 280
 export const INSPECTOR_WIDTH_MAX = 560
 export const INSPECTOR_CANVAS_MIN = 360
 export const INSPECTOR_WIDTH_STORAGE_KEY = 'ferrocast.stage.inspectorWidth'
+const INSPECTOR_SYNC_EVENTS = ['fc:nav-width-change'] as const
 
 /** Computes effective desktop inspector max width preserving a 360 px canvas minimum. */
 export function computeInspectorMaxWidth(workspaceWidth: number, leftPanelWidth: number): number {
-  if (!(workspaceWidth > 0)) return INSPECTOR_WIDTH_MAX
-  const available = workspaceWidth - INSPECTOR_CANVAS_MIN - leftPanelWidth
-  return Math.round(Math.max(INSPECTOR_WIDTH_MIN, Math.min(INSPECTOR_WIDTH_MAX, available)))
-}
-
-function clampInspectorWidth(w: number, maxWidth = INSPECTOR_WIDTH_MAX): number {
-  const effectiveMax = Math.max(INSPECTOR_WIDTH_MIN, Math.min(INSPECTOR_WIDTH_MAX, maxWidth))
-  return Math.round(Math.min(effectiveMax, Math.max(INSPECTOR_WIDTH_MIN, w)))
+  return computeAvailableMaxWidth(
+    workspaceWidth,
+    INSPECTOR_WIDTH_MIN,
+    INSPECTOR_WIDTH_MAX,
+    INSPECTOR_CANVAS_MIN,
+    leftPanelWidth,
+  )
 }
 
 function readWorkspaceMetrics(asideEl: HTMLElement | null): {
@@ -73,34 +72,15 @@ function readWorkspaceMetrics(asideEl: HTMLElement | null): {
   }
 }
 
-function readStoredInspectorWidth(maxWidth = INSPECTOR_WIDTH_MAX): number {
-  if (typeof window !== 'undefined') {
-    try {
-      const raw = window.localStorage?.getItem(INSPECTOR_WIDTH_STORAGE_KEY)
-      if (raw !== null) {
-        const n = Number(raw)
-        if (Number.isFinite(n)) return clampInspectorWidth(n, maxWidth)
-      }
-    } catch {
-      // Ignore storage access errors in private/restricted contexts.
-    }
-    if (typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1280px)').matches) {
-      return clampInspectorWidth(320, maxWidth)
-    }
+function defaultInspectorWidth(): number {
+  if (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(min-width: 1280px)').matches
+  ) {
+    return 320
   }
-  return clampInspectorWidth(288, maxWidth)
-}
-
-function writeStoredInspectorWidth(width: number, maxWidth = INSPECTOR_WIDTH_MAX): void {
-  if (typeof window === 'undefined') return
-  try {
-    window.localStorage?.setItem(
-      INSPECTOR_WIDTH_STORAGE_KEY,
-      String(clampInspectorWidth(width, maxWidth)),
-    )
-  } catch {
-    // Ignore storage quota or sandbox errors.
-  }
+  return 288
 }
 
 export interface StageInspectorProps {
@@ -153,120 +133,29 @@ export function StageInspector({
   const client = useLive((s) => s.conn?.client ?? null)
   const [activeTab, setActiveTab] = useState<InspectorTab>('layout')
   const [userThemes, setUserThemes] = useState<WidgetDesign[]>([])
-  const asideRef = useRef<HTMLElement>(null)
-  const [maxPanelWidth, setMaxPanelWidth] = useState<number>(() => {
-    const { workspaceWidth, leftPanelWidth } = readWorkspaceMetrics(null)
-    return computeInspectorMaxWidth(workspaceWidth, leftPanelWidth)
-  })
-  const [panelWidth, setPanelWidth] = useState<number>(() => {
-    const { workspaceWidth, leftPanelWidth } = readWorkspaceMetrics(null)
-    return readStoredInspectorWidth(computeInspectorMaxWidth(workspaceWidth, leftPanelWidth))
-  })
-  const clampedPanelWidth = clampInspectorWidth(panelWidth, maxPanelWidth)
-  const panelWidthRef = useRef(clampedPanelWidth)
-  panelWidthRef.current = clampedPanelWidth
-  const maxWidthRef = useRef(maxPanelWidth)
-  maxWidthRef.current = maxPanelWidth
-  const dragResizeRef = useRef<{ pointerId: number; startX: number; startW: number } | null>(null)
-  const layoutTabRef = useRef<HTMLButtonElement>(null)
-  const styleTabRef = useRef<HTMLButtonElement>(null)
-
-  const liveMaxWidth = () => {
+  const asideRef = useRef<HTMLElement | null>(null)
+  const rowRef = useRef<HTMLElement | null>(null)
+  const attachAsideRef = useCallback((el: HTMLElement | null) => {
+    asideRef.current = el
+    rowRef.current = el?.parentElement ?? null
+  }, [])
+  const getMaxWidth = useCallback(() => {
     const { workspaceWidth, leftPanelWidth } = readWorkspaceMetrics(asideRef.current)
     return computeInspectorMaxWidth(workspaceWidth, leftPanelWidth)
-  }
-
-  const setAndPersistWidth = (next: number) => {
-    const nextMax = liveMaxWidth()
-    const clamped = clampInspectorWidth(next, nextMax)
-    setMaxPanelWidth(nextMax)
-    setPanelWidth(clamped)
-    writeStoredInspectorWidth(clamped, nextMax)
-  }
-
-  useLayoutEffect(() => {
-    if (inDrawer) return
-    const syncBounds = () => {
-      const nextMax = liveMaxWidth()
-      setMaxPanelWidth((prev) => (prev === nextMax ? prev : nextMax))
-      setPanelWidth((prev) => {
-        const clamped = clampInspectorWidth(prev, nextMax)
-        return clamped === prev ? prev : clamped
-      })
-    }
-    syncBounds()
-    window.addEventListener('resize', syncBounds)
-    window.addEventListener('fc:nav-width-change', syncBounds)
-    const row = asideRef.current?.parentElement
-    const ro = row && typeof ResizeObserver === 'function' ? new ResizeObserver(syncBounds) : null
-    if (ro && row) ro.observe(row)
-    return () => {
-      window.removeEventListener('resize', syncBounds)
-      window.removeEventListener('fc:nav-width-change', syncBounds)
-      ro?.disconnect()
-    }
-  }, [inDrawer])
-
-  useEffect(() => {
-    if (inDrawer) return
-    const onMove = (e: PointerEvent) => {
-      const drag = dragResizeRef.current
-      if (!drag || e.pointerId !== drag.pointerId) return
-      const nextMax = liveMaxWidth()
-      const next = clampInspectorWidth(drag.startW + (drag.startX - e.clientX), nextMax)
-      setMaxPanelWidth(nextMax)
-      setPanelWidth(next)
-      writeStoredInspectorWidth(next, nextMax)
-    }
-    const onUp = (e: PointerEvent) => {
-      const drag = dragResizeRef.current
-      if (!drag || e.pointerId !== drag.pointerId) return
-      dragResizeRef.current = null
-      document.body.style.userSelect = ''
-    }
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
-    window.addEventListener('pointercancel', onUp)
-    return () => {
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-      window.removeEventListener('pointercancel', onUp)
-      document.body.style.userSelect = ''
-    }
-  }, [inDrawer])
-
-  const onResizePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (inDrawer || e.button !== 0) return
-    e.preventDefault()
-    dragResizeRef.current = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startW: panelWidthRef.current,
-    }
-    document.body.style.userSelect = 'none'
-    try {
-      e.currentTarget.setPointerCapture?.(e.pointerId)
-    } catch {
-      // Fall back to window pointer listeners when capture is unavailable.
-    }
-  }
-
-  const onResizeKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    const step = e.shiftKey ? 40 : 16
-    if (e.key === 'ArrowLeft') {
-      e.preventDefault()
-      setAndPersistWidth(panelWidthRef.current + step)
-    } else if (e.key === 'ArrowRight') {
-      e.preventDefault()
-      setAndPersistWidth(panelWidthRef.current - step)
-    } else if (e.key === 'Home') {
-      e.preventDefault()
-      setAndPersistWidth(INSPECTOR_WIDTH_MIN)
-    } else if (e.key === 'End') {
-      e.preventDefault()
-      setAndPersistWidth(maxWidthRef.current)
-    }
-  }
+  }, [])
+  const resize = useResizableWidth({
+    storageKey: INSPECTOR_WIDTH_STORAGE_KEY,
+    defaultWidth: defaultInspectorWidth,
+    minWidth: INSPECTOR_WIDTH_MIN,
+    maxWidth: INSPECTOR_WIDTH_MAX,
+    edge: 'left',
+    getMaxWidth,
+    enabled: !inDrawer,
+    observeRef: rowRef,
+    syncEvents: INSPECTOR_SYNC_EVENTS,
+  })
+  const layoutTabRef = useRef<HTMLButtonElement>(null)
+  const styleTabRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     setUserThemes([])
@@ -303,12 +192,7 @@ export function StageInspector({
   const tabPanelId = `${baseId}-tabpanel`
 
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, current: InspectorTab) => {
-    if (
-      e.key !== 'ArrowLeft' &&
-      e.key !== 'ArrowRight' &&
-      e.key !== 'Home' &&
-      e.key !== 'End'
-    ) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') {
       return
     }
     e.preventDefault()
@@ -498,34 +382,15 @@ export function StageInspector({
 
   return (
     <aside
-      ref={asideRef}
+      ref={attachAsideRef}
       aria-label="Inspector"
-      style={{ width: `${clampedPanelWidth}px`, maxWidth: `${maxPanelWidth}px` }}
+      style={{ width: `${resize.width}px`, maxWidth: `${resize.maxWidth}px` }}
       className={cx(
         'relative flex min-h-0 shrink-0 flex-col rounded-panel border border-line bg-surface-1 shadow-1',
         className,
       )}
     >
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize inspector"
-        aria-valuemin={INSPECTOR_WIDTH_MIN}
-        aria-valuemax={maxPanelWidth}
-        aria-valuenow={clampedPanelWidth}
-        tabIndex={0}
-        onPointerDown={onResizePointerDown}
-        onKeyDown={onResizeKeyDown}
-        className={cx(
-          'group absolute -left-1.5 top-2 bottom-2 z-20 hidden w-3 touch-none cursor-col-resize items-center justify-center rounded-full sm:flex',
-          'focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
-        )}
-      >
-        <span
-          aria-hidden="true"
-          className="h-10 w-1 rounded-full bg-line-strong opacity-45 transition-opacity group-hover:bg-accent group-hover:opacity-100 group-focus-visible:bg-accent group-focus-visible:opacity-100"
-        />
-      </div>
+      <ResizeHandle {...resize.handleProps} label="Resize inspector" className="sm:flex" />
       <div className="fc-scroll fc-scroll-stable flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3.5">
         {content}
       </div>
