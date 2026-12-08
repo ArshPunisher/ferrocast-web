@@ -140,7 +140,7 @@ export async function startSignIn(label?: string): Promise<boolean> {
     }
     lastSignInUrl = { url, at: Date.now() }
     openExternal(url)
-    await reloadAccount()
+    await reloadAccount(false, true)
     return true
   } catch (e) {
     const d = describeError(e)
@@ -154,7 +154,7 @@ export async function cancelSignIn(): Promise<void> {
   if (!api) return
   await api.cancelSignIn().catch(() => undefined)
   lastSignInUrl = null
-  await reloadAccount()
+  await reloadAccount(false, true)
 }
 
 export async function signOut(everywhere = false): Promise<boolean> {

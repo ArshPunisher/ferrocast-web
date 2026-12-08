@@ -30,6 +30,8 @@ const SHOWN_POLL_MS = 3 * 60_000
 const BACK_MIN_MS = 20_000
 
 export function publishAccount(v: AccountView | null): void {
+  asking++
+  inFlight = null
   loadFailed = false
   const wasPending = current?.state === 'pending'
   const planBefore =
@@ -55,6 +57,7 @@ export function publishAccount(v: AccountView | null): void {
 
 /** Test hook. */
 export function resetAccount(): void {
+  asking++
   current = null
   loading = null
   inFlight = null
@@ -111,8 +114,8 @@ export function webApi(): WebAccountApi | null {
 /** Each ask's number: only the latest one's answer is shown (a slow one can't overwrite it). */
 let asking = 0
 
-function startStatus(a: AccountApi, fresh: boolean): Promise<AccountView | null> {
-  if (inFlight && (inFlight.fresh || !fresh || a.where === 'web')) return inFlight.raw
+function startStatus(a: AccountApi, fresh: boolean, force = false): Promise<AccountView | null> {
+  if (!force && inFlight && (inFlight.fresh || !fresh || a.where === 'web')) return inFlight.raw
   const mine = ++asking
   // Asking again after a failure: show loading, so a second failure is seen to be a new answer.
   if (loadFailed && !current) {
@@ -127,6 +130,13 @@ function startStatus(a: AccountApi, fresh: boolean): Promise<AccountView | null>
       publishAccount(v)
       return v
     })
+    .catch((e) => {
+      if (mine === asking && !current) {
+        loadFailed = true
+        subs.forEach((f) => f())
+      }
+      throw e
+    })
     .finally(() => {
       if (inFlight?.raw === raw) inFlight = null
     })
@@ -134,29 +144,23 @@ function startStatus(a: AccountApi, fresh: boolean): Promise<AccountView | null>
   return raw
 }
 
-export async function reloadAccount(fresh = false): Promise<AccountView | null> {
+export async function reloadAccount(fresh = false, force = false): Promise<AccountView | null> {
   const a = accountApi()
   if (!a) return null
-  const hadInFlight = !!inFlight
-  const beforeAsking = asking
   try {
-    return await startStatus(a, fresh)
+    return await startStatus(a, fresh, force)
   } catch {
     // Quiet: the account bar keeps what it last knew (or stays hidden). The Account page,
-    // when there is nothing known, offers Try again.
-    if (!hadInFlight && beforeAsking + 1 === asking && !current) {
-      loadFailed = true
-      subs.forEach((f) => f())
-    }
+    // when there is nothing known, offers Try again (loadFailed was set in startStatus).
     return current
   }
 }
 
 /** Refreshes the account and throws on failure (for interactive status buttons). */
-export async function refreshAccount(fresh = true): Promise<AccountView | null> {
+export async function refreshAccount(fresh = true, force = false): Promise<AccountView | null> {
   const a = accountApi()
   if (!a) return null
-  return startStatus(a, fresh)
+  return startStatus(a, fresh, force)
 }
 
 /** True when the account could not be read and nothing is known yet. */
@@ -194,11 +198,12 @@ export function useAccount(): AccountView | null {
     if (!conn && !onWebHost()) return
     watchAccount()
     if (current || loading) return
-    loading = reloadAccount()
+    const p = reloadAccount()
       .then(() => undefined)
       .finally(() => {
-        loading = null
+        if (loading === p) loading = null
       })
+    loading = p
   }, [conn])
   return v
 }
