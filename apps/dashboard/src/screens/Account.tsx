@@ -173,8 +173,10 @@ function SignedIn({ view }: { view: AccountView }) {
   const web = !!webApi()
   // The account's Pro; in the app this PC's own Pro counts too (bought before signing in).
   const pro = accountIsPro(view) || (!web && !!proView?.active)
+  const sameSub =
+    !!proView?.subscription_id && proView.subscription_id === view.pro?.subscription_id
   // An account sub takes priority over an expired PC sub or comp_ grant; an ended account sub
-  // must not shadow a paused or past-due subscription on this PC.
+  // for a different subscription must not shadow a paused or past-due subscription on this PC.
   const pcHasRecoverableSub =
     !!proView?.subscription_id &&
     !isTestGrant(proView) &&
@@ -183,12 +185,10 @@ function SignedIn({ view }: { view: AccountView }) {
     view.pro?.active ||
     (view.pro?.subscription_id &&
       !accountPlanIsComp(view.pro) &&
-      (!ENDED_STATUSES.has(view.pro.status ?? '') || !pcHasRecoverableSub))
+      (!ENDED_STATUSES.has(view.pro.status ?? '') || !pcHasRecoverableSub || sameSub))
   )
   // In the app the buttons below act on this PC's subscription, so only claim PC ownership when
   // that subscription matches what the billing card displays (never over a fresher active view.pro).
-  const sameSub =
-    !!proView?.subscription_id && proView.subscription_id === view.pro?.subscription_id
   const pcOwnsPlan =
     !web &&
     !!proView?.subscription_id &&

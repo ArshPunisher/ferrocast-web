@@ -796,6 +796,76 @@ describe('Account billing in the app', () => {
     })
     await waitFor(() => !!button(billing(), 'Manage billing'), 'Manage billing after refresh')
   })
+
+  it('stale paused or grace-expired past_due proView for the same subscription id does not override fresher cancelled view.pro', async () => {
+    const past = Date.UTC(2025, 0, 10, 12)
+    const staleBase: ProView = {
+      active: false,
+      pro: false,
+      status: 'paused',
+      plan: 'monthly',
+      subscription_id: 'sub_01samecancel0001',
+      gateway: 'paddle',
+      currency: 'USD',
+      current_end: past,
+      access_until: past,
+      cancel_at_period_end: false,
+      refunded: false,
+      installs: 1,
+      sales_open: true,
+      prices: null,
+      checked_at: Date.now(),
+      stale: false,
+      offline_grace_days: 7,
+      launch_note: '',
+      warning: null,
+      features: { ...NO_PRO_FEATURES },
+      quotas: {},
+    }
+
+    for (const staleStatus of ['paused', 'past_due'] as const) {
+      await m?.unmount()
+      resetProStatus()
+      resetAccount()
+      publishPro({ ...staleBase, status: staleStatus })
+      let refreshes = 0
+      m = await mountDemo(
+        <Account />,
+        {
+          account: 'signed_in',
+          accountPro: {
+            active: false,
+            status: 'cancelled',
+            plan: 'monthly',
+            gateway: 'paddle',
+            currency: 'USD',
+            subscription_id: 'sub_01samecancel0001',
+            current_end: past,
+            access_until: past,
+            cancel_at_period_end: true,
+          },
+        },
+        (client) => {
+          const orig = client.request.bind(client)
+          vi.spyOn(client, 'request').mockImplementation(async (method, path, body) => {
+            if (method === 'POST' && path === '/api/v1/pro/refresh') {
+              refreshes++
+              const { ApiError } = await import('@ferrocast/api')
+              throw new ApiError(503, 'billing_unavailable', 'Down.')
+            }
+            return orig(method, path, body)
+          })
+        },
+      )
+      await ready()
+      expect(document.querySelector('[data-testid="paused-plan"]')).toBeNull()
+      expect(document.querySelector('[data-testid="past-due"]')).toBeNull()
+      expect(billing().textContent).not.toMatch(/paused|payment didn’t go through|grace period/i)
+      expect(billing().textContent).toContain('Ended')
+      expect(button(billing(), 'Manage billing')).not.toBeNull()
+      await waitFor(() => refreshes === 1, 'refresh attempted for same-id ended mismatch')
+    }
+  })
 })
 
 describe('Account billing on the web', () => {
