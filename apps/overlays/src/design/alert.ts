@@ -491,6 +491,24 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       }
     const all = new Set<Animation>(anims)
     for (const an of host.shadowRoot?.getAnimations?.() ?? []) all.add(an)
+    // The moment asked for can be earlier than the alert has fully arrived (the Live preview draws
+    // a held alert at the point it had reached, and an edit 0.6 s into a play asks for 0.6 s):
+    // anything that arrives later, like the words of Sparky peeks "after 0.8 s", would be held
+    // hidden in its delay for good. The picture is drawn no earlier than its last arrival, and
+    // what loops carries on from there.
+    let at = atMs
+    for (const an of all) {
+      const target = (an.effect as KeyframeEffect | null)?.target
+      // (A letter of the headline is finished whatever the moment: below.)
+      if (!(target instanceof Element) || !card.contains(target) || target.classList.contains('ch'))
+        continue
+      // A short repeat (the headline glow, three pulses) is decoration, not an arrival: it
+      // must not drag the picture to the end of its run.
+      if ((an.effect?.getTiming().iterations ?? 1) > 1) continue
+      const end = an.effect?.getComputedTiming().endTime
+      if (typeof end === 'number' && Number.isFinite(end)) at = Math.max(at, end)
+    }
+    atMs = at
     for (const an of all) {
       try {
         an.pause()
