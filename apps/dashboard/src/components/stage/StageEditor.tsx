@@ -28,11 +28,12 @@ import { useLive } from '../../lib/store'
 import { layerName, type Layout } from '../layout/LayoutEditor'
 import { clampWidget } from '../layout/widget-settings'
 import type { AddPanelTheme } from './AddPanel'
-import { StageBoard } from './StageBoard'
+import { StageBoard, StageBottomBar } from './StageBoard'
 import { StageDock } from './StageDock'
 import { StageDrawer } from './StageDrawer'
 import { StageInspector } from './StageInspector'
 import { StageTopBar } from './StageTopBar'
+import { readStoredBackdrop, writeStoredBackdrop, type CanvasBackdropId } from './backdrop'
 import { canStepZoom, parseZoomShortcut, stepZoom, type ZoomMode } from './geometry'
 
 export interface StageEditorProps {
@@ -152,6 +153,7 @@ export function StageEditor({
   const [preview, setPreview] = useState(true)
   const [showGrid, setShowGrid] = useState(true)
   const [snapEnabled, setSnapEnabled] = useState(true)
+  const [backdrop, setBackdrop] = useState<CanvasBackdropId>(() => readStoredBackdrop())
 
   const [testKind, setTestKind] = useState<string>('follow')
   const [testAlert, setTestAlert] = useState<{ key: number; alert: RenderedAlert } | null>(null)
@@ -518,6 +520,14 @@ export function StageEditor({
     />
   )
 
+  const togglePreview = () => {
+    if (preview) {
+      clearTestAlertTimer()
+      setTestAlert(null)
+    }
+    setPreview((p) => !p)
+  }
+
   return (
     <div className="fc-overlay-workspace flex min-h-[calc(100dvh-var(--fc-top,56px)-var(--fc-banners,0px)-96px)] flex-col gap-2.5 lg:min-h-0">
       <div className="sr-only" aria-live="polite" aria-atomic="true">
@@ -576,35 +586,10 @@ export function StageEditor({
           readOnly={readOnly}
           brandLocked={brandLocked}
           preview={preview}
-          onTogglePreview={() => {
-            if (preview) {
-              clearTestAlertTimer()
-              setTestAlert(null)
-            }
-            setPreview((p) => !p)
-          }}
           showGrid={showGrid}
-          onToggleGrid={() => setShowGrid((g) => !g)}
           snapEnabled={snapEnabled}
-          onToggleSnap={() => setSnapEnabled((s) => !s)}
-          canUndo={canUndo}
-          canRedo={canRedo}
-          onUndo={onUndo}
-          onRedo={onRedo}
           zoom={zoom}
-          zoomPercent={zoomPercent}
-          canZoomIn={canStepZoom(zoom, 'in', fitScale)}
-          canZoomOut={canStepZoom(zoom, 'out', fitScale)}
-          onZoomChange={setZoom}
-          onZoomStep={(dir) => setZoom((prev) => stepZoom(prev, dir, fitScale))}
-          testKind={testKind}
-          onTestKindChange={setTestKind}
-          onTestInEditor={handleTestInEditor}
-          onSendToStream={handleSendToStream}
-          sendingToStream={busy === 'send-to-stream'}
-          onClearQueue={handleClearQueue}
-          clearingQueue={busy === 'clear-queue'}
-          queueCount={queueCount}
+          backdrop={backdrop}
           onFitScaleChange={setFitScale}
           state={state}
           testAlert={testAlert}
@@ -614,6 +599,39 @@ export function StageEditor({
 
         {!isCompact && inspectorNode(false)}
       </div>
+
+      <StageBottomBar
+        preview={preview}
+        onTogglePreview={togglePreview}
+        showGrid={showGrid}
+        onToggleGrid={() => setShowGrid((g) => !g)}
+        snapEnabled={snapEnabled}
+        onToggleSnap={() => setSnapEnabled((s) => !s)}
+        backdrop={backdrop}
+        onBackdropChange={(next) => {
+          setBackdrop(next)
+          writeStoredBackdrop(next)
+        }}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onUndo={onUndo}
+        onRedo={onRedo}
+        zoom={zoom}
+        zoomPercent={zoomPercent}
+        fitScale={fitScale}
+        canZoomIn={canStepZoom(zoom, 'in', fitScale)}
+        canZoomOut={canStepZoom(zoom, 'out', fitScale)}
+        onZoomChange={setZoom}
+        onZoomStep={(dir) => setZoom((prev) => stepZoom(prev, dir, fitScale))}
+        testKind={testKind}
+        onTestKindChange={setTestKind}
+        onTestInEditor={handleTestInEditor}
+        onSendToStream={handleSendToStream}
+        sendingToStream={busy === 'send-to-stream'}
+        onClearQueue={handleClearQueue}
+        clearingQueue={busy === 'clear-queue'}
+        queueCount={queueCount}
+      />
 
       {isCompact && (
         <>
