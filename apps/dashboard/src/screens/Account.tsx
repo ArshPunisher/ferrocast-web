@@ -45,7 +45,8 @@ import { href } from '../lib/router'
 import { externalLink } from '../lib/external'
 import { internationalOn } from '../lib/international'
 import { BillingError, openBillingPage } from '../components/billing'
-import { day } from '../components/pro'
+import { day, isForever, pickFutureEnd } from '../components/pro'
+export { isForever }
 import { CodeInline } from '../components/account/CodeInline'
 import { YoutubeCloud } from '../components/account/youtube-cloud'
 import {
@@ -75,18 +76,6 @@ export function Account() {
       {account.state === 'signed_in' ? <SignedIn view={account} /> : <NotSignedIn view={account} />}
     </div>
   )
-}
-
-/** Pro given forever (Control Center): the relay sets its end to the last moment of 9999. */
-export function isForever(end: number | null | undefined): boolean {
-  return !!end && new Date(end).getUTCFullYear() >= 9999
-}
-
-function pickFutureEnd(now: number, ...dates: (number | null | undefined)[]): number | null {
-  for (const ms of dates) {
-    if (ms && (ms > now || isForever(ms))) return ms
-  }
-  return null
 }
 
 function NotSignedIn({ view }: { view: AccountView }) {

@@ -45,35 +45,140 @@ describe('the account plan line', () => {
       }),
     ).toBe('Pro is paused.')
   })
+
+  it('never formats past dates or "Ends 31 Dec 9999" for forever grants', () => {
+    const past = Date.UTC(2025, 0, 10, 12)
+    const forever = Date.UTC(9999, 11, 31, 23, 59, 59)
+    expect(
+      accountPlanLine({
+        status: 'past_due',
+        cancel_at_period_end: false,
+        current_end: past,
+        access_until: null,
+      }),
+    ).toBe('Renewal payment didn’t go through.')
+    expect(
+      accountPlanLine({
+        status: 'pending',
+        cancel_at_period_end: false,
+        current_end: past,
+        access_until: null,
+      }),
+    ).toBe('')
+    expect(
+      accountPlanLine({
+        status: 'active',
+        cancel_at_period_end: false,
+        current_end: past,
+        access_until: null,
+      }),
+    ).toBe('')
+    expect(
+      accountPlanLine({
+        status: 'active',
+        cancel_at_period_end: true,
+        current_end: past,
+        access_until: past,
+      }),
+    ).toBe('')
+    expect(
+      accountPlanLine({
+        status: 'active',
+        cancel_at_period_end: true,
+        current_end: null,
+        access_until: forever,
+      }),
+    ).toBe('Never ends.')
+    expect(
+      accountPlanLine({
+        status: 'active',
+        cancel_at_period_end: false,
+        current_end: forever,
+        access_until: null,
+      }),
+    ).toBe('Never ends.')
+  })
 })
 
 describe('the PC plan renewal line', () => {
+  const base: ProView = {
+    active: true,
+    pro: true,
+    status: 'past_due',
+    plan: 'monthly',
+    subscription_id: 'sub_01abc',
+    current_end: Date.UTC(2027, 0, 15, 12),
+    access_until: Date.UTC(2027, 0, 15, 12),
+    cancel_at_period_end: false,
+    refunded: false,
+    installs: 1,
+    sales_open: true,
+    prices: null,
+    checked_at: Date.UTC(2027, 0, 15, 12),
+    stale: false,
+    offline_grace_days: 7,
+    launch_note: '',
+    warning: null,
+    features: NO_PRO_FEATURES,
+    quotas: {},
+  }
+
   it('says when a past-due renewal failed instead of claiming it renews', () => {
-    const end = Date.UTC(2027, 0, 15, 12)
-    const base: ProView = {
-      active: true,
-      pro: true,
-      status: 'past_due',
-      plan: 'monthly',
-      subscription_id: 'sub_01abc',
-      current_end: end,
-      access_until: end,
-      cancel_at_period_end: false,
-      refunded: false,
-      installs: 1,
-      sales_open: true,
-      prices: null,
-      checked_at: end,
-      stale: false,
-      offline_grace_days: 7,
-      launch_note: '',
-      warning: null,
-      features: NO_PRO_FEATURES,
-      quotas: {},
-    }
     expect(renewalLine(base)).toMatch(/^Renewal payment didn’t go through\. On until .*2027\.$/)
     expect(renewalLine({ ...base, access_until: null, current_end: null })).toBe(
       'Renewal payment didn’t go through.',
     )
+  })
+
+  it('omits past dates for past_due, pending, active, cancelled, and test grants, and handles forever grants', () => {
+    const past = Date.UTC(2025, 0, 10, 12)
+    const forever = Date.UTC(9999, 11, 31, 23, 59, 59)
+    expect(
+      renewalLine({ ...base, status: 'past_due', access_until: null, current_end: past }),
+    ).toBe('Renewal payment didn’t go through.')
+    expect(renewalLine({ ...base, status: 'pending', access_until: null, current_end: past })).toBe(
+      '',
+    )
+    expect(renewalLine({ ...base, status: 'active', access_until: null, current_end: past })).toBe(
+      '',
+    )
+    expect(
+      renewalLine({
+        ...base,
+        status: 'active',
+        cancel_at_period_end: true,
+        access_until: past,
+        current_end: past,
+      }),
+    ).toBe('')
+    expect(
+      renewalLine({
+        ...base,
+        status: 'active',
+        cancel_at_period_end: true,
+        access_until: forever,
+        current_end: null,
+      }),
+    ).toBe('Never ends.')
+    expect(
+      renewalLine({
+        ...base,
+        subscription_id: 'comp_x1',
+        gateway: 'comp',
+        status: 'active',
+        access_until: past,
+        current_end: past,
+      }),
+    ).toBe('')
+    expect(
+      renewalLine({
+        ...base,
+        subscription_id: 'comp_x1',
+        gateway: 'comp',
+        status: 'active',
+        access_until: forever,
+        current_end: null,
+      }),
+    ).toBe('Given to you, never ends.')
   })
 })

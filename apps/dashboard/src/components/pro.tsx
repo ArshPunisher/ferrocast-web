@@ -67,8 +67,20 @@ export function day(ms: number | null): string {
   })
 }
 
-function futureDay(ms: number | null | undefined): string {
-  if (!ms || ms <= Date.now() || new Date(ms).getUTCFullYear() >= 9999) return ''
+/** Pro given forever (Control Center): the relay sets its end to the last moment of 9999. */
+export function isForever(end: number | null | undefined): boolean {
+  return !!end && new Date(end).getUTCFullYear() >= 9999
+}
+
+export function pickFutureEnd(now: number, ...dates: (number | null | undefined)[]): number | null {
+  for (const ms of dates) {
+    if (ms && (ms > now || isForever(ms))) return ms
+  }
+  return null
+}
+
+export function futureDay(ms: number | null | undefined, now = Date.now()): string {
+  if (!ms || ms <= now || isForever(ms)) return ''
   return day(ms)
 }
 
@@ -83,7 +95,7 @@ export function proSummary(p: ProView): {
   if (isTestGrant(p)) {
     if (!p.active) return { badge: 'Ended', tone: 'neutral', text: 'Your test Pro has ended.' }
     const end = p.access_until ?? p.current_end
-    if (end && new Date(end).getUTCFullYear() >= 9999)
+    if (isForever(end))
       return {
         badge: 'Active',
         tone: 'ok',

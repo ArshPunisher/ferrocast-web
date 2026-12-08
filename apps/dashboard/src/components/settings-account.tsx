@@ -13,8 +13,7 @@ import { isTestGrant, useProStatus } from '../lib/pro-status'
 import { Group, Row } from './settings-kit'
 import { useConnect } from './accounts'
 import { stateCopy } from './StatusStrip'
-import { day, canBuyPro, proSummary } from './pro'
-import { isForever } from '../screens/Account'
+import { futureDay, isForever, pickFutureEnd, canBuyPro, proSummary } from './pro'
 import { cancelSignIn, reopenSignIn, signOut, startSignIn } from './account/parts'
 import { href } from '../lib/router'
 
@@ -168,19 +167,15 @@ export function PlatformList({ title = 'Platforms' }: { title?: string | null })
 
 /** When the plan renews or ends, in a few words ('' when nothing is known). */
 export function renewalLine(p: ProView): string {
-  const end = p.access_until ?? p.current_end
   if (isTestGrant(p)) {
     if (!p.active) return ''
-    return isForever(end) ? 'Given to you, never ends.' : end ? `Test Pro until ${day(end)}.` : ''
+    const now = Date.now()
+    const end = pickFutureEnd(now, p.access_until, p.current_end)
+    if (isForever(end)) return 'Given to you, never ends.'
+    const until = futureDay(end, now)
+    return until ? `Test Pro until ${until}.` : ''
   }
-  if (p.cancel_at_period_end) return end ? `Ends ${day(end)}.` : ''
-  if (p.status === 'past_due')
-    return end
-      ? `Renewal payment didn’t go through. On until ${day(end)}.`
-      : 'Renewal payment didn’t go through.'
-  if (p.status === 'pending') return end ? `Renewal is being retried. On until ${day(end)}.` : ''
-  if (p.status === 'paused') return 'Pro is paused.'
-  return p.current_end ? `Renews ${day(p.current_end)}.` : ''
+  return accountPlanLine(p)
 }
 
 const FEATURES = 'Cloud bot, AI replies, recaps and voices.'
@@ -199,23 +194,35 @@ function toPlan() {
   el.querySelector<HTMLElement>('a[href],button,input')?.focus({ preventScroll: true })
 }
 
-/** When an account's plan renews or ends ('' when no date is known: never "Ends ."). */
-export function accountPlanLine(p: {
+export interface PlanDateLike {
   status?: string | null
   cancel_at_period_end: boolean
   access_until: number | null
   current_end: number | null
-}): string {
-  const end = p.access_until ?? p.current_end
-  if (p.cancel_at_period_end) return end ? `Ends ${day(end)}.` : ''
-  if (p.status === 'past_due')
-    return end
-      ? `Renewal payment didn’t go through. On until ${day(end)}.`
-      : 'Renewal payment didn’t go through.'
-  if (p.status === 'pending') return end ? `Renewal is being retried. On until ${day(end)}.` : ''
+}
+
+/** When an account's plan renews or ends ('' when no date is known: never "Ends ."). */
+export function accountPlanLine(p: PlanDateLike): string {
+  const now = Date.now()
+  const end = pickFutureEnd(now, p.access_until, p.current_end)
+  if (isForever(end)) return 'Never ends.'
   if (p.status === 'paused') return 'Pro is paused.'
-  if (isForever(p.access_until)) return 'Never ends.'
-  return p.current_end ? `Renews ${day(p.current_end)}.` : ''
+  if (p.cancel_at_period_end) {
+    const until = futureDay(end, now)
+    return until ? `Ends ${until}.` : ''
+  }
+  if (p.status === 'past_due') {
+    const until = futureDay(end, now)
+    return until
+      ? `Renewal payment didn’t go through. On until ${until}.`
+      : 'Renewal payment didn’t go through.'
+  }
+  if (p.status === 'pending') {
+    const until = futureDay(end, now)
+    return until ? `Renewal is being retried. On until ${until}.` : ''
+  }
+  const renews = futureDay(pickFutureEnd(now, p.current_end, p.access_until), now)
+  return renews ? `Renews ${renews}.` : ''
 }
 
 /** The card at the top of Account and Pro: Pro for Pro users, an Upgrade card for the rest. */
