@@ -213,15 +213,35 @@ test.describe('alert cards', () => {
   const card = (page: Page, name: string) =>
     page.locator('[aria-live="polite"]').getByRole('article', { name, exact: true })
 
-  test('one button per card: no Use, no Duplicate & customise', async ({ page }) => {
+  test('the whole card is one control: no visible buttons on it', async ({ page }) => {
     await open(page, 'designs/alerts')
     const c = card(page, 'Sparky cheers')
-    await expect(c.getByRole('button', { name: 'Customise' })).toHaveCount(1)
-    await expect(c.getByRole('button', { name: 'Use', exact: true })).toHaveCount(0)
-    await expect(c.getByRole('button', { name: 'Duplicate & customise' })).toHaveCount(0)
-    // Only the hover-loop's Preview comes with it; nothing else is a button.
-    await expect(c.getByRole('button')).toHaveCount(2)
-    await expect(c.getByRole('button', { name: 'Preview' })).toHaveCount(1)
+    // One control, named for what it does, that covers the card; nothing else is a button.
+    await expect(c.getByRole('button')).toHaveCount(1)
+    await expect(c.getByRole('button', { name: 'Customise Sparky cheers' })).toHaveCount(1)
+    for (const gone of ['Use', 'Duplicate & customise', 'Preview', 'Customise'])
+      await expect(c.getByRole('button', { name: gone, exact: true })).toHaveCount(0)
+    const box = await c.boundingBox()
+    const hit = await c.getByRole('button').boundingBox()
+    expect(hit!.width).toBeGreaterThanOrEqual(box!.width - 2)
+    expect(hit!.height).toBeGreaterThanOrEqual(box!.height - 2)
+  })
+
+  test('"Open editor" shows on hover and on keyboard focus, and the card lifts', async ({
+    page,
+  }) => {
+    await open(page, 'designs/alerts')
+    const c = card(page, 'Sparky cheers')
+    const hint = c.getByText('Open editor')
+    await expect(hint).toHaveCSS('opacity', '0')
+    await c.hover()
+    await expect(hint).toHaveCSS('opacity', '1')
+    // Tailwind lifts with the `translate` property.
+    await expect.poll(() => c.evaluate((el) => getComputedStyle(el).translate)).toBe('0px -2px')
+    await page.mouse.move(0, 0)
+    await expect(hint).toHaveCSS('opacity', '0')
+    await c.getByRole('button').focus()
+    await expect(hint).toHaveCSS('opacity', '1')
   })
 
   test('the alert in use says so in words, quietly, on that card only', async ({ page }) => {
@@ -234,20 +254,29 @@ test.describe('alert cards', () => {
     await page.getByRole('button', { name: 'Apply' }).click()
     await expect(page.getByText(/Spark buddy copy now plays your alerts\./)).toBeVisible()
     await page.goto('./?autoplay=0&latency=0#/designs/alerts')
+    // The built-in shows nothing special: the ring and tick are on the copy that is in use.
     const used = card(page, 'Spark buddy')
-    await expect(used.getByTestId('in-use')).toHaveText('Your copy is in use')
-    await expect(page.getByTestId('in-use')).toHaveCount(1)
-    // Calm: the card keeps its 1px edge, no thick coloured ring round the one in use.
+    await expect(used.getByTestId('in-use-tick')).toHaveCount(0)
+    await expect(page.getByTestId('in-use-tick')).toHaveCount(0)
+    await expect(used.getByTestId('card-hint')).not.toContainText('In use')
     const edge = (c: ReturnType<typeof card>) =>
-      c.evaluate((el) => {
-        const cs = getComputedStyle(el)
-        return { width: cs.borderTopWidth, ring: cs.boxShadow }
-      })
-    const mine = await edge(used)
-    expect(mine.width).toBe('1px')
-    expect(mine.ring).toBe((await edge(card(page, 'Sparky cheers'))).ring)
+      c.evaluate((el) => getComputedStyle(el).borderTopWidth)
+    expect(await edge(used)).toBe('1px')
     await page.goto('./?autoplay=0&latency=0#/designs/mine')
-    await expect(card(page, 'Spark buddy copy').getByTestId('in-use')).toHaveText('In use')
+    const copy = card(page, 'Spark buddy copy')
+    await expect(copy.getByTestId('card-hint')).toHaveText('In use')
+    await expect(copy.getByTestId('in-use-tick')).toHaveCount(1)
+    // The ring: 2 px, in the brand blue.
+    expect(await edge(copy)).toBe('2px')
+    // The brand blue of the theme (a deeper blue on the light theme, for contrast).
+    const arc = await page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement('i'))
+      probe.style.color = 'var(--fc-brand-arc)'
+      const c = getComputedStyle(probe).color
+      probe.remove()
+      return c
+    })
+    await expect(copy).toHaveCSS('border-top-color', arc)
     await expect(card(page, 'Spark buddy copy').getByRole('button', { name: 'Edit' })).toHaveCount(
       1,
     )
@@ -270,8 +299,9 @@ test.describe('alert cards', () => {
     )
     await page.goto('./?autoplay=0&latency=0#/designs/mine')
     await page.goto('./?autoplay=0&latency=0#/designs/alerts')
-    await expect(page.getByTestId('in-use')).toHaveCount(1)
-    await expect(card(page, 'Sparky cheers').getByTestId('in-use')).toHaveText('In use')
+    await expect(page.getByTestId('in-use-tick')).toHaveCount(1)
+    await expect(card(page, 'Sparky cheers').getByTestId('card-hint')).toHaveText('In use')
+    await expect(card(page, 'Sparky cheers')).toHaveCSS('border-top-width', '2px')
   })
 
   test('a double click makes one copy, not two', async ({ page }) => {
@@ -298,7 +328,7 @@ test.describe('alert cards', () => {
       'Sparky cheers copy',
     )
     await page.goBack()
-    // The button is a real one: Enter opens it.
+    // The card's control is a real button: Enter opens it.
     await card(page, 'Sparky reacts').getByRole('button', { name: 'Customise' }).focus()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('textbox', { name: 'Design name' })).toHaveValue(

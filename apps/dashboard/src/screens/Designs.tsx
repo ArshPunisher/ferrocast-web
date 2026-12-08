@@ -14,7 +14,6 @@ import {
   MonitorPlay,
   Package,
   PaintBrushBroad,
-  Play,
   Plus,
   Trash,
 } from '@phosphor-icons/react'
@@ -116,6 +115,8 @@ function Tile({
   )
   const titleId = `tile-${design.id}`
   const isAlert = design.kind === 'alert'
+  // Alert cards: this design is the one in use (a copy being in use marks the copy, not this).
+  const mine = isAlert && inUse === 'self'
   const moreItems = [
     // Design files are made by the app on a PC (cloud mode has no export).
     ...(cloud
@@ -142,15 +143,40 @@ function Tile({
       aria-labelledby={titleId}
       aria-current={inUse === 'self' ? 'true' : undefined}
       className={cx(
-        'group relative flex flex-col overflow-hidden rounded-panel border bg-surface-1 transition-[border-color,box-shadow] duration-150 focus-within:shadow-2 hover:shadow-2',
-        // The one in use is quiet: a firmer edge and a label with a tick (never colour alone).
-        inUse
-          ? 'border-line-strong focus-within:border-text-3 hover:border-text-3'
-          : 'border-line focus-within:border-line-strong hover:border-line-strong',
+        'group relative flex flex-col overflow-hidden rounded-panel bg-surface-1 transition-[transform,border-color,box-shadow] duration-150 motion-reduce:transition-none',
+        isAlert
+          ? // An alert card is one control (no buttons on it): a lift on hover and focus, and the
+            // one in use wears a ring in the brand blue, a tick and "In use" under its name.
+            cx(
+              'cursor-pointer hover:-translate-y-0.5 focus-within:-translate-y-0.5 motion-reduce:hover:translate-y-0 motion-reduce:focus-within:translate-y-0',
+              mine
+                ? 'border-2 border-[var(--fc-brand-arc)] shadow-[0_8px_28px_-12px_color-mix(in_srgb,var(--fc-brand-arc)_55%,transparent)]'
+                : 'border border-line hover:border-line-strong focus-within:border-line-strong hover:shadow-2 focus-within:shadow-2',
+            )
+          : cx(
+              'border focus-within:shadow-2 hover:shadow-2',
+              // The one in use is quiet: a firmer edge and a label with a tick (never colour alone).
+              inUse
+                ? 'border-line-strong focus-within:border-text-3 hover:border-text-3'
+                : 'border-line focus-within:border-line-strong hover:border-line-strong',
+            ),
       )}
       onPointerEnter={(e) => e.pointerType === 'mouse' && setHover(true)}
       onPointerLeave={(e) => e.pointerType === 'mouse' && setHover(false)}
     >
+      {isAlert && (
+        // The card's one control: it covers the whole card, so a click anywhere on the card is
+        // this button (the Menu and the name stay readable under it; the Menu sits above it). A
+        // built-in opens the editor on its own copy (the character and its motion kept), my own
+        // design opens as it is. Using it for the alerts is the editor's Apply. Its focus ring is
+        // inside the card, which clips what is drawn outside it.
+        <button
+          type="button"
+          onClick={design.built_in ? onDuplicate : () => go({ name: 'designer', id: design.id })}
+          aria-label={`${design.built_in ? 'Customise' : 'Edit'} ${design.name}`}
+          className="absolute inset-0 z-[1] cursor-pointer rounded-panel outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--fc-bg),inset_0_0_0_4px_var(--fc-accent-text)]"
+        />
+      )}
       <div className="relative">
         {design.kind === 'alert' ? (
           <DesignStage
@@ -160,24 +186,22 @@ function Tile({
             className="rounded-none border-0"
             label={`${design.name} preview`}
             still
-          >
-            <div className="absolute right-2 bottom-2 z-10 opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={<Play size={13} />}
-                onClick={() => stage.current?.play()}
-              >
-                Preview
-              </Button>
-            </div>
-          </DesignStage>
+          />
         ) : design.kind === 'widget' ? (
           <WidgetPreview design={design} lazy />
         ) : (
           <ScenePreview design={design} live={hover} lazy />
         )}
-        {inUse && (
+        {mine && (
+          <span
+            data-testid="in-use-tick"
+            aria-hidden="true"
+            className="pointer-events-none absolute top-2.5 right-2.5 z-10 grid size-7 place-items-center rounded-full bg-[var(--fc-brand-arc)] text-[#0f1820] shadow-[0_2px_6px_rgb(0_0_0/0.35)]"
+          >
+            <Check size={16} weight="bold" />
+          </span>
+        )}
+        {inUse && !isAlert && (
           <span
             data-testid="in-use"
             className="pointer-events-none absolute top-2 left-2 z-10 inline-flex items-center gap-1 rounded-full border border-line-strong bg-surface-1/95 py-0.5 pr-2.5 pl-1.5 text-[13px] font-semibold text-text shadow-1"
@@ -195,7 +219,6 @@ function Tile({
             title={design.name}
           >
             {isAlert ? (
-              // The card's one button (below) covers the whole card; the name is just the label.
               design.name
             ) : (
               // The whole card is this link (it stretches over the picture); the buttons stay on top.
@@ -209,6 +232,21 @@ function Tile({
             )}
           </h3>
           {design.built_in ? <BrandChip /> : <Badge tone="accent">Mine</Badge>}
+          {isAlert && !design.built_in && (
+            // Export, duplicate and delete stay, above the card's click layer.
+            <div className="relative z-10 -mr-1.5 shrink-0">
+              <Menu
+                label={`More for ${design.name}`}
+                align="end"
+                trigger={(p) => (
+                  <IconButton {...p} size="sm" variant="ghost" label={`More for ${design.name}`}>
+                    <DotsThree size={18} />
+                  </IconButton>
+                )}
+                items={moreItems}
+              />
+            </div>
+          )}
         </div>
         <p
           className="line-clamp-2 text-[14.5px] leading-snug text-text-3"
@@ -224,84 +262,74 @@ function Tile({
             (design.origin.from ? `From ${design.origin.from}.` : 'Your own design.')}
         </p>
       </div>
-      <div className="mt-auto flex flex-wrap gap-2 px-3.5 pt-2.5 pb-3.5">
-        {isAlert ? (
-          // One button. Its `after` covers the whole card, so a click anywhere on the card is this
-          // button: a built-in opens the editor on its own copy (the character and its motion kept),
-          // my own design opens as it is. Using it for the alerts is the editor's Apply.
-          <>
-            <Button
-              size="sm"
-              variant="primary"
-              icon={design.built_in ? <Copy size={14} /> : <PaintBrushBroad size={14} />}
-              onClick={
-                design.built_in ? onDuplicate : () => go({ name: 'designer', id: design.id })
-              }
-              aria-label={`${design.built_in ? 'Customise' : 'Edit'} ${design.name}`}
-              className="flex-1 active:transform-none! after:absolute after:inset-0 after:z-[1] after:content-[''] focus-visible:after:rounded-panel focus-visible:after:shadow-[inset_0_0_0_2px_var(--fc-bg),inset_0_0_0_4px_var(--fc-accent-text)]"
-            >
-              {design.built_in ? 'Customise' : 'Edit'}
-            </Button>
-            {!design.built_in && (
-              <div className="relative z-10">
-                <Menu
-                  label={`More for ${design.name}`}
-                  align="end"
-                  trigger={(p) => (
-                    <IconButton
-                      {...p}
-                      size="sm"
-                      variant="secondary"
-                      label={`More for ${design.name}`}
-                    >
-                      <DotsThree size={18} />
-                    </IconButton>
-                  )}
-                  items={moreItems}
-                />
-              </div>
-            )}
-          </>
-        ) : design.built_in ? (
-          <div className="relative z-10 flex w-full flex-wrap gap-2">
-            <Button size="sm" variant="secondary" onClick={onUse} className="flex-1">
-              Use
-            </Button>
-            <Button
-              size="sm"
-              variant="primary"
-              icon={<Copy size={14} />}
-              onClick={onDuplicate}
-              className="flex-[2]"
-            >
-              Duplicate & customise
-            </Button>
-          </div>
-        ) : (
-          <div className="relative z-10 flex w-full flex-wrap gap-2">
-            <a
-              href={href({ name: 'designer', id: design.id })}
-              className="fc-press inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-control border border-line-strong bg-surface-3 px-3 text-[14.5px] font-semibold text-text hover:border-text-3"
-            >
-              <PaintBrushBroad size={14} />
-              Edit
-            </a>
-            <Button size="sm" variant="secondary" onClick={onUse} className="flex-1">
-              Use
-            </Button>
-            <Menu
-              label={`More for ${design.name}`}
-              align="end"
-              trigger={(p) => (
-                <IconButton {...p} size="sm" variant="secondary" label={`More for ${design.name}`}>
-                  <DotsThree size={18} />
-                </IconButton>
-              )}
-              items={moreItems}
-            />
-          </div>
-        )}
-      </div>
+      {isAlert ? (
+        <p
+          data-testid="card-hint"
+          className={cx(
+            'm-0 mt-auto flex items-center gap-1.5 px-3.5 pt-2 pb-3.5 text-[14px]',
+            mine ? 'font-semibold text-[var(--fc-accent-text)]' : 'text-text-3',
+          )}
+        >
+          {mine ? (
+            <>
+              <Check size={14} weight="bold" aria-hidden="true" />
+              In use
+            </>
+          ) : (
+            // Shown on hover and focus; always on a touch screen (no hover there).
+            <span className="opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100">
+              Open editor
+            </span>
+          )}
+        </p>
+      ) : (
+        <div className="mt-auto flex flex-wrap gap-2 px-3.5 pt-2.5 pb-3.5">
+          {design.built_in ? (
+            <div className="relative z-10 flex w-full flex-wrap gap-2">
+              <Button size="sm" variant="secondary" onClick={onUse} className="flex-1">
+                Use
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                icon={<Copy size={14} />}
+                onClick={onDuplicate}
+                className="flex-[2]"
+              >
+                Duplicate & customise
+              </Button>
+            </div>
+          ) : (
+            <div className="relative z-10 flex w-full flex-wrap gap-2">
+              <a
+                href={href({ name: 'designer', id: design.id })}
+                className="fc-press inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-control border border-line-strong bg-surface-3 px-3 text-[14.5px] font-semibold text-text hover:border-text-3"
+              >
+                <PaintBrushBroad size={14} />
+                Edit
+              </a>
+              <Button size="sm" variant="secondary" onClick={onUse} className="flex-1">
+                Use
+              </Button>
+              <Menu
+                label={`More for ${design.name}`}
+                align="end"
+                trigger={(p) => (
+                  <IconButton
+                    {...p}
+                    size="sm"
+                    variant="secondary"
+                    label={`More for ${design.name}`}
+                  >
+                    <DotsThree size={18} />
+                  </IconButton>
+                )}
+                items={moreItems}
+              />
+            </div>
+          )}
+        </div>
+      )}
     </article>
   )
 }
