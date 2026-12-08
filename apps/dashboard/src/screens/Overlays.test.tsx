@@ -3,7 +3,6 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { FerroClient, type Overlay, type Widget } from '@ferrocast/api'
 import { DEMO_TOKEN, DemoEngine } from '@ferrocast/api/demo'
-import { applyWidgetThemeStyleOption } from '@ferrocast/designs'
 import { Toaster, currentToasts, dismissToast } from '@ferrocast/ui'
 import { CANVAS_BACKDROP_STORAGE_KEY } from '../components/stage/backdrop'
 import { useLive } from '../lib/store'
@@ -251,18 +250,9 @@ describe('Overlays card previews', () => {
     currentToasts().forEach((t) => dismissToast(t.id))
   })
 
-  it('renders stored mountain backdrop (default Mixed arena) and all layers including Goal and widget theme styles', async () => {
+  it('renders stored mountain backdrop (default Mixed arena) and all layers including Goal and Clean glass defaults', async () => {
     engine = new DemoEngine({ autoplay: false, latencyMs: 0 })
     const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
-    const origOverlays = client.overlays.bind(client)
-    vi.spyOn(client, 'overlays').mockImplementation(async () => {
-      const list = await origOverlays()
-      return list.map((o) =>
-        o.id === 'ov-main'
-          ? { ...o, widgets: o.widgets.map((w) => applyWidgetThemeStyleOption(w, 'builtin.clean-glass')) }
-          : o,
-      )
-    })
 
     const host = await mountOverlays(client)
     await flushTicks(40, () => !!host.querySelector('[data-overlay-preview] > div')?.shadowRoot)

@@ -1367,6 +1367,72 @@ describe('StageEditor', () => {
     expect(styleSel.value).toBe('builtin.clean-glass')
   })
 
+  it('keeps Mixed arena backdrop and adds new styleable widgets in Clean glass when styleable widgets start in Clean glass alongside molten alerts', async () => {
+    const seededLike: Widget[] = [
+      {
+        id: 'a',
+        kind: 'alerts',
+        x: 560,
+        y: 80,
+        w: 800,
+        h: 360,
+        config: { theme: 'molten', rule_ids: null },
+      },
+      {
+        id: 'g',
+        kind: 'goal',
+        x: 40,
+        y: 110,
+        w: 460,
+        h: 100,
+        config: { goal_id: 'g1', theme: 'daylight', style: { variant: 'clean_glass' } },
+      },
+    ]
+    const { host, Harness } = renderStageHarness({ initialOverlay: makeOverlay(seededLike) })
+    await act(async () => root!.render(<Harness />))
+
+    expect(host.querySelector<HTMLElement>('[data-canvas-surface]')?.dataset.canvasBackdrop).toBe(
+      'mixed',
+    )
+    const inspector = host.querySelector<HTMLElement>('aside[aria-label="Inspector"]')!
+    const sceneLbl = [...inspector.querySelectorAll('label')].find(
+      (l) => l.textContent === 'Scene widget theme',
+    )!
+    expect(
+      inspector.querySelector<HTMLSelectElement>(`#${sceneLbl.getAttribute('for')!}`)!.value,
+    ).toBe('builtin.clean-glass')
+
+    await act(async () => findButton(host, /^Add layer/).click())
+    const addDialog = document.body.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Add widget"]',
+    )!
+    const search = addDialog.querySelector<HTMLInputElement>('input[aria-label="Search widgets"]')!
+    const setVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => {
+      setVal.call(search, 'stream label')
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      search.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      )
+    })
+
+    const labelBtn = host.querySelector<HTMLElement>('[role="button"][aria-label^="Label widget"]')!
+    await act(async () => {
+      labelBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    await act(async () => {
+      findButton(inspector, 'Style').click()
+    })
+    const styleLbl = [...inspector.querySelectorAll('label')].find(
+      (l) => l.textContent === 'Theme style',
+    )!
+    expect(
+      inspector.querySelector<HTMLSelectElement>(`#${styleLbl.getAttribute('for')!}`)!.value,
+    ).toBe('builtin.clean-glass')
+  })
+
   it('shows Mixed when widgets disagree, resets to Default from Mixed, and skips locked widgets', async () => {
     const mainWidgets: Widget[] = [
       {

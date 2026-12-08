@@ -137,7 +137,8 @@ export function presetWidgets(preset: OverlayPreset): Widget[] {
       hide_commands: true,
       hide_bots: true,
       font_size: 22,
-      theme: 'molten',
+      theme: 'daylight',
+      style: { variant: 'clean_glass' },
     },
   }
   switch (preset) {
@@ -158,7 +159,7 @@ export function presetWidgets(preset: OverlayPreset): Widget[] {
           y: 40,
           w: 420,
           h: 110,
-          config: { goal_id: 'g-subs', theme: 'molten' },
+          config: { goal_id: 'g-subs', theme: 'daylight', style: { variant: 'clean_glass' } },
         },
         {
           id: wid(),
@@ -170,7 +171,8 @@ export function presetWidgets(preset: OverlayPreset): Widget[] {
           config: {
             source: 'latest_follower',
             template: 'Latest follower: {name}',
-            theme: 'molten',
+            theme: 'daylight',
+            style: { variant: 'clean_glass' },
           },
         },
         {
@@ -180,7 +182,11 @@ export function presetWidgets(preset: OverlayPreset): Widget[] {
           y: 40,
           w: 260,
           h: 64,
-          config: { platforms: ['twitch', 'youtube', 'kick'], theme: 'molten' },
+          config: {
+            platforms: ['twitch', 'youtube', 'kick'],
+            theme: 'daylight',
+            style: { variant: 'clean_glass' },
+          },
         },
         {
           id: wid(),
@@ -192,7 +198,8 @@ export function presetWidgets(preset: OverlayPreset): Widget[] {
           config: {
             kinds: ['follow', 'subscription', 'gift_batch', 'tip', 'raid'],
             max_items: 6,
-            theme: 'molten',
+            theme: 'daylight',
+            style: { variant: 'clean_glass' },
           },
         },
       ]

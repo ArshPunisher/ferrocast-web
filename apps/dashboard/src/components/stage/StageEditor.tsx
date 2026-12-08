@@ -20,6 +20,7 @@ import {
   applyWidgetStyleToAll,
   applyWidgetThemeStyleOption,
   builtin,
+  sceneWidgetThemeStyleId,
   type WidgetThemeStyleOption,
 } from '@ferrocast/designs'
 import { toast } from '@ferrocast/ui'
@@ -242,8 +243,13 @@ export function StageEditor({
     if (design) return design
     const designId = overlay.design?.id
     if (designId) {
-      const builtInDesign = builtin(designId)
-      if (builtInDesign) return builtInDesign
+      const matchedDesign = builtin(designId) ?? themes.find((t) => t.id === designId)
+      if (matchedDesign) return matchedDesign
+    }
+    const styleId = sceneWidgetThemeStyleId(overlay.widgets)
+    if (styleId && styleId !== 'mixed') {
+      const builtInStyle = builtin(styleId)
+      if (builtInStyle) return builtInStyle
     }
     const widgetTheme = overlay.widgets.find(
       (w): w is Exclude<Widget, { kind: 'layer' }> =>

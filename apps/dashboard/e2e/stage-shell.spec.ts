@@ -446,10 +446,9 @@ test.describe('Stage overlay editor shell (S1)', () => {
       .getByRole('menuitemradio', { name: 'Mixed arena' })
       .click()
 
-    // Default theme remains molten; Scene widget theme picker applies Clean glass / Solid minimal / Bold streamer across main widgets
+    // Main scene starts in Clean glass; Scene widget theme picker switches between Clean glass / Solid minimal / Bold streamer / Default across main widgets
     const sceneThemePicker = page.getByLabel('Scene widget theme')
-    await expect(sceneThemePicker).toHaveValue('')
-    await sceneThemePicker.selectOption('builtin.clean-glass')
+    await expect(sceneThemePicker).toHaveValue('builtin.clean-glass')
     await expect
       .poll(() =>
         page.evaluate(() => {
@@ -476,8 +475,17 @@ test.describe('Stage overlay editor shell (S1)', () => {
         }),
       )
       .toBeGreaterThanOrEqual(5)
+    await sceneThemePicker.selectOption('')
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const shadow = document.querySelector('[data-overlay-preview] > div')?.shadowRoot
+          return shadow ? shadow.querySelectorAll('[data-variant]').length : -1
+        }),
+      )
+      .toBe(0)
     await page.getByTestId('overlay-status-bar').getByRole('button', { name: 'Discard' }).click()
-    await expect(sceneThemePicker).toHaveValue('')
+    await expect(sceneThemePicker).toHaveValue('builtin.clean-glass')
 
     // Auto-fits canvas between dock and inspector card
     const surface = page.locator('[data-canvas-surface]')

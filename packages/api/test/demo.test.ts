@@ -116,9 +116,29 @@ describe('demo engine: faults and offline', () => {
 })
 
 describe('demo engine: overlays', () => {
+  it('seeds Main scene with Clean glass styleable widgets while keeping alerts molten', async () => {
+    const list = await client.overlays()
+    const main = list.find((x) => x.id === 'ov-main')!
+    const brb = list.find((x) => x.id === 'ov-brb')!
+    expect(main).toBeTruthy()
+    expect(brb).toBeTruthy()
+    const alerts = main.widgets.find((w) => w.kind === 'alerts')!
+    expect(alerts.config).toEqual({ theme: 'molten', rule_ids: null })
+    for (const kind of ['chat', 'goal', 'label', 'viewers', 'events'] as const) {
+      const w = main.widgets.find((item) => item.kind === kind)!
+      const cfg = w.config as { theme?: string; style?: unknown }
+      expect(cfg.theme, kind).toBe('daylight')
+      expect(cfg.style, kind).toEqual({ variant: 'clean_glass' })
+    }
+    expect(brb.widgets[0]!.config).toEqual({ theme: 'molten', rule_ids: null })
+  })
+
   it('creates, renames with conflict checks, regenerates and deletes', async () => {
     const o = await client.createOverlay('Starting soon', 'chat_only')
     expect(o.widgets.map((w) => w.kind)).toEqual(['chat'])
+    const cfg = o.widgets[0]!.config as { theme?: string; style?: unknown }
+    expect(cfg.theme).toBe('daylight')
+    expect(cfg.style).toEqual({ variant: 'clean_glass' })
     const dup = (await client.createOverlay('starting SOON').catch((x: unknown) => x)) as ApiError
     expect(dup.status).toBe(409)
     const empty = (await client.createOverlay('   ').catch((x: unknown) => x)) as ApiError
