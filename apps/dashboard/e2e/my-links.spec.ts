@@ -138,6 +138,7 @@ test.describe('My links, real labels, and token resolution', () => {
 
     const group = page.locator('#my-links')
     await expect(group).toBeVisible()
+    await noMotion(page)
     await group.getByRole('button', { name: 'Add custom link' }).scrollIntoViewIfNeeded()
     await group.getByRole('button', { name: 'Add custom link' }).click()
     await expect(group.getByLabel('Label 1')).toBeVisible()
