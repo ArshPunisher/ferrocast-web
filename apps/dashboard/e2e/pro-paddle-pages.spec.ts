@@ -283,10 +283,11 @@ test.describe('Account: billing', () => {
 
   test('complimentary Pro: nothing to manage, no gateway named', async ({ page }) => {
     await open(page, 'settings/pro', 'autoplay=0&latency=0&account=signed_in&pro=open')
+    const checkAgain = page.locator('#settings-pro').getByRole('button', { name: 'Check again' })
+    await expect(checkAgain).toBeVisible()
     await demo(page, "(d) => d.setPro({ testGrant: 'active' })")
-    await expect(page.getByTestId('pro-unlock')).toBeVisible({ timeout: 15_000 })
-    await page.keyboard.press('Escape')
-    await expect(page.getByTestId('pro-unlock')).toHaveCount(0)
+    await checkAgain.click()
+    await noUnlock(page)
     await page.evaluate(() => (location.hash = '#/account'))
     const b = bill(page)
     await expect(b).toContainText('Complimentary Pro')
