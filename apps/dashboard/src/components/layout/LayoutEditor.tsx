@@ -857,20 +857,28 @@ export function Canvas({
           (() => {
             const topEdge = selectedWidget.y * scale < 26
             const spaceBelow = (layout.height - (selectedWidget.y + selectedWidget.h)) * scale
+            const selectedName = layerName(selectedWidget)
+            const estTagW = 28 + selectedName.length * 8.5
+            const dimLabel = `${selectedWidget.w} × ${selectedWidget.h}`
+            const estDimW = 14 + dimLabel.length * 7.5
             const rightBadgeOk =
               topEdge &&
-              selectedWidget.w * scale >= 140 &&
-              (selectedWidget.x + selectedWidget.w) * scale >= 110
+              selectedWidget.w * scale >= Math.max(180, estTagW + estDimW + 36) &&
+              (selectedWidget.x + selectedWidget.w) * scale >= Math.max(110, estDimW + 24)
             const badgePos =
               spaceBelow >= 28
                 ? rightBadgeOk
                   ? '-bottom-6 right-5'
                   : topEdge && spaceBelow >= 58
                     ? 'top-[calc(100%+30px)] left-0'
-                    : '-bottom-6 left-0'
+                    : topEdge && selectedWidget.h * scale >= 32
+                      ? 'bottom-1 left-1'
+                      : '-bottom-6 left-0'
                 : rightBadgeOk
                   ? 'right-5 bottom-1'
-                  : 'bottom-1 left-1'
+                  : topEdge && selectedWidget.h * scale >= 56
+                    ? 'bottom-8 left-1'
+                    : 'bottom-1 left-1'
             return (
               <div
                 aria-hidden="true"

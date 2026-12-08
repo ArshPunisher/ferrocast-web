@@ -2616,4 +2616,133 @@ describe('Canvas polish: unselected borders, hidden empty alerts, top-edge Goal 
     expect(badge.className).toContain('top-[calc(100%+30px)]')
     expect(badge.className).not.toContain('right-5')
   })
+
+  it('prevents tag/dimension overlap on medium-width long-label top widgets and full-height narrow top widgets', async () => {
+    const longTextTop: Widget = {
+      id: 'w-long-top',
+      kind: 'layer',
+      x: 20,
+      y: 0,
+      w: 480,
+      h: 96,
+      config: { type: 'text', text: 'Latest follower', color: '#ffffff' },
+    }
+    const eventListMedium: Widget = {
+      id: 'w-events-med',
+      kind: 'events',
+      x: 20,
+      y: 0,
+      w: 360,
+      h: 96,
+      config: { kinds: ['follow'], max_items: 5, theme: 'molten' },
+    }
+    const narrowTall: Widget = {
+      id: 'w-narrow-tall',
+      kind: 'events',
+      x: 20,
+      y: 0,
+      w: 360,
+      h: 1080,
+      config: { kinds: ['follow'], max_items: 5, theme: 'molten' },
+    }
+    const tightBelow: Widget = {
+      id: 'w-tight-below',
+      kind: 'label',
+      x: 20,
+      y: 0,
+      w: 320,
+      h: 1000,
+      config: { source: 'latest_follower', template: 'Latest: {value}', theme: 'molten' },
+    }
+    useLive.setState({
+      conn: { client: { request: vi.fn(async () => undefined), mediaUrl } } as never,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+
+    // 1a. Top-edge Text ("Text: Latest follower") at 240px wide (w=480 * 0.5): must NOT use right-5
+    await act(async () =>
+      root!.render(
+        <Canvas
+          layout={{ name: 'Main', width: 1920, height: 1080, widgets: [longTextTop] }}
+          selected="w-long-top"
+          onSelect={vi.fn()}
+          onChange={vi.fn()}
+          preview={false}
+          state={EMPTY_STATE}
+          readOnly={false}
+          brandLocked={false}
+          showDimensionBadge
+        />,
+      ),
+    )
+    const longBadge = host.querySelector<HTMLElement>('[data-dimension-badge="w-long-top"]')!
+    expect(longBadge.className).not.toContain('right-5')
+    expect(longBadge.className).toContain('top-[calc(100%+30px)]')
+
+    // 1b. Top-edge Event list ("Event list") at 180px wide (w=360 * 0.5): must NOT use right-5
+    await act(async () =>
+      root!.render(
+        <Canvas
+          layout={{ name: 'Main', width: 1920, height: 1080, widgets: [eventListMedium] }}
+          selected="w-events-med"
+          onSelect={vi.fn()}
+          onChange={vi.fn()}
+          preview={false}
+          state={EMPTY_STATE}
+          readOnly={false}
+          brandLocked={false}
+          showDimensionBadge
+        />,
+      ),
+    )
+    const evBadge = host.querySelector<HTMLElement>('[data-dimension-badge="w-events-med"]')!
+    expect(evBadge.className).not.toContain('right-5')
+    expect(evBadge.className).toContain('top-[calc(100%+30px)]')
+
+    // 2. Full-height narrow top-edge Events ("Event list") at 180px wide: stacks bottom-8 above bottom-1 tag
+    await act(async () =>
+      root!.render(
+        <Canvas
+          layout={{ name: 'Main', width: 1920, height: 1080, widgets: [narrowTall] }}
+          selected="w-narrow-tall"
+          onSelect={vi.fn()}
+          onChange={vi.fn()}
+          preview={false}
+          state={EMPTY_STATE}
+          readOnly={false}
+          brandLocked={false}
+          showDimensionBadge
+        />,
+      ),
+    )
+    const tallTag = host.querySelector<HTMLElement>('[data-widget-tag="w-narrow-tall"]')!
+    const tallBadge = host.querySelector<HTMLElement>('[data-dimension-badge="w-narrow-tall"]')!
+    expect(tallTag.className).toContain('bottom-1')
+    expect(tallBadge.className).toContain('bottom-8')
+    expect(tallBadge.className).toContain('left-1')
+    expect(tallBadge.className).not.toContain('bottom-1')
+
+    // 3. Narrow top-edge widget with 40px spaceBelow (28 <= spaceBelow < 58): tag below, badge inside bottom-1
+    await act(async () =>
+      root!.render(
+        <Canvas
+          layout={{ name: 'Main', width: 1920, height: 1080, widgets: [tightBelow] }}
+          selected="w-tight-below"
+          onSelect={vi.fn()}
+          onChange={vi.fn()}
+          preview={false}
+          state={EMPTY_STATE}
+          readOnly={false}
+          brandLocked={false}
+          showDimensionBadge
+        />,
+      ),
+    )
+    const tightTag = host.querySelector<HTMLElement>('[data-widget-tag="w-tight-below"]')!
+    const tightBadge = host.querySelector<HTMLElement>('[data-dimension-badge="w-tight-below"]')!
+    expect(tightTag.className).toContain('top-[calc(100%+4px)]')
+    expect(tightBadge.className).toContain('bottom-1')
+    expect(tightBadge.className).not.toContain('-bottom-6')
+  })
 })
