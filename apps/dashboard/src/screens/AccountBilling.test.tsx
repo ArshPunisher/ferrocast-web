@@ -793,6 +793,122 @@ describe('Account billing in the app', () => {
       expect(button(billing(), 'Manage billing')).not.toBeNull()
     }
   })
+
+  it('stale active proView for the same subscription id yields to fresher view.pro across ended, paused, past_due and cancel_at_period_end while keeping Manage billing', async () => {
+    const past = Date.UTC(2025, 0, 10, 12)
+    const future = Date.UTC(2027, 5, 20, 12)
+    const staleActive: ProView = {
+      active: true,
+      pro: true,
+      status: 'active',
+      plan: 'monthly',
+      subscription_id: 'sub_01sameactive0001',
+      gateway: 'paddle',
+      currency: 'USD',
+      current_end: future,
+      access_until: future,
+      cancel_at_period_end: false,
+      refunded: false,
+      installs: 1,
+      sales_open: true,
+      prices: null,
+      checked_at: Date.now(),
+      stale: false,
+      offline_grace_days: 7,
+      launch_note: '',
+      warning: null,
+      features: { ...NO_PRO_FEATURES },
+      quotas: {},
+    }
+
+    // 1) Stale active proView vs fresher cancelled / paused / grace-expired past_due view.pro.
+    for (const [status, match] of [
+      ['cancelled', /Ended/],
+      ['paused', /Pro is paused/i],
+      ['past_due', /grace period has ended/i],
+    ] as const) {
+      await m?.unmount()
+      resetProStatus()
+      resetAccount()
+      publishPro(staleActive)
+      m = await mountDemo(<Account />, {
+        account: 'signed_in',
+        accountPro: {
+          active: false,
+          status,
+          plan: 'monthly',
+          gateway: 'paddle',
+          currency: 'USD',
+          subscription_id: 'sub_01sameactive0001',
+          current_end: past,
+          access_until: past,
+          cancel_at_period_end: status === 'cancelled',
+        },
+      })
+      await ready()
+      expect(document.querySelector('header[data-pro]')).toBeNull()
+      expect(document.body.textContent).toContain('Free plan')
+      expect(billing().textContent).toMatch(match)
+      expect(billing().textContent).not.toContain('Renews')
+      expect(button(billing(), 'Manage billing')).not.toBeNull()
+      expect(button(billing(), 'Cancel renewal')).toBeNull()
+    }
+
+    // 2) Stale non-cancelling active proView vs fresher active cancel_at_period_end view.pro.
+    await m!.unmount()
+    resetProStatus()
+    resetAccount()
+    publishPro(staleActive)
+    m = await mountDemo(<Account />, {
+      account: 'signed_in',
+      accountPro: {
+        active: true,
+        status: 'active',
+        plan: 'monthly',
+        gateway: 'paddle',
+        currency: 'USD',
+        subscription_id: 'sub_01sameactive0001',
+        current_end: future,
+        access_until: future,
+        cancel_at_period_end: true,
+      },
+    })
+    await ready()
+    expect(document.querySelector('header[data-pro]')).not.toBeNull()
+    expect(document.querySelector('header')!.textContent).toContain('ends')
+    expect(document.querySelector('header')!.textContent).not.toContain('renews')
+    expect(billing().textContent).toContain('Ends')
+    expect(billing().textContent).not.toContain('Renews')
+    expect(document.querySelector('[data-testid="renewal-stopped"]')).not.toBeNull()
+    expect(button(billing(), 'Manage billing')).not.toBeNull()
+    expect(button(billing(), 'Cancel renewal')).toBeNull()
+
+    // 3) Stale active proView vs fresher active past_due view.pro.
+    await m!.unmount()
+    resetProStatus()
+    resetAccount()
+    publishPro(staleActive)
+    m = await mountDemo(<Account />, {
+      account: 'signed_in',
+      accountPro: {
+        active: true,
+        status: 'past_due',
+        plan: 'monthly',
+        gateway: 'paddle',
+        currency: 'USD',
+        subscription_id: 'sub_01sameactive0001',
+        current_end: past,
+        access_until: future,
+        cancel_at_period_end: false,
+      },
+    })
+    await waitFor(() => !!document.querySelector('[data-testid="past-due"]'), 'past_due banner')
+    expect(document.querySelector('header')!.textContent).toContain('payment due')
+    expect(billing().textContent).not.toContain('Renews')
+    expect(billing().textContent).toContain('2027')
+    expect(button(billing(), 'Update payment method')).not.toBeNull()
+    expect(button(billing(), 'Manage billing')).not.toBeNull()
+  })
 })
 
 describe('Account billing on the web', () => {

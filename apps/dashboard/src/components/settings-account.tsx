@@ -4,7 +4,13 @@
 
 import { useState } from 'react'
 import { Check, Crown, EnvelopeSimple, SignOut } from '@phosphor-icons/react'
-import { PLATFORM_LABEL, accountIsPro, type AccountPlatform, type ProView } from '@ferrocast/api'
+import {
+  PLATFORM_LABEL,
+  accountIsPro,
+  type AccountPlatform,
+  type AccountView,
+  type ProView,
+} from '@ferrocast/api'
 import { Badge, BrandIcon, Button, Dialog, Skeleton, cx, toast } from '@ferrocast/ui'
 import { done, useAction, useClient } from '../lib/hooks'
 import { useLive } from '../lib/store'
@@ -180,11 +186,36 @@ export function renewalLine(p: ProView): string {
 
 const FEATURES = 'Cloud bot, AI replies, recaps and voices.'
 
+const PRO_STATUSES: ReadonlySet<string> = new Set<ProView['status']>([
+  'none',
+  'created',
+  'authenticated',
+  'active',
+  'pending',
+  'halted',
+  'past_due',
+  'paused',
+  'cancelled',
+  'completed',
+  'expired',
+])
+
+function toProStatus(s: string | null | undefined, fallback: ProView['status']): ProView['status'] {
+  return s && PRO_STATUSES.has(s) ? (s as ProView['status']) : fallback
+}
+
+function resolvePlanCardPro(pro: ProView | null, account: AccountView | null) {
+  const accountPro = account?.state === 'signed_in' ? (account.pro ?? null) : null
+  const sameSub = !!pro?.subscription_id && pro.subscription_id === accountPro?.subscription_id
+  const isPro = sameSub ? !!accountPro?.active : !!pro?.active || accountIsPro(account)
+  return { isPro, sameSub, accountPro }
+}
+
 /** Whether this PC is Pro (its own plan, or the signed-in account's). */
 export function useIsPro(): boolean {
   const pro = useProStatus()
   const account = useAccount()
-  return !!pro?.active || accountIsPro(account)
+  return resolvePlanCardPro(pro, account).isPro
 }
 
 function toPlan() {
@@ -229,12 +260,18 @@ export function accountPlanLine(p: PlanDateLike): string {
 export function PlanCard() {
   const pro = useProStatus()
   const account = useAccount()
-  const accountPro = account?.state === 'signed_in' ? account.pro : null
-  const isPro = !!pro?.active || accountIsPro(account)
+  const { isPro, sameSub, accountPro } = resolvePlanCardPro(pro, account)
   if (!pro && !accountPro)
     return <Skeleton className="h-[102px] rounded-panel" data-testid="plan-card-loading" />
   if (isPro) {
-    const line = pro?.active ? renewalLine(pro) : accountPro ? accountPlanLine(accountPro) : ''
+    const line =
+      sameSub && accountPro
+        ? accountPlanLine(accountPro)
+        : pro?.active
+          ? renewalLine(pro)
+          : accountPro
+            ? accountPlanLine(accountPro)
+            : ''
     return (
       <section
         data-testid="plan-card"
@@ -261,7 +298,26 @@ export function PlanCard() {
       </section>
     )
   }
-  const sale = pro ? canBuyPro(pro) : false
+  // When both hold the same subscription id, project the fresher account status so an active
+  // local cache doesn't misreport "Pro is active" or hide Upgrade after ending on another device.
+  const displayPro: ProView | null =
+    pro && sameSub && accountPro
+      ? {
+          ...pro,
+          active: accountPro.active,
+          pro: accountPro.active,
+          status: toProStatus(accountPro.status, pro.status),
+          plan: accountPro.plan === 'comp' ? null : (accountPro.plan ?? pro.plan),
+          current_end: accountPro.current_end,
+          access_until: accountPro.access_until,
+          cancel_at_period_end: accountPro.cancel_at_period_end,
+          refunded: accountPro.active ? false : pro.refunded,
+          ...((accountPro.gateway ?? pro.gateway) !== undefined
+            ? { gateway: accountPro.gateway ?? pro.gateway ?? null }
+            : {}),
+        }
+      : pro
+  const sale = displayPro ? canBuyPro(displayPro) : false
   return (
     <section
       data-testid="upgrade-card"
@@ -274,7 +330,9 @@ export function PlanCard() {
       <div className="min-w-0 flex-1">
         <h3 className="text-[18px] leading-tight font-extrabold text-text">Ferrocast Pro</h3>
         <p className="mt-0.5 text-[15px] text-text-2">
-          {pro && !sale ? proSummary(pro).text : `${FEATURES} Everything free stays free.`}
+          {displayPro && !sale
+            ? proSummary(displayPro).text
+            : `${FEATURES} Everything free stays free.`}
         </p>
       </div>
       {sale && (

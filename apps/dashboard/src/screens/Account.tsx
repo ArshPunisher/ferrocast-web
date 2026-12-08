@@ -160,10 +160,11 @@ function SignedIn({ view }: { view: AccountView }) {
   const [signingOut, setSigningOut] = useState(false)
   const [signOutBusy, setSignOutBusy] = useState(false)
   const web = !!webApi()
-  // The account's Pro; in the app this PC's own Pro counts too (bought before signing in).
-  const pro = accountIsPro(view) || (!web && !!proView?.active)
   const sameSub =
-    !!proView?.subscription_id && proView.subscription_id === view.pro?.subscription_id
+    !web && !!proView?.subscription_id && proView.subscription_id === view.pro?.subscription_id
+  // The account's Pro; in the app this PC's own Pro counts too (unless both carry the same
+  // subscription id, in which case the fresher account copy wins).
+  const pro = accountIsPro(view) || (!web && !sameSub && !!proView?.active)
   // An account sub takes priority over an expired PC sub or comp_ grant; an ended account sub
   // for a different subscription must not shadow a paused or past-due subscription on this PC.
   const pcHasRecoverableSub =
@@ -174,16 +175,12 @@ function SignedIn({ view }: { view: AccountView }) {
     view.pro?.active ||
     (view.pro?.subscription_id &&
       !accountPlanIsComp(view.pro) &&
-      (!ENDED_STATUSES.has(view.pro.status ?? '') || !pcHasRecoverableSub || sameSub))
+      (!ENDED_STATUSES.has(view.pro.status ?? '') || !pcHasRecoverableSub))
   )
   // In the app the buttons below act on this PC's subscription, so only claim PC ownership when
-  // that subscription matches what the billing card displays (never over a fresher active view.pro).
+  // the billing card displays this PC's own subscription (for matching ids, prefer view.pro).
   const pcOwnsPlan =
-    !web &&
-    !!proView?.subscription_id &&
-    (proView.active ||
-      !accountHasSub ||
-      (sameSub && !view.pro?.active && proView.status === view.pro?.status))
+    !web && !!proView?.subscription_id && !sameSub && (proView.active || !accountHasSub)
   const plan = !pcOwnsPlan && (view.pro?.active || view.pro?.subscription_id) ? view.pro : null
   const planCode = plan ? plan.plan : !web ? proView?.plan : null
   const planName = planCode === 'yearly' ? 'Yearly' : planCode === 'monthly' ? 'Monthly' : 'Pro'
@@ -210,14 +207,16 @@ function SignedIn({ view }: { view: AccountView }) {
     !ended &&
     !stopped &&
     !unpaid &&
-    (plan ? plan.renews : !web && !!proView && !isTestGrant(proView))
+    (plan ? plan.renews && !accountPlanIsComp(plan) : !web && !!proView && !isTestGrant(proView))
   const canCancel =
     subActive &&
     !stopped &&
     !paused &&
     !ended &&
     !unpaid &&
-    (plan ? plan.renews || pastDue : !web && !!proView && !isTestGrant(proView))
+    (plan
+      ? (plan.renews || pastDue) && !accountPlanIsComp(plan)
+      : !web && !!proView && !isTestGrant(proView))
   const futureEnd = ends && ends > now ? ends : null
   const when = isForever(ends)
     ? 'never ends'
@@ -253,7 +252,7 @@ function SignedIn({ view }: { view: AccountView }) {
         ? {
             id: plan.subscription_id,
             canManage: sameSub,
-            gateway: plan.gateway ?? null,
+            gateway: plan.gateway ?? (sameSub ? proView?.gateway : null) ?? null,
             status: plan.status,
             comp: accountPlanIsComp(plan),
           }
