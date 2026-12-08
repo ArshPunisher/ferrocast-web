@@ -2,7 +2,7 @@
 // "Add look", in place of an event dropdown (the owner's A2 design). The event on screen is
 // open and lists its looks; the others show how many they have, or that they use the plainer look.
 
-import { ArrowDown, ArrowUp, PencilSimple, Plus, Trash } from '@phosphor-icons/react'
+import { ArrowDown, ArrowUp, PencilSimple, Plus, Trash, Warning } from '@phosphor-icons/react'
 import {
   EVENT_LABEL,
   looksFor,
@@ -13,7 +13,7 @@ import {
 } from '@ferrocast/api'
 import { useState } from 'react'
 import { IconButton, InfoTip, PlatformMark, Switch, cx } from '@ferrocast/ui'
-import { YOUTUBE_SUBSCRIBER_INFO } from '../alerts/platform-events'
+import { YOUTUBE_SUBSCRIBER_INFO, impossibleReason } from '../alerts/platform-events'
 import { EVENT_ICON, conditionText, hasOwnName, lookTitles } from './inspector'
 import type { SwitchState } from '../../lib/event-switch'
 import { FilterMark, PlatformFilter } from './PlatformFilter'
@@ -349,6 +349,7 @@ function LookList({
     >
       {looks.map((v, i) => {
         const title = titles[i] ?? v.name
+        const never = impossibleReason(v.condition, event)
         const si = special.findIndex((x) => x.id === v.id)
         const movable = onMoveLook !== undefined && si !== -1 && special.length > 1
         return (
@@ -387,7 +388,7 @@ function LookList({
             <button
               type="button"
               aria-pressed={i === look}
-              title={conditionText(v.condition)}
+              title={never ? `This look never plays: ${never}` : conditionText(v.condition)}
               onClick={() => onLook(i)}
               className={cx(
                 'fc-press flex min-h-9 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14.5px]',
@@ -397,6 +398,16 @@ function LookList({
               )}
             >
               <span className="min-w-0 flex-1 truncate">{title}</span>
+              {never && (
+                <span
+                  role="img"
+                  aria-label={`This look never plays: ${never}`}
+                  data-testid="look-never-plays"
+                  className="flex shrink-0 items-center text-warn"
+                >
+                  <Warning size={14} weight="fill" aria-hidden="true" />
+                </span>
+              )}
               {hasOwnName(v) && withoutPlatform(v.condition) && !(movable && i === look) && (
                 <span className="max-w-[45%] shrink-0 truncate text-[13px] opacity-80">
                   {conditionText(withoutPlatform(v.condition))}
