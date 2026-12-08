@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { demo, open, settled } from './helpers'
+import { DEMO_TOKEN } from '@ferrocast/api/demo'
+import { demo, fault, open, settled } from './helpers'
 
 // The Plans page and the Account page with Pro in two currencies (see pro-paddle.spec.ts for
 // Settings › Pro). Signed in, so Continue goes straight to the payment page.
@@ -89,8 +90,22 @@ test.describe('Plans: US$ or ₹', () => {
 
   test('India: ₹ first, and Razorpay down is a plain message', async ({ page }) => {
     await open(page, 'plans', IN)
-    await expect(aside(page)).toContainText('₹3,999')
-    await expect(aside(page)).not.toContainText(/Paddle/)
+    const a = aside(page)
+    await expect(a).toContainText('₹3,999')
+    await expect(a).not.toContainText(/Paddle/)
+    await fault(page, {
+      path: '/api/v1/pro/checkout',
+      method: 'POST',
+      status: 502,
+      code: 'razorpay_unavailable',
+      message: 'Razorpay is down.',
+    })
+    await a.getByTestId('plans-continue').click()
+    await expect(a.getByRole('alert')).toContainText('Paying in ₹ isn’t reachable right now.')
+    await expect(a.getByRole('alert')).toContainText('Or pay in US$ instead.')
+    await a.getByRole('button', { name: 'Pay in US$ instead' }).click()
+    await expect(a).toContainText('US$129')
+    await expect(a.getByRole('alert')).toHaveCount(0)
   })
 
   test('a failed checkout is an alert with what to do', async ({ page }) => {
@@ -200,12 +215,25 @@ test.describe('Account: billing', () => {
     await expect(b.getByRole('button', { name: 'Manage billing' })).toBeVisible()
   })
 
-  test('Razorpay: its own words, and a stop works the same', async ({ page }) => {
+  test('Razorpay: its own words, and a stop works the same', async ({ page, context }) => {
+    await popups(page)
     await open(page, 'account', ACTIVE)
     await noUnlock(page)
     const b = bill(page)
     await expect(b).toContainText('Razorpay emails each one.')
     await expect(b).not.toContainText(/Paddle/)
+    const popup = context.waitForEvent('page')
+    await b.getByRole('button', { name: 'Manage billing' }).click()
+    await (await popup).close()
+    await b.getByRole('button', { name: 'Cancel renewal' }).click()
+    const dlg = page.getByRole('dialog', { name: 'Stop renewing Pro?' })
+    await dlg.getByRole('button', { name: 'Stop renewing' }).click()
+    await expect(dlg).toHaveCount(0)
+    await expect(b.getByTestId('renewal-stopped')).toContainText(
+      'Renewal stopped. Pro stays on until',
+    )
+    await expect(b.getByRole('button', { name: 'Cancel renewal' })).toHaveCount(0)
+    await expect(b.getByRole('button', { name: 'Manage billing' })).toBeVisible()
   })
 
   test('past due: a status banner with Update payment method and Refresh status', async ({
@@ -219,6 +247,31 @@ test.describe('Account: billing', () => {
     await expect(banner).toHaveAttribute('role', 'status')
     await expect(banner).toContainText('Your renewal payment didn’t go through.')
     await expect(banner).toContainText('Pro keeps working until')
+    await expect(bill(page)).not.toContainText('Renews')
+    const pro = await page.evaluate(async (tok) => {
+      const d = window.__ferrocastDemo!
+      const r = await d.fetch(`${d.base}/api/v1/pro`, {
+        headers: { Authorization: `Bearer ${tok}` },
+      })
+      const p = (await r.json()) as { current_end: number; access_until: number }
+      const fmt = (ms: number) =>
+        new Date(ms).toLocaleDateString(undefined, {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        })
+      return {
+        current_end: p.current_end,
+        access_until: p.access_until,
+        endText: fmt(p.current_end),
+        untilText: fmt(p.access_until),
+      }
+    }, DEMO_TOKEN)
+    expect(pro.current_end).toBeLessThan(Date.now())
+    expect(pro.access_until).toBeGreaterThan(Date.now())
+    await expect(banner).toContainText(pro.untilText)
+    await expect(bill(page)).toContainText(pro.untilText)
+    await expect(bill(page)).not.toContainText(pro.endText)
     const popup = context.waitForEvent('page')
     await banner.getByRole('button', { name: 'Update payment method' }).click()
     const p = await popup

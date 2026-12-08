@@ -180,6 +180,40 @@ test.describe('Plans on the web host', () => {
     const a11y = await new AxeBuilder({ page }).include('aside').analyze()
     expect(a11y.violations).toEqual([])
   })
+  test('Check payment status shows a real error on 503 and Try again within 3 s retries', async ({
+    page,
+    context,
+  }) => {
+    await popups(page)
+    await page.addInitScript(() => localStorage.setItem('fc.international', '1'))
+    const state = { account: FREE as object }
+    await relay(page, state)
+    await page.goto('./?international=1#/plans')
+    const aside = page.locator('aside[aria-labelledby="plans-choose"]')
+    const popup = context.waitForEvent('page')
+    await aside.getByTestId('plans-continue').click()
+    await (await popup).close()
+    await expect(aside.getByRole('heading', { name: 'Waiting for payment' })).toBeVisible()
+
+    let failAccount = true
+    await page.route('**/v1/account', (r) => {
+      if (failAccount) {
+        return r.fulfill({
+          status: 503,
+          json: { error: { code: 'billing_unavailable', message: 'Down.', hint: null } },
+        })
+      }
+      return r.fulfill({ status: 200, json: state.account })
+    })
+    await aside.getByRole('button', { name: 'Check payment status' }).click()
+    await expect(aside.getByRole('alert')).toContainText('Billing is offline for now.')
+    await expect(aside).not.toContainText('Payment hasn’t come through yet')
+
+    failAccount = false
+    await aside.getByRole('button', { name: 'Try again' }).click()
+    await expect(aside).toContainText('Payment hasn’t come through yet')
+    await expect(aside.getByRole('alert')).toHaveCount(0)
+  })
 })
 
 test.describe('Plans on the web host: the switch and what is remembered', () => {
@@ -265,6 +299,51 @@ test.describe('Account billing on the web host', () => {
     await page.goto('./#/account')
     const b = bill(page)
     await b.getByRole('button', { name: 'Manage billing' }).click()
-    await expect(b.getByRole('alert')).toContainText(/sign/i)
+    await expect(b.getByRole('alert')).toContainText('Your sign-in has ended.')
+    await expect(b.getByRole('alert')).toContainText('Sign in again, then try once more.')
+    await expect(b.getByRole('alert')).not.toContainText('Ferrocast app')
+  })
+
+  test('past due on web uses access_until instead of expired current_end, and paused keeps Manage billing', async ({
+    page,
+  }) => {
+    const past = Date.UTC(2025, 0, 10, 12)
+    const grace = Date.UTC(2027, 5, 20, 12)
+    const state = {
+      account: {
+        ...PAID,
+        pro: {
+          ...PAID.pro,
+          status: 'past_due',
+          current_end: past,
+          access_until: grace,
+          renews: true,
+        },
+      },
+    }
+    await relay(page, state)
+    await page.goto('./#/account')
+    const b = bill(page)
+    await expect(b.getByTestId('past-due')).toContainText('2027')
+    await expect(b).not.toContainText('Renews')
+    await expect(b).not.toContainText('2025')
+    await expect(b).toContainText('2027')
+
+    state.account = {
+      ...PAID,
+      plan: 'free',
+      pro: {
+        ...PAID.pro,
+        active: false,
+        status: 'paused',
+        current_end: past,
+        access_until: past,
+        renews: false,
+      },
+    }
+    await page.reload()
+    await expect(b.getByTestId('paused-plan')).toContainText('Pro is paused.')
+    await expect(b).not.toContainText('Renews')
+    await expect(b.getByRole('button', { name: 'Manage billing' })).toBeVisible()
   })
 })
