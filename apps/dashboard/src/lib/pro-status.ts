@@ -31,14 +31,40 @@ export function onProLoaded(fn: (p: ProView) => void): () => void {
   }
 }
 
-/** Settings › Pro (and the loader below) hand every new status here. */
+/** Settings › Pro (and explicit refreshes/mutations) hand every new status here. */
 export function publishPro(v: ProView | null): void {
+  commitPro(v, true)
+}
+
+function commitPro(v: ProView | null, supersedeRefresh: boolean): void {
   publishSeq++
-  refreshSeq++
+  if (supersedeRefresh) refreshSeq++
   // A good answer ends any earlier failure for good (it must not come back with a later null).
   if (v) failure = null
   current = v
   subs.forEach((f) => f())
+}
+
+/**
+ * Fetch `GET /api/v1/pro` for Settings › Pro without superseding an in-flight `refreshProStatus`.
+ * If a newer commit landed while the GET was waiting, return that fresher value instead.
+ */
+export async function fetchProStatus(client: FerroClient): Promise<ProView> {
+  const mine = generation
+  const seq = publishSeq
+  const p = await proApi(client).status()
+  if (mine !== generation || seq !== publishSeq) return current ?? p
+  commitPro(p, false)
+  return p
+}
+
+/** Subscribe to committed Pro status changes without triggering a background `loadPro`. */
+export function onProChange(fn: (v: ProView | null) => void): () => void {
+  const listener = () => fn(current)
+  subs.add(listener)
+  return () => {
+    subs.delete(listener)
+  }
 }
 
 /** Test hook: forget the shared status. */
@@ -77,27 +103,28 @@ export function useProStatus(): ProView | null {
 function loadPro(client: FerroClient): void {
   const mine = generation
   const seq = publishSeq
+  const startRefresh = refreshSeq
   // Asking again: the old failure is over, the screen shows loading until this one answers.
   if (failure !== null) {
     failure = null
     subs.forEach((f) => f())
   }
-  loading = proApi(client)
+  const p = proApi(client)
     .status()
-    .then((p) => {
+    .then((v) => {
       if (mine !== generation || seq !== publishSeq) return
-      failure = null
-      publishPro(p)
-      loadListeners.forEach((fn) => fn(p))
+      commitPro(v, false)
+      if (refreshSeq === startRefresh) loadListeners.forEach((fn) => fn(v))
     })
     .catch((e: unknown) => {
-      if (mine !== generation) return
+      if (mine !== generation || seq !== publishSeq) return
       failure = e
       subs.forEach((f) => f())
     })
     .finally(() => {
-      if (mine === generation) loading = null
+      if (mine === generation && loading === p) loading = null
     })
+  loading = p
 }
 
 /** Ask the engine to refresh Pro from the relay; drops answers superseded by reset or newer refresh. */

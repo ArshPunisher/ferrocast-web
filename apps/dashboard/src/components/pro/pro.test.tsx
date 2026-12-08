@@ -1,13 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
+import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { NO_PRO_FEATURES, formatProPrice, type ProView } from '@ferrocast/api'
+import { FerroClient, NO_PRO_FEATURES, formatProPrice, type ProView } from '@ferrocast/api'
+import { DEMO_TOKEN, DemoEngine } from '@ferrocast/api/demo'
 import { Toaster, currentToasts, dismissToast } from '@ferrocast/ui'
 import { ProChip } from './ProChip'
 import { PRO_LINE, ProPanelView } from './ProPanel'
 import { href, parseRoute } from '../../lib/router'
 import { setInternational } from '../../lib/international'
-import { accountInitials, proPlanLine, resetProStatus } from '../../lib/pro-status'
+import {
+  accountInitials,
+  getProStatus,
+  proPlanLine,
+  refreshProStatus,
+  resetProStatus,
+} from '../../lib/pro-status'
+import { useLive } from '../../lib/store'
 import {
   button,
   click,
@@ -595,5 +604,162 @@ describe('ProSettings interactions', () => {
     await waitFor(() => /Waiting for payment/.test(m!.host.textContent ?? ''), 'waiting')
     const checkouts = req.mock.calls.filter((c) => String(c[1]).endsWith('/pro/checkout'))
     expect(checkouts).toHaveLength(1)
+  })
+
+  it('mounting ProSettings during an in-flight refreshProStatus never cancels or overwrites the refresh', async () => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const engine = new DemoEngine({
+      autoplay: false,
+      latencyMs: 0,
+      setupDone: true,
+      pro: { salesOpen: true },
+    })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    const orig = client.request.bind(client)
+    let resolveRefresh!: (v: ProView) => void
+    let resolveGet!: (v: ProView) => void
+    vi.spyOn(client, 'request').mockImplementation((method, path, body) => {
+      if (method === 'POST' && path === '/api/v1/pro/refresh') {
+        return new Promise<ProView>((r) => {
+          resolveRefresh = r
+        })
+      }
+      if (method === 'GET' && path === '/api/v1/pro') {
+        return new Promise<ProView>((r) => {
+          resolveGet = r
+        })
+      }
+      return orig(method, path, body)
+    })
+    useLive.setState({ conn: { mode: 'local', client, socket: () => null } as never })
+    const host = document.body.appendChild(document.createElement('div'))
+    let root = createRoot(host)
+
+    try {
+      // 1) In-flight refreshProStatus starts, then ProSettings mounts and its cached GET resolves first.
+      const refresh1 = refreshProStatus(client)
+      await act(async () => {
+        root.render(<ProSettings />)
+      })
+      await act(async () => {
+        resolveGet(view({ active: false, status: 'none', sales_open: true }))
+        await Promise.resolve()
+      })
+      await waitFor(
+        () => /free app/.test(host.querySelector('[data-testid="pro-summary"]')?.textContent ?? ''),
+        'cached free summary',
+      )
+
+      const fresh = view({
+        active: true,
+        pro: true,
+        status: 'active',
+        plan: 'monthly',
+        subscription_id: 'sub_01mountedrefresh',
+        sales_open: true,
+      })
+      await act(async () => {
+        resolveRefresh(fresh)
+        await refresh1
+      })
+      expect(getProStatus()?.active).toBe(true)
+      expect(getProStatus()?.subscription_id).toBe('sub_01mountedrefresh')
+      await waitFor(
+        () => /Pro is on/.test(host.textContent ?? ''),
+        'ProSettings updated by refresh',
+      )
+
+      // 2) Reverse ordering: in-flight refreshProStatus resolves before ProSettings' cached GET.
+      await act(async () => root.unmount())
+      resetProStatus()
+      root = createRoot(host)
+      const refresh2 = refreshProStatus(client)
+      await act(async () => {
+        root.render(<ProSettings />)
+      })
+      await act(async () => {
+        resolveRefresh(fresh)
+        await refresh2
+      })
+      await act(async () => {
+        resolveGet(view({ active: false, status: 'none', sales_open: true }))
+        await Promise.resolve()
+      })
+      expect(getProStatus()?.active).toBe(true)
+      expect(getProStatus()?.subscription_id).toBe('sub_01mountedrefresh')
+      expect(host.textContent).toContain('Pro is on')
+    } finally {
+      await act(async () => root.unmount())
+      host.remove()
+      engine.dispose()
+      useLive.setState({ conn: null })
+    }
+  })
+
+  it('explicit Check again in ProSettings supersedes an older in-flight automatic refreshProStatus', async () => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const engine = new DemoEngine({
+      autoplay: false,
+      latencyMs: 0,
+      setupDone: true,
+      pro: { salesOpen: true },
+    })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    const orig = client.request.bind(client)
+    const refreshResolvers: ((v: ProView) => void)[] = []
+    vi.spyOn(client, 'request').mockImplementation((method, path, body) => {
+      if (method === 'POST' && path === '/api/v1/pro/refresh') {
+        return new Promise<ProView>((r) => {
+          refreshResolvers.push(r)
+        })
+      }
+      return orig(method, path, body)
+    })
+    useLive.setState({ conn: { mode: 'local', client, socket: () => null } as never })
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+
+    try {
+      await act(async () => {
+        root.render(<ProSettings />)
+      })
+      await waitFor(() => !!button(host, 'Check again'), 'Check again ready')
+
+      const autoRefresh = refreshProStatus(client)
+      expect(refreshResolvers).toHaveLength(1)
+
+      await click(button(host, 'Check again'))
+      expect(refreshResolvers).toHaveLength(2)
+
+      // Explicit Check again finishes first with active Pro.
+      await act(async () => {
+        refreshResolvers[1]!(
+          view({
+            active: true,
+            pro: true,
+            status: 'active',
+            plan: 'monthly',
+            subscription_id: 'sub_01explicit',
+            sales_open: true,
+          }),
+        )
+        await Promise.resolve()
+      })
+      expect(getProStatus()?.active).toBe(true)
+
+      // Stale automatic refresh finishing later must not overwrite the explicit Check again result.
+      await act(async () => {
+        refreshResolvers[0]!(view({ active: false, status: 'none', sales_open: true }))
+        await autoRefresh
+      })
+      expect(getProStatus()?.active).toBe(true)
+      expect(getProStatus()?.subscription_id).toBe('sub_01explicit')
+      expect(host.textContent).toContain('Pro is on')
+    } finally {
+      await act(async () => root.unmount())
+      host.remove()
+      engine.dispose()
+      useLive.setState({ conn: null })
+    }
   })
 })
