@@ -151,7 +151,7 @@ test.describe('the editor layout', () => {
     await expect(page.getByRole('button', { name: 'Discard', exact: true })).toBeEnabled()
   })
 
-  test('the Look tab: Character thumbnails, Layout, Size and Name colour; frame styles under Advanced', async ({
+  test('the Look tab: Character thumbnails, Layout, Size and Name colour; no frame styles', async ({
     page,
   }) => {
     await open(page, 'alerts/follow')
@@ -166,7 +166,9 @@ test.describe('the editor layout', () => {
     for (const old of ['Molten plate', 'Neon sign', 'Comic burst', 'Glass card', 'Pixel arcade'])
       await expect(page.getByRole('button', { name: old, exact: true })).toHaveCount(0)
     await page.getByRole('tab', { name: 'Advanced' }).click()
-    await expect(page.getByRole('button', { name: /^Style \d$/ })).toHaveCount(8)
+    // The frame picker was removed (8 Dec): frames are no longer drawn.
+    await expect(page.getByRole('button', { name: /^Style \d$/ })).toHaveCount(0)
+    await expect(page.getByText('Frame style')).toHaveCount(0)
   })
 
   test('thumbnails are framed on the alert and held at the rest pose, Sparky with his head up', async ({

@@ -35,6 +35,7 @@ export function PreviewBar({
   onSound,
   mode,
   onMode,
+  onPlay,
 }: {
   scene: Scene
   colour: string
@@ -46,7 +47,8 @@ export function PreviewBar({
   onSound: () => void
   mode: PreviewMode
   onMode: (m: PreviewMode) => void
-  /** Plays the alert in again (Play once). */
+  /** Plays the alert in again: pressing "Play once" while it is already the mode. */
+  onPlay: () => void
 }) {
   const [open, setOpen] = useState(false)
   const id = useId()
@@ -76,9 +78,9 @@ export function PreviewBar({
   return (
     <div
       data-testid="preview-bar"
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-1 pt-3"
+      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-t border-line py-3"
     >
-      <div ref={wrap} className="relative flex items-center gap-2.5">
+      <div ref={wrap} className="relative flex min-h-9 items-center gap-2.5">
         <span id={`${id}-l`} className="mr-0.5 text-[14.5px] font-semibold text-text-2">
           Backdrop
         </span>
@@ -176,51 +178,53 @@ export function PreviewBar({
           </div>
         )}
       </div>
-      <span className="flex-1" />
-      <IconButton
-        size="sm"
-        variant="ghost"
-        label={sound ? 'Mute preview' : 'Play preview sound'}
-        aria-pressed={sound}
-        onClick={onSound}
-      >
-        {sound ? <SpeakerHigh size={18} /> : <SpeakerSlash size={18} />}
-      </IconButton>
-      <span aria-hidden="true" className="h-6 w-px bg-line" />
-      <div
-        role="group"
-        aria-label="Preview mode"
-        className="inline-flex rounded-[10px] bg-surface-2 p-[3px]"
-      >
-        {(
-          [
-            ['once', 'Play once', Play],
-            ['live', 'Live', Broadcast],
-          ] as const
-        ).map(([v, label, Icon]) => (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={mode === v}
-            title={
-              v === 'live'
-                ? 'The alert stays on screen and updates as you edit'
-                : 'Plays the alert in once; press again to replay'
-            }
-            // Play once plays after the mode has taken effect (the Designer does it), not here,
-            // where the stage would still be held and the new mode would cut the play short.
-            onClick={() => onMode(v)}
-            className={cx(
-              'fc-press inline-flex h-8 items-center gap-1.5 rounded-[8px] px-3 text-[14.5px] font-semibold',
-              mode === v
-                ? 'bg-surface-1 text-accent-text shadow-sm'
-                : 'text-text-2 hover:text-text',
-            )}
-          >
-            <Icon size={16} aria-hidden="true" />
-            {label}
-          </button>
-        ))}
+      <div className="ml-auto flex min-h-9 items-center gap-2">
+        <IconButton
+          size="sm"
+          variant="ghost"
+          label={sound ? 'Mute preview' : 'Play preview sound'}
+          aria-pressed={sound}
+          onClick={onSound}
+        >
+          {sound ? <SpeakerHigh size={18} /> : <SpeakerSlash size={18} />}
+        </IconButton>
+        <span aria-hidden="true" className="h-6 w-px bg-line" />
+        <div
+          role="group"
+          aria-label="Preview mode"
+          className="inline-flex rounded-[10px] bg-surface-2 p-[3px]"
+        >
+          {(
+            [
+              ['once', 'Play once', Play],
+              ['live', 'Live', Broadcast],
+            ] as const
+          ).map(([v, label, Icon]) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={mode === v}
+              title={
+                v === 'live'
+                  ? 'The alert stays on screen and updates as you edit'
+                  : 'Plays the alert in once; press again to replay'
+              }
+              // Play once plays after the mode has taken effect (the Designer does it), not here,
+              // where the stage would still be held and the new mode would cut the play short. When
+              // it already is the mode, pressing it plays the alert again: playing lives here.
+              onClick={() => (v === 'once' && mode === 'once' ? onPlay() : onMode(v))}
+              className={cx(
+                'fc-press inline-flex h-[30px] items-center gap-1.5 rounded-[8px] px-3 text-[14.5px] font-semibold',
+                mode === v
+                  ? 'bg-surface-1 text-accent-text shadow-sm'
+                  : 'text-text-2 hover:text-text',
+              )}
+            >
+              <Icon size={16} aria-hidden="true" />
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   )

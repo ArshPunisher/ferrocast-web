@@ -114,7 +114,6 @@ import { useLive } from '../lib/store'
 import { MotionSection, type MotionStage } from '../components/design/motion'
 import {
   CssSection,
-  FrameSection,
   LookSection,
   SoundSection,
   StyleSection,
@@ -787,26 +786,31 @@ export function AlertDesigner({
           />
         </label>
       )}
-      {resetSource && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={<ArrowCounterClockwise size={14} />}
-            disabled={atDefault}
-            onClick={resetToDefault}
-            aria-describedby="reset-hint"
-          >
-            Reset to default
-          </Button>
-          <span id="reset-hint" className="min-w-0 flex-1 text-[13.5px] text-text-3">
-            {atDefault
-              ? `This look is as ${resetSource.name} made it.`
-              : `Puts this look back as ${resetSource.name} made it.`}
-          </span>
-        </div>
-      )}
     </div>
+  )
+  // Reset to default: a quiet text button on the right of the Look tab's first row (not a
+  // coloured action in the flow of the settings). What it does is in its hint, for screen readers
+  // and on hover.
+  const resetButton = !rm && resetSource && (
+    <>
+      <Button
+        size="sm"
+        variant="ghost"
+        icon={<ArrowCounterClockwise size={14} />}
+        disabled={atDefault}
+        onClick={resetToDefault}
+        aria-describedby="reset-hint"
+        title={`Puts this look back as ${resetSource.name} made it`}
+        className="-mr-2 shrink-0 text-text-2 hover:text-text"
+      >
+        Reset to default
+      </Button>
+      <span id="reset-hint" className="sr-only">
+        {atDefault
+          ? `This look is as ${resetSource.name} made it.`
+          : `Puts this look back as ${resetSource.name} made it.`}
+      </span>
+    </>
   )
   const eventState = switches.loaded && !rm ? switches.stateOf(ev).state : null
   const ruleLive = rm && switches.loaded ? (liveRule?.enabled ?? null) : null
@@ -1099,62 +1103,71 @@ export function AlertDesigner({
       </p>
     ) : null
   const testBar = (
-    <div className="flex flex-wrap items-center gap-2">
-      {sampleFrom && sourcePlatforms.length > 1 && (
-        <span data-testid="sample-caption" className="text-[13px] text-text-3">
-          Simulated {PLATFORM_LABEL[sampleFrom]} sample
-        </span>
-      )}
-      {hasAmount(ev) && (
-        <label className="flex items-center gap-1.5 text-[14.5px] text-text-3">
-          Amount
-          <div className="w-24">
-            <Input
-              type="number"
-              min={0}
-              step={50}
-              inputMode="decimal"
-              value={amount ?? ''}
-              placeholder="750"
-              onChange={(e) =>
-                setAmount(e.target.value ? Math.max(0, Number(e.target.value)) : null)
-              }
-              className="h-8"
-              aria-label="Test amount"
-            />
-          </div>
-        </label>
-      )}
-      <Button
-        size="sm"
-        variant="ghost"
-        aria-pressed={longName}
-        onClick={() => setLongName((v) => !v)}
-      >
-        Long name
-      </Button>
-      <Button
-        size="sm"
-        variant="primary"
-        icon={<PaperPlaneTilt size={15} />}
-        busy={busy === 'test'}
-        disabled={saving === 'save' || !canSend}
-        aria-describedby={canSend ? undefined : 'alerts-not-connected'}
-        onClick={() => void sendTest()}
-        className="ml-auto max-[899px]:min-h-10"
-      >
-        Send to stream
-      </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        className="max-[899px]:min-h-10"
-        icon={<Trash size={14} />}
-        busy={busy === 'clear-queue'}
-        onClick={clearQueue}
-      >
-        {waiting > 0 ? `Clear queue (${waiting})` : 'Clear queue'}
-      </Button>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
+      <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+        {sampleFrom && sourcePlatforms.length > 1 && (
+          <span data-testid="sample-caption" className="text-[14px] font-medium text-text-3">
+            Simulated {PLATFORM_LABEL[sampleFrom]} sample
+          </span>
+        )}
+        {hasAmount(ev) && (
+          <label className="flex items-center gap-1.5 text-[14.5px] text-text-3">
+            Amount
+            <div className="w-24">
+              <Input
+                type="number"
+                min={0}
+                step={50}
+                inputMode="decimal"
+                value={amount ?? ''}
+                placeholder="750"
+                onChange={(e) =>
+                  setAmount(e.target.value ? Math.max(0, Number(e.target.value)) : null)
+                }
+                className="h-8"
+                aria-label="Test amount"
+              />
+            </div>
+          </label>
+        )}
+        <button
+          type="button"
+          aria-pressed={longName}
+          onClick={() => setLongName((v) => !v)}
+          className={cx(
+            'fc-press inline-flex h-8 items-center rounded-full border px-3 text-[14px] font-semibold focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none max-[899px]:min-h-10',
+            longName
+              ? 'fc-picked border-transparent'
+              : 'border-line text-text-2 hover:border-line-strong hover:text-text',
+          )}
+        >
+          Long name
+        </button>
+      </div>
+      <div className="ml-auto flex items-center gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
+        <Button
+          size="sm"
+          variant="outline"
+          className="min-h-9 max-[899px]:min-h-10"
+          icon={<Trash size={14} />}
+          busy={busy === 'clear-queue'}
+          onClick={clearQueue}
+        >
+          {waiting > 0 ? `Clear queue (${waiting})` : 'Clear queue'}
+        </Button>
+        <Button
+          size="sm"
+          variant="primary"
+          icon={<PaperPlaneTilt size={15} />}
+          busy={busy === 'test'}
+          disabled={saving === 'save' || !canSend}
+          aria-describedby={canSend ? undefined : 'alerts-not-connected'}
+          onClick={() => void sendTest()}
+          className="min-h-9 max-[899px]:min-h-10"
+        >
+          Send to stream
+        </Button>
+      </div>
       {asOff && sampleFrom && (
         <p role="status" className="m-0 basis-full text-[14px] font-medium text-warn">
           {rm
@@ -1242,6 +1255,11 @@ export function AlertDesigner({
         unlockAudio()
         unlockImpactAudio()
         setMode(m)
+      }}
+      onPlay={() => {
+        unlockAudio()
+        unlockImpactAudio()
+        stage.current?.play()
       }}
     />
   )
@@ -1416,13 +1434,6 @@ export function AlertDesigner({
   )
 
   const motionStage: MotionStage = {
-    play: () => stage.current?.play(),
-    sound,
-    onSound: () => {
-      unlockAudio()
-      unlockImpactAudio()
-      setSound((v) => !v)
-    },
     scene,
     onScene: setScene,
     colour,
@@ -1478,10 +1489,17 @@ export function AlertDesigner({
         brand={
           <>
             {designLine}
-            {design.built_in ? (
-              <p className="m-0 text-[14px] text-text-3" data-testid="built-in-note">
-                Built-in. Apply saves your own copy.
-              </p>
+            {design.built_in || resetButton ? (
+              <div className="flex min-h-8 items-center justify-between gap-3">
+                {design.built_in ? (
+                  <p className="m-0 text-[14px] text-text-3" data-testid="built-in-note">
+                    Built-in. Apply saves your own copy.
+                  </p>
+                ) : (
+                  <span />
+                )}
+                {resetButton}
+              </div>
             ) : null}
           </>
         }
@@ -1945,8 +1963,8 @@ function StageView({
           data-testid="rule-design-note"
           className="rounded-control bg-surface-2 px-3 py-2 text-[14px] text-text-2"
         >
-          This rule keeps its text, picture, sound and timing. Colours, font, frame and motion come
-          from your alert design.
+          This rule keeps its text, picture, sound and timing. Colours, font and motion come from
+          your alert design.
         </p>
       )}
       {tab === 'look' && brand}
@@ -1962,7 +1980,6 @@ function StageView({
       )}
       {tab === 'sound' && <SoundSection {...props} />}
       {tab === 'when' && when}
-      {tab === 'advanced' && !props.ruleMode && <FrameSection {...props} />}
       {tab === 'advanced' && <CssSection {...props} />}
       {tab === 'advanced' && customCode}
     </div>

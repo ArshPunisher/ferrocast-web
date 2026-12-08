@@ -21,7 +21,6 @@ import {
 } from '@phosphor-icons/react'
 import {
   EVENT_LABEL,
-  FRAMES,
   GRAPHIC_IDS,
   KNOWN_VARS,
   checkTemplate,
@@ -476,23 +475,10 @@ export interface SectionProps {
   onCharacter?: ((g: GraphicId) => void) | undefined
   /**
    * A custom rule is being edited. A rule keeps its text, picture, sound, timing and layout; its
-   * colours, font, frame and motion come from the alert design, so those controls are left out
+   * colours, font and motion come from the alert design, so those controls are left out
    * (they would be thrown away on Save).
    */
   ruleMode?: boolean
-}
-
-/** The frame styles, under Advanced. Neutral numbers: the names belong to Ferrocast's own designs. */
-export function FrameSection({ look, set }: SectionProps) {
-  return (
-    <Tiles
-      label="Frame style"
-      value={look.frame}
-      columns={4}
-      options={FRAMES.map((f, i) => ({ value: f, label: `Style ${i + 1}` }))}
-      onChange={(frame) => set({ frame })}
-    />
-  )
 }
 
 /** The eight characters as real thumbnails: pick one, the alert on the stage changes at once. */
@@ -558,7 +544,9 @@ function CharacterGrid({
               onClick={() => pick(g)}
               className={cx(
                 'fc-press flex flex-col overflow-hidden rounded-[12px] border text-left',
-                on ? 'border-accent-text outline outline-2 outline-accent-text' : 'border-line',
+                // One clean edge: the tile's own border (2 px wide when picked, the ring), and the
+                // picture inside it has none and takes the tile's rounded corners.
+                on ? 'border-accent-text ring-1 ring-[var(--fc-accent-text)]' : 'border-line',
               )}
             >
               <span className="pointer-events-none relative block aspect-[16/10] bg-white">
@@ -570,7 +558,7 @@ function CharacterGrid({
                     real
                     framing="fit"
                     fill
-                    className="h-full w-full"
+                    className="h-full w-full !rounded-none !border-0"
                     scene="colour"
                     colour="#ffffff"
                     label={`${graphicLabel(g)} thumbnail`}

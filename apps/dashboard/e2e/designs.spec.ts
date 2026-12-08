@@ -254,16 +254,17 @@ test.describe('designer', () => {
 
   test('undo and redo with the keyboard and the buttons', async ({ page }) => {
     await open(page, 'designer/builtin.sparky-peeks')
-    // The frame styles live under Advanced, with neutral names (Style 2 is the neon one).
-    await page.getByRole('tab', { name: 'Advanced' }).click()
-    await page.getByRole('button', { name: 'Style 2' }).click()
-    await expect.poll(() => deepCount(page, '.fa.f-neon')).toBe(1)
+    // A motion pick is a change (the frame styles are gone: they were not worth a picker).
+    await page.locator('#tab-motion').click()
+    const entrance = page.getByRole('button', { name: /^Entrance/ }).first()
+    await page.getByRole('button', { name: /^Bolt strike/ }).click()
+    await expect(entrance).toContainText('Bolt strike')
     await page.keyboard.press('ControlOrMeta+z')
-    await expect.poll(() => deepCount(page, '.fa.f-none')).toBe(1)
+    await expect(entrance).not.toContainText('Bolt strike')
     await page.keyboard.press('ControlOrMeta+Shift+z')
-    await expect.poll(() => deepCount(page, '.fa.f-neon')).toBe(1)
+    await expect(entrance).toContainText('Bolt strike')
     await page.getByRole('button', { name: 'Undo' }).click()
-    await expect.poll(() => deepCount(page, '.fa.f-none')).toBe(1)
+    await expect(entrance).not.toContainText('Bolt strike')
     // A built-in with edits saves as your own copy.
     await page.getByRole('button', { name: 'Redo' }).click()
     await page.getByRole('button', { name: 'Save', exact: true }).click()
@@ -305,8 +306,8 @@ test.describe('designer', () => {
 
   test('leaving with unsaved changes asks first', async ({ page }) => {
     await open(page, 'designer/builtin.sparky-peeks')
-    await page.getByRole('tab', { name: 'Advanced' }).click()
-    await page.getByRole('button', { name: 'Style 4' }).click()
+    await page.locator('#tab-motion').click()
+    await page.getByRole('button', { name: /^Bolt strike/ }).click()
     await page.getByRole('link', { name: 'Designs', exact: true }).first().click()
     const ask = page.getByRole('dialog', { name: 'Save your design first?' })
     await expect(ask).toBeVisible()
@@ -496,12 +497,13 @@ test.describe('Designs cards, keyboard', () => {
       .locator('article')
       .first()
       .getByRole('button', { name: /^Customise/ })
+    // The card's control covers the whole card; its ring is drawn inside it.
     await page.keyboard.press('Tab')
     // Reach the card's button by keyboard (the Tab order is: filters, then each card).
     for (let i = 0; i < 60 && !(await button.evaluate((b) => b === document.activeElement)); i++)
       await page.keyboard.press('Tab')
     await expect(button).toBeFocused()
-    const shadow = await button.evaluate((b) => getComputedStyle(b, '::after').boxShadow)
+    const shadow = await button.evaluate((b) => getComputedStyle(b).boxShadow)
     expect(shadow).not.toBe('none')
     expect(shadow, 'an outer ring is clipped by the card').toContain('inset')
   })

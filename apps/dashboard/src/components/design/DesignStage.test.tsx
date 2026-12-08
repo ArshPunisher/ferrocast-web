@@ -6,13 +6,17 @@ import type { RenderedAlert } from '@ferrocast/api'
 const exit = vi.fn(() => 300)
 const start = vi.fn()
 const still = vi.fn()
+const rest = vi.fn()
+const fade = vi.fn()
+const destroyed = vi.fn()
 vi.mock('@ferrocast/overlays', () => ({
   buildDesignAlert: () => ({
-    host: document.createElement('div'),
+    host: Object.assign(document.createElement('div'), { animate: fade }),
     start,
     exit,
     still,
-    destroy: vi.fn(),
+    rest,
+    destroy: destroyed,
   }),
   playBuiltin: vi.fn(),
 }))
@@ -50,6 +54,10 @@ describe('DesignStage: the alert stays on screen when held', () => {
     vi.useFakeTimers()
     exit.mockClear()
     start.mockClear()
+    still.mockClear()
+    rest.mockClear()
+    fade.mockClear()
+    destroyed.mockClear()
   })
   afterEach(async () => {
     await act(async () => root?.unmount())
@@ -86,13 +94,54 @@ describe('DesignStage: the alert stays on screen when held', () => {
     const h = await mount({ hold: true, identity: 'tip:look-1' })
     await act(async () => void vi.advanceTimersByTime(2000))
     expect(start).toHaveBeenCalledTimes(1)
-    still.mockClear()
+    rest.mockClear()
     await h.rerender(edited, { hold: true, identity: 'tip:look-1' })
     await act(async () => void vi.advanceTimersByTime(5000))
     expect(start).toHaveBeenCalledTimes(1)
-    // Redrawn at rest, at once (not after the replay delay).
-    expect(still).toHaveBeenCalledTimes(1)
+    // Redrawn at rest, at once (not after the replay delay), and still alive: `still()` would
+    // freeze its loops, which is what stopped the Live preview moving after any edit (8 Dec).
+    expect(rest).toHaveBeenCalledTimes(1)
+    expect(still).not.toHaveBeenCalled()
     expect(exit).not.toHaveBeenCalled()
+  })
+
+  it('not held (Play once): an edit redraws a still picture', async () => {
+    const h = await mount({ identity: 'tip:look-1' })
+    await act(async () => void vi.advanceTimersByTime(20_000))
+    still.mockClear()
+    await h.rerender(edited, { identity: 'tip:look-1' })
+    expect(still).toHaveBeenCalled()
+    expect(rest).not.toHaveBeenCalled()
+  })
+
+  it('held: a motion pick draws no still picture before it plays (no flicker)', async () => {
+    const h = await mount({ hold: true, identity: 'tip:look-1' })
+    await act(async () => void vi.advanceTimersByTime(2000))
+    still.mockClear()
+    rest.mockClear()
+    await h.rerender(withLook({ anim: { ...look0.anim, in: 'slam' } }), {
+      hold: true,
+      identity: 'tip:look-1',
+    })
+    // Nothing is drawn at rest between the pick and the play...
+    expect(still).not.toHaveBeenCalled()
+    expect(rest).not.toHaveBeenCalled()
+    await act(async () => void vi.advanceTimersByTime(2000))
+    expect(start).toHaveBeenCalledTimes(2)
+    expect(still).not.toHaveBeenCalled()
+  })
+
+  it('held: a replay fades the alert on stage out instead of cutting it to a blank', async () => {
+    const { handle } = await mount({ hold: true, identity: 'tip:look-1' })
+    await act(async () => void vi.advanceTimersByTime(2000))
+    destroyed.mockClear()
+    await act(async () => handle.current?.play())
+    // The old one is told to fade, and is not destroyed in the same breath.
+    expect(fade).toHaveBeenCalledTimes(1)
+    expect((fade.mock.calls[0] as unknown[])[0]).toEqual([{ opacity: 1 }, { opacity: 0 }])
+    expect(destroyed).not.toHaveBeenCalled()
+    await act(async () => void vi.advanceTimersByTime(400))
+    expect(destroyed).toHaveBeenCalledTimes(1)
   })
 
   it('held: a different alert (another event or look) plays in', async () => {
