@@ -959,4 +959,79 @@ test.describe('Stage overlay editor shell (S1)', () => {
       }
     }
   })
+
+  test('widget Inspector Layout | Style tabs update canvas live and fit without overflow at 375px', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await openSidebar(page)
+    await open(page, 'overlays/ov-main')
+    await layoutSettled(page)
+
+    const canvas = page.locator('[data-canvas-surface]')
+    await canvas.getByRole('button', { name: /^Goal widget/ }).click()
+
+    const inspector = page.getByRole('complementary', { name: 'Inspector' })
+    const tablist = inspector.getByRole('tablist', { name: 'Widget settings' })
+    await expect(tablist).toBeVisible()
+    const tabs = tablist.getByRole('tab')
+    await expect(tabs).toHaveCount(2)
+    await expect(tabs.nth(0)).toHaveText('Layout')
+    await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true')
+    await expect(tabs.nth(1)).toHaveText('Style')
+    await expect(inspector.getByText('Position & size')).toBeVisible()
+
+    // Switch to Style tab and change Accent colour -> live Shadow DOM canvas reflects --t-accent
+    await tabs.nth(1).click()
+    await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true')
+    await expect(inspector.getByText('Position & size')).toHaveCount(0)
+    await expect(inspector.getByLabel('Theme style')).toBeVisible()
+
+    await inspector.getByRole('button', { name: /Accent \(bar\)/ }).click()
+    const popover = page.getByRole('dialog', { name: 'Accent (bar) colour' })
+    await expect(popover).toBeVisible()
+    await popover.getByRole('button', { name: 'Select colour #10b981' }).click()
+    await popover.getByRole('button', { name: 'Close colour picker' }).click()
+
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const sr = document.querySelector('[data-overlay-preview] > div')?.shadowRoot
+          const goalEl = sr?.querySelector<HTMLElement>('.fc-w-goal')
+          return goalEl?.style.getPropertyValue('--t-accent') ?? ''
+        }),
+      )
+      .toBe('#10b981')
+
+    // Mobile 375px bottom-sheet Inspector: Layout | Style tabs fit with zero overflow and >=40px targets
+    await page.setViewportSize({ width: 375, height: 812 })
+    await layoutSettled(page)
+
+    const inspBtn = page.getByRole('button', { name: 'Inspector', exact: true })
+    await inspBtn.click()
+    const drawer = page.getByRole('dialog', { name: 'Inspector' })
+    await expect(drawer).toBeVisible()
+    const drawerTabs = drawer.getByRole('tablist', { name: 'Widget settings' })
+    await drawerTabs.getByRole('tab', { name: 'Style' }).click()
+    await expect(drawer.getByLabel('Theme style')).toBeVisible()
+
+    const mobileAudit = await drawer.evaluate((el) => {
+      const tabEls = [...el.querySelectorAll<HTMLElement>('[role="tab"]')]
+      const minTabH = Math.min(...tabEls.map((t) => t.getBoundingClientRect().height))
+      const swatches = [...el.querySelectorAll<HTMLElement>('button[aria-haspopup="dialog"]')]
+      const minSwatchH = Math.min(...swatches.map((s) => s.getBoundingClientRect().height))
+      return {
+        docScrollW: document.documentElement.scrollWidth,
+        innerW: window.innerWidth,
+        drawerScrollW: el.scrollWidth,
+        drawerClientW: el.clientWidth,
+        minTabH,
+        minSwatchH,
+      }
+    })
+    expect(mobileAudit.docScrollW).toBeLessThanOrEqual(mobileAudit.innerW)
+    expect(mobileAudit.drawerScrollW).toBeLessThanOrEqual(mobileAudit.drawerClientW + 1)
+    expect(mobileAudit.minTabH).toBeGreaterThanOrEqual(40)
+    expect(mobileAudit.minSwatchH).toBeGreaterThanOrEqual(40)
+  })
 })

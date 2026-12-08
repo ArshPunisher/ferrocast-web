@@ -4,12 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   ApiError,
   FerroClient,
+  validateDesign,
+  validateWidgetStyle,
   type Overlay,
   type OverlayState,
   type RenderedAlert,
   type Widget,
+  type WidgetDesign,
 } from '@ferrocast/api'
 import { Toaster, currentToasts, dismissToast } from '@ferrocast/ui'
+import { useHistory } from '../../lib/history'
 import { useLive } from '../../lib/store'
 import { OverlayEditor } from '../../screens/OverlayEditor'
 import { StageEditor } from './StageEditor'
@@ -1329,10 +1333,13 @@ describe('StageEditor', () => {
     })
     expect(select.value).toBe('builtin.clean-glass')
 
-    // Select Chat widget: Inspector WidgetSettings reflects Theme style = builtin.clean-glass
+    // Select Chat widget: switch to Style tab, Inspector WidgetSettings reflects Theme style = builtin.clean-glass
     const chatBtn = host.querySelector<HTMLElement>('[role="button"][aria-label^="Chat widget"]')!
     await act(async () => {
       chatBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    await act(async () => {
+      findButton(inspector, 'Style').click()
     })
     const styleLbl = [...inspector.querySelectorAll('label')].find(
       (l) => l.textContent === 'Theme style',
@@ -1392,6 +1399,9 @@ describe('StageEditor', () => {
     await act(async () => {
       goalBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
     })
+    await act(async () => {
+      findButton(inspector, 'Style').click()
+    })
     const styleLbl = [...inspector.querySelectorAll('label')].find(
       (l) => l.textContent === 'Theme style',
     )!
@@ -1437,6 +1447,198 @@ describe('StageEditor', () => {
         `#${[...inspector.querySelectorAll('label')].find((l) => l.textContent === 'Theme style')!.getAttribute('for')!}`,
       )!.value,
     ).toBe('builtin.clean-glass')
+  })
+
+  it('switches Layout | Style tabs, applies style across unlocked widgets in one undo step, saves user theme, and enforces locked widgets read-only', async () => {
+    const initialWidgets: Widget[] = [
+      {
+        id: 'g1',
+        kind: 'goal',
+        x: 40,
+        y: 40,
+        w: 460,
+        h: 108,
+        config: { goal_id: 'g1', theme: 'molten' },
+      },
+      {
+        id: 'c1',
+        kind: 'chat',
+        x: 40,
+        y: 180,
+        w: 420,
+        h: 220,
+        config: {
+          platforms: ['twitch'],
+          max_messages: 6,
+          fade_after_s: null,
+          show_badges: true,
+          show_platform: true,
+          hide_commands: false,
+          hide_bots: false,
+          font_size: 20,
+          theme: 'molten',
+        },
+      },
+      {
+        id: 'l-locked',
+        kind: 'label',
+        x: 520,
+        y: 40,
+        w: 360,
+        h: 56,
+        locked: true,
+        config: {
+          source: 'latest_follower',
+          template: 'Latest: {value}',
+          theme: 'daylight',
+          style: { variant: 'clean_glass', accent: '#0369a1', text: '#0f172a', background: '#f8fafce6' },
+        },
+      },
+      {
+        id: 'a1',
+        kind: 'alerts',
+        x: 920,
+        y: 40,
+        w: 400,
+        h: 200,
+        config: { theme: 'molten', rule_ids: null },
+      },
+    ]
+
+    const storedThemes: WidgetDesign[] = []
+    const createDesign = vi.fn(async (d: WidgetDesign) => {
+      const saved: WidgetDesign = { ...d, id: `user.theme-${storedThemes.length + 1}` }
+      storedThemes.push(saved)
+      return saved
+    })
+    const designs = vi.fn(async () => storedThemes)
+
+    useLive.setState({
+      conn: {
+        client: {
+          alertRules: vi.fn().mockResolvedValue([]),
+          test: vi.fn().mockResolvedValue({ ok: true, event_id: 'ev-1' }),
+          queueClear: vi.fn().mockResolvedValue({ paused: false, muted: false, playing: null, waiting: [] }),
+          createDesign,
+          designs,
+        },
+      } as never,
+    })
+
+    let latestWidgets: Widget[] = initialWidgets
+    function HistoryHarness() {
+      const hist = useHistory<Overlay>(makeOverlay(initialWidgets))
+      latestWidgets = hist.value.widgets
+      return (
+        <>
+          <StageEditor
+            overlay={hist.value}
+            dirty={hist.canUndo}
+            saving={false}
+            saveError={null}
+            canUndo={hist.canUndo}
+            canRedo={hist.canRedo}
+            onUndo={hist.undo}
+            onRedo={hist.redo}
+            onSave={vi.fn()}
+            onDiscard={vi.fn()}
+            onWidgets={(widgets, opts) =>
+              hist.set((prev) => ({ ...prev, widgets }), opts)
+            }
+            brandLocked={false}
+            state={sampleState}
+            themes={[{ id: 'molten', name: 'Molten', description: '', pro: false }]}
+            goals={[{ id: 'g1', title: 'Sub goal', kind: 'subs', target: 50, current: 10, currency: null, starts_at: 0, ends_at: null }]}
+            media={[]}
+            onGoalCreated={vi.fn()}
+            usesObs={true}
+            addingToObs={false}
+            onAddToObs={vi.fn()}
+            onAddToStudio={vi.fn()}
+          />
+          <Toaster />
+        </>
+      )
+    }
+
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => root!.render(<HistoryHarness />))
+    await flush()
+
+    const goalBtn = host.querySelector<HTMLElement>('[role="button"][aria-label^="Goal widget"]')!
+    await act(async () => {
+      goalBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+
+    const inspector = host.querySelector<HTMLElement>('aside[aria-label="Inspector"]')!
+    const tabs = [...inspector.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+    expect(tabs.map((t) => t.textContent?.trim())).toEqual(['Layout', 'Style'])
+    expect(tabs[0]!.getAttribute('aria-selected')).toBe('true')
+    expect(inspector.textContent).toContain('Position & size')
+
+    // ArrowRight navigates cleanly to Style tab
+    await act(async () => {
+      tabs[0]!.focus()
+      tabs[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    })
+    expect(tabs[1]!.getAttribute('aria-selected')).toBe('true')
+    expect(inspector.textContent).not.toContain('Position & size')
+
+    // Select Solid minimal then override Accent colour -> Custom keeps variant: solid_minimal
+    const styleLabel = [...inspector.querySelectorAll('label')].find((l) => l.textContent === 'Theme style')!
+    const styleSelect = inspector.querySelector<HTMLSelectElement>(`#${styleLabel.getAttribute('for')!}`)!
+    await act(async () => {
+      styleSelect.value = 'builtin.solid-minimal'
+      styleSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await act(async () => findButton(inspector, /Accent \(bar\)/).click())
+    const popover = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Accent (bar) colour"]')!
+    await act(async () => popover.querySelector<HTMLButtonElement>('button[aria-label="Select colour #f26b1d"]')!.click())
+    expect(styleSelect.value).toBe('custom')
+    expect((latestWidgets[0] as Extract<Widget, { kind: 'goal' }>).config.style?.variant).toBe('solid_minimal')
+
+    // Apply to all widgets copies style onto unlocked Chat, skips locked Label & Alerts in ONE undo step
+    await act(async () => findButton(inspector, 'Apply to all widgets').click())
+    const chatAfter = latestWidgets[1] as Extract<Widget, { kind: 'chat' }>
+    const lockedLabelAfter = latestWidgets[2] as Extract<Widget, { kind: 'label' }>
+    const alertsAfter = latestWidgets[3] as Extract<Widget, { kind: 'alerts' }>
+    expect(chatAfter.config.style?.accent).toBe('#f26b1d')
+    expect(chatAfter.config.style?.variant).toBe('solid_minimal')
+    expect(validateWidgetStyle(chatAfter.config.style)).toBeNull()
+    expect(lockedLabelAfter.config.style?.accent).toBe('#0369a1')
+    expect(alertsAfter.config.style).toBeUndefined()
+
+    // One undo reverts Apply to all widgets cleanly
+    await act(async () => findButton(host, /^Undo/).click())
+    expect((latestWidgets[1] as Extract<Widget, { kind: 'chat' }>).config.style).toBeUndefined()
+    expect((latestWidgets[0] as Extract<Widget, { kind: 'goal' }>).config.style?.accent).toBe('#f26b1d')
+
+    // Save as my theme creates WidgetDesign and selects it under My themes
+    const setVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => findButton(inspector, 'Save as my theme').click())
+    const saveDialog = document.body.querySelector<HTMLDialogElement>('dialog[aria-label="Save as my theme"][open]')!
+    expect(saveDialog).toBeTruthy()
+    const nameInput = saveDialog.querySelector<HTMLInputElement>('input')!
+    await act(async () => {
+      setVal.call(nameInput, 'Warm broadcast')
+      nameInput.dispatchEvent(new Event('change', { bubbles: true }))
+      findButton(saveDialog, 'Save theme').click()
+    })
+    await flush()
+    expect(createDesign).toHaveBeenCalledTimes(1)
+    expect(validateDesign(createDesign.mock.calls[0]![0]!)).toBeNull()
+    expect(styleSelect.value).toBe('design:user.theme-1')
+
+    // Locked widget is read-only on Style tab
+    const labelBtn = host.querySelector<HTMLElement>('[role="button"][aria-label^="Label widget"]')!
+    await act(async () => {
+      labelBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    expect(inspector.textContent).toContain('This layer is locked')
+    expect(findButton(inspector, 'Reset to theme').disabled).toBe(true)
+    expect(findButton(inspector, 'Apply to all widgets').disabled).toBe(true)
+    expect(findButton(inspector, 'Save as my theme').disabled).toBe(true)
   })
 
   it('auto-clears testAlert after duration + exit so Alerts placeholder reappears and re-triggering restarts the timer', async () => {

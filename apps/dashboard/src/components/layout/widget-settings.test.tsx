@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { DEFAULT_THEME, type Theme, type Widget } from '@ferrocast/api'
+import { DEFAULT_THEME, validateWidgetStyle, type Theme, type Widget } from '@ferrocast/api'
 import { Toaster } from '@ferrocast/ui'
 import { useLive } from '../../lib/store'
 import { WidgetSettings, newWidget } from './widget-settings'
@@ -382,5 +382,148 @@ describe('WidgetSettings built-in theme style picker (A/B/C)', () => {
     expect((next.config as unknown as Record<string, unknown>).design_id).toBeUndefined()
     expect((next.config as unknown as Record<string, unknown>).branded).toBeUndefined()
     expect(styleSelect.value).toBe('')
+  })
+})
+
+describe('WidgetStylePanel rules, colour popover, Custom detection, and reset', () => {
+  it('writes engine-valid style fields, clamps numbers, detects Custom while preserving variant, and resets cleanly', async () => {
+    const goalWidget: Widget = {
+      id: 'w-goal-style',
+      kind: 'goal',
+      x: 40,
+      y: 40,
+      w: 460,
+      h: 108,
+      config: { goal_id: 'g1', theme: DEFAULT_THEME },
+    }
+    const { el, onSpyChange } = await mountSettings(goalWidget)
+    const setVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+
+    // Switch to Clean glass preset first
+    const styleLabel = [...el.querySelectorAll('label')].find(
+      (l) => l.textContent === 'Theme style',
+    )!
+    const styleSelect = el.querySelector<HTMLSelectElement>(`#${styleLabel.getAttribute('for')!}`)!
+    await act(async () => {
+      styleSelect.value = 'builtin.clean-glass'
+      styleSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(styleSelect.value).toBe('builtin.clean-glass')
+
+    // Pick a quick font tile -> sets Custom while preserving variant clean_glass
+    const spaceBtn = [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Space Grotesk',
+    )!
+    await act(async () => spaceBtn.click())
+    const afterFont = onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>
+    expect(afterFont.config.style?.variant).toBe('clean_glass')
+    expect(afterFont.config.style?.font).toBe('Space Grotesk')
+    expect(validateWidgetStyle(afterFont.config.style)).toBeNull()
+    expect(styleSelect.value).toBe('custom')
+
+    // Out-of-bounds text size clamps cleanly to [8..120]
+    const sizeNum = el.querySelector<HTMLInputElement>('input[aria-label="Text size value"]')!
+    await act(async () => {
+      sizeNum.focus()
+      setVal.call(sizeNum, '999')
+      sizeNum.dispatchEvent(new Event('change', { bubbles: true }))
+      sizeNum.blur()
+    })
+    const afterSize = onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>
+    expect(afterSize.config.style?.font_size).toBe(120)
+    expect(validateWidgetStyle(afterSize.config.style)).toBeNull()
+
+    // Corner roundness clamps to [0..64]
+    const radNum = el.querySelector<HTMLInputElement>(
+      'input[aria-label="Corner roundness value"]',
+    )!
+    await act(async () => {
+      radNum.focus()
+      setVal.call(radNum, '99')
+      radNum.dispatchEvent(new Event('change', { bubbles: true }))
+      radNum.blur()
+    })
+    const afterRad = onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>
+    expect(afterRad.config.style?.radius).toBe(64)
+    expect(validateWidgetStyle(afterRad.config.style)).toBeNull()
+
+    // Toggle ALL CAPS switch ON
+    const capsSwitch = el.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="ALL CAPS"]')!
+    await act(async () => capsSwitch.click())
+    const afterCaps = onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>
+    expect(afterCaps.config.style?.uppercase).toBe(true)
+
+    // Open Accent (bar) colour popover, pick palette colour, change opacity -> #rrggbbaa valid
+    const accentBtn = [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes('Accent (bar)'),
+    )!
+    await act(async () => accentBtn.click())
+    const popover = document.body.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Accent (bar) colour"]',
+    )!
+    expect(popover).toBeTruthy()
+    const orangeSwatch = popover.querySelector<HTMLButtonElement>(
+      'button[aria-label="Select colour #f26b1d"]',
+    )!
+    await act(async () => orangeSwatch.click())
+
+    const opacitySlider = popover.querySelector<HTMLInputElement>('input[type="range"]')!
+    await act(async () => {
+      setVal.call(opacitySlider, '50')
+      opacitySlider.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const afterOpacity = onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>
+    expect(afterOpacity.config.style?.accent).toBe('#f26b1d80')
+    expect(validateWidgetStyle(afterOpacity.config.style)).toBeNull()
+
+    // Invalid hex typed into hex field shows alert and does NOT overwrite valid engine colour
+    const hexInput = popover.querySelector<HTMLInputElement>(
+      'input[aria-label="Accent (bar) hex colour"]',
+    )!
+    await act(async () => {
+      hexInput.focus()
+      setVal.call(hexInput, 'rgb(1,2,3)')
+      hexInput.dispatchEvent(new Event('change', { bubbles: true }))
+      hexInput.blur()
+    })
+    expect(popover.querySelector('[role="alert"]')?.textContent).toContain('#rrggbbaa')
+    const afterInvalidHex = onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>
+    expect(afterInvalidHex.config.style?.accent).toBe('#f26b1d80')
+
+    // Valid custom font via "+ Your font" validates and invalid custom font rejects
+    const yourFontBtn = [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes('Your font'),
+    )!
+    await act(async () => yourFontBtn.click())
+    const customFontInput = [...el.querySelectorAll<HTMLInputElement>('input')].find(
+      (i) => i.id && el.querySelector(`label[for="${i.id}"]`)?.textContent === 'Custom font name',
+    )!
+    const useBtn = [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Use',
+    )!
+    await act(async () => {
+      setVal.call(customFontInput, 'Bad;Font')
+      customFontInput.dispatchEvent(new Event('change', { bubbles: true }))
+      useBtn.click()
+    })
+    expect(el.querySelector('[role="alert"]')).toBeTruthy()
+    await act(async () => {
+      setVal.call(customFontInput, 'Orbitron')
+      customFontInput.dispatchEvent(new Event('change', { bubbles: true }))
+      useBtn.click()
+    })
+    const afterCustomFont = onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>
+    expect(afterCustomFont.config.style?.font).toBe('Orbitron')
+    expect(validateWidgetStyle(afterCustomFont.config.style)).toBeNull()
+
+    // Reset to theme reverts back to unmodified Clean glass preset
+    const resetBtn = [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Reset to theme',
+    )!
+    await act(async () => resetBtn.click())
+    const afterReset = onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>
+    expect(afterReset.config.style?.variant).toBe('clean_glass')
+    expect(afterReset.config.style?.accent).toBe('#0369a1')
+    expect(styleSelect.value).toBe('builtin.clean-glass')
   })
 })
