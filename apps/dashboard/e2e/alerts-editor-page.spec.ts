@@ -200,7 +200,7 @@ test.describe('what only the old rule editor had, now in the When tab', () => {
     // The page reopened on your copy: pick the variation again, then Equal.
     await events(page).getByRole('button', { name: /^Tip/ }).first().click()
     await events(page)
-      .getByRole('button', { name: /^Variation 1/ })
+      .getByRole('button', { name: /^Amount ≥ 1,000/ })
       .click()
     await page.getByRole('tab', { name: 'When' }).click()
     await expect(page.getByRole('slider', { name: 'Chance' })).toHaveValue('7')

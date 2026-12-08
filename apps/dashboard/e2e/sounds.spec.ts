@@ -88,7 +88,7 @@ test.describe('built-in sounds', () => {
     await page.getByRole('tab', { name: 'Sound' }).click()
     await pickEvent(page, 'Raid')
     await expect(selected(page)).toContainText('Wink')
-    await page.getByRole('button', { name: 'Use suggested sounds' }).click()
+    await page.getByRole('button', { name: 'Use for all events' }).click()
     await expect(page.getByText('Each event has its suggested sound now.')).toBeVisible()
     await expect(selected(page)).toContainText('Lift')
     await pickEvent(page, 'Follow')

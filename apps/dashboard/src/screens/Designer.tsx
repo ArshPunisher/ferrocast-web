@@ -2,7 +2,7 @@
 // left, the classic editor centre (big preview, bar, timeline, motion pickers) and a tabbed
 // inspector on the right. Theme, scene and widget designs open their own editors.
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowArcLeft,
   ArrowArcRight,
@@ -120,6 +120,8 @@ import {
   TextSection,
   WhenSection,
   conditionText,
+  lookTitles,
+  nextVariationNumber,
   type SectionProps,
   type SetLook,
 } from '../components/design/inspector'
@@ -568,7 +570,7 @@ export function AlertDesigner({
           id: newLookId(ev),
           name: only
             ? `${FILTER_LABEL[only]} ${EVENT_LABEL[ev].toLowerCase()}`
-            : `Variation ${vs.length}`,
+            : `Variation ${nextVariationNumber(vs)}`,
           condition,
           priority: priorityFor(condition, vs.length * 5),
           look: structuredClone(base.look),
@@ -1370,6 +1372,7 @@ export function AlertDesigner({
       }
     />
   )
+  const chipTitles = lookTitles(variations)
   const variationTabs = (
     <div
       role="group"
@@ -1393,7 +1396,7 @@ export function AlertDesigner({
           {onlyOn(v.condition) && (
             <PlatformMark platform={onlyOn(v.condition)!} size={14} className="mr-1.5" />
           )}
-          {v.name}
+          {chipTitles[i] ?? v.name}
         </button>
       ))}
       {variations.length < 10 && (
@@ -1945,6 +1948,8 @@ function StageView({
   const phone = useMediaQuery('(max-width: 899px)')
   // Three columns (events, stage, inspector) need room; narrower windows keep the event dropdown and a docked inspector.
   const threeColumns = useMediaQuery('(min-width: 1280px)')
+  const grid = useRef<HTMLDivElement>(null)
+  const fill = useFillHeight(grid, threeColumns)
   // The widths of the events and inspector columns: dragged, kept in this browser.
   const { left: leftCol, right: rightCol } = useDockPair(LEFT_DOCK, RIGHT_DOCK, 1280)
   const inspectorRef = useRef<HTMLElement>(null)
@@ -2057,12 +2062,16 @@ function StageView({
   if (threeColumns)
     return (
       <div
+        ref={grid}
         data-testid="alerts-editor"
-        className="grid h-[max(600px,calc(100dvh-172px-var(--fc-banners,0px)-var(--fc-statusbar,0px)))] min-h-0 grid-cols-[var(--col-l)_minmax(0,1fr)_var(--col-r)] gap-3.5"
+        // Down to the window's bottom edge (measured: what sits above it changes), never shorter
+        // than 600 px. Until the first measure, a close guess from the usual header.
+        className="grid h-[var(--fill,max(600px,calc(100dvh-100px-var(--fc-banners,0px)-var(--fc-statusbar,0px))))] min-h-0 grid-cols-[var(--col-l)_minmax(0,1fr)_var(--col-r)] gap-3.5"
         style={
           {
             '--col-l': `${leftCol.width}px`,
             '--col-r': `${rightCol.width}px`,
+            ...(fill === null ? {} : { '--fill': `${fill}px` }),
           } as React.CSSProperties
         }
       >
@@ -2164,6 +2173,42 @@ function StageView({
       </section>
     </div>
   )
+}
+
+/**
+ * The height that takes an element from where it starts down to the window's bottom edge (less
+ * the status bar and a page margin), never under `min`. The old fixed offset guessed what sits
+ * above the editor and left an empty band under it when the guess was too big (8 Dec).
+ */
+export function useFillHeight(
+  ref: React.RefObject<HTMLElement | null>,
+  on: boolean,
+  min = 600,
+  bottom = 32,
+): number | null {
+  const [h, setH] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!on || !el) return
+    const measure = () => {
+      const top = el.getBoundingClientRect().top + window.scrollY
+      const bar =
+        Number.parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue('--fc-statusbar'),
+        ) || 0
+      setH(Math.max(min, Math.round(window.innerHeight - top - bar - bottom)))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    // A banner or a wrapping header above moves the editor without a window resize.
+    const ro = new ResizeObserver(measure)
+    ro.observe(document.body)
+    return () => {
+      window.removeEventListener('resize', measure)
+      ro.disconnect()
+    }
+  }, [ref, on, min, bottom])
+  return on ? h : null
 }
 
 export function errorText(e: unknown): string {

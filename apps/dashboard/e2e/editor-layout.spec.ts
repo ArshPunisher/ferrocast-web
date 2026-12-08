@@ -50,7 +50,7 @@ test.describe('alert editor layout', () => {
     await list.getByRole('button', { name: /^Bits/ }).click()
     await list.getByRole('button', { name: 'Add look' }).click()
     // The new look is listed under its event, and it is the one open.
-    await expect(list.getByRole('button', { name: /Variation 1/ })).toHaveAttribute(
+    await expect(list.getByRole('button', { name: /^Amount ≥ 1,000/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     )

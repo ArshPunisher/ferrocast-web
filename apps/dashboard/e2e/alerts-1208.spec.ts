@@ -114,3 +114,118 @@ test.describe('Preview bar on a phone (51)', () => {
     await expect(bar.getByRole('button', { name: 'Live', exact: true })).toBeVisible()
   })
 })
+
+test.describe('Editor height (57)', () => {
+  for (const [w, h] of [
+    [1440, 900],
+    [1920, 1080],
+  ] as const)
+    test(`the editor reaches the bottom of a ${w}x${h} window, with no empty band`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: w, height: h })
+      await open(page, 'alerts/follow')
+      const editor = page.getByTestId('alerts-editor')
+      await expect(editor).toBeVisible()
+      // Measured, not guessed: what sits above it moves it.
+      await expect
+        .poll(async () => {
+          const r = await editor.evaluate((e) => ({
+            bottom: e.getBoundingClientRect().bottom,
+            vh: innerHeight,
+            scroll: document.documentElement.scrollHeight - innerHeight,
+          }))
+          return r.bottom >= r.vh - 40 && r.bottom <= r.vh && r.scroll <= 0
+        })
+        .toBe(true)
+    })
+
+  test('it follows a window that is resized', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await open(page, 'alerts/follow')
+    const editor = page.getByTestId('alerts-editor')
+    const gap = () => editor.evaluate((e) => innerHeight - e.getBoundingClientRect().bottom)
+    await expect.poll(gap).toBeLessThanOrEqual(40)
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await expect.poll(gap).toBeLessThanOrEqual(40)
+    await expect.poll(gap).toBeGreaterThanOrEqual(0)
+  })
+})
+
+test.describe('Sound tab (59)', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+
+  test('suggested sounds is a plain row with an (i) tip, not a dashed box', async ({ page }) => {
+    await open(page, 'designer/builtin.sparky-peeks')
+    await page.getByRole('tab', { name: 'Sound' }).click()
+    const pane = page.getByRole('tabpanel')
+    await expect(pane.getByRole('button', { name: 'Use for all events' })).toBeVisible()
+    await expect(pane.getByRole('button', { name: 'About suggested sounds' })).toBeVisible()
+    expect(await pane.locator('.border-dashed').count()).toBe(0)
+    // The long explanation is behind the tip, not on the panel.
+    await expect(pane.getByText(/Glint for follows/)).toHaveClass(/sr-only/)
+  })
+})
+
+test.describe('Looks list (60)', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+
+  test('a look reads as what it plays for, is never cut off, and Add look has a tip', async ({
+    page,
+  }) => {
+    await open(page, 'alerts')
+    await page
+      .getByRole('navigation', { name: 'Alert events' })
+      .getByRole('button', { name: /^Sub/ })
+      .first()
+      .click()
+    const looks = page.getByRole('list', { name: 'Sub looks' })
+    await looks.getByRole('button', { name: 'Add look' }).click()
+    const row = looks.getByRole('button', { name: /^With a message/ })
+    await expect(row).toBeVisible()
+    await expect(row).not.toContainText('Variation')
+    // Not truncated: its text fits its box.
+    const cut = await row.evaluate((b) => {
+      const t = b.querySelector('span.truncate') as HTMLElement
+      return t.scrollWidth > t.clientWidth
+    })
+    expect(cut).toBe(false)
+    // The tip next to Add look says in plain words what a look is.
+    const tip = looks.getByRole('button', { name: 'About looks' })
+    await tip.click()
+    await expect(page.getByText(/A look can play instead of the normal one/)).toBeVisible()
+    await page.keyboard.press('Escape')
+    // Two looks with the same words are told apart by a number that stays with each.
+    await looks.getByRole('button', { name: 'Add look' }).click()
+    await expect(looks.getByRole('button', { name: /^With a message \(1\)/ })).toBeVisible()
+    await expect(looks.getByRole('button', { name: /^With a message \(2\)/ })).toBeVisible()
+  })
+})
+
+test.describe('Motion tiles (58)', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+
+  test('no more than four tiles play at once, however many are on screen', async ({ page }) => {
+    await open(page, 'designer/builtin.sparky-peeks')
+    await page.locator('#tab-motion').click()
+    await expect(page.getByRole('button', { name: /^Slam/ }).first()).toBeVisible()
+    const awake = () =>
+      page.evaluate(
+        () =>
+          Array.from(document.querySelectorAll('#designer-pane .fc-swatch')).filter((h) =>
+            h.shadowRoot?.querySelector('.fa-graphic.on'),
+          ).length,
+      )
+    const tiles = () =>
+      page.evaluate(() => document.querySelectorAll('#designer-pane .fc-swatch').length)
+    await expect.poll(tiles).toBeGreaterThan(4)
+    // Sampled over three seconds: it never goes past the limit, and something is playing.
+    let most = 0
+    for (let i = 0; i < 12; i++) {
+      most = Math.max(most, await awake())
+      await page.waitForTimeout(250)
+    }
+    expect(most).toBeGreaterThan(0)
+    expect(most).toBeLessThanOrEqual(4)
+  })
+})

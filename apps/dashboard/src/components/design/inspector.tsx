@@ -54,6 +54,7 @@ import {
   Button,
   Field,
   IconButton,
+  InfoTip,
   Input,
   PlatformMark,
   Segmented,
@@ -1061,14 +1062,18 @@ export function SoundSection({
         onChange={(builtin) => set({ sound: { ...look.sound, ref: null, builtin } })}
       />
       {onSuggestSounds && (
-        <div className="flex flex-col gap-1.5 rounded-[12px] border border-dashed border-line-strong p-3">
-          <Button size="sm" className="self-start" onClick={onSuggestSounds}>
-            Use suggested sounds
+        // One plain row, like the others: a short label with its (i), and a small button.
+        <div className="flex items-center justify-between gap-3">
+          <span className="inline-flex min-w-0 items-center gap-1 text-[14.5px] font-medium text-text-2">
+            Suggested sounds
+            <InfoTip label="About suggested sounds">
+              Every event gets the sound picked for it: Glint for follows, Cascade for subs, Tally
+              for tips, Bloom for big ones, Lift for raids. Your own sound files stay.
+            </InfoTip>
+          </span>
+          <Button size="sm" variant="secondary" className="shrink-0" onClick={onSuggestSounds}>
+            Use for all events
           </Button>
-          <p className="text-[14px] leading-snug text-text-3">
-            Every event gets the sound picked for it: Glint for follows, Cascade for subs, Tally for
-            tips, Bloom for big ones, Lift for raids. Your own sound files stay.
-          </p>
         </div>
       )}
       {advanced && (
@@ -1205,6 +1210,49 @@ export function conditionText(c: Condition | null): string {
   }
 }
 
+/** "Variation 3": the name a new look gets. It says nothing, so lists show what it plays for. */
+const isAutoName = (name: string) => !name.trim() || /^Variation \d+$/.test(name.trim())
+
+/** What a look is called in the lists: its own name, or else what it plays for ("With a message"). */
+function lookTitle(v: Pick<DesignVariation, 'name' | 'condition'>): string {
+  if (!isAutoName(v.name) || v.condition === null) return v.name
+  return conditionText(v.condition).replace(/^Has a message/, 'With a message')
+}
+
+/**
+ * The titles of a list of looks, one each: the same words twice get the look's own number
+ * ("With a message (1)", "With a message (2)"), so two rows are never the same and a number
+ * stays with its look when the order changes.
+ */
+export function lookTitles(
+  looks: readonly Pick<DesignVariation, 'name' | 'condition'>[],
+): string[] {
+  const all = looks.map(lookTitle)
+  const own = looks.map((l) => /^Variation (\d+)$/.exec(l.name.trim())?.[1])
+  return all.map((t, i) => {
+    const group = all.flatMap((x, j) => (x === t ? [j] : []))
+    if (group.length < 2) return t
+    // Their own numbers, as long as every one has one and none repeats (a saved design can hold
+    // two "Variation 2"); otherwise their place in the list.
+    const numbers = group.map((j) => own[j])
+    const ownIsUnique =
+      numbers.every((n) => n !== undefined) && new Set(numbers).size === numbers.length
+    return `${t} (${ownIsUnique ? own[i] : group.indexOf(i) + 1})`
+  })
+}
+
+/** The number for the next unnamed look: one past the highest in use, so two never share one. */
+export function nextVariationNumber(looks: readonly { name: string }[]): number {
+  let top = 0
+  for (const l of looks)
+    top = Math.max(top, Number(/^Variation (\d+)$/.exec(l.name.trim())?.[1] ?? 0))
+  return top + 1
+}
+
+/** True when the look has a name of its own (the list then shows its condition beside it). */
+export const hasOwnName = (v: Pick<DesignVariation, 'name' | 'condition'>): boolean =>
+  !isAutoName(v.name) && v.condition !== null
+
 /** One look's name, platform and condition. */
 function VariationEditor({
   v,
@@ -1240,7 +1288,14 @@ function VariationEditor({
     setCondition(c?.type === 'all' && c.of.length === 1 && isSimple(c.of[0]!) ? c.of[0]! : c)
   return (
     <div className="mt-3 grid grid-cols-1 gap-2">
-      <Field label="Name">
+      <Field
+        label="Name"
+        hint={
+          isAutoName(v.name) && v.condition !== null
+            ? `Until you name it, the list calls this look “${lookTitle(v)}”.`
+            : undefined
+        }
+      >
         {(p) => (
           <Input
             {...p}
@@ -1462,6 +1517,7 @@ export function WhenSection({
     | undefined
 }) {
   const noteId = useId()
+  const titles = lookTitles(variations)
   return (
     <div className="flex flex-col gap-3">
       {scope && scope.shown.length > 0 && (
@@ -1514,16 +1570,18 @@ export function WhenSection({
                 className="min-w-0 flex-1 truncate text-left text-[14.5px] font-semibold text-text"
                 aria-pressed={i === selected}
               >
-                {v.name}
+                {titles[i] ?? v.name}
               </button>
-              <span className="shrink-0 text-[13.5px] text-text-3">
-                {conditionText(v.condition)}
-              </span>
+              {hasOwnName(v) && (
+                <span className="shrink-0 text-[13.5px] text-text-3">
+                  {conditionText(v.condition)}
+                </span>
+              )}
               {v.condition !== null && (
                 <IconButton
                   size="sm"
                   variant="danger-ghost"
-                  label={`Remove ${v.name}`}
+                  label={`Remove ${titles[i] ?? v.name}`}
                   onClick={() => onRemove(i)}
                 >
                   <Trash size={14} />
