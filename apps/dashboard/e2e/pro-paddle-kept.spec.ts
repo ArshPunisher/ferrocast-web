@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { open } from './helpers'
+import { open, settled } from './helpers'
 
 // What the buying screens keep between visits (a waiting checkout, the ₹/US$ pick), and the
 // switch that keeps US$ selling off in a normal build. The demo stands in for the relay.
@@ -41,6 +41,7 @@ test.describe('A waiting checkout survives a reload', () => {
       'href',
       /^https:\/\/ferrocast\.clearcraftlabs\.com\/checkout\//,
     )
+    await settled(page)
     const a11y = await new AxeBuilder({ page }).include('#settings-pro').analyze()
     expect(a11y.violations).toEqual([])
 

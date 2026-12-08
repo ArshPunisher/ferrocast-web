@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { DEMO_TOKEN, DemoEngine } from '@ferrocast/api/demo'
+import { settled } from './helpers'
 
 // Plans and Account on the web host (the dashboard served by the relay), in a real browser.
 // The relay is faked at the network: `window.__FERROCAST__.remote` is set the way the host
@@ -175,6 +176,7 @@ test.describe('Plans on the web host', () => {
     // The real web page keeps the waiting screen through a reload.
     await page.reload()
     await expect(aside.getByRole('heading', { name: 'Waiting for payment' })).toBeVisible()
+    await settled(page)
     const a11y = await new AxeBuilder({ page }).include('aside').analyze()
     expect(a11y.violations).toEqual([])
   })
@@ -245,6 +247,7 @@ test.describe('Account billing on the web host', () => {
       'Renewal stopped. Pro stays on until',
     )
     expect(calls.some((c) => c.path === '/r/v1/pro/cancel' && c.method === 'POST')).toBe(true)
+    await settled(page)
     const a11y = await new AxeBuilder({ page })
       .include('section[aria-labelledby="acct-billing"]')
       .analyze()
