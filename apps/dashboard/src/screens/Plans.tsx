@@ -275,7 +275,7 @@ function Choose({
       if (e instanceof ApiError && e.code === 'already_pro')
         void refreshPro()
           .then((paid) => {
-            if (!paid) void reloadAccount(true, true)
+            if (!paid && !webApi()) void reloadAccount(true, true)
           })
           .catch(() => undefined)
     } finally {
