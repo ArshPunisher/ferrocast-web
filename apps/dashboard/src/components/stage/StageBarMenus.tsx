@@ -70,7 +70,13 @@ export function StagePopoverMenu({
   return (
     <PopoverSurface
       open={open}
-      onClose={(reason) => onClose(reason === 'escape' || reason === 'tab')}
+      onClose={(reason) =>
+        onClose(
+          reason === 'escape' ||
+            reason === 'tab' ||
+            (reason === 'resize' && Boolean(menuRef.current?.contains(document.activeElement))),
+        )
+      }
       anchorRef={anchorRef}
       surfaceRef={menuRef}
       placement="top"

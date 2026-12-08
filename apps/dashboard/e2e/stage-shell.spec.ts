@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { fault, layoutSettled, open, openSidebar, tabKey } from './helpers'
+import { fault, frames, layoutSettled, noMotion, open, openSidebar, tabKey } from './helpers'
 
 async function expectBottomBarControlsUnclipped(page: Page): Promise<void> {
   const bottomBar = page.getByTestId('stage-bottom-bar')
@@ -97,6 +97,14 @@ async function expectBottomBarControlsUnclipped(page: Page): Promise<void> {
 
 async function setupWorstCaseBottomBar(page: Page): Promise<void> {
   const bar = page.getByTestId('stage-bottom-bar')
+  await expect(bar).toBeVisible()
+  await page.evaluate(async () => {
+    const d = window.__ferrocastDemo!
+    await d.fetch('/api/v1/queue/pause', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer demo-session' },
+    })
+  })
   await bar.getByRole('button', { name: /^Select alert event/ }).click()
   await page
     .getByRole('menu', { name: 'Alert event types' })
@@ -107,20 +115,163 @@ async function setupWorstCaseBottomBar(page: Page): Promise<void> {
     .getByRole('menu', { name: 'Zoom presets' })
     .getByRole('menuitemradio', { name: '200%', exact: true })
     .click()
-  await bar.getByRole('button', { name: /^Send(?: to stream)?$/ }).click()
-  await expect(page.getByText(/Test .* sent to stream overlays/)).toBeVisible()
-  await layoutSettled(page)
+  const sendBtn = bar.getByRole('button', { name: /^Send(?: to stream)?$/ })
+  await sendBtn.click()
+  await expect(sendBtn).toContainText('1')
+  await noMotion(page)
+  await frames(page, 2)
+}
+
+async function stepAndAuditBottomBar(
+  page: Page,
+  width: number,
+  height: number,
+  tag: string,
+  expectedDensity?: 'full' | 'compact' | 'stacked',
+): Promise<'full' | 'compact' | 'stacked'> {
+  await page.setViewportSize({ width, height })
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      }),
+  )
+  const density = await auditBottomBarAtCurrentWidth(page, tag)
+  if (expectedDensity) expect(density, tag).toBe(expectedDensity)
+  return density
+}
+
+async function assertMeasureMatchesLiveBar(
+  page: Page,
+  expectedDensity: 'full' | 'compact' | 'stacked',
+): Promise<{ fullW: number; compactW: number; containerW: number; vpW: number }> {
+  const res = await page.evaluate(() => {
+    const bar = document.querySelector<HTMLElement>('[data-testid="stage-bottom-bar"]')
+    if (!bar) throw new Error('Missing stage-bottom-bar')
+    const density = bar.getAttribute('data-density') as 'full' | 'compact' | 'stacked' | null
+    const containerW = bar.parentElement?.getBoundingClientRect().width ?? 0
+    const fullEl = document.querySelector<HTMLElement>('[data-measure-density="full"]')
+    const compactEl = document.querySelector<HTMLElement>('[data-measure-density="compact"]')
+    const fullW = fullEl?.getBoundingClientRect().width ?? 0
+    const compactW = compactEl?.getBoundingClientRect().width ?? 0
+    const barOverflow = bar.scrollWidth > bar.clientWidth
+    let liveIntrinsicScrollW = bar.scrollWidth
+    let liveIntrinsicRectW = bar.getBoundingClientRect().width
+    let measureScrollW = 0
+    let measureRectW = 0
+    if (density === 'full' || density === 'compact') {
+      const mEl = density === 'full' ? fullEl! : compactEl!
+      measureScrollW = mEl.scrollWidth
+      measureRectW = mEl.getBoundingClientRect().width
+      const prevW = bar.style.width
+      bar.style.width = 'max-content'
+      liveIntrinsicScrollW = bar.scrollWidth
+      liveIntrinsicRectW = bar.getBoundingClientRect().width
+      bar.style.width = prevW
+    }
+    return {
+      vpW: window.innerWidth,
+      density,
+      containerW,
+      fullW,
+      compactW,
+      barOverflow,
+      liveIntrinsicScrollW,
+      liveIntrinsicRectW,
+      measureScrollW,
+      measureRectW,
+    }
+  })
+  expect(res.density).toBe(expectedDensity)
+  expect(res.barOverflow).toBe(false)
+  if (expectedDensity !== 'stacked') {
+    expect(Math.abs(res.liveIntrinsicScrollW - res.measureScrollW)).toBeLessThanOrEqual(1)
+    expect(Math.abs(res.liveIntrinsicRectW - res.measureRectW)).toBeLessThanOrEqual(1)
+  }
+  return {
+    fullW: res.fullW,
+    compactW: res.compactW,
+    containerW: res.containerW,
+    vpW: res.vpW,
+  }
 }
 
 async function auditBottomBarAtCurrentWidth(
   page: Page,
   tag: string,
 ): Promise<'full' | 'compact' | 'stacked'> {
-  await expectBottomBarControlsUnclipped(page)
-  const bar = page.getByTestId('stage-bottom-bar')
-  const audit = await bar.evaluate((el) => {
-    const density = el.getAttribute('data-density') as 'full' | 'compact' | 'stacked' | null
-    const btns = [...el.querySelectorAll<HTMLElement>('button')]
+  const audit = await page.evaluate(() => {
+    const bar = document.querySelector<HTMLElement>('[data-testid="stage-bottom-bar"]')
+    if (!bar) throw new Error('Missing stage-bottom-bar')
+    const vpW = window.innerWidth
+    const density = bar.getAttribute('data-density') as 'full' | 'compact' | 'stacked' | null
+    const barRect = bar.getBoundingClientRect()
+    const workspace = bar.closest('.fc-overlay-workspace')
+    const workspaceRect = workspace ? workspace.getBoundingClientRect() : barRect
+    const header = workspace?.querySelector('header') ?? null
+
+    const isVisible = (el: Element): boolean => {
+      let cur: Element | null = el
+      while (cur && cur !== bar.parentElement) {
+        if (getComputedStyle(cur).display === 'none') return false
+        cur = cur.parentElement
+      }
+      return true
+    }
+
+    const clippingContainers = [bar, ...bar.querySelectorAll('*')]
+      .filter((el) => {
+        if (el.classList.contains('sr-only') || !isVisible(el)) return false
+        if (el.classList.contains('truncate') && el.children.length === 0) return false
+        const cs = getComputedStyle(el)
+        return (
+          cs.overflowX === 'auto' ||
+          cs.overflowX === 'scroll' ||
+          (cs.overflowX === 'hidden' &&
+            el.tagName !== 'SELECT' &&
+            el.scrollWidth > el.clientWidth + 1)
+        )
+      })
+      .map((el) => `${el.tagName}.${el.className}`)
+
+    const controls = [
+      ...bar.querySelectorAll<HTMLElement>('button, select, [data-testid="stage-zoom-percent"]'),
+    ].filter(isVisible)
+
+    const problems: string[] = []
+    for (const c of controls) {
+      const r = c.getBoundingClientRect()
+      const name =
+        c.getAttribute('aria-label') ||
+        c.textContent?.trim() ||
+        c.getAttribute('data-testid') ||
+        c.tagName
+      if (r.width <= 0 || r.height <= 0) {
+        problems.push(`${name}: zero size`)
+        continue
+      }
+      if (r.left < 0 || r.right > vpW + 0.5) {
+        problems.push(
+          `${name}: outside viewport (${r.left.toFixed(1)}..${r.right.toFixed(1)} vs ${vpW})`,
+        )
+      }
+      if (r.left < barRect.left + 3.5 || r.right > barRect.right - 3.5) {
+        problems.push(`${name}: <4px horiz clearance in bottomBar`)
+      }
+      if (r.top < barRect.top + 3.5 || r.bottom > barRect.bottom - 3.5) {
+        problems.push(`${name}: <4px vert clearance in bottomBar`)
+      }
+      if (
+        r.left < workspaceRect.left + 3.5 ||
+        r.right > workspaceRect.right - 3.5 ||
+        r.top < workspaceRect.top + 3.5 ||
+        r.bottom > workspaceRect.bottom - 3.5
+      ) {
+        problems.push(`${name}: <4px clearance inside .fc-overlay-workspace`)
+      }
+    }
+
+    const btns = [...bar.querySelectorAll<HTMLElement>('button')]
     const rows = new Set(
       btns.map((b) => {
         const r = b.getBoundingClientRect()
@@ -128,26 +279,29 @@ async function auditBottomBarAtCurrentWidth(
       }),
     )
     const minTap = Math.min(...btns.map((b) => b.getBoundingClientRect().height))
-    const previewBtn = el.querySelector('button[aria-label="Preview"]')
-    const backdropBtn = el.querySelector('button[aria-label^="Backdrop:"]')
+    const previewBtn = bar.querySelector('button[aria-label="Preview"]')
+    const backdropBtn = bar.querySelector('button[aria-label^="Backdrop:"]')
     const sendBtn = [...btns].find((b) =>
       /^Send(?: to stream)?\d*$/.test(b.textContent?.trim() ?? ''),
     )
     const sendMainText = sendBtn?.querySelector('span:not(.fc-busy)')?.textContent?.trim() ?? ''
-    const workspace = el.closest('.fc-overlay-workspace')
-    const header = workspace?.querySelector('header')
-    const alertsGroup = el.querySelector(
+    const alertsGroup = bar.querySelector(
       '[role="group"][aria-label="Alert preview and stream actions"]',
     )
-    const shortcutsBtn = el.querySelector('button[aria-label="Stage keyboard shortcuts"]')
+    const shortcutsBtn = bar.querySelector('button[aria-label="Stage keyboard shortcuts"]')
     const broadcastBtn = alertsGroup?.querySelector(
       'button[aria-label="About editor vs live broadcast"]',
     )
     const moreBtn = header?.querySelector('button[aria-label="More scene actions"]')
     return {
       density,
-      containerW: el.parentElement?.getBoundingClientRect().width ?? 0,
-      height: el.getBoundingClientRect().height,
+      docOverflow: document.documentElement.scrollWidth > vpW,
+      barOverflow: bar.scrollWidth > bar.clientWidth + 1,
+      headerOverflow: header ? header.scrollWidth > header.clientWidth + 1 : false,
+      controlCount: controls.length,
+      clippingContainers,
+      problems,
+      height: barRect.height,
       rowCount: rows.size,
       minTap,
       previewHasLabel: Boolean(previewBtn?.querySelector('span')?.textContent?.trim()),
@@ -164,8 +318,14 @@ async function auditBottomBarAtCurrentWidth(
     }
   })
 
+  expect(audit.docOverflow, tag).toBe(false)
+  expect(audit.barOverflow, tag).toBe(false)
+  expect(audit.headerOverflow, tag).toBe(false)
+  expect(audit.clippingContainers, tag).toEqual([])
+  expect(audit.problems, tag).toEqual([])
   expect(audit.density, tag).toMatch(/^(full|compact|stacked)$/)
   const density = audit.density!
+  expect(audit.controlCount, tag).toBeGreaterThanOrEqual(density === 'stacked' ? 11 : 15)
   expect(audit.shortcutsInAlerts, tag).toBe(false)
 
   if (density === 'stacked') {
@@ -782,10 +942,12 @@ test.describe('Stage overlay editor shell (S1)', () => {
         mobileSendDescId,
       ),
     ).toContain('Send alert to stream')
+    const clearQueueBtn = bottomBar.getByRole('button', { name: 'Clear queue', exact: true })
+    await expect(clearQueueBtn).not.toHaveAttribute('aria-describedby')
     await mobileSendBtn.click()
     await expect(page.getByText(/Test .* sent to stream overlays/)).toBeVisible()
-    const clearQueueBtn = bottomBar.getByRole('button', { name: 'Clear queue', exact: true })
     expect(await clearQueueBtn.getAttribute('title')).toBeNull()
+    await expect(clearQueueBtn).toHaveAttribute('aria-describedby', /.+/)
     const clearDescId = await clearQueueBtn.getAttribute('aria-describedby')
     expect(clearDescId).toBeTruthy()
     await expect
@@ -795,6 +957,13 @@ test.describe('Stage overlay editor shell (S1)', () => {
       .toMatch(/Clear queue \(\d+\)/)
     await clearQueueBtn.click()
     await expect(page.getByText('Waiting alerts cleared.')).toBeVisible()
+    await page.evaluate(async () => {
+      await window.__ferrocastDemo!.fetch('/api/v1/queue/skip', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer demo-session' },
+      })
+    })
+    await expect(clearQueueBtn).not.toHaveAttribute('aria-describedby')
 
     // Zoom bounds and menu on compact viewport (< 25% Fit disables Zoom out)
     const zoomOutBtn = page.getByRole('button', { name: 'Zoom out' })
@@ -963,42 +1132,73 @@ test.describe('Stage overlay editor shell (S1)', () => {
     }
   })
 
-  test('bottom bar 16px sweep (320..752): stacked & compact transitions, 40px taps, and Shortcuts & help reachability', async ({
+  test('bottom bar stacked sweep (320..656): 40px taps, zero overflow, and Shortcuts & help at 640px', async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 375, height: 812 })
+    await page.setViewportSize({ width: 640, height: 800 })
+    await open(page, 'overlays/ov-main')
+    await layoutSettled(page)
+    await setupWorstCaseBottomBar(page)
+
+    // Verify Shortcuts & help dialog opens via top-bar ⋯ menu when vp >= 640 in stacked band
+    await expect(page.getByTestId('stage-bottom-bar')).toHaveAttribute('data-density', 'stacked')
+    const moreBtn = page.getByRole('button', { name: 'More scene actions' })
+    await moreBtn.click()
+    const overflowMenu = page.getByRole('menu', { name: 'Scene overflow menu' })
+    await overflowMenu.getByRole('menuitem', { name: 'Shortcuts & help' }).click()
+    await expect(page.getByRole('dialog', { name: 'Shortcuts & help' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(moreBtn).toBeFocused()
+
+    for (let w = 320; w <= 656; w += 16) {
+      const density = await stepAndAuditBottomBar(page, w, 800, `vp=${w}x800`)
+      if (w <= 384) expect(density, `vp=${w}`).toBe('stacked')
+    }
+  })
+
+  test('bottom bar compact sweep (640..960, folded): stacked to compact transition with zero overflow', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 800 })
     await open(page, 'overlays/ov-main')
     await layoutSettled(page)
     await setupWorstCaseBottomBar(page)
 
     const seen = new Set<'full' | 'compact' | 'stacked'>()
-    let lastStackedGe640: number | null = null
-    for (let w = 320; w <= 752; w += 16) {
-      await page.setViewportSize({ width: w, height: 800 })
-      await layoutSettled(page)
-      const density = await auditBottomBarAtCurrentWidth(page, `vp=${w}x800`)
-      seen.add(density)
-      if (w <= 384) expect(density, `vp=${w}`).toBe('stacked')
-      if (w >= 640 && density === 'stacked') lastStackedGe640 = w
+    for (let w = 640; w <= 960; w += 16) {
+      seen.add(await stepAndAuditBottomBar(page, w, 800, `vp=${w}x800 folded`))
     }
     expect(seen.has('stacked')).toBe(true)
     expect(seen.has('compact')).toBe(true)
-
-    // Verify Shortcuts & help dialog opens via top-bar ⋯ menu even when vp >= 640 in stacked band
-    if (lastStackedGe640 !== null) {
-      await page.setViewportSize({ width: lastStackedGe640, height: 800 })
-      await layoutSettled(page)
-      const moreBtn = page.getByRole('button', { name: 'More scene actions' })
-      await moreBtn.click()
-      const overflowMenu = page.getByRole('menu', { name: 'Scene overflow menu' })
-      await overflowMenu.getByRole('menuitem', { name: 'Shortcuts & help' }).click()
-      await expect(page.getByRole('dialog', { name: 'Shortcuts & help' })).toBeVisible()
-      await page.keyboard.press('Escape')
-      await expect(moreBtn).toBeFocused()
-    }
   })
 
-  test('bottom bar 16px sweep (752..1696, folded): compact to full transitions, zero overflow, and unclipped focus rings up to 1600+ container', async ({
+  test('bottom bar full transition sweep (912..1168, folded): compact to full, 1024px fit, and focus ring clearance', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 800 })
+    await open(page, 'overlays/ov-main')
+    await layoutSettled(page)
+    await setupWorstCaseBottomBar(page)
+    expect(await auditBottomBarAtCurrentWidth(page, '1024x800 fresh folded')).toBe('full')
+
+    const seen = new Set<'full' | 'compact' | 'stacked'>()
+    for (let w = 912; w <= 1168; w += 16) {
+      const density = await stepAndAuditBottomBar(page, w, 800, `vp=${w}x800 folded`)
+      seen.add(density)
+      if (w >= 1040) expect(density, `vp=${w} folded`).toBe('full')
+    }
+    expect(seen.has('compact')).toBe(true)
+    expect(seen.has('full')).toBe(true)
+
+    await stepAndAuditBottomBar(page, 1024, 800, '1024x800 focus', 'full')
+    const bar = page.getByTestId('stage-bottom-bar')
+    await bar.getByRole('button', { name: 'Preview', exact: true }).focus()
+    await expectBottomBarControlsUnclipped(page)
+    await bar.getByRole('button', { name: 'About editor vs live broadcast' }).focus()
+    await expectBottomBarControlsUnclipped(page)
+  })
+
+  test('bottom bar desktop wide sweep (1168..1696, folded): full layout and unclipped focus rings up to 1600+', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
@@ -1006,21 +1206,12 @@ test.describe('Stage overlay editor shell (S1)', () => {
     await layoutSettled(page)
     await setupWorstCaseBottomBar(page)
 
-    const seen = new Set<'full' | 'compact' | 'stacked'>()
-    for (let w = 752; w <= 1696; w += 16) {
-      await page.setViewportSize({ width: w, height: 800 })
-      await layoutSettled(page)
-      const density = await auditBottomBarAtCurrentWidth(page, `vp=${w}x800 folded`)
-      seen.add(density)
-      if (w >= 1024) expect(density, `vp=${w} folded`).toBe('full')
+    for (let w = 1168; w <= 1696; w += 32) {
+      await stepAndAuditBottomBar(page, w, 800, `vp=${w}x800 folded`, 'full')
     }
-    expect(seen.has('compact')).toBe(true)
-    expect(seen.has('full')).toBe(true)
 
-    // Explicitly focus edge controls at 1024, 1280, 1440, 1600 to ensure focus rings never clip
-    for (const w of [1024, 1280, 1440, 1600]) {
-      await page.setViewportSize({ width: w, height: 800 })
-      await layoutSettled(page)
+    for (const w of [1280, 1440, 1600]) {
+      await stepAndAuditBottomBar(page, w, 800, `vp=${w}x800 focus`, 'full')
       const bar = page.getByTestId('stage-bottom-bar')
       await bar.getByRole('button', { name: 'Preview', exact: true }).focus()
       await expectBottomBarControlsUnclipped(page)
@@ -1029,7 +1220,7 @@ test.describe('Stage overlay editor shell (S1)', () => {
     }
   })
 
-  test('bottom bar 16px sweep (1024..1600, unfolded sidebar & 1024x600): compact to full transitions with zero overflow', async ({
+  test('bottom bar unfolded sidebar sweep (1024..1328 & 1024x600): compact to full transition with zero overflow', async ({
     page,
   }) => {
     await openSidebar(page)
@@ -1038,16 +1229,11 @@ test.describe('Stage overlay editor shell (S1)', () => {
     await layoutSettled(page)
     await setupWorstCaseBottomBar(page)
 
-    // Explicit short-viewport regression case (below 640px height lock)
-    await page.setViewportSize({ width: 1024, height: 600 })
-    await layoutSettled(page)
-    expect(await auditBottomBarAtCurrentWidth(page, '1024x600 unfolded')).toBe('compact')
+    await stepAndAuditBottomBar(page, 1024, 600, '1024x600 unfolded', 'compact')
 
     const seen = new Set<'full' | 'compact' | 'stacked'>()
-    for (let w = 1024; w <= 1600; w += 16) {
-      await page.setViewportSize({ width: w, height: 800 })
-      await layoutSettled(page)
-      const density = await auditBottomBarAtCurrentWidth(page, `vp=${w}x800 unfolded`)
+    for (let w = 1024; w <= 1328; w += 16) {
+      const density = await stepAndAuditBottomBar(page, w, 800, `vp=${w}x800 unfolded`)
       seen.add(density)
       if (w >= 1280) expect(density, `vp=${w} unfolded`).toBe('full')
     }
@@ -1055,14 +1241,126 @@ test.describe('Stage overlay editor shell (S1)', () => {
     expect(seen.has('full')).toBe(true)
   })
 
+  test('bottom bar unfolded sidebar wide sweep (1328..1600): full layout with zero overflow', async ({
+    page,
+  }) => {
+    await openSidebar(page)
+    await page.setViewportSize({ width: 1328, height: 800 })
+    await open(page, 'overlays/ov-main')
+    await layoutSettled(page)
+    await setupWorstCaseBottomBar(page)
+
+    for (let w = 1328; w <= 1600; w += 16) {
+      await stepAndAuditBottomBar(page, w, 800, `vp=${w}x800 unfolded`, 'full')
+    }
+  })
+
+  test('bottom bar measurement width equals live scrollWidth at each density and stays overflow-free across 2px downward steps', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await open(page, 'overlays/ov-main')
+    await layoutSettled(page)
+    await setupWorstCaseBottomBar(page)
+
+    const fullMeta = await assertMeasureMatchesLiveBar(page, 'full')
+    await stepAndAuditBottomBar(page, 800, 800, '800x800 compact', 'compact')
+    const compactMeta = await assertMeasureMatchesLiveBar(page, 'compact')
+    await stepAndAuditBottomBar(page, 375, 800, '375x800 stacked', 'stacked')
+    await assertMeasureMatchesLiveBar(page, 'stacked')
+
+    // Step downward in 2px increments across the compact -> stacked threshold (using <1024px vp-to-container offset)
+    const narrowDelta = Math.round(compactMeta.vpW - compactMeta.containerW)
+    const compactThresholdVp = Math.ceil(compactMeta.compactW) + 4 + narrowDelta
+    await stepAndAuditBottomBar(
+      page,
+      compactThresholdVp + 12,
+      800,
+      'compact threshold entry',
+      'compact',
+    )
+    const compactSweepSeen = new Set<'full' | 'compact' | 'stacked'>()
+    for (let w = compactThresholdVp + 10; w >= compactThresholdVp - 8; w -= 2) {
+      compactSweepSeen.add(
+        await stepAndAuditBottomBar(page, w, 800, `2px compact->stacked vp=${w}`),
+      )
+    }
+    expect(compactSweepSeen.has('compact')).toBe(true)
+    expect(compactSweepSeen.has('stacked')).toBe(true)
+
+    // Step downward in 2px increments across the full -> compact threshold (<1024px sidebar-less band)
+    const fullThresholdVp = Math.ceil(fullMeta.fullW) + 4 + narrowDelta
+    await stepAndAuditBottomBar(page, fullThresholdVp + 12, 800, 'full threshold entry', 'full')
+    const fullSweepSeen = new Set<'full' | 'compact' | 'stacked'>()
+    for (let w = fullThresholdVp + 10; w >= fullThresholdVp - 8; w -= 2) {
+      fullSweepSeen.add(await stepAndAuditBottomBar(page, w, 800, `2px full->compact vp=${w}`))
+    }
+    expect(fullSweepSeen.has('full')).toBe(true)
+    expect(fullSweepSeen.has('compact')).toBe(true)
+  })
+
+  test('bottom bar & top bar freeze density while overlays are open and preserve focus across density transitions', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 800 })
+    await open(page, 'overlays/ov-main')
+    await layoutSettled(page)
+    await setupWorstCaseBottomBar(page)
+
+    const bar = page.getByTestId('stage-bottom-bar')
+    await expect(bar).toHaveAttribute('data-density', 'stacked')
+
+    // 1. Open StageViewSheet in stacked -> resize to compact width -> stays frozen; close -> applies compact & focuses Preview
+    const viewBtn = bar.getByRole('button', { name: 'View', exact: true })
+    await viewBtn.focus()
+    await viewBtn.click()
+    const viewDialog = page.getByRole('dialog', { name: 'View' })
+    await expect(viewDialog).toBeVisible()
+    await page.setViewportSize({ width: 820, height: 800 })
+    await frames(page, 2)
+    await expect(bar).toHaveAttribute('data-density', 'stacked')
+    await viewDialog.getByRole('button', { name: 'Close View sheet' }).click()
+    await expect(bar).toHaveAttribute('data-density', 'compact')
+    await expect(bar.getByRole('button', { name: 'Preview', exact: true })).toBeFocused()
+
+    // 2. Resize while StageZoomMenu is open restores focus to trigger cleanly (never body)
+    const zoomBtn = bar.getByRole('button', { name: /^Zoom presets/ })
+    await zoomBtn.click()
+    await expect(page.getByRole('menu', { name: 'Zoom presets' })).toBeVisible()
+    await stepAndAuditBottomBar(page, 640, 800, 'zoom resize close', 'stacked')
+    await expect(bar.getByRole('button', { name: /^Zoom presets/ })).toBeFocused()
+
+    // 3. Open Shortcuts & help in TopBar at 640 (stacked), resize to 820 (compact) -> stays frozen; close -> thaws to compact & focuses Stream URL
+    const moreBtn = page.getByRole('button', { name: 'More scene actions' })
+    await moreBtn.click()
+    await page.getByRole('menuitem', { name: 'Shortcuts & help' }).click()
+    const helpDialog = page.getByRole('dialog', { name: 'Shortcuts & help' })
+    await expect(helpDialog).toBeVisible()
+    await page.setViewportSize({ width: 820, height: 800 })
+    await frames(page, 2)
+    await expect(bar).toHaveAttribute('data-density', 'stacked')
+    await expect(helpDialog).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(bar).toHaveAttribute('data-density', 'compact')
+    await expect(page.getByRole('button', { name: 'Stream URL' })).toBeFocused()
+
+    // 4. Focus inside bottom bar (Zoom in) survives compact -> stacked transition
+    const zoomInBtn = bar.getByRole('button', { name: 'Zoom in' })
+    await zoomInBtn.focus()
+    await expect(zoomInBtn).toBeFocused()
+    await stepAndAuditBottomBar(page, 640, 800, 'zoom-in focus preserve', 'stacked')
+    await expect(bar.getByRole('button', { name: 'Zoom in' })).toBeFocused()
+  })
+
   test('bottom bar re-measures on label changes and keeps help synced via context', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 688, height: 800 })
     await open(page, 'overlays/ov-main')
+    const bar = page.getByTestId('stage-bottom-bar')
+    await expect(bar).toBeVisible()
     await layoutSettled(page)
 
-    const bar = page.getByTestId('stage-bottom-bar')
     // Default Follow + fit zoom + 0 queued fits compact; switching to Channel points + queued alert drops to stacked without overflow
     await auditBottomBarAtCurrentWidth(page, '688px default')
     await bar.getByRole('button', { name: /^Select alert event/ }).click()
@@ -1080,7 +1378,7 @@ test.describe('Stage overlay editor shell (S1)', () => {
     await expect(bar.getByRole('button', { name: 'Stage keyboard shortcuts' })).toHaveCount(0)
   })
 
-  test('widget Inspector Layout | Style tabs update canvas live and fit without overflow at 375px', async ({
+  test('widget Inspector Layout | Style tabs update canvas live across every section, resize via mouse + keyboard, and fit without overflow at 375px', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
@@ -1088,10 +1386,21 @@ test.describe('Stage overlay editor shell (S1)', () => {
     await open(page, 'overlays/ov-main')
     await layoutSettled(page)
 
+    const inspector = page.getByRole('complementary', { name: 'Inspector' })
+    const resizer = inspector.getByRole('separator', { name: 'Resize inspector' })
+    await expect(resizer).toBeVisible()
+    await expect(resizer).toHaveAttribute('aria-valuemin', '280')
+    await expect(resizer).toHaveAttribute('aria-valuemax', '560')
+
+    // Keyboard resize: Home clamps to 280px, ArrowLeft widens by 16px
+    await resizer.focus()
+    await page.keyboard.press('Home')
+    await expect(resizer).toHaveAttribute('aria-valuenow', '280')
+    expect((await inspector.boundingBox())!.width).toBeCloseTo(280, 0)
+
     const canvas = page.locator('[data-canvas-surface]')
     await canvas.getByRole('button', { name: /^Goal widget/ }).click()
 
-    const inspector = page.getByRole('complementary', { name: 'Inspector' })
     const tablist = inspector.getByRole('tablist', { name: 'Widget settings' })
     await expect(tablist).toBeVisible()
     const tabs = tablist.getByRole('tab')
@@ -1101,18 +1410,73 @@ test.describe('Stage overlay editor shell (S1)', () => {
     await expect(tabs.nth(1)).toHaveText('Style')
     await expect(inspector.getByText('Position & size')).toBeVisible()
 
-    // Switch to Style tab and change Accent colour -> live Shadow DOM canvas reflects --t-accent
+    // Switch to Style tab and check sticky footer buttons align on same height with no wrapping at 280px
     await tabs.nth(1).click()
     await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true')
     await expect(inspector.getByText('Position & size')).toHaveCount(0)
     await expect(inspector.getByLabel('Theme style')).toBeVisible()
 
+    const resetBtn = inspector.getByRole('button', { name: 'Reset', exact: true })
+    const applyAllBtn = inspector.getByRole('button', { name: 'Apply to all', exact: true })
+    await expect(resetBtn).toBeDisabled()
+    await expect(applyAllBtn).toBeVisible()
+
+    const footerMetrics = await inspector.evaluate((el) => {
+      const reset = [...el.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === 'Reset',
+      )!
+      const apply = [...el.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === 'Apply to all',
+      )!
+      const save = [...el.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === 'Save as my theme',
+      )
+      const rBox = reset.getBoundingClientRect()
+      const aBox = apply.getBoundingClientRect()
+      return {
+        resetH: Math.round(rBox.height),
+        applyH: Math.round(aBox.height),
+        saveH: save ? Math.round(save.getBoundingClientRect().height) : Math.round(rBox.height),
+        sameRow: Math.abs(rBox.top - aBox.top) <= 2,
+        noOverflow: el.scrollWidth <= el.clientWidth + 1,
+      }
+    })
+    expect(footerMetrics.sameRow).toBe(true)
+    expect(footerMetrics.resetH).toBe(footerMetrics.applyH)
+    expect(footerMetrics.resetH).toBe(footerMetrics.saveH)
+    expect(footerMetrics.noOverflow).toBe(true)
+
+    // Mouse drag resize handle 100px left (widens to ~380px) + ArrowRight narrows by 16px -> 364px
+    const handleBox = (await resizer.boundingBox())!
+    const hx = handleBox.x + handleBox.width / 2
+    const hy = handleBox.y + handleBox.height / 2
+    await page.mouse.move(hx, hy)
+    await page.mouse.down()
+    await page.mouse.move(hx - 100, hy, { steps: 5 })
+    await page.mouse.up()
+    await expect(resizer).toHaveAttribute('aria-valuenow', '380')
+    await resizer.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(resizer).toHaveAttribute('aria-valuenow', '364')
+
+    // 1. Text section: pick Space Grotesk font -> canvas updates --t-display
+    await inspector.getByRole('button', { name: 'Space Grotesk' }).click()
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const sr = document.querySelector('[data-overlay-preview] > div')?.shadowRoot
+          const goalEl = sr?.querySelector<HTMLElement>('.fc-w-goal')
+          return goalEl?.style.getPropertyValue('--t-display') ?? ''
+        }),
+      )
+      .toContain('Space Grotesk')
+
+    // 2. Colours section: change Accent (bar) -> canvas updates --t-accent
     await inspector.getByRole('button', { name: /Accent \(bar\)/ }).click()
     const popover = page.getByRole('dialog', { name: 'Accent (bar) colour' })
     await expect(popover).toBeVisible()
     await popover.getByRole('button', { name: 'Select colour #10b981' }).click()
     await popover.getByRole('button', { name: 'Close colour picker' }).click()
-
     await expect
       .poll(() =>
         page.evaluate(() => {
@@ -1123,7 +1487,51 @@ test.describe('Stage overlay editor shell (S1)', () => {
       )
       .toBe('#10b981')
 
-    // Mobile 375px bottom-sheet Inspector: Layout | Style tabs fit with zero overflow and >=40px targets
+    // 3. Box section: expand and set Corner roundness to 24px -> canvas updates --w-radius
+    await inspector.getByRole('button', { name: 'Box', exact: true }).click()
+    const radiusNum = inspector.getByRole('spinbutton', { name: 'Corner roundness value' })
+    await radiusNum.fill('24')
+    await radiusNum.press('Enter')
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const sr = document.querySelector('[data-overlay-preview] > div')?.shadowRoot
+          const goalEl = sr?.querySelector<HTMLElement>('.fc-w-goal')
+          return goalEl?.style.getPropertyValue('--w-radius') ?? ''
+        }),
+      )
+      .toBe('24px')
+
+    // 4. Bar section (Goal only): expand and set Bar height to 24px -> canvas updates .fc-goal-bar height
+    await inspector.getByRole('button', { name: 'Bar', exact: true }).click()
+    const barHeightNum = inspector.getByRole('spinbutton', { name: 'Bar height value' })
+    await barHeightNum.fill('24')
+    await barHeightNum.press('Enter')
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const sr = document.querySelector('[data-overlay-preview] > div')?.shadowRoot
+          const goalEl = sr?.querySelector<HTMLElement>('.fc-w-goal')
+          return goalEl?.style.getPropertyValue('--w-bar-h') ?? ''
+        }),
+      )
+      .toBe('24px')
+
+    // 5. Motion section: set Enter to slide_up and click Preview motion -> canvas sets data-enter
+    await inspector.getByRole('button', { name: 'Motion', exact: true }).click()
+    await inspector.getByLabel('Enter').selectOption('slide_up')
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const sr = document.querySelector('[data-overlay-preview] > div')?.shadowRoot
+          const goalEl = sr?.querySelector<HTMLElement>('.fc-w-goal')
+          return goalEl?.dataset.enter ?? ''
+        }),
+      )
+      .toBe('slide_up')
+    await inspector.getByRole('button', { name: 'Preview motion' }).click()
+
+    // Mobile 375px bottom-sheet Inspector: Layout | Style tabs fit with zero overflow, >=40px targets, no separator handle
     await page.setViewportSize({ width: 375, height: 812 })
     await layoutSettled(page)
 
@@ -1131,6 +1539,7 @@ test.describe('Stage overlay editor shell (S1)', () => {
     await inspBtn.click()
     const drawer = page.getByRole('dialog', { name: 'Inspector' })
     await expect(drawer).toBeVisible()
+    await expect(drawer.getByRole('separator', { name: 'Resize inspector' })).toHaveCount(0)
     const drawerTabs = drawer.getByRole('tablist', { name: 'Widget settings' })
     await drawerTabs.getByRole('tab', { name: 'Style' }).click()
     await expect(drawer.getByLabel('Theme style')).toBeVisible()

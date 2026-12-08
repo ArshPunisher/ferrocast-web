@@ -21,7 +21,13 @@ import { StageEditor } from './StageEditor'
 const previewFrames: Array<{ key: number; alert: RenderedAlert }> = []
 
 vi.mock('../AlertStage', () => ({
-  OverlayPreview: ({ testAlert }: { testAlert?: { key: number; alert: RenderedAlert } | null }) => {
+  OverlayPreview: ({
+    testAlert,
+    motionPreview,
+  }: {
+    testAlert?: { key: number; alert: RenderedAlert } | null
+    motionPreview?: { id: string; seq: number } | null
+  }) => {
     if (testAlert && !previewFrames.some((f) => f.key === testAlert.key)) {
       previewFrames.push(testAlert)
     }
@@ -30,6 +36,8 @@ vi.mock('../AlertStage', () => ({
         data-overlay-preview
         data-test-alert-key={testAlert?.key ?? ''}
         data-test-alert-title={testAlert?.alert.title ?? ''}
+        data-motion-preview-id={motionPreview?.id ?? ''}
+        data-motion-preview-seq={motionPreview?.seq ?? ''}
       />
     )
   },
@@ -525,7 +533,8 @@ describe('StageEditor', () => {
     await flush()
     expect(client.queueClear).toHaveBeenCalledTimes(1)
     expect(useLive.getState().queue?.waiting).toEqual([])
-    expect(document.getElementById(clearDescId!)?.textContent).toBe('Clear queue')
+    expect(clearBtn.getAttribute('aria-describedby')).toBeNull()
+    expect(document.getElementById(clearDescId!)).toBeNull()
   })
 
   it('renders empty card outside viewport and opens AddPanel with search focus', async () => {
@@ -1634,8 +1643,8 @@ describe('StageEditor', () => {
       'solid_minimal',
     )
 
-    // Apply to all widgets copies style onto unlocked Chat, skips locked Label & Alerts in ONE undo step
-    await act(async () => findButton(inspector, 'Apply to all widgets').click())
+    // Apply to all copies sparse overrides onto unlocked Chat, skips locked Label & Alerts in ONE undo step
+    await act(async () => findButton(inspector, 'Apply to all').click())
     const chatAfter = latestWidgets[1] as Extract<Widget, { kind: 'chat' }>
     const lockedLabelAfter = latestWidgets[2] as Extract<Widget, { kind: 'label' }>
     const alertsAfter = latestWidgets[3] as Extract<Widget, { kind: 'alerts' }>
@@ -1645,14 +1654,17 @@ describe('StageEditor', () => {
     expect(lockedLabelAfter.config.style?.accent).toBe('#0369a1')
     expect(alertsAfter.config.style).toBeUndefined()
 
-    // One undo reverts Apply to all widgets cleanly
+    // One undo reverts Apply to all cleanly
     await act(async () => findButton(host, /^Undo/).click())
     expect((latestWidgets[1] as Extract<Widget, { kind: 'chat' }>).config.style).toBeUndefined()
     expect((latestWidgets[0] as Extract<Widget, { kind: 'goal' }>).config.style?.accent).toBe(
       '#f26b1d',
     )
 
-    // Save as my theme creates WidgetDesign and selects it under My themes
+    // Save as my theme creates WidgetDesign and selects it under My themes WITHOUT pushing an extra undo step
+    const undoCountBeforeSave = (latestWidgets[0] as Extract<Widget, { kind: 'goal' }>).config.style
+      ?.accent
+    expect(undoCountBeforeSave).toBe('#f26b1d')
     const setVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
     await act(async () => findButton(inspector, 'Save as my theme').click())
     const saveDialog = document.body.querySelector<HTMLDialogElement>(
@@ -1670,15 +1682,92 @@ describe('StageEditor', () => {
     expect(validateDesign(createDesign.mock.calls[0]![0]!)).toBeNull()
     expect(styleSelect.value).toBe('design:user.theme-1')
 
+    // Undo after Save immediately undoes the prior style edit (accent -> undefined) rather than a phantom save step
+    await act(async () => findButton(host, /^Undo/).click())
+    expect(
+      (latestWidgets[0] as Extract<Widget, { kind: 'goal' }>).config.style?.accent,
+    ).toBeUndefined()
+
+    // Preview motion button wires through StageEditor -> Canvas -> OverlayPreview
+    const motionToggle = [
+      ...inspector.querySelectorAll<HTMLButtonElement>('button[aria-expanded]'),
+    ].find((b) => b.textContent?.trim() === 'Motion')!
+    await act(async () => motionToggle.click())
+    await act(async () => findButton(inspector, 'Preview motion').click())
+    const previewNode = host.querySelector<HTMLElement>('[data-overlay-preview]')!
+    expect(previewNode.getAttribute('data-motion-preview-id')).toBe('g1')
+    expect(previewNode.getAttribute('data-motion-preview-seq')).toBe('1')
+
     // Locked widget is read-only on Style tab
     const labelBtn = host.querySelector<HTMLElement>('[role="button"][aria-label^="Label widget"]')!
     await act(async () => {
       labelBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
     })
     expect(inspector.textContent).toContain('This layer is locked')
-    expect(findButton(inspector, 'Reset to theme').disabled).toBe(true)
-    expect(findButton(inspector, 'Apply to all widgets').disabled).toBe(true)
+    expect(findButton(inspector, 'Reset').disabled).toBe(true)
+    expect(findButton(inspector, 'Apply to all').disabled).toBe(true)
     expect(findButton(inspector, 'Save as my theme').disabled).toBe(true)
+  })
+
+  it('supports resizing desktop Inspector via pointer drag and keyboard Arrows with localStorage persistence, and hides separator in mobile drawer', async () => {
+    setViewportWidth(1440)
+    window.localStorage.setItem('ferrocast.stage.inspectorWidth', '340')
+    const { host, Harness } = renderStageHarness()
+    await act(async () => root!.render(<Harness />))
+
+    const inspector = host.querySelector<HTMLElement>('aside[aria-label="Inspector"]')!
+    const handle = inspector.querySelector<HTMLElement>(
+      '[role="separator"][aria-label="Resize inspector"]',
+    )!
+    expect(handle).toBeTruthy()
+    expect(handle.getAttribute('aria-orientation')).toBe('vertical')
+    expect(handle.getAttribute('aria-valuemin')).toBe('280')
+    expect(handle.getAttribute('aria-valuemax')).toBe('560')
+    expect(handle.getAttribute('aria-valuenow')).toBe('340')
+    expect(inspector.style.width).toBe('340px')
+
+    // Keyboard ArrowLeft widens inspector, ArrowRight narrows, End clamps to 560, Home clamps to 280
+    await act(async () => {
+      handle.focus()
+      handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+    })
+    expect(handle.getAttribute('aria-valuenow')).toBe('356')
+    expect(inspector.style.width).toBe('356px')
+    expect(window.localStorage.getItem('ferrocast.stage.inspectorWidth')).toBe('356')
+
+    await act(async () => {
+      handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    })
+    expect(handle.getAttribute('aria-valuenow')).toBe('560')
+    await act(async () => {
+      handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
+    })
+    expect(handle.getAttribute('aria-valuenow')).toBe('280')
+
+    // Pointer drag left widens (dx = -100 -> +100 width -> 380px)
+    await act(async () => {
+      handle.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 1100 }),
+      )
+      window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 1000 }))
+      window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: 1000 }))
+    })
+    expect(handle.getAttribute('aria-valuenow')).toBe('380')
+    expect(inspector.style.width).toBe('380px')
+    expect(window.localStorage.getItem('ferrocast.stage.inspectorWidth')).toBe('380')
+
+    // Compact mobile viewport drawer omits resize separator handle
+    setViewportWidth(375)
+    await act(async () => root?.unmount())
+    root = createRoot(host)
+    await act(async () => root!.render(<Harness />))
+    await act(async () => findButton(host, /^Inspector$/).click())
+    const drawer = document.body.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Inspector"]',
+    )!
+    expect(drawer).toBeTruthy()
+    expect(drawer.querySelector('[role="separator"][aria-label="Resize inspector"]')).toBeNull()
+    window.localStorage.clear()
   })
 
   it('auto-clears testAlert after duration + exit so Alerts placeholder reappears and re-triggering restarts the timer', async () => {
@@ -1973,7 +2062,7 @@ describe('StageEditor', () => {
         })
       }
 
-      // Shrink below fullWidth + 2 (912): immediately drops to 'compact' (icon-only toggles, 'Send')
+      // Shrink below fullWidth + 4 (914): immediately drops to 'compact' (icon-only toggles, 'Send')
       await triggerResize(905)
       expect(bar().dataset.density).toBe('compact')
       expect(findButton(bar(), /^Send\d*$/).textContent?.trim()).toBe('Send1')
@@ -1981,15 +2070,15 @@ describe('StageEditor', () => {
       expect(findButton(host, 'Stage keyboard shortcuts')).toBeTruthy()
       expect(host.querySelector('button[aria-label="More scene actions"]')).toBeNull()
 
-      // Hysteresis (+8px): growing to 915 (912 <= 915 < 920) stays 'compact' without flicker
-      await triggerResize(915)
+      // Hysteresis (+8px): growing to 921 (914 <= 921 < 922) stays 'compact' without flicker
+      await triggerResize(921)
       expect(bar().dataset.density).toBe('compact')
 
-      // Crossing 912 + 8 = 920 upgrades back to 'full'
-      await triggerResize(920)
+      // Crossing 914 + 8 = 922 upgrades back to 'full'
+      await triggerResize(922)
       expect(bar().dataset.density).toBe('full')
 
-      // Shrink below compactWidth + 2 (682): drops to 'stacked' -> TopBar exposes ... menu + Shortcuts & help even at viewport 700px
+      // Shrink below compactWidth + 4 (684): drops to 'stacked' -> TopBar exposes ... menu + Shortcuts & help even at viewport 700px
       await triggerResize(670)
       expect(bar().dataset.density).toBe('stacked')
       expect(findButton(bar(), 'View')).toBeTruthy()
@@ -2004,17 +2093,17 @@ describe('StageEditor', () => {
         overflowMenu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
       })
 
-      // Hysteresis (+8px): growing to 686 (< 690) stays 'stacked'
-      await triggerResize(686)
+      // Hysteresis (+8px): growing to 691 (< 692) stays 'stacked'
+      await triggerResize(691)
       expect(bar().dataset.density).toBe('stacked')
 
-      // Growing to 690 (>= 682 + 8) upgrades to 'compact' and restores keyboard icon in bar
-      await triggerResize(690)
+      // Growing to 692 (>= 684 + 8) upgrades to 'compact' and restores keyboard icon in bar
+      await triggerResize(692)
       expect(bar().dataset.density).toBe('compact')
       expect(findButton(host, 'Stage keyboard shortcuts')).toBeTruthy()
       expect(host.querySelector('button[aria-label="More scene actions"]')).toBeNull()
 
-      // Label-change re-measurement: picking a longer alert event bumps compactWidth above 690 -> drops to 'stacked'
+      // Label-change re-measurement: picking a longer alert event bumps compactWidth above 692 -> drops to 'stacked'
       compactWidth = 696
       await pickMenuOption(
         findButton(bar(), /^Select alert event/),

@@ -39,6 +39,18 @@ export function StageViewSheet({
   const backdropRadioRefs = useRef<Array<HTMLButtonElement | null>>([])
   const backdropGroupLabelId = useId()
   const activeBackdrop = CANVAS_BACKDROPS.find((b) => b.id === backdrop) ?? CANVAS_BACKDROPS[0]!
+  const wasOpenRef = useRef(false)
+
+  useEffect(() => {
+    const wasOpen = wasOpenRef.current
+    wasOpenRef.current = open
+    if (!wasOpen || open) return
+    const opener = openerRef.current
+    const active = typeof document !== 'undefined' ? document.activeElement : null
+    if (opener && opener.isConnected && (!active || active === document.body)) {
+      opener.focus({ preventScroll: true })
+    }
+  }, [open, openerRef])
 
   useEffect(() => {
     if (!open) return

@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react'
 import {
   ArrowArcLeft,
   CaretLeft,
@@ -13,7 +20,7 @@ import type { Overlay } from '@ferrocast/api'
 import { Button, Dialog, Kbd, PopoverSurface, cx, findFocusableElements } from '@ferrocast/ui'
 import { href } from '../../lib/router'
 import { ObsIcon, SecretUrl } from '../obs'
-import { useStageBarDensity } from './stage-density'
+import { useStageBarDensity, useStageBarDensityFreeze } from './stage-density'
 import { focusInitialMenuItem, handleMenuListKeyDown } from './stage-menu'
 
 export interface StageTopBarProps {
@@ -87,16 +94,21 @@ export function StageTopBar({
   const isStacked = density === 'stacked'
   const [isMobile, setIsMobile] = useState(readIsMobile)
   const showMoreMenu = isMobile || isStacked
+  const showMoreMenuRef = useRef(showMoreMenu)
+  showMoreMenuRef.current = showMoreMenu
+
   const [urlOpen, setUrlOpen] = useState(false)
-  const [urlAnchor, setUrlAnchor] = useState<'button' | 'more'>('button')
   const [moreOpen, setMoreOpen] = useState(false)
   const [moreOpenFocus, setMoreOpenFocus] = useState<'first' | 'last'>('first')
   const [helpOpen, setHelpOpen] = useState(false)
 
+  const headerRef = useRef<HTMLElement>(null)
   const urlBtnRef = useRef<HTMLButtonElement>(null)
   const urlDialogRef = useRef<HTMLElement>(null)
   const moreBtnRef = useRef<HTMLButtonElement>(null)
   const moreMenuRef = useRef<HTMLElement>(null)
+  const focusedTopKeyRef = useRef<string | null>(null)
+  const wasHelpOpenRef = useRef(false)
 
   useEffect(() => {
     const sync = () => {
@@ -114,13 +126,77 @@ export function StageTopBar({
   }, [])
 
   useEffect(() => {
-    if (!showMoreMenu) setMoreOpen(false)
-    if (!isStacked) setHelpOpen(false)
-  }, [showMoreMenu, isStacked])
+    if (typeof document === 'undefined') return
+    const onFocusIn = (e: FocusEvent) => {
+      const t = e.target
+      if (!(t instanceof HTMLElement)) return
+      if (headerRef.current?.contains(t)) {
+        const key =
+          t.getAttribute('data-top-key') ??
+          t.closest<HTMLElement>('[data-top-key]')?.getAttribute('data-top-key') ??
+          null
+        focusedTopKeyRef.current = key
+        return
+      }
+      if (moreMenuRef.current?.contains(t) || urlDialogRef.current?.contains(t)) {
+        return
+      }
+      focusedTopKeyRef.current = null
+    }
+    document.addEventListener('focusin', onFocusIn, true)
+    return () => document.removeEventListener('focusin', onFocusIn, true)
+  }, [])
+
+  useEffect(() => {
+    const wasOpen = wasHelpOpenRef.current
+    wasHelpOpenRef.current = helpOpen
+    if (!wasOpen || helpOpen) return
+    const target = showMoreMenuRef.current
+      ? (moreBtnRef.current ?? urlBtnRef.current)
+      : (urlBtnRef.current ?? moreBtnRef.current)
+    const active = typeof document !== 'undefined' ? document.activeElement : null
+    if (target && target.isConnected && (!active || active === document.body)) {
+      target.focus({ preventScroll: true })
+    }
+  }, [helpOpen])
+
+  useStageBarDensityFreeze(moreOpen || urlOpen || helpOpen)
+
+  useEffect(() => {
+    if (!showMoreMenu && moreOpen) {
+      if (moreMenuRef.current?.contains(document.activeElement)) {
+        focusedTopKeyRef.current = 'more'
+      }
+      setMoreOpen(false)
+    }
+  }, [showMoreMenu, moreOpen])
+
+  const prevLayoutRef = useRef({ isMobile, showMoreMenu })
+  useLayoutEffect(() => {
+    const prev = prevLayoutRef.current
+    prevLayoutRef.current = { isMobile, showMoreMenu }
+    if (prev.isMobile === isMobile && prev.showMoreMenu === showMoreMenu) return
+    if (helpOpen || urlOpen || moreOpen) return
+    const key = focusedTopKeyRef.current
+    if (!key) return
+    const headerEl = headerRef.current
+    if (!headerEl) return
+    const active = typeof document !== 'undefined' ? document.activeElement : null
+    if (active && active !== document.body && headerEl.contains(active)) return
+    const nextKey =
+      key === 'more' && !showMoreMenu ? 'url' : key === 'url' && showMoreMenu ? 'more' : key
+    const target = headerEl.querySelector<HTMLElement>(`[data-top-key="${nextKey}"]`)
+    if (target && !(target as HTMLButtonElement).disabled) {
+      focusedTopKeyRef.current = nextKey
+      target.focus({ preventScroll: true })
+    }
+  }, [isMobile, showMoreMenu, helpOpen, urlOpen, moreOpen])
 
   const closeMoreMenu = (restoreFocus: boolean) => {
     setMoreOpen(false)
-    if (restoreFocus) moreBtnRef.current?.focus({ preventScroll: true })
+    if (restoreFocus) {
+      ;(moreBtnRef.current ?? urlBtnRef.current)?.focus({ preventScroll: true })
+    }
   }
 
   const handleMoreTriggerKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
@@ -154,6 +230,7 @@ export function StageTopBar({
     <div className="flex min-w-0 flex-1 items-center gap-1 sm:flex-initial sm:gap-2">
       <a
         href={href({ name: 'overlays' })}
+        data-top-key="back"
         className="fc-press inline-flex size-10 shrink-0 items-center justify-center rounded-[8px] text-icon hover:bg-surface-2 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none sm:size-7 sm:rounded-[6px]"
         aria-label="Back to overlays"
       >
@@ -189,6 +266,7 @@ export function StageTopBar({
       <button
         ref={layersButtonRef}
         type="button"
+        data-top-key="layers"
         aria-expanded={layersOpen}
         aria-controls="stage-layers-drawer"
         onClick={onToggleLayers}
@@ -209,6 +287,7 @@ export function StageTopBar({
       <button
         ref={inspectorButtonRef}
         type="button"
+        data-top-key="inspector"
         aria-expanded={inspectorOpen}
         aria-controls="stage-inspector-drawer"
         onClick={onToggleInspector}
@@ -250,6 +329,7 @@ export function StageTopBar({
           <Button
             size="xs"
             variant="outline"
+            data-top-key="retry"
             busy={saving}
             onClick={onSave}
             className="max-sm:h-10 max-sm:min-h-[40px] max-sm:rounded-[8px]! max-sm:px-3"
@@ -259,6 +339,7 @@ export function StageTopBar({
           <Button
             size="xs"
             variant="ghost"
+            data-top-key="discard"
             disabled={saving}
             onClick={onDiscard}
             className="max-sm:h-10 max-sm:min-h-[40px] max-sm:rounded-[8px]! max-sm:px-3"
@@ -275,6 +356,7 @@ export function StageTopBar({
             <Button
               size="xs"
               variant="outline"
+              data-top-key="save"
               busy={saving}
               onClick={onSave}
               icon={
@@ -294,10 +376,16 @@ export function StageTopBar({
             >
               <span>Unsaved</span>
             </span>
-            <Button size="xs" variant="ghost" disabled={saving} onClick={onDiscard}>
+            <Button
+              size="xs"
+              variant="ghost"
+              data-top-key="discard"
+              disabled={saving}
+              onClick={onDiscard}
+            >
               Discard
             </Button>
-            <Button size="xs" variant="outline" busy={saving} onClick={onSave}>
+            <Button size="xs" variant="outline" data-top-key="save" busy={saving} onClick={onSave}>
               Save
             </Button>
           </>
@@ -323,6 +411,7 @@ export function StageTopBar({
           <button
             ref={moreBtnRef}
             type="button"
+            data-top-key="more"
             aria-label="More scene actions"
             aria-haspopup="menu"
             aria-expanded={moreOpen}
@@ -339,7 +428,14 @@ export function StageTopBar({
 
           <PopoverSurface
             open={moreOpen}
-            onClose={(reason) => closeMoreMenu(reason === 'escape' || reason === 'tab')}
+            onClose={(reason) =>
+              closeMoreMenu(
+                reason === 'escape' ||
+                  reason === 'tab' ||
+                  (reason === 'resize' &&
+                    Boolean(moreMenuRef.current?.contains(document.activeElement))),
+              )
+            }
             anchorRef={moreBtnRef}
             surfaceRef={moreMenuRef}
             placement="bottom"
@@ -364,7 +460,6 @@ export function StageTopBar({
               role="menuitem"
               onClick={() => {
                 setMoreOpen(false)
-                setUrlAnchor('more')
                 setUrlOpen(true)
               }}
               className="flex min-h-[40px] w-full items-center gap-2 rounded-[7px] px-2.5 text-left text-[13px] font-medium text-text hover:bg-surface-3 focus-visible:bg-surface-3 focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none"
@@ -387,29 +482,33 @@ export function StageTopBar({
                 <span>Shortcuts &amp; help</span>
               </button>
             )}
-            <button
-              type="button"
-              role="menuitem"
-              disabled={(!dirty && !saveError) || saving}
-              onClick={() => {
-                closeMoreMenu(true)
-                onDiscard()
-              }}
-              className="flex min-h-[40px] w-full items-center gap-2 rounded-[7px] px-2.5 text-left text-[13px] font-medium text-text hover:bg-surface-3 focus-visible:bg-surface-3 focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              <ArrowArcLeft size={15} className="shrink-0 text-icon" aria-hidden="true" />
-              <span>Discard</span>
-            </button>
-            <div role="separator" className="my-1 h-px bg-line" />
-            <div
-              role="none"
-              className="flex items-center justify-between gap-3 px-2.5 pt-1 pb-0.5 text-[12px] text-text-3"
-            >
-              <span>Canvas</span>
-              <span className="font-mono text-[11.5px] font-semibold text-text tabular-nums">
-                {overlay.width} × {overlay.height}
-              </span>
-            </div>
+            {isMobile && (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={(!dirty && !saveError) || saving}
+                  onClick={() => {
+                    closeMoreMenu(true)
+                    onDiscard()
+                  }}
+                  className="flex min-h-[40px] w-full items-center gap-2 rounded-[7px] px-2.5 text-left text-[13px] font-medium text-text hover:bg-surface-3 focus-visible:bg-surface-3 focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <ArrowArcLeft size={15} className="shrink-0 text-icon" aria-hidden="true" />
+                  <span>Discard</span>
+                </button>
+                <div role="separator" className="my-1 h-px bg-line" />
+                <div
+                  role="none"
+                  className="flex items-center justify-between gap-3 px-2.5 pt-1 pb-0.5 text-[12px] text-text-3"
+                >
+                  <span>Canvas</span>
+                  <span className="font-mono text-[11.5px] font-semibold text-text tabular-nums">
+                    {overlay.width} × {overlay.height}
+                  </span>
+                </div>
+              </>
+            )}
           </PopoverSurface>
         </>
       )}
@@ -419,12 +518,12 @@ export function StageTopBar({
           ref={urlBtnRef}
           size="xs"
           variant="ghost"
+          data-top-key="url"
           icon={<LinkSimple size={14} />}
-          aria-expanded={urlOpen && urlAnchor === 'button'}
+          aria-expanded={urlOpen}
           aria-haspopup="dialog"
           onClick={() => {
             setMoreOpen(false)
-            setUrlAnchor('button')
             setUrlOpen((v) => !v)
           }}
         >
@@ -436,12 +535,17 @@ export function StageTopBar({
         open={urlOpen}
         onClose={(reason) => {
           setUrlOpen(false)
-          if (reason === 'escape') {
-            const target = urlAnchor === 'more' ? moreBtnRef.current : urlBtnRef.current
+          if (
+            reason === 'escape' ||
+            (reason === 'resize' && Boolean(urlDialogRef.current?.contains(document.activeElement)))
+          ) {
+            const target = showMoreMenuRef.current
+              ? (moreBtnRef.current ?? urlBtnRef.current)
+              : (urlBtnRef.current ?? moreBtnRef.current)
             target?.focus({ preventScroll: true })
           }
         }}
-        anchorRef={urlAnchor === 'more' ? moreBtnRef : urlBtnRef}
+        anchorRef={showMoreMenu ? moreBtnRef : urlBtnRef}
         surfaceRef={urlDialogRef}
         placement="bottom"
         align="end"
@@ -463,6 +567,7 @@ export function StageTopBar({
         <Button
           size="xs"
           variant="primary"
+          data-top-key="primary-cta"
           icon={<ObsIcon size={13} />}
           busy={addingToObs}
           onClick={onAddToObs}
@@ -474,6 +579,7 @@ export function StageTopBar({
         <Button
           size="xs"
           variant="primary"
+          data-top-key="primary-cta"
           onClick={onAddToStudio}
           className="max-sm:h-10 max-sm:min-h-[40px] max-sm:rounded-[8px]! max-sm:px-2.5 max-sm:text-[12.5px]"
         >
@@ -485,7 +591,10 @@ export function StageTopBar({
 
   return (
     <>
-      <header className="flex shrink-0 flex-wrap items-center gap-x-1 gap-y-1.5 rounded-panel border border-line bg-surface-1 px-2 py-1.5 shadow-1 sm:gap-x-3 sm:px-3">
+      <header
+        ref={headerRef}
+        className="flex shrink-0 flex-wrap items-center gap-x-1 gap-y-1.5 rounded-panel border border-line bg-surface-1 px-2 py-1.5 shadow-1 sm:gap-x-3 sm:px-3"
+      >
         {isMobile ? (
           <>
             <div className="flex w-full min-w-0 items-center gap-1">
@@ -510,7 +619,14 @@ export function StageTopBar({
         open={helpOpen}
         onClose={() => {
           setHelpOpen(false)
-          requestAnimationFrame(() => moreBtnRef.current?.focus({ preventScroll: true }))
+          requestAnimationFrame(() => {
+            const active = typeof document !== 'undefined' ? document.activeElement : null
+            if (active && active !== document.body) return
+            const target = showMoreMenuRef.current
+              ? (moreBtnRef.current ?? urlBtnRef.current)
+              : (urlBtnRef.current ?? moreBtnRef.current)
+            if (target?.isConnected) target.focus({ preventScroll: true })
+          })
         }}
         title="Shortcuts & help"
         size="sm"

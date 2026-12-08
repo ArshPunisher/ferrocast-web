@@ -1,4 +1,14 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { cx } from '@ferrocast/ui'
 
 export type StageBarDensity = 'full' | 'compact' | 'stacked'
@@ -6,6 +16,9 @@ export type StageBarDensity = 'full' | 'compact' | 'stacked'
 interface StageBarDensityContextValue {
   density: StageBarDensity
   setDensity?: (density: StageBarDensity) => void
+  frozen?: boolean
+  acquireFreeze?: (id: string) => void
+  releaseFreeze?: (id: string) => void
 }
 
 /**
@@ -33,11 +46,28 @@ export function StageBarDensityProvider({
   const [density, setDensity] = useState<StageBarDensity>(
     () => initialDensity ?? readFallbackStageBarDensity(),
   )
-  return (
-    <StageBarDensityContext.Provider value={{ density, setDensity }}>
-      {children}
-    </StageBarDensityContext.Provider>
+  const freezeIdsRef = useRef<Set<string>>(new Set())
+  const [frozen, setFrozen] = useState(false)
+
+  const acquireFreeze = useCallback((id: string) => {
+    if (!freezeIdsRef.current.has(id)) {
+      freezeIdsRef.current.add(id)
+      setFrozen(true)
+    }
+  }, [])
+
+  const releaseFreeze = useCallback((id: string) => {
+    if (freezeIdsRef.current.delete(id)) {
+      setFrozen(freezeIdsRef.current.size > 0)
+    }
+  }, [])
+
+  const value = useMemo<StageBarDensityContextValue>(
+    () => ({ density, setDensity, frozen, acquireFreeze, releaseFreeze }),
+    [density, frozen, acquireFreeze, releaseFreeze],
   )
+
+  return <StageBarDensityContext.Provider value={value}>{children}</StageBarDensityContext.Provider>
 }
 
 export function useStageBarDensity(): StageBarDensity {
@@ -48,6 +78,20 @@ export function useStageBarDensity(): StageBarDensity {
 export function useStageBarDensityControl(): StageBarDensityContextValue {
   const ctx = useContext(StageBarDensityContext)
   return ctx ?? { density: readFallbackStageBarDensity() }
+}
+
+/**
+ * Freezes automatic Stage bar density transitions while `active` is true (e.g. while a menu,
+ * popover, or modal dialog is open) so triggers and anchors never unmount mid-interaction.
+ */
+export function useStageBarDensityFreeze(active: boolean): void {
+  const id = useId()
+  const { acquireFreeze, releaseFreeze } = useStageBarDensityControl()
+  useEffect(() => {
+    if (!active || !acquireFreeze || !releaseFreeze) return
+    acquireFreeze(id)
+    return () => releaseFreeze(id)
+  }, [active, id, acquireFreeze, releaseFreeze])
 }
 
 export const STAGE_VIEW_TOGGLE_BASE = cx(
