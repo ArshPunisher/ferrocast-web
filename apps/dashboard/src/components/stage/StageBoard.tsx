@@ -24,6 +24,7 @@ export interface StageBoardProps {
   onFitScaleChange: (fitScale: number) => void
   state: OverlayState
   testAlert?: { key: number; alert: RenderedAlert } | null | undefined
+  motionPreview?: { id: string; seq: number } | null | undefined
   /** The media library, so pictures and videos in the live view load their own files. */
   media?: Media[] | null | undefined
   canvasRef?: RefObject<HTMLDivElement | null> | undefined
@@ -52,6 +53,7 @@ export function StageBoard({
   onFitScaleChange,
   state,
   testAlert,
+  motionPreview,
   media,
   canvasRef,
   className,
@@ -156,6 +158,7 @@ export function StageBoard({
               backdrop={backdrop}
               showDimensionBadge
               testAlert={testAlert}
+              motionPreview={motionPreview}
               media={media}
             />
           </div>

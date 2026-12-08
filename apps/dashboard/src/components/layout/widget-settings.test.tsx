@@ -18,11 +18,15 @@ const unmountRoot = async () => {
 function Harness({
   initial,
   themes = [],
+  tab = 'all',
   onSpyChange,
+  onPreviewMotion,
 }: {
   initial: Widget
   themes?: Theme[]
-  onSpyChange: (next: Widget) => void
+  tab?: 'all' | 'layout' | 'style'
+  onSpyChange: (next: Widget, opts?: { merge?: boolean }) => void
+  onPreviewMotion?: (() => void) | undefined
 }) {
   const [w, setW] = useState<Widget>(initial)
   return (
@@ -30,19 +34,25 @@ function Harness({
       w={w}
       themes={themes}
       goals={[]}
-      onChange={(next) => {
+      tab={tab}
+      onChange={(next, opts) => {
         setW(next)
-        onSpyChange(next)
+        onSpyChange(next, opts)
       }}
       onRemove={() => {}}
       onGoalCreated={() => {}}
+      onPreviewMotion={onPreviewMotion}
     />
   )
 }
 
-async function mountSettings(initial: Widget, themes: Theme[] = []) {
+async function mountSettings(
+  initial: Widget,
+  themes: Theme[] = [],
+  opts: { tab?: 'all' | 'layout' | 'style'; onPreviewMotion?: () => void } = {},
+) {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  const onSpyChange = vi.fn<(next: Widget) => void>()
+  const onSpyChange = vi.fn<(next: Widget, callOpts?: { merge?: boolean }) => void>()
   const client = {
     createGoal: vi.fn(),
   }
@@ -53,7 +63,13 @@ async function mountSettings(initial: Widget, themes: Theme[] = []) {
   await act(async () => {
     root!.render(
       <>
-        <Harness initial={initial} themes={themes} onSpyChange={onSpyChange} />
+        <Harness
+          initial={initial}
+          themes={themes}
+          tab={opts.tab ?? 'all'}
+          onSpyChange={onSpyChange}
+          onPreviewMotion={opts.onPreviewMotion}
+        />
         <Toaster />
       </>,
     )
@@ -433,7 +449,11 @@ describe('WidgetStylePanel rules, colour popover, Custom detection, and reset', 
     expect(afterSize.config.style?.font_size).toBe(120)
     expect(validateWidgetStyle(afterSize.config.style)).toBeNull()
 
-    // Corner roundness clamps to [0..64]
+    // Corner roundness in Box section clamps to [0..64]
+    const boxToggle = [...el.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')].find(
+      (b) => b.textContent?.trim() === 'Box',
+    )!
+    await act(async () => boxToggle.click())
     const radNum = el.querySelector<HTMLInputElement>(
       'input[aria-label="Corner roundness value"]',
     )!
@@ -445,6 +465,7 @@ describe('WidgetStylePanel rules, colour popover, Custom detection, and reset', 
     })
     const afterRad = onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>
     expect(afterRad.config.style?.radius).toBe(64)
+    expect(onSpyChange.mock.calls.at(-1)?.[1]).toEqual({ merge: true })
     expect(validateWidgetStyle(afterRad.config.style)).toBeNull()
 
     // Toggle ALL CAPS switch ON
@@ -516,14 +537,228 @@ describe('WidgetStylePanel rules, colour popover, Custom detection, and reset', 
     expect(afterCustomFont.config.style?.font).toBe('Orbitron')
     expect(validateWidgetStyle(afterCustomFont.config.style)).toBeNull()
 
-    // Reset to theme reverts back to unmodified Clean glass preset
+    // Reset reverts back to unmodified Clean glass preset and disables itself when clean
     const resetBtn = [...el.querySelectorAll<HTMLButtonElement>('button')].find(
-      (b) => b.textContent?.trim() === 'Reset to theme',
+      (b) => b.textContent?.trim() === 'Reset',
     )!
+    expect(resetBtn.disabled).toBe(false)
     await act(async () => resetBtn.click())
     const afterReset = onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>
     expect(afterReset.config.style?.variant).toBe('clean_glass')
-    expect(afterReset.config.style?.accent).toBe('#0369a1')
+    expect(afterReset.config.style?.accent).toBeUndefined()
     expect(styleSelect.value).toBe('builtin.clean-glass')
+    expect(resetBtn.disabled).toBe(true)
+  })
+
+  it('writes new Title/Numbers, Box, Bar, and Motion controls within engine bounds and triggers Preview motion', async () => {
+    const goalWidget: Widget = {
+      id: 'w-goal-new',
+      kind: 'goal',
+      x: 40,
+      y: 40,
+      w: 460,
+      h: 108,
+      config: { goal_id: 'g1', theme: DEFAULT_THEME },
+    }
+    const previewSpy = vi.fn()
+    const { el, onSpyChange } = await mountSettings(goalWidget, [], {
+      tab: 'style',
+      onPreviewMotion: previewSpy,
+    })
+    const setVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    const findSection = (name: string) =>
+      [...el.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')].find(
+        (b) => b.textContent?.trim() === name,
+      )!
+
+    // Bricolage Grotesque replaces Poppins in quick fonts
+    const fontBtns = [...el.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Font"] button')]
+    expect(fontBtns.some((b) => b.textContent?.includes('Bricolage Grotesque'))).toBe(true)
+    expect(fontBtns.some((b) => b.textContent?.includes('Poppins'))).toBe(false)
+
+    // Title & Numbers controls inside Text section
+    const titleFontSel = el.querySelector<HTMLSelectElement>(
+      `#${[...el.querySelectorAll('label')].find((l) => l.textContent === 'Title font')!.getAttribute('for')!}`,
+    )!
+    await act(async () => {
+      titleFontSel.value = 'Cinzel'
+      titleFontSel.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect((onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style?.title_font).toBe('Cinzel')
+
+    const titleSize = el.querySelector<HTMLInputElement>('input[aria-label="Title size value"]')!
+    await act(async () => {
+      titleSize.focus()
+      setVal.call(titleSize, '200')
+      titleSize.dispatchEvent(new Event('change', { bubbles: true }))
+      titleSize.blur()
+    })
+    expect((onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style?.title_size).toBe(120)
+
+    const valSize = el.querySelector<HTMLInputElement>('input[aria-label="Numbers size value"]')!
+    await act(async () => {
+      valSize.focus()
+      setVal.call(valSize, '2')
+      valSize.dispatchEvent(new Event('change', { bubbles: true }))
+      valSize.blur()
+    })
+    expect((onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style?.value_size).toBe(8)
+
+    // Box section: border_width (0..8), shadow (soft|strong|none), outline_width (0..4)
+    await act(async () => findSection('Box').click())
+    const borderW = el.querySelector<HTMLInputElement>('input[aria-label="Border width value"]')!
+    await act(async () => {
+      borderW.focus()
+      setVal.call(borderW, '20')
+      borderW.dispatchEvent(new Event('change', { bubbles: true }))
+      borderW.blur()
+    })
+    expect((onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style?.border_width).toBe(8)
+
+    const strongBtn = [
+      ...el.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Shadow"] button'),
+    ].find((b) => b.textContent?.trim() === 'Strong')!
+    await act(async () => strongBtn.click())
+    expect((onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style?.shadow).toBe('strong')
+
+    const outlineW = el.querySelector<HTMLInputElement>('input[aria-label="Outline width value"]')!
+    await act(async () => {
+      outlineW.focus()
+      setVal.call(outlineW, '9')
+      outlineW.dispatchEvent(new Event('change', { bubbles: true }))
+      outlineW.blur()
+    })
+    expect((onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style?.outline_width).toBe(4)
+
+    // Bar section (goal only): bar_height (2..40)
+    await act(async () => findSection('Bar').click())
+    const barH = el.querySelector<HTMLInputElement>('input[aria-label="Bar height value"]')!
+    await act(async () => {
+      barH.focus()
+      setVal.call(barH, '99')
+      barH.dispatchEvent(new Event('change', { bubbles: true }))
+      barH.blur()
+    })
+    expect((onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style?.bar_height).toBe(40)
+
+    // Motion section: enter, exit, anim_ms (100..2000), Preview motion button
+    await act(async () => findSection('Motion').click())
+    const enterSel = el.querySelector<HTMLSelectElement>(
+      `#${[...el.querySelectorAll('label')].find((l) => l.textContent === 'Enter')!.getAttribute('for')!}`,
+    )!
+    await act(async () => {
+      enterSel.value = 'slide_up'
+      enterSel.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const exitSel = el.querySelector<HTMLSelectElement>(
+      `#${[...el.querySelectorAll('label')].find((l) => l.textContent === 'Exit')!.getAttribute('for')!}`,
+    )!
+    await act(async () => {
+      exitSel.value = 'zoom'
+      exitSel.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const speedInput = el.querySelector<HTMLInputElement>('input[aria-label="Speed value"]')!
+    await act(async () => {
+      speedInput.focus()
+      setVal.call(speedInput, '9999')
+      speedInput.dispatchEvent(new Event('change', { bubbles: true }))
+      speedInput.blur()
+    })
+    const latest = onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>
+    expect(latest.config.style?.enter).toBe('slide_up')
+    expect(latest.config.style?.exit).toBe('zoom')
+    expect(latest.config.style?.anim_ms).toBe(2000)
+    expect(validateWidgetStyle(latest.config.style)).toBeNull()
+
+    const previewBtn = [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Preview motion',
+    )!
+    await act(async () => previewBtn.click())
+    expect(previewSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('enforces per-kind control visibility and gives Chat a single Text size control', async () => {
+    const viewersWidget: Widget = {
+      id: 'w-viewers-vis',
+      kind: 'viewers',
+      x: 40,
+      y: 40,
+      w: 220,
+      h: 56,
+      config: { platforms: ['twitch'], theme: DEFAULT_THEME },
+    }
+    const { el: viewersEl } = await mountSettings(viewersWidget, [], { tab: 'style' })
+    expect(viewersEl.querySelector('button[aria-expanded][aria-controls*="sec-bar"]')).toBeNull()
+    expect(viewersEl.querySelector('button[role="switch"][aria-label="ALL CAPS"]')).toBeNull()
+    expect(viewersEl.querySelector('input[aria-label="Title size value"]')).toBeNull()
+    expect(
+      [...viewersEl.querySelectorAll('button')].some((b) => b.textContent?.includes('Muted text')),
+    ).toBe(false)
+    expect(
+      [...viewersEl.querySelectorAll('button')].some((b) => b.textContent?.includes('Track')),
+    ).toBe(false)
+
+    // Chat Layout tab no longer duplicates Text size
+    const chatWidget: Widget = {
+      id: 'w-chat-single',
+      kind: 'chat',
+      x: 40,
+      y: 40,
+      w: 400,
+      h: 320,
+      config: {
+        platforms: [],
+        max_messages: 30,
+        fade_after_s: null,
+        show_badges: true,
+        show_platform: true,
+        hide_commands: true,
+        hide_bots: true,
+        font_size: 22,
+        theme: DEFAULT_THEME,
+      },
+    }
+    const { el: chatLayoutEl } = await mountSettings(chatWidget, [], { tab: 'layout' })
+    expect(
+      [...chatLayoutEl.querySelectorAll('label')].some((l) =>
+        l.textContent?.startsWith('Text size'),
+      ),
+    ).toBe(false)
+  })
+
+  it('does not commit #rgb mid-keystroke while typing #f26b1d into the hex colour field', async () => {
+    const goalWidget: Widget = {
+      id: 'w-goal-hex',
+      kind: 'goal',
+      x: 40,
+      y: 40,
+      w: 460,
+      h: 108,
+      config: { goal_id: 'g1', theme: DEFAULT_THEME },
+    }
+    const { el, onSpyChange } = await mountSettings(goalWidget, [], { tab: 'style' })
+    const setVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    const textSwatch = [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.getAttribute('aria-haspopup') === 'dialog' && b.textContent?.includes('Text'),
+    )!
+    await act(async () => textSwatch.click())
+    const hexInput = document.body.querySelector<HTMLInputElement>(
+      'input[aria-label="Text hex colour"]',
+    )!
+    await act(async () => {
+      hexInput.focus()
+      setVal.call(hexInput, '#f26')
+      hexInput.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(onSpyChange).not.toHaveBeenCalled()
+    expect(hexInput.value).toBe('#f26')
+
+    await act(async () => {
+      setVal.call(hexInput, '#f26b1d')
+      hexInput.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(
+      (onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style?.text,
+    ).toBe('#f26b1d')
   })
 })

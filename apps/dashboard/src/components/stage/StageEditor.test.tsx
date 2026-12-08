@@ -1744,14 +1744,23 @@ describe('StageEditor', () => {
     })
     expect(handle.getAttribute('aria-valuenow')).toBe('280')
 
-    // Pointer drag left widens (dx = -100 -> +100 width -> 380px)
+    // Pointer drag left widens (dx = -100 -> +100 width -> 380px) and ignores non-active pointerIds
     await act(async () => {
       handle.dispatchEvent(
-        new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 1100 }),
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1, clientX: 1100 }),
       )
-      window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 1000 }))
-      window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: 1000 }))
+      window.dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, pointerId: 2, clientX: 900 }),
+      )
+      window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 2, clientX: 900 }))
+      window.dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: 1000 }),
+      )
+      window.dispatchEvent(
+        new PointerEvent('pointerup', { bubbles: true, pointerId: 1, clientX: 1000 }),
+      )
     })
+    expect(handle.className).toContain('touch-none')
     expect(handle.getAttribute('aria-valuenow')).toBe('380')
     expect(inspector.style.width).toBe('380px')
     expect(window.localStorage.getItem('ferrocast.stage.inspectorWidth')).toBe('380')

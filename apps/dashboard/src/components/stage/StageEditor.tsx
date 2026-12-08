@@ -160,6 +160,8 @@ export function StageEditor({
   const [testKind, setTestKind] = useState<string>('follow')
   const [testAlert, setTestAlert] = useState<{ key: number; alert: RenderedAlert } | null>(null)
   const testSeq = useRef(0)
+  const [motionPreview, setMotionPreview] = useState<{ id: string; seq: number } | null>(null)
+  const motionSeq = useRef(0)
   const testAlertTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const clearTestAlertTimer = useCallback(() => {
     if (testAlertTimer.current) {
@@ -522,6 +524,11 @@ export function StageEditor({
         if (readOnly) return
         onWidgetsRef.current(applyWidgetStyleToAll(overlayWidgetsRef.current, source))
       }}
+      onPreviewMotion={(id) => {
+        setPreview(true)
+        motionSeq.current += 1
+        setMotionPreview({ id, seq: motionSeq.current })
+      }}
       inDrawer={inDrawer}
     />
   )
@@ -530,6 +537,7 @@ export function StageEditor({
     if (preview) {
       clearTestAlertTimer()
       setTestAlert(null)
+      setMotionPreview(null)
     }
     setPreview((p) => !p)
   }
@@ -601,6 +609,7 @@ export function StageEditor({
             onFitScaleChange={setFitScale}
             state={state}
             testAlert={testAlert}
+            motionPreview={motionPreview}
             media={media}
             canvasRef={canvasRef}
           />

@@ -197,6 +197,7 @@ export function OverlayPreview({
   staticAlerts = false,
   media,
   testAlert,
+  motionPreview,
 }: {
   overlay: Overlay
   state: OverlayState
@@ -209,6 +210,7 @@ export function OverlayPreview({
   /** Where the streamer's own files load from (see `usePreviewMedia`). */
   media?: PreviewMedia | undefined
   testAlert?: { key: number; alert: RenderedAlert } | null | undefined
+  motionPreview?: { id: string; seq: number } | null | undefined
 }) {
   const [host, root] = useShadowRoot()
   const rt = useRef<OverlayRuntime | null>(null)
@@ -322,6 +324,7 @@ export function OverlayPreview({
       applied.current = null
       appliedMediaKey.current = null
       lastAppliedTest.current = null
+      lastMotionSeq.current = null
       r.destroy()
       rt.current = null
     }
@@ -337,6 +340,18 @@ export function OverlayPreview({
     if (!rt.current || overlay === applied.current?.overlay) return
     schedule('config')
   }, [overlay])
+  const lastMotionSeq = useRef<number | null>(null)
+  useEffect(() => {
+    if (!rt.current || !motionPreview || motionPreview.seq === lastMotionSeq.current) return
+    lastMotionSeq.current = motionPreview.seq
+    if (applied.current && latest.current.overlay !== applied.current.overlay) {
+      pending.current.config = false
+      applied.current = { ...applied.current, overlay: latest.current.overlay }
+      seq.current += 1
+      rt.current.apply({ v: 1, seq: seq.current, type: 'config', data: latest.current.overlay })
+    }
+    rt.current.previewWidgetMotion?.(motionPreview.id)
+  }, [motionPreview, root])
   const lastAppliedTest = useRef<{ key: number; alertId: string } | null>(null)
   useEffect(() => {
     if (!rt.current) return

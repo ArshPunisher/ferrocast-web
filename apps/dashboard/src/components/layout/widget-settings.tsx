@@ -1,6 +1,6 @@
 // Widget settings and helpers shared by the overlay editor and the scene designer.
 
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -461,6 +461,7 @@ export function WidgetSettings({
   userThemes,
   onApplyToAll,
   onThemeSaved,
+  onPreviewMotion,
 }: {
   w: Widget
   themes: Theme[]
@@ -476,6 +477,7 @@ export function WidgetSettings({
   userThemes?: readonly WidgetDesign[] | undefined
   onApplyToAll?: (() => void) | undefined
   onThemeSaved?: ((d: WidgetDesign) => void) | undefined
+  onPreviewMotion?: (() => void) | undefined
 }) {
   const num = (k: 'x' | 'y' | 'w' | 'h') => (
     <Field label={k.toUpperCase()}>
@@ -551,6 +553,7 @@ export function WidgetSettings({
               onChange={onChange}
               onApplyToAll={onApplyToAll}
               onThemeSaved={onThemeSaved}
+              onPreviewMotion={onPreviewMotion}
             />
           )}
         {w.kind === 'chat' && (
@@ -559,21 +562,6 @@ export function WidgetSettings({
               value={w.config.platforms}
               onChange={(platforms) => onChange({ ...w, config: { ...w.config, platforms } })}
             />
-            <Field label={`Text size ${w.config.font_size}px`}>
-              {(p) => (
-                <input
-                  {...p}
-                  type="range"
-                  min={14}
-                  max={40}
-                  value={w.config.font_size}
-                  onChange={(e) =>
-                    onChange({ ...w, config: { ...w.config, font_size: Number(e.target.value) } })
-                  }
-                  className="h-8 w-full"
-                />
-              )}
-            </Field>
             <Field
               label="Hide messages after"
               hint="Leave on “Never” to keep the last messages on screen."
@@ -848,6 +836,7 @@ export function WidgetSettings({
           onChange={onChange}
           onApplyToAll={onApplyToAll}
           onThemeSaved={onThemeSaved}
+          onPreviewMotion={onPreviewMotion}
         />
       )}
     </div>

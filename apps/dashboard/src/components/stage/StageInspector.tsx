@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
 import { Palette, SlidersHorizontal } from '@phosphor-icons/react'
 import type { Goal, Media, OverlayState, Theme, Widget, WidgetDesign } from '@ferrocast/api'
 import { isBrandLayer } from '@ferrocast/api'
@@ -15,6 +22,41 @@ import { BoundedNumberInput } from '../layout/widget-settings'
 import { MIN_LAYER_HEIGHT, MIN_LAYER_WIDTH } from './geometry'
 
 type InspectorTab = 'layout' | 'style'
+
+export const INSPECTOR_WIDTH_MIN = 280
+export const INSPECTOR_WIDTH_MAX = 560
+export const INSPECTOR_WIDTH_STORAGE_KEY = 'ferrocast.stage.inspectorWidth'
+
+function clampInspectorWidth(w: number): number {
+  return Math.round(Math.min(INSPECTOR_WIDTH_MAX, Math.max(INSPECTOR_WIDTH_MIN, w)))
+}
+
+function readStoredInspectorWidth(): number {
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage?.getItem(INSPECTOR_WIDTH_STORAGE_KEY)
+      if (raw !== null) {
+        const n = Number(raw)
+        if (Number.isFinite(n)) return clampInspectorWidth(n)
+      }
+    } catch {
+      // Ignore storage access errors in private/restricted contexts.
+    }
+    if (typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1280px)').matches) {
+      return 320
+    }
+  }
+  return 288
+}
+
+function writeStoredInspectorWidth(width: number): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage?.setItem(INSPECTOR_WIDTH_STORAGE_KEY, String(clampInspectorWidth(width)))
+  } catch {
+    // Ignore storage quota or sandbox errors.
+  }
+}
 
 export interface StageInspectorProps {
   layout: Layout
@@ -33,6 +75,7 @@ export interface StageInspectorProps {
   onRemove: (id: string) => void
   onApplyWidgetThemeStyle?: ((optionId: WidgetThemeStyleOption['id'] | '') => void) | undefined
   onApplyStyleToAll?: ((source: Widget) => void) | undefined
+  onPreviewMotion?: ((id: string) => void) | undefined
   inDrawer?: boolean | undefined
   className?: string | undefined
 }
@@ -57,6 +100,7 @@ export function StageInspector({
   onRemove,
   onApplyWidgetThemeStyle,
   onApplyStyleToAll,
+  onPreviewMotion,
   inDrawer = false,
   className,
 }: StageInspectorProps) {
@@ -64,8 +108,77 @@ export function StageInspector({
   const client = useLive((s) => s.conn?.client ?? null)
   const [activeTab, setActiveTab] = useState<InspectorTab>('layout')
   const [userThemes, setUserThemes] = useState<WidgetDesign[]>([])
+  const [panelWidth, setPanelWidth] = useState<number>(() => readStoredInspectorWidth())
+  const panelWidthRef = useRef(panelWidth)
+  panelWidthRef.current = panelWidth
+  const dragResizeRef = useRef<{ pointerId: number; startX: number; startW: number } | null>(null)
   const layoutTabRef = useRef<HTMLButtonElement>(null)
   const styleTabRef = useRef<HTMLButtonElement>(null)
+
+  const setAndPersistWidth = (next: number) => {
+    const clamped = clampInspectorWidth(next)
+    setPanelWidth(clamped)
+    writeStoredInspectorWidth(clamped)
+  }
+
+  useEffect(() => {
+    if (inDrawer) return
+    const onMove = (e: PointerEvent) => {
+      const drag = dragResizeRef.current
+      if (!drag || e.pointerId !== drag.pointerId) return
+      const next = clampInspectorWidth(drag.startW + (drag.startX - e.clientX))
+      setPanelWidth(next)
+      writeStoredInspectorWidth(next)
+    }
+    const onUp = (e: PointerEvent) => {
+      const drag = dragResizeRef.current
+      if (!drag || e.pointerId !== drag.pointerId) return
+      dragResizeRef.current = null
+      document.body.style.userSelect = ''
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      document.body.style.userSelect = ''
+    }
+  }, [inDrawer])
+
+  const onResizePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (inDrawer || e.button !== 0) return
+    e.preventDefault()
+    dragResizeRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startW: panelWidthRef.current,
+    }
+    document.body.style.userSelect = 'none'
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId)
+    } catch {
+      // Fall back to window pointer listeners when capture is unavailable.
+    }
+  }
+
+  const onResizeKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = e.shiftKey ? 40 : 16
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault()
+      setAndPersistWidth(panelWidthRef.current + step)
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault()
+      setAndPersistWidth(panelWidthRef.current - step)
+    } else if (e.key === 'Home') {
+      e.preventDefault()
+      setAndPersistWidth(INSPECTOR_WIDTH_MIN)
+    } else if (e.key === 'End') {
+      e.preventDefault()
+      setAndPersistWidth(INSPECTOR_WIDTH_MAX)
+    }
+  }
 
   useEffect(() => {
     setUserThemes([])
@@ -207,94 +320,126 @@ export function StageInspector({
       </div>
     ) : null
 
+  const content = sel ? (
+    <div className="flex flex-col gap-4">
+      <LayerInspector
+        sel={sel}
+        layout={layout}
+        readOnly={readOnly}
+        brandLocked={brandLocked}
+        state={state}
+        themes={themes}
+        goals={goals}
+        media={media}
+        onGoalCreated={onGoalCreated}
+        onUploaded={onUploaded}
+        onUpdate={onUpdate}
+        onDuplicate={onDuplicate}
+        onRemove={onRemove}
+        iconClassName="text-text"
+        hidePosition
+        hideWidgetHeader
+        inspectorTab={effectiveTab}
+        renderTabs={tabsBar}
+        tabPanelId={tabPanelId}
+        activeTabId={activeTab === 'layout' ? layoutTabId : styleTabId}
+        compact={inDrawer}
+        userThemes={userThemes}
+        onApplyToAll={onApplyStyleToAll ? () => onApplyStyleToAll(sel) : undefined}
+        onThemeSaved={(d) =>
+          setUserThemes((prev) => [d, ...prev.filter((item) => item.id !== d.id)])
+        }
+        onPreviewMotion={onPreviewMotion}
+        renderBottom={positionSection}
+      />
+    </div>
+  ) : (
+    <div className="flex flex-col gap-3 py-2">
+      <div className="flex items-center gap-2 text-text">
+        <SlidersHorizontal size={17} aria-hidden="true" />
+        <h2 className="font-display text-[15px] font-extrabold">Inspector</h2>
+      </div>
+      <p className="text-[13px] leading-relaxed text-text-2">
+        Select a layer on the canvas or in Layers to edit its position and settings.
+      </p>
+      <div className="rounded-control border border-line bg-inset px-3 py-2 text-[12px] text-text-2 tabular-nums">
+        Canvas: {layout.width} × {layout.height} · {layout.widgets.length}{' '}
+        {layout.widgets.length === 1 ? 'layer' : 'layers'}
+      </div>
+      {hasStyleableWidgets && onApplyWidgetThemeStyle && (
+        <Field
+          label="Scene widget theme"
+          hint="Applies Clean glass, Solid minimal, or Bold streamer across main widgets."
+        >
+          {(p) => (
+            <Select
+              {...p}
+              value={sceneThemeStyleId}
+              disabled={readOnly || !hasUnlockedStyleableWidgets}
+              onChange={(e) => {
+                const next = e.target.value
+                if (next === 'mixed') return
+                onApplyWidgetThemeStyle(next as WidgetThemeStyleOption['id'] | '')
+              }}
+            >
+              {sceneThemeStyleId === 'mixed' && (
+                <option value="mixed" disabled>
+                  Mixed
+                </option>
+              )}
+              <option value="">Default</option>
+              {WIDGET_THEME_STYLE_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.name}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      )}
+    </div>
+  )
+
+  if (inDrawer) {
+    return (
+      <aside aria-label="Inspector" className={cx('flex flex-col gap-4', className)}>
+        {content}
+      </aside>
+    )
+  }
+
   return (
     <aside
       aria-label="Inspector"
+      style={{ width: `${panelWidth}px` }}
       className={cx(
-        inDrawer
-          ? 'flex flex-col gap-4'
-          : 'fc-scroll fc-scroll-stable flex min-h-0 w-72 shrink-0 flex-col gap-4 overflow-y-auto rounded-panel border border-line bg-surface-1 p-3.5 shadow-1 xl:w-80',
+        'relative flex min-h-0 shrink-0 flex-col rounded-panel border border-line bg-surface-1 shadow-1',
         className,
       )}
     >
-      {sel ? (
-        <div className="flex flex-col gap-4">
-          <LayerInspector
-            sel={sel}
-            layout={layout}
-            readOnly={readOnly}
-            brandLocked={brandLocked}
-            state={state}
-            themes={themes}
-            goals={goals}
-            media={media}
-            onGoalCreated={onGoalCreated}
-            onUploaded={onUploaded}
-            onUpdate={onUpdate}
-            onDuplicate={onDuplicate}
-            onRemove={onRemove}
-            iconClassName="text-text"
-            hidePosition
-            hideWidgetHeader
-            inspectorTab={effectiveTab}
-            renderTabs={tabsBar}
-            tabPanelId={tabPanelId}
-            activeTabId={activeTab === 'layout' ? layoutTabId : styleTabId}
-            compact={inDrawer}
-            userThemes={userThemes}
-            onApplyToAll={onApplyStyleToAll ? () => onApplyStyleToAll(sel) : undefined}
-            onThemeSaved={(d) =>
-              setUserThemes((prev) => [d, ...prev.filter((item) => item.id !== d.id)])
-            }
-            renderBottom={positionSection}
-          />
-        </div>
-      ) : (
-        <div className="flex flex-col gap-3 py-2">
-          <div className="flex items-center gap-2 text-text">
-            <SlidersHorizontal size={17} aria-hidden="true" />
-            <h2 className="font-display text-[15px] font-extrabold">Inspector</h2>
-          </div>
-          <p className="text-[13px] leading-relaxed text-text-2">
-            Select a layer on the canvas or in Layers to edit its position and settings.
-          </p>
-          <div className="rounded-control border border-line bg-inset px-3 py-2 text-[12px] text-text-2 tabular-nums">
-            Canvas: {layout.width} × {layout.height} · {layout.widgets.length}{' '}
-            {layout.widgets.length === 1 ? 'layer' : 'layers'}
-          </div>
-          {hasStyleableWidgets && onApplyWidgetThemeStyle && (
-            <Field
-              label="Scene widget theme"
-              hint="Applies Clean glass, Solid minimal, or Bold streamer across main widgets."
-            >
-              {(p) => (
-                <Select
-                  {...p}
-                  value={sceneThemeStyleId}
-                  disabled={readOnly || !hasUnlockedStyleableWidgets}
-                  onChange={(e) => {
-                    const next = e.target.value
-                    if (next === 'mixed') return
-                    onApplyWidgetThemeStyle(next as WidgetThemeStyleOption['id'] | '')
-                  }}
-                >
-                  {sceneThemeStyleId === 'mixed' && (
-                    <option value="mixed" disabled>
-                      Mixed
-                    </option>
-                  )}
-                  <option value="">Default</option>
-                  {WIDGET_THEME_STYLE_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.name}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-          )}
-        </div>
-      )}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize inspector"
+        aria-valuemin={INSPECTOR_WIDTH_MIN}
+        aria-valuemax={INSPECTOR_WIDTH_MAX}
+        aria-valuenow={panelWidth}
+        tabIndex={0}
+        onPointerDown={onResizePointerDown}
+        onKeyDown={onResizeKeyDown}
+        className={cx(
+          'group absolute -left-1.5 top-2 bottom-2 z-20 hidden w-3 touch-none cursor-col-resize items-center justify-center rounded-full sm:flex',
+          'focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
+        )}
+      >
+        <span
+          aria-hidden="true"
+          className="h-10 w-1 rounded-full bg-line-strong opacity-45 transition-opacity group-hover:bg-accent group-hover:opacity-100 group-focus-visible:bg-accent group-focus-visible:opacity-100"
+        />
+      </div>
+      <div className="fc-scroll fc-scroll-stable flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3.5">
+        {content}
+      </div>
     </aside>
   )
 }

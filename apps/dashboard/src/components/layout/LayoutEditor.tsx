@@ -385,6 +385,7 @@ export function Canvas({
   backdrop = 'checker',
   showDimensionBadge = false,
   testAlert,
+  motionPreview,
 }: {
   layout: Layout
   selected: string | null
@@ -410,6 +411,7 @@ export function Canvas({
   backdrop?: CanvasBackdropId | undefined
   showDimensionBadge?: boolean | undefined
   testAlert?: { key: number; alert: RenderedAlert } | null | undefined
+  motionPreview?: { id: string; seq: number } | null | undefined
 }) {
   const previewMedia = usePreviewMedia(layout.widgets, media)
   /** Moves, resizes and nudges go through the latest copy of the widget when the editor offers one. */
@@ -679,6 +681,7 @@ export function Canvas({
             media={previewMedia}
             live
             testAlert={testAlert}
+            motionPreview={motionPreview}
             className="pointer-events-none absolute inset-0"
           />
         )}
@@ -2008,6 +2011,7 @@ export function LayerInspector({
   userThemes,
   onApplyToAll,
   onThemeSaved,
+  onPreviewMotion,
   renderBottom,
 }: {
   sel: Widget
@@ -2038,6 +2042,7 @@ export function LayerInspector({
   userThemes?: readonly WidgetDesign[] | undefined
   onApplyToAll?: (() => void) | undefined
   onThemeSaved?: ((d: WidgetDesign) => void) | undefined
+  onPreviewMotion?: ((id: string) => void) | undefined
   renderBottom?: ReactNode | undefined
 }) {
   const brandOrReadOnly = readOnly || (isBrandLayer(sel) && brandLocked)
@@ -2180,6 +2185,7 @@ export function LayerInspector({
               userThemes={userThemes}
               onApplyToAll={onApplyToAll}
               onThemeSaved={onThemeSaved}
+              onPreviewMotion={onPreviewMotion ? () => onPreviewMotion(sel.id) : undefined}
             />
           )
         )}
