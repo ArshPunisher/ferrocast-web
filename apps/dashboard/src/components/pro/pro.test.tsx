@@ -160,13 +160,22 @@ describe('Settings › Pro card', () => {
     const real = view({ active: true, status: 'active', subscription_id: 'sub_1' })
     expect(canManagePro(real)).toBe(true)
     expect(canManagePro(view())).toBe(false)
-    const grant = view({ active: true, status: 'active', subscription_id: 'comp_x1' })
+    const future = Date.now() + 30 * 86_400_000
+    const futureYear = String(new Date(future).getUTCFullYear())
+    const grant = view({
+      active: true,
+      status: 'active',
+      subscription_id: 'comp_x1',
+      access_until: future,
+    })
     expect(canManagePro(grant)).toBe(false)
     expect(canManagePro({ ...grant, active: false, status: 'cancelled' })).toBe(false)
-    expect(proSummary(grant).text).toMatch(/^Test Pro is on until/)
+    expect(proSummary(grant).text).toMatch(new RegExp(`^Test Pro is on until .*${futureYear}\\.`))
     expect(proSummary({ ...grant, active: false, status: 'cancelled' }).text).toBe(
       'Your test Pro has ended.',
     )
+    expect(proSummary({ ...grant, access_until: null }).text).not.toContain('until .')
+    expect(proSummary({ ...grant, access_until: Date.UTC(2025, 0, 10) }).text).not.toContain('2025')
   })
 })
 
@@ -359,14 +368,15 @@ describe('selling in US$ is off unless it is switched on', () => {
 })
 
 describe('Pro status words', () => {
+  const future = Date.now() + 30 * 86_400_000
   const active = view({
     active: true,
     pro: true,
     status: 'active',
     plan: 'monthly',
     subscription_id: 'sub_01abc',
-    current_end: Date.UTC(2027, 0, 10),
-    access_until: Date.UTC(2027, 0, 13),
+    current_end: future,
+    access_until: future + 3 * 86_400_000,
   })
 
   it('past due says what happened, until when Pro works, and what to do', () => {
@@ -401,6 +411,36 @@ describe('Pro status words', () => {
     const s = proSummary({ ...active, status: 'paused', active: false })
     expect(s.text).toMatch(/features are off/)
     expect(s.text).toMatch(/resume/)
+  })
+
+  it('never prints a past date or "until ." for non-active or undated subs', () => {
+    const past = Date.UTC(2025, 0, 10, 12)
+    for (const p of [
+      { ...active, active: false, pro: false, status: 'past_due' as const, access_until: past },
+      { ...active, active: false, pro: false, status: 'past_due' as const, access_until: null },
+      { ...active, status: 'past_due' as const, access_until: null },
+      { ...active, status: 'past_due' as const, access_until: past },
+      { ...active, cancel_at_period_end: true, access_until: null },
+      { ...active, cancel_at_period_end: true, access_until: past },
+      { ...active, status: 'pending' as const, access_until: null },
+      { ...active, status: 'pending' as const, access_until: past },
+      { ...active, current_end: null, access_until: null },
+      { ...active, current_end: past, access_until: past },
+    ]) {
+      const text = proSummary(p).text
+      expect(text).not.toContain('until .')
+      expect(text).not.toContain('on .')
+      expect(text).not.toContain('2025')
+    }
+    const expiredGrace = proSummary({
+      ...active,
+      active: false,
+      pro: false,
+      status: 'past_due',
+      access_until: past,
+    })
+    expect(expiredGrace.text).toMatch(/grace period has ended/i)
+    expect(expiredGrace.text).not.toMatch(/Pro keeps working until/)
   })
 })
 

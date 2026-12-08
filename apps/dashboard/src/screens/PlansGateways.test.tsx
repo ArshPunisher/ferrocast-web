@@ -205,7 +205,7 @@ describe('Plans: two ways to pay', () => {
                 active: status === 'past_due',
                 status,
                 subscription_id: 'sub_01x',
-                access_until: Date.UTC(2027, 5, 20, 12),
+                access_until: status === 'past_due' ? Date.now() + 30 * 86_400_000 : null,
               }
             }
             return orig(method, path, body)
@@ -219,7 +219,7 @@ describe('Plans: two ways to pay', () => {
         expect(aside().textContent).not.toContain('launches after version 1')
       }
     }
-    // Also check non-active past_due (grace expired) in AppChoose:
+    // Also check non-active past_due (grace expired) in AppChoose — realistic past access_until:
     await m?.unmount()
     resetAccount()
     resetProStatus()
@@ -233,7 +233,7 @@ describe('Plans: two ways to pay', () => {
             active: false,
             status: 'past_due',
             subscription_id: 'sub_01x',
-            access_until: Date.UTC(2027, 5, 20, 12),
+            access_until: Date.UTC(2025, 0, 10, 12),
           }
         }
         return orig(method, path, body)
@@ -243,6 +243,10 @@ describe('Plans: two ways to pay', () => {
       () => /renewal payment didn’t go through/.test(aside().textContent ?? ''),
       'non-active past_due summary',
     )
+    expect(aside().textContent).toContain('grace period has ended')
+    expect(aside().textContent).not.toContain('Pro keeps working until')
+    expect(aside().textContent).not.toContain('2025')
+    expect(aside().textContent).not.toContain('until .')
     expect(aside().textContent).not.toContain('launches after version 1')
   })
 

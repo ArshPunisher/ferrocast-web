@@ -67,6 +67,11 @@ export function day(ms: number | null): string {
   })
 }
 
+function futureDay(ms: number | null | undefined): string {
+  if (!ms || ms <= Date.now() || new Date(ms).getUTCFullYear() >= 9999) return ''
+  return day(ms)
+}
+
 /** The status in one plain sentence, plus a badge. */
 export function proSummary(p: ProView): {
   badge: string
@@ -76,38 +81,67 @@ export function proSummary(p: ProView): {
   const plan = p.plan === 'yearly' ? 'yearly' : 'monthly'
   if (p.refunded) return { badge: 'Ended', tone: 'neutral', text: 'Refunded. Pro has ended.' }
   if (isTestGrant(p)) {
-    return p.active
-      ? {
-          badge: 'Active',
-          tone: 'ok',
-          text: `Test Pro is on until ${day(p.access_until ?? p.current_end)}. There’s nothing to pay or manage.`,
-        }
-      : { badge: 'Ended', tone: 'neutral', text: 'Your test Pro has ended.' }
+    if (!p.active) return { badge: 'Ended', tone: 'neutral', text: 'Your test Pro has ended.' }
+    const end = p.access_until ?? p.current_end
+    if (end && new Date(end).getUTCFullYear() >= 9999)
+      return {
+        badge: 'Active',
+        tone: 'ok',
+        text: 'Test Pro is on and never ends. There’s nothing to pay or manage.',
+      }
+    const until = futureDay(end)
+    return {
+      badge: 'Active',
+      tone: 'ok',
+      text: until
+        ? `Test Pro is on until ${until}. There’s nothing to pay or manage.`
+        : 'Test Pro is on. There’s nothing to pay or manage.',
+    }
   }
-  if (p.status === 'past_due')
+  if (p.status === 'past_due') {
+    if (!p.active)
+      return {
+        badge: 'Payment due',
+        tone: 'warn',
+        text: 'Your renewal payment didn’t go through. Your grace period has ended, so Pro features are off. Update your payment method to get Pro back.',
+      }
+    const until = futureDay(p.access_until) || futureDay(p.current_end)
     return {
       badge: 'Payment due',
       tone: 'warn',
-      text: `Your renewal payment didn’t go through. Pro keeps working until ${day(p.access_until)}. Update your payment method to keep it.`,
+      text: until
+        ? `Your renewal payment didn’t go through. Pro keeps working until ${until}. Update your payment method to keep it.`
+        : 'Your renewal payment didn’t go through. Update your payment method to keep Pro.',
     }
-  if (p.active && p.cancel_at_period_end)
+  }
+  if (p.active && p.cancel_at_period_end) {
+    const until = futureDay(p.access_until) || futureDay(p.current_end)
     return {
       badge: 'Active',
       tone: 'ok',
-      text: `Pro (${plan}) is on until ${day(p.access_until)}. It won’t renew.`,
+      text: until
+        ? `Pro (${plan}) is on until ${until}. It won’t renew.`
+        : `Pro (${plan}) is on. It won’t renew.`,
     }
-  if (p.active && p.status === 'pending')
+  }
+  if (p.active && p.status === 'pending') {
+    const until = futureDay(p.access_until) || futureDay(p.current_end)
     return {
       badge: 'Active',
       tone: 'warn',
-      text: `Your renewal payment is being retried. Pro stays on until ${day(p.access_until)}.`,
+      text: until
+        ? `Your renewal payment is being retried. Pro stays on until ${until}.`
+        : 'Your renewal payment is being retried.',
     }
-  if (p.active)
+  }
+  if (p.active) {
+    const renews = futureDay(p.current_end) || futureDay(p.access_until)
     return {
       badge: 'Active',
       tone: 'ok',
-      text: `Pro (${plan}) is active. Renews on ${day(p.current_end)}.`,
+      text: renews ? `Pro (${plan}) is active. Renews on ${renews}.` : `Pro (${plan}) is active.`,
     }
+  }
   switch (p.status) {
     case 'created':
       return { badge: 'Not paid yet', tone: 'neutral', text: 'Checkout isn’t finished yet.' }
@@ -116,6 +150,12 @@ export function proSummary(p: ProView): {
         badge: 'Starting',
         tone: 'neutral',
         text: 'Payment set up. Pro starts with the first charge.',
+      }
+    case 'pending':
+      return {
+        badge: 'Pending',
+        tone: 'warn',
+        text: 'A renewal payment is still pending.',
       }
     case 'halted':
       return {

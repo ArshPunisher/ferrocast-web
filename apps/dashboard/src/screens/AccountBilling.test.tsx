@@ -285,6 +285,217 @@ describe('Account billing in the app', () => {
     expect(button(billing(), 'Cancel renewal')).toBeNull()
     expect(button(billing(), 'Manage billing')).toBeNull()
   })
+
+  it('Refresh status in the app surfaces account-refresh errors instead of announcing Status refreshed.', async () => {
+    m = await mountDemo(
+      <Account />,
+      { account: 'signed_in', pro: { active: true, gateway: 'paddle', pastDue: true } },
+      (client) => {
+        const orig = client.request.bind(client)
+        let failAccountRefresh = false
+        vi.spyOn(client, 'request').mockImplementation(async (method, path, body) => {
+          if (method === 'POST' && path === '/api/v1/pro/refresh') {
+            failAccountRefresh = true
+            return orig(method, path, body)
+          }
+          if (failAccountRefresh && method === 'GET' && path === '/api/v1/pro/account?refresh=1') {
+            const { ApiError } = await import('@ferrocast/api')
+            throw new ApiError(503, 'billing_unavailable', 'Down.')
+          }
+          return orig(method, path, body)
+        })
+      },
+    )
+    await waitFor(() => !!document.querySelector('[data-testid="past-due"]'), 'banner')
+    await click(button(billing(), 'Refresh status'))
+    await waitFor(() => !!billing().querySelector('[role="alert"]'), 'refresh error')
+    expect(billing().querySelector('[role="alert"]')?.textContent).toContain('Billing is offline')
+    expect(document.body.textContent).not.toContain('Status refreshed.')
+  })
+
+  it('ended, paused and grace-expired subs with cancel_at_period_end never print "Renewal stopped. Pro stays on until <past date>"', async () => {
+    const past = Date.UTC(2025, 0, 10, 12)
+    for (const status of ['cancelled', 'paused', 'past_due'] as const) {
+      await m?.unmount()
+      resetProStatus()
+      resetAccount()
+      m = await mountDemo(<Account />, { account: 'signed_in' }, (client) => {
+        const orig = client.request.bind(client)
+        vi.spyOn(client, 'request').mockImplementation(async (method, path, body) => {
+          if (method === 'GET' && path === '/api/v1/pro') {
+            const base = (await orig(method, path, body)) as Record<string, unknown>
+            return {
+              ...base,
+              active: false,
+              pro: false,
+              status,
+              plan: 'monthly',
+              subscription_id: `sub_01${status}`,
+              gateway: 'paddle',
+              current_end: past,
+              access_until: past,
+              cancel_at_period_end: true,
+            }
+          }
+          return orig(method, path, body)
+        })
+      })
+      await ready()
+      expect(document.querySelector('[data-testid="renewal-stopped"]')).toBeNull()
+      expect(document.body.textContent).not.toMatch(/Renewal stopped|Pro stays on until/)
+    }
+  })
+
+  it('unpaid created and authenticated app subs do not show Cancel renewal or "Renews: Not set"', async () => {
+    for (const [status, expected] of [
+      ['created', /Not paid yet/],
+      ['authenticated', /Starting/],
+    ] as const) {
+      await m?.unmount()
+      resetProStatus()
+      resetAccount()
+      m = await mountDemo(<Account />, { account: 'signed_in' }, (client) => {
+        const orig = client.request.bind(client)
+        vi.spyOn(client, 'request').mockImplementation(async (method, path, body) => {
+          if (method === 'GET' && path === '/api/v1/pro') {
+            const base = (await orig(method, path, body)) as Record<string, unknown>
+            return {
+              ...base,
+              active: false,
+              pro: false,
+              status,
+              plan: 'monthly',
+              subscription_id: `sub_01${status}`,
+              gateway: 'razorpay',
+              current_end: null,
+              access_until: null,
+              cancel_at_period_end: false,
+            }
+          }
+          return orig(method, path, body)
+        })
+      })
+      await ready()
+      expect(button(billing(), 'Cancel renewal')).toBeNull()
+      expect(billing().textContent).not.toContain('Renews')
+      expect(billing().textContent).not.toContain('Not set')
+      expect(billing().textContent).toMatch(expected)
+    }
+  })
+
+  it('expired PC comp_ grant or expired PC sub does not hide an inactive account sub Billing card', async () => {
+    const past = Date.UTC(2025, 0, 10, 12)
+    m = await mountDemo(<Account />, {
+      account: 'signed_in',
+      pro: { testGrant: 'ended' },
+      accountPro: {
+        active: false,
+        status: 'paused',
+        plan: 'yearly',
+        gateway: 'paddle',
+        currency: 'USD',
+        subscription_id: 'sub_01acctpaused000001',
+        current_end: past,
+        access_until: past,
+      },
+    })
+    await ready()
+    expect(billing().textContent).toMatch(/Pro is paused/i)
+    expect(billing().textContent).toContain('Pro, yearly')
+    expect(billing().textContent).toContain('Billing is managed on the PC that bought Pro.')
+    expect(button(billing(), 'Manage billing')).toBeNull()
+    expect(button(billing(), 'Cancel renewal')).toBeNull()
+
+    await m.unmount()
+    resetProStatus()
+    resetAccount()
+    m = await mountDemo(
+      <Account />,
+      {
+        account: 'signed_in',
+        accountPro: {
+          active: false,
+          status: 'past_due',
+          plan: 'yearly',
+          gateway: 'paddle',
+          currency: 'USD',
+          subscription_id: 'sub_01acctpastdue00001',
+          current_end: past,
+          access_until: past,
+        },
+      },
+      (client) => {
+        const orig = client.request.bind(client)
+        vi.spyOn(client, 'request').mockImplementation(async (method, path, body) => {
+          if (method === 'GET' && path === '/api/v1/pro') {
+            const base = (await orig(method, path, body)) as Record<string, unknown>
+            return {
+              ...base,
+              active: false,
+              pro: false,
+              status: 'cancelled',
+              plan: 'monthly',
+              subscription_id: 'sub_01pcexpired0000001',
+              gateway: 'razorpay',
+              current_end: past,
+              access_until: past,
+              cancel_at_period_end: true,
+            }
+          }
+          return orig(method, path, body)
+        })
+      },
+    )
+    await waitFor(() => !!document.querySelector('[data-testid="past-due"]'), 'past_due banner')
+    expect(billing().textContent).toContain('grace period has ended')
+    expect(billing().textContent).toContain('Pro, yearly')
+    expect(billing().textContent).toContain('Billing is managed on the PC that bought Pro.')
+  })
+
+  it('an ended account sub does not hide a paused PC subscription or its Manage billing button', async () => {
+    const past = Date.UTC(2025, 0, 10, 12)
+    m = await mountDemo(
+      <Account />,
+      {
+        account: 'signed_in',
+        accountPro: {
+          active: false,
+          status: 'cancelled',
+          plan: 'yearly',
+          gateway: 'paddle',
+          currency: 'USD',
+          subscription_id: 'sub_01acctended0000001',
+          current_end: past,
+          access_until: past,
+        },
+      },
+      (client) => {
+        const orig = client.request.bind(client)
+        vi.spyOn(client, 'request').mockImplementation(async (method, path, body) => {
+          if (method === 'GET' && path === '/api/v1/pro') {
+            const base = (await orig(method, path, body)) as Record<string, unknown>
+            return {
+              ...base,
+              active: false,
+              pro: false,
+              status: 'paused',
+              plan: 'monthly',
+              subscription_id: 'sub_01pcpaused00000001',
+              gateway: 'paddle',
+              current_end: past,
+              access_until: past,
+              cancel_at_period_end: false,
+            }
+          }
+          return orig(method, path, body)
+        })
+      },
+    )
+    await ready()
+    expect(billing().textContent).toMatch(/Pro is paused/i)
+    expect(billing().textContent).toContain('Pro, monthly')
+    expect(button(billing(), 'Manage billing')).not.toBeNull()
+  })
 })
 
 describe('Account billing on the web', () => {
@@ -547,5 +758,57 @@ describe('Account billing on the web', () => {
     )
     expect(button(billing(), 'Update payment method')).not.toBeNull()
     expect(button(billing(), 'Manage billing')).not.toBeNull()
+  })
+
+  it('web Cancel renewal never coalesces onto an in-flight focus GET /v1/account', async () => {
+    let cancelled = false
+    let resolveInFlight!: (r: Response) => void
+    let accountCalls = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, _init?: RequestInit) => {
+        const path = new URL(url).pathname
+        calls.push({ url, method: _init?.method ?? 'GET', body: (_init?.body as string) ?? null })
+        if (path === '/v1/account') {
+          accountCalls++
+          if (accountCalls === 2) {
+            return new Promise<Response>((r) => {
+              resolveInFlight = r
+            })
+          }
+          return json(200, account({ renews: !cancelled, cancel_at_period_end: cancelled }))
+        }
+        if (path === '/v1/account/sessions') return json(200, { sessions: [] })
+        if (path === '/r/v1/pro/cancel') {
+          cancelled = true
+          return json(200, { status: 'active', cancel_at_period_end: true })
+        }
+        return json(404, { error: { code: 'not_found', message: 'No.', hint: null } })
+      }),
+    )
+    ;(window as { __FERROCAST__?: unknown }).__FERROCAST__ = {
+      api: 'https://relay.test/r',
+      remote: true,
+    }
+    m = await mountDemo(<Account />, { account: 'signed_in' })
+    await ready()
+
+    // Trigger watchAccount() background GET before clicking Cancel renewal.
+    const realNow = Date.now
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(realNow() + 30_000)
+    try {
+      window.dispatchEvent(new Event('focus'))
+      await waitFor(() => accountCalls === 2, 'in-flight watch GET')
+    } finally {
+      nowSpy.mockRestore()
+    }
+
+    await click(button(billing(), 'Cancel renewal'))
+    await click(button(dialog()!, 'Stop renewing'))
+    await waitFor(() => accountCalls === 3, 'post-cancel GET')
+    // Resolve the earlier pre-cancel GET after the post-cancel GET was dispatched.
+    resolveInFlight(json(200, account({ renews: true, cancel_at_period_end: false })))
+    await waitFor(() => !!document.querySelector('[data-testid="renewal-stopped"]'), 'stopped')
+    expect(button(billing(), 'Cancel renewal')).toBeNull()
   })
 })
