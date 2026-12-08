@@ -76,6 +76,7 @@ import {
   type ResolvedLinks,
   type Theme,
   type Widget,
+  type WidgetDesign,
 } from '@ferrocast/api'
 import { href } from '../../lib/router'
 import {
@@ -1999,6 +2000,15 @@ export function LayerInspector({
   iconClassName = 'text-accent-text',
   hidePosition = false,
   hideWidgetHeader = false,
+  inspectorTab,
+  renderTabs,
+  tabPanelId,
+  activeTabId,
+  compact = false,
+  userThemes,
+  onApplyToAll,
+  onThemeSaved,
+  renderBottom,
 }: {
   sel: Widget
   layout: Layout
@@ -2020,6 +2030,15 @@ export function LayerInspector({
   iconClassName?: string | undefined
   hidePosition?: boolean | undefined
   hideWidgetHeader?: boolean | undefined
+  inspectorTab?: 'layout' | 'style' | undefined
+  renderTabs?: ReactNode | undefined
+  tabPanelId?: string | undefined
+  activeTabId?: string | undefined
+  compact?: boolean | undefined
+  userThemes?: readonly WidgetDesign[] | undefined
+  onApplyToAll?: (() => void) | undefined
+  onThemeSaved?: ((d: WidgetDesign) => void) | undefined
+  renderBottom?: ReactNode | undefined
 }) {
   const brandOrReadOnly = readOnly || (isBrandLayer(sel) && brandLocked)
   const userLocked = !brandOrReadOnly && !!sel.locked
@@ -2091,87 +2110,101 @@ export function LayerInspector({
           This layer is locked. Unlock it in Layers to edit, move, or remove it.
         </p>
       )}
-      {!brandOrReadOnly && !unseen && (
-        <div
-          className="flex flex-wrap items-center gap-0.5 rounded-control bg-surface-2 p-0.5"
-          role="group"
-          aria-label="Align on the canvas"
-        >
-          {(
-            [
-              ['l', AlignLeft, 'Align left'],
-              ['c', AlignCenterHorizontal, 'Centre across'],
-              ['r', AlignRight, 'Align right'],
-              ['t', AlignTop, 'Align top'],
-              ['m', AlignCenterVertical, 'Centre up and down'],
-              ['b', AlignBottom, 'Align bottom'],
-            ] as const
-          ).map(([k, I, label]) => (
-            <IconButton
-              key={k}
-              size="sm"
-              label={label}
-              onClick={() => safeUpdate(alignWidget(sel, k, layout))}
-              disabled={userLocked}
-              className="flex-1"
-            >
-              <I size={16} />
-            </IconButton>
-          ))}
-        </div>
-      )}
-      {sel.kind === 'layer' ? (
-        !brandOrReadOnly ? (
-          <fieldset disabled={userLocked} className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
-            <LayerSettings
-              key={sel.id}
+      {renderTabs}
+      <div
+        role={inspectorTab ? 'tabpanel' : undefined}
+        id={inspectorTab ? tabPanelId : undefined}
+        aria-labelledby={inspectorTab ? activeTabId : undefined}
+        className="flex flex-col gap-4"
+      >
+        {inspectorTab !== 'style' && !brandOrReadOnly && !unseen && (
+          <div
+            className="flex flex-wrap items-center gap-0.5 rounded-control bg-surface-2 p-0.5"
+            role="group"
+            aria-label="Align on the canvas"
+          >
+            {(
+              [
+                ['l', AlignLeft, 'Align left'],
+                ['c', AlignCenterHorizontal, 'Centre across'],
+                ['r', AlignRight, 'Align right'],
+                ['t', AlignTop, 'Align top'],
+                ['m', AlignCenterVertical, 'Centre up and down'],
+                ['b', AlignBottom, 'Align bottom'],
+              ] as const
+            ).map(([k, I, label]) => (
+              <IconButton
+                key={k}
+                size="sm"
+                label={label}
+                onClick={() => safeUpdate(alignWidget(sel, k, layout))}
+                disabled={userLocked}
+                className="flex-1"
+              >
+                <I size={16} />
+              </IconButton>
+            ))}
+          </div>
+        )}
+        {sel.kind === 'layer' ? (
+          !brandOrReadOnly ? (
+            <fieldset disabled={userLocked} className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
+              <LayerSettings
+                key={sel.id}
+                w={sel}
+                onPatch={safePatch}
+                media={media}
+                onUploaded={onUploaded ?? noopUploaded}
+                links={state.links ?? null}
+              />
+            </fieldset>
+          ) : (
+            <p className="text-[14.5px] text-text-2">
+              Built-in designs keep this mark. Duplicate the design to remove it.
+            </p>
+          )
+        ) : (
+          (!readOnly || inspectorTab === 'style') && (
+            <WidgetSettings
               w={sel}
-              onPatch={safePatch}
-              media={media}
-              onUploaded={onUploaded ?? noopUploaded}
-              links={state.links ?? null}
+              themes={themes}
+              goals={goals}
+              onGoalCreated={onGoalCreated}
+              onChange={(w, opts) => safeUpdate(w, opts)}
+              onRemove={() => safeRemove(sel.id)}
+              hideHeader={hideWidgetHeader}
+              hidePosition={hidePosition}
+              disabled={userLocked || readOnly}
+              tab={inspectorTab ?? 'all'}
+              compact={compact}
+              userThemes={userThemes}
+              onApplyToAll={onApplyToAll}
+              onThemeSaved={onThemeSaved}
+            />
+          )
+        )}
+        {inspectorTab !== 'style' && !brandOrReadOnly && !unseen && (
+          <fieldset disabled={userLocked} className="m-0 grid grid-cols-2 gap-3 border-0 p-0">
+            <Range
+              label="Rotation"
+              value={sel.rotation ?? 0}
+              min={-180}
+              max={180}
+              unit="°"
+              onChange={(v, m) => safeUpdate({ ...sel, rotation: v }, { merge: m })}
+            />
+            <Range
+              label="Opacity"
+              value={Math.round((sel.opacity ?? 1) * 100)}
+              min={0}
+              max={100}
+              unit="%"
+              onChange={(v, m) => safeUpdate({ ...sel, opacity: v / 100 }, { merge: m })}
             />
           </fieldset>
-        ) : (
-          <p className="text-[14.5px] text-text-2">
-            Built-in designs keep this mark. Duplicate the design to remove it.
-          </p>
-        )
-      ) : (
-        !readOnly && (
-          <WidgetSettings
-            w={sel}
-            themes={themes}
-            goals={goals}
-            onGoalCreated={onGoalCreated}
-            onChange={(w) => safeUpdate(w)}
-            onRemove={() => safeRemove(sel.id)}
-            hideHeader={hideWidgetHeader}
-            hidePosition={hidePosition}
-            disabled={userLocked}
-          />
-        )
-      )}
-      {!brandOrReadOnly && !unseen && (
-        <fieldset disabled={userLocked} className="m-0 grid grid-cols-2 gap-3 border-0 p-0">
-          <Range
-            label="Rotation"
-            value={sel.rotation ?? 0}
-            min={-180}
-            max={180}
-            unit="°"
-            onChange={(v, m) => safeUpdate({ ...sel, rotation: v }, { merge: m })}
-          />
-          <Range
-            label="Opacity"
-            value={Math.round((sel.opacity ?? 1) * 100)}
-            min={0}
-            max={100}
-            unit="%"
-            onChange={(v, m) => safeUpdate({ ...sel, opacity: v / 100 }, { merge: m })}
-          />
-        </fieldset>
-      )}
+        )}
+        {renderBottom}
+      </div>
     </>
   )
 }

@@ -17,6 +17,7 @@ import {
   type Widget,
 } from '@ferrocast/api'
 import {
+  applyWidgetStyleToAll,
   applyWidgetThemeStyleOption,
   builtin,
   type WidgetThemeStyleOption,
@@ -515,6 +516,10 @@ export function StageEditor({
             w.locked ? w : applyWidgetThemeStyleOption(w, optionId),
           ),
         )
+      }}
+      onApplyStyleToAll={(source) => {
+        if (readOnly) return
+        onWidgetsRef.current(applyWidgetStyleToAll(overlayWidgetsRef.current, source))
       }}
       inDrawer={inDrawer}
     />

@@ -1,6 +1,6 @@
-import { useId } from 'react'
-import { SlidersHorizontal } from '@phosphor-icons/react'
-import type { Goal, Media, OverlayState, Theme, Widget } from '@ferrocast/api'
+import { useEffect, useId, useRef, useState } from 'react'
+import { Palette, SlidersHorizontal } from '@phosphor-icons/react'
+import type { Goal, Media, OverlayState, Theme, Widget, WidgetDesign } from '@ferrocast/api'
 import { isBrandLayer } from '@ferrocast/api'
 import {
   WIDGET_THEME_STYLE_OPTIONS,
@@ -9,9 +9,12 @@ import {
   type WidgetThemeStyleOption,
 } from '@ferrocast/designs'
 import { Field, Select, cx } from '@ferrocast/ui'
+import { useLive } from '../../lib/store'
 import { LayerInspector, type Layout } from '../layout/LayoutEditor'
 import { BoundedNumberInput } from '../layout/widget-settings'
 import { MIN_LAYER_HEIGHT, MIN_LAYER_WIDTH } from './geometry'
+
+type InspectorTab = 'layout' | 'style'
 
 export interface StageInspectorProps {
   layout: Layout
@@ -29,13 +32,14 @@ export interface StageInspectorProps {
   onDuplicate: (w: Widget) => void
   onRemove: (id: string) => void
   onApplyWidgetThemeStyle?: ((optionId: WidgetThemeStyleOption['id'] | '') => void) | undefined
+  onApplyStyleToAll?: ((source: Widget) => void) | undefined
   inDrawer?: boolean | undefined
   className?: string | undefined
 }
 
 /**
- * Right Stage inspector card reusing LayerInspector (LayerSettings + WidgetSettings)
- * and offering precise commit-on-blur/Enter coordinate fields for the active layer.
+ * Right Stage inspector card reusing LayerInspector (LayerSettings + WidgetSettings),
+ * adding Layout | Style tabs on styleable widgets and commit-on-blur/Enter coordinate fields.
  */
 export function StageInspector({
   layout,
@@ -52,17 +56,156 @@ export function StageInspector({
   onDuplicate,
   onRemove,
   onApplyWidgetThemeStyle,
+  onApplyStyleToAll,
   inDrawer = false,
   className,
 }: StageInspectorProps) {
   const baseId = useId()
+  const client = useLive((s) => s.conn?.client ?? null)
+  const [activeTab, setActiveTab] = useState<InspectorTab>('layout')
+  const [userThemes, setUserThemes] = useState<WidgetDesign[]>([])
+  const layoutTabRef = useRef<HTMLButtonElement>(null)
+  const styleTabRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    setUserThemes([])
+    if (typeof client?.designs !== 'function') return
+    let active = true
+    void client
+      .designs('widget')
+      .then((list) => {
+        if (!active) return
+        const fetched = list.filter((d): d is WidgetDesign => d.kind === 'widget' && !d.built_in)
+        setUserThemes((prev) => {
+          const fetchedIds = new Set(fetched.map((d) => d.id))
+          const pendingSaved = prev.filter((d) => !fetchedIds.has(d.id))
+          return [...pendingSaved, ...fetched]
+        })
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [client])
+
   const lockedBrandOrReadOnly = !!sel && (readOnly || (isBrandLayer(sel) && brandLocked))
   const unseen = sel?.kind === 'layer' && sel.config.type === 'sound'
+  const isStyleable = !!sel && isMainSceneStyledKind(sel.kind)
+  const effectiveTab: InspectorTab | undefined = isStyleable ? activeTab : undefined
   const hasStyleableWidgets = layout.widgets.some((w) => isMainSceneStyledKind(w.kind))
   const hasUnlockedStyleableWidgets = layout.widgets.some(
     (w) => isMainSceneStyledKind(w.kind) && !w.locked,
   )
   const sceneThemeStyleId = sceneWidgetThemeStyleId(layout.widgets)
+  const layoutTabId = `${baseId}-tab-layout`
+  const styleTabId = `${baseId}-tab-style`
+  const tabPanelId = `${baseId}-tabpanel`
+
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, current: InspectorTab) => {
+    if (
+      e.key !== 'ArrowLeft' &&
+      e.key !== 'ArrowRight' &&
+      e.key !== 'Home' &&
+      e.key !== 'End'
+    ) {
+      return
+    }
+    e.preventDefault()
+    const next: InspectorTab =
+      e.key === 'Home'
+        ? 'layout'
+        : e.key === 'End'
+          ? 'style'
+          : current === 'layout'
+            ? 'style'
+            : 'layout'
+    setActiveTab(next)
+    ;(next === 'layout' ? layoutTabRef : styleTabRef).current?.focus()
+  }
+
+  const tabsBar = isStyleable ? (
+    <div
+      role="tablist"
+      aria-label="Widget settings"
+      className="grid grid-cols-2 gap-1 rounded-[10px] border border-line bg-inset p-1"
+    >
+      {(
+        [
+          ['layout', 'Layout', SlidersHorizontal, layoutTabId, layoutTabRef],
+          ['style', 'Style', Palette, styleTabId, styleTabRef],
+        ] as const
+      ).map(([tabKey, label, Icon, id, ref]) => {
+        const selected = activeTab === tabKey
+        return (
+          <button
+            key={tabKey}
+            ref={ref}
+            id={id}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            aria-controls={tabPanelId}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => setActiveTab(tabKey)}
+            onKeyDown={(e) => handleTabKeyDown(e, tabKey)}
+            className={cx(
+              'fc-press inline-flex items-center justify-center gap-1.5 rounded-[7px] border px-2 text-[13px] font-semibold transition-colors',
+              'focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
+              inDrawer ? 'min-h-[42px]' : 'h-9',
+              selected
+                ? 'border-[var(--fc-accent-line)] bg-[var(--fc-accent-soft)] text-text shadow-1'
+                : 'border-transparent text-text-2 hover:bg-surface-2 hover:text-text',
+            )}
+          >
+            <Icon size={15} aria-hidden="true" />
+            <span>{label}</span>
+          </button>
+        )
+      })}
+    </div>
+  ) : null
+
+  const positionSection =
+    sel && !lockedBrandOrReadOnly && !unseen && effectiveTab !== 'style' ? (
+      <div className="border-t border-line pt-3">
+        <div className="mb-2 text-[12px] font-semibold text-text-2">Position & size</div>
+        <div key={sel.id} className="grid grid-cols-2 gap-2">
+          {(
+            [
+              ['x', 'X', 0, Math.max(0, layout.width - sel.w)],
+              ['y', 'Y', 0, Math.max(0, layout.height - sel.h)],
+              ['w', 'W', MIN_LAYER_WIDTH, layout.width],
+              ['h', 'H', MIN_LAYER_HEIGHT, layout.height],
+            ] as const
+          ).map(([axis, label, min, max]) => {
+            const inputId = `${baseId}-${axis}`
+            return (
+              <div key={axis} className="flex flex-col gap-1">
+                <label htmlFor={inputId} className="text-[12px] font-medium text-text-2">
+                  {label}
+                </label>
+                <BoundedNumberInput
+                  id={inputId}
+                  min={min}
+                  max={max}
+                  value={sel[axis]}
+                  disabled={!!sel.locked}
+                  commitOnChange={false}
+                  onCommit={(next) => {
+                    if (sel.locked) return
+                    onUpdate({ ...sel, [axis]: next } as Widget, { merge: true })
+                  }}
+                  className={cx(
+                    'px-2 font-mono text-[13px] tabular-nums',
+                    inDrawer ? 'min-h-10' : 'h-8',
+                  )}
+                />
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    ) : null
 
   return (
     <aside
@@ -93,44 +236,18 @@ export function StageInspector({
             iconClassName="text-text"
             hidePosition
             hideWidgetHeader
+            inspectorTab={effectiveTab}
+            renderTabs={tabsBar}
+            tabPanelId={tabPanelId}
+            activeTabId={activeTab === 'layout' ? layoutTabId : styleTabId}
+            compact={inDrawer}
+            userThemes={userThemes}
+            onApplyToAll={onApplyStyleToAll ? () => onApplyStyleToAll(sel) : undefined}
+            onThemeSaved={(d) =>
+              setUserThemes((prev) => [d, ...prev.filter((item) => item.id !== d.id)])
+            }
+            renderBottom={positionSection}
           />
-          {!lockedBrandOrReadOnly && !unseen && (
-            <div className="border-t border-line pt-3">
-              <div className="mb-2 text-[12px] font-semibold text-text-2">Position & size</div>
-              <div key={sel.id} className="grid grid-cols-2 gap-2">
-                {(
-                  [
-                    ['x', 'X', 0, Math.max(0, layout.width - sel.w)],
-                    ['y', 'Y', 0, Math.max(0, layout.height - sel.h)],
-                    ['w', 'W', MIN_LAYER_WIDTH, layout.width],
-                    ['h', 'H', MIN_LAYER_HEIGHT, layout.height],
-                  ] as const
-                ).map(([axis, label, min, max]) => {
-                  const inputId = `${baseId}-${axis}`
-                  return (
-                    <div key={axis} className="flex flex-col gap-1">
-                      <label htmlFor={inputId} className="text-[12px] font-medium text-text-2">
-                        {label}
-                      </label>
-                      <BoundedNumberInput
-                        id={inputId}
-                        min={min}
-                        max={max}
-                        value={sel[axis]}
-                        disabled={!!sel.locked}
-                        commitOnChange={false}
-                        onCommit={(next) => {
-                          if (sel.locked) return
-                          onUpdate({ ...sel, [axis]: next }, { merge: true })
-                        }}
-                        className="h-8 px-2 font-mono text-[13px] tabular-nums"
-                      />
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          )}
         </div>
       ) : (
         <div className="flex flex-col gap-3 py-2">

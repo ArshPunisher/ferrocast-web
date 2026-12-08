@@ -1,6 +1,6 @@
 // Widget settings and helpers shared by the overlay editor and the scene designer.
 
-import { useRef, useState, type ComponentProps } from 'react'
+import { useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -39,19 +39,18 @@ import {
   type TextLoop,
   type Theme,
   type Widget,
+  type WidgetDesign,
   type WidgetKind,
 } from '@ferrocast/api'
 import { DESIGN_FONTS } from '@ferrocast/overlays'
-import {
-  WIDGET_THEME_STYLE_OPTIONS,
-  applyWidgetThemeStyleOption,
-  isMainSceneStyledKind,
-  widgetThemeStyleId,
-  type WidgetThemeStyleOption,
-} from '@ferrocast/designs'
+import { isMainSceneStyledKind, widgetThemeStyleId } from '@ferrocast/designs'
 import { Button, Field, IconButton, Input, PlatformMark, Select, Switch, cx } from '@ferrocast/ui'
 import { useAction, useClient } from '../../lib/hooks'
+import { BoundedNumberInput } from './BoundedNumberInput'
 import { CounterSettings } from './CounterSettings'
+import { WidgetStylePanel } from './WidgetStylePanel'
+
+export { BoundedNumberInput, WidgetStylePanel }
 
 export const GRID = 8
 
@@ -457,16 +456,26 @@ export function WidgetSettings({
   hideHeader = false,
   hidePosition = false,
   disabled = false,
+  tab = 'all',
+  compact = false,
+  userThemes,
+  onApplyToAll,
+  onThemeSaved,
 }: {
   w: Widget
   themes: Theme[]
   goals: Goal[]
-  onChange: (w: Widget) => void
+  onChange: (w: Widget, opts?: { merge?: boolean }) => void
   onRemove: () => void
   onGoalCreated: (g: Goal) => void
   hideHeader?: boolean | undefined
   hidePosition?: boolean | undefined
   disabled?: boolean | undefined
+  tab?: 'all' | 'layout' | 'style' | undefined
+  compact?: boolean | undefined
+  userThemes?: readonly WidgetDesign[] | undefined
+  onApplyToAll?: (() => void) | undefined
+  onThemeSaved?: ((d: WidgetDesign) => void) | undefined
 }) {
   const num = (k: 'x' | 'y' | 'w' | 'h') => (
     <Field label={k.toUpperCase()}>
@@ -513,28 +522,7 @@ export function WidgetSettings({
         )}
       </Field>
     )
-  const themeStyle = isMainSceneStyledKind(w.kind) ? (
-    <Field label="Theme style">
-      {(p) => (
-        <Select
-          {...p}
-          value={widgetThemeStyleId(w)}
-          onChange={(e) =>
-            onChange(
-              applyWidgetThemeStyleOption(w, e.target.value as WidgetThemeStyleOption['id'] | ''),
-            )
-          }
-        >
-          <option value="">Default</option>
-          {WIDGET_THEME_STYLE_OPTIONS.map((opt) => (
-            <option key={opt.id} value={opt.id}>
-              {opt.name}
-            </option>
-          ))}
-        </Select>
-      )}
-    </Field>
-  ) : null
+  const showStyleOnly = tab === 'style' && isMainSceneStyledKind(w.kind)
   return (
     <div className="flex flex-col gap-4">
       {!hideHeader && (
@@ -551,9 +539,20 @@ export function WidgetSettings({
           </IconButton>
         </div>
       )}
-      <fieldset disabled={disabled} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
-        {theme}
-        {themeStyle}
+      {!showStyleOnly && (
+        <fieldset disabled={disabled} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+          {theme}
+          {tab === 'all' && isMainSceneStyledKind(w.kind) && (
+            <WidgetStylePanel
+              w={w}
+              disabled={disabled}
+              compact={compact}
+              userThemes={userThemes}
+              onChange={onChange}
+              onApplyToAll={onApplyToAll}
+              onThemeSaved={onThemeSaved}
+            />
+          )}
         {w.kind === 'chat' && (
           <>
             <PlatformChecks
@@ -838,90 +837,20 @@ export function WidgetSettings({
             </div>
           </details>
         )}
-      </fieldset>
+        </fieldset>
+      )}
+      {showStyleOnly && (
+        <WidgetStylePanel
+          w={w}
+          disabled={disabled}
+          compact={compact}
+          userThemes={userThemes}
+          onChange={onChange}
+          onApplyToAll={onApplyToAll}
+          onThemeSaved={onThemeSaved}
+        />
+      )}
     </div>
-  )
-}
-
-/**
- * Numeric input that holds free-form draft text while focused so clearing or typing
- * multi-digit values does not clamp mid-keystroke; clamps and commits on valid input, Enter, or blur.
- */
-export function BoundedNumberInput({
-  value,
-  min,
-  max,
-  onCommit,
-  commitOnChange = true,
-  ...rest
-}: {
-  value: number
-  min: number
-  max: number
-  onCommit: (next: number) => void
-  commitOnChange?: boolean | undefined
-} & Omit<ComponentProps<typeof Input>, 'type' | 'value' | 'onChange' | 'min' | 'max'>) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const cancelledRef = useRef(false)
-
-  const commitDraft = (sourceRaw: string | null) => {
-    const raw = (sourceRaw ?? String(value)).trim()
-    const parsed = raw === '' ? Number.NaN : Number(raw)
-    const base = Number.isFinite(parsed) ? Math.round(parsed) : value
-    const next = Math.max(min, Math.min(max, base))
-    setDraft(null)
-    if (next !== value) onCommit(next)
-  }
-
-  return (
-    <Input
-      {...rest}
-      type="number"
-      inputMode="numeric"
-      min={min}
-      max={max}
-      value={draft ?? String(value)}
-      onFocus={(e) => {
-        cancelledRef.current = false
-        setDraft(String(value))
-        rest.onFocus?.(e)
-      }}
-      onChange={(e) => {
-        const raw = e.target.value
-        setDraft(raw)
-        if (!commitOnChange) return
-        if (raw.trim() === '') return
-        const parsed = Number(raw)
-        if (!Number.isFinite(parsed)) return
-        const rounded = Math.round(parsed)
-        if (rounded >= min && rounded <= max && rounded !== value) {
-          onCommit(rounded)
-        }
-      }}
-      onKeyDown={(e) => {
-        rest.onKeyDown?.(e)
-        if (e.defaultPrevented) return
-        if (e.key === 'Enter') {
-          e.preventDefault()
-          commitDraft(draft)
-        } else if (e.key === 'Escape' && draft !== null && draft !== String(value)) {
-          e.preventDefault()
-          e.stopPropagation()
-          cancelledRef.current = true
-          setDraft(null)
-          e.currentTarget.blur()
-        }
-      }}
-      onBlur={(e) => {
-        if (cancelledRef.current) {
-          cancelledRef.current = false
-          setDraft(null)
-        } else {
-          commitDraft(draft)
-        }
-        rest.onBlur?.(e)
-      }}
-    />
   )
 }
 
