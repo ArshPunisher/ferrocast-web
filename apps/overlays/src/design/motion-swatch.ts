@@ -14,7 +14,14 @@ import type {
   TextAnim,
   TextLoop,
 } from '@ferrocast/api/types'
-import { EXIT_MS, RECIPES, entranceTiming, motionOf, springOf } from '@ferrocast/api/motion'
+import {
+  EXIT_MS,
+  RECIPES,
+  entranceTiming,
+  isMotionIn,
+  motionOf,
+  springOf,
+} from '@ferrocast/api/motion'
 import {
   Clock,
   Ctx,
@@ -266,8 +273,15 @@ export function mountMotionSwatch(
       const enter = (r ? r.in : id) as MotionIn
       const ctx = ctxFor(m)
       ctx.forceParts = r ? r.motion.particles : 'auto'
-      const T = entranceTiming(enter, springOf(m.bounce).dur).T / speed
-      runEntrance(enter, ctx)
+      // A look can be saved with a plain 1.0 entrance (fade, pop) that has no motion-designer
+      // timing: its tile fades the card in rather than throwing.
+      let T = 500 / speed
+      if (isMotionIn(enter)) {
+        T = entranceTiming(enter, springOf(m.bounce).dur).T / speed
+        runEntrance(enter, ctx)
+      } else {
+        anims.push(card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, fill: 'both' }))
+      }
       clock.at(T + 650, () => {
         if (r) {
           const x = ctxFor(m)

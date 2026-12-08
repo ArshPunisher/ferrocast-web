@@ -56,6 +56,16 @@ describe('motion swatches', () => {
     sw.destroy()
   })
 
+  it('an entrance tile for a look saved with a plain entrance (fade, pop) plays instead of throwing', () => {
+    // The designer lists the look's current entrance even when it is a 1.0 one with no 4.1 timing.
+    const { sw } = mount('in', 'fade')
+    expect(() => {
+      sw.start()
+      vi.advanceTimersByTime(5000)
+    }).not.toThrow()
+    sw.destroy()
+  })
+
   it('Sparky is awake while the tile plays and still while it rests', () => {
     const { sw, root } = mount('in', 'slam')
     const bot = root.querySelector('.fa-graphic')
