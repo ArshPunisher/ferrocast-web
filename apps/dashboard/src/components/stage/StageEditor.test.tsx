@@ -293,7 +293,8 @@ describe('StageEditor', () => {
     expect(host.querySelector('[data-testid="stage-size-chip"]')?.textContent).toBe('1920 × 1080')
     const surface = () => host.querySelector<HTMLElement>('[data-canvas-surface]')!
     const zoomReadout = () => host.querySelector('[data-testid="stage-zoom-percent"]')?.textContent
-    const zoomMenuBtn = () => findButton(host, 'Zoom presets')
+    const zoomMenuBtn = () => findButton(host, /^Zoom presets/)
+    expect(zoomMenuBtn().getAttribute('aria-label')).toMatch(/^Zoom presets, \d+%$/)
     const isFitChecked = async () => {
       await act(async () => zoomMenuBtn().click())
       const menu = document.body.querySelector<HTMLElement>('[role="menu"][aria-label="Zoom presets"]')!
@@ -391,7 +392,7 @@ describe('StageEditor', () => {
     expect(getLayer().getAttribute('aria-label')).toContain('at 201, 130,')
 
     // Drag left onto x = 0 canvas edge and verify snap guide mounts during drag and clears on pointerup
-    await pickMenuOption(findButton(host, 'Zoom presets'), 'Zoom presets', '100%')
+    await pickMenuOption(findButton(host, /^Zoom presets/), 'Zoom presets', '100%')
     const surface = host.querySelector<HTMLElement>('[data-canvas-surface]')!
     await act(async () => {
       getLayer().dispatchEvent(
@@ -486,25 +487,39 @@ describe('StageEditor', () => {
     expect(previewFrames[0]?.alert.kind).toBe('follow')
 
     // Pick another kind via split button menu, trigger Test and Send to stream
-    const eventTrigger = findButton(host, 'Select alert event')
+    const eventTrigger = findButton(host, /^Select alert event/)
+    expect(eventTrigger.getAttribute('aria-label')).toBe('Select alert event, Follow')
     await pickMenuOption(eventTrigger, 'Alert event types', 'Sub')
     expect(eventTrigger.textContent).toContain('Sub')
+    expect(eventTrigger.getAttribute('aria-label')).toBe('Select alert event, Sub')
     await act(async () => findButton(host, 'Test').click())
     expect(previewFrames).toHaveLength(2)
     expect(previewFrames[1]?.alert.kind).toBe('subscription')
 
-    await act(async () => findButton(host, 'Send to stream').click())
+    const sendBtn = findButton(host, /^Send to stream/)
+    const sendDescId = sendBtn.getAttribute('aria-describedby')
+    expect(sendDescId).toBeTruthy()
+    expect(document.getElementById(sendDescId!)?.textContent).toContain('1 queued')
+    await act(async () => sendBtn.click())
     await flush()
     expect(client.test).toHaveBeenCalledTimes(1)
     expect(client.test).toHaveBeenCalledWith('subscription')
 
-    // Clear queue icon button
+    // Clear queue icon button: SR queueCount via aria-describedby, no duplicate title
     const clearBtn = findButton(host, 'Clear queue')
     expect(clearBtn.getAttribute('aria-label')).toBe('Clear queue')
+    expect(clearBtn.hasAttribute('title')).toBe(false)
+    const clearDescId = clearBtn.getAttribute('aria-describedby')
+    expect(clearDescId).toBeTruthy()
+    expect(document.getElementById(clearDescId!)?.textContent).toBe('Clear queue (1)')
+    await act(async () => {
+      clearBtn.dispatchEvent(new MouseEvent('pointerenter', { bubbles: true }))
+    })
     await act(async () => clearBtn.click())
     await flush()
     expect(client.queueClear).toHaveBeenCalledTimes(1)
     expect(useLive.getState().queue?.waiting).toEqual([])
+    expect(document.getElementById(clearDescId!)?.textContent).toBe('Clear queue')
   })
 
   it('renders empty card outside viewport and opens AddPanel with search focus', async () => {
@@ -1179,7 +1194,7 @@ describe('StageEditor', () => {
       b.className.includes('bg-btn-primary'),
     )
     expect(primaryInHeader.map((b) => b.textContent?.trim())).toEqual(['Add to OBS'])
-    expect(header.querySelector('button[aria-label="Select alert event"]')).toBeNull()
+    expect(header.querySelector('button[aria-label^="Select alert event"]')).toBeNull()
     expect(header.querySelector('[data-testid="stage-zoom-percent"]')).toBeNull()
 
     // Even when dirty, Add to OBS stays the only primary button in the top bar
@@ -1188,12 +1203,12 @@ describe('StageEditor', () => {
       layer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
     })
     // Confirm Undo, Zoom, split Test alert controls live in bottom bar and Grid/Snap use Arc soft tint
-    expect(bottomBar.querySelector('button[aria-label="Select alert event"]')).toBeTruthy()
+    expect(bottomBar.querySelector('button[aria-label^="Select alert event"]')).toBeTruthy()
     expect(bottomBar.querySelector('[data-testid="stage-zoom-percent"]')).toBeTruthy()
     expect(findButton(bottomBar, 'Undo')).toBeTruthy()
     expect(findButton(bottomBar, 'Redo')).toBeTruthy()
     expect(findButton(bottomBar, 'Test').className).not.toContain('bg-btn-soft')
-    expect(findButton(bottomBar, 'Send to stream').className).not.toContain('bg-btn-soft')
+    expect(findButton(bottomBar, /^Send to stream/).className).not.toContain('bg-btn-soft')
 
     const previewBtn = findButton(bottomBar, 'Preview')
     const gridBtn = findButton(bottomBar, 'Grid')
@@ -1217,8 +1232,9 @@ describe('StageEditor', () => {
     await act(async () => root!.render(<Harness />))
 
     const surface = () => host.querySelector<HTMLElement>('[data-canvas-surface]')!
-    const backdropTrigger = () => findButton(host, /^Canvas backdrop/)
+    const backdropTrigger = () => findButton(host, /^Backdrop:/)
     expect(backdropTrigger().textContent).toContain('Mixed arena')
+    expect(backdropTrigger().getAttribute('aria-label')).toBe('Backdrop: Mixed arena')
     expect(surface().dataset.canvasBackdrop).toBe('mixed')
     expect(surface().querySelector('[data-backdrop-layer="mixed"] svg')).toBeTruthy()
     expect(surface().querySelectorAll('img')).toHaveLength(0)
@@ -1506,7 +1522,7 @@ describe('StageEditor', () => {
     expect(gridBtn.getAttribute('aria-pressed')).toBe('true')
     expect(gridBtn.className).toContain('bg-accent-soft')
 
-    const zoomTrigger = findButton(bottomBar, 'Zoom presets')
+    const zoomTrigger = findButton(bottomBar, /^Zoom presets/)
     await act(async () => zoomTrigger.click())
     const zoomMenu = document.body.querySelector<HTMLElement>('[role="menu"][aria-label="Zoom presets"]')!
     const fitOpt = findMenuItem(zoomMenu, 'Fit')
@@ -1635,8 +1651,9 @@ describe('StageEditor', () => {
     )
 
     const bottomBar = host.querySelector<HTMLElement>('[data-testid="stage-bottom-bar"]')!
-    expect(bottomBar.className).toContain('lg:h-12')
-    expect(bottomBar.className).toContain('lg:flex-nowrap')
+    expect(bottomBar.parentElement?.className).toContain('@container')
+    expect(bottomBar.className).toContain('@[640px]:h-12')
+    expect(bottomBar.className).toContain('@[640px]:flex-nowrap')
     expect(bottomBar.className).toContain('flex-wrap')
     expect(bottomBar.innerHTML).not.toContain('overflow-x-auto')
 
@@ -1644,6 +1661,187 @@ describe('StageEditor', () => {
     await act(async () => findButton(bottomBar, 'Redo').click())
     expect(onUndo).toHaveBeenCalledTimes(1)
     expect(onRedo).toHaveBeenCalledTimes(1)
+  })
+
+  it('supports ArrowDown/ArrowUp/Home/End/Tab/Escape keyboard navigation across StagePopoverMenu and Scene overflow menu', async () => {
+    const { host, Harness } = renderStageHarness()
+    await act(async () => root!.render(<Harness />))
+
+    // Open Backdrop menu via ArrowDown from trigger -> focuses checked item, wraps on ArrowUp/ArrowDown, Home/End, Tab restores trigger
+    const backdropBtn = findButton(host, /^Backdrop:/)
+    await act(async () => {
+      backdropBtn.focus()
+      backdropBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    })
+    const backdropMenu = document.body.querySelector<HTMLElement>(
+      '[role="menu"][aria-label="Canvas backdrop"]',
+    )!
+    expect(backdropMenu).toBeTruthy()
+    const bdItems = [...backdropMenu.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')]
+    expect(document.activeElement).toBe(bdItems[0])
+
+    await act(async () => {
+      bdItems[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    })
+    expect(document.activeElement).toBe(bdItems[bdItems.length - 1])
+
+    await act(async () => {
+      bdItems[bdItems.length - 1]!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+      )
+    })
+    expect(document.activeElement).toBe(bdItems[0])
+
+    await act(async () => {
+      bdItems[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    })
+    expect(document.activeElement).toBe(bdItems[bdItems.length - 1])
+
+    await act(async () => {
+      bdItems[bdItems.length - 1]!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Home', bubbles: true }),
+      )
+    })
+    expect(document.activeElement).toBe(bdItems[0])
+
+    await act(async () => {
+      bdItems[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    })
+    expect(document.body.querySelector('[role="menu"][aria-label="Canvas backdrop"]')).toBeNull()
+    expect(document.activeElement).toBe(backdropBtn)
+
+    // Zoom menu ArrowUp opens directly to last preset (200%)
+    const zoomBtn = findButton(host, /^Zoom presets/)
+    await act(async () => {
+      zoomBtn.focus()
+      zoomBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    })
+    const zoomMenu = document.body.querySelector<HTMLElement>(
+      '[role="menu"][aria-label="Zoom presets"]',
+    )!
+    const zoomItems = [...zoomMenu.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')]
+    expect(document.activeElement).toBe(zoomItems[zoomItems.length - 1])
+    await act(async () => {
+      zoomMenu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(document.activeElement).toBe(zoomBtn)
+
+    // Event menu ArrowDown/End/Home navigation
+    const eventBtn = findButton(host, /^Select alert event/)
+    await act(async () => {
+      eventBtn.focus()
+      eventBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    })
+    const eventMenu = document.body.querySelector<HTMLElement>(
+      '[role="menu"][aria-label="Alert event types"]',
+    )!
+    const evItems = [...eventMenu.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')]
+    expect(document.activeElement).toBe(evItems[0])
+    await act(async () => {
+      evItems[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    })
+    expect(document.activeElement).toBe(evItems[evItems.length - 1])
+    await act(async () => {
+      evItems[evItems.length - 1]!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      )
+    })
+    expect(document.activeElement).toBe(eventBtn)
+  })
+
+  it('keeps mobile 375px header focus order aligned with visual rows and exposes Shortcuts & help from overflow menu', async () => {
+    setViewportWidth(375)
+    const { host } = renderStageHarness()
+    await act(async () =>
+      root!.render(
+        <StageEditor
+          overlay={makeOverlay()}
+          dirty={true}
+          saving={false}
+          saveError={null}
+          canUndo={false}
+          canRedo={false}
+          onUndo={vi.fn()}
+          onRedo={vi.fn()}
+          onSave={vi.fn()}
+          onDiscard={vi.fn()}
+          onWidgets={vi.fn()}
+          brandLocked={false}
+          state={sampleState}
+          themes={[{ id: 'molten', name: 'Molten', description: '', pro: false }]}
+          goals={[]}
+          media={[]}
+          onGoalCreated={vi.fn()}
+          usesObs={true}
+          addingToObs={false}
+          onAddToObs={vi.fn()}
+          onAddToStudio={vi.fn()}
+        />,
+      ),
+    )
+
+    const header = host.querySelector('header')!
+    const statusBar = header.querySelector<HTMLElement>('[data-testid="overlay-status-bar"]')!
+    expect(statusBar.textContent).toContain('Unsaved')
+    expect(statusBar.querySelector('[role="status"]')?.textContent).toBe('Unsaved')
+
+    // DOM focusables in header match visual order: Back -> Save -> More -> Add to OBS -> Layers -> Inspector
+    const headerFocusables = [...header.querySelectorAll<HTMLElement>('a, button')].map(
+      (el) => el.getAttribute('aria-label') || el.textContent?.trim(),
+    )
+    expect(headerFocusables).toEqual([
+      'Back to overlays',
+      'Save',
+      'More scene actions',
+      'Add to OBS',
+      'Layers',
+      'Inspector',
+    ])
+
+    // Mobile overflow menu keyboard paths + Shortcuts & help dialog
+    const moreBtn = findButton(host, 'More scene actions')
+    await act(async () => {
+      moreBtn.focus()
+      moreBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    })
+    const menu = document.body.querySelector<HTMLElement>(
+      '[role="menu"][aria-label="Scene overflow menu"]',
+    )!
+    const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+    expect(items.map((i) => i.textContent?.trim())).toEqual([
+      'Stream URL',
+      'Shortcuts & help',
+      'Discard',
+    ])
+    expect(document.activeElement).toBe(items[0])
+    await act(async () => {
+      items[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    })
+    expect(document.activeElement).toBe(items[1])
+    await act(async () => {
+      items[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    })
+    expect(document.activeElement).toBe(items[2])
+    await act(async () => {
+      items[2]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
+    })
+    expect(document.activeElement).toBe(items[0])
+    await act(async () => {
+      items[1]!.click()
+    })
+
+    const helpDialog = document.body.querySelector<HTMLDialogElement>(
+      'dialog[aria-label="Shortcuts & help"][open]',
+    )!
+    expect(helpDialog).toBeTruthy()
+    expect(helpDialog.textContent).toContain('Stage keyboard shortcuts')
+    expect(helpDialog.textContent).toContain('Editor preview vs live stream')
+    await act(async () => {
+      findButton(helpDialog, 'Close').click()
+    })
+    expect(
+      document.body.querySelector('dialog[aria-label="Shortcuts & help"][open]'),
+    ).toBeNull()
   })
 
   it('opens mobile View sheet with Preview/Grid/Snap switches and 4 backdrop swatches, traps Tab, closes on Escape/Close, and opens mobile overflow menu Stream URL', async () => {
