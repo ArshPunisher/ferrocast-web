@@ -17,6 +17,8 @@ import { useLive } from './store'
 import { publishPro } from './pro-status'
 
 let current: AccountView | null = null
+let updatedAt = 0
+let snapshot: { view: AccountView | null; at: number } = { view: null, at: 0 }
 let loading: Promise<void> | null = null
 let inFlight: { fresh: boolean; raw: Promise<AccountView | null> } | null = null
 /** The first read of the account failed (nothing known yet): the Account page says so. */
@@ -36,7 +38,9 @@ export function publishAccount(v: AccountView | null): void {
   const wasPending = current?.state === 'pending'
   const planBefore =
     current?.state === 'signed_in' ? `${current.plan}:${current.pro?.active}` : null
+  updatedAt = Date.now()
   current = v
+  snapshot = { view: current, at: updatedAt }
   subs.forEach((f) => f())
   if (poll) clearTimeout(poll)
   poll = null
@@ -55,10 +59,17 @@ export function publishAccount(v: AccountView | null): void {
   }
 }
 
+/** Timestamp of the latest published account snapshot (0 before any account load). */
+export function accountAt(): number {
+  return updatedAt
+}
+
 /** Test hook. */
 export function resetAccount(): void {
   asking++
   current = null
+  updatedAt = 0
+  snapshot = { view: null, at: 0 }
   loading = null
   inFlight = null
   loadFailed = false
@@ -193,7 +204,7 @@ export function watchAccount(): void {
  */
 export function useAccount(): AccountView | null {
   const conn = useLive((s) => s.conn)
-  const v = useSyncExternalStore(subscribe, () => current)
+  const v = useSyncExternalStore(subscribe, () => snapshot).view
   useEffect(() => {
     if (!conn && !onWebHost()) return
     watchAccount()
@@ -206,4 +217,9 @@ export function useAccount(): AccountView | null {
     loading = p
   }, [conn])
   return v
+}
+
+/** Subscribed timestamp of the latest published account snapshot. */
+export function useAccountAt(): number {
+  return useSyncExternalStore(subscribe, () => snapshot).at
 }

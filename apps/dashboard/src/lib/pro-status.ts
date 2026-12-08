@@ -8,6 +8,8 @@ import { proApi, type FerroClient, type ProView } from '@ferrocast/api'
 import { useLive } from './store'
 
 let current: ProView | null = null
+let liveAt = 0
+let snapshot: { pro: ProView | null; liveAt: number } = { pro: null, liveAt: 0 }
 let loading: Promise<void> | null = null
 /** Why the last check failed (null while it works), so a screen can say so and offer a retry. */
 let failure: unknown = null
@@ -16,16 +18,27 @@ let generation = 0
 const subs = new Set<() => void>()
 
 /** Settings › Pro (and the loader below) hand every new status here. */
-export function publishPro(v: ProView | null): void {
+export function publishPro(v: ProView | null, opts?: { live?: boolean }): void {
   // A good answer ends any earlier failure for good (it must not come back with a later null).
   if (v) failure = null
-  current = v
+  if (v !== current || (v && opts?.live)) {
+    current = v
+    if (v && opts?.live) liveAt = Date.now()
+    snapshot = { pro: current, liveAt }
+  }
   subs.forEach((f) => f())
+}
+
+/** Timestamp of the latest explicit live-relay Pro update (0 if only cached reads ran). */
+export function proLiveAt(): number {
+  return liveAt
 }
 
 /** Test hook: forget the shared status. */
 export function resetProStatus(): void {
   current = null
+  liveAt = 0
+  snapshot = { pro: null, liveAt: 0 }
   loading = null
   failure = null
   generation++
@@ -46,12 +59,19 @@ function subscribe(f: () => void) {
 export function useProStatus(): ProView | null {
   const conn = useLive((s) => s.conn)
   const remote = useLive((s) => s.remote)
-  const v = useSyncExternalStore(subscribe, () => current)
+  const s = useSyncExternalStore(subscribe, () => snapshot)
   useEffect(() => {
     if (!conn || remote || current || loading) return
     loadPro(conn.client)
   }, [conn, remote])
-  return remote ? null : v
+  return remote ? null : s.pro
+}
+
+/** Subscribed timestamp of the latest explicit live-relay Pro update (`0` on a paired phone). */
+export function useProLiveAt(): number {
+  const remote = useLive((s) => s.remote)
+  const s = useSyncExternalStore(subscribe, () => snapshot)
+  return remote ? 0 : s.liveAt
 }
 
 function loadPro(client: FerroClient): void {

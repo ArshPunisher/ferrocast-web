@@ -5,10 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cancelSignIn, signOut, startSignIn } from '../components/account/parts'
 import { useLive } from './store'
 import {
+  accountAt,
   publishAccount,
   reloadAccount,
   resetAccount,
   useAccount,
+  useAccountAt,
   useAccountLoadFailed,
   watchAccount,
 } from './account-status'
@@ -266,5 +268,34 @@ describe('account status', () => {
     })
     expect(snap().account).toBeNull()
     expect(snap().failed).toBe(true)
+  })
+
+  it('records accountAt inside publishAccount and resets it on resetAccount', async () => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    let latest = -1
+    function Probe() {
+      latest = useAccountAt()
+      return null
+    }
+    host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(createElement(Probe))
+    })
+    expect(accountAt()).toBe(0)
+    expect(latest).toBe(0)
+
+    vi.spyOn(Date, 'now').mockReturnValue(555_000)
+    await act(async () => {
+      publishAccount({ state: 'signed_in', plan: 'free', pro: null })
+    })
+    expect(accountAt()).toBe(555_000)
+    expect(latest).toBe(555_000)
+
+    await act(async () => {
+      resetAccount()
+    })
+    expect(accountAt()).toBe(0)
+    expect(latest).toBe(0)
   })
 })
