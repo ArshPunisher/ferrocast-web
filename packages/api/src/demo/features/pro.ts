@@ -180,6 +180,15 @@ export class DemoPro {
       )
     if (s.pastDue !== undefined && this.state.active) {
       this.state.status = s.pastDue ? 'past_due' : 'active'
+      const now = Date.now()
+      if (s.pastDue) {
+        this.state.current_end = now - 86_400_000
+        this.state.access_until = now + 3 * 86_400_000
+      } else {
+        const end = now + (this.state.plan === 'yearly' ? 365 : 30) * 86_400_000
+        this.state.current_end = end
+        this.state.access_until = this.state.cancel_at_period_end ? end : end + 3 * 86_400_000
+      }
     }
     if (s.paused) Object.assign(this.state, { active: false, pro: false, status: 'paused' })
     if (s.active === false)
@@ -433,7 +442,10 @@ export class DemoPro {
       if (this.state.cancel_at_period_end)
         throw new HttpError(409, 'already_cancelled', 'Pro is already set to end with this period.')
       this.state.cancel_at_period_end = true
-      this.state.access_until = this.state.current_end
+      this.state.access_until =
+        this.state.status === 'past_due'
+          ? (this.state.access_until ?? this.state.current_end)
+          : this.state.current_end
       return this.view()
     }
     if (sub === 'restore') {

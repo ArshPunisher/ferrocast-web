@@ -2,7 +2,7 @@
 // Razorpay takes the money on its own page. Pro is never needed for anything free.
 
 import type { FerroClient } from './client'
-import { ApiError, describeError } from './errors'
+import { ApiError, describeError, hasServerHint } from './errors'
 
 export type ProPlan = 'monthly' | 'yearly'
 
@@ -325,9 +325,24 @@ export function resolveGatewayOffer(
   }
 }
 
+const BILLING_HOSTS = new Set([
+  'ferrocast.clearcraftlabs.com',
+  'ferrocast-relay.clearcraftlabs.com',
+  'api.clearcraftlabs.com',
+  'rzp.io',
+])
+
+function allowedBillingHost(u: URL, base: URL | null): boolean {
+  if (base && u.origin === base.origin) return true
+  if (u.port) return false
+  const h = u.hostname.toLowerCase()
+  return BILLING_HOSTS.has(h) || h.endsWith('.razorpay.com') || h.endsWith('.paddle.com')
+}
+
 /**
- * A billing page address that is safe to open: `https:` only, no password in it, and a path
- * like `/pro/manage/<token>` made whole against the relay's own address. Anything else is null.
+ * A billing page address that is safe to open: `https:` only, no password in it, pinned to
+ * Ferrocast, Razorpay or Paddle hosts (or `relayBase` origin), and a relative path like
+ * `/pro/manage/<token>` made whole against `relayBase`. Anything else is null.
  */
 export function sanitizeBillingUrl(
   raw: string | null | undefined,
@@ -336,13 +351,21 @@ export function sanitizeBillingUrl(
   if (!raw) return null
   try {
     const rel = raw.startsWith('/') && !raw.startsWith('//')
-    if (rel && !relayBase) return null
-    const base = rel ? new URL(relayBase!) : null
-    if (base && base.protocol !== 'https:') return null
-    const u = base ? new URL(raw, base) : new URL(raw)
+    let base: URL | null = null
+    if (relayBase) {
+      try {
+        const b = new URL(relayBase)
+        if (b.protocol === 'https:' && !b.username && !b.password) base = b
+      } catch {
+        base = null
+      }
+    }
+    if (rel && !base) return null
+    const u = rel ? new URL(raw, base!) : new URL(raw)
     // Backslashes and control chars in `raw` can resolve `new URL('/\\evil', base)` to another origin.
-    if (base && u.origin !== base.origin) return null
-    return u.protocol === 'https:' && !u.username && !u.password ? u.href : null
+    if (rel && u.origin !== base!.origin) return null
+    if (u.protocol !== 'https:' || u.username || u.password) return null
+    return allowedBillingHost(u, base) ? u.href : null
   } catch {
     return null
   }
@@ -361,7 +384,7 @@ export function isSubscriptionId(v: string): boolean {
  */
 export function describeProError(
   err: unknown,
-  ctx: { alternate?: CheckoutGateway | null } = {},
+  ctx: { alternate?: CheckoutGateway | null; restore?: boolean } = {},
 ): { message: string; hint: string } {
   const alt =
     ctx.alternate === 'paddle'
@@ -375,7 +398,9 @@ export function describeProError(
   }
   const T = (message: string, hint: string) => ({ message, hint })
   const unavailable = err.code === 'razorpay_unavailable' || err.code === 'paddle_unavailable'
-  if (err.hint && err.code !== 'invalid_subscription' && err.code !== 'not_found') {
+  const skipServerHint =
+    err.code === 'invalid_subscription' || (!!ctx.restore && err.code === 'not_found')
+  if (hasServerHint(err) && err.hint && !skipServerHint) {
     const hint = unavailable
       ? `${/[.!?]$/.test(err.hint.trim()) ? err.hint : `${err.hint}.`}${alt}`
       : err.hint
@@ -407,8 +432,9 @@ export function describeProError(
         'Press Check again, or move Pro here with your subscription id if you paid on another PC.',
       )
     case 'not_found':
+      if (!ctx.restore) break
       return T(
-        'That subscription id and email don’t match.',
+        'We couldn’t find Ferrocast Pro with that subscription id and email.',
         'Check the sub_ id in your receipt, and use the exact email you gave at checkout.',
       )
     case 'invalid_plan':

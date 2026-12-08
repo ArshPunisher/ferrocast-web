@@ -84,22 +84,26 @@ export class DemoAccount {
         providers: ['google'],
       },
       plan: p.active ? 'pro' : 'free',
-      pro: p.active
-        ? {
-            active: true,
-            source: p.subscription_id?.startsWith('comp_') ? 'grant' : 'subscription',
-            plan: p.plan,
-            status: p.status,
-            subscription_id: p.subscription_id,
-            current_end: p.current_end,
-            access_until: p.access_until,
-            renews: !p.cancel_at_period_end,
-            cancel_at_period_end: p.cancel_at_period_end,
-            ...(p.gateway !== undefined
-              ? { gateway: p.gateway, currency: p.currency ?? null }
-              : {}),
-          }
-        : null,
+      pro:
+        p.active || p.subscription_id
+          ? {
+              active: p.active,
+              source: p.subscription_id?.startsWith('comp_') ? 'grant' : 'subscription',
+              plan: p.plan,
+              status: p.status,
+              subscription_id: p.subscription_id,
+              current_end: p.current_end,
+              access_until: p.access_until,
+              renews:
+                !p.subscription_id?.startsWith('comp_') &&
+                (p.status === 'active' || p.status === 'pending' || p.status === 'past_due') &&
+                !p.cancel_at_period_end,
+              cancel_at_period_end: p.cancel_at_period_end,
+              ...(p.gateway !== undefined
+                ? { gateway: p.gateway, currency: p.currency ?? null }
+                : {}),
+            }
+          : null,
       session: {
         id: 'se_this',
         kind: 'app',

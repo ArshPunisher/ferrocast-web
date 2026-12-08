@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ApiError } from '../src/errors'
+import { ApiError, errorFromResponse, hasServerHint, STATUS_COPY } from '../src/errors'
 import {
   describeProError,
   formatProPrice,
@@ -85,20 +85,40 @@ describe('resolveGatewayOffer', () => {
 
 describe('sanitizeBillingUrl', () => {
   const relay = 'https://relay.example.com'
-  it('keeps https addresses', () => {
-    expect(sanitizeBillingUrl('https://pay.paddle.com/x?a=1')).toBe('https://pay.paddle.com/x?a=1')
+  it('keeps allowlisted https addresses and the relay base origin', () => {
+    for (const ok of [
+      'https://pay.paddle.com/x?a=1',
+      'https://customer-portal.paddle.com/cpl_1/overview',
+      'https://ferrocast.clearcraftlabs.com/checkout/?_ptxn=txn_1',
+      'https://ferrocast-relay.clearcraftlabs.com/pro/manage/abc',
+      'https://api.clearcraftlabs.com/pro/manage/abc',
+      'https://rzp.io/i/abc',
+      'https://checkout.razorpay.com/v1/abc',
+    ])
+      expect(sanitizeBillingUrl(ok)).toBe(ok)
+    expect(sanitizeBillingUrl('https://relay.example.com/checkout', relay)).toBe(
+      'https://relay.example.com/checkout',
+    )
   })
   it('makes a relay path whole', () => {
     expect(sanitizeBillingUrl('/pro/manage/abc', relay)).toBe(
       'https://relay.example.com/pro/manage/abc',
     )
   })
-  it('refuses everything else', () => {
+  it('refuses untrusted https hosts and everything else', () => {
     for (const bad of [
+      'https://evil.example/pay',
+      'https://evil.example.com/x',
+      'https://notpaddle.com/x',
+      'https://paddle.com.evil.com/x',
+      'https://evilrazorpay.com/x',
+      'https://rzp.io.evil.com/x',
+      'https://ferrocast.clearcraftlabs.com:8443/x',
+      'https://evil.example\\@ferrocast.clearcraftlabs.com/x',
       'http://pay.example.com/x',
       'javascript:alert(1)',
       'data:text/html,hi',
-      'https://user:pw@pay.example.com/x',
+      'https://user:pw@pay.paddle.com/x',
       '//evil.example.com/x',
       '/\\evil.example.com/x',
       '/\t/evil.example.com/x',
@@ -109,6 +129,7 @@ describe('sanitizeBillingUrl', () => {
       undefined,
     ])
       expect(sanitizeBillingUrl(bad as string)).toBeNull()
+    expect(sanitizeBillingUrl('https://relay.example.com/x', 'http://relay.example.com')).toBeNull()
     expect(sanitizeBillingUrl('/\\evil.example.com/x', relay)).toBeNull()
     expect(sanitizeBillingUrl('/\t/evil.example.com/x', relay)).toBeNull()
     expect(sanitizeBillingUrl('/pro/manage/abc', 'http://relay.example.com')).toBeNull()
@@ -197,5 +218,109 @@ describe('describeProError', () => {
   it('keeps the relay words for a code it does not know', () => {
     const d = describeProError(new ApiError(418, 'teapot', 'I am a teapot', 'Brew tea.'))
     expect(d).toEqual({ message: 'I am a teapot', hint: 'Brew tea.' })
+  })
+
+  it('does not short-circuit on STATUS_COPY fallbacks from errorFromResponse, only on server hints', async () => {
+    const res = (status: number, body: unknown) =>
+      new Response(body === null ? 'plain' : JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      })
+
+    const err401 = await errorFromResponse(
+      res(401, { error: { code: 'unauthorized', message: 'No session.', hint: null } }),
+    )
+    expect(err401.hint).toBe(STATUS_COPY[401].hint)
+    expect(describeProError(err401)).toEqual({
+      message: 'Your sign-in has ended.',
+      hint: 'Sign in again, then try once more.',
+    })
+
+    const err503 = await errorFromResponse(
+      res(503, { error: { code: 'billing_unavailable', message: 'Down', hint: null } }),
+    )
+    expect(describeProError(err503)).toEqual({
+      message: 'Billing is offline for now.',
+      hint: 'Try again later. Ferrocast keeps working as before.',
+    })
+
+    const err502 = await errorFromResponse(
+      res(502, { error: { code: 'paddle_unavailable', message: 'Down', hint: null } }),
+    )
+    expect(describeProError(err502, { alternate: 'razorpay' })).toEqual({
+      message: 'Paying in US$ isn’t reachable right now.',
+      hint: 'Wait a moment and try again. Or pay in ₹ instead.',
+    })
+
+    const err404 = await errorFromResponse(
+      res(404, { error: { code: 'no_subscription', message: 'None', hint: null } }),
+    )
+    expect(describeProError(err404)).toEqual({
+      message: 'No Pro subscription was found.',
+      hint: 'Press Check again, or move Pro here with your subscription id if you paid on another PC.',
+    })
+
+    const nonJson401 = await errorFromResponse(res(401, null))
+    expect(describeProError(nonJson401)).toEqual({
+      message: 'Your sign-in has ended.',
+      hint: 'Sign in again, then try once more.',
+    })
+
+    const withServerHint = await errorFromResponse(
+      res(503, {
+        error: { code: 'billing_unavailable', message: 'Custom down', hint: 'Back soon.' },
+      }),
+    )
+    expect(describeProError(withServerHint)).toEqual({
+      message: 'Custom down',
+      hint: 'Back soon.',
+    })
+  })
+
+  it('scopes the not_found override to Restore', async () => {
+    const route404 = await errorFromResponse(
+      new Response(
+        JSON.stringify({ error: { code: 'not_found', message: 'Not here.', hint: null } }),
+        {
+          status: 404,
+        },
+      ),
+    )
+    expect(describeProError(route404).message).toBe('Not here.')
+    expect(describeProError(route404).message).not.toMatch(/subscription id/)
+
+    const restore404 = await errorFromResponse(
+      new Response(
+        JSON.stringify({
+          error: {
+            code: 'not_found',
+            message: 'We couldn’t find Ferrocast Pro with that subscription id and email.',
+            hint: 'Check the id (sub_…) in Razorpay’s email, and use the email you gave at checkout.',
+          },
+        }),
+        { status: 404 },
+      ),
+    )
+    const d = describeProError(restore404, { restore: true })
+    expect(d.message).toBe('We couldn’t find Ferrocast Pro with that subscription id and email.')
+    expect(d.hint).not.toMatch(/Razorpay/)
+    expect(d.hint).toMatch(/sub_/)
+  })
+
+  it('treats non-string hint values in error bodies safely instead of throwing TypeError', async () => {
+    const err = await errorFromResponse(
+      new Response(
+        JSON.stringify({ error: { code: 'bad_request', message: 'Oops.', hint: 123 } }),
+        { status: 400, headers: { 'Content-Type': 'application/json' } },
+      ),
+    )
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err.message).toBe('Oops.')
+    expect(hasServerHint(err)).toBe(false)
+
+    const synthetic = new ApiError(400, 'bad_request', 'Oops.', 123 as never, null, {
+      error: { code: 'bad_request', message: 'Oops.', hint: 123 },
+    })
+    expect(hasServerHint(synthetic)).toBe(false)
   })
 })

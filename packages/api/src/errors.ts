@@ -101,6 +101,25 @@ export function parseRetryAfter(value: string | null, now = Date.now()): number 
   return Math.min(Math.max(Math.round((at - now) / 1000), 0), 300)
 }
 
+function cleanHint(hint: unknown): string | null {
+  if (typeof hint !== 'string') return null
+  return hint.trim() || null
+}
+
+const fallbackHints = new WeakSet<ApiError>()
+
+function markFallbackHint(err: ApiError): ApiError {
+  fallbackHints.add(err)
+  return err
+}
+
+/** True when `err.hint` came from the server (`body.error.hint`) or an explicit caller, not `STATUS_COPY`. */
+export function hasServerHint(err: ApiError): boolean {
+  if (!cleanHint(err.hint) || fallbackHints.has(err)) return false
+  if (err.body !== null && isErrorBody(err.body)) return cleanHint(err.body.error.hint) !== null
+  return true
+}
+
 /** Builds an ApiError from a failed response, trusting the engine's copy when it has some. */
 export async function errorFromResponse(res: Response): Promise<ApiError> {
   let body: unknown
@@ -118,15 +137,18 @@ export async function errorFromResponse(res: Response): Promise<ApiError> {
     // "Check the highlighted field" only makes sense for a 400 that names a field; an action
     // that was refused ("has no filters to copy") has nothing highlighted.
     const namesField = /^\w+: /.test(msg)
-    const hint =
-      body.error.hint?.trim() || (res.status === 400 && !namesField ? null : fallback.hint)
-    return new ApiError(res.status, body.error.code, msg, hint, retry, body)
+    const serverHint = cleanHint(body.error.hint)
+    const hint = serverHint ?? (res.status === 400 && !namesField ? null : fallback.hint)
+    const err = new ApiError(res.status, body.error.code, msg, hint, retry, body)
+    return serverHint ? err : markFallbackHint(err)
   }
-  return new ApiError(res.status, `http_${res.status}`, fallback.message, fallback.hint, retry)
+  return markFallbackHint(
+    new ApiError(res.status, `http_${res.status}`, fallback.message, fallback.hint, retry),
+  )
 }
 
 export function offlineError(): ApiError {
-  return new ApiError(0, 'offline', STATUS_COPY[0].message, STATUS_COPY[0].hint)
+  return markFallbackHint(new ApiError(0, 'offline', STATUS_COPY[0].message, STATUS_COPY[0].hint))
 }
 
 /** True when a request was cancelled via AbortController rather than failing on the network. */
