@@ -26,37 +26,26 @@ import { AlertDesigner } from './Designer'
 export function AlertsEditor({
   ruleId,
   designId,
-  initialDesign,
 }: {
   ruleId?: string | undefined
   /** Edit this design (Designs > Open) instead of the one that plays the alerts. */
   designId?: string | undefined
-  /** Preloaded alert design from `#/designer/:id` to avoid a duplicate fetch before mounting. */
-  initialDesign?: AlertDesign | undefined
 }) {
   const client = useClient()
   const active = useResource((c) => c.activeAlertDesign(), [])
   // A copy made here (Save on a built-in) is opened without being made live.
   const [openId, setOpenId] = useState<string | null>(null)
+  // No design plays the alerts yet: the default built-in is the starting point.
+  const asked = active.data
+    ? (openId ?? designId ?? active.data.design_id ?? DEFAULT_ALERT_ID)
+    : null
   // A built-in alert design the catalogue no longer has (the generic ones were removed on 6 Dec)
   // plays as the default everywhere else, so it opens as the default here: an old link or a saved
   // choice an older engine did not map is not an error.
   const [gone, setGone] = useState<string | null>(null)
-  const [savedOverride, setSavedOverride] = useState<Design | null>(null)
-  const knownId = openId ?? designId
-  // On `#/alerts`, prefetch DEFAULT_ALERT_ID in parallel with activeAlertDesign so fresh installs
-  // do not pay a sequential round-trip before rendering.
-  const preloadDefault = useResource((c) => c.design(DEFAULT_ALERT_ID), [], {
-    enabled: !initialDesign && !knownId,
-  })
-  const asked = knownId ?? (active.data ? (active.data.design_id ?? DEFAULT_ALERT_ID) : null)
   const id = asked !== null && asked === gone ? DEFAULT_ALERT_ID : asked
-  const reuseInitial =
-    initialDesign !== undefined && (id === null || id === initialDesign.id) && openId === null
-  const reusePreload = !reuseInitial && !knownId && id === DEFAULT_ALERT_ID
-  const fetchId = reuseInitial || reusePreload ? null : id
-  const res = useResource((c) => (fetchId ? c.design(fetchId) : Promise.resolve(null)), [fetchId], {
-    enabled: fetchId !== null,
+  const res = useResource((c) => (id ? c.design(id) : Promise.resolve(null)), [id], {
+    enabled: id !== null,
   })
   const removed =
     res.error instanceof ApiError &&
@@ -81,35 +70,20 @@ export function AlertsEditor({
   // A custom rule (any rule that is not one of the events' own) opens in the same editor.
   const custom = rule && !isStandardRule(rule) ? rule : undefined
 
-  const designError = reuseInitial
-    ? null
-    : reusePreload
-      ? preloadDefault.error
-      : removed
-        ? null
-        : res.error
-  const error = active.error ?? designError ?? rules.error ?? media.error
+  const error = active.error ?? (removed ? null : res.error) ?? rules.error ?? media.error
   if (error)
     return (
       <LoadError
         error={error}
         onRetry={() => {
           active.reload()
-          if (reusePreload) preloadDefault.reload()
-          else res.reload()
+          res.reload()
           rules.reload()
           media.reload()
         }}
       />
     )
-  const d =
-    savedOverride && savedOverride.id === id
-      ? savedOverride
-      : reuseInitial
-        ? initialDesign
-        : reusePreload
-          ? preloadDefault.data
-          : res.data
+  const d = res.data
   if (!d || active.data === null || rules.data === null || media.data === null)
     return (
       <div className="flex flex-col gap-4">
@@ -121,13 +95,13 @@ export function AlertsEditor({
     return <LoadError error={new Error('This is not an alert design.')} onRetry={res.reload} />
 
   const reloadLatest = async () => {
-    setSavedOverride(await client.design(d.id))
+    res.set(await client.design(d.id))
     setEpoch((n) => n + 1)
   }
   // A built-in's copy is opened here; it plays your alerts only once Apply says so.
   const adopt = async (copy: Design) => {
     setOpenId(copy.id)
-    setSavedOverride(copy)
+    res.set(copy)
     // Opened from Designs (a design in the address): the address follows to the copy.
     // Past the unsaved-changes guard: the draft was just saved as this copy.
     if (designId) leaveTo(href({ name: 'designer', id: copy.id }))
@@ -156,7 +130,7 @@ export function AlertsEditor({
       // Another event's page opens the editor on that event.
       key={`${d.id}:${epoch}:${event ?? ''}`}
       design={d}
-      onSaved={(x) => setSavedOverride(x)}
+      onSaved={(x) => res.set(x)}
       onReload={reloadLatest}
       alerts={{
         event,
