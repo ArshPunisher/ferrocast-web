@@ -5,9 +5,11 @@ import {
   isColor,
   requiredDesignSchema,
   validateDesign,
+  validateWidgetStyle,
   type Scene,
   type ThemeDesign,
   type Widget,
+  type WidgetDesign,
 } from '@ferrocast/api'
 import { describe, expect, it } from 'vitest'
 import {
@@ -15,8 +17,18 @@ import {
   DEFAULT_ALERT_ID,
   MAIN_SCENE_STYLED_KINDS,
   WIDGET_THEME_STYLE_OPTIONS,
+  applyUserWidgetDesign,
+  applyWidgetStylePatch,
+  applyWidgetStyleToAll,
   applyWidgetThemeStyleOption,
+  buildWidgetThemeDesign,
   builtin,
+  formatWidgetStyleColor,
+  inspectWidgetStyle,
+  parseWidgetStyleColor,
+  resetWidgetStyleToTheme,
+  resolveWidgetStyleValues,
+  sanitizeWidgetStyle,
   sceneWidgetThemeStyleId,
   widgetThemeStyleId,
 } from '../src'
@@ -395,5 +407,147 @@ describe('Main-scene built-in widget theme styles (Clean glass, Solid minimal, B
     expect((strippedOnReset.config as unknown as Record<string, unknown>).design_id).toBeUndefined()
     expect((strippedOnReset.config as unknown as Record<string, unknown>).branded).toBeUndefined()
     expect((strippedOnReset.config as { style?: unknown }).style).toBeUndefined()
+  })
+
+  it('parses and formats engine-valid hex colours with alpha and clamps invalid fields', () => {
+    expect(formatWidgetStyleColor('#33D4FF', 100)).toBe('#33d4ff')
+    expect(formatWidgetStyleColor('0369a1', 50)).toBe('#0369a180')
+    expect(formatWidgetStyleColor('#fff', 0)).toBe('#ffffff00')
+    expect(formatWidgetStyleColor('not-a-color', 100)).toBeNull()
+
+    expect(parseWidgetStyleColor('#f8fafce6')).toEqual({
+      hex: '#f8fafc',
+      opacity: 90,
+      isTransparent: false,
+    })
+    expect(parseWidgetStyleColor('transparent')).toEqual({
+      hex: '#000000',
+      opacity: 0,
+      isTransparent: true,
+    })
+
+    const sanitized = sanitizeWidgetStyle({
+      variant: 'clean_glass',
+      font: '  Hanken Grotesk  ',
+      text: '#0F172A',
+      accent: 'rgb(1, 2, 3)' as unknown as string,
+      background: '#11141aed',
+      radius: 99,
+      font_size: 4,
+      uppercase: true,
+      brand: 'corner',
+    })
+    expect(sanitized).toEqual({
+      variant: 'clean_glass',
+      font: 'Hanken Grotesk',
+      text: '#0f172a',
+      background: '#11141aed',
+      radius: 64,
+      font_size: 8,
+      uppercase: true,
+      brand: 'corner',
+    })
+    expect(validateWidgetStyle(sanitized)).toBeNull()
+  })
+
+  it('detects Custom edits while keeping variant, resets cleanly, matches user themes, and skips locked widgets on apply-to-all', () => {
+    const goal: Widget = {
+      id: 'g1',
+      kind: 'goal',
+      x: 40,
+      y: 40,
+      w: 460,
+      h: 108,
+      config: { goal_id: 'g1', theme: 'molten' },
+    }
+    const labelLocked: Widget = {
+      id: 'l1',
+      kind: 'label',
+      locked: true,
+      x: 40,
+      y: 160,
+      w: 420,
+      h: 56,
+      config: { source: 'latest_follower', template: 'Latest: {value}', theme: 'molten' },
+    }
+    const chat: Widget = {
+      id: 'c1',
+      kind: 'chat',
+      x: 40,
+      y: 230,
+      w: 420,
+      h: 220,
+      config: {
+        platforms: ['twitch'],
+        max_messages: 6,
+        fade_after_s: null,
+        show_badges: true,
+        show_platform: true,
+        hide_commands: false,
+        hide_bots: false,
+        font_size: 22,
+        theme: 'molten',
+      },
+    }
+    const alerts: Widget = {
+      id: 'a1',
+      kind: 'alerts',
+      x: 500,
+      y: 40,
+      w: 400,
+      h: 220,
+      config: { rule_ids: null, theme: 'molten' },
+    }
+
+    const glassGoal = applyWidgetThemeStyleOption(goal, 'builtin.clean-glass')
+    expect(inspectWidgetStyle(glassGoal).selection).toBe('builtin.clean-glass')
+    expect(inspectWidgetStyle(glassGoal).customized).toBe(false)
+
+    const customGoal = applyWidgetStylePatch(glassGoal, {
+      accent: '#f26b1d',
+      font_size: 28,
+      uppercase: true,
+      radius: 24,
+    })
+    expect((customGoal.config as { style?: { variant?: string } }).style?.variant).toBe('clean_glass')
+    expect(inspectWidgetStyle(customGoal)).toMatchObject({
+      selection: 'custom',
+      customized: true,
+    })
+    expect(resolveWidgetStyleValues(customGoal)).toMatchObject({
+      accent: '#f26b1d',
+      font_size: 28,
+      uppercase: true,
+      radius: 24,
+    })
+
+    // User-saved WidgetDesign theme matches exact styles and resets back if altered
+    const savedTheme: WidgetDesign = {
+      ...buildWidgetThemeDesign('Warm glass', customGoal),
+      id: 'user.warm-glass',
+      content: {
+        ...buildWidgetThemeDesign('Warm glass', customGoal).content,
+        style: structuredClone((customGoal.config as { style?: unknown }).style) as never,
+      },
+    }
+    expect(validateDesign(buildWidgetThemeDesign('Warm glass', customGoal))).toBeNull()
+    expect(inspectWidgetStyle(customGoal, [savedTheme]).selection).toBe('design:user.warm-glass')
+    expect(inspectWidgetStyle(customGoal, [savedTheme]).customized).toBe(false)
+
+    const revertedUserGoal = applyUserWidgetDesign(goal, savedTheme)
+    expect(inspectWidgetStyle(revertedUserGoal, [savedTheme]).selection).toBe('design:user.warm-glass')
+
+    const resetGoal = resetWidgetStyleToTheme(customGoal)
+    expect(inspectWidgetStyle(resetGoal).selection).toBe('builtin.clean-glass')
+    expect(inspectWidgetStyle(resetGoal).customized).toBe(false)
+
+    // Apply to all copies style onto unlocked styleable widgets, skips locked & non-styleable
+    const allApplied = applyWidgetStyleToAll([customGoal, labelLocked, chat, alerts], customGoal)
+    expect(allApplied[1]).toBe(labelLocked)
+    expect(allApplied[3]).toBe(alerts)
+    const styledChat = allApplied[2]!
+    expect((styledChat.config as { theme?: string; style?: { accent?: string; brand?: unknown } }).theme).toBe('daylight')
+    expect((styledChat.config as { style?: { accent?: string } }).style?.accent).toBe('#f26b1d')
+    expect(validateWidgetStyle((styledChat.config as { style?: unknown }).style)).toBeNull()
   })
 })
