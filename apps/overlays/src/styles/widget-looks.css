@@ -42,7 +42,7 @@
     var(--t-fill);
 }
 .fc-ov .fc-w-goal[data-variant='liquid'] .fc-goal-nums {
-  color: var(--t-accent);
+  color: var(--w-value-color, var(--w-muted, var(--t-accent)));
   font-weight: 800;
 }
 
@@ -447,10 +447,10 @@
   box-shadow: inset 3px 0 0 var(--t-accent);
   background: color-mix(in srgb, var(--t-surface) 75%, transparent);
   padding: 9px 14px;
-  text-transform: uppercase;
 }
 .fc-ov .fc-w-events[data-variant='hud'] .fc-ev-name {
   color: var(--t-accent);
+  text-transform: var(--t-case, uppercase);
 }
 
 /* Stickers: little tilted cards. */
@@ -944,14 +944,14 @@
 .fc-ov .fc-w-chat.is-styled[data-variant='terminal'],
 .fc-ov .fc-w-chat.is-styled[data-variant='paper'] {
   outline: var(--w-outline-w, 0px) solid var(--w-outline, transparent);
-  outline-offset: 2px;
+  outline-offset: calc(-1 * var(--w-outline-w, 0px));
 }
 .fc-ov .fc-w-events.is-styled:not([data-variant='ticker']) .fc-ev,
 .fc-ov
   .fc-w-chat.is-styled:not([data-variant='terminal']):not([data-variant='paper'])
   .fc-msg {
   outline: var(--w-outline-w, 0px) solid var(--w-outline, transparent);
-  outline-offset: 2px;
+  outline-offset: calc(-1 * var(--w-outline-w, 0px));
 }
 
 /* ------------------------------------------------------------------ widget enter & exit motion */
@@ -1119,11 +1119,13 @@
   animation-duration: 200ms;
 }
 @media (prefers-reduced-motion: reduce) {
-  .fc-ov .fc-w.is-anim-in {
+  .fc-ov .fc-w.is-anim-in,
+  .fc-ov .fc-w.is-anim-in[data-enter] {
     animation-name: fc-w-in-fade;
     animation-duration: 200ms;
   }
-  .fc-ov .fc-w.is-anim-out {
+  .fc-ov .fc-w.is-anim-out,
+  .fc-ov .fc-w.is-anim-out[data-exit] {
     animation-name: fc-w-out-fade;
     animation-duration: 200ms;
   }

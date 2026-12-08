@@ -166,9 +166,9 @@ function clearAnim(entry: TrackedView): void {
 function startEnter(entry: TrackedView, isLowMotion: boolean): void {
   clearAnim(entry)
   const el = entry.view.el
+  el.classList.remove('is-user-hidden')
   const enter = el.dataset.enter
   if (!enter || enter === 'none') return
-  el.classList.remove('is-user-hidden')
   void el.offsetWidth
   el.classList.add('is-anim-in')
   const ms = effectiveAnimMs(el, isLowMotion)
@@ -183,7 +183,7 @@ function startExit(entry: TrackedView, hideOnEnd: boolean, isLowMotion: boolean)
   const el = entry.view.el
   const exit = el.dataset.exit
   if (!exit || exit === 'none') {
-    if (hideOnEnd) el.classList.add('is-user-hidden')
+    if (hideOnEnd && entry.hidden) el.classList.add('is-user-hidden')
     return
   }
   el.classList.remove('is-user-hidden')
@@ -192,7 +192,7 @@ function startExit(entry: TrackedView, hideOnEnd: boolean, isLowMotion: boolean)
   const ms = effectiveAnimMs(el, isLowMotion)
   entry.animTimer = setTimeout(() => {
     el.classList.remove('is-anim-out')
-    if (hideOnEnd || entry.hidden) el.classList.add('is-user-hidden')
+    if (entry.hidden) el.classList.add('is-user-hidden')
     entry.animTimer = null
   }, ms)
 }
@@ -342,6 +342,8 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
         dress(cur.view.el, w)
         node = cur.view.el
         if (prevHidden && !nextHidden) {
+          clearAnim(cur)
+          node.classList.remove('is-user-hidden')
           if (visible) startEnter(cur, low())
         } else if (!prevHidden && nextHidden) {
           startExit(cur, true, low())

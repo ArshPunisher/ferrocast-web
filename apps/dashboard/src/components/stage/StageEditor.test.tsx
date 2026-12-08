@@ -1680,20 +1680,47 @@ describe('StageEditor', () => {
     await flush()
     expect(createDesign).toHaveBeenCalledTimes(1)
     expect(validateDesign(createDesign.mock.calls[0]![0]!)).toBeNull()
+    expect(
+      [...styleSelect.options].some((o) => o.value === 'design:user.theme-1'),
+    ).toBe(true)
+    // Save as my theme never mutates the widget (never infers user theme from overrides)
+    expect(styleSelect.value).toBe('custom')
+
+    // Explicitly choosing the saved theme sets design_id and selects it ONLY on that widget
+    await act(async () => {
+      styleSelect.value = 'design:user.theme-1'
+      styleSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect((latestWidgets[0] as unknown as { config: { design_id?: string } }).config.design_id).toBe(
+      'user.theme-1',
+    )
     expect(styleSelect.value).toBe('design:user.theme-1')
 
-    // Undo after Save immediately undoes the prior style edit (accent -> undefined) rather than a phantom save step
+    // Undo after Save/Apply immediately reverts back to the prior state cleanly
+    await act(async () => findButton(host, /^Undo/).click())
+    expect(styleSelect.value).toBe('custom')
     await act(async () => findButton(host, /^Undo/).click())
     expect(
       (latestWidgets[0] as Extract<Widget, { kind: 'goal' }>).config.style?.accent,
     ).toBeUndefined()
 
-    // Preview motion button wires through StageEditor -> Canvas -> OverlayPreview
+    // Preview motion stays disabled while Enter=none and Exit=none, then wires through once enabled
     const motionToggle = [
       ...inspector.querySelectorAll<HTMLButtonElement>('button[aria-expanded]'),
     ].find((b) => b.textContent?.trim() === 'Motion')!
     await act(async () => motionToggle.click())
-    await act(async () => findButton(inspector, 'Preview motion').click())
+    const previewMotionBtn = findButton(inspector, 'Preview motion')
+    expect(previewMotionBtn.disabled).toBe(true)
+    const enterLabel = [...inspector.querySelectorAll('label')].find((l) => l.textContent === 'Enter')!
+    const enterSelect = inspector.querySelector<HTMLSelectElement>(
+      `#${enterLabel.getAttribute('for')!}`,
+    )!
+    await act(async () => {
+      enterSelect.value = 'fade'
+      enterSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(previewMotionBtn.disabled).toBe(false)
+    await act(async () => previewMotionBtn.click())
     const previewNode = host.querySelector<HTMLElement>('[data-overlay-preview]')!
     expect(previewNode.getAttribute('data-motion-preview-id')).toBe('g1')
     expect(previewNode.getAttribute('data-motion-preview-seq')).toBe('1')
@@ -1777,6 +1804,101 @@ describe('StageEditor', () => {
     expect(drawer).toBeTruthy()
     expect(drawer.querySelector('[role="separator"][aria-label="Resize inspector"]')).toBeNull()
     window.localStorage.clear()
+  })
+
+  it('clamps stored and resized Inspector width to workspaceWidth - 360 - left panel (min 280)', async () => {
+    let mockRowWidth = 756
+    let mockDockWidth = 240
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        let width = 0
+        if (this.getAttribute('aria-label') === 'Layers dock') width = mockDockWidth
+        else if (
+          this.querySelector(':scope > aside[aria-label="Inspector"]') &&
+          this.querySelector(':scope > aside[aria-label="Layers dock"]')
+        ) {
+          width = mockRowWidth
+        }
+        return {
+          width,
+          height: 600,
+          top: 0,
+          left: 0,
+          right: width,
+          bottom: 600,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        } as DOMRect
+      })
+    const cwSpy = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (
+        this.querySelector(':scope > aside[aria-label="Inspector"]') &&
+        this.querySelector(':scope > aside[aria-label="Layers dock"]')
+      ) {
+        return mockRowWidth
+      }
+      return 0
+    })
+
+    try {
+      // Stored 560px clamps on load at 1024px unfolded workspace (756 - 360 - (240 + 24) = 132 -> min 280)
+      setViewportWidth(1024)
+      window.localStorage.setItem('ferrocast.stage.inspectorWidth', '560')
+      const { host, Harness } = renderStageHarness()
+      await act(async () => root!.render(<Harness />))
+
+      const inspector = host.querySelector<HTMLElement>('aside[aria-label="Inspector"]')!
+      const handle = inspector.querySelector<HTMLElement>(
+        '[role="separator"][aria-label="Resize inspector"]',
+      )!
+      expect(handle.getAttribute('aria-valuemax')).toBe('280')
+      expect(handle.getAttribute('aria-valuenow')).toBe('280')
+      expect(inspector.style.width).toBe('280px')
+
+      // Widen window to 1500px workspace (1500 - 360 - (256 + 24) = 860 -> capped at 560) and press End
+      mockRowWidth = 1500
+      mockDockWidth = 256
+      setViewportWidth(1500)
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'))
+      })
+      expect(handle.getAttribute('aria-valuemax')).toBe('560')
+      await act(async () => {
+        handle.focus()
+        handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+      })
+      expect(handle.getAttribute('aria-valuenow')).toBe('560')
+      expect(inspector.style.width).toBe('560px')
+
+      // Shrink window back to 1200px (1200 - 360 - (256 + 24) = 560 -> 560) then 1100px (1100 - 360 - 280 = 460)
+      mockRowWidth = 1100
+      setViewportWidth(1100)
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'))
+      })
+      expect(handle.getAttribute('aria-valuemax')).toBe('460')
+      expect(handle.getAttribute('aria-valuenow')).toBe('460')
+      expect(inspector.style.width).toBe('460px')
+
+      // Shrink to 1024px unfolded -> re-clamps down to 280
+      mockRowWidth = 756
+      mockDockWidth = 240
+      setViewportWidth(1024)
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'))
+      })
+      expect(handle.getAttribute('aria-valuemax')).toBe('280')
+      expect(handle.getAttribute('aria-valuenow')).toBe('280')
+      expect(inspector.style.width).toBe('280px')
+    } finally {
+      rectSpy.mockRestore()
+      cwSpy.mockRestore()
+      window.localStorage.clear()
+    }
   })
 
   it('auto-clears testAlert after duration + exit so Alerts placeholder reappears and re-triggering restarts the timer', async () => {

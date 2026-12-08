@@ -48,6 +48,7 @@ import {
   isMainSceneStyledKind,
   parseWidgetStyleColor,
   resetWidgetStyleToTheme,
+  resolveWidgetStyle,
   resolveWidgetStyleValues,
   widgetStyleSupportsGoalBar,
   widgetStyleSupportsTitleValue,
@@ -58,7 +59,7 @@ import {
   type WidgetStyleColorKey,
   type WidgetThemeStyleOption,
 } from '@ferrocast/designs'
-import { DESIGN_FONTS, fontStack } from '@ferrocast/overlays'
+import { BUNDLED_FONTS, FONT_GROUPS, fontStack } from '@ferrocast/overlays'
 import {
   Badge,
   Button,
@@ -137,8 +138,79 @@ function relativeLuminance(hex6: string): number {
   return 0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!
 }
 
+const CUSTOM_FONT_OPT = '__custom__'
+const KNOWN_PICKER_FONTS: ReadonlySet<string> = new Set([
+  ...BUNDLED_FONTS,
+  ...FONT_GROUPS.flatMap((g) => g.fonts),
+])
+
 function isQuickFont(font: string): boolean {
   return (QUICK_FONTS as readonly string[]).includes(font)
+}
+
+function CustomFontField({
+  label,
+  ariaLabel,
+  placeholder,
+  compact,
+  onCommit,
+}: {
+  label: string
+  ariaLabel?: string | undefined
+  placeholder: string
+  compact?: boolean | undefined
+  onCommit: (family: string) => void
+}) {
+  const [draft, setDraft] = useState('')
+  const [error, setError] = useState<string | null>(null)
+
+  const submit = () => {
+    const trimmed = draft.trim()
+    if (!trimmed) return
+    if (!isFontFamily(trimmed)) {
+      setError('Use letters, digits, spaces, and hyphens (up to 60 characters).')
+      return
+    }
+    setError(null)
+    onCommit(trimmed)
+    setDraft('')
+  }
+
+  return (
+    <Field label={label} error={error}>
+      {(p) => (
+        <div className="flex gap-1.5">
+          <Input
+            {...p}
+            aria-label={ariaLabel}
+            value={draft}
+            placeholder={placeholder}
+            maxLength={60}
+            onChange={(e) => {
+              setDraft(e.target.value)
+              setError(null)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                submit()
+              }
+            }}
+            className={compact ? 'min-h-10' : undefined}
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={submit}
+            className={compact ? 'min-h-10 shrink-0' : 'shrink-0'}
+          >
+            Use
+          </Button>
+        </div>
+      )}
+    </Field>
+  )
 }
 
 function StyleSection({
@@ -311,6 +383,7 @@ function FontRoleSelect({
   label,
   defaultLabel,
   overrideValue,
+  placeholder,
   compact,
   onChange,
 }: {
@@ -318,29 +391,74 @@ function FontRoleSelect({
   label: string
   defaultLabel: string
   overrideValue: string | undefined
+  placeholder: string
   compact?: boolean | undefined
   onChange: (next: string | undefined) => void
 }) {
-  const hasCustom = Boolean(overrideValue && !(DESIGN_FONTS as readonly string[]).includes(overrideValue))
+  const [customOpen, setCustomOpen] = useState(false)
+  const hasCustom = Boolean(overrideValue && !KNOWN_PICKER_FONTS.has(overrideValue))
+
+  useEffect(() => {
+    setCustomOpen(false)
+  }, [overrideValue])
+
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-[12px] font-medium text-text-2">
-        {label}
-      </label>
-      <Select
-        id={id}
-        value={overrideValue ?? ''}
-        onChange={(e) => onChange(e.target.value || undefined)}
-        className={compact ? 'min-h-10' : 'h-8 text-[13px]'}
-      >
-        <option value="">{defaultLabel}</option>
-        {hasCustom && overrideValue && <option value={overrideValue}>{overrideValue}</option>}
-        {DESIGN_FONTS.map((family) => (
-          <option key={family} value={family}>
-            {family}
-          </option>
-        ))}
-      </Select>
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-1">
+        <label htmlFor={id} className="text-[12px] font-medium text-text-2">
+          {label}
+        </label>
+        <Select
+          id={id}
+          value={customOpen ? CUSTOM_FONT_OPT : (overrideValue ?? '')}
+          onChange={(e) => {
+            const val = e.target.value
+            if (val === CUSTOM_FONT_OPT) {
+              setCustomOpen(true)
+              return
+            }
+            setCustomOpen(false)
+            onChange(val || undefined)
+          }}
+          className={compact ? 'min-h-10' : 'h-8 text-[13px]'}
+        >
+          <option value="">{defaultLabel}</option>
+          <optgroup label="Bundled">
+            {BUNDLED_FONTS.map((family) => (
+              <option key={family} value={family}>
+                {family}
+              </option>
+            ))}
+          </optgroup>
+          {FONT_GROUPS.map((group) => (
+            <optgroup key={group.id} label={group.label}>
+              {group.fonts.map((family) => (
+                <option key={family} value={family}>
+                  {family}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+          <optgroup label="Custom">
+            {hasCustom && overrideValue && <option value={overrideValue}>{overrideValue}</option>}
+            <option value={CUSTOM_FONT_OPT}>Custom font…</option>
+          </optgroup>
+        </Select>
+      </div>
+      {customOpen && (
+        <div className="rounded-control border border-line bg-surface-1 p-2">
+          <CustomFontField
+            label="Custom font name"
+            ariaLabel={`${label} custom font name`}
+            placeholder={placeholder}
+            compact={compact}
+            onCommit={(family) => {
+              setCustomOpen(false)
+              onChange(family)
+            }}
+          />
+        </div>
+      )}
     </div>
   )
 }
@@ -405,8 +523,6 @@ export function WidgetStylePanel({
     setOpenSections((prev) => ({ ...prev, [section]: !prev[section] }))
 
   const [fontTrayOpen, setFontTrayOpen] = useState(false)
-  const [customFontDraft, setCustomFontDraft] = useState('')
-  const [customFontError, setCustomFontError] = useState<string | null>(null)
 
   const [openColorKey, setOpenColorKey] = useState<WidgetStyleColorKey | null>(null)
   const [hexDraft, setHexDraft] = useState('')
@@ -423,7 +539,6 @@ export function WidgetStylePanel({
   useEffect(() => {
     setOpenColorKey(null)
     setHexError(null)
-    setCustomFontError(null)
     hexFocusedRef.current = false
   }, [w.id])
 
@@ -457,6 +572,18 @@ export function WidgetStylePanel({
     : null
   const styleCfg = styledWidget?.config.style
   const currentVariant = styleCfg?.variant
+  const titleDefaultFont = useMemo(() => {
+    if (!styledWidget) return 'Bricolage Grotesque'
+    const baseStyle = styleCfg ? { ...styleCfg } : undefined
+    if (baseStyle) delete baseStyle.title_font
+    return resolveWidgetStyle(styledWidget.kind, styledWidget.config.theme, baseStyle).title_font
+  }, [styledWidget, styleCfg])
+  const valueDefaultFont = useMemo(() => {
+    if (!styledWidget) return 'Hanken Grotesk'
+    const baseStyle = styleCfg ? { ...styleCfg } : undefined
+    if (baseStyle) delete baseStyle.value_font
+    return resolveWidgetStyle(styledWidget.kind, styledWidget.config.theme, baseStyle).value_font
+  }, [styledWidget, styleCfg])
 
   const baseColorSpecs = useMemo<readonly ColorFieldSpec[]>(() => {
     if (!styledWidget) return []
@@ -531,16 +658,12 @@ export function WidgetStylePanel({
     setHexDraft(normalizedCandidate)
   }
 
-  const commitCustomFont = () => {
-    const trimmed = customFontDraft.trim()
-    if (!trimmed) return
-    if (!isFontFamily(trimmed)) {
-      setCustomFontError('Use letters, digits, spaces, and hyphens (up to 60 characters).')
-      return
+  const closeColorPicker = (restoreFocus: boolean) => {
+    const target = openColorKey ? swatchRefs.current[openColorKey] : null
+    setOpenColorKey(null)
+    if (restoreFocus && target?.isConnected) {
+      target.focus({ preventScroll: true })
     }
-    setCustomFontError(null)
-    updateStyle({ font: trimmed })
-    setCustomFontDraft('')
   }
 
   const handleSaveTheme = async () => {
@@ -701,38 +824,13 @@ export function WidgetStylePanel({
                   shownElsewhere={QUICK_FONTS}
                   onPick={(family) => updateStyle({ font: family })}
                 />
-                <Field label="Custom font name" error={customFontError}>
-                  {(p) => (
-                    <div className="flex gap-1.5">
-                      <Input
-                        {...p}
-                        value={customFontDraft}
-                        placeholder={resolved.font}
-                        maxLength={60}
-                        onChange={(e) => {
-                          setCustomFontDraft(e.target.value)
-                          setCustomFontError(null)
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault()
-                            commitCustomFont()
-                          }
-                        }}
-                        className={compact ? 'min-h-10' : undefined}
-                      />
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={commitCustomFont}
-                        className={compact ? 'min-h-10 shrink-0' : 'shrink-0'}
-                      >
-                        Use
-                      </Button>
-                    </div>
-                  )}
-                </Field>
+                <CustomFontField
+                  key={w.id}
+                  label="Custom font name"
+                  placeholder={resolved.font}
+                  compact={compact}
+                  onCommit={(family) => updateStyle({ font: family })}
+                />
               </div>
             )}
           </div>
@@ -775,10 +873,12 @@ export function WidgetStylePanel({
               <div className="flex flex-col gap-2.5 border-t border-line pt-2.5">
                 <span className="text-[12px] font-semibold text-text">Title</span>
                 <FontRoleSelect
+                  key={`${w.id}-title`}
                   id={`${baseId}-title-font`}
                   label="Title font"
-                  defaultLabel={`Match widget font (${resolved.font})`}
+                  defaultLabel={`Match widget font (${titleDefaultFont})`}
                   overrideValue={styleCfg?.title_font}
+                  placeholder={titleDefaultFont}
                   compact={compact}
                   onChange={(title_font) => updateStyle({ title_font })}
                 />
@@ -812,10 +912,12 @@ export function WidgetStylePanel({
               <div className="flex flex-col gap-2.5 border-t border-line pt-2.5">
                 <span className="text-[12px] font-semibold text-text">Numbers</span>
                 <FontRoleSelect
+                  key={`${w.id}-value`}
                   id={`${baseId}-value-font`}
                   label="Numbers font"
-                  defaultLabel={`Default (${styleCfg?.font ?? 'Hanken Grotesk'})`}
+                  defaultLabel={`Default (${valueDefaultFont})`}
                   overrideValue={styleCfg?.value_font}
+                  placeholder={valueDefaultFont}
                   compact={compact}
                   onChange={(value_font) => updateStyle({ value_font })}
                 />
@@ -1074,7 +1176,11 @@ export function WidgetStylePanel({
             variant="secondary"
             size="sm"
             icon={<Play size={14} weight="fill" aria-hidden="true" />}
-            disabled={disabled || !onPreviewMotion}
+            disabled={
+              disabled ||
+              !onPreviewMotion ||
+              (resolved.enter === 'none' && resolved.exit === 'none')
+            }
             onClick={onPreviewMotion}
             className={cx('w-full whitespace-nowrap', footerBtnHeight)}
           >
@@ -1132,7 +1238,7 @@ export function WidgetStylePanel({
       {activeColorSpec && (
         <PopoverSurface
           open={true}
-          onClose={() => setOpenColorKey(null)}
+          onClose={(reason) => closeColorPicker(reason === 'escape')}
           anchorEl={swatchRefs.current[activeColorSpec.key] ?? null}
           placement="bottom"
           align="end"
@@ -1149,7 +1255,7 @@ export function WidgetStylePanel({
             <IconButton
               size="sm"
               label="Close colour picker"
-              onClick={() => setOpenColorKey(null)}
+              onClick={() => closeColorPicker(true)}
               className="min-h-8 min-w-8"
             >
               <X size={14} />

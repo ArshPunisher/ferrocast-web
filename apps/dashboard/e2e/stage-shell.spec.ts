@@ -1381,7 +1381,7 @@ test.describe('Stage overlay editor shell (S1)', () => {
   test('widget Inspector Layout | Style tabs update canvas live across every section, resize via mouse + keyboard, and fit without overflow at 375px', async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.setViewportSize({ width: 1500, height: 800 })
     await openSidebar(page)
     await open(page, 'overlays/ov-main')
     await layoutSettled(page)
@@ -1562,5 +1562,64 @@ test.describe('Stage overlay editor shell (S1)', () => {
     expect(mobileAudit.drawerScrollW).toBeLessThanOrEqual(mobileAudit.drawerClientW + 1)
     expect(mobileAudit.minTabH).toBeGreaterThanOrEqual(40)
     expect(mobileAudit.minSwatchH).toBeGreaterThanOrEqual(40)
+  })
+
+  test('clamps stored and resized Inspector width at 1024px without horizontal overflow, and keeps Chat outline unclipped inside box', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem('ferrocast.stage.inspectorWidth', '560')
+    })
+    await page.setViewportSize({ width: 1024, height: 800 })
+    await openSidebar(page)
+    await open(page, 'overlays/ov-main')
+    await layoutSettled(page)
+
+    const inspector = page.getByRole('complementary', { name: 'Inspector' })
+    const resizer = inspector.getByRole('separator', { name: 'Resize inspector' })
+    await expect(resizer).toHaveAttribute('aria-valuemax', '280')
+    await expect(resizer).toHaveAttribute('aria-valuenow', '280')
+    expect((await inspector.boundingBox())!.width).toBeCloseTo(280, 0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+      true,
+    )
+
+    // Widening to 1500px allows 560px; shrinking back to 1024px re-clamps to 280px with zero overflow
+    await page.setViewportSize({ width: 1500, height: 800 })
+    await layoutSettled(page)
+    await expect(resizer).toHaveAttribute('aria-valuemax', '560')
+    await resizer.focus()
+    await page.keyboard.press('End')
+    await expect(resizer).toHaveAttribute('aria-valuenow', '560')
+
+    await page.setViewportSize({ width: 1024, height: 800 })
+    await layoutSettled(page)
+    await expect(resizer).toHaveAttribute('aria-valuemax', '280')
+    await expect(resizer).toHaveAttribute('aria-valuenow', '280')
+    expect((await inspector.boundingBox())!.width).toBeCloseTo(280, 0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+      true,
+    )
+
+    // Verify Chat outline draws inside .fc-msg box (negative outlineOffset) in real Chromium
+    const canvas = page.locator('[data-canvas-surface]')
+    await canvas.getByRole('button', { name: /^Chat widget/ }).click()
+    await inspector.getByRole('tab', { name: 'Style' }).click()
+    await inspector.getByRole('button', { name: 'Box', exact: true }).click()
+    const outlineWidthNum = inspector.getByRole('spinbutton', { name: 'Outline width value' })
+    await outlineWidthNum.fill('4')
+    await outlineWidthNum.press('Enter')
+
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const sr = document.querySelector('[data-overlay-preview] > div')?.shadowRoot
+          const msg = sr?.querySelector<HTMLElement>('.fc-w-chat .fc-msg')
+          if (!msg) return ''
+          const cs = getComputedStyle(msg)
+          return `${cs.outlineWidth}|${cs.outlineOffset}`
+        }),
+      )
+      .toBe('4px|-4px')
   })
 })

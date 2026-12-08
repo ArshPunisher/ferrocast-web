@@ -269,6 +269,7 @@
 }
 .fc-ov .fc-text {
   color: var(--t-text);
+  text-transform: none;
 }
 .fc-ov .fc-text.is-action {
   font-style: italic;
@@ -351,6 +352,7 @@
   flex: none;
   white-space: nowrap;
   color: var(--t-text-2);
+  text-transform: none;
 }
 @keyframes fc-ev-in {
   from {
@@ -872,11 +874,9 @@
 .fc-ov .fc-w.is-styled .fc-events {
   font-family: var(--t-display);
   font-size: var(--w-size, 19px);
-  text-transform: var(--t-case);
 }
 .fc-ov .fc-w-chat.is-styled .fc-msg {
   font-family: var(--t-display);
-  text-transform: var(--t-case);
 }
 .fc-ov .fc-w.is-styled .fc-viewers-count {
   font-size: var(--w-size, 26px);

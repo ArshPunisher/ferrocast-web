@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { DEFAULT_THEME, validateWidgetStyle, type Theme, type Widget } from '@ferrocast/api'
+import { DEFAULT_THEME, validateWidgetStyle, type Theme, type Widget, type WidgetDesign } from '@ferrocast/api'
+import { BUNDLED_FONTS, FONT_GROUPS } from '@ferrocast/overlays'
 import { Toaster } from '@ferrocast/ui'
 import { useLive } from '../../lib/store'
 import { WidgetSettings, newWidget } from './widget-settings'
@@ -760,5 +761,172 @@ describe('WidgetStylePanel rules, colour popover, Custom detection, and reset', 
     expect(
       (onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style?.text,
     ).toBe('#f26b1d')
+  })
+
+  it('gives Title/Numbers font selects the exact same bundled + grouped + custom fonts and real theme defaults', async () => {
+    const boldGoal: Widget = {
+      id: 'w-bold-fonts',
+      kind: 'goal',
+      x: 40,
+      y: 40,
+      w: 460,
+      h: 108,
+      config: { goal_id: 'g1', theme: 'molten', style: { variant: 'bold_streamer' } },
+    }
+    const { el, onSpyChange } = await mountSettings(boldGoal, [], { tab: 'style' })
+    const selectFor = (labelText: string) => {
+      const lbl = [...el.querySelectorAll('label')].find((l) => l.textContent === labelText)!
+      return el.querySelector<HTMLSelectElement>(`#${lbl.getAttribute('for')!}`)!
+    }
+
+    const titleSel = selectFor('Title font')
+    const valSel = selectFor('Numbers font')
+    expect(titleSel.options[0]?.textContent).toBe('Match widget font (Bricolage Grotesque)')
+    expect(valSel.options[0]?.textContent).toBe('Default (Bricolage Grotesque)')
+
+    const expectedFamilies = [...BUNDLED_FONTS, ...FONT_GROUPS.flatMap((g) => g.fonts)]
+    for (const sel of [titleSel, valSel]) {
+      const fontVals = [...sel.options]
+        .map((o) => o.value)
+        .filter((v) => v !== '' && v !== '__custom__')
+      expect(fontVals).toEqual(expectedFamilies)
+    }
+
+    // Picking bundled JetBrains Mono works on Numbers font, and Bold streamer default differs from Clean glass
+    await act(async () => {
+      valSel.value = 'JetBrains Mono'
+      valSel.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect((onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style?.value_font).toBe('JetBrains Mono')
+
+    // Custom font entry via "Custom font…" option
+    await act(async () => {
+      titleSel.value = '__custom__'
+      titleSel.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const customInput = el.querySelector<HTMLInputElement>('input[aria-label="Title font custom font name"]')!
+    expect(customInput).toBeTruthy()
+    const setVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => {
+      setVal.call(customInput, 'Syne')
+      customInput.dispatchEvent(new Event('change', { bubbles: true }))
+      customInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect((onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>).config.style?.title_font).toBe('Syne')
+    expect(titleSel.value).toBe('Syne')
+
+    // Switch to Default Look -> Numbers font default displays Default (Hanken Grotesk)
+    const themeSel = selectFor('Theme style')
+    await act(async () => {
+      themeSel.value = ''
+      themeSel.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(selectFor('Title font').options[0]?.textContent).toBe('Match widget font (Bricolage Grotesque)')
+    expect(selectFor('Numbers font').options[0]?.textContent).toBe('Default (Hanken Grotesk)')
+  })
+
+  it('disables Preview motion when both Enter and Exit are none, and restores focus on closing colour popover', async () => {
+    const goalWidget: Widget = {
+      id: 'w-goal-lows',
+      kind: 'goal',
+      x: 40,
+      y: 40,
+      w: 460,
+      h: 108,
+      config: { goal_id: 'g1', theme: DEFAULT_THEME },
+    }
+    const previewSpy = vi.fn()
+    const { el } = await mountSettings(goalWidget, [], {
+      tab: 'style',
+      onPreviewMotion: previewSpy,
+    })
+
+    const motionBtn = [...el.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')].find(
+      (b) => b.textContent?.trim() === 'Motion',
+    )!
+    await act(async () => motionBtn.click())
+    const previewBtn = [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Preview motion',
+    )!
+    expect(previewBtn.disabled).toBe(true)
+
+    const enterSel = el.querySelector<HTMLSelectElement>(
+      `#${[...el.querySelectorAll('label')].find((l) => l.textContent === 'Enter')!.getAttribute('for')!}`,
+    )!
+    await act(async () => {
+      enterSel.value = 'fade'
+      enterSel.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(previewBtn.disabled).toBe(false)
+
+    // Focus restoration on Close colour picker button AND Escape
+    const textSwatch = [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.getAttribute('aria-haspopup') === 'dialog' && b.textContent?.includes('Text'),
+    )!
+    await act(async () => textSwatch.click())
+    const popover1 = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Text colour"]')!
+    await act(async () => {
+      popover1.querySelector<HTMLButtonElement>('button[aria-label="Close colour picker"]')!.click()
+    })
+    expect(document.activeElement).toBe(textSwatch)
+
+    await act(async () => textSwatch.click())
+    expect(document.body.querySelector('[role="dialog"][aria-label="Text colour"]')).toBeTruthy()
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(document.body.querySelector('[role="dialog"][aria-label="Text colour"]')).toBeNull()
+    expect(document.activeElement).toBe(textSwatch)
+  })
+
+  it('clears design_id when changing Look even on user themes without a built-in variant', async () => {
+    const userDefaultTheme: WidgetDesign = {
+      schema: 1,
+      id: 'user.arcade-custom',
+      kind: 'widget',
+      name: 'Arcade custom',
+      description: '',
+      tags: { style: 'bold', motion: 'still' },
+      pro: false,
+      built_in: false,
+      branded: false,
+      origin: { type: 'scratch', from: null },
+      content: {
+        widget: 'goal',
+        w: 460,
+        h: 108,
+        config: { goal_id: 'g1', theme: 'arcade' },
+        style: { accent: '#10b981' },
+      },
+      created_at: 0,
+      updated_at: 0,
+    }
+    const goalWidget: Widget = {
+      id: 'w-goal-user-look',
+      kind: 'goal',
+      x: 40,
+      y: 40,
+      w: 460,
+      h: 108,
+      config: {
+        goal_id: 'g1',
+        theme: 'arcade',
+        design_id: userDefaultTheme.id,
+        style: { accent: '#10b981' },
+      } as never,
+    }
+    const { el, onSpyChange } = await mountSettings(goalWidget, [
+      { id: 'molten', name: 'Molten', description: '', pro: false },
+      { id: 'arcade', name: 'Arcade', description: '', pro: false },
+    ])
+    const lookLabel = [...el.querySelectorAll('label')].find((l) => l.textContent === 'Look')!
+    const lookSelect = el.querySelector<HTMLSelectElement>(`#${lookLabel.getAttribute('for')!}`)!
+    await act(async () => {
+      lookSelect.value = 'molten'
+      lookSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const next = onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>
+    expect(next.config.theme).toBe('molten')
+    expect((next.config as unknown as Record<string, unknown>).design_id).toBeUndefined()
   })
 })

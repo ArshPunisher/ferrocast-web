@@ -528,7 +528,7 @@ describe('Main-scene built-in widget theme styles (Clean glass, Solid minimal, B
       radius: 24,
     })
 
-    // User-saved WidgetDesign theme matches exact styles and resets back if altered
+    // Untouched customGoal without design_id stays Custom (never inferred by comparing overrides)
     const savedTheme: WidgetDesign = {
       ...buildWidgetThemeDesign('Warm glass', customGoal),
       id: 'user.warm-glass',
@@ -538,11 +538,33 @@ describe('Main-scene built-in widget theme styles (Clean glass, Solid minimal, B
       },
     }
     expect(validateDesign(buildWidgetThemeDesign('Warm glass', customGoal))).toBeNull()
-    expect(inspectWidgetStyle(customGoal, [savedTheme]).selection).toBe('design:user.warm-glass')
-    expect(inspectWidgetStyle(customGoal, [savedTheme]).customized).toBe(false)
+    expect(inspectWidgetStyle(customGoal, [savedTheme]).selection).toBe('custom')
+    expect(inspectWidgetStyle(customGoal, [savedTheme]).customized).toBe(true)
 
+    // Applying a saved theme sets config.design_id and selects it ONLY on that widget
     const revertedUserGoal = applyUserWidgetDesign(goal, savedTheme)
+    expect((revertedUserGoal.config as { design_id?: string }).design_id).toBe('user.warm-glass')
     expect(inspectWidgetStyle(revertedUserGoal, [savedTheme]).selection).toBe('design:user.warm-glass')
+    expect(inspectWidgetStyle(revertedUserGoal, [savedTheme]).customized).toBe(false)
+
+    // Untouched widgets of any kind are never hijacked by saved themes (even with Goal-only or empty overrides)
+    const goalOnlySaved: WidgetDesign = {
+      ...buildWidgetThemeDesign('Green goal', applyWidgetStylePatch(goal, { bar_height: 24, accent: '#10b981' })),
+      id: 'user.green-goal',
+    }
+    const emptySaved: WidgetDesign = {
+      ...buildWidgetThemeDesign('Plain molten', goal),
+      id: 'user.plain-molten',
+    }
+    expect(inspectWidgetStyle(goal, [goalOnlySaved, emptySaved]).selection).toBe('')
+    expect(inspectWidgetStyle(chat, [goalOnlySaved, emptySaved]).selection).toBe('')
+    expect(inspectWidgetStyle(labelLocked, [goalOnlySaved, emptySaved]).selection).toBe('')
+
+    // Editing a user-themed widget clears design_id and reverts to Custom
+    const editedUserGoal = applyWidgetStylePatch(revertedUserGoal, { border_width: 3 })
+    expect((editedUserGoal.config as { design_id?: string }).design_id).toBeUndefined()
+    expect(inspectWidgetStyle(editedUserGoal, [savedTheme]).selection).toBe('custom')
+    expect(inspectWidgetStyle(editedUserGoal, [savedTheme]).customized).toBe(true)
 
     const resetGoal = resetWidgetStyleToTheme(customGoal)
     expect(inspectWidgetStyle(resetGoal).selection).toBe('builtin.clean-glass')
@@ -760,6 +782,7 @@ describe('Main-scene built-in widget theme styles (Clean glass, Solid minimal, B
     expect(widgetStyleUsesAccent('label')).toBe(false)
     expect(widgetStyleUsesAccent('label', 'bold_streamer')).toBe(true)
     expect(widgetStyleUsesAccent('events')).toBe(false)
+    expect(widgetStyleUsesAccent('events', 'clean_glass')).toBe(true)
     expect(widgetStyleUsesAccent('events', 'bold_streamer')).toBe(true)
     expect(widgetStyleUsesAccent('viewers')).toBe(false)
     expect(widgetStyleUsesAccent('viewers', 'solid_minimal')).toBe(true)
@@ -826,14 +849,20 @@ describe('Main-scene built-in widget theme styles (Clean glass, Solid minimal, B
     }) as Extract<Widget, { kind: 'goal' }>
     expect(mergedCleanGlass.config.style).toEqual({ variant: 'clean_glass', radius: 14 })
 
-    // Font size 22 override on Goal changes derived value_size (19 vs 18), so unrelated edits preserve it
-    const goalFont22 = applyWidgetStylePatch(plainGoal, { font_size: 22 })
-    expect((goalFont22 as Extract<Widget, { kind: 'goal' }>).config.style?.font_size).toBe(22)
-    const goalFont22WithBorder = applyWidgetStylePatch(goalFont22, { border_width: 3 }) as Extract<
+    // Returning Goal's Text size back to default 22 prunes font_size cleanly and clears Custom
+    const goalFont30 = applyWidgetStylePatch(plainGoal, { font_size: 30 })
+    expect(resolveWidgetStyleValues(goalFont30).value_size).toBe(26)
+    const goalFontBackTo22 = applyWidgetStylePatch(goalFont30, { font_size: 22 }) as Extract<
       Widget,
       { kind: 'goal' }
     >
-    expect(goalFont22WithBorder.config.style).toEqual({ font_size: 22, border_width: 3 })
+    expect(goalFontBackTo22.config.style).toBeUndefined()
+    expect(inspectWidgetStyle(goalFontBackTo22).customized).toBe(false)
+    expect(resolveWidgetStyleValues(goalFontBackTo22).value_size).toBe(18)
+
+    // Explicit font_size: 22 alongside another edit also prunes redundant font_size: 22
+    const goalFont22 = applyWidgetStylePatch(plainGoal, { font_size: 22 })
+    expect((goalFont22 as Extract<Widget, { kind: 'goal' }>).config.style).toBeUndefined()
 
     // Clean glass Goal with text: red and explicit title_color: preset ink (#0f172a) keeps title_color
     // across subsequent patches, save round-trip, and Apply to all

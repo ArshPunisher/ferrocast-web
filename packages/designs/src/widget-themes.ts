@@ -339,6 +339,7 @@ const GALLERY_VARIANT_DEFAULTS: Readonly<
       value_size: number
       bar_height: number
       radius: number
+      uppercase: boolean
     }>
   >
 > = {
@@ -354,7 +355,7 @@ const GALLERY_VARIANT_DEFAULTS: Readonly<
   segments: { bar_height: 18 },
   bracket: { font_size: 20, radius: 0 },
   ribbon: { radius: 0 },
-  hud: { font: 'JetBrains Mono', font_size: 16, radius: 0 },
+  hud: { font: 'JetBrains Mono', font_size: 16, radius: 0, uppercase: true },
   terminal: { font: 'JetBrains Mono' },
   paper: { radius: 6 },
 }
@@ -372,6 +373,7 @@ const ACCENT_LABEL_VARIANTS = new Set([
 ])
 
 const ACCENT_EVENTS_VARIANTS = new Set([
+  'clean_glass',
   'bold_streamer',
   'cards',
   'hud',
@@ -737,7 +739,7 @@ export function resolveWidgetStyle(
     gallery?.font_size ?? preset?.font_size ?? chatDefaultSize
   const fontSize = s.font_size ?? baseSizeFallback
 
-  const defaultUppercase = baseOpt ? false : themeDefaults.uppercase
+  const defaultUppercase = baseOpt ? false : (gallery?.uppercase ?? themeDefaults.uppercase)
   const uppercase =
     typeof s.uppercase === 'boolean' ? s.uppercase : (preset?.uppercase ?? defaultUppercase)
 
@@ -789,7 +791,7 @@ export function resolveWidgetStyle(
   const defaultGoalValueSize = gallery?.value_size ?? (k === 'goal' ? 18 : chatDefaultSize)
   const valueSize =
     s.value_size ??
-    (typeof s.font_size === 'number'
+    (typeof s.font_size === 'number' && s.font_size !== baseSizeFallback
       ? Math.max(WIDGET_STYLE_FONT_SIZE_MIN, Math.round(s.font_size * 0.85))
       : defaultGoalValueSize)
 
@@ -1001,29 +1003,6 @@ function extractSparseOverrides(
   return out as WidgetStyle
 }
 
-function sparseStylesMatch(
-  kind: MainSceneStyledKind,
-  lookA: WidgetThemeId,
-  styleA: WidgetStyle | undefined,
-  lookB: WidgetThemeId,
-  styleB: WidgetStyle | undefined,
-  chatFontSize?: number,
-): boolean {
-  if (lookA !== lookB) return false
-  const sa = sanitizeWidgetStyle(styleA)
-  const sb = sanitizeWidgetStyle(styleB)
-  if ((sa?.variant ?? '') !== (sb?.variant ?? '')) return false
-  const oa = extractSparseOverrides(kind, lookA, sa, { chatFontSize })
-  const ob = extractSparseOverrides(kind, lookB, sb, { chatFontSize })
-  return OVERRIDE_KEYS.every((k) => {
-    const va = oa[k]
-    const vb = ob[k]
-    if (va === undefined && vb === undefined) return true
-    if (va === undefined || vb === undefined) return false
-    return styleValuesEqual(k, va, vb)
-  })
-}
-
 function designLook(design: WidgetDesign, matchingOpt: WidgetThemeStyleOption | undefined): WidgetThemeId {
   const cfg = design.content.config as { theme?: unknown } | undefined
   if (typeof cfg?.theme === 'string' && hasOwn(BASE_THEME_DEFAULTS, cfg.theme)) {
@@ -1053,12 +1032,11 @@ export function inspectWidgetStyle(
   const overrides = extractSparseOverrides(w.kind, look, style, { chatFontSize })
   const hasOverrides = Object.keys(overrides).length > 0
 
-  const matchedUser = userThemes.find((d) => {
-    if (d.kind !== 'widget' || d.built_in) return false
-    const dOpt = optionForVariant(d.content.style?.variant)
-    const dLook = designLook(d, dOpt)
-    return sparseStylesMatch(w.kind, look, style, dLook, d.content.style, chatFontSize)
-  })
+  const rawDesignId = (w.config as { design_id?: unknown }).design_id
+  const designId = typeof rawDesignId === 'string' && rawDesignId ? rawDesignId : undefined
+  const matchedUser = designId
+    ? userThemes.find((d) => d.kind === 'widget' && !d.built_in && d.id === designId)
+    : undefined
   if (matchedUser) {
     return {
       selection: `design:${matchedUser.id}`,
@@ -1159,19 +1137,22 @@ export function applyWidgetStylePatch(
   return { ...w, config: { ...restConfig, style: pruned } } as unknown as Widget
 }
 
-/** Applies a user-saved `WidgetDesign` style, restoring Look + variant + sparse overrides. */
+/** Applies a user-saved `WidgetDesign` style, restoring Look + variant + sparse overrides and recording `config.design_id`. */
 export function applyUserWidgetDesign(w: Widget, design: WidgetDesign): Widget {
   if (!isMainSceneStyledWidget(w)) return w
   const restConfig = { ...w.config } as Record<string, unknown>
-  delete restConfig.design_id
   delete restConfig.branded
   const sanitized = sanitizeWidgetStyle(design.content.style)
   const matchingOpt = sanitized?.variant ? optionForVariant(sanitized.variant) : undefined
   const restoredTheme = designLook(design, matchingOpt)
+  const designMeta = {
+    design_id: design.id,
+    ...(design.branded ? { branded: true } : {}),
+  }
 
   if (!sanitized) {
     delete restConfig.style
-    return { ...w, config: { ...restConfig, theme: restoredTheme } } as unknown as Widget
+    return { ...w, config: { ...restConfig, ...designMeta, theme: restoredTheme } } as unknown as Widget
   }
   delete sanitized.brand
 
@@ -1186,13 +1167,14 @@ export function applyUserWidgetDesign(w: Widget, design: WidgetDesign): Widget {
 
   if (Object.keys(filteredStyle).length === 0) {
     delete restConfig.style
-    return { ...w, config: { ...restConfig, theme: restoredTheme } } as unknown as Widget
+    return { ...w, config: { ...restConfig, ...designMeta, theme: restoredTheme } } as unknown as Widget
   }
 
   return {
     ...w,
     config: {
       ...restConfig,
+      ...designMeta,
       theme: restoredTheme,
       style: filteredStyle as WidgetStyle,
     },

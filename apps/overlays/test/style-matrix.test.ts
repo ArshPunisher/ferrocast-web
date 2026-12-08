@@ -13,8 +13,9 @@ import {
   type WidgetThemeId,
 } from '@ferrocast/designs'
 import { fontStack } from '../src/design/fonts'
+import { watchVisibility } from '../src/connection'
 import { createOverlay, type OverlayRuntime } from '../src/runtime'
-import { chat, follow, goal, overlay, snapshot } from './helpers'
+import { chat, follow, frame, goal, overlay, snapshot } from './helpers'
 
 const LOOKS: readonly WidgetThemeId[] = ['molten', 'daylight', 'arcade', 'minimal', 'sticker']
 const KINDS: readonly MainSceneStyledKind[] = ['goal', 'label', 'chat', 'events', 'viewers']
@@ -452,6 +453,141 @@ describe('sparse overrides, Low 9 CSS vars, chat font & icon scaling, and new co
     } finally {
       lowRt.destroy()
       lowRoot.remove()
+    }
+  })
+
+  it('never uppercases chat message bodies or event action text on Arcade, uppercase: true, or hud Events', () => {
+    for (const style of [{ border_width: 2 }, { uppercase: true }] as const) {
+      const chatEl = renderWidget(makeWidget('chat', 'arcade', style))
+      expect(getComputedStyle(chatEl.querySelector('.fc-name')!).textTransform).toBe('uppercase')
+      expect(getComputedStyle(chatEl.querySelector('.fc-text')!).textTransform).toBe('none')
+
+      const eventsEl = renderWidget(makeWidget('events', 'arcade', style))
+      expect(getComputedStyle(eventsEl.querySelector('.fc-ev-name')!).textTransform).toBe('uppercase')
+      expect(getComputedStyle(eventsEl.querySelector('.fc-ev-what')!).textTransform).toBe('none')
+    }
+
+    const goalEl = renderWidget(makeWidget('goal', 'arcade', { border_width: 2 }))
+    expect(getComputedStyle(goalEl.querySelector('.fc-goal-title')!).textTransform).toBe('uppercase')
+    expect(getComputedStyle(goalEl.querySelector('.fc-goal-nums')!).textTransform).toBe('uppercase')
+
+    const labelEl = renderWidget(makeWidget('label', 'arcade', { border_width: 2 }))
+    expect(getComputedStyle(labelEl.querySelector('.fc-label-text')!).textTransform).toBe('uppercase')
+
+    const viewersEl = renderWidget(makeWidget('viewers', 'arcade', { border_width: 2 }))
+    expect(getComputedStyle(viewersEl.querySelector('.fc-viewers-count')!).textTransform).toBe('uppercase')
+
+    const hudOn = renderWidget(makeWidget('events', 'molten', { variant: 'hud', uppercase: true }))
+    expect(getComputedStyle(hudOn.querySelector('.fc-ev-name')!).textTransform).toBe('uppercase')
+    expect(getComputedStyle(hudOn.querySelector('.fc-ev-what')!).textTransform).toBe('none')
+
+    const hudOff = renderWidget(makeWidget('events', 'molten', { variant: 'hud', uppercase: false }))
+    expect(getComputedStyle(hudOff.querySelector('.fc-ev-name')!).textTransform).toBe('none')
+    expect(getComputedStyle(hudOff.querySelector('.fc-ev-what')!).textTransform).toBe('none')
+  })
+
+  it('draws outline inside the box via negative outline-offset on every widget kind and honours liquid Goal value_color', () => {
+    const outlineStyle: WidgetStyle = { outline_width: 3, outline: '#10b981' }
+
+    const cases: readonly {
+      kind: MainSceneStyledKind
+      style: WidgetStyle
+      selector: string | null
+    }[] = [
+      { kind: 'goal', style: outlineStyle, selector: null },
+      { kind: 'label', style: outlineStyle, selector: null },
+      { kind: 'viewers', style: outlineStyle, selector: null },
+      { kind: 'chat', style: outlineStyle, selector: '.fc-msg' },
+      { kind: 'chat', style: { ...outlineStyle, variant: 'terminal' }, selector: null },
+      { kind: 'chat', style: { ...outlineStyle, variant: 'paper' }, selector: null },
+      { kind: 'events', style: outlineStyle, selector: '.fc-ev' },
+      { kind: 'events', style: { ...outlineStyle, variant: 'ticker' }, selector: null },
+    ]
+
+    for (const c of cases) {
+      const el = renderWidget(makeWidget(c.kind, 'molten', c.style))
+      const target = c.selector ? (el.querySelector(c.selector) as HTMLElement) : el
+      const cs = getComputedStyle(target)
+      expect(cs.outlineWidth, `${c.kind}/${c.style.variant ?? 'default'}`).toBe('3px')
+      expect(
+        colorsClose(cs.outlineColor, '#10b981'),
+        `${c.kind}/${c.style.variant ?? 'default'} color ${cs.outlineColor}`,
+      ).toBe(true)
+      const offset = cs.outlineOffset.trim()
+      expect(
+        offset === '-3px' || offset.includes('-1') || offset.includes('calc('),
+        `${c.kind}/${c.style.variant ?? 'default'} outlineOffset=${offset}`,
+      ).toBe(true)
+    }
+
+    // Verify CSS rules themselves draw outline inward (-1 * var(--w-outline-w)) and reduced motion matches specificity
+    expect(styleEl.textContent).toContain('outline-offset: calc(-1 * var(--w-outline-w, 0px))')
+    expect(styleEl.textContent).not.toMatch(/outline-offset:\s*2px/)
+    expect(styleEl.textContent).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.is-anim-in\[data-enter\]/)
+    expect(styleEl.textContent).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.is-anim-out\[data-exit\]/)
+
+    // liquid Goal honours muted and value_color overrides
+    const liquidMuted = renderWidget(makeWidget('goal', 'molten', { variant: 'liquid', muted: '#10b981' }))
+    expect(colorsClose(getComputedStyle(liquidMuted.querySelector('.fc-goal-nums')!).color, '#10b981')).toBe(
+      true,
+    )
+    const liquidValue = renderWidget(
+      makeWidget('goal', 'molten', { variant: 'liquid', value_color: '#ffa424' }),
+    )
+    expect(colorsClose(getComputedStyle(liquidValue.querySelector('.fc-goal-nums')!).color, '#ffa424')).toBe(
+      true,
+    )
+  })
+
+  it('clears pending exit timer and removes is-user-hidden when shown with enter=none while document.hidden', () => {
+    const origVis = Object.getOwnPropertyDescriptor(document, 'visibilityState')
+    const origHidden = Object.getOwnPropertyDescriptor(document, 'hidden')
+    let isHidden = false
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => (isHidden ? 'hidden' : 'visible'),
+    })
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      get: () => isHidden,
+    })
+
+    const stop = watchVisibility((v) => rt.setVisible(v))
+    try {
+      const widget = makeWidget('label', 'molten', {
+        enter: 'none',
+        exit: 'fade',
+        anim_ms: 500,
+      })
+      const el = renderWidget(widget)
+
+      // 1. Start exit animation on hide
+      rt.apply(frame('config', overlay([{ ...widget, hidden: true }])))
+      expect(el.classList.contains('is-anim-out')).toBe(true)
+
+      // 2. OBS / document becomes hidden before exit finishes
+      isHidden = true
+      document.dispatchEvent(new Event('visibilitychange'))
+
+      // 3. Show widget while document.hidden -> must cancel exit timer & remove hidden state immediately
+      rt.apply(frame('config', overlay([{ ...widget, hidden: false }])))
+      expect(el.classList.contains('is-anim-out')).toBe(false)
+      expect(el.classList.contains('is-user-hidden')).toBe(false)
+
+      // 4. Stale exit timer must never re-hide the widget
+      vi.advanceTimersByTime(600)
+      expect(el.classList.contains('is-user-hidden')).toBe(false)
+
+      // 5. Showing OBS / document again keeps widget visible with enter='none'
+      isHidden = false
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(el.classList.contains('is-user-hidden')).toBe(false)
+    } finally {
+      stop()
+      if (origVis) Object.defineProperty(document, 'visibilityState', origVis)
+      else delete (document as { visibilityState?: unknown }).visibilityState
+      if (origHidden) Object.defineProperty(document, 'hidden', origHidden)
+      else delete (document as { hidden?: unknown }).hidden
     }
   })
 })

@@ -509,9 +509,9 @@ export function WidgetSettings({
               } as unknown as Record<string, unknown>
               if (widgetThemeStyleId(w) !== '') {
                 delete nextConfig.style
-                delete nextConfig.design_id
-                delete nextConfig.branded
               }
+              delete nextConfig.design_id
+              delete nextConfig.branded
               onChange({ ...w, config: nextConfig } as unknown as Widget)
             }}
           >
