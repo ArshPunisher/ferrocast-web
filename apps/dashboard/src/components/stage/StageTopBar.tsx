@@ -13,6 +13,7 @@ import type { Overlay } from '@ferrocast/api'
 import { Button, Dialog, Kbd, PopoverSurface, cx, findFocusableElements } from '@ferrocast/ui'
 import { href } from '../../lib/router'
 import { ObsIcon, SecretUrl } from '../obs'
+import { useStageBarDensity } from './stage-density'
 import { focusInitialMenuItem, handleMenuListKeyDown } from './stage-menu'
 
 export interface StageTopBarProps {
@@ -38,9 +39,9 @@ export interface StageTopBarProps {
 
 function readIsMobile(): boolean {
   if (typeof window === 'undefined') return false
-  const mq =
-    typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 639px)') : null
-  if (mq?.matches) return true
+  if (typeof window.matchMedia === 'function') {
+    return !window.matchMedia('(min-width: 640px)').matches
+  }
   return window.innerWidth > 0 && window.innerWidth < 640
 }
 
@@ -82,7 +83,10 @@ export function StageTopBar({
   inspectorButtonRef,
   statusBarRef,
 }: StageTopBarProps) {
+  const density = useStageBarDensity()
+  const isStacked = density === 'stacked'
   const [isMobile, setIsMobile] = useState(readIsMobile)
+  const showMoreMenu = isMobile || isStacked
   const [urlOpen, setUrlOpen] = useState(false)
   const [urlAnchor, setUrlAnchor] = useState<'button' | 'more'>('button')
   const [moreOpen, setMoreOpen] = useState(false)
@@ -96,16 +100,11 @@ export function StageTopBar({
 
   useEffect(() => {
     const sync = () => {
-      const mobile = readIsMobile()
-      setIsMobile(mobile)
-      if (!mobile) {
-        setMoreOpen(false)
-        setHelpOpen(false)
-      }
+      setIsMobile(readIsMobile())
     }
     sync()
     const mq =
-      typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 639px)') : null
+      typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 640px)') : null
     mq?.addEventListener('change', sync)
     window.addEventListener('resize', sync)
     return () => {
@@ -113,6 +112,11 @@ export function StageTopBar({
       window.removeEventListener('resize', sync)
     }
   }, [])
+
+  useEffect(() => {
+    if (!showMoreMenu) setMoreOpen(false)
+    if (!isStacked) setHelpOpen(false)
+  }, [showMoreMenu, isStacked])
 
   const closeMoreMenu = (restoreFocus: boolean) => {
     setMoreOpen(false)
@@ -178,7 +182,8 @@ export function StageTopBar({
       aria-label="Editor panels"
       className={cx(
         'grid w-full grid-cols-2 rounded-control border border-line-strong bg-surface-2 p-0.5',
-        !isMobile && 'sm:flex sm:w-auto sm:items-center sm:gap-1 sm:border-0 sm:bg-transparent sm:p-0',
+        !isMobile &&
+          'sm:flex sm:w-auto sm:items-center sm:gap-1 sm:border-0 sm:bg-transparent sm:p-0',
       )}
     >
       <button
@@ -272,7 +277,9 @@ export function StageTopBar({
               variant="outline"
               busy={saving}
               onClick={onSave}
-              icon={<span aria-hidden="true" className="size-[7px] shrink-0 rounded-full bg-warn" />}
+              icon={
+                <span aria-hidden="true" className="size-[7px] shrink-0 rounded-full bg-warn" />
+              }
               className="h-10! min-h-[40px] rounded-[8px]! border-warn/45! bg-warn-soft/50! px-2! text-[12px]! text-text! hover:bg-warn-soft!"
             >
               Save
@@ -311,7 +318,7 @@ export function StageTopBar({
 
   const rightActions = (
     <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-      {isMobile && (
+      {showMoreMenu && (
         <>
           <button
             ref={moreBtnRef}
@@ -325,7 +332,7 @@ export function StageTopBar({
               setMoreOpen((v) => !v)
             }}
             onKeyDown={handleMoreTriggerKeyDown}
-            className="fc-press inline-flex size-10 shrink-0 items-center justify-center rounded-[8px] text-icon hover:bg-surface-2 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+            className="fc-press inline-flex size-10 shrink-0 items-center justify-center rounded-[8px] text-icon hover:bg-surface-2 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none sm:size-7 sm:rounded-[6px]"
           >
             <DotsThree size={20} weight="bold" aria-hidden="true" />
           </button>
@@ -365,19 +372,21 @@ export function StageTopBar({
               <LinkSimple size={15} className="shrink-0 text-icon" aria-hidden="true" />
               <span>Stream URL</span>
             </button>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setMoreOpen(false)
-                moreBtnRef.current?.focus({ preventScroll: true })
-                setHelpOpen(true)
-              }}
-              className="flex min-h-[40px] w-full items-center gap-2 rounded-[7px] px-2.5 text-left text-[13px] font-medium text-text hover:bg-surface-3 focus-visible:bg-surface-3 focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none"
-            >
-              <KeyboardIcon size={15} className="shrink-0 text-icon" aria-hidden="true" />
-              <span>Shortcuts &amp; help</span>
-            </button>
+            {isStacked && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMoreOpen(false)
+                  moreBtnRef.current?.focus({ preventScroll: true })
+                  setHelpOpen(true)
+                }}
+                className="flex min-h-[40px] w-full items-center gap-2 rounded-[7px] px-2.5 text-left text-[13px] font-medium text-text hover:bg-surface-3 focus-visible:bg-surface-3 focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none"
+              >
+                <KeyboardIcon size={15} className="shrink-0 text-icon" aria-hidden="true" />
+                <span>Shortcuts &amp; help</span>
+              </button>
+            )}
             <button
               type="button"
               role="menuitem"
@@ -405,7 +414,7 @@ export function StageTopBar({
         </>
       )}
 
-      {!isMobile && (
+      {!showMoreMenu && (
         <Button
           ref={urlBtnRef}
           size="xs"
