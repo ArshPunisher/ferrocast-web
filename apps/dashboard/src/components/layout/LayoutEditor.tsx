@@ -76,6 +76,7 @@ import {
   type ResolvedLinks,
   type Theme,
   type Widget,
+  type WidgetDesign,
 } from '@ferrocast/api'
 import { href } from '../../lib/router'
 import {
@@ -124,6 +125,7 @@ import {
   snapDragRect,
   snapThresholdForScale,
 } from '../stage/geometry'
+import { CanvasBackdropLayer, type CanvasBackdropId } from '../stage/backdrop'
 
 export interface Layout {
   name: string
@@ -380,8 +382,10 @@ export function Canvas({
   snapMode = 'grid',
   nudgeMode = 'grid',
   showGrid = true,
+  backdrop = 'checker',
   showDimensionBadge = false,
   testAlert,
+  motionPreview,
 }: {
   layout: Layout
   selected: string | null
@@ -404,8 +408,10 @@ export function Canvas({
   snapMode?: 'grid' | 'guides' | undefined
   nudgeMode?: 'grid' | 'pixel' | undefined
   showGrid?: boolean | undefined
+  backdrop?: CanvasBackdropId | undefined
   showDimensionBadge?: boolean | undefined
   testAlert?: { key: number; alert: RenderedAlert } | null | undefined
+  motionPreview?: { id: string; seq: number } | null | undefined
 }) {
   const previewMedia = usePreviewMedia(layout.widgets, media)
   /** Moves, resizes and nudges go through the latest copy of the widget when the editor offers one. */
@@ -634,12 +640,10 @@ export function Canvas({
         ref={box}
         tabIndex={-1}
         data-canvas-surface
+        data-canvas-backdrop={backdrop}
         className={cx(
-          'relative touch-none overflow-hidden rounded-panel ring-1 ring-line select-none focus:outline-none',
+          'relative touch-none overflow-hidden rounded-panel bg-surface-1 ring-1 ring-line select-none focus:outline-none',
           !explicitSize && 'w-full',
-          showGrid
-            ? 'bg-[repeating-conic-gradient(var(--fc-surface-2)_0%_25%,var(--fc-surface-1)_0%_50%)] [background-size:24px_24px]'
-            : 'bg-surface-1',
           fitViewport && !explicitSize && 'fc-overlay-canvas',
           explicitSize && fitResponsive && 'fc-stage-fit-canvas',
         )}
@@ -669,6 +673,7 @@ export function Canvas({
         aria-label={`${layout.name} layout, ${layout.width} by ${layout.height}`}
         role="group"
       >
+        <CanvasBackdropLayer backdrop={backdrop} showGrid={showGrid} />
         {preview && (
           <OverlayPreview
             overlay={previewOverlay}
@@ -676,6 +681,7 @@ export function Canvas({
             media={previewMedia}
             live
             testAlert={testAlert}
+            motionPreview={motionPreview}
             className="pointer-events-none absolute inset-0"
           />
         )}
@@ -752,7 +758,9 @@ export function Canvas({
                 sel
                   ? 'border-accent-text bg-accent-soft/40'
                   : preview
-                    ? 'border-dashed border-line-strong/70 hover:border-text-3'
+                    ? w.kind === 'alerts' && !testAlert
+                      ? 'border-transparent hover:border-line-strong/50'
+                      : 'border-transparent hover:border-line-strong/70'
                     : 'border-line-strong bg-surface-1/70 hover:border-text-3',
                 w.hidden && 'opacity-40',
               )}
@@ -800,6 +808,22 @@ export function Canvas({
                   />
                 </>
               )}
+              {w.kind === 'alerts' && preview && !testAlert && (
+                <span
+                  data-alerts-empty-hint={w.id}
+                  aria-hidden="true"
+                  className={cx(
+                    'pointer-events-none absolute inset-0 flex items-center justify-center rounded-[4px] border border-line-strong/40 transition-opacity duration-150',
+                    sel
+                      ? 'bg-surface-1/15 opacity-100'
+                      : 'bg-surface-1/10 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100',
+                  )}
+                >
+                  <span className="rounded-full border border-line bg-surface-1/90 px-2.5 py-0.5 text-[11px] font-medium text-text-2 shadow-1">
+                    Alerts appear here
+                  </span>
+                </span>
+              )}
               {(!preview || sel) && (
                 <span
                   data-widget-tag={w.id}
@@ -808,7 +832,9 @@ export function Canvas({
                     'absolute z-10 inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[13px] font-semibold',
                     w.y * scale >= 26
                       ? 'bottom-[calc(100%+4px)] left-0 whitespace-nowrap'
-                      : 'top-1 left-1 max-w-[calc(100%-8px)] truncate',
+                      : (layout.height - (w.y + w.h)) * scale >= 28
+                        ? 'top-[calc(100%+4px)] left-0 whitespace-nowrap'
+                        : 'bottom-1 left-1 max-w-[calc(100%-8px)] truncate',
                     passthrough && 'pointer-events-auto',
                     sel ? 'bg-btn-primary text-on-btn-primary' : 'bg-surface-3 text-text-2',
                   )}
@@ -827,31 +853,56 @@ export function Canvas({
             </div>
           )
         })}
-        {selectedWidget && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute z-10"
-            style={{
-              left: selectedWidget.x * scale,
-              top: selectedWidget.y * scale,
-              width: selectedWidget.w * scale,
-              height: selectedWidget.h * scale,
-              rotate: selectedWidget.rotation ? `${selectedWidget.rotation}deg` : undefined,
-            }}
-          >
-            <span
-              data-dimension-badge={selectedWidget.id}
-              className={cx(
-                'pointer-events-none absolute rounded-[5px] border border-line bg-surface-1 px-1.5 py-0.5 font-mono text-[12px] font-medium whitespace-nowrap text-text shadow-1',
-                (layout.height - (selectedWidget.y + selectedWidget.h)) * scale >= 28
-                  ? '-bottom-6 left-0'
-                  : 'bottom-1 left-1',
-              )}
-            >
-              {selectedWidget.w} × {selectedWidget.h}
-            </span>
-          </div>
-        )}
+        {selectedWidget &&
+          (() => {
+            const topEdge = selectedWidget.y * scale < 26
+            const spaceBelow = (layout.height - (selectedWidget.y + selectedWidget.h)) * scale
+            const selectedName = layerName(selectedWidget)
+            const estTagW = 28 + selectedName.length * 8.5
+            const dimLabel = `${selectedWidget.w} × ${selectedWidget.h}`
+            const estDimW = 14 + dimLabel.length * 7.5
+            const rightBadgeOk =
+              topEdge &&
+              selectedWidget.w * scale >= Math.max(180, estTagW + estDimW + 36) &&
+              (selectedWidget.x + selectedWidget.w) * scale >= Math.max(110, estDimW + 24)
+            const badgePos =
+              spaceBelow >= 28
+                ? rightBadgeOk
+                  ? '-bottom-6 right-5'
+                  : topEdge && spaceBelow >= 58
+                    ? 'top-[calc(100%+30px)] left-0'
+                    : topEdge && selectedWidget.h * scale >= 32
+                      ? 'bottom-1 left-1'
+                      : '-bottom-6 left-0'
+                : rightBadgeOk
+                  ? 'right-5 bottom-1'
+                  : topEdge && selectedWidget.h * scale >= 56
+                    ? 'bottom-8 left-1'
+                    : 'bottom-1 left-1'
+            return (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute z-10"
+                style={{
+                  left: selectedWidget.x * scale,
+                  top: selectedWidget.y * scale,
+                  width: selectedWidget.w * scale,
+                  height: selectedWidget.h * scale,
+                  rotate: selectedWidget.rotation ? `${selectedWidget.rotation}deg` : undefined,
+                }}
+              >
+                <span
+                  data-dimension-badge={selectedWidget.id}
+                  className={cx(
+                    'pointer-events-none absolute rounded-[5px] border border-line bg-surface-1 px-1.5 py-0.5 font-mono text-[12px] font-medium whitespace-nowrap text-text shadow-1',
+                    badgePos,
+                  )}
+                >
+                  {selectedWidget.w} × {selectedWidget.h}
+                </span>
+              </div>
+            )
+          })()}
       </div>
     </div>
   )
@@ -1952,6 +2003,16 @@ export function LayerInspector({
   iconClassName = 'text-accent-text',
   hidePosition = false,
   hideWidgetHeader = false,
+  inspectorTab,
+  renderTabs,
+  tabPanelId,
+  activeTabId,
+  compact = false,
+  userThemes,
+  onApplyToAll,
+  onThemeSaved,
+  onPreviewMotion,
+  renderBottom,
 }: {
   sel: Widget
   layout: Layout
@@ -1973,6 +2034,16 @@ export function LayerInspector({
   iconClassName?: string | undefined
   hidePosition?: boolean | undefined
   hideWidgetHeader?: boolean | undefined
+  inspectorTab?: 'layout' | 'style' | undefined
+  renderTabs?: ReactNode | undefined
+  tabPanelId?: string | undefined
+  activeTabId?: string | undefined
+  compact?: boolean | undefined
+  userThemes?: readonly WidgetDesign[] | undefined
+  onApplyToAll?: (() => void) | undefined
+  onThemeSaved?: ((d: WidgetDesign) => void) | undefined
+  onPreviewMotion?: ((id: string) => void) | undefined
+  renderBottom?: ReactNode | undefined
 }) {
   const brandOrReadOnly = readOnly || (isBrandLayer(sel) && brandLocked)
   const userLocked = !brandOrReadOnly && !!sel.locked
@@ -2044,87 +2115,102 @@ export function LayerInspector({
           This layer is locked. Unlock it in Layers to edit, move, or remove it.
         </p>
       )}
-      {!brandOrReadOnly && !unseen && (
-        <div
-          className="flex flex-wrap items-center gap-0.5 rounded-control bg-surface-2 p-0.5"
-          role="group"
-          aria-label="Align on the canvas"
-        >
-          {(
-            [
-              ['l', AlignLeft, 'Align left'],
-              ['c', AlignCenterHorizontal, 'Centre across'],
-              ['r', AlignRight, 'Align right'],
-              ['t', AlignTop, 'Align top'],
-              ['m', AlignCenterVertical, 'Centre up and down'],
-              ['b', AlignBottom, 'Align bottom'],
-            ] as const
-          ).map(([k, I, label]) => (
-            <IconButton
-              key={k}
-              size="sm"
-              label={label}
-              onClick={() => safeUpdate(alignWidget(sel, k, layout))}
-              disabled={userLocked}
-              className="flex-1"
-            >
-              <I size={16} />
-            </IconButton>
-          ))}
-        </div>
-      )}
-      {sel.kind === 'layer' ? (
-        !brandOrReadOnly ? (
-          <fieldset disabled={userLocked} className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
-            <LayerSettings
-              key={sel.id}
+      {renderTabs}
+      <div
+        role={inspectorTab ? 'tabpanel' : undefined}
+        id={inspectorTab ? tabPanelId : undefined}
+        aria-labelledby={inspectorTab ? activeTabId : undefined}
+        className="flex flex-col gap-4"
+      >
+        {inspectorTab !== 'style' && !brandOrReadOnly && !unseen && (
+          <div
+            className="flex flex-wrap items-center gap-0.5 rounded-control bg-surface-2 p-0.5"
+            role="group"
+            aria-label="Align on the canvas"
+          >
+            {(
+              [
+                ['l', AlignLeft, 'Align left'],
+                ['c', AlignCenterHorizontal, 'Centre across'],
+                ['r', AlignRight, 'Align right'],
+                ['t', AlignTop, 'Align top'],
+                ['m', AlignCenterVertical, 'Centre up and down'],
+                ['b', AlignBottom, 'Align bottom'],
+              ] as const
+            ).map(([k, I, label]) => (
+              <IconButton
+                key={k}
+                size="sm"
+                label={label}
+                onClick={() => safeUpdate(alignWidget(sel, k, layout))}
+                disabled={userLocked}
+                className="flex-1"
+              >
+                <I size={16} />
+              </IconButton>
+            ))}
+          </div>
+        )}
+        {sel.kind === 'layer' ? (
+          !brandOrReadOnly ? (
+            <fieldset disabled={userLocked} className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
+              <LayerSettings
+                key={sel.id}
+                w={sel}
+                onPatch={safePatch}
+                media={media}
+                onUploaded={onUploaded ?? noopUploaded}
+                links={state.links ?? null}
+              />
+            </fieldset>
+          ) : (
+            <p className="text-[14.5px] text-text-2">
+              Built-in designs keep this mark. Duplicate the design to remove it.
+            </p>
+          )
+        ) : (
+          (!readOnly || inspectorTab === 'style') && (
+            <WidgetSettings
               w={sel}
-              onPatch={safePatch}
-              media={media}
-              onUploaded={onUploaded ?? noopUploaded}
-              links={state.links ?? null}
+              themes={themes}
+              goals={goals}
+              onGoalCreated={onGoalCreated}
+              onChange={(w, opts) => safeUpdate(w, opts)}
+              onRemove={() => safeRemove(sel.id)}
+              hideHeader={hideWidgetHeader}
+              hidePosition={hidePosition}
+              disabled={userLocked || readOnly}
+              tab={inspectorTab ?? 'all'}
+              compact={compact}
+              userThemes={userThemes}
+              onApplyToAll={onApplyToAll}
+              onThemeSaved={onThemeSaved}
+              onPreviewMotion={onPreviewMotion ? () => onPreviewMotion(sel.id) : undefined}
+            />
+          )
+        )}
+        {inspectorTab !== 'style' && !brandOrReadOnly && !unseen && (
+          <fieldset disabled={userLocked} className="m-0 grid grid-cols-2 gap-3 border-0 p-0">
+            <Range
+              label="Rotation"
+              value={sel.rotation ?? 0}
+              min={-180}
+              max={180}
+              unit="°"
+              onChange={(v, m) => safeUpdate({ ...sel, rotation: v }, { merge: m })}
+            />
+            <Range
+              label="Opacity"
+              value={Math.round((sel.opacity ?? 1) * 100)}
+              min={0}
+              max={100}
+              unit="%"
+              onChange={(v, m) => safeUpdate({ ...sel, opacity: v / 100 }, { merge: m })}
             />
           </fieldset>
-        ) : (
-          <p className="text-[14.5px] text-text-2">
-            Built-in designs keep this mark. Duplicate the design to remove it.
-          </p>
-        )
-      ) : (
-        !readOnly && (
-          <WidgetSettings
-            w={sel}
-            themes={themes}
-            goals={goals}
-            onGoalCreated={onGoalCreated}
-            onChange={(w) => safeUpdate(w)}
-            onRemove={() => safeRemove(sel.id)}
-            hideHeader={hideWidgetHeader}
-            hidePosition={hidePosition}
-            disabled={userLocked}
-          />
-        )
-      )}
-      {!brandOrReadOnly && !unseen && (
-        <fieldset disabled={userLocked} className="m-0 grid grid-cols-2 gap-3 border-0 p-0">
-          <Range
-            label="Rotation"
-            value={sel.rotation ?? 0}
-            min={-180}
-            max={180}
-            unit="°"
-            onChange={(v, m) => safeUpdate({ ...sel, rotation: v }, { merge: m })}
-          />
-          <Range
-            label="Opacity"
-            value={Math.round((sel.opacity ?? 1) * 100)}
-            min={0}
-            max={100}
-            unit="%"
-            onChange={(v, m) => safeUpdate({ ...sel, opacity: v / 100 }, { merge: m })}
-          />
-        </fieldset>
-      )}
+        )}
+        {renderBottom}
+      </div>
     </>
   )
 }

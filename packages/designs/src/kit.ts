@@ -374,6 +374,11 @@ export function widgetDesign(
 /** Live widget settings the scenes share. */
 export const live = {
   alerts: { theme: 'molten', rule_ids: null },
+  viewers: (style?: WidgetStyle) => ({
+    platforms: ['twitch', 'youtube', 'kick'],
+    theme: 'molten',
+    ...(style ? { style } : {}),
+  }),
   goal: (style?: WidgetStyle) => ({ goal_id: '', theme: 'molten', ...(style ? { style } : {}) }),
   label: (source: string, template: string, style?: WidgetStyle) => ({
     source,

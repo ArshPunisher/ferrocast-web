@@ -36,6 +36,8 @@ export interface OverlayRuntime {
   /** True after a `revoked` frame: the page stays empty and stops reconnecting. */
   readonly revoked: boolean
   setVisible(v: boolean): void
+  /** Replays the widget's configured enter/exit motion on the live canvas for preview. */
+  previewWidgetMotion?(id: string): void
   /** Updates the library media resolver without tearing down the runtime or playing videos. */
   setMediaUrl(fn?: ((id: string) => string | null) | null): void
   destroy(): void
@@ -48,6 +50,11 @@ export interface OverlayOptions {
   audio?: boolean
   /** Fades only, no movement (also on with prefers-reduced-motion). */
   lowMotion?: boolean
+  /**
+   * Show alert previews statically at their resting frame with zero motion and no auto-dismiss
+   * timer (used by dashboard card thumbnails).
+   */
+  staticAlerts?: boolean
   /** `contain` scales the canvas into the root element (dashboard previews). */
   fit?: 'none' | 'contain'
   /**
@@ -126,10 +133,68 @@ const viewKind = (w: Widget): string => {
 function dress(node: HTMLElement, w: Widget): void {
   try {
     applyTransform(node, w)
-    if (w.kind !== 'layer') applyWidgetStyle(node, w.config)
+    if (w.kind !== 'layer') applyWidgetStyle(node, w.config, w.kind)
   } catch (e) {
     warnOnce('a widget style could not be applied', e)
   }
+}
+
+interface TrackedView {
+  kind: string
+  view: WidgetView
+  hidden: boolean
+  animTimer: ReturnType<typeof setTimeout> | null
+}
+
+const LOW_MOTION_ANIM_MS = 200
+
+function effectiveAnimMs(node: HTMLElement, isLowMotion: boolean): number {
+  if (isLowMotion) return LOW_MOTION_ANIM_MS
+  const raw = node.style.getPropertyValue('--w-anim-ms')
+  const n = Number.parseInt(raw, 10)
+  return Number.isFinite(n) && n >= 100 && n <= 2000 ? n : 300
+}
+
+function clearAnim(entry: TrackedView): void {
+  if (entry.animTimer !== null) {
+    clearTimeout(entry.animTimer)
+    entry.animTimer = null
+  }
+  entry.view.el.classList.remove('is-anim-in', 'is-anim-out')
+}
+
+function startEnter(entry: TrackedView, isLowMotion: boolean): void {
+  clearAnim(entry)
+  const el = entry.view.el
+  el.classList.remove('is-user-hidden')
+  const enter = el.dataset.enter
+  if (!enter || enter === 'none') return
+  void el.offsetWidth
+  el.classList.add('is-anim-in')
+  const ms = effectiveAnimMs(el, isLowMotion)
+  entry.animTimer = setTimeout(() => {
+    el.classList.remove('is-anim-in')
+    entry.animTimer = null
+  }, ms)
+}
+
+function startExit(entry: TrackedView, hideOnEnd: boolean, isLowMotion: boolean): void {
+  clearAnim(entry)
+  const el = entry.view.el
+  const exit = el.dataset.exit
+  if (!exit || exit === 'none') {
+    if (hideOnEnd && entry.hidden) el.classList.add('is-user-hidden')
+    return
+  }
+  el.classList.remove('is-user-hidden')
+  void el.offsetWidth
+  el.classList.add('is-anim-out')
+  const ms = effectiveAnimMs(el, isLowMotion)
+  entry.animTimer = setTimeout(() => {
+    el.classList.remove('is-anim-out')
+    if (entry.hidden) el.classList.add('is-user-hidden')
+    entry.animTimer = null
+  }, ms)
 }
 
 function build(
@@ -179,14 +244,14 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
 
   const mq =
     typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null
-  const low = () => !!opts.lowMotion || !!mq?.matches
+  const low = () => !!opts.lowMotion || !!opts.staticAlerts || !!mq?.matches
   let state: OverlayState = emptyState()
   let overlay: Overlay | null = null
   let ready = false
   let visible = true
   let revoked = false
   const spoken = new Set<string>()
-  const views = new Map<string, { kind: string; view: WidgetView }>()
+  const views = new Map<string, TrackedView>()
   const each = (fn: (v: WidgetView) => void) => {
     for (const { view } of views.values()) {
       try {
@@ -207,6 +272,7 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
     send: (d) => opts.send?.(d),
     audio: opts.audio ?? true,
     preview: !opts.send,
+    ...(opts.staticAlerts ? { staticAlerts: true } : {}),
     lowMotion: low,
     visible: () => visible,
     ...(mediaUrlFn ? { mediaUrl: (id: string) => mediaUrlFn?.(id) ?? null } : {}),
@@ -254,9 +320,10 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
       byId.delete(w.id)
       byId.set(w.id, w)
     }
-    for (const [id, { view }] of views) {
+    for (const [id, entry] of views) {
       if (!byId.has(id)) {
-        view.destroy()
+        clearAnim(entry)
+        entry.view.destroy()
         views.delete(id)
       }
     }
@@ -264,21 +331,37 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
     for (const w of byId.values()) {
       const cur = views.get(w.id)
       const kind = viewKind(w)
+      const nextHidden = w.hidden === true
       let node: HTMLElement
       let builtView: WidgetView | null = null
       if (cur && cur.kind === kind) {
+        const prevHidden = cur.hidden
+        const wasExiting = cur.view.el.classList.contains('is-anim-out')
+        cur.hidden = nextHidden
         cur.view.update(w)
         dress(cur.view.el, w)
         node = cur.view.el
+        if (prevHidden && !nextHidden) {
+          clearAnim(cur)
+          node.classList.remove('is-user-hidden')
+          if (visible) startEnter(cur, low())
+        } else if (!prevHidden && nextHidden) {
+          startExit(cur, true, low())
+        } else if (nextHidden && wasExiting) {
+          node.classList.remove('is-user-hidden')
+        }
       } else {
+        if (cur) clearAnim(cur)
         cur?.view.destroy()
         const v = build(w, ctx, !opts.send, () => pumpTts())
         if (!v) {
           views.delete(w.id)
           continue
         }
-        views.set(w.id, { kind, view: v })
+        const entry: TrackedView = { kind, view: v, hidden: nextHidden, animTimer: null }
+        views.set(w.id, entry)
         dress(v.el, w)
+        if (!nextHidden && visible) startEnter(entry, low())
         node = v.el
         builtView = v
       }
@@ -562,11 +645,45 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
       }
     },
     setVisible(v) {
+      const becameVisible = !visible && v
       visible = v
       if (!v) stopTts()
       else pumpTts()
       shell.classList.toggle('is-hidden', !v)
       each((w) => w.onVisibility?.(v))
+      if (becameVisible) {
+        for (const entry of views.values()) {
+          if (!entry.hidden) startEnter(entry, low())
+        }
+      }
+    },
+    previewWidgetMotion(id) {
+      const entry = views.get(id)
+      if (!entry) return
+      const el = entry.view.el
+      const enter = el.dataset.enter
+      const exit = el.dataset.exit
+      const hasEnter = !!enter && enter !== 'none'
+      const hasExit = !!exit && exit !== 'none'
+      const isLowMotion = low()
+      const ms = effectiveAnimMs(el, isLowMotion)
+      clearAnim(entry)
+      if (hasEnter) {
+        el.classList.remove('is-user-hidden')
+        void el.offsetWidth
+        el.classList.add('is-anim-in')
+        entry.animTimer = setTimeout(() => {
+          el.classList.remove('is-anim-in')
+          entry.animTimer = null
+          if (hasExit) {
+            entry.animTimer = setTimeout(() => startExit(entry, false, isLowMotion), 120)
+          } else if (entry.hidden) {
+            el.classList.add('is-user-hidden')
+          }
+        }, ms)
+      } else if (hasExit) {
+        startExit(entry, false, isLowMotion)
+      }
     },
     setMediaUrl(fn) {
       if (fn) {
@@ -580,7 +697,10 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
     },
     destroy() {
       stopTts()
-      for (const { view } of views.values()) view.destroy()
+      for (const entry of views.values()) {
+        clearAnim(entry)
+        entry.view.destroy()
+      }
       views.clear()
       ro?.disconnect()
       mq?.removeEventListener?.('change', syncMotion)

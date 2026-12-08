@@ -1,6 +1,6 @@
 // Widget settings and helpers shared by the overlay editor and the scene designer.
 
-import { useRef, useState, type ComponentProps } from 'react'
+import { useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -39,12 +39,18 @@ import {
   type TextLoop,
   type Theme,
   type Widget,
+  type WidgetDesign,
   type WidgetKind,
 } from '@ferrocast/api'
 import { DESIGN_FONTS } from '@ferrocast/overlays'
+import { isMainSceneStyledKind, widgetThemeStyleId } from '@ferrocast/designs'
 import { Button, Field, IconButton, Input, PlatformMark, Select, Switch, cx } from '@ferrocast/ui'
 import { useAction, useClient } from '../../lib/hooks'
+import { BoundedNumberInput } from './BoundedNumberInput'
 import { CounterSettings } from './CounterSettings'
+import { WidgetStylePanel } from './WidgetStylePanel'
+
+export { BoundedNumberInput, WidgetStylePanel }
 
 export const GRID = 8
 
@@ -450,16 +456,28 @@ export function WidgetSettings({
   hideHeader = false,
   hidePosition = false,
   disabled = false,
+  tab = 'all',
+  compact = false,
+  userThemes,
+  onApplyToAll,
+  onThemeSaved,
+  onPreviewMotion,
 }: {
   w: Widget
   themes: Theme[]
   goals: Goal[]
-  onChange: (w: Widget) => void
+  onChange: (w: Widget, opts?: { merge?: boolean }) => void
   onRemove: () => void
   onGoalCreated: (g: Goal) => void
   hideHeader?: boolean | undefined
   hidePosition?: boolean | undefined
   disabled?: boolean | undefined
+  tab?: 'all' | 'layout' | 'style' | undefined
+  compact?: boolean | undefined
+  userThemes?: readonly WidgetDesign[] | undefined
+  onApplyToAll?: (() => void) | undefined
+  onThemeSaved?: ((d: WidgetDesign) => void) | undefined
+  onPreviewMotion?: (() => void) | undefined
 }) {
   const num = (k: 'x' | 'y' | 'w' | 'h') => (
     <Field label={k.toUpperCase()}>
@@ -484,9 +502,18 @@ export function WidgetSettings({
           <Select
             {...p}
             value={'theme' in w.config ? w.config.theme : DEFAULT_THEME}
-            onChange={(e) =>
-              onChange({ ...w, config: { ...w.config, theme: e.target.value } } as Widget)
-            }
+            onChange={(e) => {
+              const nextConfig = {
+                ...w.config,
+                theme: e.target.value,
+              } as unknown as Record<string, unknown>
+              if (widgetThemeStyleId(w) !== '') {
+                delete nextConfig.style
+              }
+              delete nextConfig.design_id
+              delete nextConfig.branded
+              onChange({ ...w, config: nextConfig } as unknown as Widget)
+            }}
           >
             {themes.map((t) => (
               <option key={t.id} value={t.id}>
@@ -497,6 +524,7 @@ export function WidgetSettings({
         )}
       </Field>
     )
+  const showStyleOnly = tab === 'style' && isMainSceneStyledKind(w.kind)
   return (
     <div className="flex flex-col gap-4">
       {!hideHeader && (
@@ -513,29 +541,27 @@ export function WidgetSettings({
           </IconButton>
         </div>
       )}
-      <fieldset disabled={disabled} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
-        {theme}
+      {!showStyleOnly && (
+        <fieldset disabled={disabled} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+          {theme}
+          {tab === 'all' && isMainSceneStyledKind(w.kind) && (
+            <WidgetStylePanel
+              w={w}
+              disabled={disabled}
+              compact={compact}
+              userThemes={userThemes}
+              onChange={onChange}
+              onApplyToAll={onApplyToAll}
+              onThemeSaved={onThemeSaved}
+              onPreviewMotion={onPreviewMotion}
+            />
+          )}
         {w.kind === 'chat' && (
           <>
             <PlatformChecks
               value={w.config.platforms}
               onChange={(platforms) => onChange({ ...w, config: { ...w.config, platforms } })}
             />
-            <Field label={`Text size ${w.config.font_size}px`}>
-              {(p) => (
-                <input
-                  {...p}
-                  type="range"
-                  min={14}
-                  max={40}
-                  value={w.config.font_size}
-                  onChange={(e) =>
-                    onChange({ ...w, config: { ...w.config, font_size: Number(e.target.value) } })
-                  }
-                  className="h-8 w-full"
-                />
-              )}
-            </Field>
             <Field
               label="Hide messages after"
               hint="Leave on “Never” to keep the last messages on screen."
@@ -799,90 +825,21 @@ export function WidgetSettings({
             </div>
           </details>
         )}
-      </fieldset>
+        </fieldset>
+      )}
+      {showStyleOnly && (
+        <WidgetStylePanel
+          w={w}
+          disabled={disabled}
+          compact={compact}
+          userThemes={userThemes}
+          onChange={onChange}
+          onApplyToAll={onApplyToAll}
+          onThemeSaved={onThemeSaved}
+          onPreviewMotion={onPreviewMotion}
+        />
+      )}
     </div>
-  )
-}
-
-/**
- * Numeric input that holds free-form draft text while focused so clearing or typing
- * multi-digit values does not clamp mid-keystroke; clamps and commits on valid input, Enter, or blur.
- */
-export function BoundedNumberInput({
-  value,
-  min,
-  max,
-  onCommit,
-  commitOnChange = true,
-  ...rest
-}: {
-  value: number
-  min: number
-  max: number
-  onCommit: (next: number) => void
-  commitOnChange?: boolean | undefined
-} & Omit<ComponentProps<typeof Input>, 'type' | 'value' | 'onChange' | 'min' | 'max'>) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const cancelledRef = useRef(false)
-
-  const commitDraft = (sourceRaw: string | null) => {
-    const raw = (sourceRaw ?? String(value)).trim()
-    const parsed = raw === '' ? Number.NaN : Number(raw)
-    const base = Number.isFinite(parsed) ? Math.round(parsed) : value
-    const next = Math.max(min, Math.min(max, base))
-    setDraft(null)
-    if (next !== value) onCommit(next)
-  }
-
-  return (
-    <Input
-      {...rest}
-      type="number"
-      inputMode="numeric"
-      min={min}
-      max={max}
-      value={draft ?? String(value)}
-      onFocus={(e) => {
-        cancelledRef.current = false
-        setDraft(String(value))
-        rest.onFocus?.(e)
-      }}
-      onChange={(e) => {
-        const raw = e.target.value
-        setDraft(raw)
-        if (!commitOnChange) return
-        if (raw.trim() === '') return
-        const parsed = Number(raw)
-        if (!Number.isFinite(parsed)) return
-        const rounded = Math.round(parsed)
-        if (rounded >= min && rounded <= max && rounded !== value) {
-          onCommit(rounded)
-        }
-      }}
-      onKeyDown={(e) => {
-        rest.onKeyDown?.(e)
-        if (e.defaultPrevented) return
-        if (e.key === 'Enter') {
-          e.preventDefault()
-          commitDraft(draft)
-        } else if (e.key === 'Escape' && draft !== null && draft !== String(value)) {
-          e.preventDefault()
-          e.stopPropagation()
-          cancelledRef.current = true
-          setDraft(null)
-          e.currentTarget.blur()
-        }
-      }}
-      onBlur={(e) => {
-        if (cancelledRef.current) {
-          cancelledRef.current = false
-          setDraft(null)
-        } else {
-          commitDraft(draft)
-        }
-        rest.onBlur?.(e)
-      }}
-    />
   )
 }
 

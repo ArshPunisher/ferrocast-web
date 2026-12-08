@@ -57,6 +57,7 @@ export function InfoTip({
   id,
   className,
   above = false,
+  icon,
 }: {
   children: ReactNode
   /** The button's name for screen readers ("About Upload protection"). */
@@ -66,6 +67,8 @@ export function InfoTip({
   className?: string
   /** Open over the button, not under it (when what's under it is what the tip is about). */
   above?: boolean
+  /** Optional custom icon element replacing the default info glyph. */
+  icon?: ReactNode
 }) {
   const auto = useId()
   const textId = id ?? `${auto}-tip`
@@ -134,7 +137,7 @@ export function InfoTip({
           className,
         )}
       >
-        <Info size={16} weight="bold" aria-hidden />
+        {icon ?? <Info size={16} weight="bold" aria-hidden />}
       </button>
       {!open && (
         <span id={textId} className="sr-only">

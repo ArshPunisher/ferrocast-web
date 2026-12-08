@@ -526,8 +526,11 @@ describe('OverlayEditor save preserves undo stack (Extra bug #9)', () => {
     const base = list.find((o) => o.widgets.some((w) => w.kind === 'alerts')) ?? list[0]!
 
     const host = await mountEditor(base.id, client)
-    const previewToggle = findButton(host, 'Preview on')
+    const previewToggle = findButton(host, 'Preview')
+    expect(previewToggle.getAttribute('aria-label')).toBe('Preview')
+    expect(previewToggle.getAttribute('aria-pressed')).toBe('true')
     await act(async () => previewToggle.click())
+    expect(previewToggle.getAttribute('aria-pressed')).toBe('false')
     expect(host.querySelector('[data-overlay-preview]')).toBeNull()
 
     await act(async () => findButton(host, 'Test').click())
@@ -540,9 +543,12 @@ describe('OverlayEditor save preserves undo stack (Extra bug #9)', () => {
     expect(alertHost?.shadowRoot?.querySelector('.al, .fa')).toBeTruthy()
 
     // Toggling Preview off clears testAlert so toggling it back on does not replay the alert
-    await act(async () => findButton(host, 'Preview on').click())
+    expect(previewToggle.getAttribute('aria-pressed')).toBe('true')
+    await act(async () => previewToggle.click())
+    expect(previewToggle.getAttribute('aria-pressed')).toBe('false')
     expect(host.querySelector('[data-overlay-preview]')).toBeNull()
-    await act(async () => findButton(host, 'Preview off').click())
+    await act(async () => previewToggle.click())
+    expect(previewToggle.getAttribute('aria-pressed')).toBe('true')
     await flushTicks(10)
     const remountShadow = host.querySelector('[data-overlay-preview] > div')?.shadowRoot
     expect(remountShadow).toBeTruthy()

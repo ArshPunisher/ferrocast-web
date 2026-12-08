@@ -300,7 +300,16 @@ describe('Onboarding: finishing', () => {
       4000,
       () => host.textContent ?? '',
     )
-    expect((await client.overlays()).length).toBe(1)
+    const created = await client.overlays()
+    expect(created).toHaveLength(1)
+    const alerts = created[0]!.widgets.find((w) => w.kind === 'alerts')!
+    expect((alerts.config as { theme?: string }).theme).toBe('molten')
+    for (const kind of ['chat', 'goal', 'label', 'viewers', 'events'] as const) {
+      const w = created[0]!.widgets.find((item) => item.kind === kind)!
+      const cfg = w.config as { theme?: string; style?: unknown }
+      expect(cfg.theme, kind).toBe('daylight')
+      expect(cfg.style, kind).toEqual({ variant: 'clean_glass' })
+    }
   })
 
   /** Start fresh, Recording only, Done: the shortest way through setup. */

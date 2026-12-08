@@ -64,9 +64,9 @@ test.describe('gallery', () => {
   test('tabs, style chips, the motion menu, search and clearing', async ({ page }) => {
     await open(page, 'designs')
     const grid = page.locator('[aria-live="polite"] > article')
-    // Themes first: the library, one grid of the 39 built-ins and the Store's 7 demo packs.
+    // Themes first: the library, one grid of the 42 built-ins and the Store's 7 demo packs.
     await expect(page.getByRole('heading', { name: 'All themes' })).toBeVisible()
-    await expect(grid).toHaveCount(46)
+    await expect(grid).toHaveCount(49)
     await expect(tile(page, 'Floodlight')).toContainText('5 scenes + alerts')
     // The 25 Oct motion themes carry the three extra break screens.
     await expect(tile(page, 'Night Drive')).toContainText('8 scenes + alerts')

@@ -629,6 +629,17 @@ export interface ChannelTotalsResponse {
   totals: ChannelTotals
 }
 
+export type WidgetShadow = 'none' | 'soft' | 'strong'
+export type WidgetAnim =
+  | 'none'
+  | 'fade'
+  | 'slide_up'
+  | 'slide_down'
+  | 'slide_left'
+  | 'slide_right'
+  | 'pop'
+  | 'zoom'
+
 /** How a widget design styles a live widget (`config.style`, API.md §4 Overlays). */
 export interface WidgetStyle {
   variant?: string
@@ -642,6 +653,22 @@ export interface WidgetStyle {
   font_size?: number
   uppercase?: boolean
   brand?: BrandSpot
+  bar_height?: number
+  border_width?: number
+  border?: string
+  shadow?: WidgetShadow
+  shadow_color?: string
+  outline_width?: number
+  outline?: string
+  title_font?: string
+  title_color?: string
+  title_size?: number
+  value_font?: string
+  value_color?: string
+  value_size?: number
+  enter?: WidgetAnim
+  exit?: WidgetAnim
+  anim_ms?: number
 }
 /** Present on any live widget that a widget design styled. */
 export interface StyledConfig {

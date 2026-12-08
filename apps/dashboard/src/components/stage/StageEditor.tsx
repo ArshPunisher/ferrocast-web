@@ -16,7 +16,13 @@ import {
   type Theme,
   type Widget,
 } from '@ferrocast/api'
-import { builtin } from '@ferrocast/designs'
+import {
+  applyWidgetStyleToAll,
+  applyWidgetThemeStyleOption,
+  builtin,
+  sceneWidgetThemeStyleId,
+  type WidgetThemeStyleOption,
+} from '@ferrocast/designs'
 import { toast } from '@ferrocast/ui'
 import { useAction, useClient } from '../../lib/hooks'
 import { hasOpenDialog, isEditableElement, isTextEditingElement } from '../../lib/keys'
@@ -24,11 +30,13 @@ import { useLive } from '../../lib/store'
 import { layerName, type Layout } from '../layout/LayoutEditor'
 import { clampWidget } from '../layout/widget-settings'
 import type { AddPanelTheme } from './AddPanel'
-import { StageBoard } from './StageBoard'
+import { StageBoard, StageBottomBar } from './StageBoard'
+import { StageBarDensityProvider } from './stage-density'
 import { StageDock } from './StageDock'
 import { StageDrawer } from './StageDrawer'
 import { StageInspector } from './StageInspector'
 import { StageTopBar } from './StageTopBar'
+import { readStoredBackdrop, writeStoredBackdrop, type CanvasBackdropId } from './backdrop'
 import { canStepZoom, parseZoomShortcut, stepZoom, type ZoomMode } from './geometry'
 
 export interface StageEditorProps {
@@ -91,6 +99,21 @@ function useIsCompactViewport(): boolean {
  * Full Stage overlay editor shell (Screen S1): top bar, left dock (or drawer < 1024 px),
  * auto-fitting canvas board with zoom/snap/nudge, and right inspector (or drawer < 1024 px).
  */
+function testAlertLifetimeMs(a: RenderedAlert): number {
+  const durationMs = Number.isFinite(a.duration_ms)
+    ? Math.min(Math.max(a.duration_ms, 1000), 60_000)
+    : 7000
+  if (a.design) {
+    const rawOut = a.design.look?.anim?.out_ms
+    const outMs =
+      typeof rawOut === 'number' && Number.isFinite(rawOut)
+        ? Math.max(220, Math.min(3000, rawOut))
+        : 500
+    return durationMs + outMs + 150
+  }
+  return durationMs + (a.anim ? 0 : 300) + 150
+}
+
 export function StageEditor({
   overlay,
   dirty,
@@ -133,10 +156,21 @@ export function StageEditor({
   const [preview, setPreview] = useState(true)
   const [showGrid, setShowGrid] = useState(true)
   const [snapEnabled, setSnapEnabled] = useState(true)
+  const [backdrop, setBackdrop] = useState<CanvasBackdropId>(() => readStoredBackdrop())
 
   const [testKind, setTestKind] = useState<string>('follow')
   const [testAlert, setTestAlert] = useState<{ key: number; alert: RenderedAlert } | null>(null)
   const testSeq = useRef(0)
+  const [motionPreview, setMotionPreview] = useState<{ id: string; seq: number } | null>(null)
+  const motionSeq = useRef(0)
+  const testAlertTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const clearTestAlertTimer = useCallback(() => {
+    if (testAlertTimer.current) {
+      clearTimeout(testAlertTimer.current)
+      testAlertTimer.current = null
+    }
+  }, [])
+  useEffect(() => clearTestAlertTimer, [clearTestAlertTimer])
   const [alertRules, setAlertRules] = useState<AlertRule[]>(() => defaultRules())
 
   const [announcement, setAnnouncement] = useState<{ seq: number; text: string } | null>(null)
@@ -209,8 +243,13 @@ export function StageEditor({
     if (design) return design
     const designId = overlay.design?.id
     if (designId) {
-      const builtInDesign = builtin(designId)
-      if (builtInDesign) return builtInDesign
+      const matchedDesign = builtin(designId) ?? themes.find((t) => t.id === designId)
+      if (matchedDesign) return matchedDesign
+    }
+    const styleId = sceneWidgetThemeStyleId(overlay.widgets)
+    if (styleId && styleId !== 'mixed') {
+      const builtInStyle = builtin(styleId)
+      if (builtInStyle) return builtInStyle
     }
     const widgetTheme = overlay.widgets.find(
       (w): w is Exclude<Widget, { kind: 'layer' }> =>
@@ -396,6 +435,11 @@ export function StageEditor({
     )
     if (!preview) setPreview(true)
     setTestAlert({ key: seqNum, alert: rendered })
+    clearTestAlertTimer()
+    testAlertTimer.current = setTimeout(() => {
+      testAlertTimer.current = null
+      if (testSeq.current === seqNum) setTestAlert(null)
+    }, testAlertLifetimeMs(rendered))
     const hasVisibleAlertsWidget = overlay.widgets.some((w) => w.kind === 'alerts' && !w.hidden)
     if (!hasVisibleAlertsWidget) {
       toast({
@@ -474,133 +518,173 @@ export function StageEditor({
       onUpdate={updateWidget}
       onDuplicate={(w) => insertWidget(w)}
       onRemove={removeWidget}
+      onApplyWidgetThemeStyle={(optionId: WidgetThemeStyleOption['id'] | '') => {
+        if (readOnly) return
+        onWidgetsRef.current(
+          overlayWidgetsRef.current.map((w) =>
+            w.locked ? w : applyWidgetThemeStyleOption(w, optionId),
+          ),
+        )
+      }}
+      onApplyStyleToAll={(source) => {
+        if (readOnly) return
+        onWidgetsRef.current(applyWidgetStyleToAll(overlayWidgetsRef.current, source))
+      }}
+      onPreviewMotion={(id) => {
+        setPreview(true)
+        motionSeq.current += 1
+        setMotionPreview({ id, seq: motionSeq.current })
+      }}
       inDrawer={inDrawer}
     />
   )
 
+  const togglePreview = () => {
+    if (preview) {
+      clearTestAlertTimer()
+      setTestAlert(null)
+      setMotionPreview(null)
+    }
+    setPreview((p) => !p)
+  }
+
   return (
-    <div className="fc-overlay-workspace flex min-h-[calc(100dvh-var(--fc-top,56px)-var(--fc-banners,0px)-96px)] flex-col gap-2.5 lg:min-h-0">
-      <div className="sr-only" aria-live="polite" aria-atomic="true">
-        {announcement ? <span key={announcement.seq}>{announcement.text}</span> : null}
-      </div>
+    <StageBarDensityProvider>
+      <div className="fc-overlay-workspace flex min-h-[calc(100dvh-var(--fc-top,56px)-var(--fc-banners,0px)-96px)] flex-col gap-2.5 lg:min-h-0">
+        <div className="sr-only" aria-live="polite" aria-atomic="true">
+          {announcement ? <span key={announcement.seq}>{announcement.text}</span> : null}
+        </div>
 
-      <StageTopBar
-        overlay={overlay}
-        dirty={dirty}
-        saving={saving}
-        saveError={saveError}
-        canUndo={canUndo}
-        canRedo={canRedo}
-        onUndo={onUndo}
-        onRedo={onRedo}
-        onSave={onSave}
-        onDiscard={onDiscard}
-        zoom={zoom}
-        zoomPercent={zoomPercent}
-        canZoomIn={canStepZoom(zoom, 'in', fitScale)}
-        canZoomOut={canStepZoom(zoom, 'out', fitScale)}
-        onZoomChange={setZoom}
-        onZoomStep={(dir) => setZoom((prev) => stepZoom(prev, dir, fitScale))}
-        testKind={testKind}
-        onTestKindChange={setTestKind}
-        onTestInEditor={handleTestInEditor}
-        onSendToStream={handleSendToStream}
-        sendingToStream={busy === 'send-to-stream'}
-        onClearQueue={handleClearQueue}
-        clearingQueue={busy === 'clear-queue'}
-        queueCount={queueCount}
-        usesObs={usesObs}
-        addingToObs={addingToObs}
-        onAddToObs={onAddToObs}
-        onAddToStudio={onAddToStudio}
-        isCompact={isCompact}
-        layersOpen={leftDrawerOpen}
-        inspectorOpen={rightDrawerOpen}
-        onToggleLayers={() => {
-          setRightDrawerOpen(false)
-          setLeftDrawerOpen((v) => {
-            if (v) setAddOpen(false)
-            return !v
-          })
-        }}
-        onToggleInspector={() => {
-          setLeftDrawerOpen(false)
-          setAddOpen(false)
-          setRightDrawerOpen((v) => !v)
-        }}
-        layersButtonRef={layersBtnRef}
-        inspectorButtonRef={inspectorBtnRef}
-        statusBarRef={statusBarRef}
-      />
-
-      {brandLocked && (
-        <p
-          className="shrink-0 text-[12px] text-text-2 lg:truncate"
-          title="Built-in design: keeps a small Ferrocast mark. Duplicate the design in Designs for an unbranded copy."
-        >
-          Built-in design: keeps a small Ferrocast mark. Duplicate in Designs for an unbranded copy.
-        </p>
-      )}
-
-      <div className="flex min-h-0 flex-1 items-stretch gap-3">
-        {!isCompact && dockNode(false)}
-
-        <StageBoard
-          layout={layout}
-          selected={selected}
-          onSelect={setSelected}
-          onUpdate={updateWidget}
-          onEmptyAdd={handleEmptyAdd}
-          readOnly={readOnly}
-          brandLocked={brandLocked}
-          preview={preview}
-          onTogglePreview={() => {
-            if (preview) setTestAlert(null)
-            setPreview((p) => !p)
+        <StageTopBar
+          overlay={overlay}
+          dirty={dirty}
+          saving={saving}
+          saveError={saveError}
+          onSave={onSave}
+          onDiscard={onDiscard}
+          usesObs={usesObs}
+          addingToObs={addingToObs}
+          onAddToObs={onAddToObs}
+          onAddToStudio={onAddToStudio}
+          isCompact={isCompact}
+          layersOpen={leftDrawerOpen}
+          inspectorOpen={rightDrawerOpen}
+          onToggleLayers={() => {
+            setRightDrawerOpen(false)
+            setLeftDrawerOpen((v) => {
+              if (v) setAddOpen(false)
+              return !v
+            })
           }}
+          onToggleInspector={() => {
+            setLeftDrawerOpen(false)
+            setAddOpen(false)
+            setRightDrawerOpen((v) => !v)
+          }}
+          layersButtonRef={layersBtnRef}
+          inspectorButtonRef={inspectorBtnRef}
+          statusBarRef={statusBarRef}
+        />
+
+        {brandLocked && (
+          <p
+            className="shrink-0 text-[12px] text-text-2 lg:truncate"
+            title="Built-in design: keeps a small Ferrocast mark. Duplicate the design in Designs for an unbranded copy."
+          >
+            Built-in design: keeps a small Ferrocast mark. Duplicate in Designs for an unbranded
+            copy.
+          </p>
+        )}
+
+        <div className="flex min-h-0 flex-1 items-stretch gap-3">
+          {!isCompact && dockNode(false)}
+
+          <StageBoard
+            layout={layout}
+            selected={selected}
+            onSelect={setSelected}
+            onUpdate={updateWidget}
+            onEmptyAdd={handleEmptyAdd}
+            readOnly={readOnly}
+            brandLocked={brandLocked}
+            preview={preview}
+            showGrid={showGrid}
+            snapEnabled={snapEnabled}
+            zoom={zoom}
+            backdrop={backdrop}
+            onFitScaleChange={setFitScale}
+            state={state}
+            testAlert={testAlert}
+            motionPreview={motionPreview}
+            media={media}
+            canvasRef={canvasRef}
+          />
+
+          {!isCompact && inspectorNode(false)}
+        </div>
+
+        <StageBottomBar
+          preview={preview}
+          onTogglePreview={togglePreview}
           showGrid={showGrid}
           onToggleGrid={() => setShowGrid((g) => !g)}
           snapEnabled={snapEnabled}
           onToggleSnap={() => setSnapEnabled((s) => !s)}
+          backdrop={backdrop}
+          onBackdropChange={(next) => {
+            setBackdrop(next)
+            writeStoredBackdrop(next)
+          }}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          onUndo={onUndo}
+          onRedo={onRedo}
           zoom={zoom}
-          onFitScaleChange={setFitScale}
-          state={state}
-          testAlert={testAlert}
-          media={media}
-          canvasRef={canvasRef}
+          zoomPercent={zoomPercent}
+          fitScale={fitScale}
+          canZoomIn={canStepZoom(zoom, 'in', fitScale)}
+          canZoomOut={canStepZoom(zoom, 'out', fitScale)}
+          onZoomChange={setZoom}
+          onZoomStep={(dir) => setZoom((prev) => stepZoom(prev, dir, fitScale))}
+          testKind={testKind}
+          onTestKindChange={setTestKind}
+          onTestInEditor={handleTestInEditor}
+          onSendToStream={handleSendToStream}
+          sendingToStream={busy === 'send-to-stream'}
+          onClearQueue={handleClearQueue}
+          clearingQueue={busy === 'clear-queue'}
+          queueCount={queueCount}
         />
 
-        {!isCompact && inspectorNode(false)}
+        {isCompact && (
+          <>
+            <StageDrawer
+              id="stage-layers-drawer"
+              open={leftDrawerOpen}
+              onClose={() => {
+                setLeftDrawerOpen(false)
+                setAddOpen(false)
+              }}
+              side="left"
+              title="Layers"
+              returnFocusRef={layersBtnRef}
+            >
+              {dockNode(true)}
+            </StageDrawer>
+
+            <StageDrawer
+              id="stage-inspector-drawer"
+              open={rightDrawerOpen}
+              onClose={() => setRightDrawerOpen(false)}
+              side="right"
+              title="Inspector"
+              returnFocusRef={inspectorBtnRef}
+            >
+              {inspectorNode(true)}
+            </StageDrawer>
+          </>
+        )}
       </div>
-
-      {isCompact && (
-        <>
-          <StageDrawer
-            id="stage-layers-drawer"
-            open={leftDrawerOpen}
-            onClose={() => {
-              setLeftDrawerOpen(false)
-              setAddOpen(false)
-            }}
-            side="left"
-            title="Layers"
-            returnFocusRef={layersBtnRef}
-          >
-            {dockNode(true)}
-          </StageDrawer>
-
-          <StageDrawer
-            id="stage-inspector-drawer"
-            open={rightDrawerOpen}
-            onClose={() => setRightDrawerOpen(false)}
-            side="right"
-            title="Inspector"
-            returnFocusRef={inspectorBtnRef}
-          >
-            {inspectorNode(true)}
-          </StageDrawer>
-        </>
-      )}
-    </div>
+    </StageBarDensityProvider>
   )
 }
