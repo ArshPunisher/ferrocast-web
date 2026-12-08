@@ -301,7 +301,9 @@ describe('StageEditor', () => {
     expect(zoomMenuBtn().getAttribute('aria-label')).toMatch(/^Zoom presets, \d+%$/)
     const isFitChecked = async () => {
       await act(async () => zoomMenuBtn().click())
-      const menu = document.body.querySelector<HTMLElement>('[role="menu"][aria-label="Zoom presets"]')!
+      const menu = document.body.querySelector<HTMLElement>(
+        '[role="menu"][aria-label="Zoom presets"]',
+      )!
       const fitChecked = findMenuItem(menu, 'Fit').getAttribute('aria-checked')
       await act(async () => {
         menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
@@ -1217,6 +1219,12 @@ describe('StageEditor', () => {
     const previewBtn = findButton(bottomBar, 'Preview')
     const gridBtn = findButton(bottomBar, 'Grid')
     const snapBtn = findButton(bottomBar, 'Snap')
+    expect(previewBtn.getAttribute('aria-label')).toBe('Preview')
+    expect(previewBtn.getAttribute('aria-pressed')).toBe('true')
+    await act(async () => previewBtn.click())
+    expect(previewBtn.getAttribute('aria-label')).toBe('Preview')
+    expect(previewBtn.getAttribute('aria-pressed')).toBe('false')
+    await act(async () => previewBtn.click())
     expect(previewBtn.getAttribute('aria-pressed')).toBe('true')
     expect(gridBtn.getAttribute('aria-pressed')).toBe('true')
     expect(snapBtn.getAttribute('aria-pressed')).toBe('true')
@@ -1491,7 +1499,12 @@ describe('StageEditor', () => {
           source: 'latest_follower',
           template: 'Latest: {value}',
           theme: 'daylight',
-          style: { variant: 'clean_glass', accent: '#0369a1', text: '#0f172a', background: '#f8fafce6' },
+          style: {
+            variant: 'clean_glass',
+            accent: '#0369a1',
+            text: '#0f172a',
+            background: '#f8fafce6',
+          },
         },
       },
       {
@@ -1518,7 +1531,9 @@ describe('StageEditor', () => {
         client: {
           alertRules: vi.fn().mockResolvedValue([]),
           test: vi.fn().mockResolvedValue({ ok: true, event_id: 'ev-1' }),
-          queueClear: vi.fn().mockResolvedValue({ paused: false, muted: false, playing: null, waiting: [] }),
+          queueClear: vi
+            .fn()
+            .mockResolvedValue({ paused: false, muted: false, playing: null, waiting: [] }),
           createDesign,
           designs,
         },
@@ -1542,13 +1557,22 @@ describe('StageEditor', () => {
             onRedo={hist.redo}
             onSave={vi.fn()}
             onDiscard={vi.fn()}
-            onWidgets={(widgets, opts) =>
-              hist.set((prev) => ({ ...prev, widgets }), opts)
-            }
+            onWidgets={(widgets, opts) => hist.set((prev) => ({ ...prev, widgets }), opts)}
             brandLocked={false}
             state={sampleState}
             themes={[{ id: 'molten', name: 'Molten', description: '', pro: false }]}
-            goals={[{ id: 'g1', title: 'Sub goal', kind: 'subs', target: 50, current: 10, currency: null, starts_at: 0, ends_at: null }]}
+            goals={[
+              {
+                id: 'g1',
+                title: 'Sub goal',
+                kind: 'subs',
+                target: 50,
+                current: 10,
+                currency: null,
+                starts_at: 0,
+                ends_at: null,
+              },
+            ]}
             media={[]}
             onGoalCreated={vi.fn()}
             usesObs={true}
@@ -1586,17 +1610,29 @@ describe('StageEditor', () => {
     expect(inspector.textContent).not.toContain('Position & size')
 
     // Select Solid minimal then override Accent colour -> Custom keeps variant: solid_minimal
-    const styleLabel = [...inspector.querySelectorAll('label')].find((l) => l.textContent === 'Theme style')!
-    const styleSelect = inspector.querySelector<HTMLSelectElement>(`#${styleLabel.getAttribute('for')!}`)!
+    const styleLabel = [...inspector.querySelectorAll('label')].find(
+      (l) => l.textContent === 'Theme style',
+    )!
+    const styleSelect = inspector.querySelector<HTMLSelectElement>(
+      `#${styleLabel.getAttribute('for')!}`,
+    )!
     await act(async () => {
       styleSelect.value = 'builtin.solid-minimal'
       styleSelect.dispatchEvent(new Event('change', { bubbles: true }))
     })
     await act(async () => findButton(inspector, /Accent \(bar\)/).click())
-    const popover = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Accent (bar) colour"]')!
-    await act(async () => popover.querySelector<HTMLButtonElement>('button[aria-label="Select colour #f26b1d"]')!.click())
+    const popover = document.body.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Accent (bar) colour"]',
+    )!
+    await act(async () =>
+      popover
+        .querySelector<HTMLButtonElement>('button[aria-label="Select colour #f26b1d"]')!
+        .click(),
+    )
     expect(styleSelect.value).toBe('custom')
-    expect((latestWidgets[0] as Extract<Widget, { kind: 'goal' }>).config.style?.variant).toBe('solid_minimal')
+    expect((latestWidgets[0] as Extract<Widget, { kind: 'goal' }>).config.style?.variant).toBe(
+      'solid_minimal',
+    )
 
     // Apply to all widgets copies style onto unlocked Chat, skips locked Label & Alerts in ONE undo step
     await act(async () => findButton(inspector, 'Apply to all widgets').click())
@@ -1612,12 +1648,16 @@ describe('StageEditor', () => {
     // One undo reverts Apply to all widgets cleanly
     await act(async () => findButton(host, /^Undo/).click())
     expect((latestWidgets[1] as Extract<Widget, { kind: 'chat' }>).config.style).toBeUndefined()
-    expect((latestWidgets[0] as Extract<Widget, { kind: 'goal' }>).config.style?.accent).toBe('#f26b1d')
+    expect((latestWidgets[0] as Extract<Widget, { kind: 'goal' }>).config.style?.accent).toBe(
+      '#f26b1d',
+    )
 
     // Save as my theme creates WidgetDesign and selects it under My themes
     const setVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
     await act(async () => findButton(inspector, 'Save as my theme').click())
-    const saveDialog = document.body.querySelector<HTMLDialogElement>('dialog[aria-label="Save as my theme"][open]')!
+    const saveDialog = document.body.querySelector<HTMLDialogElement>(
+      'dialog[aria-label="Save as my theme"][open]',
+    )!
     expect(saveDialog).toBeTruthy()
     const nameInput = saveDialog.querySelector<HTMLInputElement>('input')!
     await act(async () => {
@@ -1726,7 +1766,9 @@ describe('StageEditor', () => {
 
     const zoomTrigger = findButton(bottomBar, /^Zoom presets/)
     await act(async () => zoomTrigger.click())
-    const zoomMenu = document.body.querySelector<HTMLElement>('[role="menu"][aria-label="Zoom presets"]')!
+    const zoomMenu = document.body.querySelector<HTMLElement>(
+      '[role="menu"][aria-label="Zoom presets"]',
+    )!
     const fitOpt = findMenuItem(zoomMenu, 'Fit')
     expect(fitOpt.getAttribute('aria-checked')).toBe('true')
     expect(fitOpt.className).toContain('bg-accent-soft')
@@ -1853,16 +1895,155 @@ describe('StageEditor', () => {
     )
 
     const bottomBar = host.querySelector<HTMLElement>('[data-testid="stage-bottom-bar"]')!
-    expect(bottomBar.parentElement?.className).toContain('@container')
-    expect(bottomBar.className).toContain('@[640px]:h-12')
-    expect(bottomBar.className).toContain('@[640px]:flex-nowrap')
-    expect(bottomBar.className).toContain('flex-wrap')
+    expect(bottomBar.dataset.density).toBe('full')
+    expect(bottomBar.className).toContain('h-12')
+    expect(bottomBar.className).toContain('flex-nowrap')
+    expect(bottomBar.className).not.toContain('@[')
     expect(bottomBar.innerHTML).not.toContain('overflow-x-auto')
 
     await act(async () => findButton(bottomBar, 'Undo').click())
     await act(async () => findButton(bottomBar, 'Redo').click())
     expect(onUndo).toHaveBeenCalledTimes(1)
     expect(onRedo).toHaveBeenCalledTimes(1)
+  })
+
+  it('self-measures full/compact/stacked density with hysteresis, re-measures on label changes, and syncs TopBar Shortcuts & help via context without viewport sm:', async () => {
+    let containerWidth = 1000
+    const fullWidth = 910
+    let compactWidth = 680
+    const roCallbacks: ResizeObserverCallback[] = []
+
+    ;(globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+      private cb: ResizeObserverCallback
+      constructor(cb: ResizeObserverCallback) {
+        this.cb = cb
+        roCallbacks.push(cb)
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        const idx = roCallbacks.indexOf(this.cb)
+        if (idx >= 0) roCallbacks.splice(idx, 1)
+      }
+    }
+
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const measure = this.getAttribute('data-measure-density')
+        let width = 0
+        if (measure === 'full') width = fullWidth
+        else if (measure === 'compact') width = compactWidth
+        else if (
+          this.parentElement?.classList.contains('fc-overlay-workspace') &&
+          this.querySelector(':scope > [data-testid="stage-bottom-bar"]')
+        ) {
+          width = containerWidth
+        }
+        return {
+          width,
+          height: 48,
+          top: 0,
+          left: 0,
+          right: width,
+          bottom: 48,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        } as DOMRect
+      })
+
+    try {
+      // Viewport is 700px (viewport sm: IS true), yet container measurement drives density!
+      setViewportWidth(700)
+      const { host, Harness } = renderStageHarness()
+      await act(async () => root!.render(<Harness />))
+
+      const bar = () => host.querySelector<HTMLElement>('[data-testid="stage-bottom-bar"]')!
+      expect(bar().dataset.density).toBe('full')
+      expect(findButton(bar(), /^Send to stream/)).toBeTruthy()
+      expect(findButton(host, 'Stage keyboard shortcuts')).toBeTruthy()
+      expect(host.querySelector('button[aria-label="More scene actions"]')).toBeNull()
+
+      const triggerResize = async (nextW: number) => {
+        containerWidth = nextW
+        await act(async () => {
+          for (const cb of [...roCallbacks]) cb([], {} as ResizeObserver)
+          await new Promise((r) => requestAnimationFrame(() => r(undefined)))
+        })
+      }
+
+      // Shrink below fullWidth + 2 (912): immediately drops to 'compact' (icon-only toggles, 'Send')
+      await triggerResize(905)
+      expect(bar().dataset.density).toBe('compact')
+      expect(findButton(bar(), /^Send\d*$/).textContent?.trim()).toBe('Send1')
+      expect(bar().querySelector('button[aria-label="Preview"] span')).toBeNull()
+      expect(findButton(host, 'Stage keyboard shortcuts')).toBeTruthy()
+      expect(host.querySelector('button[aria-label="More scene actions"]')).toBeNull()
+
+      // Hysteresis (+8px): growing to 915 (912 <= 915 < 920) stays 'compact' without flicker
+      await triggerResize(915)
+      expect(bar().dataset.density).toBe('compact')
+
+      // Crossing 912 + 8 = 920 upgrades back to 'full'
+      await triggerResize(920)
+      expect(bar().dataset.density).toBe('full')
+
+      // Shrink below compactWidth + 2 (682): drops to 'stacked' -> TopBar exposes ... menu + Shortcuts & help even at viewport 700px
+      await triggerResize(670)
+      expect(bar().dataset.density).toBe('stacked')
+      expect(findButton(bar(), 'View')).toBeTruthy()
+      expect(host.querySelector('button[aria-label="Stage keyboard shortcuts"]')).toBeNull()
+      const moreBtn = findButton(host, 'More scene actions')
+      await act(async () => moreBtn.click())
+      const overflowMenu = document.body.querySelector<HTMLElement>(
+        '[role="menu"][aria-label="Scene overflow menu"]',
+      )!
+      expect(findMenuItem(overflowMenu, 'Shortcuts & help')).toBeTruthy()
+      await act(async () => {
+        overflowMenu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      })
+
+      // Hysteresis (+8px): growing to 686 (< 690) stays 'stacked'
+      await triggerResize(686)
+      expect(bar().dataset.density).toBe('stacked')
+
+      // Growing to 690 (>= 682 + 8) upgrades to 'compact' and restores keyboard icon in bar
+      await triggerResize(690)
+      expect(bar().dataset.density).toBe('compact')
+      expect(findButton(host, 'Stage keyboard shortcuts')).toBeTruthy()
+      expect(host.querySelector('button[aria-label="More scene actions"]')).toBeNull()
+
+      // Label-change re-measurement: picking a longer alert event bumps compactWidth above 690 -> drops to 'stacked'
+      compactWidth = 696
+      await pickMenuOption(
+        findButton(bar(), /^Select alert event/),
+        'Alert event types',
+        'Channel points',
+      )
+      expect(bar().dataset.density).toBe('stacked')
+      expect(findButton(host, 'More scene actions')).toBeTruthy()
+
+      // Keyboard focus inside toolbar is preserved across stacked <-> compact transitions, without moving outside focus
+      findButton(bar(), 'Zoom in').focus()
+      expect(document.activeElement).toBe(findButton(bar(), 'Zoom in'))
+      compactWidth = 680
+      await triggerResize(720)
+      expect(bar().dataset.density).toBe('compact')
+      expect(document.activeElement).toBe(findButton(bar(), 'Zoom in'))
+      await triggerResize(660)
+      expect(bar().dataset.density).toBe('stacked')
+      expect(document.activeElement).toBe(findButton(bar(), 'Zoom in'))
+
+      // Focus outside toolbar stays outside across transitions
+      const backLink = host.querySelector<HTMLAnchorElement>('a[aria-label="Back to overlays"]')!
+      backLink.focus()
+      await triggerResize(720)
+      expect(bar().dataset.density).toBe('compact')
+      expect(document.activeElement).toBe(backLink)
+    } finally {
+      rectSpy.mockRestore()
+    }
   })
 
   it('supports ArrowDown/ArrowUp/Home/End/Tab/Escape keyboard navigation across StagePopoverMenu and Scene overflow menu', async () => {
@@ -2041,9 +2222,7 @@ describe('StageEditor', () => {
     await act(async () => {
       findButton(helpDialog, 'Close').click()
     })
-    expect(
-      document.body.querySelector('dialog[aria-label="Shortcuts & help"][open]'),
-    ).toBeNull()
+    expect(document.body.querySelector('dialog[aria-label="Shortcuts & help"][open]')).toBeNull()
   })
 
   it('opens mobile View sheet with Preview/Grid/Snap switches and 4 backdrop swatches, traps Tab, closes on Escape/Close, and opens mobile overflow menu Stream URL', async () => {
@@ -2117,7 +2296,9 @@ describe('StageEditor', () => {
     await act(async () => viewBtn.focus())
     await act(async () => viewBtn.click())
 
-    const sheetDialog = document.body.querySelector<HTMLDialogElement>('dialog[aria-label="View"][open]')!
+    const sheetDialog = document.body.querySelector<HTMLDialogElement>(
+      'dialog[aria-label="View"][open]',
+    )!
     expect(sheetDialog).toBeTruthy()
 
     const switches = [...sheetDialog.querySelectorAll<HTMLButtonElement>('[role="switch"]')]
@@ -2177,7 +2358,9 @@ describe('StageEditor', () => {
 
     // Reopen and close via Close button
     await act(async () => viewBtn.click())
-    const reopened = document.body.querySelector<HTMLDialogElement>('dialog[aria-label="View"][open]')!
+    const reopened = document.body.querySelector<HTMLDialogElement>(
+      'dialog[aria-label="View"][open]',
+    )!
     await act(async () => findButton(reopened, 'Close View sheet').click())
     expect(document.body.querySelector('dialog[aria-label="View"][open]')).toBeNull()
     window.localStorage.clear()

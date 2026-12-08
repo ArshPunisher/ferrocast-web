@@ -5,11 +5,13 @@ async function expectBottomBarControlsUnclipped(page: Page): Promise<void> {
   const bottomBar = page.getByTestId('stage-bottom-bar')
   await expect(bottomBar).toBeVisible()
 
-  const audit = await bottomBar.evaluate((bar) => {
+  const barMeta = await bottomBar.evaluate((bar) => {
     const vpW = window.innerWidth
+    const density = bar.getAttribute('data-density')
     const barRect = bar.getBoundingClientRect()
     const workspace = bar.closest('.fc-overlay-workspace')
     const workspaceRect = workspace ? workspace.getBoundingClientRect() : barRect
+    const header = workspace?.querySelector('header') ?? null
 
     const isVisible = (el: Element): boolean => {
       let cur: Element | null = el
@@ -23,6 +25,7 @@ async function expectBottomBarControlsUnclipped(page: Page): Promise<void> {
     const clippingContainers = [bar, ...bar.querySelectorAll('*')]
       .filter((el) => {
         if (el.classList.contains('sr-only') || !isVisible(el)) return false
+        if (el.classList.contains('truncate') && el.children.length === 0) return false
         const cs = getComputedStyle(el)
         return (
           cs.overflowX === 'auto' ||
@@ -72,21 +75,116 @@ async function expectBottomBarControlsUnclipped(page: Page): Promise<void> {
     }
     return {
       vpW,
+      density,
       containerWidth: bar.parentElement?.getBoundingClientRect().width ?? barRect.width,
       barHeight: barRect.height,
       docOverflow: document.documentElement.scrollWidth > vpW,
       barOverflow: bar.scrollWidth > bar.clientWidth + 1,
+      headerOverflow: header ? header.scrollWidth > header.clientWidth + 1 : false,
       count: controls.length,
       clippingContainers,
       problems,
     }
   })
 
-  expect(audit.docOverflow).toBe(false)
-  expect(audit.barOverflow).toBe(false)
-  expect(audit.clippingContainers).toEqual([])
-  expect(audit.count).toBeGreaterThanOrEqual(audit.containerWidth < 640 ? 11 : 15)
-  expect(audit.problems).toEqual([])
+  expect(barMeta.docOverflow).toBe(false)
+  expect(barMeta.barOverflow).toBe(false)
+  expect(barMeta.headerOverflow).toBe(false)
+  expect(barMeta.clippingContainers).toEqual([])
+  expect(barMeta.count).toBeGreaterThanOrEqual(barMeta.density === 'stacked' ? 11 : 15)
+  expect(barMeta.problems).toEqual([])
+}
+
+async function setupWorstCaseBottomBar(page: Page): Promise<void> {
+  const bar = page.getByTestId('stage-bottom-bar')
+  await bar.getByRole('button', { name: /^Select alert event/ }).click()
+  await page
+    .getByRole('menu', { name: 'Alert event types' })
+    .getByRole('menuitemradio', { name: 'Channel points', exact: true })
+    .click()
+  await bar.getByRole('button', { name: /^Zoom presets/ }).click()
+  await page
+    .getByRole('menu', { name: 'Zoom presets' })
+    .getByRole('menuitemradio', { name: '200%', exact: true })
+    .click()
+  await bar.getByRole('button', { name: /^Send(?: to stream)?$/ }).click()
+  await expect(page.getByText(/Test .* sent to stream overlays/)).toBeVisible()
+  await layoutSettled(page)
+}
+
+async function auditBottomBarAtCurrentWidth(
+  page: Page,
+  tag: string,
+): Promise<'full' | 'compact' | 'stacked'> {
+  await expectBottomBarControlsUnclipped(page)
+  const bar = page.getByTestId('stage-bottom-bar')
+  const audit = await bar.evaluate((el) => {
+    const density = el.getAttribute('data-density') as 'full' | 'compact' | 'stacked' | null
+    const btns = [...el.querySelectorAll<HTMLElement>('button')]
+    const rows = new Set(
+      btns.map((b) => {
+        const r = b.getBoundingClientRect()
+        return Math.round((r.top + r.bottom) / 2)
+      }),
+    )
+    const minTap = Math.min(...btns.map((b) => b.getBoundingClientRect().height))
+    const previewBtn = el.querySelector('button[aria-label="Preview"]')
+    const backdropBtn = el.querySelector('button[aria-label^="Backdrop:"]')
+    const sendBtn = [...btns].find((b) =>
+      /^Send(?: to stream)?\d*$/.test(b.textContent?.trim() ?? ''),
+    )
+    const sendMainText = sendBtn?.querySelector('span:not(.fc-busy)')?.textContent?.trim() ?? ''
+    const workspace = el.closest('.fc-overlay-workspace')
+    const header = workspace?.querySelector('header')
+    const alertsGroup = el.querySelector(
+      '[role="group"][aria-label="Alert preview and stream actions"]',
+    )
+    const shortcutsBtn = el.querySelector('button[aria-label="Stage keyboard shortcuts"]')
+    const broadcastBtn = alertsGroup?.querySelector(
+      'button[aria-label="About editor vs live broadcast"]',
+    )
+    const moreBtn = header?.querySelector('button[aria-label="More scene actions"]')
+    return {
+      density,
+      containerW: el.parentElement?.getBoundingClientRect().width ?? 0,
+      height: el.getBoundingClientRect().height,
+      rowCount: rows.size,
+      minTap,
+      previewHasLabel: Boolean(previewBtn?.querySelector('span')?.textContent?.trim()),
+      backdropHasLabel: Boolean(
+        backdropBtn?.querySelector('span:nth-child(2)')?.textContent?.trim(),
+      ),
+      sendMainText,
+      shortcutsVisible: Boolean(shortcutsBtn && getComputedStyle(shortcutsBtn).display !== 'none'),
+      broadcastVisible: Boolean(broadcastBtn && getComputedStyle(broadcastBtn).display !== 'none'),
+      shortcutsInAlerts: Boolean(
+        alertsGroup?.querySelector('button[aria-label="Stage keyboard shortcuts"]'),
+      ),
+      moreMenuVisible: Boolean(moreBtn && getComputedStyle(moreBtn).display !== 'none'),
+    }
+  })
+
+  expect(audit.density, tag).toMatch(/^(full|compact|stacked)$/)
+  const density = audit.density!
+  expect(audit.shortcutsInAlerts, tag).toBe(false)
+
+  if (density === 'stacked') {
+    expect(audit.rowCount, tag).toBe(2)
+    expect(audit.minTap, tag).toBeGreaterThanOrEqual(40)
+    expect(audit.shortcutsVisible, tag).toBe(false)
+    expect(audit.broadcastVisible, tag).toBe(false)
+    expect(audit.moreMenuVisible, tag).toBe(true)
+    expect(audit.sendMainText, tag).toBe('Send')
+  } else {
+    expect(audit.height, tag).toBeLessThanOrEqual(50)
+    expect(audit.rowCount, tag).toBe(1)
+    expect(audit.shortcutsVisible, tag).toBe(true)
+    expect(audit.broadcastVisible, tag).toBe(true)
+    expect(audit.previewHasLabel, tag).toBe(density === 'full')
+    expect(audit.backdropHasLabel, tag).toBe(density === 'full')
+    expect(audit.sendMainText, tag).toBe(density === 'full' ? 'Send to stream' : 'Send')
+  }
+  return density
 }
 
 test.describe('Stage overlay editor shell (S1)', () => {
@@ -136,7 +234,9 @@ test.describe('Stage overlay editor shell (S1)', () => {
     ).toEqual(['Add to OBS'])
     await expect(bottomBar.getByRole('button', { name: 'Undo' })).toBeVisible()
     await expect(bottomBar.getByRole('button', { name: 'Redo' })).toBeVisible()
-    await expect(bottomBar.getByRole('button', { name: /^Select alert event, Follow$/ })).toBeVisible()
+    await expect(
+      bottomBar.getByRole('button', { name: /^Select alert event, Follow$/ }),
+    ).toBeVisible()
     await expect(bottomBar.getByRole('button', { name: 'Grid', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -325,8 +425,10 @@ test.describe('Stage overlay editor shell (S1)', () => {
     await expect(page.locator('[data-snap-guide]')).toHaveCount(0)
 
     // Decision 7: Split Test (in-editor shadow DOM) vs Send to stream + Clear queue icon
-    await page.getByRole('button', { name: 'Preview on', exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Preview off', exact: true })).toBeVisible()
+    const previewBtn = bottomBar.getByRole('button', { name: 'Preview', exact: true })
+    await expect(previewBtn).toHaveAttribute('aria-pressed', 'true')
+    await previewBtn.click()
+    await expect(previewBtn).toHaveAttribute('aria-pressed', 'false')
     await bottomBar.getByRole('button', { name: /^Select alert event/ }).click()
     await page
       .getByRole('menu', { name: 'Alert event types' })
@@ -336,7 +438,7 @@ test.describe('Stage overlay editor shell (S1)', () => {
       'Sub',
     )
     await page.getByRole('button', { name: 'Test', exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Preview on', exact: true })).toBeVisible()
+    await expect(previewBtn).toHaveAttribute('aria-pressed', 'true')
     await expect
       .poll(() =>
         page.evaluate(() => {
@@ -349,8 +451,10 @@ test.describe('Stage overlay editor shell (S1)', () => {
     await expect(page.getByText(/sent to stream overlays/)).toHaveCount(0)
 
     // Toggling Preview off clears the test alert so toggling back on does not replay it
-    await page.getByRole('button', { name: 'Preview on', exact: true }).click()
-    await page.getByRole('button', { name: 'Preview off', exact: true }).click()
+    await previewBtn.click()
+    await expect(previewBtn).toHaveAttribute('aria-pressed', 'false')
+    await previewBtn.click()
+    await expect(previewBtn).toHaveAttribute('aria-pressed', 'true')
     await expect
       .poll(() =>
         page.evaluate(() => {
@@ -528,12 +632,10 @@ test.describe('Stage overlay editor shell (S1)', () => {
         }
         return true
       }
-      const headerButtons = [
-        ...(header?.querySelectorAll<HTMLElement>('a, button') ?? []),
-      ].filter(isHeaderElVisible)
-      const barButtons = [
-        ...(bar?.querySelectorAll<HTMLElement>('button') ?? []),
-      ].filter((el) => {
+      const headerButtons = [...(header?.querySelectorAll<HTMLElement>('a, button') ?? [])].filter(
+        isHeaderElVisible,
+      )
+      const barButtons = [...(bar?.querySelectorAll<HTMLElement>('button') ?? [])].filter((el) => {
         let cur: HTMLElement | null = el
         while (cur && cur !== bar?.parentElement) {
           if (getComputedStyle(cur).display === 'none') return false
@@ -675,7 +777,10 @@ test.describe('Stage overlay editor shell (S1)', () => {
     const mobileSendDescId = await mobileSendBtn.getAttribute('aria-describedby')
     expect(mobileSendDescId).toBeTruthy()
     expect(
-      await page.evaluate((id) => document.getElementById(id!)?.textContent ?? '', mobileSendDescId),
+      await page.evaluate(
+        (id) => document.getElementById(id!)?.textContent ?? '',
+        mobileSendDescId,
+      ),
     ).toContain('Send alert to stream')
     await mobileSendBtn.click()
     await expect(page.getByText(/Test .* sent to stream overlays/)).toBeVisible()
@@ -858,106 +963,121 @@ test.describe('Stage overlay editor shell (S1)', () => {
     }
   })
 
-  test('bottom bar stays single-row on desktop/tablet container widths (1440/1280/1024 folded & unfolded, 768) and 2-row on <640px without clipping even in worst-case alert/queue/zoom states', async ({
+  test('bottom bar 16px sweep (320..752): stacked & compact transitions, 40px taps, and Shortcuts & help reachability', async ({
     page,
-  }, testInfo) => {
-    const cases = [
-      { width: 1440, height: 900, folded: true, fullLabels: true },
-      { width: 1440, height: 900, folded: false, fullLabels: true },
-      { width: 1280, height: 800, folded: true, fullLabels: true },
-      { width: 1280, height: 800, folded: false, fullLabels: true },
-      { width: 1024, height: 768, folded: true, fullLabels: true },
-      { width: 1024, height: 768, folded: false, fullLabels: false },
-      { width: 1024, height: 600, folded: false, fullLabels: false },
-      { width: 768, height: 1024, folded: true, fullLabels: false },
-      { width: 375, height: 812, folded: true, fullLabels: false },
-    ] as const
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 })
+    await open(page, 'overlays/ov-main')
+    await layoutSettled(page)
+    await setupWorstCaseBottomBar(page)
 
-    for (const c of cases) {
-      const baseURL = testInfo.project.use.baseURL
-      const ctx = await page.context().browser()!.newContext({
-        ...(baseURL ? { baseURL } : {}),
-        viewport: { width: c.width, height: c.height },
-      })
-      const p = await ctx.newPage()
-      try {
-        if (!c.folded) await openSidebar(p)
-        await open(p, 'overlays/ov-main')
-        await layoutSettled(p)
-
-        const bar = p.getByTestId('stage-bottom-bar')
-        // Worst-case labels: "Channel points" + "200%" + queued badge "1"
-        await bar.getByRole('button', { name: /^Select alert event/ }).click()
-        await p
-          .getByRole('menu', { name: 'Alert event types' })
-          .getByRole('menuitemradio', { name: 'Channel points', exact: true })
-          .click()
-        await bar.getByRole('button', { name: /^Zoom presets/ }).click()
-        await p
-          .getByRole('menu', { name: 'Zoom presets' })
-          .getByRole('menuitemradio', { name: '200%', exact: true })
-          .click()
-        await bar.getByRole('button', { name: c.fullLabels ? 'Send to stream' : 'Send', exact: true }).click()
-        await layoutSettled(p)
-
-        await expectBottomBarControlsUnclipped(p)
-
-        const rowAudit = await bar.evaluate((el) => {
-          const btns = [...el.querySelectorAll<HTMLElement>('button')].filter((b) => {
-            let cur: HTMLElement | null = b
-            while (cur && cur !== el.parentElement) {
-              if (getComputedStyle(cur).display === 'none') return false
-              cur = cur.parentElement
-            }
-            return true
-          })
-          const rows = new Set(
-            btns.map((b) => {
-              const r = b.getBoundingClientRect()
-              return Math.round((r.top + r.bottom) / 2)
-            }),
-          )
-          const previewLabel = el
-            .querySelector('button[aria-label^="Preview"] span')
-          const backdropLabel = el
-            .querySelector('button[aria-label^="Backdrop:"] span:nth-child(2)')
-          return {
-            containerW: el.parentElement?.getBoundingClientRect().width ?? 0,
-            height: el.getBoundingClientRect().height,
-            rowCount: rows.size,
-            previewLabelVisible: previewLabel
-              ? getComputedStyle(previewLabel).display !== 'none'
-              : false,
-            backdropLabelVisible: backdropLabel
-              ? getComputedStyle(backdropLabel).display !== 'none'
-              : false,
-          }
-        })
-
-        const tag = `${c.width}x${c.height} folded=${c.folded} (container=${Math.round(rowAudit.containerW)})`
-        if (c.width >= 640) {
-          expect(rowAudit.height, tag).toBeLessThanOrEqual(50)
-          expect(rowAudit.rowCount, tag).toBe(1)
-          expect(rowAudit.previewLabelVisible, tag).toBe(c.fullLabels)
-          expect(rowAudit.backdropLabelVisible, tag).toBe(c.fullLabels)
-
-          const shortcutsTip = p.getByRole('button', { name: 'Stage keyboard shortcuts' })
-          const broadcastTip = p.getByRole('button', { name: 'About editor vs live broadcast' })
-          const alertsGroup = p.getByRole('group', { name: 'Alert preview and stream actions' })
-          await expect(
-            alertsGroup.getByRole('button', { name: 'About editor vs live broadcast' }),
-          ).toBeVisible()
-          await expect(
-            alertsGroup.getByRole('button', { name: 'Stage keyboard shortcuts' }),
-          ).toHaveCount(0)
-          expect(await shortcutsTip.innerHTML()).not.toBe(await broadcastTip.innerHTML())
-        } else {
-          expect(rowAudit.rowCount, tag).toBe(2)
-        }
-      } finally {
-        await ctx.close()
-      }
+    const seen = new Set<'full' | 'compact' | 'stacked'>()
+    let lastStackedGe640: number | null = null
+    for (let w = 320; w <= 752; w += 16) {
+      await page.setViewportSize({ width: w, height: 800 })
+      await layoutSettled(page)
+      const density = await auditBottomBarAtCurrentWidth(page, `vp=${w}x800`)
+      seen.add(density)
+      if (w <= 384) expect(density, `vp=${w}`).toBe('stacked')
+      if (w >= 640 && density === 'stacked') lastStackedGe640 = w
     }
+    expect(seen.has('stacked')).toBe(true)
+    expect(seen.has('compact')).toBe(true)
+
+    // Verify Shortcuts & help dialog opens via top-bar ⋯ menu even when vp >= 640 in stacked band
+    if (lastStackedGe640 !== null) {
+      await page.setViewportSize({ width: lastStackedGe640, height: 800 })
+      await layoutSettled(page)
+      const moreBtn = page.getByRole('button', { name: 'More scene actions' })
+      await moreBtn.click()
+      const overflowMenu = page.getByRole('menu', { name: 'Scene overflow menu' })
+      await overflowMenu.getByRole('menuitem', { name: 'Shortcuts & help' }).click()
+      await expect(page.getByRole('dialog', { name: 'Shortcuts & help' })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(moreBtn).toBeFocused()
+    }
+  })
+
+  test('bottom bar 16px sweep (752..1696, folded): compact to full transitions, zero overflow, and unclipped focus rings up to 1600+ container', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await open(page, 'overlays/ov-main')
+    await layoutSettled(page)
+    await setupWorstCaseBottomBar(page)
+
+    const seen = new Set<'full' | 'compact' | 'stacked'>()
+    for (let w = 752; w <= 1696; w += 16) {
+      await page.setViewportSize({ width: w, height: 800 })
+      await layoutSettled(page)
+      const density = await auditBottomBarAtCurrentWidth(page, `vp=${w}x800 folded`)
+      seen.add(density)
+      if (w >= 1024) expect(density, `vp=${w} folded`).toBe('full')
+    }
+    expect(seen.has('compact')).toBe(true)
+    expect(seen.has('full')).toBe(true)
+
+    // Explicitly focus edge controls at 1024, 1280, 1440, 1600 to ensure focus rings never clip
+    for (const w of [1024, 1280, 1440, 1600]) {
+      await page.setViewportSize({ width: w, height: 800 })
+      await layoutSettled(page)
+      const bar = page.getByTestId('stage-bottom-bar')
+      await bar.getByRole('button', { name: 'Preview', exact: true }).focus()
+      await expectBottomBarControlsUnclipped(page)
+      await bar.getByRole('button', { name: 'About editor vs live broadcast' }).focus()
+      await expectBottomBarControlsUnclipped(page)
+    }
+  })
+
+  test('bottom bar 16px sweep (1024..1600, unfolded sidebar & 1024x600): compact to full transitions with zero overflow', async ({
+    page,
+  }) => {
+    await openSidebar(page)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await open(page, 'overlays/ov-main')
+    await layoutSettled(page)
+    await setupWorstCaseBottomBar(page)
+
+    // Explicit short-viewport regression case (below 640px height lock)
+    await page.setViewportSize({ width: 1024, height: 600 })
+    await layoutSettled(page)
+    expect(await auditBottomBarAtCurrentWidth(page, '1024x600 unfolded')).toBe('compact')
+
+    const seen = new Set<'full' | 'compact' | 'stacked'>()
+    for (let w = 1024; w <= 1600; w += 16) {
+      await page.setViewportSize({ width: w, height: 800 })
+      await layoutSettled(page)
+      const density = await auditBottomBarAtCurrentWidth(page, `vp=${w}x800 unfolded`)
+      seen.add(density)
+      if (w >= 1280) expect(density, `vp=${w} unfolded`).toBe('full')
+    }
+    expect(seen.has('compact')).toBe(true)
+    expect(seen.has('full')).toBe(true)
+  })
+
+  test('bottom bar re-measures on label changes and keeps help synced via context', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 688, height: 800 })
+    await open(page, 'overlays/ov-main')
+    await layoutSettled(page)
+
+    const bar = page.getByTestId('stage-bottom-bar')
+    // Default Follow + fit zoom + 0 queued fits compact; switching to Channel points + queued alert drops to stacked without overflow
+    await auditBottomBarAtCurrentWidth(page, '688px default')
+    await bar.getByRole('button', { name: /^Select alert event/ }).click()
+    await page
+      .getByRole('menu', { name: 'Alert event types' })
+      .getByRole('menuitemradio', { name: 'Channel points', exact: true })
+      .click()
+    const afterClickSend = bar.getByRole('button', { name: /^Send(?: to stream)?$/ })
+    await afterClickSend.click()
+    await expect(page.getByText(/Test .* sent to stream overlays/)).toBeVisible()
+    await layoutSettled(page)
+    const afterDensity = await auditBottomBarAtCurrentWidth(page, '688px Channel points + queued')
+    expect(afterDensity).toBe('stacked')
+    await expect(page.getByRole('button', { name: 'More scene actions' })).toBeVisible()
+    await expect(bar.getByRole('button', { name: 'Stage keyboard shortcuts' })).toHaveCount(0)
   })
 
   test('widget Inspector Layout | Style tabs update canvas live and fit without overflow at 375px', async ({
