@@ -124,6 +124,11 @@ import {
   snapDragRect,
   snapThresholdForScale,
 } from '../stage/geometry'
+import {
+  CanvasBackdropLayer,
+  DEFAULT_CANVAS_BACKDROP,
+  type CanvasBackdropId,
+} from '../stage/backdrop'
 
 export interface Layout {
   name: string
@@ -380,6 +385,7 @@ export function Canvas({
   snapMode = 'grid',
   nudgeMode = 'grid',
   showGrid = true,
+  backdrop = DEFAULT_CANVAS_BACKDROP,
   showDimensionBadge = false,
   testAlert,
 }: {
@@ -404,6 +410,7 @@ export function Canvas({
   snapMode?: 'grid' | 'guides' | undefined
   nudgeMode?: 'grid' | 'pixel' | undefined
   showGrid?: boolean | undefined
+  backdrop?: CanvasBackdropId | undefined
   showDimensionBadge?: boolean | undefined
   testAlert?: { key: number; alert: RenderedAlert } | null | undefined
 }) {
@@ -634,12 +641,10 @@ export function Canvas({
         ref={box}
         tabIndex={-1}
         data-canvas-surface
+        data-canvas-backdrop={backdrop}
         className={cx(
-          'relative touch-none overflow-hidden rounded-panel ring-1 ring-line select-none focus:outline-none',
+          'relative touch-none overflow-hidden rounded-panel bg-surface-1 ring-1 ring-line select-none focus:outline-none',
           !explicitSize && 'w-full',
-          showGrid
-            ? 'bg-[repeating-conic-gradient(var(--fc-surface-2)_0%_25%,var(--fc-surface-1)_0%_50%)] [background-size:24px_24px]'
-            : 'bg-surface-1',
           fitViewport && !explicitSize && 'fc-overlay-canvas',
           explicitSize && fitResponsive && 'fc-stage-fit-canvas',
         )}
@@ -669,6 +674,7 @@ export function Canvas({
         aria-label={`${layout.name} layout, ${layout.width} by ${layout.height}`}
         role="group"
       >
+        <CanvasBackdropLayer backdrop={backdrop} showGrid={showGrid} />
         {preview && (
           <OverlayPreview
             overlay={previewOverlay}

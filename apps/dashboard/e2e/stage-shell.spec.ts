@@ -63,6 +63,30 @@ test.describe('Stage overlay editor shell (S1)', () => {
         .evaluate((el) => el.className.includes('bg-btn-soft')),
     ).toBe(false)
 
+    // Editor-only soft mountain backdrop defaults to Mixed arena and persists in localStorage
+    const backdropPicker = bottomBar.getByLabel('Canvas backdrop')
+    await expect(backdropPicker).toHaveValue('mixed')
+    await expect(page.locator('[data-canvas-surface]')).toHaveAttribute(
+      'data-canvas-backdrop',
+      'mixed',
+    )
+    await backdropPicker.selectOption('dark')
+    await expect(page.locator('[data-canvas-surface]')).toHaveAttribute(
+      'data-canvas-backdrop',
+      'dark',
+    )
+    await expect(page.getByTestId('overlay-status-bar')).toContainText('Saved')
+    await page.reload()
+    await layoutSettled(page)
+    await expect(page.getByTestId('stage-bottom-bar').getByLabel('Canvas backdrop')).toHaveValue(
+      'dark',
+    )
+    await expect(page.locator('[data-canvas-surface]')).toHaveAttribute(
+      'data-canvas-backdrop',
+      'dark',
+    )
+    await page.getByTestId('stage-bottom-bar').getByLabel('Canvas backdrop').selectOption('mixed')
+
     // Auto-fits canvas between dock and inspector card
     const surface = page.locator('[data-canvas-surface]')
     const fitBox = (await surface.boundingBox())!

@@ -1155,4 +1155,35 @@ describe('StageEditor', () => {
     expect(gridBtn.getAttribute('aria-pressed')).toBe('false')
     expect(gridBtn.className).not.toContain('bg-surface-3')
   })
+
+  it('persists editor-only backdrop choices in localStorage without dirtying or modifying the overlay', async () => {
+    window.localStorage.clear()
+    const { host, Harness } = renderStageHarness()
+    await act(async () => root!.render(<Harness />))
+
+    const surface = () => host.querySelector<HTMLElement>('[data-canvas-surface]')!
+    const picker = host.querySelector<HTMLSelectElement>('select[aria-label="Canvas backdrop"]')!
+    expect(picker.value).toBe('mixed')
+    expect(surface().dataset.canvasBackdrop).toBe('mixed')
+    expect(surface().querySelector('[data-backdrop-layer="mixed"] svg')).toBeTruthy()
+    expect(surface().querySelectorAll('img')).toHaveLength(0)
+
+    await act(async () => {
+      picker.value = 'bright'
+      picker.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(surface().dataset.canvasBackdrop).toBe('bright')
+    expect(window.localStorage.getItem('fc-stage-canvas-backdrop')).toBe('bright')
+    expect(host.querySelector('[data-testid="overlay-status-bar"]')?.textContent).toContain('Saved')
+
+    // Remount remembers stored backdrop choice
+    await act(async () => root!.unmount())
+    root = createRoot(host)
+    await act(async () => root!.render(<Harness />))
+    expect(
+      host.querySelector<HTMLSelectElement>('select[aria-label="Canvas backdrop"]')?.value,
+    ).toBe('bright')
+    expect(surface().dataset.canvasBackdrop).toBe('bright')
+    window.localStorage.clear()
+  })
 })

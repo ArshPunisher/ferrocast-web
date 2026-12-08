@@ -22,6 +22,12 @@ import {
 } from '@ferrocast/api'
 import { Button, IconButton, InfoTip, Select, cx } from '@ferrocast/ui'
 import { Canvas, type Layout } from '../layout/LayoutEditor'
+import {
+  CANVAS_BACKDROPS,
+  readStoredBackdrop,
+  writeStoredBackdrop,
+  type CanvasBackdropId,
+} from './backdrop'
 import { ZOOM_PRESETS, resolveCanvasMetrics, type ZoomMode } from './geometry'
 
 const ZOOM_LABELS: Record<(typeof ZOOM_PRESETS)[number], string> = {
@@ -127,6 +133,7 @@ export function StageBoard({
   className,
 }: StageBoardProps) {
   const viewportRef = useRef<HTMLDivElement>(null)
+  const [backdrop, setBackdrop] = useState<CanvasBackdropId>(() => readStoredBackdrop())
   const [boardSize, setBoardSize] = useState<{ width: number; height: number }>({
     width: 0,
     height: 0,
@@ -221,6 +228,7 @@ export function StageBoard({
               snapMode="guides"
               nudgeMode="pixel"
               showGrid={showGrid}
+              backdrop={backdrop}
               showDimensionBadge
               testAlert={testAlert}
               media={media}
@@ -289,6 +297,24 @@ export function StageBoard({
               <Magnet size={14} />
               Snap
             </button>
+            <div className="w-[7.25rem] max-w-full shrink-0">
+              <Select
+                aria-label="Canvas backdrop"
+                value={backdrop}
+                onChange={(e) => {
+                  const next = e.target.value as CanvasBackdropId
+                  setBackdrop(next)
+                  writeStoredBackdrop(next)
+                }}
+                className="h-7! rounded-[6px]! py-0 pr-7! pl-2! text-[12px]!"
+              >
+                {CANVAS_BACKDROPS.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
+              </Select>
+            </div>
           </div>
 
           <div
