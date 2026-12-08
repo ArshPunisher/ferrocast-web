@@ -33,6 +33,36 @@ test.describe('Stage overlay editor shell (S1)', () => {
     expect(hygiene.overflow).toBe(false)
     expect(hygiene.backdropNodes).toBe(0)
 
+    // Slim single-row header with Add to OBS as only primary CTA; tools live in bottom bar
+    const header = page.locator('.fc-overlay-workspace header')
+    const bottomBar = page.getByTestId('stage-bottom-bar')
+    const headerBox = (await header.boundingBox())!
+    expect(headerBox.height).toBeLessThanOrEqual(56)
+    await expect(bottomBar).toBeVisible()
+    expect(
+      await header.evaluate((el) =>
+        [...el.querySelectorAll('button')]
+          .filter((b) => b.className.includes('bg-btn-primary'))
+          .map((b) => b.textContent?.trim()),
+      ),
+    ).toEqual(['Add to OBS'])
+    await expect(bottomBar.getByRole('button', { name: 'Undo' })).toBeVisible()
+    await expect(bottomBar.getByRole('button', { name: 'Redo' })).toBeVisible()
+    await expect(bottomBar.getByLabel('Test alert kind')).toBeVisible()
+    await expect(bottomBar.getByRole('button', { name: 'Grid', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await expect(bottomBar.getByRole('button', { name: 'Snap', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(
+      await bottomBar
+        .getByRole('button', { name: 'Grid', exact: true })
+        .evaluate((el) => el.className.includes('bg-btn-soft')),
+    ).toBe(false)
+
     // Auto-fits canvas between dock and inspector card
     const surface = page.locator('[data-canvas-surface]')
     const fitBox = (await surface.boundingBox())!
@@ -281,14 +311,35 @@ test.describe('Stage overlay editor shell (S1)', () => {
 
     const metrics = await page.evaluate(() => {
       const surface = document.querySelector('[data-canvas-surface]')
+      const title = document.querySelector('header h1')
+      const chip = document.querySelector('[data-testid="stage-size-chip"]')
+      const status = document.querySelector('[data-testid="overlay-status-bar"]')
+      const titleRect = title?.getBoundingClientRect()
+      const chipRect = chip?.getBoundingClientRect()
+      const statusRect = status?.getBoundingClientRect()
+      const overlaps = (a: DOMRect | undefined, b: DOMRect | undefined) =>
+        Boolean(
+          a &&
+          b &&
+          a.left < b.right - 0.5 &&
+          a.right > b.left + 0.5 &&
+          a.top < b.bottom - 0.5 &&
+          a.bottom > b.top + 0.5,
+        )
       return {
         scrollW: document.documentElement.scrollWidth,
         innerW: window.innerWidth,
         canvasW: surface ? surface.getBoundingClientRect().width : 0,
+        titleW: titleRect ? titleRect.width : 0,
+        chipStatusOverlap: overlaps(chipRect, statusRect),
+        titleChipOverlap: overlaps(titleRect, chipRect),
       }
     })
     expect(metrics.scrollW).toBeLessThanOrEqual(375)
     expect(metrics.canvasW).toBeGreaterThan(280)
+    expect(metrics.titleW).toBeGreaterThanOrEqual(60)
+    expect(metrics.chipStatusOverlap).toBe(false)
+    expect(metrics.titleChipOverlap).toBe(false)
 
     // Zoom bounds on compact viewport (< 25% Fit disables Zoom out; 300% disables Zoom in)
     const zoomOutBtn = page.getByRole('button', { name: 'Zoom out' })

@@ -1111,4 +1111,48 @@ describe('StageEditor', () => {
     })
     expect(document.body.querySelector('[role="dialog"][aria-label="Layers"]')).toBeNull()
   })
+
+  it('keeps TopBar as a slim single primary action row, places tools in StageBottomBar, and styles Grid/Snap neutrally', async () => {
+    const { host, Harness } = renderStageHarness()
+    await act(async () => root!.render(<Harness />))
+
+    const header = host.querySelector('header')!
+    const bottomBar = host.querySelector<HTMLElement>('[data-testid="stage-bottom-bar"]')!
+    expect(header).toBeTruthy()
+    expect(bottomBar).toBeTruthy()
+
+    // Top bar keeps back link, title, size chip, Saved/Unsaved, Stream URL, and ONLY ONE primary CTA (Add to OBS)
+    const primaryInHeader = [...header.querySelectorAll('button')].filter((b) =>
+      b.className.includes('bg-btn-primary'),
+    )
+    expect(primaryInHeader.map((b) => b.textContent?.trim())).toEqual(['Add to OBS'])
+    expect(header.querySelector('select[aria-label="Test alert kind"]')).toBeNull()
+    expect(header.querySelector('[data-testid="stage-zoom-percent"]')).toBeNull()
+
+    // Even when dirty, Add to OBS stays the only primary button in the top bar
+    const layer = host.querySelector<HTMLElement>('[role="button"][aria-label^="Text: Live Now"]')!
+    await act(async () => {
+      layer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    })
+    // Confirm Undo, Zoom, Test alert controls live in bottom bar and Grid/Snap are neutral (no brown bg-btn-soft)
+    expect(bottomBar.querySelector('select[aria-label="Test alert kind"]')).toBeTruthy()
+    expect(bottomBar.querySelector('[data-testid="stage-zoom-percent"]')).toBeTruthy()
+    expect(findButton(bottomBar, 'Undo')).toBeTruthy()
+    expect(findButton(bottomBar, 'Redo')).toBeTruthy()
+    expect(findButton(bottomBar, 'Test').className).not.toContain('bg-btn-soft')
+    expect(findButton(bottomBar, 'Send to stream').className).not.toContain('bg-btn-soft')
+
+    const gridBtn = findButton(bottomBar, 'Grid')
+    const snapBtn = findButton(bottomBar, 'Snap')
+    expect(gridBtn.getAttribute('aria-pressed')).toBe('true')
+    expect(snapBtn.getAttribute('aria-pressed')).toBe('true')
+    expect(gridBtn.className).not.toContain('bg-btn-soft')
+    expect(snapBtn.className).not.toContain('bg-btn-soft')
+    expect(gridBtn.className).toContain('bg-surface-3')
+    expect(snapBtn.className).toContain('bg-surface-3')
+
+    await act(async () => gridBtn.click())
+    expect(gridBtn.getAttribute('aria-pressed')).toBe('false')
+    expect(gridBtn.className).not.toContain('bg-surface-3')
+  })
 })

@@ -489,26 +489,8 @@ export function StageEditor({
         dirty={dirty}
         saving={saving}
         saveError={saveError}
-        canUndo={canUndo}
-        canRedo={canRedo}
-        onUndo={onUndo}
-        onRedo={onRedo}
         onSave={onSave}
         onDiscard={onDiscard}
-        zoom={zoom}
-        zoomPercent={zoomPercent}
-        canZoomIn={canStepZoom(zoom, 'in', fitScale)}
-        canZoomOut={canStepZoom(zoom, 'out', fitScale)}
-        onZoomChange={setZoom}
-        onZoomStep={(dir) => setZoom((prev) => stepZoom(prev, dir, fitScale))}
-        testKind={testKind}
-        onTestKindChange={setTestKind}
-        onTestInEditor={handleTestInEditor}
-        onSendToStream={handleSendToStream}
-        sendingToStream={busy === 'send-to-stream'}
-        onClearQueue={handleClearQueue}
-        clearingQueue={busy === 'clear-queue'}
-        queueCount={queueCount}
         usesObs={usesObs}
         addingToObs={addingToObs}
         onAddToObs={onAddToObs}
@@ -562,7 +544,24 @@ export function StageEditor({
           onToggleGrid={() => setShowGrid((g) => !g)}
           snapEnabled={snapEnabled}
           onToggleSnap={() => setSnapEnabled((s) => !s)}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          onUndo={onUndo}
+          onRedo={onRedo}
           zoom={zoom}
+          zoomPercent={zoomPercent}
+          canZoomIn={canStepZoom(zoom, 'in', fitScale)}
+          canZoomOut={canStepZoom(zoom, 'out', fitScale)}
+          onZoomChange={setZoom}
+          onZoomStep={(dir) => setZoom((prev) => stepZoom(prev, dir, fitScale))}
+          testKind={testKind}
+          onTestKindChange={setTestKind}
+          onTestInEditor={handleTestInEditor}
+          onSendToStream={handleSendToStream}
+          sendingToStream={busy === 'send-to-stream'}
+          onClearQueue={handleClearQueue}
+          clearingQueue={busy === 'clear-queue'}
+          queueCount={queueCount}
           onFitScaleChange={setFitScale}
           state={state}
           testAlert={testAlert}

@@ -1,9 +1,43 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { Eye, EyeSlash, GridFour, Plus } from '@phosphor-icons/react'
-import type { Media, OverlayState, RenderedAlert, Widget } from '@ferrocast/api'
-import { Button, InfoTip, cx } from '@ferrocast/ui'
+import {
+  ArrowArcLeft,
+  ArrowArcRight,
+  Broadcast,
+  Eye,
+  EyeSlash,
+  GridFour,
+  Magnet,
+  MagnifyingGlassMinus,
+  MagnifyingGlassPlus,
+  Play,
+  Plus,
+} from '@phosphor-icons/react'
+import {
+  KIND_LABEL,
+  TESTABLE,
+  type Media,
+  type OverlayState,
+  type RenderedAlert,
+  type Widget,
+} from '@ferrocast/api'
+import { Button, IconButton, InfoTip, Select, cx } from '@ferrocast/ui'
 import { Canvas, type Layout } from '../layout/LayoutEditor'
-import { resolveCanvasMetrics, type ZoomMode } from './geometry'
+import { ZOOM_PRESETS, resolveCanvasMetrics, type ZoomMode } from './geometry'
+
+const ZOOM_LABELS: Record<(typeof ZOOM_PRESETS)[number], string> = {
+  fit: 'Fit',
+  0.5: '50%',
+  1: '100%',
+  2: '200%',
+}
+
+const neutralToggleClass = (active: boolean) =>
+  cx(
+    'fc-press inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-[6px] border px-2 text-[12px] font-semibold whitespace-nowrap select-none transition-colors focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
+    active
+      ? 'border-line-strong bg-surface-3 text-text'
+      : 'border-transparent bg-transparent text-text-2 hover:bg-surface-2 hover:text-text',
+  )
 
 export interface StageBoardProps {
   layout: Layout
@@ -19,7 +53,24 @@ export interface StageBoardProps {
   onToggleGrid: () => void
   snapEnabled: boolean
   onToggleSnap: () => void
+  canUndo: boolean
+  canRedo: boolean
+  onUndo: () => void
+  onRedo: () => void
   zoom: ZoomMode
+  zoomPercent: number
+  canZoomIn?: boolean | undefined
+  canZoomOut?: boolean | undefined
+  onZoomChange: (next: ZoomMode) => void
+  onZoomStep: (dir: 'in' | 'out') => void
+  testKind: string
+  onTestKindChange: (kind: string) => void
+  onTestInEditor: (kind: string) => void
+  onSendToStream: (kind: string) => void
+  sendingToStream: boolean
+  onClearQueue: () => void
+  clearingQueue: boolean
+  queueCount: number
   onFitScaleChange: (fitScale: number) => void
   state: OverlayState
   testAlert?: { key: number; alert: RenderedAlert } | null | undefined
@@ -33,7 +84,8 @@ const JSDOM_FALLBACK_BOARD = { width: 720, height: 420 }
 
 /**
  * Center Stage workspace board: auto-fits canvas between dock and card, applies manual zoom
- * with centered scrollbars, renders edge/center snap guides, and handles 1 px / 10 px nudges.
+ * with centered scrollbars, renders edge/center snap guides, and houses the bottom toolbar
+ * (Preview/Grid/Snap, Undo/Redo, Zoom, and Test alert actions).
  */
 export function StageBoard({
   layout,
@@ -49,7 +101,24 @@ export function StageBoard({
   onToggleGrid,
   snapEnabled,
   onToggleSnap,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
   zoom,
+  zoomPercent,
+  canZoomIn = true,
+  canZoomOut = true,
+  onZoomChange,
+  onZoomStep,
+  testKind,
+  onTestKindChange,
+  onTestInEditor,
+  onSendToStream,
+  sendingToStream,
+  onClearQueue,
+  clearingQueue,
+  queueCount,
   onFitScaleChange,
   state,
   testAlert,
@@ -183,51 +252,174 @@ export function StageBoard({
         )}
       </div>
 
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-surface-1 px-3 py-2">
+      <div
+        data-testid="stage-bottom-bar"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-t border-line bg-surface-1 px-2.5 py-1.5"
+      >
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={preview ? <Eye size={15} /> : <EyeSlash size={15} />}
-            aria-pressed={preview}
-            onClick={onTogglePreview}
+          <div
+            role="group"
+            aria-label="Canvas options"
+            className="flex flex-wrap items-center gap-1"
           >
-            {preview ? 'Preview on' : 'Preview off'}
-          </Button>
-          <Button
-            size="sm"
-            variant={showGrid ? 'secondary' : 'ghost'}
-            icon={<GridFour size={15} />}
-            aria-pressed={showGrid}
-            onClick={onToggleGrid}
+            <button
+              type="button"
+              aria-pressed={preview}
+              onClick={onTogglePreview}
+              className={neutralToggleClass(preview)}
+            >
+              {preview ? <Eye size={14} /> : <EyeSlash size={14} />}
+              {preview ? 'Preview on' : 'Preview off'}
+            </button>
+            <button
+              type="button"
+              aria-pressed={showGrid}
+              onClick={onToggleGrid}
+              className={neutralToggleClass(showGrid)}
+            >
+              <GridFour size={14} />
+              Grid
+            </button>
+            <button
+              type="button"
+              aria-pressed={snapEnabled}
+              onClick={onToggleSnap}
+              className={neutralToggleClass(snapEnabled)}
+            >
+              <Magnet size={14} />
+              Snap
+            </button>
+          </div>
+
+          <div
+            role="group"
+            aria-label="History"
+            className="flex items-center gap-0.5 border-l border-line pl-1.5"
           >
-            Grid
-          </Button>
-          <Button
-            size="sm"
-            variant={snapEnabled ? 'secondary' : 'ghost'}
-            aria-pressed={snapEnabled}
-            onClick={onToggleSnap}
+            <IconButton
+              size="xs"
+              variant="ghost"
+              label="Undo"
+              title="Undo (Ctrl/Cmd+Z)"
+              disabled={!canUndo}
+              onClick={onUndo}
+              className="size-7"
+            >
+              <ArrowArcLeft size={14} />
+            </IconButton>
+            <IconButton
+              size="xs"
+              variant="ghost"
+              label="Redo"
+              title="Redo (Ctrl/Cmd+Shift+Z)"
+              disabled={!canRedo}
+              onClick={onRedo}
+              className="size-7"
+            >
+              <ArrowArcRight size={14} />
+            </IconButton>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Zoom"
+            className="flex flex-wrap items-center gap-0.5 border-l border-line pl-1.5"
           >
-            Snap
-          </Button>
+            <IconButton
+              size="xs"
+              variant="ghost"
+              label="Zoom out"
+              title="Zoom out (Ctrl/Cmd -)"
+              disabled={!canZoomOut}
+              onClick={() => onZoomStep('out')}
+              className="size-7"
+            >
+              <MagnifyingGlassMinus size={14} />
+            </IconButton>
+            {ZOOM_PRESETS.map((preset) => {
+              const active = zoom === preset
+              const label = ZOOM_LABELS[preset]
+              return (
+                <button
+                  key={String(preset)}
+                  type="button"
+                  aria-pressed={active}
+                  title={preset === 'fit' ? 'Fit to space (Ctrl/Cmd 0)' : `Zoom to ${label}`}
+                  onClick={() => onZoomChange(preset)}
+                  className={cx(neutralToggleClass(active), 'px-1.5')}
+                >
+                  {label}
+                </button>
+              )
+            })}
+            <IconButton
+              size="xs"
+              variant="ghost"
+              label="Zoom in"
+              title="Zoom in (Ctrl/Cmd +)"
+              disabled={!canZoomIn}
+              onClick={() => onZoomStep('in')}
+              className="size-7"
+            >
+              <MagnifyingGlassPlus size={14} />
+            </IconButton>
+            <span
+              data-testid="stage-zoom-percent"
+              className="min-w-[2.9rem] text-right font-mono text-[12px] font-semibold text-text-2 tabular-nums"
+            >
+              {zoomPercent}%
+            </span>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="hidden text-[12px] text-text-2 sm:inline">
-            Arrows move 1 px · Shift 10 px
-          </span>
+        <div
+          role="group"
+          aria-label="Alert preview and stream actions"
+          className="flex flex-wrap items-center gap-1"
+        >
+          <div className="w-[8rem] max-w-full shrink-0">
+            <Select
+              aria-label="Test alert kind"
+              value={testKind}
+              onChange={(e) => onTestKindChange(e.target.value)}
+              className="h-7! rounded-[6px]! py-0 pr-7! pl-2! text-[12px]!"
+            >
+              {TESTABLE.map((k) => (
+                <option key={k} value={k}>
+                  {KIND_LABEL[k] ?? k}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <Button
+            size="xs"
+            variant="outline"
+            icon={<Play size={12} weight="fill" />}
+            onClick={() => onTestInEditor(testKind)}
+          >
+            Test
+          </Button>
+          <Button
+            size="xs"
+            variant="outline"
+            icon={<Broadcast size={13} />}
+            busy={sendingToStream}
+            onClick={() => onSendToStream(testKind)}
+          >
+            Send to stream
+          </Button>
+          <Button size="xs" variant="ghost" busy={clearingQueue} onClick={onClearQueue}>
+            {queueCount > 0 ? `Clear queue (${queueCount})` : 'Clear queue'}
+          </Button>
+          <InfoTip label="About editor vs live broadcast" above>
+            Test previews an alert only inside this editor canvas. Send to stream pushes a real test
+            alert through the stream queue to connected overlays.
+          </InfoTip>
           <InfoTip label="Stage keyboard shortcuts" above>
             Drag layers to align with canvas and neighbour guides. Arrow keys nudge 1 px, Shift +
             Arrow nudges 10 px, Alt + Arrow resizes, Delete removes, and Ctrl/Cmd + +, -, or 0
             zooms.
           </InfoTip>
-          <span
-            data-testid="board-zoom-readout"
-            className="rounded-[6px] border border-line bg-inset px-2 py-0.5 font-mono text-[12px] font-semibold text-text-2 tabular-nums"
-          >
-            {metrics.percent}%
-          </span>
         </div>
       </div>
     </section>
