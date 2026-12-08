@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { DEFAULT_THEME, type Widget } from '@ferrocast/api'
+import { DEFAULT_THEME, type Theme, type Widget } from '@ferrocast/api'
 import { Toaster } from '@ferrocast/ui'
 import { useLive } from '../../lib/store'
 import { WidgetSettings, newWidget } from './widget-settings'
@@ -17,16 +17,18 @@ const unmountRoot = async () => {
 
 function Harness({
   initial,
+  themes = [],
   onSpyChange,
 }: {
   initial: Widget
+  themes?: Theme[]
   onSpyChange: (next: Widget) => void
 }) {
   const [w, setW] = useState<Widget>(initial)
   return (
     <WidgetSettings
       w={w}
-      themes={[]}
+      themes={themes}
       goals={[]}
       onChange={(next) => {
         setW(next)
@@ -38,7 +40,7 @@ function Harness({
   )
 }
 
-async function mountSettings(initial: Widget) {
+async function mountSettings(initial: Widget, themes: Theme[] = []) {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   const onSpyChange = vi.fn<(next: Widget) => void>()
   const client = {
@@ -51,7 +53,7 @@ async function mountSettings(initial: Widget) {
   await act(async () => {
     root!.render(
       <>
-        <Harness initial={initial} onSpyChange={onSpyChange} />
+        <Harness initial={initial} themes={themes} onSpyChange={onSpyChange} />
         <Toaster />
       </>,
     )
@@ -304,11 +306,19 @@ describe('WidgetSettings built-in theme style picker (A/B/C)', () => {
     ])
 
     await act(async () => {
+      select.value = 'builtin.clean-glass'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const glass = onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>
+    expect(glass.config.theme).toBe('daylight')
+    expect(glass.config.style?.variant).toBe('clean_glass')
+
+    await act(async () => {
       select.value = 'builtin.solid-minimal'
       select.dispatchEvent(new Event('change', { bubbles: true }))
     })
     const solid = onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>
-    expect(solid.config.theme).toBe('daylight')
+    expect(solid.config.theme).toBe('molten')
     expect(solid.config.style?.variant).toBe('solid_minimal')
 
     await act(async () => {
@@ -326,5 +336,51 @@ describe('WidgetSettings built-in theme style picker (A/B/C)', () => {
     const reset = onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>
     expect(reset.config.theme).toBe('molten')
     expect(reset.config.style).toBeUndefined()
+  })
+
+  it('clears a built-in scene Theme style and stale design metadata when changing Look', async () => {
+    const goalWidget: Widget = {
+      id: 'w-goal-clash',
+      kind: 'goal',
+      x: 40,
+      y: 40,
+      w: 460,
+      h: 108,
+      config: {
+        goal_id: 'g1',
+        theme: 'daylight',
+        design_id: 'builtin.clean-glass',
+        branded: true,
+        style: {
+          variant: 'clean_glass',
+          accent: '#0369a1',
+          text: '#0f172a',
+          background: '#f8fafce6',
+        },
+      } as never,
+    }
+    const { el, onSpyChange } = await mountSettings(goalWidget, [
+      { id: 'molten', name: 'Molten', description: '', pro: false },
+      { id: 'daylight', name: 'Daylight', description: '', pro: false },
+    ])
+    const lookLabel = [...el.querySelectorAll('label')].find((l) => l.textContent === 'Look')!
+    const lookSelect = el.querySelector<HTMLSelectElement>(`#${lookLabel.getAttribute('for')!}`)!
+    const styleLabel = [...el.querySelectorAll('label')].find(
+      (l) => l.textContent === 'Theme style',
+    )!
+    const styleSelect = el.querySelector<HTMLSelectElement>(`#${styleLabel.getAttribute('for')!}`)!
+    expect(styleSelect.value).toBe('builtin.clean-glass')
+
+    await act(async () => {
+      lookSelect.value = 'molten'
+      lookSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+
+    const next = onSpyChange.mock.calls.at(-1)?.[0] as Extract<Widget, { kind: 'goal' }>
+    expect(next.config.theme).toBe('molten')
+    expect(next.config.style).toBeUndefined()
+    expect((next.config as unknown as Record<string, unknown>).design_id).toBeUndefined()
+    expect((next.config as unknown as Record<string, unknown>).branded).toBeUndefined()
+    expect(styleSelect.value).toBe('')
   })
 })

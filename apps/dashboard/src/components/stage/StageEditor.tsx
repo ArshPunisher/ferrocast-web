@@ -478,11 +478,14 @@ export function StageEditor({
       onUpdate={updateWidget}
       onDuplicate={(w) => insertWidget(w)}
       onRemove={removeWidget}
-      onApplyWidgetThemeStyle={(optionId: WidgetThemeStyleOption['id'] | '') =>
+      onApplyWidgetThemeStyle={(optionId: WidgetThemeStyleOption['id'] | '') => {
+        if (readOnly) return
         onWidgetsRef.current(
-          overlayWidgetsRef.current.map((w) => applyWidgetThemeStyleOption(w, optionId)),
+          overlayWidgetsRef.current.map((w) =>
+            w.locked ? w : applyWidgetThemeStyleOption(w, optionId),
+          ),
         )
-      }
+      }}
       inDrawer={inDrawer}
     />
   )

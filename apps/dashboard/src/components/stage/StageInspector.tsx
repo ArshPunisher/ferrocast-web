@@ -59,6 +59,9 @@ export function StageInspector({
   const lockedBrandOrReadOnly = !!sel && (readOnly || (isBrandLayer(sel) && brandLocked))
   const unseen = sel?.kind === 'layer' && sel.config.type === 'sound'
   const hasStyleableWidgets = layout.widgets.some((w) => isMainSceneStyledKind(w.kind))
+  const hasUnlockedStyleableWidgets = layout.widgets.some(
+    (w) => isMainSceneStyledKind(w.kind) && !w.locked,
+  )
   const sceneThemeStyleId = sceneWidgetThemeStyleId(layout.widgets)
 
   return (
@@ -151,11 +154,18 @@ export function StageInspector({
                 <Select
                   {...p}
                   value={sceneThemeStyleId}
-                  disabled={readOnly}
-                  onChange={(e) =>
-                    onApplyWidgetThemeStyle(e.target.value as WidgetThemeStyleOption['id'] | '')
-                  }
+                  disabled={readOnly || !hasUnlockedStyleableWidgets}
+                  onChange={(e) => {
+                    const next = e.target.value
+                    if (next === 'mixed') return
+                    onApplyWidgetThemeStyle(next as WidgetThemeStyleOption['id'] | '')
+                  }}
                 >
+                  {sceneThemeStyleId === 'mixed' && (
+                    <option value="mixed" disabled>
+                      Mixed
+                    </option>
+                  )}
                   <option value="">Default</option>
                   {WIDGET_THEME_STYLE_OPTIONS.map((opt) => (
                     <option key={opt.id} value={opt.id}>

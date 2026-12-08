@@ -40,5 +40,6 @@ export {
   sceneWidgetThemeStyleId,
   widgetThemeStyleId,
   type MainSceneStyledKind,
+  type SceneWidgetThemeStyle,
   type WidgetThemeStyleOption,
 } from './widget-themes'

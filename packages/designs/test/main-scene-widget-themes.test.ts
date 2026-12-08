@@ -351,4 +351,49 @@ describe('Main-scene built-in widget theme styles (Clean glass, Solid minimal, B
       }
     }
   })
+
+  it('returns "mixed" when styleable widgets disagree and strips design_id/branded metadata when restyling', () => {
+    const goal: Widget = {
+      id: 'g1',
+      kind: 'goal',
+      x: 40,
+      y: 40,
+      w: 460,
+      h: 108,
+      config: {
+        goal_id: 'g1',
+        theme: 'molten',
+        design_id: 'builtin.some-widget',
+        branded: true,
+        style: { variant: 'segments', accent: '#ffa424', background: '#101216' },
+      } as never,
+    }
+    const label: Widget = {
+      id: 'l1',
+      kind: 'label',
+      x: 40,
+      y: 160,
+      w: 420,
+      h: 56,
+      config: { source: 'latest_follower', template: 'Latest: {value}', theme: 'molten' },
+    }
+
+    const oneStyled = [applyWidgetThemeStyleOption(goal, 'builtin.clean-glass'), label]
+    expect(sceneWidgetThemeStyleId(oneStyled)).toBe('mixed')
+
+    const twoDiffering = [
+      applyWidgetThemeStyleOption(goal, 'builtin.clean-glass'),
+      applyWidgetThemeStyleOption(label, 'builtin.solid-minimal'),
+    ]
+    expect(sceneWidgetThemeStyleId(twoDiffering)).toBe('mixed')
+
+    const strippedOnApply = applyWidgetThemeStyleOption(goal, 'builtin.clean-glass')
+    expect((strippedOnApply.config as unknown as Record<string, unknown>).design_id).toBeUndefined()
+    expect((strippedOnApply.config as unknown as Record<string, unknown>).branded).toBeUndefined()
+
+    const strippedOnReset = applyWidgetThemeStyleOption(goal, '')
+    expect((strippedOnReset.config as unknown as Record<string, unknown>).design_id).toBeUndefined()
+    expect((strippedOnReset.config as unknown as Record<string, unknown>).branded).toBeUndefined()
+    expect((strippedOnReset.config as { style?: unknown }).style).toBeUndefined()
+  })
 })

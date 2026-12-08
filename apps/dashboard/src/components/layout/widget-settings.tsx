@@ -491,9 +491,18 @@ export function WidgetSettings({
           <Select
             {...p}
             value={'theme' in w.config ? w.config.theme : DEFAULT_THEME}
-            onChange={(e) =>
-              onChange({ ...w, config: { ...w.config, theme: e.target.value } } as Widget)
-            }
+            onChange={(e) => {
+              const nextConfig = {
+                ...w.config,
+                theme: e.target.value,
+              } as unknown as Record<string, unknown>
+              if (widgetThemeStyleId(w) !== '') {
+                delete nextConfig.style
+                delete nextConfig.design_id
+                delete nextConfig.branded
+              }
+              onChange({ ...w, config: nextConfig } as unknown as Widget)
+            }}
           >
             {themes.map((t) => (
               <option key={t.id} value={t.id}>

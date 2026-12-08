@@ -1275,4 +1275,100 @@ describe('StageEditor', () => {
     )!
     expect(styleSel.value).toBe('builtin.clean-glass')
   })
+
+  it('shows Mixed when widgets disagree, resets to Default from Mixed, and skips locked widgets', async () => {
+    const mainWidgets: Widget[] = [
+      {
+        id: 'g',
+        kind: 'goal',
+        x: 40,
+        y: 110,
+        w: 460,
+        h: 100,
+        config: { goal_id: 'g1', theme: 'molten' },
+      },
+      {
+        id: 'l-locked',
+        kind: 'label',
+        x: 40,
+        y: 230,
+        w: 380,
+        h: 52,
+        locked: true,
+        config: {
+          source: 'latest_follower',
+          template: 'Latest: {value}',
+          theme: 'daylight',
+          style: { variant: 'clean_glass', background: '#f8fafce6', text: '#0f172a' },
+        },
+      },
+    ]
+    const { host, Harness } = renderStageHarness({ initialOverlay: makeOverlay(mainWidgets) })
+    await act(async () => root!.render(<Harness />))
+
+    const inspector = host.querySelector<HTMLElement>('aside[aria-label="Inspector"]')!
+    const lbl = [...inspector.querySelectorAll('label')].find(
+      (l) => l.textContent === 'Scene widget theme',
+    )!
+    const sceneSelect = inspector.querySelector<HTMLSelectElement>(`#${lbl.getAttribute('for')!}`)!
+    expect(sceneSelect.value).toBe('mixed')
+    const mixedOpt = [...sceneSelect.options].find((o) => o.value === 'mixed')
+    expect(mixedOpt?.disabled).toBe(true)
+    expect(mixedOpt?.textContent).toBe('Mixed')
+
+    // Apply Solid minimal: unlocked Goal updates, locked Label stays Clean glass
+    await act(async () => {
+      sceneSelect.value = 'builtin.solid-minimal'
+      sceneSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const goalBtn = host.querySelector<HTMLElement>('[role="button"][aria-label^="Goal widget"]')!
+    await act(async () => {
+      goalBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    const styleLbl = [...inspector.querySelectorAll('label')].find(
+      (l) => l.textContent === 'Theme style',
+    )!
+    expect(
+      inspector.querySelector<HTMLSelectElement>(`#${styleLbl.getAttribute('for')!}`)!.value,
+    ).toBe('builtin.solid-minimal')
+
+    const labelBtn = host.querySelector<HTMLElement>('[role="button"][aria-label^="Label widget"]')!
+    await act(async () => {
+      labelBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    expect(
+      inspector.querySelector<HTMLSelectElement>(`#${styleLbl.getAttribute('for')!}`)!.value,
+    ).toBe('builtin.clean-glass')
+
+    // Deselect and reset from Mixed -> Default (''): unlocked Goal resets, locked Label stays Clean glass
+    await act(async () => {
+      host
+        .querySelector<HTMLElement>('[data-canvas-surface]')!
+        .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    const sceneSelect2 = inspector.querySelector<HTMLSelectElement>(
+      `#${[...inspector.querySelectorAll('label')].find((l) => l.textContent === 'Scene widget theme')!.getAttribute('for')!}`,
+    )!
+    expect(sceneSelect2.value).toBe('mixed')
+    await act(async () => {
+      sceneSelect2.value = ''
+      sceneSelect2.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await act(async () => {
+      goalBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    expect(
+      inspector.querySelector<HTMLSelectElement>(
+        `#${[...inspector.querySelectorAll('label')].find((l) => l.textContent === 'Theme style')!.getAttribute('for')!}`,
+      )!.value,
+    ).toBe('')
+    await act(async () => {
+      labelBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    expect(
+      inspector.querySelector<HTMLSelectElement>(
+        `#${[...inspector.querySelectorAll('label')].find((l) => l.textContent === 'Theme style')!.getAttribute('for')!}`,
+      )!.value,
+    ).toBe('builtin.clean-glass')
+  })
 })

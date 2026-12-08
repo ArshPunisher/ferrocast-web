@@ -65,15 +65,14 @@ export function widgetThemeStyleId(w: Widget): WidgetThemeStyleOption['id'] | ''
   return match ? match.id : ''
 }
 
-/** Identifies the shared style if all styleable main-scene widgets use the same option. */
-export function sceneWidgetThemeStyleId(
-  widgets: readonly Widget[],
-): WidgetThemeStyleOption['id'] | '' {
+export type SceneWidgetThemeStyle = WidgetThemeStyleOption['id'] | '' | 'mixed'
+
+/** Identifies the shared style across styleable main-scene widgets, or `'mixed'` when they disagree. */
+export function sceneWidgetThemeStyleId(widgets: readonly Widget[]): SceneWidgetThemeStyle {
   const styled = widgets.filter(isMainSceneStyledWidget)
   if (styled.length === 0) return ''
   const first = widgetThemeStyleId(styled[0]!)
-  if (!first) return ''
-  return styled.every((w) => widgetThemeStyleId(w) === first) ? first : ''
+  return styled.every((w) => widgetThemeStyleId(w) === first) ? first : 'mixed'
 }
 
 /** Applies a built-in widget theme style (or clears back to the default `molten` style when empty). */
@@ -82,8 +81,12 @@ export function applyWidgetThemeStyleOption(
   optionId: WidgetThemeStyleOption['id'] | '',
 ): Widget {
   if (!isMainSceneStyledWidget(w)) return w
+  const rest = { ...w.config } as Record<string, unknown>
+  // Replacing a widget's style with a user-chosen theme style makes it user-owned rather than a
+  // branded built-in widget design, avoiding orphaned design_id/branded pairs (engine check_branding).
+  delete rest.design_id
+  delete rest.branded
   if (!optionId) {
-    const rest = { ...w.config }
     delete rest.style
     return { ...w, config: { ...rest, theme: DEFAULT_THEME } } as Widget
   }
@@ -92,7 +95,7 @@ export function applyWidgetThemeStyleOption(
   return {
     ...w,
     config: {
-      ...w.config,
+      ...rest,
       theme: opt.baseTheme,
       style: structuredClone(opt.styles[w.kind]),
     },
