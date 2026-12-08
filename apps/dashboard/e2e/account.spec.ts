@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { open, openSidebar } from './helpers'
+import { demo, open, openSidebar } from './helpers'
 
 const bar = (page: import('@playwright/test').Page) => page.getByTestId('account-bar')
 
@@ -15,7 +15,7 @@ test.describe('Ferrocast account', () => {
       // The desktop app hands sign-in pages to the browser; here a new window stands in.
       window.open = (() => null) as typeof window.open
     })
-    await open(page, 'home')
+    await open(page, 'home', 'autoplay=0&latency=0&account_signin=manual')
     await expect(bar(page)).toHaveAttribute('data-state', 'signed_out')
     await expect(page.getByTestId('get-pro')).toBeVisible()
     await bar(page)
@@ -24,8 +24,8 @@ test.describe('Ferrocast account', () => {
     await expect(bar(page)).toHaveAttribute('data-state', 'pending')
     // When the browser didn't come up, the same line opens the sign-in page again.
     await expect(bar(page).getByRole('button', { name: /Finish in browser/ })).toBeVisible()
-    // The demo's browser comes back by itself.
-    await expect(bar(page)).toHaveAttribute('data-state', 'signed_in', { timeout: 10_000 })
+    await demo(page, "(d) => d.setAccount('signed_in')")
+    await expect(bar(page)).toHaveAttribute('data-state', 'signed_in')
     const acct = bar(page).getByRole('button', { name: /Kabir Sethi/ })
     await acct.click()
     const menu = page.getByRole('menu', { name: 'Account' })
@@ -46,10 +46,11 @@ test.describe('Ferrocast account', () => {
     await page.addInitScript(() => {
       window.open = (() => null) as typeof window.open
     })
-    await open(page, 'home', 'autoplay=0&latency=0')
+    await open(page, 'home', 'autoplay=0&latency=0&account_signin=manual')
     await bar(page)
       .getByRole('button', { name: /Sign in/ })
       .click()
+    await expect(bar(page)).toHaveAttribute('data-state', 'pending')
     await bar(page).getByRole('button', { name: 'Cancel' }).click()
     await expect(bar(page)).toHaveAttribute('data-state', 'signed_out')
   })

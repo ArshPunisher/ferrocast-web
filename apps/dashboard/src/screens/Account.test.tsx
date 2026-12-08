@@ -41,7 +41,7 @@ describe('Account: loading and sign-in', () => {
   })
 
   it('while a browser sign-in is pending the sign-in page can be opened again, outside the status line', async () => {
-    m = await mountDemo(<Account />, { account: 'signed_out' })
+    m = await mountDemo(<Account />, { account: 'signed_out', accountSignIn: 'manual' })
     await waitFor(() => !!button(m!.host, 'Sign in'), 'Sign in')
     await click(button(m.host, 'Sign in'))
     await waitFor(() => /Finish signing in/.test(pageText()), 'pending')

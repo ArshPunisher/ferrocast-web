@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   accountIsPro,
   accountName,
@@ -9,6 +9,10 @@ import {
 } from '../src/account'
 import { FerroClient } from '../src/client'
 import { DEMO_TOKEN, DemoEngine } from '../src/demo'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 const json = (status: number, body: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), {
@@ -196,6 +200,47 @@ describe('demo account', () => {
     })
     await c.request('POST', '/api/v1/pro/account/sign-out', { everywhere: false })
     expect((await c.request<AccountView>('GET', '/api/v1/pro/account')).state).toBe('signed_out')
+    e.dispose()
+  })
+
+  it('manual sign-in mode holds pending until setAccount("signed_in") is called', async () => {
+    vi.useFakeTimers()
+    const e = new DemoEngine({ autoplay: false, latencyMs: 0, accountSignIn: 'manual' })
+    const c = new FerroClient({ base: 'http://127.0.0.1:47820', token: DEMO_TOKEN, fetch: e.fetch })
+    await c.request('POST', '/api/v1/pro/account/sign-in', {})
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect((await c.request<AccountView>('GET', '/api/v1/pro/account')).state).toBe('pending')
+    e.setAccount('signed_in')
+    expect((await c.request<AccountView>('GET', '/api/v1/pro/account')).state).toBe('signed_in')
+    e.dispose()
+  })
+
+  it('cancelling or resetting sign-in cancels and versions the old auto-complete timer', async () => {
+    vi.useFakeTimers()
+    const e = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    const c = new FerroClient({ base: 'http://127.0.0.1:47820', token: DEMO_TOKEN, fetch: e.fetch })
+
+    // Cancel at 1000 ms, start a fresh sign-in immediately: at 1500 ms the old 1200 ms timer must not fire.
+    await c.request('POST', '/api/v1/pro/account/sign-in', {})
+    await vi.advanceTimersByTimeAsync(1000)
+    await c.request('POST', '/api/v1/pro/account/sign-in/cancel', {})
+    expect((await c.request<AccountView>('GET', '/api/v1/pro/account')).state).toBe('signed_out')
+    await c.request('POST', '/api/v1/pro/account/sign-in', {})
+    await vi.advanceTimersByTimeAsync(500)
+    expect((await c.request<AccountView>('GET', '/api/v1/pro/account')).state).toBe('pending')
+    await vi.advanceTimersByTimeAsync(800)
+    expect((await c.request<AccountView>('GET', '/api/v1/pro/account')).state).toBe('signed_in')
+
+    // Same across setup() reset:
+    e.setAccount('signed_out')
+    await c.request('POST', '/api/v1/pro/account/sign-in', {})
+    await vi.advanceTimersByTimeAsync(1000)
+    e.setAccount('signed_out')
+    await c.request('POST', '/api/v1/pro/account/sign-in', {})
+    await vi.advanceTimersByTimeAsync(500)
+    expect((await c.request<AccountView>('GET', '/api/v1/pro/account')).state).toBe('pending')
+    await vi.advanceTimersByTimeAsync(800)
+    expect((await c.request<AccountView>('GET', '/api/v1/pro/account')).state).toBe('signed_in')
     e.dispose()
   })
 })

@@ -498,6 +498,8 @@ export async function demo(opts: { setupDone?: boolean } = {}): Promise<Connecti
     ...(params.get('account') === 'signed_in' || params.get('account') === 'disabled'
       ? { account: params.get('account') as 'signed_in' | 'disabled' }
       : {}),
+    // `?account_signin=manual`: holds `pending` sign-in until `d.setAccount('signed_in')` (tests).
+    ...(params.get('account_signin') === 'manual' ? { accountSignIn: 'manual' as const } : {}),
     ...(cloudMode ? { cloudMode: cloudMode as 'on' | 'off' | 'sleeping' } : {}),
     // `?history=empty`: Pro stream history with no streams yet.
     ...(params.get('history') === 'empty' ? { history: 'empty' as const } : {}),

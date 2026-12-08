@@ -8,14 +8,17 @@ import { HttpError } from '../http-error'
 import { NOT_MINE, clone, requireObj, type DemoHost, type Routed } from './host'
 
 export type DemoAccountSetup = 'signed_out' | 'signed_in' | 'disabled'
+export type DemoAccountSignIn = 'auto' | 'manual'
 
-/** How long the demo's browser takes to come back (longer than two 1.5 s account polls so slow CI checks of pending state never race). */
-const BROWSER_MS = 3200
+/** How long the demo's browser takes to come back. */
+const BROWSER_MS = 1200
 
 export class DemoAccount {
   private state: DemoAccountSetup | 'pending' = 'signed_out'
   private sessions: AccountSession[] = []
   private error: { message: string; hint: string | null } | null = null
+  private cancelTimer: (() => void) | null = null
+  private signInSeq = 0
 
   constructor(
     private readonly host: DemoHost,
@@ -23,11 +26,19 @@ export class DemoAccount {
     setup: DemoAccountSetup = 'signed_out',
     /** What the account's own plan differs by from this PC's (tests: a plan bought elsewhere). */
     private readonly accountPro: Partial<ProView> | null = null,
+    private readonly signInMode: DemoAccountSignIn = 'auto',
   ) {
     this.setup(setup)
   }
 
+  private clearTimer(): void {
+    this.signInSeq++
+    this.cancelTimer?.()
+    this.cancelTimer = null
+  }
+
   setup(s: DemoAccountSetup): void {
+    this.clearTimer()
     this.state = s
     this.error =
       s === 'disabled'
@@ -130,17 +141,23 @@ export class DemoAccount {
           'conflict',
           'This PC is already signed in. Sign out first to switch accounts.',
         )
+      this.clearTimer()
       this.state = 'pending'
       this.error = null
-      this.host.later(() => {
-        if (this.state === 'pending') this.setup('signed_in')
-      }, BROWSER_MS)
+      if (this.signInMode === 'auto') {
+        const seq = this.signInSeq
+        this.cancelTimer = this.host.later(() => {
+          this.cancelTimer = null
+          if (seq === this.signInSeq && this.state === 'pending') this.setup('signed_in')
+        }, BROWSER_MS)
+      }
       return {
         url: 'https://ferrocast.clearcraftlabs.com/login/?flow=af_demo',
         expires_at: Date.now() + 600_000,
       }
     }
     if (is('POST', 'sign-in', 'cancel')) {
+      this.clearTimer()
       if (this.state === 'pending') this.state = 'signed_out'
       return undefined
     }
