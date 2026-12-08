@@ -82,6 +82,13 @@ export function isForever(end: number | null | undefined): boolean {
   return !!end && new Date(end).getUTCFullYear() >= 9999
 }
 
+function pickFutureEnd(now: number, ...dates: (number | null | undefined)[]): number | null {
+  for (const ms of dates) {
+    if (ms && (ms > now || isForever(ms))) return ms
+  }
+  return null
+}
+
 function NotSignedIn({ view }: { view: AccountView }) {
   const [busy, setBusy] = useState(false)
   if (view.state === 'pending')
@@ -189,19 +196,23 @@ function SignedIn({ view }: { view: AccountView }) {
   const planName = planCode === 'yearly' ? 'Yearly' : planCode === 'monthly' ? 'Monthly' : 'Pro'
   const status = plan ? plan.status : !web ? (proView?.status ?? null) : null
   const pastDue = status === 'past_due'
+  const pending = status === 'pending'
   const paused = status === 'paused'
   const unpaid = status === 'created' || status === 'authenticated'
   const stopped = plan ? plan.cancel_at_period_end : !web ? !!proView?.cancel_at_period_end : false
   const subActive = plan ? !!plan.active : !web && !!proView?.active
   const ended = ENDED_STATUSES.has(status ?? '') || (pastDue && !subActive)
   const endSource = plan ?? (!web ? proView : null)
-  const ends =
-    (pastDue || stopped
-      ? (endSource?.access_until ?? endSource?.current_end)
-      : (endSource?.current_end ?? endSource?.access_until)) ?? null
+  const now = Date.now()
+  const ends = ended
+    ? (endSource?.access_until ?? endSource?.current_end ?? null)
+    : pastDue || stopped || pending
+      ? pickFutureEnd(now, endSource?.access_until, endSource?.current_end)
+      : pickFutureEnd(now, endSource?.current_end, endSource?.access_until)
   const renews =
     subActive &&
     !pastDue &&
+    !pending &&
     !paused &&
     !ended &&
     !stopped &&
@@ -214,7 +225,7 @@ function SignedIn({ view }: { view: AccountView }) {
     !ended &&
     !unpaid &&
     (plan ? plan.renews || pastDue : !web && !!proView && !isTestGrant(proView))
-  const futureEnd = ends && ends > Date.now() ? ends : null
+  const futureEnd = ends && ends > now ? ends : null
   const when = isForever(ends)
     ? 'never ends'
     : pastDue
@@ -622,7 +633,7 @@ function Billing({
                       ? 'Pending'
                       : isForever(ends)
                         ? 'Never'
-                        : ends
+                        : ends && (ended || ends > Date.now())
                           ? day(ends)
                           : 'Not set'}
             </dd>
@@ -719,7 +730,7 @@ function Billing({
         onClose={() => setConfirm(false)}
         title="Stop renewing Pro?"
         description={
-          ends
+          ends && ends > Date.now() && !isForever(ends)
             ? `You’ll keep Pro until ${day(ends)}. You won’t be charged again, and all Studio features stay free.`
             : 'You won’t be charged again, and all Studio features stay free.'
         }

@@ -496,6 +496,143 @@ describe('Account billing in the app', () => {
     expect(billing().textContent).toContain('Pro, monthly')
     expect(button(billing(), 'Manage billing')).not.toBeNull()
   })
+
+  it('never shows a past date in Ends, Renews or Cancel dialog for past_due with null access_until or active pending retry', async () => {
+    const past = Date.UTC(2025, 0, 10, 12)
+    const future = Date.UTC(2027, 5, 20, 12)
+    m = await mountDemo(<Account />, { account: 'signed_in' }, (client) => {
+      const orig = client.request.bind(client)
+      vi.spyOn(client, 'request').mockImplementation(async (method, path, body) => {
+        if (method === 'GET' && path === '/api/v1/pro') {
+          const base = (await orig(method, path, body)) as Record<string, unknown>
+          return {
+            ...base,
+            active: true,
+            pro: true,
+            status: 'past_due',
+            plan: 'monthly',
+            subscription_id: 'sub_01pastduenull0001',
+            gateway: 'paddle',
+            current_end: past,
+            access_until: null,
+            cancel_at_period_end: false,
+          }
+        }
+        return orig(method, path, body)
+      })
+    })
+    await waitFor(() => !!document.querySelector('[data-testid="past-due"]'), 'past_due banner')
+    expect(document.body.textContent).not.toContain('2025')
+    expect(billing().textContent).toContain('Not set')
+    await click(button(billing(), 'Cancel renewal'))
+    expect(dialog()).not.toBeNull()
+    expect(dialog()!.textContent).not.toContain('2025')
+    expect(dialog()!.textContent).not.toContain('You’ll keep Pro until')
+    expect(dialog()!.textContent).toContain(
+      'You won’t be charged again, and all Studio features stay free.',
+    )
+    await click(button(dialog()!, 'Keep Pro'))
+
+    // Active pending retry prefers future access_until over past current_end and never says Renews.
+    await m.unmount()
+    resetProStatus()
+    resetAccount()
+    m = await mountDemo(<Account />, { account: 'signed_in' }, (client) => {
+      const orig = client.request.bind(client)
+      vi.spyOn(client, 'request').mockImplementation(async (method, path, body) => {
+        if (method === 'GET' && path === '/api/v1/pro') {
+          const base = (await orig(method, path, body)) as Record<string, unknown>
+          return {
+            ...base,
+            active: true,
+            pro: true,
+            status: 'pending',
+            plan: 'monthly',
+            subscription_id: 'sub_01pendingretry001',
+            gateway: 'razorpay',
+            current_end: past,
+            access_until: future,
+            cancel_at_period_end: false,
+          }
+        }
+        return orig(method, path, body)
+      })
+    })
+    await ready()
+    expect(document.body.textContent).not.toContain('2025')
+    expect(document.body.textContent).not.toMatch(/renews|Renews/)
+    expect(billing().textContent).toContain('2027')
+    await click(button(billing(), 'Cancel renewal'))
+    expect(dialog()!.textContent).toContain('2027')
+    expect(dialog()!.textContent).not.toContain('2025')
+    await click(button(dialog()!, 'Keep Pro'))
+
+    // Active pending retry with no future access_until omits past current_end everywhere.
+    await m.unmount()
+    resetProStatus()
+    resetAccount()
+    m = await mountDemo(<Account />, { account: 'signed_in' }, (client) => {
+      const orig = client.request.bind(client)
+      vi.spyOn(client, 'request').mockImplementation(async (method, path, body) => {
+        if (method === 'GET' && path === '/api/v1/pro') {
+          const base = (await orig(method, path, body)) as Record<string, unknown>
+          return {
+            ...base,
+            active: true,
+            pro: true,
+            status: 'pending',
+            plan: 'monthly',
+            subscription_id: 'sub_01pendingnull0001',
+            gateway: 'razorpay',
+            current_end: past,
+            access_until: null,
+            cancel_at_period_end: false,
+          }
+        }
+        return orig(method, path, body)
+      })
+    })
+    await ready()
+    expect(document.body.textContent).not.toContain('2025')
+    expect(billing().textContent).toContain('Not set')
+    await click(button(billing(), 'Cancel renewal'))
+    expect(dialog()!.textContent).not.toContain('2025')
+    expect(dialog()!.textContent).not.toContain('You’ll keep Pro until')
+    await click(button(dialog()!, 'Keep Pro'))
+
+    // Active sub with stale past current_end and null access_until shows Renews: Not set and omits past date from Cancel dialog.
+    await m.unmount()
+    resetProStatus()
+    resetAccount()
+    m = await mountDemo(<Account />, { account: 'signed_in' }, (client) => {
+      const orig = client.request.bind(client)
+      vi.spyOn(client, 'request').mockImplementation(async (method, path, body) => {
+        if (method === 'GET' && path === '/api/v1/pro') {
+          const base = (await orig(method, path, body)) as Record<string, unknown>
+          return {
+            ...base,
+            active: true,
+            pro: true,
+            status: 'active',
+            plan: 'monthly',
+            subscription_id: 'sub_01activenull00001',
+            gateway: 'paddle',
+            current_end: past,
+            access_until: null,
+            cancel_at_period_end: false,
+          }
+        }
+        return orig(method, path, body)
+      })
+    })
+    await ready()
+    expect(document.body.textContent).not.toContain('2025')
+    expect(billing().textContent).toContain('Renews')
+    expect(billing().textContent).toContain('Not set')
+    await click(button(billing(), 'Cancel renewal'))
+    expect(dialog()!.textContent).not.toContain('2025')
+    expect(dialog()!.textContent).not.toContain('You’ll keep Pro until')
+  })
 })
 
 describe('Account billing on the web', () => {
