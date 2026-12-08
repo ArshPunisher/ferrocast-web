@@ -758,7 +758,9 @@ export function Canvas({
                 sel
                   ? 'border-accent-text bg-accent-soft/40'
                   : preview
-                    ? 'border-dashed border-line-strong/70 hover:border-text-3'
+                    ? w.kind === 'alerts' && !testAlert
+                      ? 'border-transparent hover:border-line-strong/50'
+                      : 'border-transparent hover:border-line-strong/70'
                     : 'border-line-strong bg-surface-1/70 hover:border-text-3',
                 w.hidden && 'opacity-40',
               )}
@@ -806,6 +808,22 @@ export function Canvas({
                   />
                 </>
               )}
+              {w.kind === 'alerts' && preview && !testAlert && (
+                <span
+                  data-alerts-empty-hint={w.id}
+                  aria-hidden="true"
+                  className={cx(
+                    'pointer-events-none absolute inset-0 flex items-center justify-center rounded-[4px] border border-line-strong/40 transition-opacity duration-150',
+                    sel
+                      ? 'bg-surface-1/15 opacity-100'
+                      : 'bg-surface-1/10 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100',
+                  )}
+                >
+                  <span className="rounded-full border border-line bg-surface-1/90 px-2.5 py-0.5 text-[11px] font-medium text-text-2 shadow-1">
+                    Alerts appear here
+                  </span>
+                </span>
+              )}
               {(!preview || sel) && (
                 <span
                   data-widget-tag={w.id}
@@ -814,7 +832,9 @@ export function Canvas({
                     'absolute z-10 inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[13px] font-semibold',
                     w.y * scale >= 26
                       ? 'bottom-[calc(100%+4px)] left-0 whitespace-nowrap'
-                      : 'top-1 left-1 max-w-[calc(100%-8px)] truncate',
+                      : (layout.height - (w.y + w.h)) * scale >= 28
+                        ? 'top-[calc(100%+4px)] left-0 whitespace-nowrap'
+                        : 'bottom-1 left-1 max-w-[calc(100%-8px)] truncate',
                     passthrough && 'pointer-events-auto',
                     sel ? 'bg-btn-primary text-on-btn-primary' : 'bg-surface-3 text-text-2',
                   )}
@@ -833,31 +853,48 @@ export function Canvas({
             </div>
           )
         })}
-        {selectedWidget && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute z-10"
-            style={{
-              left: selectedWidget.x * scale,
-              top: selectedWidget.y * scale,
-              width: selectedWidget.w * scale,
-              height: selectedWidget.h * scale,
-              rotate: selectedWidget.rotation ? `${selectedWidget.rotation}deg` : undefined,
-            }}
-          >
-            <span
-              data-dimension-badge={selectedWidget.id}
-              className={cx(
-                'pointer-events-none absolute rounded-[5px] border border-line bg-surface-1 px-1.5 py-0.5 font-mono text-[12px] font-medium whitespace-nowrap text-text shadow-1',
-                (layout.height - (selectedWidget.y + selectedWidget.h)) * scale >= 28
-                  ? '-bottom-6 left-0'
-                  : 'bottom-1 left-1',
-              )}
-            >
-              {selectedWidget.w} × {selectedWidget.h}
-            </span>
-          </div>
-        )}
+        {selectedWidget &&
+          (() => {
+            const topEdge = selectedWidget.y * scale < 26
+            const spaceBelow = (layout.height - (selectedWidget.y + selectedWidget.h)) * scale
+            const rightBadgeOk =
+              topEdge &&
+              selectedWidget.w * scale >= 140 &&
+              (selectedWidget.x + selectedWidget.w) * scale >= 110
+            const badgePos =
+              spaceBelow >= 28
+                ? rightBadgeOk
+                  ? '-bottom-6 right-5'
+                  : topEdge && spaceBelow >= 58
+                    ? 'top-[calc(100%+30px)] left-0'
+                    : '-bottom-6 left-0'
+                : rightBadgeOk
+                  ? 'right-5 bottom-1'
+                  : 'bottom-1 left-1'
+            return (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute z-10"
+                style={{
+                  left: selectedWidget.x * scale,
+                  top: selectedWidget.y * scale,
+                  width: selectedWidget.w * scale,
+                  height: selectedWidget.h * scale,
+                  rotate: selectedWidget.rotation ? `${selectedWidget.rotation}deg` : undefined,
+                }}
+              >
+                <span
+                  data-dimension-badge={selectedWidget.id}
+                  className={cx(
+                    'pointer-events-none absolute rounded-[5px] border border-line bg-surface-1 px-1.5 py-0.5 font-mono text-[12px] font-medium whitespace-nowrap text-text shadow-1',
+                    badgePos,
+                  )}
+                >
+                  {selectedWidget.w} × {selectedWidget.h}
+                </span>
+              </div>
+            )
+          })()}
       </div>
     </div>
   )

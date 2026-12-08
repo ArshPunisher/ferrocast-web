@@ -110,10 +110,33 @@ export class EventsWidget implements WidgetView {
   }
 }
 
+function buildGoalCompleteBadge(): HTMLSpanElement {
+  const badge = el('span', 'fc-goal-complete')
+  badge.hidden = true
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 12 12')
+  svg.setAttribute('width', '11')
+  svg.setAttribute('height', '11')
+  svg.setAttribute('fill', 'none')
+  svg.setAttribute('aria-hidden', 'true')
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  path.setAttribute('d', 'M2.2 6.3 4.8 8.9 9.8 3.2')
+  path.setAttribute('stroke', 'currentColor')
+  path.setAttribute('stroke-width', '1.8')
+  path.setAttribute('stroke-linecap', 'round')
+  path.setAttribute('stroke-linejoin', 'round')
+  svg.appendChild(path)
+  const text = document.createElement('span')
+  text.textContent = 'Complete'
+  badge.append(svg, text)
+  return badge
+}
+
 export class GoalWidget implements WidgetView {
   readonly el: HTMLElement
   private cfg: GoalConfig = { goal_id: '', theme: 'molten' }
   private readonly title = textSpan('fc-goal-title', '')
+  private readonly complete = buildGoalCompleteBadge()
   private readonly nums = el('span', 'fc-goal-nums')
   private readonly fill = el('div', 'fc-goal-fill')
 
@@ -123,7 +146,9 @@ export class GoalWidget implements WidgetView {
   ) {
     this.el = el('section', 'fc-w fc-w-goal')
     const head = el('div', 'fc-goal-head')
-    head.append(this.title, this.nums)
+    const meta = el('span', 'fc-goal-meta')
+    meta.append(this.complete, this.nums)
+    head.append(this.title, meta)
     const bar = el('div', 'fc-goal-bar')
     bar.appendChild(this.fill)
     this.el.append(head, bar)
@@ -151,6 +176,7 @@ export class GoalWidget implements WidgetView {
     const target = Number.isFinite(g.target) && g.target > 0 ? g.target : 1
     const current = Number.isFinite(g.current) ? Math.max(0, g.current) : 0
     const pct = Math.min(1, current / target)
+    const done = current >= target
     this.title.textContent = safeText(g.title, 80)
     const fmt = (n: number) =>
       g.currency && /^[A-Za-z]{3}$/.test(g.currency)
@@ -164,7 +190,8 @@ export class GoalWidget implements WidgetView {
     this.fill.style.transform = `scaleX(${pct})`
     // Round goal looks draw from this (a conic fill can't use the bar's transform).
     this.el.style.setProperty('--pct', String(Math.round(pct * 1000) / 1000))
-    this.el.classList.toggle('is-done', current >= target)
+    this.el.classList.toggle('is-done', done)
+    this.complete.hidden = !done
   }
 
   destroy(): void {

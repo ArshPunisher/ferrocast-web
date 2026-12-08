@@ -482,6 +482,36 @@ describe('state, config and visibility', () => {
     )
     expect(root.querySelector('.fc-w-goal')?.classList.contains('is-done')).toBe(true)
     expect((root.querySelector('.fc-goal-fill') as HTMLElement).style.transform).toBe('scaleX(1)')
+    const complete = root.querySelector<HTMLElement>('.fc-goal-complete')
+    expect(complete?.hidden).toBe(false)
+    expect(complete?.textContent).toBe('Complete')
+  })
+
+  it('hides Goal Complete pill below target and shows it at exact target', () => {
+    rt.apply(snapshot())
+    const complete = root.querySelector<HTMLElement>('.fc-goal-complete')!
+    expect(complete.hidden).toBe(true)
+    expect(root.querySelector('.fc-w-goal')?.classList.contains('is-done')).toBe(false)
+
+    rt.apply(
+      frame('state', {
+        goals: [
+          {
+            id: 'g1',
+            title: 'Sub goal',
+            kind: 'subs',
+            target: 50,
+            currency: null,
+            starts_at: 0,
+            ends_at: null,
+            current: 50,
+          },
+        ],
+      }),
+    )
+    expect(complete.hidden).toBe(false)
+    expect(complete.textContent).toBe('Complete')
+    expect(root.querySelector('.fc-w-goal')?.classList.contains('is-done')).toBe(true)
   })
 
   it('formats money goals in major units', () => {

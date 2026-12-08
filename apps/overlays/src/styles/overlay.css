@@ -402,6 +402,37 @@
   letter-spacing: -0.015em;
   text-transform: var(--t-case);
 }
+.fc-ov .fc-goal-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+.fc-ov .fc-goal-complete {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.4;
+  color: #6ee7b7;
+  background: rgb(16 185 129 / 0.16);
+  border: 1px solid rgb(52 211 153 / 0.36);
+}
+.fc-ov .fc-goal-complete[hidden] {
+  display: none;
+}
+.fc-ov [data-theme='daylight'] .fc-goal-complete,
+.fc-ov [data-theme='sticker'] .fc-goal-complete {
+  color: #065f46;
+  background: rgb(16 185 129 / 0.14);
+  border-color: rgb(5 150 105 / 0.35);
+}
 .fc-ov .fc-goal-nums {
   flex: none;
   font-size: 18px;
@@ -448,6 +479,7 @@
   }
 }
 .fc-ov .fc-w-goal.is-done .fc-goal-fill {
+  background: linear-gradient(90deg, #10b981, #34d399);
   animation: fc-goal-done 900ms ease-in-out 2;
 }
 

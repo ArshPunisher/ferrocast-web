@@ -124,7 +124,23 @@ test.describe('Stage overlay editor shell (S1)', () => {
 
     // Keyboard nudge: 1 px on ArrowRight, 10 px on Shift+ArrowDown
     const layer = surface.getByRole('button', { name: /Goal widget/ }).first()
+    // Unselected layers in Preview mode have no dotted border; empty Alerts stays hidden until hovered/selected
+    expect(await layer.evaluate((el) => getComputedStyle(el).borderTopStyle !== 'dashed')).toBe(
+      true,
+    )
+    const alertsLayer = surface.getByRole('button', { name: /Alerts widget/ }).first()
+    await expect(alertsLayer.locator('[data-alerts-empty-hint]')).toHaveCSS('opacity', '0')
+    await alertsLayer.hover()
+    await expect(alertsLayer.locator('[data-alerts-empty-hint]')).toHaveCSS('opacity', '1')
+
     await layer.click()
+    // Selected top-edge Goal tag sits outside widget box so it never covers Goal's title
+    const goalTag = layer.locator('[data-widget-tag]').first()
+    await expect(goalTag).toBeVisible()
+    const gBox = (await layer.boundingBox())!
+    const tBox = (await goalTag.boundingBox())!
+    const overlapsGoalTitle = tBox.y >= gBox.y && tBox.y < gBox.y + gBox.height
+    expect(overlapsGoalTitle).toBe(false)
     const beforeLabel = (await layer.getAttribute('aria-label')) ?? ''
     const beforeCoords = beforeLabel.match(/at (\d+), (\d+),/)
     expect(beforeCoords).not.toBeNull()

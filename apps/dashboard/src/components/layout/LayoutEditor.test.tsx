@@ -6,7 +6,7 @@ import { Toaster, currentToasts, dismissToast } from '@ferrocast/ui'
 import { useHistory, useUndoKeys } from '../../lib/history'
 import { useLive } from '../../lib/store'
 import { mp4Bytes } from '../../lib/mp4-test-utils'
-import { LayoutEditor, containSize } from './LayoutEditor'
+import { Canvas, LayoutEditor, containSize } from './LayoutEditor'
 
 let root: Root | null = null
 /** The part of the client a preview of a library file needs (every real client has it). */
@@ -2454,5 +2454,166 @@ describe('LayoutEditor video layer: a Mac copy that cannot be see-through', () =
     const host = await uploadMacCopy(mp4Bytes('hvc1'))
     expect(host.querySelector('[data-mac-copy-note]')).toBeNull()
     expect(host.textContent).toContain('mac.mp4')
+  })
+})
+
+describe('Canvas polish: unselected borders, hidden empty alerts, top-edge Goal tag (Commit 3)', () => {
+  beforeEach(() => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    ;(globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    HTMLElement.prototype.setPointerCapture = vi.fn()
+  })
+
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    document.body.innerHTML = ''
+    useLive.setState({ conn: null })
+    currentToasts().forEach((t) => dismissToast(t.id))
+    vi.restoreAllMocks()
+  })
+
+  it('hides dotted outlines on unselected layers, hides empty Alerts until hovered/selected, and places top-edge Goal tag below the box', async () => {
+    const alertsWidget: Widget = {
+      id: 'w-alerts',
+      kind: 'alerts',
+      x: 660,
+      y: 120,
+      w: 600,
+      h: 220,
+      config: { theme: 'molten', rule_ids: null },
+    }
+    const goalWidget: Widget = {
+      id: 'w-goal',
+      kind: 'goal',
+      x: 40,
+      y: 40,
+      w: 480,
+      h: 110,
+      config: { goal_id: 'g1', theme: 'molten' },
+    }
+    useLive.setState({
+      conn: { client: { request: vi.fn(async () => undefined), mediaUrl } } as never,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () =>
+      root!.render(
+        <LayoutEditor
+          layout={{ name: 'Main', width: 1920, height: 1080, widgets: [alertsWidget, goalWidget] }}
+          onWidgets={vi.fn()}
+          state={EMPTY_STATE}
+          themes={[]}
+          goals={[]}
+          onGoalCreated={vi.fn()}
+          preview={true}
+          media={[]}
+          onUploaded={vi.fn()}
+        />,
+      ),
+    )
+
+    const alertsBox = host.querySelector<HTMLElement>(
+      '[role="button"][aria-label^="Alerts widget"]',
+    )!
+    const goalBox = host.querySelector<HTMLElement>('[role="button"][aria-label^="Goal widget"]')!
+    expect(alertsBox.className).not.toContain('border-dashed')
+    expect(goalBox.className).not.toContain('border-dashed')
+
+    const alertsHint = alertsBox.querySelector<HTMLElement>('[data-alerts-empty-hint="w-alerts"]')!
+    expect(alertsHint).toBeTruthy()
+    expect(alertsHint.textContent).toContain('Alerts appear here')
+    expect(alertsHint.className).toContain('opacity-0')
+    expect(alertsHint.className).toContain('group-hover:opacity-100')
+
+    // Select Alerts: hint reveals cleanly
+    await act(async () => {
+      alertsBox.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    expect(alertsHint.className).toContain('opacity-100')
+    expect(alertsHint.className).not.toContain('opacity-0')
+
+    // Select top-edge Goal (y=40 -> y*scale < 26): tag sits BELOW the widget box so it never covers title
+    await act(async () => {
+      goalBox.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    const tag = host.querySelector<HTMLElement>('[data-widget-tag="w-goal"]')!
+    expect(tag).toBeTruthy()
+    expect(tag.className).toContain('top-[calc(100%+4px)]')
+    expect(tag.className).not.toContain('top-1 ')
+  })
+
+  it('keeps right-5 badge on wide top-edge widgets and left-aligns narrow top-left widgets inside canvas bounds', async () => {
+    const wideGoal: Widget = {
+      id: 'w-goal',
+      kind: 'goal',
+      x: 40,
+      y: 40,
+      w: 480,
+      h: 110,
+      config: { goal_id: 'g1', theme: 'molten' },
+    }
+    const tinyTopLeft: Widget = {
+      id: 'w-tiny',
+      kind: 'label',
+      x: 0,
+      y: 0,
+      w: 8,
+      h: 8,
+      config: {
+        source: 'latest_follower',
+        template: 'Latest: {value}',
+        theme: 'molten',
+      },
+    }
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () =>
+      root!.render(
+        <Canvas
+          layout={{ name: 'Main', width: 1920, height: 1080, widgets: [wideGoal, tinyTopLeft] }}
+          selected="w-goal"
+          onSelect={vi.fn()}
+          onChange={vi.fn()}
+          preview={false}
+          state={EMPTY_STATE}
+          readOnly={false}
+          brandLocked={false}
+          explicitSize={{ width: 960, height: 540, scale: 0.5 }}
+          showDimensionBadge
+        />,
+      ),
+    )
+
+    const goalDim = host.querySelector<HTMLElement>('[data-dimension-badge="w-goal"]')!
+    expect(goalDim).toBeTruthy()
+    expect(goalDim.className).toContain('right-5')
+
+    await act(async () =>
+      root!.render(
+        <Canvas
+          layout={{ name: 'Main', width: 1920, height: 1080, widgets: [wideGoal, tinyTopLeft] }}
+          selected="w-tiny"
+          onSelect={vi.fn()}
+          onChange={vi.fn()}
+          preview={false}
+          state={EMPTY_STATE}
+          readOnly={false}
+          brandLocked={false}
+          explicitSize={{ width: 960, height: 540, scale: 0.5 }}
+          showDimensionBadge
+        />,
+      ),
+    )
+
+    const badge = host.querySelector<HTMLElement>('[data-dimension-badge="w-tiny"]')!
+    expect(badge).toBeTruthy()
+    expect(badge.className).toContain('left-0')
+    expect(badge.className).toContain('top-[calc(100%+30px)]')
+    expect(badge.className).not.toContain('right-5')
   })
 })
