@@ -4,7 +4,7 @@
 // (plan, where receipts go, a receipt to check) and then the app waits for the payment by
 // itself. The way to pay follows the relay's advice and can be switched in one line.
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import {
   ArrowLeft,
@@ -54,7 +54,7 @@ import {
 import { useAction, useClient, useResource } from '../lib/hooks'
 import { externalLink } from '../lib/external'
 import { href } from '../lib/router'
-import { fetchProStatus, isTestGrant, onProChange, publishPro } from '../lib/pro-status'
+import { isTestGrant, publishPro } from '../lib/pro-status'
 import { internationalOn } from '../lib/international'
 import { clearPending, loadGateway, loadPending, saveGateway, savePending } from '../lib/pay-prefs'
 
@@ -355,30 +355,18 @@ export function useGatewayChoice(): [CheckoutGateway | null, (to: CheckoutGatewa
 }
 
 export function ProSettings() {
-  const res = useResource((c) => fetchProStatus(c))
-  const setRes = res.set
+  const client = useClient()
+  const pro = proApi(client)
+  const res = useResource(() => pro.status())
   const [email, setEmail] = useState('')
   const [discount, setDiscount] = useState<Discount | null>(null)
   // The streamer's own pick between ₹ and US$ (kept for next time); until then the relay's advice.
   const [selected, pickGateway] = useGatewayChoice()
   const [waiting, setWaiting] = useState(false)
 
-  const applyView = useCallback(
-    (v: ProView) => {
-      publishPro(v)
-      setRes(v)
-    },
-    [setRes],
-  )
-
-  // Keep this screen updated when another part of the app publishes a fresh Pro status.
+  // Every fresh answer reaches the rest of the app (the sidebar, Home, the unlock).
   useEffect(() => {
-    return onProChange((v) => {
-      if (v) setRes(v)
-    })
-  }, [setRes])
-
-  useEffect(() => {
+    if (res.data) publishPro(res.data)
     // Paid (here or elsewhere): there is nothing left to wait for.
     if (res.data?.active) clearPending()
   }, [res.data])
@@ -394,7 +382,7 @@ export function ProSettings() {
       {/* Shown even on the free app, so Check again can pick up Pro granted or bought
           elsewhere; only the checkout's own waiting screen (with its Check again) hides it. */}
       {!(waiting && p.status === 'none' && !p.stale && !p.warning) && (
-        <StatusCard p={p} onView={applyView} email={email} />
+        <StatusCard p={p} onView={res.set} email={email} />
       )}
       {buy && o.prices.monthly > 0 && (
         <Checkout
@@ -402,7 +390,7 @@ export function ProSettings() {
           onSwitch={pickGateway}
           email={email}
           setEmail={setEmail}
-          onView={applyView}
+          onView={(v) => res.set(v)}
           onWaiting={setWaiting}
         />
       )}
@@ -410,12 +398,12 @@ export function ProSettings() {
         <CodeField
           discount={discount}
           onDiscount={setDiscount}
-          onView={applyView}
+          onView={res.set}
           canBuy={buy}
           source={p}
         />
       )}
-      {canRestore(p) && <Restore onView={applyView} />}
+      {canRestore(p) && <Restore onView={res.set} />}
     </div>
   )
 }
