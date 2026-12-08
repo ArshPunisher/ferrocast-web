@@ -48,6 +48,11 @@ export interface OverlayOptions {
   audio?: boolean
   /** Fades only, no movement (also on with prefers-reduced-motion). */
   lowMotion?: boolean
+  /**
+   * Show alert previews statically at their resting frame with zero motion and no auto-dismiss
+   * timer (used by dashboard card thumbnails).
+   */
+  staticAlerts?: boolean
   /** `contain` scales the canvas into the root element (dashboard previews). */
   fit?: 'none' | 'contain'
   /**
@@ -179,7 +184,7 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
 
   const mq =
     typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null
-  const low = () => !!opts.lowMotion || !!mq?.matches
+  const low = () => !!opts.lowMotion || !!opts.staticAlerts || !!mq?.matches
   let state: OverlayState = emptyState()
   let overlay: Overlay | null = null
   let ready = false
@@ -207,6 +212,7 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
     send: (d) => opts.send?.(d),
     audio: opts.audio ?? true,
     preview: !opts.send,
+    ...(opts.staticAlerts ? { staticAlerts: true } : {}),
     lowMotion: low,
     visible: () => visible,
     ...(mediaUrlFn ? { mediaUrl: (id: string) => mediaUrlFn?.(id) ?? null } : {}),

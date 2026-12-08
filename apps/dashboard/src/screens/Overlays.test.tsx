@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { FerroClient } from '@ferrocast/api'
+import { FerroClient, type Overlay, type Widget } from '@ferrocast/api'
 import { DEMO_TOKEN, DemoEngine } from '@ferrocast/api/demo'
+import { applyWidgetThemeStyleOption } from '@ferrocast/designs'
 import { Toaster, currentToasts, dismissToast } from '@ferrocast/ui'
+import { CANVAS_BACKDROP_STORAGE_KEY } from '../components/stage/backdrop'
 import { useLive } from '../lib/store'
 import { Overlays } from './Overlays'
 
@@ -81,7 +83,9 @@ describe('Overlays rename validation (Extra bug #6)', () => {
     engine?.dispose()
     engine = null
     document.body.innerHTML = ''
-    useLive.setState({ conn: null, connectors: null })
+    window.localStorage.clear()
+    vi.restoreAllMocks()
+    useLive.setState({ conn: null, connectors: null, links: null, labels: null, goals: null })
     currentToasts().forEach((t) => dismissToast(t.id))
   })
 
@@ -200,5 +204,314 @@ describe('Overlays rename validation (Extra bug #6)', () => {
     })
     await flushTicks(20, () => !document.body.querySelector('dialog[open]'))
     expect(document.body.querySelector('dialog[open]')).toBeNull()
+  })
+})
+
+function cardByName(host: HTMLElement, name: string): HTMLElement {
+  const card = [...host.querySelectorAll<HTMLElement>('li')].find(
+    (li) => li.querySelector('h2')?.textContent?.trim() === name,
+  )
+  if (!card) throw new Error(`Missing overlay card "${name}"`)
+  return card
+}
+
+function previewShadow(card: HTMLElement): ShadowRoot {
+  const shadowHost = card.querySelector<HTMLElement>('[data-overlay-preview] > div')
+  if (!shadowHost?.shadowRoot) throw new Error('Missing preview shadowRoot')
+  return shadowHost.shadowRoot
+}
+
+describe('Overlays card previews', () => {
+  const origIntersectionObserver = globalThis.IntersectionObserver
+  const origMatchMedia = window.matchMedia
+
+  beforeEach(() => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    window.localStorage.clear()
+    HTMLDialogElement.prototype.showModal ??= function showModal() {
+      this.open = true
+    }
+    HTMLDialogElement.prototype.close ??= function close() {
+      this.open = false
+    }
+  })
+
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    engine?.dispose()
+    engine = null
+    document.body.innerHTML = ''
+    window.localStorage.clear()
+    globalThis.IntersectionObserver = origIntersectionObserver
+    window.matchMedia = origMatchMedia
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    useLive.setState({ conn: null, connectors: null, links: null, labels: null, goals: null })
+    currentToasts().forEach((t) => dismissToast(t.id))
+  })
+
+  it('renders stored mountain backdrop (default Mixed arena) and all layers including Goal and widget theme styles', async () => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    const origOverlays = client.overlays.bind(client)
+    vi.spyOn(client, 'overlays').mockImplementation(async () => {
+      const list = await origOverlays()
+      return list.map((o) =>
+        o.id === 'ov-main'
+          ? { ...o, widgets: o.widgets.map((w) => applyWidgetThemeStyleOption(w, 'builtin.clean-glass')) }
+          : o,
+      )
+    })
+
+    const host = await mountOverlays(client)
+    await flushTicks(40, () => !!host.querySelector('[data-overlay-preview] > div')?.shadowRoot)
+
+    const mainCard = cardByName(host, 'Main scene')
+    const backdrop = mainCard.querySelector<HTMLElement>('[data-backdrop-layer]')
+    expect(backdrop?.dataset.backdropLayer).toBe('mixed')
+    expect(backdrop?.querySelector('svg')).toBeTruthy()
+    expect(backdrop?.querySelectorAll('img')).toHaveLength(0)
+
+    const shadow = previewShadow(mainCard)
+    const goal = shadow.querySelector<HTMLElement>('.fc-w-goal')
+    expect(goal).toBeTruthy()
+    expect(goal?.hidden).toBe(false)
+    expect(goal?.dataset.variant).toBe('clean_glass')
+    expect(goal?.dataset.theme).toBe('daylight')
+    expect(shadow.querySelector('[data-variant="clean_glass"].fc-w-viewers')).toBeTruthy()
+    expect(shadow.querySelector('[data-variant="clean_glass"].fc-w-label')).toBeTruthy()
+    expect(shadow.querySelector('[data-variant="clean_glass"].fc-w-chat')).toBeTruthy()
+    expect(shadow.querySelector('[data-variant="clean_glass"].fc-w-events')).toBeTruthy()
+    expect(shadow.querySelector('.fc-alert-host')).toBeNull()
+
+    // Follows CANVAS_BACKDROP_STORAGE_KEY when changed in the editor.
+    window.localStorage.setItem(CANVAS_BACKDROP_STORAGE_KEY, 'dark')
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', { key: CANVAS_BACKDROP_STORAGE_KEY }))
+    })
+    expect(mainCard.querySelector<HTMLElement>('[data-backdrop-layer]')?.dataset.backdropLayer).toBe(
+      'dark',
+    )
+
+    window.localStorage.setItem(CANVAS_BACKDROP_STORAGE_KEY, 'checker')
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', { key: CANVAS_BACKDROP_STORAGE_KEY }))
+    })
+    const checker = mainCard.querySelector<HTMLElement>('[data-backdrop-layer="checker"]')
+    expect(checker).toBeTruthy()
+    expect(checker?.style.backgroundImage).toContain('repeating-conic-gradient')
+  })
+
+  it('shows a static non-expiring sample alert for alerts-only overlays plus text/brand layers and respects prefers-reduced-motion', async () => {
+    window.matchMedia = ((q: string) => ({
+      matches: q === '(prefers-reduced-motion: reduce)',
+      media: q,
+      onchange: null,
+      addListener() {},
+      removeListener() {},
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent() {
+        return false
+      },
+    })) as typeof window.matchMedia
+
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    const customBrb: Overlay = {
+      id: 'ov-brb-layered',
+      name: 'BRB with layers',
+      url: 'http://127.0.0.1:47820/o/brb-layered/',
+      width: 1920,
+      height: 1080,
+      updated_at: 0,
+      widgets: [
+        {
+          id: 'l-text',
+          kind: 'layer',
+          x: 240,
+          y: 720,
+          w: 1440,
+          h: 120,
+          config: { type: 'text', text: 'Grabbing chai', size: 64 },
+        },
+        {
+          id: 'l-brand',
+          kind: 'layer',
+          x: 1840,
+          y: 980,
+          w: 40,
+          h: 40,
+          config: { type: 'brand', variant: 'mark' },
+        },
+        {
+          id: 'w-alerts',
+          kind: 'alerts',
+          x: 560,
+          y: 80,
+          w: 800,
+          h: 360,
+          config: { theme: 'daylight', rule_ids: ['tip'] },
+        } as Widget,
+      ],
+    }
+    const origOverlays = client.overlays.bind(client)
+    vi.spyOn(client, 'overlays').mockImplementation(async () => [...(await origOverlays()), customBrb])
+
+    const host = await mountOverlays(client)
+    await flushTicks(40, () => {
+      const brbCard = [...host.querySelectorAll<HTMLElement>('li')].find(
+        (li) => li.querySelector('h2')?.textContent?.trim() === 'Be right back',
+      )
+      return !!brbCard?.querySelector('[data-overlay-preview] > div')?.shadowRoot?.querySelector('.fc-alert-host')
+    })
+
+    const brbCard = cardByName(host, 'Be right back')
+    expect(brbCard.querySelector<HTMLElement>('[data-backdrop-layer]')?.dataset.backdropLayer).toBe(
+      'mixed',
+    )
+    const brbShadow = previewShadow(brbCard)
+    expect(brbShadow.querySelector('.fc-ov')?.classList.contains('is-low')).toBe(true)
+    const brbAlertHost = brbShadow.querySelector<HTMLElement>('.fc-alert-host')!
+    expect(brbAlertHost).toBeTruthy()
+    const brbAlertCard = brbAlertHost.shadowRoot?.querySelector<HTMLElement>('.al')
+    expect(brbAlertCard?.dataset.motion).toBe('static')
+    expect(brbAlertCard?.textContent).toContain('followed!')
+
+    // Sample alert must remain visible statically (no auto-dismiss after > 7s hold).
+    vi.useFakeTimers()
+    await act(async () => {
+      vi.advanceTimersByTime(10_000)
+    })
+    vi.useRealTimers()
+    expect(brbShadow.querySelector('.fc-alert-host')).toBeTruthy()
+
+    // Alerts + text/brand layers renders both the layers and the matching rule_ids sample alert.
+    const layeredCard = cardByName(host, 'BRB with layers')
+    const layeredShadow = previewShadow(layeredCard)
+    expect(layeredShadow.textContent).toContain('Grabbing chai')
+    expect(layeredShadow.querySelectorAll('.fc-w-layer').length).toBeGreaterThanOrEqual(2)
+    const layeredAlert = layeredShadow
+      .querySelector('.fc-alert-host')
+      ?.shadowRoot?.querySelector<HTMLElement>('.al')
+    expect(layeredAlert?.dataset.motion).toBe('static')
+    expect(layeredAlert?.dataset.theme).toBe('daylight')
+    expect(layeredAlert?.textContent).toContain('tipped')
+  })
+
+  it('lazy-renders offscreen cards via IntersectionObserver and makes no extra network calls', async () => {
+    const callbacks: Array<(entries: Array<{ isIntersecting: boolean }>) => void> = []
+    globalThis.IntersectionObserver = class {
+      constructor(cb: (entries: Array<{ isIntersecting: boolean }>) => void) {
+        callbacks.push(cb)
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof IntersectionObserver
+
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    const goalsSpy = vi.spyOn(client, 'goals')
+    const rulesSpy = vi.spyOn(client, 'alertRules')
+    const themesSpy = vi.spyOn(client, 'themes')
+    const linksSpy = vi.spyOn(client, 'links')
+    const labelsSpy = vi.spyOn(client, 'labels')
+
+    const host = await mountOverlays(client)
+
+    // Offscreen before IntersectionObserver reports visible: backdrop renders, OverlayPreview stays unmounted.
+    expect(host.querySelectorAll('[data-backdrop-layer]')).toHaveLength(2)
+    expect(host.querySelectorAll('[data-overlay-preview]')).toHaveLength(0)
+
+    await act(async () => {
+      callbacks[0]?.([{ isIntersecting: false }])
+    })
+    expect(host.querySelectorAll('[data-overlay-preview]')).toHaveLength(0)
+
+    // First card enters viewport; second card remains offscreen.
+    await act(async () => {
+      callbacks[0]?.([{ isIntersecting: true }])
+    })
+    await flushTicks(20, () => host.querySelectorAll('[data-overlay-preview]').length === 1)
+    expect(host.querySelectorAll('[data-overlay-preview]')).toHaveLength(1)
+
+    // Enter second card too; verify no extra network calls across cards.
+    await act(async () => {
+      callbacks[1]?.([{ isIntersecting: true }])
+    })
+    await flushTicks(20, () => host.querySelectorAll('[data-overlay-preview]').length === 2)
+
+    expect(goalsSpy).not.toHaveBeenCalled()
+    expect(rulesSpy).not.toHaveBeenCalled()
+    expect(themesSpy).not.toHaveBeenCalled()
+    expect(linksSpy).toHaveBeenCalledTimes(1)
+    expect(labelsSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('re-dispatches static sample alert when an alerts-only overlay replaces the Alerts widget id or rule_ids', async () => {
+    const { SavedOverlayPreview } = await import('../components/design/previews')
+    const makeAlertsOverlay = (widgetId: string, ruleIds: string[] | null, theme: string): Overlay => ({
+      id: 'ov-swap',
+      name: 'Swap alerts',
+      url: '',
+      width: 1920,
+      height: 1080,
+      updated_at: 0,
+      widgets: [
+        {
+          id: widgetId,
+          kind: 'alerts',
+          x: 560,
+          y: 80,
+          w: 800,
+          h: 360,
+          config: { theme, rule_ids: ruleIds },
+        } as Widget,
+      ],
+    })
+
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(<SavedOverlayPreview overlay={makeAlertsOverlay('a1', ['follow'], 'molten')} />)
+    })
+    await flushTicks(20, () => !!host.querySelector('[data-overlay-preview] > div')?.shadowRoot?.querySelector('.fc-alert-host'))
+    expect(
+      host
+        .querySelector('[data-overlay-preview] > div')!
+        .shadowRoot!.querySelector('.fc-alert-host')!
+        .shadowRoot!.textContent,
+    ).toContain('followed!')
+
+    // Replace widget id (same theme and rule_ids): replacement widget still receives the static alert.
+    await act(async () => {
+      root!.render(<SavedOverlayPreview overlay={makeAlertsOverlay('a2', ['follow'], 'molten')} />)
+    })
+    await flushTicks(20, () => !!host.querySelector('[data-overlay-preview] > div')?.shadowRoot?.querySelector('.fc-alert-host'))
+    expect(
+      host
+        .querySelector('[data-overlay-preview] > div')!
+        .shadowRoot!.querySelectorAll('.fc-alert-host'),
+    ).toHaveLength(1)
+
+    // Switch rule_ids & theme: previous alert hides and new theme/rule alert appears.
+    await act(async () => {
+      root!.render(<SavedOverlayPreview overlay={makeAlertsOverlay('a2', ['tip'], 'daylight')} />)
+    })
+    await flushTicks(20, () => {
+      const card = host
+        .querySelector('[data-overlay-preview] > div')
+        ?.shadowRoot?.querySelector('.fc-alert-host')
+        ?.shadowRoot?.querySelector<HTMLElement>('.al')
+      return card?.dataset.theme === 'daylight'
+    })
+    const finalCard = host
+      .querySelector('[data-overlay-preview] > div')!
+      .shadowRoot!.querySelector('.fc-alert-host')!
+      .shadowRoot!.querySelector<HTMLElement>('.al')!
+    expect(finalCard.dataset.theme).toBe('daylight')
+    expect(finalCard.textContent).toContain('tipped')
   })
 })
