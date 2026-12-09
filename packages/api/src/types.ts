@@ -199,9 +199,18 @@ export interface CustomField {
   label: string
   type: CustomFieldKind
   default: CustomFieldValue
-  min?: number
-  max?: number
+  min?: number | null
+  max?: number | null
   options?: string[]
+}
+
+/** Custom HTML/CSS + schema-driven fields attached to any scene widget or layer (`config.custom`). */
+export interface WidgetCustom {
+  enabled?: boolean
+  html?: string
+  css?: string
+  fields?: CustomField[]
+  field_values?: Record<string, CustomFieldValue>
 }
 
 export interface AlertAnim {
@@ -668,6 +677,7 @@ export interface StyledConfig {
   style?: WidgetStyle
   design_id?: string
   branded?: boolean
+  custom?: WidgetCustom | null
 }
 
 export type LayerType =
@@ -681,6 +691,7 @@ export interface LayerAnim {
 interface LayerBase {
   anim?: LayerAnim
   css?: string
+  custom?: WidgetCustom | null
 }
 /** A silhouette a shape layer is cut to (design library, API-REQUESTS R20). */
 export type ShapeClip =

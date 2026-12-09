@@ -28,6 +28,12 @@ import {
 import { anySample, sample } from './samples'
 import { Template, eventVars, withPlurals } from './template'
 import { MAX_CSS, checkCss, isColor, normalizeCss } from './css-check'
+import {
+  MAX_WIDGET_CONFIG_BYTES,
+  MAX_WIDGET_CONTENT_BYTES,
+  utf8ByteLength,
+  validateWidgetCustom,
+} from './custom-code'
 import type {
   LayerLoop,
   AlertContent,
@@ -1469,7 +1475,12 @@ export function validateLayer(config: unknown): string | null {
   const css = optStr(config, path, 'css')
   if (css !== null) {
     if (typeof css !== 'string') return css.err
-    return checkCss('config.css', css)
+    const cssErr = checkCss('config.css', css)
+    if (cssErr) return cssErr
+  }
+  if ('custom' in config && config.custom !== undefined && config.custom !== null) {
+    const customErr = validateWidgetCustom('layer', config.custom)
+    if (customErr) return customErr
   }
   return null
 }
@@ -1655,7 +1666,7 @@ export function validateLayout(
       w.x + w.w <= width &&
       w.y + w.h <= height
     if (!fits) return `widget '${w.id}' is outside the canvas or has no size`
-    if (!isObj(w.config) || JSON.stringify(w.config).length > 64 * 1024)
+    if (!isObj(w.config) || utf8ByteLength(JSON.stringify(w.config)) > MAX_WIDGET_CONFIG_BYTES)
       return `widget '${w.id}': settings must be an object under 64 KB`
     const rot = w.rotation ?? 0
     const op = w.opacity ?? 1
@@ -1801,6 +1812,20 @@ function validateCounterConfig(config: Record<string, unknown>): string | null {
 }
 
 export function validateWidgetConfig(kind: WidgetKind, config: unknown): string | null {
+  if (!isObj(config)) {
+    if (
+      kind !== 'end_credits' &&
+      kind !== 'emote_wall' &&
+      kind !== 'chat_highlight' &&
+      kind !== 'counter'
+    )
+      return null
+    return 'config: must be an object.'
+  }
+  if ('custom' in config && config.custom !== undefined && config.custom !== null) {
+    const customErr = validateWidgetCustom(kind, config.custom)
+    if (customErr) return customErr
+  }
   if (
     kind !== 'end_credits' &&
     kind !== 'emote_wall' &&
@@ -1808,7 +1833,6 @@ export function validateWidgetConfig(kind: WidgetKind, config: unknown): string 
     kind !== 'counter'
   )
     return null
-  if (!isObj(config)) return 'config: must be an object.'
   if (config.theme !== undefined && config.theme !== null) {
     if (typeof config.theme !== 'string' || !WIDGET_THEMES.has(config.theme))
       return 'config.theme: choose molten, daylight, arcade, minimal or sticker.'
@@ -2201,6 +2225,9 @@ export function validateDesign(d: Design): string | null {
         within('content.h', w.h, 20, 1080, ' px'),
         !isObj(w.config) || 'style' in w.config
           ? "content.config: must be the widget's settings, without its style."
+          : null,
+        isObj(w.config) && utf8ByteLength(JSON.stringify(w.config)) > MAX_WIDGET_CONTENT_BYTES
+          ? 'content.config: widget settings must be under 16 KB.'
           : null,
         validateWidgetConfig(w.widget, w.config)?.replace(/^config\./, 'content.config.') ?? null,
         validateWidgetStyle(w.style, 'content.style'),
