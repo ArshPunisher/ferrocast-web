@@ -502,7 +502,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
           (parseFloat(csText.paddingLeft || '0') || 0) +
           (parseFloat(csText.paddingRight || '0') || 0)
         const sw = parseFloat(csTitle.webkitTextStrokeWidth || '0') || 0
-        const strokeReserve = graphic ? 0 : Math.min(12, sw)
+        const strokeReserve = Math.min(12, sw)
         const contentMaxW = Math.max(40, boxMaxW - padH - strokeReserve - 1)
 
         const nameOverflowsInDom = (includeCluster = true) =>
@@ -556,7 +556,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       }
     }
 
-    const fallbackMaxW = Math.max(60, textMaxWidth - fallbackPadH - (graphic ? 0 : outlinePx) - 1)
+    const fallbackMaxW = Math.max(60, textMaxWidth - fallbackPadH - outlinePx - 1)
     const fitted = fitHeadline(classifiedTitleParts, {
       maxWidth: fallbackMaxW,
       maxLines,

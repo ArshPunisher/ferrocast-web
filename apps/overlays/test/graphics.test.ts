@@ -112,6 +112,7 @@ describe('character alerts', () => {
 
       expect(card.dataset.g, d.id).toBe(d.id.replace('builtin.', ''))
       expect(card.style.getPropertyValue('--font'), d.id).toMatch(/Montserrat/)
+      expect(parseFloat(card.style.getPropertyValue('--ol')), `${d.id} --ol > 0`).toBeGreaterThan(0)
       expect(card.style.getPropertyValue('--tfs'), d.id).toBe('')
       expect(title.textContent, d.id).toBe('NovaRiver just followed!')
       expect(title.textContent, d.id).not.toContain('…')
@@ -127,6 +128,11 @@ describe('character alerts', () => {
       expect(root.querySelectorAll('.fa-title .fa-ellipsis'), d.id).toHaveLength(0)
       built.destroy()
     }
+
+    const alertCss = readFileSync(`${process.cwd()}/src/styles/design-alert.css`, 'utf8')
+    expect(alertCss).toMatch(
+      /\.fa-body\s*\{[^}]*-webkit-text-stroke:\s*calc\(var\(--ol\)\s*\*\s*0\.5\)\s+var\(--olc\)[^}]*paint-order:\s*stroke fill/,
+    )
   })
 
   it('Sparky reacts to the kind of event, not the platform’s word for it', () => {

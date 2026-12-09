@@ -103,6 +103,7 @@ export function characterDesign(meta: Meta, o: CharacterOpts) {
       colors: colors('#ffffff', '#ffa424', '#0b0c0f', '#33d4ff', '#0b0c0f'),
       plate: false,
       shadow: 'none',
+      outline: 3,
       // The character brings itself in and the letters their own (design-graphics.css), so
       // the card only fades out.
       anim: {

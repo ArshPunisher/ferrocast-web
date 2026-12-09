@@ -10,11 +10,14 @@ const rest = vi.fn()
 const fade = vi.fn()
 const destroyed = vi.fn()
 const built = vi.fn()
+let nextShadowInit: ((host: HTMLElement) => void) | null = null
 vi.mock('@ferrocast/overlays', () => ({
   buildDesignAlert: (...args: unknown[]) => {
     built(...args)
+    const host = Object.assign(document.createElement('div'), { animate: fade })
+    nextShadowInit?.(host)
     return {
-      host: Object.assign(document.createElement('div'), { animate: fade }),
+      host,
       start,
       exit,
       still,
@@ -282,6 +285,85 @@ describe('DesignStage: the card is measured again when a web font arrives', () =
     expect(before).toBeGreaterThan(0)
     await act(async () => void fonts.dispatchEvent(new Event('loadingdone')))
     expect(measured()).toBe(before + 1)
+  })
+
+  it('shrinks framing="fit" below boxK when wide title + outline bleed exceeds the alert box proportion', async () => {
+    const fonts = new EventTarget() as EventTarget & { ready: Promise<void> }
+    let resolveReady!: () => void
+    fonts.ready = new Promise<void>((r) => {
+      resolveReady = r
+    })
+    ;(document as unknown as { fonts: EventTarget }).fonts = fonts
+
+    const wideHost = document.body.appendChild(document.createElement('div'))
+    root = createRoot(wideHost)
+
+    built.mockClear()
+    const origRect = Element.prototype.getBoundingClientRect
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(125)
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.classList.contains('fa-stage')) return new DOMRect(0, 0, 800, 450)
+      if (this.classList.contains('fa')) return new DOMRect(560, 410, 740, 220)
+      if (this.classList.contains('fa-title')) return new DOMRect(510, 560, 840, 70)
+      return origRect.call(this)
+    })
+
+    nextShadowInit = (h) => {
+      const sr = h.attachShadow({ mode: 'open' })
+      const stg = document.createElement('div')
+      stg.className = 'fa-stage'
+      const card = document.createElement('div')
+      card.className = 'fa'
+      const title = document.createElement('div')
+      title.className = 'fa-title'
+      card.appendChild(title)
+      stg.appendChild(card)
+      sr.appendChild(stg)
+    }
+
+    const baseAlertLook = (alert.design as unknown as { look: Record<string, unknown> }).look
+    const peekAlert = {
+      ...alert,
+      design: {
+        look: {
+          ...baseAlertLook,
+          outline: 4,
+          font: { size: 56 },
+          media: { kind: 'graphic', graphic: 'sparky-peeks' },
+        },
+      },
+    } as unknown as RenderedAlert
+
+    try {
+      await act(async () => {
+        root!.render(<DesignStage alert={peekAlert} real still framing="fit" fill />)
+      })
+
+      // Total measured width >= 840 title width + 6px bleed -> fit k must shrink below boxK (200 / 840 = 0.2381).
+      const scaledBox = wideHost.querySelector<HTMLElement>('figure > div > div[style*="scale("]')
+      const scaleMatch = /scale\(([^)]+)\)/.exec(scaledBox?.style.transform ?? '')
+      expect(scaleMatch, scaledBox?.style.transform).not.toBeNull()
+      const k = Number(scaleMatch![1])
+      expect(k).toBeLessThan(200 / 840)
+
+      const before = built.mock.calls.filter(
+        (c) => (c[1] as { lowMotion?: boolean } | undefined)?.lowMotion,
+      ).length
+      await act(async () => {
+        resolveReady()
+        await Promise.resolve()
+      })
+      const after = built.mock.calls.filter(
+        (c) => (c[1] as { lowMotion?: boolean } | undefined)?.lowMotion,
+      ).length
+      expect(after).toBe(before + 1)
+    } finally {
+      nextShadowInit = null
+      vi.restoreAllMocks()
+    }
   })
 
   it('a stage that is not real (a thumbnail) does not listen', async () => {

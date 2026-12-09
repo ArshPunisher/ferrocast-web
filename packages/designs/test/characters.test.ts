@@ -48,7 +48,8 @@ describe('character alerts', () => {
     for (const d of characters)
       for (const [key, l] of looks(d)) {
         const where = `${d.id} ${key}`
-        expect([l.frame, l.plate, l.shadow, l.outline], where).toEqual(['none', false, 'none', 0])
+        expect([l.frame, l.plate, l.shadow], where).toEqual(['none', false, 'none'])
+        expect(l.outline, where).toBeGreaterThan(0)
         expect([l.font.family, l.font.weight], where).toEqual(['Montserrat', 800])
         expect(l.media.kind, where).toBe('graphic')
         expect(l.media.ref, where).toBeNull()

@@ -1,7 +1,123 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { open } from './helpers'
 
 test.use({ viewport: { width: 1440, height: 900 } })
+
+async function inspectCharacterAlerts(page: Page) {
+  const montserratLoaded = await page.evaluate(async () => {
+    await document.fonts.load('800 56px Montserrat', 'NovaRiver just followed!')
+    await document.fonts.ready
+    return [...document.fonts].some(
+      (f) => f.family.replace(/["']/g, '') === 'Montserrat' && f.status === 'loaded',
+    )
+  })
+  expect(montserratLoaded, 'Montserrat webfont loaded').toBe(true)
+
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const settled = (host: Element | null) => {
+          const title = host?.shadowRoot?.querySelector('.fa-title')
+          if (!title) return false
+          const chars = Array.from(title.querySelectorAll<HTMLElement>('.ch'))
+          return (
+            chars.length > 0 && chars.every((c) => parseFloat(getComputedStyle(c).opacity) > 0.9)
+          )
+        }
+        const mainHost = document.querySelector('[aria-label$="alert preview"] .fc-design-host')
+        const btns = Array.from(
+          document.querySelectorAll<HTMLElement>(
+            '[role="radiogroup"][aria-label="Character"] [role="radio"]',
+          ),
+        )
+        return (
+          settled(mainHost) &&
+          btns.length === 8 &&
+          btns.every((b) => settled(b.querySelector('.fc-design-host')))
+        )
+      }),
+    )
+    .toBe(true)
+
+  return page.evaluate(() => {
+    const isDarkOpaqueColor = (colorStr: string) => {
+      const m = colorStr.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)$/)
+      if (!m) return false
+      const r = Number(m[1])
+      const g = Number(m[2])
+      const b = Number(m[3])
+      const a = m[4] === undefined ? 1 : Number(m[4])
+      return r < 50 && g < 50 && b < 50 && a >= 0.75
+    }
+    const inspectTitle = (host: Element | null) => {
+      const sr = host?.shadowRoot
+      const card = sr?.querySelector<HTMLElement>('.fa')
+      const title = sr?.querySelector<HTMLElement>('.fa-title')
+      if (!card || !title) return null
+      const cs = getComputedStyle(title)
+      const strokeWidth = parseFloat(cs.webkitTextStrokeWidth || '0') || 0
+      const strokeDark = isDarkOpaqueColor(cs.webkitTextStrokeColor)
+      const hasDarkStroke = strokeWidth > 0 && strokeDark
+      const hardShadows = [
+        ...cs.filter.matchAll(
+          /drop-shadow\((rgba?\([^)]*\))\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px\)/g,
+        ),
+      ]
+        .filter((m) => parseFloat(m[4]!) === 0 && isDarkOpaqueColor(m[1]!))
+        .map((m) => ({ x: parseFloat(m[2]!), y: parseFloat(m[3]!) }))
+      const hasFourWayShadow =
+        hardShadows.some((s) => s.x < 0) &&
+        hardShadows.some((s) => s.x > 0) &&
+        hardShadows.some((s) => s.y < 0) &&
+        hardShadows.some((s) => s.y > 0)
+      const chars = Array.from(title.querySelectorAll<HTMLElement>('.ch'))
+      const titleRect = title.getBoundingClientRect().toJSON()
+      const glyphLeft = chars.length
+        ? Math.min(...chars.map((c) => c.getBoundingClientRect().left))
+        : titleRect.left
+      const glyphRight = chars.length
+        ? Math.max(...chars.map((c) => c.getBoundingClientRect().right))
+        : titleRect.right
+      return {
+        graphic: card.dataset.g ?? '',
+        text: (title.textContent ?? '').replace(/\s+/g, ' ').trim(),
+        hlCount: title.querySelectorAll('.w.hl').length,
+        charCount: chars.length,
+        allVisible:
+          chars.length > 0 && chars.every((c) => parseFloat(getComputedStyle(c).opacity) > 0.9),
+        font: cs.fontFamily,
+        strokeWidth,
+        strokeDark,
+        paintOrder: cs.paintOrder,
+        hasOutlineStyle: hasFourWayShadow || hasDarkStroke,
+        titleRect,
+        glyphLeft,
+        glyphRight,
+      }
+    }
+
+    const stage = document.querySelector('[aria-label$="alert preview"]')!
+    const mainHost = stage.querySelector('.fc-design-host')
+    const tiles = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        '[role="radiogroup"][aria-label="Character"] [role="radio"]',
+      ),
+    ).map((btn) => {
+      const fig = btn.querySelector('figure')!
+      return {
+        name: btn.getAttribute('aria-label'),
+        tileRect: btn.getBoundingClientRect().toJSON(),
+        figRect: fig.getBoundingClientRect().toJSON(),
+        title: inspectTitle(fig.querySelector('.fc-design-host')),
+      }
+    })
+    return {
+      stageRect: stage.getBoundingClientRect().toJSON(),
+      main: inspectTitle(mainHost),
+      tiles,
+    }
+  })
+}
 
 test.describe('Character tile cards', () => {
   test('renders one clean card per character with edge-to-edge borderless thumbnails and ring-only selection', async ({
@@ -147,105 +263,7 @@ test.describe('Character tile cards', () => {
     const radios = group.getByRole('radio')
     await expect(radios).toHaveCount(8)
     await expect.poll(() => group.locator('figure .fc-design-host').count()).toBe(8)
-    const montserratLoaded = await page.evaluate(async () => {
-      await document.fonts.load('800 56px Montserrat', 'NovaRiver just followed!')
-      await document.fonts.ready
-      return [...document.fonts].some(
-        (f) => f.family.replace(/["']/g, '') === 'Montserrat' && f.status === 'loaded',
-      )
-    })
-    expect(montserratLoaded, 'Montserrat webfont loaded').toBe(true)
-
-    await expect
-      .poll(() =>
-        page.evaluate(() => {
-          const settled = (host: Element | null) => {
-            const title = host?.shadowRoot?.querySelector('.fa-title')
-            if (!title) return false
-            const chars = Array.from(title.querySelectorAll<HTMLElement>('.ch'))
-            return (
-              chars.length > 0 && chars.every((c) => parseFloat(getComputedStyle(c).opacity) > 0.9)
-            )
-          }
-          const mainHost = document.querySelector('[aria-label$="alert preview"] .fc-design-host')
-          const btns = Array.from(
-            document.querySelectorAll<HTMLElement>(
-              '[role="radiogroup"][aria-label="Character"] [role="radio"]',
-            ),
-          )
-          return (
-            settled(mainHost) &&
-            btns.length === 8 &&
-            btns.every((b) => settled(b.querySelector('.fc-design-host')))
-          )
-        }),
-      )
-      .toBe(true)
-
-    const snapshot = await page.evaluate(() => {
-      const inspectTitle = (host: Element | null) => {
-        const sr = host?.shadowRoot
-        const card = sr?.querySelector<HTMLElement>('.fa')
-        const title = sr?.querySelector<HTMLElement>('.fa-title')
-        if (!card || !title) return null
-        const cs = getComputedStyle(title)
-        const isDarkOpaqueColor = (colorStr: string) => {
-          const m = colorStr.match(
-            /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)$/,
-          )
-          if (!m) return false
-          const r = Number(m[1])
-          const g = Number(m[2])
-          const b = Number(m[3])
-          const a = m[4] === undefined ? 1 : Number(m[4])
-          return r < 50 && g < 50 && b < 50 && a >= 0.75
-        }
-        const strokeWidth = parseFloat(cs.webkitTextStrokeWidth || '0') || 0
-        const hasDarkStroke = strokeWidth > 0 && isDarkOpaqueColor(cs.webkitTextStrokeColor)
-        const hardShadows = [
-          ...cs.filter.matchAll(
-            /drop-shadow\((rgba?\([^)]*\))\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px\)/g,
-          ),
-        ]
-          .filter((m) => parseFloat(m[4]!) === 0 && isDarkOpaqueColor(m[1]!))
-          .map((m) => ({ x: parseFloat(m[2]!), y: parseFloat(m[3]!) }))
-        const hasFourWayShadow =
-          hardShadows.some((s) => s.x < 0) &&
-          hardShadows.some((s) => s.x > 0) &&
-          hardShadows.some((s) => s.y < 0) &&
-          hardShadows.some((s) => s.y > 0)
-        const chars = Array.from(title.querySelectorAll<HTMLElement>('.ch'))
-        return {
-          graphic: card.dataset.g ?? '',
-          text: (title.textContent ?? '').replace(/\s+/g, ' ').trim(),
-          hlCount: title.querySelectorAll('.w.hl').length,
-          charCount: chars.length,
-          allVisible:
-            chars.length > 0 && chars.every((c) => parseFloat(getComputedStyle(c).opacity) > 0.9),
-          font: cs.fontFamily,
-          hasOutlineStyle: hasFourWayShadow || hasDarkStroke,
-          titleRect: title.getBoundingClientRect().toJSON(),
-        }
-      }
-
-      const stage = document.querySelector('[aria-label$="alert preview"]')
-      const mainHost = stage?.querySelector('.fc-design-host') ?? null
-      const tiles = Array.from(
-        document.querySelectorAll<HTMLElement>(
-          '[role="radiogroup"][aria-label="Character"] [role="radio"]',
-        ),
-      ).map((btn) => {
-        const fig = btn.querySelector('figure')!
-        return {
-          name: btn.getAttribute('aria-label'),
-          tileRect: btn.getBoundingClientRect().toJSON(),
-          figRect: fig.getBoundingClientRect().toJSON(),
-          title: inspectTitle(fig.querySelector('.fc-design-host')),
-        }
-      })
-
-      return { main: inspectTitle(mainHost), tiles }
-    })
+    const snapshot = await inspectCharacterAlerts(page)
 
     expect(snapshot.main).not.toBeNull()
     expect(snapshot.main!.text).toBe('NovaRiver just followed!')
@@ -282,6 +300,102 @@ test.describe('Character tile cards', () => {
       expect(t.titleRect.bottom, `${tile.name} bottom in figure`).toBeLessThanOrEqual(
         tile.figRect.bottom + 0.5,
       )
+    }
+  })
+
+  test('fresh install on Bright snow: active default builtin.sparky-peeks shows readable outline and fits inside all tiles without overflow', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => localStorage.clear())
+    await open(page, 'home', 'firstrun&autoplay=0&latency=0')
+
+    // Complete first-run "Start fresh" onboarding so active_alert becomes builtin.sparky-peeks
+    // with zero demo seed rules/edits (exact fresh-install engine state).
+    await expect(
+      page.getByRole('heading', { name: 'Bring your scenes, or start fresh' }),
+    ).toBeVisible()
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await expect(page.getByRole('heading', { name: 'Camera and mic check' })).toBeVisible()
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await expect(
+      page.getByRole('heading', { name: 'What will you use Ferrocast for?' }),
+    ).toBeVisible()
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.getByRole('button', { name: 'Use these settings' }).click()
+    await page.getByRole('button', { name: 'Skip for now' }).click()
+    await expect(
+      page.getByRole('heading', { name: /You’re live|Ready when you are/ }),
+    ).toBeVisible()
+
+    // Navigate within the fresh-install SPA session (avoid reloading ?firstrun demo memory).
+    await page.evaluate(() => {
+      location.hash = '#/alerts/follow'
+    })
+
+    const group = page.getByRole('radiogroup', { name: 'Character' })
+    await expect(group.getByRole('radio')).toHaveCount(8)
+    await expect.poll(() => group.locator('figure .fc-design-host').count()).toBe(8)
+
+    const active = await page.evaluate(async () => {
+      const d = window.__ferrocastDemo!
+      const res = await d.fetch('/api/v1/designs/active-alert', {
+        headers: { Authorization: 'Bearer demo-session' },
+      })
+      return (await res.json()) as { design_id: string | null }
+    })
+    expect(active.design_id).toBe('builtin.sparky-peeks')
+
+    await expect(page.getByRole('button', { name: 'Backdrop Bright snow' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await expect(group.getByRole('radio', { name: 'Sparky peeks' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+
+    const freshSnapshot = await inspectCharacterAlerts(page)
+
+    expect(freshSnapshot.main).not.toBeNull()
+    expect(freshSnapshot.main!.text).toBe('NovaRiver just followed!')
+    expect(freshSnapshot.main!.hlCount).toBeGreaterThanOrEqual(1)
+    expect(freshSnapshot.main!.allVisible).toBe(true)
+    expect(freshSnapshot.main!.font).toMatch(/Montserrat/i)
+    expect(freshSnapshot.main!.strokeWidth).toBeGreaterThan(0)
+    expect(freshSnapshot.main!.strokeDark).toBe(true)
+    expect(freshSnapshot.main!.paintOrder).toContain('stroke')
+    expect(freshSnapshot.main!.glyphLeft).toBeGreaterThanOrEqual(freshSnapshot.stageRect.left)
+    expect(freshSnapshot.main!.glyphRight).toBeLessThanOrEqual(freshSnapshot.stageRect.right)
+
+    expect(freshSnapshot.tiles).toHaveLength(8)
+    for (const tile of freshSnapshot.tiles) {
+      expect(tile.title, `${tile.name} missing rendered title`).not.toBeNull()
+      const t = tile.title!
+      expect(t.text, `${tile.name} full follow message`).toBe('NovaRiver just followed!')
+      expect(t.hlCount, `${tile.name} highlighted name`).toBeGreaterThanOrEqual(1)
+      expect(t.allVisible, `${tile.name} visible letters`).toBe(true)
+      expect(t.font, `${tile.name} font`).toMatch(/Montserrat/i)
+      // Real non-zero dark stroke ensures light text stays legible on white tiles even in WebKit.
+      expect(t.strokeWidth, `${tile.name} non-zero stroke outline`).toBeGreaterThan(0)
+      expect(t.strokeDark, `${tile.name} dark stroke color`).toBe(true)
+      expect(t.paintOrder, `${tile.name} stroke paint order`).toContain('stroke')
+      // Shrink-to-fit keeps every character inside its white tile with safe breathing room.
+      expect(
+        t.titleRect.left - tile.figRect.left,
+        `${tile.name} left margin`,
+      ).toBeGreaterThanOrEqual(4)
+      expect(
+        tile.figRect.right - t.titleRect.right,
+        `${tile.name} right margin`,
+      ).toBeGreaterThanOrEqual(4)
+      expect(
+        t.glyphLeft - tile.figRect.left,
+        `${tile.name} left glyph margin`,
+      ).toBeGreaterThanOrEqual(4)
+      expect(
+        tile.figRect.right - t.glyphRight,
+        `${tile.name} right glyph margin`,
+      ).toBeGreaterThanOrEqual(4)
     }
   })
 })

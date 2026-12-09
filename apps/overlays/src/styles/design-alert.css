@@ -198,6 +198,8 @@
   opacity: 0.88;
   overflow-wrap: anywhere;
   text-shadow: var(--sh);
+  -webkit-text-stroke: calc(var(--ol) * 0.5) var(--olc);
+  paint-order: stroke fill;
 }
 .fa-body:empty {
   display: none;

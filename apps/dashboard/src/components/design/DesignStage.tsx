@@ -213,11 +213,21 @@ export function DesignStage({
       let cy = ALERT_BOX.y + ALERT_BOX.h / 2
       if (framing !== 'scene' && content) {
         const fill = framing === 'fit' ? FIT_FILL : ZOOM_FILL
-        // Fit: the card fills about three quarters of the stage (up to 3x), never less than the
-        // alert box would. Zoomed: the card is about 55% of the stage width, even when the card
-        // is nearly as wide as its box. A phone-width stage keeps the box as the least.
-        const big = Math.min((fill * w) / content.w, (FIT_FILL * h) / content.h, FIT_MAX_ZOOM)
-        k = framing === 'fit' || w < NARROW_PX ? Math.max(boxK, big) : big
+        // Fit: shrink or grow the card to fill about 85% of the stage (up to 3x), never letting
+        // wide headlines or tall characters overflow the tile. Zoomed: keep the card around 55%
+        // of the stage width, capped to fit safely inside the frame even at phone widths.
+        const fitMax = Math.min(
+          (FIT_FILL * w) / content.w,
+          (FIT_FILL * h) / content.h,
+          FIT_MAX_ZOOM,
+        )
+        const zoomTarget = Math.min((fill * w) / content.w, fitMax)
+        k =
+          framing === 'fit'
+            ? fitMax
+            : w < NARROW_PX
+              ? Math.min(Math.max(boxK, zoomTarget), fitMax)
+              : zoomTarget
         cx = content.cx
         cy = content.cy
       }
@@ -279,18 +289,47 @@ export function DesignStage({
       scene.appendChild(probe.host)
       document.body.appendChild(scene)
       probe.still()
-      const card = probe.host.shadowRoot?.querySelector<HTMLElement>('.fa')
+      const shadowRoot = probe.host.shadowRoot
+      const card = shadowRoot?.querySelector<HTMLElement>('.fa')
       if (!card) {
         setContent(null)
         return
       }
       const rc = card.getBoundingClientRect()
-      if (rc.width > 4 && rc.height > 4) {
+      const parts = [
+        card,
+        ...Array.from(
+          shadowRoot?.querySelectorAll<Element>('.fa-media, .fa-media svg, .fa-title, .fa-body') ??
+            [],
+        ),
+      ]
+      let minL = Infinity
+      let minT = Infinity
+      let maxR = -Infinity
+      let maxB = -Infinity
+      for (const el of parts) {
+        const r = el.getBoundingClientRect()
+        if (r.width <= 0 && r.height <= 0) continue
+        if (r.left < minL) minL = r.left
+        if (r.top < minT) minT = r.top
+        if (r.right > maxR) maxR = r.right
+        if (r.bottom > maxB) maxB = r.bottom
+      }
+      const stageEl = shadowRoot?.querySelector<HTMLElement>('.fa-stage')
+      const stageScale = stageEl ? stageEl.getBoundingClientRect().width / 800 : 1
+      const look = a.design?.look
+      const outlineBleed = Math.max(0, look?.outline ?? 0) * 0.5
+      const graphicBleed =
+        look?.media.kind === 'graphic' ? Math.ceil((look.font?.size ?? 56) * 0.04) : 0
+      const bleed = Math.max(outlineBleed, graphicBleed) * stageScale
+      const w = Number.isFinite(minL) ? maxR - minL + bleed * 2 : rc.width
+      const h = Number.isFinite(minT) ? maxB - minT + bleed * 2 : rc.height
+      if (w > 4 && h > 4) {
         const next = {
-          cx: rc.left + rc.width / 2,
-          cy: rc.top + rc.height / 2,
-          w: rc.width,
-          h: rc.height,
+          cx: Number.isFinite(minL) ? (minL + maxR) / 2 : rc.left + rc.width / 2,
+          cy: Number.isFinite(minT) ? (minT + maxB) / 2 : rc.top + rc.height / 2,
+          w,
+          h,
         }
         // The same place again changes nothing (a font that finishes loading measures again).
         setContent((prev) =>
@@ -527,12 +566,18 @@ export function DesignStage({
   useEffect(() => {
     const fonts = typeof document === 'undefined' ? undefined : document.fonts
     if (!real || !fonts?.addEventListener) return
+    let alive = true
     const again = () => {
+      if (!alive) return
       const a = latest.current.alert
       if (a?.design && latest.current.real) measureCard(a, hostCss())
     }
     fonts.addEventListener('loadingdone', again)
-    return () => fonts.removeEventListener('loadingdone', again)
+    void fonts.ready?.then(again)
+    return () => {
+      alive = false
+      fonts.removeEventListener('loadingdone', again)
+    }
   }, [real, measureCard, hostCss])
   useEffect(() => dropLeaving, [dropLeaving])
   // Sound switched on: play it now, so the click is heard. Off: stop what's playing.
