@@ -202,6 +202,9 @@
           noComments += src.slice(i, urlOpen + 1)
           i = urlOpen
           inUrl = true
+        } else if (c === '\\') {
+          noComments += c
+          if (i + 1 < src.length && src.charAt(i + 1) !== '\n') noComments += src.charAt(++i)
         } else {
           noComments += c
         }

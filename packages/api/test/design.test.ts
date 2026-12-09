@@ -395,6 +395,9 @@ describe('checks (same messages as the engine)', () => {
       'a{content:"\\\r\n/*";background:url(https://attacker.example/x);b:"*/"}',
       'a{content:"\\\r/*";background:url(https://attacker.example/x);b:"*/"}',
       'a{content:"\\\f/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{background:\\/* ;background:url(https://evil.example/x); b:*/ red}',
+      "a{color:\\';background-image:url(\nda/**/ta:image/png;base64,AAAA)}",
+      'a{color:\\\';content:"/*";background:url(https://evil.example/x);b:"*/"}',
     ]) {
       expect(checkCss('css', bypass), bypass).not.toBeNull()
     }

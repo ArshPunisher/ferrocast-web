@@ -5,7 +5,7 @@ import bootstrap from '../src/widgets/alert-sandbox-bootstrap.js?raw'
 // The engine serves a copy of this file (ferrocast `crates/server/assets/alert-sandbox-bootstrap.js`)
 // and pins the same hash in `crates/engine/tests/sandbox_bootstrap_pin.rs`. Change both copies
 // together, then update the hash in both tests.
-const BOOTSTRAP_SHA256 = '87d9ae4f8bdea127a65877ccfa0e31481c322c849c93fb2436d6ab9b38c01cb1'
+const BOOTSTRAP_SHA256 = '2adf1598b988f992b6b04159393f6802dc283c2e88e2a877cc7d800ef8c2978e'
 
 /** Runs the frame's bootstrap in this document, standing in for the sandboxed page. */
 function boot(): { send: (payload: unknown, origin?: string) => void; root: HTMLElement } {
@@ -139,11 +139,14 @@ describe('custom alert sandbox bootstrap', () => {
       'a{content:"\\\r\n/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
       'a{content:"\\\r/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
       'a{content:"\\\f/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
+      'a{background:\\/* ;background:url(https://cdn.ferrocast.com/x.png); b:*/ red}',
+      "a{color:\\';background-image:url(\nda/**/ta:image/png;base64,AAAA)}",
+      'a{color:\\\';content:"/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
     ]
     for (const css of bypasses) {
       const { send, root } = boot()
       send(
-        payload(`<style>${css}</style><div id="d" style='${css}'>ok</div>`, {
+        payload(`<style>${css}</style><div id="d" style='${css.replace(/'/g, '&#39;')}'>ok</div>`, {
           css,
         }),
       )

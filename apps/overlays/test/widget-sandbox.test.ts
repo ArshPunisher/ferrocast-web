@@ -447,6 +447,9 @@ describe('widget sandbox runtime (feat/widget-code)', () => {
       'a{content:"\\\r\n/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
       'a{content:"\\\r/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
       'a{content:"\\\f/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
+      'a{background:\\/* ;background:url(https://cdn.ferrocast.com/x.png); b:*/ red}',
+      "a{color:\\';background-image:url(\nda/**/ta:image/png;base64,AAAA)}",
+      'a{color:\\\';content:"/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
     ]
     for (const css of bypasses) {
       postSpy.mockClear()

@@ -108,6 +108,9 @@ export function normalizeCss(css: string): string {
         noComments += src.slice(i, urlOpen + 1)
         i = urlOpen
         inUrl = true
+      } else if (c === '\\') {
+        noComments += c
+        if (i + 1 < src.length && src[i + 1] !== '\n') noComments += src[++i]
       } else {
         noComments += c
       }
