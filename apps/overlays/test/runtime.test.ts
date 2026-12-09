@@ -391,11 +391,10 @@ describe('alerts', () => {
     vi.advanceTimersByTime(1000)
 
     for (const [idx, badCss] of [
-      'a{/* note */color:red}',
-      'a{content:"\\2022"}',
-      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
-      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
-      'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{background:u\\72l(https://x)}',
+      'a{background:url(data:image/png;/*);background:url(https://x);b:url(*/)}',
+      'a{/* unclosed',
+      'a{content:"/*";background:url(https://attacker.example/x);b:"*/"}',
       'a{background:url(https://attacker.example/x)}',
     ].entries()) {
       const id = `css-bad-${idx}`
@@ -413,9 +412,36 @@ describe('alerts', () => {
             t.includes('/*') ||
             t.includes('\\') ||
             t.includes('attacker.example') ||
-            t.includes('color:red'),
+            t.includes('https://x'),
         ),
         badCss,
+      ).toBe(false)
+      rt.apply(frame('alert_hide', { alert_id: id }))
+      vi.advanceTimersByTime(1000)
+    }
+
+    // 4.0/4.1 CSS with comments/escapes canonicalizes at render with its <style> kept.
+    for (const [id, rawCss, expectedSubstr] of [
+      [
+        'css-vhs',
+        '/* 4.1 */.fa-text::before{content:"PLAY \\25B6\\00a0\\00a0SP 00:00:12"}',
+        'content:"PLAY ▶\u00a0\u00a0SP 00:00:12"',
+      ],
+      ['css-kanban', '.fa-text::before{content:"L\\A I\\A V\\A E"}', 'content:"L\nI\nV\nE"'],
+    ] as const) {
+      rt.apply(frame('alert', alert(id, { title: id, css: rawCss })))
+      const h = root.querySelector('.fc-alert-host') as HTMLElement
+      expect(h.shadowRoot?.querySelector('.al-title')?.textContent).toBe(id)
+      const styles = [...(h.shadowRoot?.querySelectorAll('style') ?? [])].map(
+        (s) => s.textContent ?? '',
+      )
+      expect(
+        styles.some((t) => t.includes(expectedSubstr)),
+        id,
+      ).toBe(true)
+      expect(
+        styles.some((t) => t.includes('\\') || t.includes('/*')),
+        id,
       ).toBe(false)
       rt.apply(frame('alert_hide', { alert_id: id }))
       vi.advanceTimersByTime(1000)

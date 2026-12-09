@@ -18,10 +18,10 @@ describe('Designer CSS error display (CssSection + CustomCodeSection)', () => {
     document.body.innerHTML = ''
   })
 
-  it('shows strict /* / \\ CSS error cleanly in CssSection and clears it on plain CSS', async () => {
+  it('shows canonical CSS error cleanly in CssSection and clears it on valid/canonical CSS', async () => {
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
-    const look = baseLook({ css: 'a{/* comment */color:red}' })
+    const look = baseLook({ css: 'a{/* unclosed' })
     await act(async () =>
       root!.render(
         <CssSection
@@ -37,10 +37,10 @@ describe('Designer CSS error display (CssSection + CustomCodeSection)', () => {
 
     const err = host.querySelector('[role="alert"]')
     expect(err?.textContent).toBe(
-      "Custom CSS can't contain comments (/* */) or backslashes. Remove them and try again.",
+      "Custom CSS can't contain unclosed comments (/*) or trailing backslashes. Remove them and try again.",
     )
 
-    const plainLook = baseLook({ css: '.bullet::before{content:"•"}' })
+    const plainLook = baseLook({ css: '/* ok */.bullet::before{content:"\\2022"}' })
     await act(async () =>
       root!.render(
         <CssSection
@@ -60,7 +60,7 @@ describe('Designer CSS error display (CssSection + CustomCodeSection)', () => {
     const saved = newVariation('Main Look', '{name}')
     saved.custom_enabled = true
     const draft = structuredClone(saved)
-    draft.css = 'a{content:"\\2022"}'
+    draft.css = 'a{background:u\\72l(https://x)}'
 
     const rule: AlertRule = {
       id: 'r1',
@@ -88,7 +88,7 @@ describe('Designer CSS error display (CssSection + CustomCodeSection)', () => {
     )
 
     expect(host.textContent).toContain(
-      "Preview paused: Custom CSS can't contain comments (/* */) or backslashes. Remove them and try again.",
+      "Preview paused: url() can only use data:image/… pictures; files from the internet aren't allowed.",
     )
     expect(host.textContent).not.toContain("variation 'Main Look'")
     expect(host.textContent).not.toContain("Variation 'Main Look'")

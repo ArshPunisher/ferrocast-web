@@ -449,26 +449,17 @@ describe('cloud store contract fields (Slice 5)', () => {
     })
   })
 
-  it('rejects Store package installs whose custom CSS has comments or backslashes', async () => {
+  it('rejects unsafe Store CSS and canonicalizes valid Store CSS comments/escapes on install', async () => {
     for (const [itemId, css] of [
-      ['aurora-pulse', 'a{/* hi */color:red}'],
-      ['aurora-pulse', 'a{content:"\\2022"}'],
-      [
-        'aurora-pulse',
-        'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
-      ],
+      ['aurora-pulse', 'a{background:u\\72l(https://x)}'],
+      ['aurora-pulse', 'a{background:url(data:image/png;/*);background:url(https://x);b:url(*/)}'],
+      ['aurora-pulse', 'a{/* unclosed'],
+      ['arcade-ticker-alert', 'a{background:u\\72l(https://x)}'],
       [
         'arcade-ticker-alert',
-        'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
+        'a{background:url(data:image/png;/*);background:url(https://x);b:url(*/)}',
       ],
-      [
-        'arcade-ticker-alert',
-        'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
-      ],
-      [
-        'arcade-ticker-alert',
-        'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
-      ],
+      ['arcade-ticker-alert', 'a{content:"/*";background:url(https://attacker.example/x);b:"*/"}'],
     ] as const) {
       const { demo, store } = setup()
       demo.setStoreItemCss(itemId, css)
@@ -479,8 +470,13 @@ describe('cloud store contract fields (Slice 5)', () => {
     }
 
     const { demo, store } = setup()
-    demo.setStoreItemCss('aurora-pulse', '.bullet::before{content:"•"}')
+    demo.setStoreItemCss('aurora-pulse', '/* note */.bullet::before{content:"\\2022"}')
     const inst = await store.install('aurora-pulse')
-    expect(inst.designs.some((d) => d.kind === 'alert')).toBe(true)
+    const alertDesign = inst.designs.find((d) => d.kind === 'alert')
+    expect(alertDesign).toBeDefined()
+    if (alertDesign?.kind === 'alert') {
+      const lookCss = Object.values(alertDesign.content.events)[0]?.variations[0]?.look.css
+      expect(lookCss).toBe('.bullet::before{content:"•"}')
+    }
   })
 })

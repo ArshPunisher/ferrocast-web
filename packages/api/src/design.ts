@@ -27,10 +27,11 @@ import {
 } from './motion'
 import { anySample, sample } from './samples'
 import { Template, eventVars, withPlurals } from './template'
-import { MAX_CSS, checkCss, isColor } from './css-check'
+import { MAX_CSS, canonicalizeCss, checkAndCanonicalizeCss, checkCss, isColor } from './css-check'
 import {
   MAX_WIDGET_CONFIG_BYTES,
   MAX_WIDGET_CONTENT_BYTES,
+  canonicalizeWidgetCustom,
   utf8ByteLength,
   validateWidgetCustom,
 } from './custom-code'
@@ -1026,6 +1027,7 @@ export function renderOnto(
 ): RenderedAlert {
   if (alert.custom) return alert
   const look = v.look
+  const safeCss = checkAndCanonicalizeCss('css', look.css).css ?? ''
   const title_parts = textParts(look.title, e)
   const body_parts = textParts(look.body, e)
   const user = (r: string | null) => (r && !r.startsWith('asset:') ? r : null)
@@ -1034,7 +1036,7 @@ export function renderOnto(
     variation_id: v.id,
     event_key: key,
     branded: d.branded,
-    look: omitDefaultTextBox(look),
+    look: omitDefaultTextBox({ ...look, css: safeCss }),
     title_parts,
     body_parts,
     intensity: intensityOf(e),
@@ -1048,7 +1050,7 @@ export function renderOnto(
     volume: Math.min(Math.max(look.sound.volume, 0), 100),
     duration_ms: Math.min(Math.max(look.duration_ms, 1000), 60_000),
     layout: 'design',
-    css: look.css,
+    css: safeCss,
     design: view,
   }
 }
@@ -1277,7 +1279,98 @@ export function remapMedia<T extends Design>(d: T, map: Record<string, string>):
 
 // ---------------------------------------------------------------------- value checks
 
-export { checkCss, isColor }
+export { canonicalizeCss, checkAndCanonicalizeCss, checkCss, isColor }
+
+function canonicalizeWidgetEntry(w: Widget): Widget {
+  if (!isObj(w.config)) return w
+  const cfg = { ...w.config } as Record<string, unknown>
+  let changed = false
+  if (w.kind === 'layer' && typeof cfg.css === 'string') {
+    const checked = checkAndCanonicalizeCss('config.css', cfg.css)
+    if (checked.css !== null && checked.css !== cfg.css) {
+      cfg.css = checked.css
+      changed = true
+    }
+  }
+  if ('custom' in cfg && cfg.custom !== undefined && cfg.custom !== null) {
+    const res = canonicalizeWidgetCustom(w.kind, cfg.custom)
+    if (res.custom !== null) {
+      cfg.custom = res.custom
+      changed = true
+    }
+  }
+  return changed ? ({ ...w, config: cfg } as unknown as Widget) : w
+}
+
+/** Rewrites valid custom CSS and HTML inside widgets/layers to their canonical output for storage. */
+export function canonicalizeLayout(widgets: Widget[]): Widget[] {
+  return widgets.map(canonicalizeWidgetEntry)
+}
+
+function canonicalizeAlertLooksMap(
+  map: Partial<Record<EventKey, { variations: DesignVariation[] }>> | undefined,
+): Partial<Record<EventKey, { variations: DesignVariation[] }>> | undefined {
+  if (!map) return map
+  const out: Partial<Record<EventKey, { variations: DesignVariation[] }>> = {}
+  for (const [k, entry] of Object.entries(map) as [EventKey, { variations: DesignVariation[] }][]) {
+    if (!entry) continue
+    out[k] = {
+      variations: entry.variations.map((v) => {
+        const checked = checkAndCanonicalizeCss('look.css', v.look.css)
+        if (checked.css === null || checked.css === v.look.css) return v
+        return { ...v, look: { ...v.look, css: checked.css } }
+      }),
+    }
+  }
+  return out
+}
+
+/** Rewrites valid custom CSS and HTML inside a design to canonical output for storage. */
+export function canonicalizeDesign(d: Design): Design {
+  switch (d.kind) {
+    case 'alert':
+      return {
+        ...d,
+        content: {
+          ...d.content,
+          events: canonicalizeAlertLooksMap(d.content.events) ?? {},
+          ...(d.content.platform_events
+            ? {
+                platform_events: Object.fromEntries(
+                  Object.entries(d.content.platform_events).map(([plat, m]) => [
+                    plat,
+                    canonicalizeAlertLooksMap(m),
+                  ]),
+                ) as typeof d.content.platform_events,
+              }
+            : {}),
+        },
+      }
+    case 'theme':
+      return {
+        ...d,
+        content: {
+          ...d.content,
+          scenes: d.content.scenes.map((s) => ({ ...s, layers: canonicalizeLayout(s.layers) })),
+        },
+      }
+    case 'scene':
+      return {
+        ...d,
+        content: { ...d.content, layers: canonicalizeLayout(d.content.layers) },
+      }
+    case 'widget': {
+      const cfg = d.content.config as Record<string, unknown> | undefined
+      if (!cfg || !('custom' in cfg) || cfg.custom === undefined || cfg.custom === null) return d
+      const res = canonicalizeWidgetCustom(d.content.widget, cfg.custom)
+      if (res.custom === null) return d
+      return {
+        ...d,
+        content: { ...d.content, config: { ...cfg, custom: res.custom } },
+      }
+    }
+  }
+}
 
 export function isMediaRef(s: unknown): boolean {
   if (typeof s !== 'string') return false

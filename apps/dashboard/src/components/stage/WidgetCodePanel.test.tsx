@@ -126,15 +126,15 @@ describe('WidgetCodePanel (feat/widget-code)', () => {
     const htmlArea = host.querySelector<HTMLTextAreaElement>('textarea')!
     expect(htmlArea.value).toContain('{remaining}')
 
-    // Typing <style> or style="" with comments/backslashes flags HTML inline error clearly
+    // Typing <style> or style="" with unsafe CSS flags HTML inline error clearly
     for (const [badHtml, expected] of [
       [
-        '<style>a{/* note */color:red}</style><div>{current}</div>',
-        "HTML <style>: Custom CSS can't contain comments (/* */) or backslashes. Remove them and try again.",
+        '<style>a{/* unclosed</style><div>{current}</div>',
+        "HTML <style>: Custom CSS can't contain unclosed comments (/*) or trailing backslashes. Remove them and try again.",
       ],
       [
-        '<div style="content:\\2022">{current}</div>',
-        "HTML style attribute: Custom CSS can't contain comments (/* */) or backslashes. Remove them and try again.",
+        '<div style="background:&#117;rl(https://x)">{current}</div>',
+        "HTML style attribute: url() can only use data:image/… pictures; files from the internet aren't allowed.",
       ],
     ] as const) {
       await act(async () => {
@@ -153,18 +153,18 @@ describe('WidgetCodePanel (feat/widget-code)', () => {
     })
     expect(host.querySelector('[role="alert"]')?.textContent).toMatch(/<script>/)
 
-    // Switch to CSS tab -> shows CSS textarea & flags @import and strict /* or \
+    // Switch to CSS tab -> shows CSS textarea & flags @import and escaped/unclosed unsafe CSS
     await act(async () =>
       host.querySelector<HTMLButtonElement>('[data-code-subtab="css"]')!.click(),
     )
     const cssArea = host.querySelector<HTMLTextAreaElement>('textarea')!
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
-      setter.call(cssArea, 'a{/* hi */color:red}')
+      setter.call(cssArea, 'a{/* unclosed')
       cssArea.dispatchEvent(new Event('input', { bubbles: true }))
     })
     expect(host.querySelector('[role="alert"]')?.textContent).toBe(
-      "Custom CSS can't contain comments (/* */) or backslashes. Remove them and try again.",
+      "Custom CSS can't contain unclosed comments (/*) or trailing backslashes. Remove them and try again.",
     )
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!

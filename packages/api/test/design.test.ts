@@ -13,6 +13,8 @@ import {
   TEXT_WIDTHS,
   Template,
   baseLook,
+  canonicalizeCss,
+  checkAndCanonicalizeCss,
   checkCss,
   defaultRules,
   designMediaIds,
@@ -367,40 +369,77 @@ describe('checks (same messages as the engine)', () => {
       /image-set\(/,
     )
 
-    // Strict no-comments / no-backslashes rule (identical to engine): rejects any /* or \.
-    const strictMsg =
-      "css: Custom CSS can't contain comments (/* */) or backslashes. Remove them and try again."
-    for (const bypass of [
-      // Round-2 payloads (hex escape + newline continuation, escaped ident prefix before url()
-      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
-      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
-      'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
-      // Round-1 payloads
+    // Canonicalize-then-check rule: comments and CSS escapes are flattened first, canonical output
+    // cannot contain /* or \, and the blocklist runs on the exact text stored and rendered.
+    for (const bad of [
+      'u\\72l(https://x)',
+      'url(data:image/png;/*);background:url(https://x);b:url(*/)',
       'a{background:url(data:image/png;/*);background:url(https://attacker.example/x);b:url(data:image/png;*/)}',
-      'a{background:u\\72l(data:image/png;/*);background:url(https://attacker.example/x);b:url(data:image/png;*/)}',
       'a{background:url( /* );background:url(https://attacker.example/x);b:url( */ )}',
       'a{background:url(data:image/png;/*)}',
       'a{background:url("data:image/png;/*")}',
       'a{content:"\\\r\n/*";background:url(https://attacker.example/x);b:"*/"}',
       'a{content:"\\\r/*";background:url(https://attacker.example/x);b:"*/"}',
       'a{content:"\\\f/*";background:url(https://attacker.example/x);b:"*/"}',
-      'a{background:\\/* ;background:url(https://evil.example/x); b:*/ red}',
-      "a{color:\\';background-image:url(\nda/**/ta:image/png;base64,AAAA)}",
+      "a{color:\\';background-image:url(\nhttps://evil.example/x)}",
       'a{color:\\\';content:"/*";background:url(https://evil.example/x);b:"*/"}',
       'a{content:"/*";background:url(https://attacker.example/x);b:"*/"}',
-      // Earlier sneaky escapes + comment tricks + benign /* or \
-      '.x{content:"/*"} .y{background:url(https://tracker.test/p.gif)} /* */',
       ".x{content:'/*'} .y{background:url(//t.test/p.gif)}",
       'div{background:u\\72l(https://t.test)}',
       '@\\69mport "x";',
       'div{background:ur\\l(//t.test)}',
-      'a{/* hi */color:red}',
-      'a{content:"\\2022"}',
-      'div{background:url(data:image/png;base64,AA)} /* ok */',
-      '.x{content:"/* ok */"} /* bye */',
+      'a{/* unclosed',
+      'a{color:red}\\',
+      'a{background:u\\5c 5c 5c 72l(https://x)}',
+      'a{background:image("https://x")}',
     ]) {
-      expect(checkCss('css', bypass), bypass).toBe(strictMsg)
+      expect(checkCss('css', bad), bad).not.toBeNull()
     }
+
+    // Payloads where comment stripping removes the commented-out external URL from canonical output
+    // must never retain the external host, /*, or \ in the checked canonical CSS.
+    for (const stripped of [
+      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{background:\\/* ;background:url(https://evil.example/x); b:*/ red}',
+      'a{background:u\\72l(data:image/png;/*);background:url(https://attacker.example/x);b:url(data:image/png;*/)}',
+    ]) {
+      const res = checkAndCanonicalizeCss('css', stripped)
+      if (res.error === null) {
+        expect(res.css, stripped).not.toMatch(/attacker\.example|evil\.example|\/\*|\\/)
+      }
+    }
+
+    // Benign comments, CSS escapes, and 4.0/4.1 built-in patterns canonicalize cleanly.
+    expect(checkAndCanonicalizeCss('css', 'a{/* hi */color:red}')).toEqual({
+      css: 'a{color:red}',
+      error: null,
+    })
+    expect(checkAndCanonicalizeCss('css', 'a{content:"\\2022"}')).toEqual({
+      css: 'a{content:"•"}',
+      error: null,
+    })
+    expect(
+      checkAndCanonicalizeCss('css', 'div{background:url(data:image/png;base64,AA)} /* ok */'),
+    ).toEqual({
+      css: 'div{background:url(data:image/png;base64,AA)} ',
+      error: null,
+    })
+    expect(
+      checkAndCanonicalizeCss(
+        'css',
+        '.fa-text::before{content:"PLAY \\25B6\\00a0\\00a0SP 00:00:12"}',
+      ),
+    ).toEqual({
+      css: '.fa-text::before{content:"PLAY ▶\u00a0\u00a0SP 00:00:12"}',
+      error: null,
+    })
+    expect(checkAndCanonicalizeCss('css', '.fa-text::before{content:"L\\A I\\A V\\A E"}')).toEqual({
+      css: '.fa-text::before{content:"L\nI\nV\nE"}',
+      error: null,
+    })
+    expect(canonicalizeCss('a{content:"\\5c 2022"}')).toBe('a{content:"•"}')
 
     // Only CSS ASCII whitespace is trimmed before data:image/; NBSP before URL fails the allowlist.
     expect(checkCss('css', 'div{background:url(\u00a0https://t.test/a.png)}')).toMatch(
@@ -592,16 +631,19 @@ describe('checks (same messages as the engine)', () => {
       }),
     ).toMatch(/^config\.hue/)
     for (const badCss of [
-      'a{/* note */color:red}',
-      'a{content:"\\2022"}',
-      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
-      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
-      'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{background:u\\72l(https://x)}',
+      'a{background:url(data:image/png;/*);background:url(https://x);b:url(*/)}',
+      'a{/* unclosed',
+      'a{content:"/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{background:url("data:image/png;/*")}',
     ]) {
       expect(validateLayer({ type: 'text', text: 'a', css: badCss }), badCss).toMatch(
-        /^config\.css: Custom CSS can't contain comments/,
+        /^config\.css:/,
       )
     }
+    expect(
+      validateLayer({ type: 'text', text: 'a', css: 'a{/* note */color:red;content:"\\2022"}' }),
+    ).toBeNull()
     expect(
       validateLayer({ type: 'text', text: 'a', css: '.bullet::before{content:"•"}' }),
     ).toBeNull()
@@ -1028,7 +1070,7 @@ describe('demo engine: design routes', () => {
     expect(sniff(strToU8('<svg/>'))).toBeNull()
   })
 
-  it('rejects imported .ferrodesign archives containing CSS comments or backslashes', async () => {
+  it('rejects unsafe imported .ferrodesign CSS and stores canonical CSS for 4.0/4.1 designs', async () => {
     const io = {
       newId: () => 'n',
       now: () => 0,
@@ -1038,11 +1080,11 @@ describe('demo engine: design routes', () => {
       save: () => {},
     }
     for (const badCss of [
-      'a{/* comment */color:red}',
-      'a{content:"\\2022"}',
-      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
-      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
-      'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{background:u\\72l(https://x)}',
+      'a{background:url(data:image/png;/*);background:url(https://x);b:url(*/)}',
+      'a{/* unclosed',
+      'a{content:"/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{background:url("data:image/png;/*")}',
     ]) {
       const d = newAlertDesign('Bad CSS Import')
       if (d.kind === 'alert') d.content.events.tip!.variations[0]!.look.css = badCss
@@ -1054,24 +1096,32 @@ describe('demo engine: design routes', () => {
         io,
       ).catch((x: unknown) => x)
       expect(errObj, badCss).toMatchObject({ status: 422, code: 'invalid_design' })
-      expect(String((errObj as Error).message), badCss).toMatch(
-        /comments \(\/\* \*\/\) or backslashes/,
-      )
     }
     const saved: Design[] = []
-    const okDesign = newAlertDesign('Plain CSS Import')
-    if (okDesign.kind === 'alert') {
-      okDesign.content.events.tip!.variations[0]!.look.css = '.bullet::before{content:"•"}'
+    const oldDesign = newAlertDesign('4.1 Rewind VHS Import')
+    if (oldDesign.kind === 'alert') {
+      oldDesign.content.events.tip!.variations[0]!.look.css =
+        '/* 4.1 */.fa-text::before{content:"PLAY \\25B6\\00a0\\00a0SP 00:00:12"}'
+      oldDesign.content.events.follow!.variations[0]!.look.css =
+        '.fa-text::before{content:"L\\A I\\A V\\A E"}'
     }
     const okReport = await importEntries(
       {
         'manifest.json': strToU8('{"format":"ferrodesign","version":1}'),
-        'designs/1.json': strToU8(JSON.stringify(okDesign)),
+        'designs/1.json': strToU8(JSON.stringify(oldDesign)),
       },
       { ...io, save: (d) => saved.push(d) },
     )
     expect(okReport.designs).toHaveLength(1)
     expect(saved).toHaveLength(1)
+    const imported = saved[0]!
+    if (imported.kind !== 'alert') throw new Error('expected alert')
+    expect(imported.content.events.tip!.variations[0]!.look.css).toBe(
+      '.fa-text::before{content:"PLAY ▶\u00a0\u00a0SP 00:00:12"}',
+    )
+    expect(imported.content.events.follow!.variations[0]!.look.css).toBe(
+      '.fa-text::before{content:"L\nI\nV\nE"}',
+    )
   })
 
   it('first match wins on equal priority ties and platform_events beat global events', () => {

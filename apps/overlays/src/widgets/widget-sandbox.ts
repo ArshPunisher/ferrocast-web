@@ -1,4 +1,4 @@
-import { resolveCustomFields, validateWidgetCustom } from '@ferrocast/api'
+import { canonicalizeWidgetCustom, resolveCustomFields } from '@ferrocast/api'
 import type { CustomFieldValue, Widget } from '@ferrocast/api/types'
 import {
   buildSrcdocHtml,
@@ -32,14 +32,10 @@ export function validateWidgetRenderPayload(
   const custom = (widget.config as { custom?: unknown } | undefined)?.custom
   if (!custom || typeof custom !== 'object' || Array.isArray(custom)) return null
   if ((custom as { enabled?: unknown }).enabled !== true) return null
-  if (validateWidgetCustom(widget.kind, custom) !== null) return null
+  const checked = canonicalizeWidgetCustom(widget.kind, custom)
+  if (checked.custom === null) return null
 
-  const raw = custom as {
-    html?: string
-    css?: string
-    fields?: Parameters<typeof resolveCustomFields>[0]
-    field_values?: Parameters<typeof resolveCustomFields>[1]
-  }
+  const raw = checked.custom
   const resolvedFields = resolveCustomFields(raw.fields, raw.field_values)
   const sanitized = validateCustomRenderPayload(widget.id, {
     html: raw.html ?? '',

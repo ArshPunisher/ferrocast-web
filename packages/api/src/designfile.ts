@@ -4,6 +4,7 @@
 import { strToU8, unzipSync, zipSync } from 'fflate'
 import {
   BUILTIN_PREFIX,
+  canonicalizeDesign,
   designMediaIds,
   requiredDesignSchema,
   stripBrand,
@@ -205,7 +206,7 @@ export function buildFerrodesignArchive(input: BuildFerrodesignInput): BuiltFerr
     if (problem !== null) {
       throw new Error(`designs/${index + 1}.json (${clean.id}): ${problem}`)
     }
-    prepared.push(clean)
+    prepared.push(canonicalizeDesign(clean))
   }
 
   const unused = [...bundled.keys()].filter((id) => !usedMedia.has(id))

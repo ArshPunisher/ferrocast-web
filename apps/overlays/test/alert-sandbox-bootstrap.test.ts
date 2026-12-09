@@ -5,7 +5,7 @@ import bootstrap from '../src/widgets/alert-sandbox-bootstrap.js?raw'
 // The engine serves a copy of this file (ferrocast `crates/server/assets/alert-sandbox-bootstrap.js`)
 // and pins the same hash in `crates/engine/tests/sandbox_bootstrap_pin.rs`. Change both copies
 // together, then update the hash in both tests.
-const BOOTSTRAP_SHA256 = 'c54bb1920ac8965a455b58c9743320ccd6d05939fcad6203c21123cc4a3e5d19'
+const BOOTSTRAP_SHA256 = 'b64222699f2986c3d63e83aecce497d9ff6315677759cc1d3e380ef33c218244'
 
 /** Runs the frame's bootstrap in this document, standing in for the sandboxed page. */
 function boot(): { send: (payload: unknown, origin?: string) => void; root: HTMLElement } {
@@ -130,15 +130,11 @@ describe('custom alert sandbox bootstrap', () => {
     expect(document.getElementById('fc-custom-style')?.textContent).toBe('')
   })
 
-  it('drops unsafe CSS (Round-1/2 bypasses, comments, backslashes) in p.css, <style>, and style="" and still renders', () => {
-    const bypasses = [
-      // Round-2 payloads
-      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
-      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
-      'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
-      // Round-1 payloads
+  it('drops unsafe CSS and canonicalizes valid CSS in p.css, <style>, and style="" while rendering', () => {
+    const rejected = [
+      'a{background:u\\72l(https://x)}',
+      'a{background:url(data:image/png;/*);background:url(https://x);b:url(*/)}',
       'a{background:url(data:image/png;/*);background:url(https://cdn.ferrocast.com/x.png);b:url(data:image/png;*/)}',
-      'a{background:u\\72l(data:image/png;/*);background:url(https://cdn.ferrocast.com/x.png);b:url(data:image/png;*/)}',
       'a{background:url( /* );background:url(https://cdn.ferrocast.com/x.png);b:url( */ )}',
       'a{background:url(data:image/png;/*)}',
       'a{background:url("data:image/png;/*")}',
@@ -146,14 +142,12 @@ describe('custom alert sandbox bootstrap', () => {
       'a{content:"\\\r\n/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
       'a{content:"\\\r/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
       'a{content:"\\\f/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
-      'a{background:\\/* ;background:url(https://cdn.ferrocast.com/x.png); b:*/ red}',
-      "a{color:\\';background-image:url(\nda/**/ta:image/png;base64,AAAA)}",
+      "a{color:\\';background-image:url(\nhttps://cdn.ferrocast.com/x.png)}",
       'a{color:\\\';content:"/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
-      // Benign comments and backslash escapes
-      'a{/* note */color:red}',
-      'a{content:"\\2022"}',
+      'a{/* unclosed',
+      'a{color:red}\\',
     ]
-    for (const css of bypasses) {
+    for (const css of rejected) {
       const { send, root } = boot()
       document.getElementById('fc-custom-style')!.textContent = '.stale{color:red}'
       send(
@@ -171,19 +165,72 @@ describe('custom alert sandbox bootstrap', () => {
       )
     }
 
-    // Plain CSS without comments/backslashes passes and renders normally.
+    // Comment-wrapped external URL payloads either reject or strip the external URL before rendering.
+    for (const wrapped of [
+      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{background:u\\72l(data:image/png;/*);background:url(https://cdn.ferrocast.com/x.png);b:url(data:image/png;*/)}',
+      'a{background:\\/* ;background:url(https://cdn.ferrocast.com/x.png); b:*/ red}',
+    ]) {
+      const { send, root } = boot()
+      send(
+        payload(
+          `<style>${wrapped}</style><div id="d" style='${wrapped.replace(/'/g, '&#39;')}'>ok</div>`,
+          { css: wrapped },
+        ),
+      )
+      for (const txt of [
+        document.getElementById('fc-custom-style')?.textContent ?? '',
+        root.querySelector('style')?.textContent ?? '',
+        root.querySelector('#d')?.getAttribute('style') ?? '',
+      ]) {
+        expect(txt, wrapped).not.toMatch(/attacker\.example|cdn\.ferrocast\.com|\/\*|\\/)
+      }
+    }
+
+    // Benign comments, 4.0/4.1 escapes, entity-encoded style="", and plain CSS canonicalize & render.
     const { send, root } = boot()
     send(
       payload(
-        '<style>.bullet::before{content:"•"}</style><div id="d" style="color:#fff">ok</div>',
+        '<style>/* tag */.bullet::before{content:"L\\A I\\A V\\A E"}</style><div id="d" style="color:&#114;ed;/*note*/content:\'\\2022\'">ok</div>',
         {
-          css: '.card{color:#fff}',
+          css: '/* 4.1 */.fa-text::before{content:"PLAY \\25B6\\00a0\\00a0SP 00:00:12"}',
         },
       ),
     )
-    expect(document.getElementById('fc-custom-style')?.textContent).toBe('.card{color:#fff}')
-    expect(root.querySelector('style')?.textContent).toBe('.bullet::before{content:"•"}')
-    expect(root.querySelector('#d')?.getAttribute('style')).toBe('color:#fff')
+    expect(document.getElementById('fc-custom-style')?.textContent).toBe(
+      '.fa-text::before{content:"PLAY ▶\u00a0\u00a0SP 00:00:12"}',
+    )
+    expect(root.querySelector('style')?.textContent).toBe('.bullet::before{content:"L\nI\nV\nE"}')
+    expect(root.querySelector('#d')?.getAttribute('style')).toBe("color:red;content:'•'")
+  })
+
+  it('blocks SVG/style TOCTOU, nested <style>, SVG presentation url(), and entity-encoded style=""', () => {
+    const { send, root } = boot()
+    send(
+      payload(
+        '<!--><svg><style>@font-face{font-family:a;src:ur<use>x</use>l(https://fonts.gstatic.com/s/roboto/v30/KFOmCnqEu92Fr1Mu4mxK.woff2)}body{font-family:a;background:ur<use>x</use>l(https://example.com/x.png)}</style></svg><!-- -->' +
+          '<!--><svg><style><g>body{background:{a|default:ur}{b|default:l(https://example.com/x.png)}}</g></style></svg><!-- -->' +
+          '<div><style>.nested{color:red}</style></div>' +
+          '<style><g>{message}</g></style>' +
+          '<style>.x::before{content:"\\3C "}</style>' +
+          '<svg id="s1" width="100" height="100"><rect id="r1" width="100" height="100" mask="url(https://example.com/x.png)" filter="url(https://example.com/x.svg#f)" cursor="url(https://example.com/c.png), auto" fill="url(#g1)"/><rect id="r2" mask="image-set(\'https://example.com/x.png\' 1x)" stroke="u\\72l(https://example.com/s.png)" fill="url(\'#g2\')"/></svg>' +
+          '<div id="d-ent" style="background:&#117;rl(https://example.com/x.png)">ent</div>' +
+          '<div id="d-attr" data-x="url(https://example.com/x)">attr</div>',
+        { vars: { name: 'Nova', message: 'url(https://example.com/x.png)' } },
+      ),
+    )
+    expect(root.querySelectorAll('style').length).toBe(0)
+    expect(root.querySelector('#r1')?.hasAttribute('mask')).toBe(false)
+    expect(root.querySelector('#r1')?.hasAttribute('filter')).toBe(false)
+    expect(root.querySelector('#r1')?.hasAttribute('cursor')).toBe(false)
+    expect(root.querySelector('#r1')?.getAttribute('fill')).toBe('url(#g1)')
+    expect(root.querySelector('#r2')?.hasAttribute('mask')).toBe(false)
+    expect(root.querySelector('#r2')?.hasAttribute('stroke')).toBe(false)
+    expect(root.querySelector('#r2')?.getAttribute('fill')).toBe("url('#g2')")
+    expect(root.querySelector('#d-ent')?.hasAttribute('style')).toBe(false)
+    expect(root.querySelector('#d-attr')?.hasAttribute('data-x')).toBe(false)
   })
 
   it('renders once, and only for its own parent', () => {
