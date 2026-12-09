@@ -445,6 +445,210 @@ describe('AlertDesigner: header Reset button and no built-in note', () => {
     expect(host.querySelector('[data-testid="custom-rule-name"]')).not.toBeNull()
     expect(host.querySelector('button[aria-label="Reset to default"]')).toBeNull()
   })
+
+  it('reads cloud-modified built-ins for Reset and character switch, and records origin.source on Save', async () => {
+    const cloudPeeks = structuredClone(
+      BUILTINS.find((d): d is AlertDesign => d.id === 'builtin.sparky-peeks')!,
+    )
+    cloudPeeks.name = 'Sparky Peeks Cloud'
+    cloudPeeks.content.events.follow!.variations[0]!.look.colors.highlight = '#22c55e'
+
+    const cloudBurst = structuredClone(
+      BUILTINS.find((d): d is AlertDesign => d.id === 'builtin.spark-burst')!,
+    )
+    cloudBurst.name = 'Spark Burst Cloud'
+    cloudBurst.content.events.follow!.variations[0]!.look.colors.highlight = '#eab308'
+
+    engine?.dispose()
+    engine = new DemoEngine({
+      autoplay: false,
+      latencyMs: 0,
+      setupDone: true,
+      designs: [cloudPeeks, cloudBurst],
+    })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    const copy = await client.duplicateDesign('builtin.sparky-peeks')
+    if (copy.kind !== 'alert') throw new Error('expected alert copy')
+    expect(copy.origin.source).toBe('builtin.sparky-peeks')
+
+    // Simulate cloud rename after copy was created: origin.source still resolves Reset.
+    cloudPeeks.name = 'Sparky Peeks Renamed'
+    engine.dispose()
+    engine = new DemoEngine({
+      autoplay: false,
+      latencyMs: 0,
+      setupDone: true,
+      designs: [cloudPeeks, cloudBurst],
+    })
+    const c2 = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    const savedCopy = await c2.createDesign({
+      ...copy,
+      name: 'Renamed Copy',
+      content: {
+        ...copy.content,
+        events: {
+          ...copy.content.events,
+          follow: {
+            variations: [
+              {
+                ...copy.content.events.follow!.variations[0]!,
+                look: {
+                  ...copy.content.events.follow!.variations[0]!.look,
+                  layout: 'left',
+                  media: { kind: 'emblem', ref: null },
+                },
+              },
+            ],
+          },
+        },
+      },
+    })
+
+    const { host } = await mountEditor(
+      <Designer id={savedCopy.id} />,
+      (h) => !!h.querySelector('[data-testid="alerts-header-actions"]'),
+    )
+    const actions = host.querySelector('[data-testid="alerts-header-actions"]')!
+    const reset = actions.querySelector<HTMLButtonElement>('button[aria-label="Reset to default"]')!
+    expect(reset.title).toContain('Sparky Peeks Renamed')
+    expect(reset.disabled).toBe(false)
+
+    await act(async () => reset.click())
+    expect(reset.disabled).toBe(true)
+
+    // Switch character via radio button -> picks up cloudBurst (#eab308) and toast name.
+    const burstBtn = host.querySelector<HTMLButtonElement>('button[data-character="spark-burst"]')!
+    await act(async () => burstBtn.click())
+    expect(document.body.textContent).toContain('Spark Burst Cloud')
+  })
+
+  it('records origin.source when saving a built-in copy and degrades cleanly when only Sparky peeks is offline', async () => {
+    const peeks = BUILTINS.find((d): d is AlertDesign => d.id === 'builtin.sparky-peeks')!
+    engine?.dispose()
+    engine = new DemoEngine({
+      autoplay: false,
+      latencyMs: 0,
+      setupDone: true,
+      designs: [peeks],
+    })
+    const { host } = await mountEditor(
+      <Designer id="builtin.sparky-peeks" />,
+      (h) => !!h.querySelector('[data-testid="alerts-header-actions"]'),
+    )
+
+    // Only Sparky peeks exists offline; picking Spark burst switches graphic cleanly without failing.
+    const burstBtn = host.querySelector<HTMLButtonElement>('button[data-character="spark-burst"]')!
+    await act(async () => burstBtn.click())
+    expect(burstBtn.getAttribute('aria-checked')).toBe('true')
+
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    const beforeIds = new Set((await client.designs('alert')).map((d) => d.id))
+    await act(async () => button(host, 'Save')!.click())
+    await flushTicks(40, () => false)
+
+    const after = await client.designs('alert')
+    const created = after.find((d) => !beforeIds.has(d.id))
+    expect(created).toBeDefined()
+    expect(created?.origin).toEqual({
+      type: 'duplicate',
+      from: peeks.name,
+      source: 'builtin.sparky-peeks',
+    })
+  })
+
+  it('retries a failed alert catalogue request in AlertsEditor without discarding unsaved edits', async () => {
+    const cloudPeeks = BUILTINS.find((d): d is AlertDesign => d.id === 'builtin.sparky-peeks')!
+    const client = new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
+    const copy = (await client.duplicateDesign(cloudPeeks.id)) as AlertDesign
+    const editedCopy = await client.createDesign({
+      ...copy,
+      name: 'Custom Draft Test',
+      content: {
+        ...copy.content,
+        events: {
+          ...copy.content.events,
+          follow: {
+            variations: [
+              {
+                ...copy.content.events.follow!.variations[0]!,
+                look: {
+                  ...copy.content.events.follow!.variations[0]!.look,
+                  layout: 'left',
+                  media: { kind: 'emblem', ref: null },
+                },
+              },
+            ],
+          },
+        },
+      },
+    })
+
+    const realDesigns = client.designs.bind(client)
+    let failNext = true
+    let resolveRetry: (() => void) | null = null
+    const designsSpy = vi.spyOn(client, 'designs').mockImplementation(async (kind) => {
+      if (kind === 'alert' && failNext) {
+        failNext = false
+        throw new Error('temporary network hiccup')
+      }
+      if (kind === 'alert') {
+        await new Promise<void>((r) => {
+          resolveRetry = r
+        })
+      }
+      return realDesigns(kind)
+    })
+
+    useLive.setState({
+      conn: { mode: 'local', client, socket: () => null } as never,
+      status: await client.status(),
+      resyncs: 0,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <>
+          <AlertsEditor designId={editedCopy.id} />
+          <Toaster />
+        </>,
+      )
+    })
+    await flushTicks(80, () => !!host.querySelector('[data-testid="alert-presets-retry"]'))
+
+    expect(host.querySelector('[data-testid="alert-presets-retry"]')).not.toBeNull()
+    expect(host.querySelector('button[aria-label="Reset to default"]')).toBeNull()
+
+    // Editing stays available and unsaved edits survive clicking Retry presets even while in-flight.
+    const designName = host.querySelector<HTMLInputElement>('input[aria-label="Design name"]')!
+    await act(async () => typeInto(designName, 'My unsaved edit'))
+    expect(button(host, 'Save')!.disabled).toBe(false)
+
+    await act(async () => {
+      button(host.querySelector('[data-testid="alert-presets-retry"]')!, 'Retry presets')!.click()
+    })
+    // While the retry is in flight, AlertDesigner remains mounted (not replaced by Skeleton).
+    expect(designName.isConnected).toBe(true)
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="Design name"]')!.value).toBe(
+      'My unsaved edit',
+    )
+
+    await act(async () => {
+      resolveRetry?.()
+    })
+    await flushTicks(80, () => !!host.querySelector('button[aria-label="Reset to default"]'))
+
+    expect(designsSpy).toHaveBeenCalledTimes(2)
+    expect(host.querySelector('[data-testid="alert-presets-retry"]')).toBeNull()
+    expect(designName.isConnected).toBe(true)
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="Design name"]')!.value).toBe(
+      'My unsaved edit',
+    )
+    expect(button(host, 'Save')!.disabled).toBe(false)
+    expect(
+      host.querySelector<HTMLButtonElement>('button[aria-label="Reset to default"]')!.disabled,
+    ).toBe(false)
+  })
 })
 
 describe('AlertDesigner: resizable side drawers', () => {

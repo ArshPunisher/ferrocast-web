@@ -30,6 +30,7 @@ import {
   TextAa,
   Trash,
   ArrowCounterClockwise,
+  WarningCircle,
 } from '@phosphor-icons/react'
 import {
   EVENT_KEYS,
@@ -255,7 +256,10 @@ export function useDesignSave(
       const mine = await run(
         'save',
         () =>
-          client.createDesign({ ...candidate, origin: { type: 'duplicate', from: design.name } }),
+          client.createDesign({
+            ...candidate,
+            origin: { type: 'duplicate', from: design.name, source: design.id },
+          }),
         {
           once: true,
           success: (d) => `Saved as ${d.name}, your own copy without Ferrocast branding.`,
@@ -312,6 +316,14 @@ export interface AlertsMode {
   onRules: (rules: AlertRule[]) => void
   /** The open rule was saved: the page's copy of the rule and of what the editor shows. */
   onRuleSaved: (rule: AlertRule, design: AlertDesign) => void
+  /** Built-in alert designs from the engine/cloud catalogue, used for Reset and character presets. */
+  builtinAlerts?: readonly AlertDesign[] | undefined
+  /** Error while loading or retrying the built-in alert catalogue. */
+  builtinsError?: unknown
+  /** Busy state while loading or retrying the built-in alert catalogue. */
+  builtinsLoading?: boolean
+  /** Retry loading built-in alert presets without discarding the open draft. */
+  onRetryBuiltins?: () => void
   /** Media, for converting the rule's looks. */
   media: readonly Media[]
 }
@@ -330,6 +342,44 @@ export function AlertDesigner({
   alerts: AlertsMode
 }) {
   const client = useClient()
+  const [fetchedBuiltins, setFetchedBuiltins] = useState<AlertDesign[]>([])
+  const [fetchedError, setFetchedError] = useState<unknown>(null)
+  const [fetchedLoading, setFetchedLoading] = useState(false)
+  const [catalogueNonce, setCatalogueNonce] = useState(0)
+  useEffect(() => {
+    if (alerts.builtinAlerts !== undefined || alerts.onRetryBuiltins) return
+    let alive = true
+    if (typeof client?.designs !== 'function') return
+    setFetchedLoading(true)
+    setFetchedError(null)
+    void client
+      .designs('alert')
+      .then((list) => {
+        if (!alive) return
+        setFetchedBuiltins(
+          Array.isArray(list)
+            ? list.filter((d): d is AlertDesign => d.kind === 'alert' && d.built_in)
+            : [],
+        )
+        setFetchedError(null)
+      })
+      .catch((err: unknown) => {
+        if (alive) setFetchedError(err ?? new Error('Failed to load alert presets'))
+      })
+      .finally(() => {
+        if (alive) setFetchedLoading(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [alerts.builtinAlerts, alerts.onRetryBuiltins, catalogueNonce, client])
+  const builtinAlerts = useMemo(
+    () => alerts.builtinAlerts ?? fetchedBuiltins,
+    [alerts.builtinAlerts, fetchedBuiltins],
+  )
+  const builtinsError = alerts.onRetryBuiltins ? alerts.builtinsError : fetchedError
+  const builtinsLoading = alerts.onRetryBuiltins ? Boolean(alerts.builtinsLoading) : fetchedLoading
+  const retryBuiltins = alerts.onRetryBuiltins ?? (() => setCatalogueNonce((n) => n + 1))
   // The editor uses the whole window, not the page's usual 1400px column.
   useWidePage()
   const { run, busy } = useAction()
@@ -624,8 +674,13 @@ export function AlertDesigner({
   // Keep characterAlert stable across timeline ticks so CharacterGrid's 200ms debounce settles.
   const characterAlert = useCallback<NonNullable<SectionProps['characterAlert']>>(
     (g) => {
-      const shown = g === look.media.graphic ? look : lookForCharacter(g, look, ev)
-      if (!shown) return null
+      const shown =
+        g === look.media.graphic
+          ? look
+          : (lookForCharacter(g, look, ev, builtinAlerts) ?? {
+              ...look,
+              media: { ...look.media, kind: 'graphic', graphic: g },
+            })
       return previewAlert(
         {
           ...draft,
@@ -643,7 +698,7 @@ export function AlertDesigner({
         { variationId: variation?.id ?? null, id: `character-${g}` },
       )
     },
-    [draft, ev, variations, index, look, variation?.id],
+    [draft, ev, variations, index, look, variation?.id, builtinAlerts],
   )
   const props: SectionProps = {
     look,
@@ -668,9 +723,9 @@ export function AlertDesigner({
     // character already shown does nothing (it would throw away my edits for no change).
     onCharacter: (g) => {
       if (g === look.media.graphic) return
-      const next = lookForCharacter(g, look, ev)
+      const next = lookForCharacter(g, look, ev, builtinAlerts)
       if (!next) return setLook({ media: { ...look.media, kind: 'graphic', graphic: g } })
-      const prev = defaultSource(design, look)
+      const prev = defaultSource(design, look, builtinAlerts)
       const was = prev && defaultLook(prev, ev)
       const edited =
         !was || !sameLook({ ...look, title: was.title, body: was.body, tts: was.tts }, was)
@@ -678,7 +733,7 @@ export function AlertDesigner({
       if (edited)
         toast({
           tone: 'ok',
-          message: `${characterDesign(g)?.name ?? g} has its own settings, so they are loaded.`,
+          message: `${characterDesign(g, builtinAlerts)?.name ?? g} has its own settings, so they are loaded.`,
           hint: 'Undo puts your changes back.',
         })
     },
@@ -801,7 +856,7 @@ export function AlertDesigner({
   }
   // The design's name (a copy can be renamed here) and what Reset puts back. Which design this is
   // is the gallery's to change, not this editor's.
-  const resetSource = rm ? null : defaultSource(design, look)
+  const resetSource = rm ? null : defaultSource(design, look, builtinAlerts)
   const resetLook = resetSource ? defaultLook(resetSource, ev) : null
   const atDefault = !resetLook || sameLook(look, resetLook)
   // One undo step: the look on screen takes the source's settings (words included), Undo puts it back.
@@ -836,6 +891,28 @@ export function AlertDesigner({
   const liveHere = !rm && alerts.liveId === design.id
   // A custom rule is live as soon as it is saved: Apply is Save there.
   const applied = rm ? !dirty : liveHere && !dirty
+  const catalogueNotice = builtinsError ? (
+    <div
+      role="alert"
+      data-testid="alert-presets-retry"
+      className="flex flex-wrap items-center gap-2 rounded-control border border-warn/30 bg-warn-soft px-3 py-2 text-[14.5px] font-medium text-text"
+    >
+      <WarningCircle size={18} aria-hidden="true" className="shrink-0 text-warn" />
+      <span className="min-w-0">Couldn’t load built-in alert presets.</span>
+      <Button size="sm" className="ml-auto" busy={builtinsLoading} onClick={retryBuiltins}>
+        Retry presets
+      </Button>
+    </div>
+  ) : null
+  const headerNotice =
+    notice && catalogueNotice ? (
+      <div className="flex flex-col gap-2">
+        {notice}
+        {catalogueNotice}
+      </div>
+    ) : (
+      (notice ?? catalogueNotice)
+    )
   const header = (
     <AlertsHeader
       history={h}
@@ -856,7 +933,7 @@ export function AlertDesigner({
       onSave={() => void save(draft)}
       onApply={() => void apply()}
       onDiscard={() => h.reset(design)}
-      notice={notice}
+      notice={headerNotice}
     />
   )
   // Narrow windows have no event list, so the switch of the event on screen

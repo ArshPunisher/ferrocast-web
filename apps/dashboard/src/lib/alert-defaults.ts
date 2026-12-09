@@ -5,30 +5,42 @@
 
 import type { AlertDesign, AlertLook, Design, EventKey, GraphicId } from '@ferrocast/api'
 import { DEFAULT_TEXT_LINES, DEFAULT_TEXT_WIDTH, looksFor } from '@ferrocast/api'
-import { BUILTINS } from '@ferrocast/designs'
 import { sameJson } from './json-equal'
 
-const builtinAlerts = (): AlertDesign[] =>
-  BUILTINS.filter((d): d is AlertDesign => d.kind === 'alert')
-
-/** The built-in alert that draws this character, if there is one. */
-export function characterDesign(g: GraphicId | null | undefined): AlertDesign | null {
-  return g ? (builtinAlerts().find((d) => d.id === `builtin.${g}`) ?? null) : null
+/** The built-in alert that draws this character, if there is one in `builtinAlerts`. */
+export function characterDesign(
+  g: GraphicId | null | undefined,
+  builtinAlerts: readonly AlertDesign[],
+): AlertDesign | null {
+  return g ? (builtinAlerts.find((d) => d.built_in && d.id === `builtin.${g}`) ?? null) : null
 }
 
 /**
  * The built-in a look of `design` goes back to: the character it shows now (picking another
  * character made that one the design's own look); failing that, the design it was copied from (a
- * copy that has swapped the character for a picture of its own still has a start to go back to);
- * a built-in is its own start. A design made from scratch has none.
+ * copy that has swapped the character for a picture of its own still has a start to go back to;
+ * `origin.source` matches stably even across cloud renames, falling back to `origin.from` for
+ * older copies); a built-in is its own start. A design made from scratch has none.
  */
-export function defaultSource(design: Design, look: AlertLook): AlertDesign | null {
-  const own = characterDesign(look.media.graphic)
+export function defaultSource(
+  design: Design,
+  look: AlertLook,
+  builtinAlerts: readonly AlertDesign[],
+): AlertDesign | null {
+  const own = characterDesign(
+    look.media.kind === 'graphic' ? look.media.graphic : null,
+    builtinAlerts,
+  )
   if (own) return own
   if (design.kind !== 'alert') return null
-  if (design.built_in) return builtinAlerts().find((d) => d.id === design.id) ?? null
+  if (design.built_in) {
+    return builtinAlerts.find((d) => d.built_in && d.id === design.id) ?? null
+  }
+  if (design.origin.source) {
+    return builtinAlerts.find((d) => d.built_in && d.id === design.origin.source) ?? null
+  }
   return design.origin.from
-    ? (builtinAlerts().find((d) => d.name === design.origin.from) ?? null)
+    ? (builtinAlerts.find((d) => d.built_in && d.name === design.origin.from) ?? null)
     : null
 }
 
@@ -60,8 +72,9 @@ export function lookForCharacter(
   character: GraphicId,
   current: AlertLook,
   ev: EventKey,
+  builtinAlerts: readonly AlertDesign[],
 ): AlertLook | null {
-  const source = characterDesign(character)
+  const source = characterDesign(character, builtinAlerts)
   const fresh = source && defaultLook(source, ev)
   if (!fresh) return null
   return {
