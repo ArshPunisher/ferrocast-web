@@ -74,6 +74,61 @@ describe('character alerts', () => {
       }
   })
 
+  it('keeps Montserrat, outline styling/classes, per-letter spans, and the full follow message', () => {
+    const gfxCss = readFileSync(`${process.cwd()}/src/styles/design-graphics.css`, 'utf8')
+    const outlineRule = gfxCss.match(
+      /\.fa\[data-g\]\s+\.fa-title,\s*\.fa\[data-g\]\s+\.fa-body\s*\{([^}]*)\}/,
+    )
+    expect(outlineRule, 'character title outline rule exists').not.toBeNull()
+    const ruleBody = outlineRule![1]!
+    const darkShadows = [
+      ...ruleBody.matchAll(
+        /drop-shadow\((?:var\(--hr\)|calc\(var\(--hr\)\s*\*\s*-1\)|0)\s+(?:0|var\(--hr\)|calc\(var\(--hr\)\s*\*\s*-1\))\s+0\s+rgb\(\s*(\d+)\s+(\d+)\s+(\d+)\s*\/\s*([\d.]+)\s*\)\)/g,
+      ),
+    ]
+    expect(darkShadows.length, 'four dark opaque directional drop-shadows').toBeGreaterThanOrEqual(
+      4,
+    )
+    for (const m of darkShadows) {
+      expect(Number(m[1]), 'red dark').toBeLessThan(40)
+      expect(Number(m[2]), 'green dark').toBeLessThan(40)
+      expect(Number(m[3]), 'blue dark').toBeLessThan(40)
+      expect(Number(m[4]), 'outline alpha opaque').toBeGreaterThanOrEqual(0.75)
+    }
+    expect(gfxCss).toMatch(
+      /\.fa\[data-g\]\s+\.fa-title\s*\{\s*--hr:\s*calc\(var\(--tfs,\s*var\(--fs\)\)\s*\*\s*0\.03\)/,
+    )
+
+    for (const d of characters) {
+      const a = previewAlert(d, 'follow') as RenderedAlert
+      const built = draw(a)
+      built.still(1800)
+      const root = built.host.shadowRoot!
+      const card = root.querySelector<HTMLElement>('.fa')!
+      const title = root.querySelector<HTMLElement>('.fa-title')!
+      const words = Array.from(root.querySelectorAll<HTMLElement>('.fa-title .w'))
+      const hlWords = Array.from(root.querySelectorAll<HTMLElement>('.fa-title .w.hl'))
+      const chars = Array.from(root.querySelectorAll<HTMLElement>('.fa-title .ch'))
+
+      expect(card.dataset.g, d.id).toBe(d.id.replace('builtin.', ''))
+      expect(card.style.getPropertyValue('--font'), d.id).toMatch(/Montserrat/)
+      expect(card.style.getPropertyValue('--tfs'), d.id).toBe('')
+      expect(title.textContent, d.id).toBe('NovaRiver just followed!')
+      expect(title.textContent, d.id).not.toContain('…')
+      expect(
+        words.map((w) => w.textContent),
+        d.id,
+      ).toEqual(['NovaRiver', 'just', 'followed!'])
+      expect(
+        hlWords.map((w) => w.textContent),
+        d.id,
+      ).toEqual(['NovaRiver'])
+      expect(chars.map((c) => c.textContent).join(''), d.id).toBe('NovaRiverjustfollowed!')
+      expect(root.querySelectorAll('.fa-title .fa-ellipsis'), d.id).toHaveLength(0)
+      built.destroy()
+    }
+  })
+
   it('Sparky reacts to the kind of event, not the platform’s word for it', () => {
     for (const k of EVENT_KEYS) expect(graphicEvent(k), k).toBe(CHARACTER_EVENT[k])
     expect(graphicEvent('nonsense')).toBe('follow')

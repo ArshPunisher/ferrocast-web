@@ -138,4 +138,150 @@ test.describe('Character tile cards', () => {
     )
     expect(motionIssues).toEqual([])
   })
+
+  test('all character tiles and live preview keep Montserrat, dark outline, full message, and stay within bounds', async ({
+    page,
+  }) => {
+    await open(page, 'alerts/follow')
+    const group = page.getByRole('radiogroup', { name: 'Character' })
+    const radios = group.getByRole('radio')
+    await expect(radios).toHaveCount(8)
+    await expect.poll(() => group.locator('figure .fc-design-host').count()).toBe(8)
+    const montserratLoaded = await page.evaluate(async () => {
+      await document.fonts.load('800 56px Montserrat', 'NovaRiver just followed!')
+      await document.fonts.ready
+      return [...document.fonts].some(
+        (f) => f.family.replace(/["']/g, '') === 'Montserrat' && f.status === 'loaded',
+      )
+    })
+    expect(montserratLoaded, 'Montserrat webfont loaded').toBe(true)
+
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const settled = (host: Element | null) => {
+            const title = host?.shadowRoot?.querySelector('.fa-title')
+            if (!title) return false
+            const chars = Array.from(title.querySelectorAll<HTMLElement>('.ch'))
+            return (
+              chars.length > 0 && chars.every((c) => parseFloat(getComputedStyle(c).opacity) > 0.9)
+            )
+          }
+          const mainHost = document.querySelector('[aria-label$="alert preview"] .fc-design-host')
+          const btns = Array.from(
+            document.querySelectorAll<HTMLElement>(
+              '[role="radiogroup"][aria-label="Character"] [role="radio"]',
+            ),
+          )
+          return (
+            settled(mainHost) &&
+            btns.length === 8 &&
+            btns.every((b) => settled(b.querySelector('.fc-design-host')))
+          )
+        }),
+      )
+      .toBe(true)
+
+    const snapshot = await page.evaluate(() => {
+      const inspectTitle = (host: Element | null) => {
+        const sr = host?.shadowRoot
+        const card = sr?.querySelector<HTMLElement>('.fa')
+        const title = sr?.querySelector<HTMLElement>('.fa-title')
+        if (!card || !title) return null
+        const cs = getComputedStyle(title)
+        const isDarkOpaqueColor = (colorStr: string) => {
+          const m = colorStr.match(
+            /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)$/,
+          )
+          if (!m) return false
+          const r = Number(m[1])
+          const g = Number(m[2])
+          const b = Number(m[3])
+          const a = m[4] === undefined ? 1 : Number(m[4])
+          return r < 50 && g < 50 && b < 50 && a >= 0.75
+        }
+        const strokeWidth = parseFloat(cs.webkitTextStrokeWidth || '0') || 0
+        const hasDarkStroke = strokeWidth > 0 && isDarkOpaqueColor(cs.webkitTextStrokeColor)
+        const hardShadows = [
+          ...cs.filter.matchAll(
+            /drop-shadow\((rgba?\([^)]*\))\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px\)/g,
+          ),
+        ]
+          .filter((m) => parseFloat(m[4]!) === 0 && isDarkOpaqueColor(m[1]!))
+          .map((m) => ({ x: parseFloat(m[2]!), y: parseFloat(m[3]!) }))
+        const hasFourWayShadow =
+          hardShadows.some((s) => s.x < 0) &&
+          hardShadows.some((s) => s.x > 0) &&
+          hardShadows.some((s) => s.y < 0) &&
+          hardShadows.some((s) => s.y > 0)
+        const chars = Array.from(title.querySelectorAll<HTMLElement>('.ch'))
+        return {
+          graphic: card.dataset.g ?? '',
+          text: (title.textContent ?? '').replace(/\s+/g, ' ').trim(),
+          hlCount: title.querySelectorAll('.w.hl').length,
+          charCount: chars.length,
+          allVisible:
+            chars.length > 0 && chars.every((c) => parseFloat(getComputedStyle(c).opacity) > 0.9),
+          font: cs.fontFamily,
+          hasOutlineStyle: hasFourWayShadow || hasDarkStroke,
+          titleRect: title.getBoundingClientRect().toJSON(),
+        }
+      }
+
+      const stage = document.querySelector('[aria-label$="alert preview"]')
+      const mainHost = stage?.querySelector('.fc-design-host') ?? null
+      const tiles = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          '[role="radiogroup"][aria-label="Character"] [role="radio"]',
+        ),
+      ).map((btn) => {
+        const fig = btn.querySelector('figure')!
+        return {
+          name: btn.getAttribute('aria-label'),
+          tileRect: btn.getBoundingClientRect().toJSON(),
+          figRect: fig.getBoundingClientRect().toJSON(),
+          title: inspectTitle(fig.querySelector('.fc-design-host')),
+        }
+      })
+
+      return { main: inspectTitle(mainHost), tiles }
+    })
+
+    expect(snapshot.main).not.toBeNull()
+    expect(snapshot.main!.text).toBe('NovaRiver just followed!')
+    expect(snapshot.main!.hlCount).toBeGreaterThanOrEqual(1)
+    expect(snapshot.main!.charCount).toBeGreaterThanOrEqual(10)
+    expect(snapshot.main!.allVisible).toBe(true)
+    expect(snapshot.main!.font).toMatch(/Montserrat/i)
+    expect(snapshot.main!.hasOutlineStyle).toBe(true)
+
+    expect(snapshot.tiles.length).toBeGreaterThanOrEqual(6)
+    expect(snapshot.tiles).toHaveLength(8)
+    for (const tile of snapshot.tiles) {
+      expect(tile.title, `${tile.name} missing rendered title`).not.toBeNull()
+      const t = tile.title!
+      expect(t.graphic, `${tile.name} graphic attribute`).toBeTruthy()
+      expect(t.text, `${tile.name} headline`).toBe('NovaRiver just followed!')
+      expect(t.text, `${tile.name} message trimmed`).not.toContain('…')
+      expect(t.hlCount, `${tile.name} highlighted name`).toBeGreaterThanOrEqual(1)
+      expect(t.charCount, `${tile.name} per-letter spans`).toBeGreaterThanOrEqual(10)
+      expect(t.allVisible, `${tile.name} visible letters`).toBe(true)
+      expect(t.font, `${tile.name} display font`).toMatch(/Montserrat/i)
+      expect(t.hasOutlineStyle, `${tile.name} outline style`).toBe(true)
+      expect(t.titleRect.width, `${tile.name} non-zero width`).toBeGreaterThan(0)
+      expect(t.titleRect.height, `${tile.name} non-zero height`).toBeGreaterThan(0)
+      expect(t.titleRect.left, `${tile.name} left in tile`).toBeGreaterThanOrEqual(
+        tile.tileRect.left - 0.5,
+      )
+      expect(t.titleRect.right, `${tile.name} right in tile`).toBeLessThanOrEqual(
+        tile.tileRect.right + 0.5,
+      )
+      expect(t.titleRect.top, `${tile.name} top in figure`).toBeGreaterThanOrEqual(
+        tile.figRect.top - 0.5,
+      )
+      expect(t.titleRect.bottom, `${tile.name} bottom in figure`).toBeLessThanOrEqual(
+        tile.figRect.bottom + 0.5,
+      )
+    }
+  })
 })
