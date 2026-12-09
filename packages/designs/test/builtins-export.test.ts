@@ -30,6 +30,7 @@ import {
   CORE_TAG,
   MAX_CATALOG_BYTES,
   OFFICIAL_CREATOR,
+  abilitiesForBuiltin,
   buildBuiltinsCatalogExport,
   exportBuiltinPack,
   extractDesignPalette,
@@ -103,6 +104,9 @@ describe('built-in designs cloud store export', () => {
     expect(built.catalog.generated_at).toBe(1_796_700_000_000)
     expect(built.catalog.creators).toEqual([OFFICIAL_CREATOR])
     expect(built.catalogBytes).toBeLessThanOrEqual(MAX_CATALOG_BYTES)
+    // Compact single-line JSON keeps all 100 core built-ins well under the 2 MiB catalog cap.
+    expect(built.catalogJson.trimEnd().includes('\n')).toBe(false)
+    expect(built.catalogBytes).toBeLessThan(built.prettyCatalogBytes)
     expect(built.prettyCatalogBytes).toBeGreaterThan(MAX_CATALOG_BYTES)
 
     const exportedIds = built.packs.map((p) => p.id)
@@ -129,6 +133,13 @@ describe('built-in designs cloud store export', () => {
       expect(item.creator_id).toBe(OFFICIAL_CREATOR.id)
       expect(item.license).toBe(BUILTIN_PACK_LICENSE)
       expect(item.sandboxed).toBe(false)
+      expect(item.core).toBe(true)
+      expect(item.schema_version).toBe(pack.exportedDesign.schema)
+      expect(item.abilities).toEqual(
+        usesCharacterGraphic(source)
+          ? [`design.v${pack.exportedDesign.schema}`, 'character.builtin.v1']
+          : [`design.v${pack.exportedDesign.schema}`],
+      )
       expect(item.featured).toBe(false)
       expect(item.assets).toEqual([])
       expect(readableStoreVersion(item.min_app_version)).toBe(true)
@@ -184,6 +195,8 @@ describe('built-in designs cloud store export', () => {
       expect(manifest['kind']).toBe(sourceDesign.kind)
       expect(manifest['name']).toBe(sourceDesign.name)
       expect(manifest['designs']).toBe(1)
+      expect(manifest['schema_version']).toBe(pack.exportedDesign.schema)
+      expect(manifest['abilities']).toEqual(item.abilities)
       expect(manifest['files']).toEqual({})
 
       const rawDesign = entries['designs/1.json']!
@@ -205,6 +218,12 @@ describe('built-in designs cloud store export', () => {
         expect(parsed.content.alert_design).toBe(
           sourceDesign.kind === 'theme' ? sourceDesign.content.alert_design : null,
         )
+        // preview.design keeps the real built-in brand layer intact for core: true items.
+        if (item.preview.design.kind === 'theme' && sourceDesign.kind === 'theme') {
+          expect(
+            item.preview.design.content.scenes.flatMap((s) => s.layers).some(isBrandLayer),
+          ).toBe(sourceDesign.content.scenes.flatMap((s) => s.layers).some(isBrandLayer))
+        }
       } else if (parsed.kind === 'scene') {
         expect(parsed.content.layers.some(isBrandLayer)).toBe(false)
       } else if (parsed.kind === 'widget') {
@@ -218,10 +237,13 @@ describe('built-in designs cloud store export', () => {
         }
       }
 
-      // JSON round-trip matches both preview.design and the unbranded source Design (deep equal).
+      // .ferrodesign stays unbranded for user export; preview.design stays the real built-in.
       const expected = expectedCleanedDesign(sourceDesign)
       expect(parsed).toEqual(expected)
-      expect(item.preview.design).toEqual(expected)
+      expect(item.preview.design.built_in).toBe(true)
+      expect(item.preview.design.branded).toBe(sourceDesign.branded)
+      expect(item.preview.design.origin).toEqual({ type: 'built_in', from: null })
+      expect(item.preview.design).toEqual(sourceDesign)
       expect(JSON.parse(JSON.stringify(parsed)) as Design).toEqual(parsed)
     }
   })
@@ -447,7 +469,11 @@ describe('built-in designs cloud store export', () => {
     if (v5Alert.kind === 'alert') {
       v5Alert.content.events.follow!.variations[0]!.look.text_width = 'wide'
       expect(minAppVersionForBuiltin(v5Alert)).toBe('4.2.0')
+      const v5Exported = exportBuiltinPack(v5Alert)
+      expect(v5Exported.item.schema_version).toBe(5)
+      expect(v5Exported.item.abilities).toEqual(['design.v5', 'character.builtin.v1'])
     }
+    expect(abilitiesForBuiltin(sample, 1)).toEqual(['design.v1'])
 
     const badGraphicAlert = structuredClone(BUILTINS.find((d) => d.kind === 'alert')!)
     if (badGraphicAlert.kind === 'alert') {

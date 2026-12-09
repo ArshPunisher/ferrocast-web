@@ -14,6 +14,7 @@ import {
   type BuiltFerrodesignArchive,
   type Design,
   type DesignKind,
+  type DesignSchema,
   type EventKey,
   type LayerConfig,
   type MotionTag,
@@ -89,6 +90,9 @@ export interface BuiltinCatalogItem {
   readonly tags: readonly string[]
   readonly license: string
   readonly sandboxed: false
+  readonly core: true
+  readonly schema_version: number
+  readonly abilities: readonly string[]
   readonly alert_events?: readonly EventKey[]
   readonly featured: false
   readonly min_app_version: string
@@ -255,6 +259,25 @@ export function minAppVersionForBuiltin(design: Design): string {
   const exportedLike = design.built_in ? { ...design, built_in: false } : design
   const schema = requiredDesignSchema(exportedLike)
   return SCHEMA_MIN_APP_VERSION[schema]
+}
+
+const ABILITY_SLUG_RE = /^[a-z0-9_.-]{1,40}$/
+
+/** Capability slugs required to load this exported built-in in Ferrocast. */
+export function abilitiesForBuiltin(
+  design: Design,
+  schemaVersion: DesignSchema,
+): readonly string[] {
+  const abilities = [`design.v${schemaVersion}`]
+  if (usesCharacterGraphic(design)) {
+    abilities.push('character.builtin.v1')
+  }
+  for (const slug of abilities) {
+    if (!ABILITY_SLUG_RE.test(slug)) {
+      throw new Error(`builtin "${design.id}": invalid ability slug "${slug}"`)
+    }
+  }
+  return abilities
 }
 
 function sceneHasFx(scenes: readonly Scene[]): boolean {
@@ -519,7 +542,14 @@ export function exportBuiltinPack(
     MAX_STORE_SUBLINE_LEN,
   )
 
-  const minAppVersion = validateCatalogVersion('min_app_version', minAppVersionForBuiltin(design))
+  const schemaVersion = requiredDesignSchema(
+    design.built_in ? { ...design, built_in: false } : design,
+  )
+  const minAppVersion = validateCatalogVersion(
+    'min_app_version',
+    SCHEMA_MIN_APP_VERSION[schemaVersion],
+  )
+  const abilities = abilitiesForBuiltin(design, schemaVersion)
 
   const archive = buildFerrodesignArchive({
     name: title,
@@ -528,6 +558,8 @@ export function exportBuiltinPack(
     appVersion: minAppVersion,
     createdAt: 0,
     preserveIds: true,
+    schemaVersion,
+    abilities,
     media: [],
   })
 
@@ -538,6 +570,22 @@ export function exportBuiltinPack(
   const problem = validateDesign(exportedDesign)
   if (problem !== null) {
     throw new Error(`builtin "${design.id}": exported design failed validation: ${problem}`)
+  }
+
+  // Core catalog items serve `GET /designs` directly via `preview.design`, so keep them as real
+  // built-in `Design` records (`built_in: true`, `branded` & brand layer intact, `origin: built_in`).
+  // Existing 4.1.x engines also reject `built_in || branded` on `preview.design`, preventing 100
+  // duplicate cards in pre-4.2 releases while `.ferrodesign` stays unbranded.
+  const previewDesign: Design = {
+    ...structuredClone(design),
+    built_in: true,
+    pro: false,
+    origin: { type: 'built_in', from: null },
+  }
+  previewDesign.schema = requiredDesignSchema(previewDesign)
+  const previewProblem = validateDesign(previewDesign)
+  if (previewProblem !== null) {
+    throw new Error(`builtin "${design.id}": preview design failed validation: ${previewProblem}`)
   }
 
   const sha256 = createHash('sha256').update(archive.bytes).digest('hex')
@@ -558,6 +606,9 @@ export function exportBuiltinPack(
     tags: buildBuiltinTags(design),
     license,
     sandboxed: false,
+    core: true,
+    schema_version: exportedDesign.schema,
+    abilities,
     ...(alertEvents ? { alert_events: alertEvents } : {}),
     featured: false,
     min_app_version: minAppVersion,
@@ -582,7 +633,7 @@ export function exportBuiltinPack(
       headline,
       subline,
       ...(layersHint !== undefined ? { layers_hint: layersHint } : {}),
-      design: exportedDesign,
+      design: previewDesign,
     },
   }
 
