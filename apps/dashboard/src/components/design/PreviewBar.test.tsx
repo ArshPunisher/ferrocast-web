@@ -94,4 +94,23 @@ describe('PreviewBar backdrop swatches', () => {
       'Real size (as on stream)',
     ])
   })
+
+  it('gives every swatch (selected and unselected) distinct focus-visible ring classes', () => {
+    const { host } = renderBar('bright')
+    const swatches = [
+      ...host.querySelectorAll<HTMLButtonElement>('[role="group"][aria-labelledby] button'),
+    ]
+    expect(swatches).toHaveLength(8)
+
+    const selected = swatches[0]!
+    expect(selected.getAttribute('aria-label')).toBe('Backdrop Bright snow')
+    expect(selected.className).toContain('outline-accent-text')
+    expect(selected.className).toContain('focus-visible:outline-offset-[4px]')
+    expect(selected.className).toContain('focus-visible:shadow-')
+
+    for (const unselected of swatches.slice(1)) {
+      expect(unselected.className).toContain('focus-visible:shadow-[var(--fc-focus)]')
+      expect(unselected.className).toContain('focus-visible:outline-none')
+    }
+  })
 })

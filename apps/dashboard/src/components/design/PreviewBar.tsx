@@ -116,7 +116,16 @@ export function PreviewBar({
   const dot = resolvedScene === 'colour' ? colour.toLowerCase() : null
   const custom =
     !mountain && (resolvedScene !== 'colour' || !BACKDROP_DOTS.some((d) => d.hex === dot))
-  const ring = 'outline outline-2 outline-offset-2 outline-accent-text'
+  // Selected swatches keep their offset selection ring; on keyboard focus they add an inner text
+  // ring and push the Arc halo outward so focus stays distinct on both selected and unselected swatches.
+  const swatchClass = (selected: boolean, bordered = true) =>
+    cx(
+      'fc-press size-6 shrink-0 rounded-full max-[899px]:size-8',
+      bordered && 'border border-line-strong',
+      selected
+        ? 'outline outline-2 outline-offset-2 outline-accent-text focus-visible:outline-2 focus-visible:outline-offset-[4px] focus-visible:outline-accent-text focus-visible:shadow-[0_0_0_1.5px_var(--fc-surface-1),0_0_0_3px_var(--fc-text)]'
+        : 'focus-visible:outline-none focus-visible:shadow-[var(--fc-focus)]',
+    )
   return (
     <div
       data-testid="preview-bar"
@@ -140,10 +149,7 @@ export function PreviewBar({
               aria-pressed={mountain === b.id}
               onClick={() => onScene(b.id)}
               style={BACKDROP_SWATCH_STYLE[b.id]}
-              className={cx(
-                'fc-press size-6 shrink-0 rounded-full border border-line-strong max-[899px]:size-8',
-                mountain === b.id && ring,
-              )}
+              className={swatchClass(mountain === b.id)}
             />
           ))}
           {BACKDROP_DOTS.map((d) => (
@@ -158,10 +164,7 @@ export function PreviewBar({
                 onScene('colour')
               }}
               style={{ backgroundColor: d.hex }}
-              className={cx(
-                'fc-press size-6 shrink-0 rounded-full border border-line-strong max-[899px]:size-8',
-                dot === d.hex && ring,
-              )}
+              className={swatchClass(dot === d.hex)}
             />
           ))}
           <button
@@ -175,10 +178,7 @@ export function PreviewBar({
               background:
                 'conic-gradient(from 0deg, #ff3b30, #ffcc00, #34c759, #00c7ff, #5856d6, #ff2d92, #ff3b30)',
             }}
-            className={cx(
-              'fc-press size-6 shrink-0 rounded-full max-[899px]:size-8',
-              custom && !open && ring,
-            )}
+            className={swatchClass(custom && !open, false)}
           />
         </div>
         {open && (
