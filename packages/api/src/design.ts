@@ -1183,7 +1183,7 @@ export function requiredDesignSchema(d: Design): DesignSchema {
 export function intoUser<T extends Design>(
   d: T,
   id: string,
-  origin: { type: OriginKind; from: string | null },
+  origin: { type: OriginKind; from: string | null; source?: string | null },
   now: number,
 ): T {
   const c = stripDefaultTextBox(stripBrand(d))
