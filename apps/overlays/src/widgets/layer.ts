@@ -8,9 +8,11 @@
 // rotator (lines shown in turn) and a countdown. Unknown values are ignored, never passed on.
 
 import {
+  clockText,
   hasLinkToken as isTokenizedText,
   resolveLayerItems,
   resolveLayerText,
+  wordsText,
 } from '@ferrocast/api'
 import {
   COUNTDOWN_LOOKS,
@@ -71,22 +73,7 @@ const LETTER_ENTRANCE_MS = 560
 const letterStep = (count: number): number => Math.min(45, 900 / count)
 
 /** `{time}` for a countdown: m:ss, or h:mm:ss from an hour up. */
-export function clockText(secs: number): string {
-  const s = Math.max(0, Math.ceil(secs))
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const ss = String(s % 60).padStart(2, '0')
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${String(m).padStart(2, '0')}:${ss}`
-}
-
-/** `{time}` for the words look: "4 minutes", "1 minute", "45 seconds". */
-export function wordsText(secs: number): string {
-  const s = Math.max(0, Math.ceil(secs))
-  // Rounded up, as people say it: 1:30 left is "2 minutes".
-  if (s > 60) return `${Math.ceil(s / 60)} minutes`
-  if (s === 60) return '1 minute'
-  return s === 1 ? '1 second' : `${s} seconds`
-}
+export { clockText, wordsText }
 
 const resolveMediaUrl = (raw: unknown, ctx?: WidgetContext): string | null => {
   const ref = typeof raw === 'string' && isMediaRef(raw) ? raw : null

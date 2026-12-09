@@ -1,6 +1,7 @@
 // Applies overlay frames (API.md §6) to the DOM. Knows nothing about sockets, so the
 // dashboard can drive the same renderer for its previews.
 
+import { validateWidgetCustom } from '@ferrocast/api'
 import type {
   LabelTrainView,
   ChannelTotals,
@@ -28,6 +29,7 @@ import { EmoteWallWidget } from './widgets/emote-wall'
 import { ChatHighlightWidget } from './widgets/chat-highlight'
 import { CounterWidget } from './widgets/counter'
 import { LayerWidget, applyTransform } from './widgets/layer'
+import { CustomWidgetView } from './widgets/custom-widget'
 import { motionLayer } from './widgets/motion'
 import { applyWidgetStyle } from './design/style'
 
@@ -38,6 +40,8 @@ export interface OverlayRuntime {
   setVisible(v: boolean): void
   /** Replays the widget's configured enter/exit motion on the live canvas for preview. */
   previewWidgetMotion?(id: string): void
+  /** Applies preview-only token overrides from the dashboard inspector without touching live state. */
+  setWidgetTestVars?(varsByWidgetId: Record<string, Record<string, string>>): void
   /** Updates the library media resolver without tearing down the runtime or playing videos. */
   setMediaUrl(fn?: ((id: string) => string | null) | null): void
   destroy(): void
@@ -123,8 +127,16 @@ export function parseMusic(v: unknown): MusicNow | null {
   }
 }
 
+const customPayloadSig = (custom: unknown): string => {
+  try {
+    return JSON.stringify(custom ?? null)
+  } catch {
+    return ''
+  }
+}
+
 /** Layers that draw or play with the music get their own view; a type change rebuilds it. */
-const viewKind = (w: Widget): string => {
+const nativeViewKind = (w: Widget): string => {
   const t = w.kind === 'layer' ? (w.config as { type?: unknown } | undefined)?.type : null
   return t === 'fx' || t === 'music' || t === 'sound' ? `layer:${t}` : w.kind
 }
@@ -268,6 +280,8 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
   syncMotion()
   mq?.addEventListener?.('change', syncMotion)
   let mediaUrlFn: ((id: string) => string | null) | undefined = opts.mediaUrl
+  let testVarsById: Record<string, Record<string, string>> = {}
+  const customFailedSig = new Map<string, string>()
   const ctx: WidgetContext = {
     send: (d) => opts.send?.(d),
     audio: opts.audio ?? true,
@@ -276,9 +290,62 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
     lowMotion: low,
     visible: () => visible,
     ...(mediaUrlFn ? { mediaUrl: (id: string) => mediaUrlFn?.(id) ?? null } : {}),
+    testVarsFor: (widgetId: string) => testVarsById[widgetId] ?? null,
     get state() {
       return state
     },
+  }
+
+  const useCustomFor = (w: Widget): boolean => {
+    const custom = (w.config as { custom?: { enabled?: unknown } } | undefined)?.custom
+    if (!custom || custom.enabled !== true) return false
+    const sig = customPayloadSig(custom)
+    if (customFailedSig.get(w.id) === sig) return false
+    if (validateWidgetCustom(w.kind, custom) !== null) {
+      warnOnce(`widget '${w.id}': invalid custom code, falling back to default widget`)
+      return false
+    }
+    return true
+  }
+
+  const viewKindFor = (w: Widget): string =>
+    useCustomFor(w) ? `custom:${nativeViewKind(w)}` : nativeViewKind(w)
+
+  const buildViewFor = (w: Widget, kind: string): WidgetView | null => {
+    if (kind.startsWith('custom:')) {
+      return new CustomWidgetView(w, ctx, (widgetId) => {
+        const failedWidget = overlay?.widgets.find((x) => x.id === widgetId)
+        if (!failedWidget) return
+        const custom = (failedWidget.config as { custom?: unknown } | undefined)?.custom
+        customFailedSig.set(widgetId, customPayloadSig(custom))
+        const cur = views.get(widgetId)
+        if (!cur) return
+        const nativeKind = nativeViewKind(failedWidget)
+        const nextView = build(failedWidget, ctx, !opts.send, () => pumpTts())
+        clearAnim(cur)
+        const prevNode = cur.view.el
+        const parent = prevNode.parentNode
+        const after = prevNode.nextSibling
+        cur.view.destroy()
+        if (!nextView) {
+          views.delete(widgetId)
+          return
+        }
+        const entry: TrackedView = {
+          kind: nativeKind,
+          view: nextView,
+          hidden: cur.hidden,
+          animTimer: null,
+        }
+        views.set(widgetId, entry)
+        dress(nextView.el, failedWidget)
+        if (parent) parent.insertBefore(nextView.el, after)
+        if (!visible) nextView.onVisibility?.(false)
+        nextView.onSnapshot?.()
+        fit()
+      })
+    }
+    return build(w, ctx, !opts.send, () => pumpTts())
   }
 
   let ro: ResizeObserver | null = null
@@ -325,12 +392,18 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
         clearAnim(entry)
         entry.view.destroy()
         views.delete(id)
+        customFailedSig.delete(id)
       }
     }
     let idx = 0
     for (const w of byId.values()) {
+      const custom = (w.config as { custom?: { enabled?: unknown } } | undefined)?.custom
+      const prevFailed = customFailedSig.get(w.id)
+      if (prevFailed !== undefined && (!custom || custom.enabled !== true || customPayloadSig(custom) !== prevFailed)) {
+        customFailedSig.delete(w.id)
+      }
       const cur = views.get(w.id)
-      const kind = viewKind(w)
+      const kind = viewKindFor(w)
       const nextHidden = w.hidden === true
       let node: HTMLElement
       let builtView: WidgetView | null = null
@@ -353,7 +426,7 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
       } else {
         if (cur) clearAnim(cur)
         cur?.view.destroy()
-        const v = build(w, ctx, !opts.send, () => pumpTts())
+        const v = buildViewFor(w, kind)
         if (!v) {
           views.delete(w.id)
           continue
@@ -684,6 +757,10 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
       } else if (hasExit) {
         startExit(entry, false, isLowMotion)
       }
+    },
+    setWidgetTestVars(varsByWidgetId) {
+      testVarsById = varsByWidgetId
+      each((w) => w.onState?.())
     },
     setMediaUrl(fn) {
       if (fn) {

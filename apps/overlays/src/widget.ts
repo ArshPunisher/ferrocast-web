@@ -19,6 +19,8 @@ export interface WidgetContext {
   visible?(): boolean
   /** Where a library media id loads from, when the page cannot use the overlay's own `media/<id>`. */
   mediaUrl?(id: string): string | null
+  /** Dashboard preview overrides keyed by token name for the given widget id. */
+  testVarsFor?(widgetId: string): Record<string, string> | null
   /** The latest merged state from snapshot + `state` frames. */
   readonly state: OverlayState
 }

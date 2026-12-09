@@ -79,7 +79,7 @@ export function validateCustomRenderPayload(
   }
 }
 
-function randomNonce(): string {
+export function randomNonce(): string {
   const b = new Uint8Array(16)
   crypto.getRandomValues(b)
   return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
@@ -89,16 +89,35 @@ function attrEscape(v: string): string {
   return v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 }
 
-/** The frame's page when the host has no `/alert-sandbox` route: same bootstrap, same rules. */
-export function buildSandboxSrcdoc(parentOrigin: string, nonce = randomNonce()): string {
+/** Wraps a sandbox bootstrap script in the shared CSP + inert root document shell. */
+export function buildSrcdocHtml(
+  parentOrigin: string,
+  scriptSource: string,
+  nonce = randomNonce(),
+): string {
   const csp = customAlertCsp(nonce)
   return (
     `<!doctype html><html data-parent="${attrEscape(parentOrigin || '')}"><meta charset="utf-8">` +
     `<meta http-equiv="Content-Security-Policy" content="${attrEscape(csp)}">` +
     '<style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:transparent;display:flex;align-items:center;justify-content:center}#fc-custom-root{width:100%;height:100%;display:flex;align-items:center;justify-content:center;position:relative}</style>' +
     '<style id="fc-custom-style"></style><div id="fc-custom-root" role="status" aria-live="polite"></div>' +
-    `<script nonce="${nonce}">${bootstrapSource.replace(/<\/script/gi, '<\\/script')}</script></html>`
+    `<script nonce="${nonce}">${scriptSource.replace(/<\/script/gi, '<\\/script')}</script></html>`
   )
+}
+
+/** Engine-served sandbox route when CSP disallows inline `srcdoc` scripts (returns `null` in demo/Vite). */
+export function engineSandboxPath(): string | null {
+  const engineSandbox =
+    typeof document !== 'undefined' ? document.documentElement?.dataset?.fcSandbox : undefined
+  const isOverlayEngineRoute =
+    typeof location !== 'undefined' && location.pathname.startsWith('/o/')
+  if (engineSandbox && engineSandbox.startsWith('/')) return engineSandbox
+  return isOverlayEngineRoute ? '/alert-sandbox' : null
+}
+
+/** The frame's page when the host has no `/alert-sandbox` route: same bootstrap, same rules. */
+export function buildSandboxSrcdoc(parentOrigin: string, nonce = randomNonce()): string {
+  return buildSrcdocHtml(parentOrigin, bootstrapSource, nonce)
 }
 
 /**
@@ -145,17 +164,8 @@ export function mountSandboxedAlert(
   window.addEventListener('message', onMessage)
   iframe.addEventListener('load', onLoad)
 
-  const engineSandbox =
-    typeof document !== 'undefined' ? document.documentElement?.dataset?.fcSandbox : undefined
-  const isOverlayEngineRoute =
-    typeof location !== 'undefined' && location.pathname.startsWith('/o/')
   const here = typeof location !== 'undefined' ? location.origin : ''
-  const sandboxPath =
-    engineSandbox && engineSandbox.startsWith('/')
-      ? engineSandbox
-      : isOverlayEngineRoute
-        ? '/alert-sandbox'
-        : null
+  const sandboxPath = engineSandboxPath()
   if (sandboxPath) {
     iframe.src = `${sandboxPath}?origin=${encodeURIComponent(here)}`
   } else {
