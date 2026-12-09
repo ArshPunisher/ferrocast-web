@@ -297,6 +297,8 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
   }
 
   const useCustomFor = (w: Widget): boolean => {
+    // Alerts widgets own alert sound/TTS playback and per-alert custom sandboxing via AlertsWidget.
+    if (w.kind === 'alerts') return false
     const custom = (w.config as { custom?: { enabled?: unknown } } | undefined)?.custom
     if (!custom || custom.enabled !== true) return false
     const sig = customPayloadSig(custom)

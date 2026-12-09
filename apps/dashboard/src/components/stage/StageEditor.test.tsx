@@ -2899,7 +2899,7 @@ describe('StageEditor', () => {
     window.localStorage.clear()
   })
 
-  it('adds Code tab on widgets/layers, edits custom CSS, hides on locked brand mark, and enforces remote read-only', async () => {
+  it('adds Code tab on widgets/layers except alerts, edits custom CSS, hides on locked brand mark, and enforces remote read-only', async () => {
     const ov = makeOverlay([
       {
         id: 'al-1',
@@ -2909,6 +2909,15 @@ describe('StageEditor', () => {
         w: 400,
         h: 200,
         config: { theme: 'molten', rule_ids: null },
+      },
+      {
+        id: 'txt-1',
+        kind: 'layer',
+        x: 40,
+        y: 260,
+        w: 320,
+        h: 100,
+        config: { type: 'text', text: 'Live Now', color: '#ffffff' },
       },
       {
         id: 'mark-1',
@@ -2925,16 +2934,24 @@ describe('StageEditor', () => {
     await act(async () => root!.render(<h.Harness />))
     await flush()
 
-    // Non-styleable alerts widget shows Layout | Code tabs
+    const inspector = h.host.querySelector<HTMLElement>('aside[aria-label="Inspector"]')!
+
+    // Primary alerts widget does not expose Code tab so alert sound/TTS playback cannot be bypassed
     const alertsBox = h.host.querySelector<HTMLElement>('[data-widget-id="al-1"]')!
     await act(async () => {
       alertsBox.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
     })
-    const inspector = h.host.querySelector<HTMLElement>('aside[aria-label="Inspector"]')!
-    const alertsTabs = [...inspector.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-    expect(alertsTabs.map((t) => t.textContent?.trim())).toEqual(['Layout', 'Code'])
+    expect(inspector.querySelectorAll('[role="tab"]')).toHaveLength(0)
 
-    await act(async () => alertsTabs[1]!.click())
+    // Non-styleable text layer shows Layout | Code tabs
+    const textBox = h.host.querySelector<HTMLElement>('[data-widget-id="txt-1"]')!
+    await act(async () => {
+      textBox.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    const textTabs = [...inspector.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+    expect(textTabs.map((t) => t.textContent?.trim())).toEqual(['Layout', 'Code'])
+
+    await act(async () => textTabs[1]!.click())
     expect(inspector.textContent).toContain('No scripts')
     const enableSwitch = inspector.querySelector<HTMLButtonElement>('[role="switch"]')!
     await act(async () => enableSwitch.click())
@@ -2960,7 +2977,7 @@ describe('StageEditor', () => {
 
     // Phone/remote read-only shows Edit custom code on your PC note with disabled controls
     await act(async () => {
-      alertsBox.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+      textBox.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
     })
     await act(async () => {
       useLive.setState({
