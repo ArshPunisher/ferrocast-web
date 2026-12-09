@@ -98,7 +98,7 @@
   }
 
   function cssOk(css) {
-    if (css.length > MAX_CSS) return false
+    if (typeof css !== 'string' || css.length > MAX_CSS) return false
     if (css.indexOf('/*') !== -1 || css.indexOf('\\') !== -1) return false
     var l = css.toLowerCase()
     var bad = [
