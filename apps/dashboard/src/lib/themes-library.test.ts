@@ -601,3 +601,113 @@ describe('layouts', () => {
     expect(pickLayout([], null)).toBeNull()
   })
 })
+
+describe('4.2 cloud store library deduping, hints, and pulled tombstones', () => {
+  it('excludes core: true items so built-ins are never duplicated under store', () => {
+    const builtinTheme = themes[0]!
+    const lib = buildLibrary({
+      designs: [builtinTheme],
+      items: [
+        item(builtinTheme.id, {
+          core: true,
+          creator_id: 'ferrocast',
+          title: builtinTheme.name,
+          preview: {
+            palette: ['#101216', '#ffa424', '#33d4ff'],
+            style: builtinTheme.tags.style,
+            motion: builtinTheme.tags.motion,
+            design: builtinTheme,
+          },
+        }),
+        item('community-pack', { title: 'Community Pack' }),
+      ],
+      installed: [],
+    })
+    expect(lib.map((e) => [e.source, e.key])).toEqual([
+      ['store', 'store:community-pack'],
+      ['builtin', `design:${builtinTheme.id}`],
+    ])
+  })
+
+  it('derives scenes and alerts counts from hints when preview.design is omitted', () => {
+    const [withHints, withoutHints] = buildLibrary({
+      designs: [],
+      items: [
+        item('slim-community', {
+          alert_events: ['follow', 'tip'],
+          preview: {
+            palette: ['#101216', '#ffa424', '#33d4ff'],
+            style: 'bold',
+            motion: 'lively',
+            scenes_hint: 5,
+            has_alerts: true,
+            design: null,
+          },
+        }),
+        item('minimal-community', {
+          preview: {
+            palette: ['#101216', '#ffa424', '#33d4ff'],
+            style: 'minimal',
+            motion: 'still',
+            design: null,
+          },
+        }),
+      ],
+      installed: [],
+    })
+    expect(withHints?.scenes).toBe(5)
+    expect(withHints?.alerts).toBe(true)
+    expect(withoutHints?.scenes).toBeNull()
+    expect(withoutHints?.alerts).toBe(false)
+  })
+
+  it('shows pulled installed themes with removed state + uninstall action without leaking into mine', () => {
+    const installedCopy = theme('copy-1', 'Removed Pack')
+    const alertDesign: Design = {
+      schema: 1,
+      id: 'alert-only-1',
+      name: 'Removed Alert',
+      description: '',
+      tags: { style: 'bold', motion: 'still' },
+      pro: false,
+      built_in: false,
+      branded: false,
+      origin: { type: 'import', from: 'store:pulled-alert' },
+      kind: 'alert',
+      content: { events: {} },
+      created_at: 0,
+      updated_at: 0,
+    }
+    const lib = buildLibrary({
+      designs: [installedCopy, alertDesign],
+      items: [],
+      installed: [
+        installedRow('pulled-theme', ['copy-1'], {
+          title: 'Pulled Theme',
+          pulled_reason: 'Removed due to a display bug',
+        }),
+        installedRow('pulled-alert', ['alert-only-1'], {
+          title: 'Pulled Alert',
+        }),
+      ],
+      pulled: [
+        { id: 'pulled-theme', reason: 'Removed due to a display bug', pulled_at: 10 },
+        { id: 'pulled-alert', reason: 'Alert removed', pulled_at: 11 },
+      ],
+    })
+
+    expect(lib).toHaveLength(1)
+    const entry = lib[0]!
+    expect(entry.source).toBe('store')
+    expect(entry.state).toBe('pulled')
+    expect(entry.pulledReason).toBe('Removed due to a display bug')
+    expect(entry.installed?.item_id).toBe('pulled-theme')
+    expect(entry.design?.id).toBe('copy-1')
+    expect(actionOf(entry)).toBe('uninstall')
+    expect(badgeOf(entry)).toEqual(['Removed'])
+    const [builtinEntry] = buildLibrary({ designs: [themes[0]!], items: [], installed: [] })
+    expect(sortEntries([builtinEntry!, entry], 'featured').map((e) => e.key)[0]).toBe(
+      `store:pulled-theme`,
+    )
+  })
+})

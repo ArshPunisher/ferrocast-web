@@ -152,6 +152,59 @@ describe('What you get', () => {
     })
     expect(whatYouGet(it).map((t) => t.title)).toContain('Sandboxed')
   })
+
+  it('derives What you get from scenes_hint, has_alerts, and WebP shots when preview.design is omitted', () => {
+    const asset = (name: string, ch: string) => ({
+      name,
+      url: `assets/${name}`,
+      sha256: ch.repeat(64),
+      size: 128,
+      mime: 'image/webp',
+      role: 'preview' as const,
+    })
+    const slimTheme = item({
+      id: 'slim-theme',
+      kind: 'theme',
+      alert_events: ['follow', 'tip'],
+      assets: [
+        asset('landscape-starting_soon.webp', 'a'),
+        asset('landscape-in_game.webp', 'b'),
+        asset('landscape-alert.webp', 'c'),
+        asset('vertical-starting_soon.webp', 'd'),
+      ],
+      preview: {
+        palette: ['#000', '#111', '#222'],
+        style: 'bold',
+        motion: 'lively',
+        scenes_hint: 5,
+        has_alerts: true,
+        design: null,
+      },
+    })
+    const themeTiles = whatYouGet(slimTheme)
+    expect(themeTiles).toEqual([
+      { icon: 'scenes', title: '5 scenes', note: 'Start, game' },
+      { icon: 'alerts', title: 'Alerts', note: 'Follow and Tip' },
+      { icon: 'vertical', title: 'Vertical too', note: 'For Shorts and TikTok' },
+    ])
+
+    const slimAlert = item({
+      id: 'slim-alert',
+      kind: 'alert',
+      alert_events: ['follow', 'sub'],
+      assets: [asset('vertical-alert.webp', 'e')],
+      preview: {
+        palette: ['#000', '#111', '#222'],
+        style: 'bold',
+        motion: 'lively',
+        design: null,
+      },
+    })
+    expect(whatYouGet(slimAlert)).toEqual([
+      { icon: 'alerts', title: 'Alerts', note: 'Follow and Sub' },
+      { icon: 'vertical', title: 'Vertical too', note: 'For Shorts and TikTok' },
+    ])
+  })
 })
 
 describe('Runs smooth on this PC', () => {
