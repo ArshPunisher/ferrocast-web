@@ -283,8 +283,7 @@ function alertFieldMessages(varName: string): FieldValidationMessages {
       `Variation '${varName}': field '${key}' label must be 1 to ${MAX_FIELD_LABEL_LEN} characters.`,
     badNumberBound: (_i, key, bound) =>
       `Variation '${varName}': field '${key}' ${bound} must be finite.`,
-    minExceedsMax: (_i, key) =>
-      `Variation '${varName}': field '${key}' min cannot exceed max.`,
+    minExceedsMax: (_i, key) => `Variation '${varName}': field '${key}' min cannot exceed max.`,
     badSelectCount: (_i, key) =>
       `Variation '${varName}': field '${key}' select fields need 1 to ${MAX_SELECT_OPTIONS} options.`,
     badSelectOption: (_i, key) =>
