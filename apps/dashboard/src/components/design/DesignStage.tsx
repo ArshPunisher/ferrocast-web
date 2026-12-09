@@ -296,11 +296,12 @@ export function DesignStage({
         return
       }
       const rc = card.getBoundingClientRect()
+      // Measure .fa and its layout slots/text, not inner SVGs: sparky-peeks uses 220x240 SVGs
+      // inside a 220x152 .peek box clipped at bottom 0, so raw SVG rects pull cy downward.
       const parts = [
         card,
         ...Array.from(
-          shadowRoot?.querySelectorAll<Element>('.fa-media, .fa-media svg, .fa-title, .fa-body') ??
-            [],
+          shadowRoot?.querySelectorAll<Element>('.fa-media, .fa-text, .fa-title, .fa-body') ?? [],
         ),
       ]
       let minL = Infinity

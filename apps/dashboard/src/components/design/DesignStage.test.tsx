@@ -366,6 +366,83 @@ describe('DesignStage: the card is measured again when a web font arrives', () =
     }
   })
 
+  it('ignores clipped inner SVG overflow in .fa-media (sparky-peeks) so the card stays vertically centred', async () => {
+    const stageW = 606
+    const stageH = 419
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+
+    const origRect = Element.prototype.getBoundingClientRect
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(stageW)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(stageH)
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.classList.contains('fa-stage')) return new DOMRect(0, 0, 800, 450)
+      // Card sits at y = 416..620 (vertical midpoint 518) in the 1920x1080 scene.
+      if (this.classList.contains('fa')) return new DOMRect(664, 416, 592, 204)
+      if (this.classList.contains('fa-media')) return new DOMRect(852, 416, 216, 149)
+      // Sparky peeks renders 220x240 SVGs clipped at 220/152 inside .pk-clip; their DOM rect extends past .fa.
+      if (this.tagName.toLowerCase() === 'svg') return new DOMRect(852, 416, 216, 236)
+      if (this.classList.contains('fa-text')) return new DOMRect(664, 566, 592, 54)
+      if (this.classList.contains('fa-title')) return new DOMRect(671, 566, 578, 54)
+      return origRect.call(this)
+    })
+
+    nextShadowInit = (h) => {
+      const sr = h.attachShadow({ mode: 'open' })
+      const stg = document.createElement('div')
+      stg.className = 'fa-stage'
+      const card = document.createElement('div')
+      card.className = 'fa'
+      const media = document.createElement('div')
+      media.className = 'fa-media'
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      svg.setAttribute('class', 'sk')
+      media.appendChild(svg)
+      const text = document.createElement('div')
+      text.className = 'fa-text'
+      const title = document.createElement('div')
+      title.className = 'fa-title'
+      text.appendChild(title)
+      card.append(media, text)
+      stg.appendChild(card)
+      sr.appendChild(stg)
+    }
+
+    const baseAlertLook = (alert.design as unknown as { look: Record<string, unknown> }).look
+    const peekAlert = {
+      ...alert,
+      design: {
+        look: {
+          ...baseAlertLook,
+          outline: 3,
+          font: { size: 56 },
+          media: { kind: 'graphic', graphic: 'sparky-peeks' },
+        },
+      },
+    } as unknown as RenderedAlert
+
+    try {
+      await act(async () => {
+        root!.render(<DesignStage alert={peekAlert} real still framing="zoom" fill />)
+      })
+
+      const scaledBox = host.querySelector<HTMLElement>('figure > div > div[style*="scale("]')
+      const m = /translate\(([^p]+)px,\s*([^p]+)px\)\s*scale\(([^)]+)\)/.exec(
+        scaledBox?.style.transform ?? '',
+      )
+      expect(m, scaledBox?.style.transform).not.toBeNull()
+      const ty = Number(m![2])
+      const k = Number(m![3])
+      // Rendered vertical midpoint of .fa (scene cy = 518) must match stageH / 2.
+      expect(Math.abs(ty + 518 * k - stageH / 2)).toBeLessThan(0.5)
+    } finally {
+      nextShadowInit = null
+      vi.restoreAllMocks()
+    }
+  })
+
   it('a stage that is not real (a thumbnail) does not listen', async () => {
     const fonts = new EventTarget()
     const add = vi.spyOn(fonts, 'addEventListener')
