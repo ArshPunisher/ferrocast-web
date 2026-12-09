@@ -411,7 +411,7 @@ export function SidebarAccount({
   view: AccountView
   /** Pro on this PC (its own or the account's). */
   pro: boolean
-  /** "Pro, yearly" for this PC's Pro, when the account itself doesn't say. */
+  /** "Pro, yearly" from the resolved Pro view; falls back to the account's plan when null. */
   planLine: string | null
   utils: Utils
 }) {
@@ -498,8 +498,7 @@ export function SidebarAccount({
     )
 
   const name = accountName(view.account)
-  const line =
-    pro && view.pro?.active ? accountPlanLine(view) : pro ? (planLine ?? 'Pro') : 'Free plan'
+  const line = pro ? (planLine ?? (view.pro?.active ? accountPlanLine(view) : 'Pro')) : 'Free plan'
   return (
     <div
       className="flex flex-col gap-2"
