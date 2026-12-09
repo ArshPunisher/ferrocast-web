@@ -3,7 +3,7 @@
 // with undo (44), and the Character grid's tiles show finished words (42).
 
 import { expect, test, type Page } from '@playwright/test'
-import { layoutSettled, open } from './helpers'
+import { layoutSettled, open, tabKey } from './helpers'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -264,7 +264,7 @@ test.describe('Character grid tiles show finished words', () => {
 })
 
 test.describe('Resizable side drawers', () => {
-  test('drags both handles within bounds, preserves >= 480px centre preview, and remembers widths', async ({
+  test('drags both handles within bounds, preserves stage share and >= 380px centre preview, and remembers widths', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -280,53 +280,54 @@ test.describe('Resizable side drawers', () => {
     await expect(leftHandle).toBeVisible()
     await expect(rightHandle).toBeVisible()
     await expect(leftHandle).toHaveAttribute('aria-orientation', 'vertical')
-    await expect(leftHandle).toHaveAttribute('aria-valuemin', '240')
-    await expect(leftHandle).toHaveAttribute('aria-valuenow', '240')
-    await expect(rightHandle).toHaveAttribute('aria-valuemin', '320')
-    await expect(rightHandle).toHaveAttribute('aria-valuemax', '560')
+    await expect(leftHandle).toHaveAttribute('aria-valuemin', '200')
+    await expect(leftHandle).toHaveAttribute('aria-valuemax', '360')
+    await expect(leftHandle).toHaveAttribute('aria-valuenow', '232')
+    await expect(rightHandle).toHaveAttribute('aria-valuemin', '300')
+    await expect(rightHandle).toHaveAttribute('aria-valuemax', '467')
     await expect(rightHandle).toHaveAttribute('aria-valuenow', '440')
 
-    // Drag left handle right by 80px -> 320px.
+    // Drag left handle right by 80px -> 312px (right adjusts to 431 to preserve 55% stage share).
     const lb = (await leftHandle.boundingBox())!
     await page.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2)
     await page.mouse.down()
     await page.mouse.move(lb.x + lb.width / 2 + 80, lb.y + lb.height / 2, { steps: 6 })
     await page.mouse.up()
-    await expect(leftHandle).toHaveAttribute('aria-valuenow', '320')
-    expect(Math.round((await events.boundingBox())!.width)).toBe(320)
+    await expect(leftHandle).toHaveAttribute('aria-valuenow', '312')
+    expect(Math.round((await events.boundingBox())!.width)).toBe(312)
 
-    // Drag right handle right by 100px -> narrows from 440 to 340, then left by 160px -> widens to 500.
+    // Drag right handle right by 100px -> narrows from 431 to 331, then left by 90px -> widens to 421.
     const rb = (await rightHandle.boundingBox())!
     await page.mouse.move(rb.x + rb.width / 2, rb.y + rb.height / 2)
     await page.mouse.down()
     await page.mouse.move(rb.x + rb.width / 2 + 100, rb.y + rb.height / 2, { steps: 6 })
     await page.mouse.up()
-    await expect(rightHandle).toHaveAttribute('aria-valuenow', '340')
+    await expect(rightHandle).toHaveAttribute('aria-valuenow', '331')
 
     const rb2 = (await rightHandle.boundingBox())!
     await page.mouse.move(rb2.x + rb2.width / 2, rb2.y + rb2.height / 2)
     await page.mouse.down()
-    await page.mouse.move(rb2.x + rb2.width / 2 - 160, rb2.y + rb2.height / 2, { steps: 6 })
+    await page.mouse.move(rb2.x + rb2.width / 2 - 90, rb2.y + rb2.height / 2, { steps: 6 })
     await page.mouse.up()
-    await expect(rightHandle).toHaveAttribute('aria-valuenow', '500')
-    expect(Math.round((await inspector.boundingBox())!.width)).toBe(500)
+    await expect(rightHandle).toHaveAttribute('aria-valuenow', '421')
+    expect(Math.round((await inspector.boundingBox())!.width)).toBe(421)
 
-    // Centre preview stays >= 480px and no horizontal overflow.
-    expect((await preview.boundingBox())!.width).toBeGreaterThanOrEqual(480)
+    // Centre preview stays >= 380px and no horizontal overflow.
+    expect((await preview.boundingBox())!.width).toBeGreaterThanOrEqual(380)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 
     // Persists across reload.
     await page.reload()
     await expect(page.getByRole('separator', { name: 'Resize the events column' })).toHaveAttribute(
       'aria-valuenow',
-      '320',
+      '312',
     )
     await expect(
       page.getByRole('separator', { name: 'Resize the inspector column' }),
-    ).toHaveAttribute('aria-valuenow', '500')
+    ).toHaveAttribute('aria-valuenow', '421')
   })
 
-  test('keyboard resizes both handles, re-clamps at 1280, and restores at 1440', async ({
+  test('keyboard resizes both handles, re-clamps at 1280 without losing saved width on drag, and restores at 1440', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -336,54 +337,65 @@ test.describe('Resizable side drawers', () => {
     const leftHandle = page.getByRole('separator', { name: 'Resize the events column' })
     const rightHandle = page.getByRole('separator', { name: 'Resize the inspector column' })
 
-    // Left handle keyboard arrows + Shift + Home.
+    // Left handle keyboard arrows + 48px Shift step.
     await leftHandle.focus()
     await page.keyboard.press('ArrowRight')
-    await expect(leftHandle).toHaveAttribute('aria-valuenow', '256')
+    await expect(leftHandle).toHaveAttribute('aria-valuenow', '248')
     await page.keyboard.press('Shift+ArrowRight')
     await expect(leftHandle).toHaveAttribute('aria-valuenow', '296')
     await page.keyboard.press('ArrowLeft')
     await expect(leftHandle).toHaveAttribute('aria-valuenow', '280')
 
-    // Right handle keyboard End/Home/ArrowLeft + double-click reset.
+    // Right handle keyboard Home/ArrowLeft/Shift+ArrowLeft/End.
     await rightHandle.focus()
     await page.keyboard.press('Home')
-    await expect(rightHandle).toHaveAttribute('aria-valuenow', '320')
+    await expect(rightHandle).toHaveAttribute('aria-valuenow', '300')
     await page.keyboard.press('ArrowLeft')
-    await expect(rightHandle).toHaveAttribute('aria-valuenow', '336')
+    await expect(rightHandle).toHaveAttribute('aria-valuenow', '316')
     await page.keyboard.press('Shift+ArrowLeft')
-    await expect(rightHandle).toHaveAttribute('aria-valuenow', '376')
+    await expect(rightHandle).toHaveAttribute('aria-valuenow', '364')
     await page.keyboard.press('End')
-    await expect(rightHandle).toHaveAttribute('aria-valuenow', '544')
+    await expect(rightHandle).toHaveAttribute('aria-valuenow', '445')
 
-    // Shrink to 1280x800: drawers re-clamp to keep centre >= 480 and zero horizontal overflow.
+    // Shrink to 1280x800: inspector re-clamps to 373 to keep 55% stage share and zero horizontal overflow.
     await page.setViewportSize({ width: 1280, height: 800 })
     await layoutSettled(page)
+    await expect(rightHandle).toHaveAttribute('aria-valuenow', '373')
+    await expect(leftHandle).toHaveAttribute('aria-valuemax', '360')
     const preview = page.getByRole('region', { name: 'Preview' })
     await expect
       .poll(async () => Math.round((await preview.boundingBox())!.width))
-      .toBeGreaterThanOrEqual(480)
+      .toBeGreaterThanOrEqual(380)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 
-    // Widening back to 1440x900 restores the saved widths (280 and 544).
+    // Dragging the squeezed right handle wider must not overwrite the larger saved 445 width.
+    const rb = (await rightHandle.boundingBox())!
+    await page.mouse.move(rb.x + rb.width / 2, rb.y + rb.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(rb.x + rb.width / 2 - 40, rb.y + rb.height / 2, { steps: 5 })
+    await page.mouse.up()
+    await expect(rightHandle).toHaveAttribute('aria-valuenow', '373')
+    expect(await page.evaluate(() => localStorage.getItem('fc-alerts-dock-right'))).toBe('445')
+
+    // Widening back to 1440x900 restores the saved widths (280 and 445).
     await page.setViewportSize({ width: 1440, height: 900 })
     await layoutSettled(page)
     await expect(leftHandle).toHaveAttribute('aria-valuenow', '280')
-    await expect(rightHandle).toHaveAttribute('aria-valuenow', '544')
+    await expect(rightHandle).toHaveAttribute('aria-valuenow', '445')
 
-    // Double-click resets to defaults (240 and 440).
+    // Double-click resets to defaults (232 and 440).
     await leftHandle.dblclick()
     await rightHandle.dblclick()
-    await expect(leftHandle).toHaveAttribute('aria-valuenow', '240')
+    await expect(leftHandle).toHaveAttribute('aria-valuenow', '232')
     await expect(rightHandle).toHaveAttribute('aria-valuenow', '440')
   })
 
-  test('has no horizontal overflow at 1024px/1280px/1440px and hides handles on stacked/mobile (<1024px) layouts', async ({
+  test('has no horizontal overflow at 1024px/1280px/1440px and hides handles on stacked/mobile (<1280px) layouts', async ({
     page,
   }) => {
     await page.addInitScript(() => {
-      localStorage.setItem('fc-alerts-dock-left', '420')
-      localStorage.setItem('fc-alerts-dock-right', '560')
+      localStorage.setItem('fc-alerts-dock-left', '360')
+      localStorage.setItem('fc-alerts-dock-right', '520')
     })
 
     for (const [width, height] of [
@@ -405,5 +417,54 @@ test.describe('Resizable side drawers', () => {
         await expect(page.getByRole('separator', { name: /Resize the/ })).toHaveCount(2)
       }
     }
+  })
+
+  test('PreviewBar selected and unselected backdrop swatches show distinct focus-visible rings', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await open(page, 'alerts/follow')
+    await layoutSettled(page)
+
+    const bar = page.getByTestId('preview-bar')
+    const selected = bar.getByRole('button', { name: 'Backdrop Bright snow' })
+    const unselected = bar.getByRole('button', { name: 'Backdrop Mixed arena' })
+    await expect(selected).toHaveAttribute('aria-pressed', 'true')
+
+    const before = await selected.evaluate((el) => {
+      const cs = getComputedStyle(el)
+      return { outlineOffset: cs.outlineOffset, boxShadow: cs.boxShadow }
+    })
+
+    // Move keyboard focus onto the selected swatch via Shift+Tab from its neighbour.
+    await unselected.focus()
+    await page.keyboard.press(`Shift+${tabKey(page)}`)
+    await expect(selected).toBeFocused()
+
+    const focusedSelected = await selected.evaluate((el) => {
+      const cs = getComputedStyle(el)
+      return {
+        focusVisible: el.matches(':focus-visible'),
+        outlineOffset: cs.outlineOffset,
+        boxShadow: cs.boxShadow,
+      }
+    })
+    expect(focusedSelected.focusVisible).toBe(true)
+    expect(focusedSelected.outlineOffset).toBe('4px')
+    expect(focusedSelected.boxShadow).not.toBe('none')
+    expect(focusedSelected.boxShadow).not.toBe(before.boxShadow)
+
+    // Move keyboard focus onto the unselected swatch via Tab.
+    await page.keyboard.press(tabKey(page))
+    await expect(unselected).toBeFocused()
+    const focusedUnselected = await unselected.evaluate((el) => {
+      const cs = getComputedStyle(el)
+      return {
+        focusVisible: el.matches(':focus-visible'),
+        boxShadow: cs.boxShadow,
+      }
+    })
+    expect(focusedUnselected.focusVisible).toBe(true)
+    expect(focusedUnselected.boxShadow).not.toBe('none')
   })
 })

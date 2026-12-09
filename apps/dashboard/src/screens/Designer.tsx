@@ -1945,20 +1945,42 @@ export function DuplicateDialog({
 
 const ALERTS_LEFT_PANEL = {
   storageKey: 'fc-alerts-dock-left',
-  defaultWidth: 240,
-  minWidth: 240,
-  maxWidth: 420,
+  defaultWidth: 232,
+  minWidth: 200,
+  maxWidth: 360,
 } as const
 const ALERTS_RIGHT_PANEL = {
   storageKey: 'fc-alerts-dock-right',
   defaultWidth: 440,
-  minWidth: 320,
-  maxWidth: 560,
+  minWidth: 300,
+  maxWidth: 520,
+  minCenterShare: 0.55,
 } as const
-const ALERTS_CENTRE_MIN = 480
+const ALERTS_CENTRE_MIN = 380
 const ALERTS_GRID_GAPS = 28
 const ALERTS_PAGE_PAD = 48
+const ALERTS_SHIFT_STEP = 48
 const ALERTS_SYNC_EVENTS = ['fc:nav-width-change'] as const
+
+function measureAlertsGrid(el: HTMLElement | null): { availableWidth: number; gapTotal: number } {
+  if (typeof window === 'undefined') return { availableWidth: 0, gapTotal: ALERTS_GRID_GAPS }
+  if (el) {
+    const w = el.clientWidth > 0 ? el.clientWidth : el.getBoundingClientRect().width
+    if (w > 0) {
+      const cs = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null
+      const rawGap = cs ? Number.parseFloat(cs.columnGap || cs.gap) : Number.NaN
+      const gapTotal = Number.isFinite(rawGap) ? rawGap * 2 : ALERTS_GRID_GAPS
+      return { availableWidth: Math.max(0, w - gapTotal), gapTotal }
+    }
+  }
+  return {
+    availableWidth: Math.max(
+      0,
+      window.innerWidth - navWidth() - ALERTS_PAGE_PAD - ALERTS_GRID_GAPS,
+    ),
+    gapTotal: ALERTS_GRID_GAPS,
+  }
+}
 
 const TABS = [
   { id: 'look', label: 'Look', icon: ImageIcon },
@@ -2018,7 +2040,7 @@ function StageView({
   const grid = useRef<HTMLDivElement>(null)
   const fill = useFillHeight(grid, threeColumns)
   // The widths of the events and inspector columns: dragged, kept in this browser, leaving
-  // at least 480 px for the centre preview between them.
+  // at least 380 px for the centre preview and 55% of what the events column leaves.
   const { left: leftCol, right: rightCol } = useResizableWidthPair({
     left: ALERTS_LEFT_PANEL,
     right: ALERTS_RIGHT_PANEL,
@@ -2026,20 +2048,9 @@ function StageView({
     enabled: threeColumns,
     observeRef: grid,
     syncEvents: ALERTS_SYNC_EVENTS,
-    getAvailableWidth: () => {
-      if (typeof window === 'undefined') return 0
-      const el = grid.current
-      if (el) {
-        const w = el.clientWidth > 0 ? el.clientWidth : el.getBoundingClientRect().width
-        if (w > 0) {
-          const cs = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null
-          const rawGap = cs ? Number.parseFloat(cs.columnGap || cs.gap) : Number.NaN
-          const gaps = Number.isFinite(rawGap) ? rawGap * 2 : ALERTS_GRID_GAPS
-          return Math.max(0, w - gaps)
-        }
-      }
-      return Math.max(0, window.innerWidth - navWidth() - ALERTS_PAGE_PAD - ALERTS_GRID_GAPS)
-    },
+    shiftStep: ALERTS_SHIFT_STEP,
+    getAvailableWidth: () => measureAlertsGrid(grid.current).availableWidth,
+    getGapTotal: () => measureAlertsGrid(grid.current).gapTotal,
   })
   const inspectorRef = useRef<HTMLElement>(null)
   const testBarRef = useRef<HTMLDivElement>(null)
@@ -2283,7 +2294,7 @@ export function useFillHeight(
         Number.parseFloat(
           getComputedStyle(document.documentElement).getPropertyValue('--fc-statusbar'),
         ) || 0
-      setH(Math.max(min, Math.round(window.innerHeight - top - bar - bottom)))
+      setH(Math.max(min, Math.floor(window.innerHeight - top - bar - bottom)))
     }
     measure()
     window.addEventListener('resize', measure)

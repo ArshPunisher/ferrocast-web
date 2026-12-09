@@ -508,7 +508,7 @@ describe('AlertDesigner: resizable side drawers', () => {
     return host
   }
 
-  it('renders both resize handles at 1440px, enforces [240..420] / [320..560] and centre >= 480, and persists', async () => {
+  it('renders both resize handles at 1440px, enforces [200..360] / [300..520], 55% stage share, and persists', async () => {
     const host = await mountWide(1440)
     const editor = host.querySelector<HTMLElement>('[data-testid="alerts-editor"]')!
     const left = host.querySelector<HTMLElement>(
@@ -519,31 +519,57 @@ describe('AlertDesigner: resizable side drawers', () => {
     )!
     expect(left).not.toBeNull()
     expect(right).not.toBeNull()
-    expect(left.getAttribute('aria-valuemin')).toBe('240')
-    expect(left.getAttribute('aria-valuenow')).toBe('240')
-    expect(right.getAttribute('aria-valuemin')).toBe('320')
-    expect(right.getAttribute('aria-valuemax')).toBe('560')
+    expect(left.getAttribute('aria-valuemin')).toBe('200')
+    expect(left.getAttribute('aria-valuemax')).toBe('360')
+    expect(left.getAttribute('aria-valuenow')).toBe('232')
+    expect(right.getAttribute('aria-valuemin')).toBe('300')
+    expect(right.getAttribute('aria-valuemax')).toBe('467')
     expect(right.getAttribute('aria-valuenow')).toBe('440')
-    expect(editor.style.getPropertyValue('--col-l')).toBe('240px')
+    expect(editor.style.getPropertyValue('--col-l')).toBe('232px')
     expect(editor.style.getPropertyValue('--col-r')).toBe('440px')
 
-    // Narrow right via Home (320), then left End can reach 420 while centre >= 480.
+    // Narrow right via Home (300), then left End can reach 360 while centre >= 380.
     await act(async () => {
       right.focus()
       right.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
     })
-    expect(right.getAttribute('aria-valuenow')).toBe('320')
-    expect(localStorage.getItem('fc-alerts-dock-right')).toBe('320')
-    expect(left.getAttribute('aria-valuemax')).toBe('420')
+    expect(right.getAttribute('aria-valuenow')).toBe('300')
+    expect(localStorage.getItem('fc-alerts-dock-right')).toBe('300')
+    expect(left.getAttribute('aria-valuemax')).toBe('360')
 
     await act(async () => {
       left.focus()
       left.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
     })
-    expect(left.getAttribute('aria-valuenow')).toBe('420')
-    expect(localStorage.getItem('fc-alerts-dock-left')).toBe('420')
-    // Right max now clamps to 1304 - 480 - 420 = 404 to keep 480px centre preview.
-    expect(right.getAttribute('aria-valuemax')).toBe('404')
+    expect(left.getAttribute('aria-valuenow')).toBe('360')
+    expect(localStorage.getItem('fc-alerts-dock-left')).toBe('360')
+    // Right max now clamps to round((1332 - 360) * 0.45) - 28 = 409 to keep 55% stage share.
+    expect(right.getAttribute('aria-valuemax')).toBe('409')
+  })
+
+  it('gives left handle room at 1280px and preserves larger saved right width when dragged while squeezed', async () => {
+    localStorage.setItem('fc-alerts-dock-right', '460')
+    const host = await mountWide(1280)
+    const left = host.querySelector<HTMLElement>(
+      '[role="separator"][aria-label="Resize the events column"]',
+    )!
+    const right = host.querySelector<HTMLElement>(
+      '[role="separator"][aria-label="Resize the inspector column"]',
+    )!
+    expect(left.getAttribute('aria-valuemin')).toBe('200')
+    expect(left.getAttribute('aria-valuemax')).toBe('360')
+    expect(left.getAttribute('aria-valuenow')).toBe('232')
+    expect(right.getAttribute('aria-valuenow')).toBe('395')
+    expect(right.getAttribute('aria-valuemax')).toBe('395')
+
+    right.setPointerCapture = () => {}
+    await act(async () => {
+      right.dispatchEvent(new MouseEvent('pointerdown', { button: 0, clientX: 800, bubbles: true }))
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 760, bubbles: true }))
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 760, bubbles: true }))
+    })
+    expect(right.getAttribute('aria-valuenow')).toBe('395')
+    expect(localStorage.getItem('fc-alerts-dock-right')).toBe('460')
   })
 
   it('omits handles at 1024px and 375px stacked layouts without overwriting stored widths', async () => {
