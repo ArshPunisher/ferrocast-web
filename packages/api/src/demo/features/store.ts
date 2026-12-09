@@ -3,18 +3,21 @@
 // plugins, supports update/uninstall/one-click undo, resolves ferrocast:// confirmation links,
 // and lets tests trigger fault/tamper modes cleanly.
 
-import { newAlertDesign, validateDesign } from '../../design'
+import { newAlertDesign, requiredDesignSchema, validateDesign } from '../../design'
 import { checkCss } from '../../css-check'
 import { checkCustomHtml, defaultAlertAnim } from '../../alert'
 import {
   parseFerrocastStoreLink,
   storeVersionNewer,
   type StoreCatalogResponse,
+  type StoreCatalogSource,
   type StoreCreator,
   type StoreInstalledItem,
   type StoreItem,
   type StoreLinkPreview,
   type StoreMutationResult,
+  type StorePulledItem,
+  type StoreRefreshError,
   type StoreUndoResult,
   type StoreUndoSummary,
 } from '../../store'
@@ -919,9 +922,34 @@ function pluginPrint(p: Plugin): string {
   return JSON.stringify([p.id, p.name, p.version, p.author, p.description, p.kind, p.actions])
 }
 
+function defaultAbilitiesFor(it: InternalItem): string[] {
+  if (it.package.format === 'ferroalert') return ['alert.sandbox.v1']
+  if (it.package.format === 'ferroplugin') {
+    if (it.plugin_kind === 'logic') return ['plugin.wasm.v1']
+    if (it.plugin_kind === 'panel') return ['plugin.panel.v1']
+    return ['plugin.wgsl.v1']
+  }
+  return [`design.v${it.schema_version ?? 1}`]
+}
+
+const FERROCAST_CORE_CREATOR: StoreCreator = {
+  id: 'ferrocast',
+  name: 'Ferrocast',
+  handle: '@ferrocast',
+  bio: 'Official Ferrocast overlay themes, alerts and widgets.',
+  verified: true,
+  links: {
+    website: 'https://ferrocast.clearcraftlabs.com/',
+    github: 'https://github.com/ArshPunisher',
+  },
+}
+
 export class DemoStore implements DemoFeature {
   private readonly host: DemoStoreHost
   private items: InternalItem[] = seedCatalog()
+  private pulled: StorePulledItem[] = []
+  private source: StoreCatalogSource = 'cloud'
+  private refreshError: StoreRefreshError | null = null
   private installs = new Map<string, StoreInstalledItem>()
   private undos: UndoSnapshot[] = []
   /** The user's own default look an alert pack took the place of, by item, kept across updates. */
@@ -950,9 +978,97 @@ export class DemoStore implements DemoFeature {
     if (it) it.min_app_version = version
   }
 
+  /** Test helper: configures catalog `source` (`cloud | cache | bundled`) and fallback `refresh_error`. */
+  setSource(source: StoreCatalogSource, refreshError: StoreRefreshError | null = null): void {
+    this.source = source
+    this.refreshError = refreshError
+  }
+
+  /** Test helper: pulls an item from the catalog (`catalog.pulled`) with a reason. */
+  pullItem(id: string, reason = 'Removed from the Community Store.'): void {
+    this.items = this.items.filter((i) => i.id !== id)
+    this.pulled = [
+      ...this.pulled.filter((p) => p.id !== id),
+      { id, reason, pulled_at: this.host.now() },
+    ]
+    const inst = this.installs.get(id)
+    const active = this.host.activeAlert()
+    if (active && (active === id || inst?.design_ids.includes(active))) {
+      const fallback =
+        this.host.allDesigns().find((d) => d.id === 'builtin.sparky-peeks')?.id ?? null
+      this.host.setActiveAlert(fallback)
+    }
+  }
+
+  /** Test helper: adds a `core: true` built-in item to the catalog (to verify deduping). */
+  addCoreItem(d: Design): void {
+    const unbranded = d.built_in ? { ...d, built_in: false } : d
+    const schemaVersion = requiredDesignSchema(unbranded)
+    const usesGraphic =
+      unbranded.kind === 'alert' &&
+      Object.values(unbranded.content.events).some((g) =>
+        g?.variations.some((v) => v.look.media.kind === 'graphic'),
+      )
+    const abilities = [`design.v${schemaVersion}`, ...(usesGraphic ? ['character.builtin.v1'] : [])]
+    const kind = d.kind === 'scene' ? 'overlay' : d.kind
+    const entry: InternalItem = {
+      id: d.id,
+      kind,
+      title: d.name,
+      summary: d.description || `${d.name} built-in`,
+      version: '1.0.0',
+      creator_id: 'ferrocast',
+      tags: ['core', d.tags.style, d.tags.motion, kind === 'alert' ? 'alerts' : kind],
+      license: 'GPL-3.0-only',
+      sandboxed: false,
+      plugin_kind: null,
+      plugin_actions: [],
+      alert_events:
+        d.kind === 'alert' ? (Object.keys(d.content.events) as StoreItem['alert_events']) : [],
+      featured: false,
+      core: true,
+      schema_version: schemaVersion,
+      abilities,
+      created_at: 0,
+      updated_at: 0,
+      package: {
+        format: 'ferrodesign',
+        url: `packages/${d.id}-1.0.0.ferrodesign`,
+        sha256: 'b'.repeat(64),
+        size: 1024,
+      },
+      assets: [],
+      stats: { installs: 0, rating_avg: 0, rating_count: 0 },
+      preview: {
+        palette: ['#101216', '#ffa424', '#33d4ff'],
+        style: d.tags.style,
+        motion: d.tags.motion,
+        headline: d.name,
+        subline: d.description || d.name,
+        design: clone(d),
+      },
+      installed_version: null,
+      update_available: false,
+    }
+    this.items = [...this.items.filter((i) => i.id !== d.id), entry]
+  }
+
+  /** Test helper: sets `scenes_hint`/`has_alerts` and optionally omits inline `preview.design`. */
+  setPreviewHints(
+    id: string,
+    opts: { scenes_hint?: number | null; has_alerts?: boolean | null; omitDesign?: boolean },
+  ): void {
+    const it = this.items.find((i) => i.id === id)
+    if (!it) return
+    if ('scenes_hint' in opts) it.preview.scenes_hint = opts.scenes_hint ?? null
+    if ('has_alerts' in opts) it.preview.has_alerts = opts.has_alerts ?? null
+    if (opts.omitDesign) delete it.preview.design
+  }
+
   private lastUndo(): StoreUndoSummary | null {
     const u = this.undos[0]
     if (!u) return null
+    if (u.action === 'uninstall' && this.pulled.some((p) => p.id === u.item_id)) return null
     return {
       token: u.token,
       action: u.action,
@@ -966,8 +1082,12 @@ export class DemoStore implements DemoFeature {
     const { bundle_designs: _d, bundle_alert: _a, bundle_plugin: _p, ...rest } = it
     const inst = this.installs.get(it.id)
     const min = it.min_app_version ?? null
+    const schemaVersion = it.schema_version ?? 1
     return {
       ...clone(rest),
+      core: it.core ?? false,
+      schema_version: schemaVersion,
+      abilities: it.abilities ? [...it.abilities] : defaultAbilitiesFor(it),
       min_app_version: min,
       needs_newer_app: min !== null && newer(min, this.host.appVersion()),
       installed_version: inst?.version ?? null,
@@ -980,13 +1100,17 @@ export class DemoStore implements DemoFeature {
     return [...this.installs.values()]
       .sort((a, b) => b.updated_at - a.updated_at)
       .map((rec) => {
-        const latest = this.items.find((i) => i.id === rec.item_id)?.version ?? null
+        const pulled = this.pulled.find((p) => p.id === rec.item_id) ?? null
+        const latest = pulled
+          ? null
+          : (this.items.find((i) => i.id === rec.item_id)?.version ?? null)
         return {
           ...clone(rec),
           latest_version: latest,
-          update_available: latest !== null && newer(latest, rec.version),
-          can_undo: undo?.item_id === rec.item_id,
-          undo_token: undo?.item_id === rec.item_id ? undo.token : null,
+          update_available: !pulled && latest !== null && newer(latest, rec.version),
+          pulled_reason: pulled ? pulled.reason : null,
+          can_undo: !pulled && undo?.item_id === rec.item_id,
+          undo_token: !pulled && undo?.item_id === rec.item_id ? undo.token : null,
         }
       })
   }
@@ -1034,17 +1158,36 @@ export class DemoStore implements DemoFeature {
     }
   }
 
-  catalog(): StoreCatalogResponse {
+  catalog(fresh = false): StoreCatalogResponse {
     this.checkCatalogFault()
+    if (fresh && this.source !== 'cloud' && this.refreshError) {
+      throw new HttpError(
+        502,
+        this.refreshError.code,
+        this.refreshError.message,
+        'Check your connection and try again; installed items still work.',
+      )
+    }
     const now = this.host.now()
     const stale = this.fault === 'stale'
+    const rawItems =
+      this.fault === 'empty'
+        ? []
+        : this.source === 'bundled'
+          ? this.items.filter((it) => it.core)
+          : this.items
+    const hasCore = rawItems.some((it) => it.creator_id === 'ferrocast')
+    const creators = hasCore ? [FERROCAST_CORE_CREATOR, ...CREATORS] : CREATORS
     return {
       version: 1,
       generated_at: stale ? now - 10 * 24 * 60 * 60 * 1000 : now - 60_000,
       fetched_at: now,
       stale,
-      creators: clone(CREATORS),
-      items: this.fault === 'empty' ? [] : this.items.map((it) => this.toPublicItem(it)),
+      source: this.source,
+      refresh_error: clone(this.refreshError),
+      creators: clone(creators),
+      items: rawItems.map((it) => this.toPublicItem(it)),
+      pulled: clone(this.pulled),
       installed: this.installedList(),
       last_undo: this.lastUndo(),
       warnings: stale
@@ -1063,6 +1206,15 @@ export class DemoStore implements DemoFeature {
         'The catalog file or asset changed after signing.',
       )
     }
+    const pulled = this.pulled.find((p) => p.id === id)
+    if (pulled) {
+      throw new HttpError(
+        410,
+        'store_item_pulled',
+        pulled.reason || 'This item was removed from the Community Store.',
+        'Uninstall it if you already have it installed.',
+      )
+    }
     const item = this.items.find((i) => i.id === id)
     if (!item) {
       throw new HttpError(
@@ -1070,6 +1222,14 @@ export class DemoStore implements DemoFeature {
         'store_item_not_found',
         `The catalog has no item called "${id}".`,
         'Refresh the Store.',
+      )
+    }
+    if (item.core) {
+      throw new HttpError(
+        409,
+        'store_core_item',
+        `${item.title} is already built into Ferrocast.`,
+        'Open Designs to use or customise it.',
       )
     }
     if (item.min_app_version && newer(item.min_app_version, this.host.appVersion())) {
@@ -1476,6 +1636,14 @@ export class DemoStore implements DemoFeature {
         'Undo is kept for the last few Store actions.',
       )
     }
+    if (snap.action === 'uninstall' && this.pulled.some((p) => p.id === snap.item_id)) {
+      throw new HttpError(
+        410,
+        'store_item_pulled',
+        'This item was removed from the Community Store and cannot be restored.',
+        'Pick another design in Designs.',
+      )
+    }
     if (given && token !== snap.token) {
       if (this.undos.some((u) => u.token === token)) {
         throw new HttpError(
@@ -1582,6 +1750,15 @@ export class DemoStore implements DemoFeature {
         'uri: expected ferrocast://store/install/<id> or ferrocast://store/item/<id>.',
       )
     }
+    const pulled = this.pulled.find((p) => p.id === parsed.id)
+    if (pulled) {
+      throw new HttpError(
+        410,
+        'store_item_pulled',
+        pulled.reason || 'This item was removed from the Community Store.',
+        'Uninstall it if you already have it installed.',
+      )
+    }
     const cat = this.catalog()
     const item = cat.items.find((i) => i.id === parsed.id)
     if (!item) {
@@ -1619,11 +1796,13 @@ export class DemoStore implements DemoFeature {
     }
   }
 
-  route(method: string, seg: string[], body: unknown): Routed {
+  route(method: string, seg: string[], body: unknown, url?: URL): Routed {
     if (seg[0] !== 'store') return NOT_MINE
     const [, sub, a, b] = seg
     const is = (m: string, n: number) => method === m && seg.length === n
-    if (sub === 'catalog' && is('GET', 2)) return this.catalog()
+    if (sub === 'catalog' && is('GET', 2)) {
+      return this.catalog(url?.searchParams.get('fresh') === 'true')
+    }
     if (sub === 'installed' && is('GET', 2)) {
       return { installed: this.installedList(), last_undo: this.lastUndo() }
     }

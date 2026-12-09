@@ -307,6 +307,16 @@ describe('ferrodesign archive builder & reader', () => {
     )
     expect(archive.designs.every((d) => !d.built_in && !d.branded && !d.pro)).toBe(true)
 
+    const withMeta = buildFerrodesignArchive({
+      name: 'Meta',
+      kind: 'alert',
+      designs: [builtInAlert],
+      schemaVersion: 4,
+      abilities: ['design.v4', 'character.builtin.v1'],
+    })
+    expect(withMeta.manifest.schema_version).toBe(4)
+    expect(withMeta.manifest.abilities).toEqual(['design.v4', 'character.builtin.v1'])
+
     const unzipped = parseFerrodesignEntries(archive.bytes)
     expect(Object.keys(unzipped).sort()).toEqual([
       'designs/1.json',

@@ -18,6 +18,18 @@ import type {
 
 export type StoreCategory = 'theme' | 'alert' | 'widget' | 'overlay' | 'plugin'
 export type StorePackageFormat = 'ferrodesign' | 'ferroalert' | 'ferroplugin'
+export type StoreCatalogSource = 'cloud' | 'cache' | 'bundled'
+
+export interface StoreRefreshError {
+  code: string
+  message: string
+}
+
+export interface StorePulledItem {
+  id: string
+  reason: string
+  pulled_at: number
+}
 
 export interface StoreCreatorLinks {
   website?: string | null
@@ -92,6 +104,8 @@ export interface StorePreviewSpec {
   headline?: string | null
   subline?: string | null
   layers_hint?: number | null
+  scenes_hint?: number | null
+  has_alerts?: boolean | null
   design?: Design | null
   custom_alert?: StoreCustomAlertPreview | null
 }
@@ -115,6 +129,12 @@ export interface StoreItem {
   /** This Ferrocast is older than `min_app_version`: listed, but install and update are refused
    * (409 `store_needs_newer_app`) until Ferrocast is updated. */
   needs_newer_app: boolean
+  /** True for Ferrocast's built-in library items served via the catalog (`builtin.*`). */
+  core?: boolean
+  /** Highest `Design.schema` inside this pack (1..=5). */
+  schema_version?: number
+  /** Capability slugs required to use this pack (e.g. `design.v1`, `character.builtin.v1`). */
+  abilities?: string[]
   created_at: number
   updated_at: number
   package: StorePackage
@@ -143,6 +163,8 @@ export interface StoreInstalledItem {
   undo_token: string | null
   latest_version: string | null
   update_available: boolean
+  /** Non-null when this installed item was pulled from the Store (`catalog.pulled`). */
+  pulled_reason?: string | null
 }
 
 export interface StoreUndoSummary {
@@ -158,8 +180,11 @@ export interface StoreCatalogResponse {
   generated_at: number
   fetched_at: number
   stale: boolean
+  source?: StoreCatalogSource
+  refresh_error?: StoreRefreshError | null
   creators: StoreCreator[]
   items: StoreItem[]
+  pulled?: StorePulledItem[]
   installed: StoreInstalledItem[]
   last_undo: StoreUndoSummary | null
   warnings: string[]
@@ -418,6 +443,23 @@ export function storeApi(client: FerroClient) {
   }
 }
 
+/** Resolves the pulled reason for an installed Store item (from its row or `catalog.pulled`). */
+export function storeInstalledPulledReason(
+  rec: Pick<StoreInstalledItem, 'item_id' | 'pulled_reason'>,
+  pulled?: readonly StorePulledItem[] | null,
+): string | null {
+  if (typeof rec.pulled_reason === 'string') return rec.pulled_reason
+  const entry = pulled?.find((p) => p.id === rec.item_id)
+  return entry ? entry.reason : null
+}
+
+/** Whether an error shape (ApiError or catalog `refresh_error`) means "catalog not published yet" (404/410). */
+export function isCatalogNotPublishedError(
+  err: { code: string; message: string } | null | undefined,
+): boolean {
+  return !!err && err.code === 'store_unreachable' && /\bit said (404|410)\b/.test(err.message)
+}
+
 /**
  * The catalog address answered "not found" (404) or "gone" (410): nothing is published there
  * yet, which is not the internet being down. The engine words it as `store_unreachable` ("The
@@ -426,9 +468,5 @@ export function storeApi(client: FerroClient) {
  * is not this: those do mean "try again".
  */
 export function catalogNotPublished(err: unknown): boolean {
-  return (
-    err instanceof ApiError &&
-    err.code === 'store_unreachable' &&
-    /\bit said (404|410)\b/.test(err.message)
-  )
+  return err instanceof ApiError && isCatalogNotPublishedError(err)
 }
