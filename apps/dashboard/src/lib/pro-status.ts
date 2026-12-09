@@ -6,6 +6,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { proApi, type FerroClient, type ProView } from '@ferrocast/api'
 import { useLive } from './store'
+import { nextProTick, resetProTick } from './monotonic-tick'
 
 let current: ProView | null = null
 let liveAt = 0
@@ -23,7 +24,7 @@ export function publishPro(v: ProView | null, opts?: { live?: boolean }): void {
   if (v) failure = null
   if (v !== current || (v && opts?.live)) {
     current = v
-    if (v && opts?.live) liveAt = Date.now()
+    if (v && opts?.live) liveAt = nextProTick()
     snapshot = { pro: current, liveAt }
   }
   subs.forEach((f) => f())
@@ -38,6 +39,7 @@ export function proLiveAt(): number {
 export function resetProStatus(): void {
   current = null
   liveAt = 0
+  resetProTick()
   snapshot = { pro: null, liveAt: 0 }
   loading = null
   failure = null

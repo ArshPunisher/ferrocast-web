@@ -5,9 +5,16 @@ import { NO_PRO_FEATURES, formatProPrice, type ProView } from '@ferrocast/api'
 import { Toaster, currentToasts, dismissToast } from '@ferrocast/ui'
 import { ProChip } from './ProChip'
 import { PRO_LINE, ProPanelView } from './ProPanel'
+import { ProWelcome } from './ProWelcome'
 import { href, parseRoute } from '../../lib/router'
 import { setInternational } from '../../lib/international'
-import { accountInitials, proLiveAt, proPlanLine, resetProStatus } from '../../lib/pro-status'
+import {
+  accountInitials,
+  proLiveAt,
+  proPlanLine,
+  publishPro,
+  resetProStatus,
+} from '../../lib/pro-status'
 import { accountAt, resetAccount } from '../../lib/account-status'
 import {
   button,
@@ -798,5 +805,78 @@ describe('ProSettings interactions', () => {
     await waitFor(() => /Test Pro is on/.test(m!.host.textContent ?? ''), 'grant applied')
     expect(proLiveAt()).toBeGreaterThan(0)
     expect(req2.mock.calls.some((c) => c[1] === '/api/v1/pro/account?refresh=1')).toBe(true)
+  })
+
+  it('ProWelcome uses effectivePro instead of raw useProStatus', async () => {
+    const past = Date.UTC(2025, 0, 10, 12)
+    const future = Date.UTC(2027, 5, 20, 12)
+    const subId = 'sub_01demopaddle00000001'
+    const fullFeatures = { ...NO_PRO_FEATURES, cloud_bot: true, discord: true, backups: true }
+
+    // 1) Stale active proView + fresher cancelled accountPro -> ProWelcome stays hidden.
+    publishPro({
+      ...view({
+        active: true,
+        pro: true,
+        status: 'active',
+        plan: 'monthly',
+        subscription_id: subId,
+        gateway: 'paddle',
+        current_end: future,
+        access_until: future,
+        features: fullFeatures,
+      }),
+    })
+    m = await mountDemo(<ProWelcome />, {
+      pro: { salesOpen: true, active: true, gateway: 'paddle', features: true },
+      account: 'signed_in',
+      accountPro: {
+        active: false,
+        status: 'cancelled',
+        plan: 'monthly',
+        gateway: 'paddle',
+        currency: 'USD',
+        subscription_id: subId,
+        current_end: past,
+        access_until: past,
+        cancel_at_period_end: true,
+      },
+    })
+    await waitFor(() => accountAt() > 0, 'account loaded')
+    expect(m.host.querySelector('[data-testid="pro-welcome"]')).toBeNull()
+
+    // 2) Stale paused proView + fresher active accountPro -> ProWelcome shows.
+    await m.unmount()
+    resetAccount()
+    resetProStatus()
+    publishPro({
+      ...view({
+        active: false,
+        pro: false,
+        status: 'paused',
+        plan: 'monthly',
+        subscription_id: subId,
+        gateway: 'paddle',
+        current_end: past,
+        access_until: past,
+        features: fullFeatures,
+      }),
+    })
+    m = await mountDemo(<ProWelcome />, {
+      pro: { salesOpen: true, active: true, gateway: 'paddle', paused: true, features: true },
+      account: 'signed_in',
+      accountPro: {
+        active: true,
+        status: 'active',
+        plan: 'monthly',
+        gateway: 'paddle',
+        currency: 'USD',
+        subscription_id: subId,
+        current_end: future,
+        access_until: future,
+        cancel_at_period_end: false,
+      },
+    })
+    await waitFor(() => !!m!.host.querySelector('[data-testid="pro-welcome"]'), 'welcome shown')
   })
 })

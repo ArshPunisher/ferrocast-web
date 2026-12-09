@@ -1102,6 +1102,46 @@ test.describe('Stage overlay editor shell (S1)', () => {
     await page.keyboard.press('Escape')
     await expect(inspDrawer).toHaveCount(0)
     await expect(inspBtn).toBeFocused()
+
+    // Unbroken saveError at 375px wraps inside header without horizontal overflow
+    await page.locator('[data-canvas-surface] [role="button"]').first().click()
+    await page.locator('[data-canvas-surface] [role="button"]').first().press('ArrowRight')
+    const unbrokenErr =
+      'https://relay.example.invalid/errors/unbroken_save_failure_token_0123456789abcdef0123456789abcdef'
+    await fault(page, {
+      path: '/api/v1/overlays/ov-main',
+      method: 'PUT',
+      status: 500,
+      message: unbrokenErr,
+      times: 1,
+    })
+    await page.getByTestId('overlay-status-bar').getByRole('button', { name: 'Save' }).click()
+    const alertBanner = page.getByTestId('overlay-status-bar').getByRole('alert')
+    await expect(alertBanner).toBeVisible()
+    await expect(alertBanner).toContainText(unbrokenErr)
+    const errMetrics = await page.evaluate(() => {
+      const bar = document.querySelector('[data-testid="overlay-status-bar"]')!
+      const alert = bar.querySelector('[role="alert"]')!
+      return {
+        scrollW: document.documentElement.scrollWidth,
+        barRight: bar.getBoundingClientRect().right,
+        alertRight: alert.getBoundingClientRect().right,
+        alertHeight: alert.getBoundingClientRect().height,
+        alertScrollW: alert.scrollWidth,
+        alertClientW: alert.clientWidth,
+      }
+    })
+    expect(errMetrics.scrollW).toBeLessThanOrEqual(375)
+    expect(errMetrics.barRight).toBeLessThanOrEqual(375)
+    expect(errMetrics.alertRight).toBeLessThanOrEqual(375)
+    expect(errMetrics.alertScrollW).toBeLessThanOrEqual(errMetrics.alertClientW)
+    expect(errMetrics.alertHeight).toBeGreaterThan(28)
+    await expect(
+      page.getByTestId('overlay-status-bar').getByRole('button', { name: 'Retry', exact: true }),
+    ).toBeVisible()
+    await expect(
+      page.getByTestId('overlay-status-bar').getByRole('button', { name: 'Discard', exact: true }),
+    ).toBeVisible()
   })
 
   test('desktop: clicking the middle of a layer row selects it and never lands on a row action (R4-1)', async ({

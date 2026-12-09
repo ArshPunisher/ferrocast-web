@@ -298,4 +298,16 @@ describe('account status', () => {
     expect(accountAt()).toBe(0)
     expect(latest).toBe(0)
   })
+
+  it('advances accountAt monotonically even when Date.now returns the same millisecond', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(600_000)
+    await act(async () => {
+      publishAccount({ state: 'signed_in', plan: 'free', pro: null })
+    })
+    const first = accountAt()
+    await act(async () => {
+      publishAccount({ state: 'signed_in', plan: 'pro', pro: null })
+    })
+    expect(accountAt()).toBeGreaterThan(first)
+  })
 })

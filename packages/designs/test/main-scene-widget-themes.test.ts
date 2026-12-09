@@ -209,9 +209,12 @@ describe('Main-scene built-in widget theme styles (Clean glass, Solid minimal, B
     expect(luminance(parseHex(solidMinimal.styles.goal.background!))).toBeLessThan(0.05)
     expect(luminance(parseHex(solidMinimal.styles.goal.text!))).toBeGreaterThan(0.8)
 
-    // Bold streamer is obsidian dark with orange accent
+    // Bold streamer is obsidian dark with orange accent and hairline borders (not bold borders)
     expect(boldStreamer.baseTheme).toBe('molten')
     expect(luminance(parseHex(boldStreamer.styles.goal.background!))).toBeLessThan(0.05)
+    const boldDesc = builtin('builtin.bold-streamer')?.description ?? ''
+    expect(boldDesc.toLowerCase()).not.toContain('bold borders')
+    expect(boldDesc.toLowerCase()).toContain('hairline borders')
 
     for (const opt of WIDGET_THEME_STYLE_OPTIONS) {
       for (const kind of MAIN_SCENE_STYLED_KINDS as ReadonlySet<MainSceneStyledKind>) {

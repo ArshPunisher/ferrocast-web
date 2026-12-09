@@ -164,7 +164,13 @@ describe('the Spark mark', () => {
       const mine = intoUser(d, 'mine', { type: 'duplicate', from: d.name }, 0)
       expect(mine.branded).toBe(false)
       expect(mine.pro).toBe(false)
-      for (const s of scenesOf(mine)) expect(s.layers.some(isBrandLayer), d.id).toBe(false)
+      for (const s of scenesOf(mine)) {
+        expect(s.layers.some(isBrandLayer), d.id).toBe(false)
+        expect(
+          s.layers.some((l) => l.id === 'brand-bg'),
+          `${d.id}/${s.key}`,
+        ).toBe(false)
+      }
       if (mine.kind === 'widget') expect(mine.content.style.brand, d.id).toBeUndefined()
     }
   })

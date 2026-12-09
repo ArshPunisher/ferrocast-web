@@ -2005,12 +2005,64 @@ describe('StageEditor', () => {
       })
       expect(previewEl().getAttribute('data-test-alert-key')).toBe('2')
 
-      // Advance past second alert's full duration + exit buffer (6900 + 500 > 7150ms)
+      // Advance past second alert's full duration + gap + exit buffer (6900 + 250 + 7150 = 14300..14400)
       await act(async () => {
-        vi.advanceTimersByTime(500)
+        vi.advanceTimersByTime(650)
       })
       expect(previewEl().getAttribute('data-test-alert-key')).toBe('')
       expect(host.textContent).toContain('Alerts appear here')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('accumulates testAlert end time on rapid double-click Test and resets queue when Preview toggles off', async () => {
+    vi.useFakeTimers()
+    try {
+      const { host, Harness } = renderStageHarness()
+      await act(async () => root!.render(<Harness />))
+      const previewEl = () => host.querySelector<HTMLElement>('[data-overlay-preview]')!
+
+      // Rapid double-click at t=0 and t=50ms: two 7000ms alerts + 250ms gap run until ~14250ms (+150ms buffer = 14400ms)
+      await act(async () => findButton(host, 'Test').click())
+      await act(async () => {
+        vi.advanceTimersByTime(50)
+      })
+      await act(async () => findButton(host, 'Test').click())
+      expect(previewEl().getAttribute('data-test-alert-key')).toBe('2')
+
+      // At t=7300ms (past a single-alert 7150ms timer), queued 2nd alert is still playing
+      await act(async () => {
+        vi.advanceTimersByTime(7250)
+      })
+      expect(previewEl().getAttribute('data-test-alert-key')).toBe('2')
+      expect(host.textContent).not.toContain('Alerts appear here')
+
+      // Still active while 2nd alert finishes at ~14250ms
+      await act(async () => {
+        vi.advanceTimersByTime(6900)
+      })
+      expect(previewEl().getAttribute('data-test-alert-key')).toBe('2')
+
+      // Clears after accumulated end + exit buffer (t=14450ms)
+      await act(async () => {
+        vi.advanceTimersByTime(250)
+      })
+      expect(previewEl().getAttribute('data-test-alert-key')).toBe('')
+      expect(host.textContent).toContain('Alerts appear here')
+
+      // Toggling Preview off while queued clears accumulated end time for the next Test click
+      await act(async () => findButton(host, 'Test').click())
+      await act(async () => findButton(host, 'Test').click())
+      await act(async () => findButton(host, 'Preview').click())
+      expect(host.querySelector('[data-overlay-preview]')).toBeNull()
+      await act(async () => findButton(host, 'Preview').click())
+      await act(async () => findButton(host, 'Test').click())
+      expect(previewEl().getAttribute('data-test-alert-key')).toBe('5')
+      await act(async () => {
+        vi.advanceTimersByTime(7200)
+      })
+      expect(previewEl().getAttribute('data-test-alert-key')).toBe('')
     } finally {
       vi.useRealTimers()
     }

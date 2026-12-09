@@ -170,6 +170,38 @@ describe('effectivePro', () => {
     )!
     expect(effRefunded.refunded).toBe(true)
   })
+
+  it('clears stale refunded=true from proView when fresher accountPro is active or recoverable', () => {
+    const staleRefunded = basePro({
+      active: false,
+      pro: false,
+      refunded: true,
+      status: 'cancelled',
+    })
+    const recoveredActive = effectivePro(
+      staleRefunded,
+      baseAccountPro({ active: true, status: 'active' }),
+      { proLiveAt: 0, accountAt: 100 },
+    )!
+    expect(recoveredActive.active).toBe(true)
+    expect(recoveredActive.refunded).toBe(false)
+
+    const recoveredPastDue = effectivePro(
+      staleRefunded,
+      baseAccountPro({ active: true, status: 'past_due' }),
+      { proLiveAt: 0, accountAt: 100 },
+    )!
+    expect(recoveredPastDue.status).toBe('past_due')
+    expect(recoveredPastDue.refunded).toBe(false)
+
+    const recoveredPaused = effectivePro(
+      staleRefunded,
+      baseAccountPro({ active: false, status: 'paused' }),
+      { proLiveAt: 0, accountAt: 100 },
+    )!
+    expect(recoveredPaused.status).toBe('paused')
+    expect(recoveredPaused.refunded).toBe(false)
+  })
 })
 
 describe('isEffectivePro', () => {

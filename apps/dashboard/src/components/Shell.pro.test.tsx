@@ -220,4 +220,76 @@ describe('Shell same-subscription Pro resolution', () => {
     expect(m.host.querySelector('[data-testid="account-bar"]')!.getAttribute('data-pro')).toBeNull()
     expect(m.host.querySelector('[data-testid="account-bar"]')!.textContent).toContain('Free plan')
   })
+
+  it('updates sidebar cadence label immediately on live Check again and keeps same-ms timestamps monotonic', async () => {
+    // Freeze Date.now to one constant millisecond: monotonic tick must still order live vs account updates.
+    vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000)
+
+    publishPro(basePro({ plan: 'monthly' }))
+    m = await mountDemo(
+      <Shell demo={false}>
+        <div>Body</div>
+      </Shell>,
+      {
+        account: 'signed_in',
+        accountPro: {
+          active: true,
+          status: 'active',
+          plan: 'monthly',
+          gateway: 'paddle',
+          currency: 'USD',
+          subscription_id: 'sub_01shellsame001',
+          current_end: future,
+          access_until: future,
+          cancel_at_period_end: false,
+        },
+      },
+    )
+    await waitFor(
+      () => !!m!.host.querySelector('[data-testid="account-bar"][data-pro="true"]'),
+      'initial monthly pro bar',
+    )
+    expect(m.host.querySelector('[data-testid="account-bar"]')!.textContent).toContain(
+      'Pro, monthly',
+    )
+
+    // Same millisecond: live Check again learns plan changed to yearly before account reloads.
+    await act(async () => {
+      publishPro(basePro({ plan: 'yearly' }), { live: true })
+    })
+    expect(m.host.querySelector('[data-testid="account-bar"]')!.textContent).toContain(
+      'Pro, yearly',
+    )
+
+    // Same millisecond: subsequent account snapshot wins again.
+    await act(async () => {
+      publishAccount({
+        state: 'signed_in',
+        plan: 'free',
+        pro: {
+          active: false,
+          source: 'subscription',
+          plan: 'yearly',
+          status: 'paused',
+          subscription_id: 'sub_01shellsame001',
+          current_end: past,
+          access_until: past,
+          renews: false,
+          cancel_at_period_end: false,
+          gateway: 'paddle',
+          currency: 'USD',
+        },
+        account: {
+          id: 'ac_demo',
+          email: 'kabir.sethi.live@gmail.com',
+          name: 'Kabir Sethi',
+          avatar_url: null,
+          created_at: 0,
+          providers: ['google'],
+        },
+      })
+    })
+    expect(m.host.querySelector('[data-testid="account-bar"]')!.getAttribute('data-pro')).toBeNull()
+    expect(m.host.querySelector('[data-testid="account-bar"]')!.textContent).toContain('Free plan')
+  })
 })

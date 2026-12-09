@@ -578,4 +578,45 @@ describe('StageBottomBar & StageTopBar density, measurement, freeze & focus', ()
       mock.restore()
     }
   })
+
+  it('constrains unbroken saveError with min-w-0 max-w-full at 375px', async () => {
+    setViewportWidth(375)
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    const longUnbroken =
+      'https://relay.example.invalid/errors/unbroken_token_0123456789abcdef0123456789abcdef'
+    await act(async () =>
+      root!.render(
+        <StageBarDensityProvider>
+          <StageTopBar
+            overlay={makeOverlay()}
+            dirty={true}
+            saving={false}
+            saveError={longUnbroken}
+            onSave={vi.fn()}
+            onDiscard={vi.fn()}
+            usesObs={true}
+            addingToObs={false}
+            onAddToObs={vi.fn()}
+            onAddToStudio={vi.fn()}
+            isCompact={true}
+            layersOpen={false}
+            inspectorOpen={false}
+            onToggleLayers={vi.fn()}
+            onToggleInspector={vi.fn()}
+          />
+        </StageBarDensityProvider>,
+      ),
+    )
+
+    const statusBar = host.querySelector<HTMLElement>('[data-testid="overlay-status-bar"]')!
+    const alertEl = statusBar.querySelector<HTMLElement>('[role="alert"]')!
+    expect(statusBar.className).toContain('min-w-0')
+    expect(statusBar.className).toContain('max-w-full')
+    expect(alertEl.className).toContain('min-w-0')
+    expect(alertEl.className).toContain('max-w-full')
+    expect(alertEl.className).toContain('[overflow-wrap:anywhere]')
+    expect(alertEl.className).not.toContain('break-words')
+    expect(alertEl.className).not.toContain('inline-flex')
+  })
 })

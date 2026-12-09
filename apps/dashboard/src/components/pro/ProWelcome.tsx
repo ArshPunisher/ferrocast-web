@@ -7,9 +7,12 @@ import { CloudArrowUp, DiscordLogo, Robot, X, type Icon } from '@phosphor-icons/
 import type { ProView } from '@ferrocast/api'
 import { SparkMark } from '@ferrocast/ui'
 import { href, type Route } from '../../lib/router'
+import { useAccount, useAccountAt } from '../../lib/account-status'
+import { accountProOf, effectivePro } from '../../lib/effective-pro'
 import {
   PRO_UNLOCKED_EVENT,
   dismissWelcome,
+  useProLiveAt,
   useProStatus,
   welcomeDismissed,
 } from '../../lib/pro-status'
@@ -31,7 +34,11 @@ const STEPS: { icon: Icon; label: string; route: Route; feature: keyof ProView['
 ]
 
 export function ProWelcome() {
-  const pro = useProStatus()
+  const rawPro = useProStatus()
+  const proLiveAt = useProLiveAt()
+  const account = useAccount()
+  const accountAt = useAccountAt()
+  const pro = effectivePro(rawPro, accountProOf(account), { proLiveAt, accountAt })
   const reduce = useReducedMotion()
   const [hidden, setHidden] = useState(false)
   const [arrive, setArrive] = useState(false)
