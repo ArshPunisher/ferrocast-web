@@ -53,6 +53,8 @@ export function CustomCodePanel({
 }) {
   const htmlId = useId()
   const cssId = useId()
+  const htmlErrId = useId()
+  const cssErrId = useId()
   const htmlRef = useRef<HTMLTextAreaElement>(null)
 
   const customEnabled = v.custom_enabled === true
@@ -61,7 +63,7 @@ export function CustomCodePanel({
   const fields = useMemo(() => v.fields ?? [], [v.fields])
   const values = useMemo(() => v.field_values ?? {}, [v.field_values])
 
-  const cssError = checkCss('Custom CSS', css)
+  const cssError = checkCss('css', css)?.replace(/^css: /, '') ?? null
   const htmlTooLong = Array.from(html).length > MAX_CUSTOM_HTML
   // The engine's own rules for custom HTML (code, navigation, fetches, token places).
   const badHtml = useMemo(
@@ -71,7 +73,9 @@ export function CustomCodePanel({
             '',
             html,
             fields.map((f) => f.key),
-          )?.replace(/^Variation '[^']*': /, '') ?? null)
+          )
+            ?.replace(/^Variation '[^']*': /, '')
+            .replace(/^variation '[^']*' /, '') ?? null)
         : null,
     [customEnabled, html, fields],
   )
@@ -154,22 +158,29 @@ export function CustomCodePanel({
               rows={6}
               spellCheck={false}
               value={html}
+              aria-invalid={htmlTooLong || Boolean(badHtml) || undefined}
+              aria-describedby={htmlTooLong || badHtml ? htmlErrId : undefined}
               onChange={(e) => onChange({ ...v, html: e.target.value })}
               className={cx('font-mono text-[13px]', (htmlTooLong || badHtml) && 'border-danger')}
               placeholder={STARTER_HTML}
             />
             {htmlTooLong && (
-              <p className="text-[12.5px] font-medium text-danger" role="alert">
+              <p
+                id={!badHtml ? htmlErrId : undefined}
+                className="text-[12.5px] font-medium text-danger"
+                role="alert"
+              >
                 Custom HTML can be up to {MAX_CUSTOM_HTML} characters.
               </p>
             )}
             {badHtml && (
               <p
-                className="flex items-center gap-1.5 text-[12.5px] font-medium text-danger"
+                id={htmlErrId}
+                className="flex items-start gap-1.5 text-[12.5px] font-medium text-danger"
                 role="alert"
               >
-                <Warning size={14} aria-hidden="true" />
-                <span>{badHtml}</span>
+                <Warning size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1 break-words">{badHtml}</span>
               </p>
             )}
           </div>
@@ -188,17 +199,20 @@ export function CustomCodePanel({
               rows={5}
               spellCheck={false}
               value={css}
+              aria-invalid={Boolean(cssError) || undefined}
+              aria-describedby={cssError ? cssErrId : undefined}
               onChange={(e) => onChange({ ...v, css: e.target.value })}
               className={cx('font-mono text-[13px]', cssError && 'border-danger')}
               placeholder={STARTER_CSS}
             />
             {cssError && (
               <p
-                className="flex items-center gap-1.5 text-[12.5px] font-medium text-danger"
+                id={cssErrId}
+                className="flex items-start gap-1.5 text-[12.5px] font-medium text-danger"
                 role="alert"
               >
-                <Warning size={14} aria-hidden="true" />
-                <span>{cssError}</span>
+                <Warning size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1 break-words">{cssError}</span>
               </p>
             )}
           </div>

@@ -5,7 +5,7 @@ import bootstrap from '../src/widgets/alert-sandbox-bootstrap.js?raw'
 // The engine serves a copy of this file (ferrocast `crates/server/assets/alert-sandbox-bootstrap.js`)
 // and pins the same hash in `crates/engine/tests/sandbox_bootstrap_pin.rs`. Change both copies
 // together, then update the hash in both tests.
-const BOOTSTRAP_SHA256 = '2adf1598b988f992b6b04159393f6802dc283c2e88e2a877cc7d800ef8c2978e'
+const BOOTSTRAP_SHA256 = 'da38e65b1fad11520c0ae6a87eab5e86b786ea855979d7144934859b43dc7c60'
 
 /** Runs the frame's bootstrap in this document, standing in for the sandboxed page. */
 function boot(): { send: (payload: unknown, origin?: string) => void; root: HTMLElement } {
@@ -130,11 +130,18 @@ describe('custom alert sandbox bootstrap', () => {
     expect(document.getElementById('fc-custom-style')?.textContent).toBe('')
   })
 
-  it('rejects CSS comment-tokenization bypasses in p.css, <style>, and style=""', () => {
+  it('drops unsafe CSS (Round-1/2 bypasses, comments, backslashes) in p.css, <style>, and style="" and still renders', () => {
     const bypasses = [
+      // Round-2 payloads
+      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      // Round-1 payloads
       'a{background:url(data:image/png;/*);background:url(https://cdn.ferrocast.com/x.png);b:url(data:image/png;*/)}',
       'a{background:u\\72l(data:image/png;/*);background:url(https://cdn.ferrocast.com/x.png);b:url(data:image/png;*/)}',
+      'a{background:url( /* );background:url(https://cdn.ferrocast.com/x.png);b:url( */ )}',
       'a{background:url(data:image/png;/*)}',
+      'a{background:url("data:image/png;/*")}',
       'a{content:"/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
       'a{content:"\\\r\n/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
       'a{content:"\\\r/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
@@ -142,9 +149,13 @@ describe('custom alert sandbox bootstrap', () => {
       'a{background:\\/* ;background:url(https://cdn.ferrocast.com/x.png); b:*/ red}',
       "a{color:\\';background-image:url(\nda/**/ta:image/png;base64,AAAA)}",
       'a{color:\\\';content:"/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
+      // Benign comments and backslash escapes
+      'a{/* note */color:red}',
+      'a{content:"\\2022"}',
     ]
     for (const css of bypasses) {
       const { send, root } = boot()
+      document.getElementById('fc-custom-style')!.textContent = '.stale{color:red}'
       send(
         payload(`<style>${css}</style><div id="d" style='${css.replace(/'/g, '&#39;')}'>ok</div>`, {
           css,
@@ -153,7 +164,26 @@ describe('custom alert sandbox bootstrap', () => {
       expect(document.getElementById('fc-custom-style')?.textContent, css).toBe('')
       expect(root.querySelector('style'), css).toBeNull()
       expect(root.querySelector('#d')?.hasAttribute('style'), css).toBe(false)
+      expect(root.querySelector('#d')?.textContent, css).toBe('ok')
+      expect(window.parent.postMessage, css).toHaveBeenCalledWith(
+        { type: 'ferro-custom-alert-rendered', id: 'a1' },
+        location.origin,
+      )
     }
+
+    // Plain CSS without comments/backslashes passes and renders normally.
+    const { send, root } = boot()
+    send(
+      payload(
+        '<style>.bullet::before{content:"•"}</style><div id="d" style="color:#fff">ok</div>',
+        {
+          css: '.card{color:#fff}',
+        },
+      ),
+    )
+    expect(document.getElementById('fc-custom-style')?.textContent).toBe('.card{color:#fff}')
+    expect(root.querySelector('style')?.textContent).toBe('.bullet::before{content:"•"}')
+    expect(root.querySelector('#d')?.getAttribute('style')).toBe('color:#fff')
   })
 
   it('renders once, and only for its own parent', () => {

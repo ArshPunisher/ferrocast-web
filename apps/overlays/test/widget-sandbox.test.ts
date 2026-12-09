@@ -103,6 +103,12 @@ describe('widget sandbox runtime (feat/widget-code)', () => {
     expect(
       validateWidgetRenderPayload(goalWidget({ enabled: true, html: '<div>{entries}</div>' }), {}),
     ).toBeNull()
+    expect(
+      validateWidgetRenderPayload(
+        goalWidget({ enabled: true, html: '<div>{current}</div>', css: '/* comment */' }),
+        {},
+      ),
+    ).toBeNull()
   })
 
   it('streams live widget updates into one sandboxed iframe in srcdoc mode without recreating it', () => {
@@ -439,10 +445,40 @@ describe('widget sandbox runtime (feat/widget-code)', () => {
       location.origin,
     )
 
+    // Plain CSS renders normally.
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'ferro-custom-widget',
+          payload: {
+            widget_id: 'w-plain',
+            html: '<style>.bullet::before{content:"•"}</style><div id="d" style="color:#fff">ok</div>',
+            css: '.card{color:#fff}',
+            vars: {},
+            fields: {},
+          },
+        },
+        origin: location.origin,
+        source: window.parent,
+      }),
+    )
+    expect(styleEl.textContent).toBe('.card{color:#fff}')
+    expect(rootEl.querySelector('style')?.textContent).toBe('.bullet::before{content:"•"}')
+    expect(rootEl.querySelector('#d')?.getAttribute('style')).toBe('color:#fff')
+
+    // Unsafe CSS (Round-1/2 bypasses, comments, backslashes) in p.css, <style>, or style="" is dropped
+    // while HTML still renders and previous unsafe/stale CSS is cleared instead of crashing.
     const bypasses = [
+      // Round-2 payloads
+      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      // Round-1 payloads
       'a{background:url(data:image/png;/*);background:url(https://cdn.ferrocast.com/x.png);b:url(data:image/png;*/)}',
       'a{background:u\\72l(data:image/png;/*);background:url(https://cdn.ferrocast.com/x.png);b:url(data:image/png;*/)}',
+      'a{background:url( /* );background:url(https://cdn.ferrocast.com/x.png);b:url( */ )}',
       'a{background:url(data:image/png;/*)}',
+      'a{background:url("data:image/png;/*")}',
       'a{content:"/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
       'a{content:"\\\r\n/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
       'a{content:"\\\r/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
@@ -450,8 +486,12 @@ describe('widget sandbox runtime (feat/widget-code)', () => {
       'a{background:\\/* ;background:url(https://cdn.ferrocast.com/x.png); b:*/ red}',
       "a{color:\\';background-image:url(\nda/**/ta:image/png;base64,AAAA)}",
       'a{color:\\\';content:"/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
+      // Benign comments and backslash escapes
+      'a{/* note */color:red}',
+      'a{content:"\\2022"}',
     ]
     for (const css of bypasses) {
+      styleEl.textContent = '.stale{color:red}'
       postSpy.mockClear()
       window.dispatchEvent(
         new MessageEvent('message', {
@@ -459,7 +499,7 @@ describe('widget sandbox runtime (feat/widget-code)', () => {
             type: 'ferro-custom-widget',
             payload: {
               widget_id: 'w-css-bypass',
-              html: '<div>ok</div>',
+              html: `<style>${css}</style><div id="d" style='${css.replace(/'/g, '&#39;')}'>ok</div>`,
               css,
               vars: {},
               fields: {},
@@ -469,8 +509,12 @@ describe('widget sandbox runtime (feat/widget-code)', () => {
           source: window.parent,
         }),
       )
+      expect(styleEl.textContent, css).toBe('')
+      expect(rootEl.querySelector('style'), css).toBeNull()
+      expect(rootEl.querySelector('#d')?.hasAttribute('style'), css).toBe(false)
+      expect(rootEl.querySelector('#d')?.textContent, css).toBe('ok')
       expect(postSpy, css).toHaveBeenCalledWith(
-        { type: 'ferro-custom-widget-error', id: 'w-css-bypass' },
+        { type: 'ferro-custom-widget-rendered', id: 'w-css-bypass' },
         location.origin,
       )
     }

@@ -648,7 +648,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
 
   if (typeof look.css === 'string' && look.css.trim() !== '' && root !== host) {
     const bad = checkCss('css', look.css)
-    if (bad) warnOnce('skipped custom CSS that tries to load files', bad)
+    if (bad) warnOnce('skipped unsafe custom CSS', bad)
     else {
       const custom = document.createElement('style')
       custom.textContent = look.css.slice(0, 20_000)

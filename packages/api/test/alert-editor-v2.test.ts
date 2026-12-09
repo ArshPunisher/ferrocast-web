@@ -75,6 +75,34 @@ describe('Alert Editor v2 validation and rendering (R25)', () => {
     badCss.variations[0]!.css = '@import url("https://evil.invalid/x.css");'
     expect(validateRule(badCss)).toMatch(/@import/)
 
+    for (const bypass of [
+      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{background:url(data:image/png;/*);background:url(https://attacker.example/x);b:url(data:image/png;*/)}',
+      'a{content:"\\\r\n/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{/* note */color:red}',
+      'a{content:"\\2022"}',
+    ]) {
+      const rCss = baseRule()
+      rCss.variations[0]!.css = bypass
+      expect(validateRule(rCss), `css:${bypass}`).toMatch(/Custom CSS can't contain comments/)
+
+      const rStyleTag = baseRule()
+      rStyleTag.variations[0]!.custom_enabled = true
+      rStyleTag.variations[0]!.html = `<style>${bypass}</style><p>{name}</p>`
+      expect(validateRule(rStyleTag), `styleTag:${bypass}`).toMatch(
+        /<style>: Custom CSS can't contain comments/,
+      )
+
+      const rStyleAttr = baseRule()
+      rStyleAttr.variations[0]!.custom_enabled = true
+      rStyleAttr.variations[0]!.html = `<p style='${bypass.replace(/'/g, '&#39;')}'>{name}</p>`
+      expect(validateRule(rStyleAttr), `styleAttr:${bypass}`).toMatch(
+        /style attribute: Custom CSS can't contain comments/,
+      )
+    }
+
     const shadowVar = baseRule()
     shadowVar.variations[0]!.fields = [{ key: 'name', label: 'Shadow', type: 'text', default: 'x' }]
     expect(validateRule(shadowVar)).toMatch(/built-in tokens|field key/i)
@@ -251,6 +279,29 @@ describe('Alert Editor v2 validation and rendering (R25)', () => {
     v.css = '@import url(https://evil.example/a.css);'
     expect(validateCustomVariation(v)).toMatch(/@import/)
 
+    for (const bypass of [
+      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{/* comment */color:red}',
+      'a{content:"\\2022"}',
+    ]) {
+      v.html = '<p>{name}</p>'
+      v.css = bypass
+      expect(validateCustomVariation(v), `variation.css:${bypass}`).toMatch(
+        /Custom CSS can't contain comments/,
+      )
+      v.css = ''
+      v.html = `<style>${bypass}</style><p>{name}</p>`
+      expect(validateCustomVariation(v), `variation.styleTag:${bypass}`).toMatch(
+        /<style>: Custom CSS can't contain comments/,
+      )
+      v.html = `<p style='${bypass.replace(/'/g, '&#39;')}'>{name}</p>`
+      expect(validateCustomVariation(v), `variation.styleAttr:${bypass}`).toMatch(
+        /style attribute: Custom CSS can't contain comments/,
+      )
+    }
+
+    v.html = '<style>.bullet::before{content:"•"}</style><p style="color:#fff">{name}</p>'
     v.css = '.custom-card { color: #fff; }'
     expect(validateCustomVariation(v)).toBeNull()
   })
