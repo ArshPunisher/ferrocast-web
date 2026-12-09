@@ -65,6 +65,23 @@ export {
 } from './alert'
 export * from './design'
 export * from './designfile'
+export {
+  MAX_FIELD_KEY_LEN,
+  MAX_FIELD_LABEL_LEN,
+  MAX_FIELD_TEXT_LEN,
+  MAX_SELECT_OPTIONS,
+  MAX_WIDGET_CONFIG_BYTES,
+  MAX_WIDGET_CONTENT_BYTES,
+  KNOWN_VAR_SET,
+  WIDGET_BUILTIN_VARS,
+  allowedWidgetTokens,
+  checkCustomHtmlWithOptions,
+  resolveCustomFields,
+  tokensInText,
+  utf8ByteLength,
+  validateWidgetCustom,
+} from './custom-code'
+export * from './widget-tokens'
 export * from './motion'
 export * from './discord-pro'
 export * from './remote'

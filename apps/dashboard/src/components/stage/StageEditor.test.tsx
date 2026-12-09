@@ -169,9 +169,11 @@ async function pickMenuOption(
 function renderStageHarness({
   initialOverlay = makeOverlay(),
   clientOverrides = {},
+  brandLocked = false,
 }: {
   initialOverlay?: Overlay
   clientOverrides?: Partial<FerroClient>
+  brandLocked?: boolean
 } = {}) {
   const client = {
     alertRules: vi.fn().mockResolvedValue([]),
@@ -243,7 +245,7 @@ function renderStageHarness({
           onSave={vi.fn()}
           onDiscard={vi.fn()}
           onWidgets={(widgets) => setOv((prev) => ({ ...prev, widgets }))}
-          brandLocked={false}
+          brandLocked={brandLocked}
           state={sampleState}
           themes={[{ id: 'molten', name: 'Molten', description: '', pro: false }]}
           goals={[]}
@@ -288,10 +290,12 @@ describe('StageEditor', () => {
   })
 
   afterEach(async () => {
-    await act(async () => root?.unmount())
+    await act(async () => {
+      useLive.setState({ conn: null, remote: null, queue: null, links: null, labels: null })
+      root?.unmount()
+    })
     root = null
     document.body.innerHTML = ''
-    useLive.setState({ conn: null, queue: null, links: null, labels: null })
     currentToasts().forEach((t) => dismissToast(t.id))
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalInnerWidth })
     window.matchMedia = originalMatchMedia
@@ -1672,7 +1676,7 @@ describe('StageEditor', () => {
 
     const inspector = host.querySelector<HTMLElement>('aside[aria-label="Inspector"]')!
     const tabs = [...inspector.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-    expect(tabs.map((t) => t.textContent?.trim())).toEqual(['Layout', 'Style'])
+    expect(tabs.map((t) => t.textContent?.trim())).toEqual(['Layout', 'Style', 'Code'])
     expect(tabs[0]!.getAttribute('aria-selected')).toBe('true')
     expect(inspector.textContent).toContain('Position & size')
 
@@ -2655,5 +2659,86 @@ describe('StageEditor', () => {
     await act(async () => findButton(reopened, 'Close View sheet').click())
     expect(document.body.querySelector('dialog[aria-label="View"][open]')).toBeNull()
     window.localStorage.clear()
+  })
+
+  it('adds Code tab on widgets/layers, edits custom CSS, hides on locked brand mark, and enforces remote read-only', async () => {
+    const ov = makeOverlay([
+      {
+        id: 'al-1',
+        kind: 'alerts',
+        x: 40,
+        y: 40,
+        w: 400,
+        h: 200,
+        config: { theme: 'molten', rule_ids: null },
+      },
+      {
+        id: 'mark-1',
+        kind: 'layer',
+        x: 20,
+        y: 20,
+        w: 40,
+        h: 40,
+        config: { type: 'brand', variant: 'mark', color: '#ffa424' },
+      },
+    ])
+    ov.design = { id: 'builtin.molten', scene: 'main', branded: true, follows: false }
+    const h = renderStageHarness({ initialOverlay: ov, brandLocked: true })
+    await act(async () => root!.render(<h.Harness />))
+    await flush()
+
+    // Non-styleable alerts widget shows Layout | Code tabs
+    const alertsBox = h.host.querySelector<HTMLElement>('[data-widget-id="al-1"]')!
+    await act(async () => {
+      alertsBox.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    const inspector = h.host.querySelector<HTMLElement>('aside[aria-label="Inspector"]')!
+    const alertsTabs = [...inspector.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+    expect(alertsTabs.map((t) => t.textContent?.trim())).toEqual(['Layout', 'Code'])
+
+    await act(async () => alertsTabs[1]!.click())
+    expect(inspector.textContent).toContain('No scripts')
+    const enableSwitch = inspector.querySelector<HTMLButtonElement>('[role="switch"]')!
+    await act(async () => enableSwitch.click())
+    expect(enableSwitch.getAttribute('aria-checked')).toBe('true')
+
+    await act(async () =>
+      inspector.querySelector<HTMLButtonElement>('[data-code-subtab="css"]')!.click(),
+    )
+    const cssBox = inspector.querySelector<HTMLTextAreaElement>('textarea')!
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+      setter.call(cssBox, '.fc-widget-card { border-radius: 24px; }')
+      cssBox.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(cssBox.value).toContain('24px')
+
+    // Branded built-in mark keeps no Code tab when brandLocked
+    const brandBox = h.host.querySelector<HTMLElement>('[data-widget-id="mark-1"]')!
+    await act(async () => {
+      brandBox.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    expect(inspector.querySelectorAll('[role="tab"]')).toHaveLength(0)
+
+    // Phone/remote read-only shows Edit custom code on your PC note with disabled controls
+    await act(async () => {
+      alertsBox.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    })
+    await act(async () => {
+      useLive.setState({
+        remote: {
+          mode: 'owner',
+          name: 'Pixel 8',
+          canEditStyle: false,
+          canSwitchScene: true,
+          expiresAt: null,
+        } as never,
+      })
+    })
+    const tabsRemote = [...inspector.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+    await act(async () => tabsRemote[tabsRemote.length - 1]!.click())
+    expect(inspector.textContent).toContain('Edit custom code on your PC')
+    expect(inspector.querySelector<HTMLButtonElement>('[role="switch"]')?.disabled).toBe(true)
+    await flush()
   })
 })

@@ -154,6 +154,9 @@ export function StageEditor({
 
   const mediaList = media ?? []
   const [preview, setPreview] = useState(true)
+  const [testVarsByWidgetId, setTestVarsByWidgetId] = useState<
+    Record<string, Record<string, string>>
+  >({})
   const [showGrid, setShowGrid] = useState(true)
   const [snapEnabled, setSnapEnabled] = useState(true)
   const [backdrop, setBackdrop] = useState<CanvasBackdropId>(() => readStoredBackdrop())
@@ -535,6 +538,19 @@ export function StageEditor({
         motionSeq.current += 1
         setMotionPreview({ id, seq: motionSeq.current })
       }}
+      saving={saving}
+      testVarsByWidgetId={testVarsByWidgetId}
+      onChangeWidgetTestVars={(widgetId, next) =>
+        setTestVarsByWidgetId((prev) => {
+          if (!next) {
+            if (!(widgetId in prev)) return prev
+            const copy = { ...prev }
+            delete copy[widgetId]
+            return copy
+          }
+          return { ...prev, [widgetId]: next }
+        })
+      }
       inDrawer={inDrawer}
     />
   )
@@ -616,6 +632,7 @@ export function StageEditor({
             state={state}
             testAlert={testAlert}
             motionPreview={motionPreview}
+            widgetTestVars={testVarsByWidgetId}
             media={media}
             canvasRef={canvasRef}
           />
