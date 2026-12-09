@@ -304,6 +304,18 @@ test.describe('Themes library accessibility', () => {
     ).toHaveCount(1)
     await expect(card(page, 'Tracer Grid')).toContainText('5 scenes + alerts')
 
+    // Previewing an uninstalled slim theme (preview.design omitted) opens StoreDetailModal and does not freeze hover previews.
+    await card(page, 'Tracer Grid').getByRole('button', { name: 'Preview' }).click()
+    const detail = page.getByTestId('store-item-detail')
+    await expect(detail).toBeVisible()
+    await expect(detail.getByText('5 scenes')).toBeVisible()
+    await expect(detail.getByRole('button', { name: 'Install', exact: true })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(detail).toBeHidden()
+    await card(page, 'Forge').hover()
+    await expect(card(page, 'Forge').locator('[data-live="true"]')).toHaveCount(1)
+    await page.mouse.move(2, 2)
+
     // Install, pull, verify warning banner + card + Preview sheet + keyboard Uninstall.
     await card(page, 'Tracer Grid').getByRole('button', { name: 'Install' }).click()
     await expect(card(page, 'Tracer Grid').getByText('Installed', { exact: true })).toBeVisible()

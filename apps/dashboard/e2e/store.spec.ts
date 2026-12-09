@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { open } from './helpers'
+import { layoutSettled, open } from './helpers'
 
 test.describe('Community Theme Store (R37)', () => {
   test('browses, searches, filters categories, inspects creator page and local perf score', async ({
@@ -571,6 +571,7 @@ test.describe('Community Theme Store (R37)', () => {
           ),
         )
         .toBe(false)
+      await layoutSettled(page)
       const axe = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa'])
         .exclude('[data-overlay-preview]')
