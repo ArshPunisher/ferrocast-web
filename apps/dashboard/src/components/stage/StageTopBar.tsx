@@ -314,7 +314,7 @@ export function StageTopBar({
       data-testid="overlay-status-bar"
       className={cx(
         'flex min-h-7 shrink-0 items-center gap-1 sm:ml-auto sm:gap-1.5',
-        saveError ? 'w-full flex-wrap sm:w-auto' : 'flex-nowrap',
+        saveError ? 'w-full min-w-0 max-w-full flex-wrap sm:w-auto' : 'flex-nowrap',
       )}
     >
       {saveError ? (
@@ -322,7 +322,7 @@ export function StageTopBar({
           <span
             role="alert"
             title={saveError}
-            className="inline-flex min-h-7 max-w-full items-center rounded-[6px] border border-danger/40 bg-danger-soft px-2 py-1 text-[12px] leading-snug font-semibold break-words text-danger sm:max-w-[26rem]"
+            className="inline-block min-h-7 min-w-0 max-w-full rounded-[6px] border border-danger/40 bg-danger-soft px-2 py-1 text-[12px] leading-[18px] font-semibold [overflow-wrap:anywhere] text-danger sm:max-w-[26rem]"
           >
             {saveError}
           </span>
