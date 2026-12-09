@@ -181,13 +181,24 @@ function SignedIn({ view }: { view: AccountView }) {
       !accountPlanIsComp(view.pro) &&
       (!ENDED_STATUSES.has(view.pro.status ?? '') || !pcHasRecoverableSub))
   )
+  const accountHasLivePaidOrCompSub = !!(
+    view.pro?.active ||
+    (view.pro?.subscription_id &&
+      !accountPlanIsComp(view.pro) &&
+      (view.pro.status === 'past_due' ||
+        view.pro.status === 'paused' ||
+        view.pro.status === 'pending'))
+  )
   // In the app the buttons below act on this PC's subscription, so only claim PC ownership when
   // the billing card displays this PC's own subscription (for matching ids, prefer view.pro
   // unless an explicit live Pro call is newer than the latest account snapshot).
   const pcOwnsPlan =
     !web &&
     !!proView?.subscription_id &&
-    (liveWins || (!sameSub && (proView.active || !accountHasSub)))
+    (liveWins ||
+      (!sameSub &&
+        ((proView.active && (!isTestGrant(proView) || !accountHasLivePaidOrCompSub)) ||
+          !accountHasSub)))
   const plan = !pcOwnsPlan && (view.pro?.active || view.pro?.subscription_id) ? view.pro : null
   const planCode = plan ? plan.plan : !web ? proView?.plan : null
   const planName = planCode === 'yearly' ? 'Yearly' : planCode === 'monthly' ? 'Monthly' : 'Pro'

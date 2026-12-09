@@ -382,6 +382,29 @@ describe('checks (same messages as the engine)', () => {
     ])
       expect(checkCss('css', sneaky), sneaky).not.toBeNull()
     expect(checkCss('css', 'div{background:url("data:image/png;base64,AA")}')).toBeNull()
+    expect(checkCss('css', 'div{background:url(data:image/png;base64,AA)} /* ok */')).toBeNull()
+    expect(normalizeCss('.x{content:"/* ok */"} /* bye */')).toBe('.x{content:"/* ok */"} ')
+
+    // Finding 2: unquoted url(...) containing /*, escaped u\72l(.../*), and CRLF/CR/FF string continuations
+    for (const bypass of [
+      'a{background:url(data:image/png;/*);background:url(https://attacker.example/x);b:url(data:image/png;*/)}',
+      'a{background:u\\72l(data:image/png;/*);background:url(https://attacker.example/x);b:url(data:image/png;*/)}',
+      'a{background:url( /* );background:url(https://attacker.example/x);b:url( */ )}',
+      'a{background:url(data:image/png;/*)}',
+      'a{background:url("data:image/png;/*")}',
+      'a{content:"\\\r\n/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{content:"\\\r/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{content:"\\\f/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{background:\\/* ;background:url(https://evil.example/x); b:*/ red}',
+      "a{color:\\';background-image:url(\nda/**/ta:image/png;base64,AAAA)}",
+      'a{color:\\\';content:"/*";background:url(https://evil.example/x);b:"*/"}',
+    ]) {
+      expect(checkCss('css', bypass), bypass).not.toBeNull()
+    }
+    expect(normalizeCss('a{content:"\\\r\n/*"}')).toBe('a{content:"/*"}')
+    expect(normalizeCss('a{background:url(data:image/png;/*)}')).toBe(
+      'a{background:url(data:image/png;/*)}',
+    )
   })
 
   it('every look field names itself', () => {

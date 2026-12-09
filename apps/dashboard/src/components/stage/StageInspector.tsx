@@ -199,7 +199,9 @@ export function StageInspector({
   const lockedBrandOrReadOnly = !!sel && (readOnly || (isBrandLayer(sel) && brandLocked))
   const unseen = sel?.kind === 'layer' && sel.config.type === 'sound'
   const isStyleable = !!sel && isMainSceneStyledKind(sel.kind)
-  const canCode = !!sel && !(isBrandLayer(sel) && brandLocked)
+  // Primary alerts widgets handle sound/TTS and per-alert custom HTML/CSS via Alerts Editor;
+  // keeping Code off alerts widgets ensures alert playback can never be bypassed.
+  const canCode = !!sel && sel.kind !== 'alerts' && !(isBrandLayer(sel) && brandLocked)
   const availableTabs: InspectorTab[] = !sel
     ? []
     : isStyleable && canCode

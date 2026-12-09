@@ -917,4 +917,90 @@ describe('Main-scene built-in widget theme styles (Clean glass, Solid minimal, B
       '#0f172a',
     )
   })
+
+  it('buildWidgetThemeDesign strips config.custom so custom code never leaks or breaks 16 KB widget theme validation', () => {
+    const goalWithSmallCustom: Widget = {
+      id: 'g-custom-small',
+      kind: 'goal',
+      x: 40,
+      y: 40,
+      w: 420,
+      h: 110,
+      config: {
+        goal_id: 'g1',
+        theme: 'molten',
+        style: { accent: '#ffa424' },
+        custom: {
+          enabled: true,
+          html: '<div>{title}: {current}</div>',
+          css: 'div{color:#fff}',
+        },
+      } as never,
+    }
+    const savedSmall = buildWidgetThemeDesign('No custom leak', goalWithSmallCustom)
+    expect((savedSmall.content.config as Record<string, unknown>).custom).toBeUndefined()
+    expect(validateDesign(savedSmall)).toBeNull()
+
+    const goalWithLargeCustom: Widget = {
+      id: 'g-custom-large',
+      kind: 'goal',
+      x: 40,
+      y: 40,
+      w: 420,
+      h: 110,
+      config: {
+        goal_id: 'g1',
+        theme: 'molten',
+        style: { accent: '#33d4ff' },
+        custom: {
+          enabled: true,
+          html: `<div>${'x'.repeat(18_000)}</div>`,
+          css: '',
+        },
+      } as never,
+    }
+    const savedLarge = buildWidgetThemeDesign('Large custom stripped', goalWithLargeCustom)
+    expect((savedLarge.content.config as Record<string, unknown>).custom).toBeUndefined()
+    expect(validateDesign(savedLarge)).toBeNull()
+  })
+
+  it('inspectWidgetStyle leaves hasOverrides false on untouched gallery-variant widgets where Reset is a no-op', () => {
+    const untouchedHud: Widget = {
+      id: 'ev-hud',
+      kind: 'events',
+      x: 40,
+      y: 40,
+      w: 420,
+      h: 240,
+      config: {
+        theme: 'molten',
+        kinds: ['follow', 'subscribe'],
+        max_items: 5,
+        style: { variant: 'hud' },
+      },
+    }
+    expect(inspectWidgetStyle(untouchedHud)).toMatchObject({
+      selection: 'custom',
+      customized: true,
+      hasOverrides: false,
+    })
+    expect(resetWidgetStyleToTheme(untouchedHud)).toEqual(untouchedHud)
+
+    const customizedHud = applyWidgetStylePatch(untouchedHud, { text: '#10b981' })
+    expect(inspectWidgetStyle(customizedHud)).toMatchObject({
+      selection: 'custom',
+      customized: true,
+      hasOverrides: true,
+    })
+
+    const resetHud = resetWidgetStyleToTheme(customizedHud)
+    expect(inspectWidgetStyle(resetHud)).toMatchObject({
+      selection: 'custom',
+      customized: true,
+      hasOverrides: false,
+    })
+    expect((resetHud as Extract<Widget, { kind: 'events' }>).config.style).toEqual({
+      variant: 'hud',
+    })
+  })
 })

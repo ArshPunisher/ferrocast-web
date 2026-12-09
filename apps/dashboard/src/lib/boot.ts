@@ -251,6 +251,7 @@ async function remoteConnect(
       noPc = pcs.length === 0
     }
     if (asked || choice === 'cloud' || noPc) {
+      document.documentElement.dataset.fcSandbox = '/app/alert-sandbox'
       return { mode: 'cloud', client: cloudClient(api, web), socket: wsFactory, cloud: true }
     }
   }
@@ -291,6 +292,7 @@ async function remoteConnect(
     const client = remoteClient(api, token, me.role)
     // Previews need their ticket before they render; they still work without one (no image).
     if (!limited) await client.refreshMediaTicket().catch(() => {})
+    document.documentElement.dataset.fcSandbox = '/app/alert-sandbox'
     return { mode: 'remote', client, socket: wsFactory, remote }
   } catch (e) {
     // Removed (401): forget the token. Pro paused (402): keep it, it works again later.

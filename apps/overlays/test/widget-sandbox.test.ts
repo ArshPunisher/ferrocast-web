@@ -438,6 +438,42 @@ describe('widget sandbox runtime (feat/widget-code)', () => {
       { type: 'ferro-custom-widget-error', id: 'w-bad' },
       location.origin,
     )
+
+    const bypasses = [
+      'a{background:url(data:image/png;/*);background:url(https://cdn.ferrocast.com/x.png);b:url(data:image/png;*/)}',
+      'a{background:u\\72l(data:image/png;/*);background:url(https://cdn.ferrocast.com/x.png);b:url(data:image/png;*/)}',
+      'a{background:url(data:image/png;/*)}',
+      'a{content:"/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
+      'a{content:"\\\r\n/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
+      'a{content:"\\\r/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
+      'a{content:"\\\f/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
+      'a{background:\\/* ;background:url(https://cdn.ferrocast.com/x.png); b:*/ red}',
+      "a{color:\\';background-image:url(\nda/**/ta:image/png;base64,AAAA)}",
+      'a{color:\\\';content:"/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
+    ]
+    for (const css of bypasses) {
+      postSpy.mockClear()
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            type: 'ferro-custom-widget',
+            payload: {
+              widget_id: 'w-css-bypass',
+              html: '<div>ok</div>',
+              css,
+              vars: {},
+              fields: {},
+            },
+          },
+          origin: location.origin,
+          source: window.parent,
+        }),
+      )
+      expect(postSpy, css).toHaveBeenCalledWith(
+        { type: 'ferro-custom-widget-error', id: 'w-css-bypass' },
+        location.origin,
+      )
+    }
     postSpy.mockRestore()
     document.head.replaceChildren()
     document.body.replaceChildren()
@@ -854,105 +890,115 @@ describe('widget sandbox runtime (feat/widget-code)', () => {
     host.remove()
   })
 
-  it('normalizes alerts platform/fallback vars, provides preview defaults, and pauses alert playback when hidden', () => {
+  it('ignores config.custom on alerts widgets so primary alerts keep sound, TTS, tts_stop, and audio busy state', () => {
     vi.useFakeTimers()
-    const host = document.body.appendChild(document.createElement('div'))
-    const send = vi.fn()
-    const rt = createOverlay(host, { send })
-    const alertsW: Widget = {
-      id: 'al-w',
-      kind: 'alerts',
-      x: 0,
-      y: 0,
-      w: 400,
-      h: 200,
-      config: {
-        theme: 'molten',
-        rule_ids: null,
-        custom: {
-          enabled: true,
-          html: '<div>{platform}: {name} {message}</div>',
-          css: '',
-        } as never,
-      },
-    }
-    rt.apply({
-      v: 1,
-      seq: 1,
-      type: 'snapshot',
-      data: { overlay: overlayOf([alertsW]), state: baseState() },
-    })
-    const frame = host.querySelector<HTMLIFrameElement>('iframe.fc-custom-frame')!
-    type SandboxMsg = {
-      type?: string
-      payload?: { widget_id?: string; vars: Record<string, string> }
-    }
-    const spy = vi.fn((msg: SandboxMsg) => {
-      if (msg?.type === 'ferro-custom-widget') {
-        window.dispatchEvent(
-          new MessageEvent('message', {
-            data: { type: 'ferro-custom-widget-rendered', id: msg.payload?.widget_id ?? 'al-w' },
-            origin: 'null',
-            source: frame.contentWindow as Window,
-          }),
-        )
+    const OrigAudio = globalThis.Audio
+    const createdUrls: string[] = []
+    const pausedUrls: string[] = []
+    const listeners = new Map<string, Map<string, () => void>>()
+    globalThis.Audio = vi.fn(function (this: Record<string, unknown>, url: string) {
+      createdUrls.push(url)
+      const map = new Map<string, () => void>()
+      listeners.set(url, map)
+      this.src = url
+      this.volume = 1
+      this.currentTime = 0
+      this.ended = false
+      this.paused = false
+      this.play = vi.fn(() => Promise.resolve())
+      this.pause = vi.fn(() => {
+        this.paused = true
+        pausedUrls.push(url)
+      })
+      this.addEventListener = vi.fn((ev: string, fn: () => void) => {
+        map.set(ev, fn)
+      })
+      return this
+    }) as unknown as typeof Audio
+
+    try {
+      const host = document.body.appendChild(document.createElement('div'))
+      const send = vi.fn()
+      const rt = createOverlay(host, { send })
+      const alertsW: Widget = {
+        id: 'al-w',
+        kind: 'alerts',
+        x: 0,
+        y: 0,
+        w: 400,
+        h: 200,
+        config: {
+          theme: 'molten',
+          rule_ids: null,
+          custom: {
+            enabled: true,
+            html: '<div>{platform}: {name} {message}</div>',
+            css: '',
+          } as never,
+        },
       }
-    })
-    Object.defineProperty(frame, 'contentWindow', {
-      value: { postMessage: spy },
-      configurable: true,
-    })
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        data: { type: 'ferro-custom-widget-ready' },
-        origin: 'null',
-        source: frame.contentWindow as Window,
-      }),
-    )
+      expect(
+        validateWidgetRenderPayload(alertsW, { name: 'Nova', platform: 'Twitch', message: '' }),
+      ).toBeNull()
 
-    const testAlert: RenderedAlert = {
-      alert_id: 'a-test-1',
-      event_id: 'missing-ev',
-      rule_id: 'follow',
-      variation_id: 'v1',
-      kind: 'follow',
-      platform: 'twitch',
-      title: 'Nova followed!',
-      body: '',
-      image: null,
-      sound: null,
-      volume: 70,
-      duration_ms: 4000,
-      layout: 'stack',
-      css: '',
-      tts_text: null,
-      tts_audio: null,
-      test: true,
+      rt.apply({
+        v: 1,
+        seq: 1,
+        type: 'snapshot',
+        data: { overlay: overlayOf([alertsW]), state: baseState() },
+      })
+      expect(host.querySelector('.fc-w-alerts')).not.toBeNull()
+      expect(host.querySelector('iframe.fc-custom-frame')).toBeNull()
+
+      const soundAlert: RenderedAlert = {
+        alert_id: 'a-sound-1',
+        event_id: 'ev-1',
+        rule_id: 'follow',
+        variation_id: 'v1',
+        kind: 'follow',
+        platform: 'twitch',
+        title: 'Nova followed!',
+        body: 'Hype!',
+        image: null,
+        sound: 'media/ding.mp3',
+        volume: 80,
+        duration_ms: 4000,
+        layout: 'stack',
+        css: '',
+        tts_text: 'Thanks Nova',
+        tts_audio: 'media/tts.wav',
+        test: true,
+      }
+      rt.apply({ v: 1, seq: 2, type: 'alert', data: soundAlert })
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(createdUrls).toEqual(['media/ding.mp3'])
+
+      // Standalone TTS is deferred while alert sound is active, then plays once alert audio finishes.
+      rt.apply({
+        v: 1,
+        seq: 3,
+        type: 'tts',
+        data: { id: 'chat-tts-1', text: 'Queued chat', audio: 'media/chat.wav' },
+      })
+      expect(createdUrls).toEqual(['media/ding.mp3'])
+
+      listeners.get('media/ding.mp3')?.get('ended')?.()
+      expect(createdUrls).toEqual(['media/ding.mp3', 'media/tts.wav'])
+      expect(createdUrls).not.toContain('media/chat.wav')
+
+      // tts_stop halts active alert TTS audio and clears queued standalone TTS.
+      rt.apply({ v: 1, seq: 4, type: 'tts_stop', data: {} })
+      expect(pausedUrls).toContain('media/tts.wav')
+      expect(createdUrls).not.toContain('media/chat.wav')
+
+      vi.advanceTimersByTime(4500)
+      expect(send).toHaveBeenCalledTimes(2)
+
+      rt.destroy()
+      host.remove()
+    } finally {
+      globalThis.Audio = OrigAudio
     }
-    // Hidden while OBS source is off: queued alert must not start or ack until visible again.
-    rt.setVisible(false)
-    rt.apply({ v: 1, seq: 2, type: 'alert', data: testAlert })
-    expect(send).not.toHaveBeenCalled()
-
-    rt.setVisible(true)
-    expect(send).toHaveBeenCalledTimes(1)
-    expect(spy.mock.calls.at(-1)![0]!.payload!.vars).toMatchObject({
-      platform: 'Twitch',
-      name: 'Nova followed!',
-      message: '',
-    })
-
-    // Freeze mid-alert when OBS hides source again.
-    vi.advanceTimersByTime(2000)
-    rt.setVisible(false)
-    vi.advanceTimersByTime(10_000)
-    expect(send).toHaveBeenCalledTimes(1)
-    rt.setVisible(true)
-    vi.advanceTimersByTime(2100)
-    expect(send).toHaveBeenCalledTimes(2)
-
-    rt.destroy()
-    host.remove()
   })
 
   it('ticks hype_train labels, restarts layer countdown on visibility return, and hides live counter with null total', () => {

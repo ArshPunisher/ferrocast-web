@@ -28,6 +28,7 @@ export function validateWidgetRenderPayload(
   widget: Widget,
   vars: Record<string, string>,
 ): ValidatedWidgetPayload | null {
+  if (widget.kind === 'alerts') return null
   const custom = (widget.config as { custom?: unknown } | undefined)?.custom
   if (!custom || typeof custom !== 'object' || Array.isArray(custom)) return null
   if ((custom as { enabled?: unknown }).enabled !== true) return null

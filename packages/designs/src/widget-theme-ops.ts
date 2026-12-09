@@ -229,7 +229,7 @@ export function inspectWidgetStyle(
   return {
     selection: 'custom',
     customized: true,
-    hasOverrides: hasOverrides || hasGalleryVariant,
+    hasOverrides,
     baseOption: undefined,
     matchedDesign: undefined,
   }
@@ -351,6 +351,7 @@ export function buildWidgetThemeDesign(name: string, w: Widget): WidgetDesign {
   delete rawConfig.style
   delete rawConfig.design_id
   delete rawConfig.branded
+  delete rawConfig.custom
 
   const curStyle = isMainSceneStyledWidget(w) ? sanitizeWidgetStyle(w.config.style) : undefined
   const existingVariant =
