@@ -7,6 +7,8 @@ import type {
   TextWidth,
 } from '@ferrocast/api/types'
 import { DEFAULT_TEXT_LINES, DEFAULT_TEXT_WIDTH, HIGHLIGHT_VARS } from '@ferrocast/api'
+import { tameText } from '@ferrocast/api/format'
+import { Template, withPlurals, type TemplatePiece } from '@ferrocast/api/template'
 
 export interface ClassifiedPart {
   text: string
@@ -31,18 +33,29 @@ export interface TextMaxWidthOptions {
   spot?: MotionSpot | undefined
 }
 
+export interface TitleToken {
+  kind: 'token' | 'newline'
+  text: string
+  hl: boolean
+  isName: boolean
+  spaceBefore: boolean
+  glueToPrev: boolean
+  isEllipsis?: boolean
+}
+
 export interface FittedToken {
   text: string
   hl: boolean
   isName: boolean
   spaceBefore: boolean
   isEllipsis?: boolean
-  isBrokenName?: boolean
 }
 
 export interface FittedLine {
   tokens: FittedToken[]
   explicitBreakBefore?: boolean
+  emptyBreaksBefore?: number
+  spaceBeforeLine?: boolean
 }
 
 export interface FitHeadlineOptions {
@@ -50,27 +63,29 @@ export interface FitHeadlineOptions {
   maxLines?: TextLines | undefined
   baseFontSize: number
   measureWidth: (text: string, fontSizePx: number) => number
-  minShrinkRatio?: number | undefined
-  softFloorPx?: number | undefined
-  hardFloorPx?: number | undefined
 }
 
 export interface FitHeadlineResult {
   fontSize: number
   shrank: boolean
   truncated: boolean
+  wrapName: boolean
   lines: FittedLine[]
 }
+
+export const MIN_FIT_FONT_PX = 10
+export const MAX_TITLE_GRAPHEMES = 300
 
 const ALERT_BOX_W_MC = 760
 const ALERT_BOX_W_WIDE_MC = 796
 const ALERT_BOX_W_CORNER = 672
+const ALERT_BOX_W_WIDE_CORNER = 736
 const OVER_MARGIN_X = 40
 const STANDARD_GAP = 18
 const GRAPHIC_GAP_DEFAULT = 4
 const GRAPHIC_GAP_PRESENTS = 11
 const ELLIPSIS = '…'
-const MAX_TITLE_GRAPHEMES = 300
+const NAME_BUDGET_RESERVE = 100
 
 const HIGHLIGHT_SET = new Set<string>(HIGHLIGHT_VARS)
 const NO_SPACE_SCRIPTS_RE =
@@ -110,7 +125,7 @@ export function isComplexShapingWord(word: string): boolean {
   return COMPLEX_SHAPING_RE.test(word)
 }
 
-function normalizedWidth(w: TextWidth | undefined): TextWidth {
+export function normalizedWidth(w: TextWidth | undefined): TextWidth {
   return w === 'narrow' || w === 'wide' ? w : DEFAULT_TEXT_WIDTH
 }
 
@@ -120,8 +135,9 @@ export function normalizedLines(n: number | undefined): TextLines {
 
 /** Max width of the `.fa` alert card on the 800x450 canvas for Narrow/Normal/Wide and spot. */
 export function resolveCardMaxWidth(width: TextWidth | undefined, spot: MotionSpot = 'mc'): number {
-  if (spot !== 'mc') return ALERT_BOX_W_CORNER
-  return normalizedWidth(width) === 'wide' ? ALERT_BOX_W_WIDE_MC : ALERT_BOX_W_MC
+  const w = normalizedWidth(width)
+  if (spot === 'mc') return w === 'wide' ? ALERT_BOX_W_WIDE_MC : ALERT_BOX_W_MC
+  return w === 'wide' ? ALERT_BOX_W_WIDE_CORNER : ALERT_BOX_W_CORNER
 }
 
 /**
@@ -130,7 +146,8 @@ export function resolveCardMaxWidth(width: TextWidth | undefined, spot: MotionSp
  */
 export function resolveTextMaxWidth(opts: TextMaxWidthOptions): number {
   const width = normalizedWidth(opts.width)
-  const cardMax = resolveCardMaxWidth(width, opts.spot ?? 'mc')
+  const spot = opts.spot ?? 'mc'
+  const cardMax = resolveCardMaxWidth(width, spot)
 
   if (opts.layout === 'over') {
     const avail = Math.max(200, cardMax - OVER_MARGIN_X)
@@ -149,47 +166,161 @@ export function resolveTextMaxWidth(opts: TextMaxWidthOptions): number {
         ? GRAPHIC_GAP_PRESENTS
         : GRAPHIC_GAP_DEFAULT
       : STANDARD_GAP
-    const avail = Math.max(160, Math.floor(cardMax - mediaW - gap))
-    if (width === 'narrow') return Math.min(420, Math.max(160, Math.round(avail * 0.58)))
-    if (width === 'wide') return avail
-    if (opts.hasGraphic) return avail
-    return Math.min(600, Math.max(160, Math.round(avail * 0.86)))
+    const availFor = (cMax: number) => Math.max(120, Math.floor(cMax - mediaW - gap))
+    const normalAvail = availFor(resolveCardMaxWidth('normal', spot))
+    const wideAvail = availFor(resolveCardMaxWidth('wide', spot))
+    const normalW = opts.hasGraphic
+      ? normalAvail
+      : Math.min(600, Math.max(120, Math.round(normalAvail * 0.86)))
+    const narrowW = Math.min(
+      420,
+      Math.max(100, Math.round(normalAvail * 0.58)),
+      Math.max(100, normalW - 24),
+    )
+    if (width === 'narrow') return narrowW
+    if (width === 'wide') return wideAvail
+    return normalW
   }
 
   if (width === 'narrow') return Math.min(cardMax, 420)
   if (width === 'wide') return cardMax
   // Character alerts carry large unboxed type and keep the full normal box width so built-ins match ~31% of a 1920 px stream.
-  return Math.min(cardMax, opts.hasGraphic ? cardMax : 640)
+  return opts.hasGraphic ? cardMax : Math.min(cardMax, 640)
 }
 
-/** Parses unescaped highlight variable names from a title template in appearance order. */
-function highlightVarOrder(titleTemplate: string): string[] {
-  const vars: string[] = []
-  let i = 0
-  while (i < titleTemplate.length) {
-    const ch = titleTemplate[i]
-    if (ch === '{') {
-      if (titleTemplate[i + 1] === '{') {
-        i += 2
-        continue
-      }
-      const close = titleTemplate.indexOf('}', i + 1)
-      if (close > i + 1) {
-        const inner = titleTemplate.slice(i + 1, close)
-        const key = inner.split('|')[0]?.trim() ?? ''
-        if (HIGHLIGHT_SET.has(key)) vars.push(key)
-        i = close + 1
-        continue
-      }
+/** Caps raw UTF-16 length before `tameText` (strips bidi controls & zalgo stacks) like `safeText`. */
+export function sanitizeTitleText(raw: unknown, maxGraphemes = MAX_TITLE_GRAPHEMES): string {
+  if (typeof raw !== 'string' || !raw) return ''
+  const cap = Math.max(4, maxGraphemes) * 4
+  const bounded = raw.length > cap ? raw.slice(0, cap) : raw
+  return tameText(bounded).replace(/\r\n?/g, '\n')
+}
+
+function isHlPiece(p: TemplatePiece): boolean {
+  return 'name' in p && HIGHLIGHT_SET.has(p.name)
+}
+
+function isNonHlVarPiece(p: TemplatePiece): boolean {
+  return 'name' in p && !HIGHLIGHT_SET.has(p.name)
+}
+
+function canSkipPiece(p: TemplatePiece): boolean {
+  return 'name' in p || p.text === ''
+}
+
+function sliceMatchesNonHlText(slice: readonly TemplatePiece[], text: string): boolean {
+  let hasNonHlPiece = false
+  let hasNonHlVar = false
+  const lits: string[] = []
+  for (const p of slice) {
+    if ('text' in p) {
+      hasNonHlPiece = true
+      lits.push(p.text)
+    } else if (!HIGHLIGHT_SET.has(p.name)) {
+      hasNonHlPiece = true
+      hasNonHlVar = true
     }
-    i += 1
   }
-  return vars
+  if (!hasNonHlPiece) return false
+  if (!hasNonHlVar) return lits.join('') === text
+  let pos = 0
+  for (const lit of lits) {
+    if (!lit) continue
+    const idx = text.indexOf(lit, pos)
+    if (idx < 0) return false
+    pos = idx + lit.length
+  }
+  return true
+}
+
+function sliceMatchesHl(slice: readonly TemplatePiece[]): boolean {
+  let hasHl = false
+  for (const p of slice) {
+    if ('text' in p && p.text !== '') return false
+    if ('name' in p && HIGHLIGHT_SET.has(p.name)) hasHl = true
+  }
+  return hasHl
 }
 
 /**
- * Tags rendered `title_parts` with `isName` so the fit algorithm protects every `{name}` token
- * from mid-name breaking or truncation, even when `{amount}` appears before `{name}`.
+ * Aligns rendered `parts` against parsed template pieces so `{name}` is found reliably even when
+ * earlier highlighted variables render empty or merge together.
+ */
+function alignTemplateParts(
+  tplPieces: readonly TemplatePiece[],
+  parts: readonly TextPart[],
+): boolean[] | null {
+  const M = tplPieces.length
+  const N = parts.length
+  type State = { score: number; names: boolean[] } | null
+  const memo = new Map<number, State>()
+  const key = (j: number, i: number) => j * (M + 1) + i
+
+  const solve = (j: number, i: number): State => {
+    const k = key(j, i)
+    if (memo.has(k)) return memo.get(k)!
+
+    if (j === N) {
+      let penalty = 0
+      for (let t = i; t < M; t++) {
+        const p = tplPieces[t]!
+        if (!canSkipPiece(p)) {
+          memo.set(k, null)
+          return null
+        }
+        if ('name' in p && p.name === 'name') penalty -= 1
+      }
+      const res: State = { score: penalty, names: [] }
+      memo.set(k, res)
+      return res
+    }
+
+    const part = parts[j]!
+    let best: State = null
+
+    for (let skipTo = i; skipTo < M; skipTo++) {
+      if (skipTo > i && !canSkipPiece(tplPieces[skipTo - 1]!)) break
+      for (let end = skipTo + 1; end <= M; end++) {
+        const slice = tplPieces.slice(skipTo, end)
+        let matchScore = 0
+        let isNamePart = false
+        if (part.hl) {
+          if (!sliceMatchesHl(slice)) continue
+          for (const p of slice) {
+            if ('name' in p && p.name === 'name') {
+              isNamePart = true
+              matchScore += 10
+            }
+          }
+        } else {
+          if (!sliceMatchesNonHlText(slice, part.text)) continue
+          const exact = !slice.some(isNonHlVarPiece)
+          matchScore += exact ? 100 : 10
+        }
+        const rest = solve(j + 1, end)
+        if (!rest) continue
+        let skipPenalty = 0
+        for (let s = i; s < skipTo; s++) {
+          const p = tplPieces[s]!
+          if ('name' in p && p.name === 'name') skipPenalty -= 1
+        }
+        const total = matchScore + skipPenalty + rest.score
+        if (!best || total > best.score) {
+          best = { score: total, names: [isNamePart, ...rest.names] }
+        }
+      }
+    }
+
+    memo.set(k, best)
+    return best
+  }
+
+  return solve(0, 0)?.names ?? null
+}
+
+/**
+ * Tags rendered `title_parts` with `isName` and sanitizes text with `tameText`, protecting every
+ * `{name}` occurrence from truncation even when `{amount}` or empty variables precede it.
  */
 export function classifyTitleParts(
   parts: readonly TextPart[],
@@ -200,23 +331,42 @@ export function classifyTitleParts(
   parts.forEach((p, idx) => {
     if (p.hl) hlIndices.push(idx)
   })
-  const nameIndices = new Set<number>()
+
+  let isNameFlags: boolean[] | null = null
   if (titleTemplate && typeof titleTemplate === 'string') {
-    const vars = highlightVarOrder(titleTemplate)
-    if (vars.length === hlIndices.length) {
-      vars.forEach((v, k) => {
-        if (v === 'name') nameIndices.add(hlIndices[k]!)
-      })
-    } else if (vars.includes('name') && hlIndices.length > 0) {
-      nameIndices.add(hlIndices[0]!)
+    try {
+      const tplPieces = Template.parse(withPlurals(titleTemplate)).templatePieces()
+      const hasNameVar = tplPieces.some((p) => 'name' in p && p.name === 'name')
+      if (!hasNameVar) {
+        isNameFlags = parts.map(() => false)
+      } else {
+        isNameFlags = alignTemplateParts(tplPieces, parts)
+        if (!isNameFlags) {
+          const hlVars = tplPieces.filter(isHlPiece).map((p) => (p as { name: string }).name)
+          const flags = parts.map(() => false)
+          if (hlVars.length === hlIndices.length) {
+            hlVars.forEach((v, k) => {
+              if (v === 'name') flags[hlIndices[k]!] = true
+            })
+          } else if (hlIndices.length > 0) {
+            flags[hlIndices[0]!] = true
+          }
+          isNameFlags = flags
+        }
+      }
+    } catch {
+      isNameFlags = null
     }
-  } else if (hlIndices.length > 0) {
-    nameIndices.add(hlIndices[0]!)
   }
+
+  if (!isNameFlags) {
+    isNameFlags = parts.map((_, idx) => hlIndices.length > 0 && idx === hlIndices[0])
+  }
+
   return parts.map((p, idx) => ({
-    text: p.text,
+    text: sanitizeTitleText(p.text ?? '', MAX_TITLE_GRAPHEMES),
     hl: p.hl,
-    isName: nameIndices.has(idx),
+    isName: isNameFlags[idx] === true,
   }))
 }
 
@@ -248,17 +398,6 @@ export function estimateTextWidth(
   return totalEm * fontSizePx * boldBoost
 }
 
-interface InternalToken {
-  kind: 'token' | 'newline'
-  text: string
-  hl: boolean
-  isName: boolean
-  spaceBefore: boolean
-  glueToPrev: boolean
-  isEllipsis?: boolean
-  isBrokenName?: boolean
-}
-
 function segmentNonNameChunk(chunk: string): string[] {
   if (!NO_SPACE_SCRIPTS_RE.test(chunk) || !wordSegmenter) return [chunk]
   const raw: string[] = []
@@ -275,15 +414,39 @@ function segmentNonNameChunk(chunk: string): string[] {
   return merged.length > 0 ? merged : [chunk]
 }
 
-function tokenizeParts(parts: readonly ClassifiedPart[]): InternalToken[] {
-  const tokens: InternalToken[] = []
-  let budget = MAX_TITLE_GRAPHEMES
+/**
+ * Sanitizes and tokenizes `ClassifiedPart[]` into words and explicit newline tokens,
+ * reserving grapheme budget for `{name}` so oversized message prefixes cannot starve viewer names.
+ */
+export function tokenizeTitleParts(parts: readonly ClassifiedPart[]): TitleToken[] {
+  const sanitized = parts.map((p) => ({
+    ...p,
+    tamed: sanitizeTitleText(p.text ?? '', MAX_TITLE_GRAPHEMES),
+  }))
+
+  let nameNeed = 0
+  for (const p of sanitized) {
+    if (p.isName && p.tamed) nameNeed += graphemes(p.tamed).length
+  }
+  const reservedName = Math.min(NAME_BUDGET_RESERVE, nameNeed)
+  let nonNameBudget = Math.max(0, MAX_TITLE_GRAPHEMES - reservedName)
+  let nameBudget = MAX_TITLE_GRAPHEMES
+
+  const tokens: TitleToken[] = []
   let pendingSpace = false
 
-  for (const part of parts) {
-    if (budget <= 0) break
-    const gs = graphemes(String(part.text ?? '').replace(/\r\n?/g, '\n')).slice(0, budget)
-    budget -= gs.length
+  for (const part of sanitized) {
+    if (!part.tamed) continue
+    let gs: string[]
+    if (part.isName) {
+      if (nameBudget <= 0) continue
+      gs = graphemes(part.tamed).slice(0, nameBudget)
+      nameBudget -= gs.length
+    } else {
+      if (nonNameBudget <= 0) continue
+      gs = graphemes(part.tamed).slice(0, nonNameBudget)
+      nonNameBudget -= gs.length
+    }
     const clean = gs.join('')
     if (!clean) continue
 
@@ -312,13 +475,14 @@ function tokenizeParts(parts: readonly ClassifiedPart[]): InternalToken[] {
       if (part.isName) {
         const hadSpace = pendingSpace
         pendingSpace = false
+        const prev = tokens[tokens.length - 1]
         tokens.push({
           kind: 'token',
           text: piece,
           hl: part.hl,
           isName: true,
           spaceBefore: hadSpace,
-          glueToPrev: !hadSpace && tokens.length > 0 && tokens[tokens.length - 1]!.kind === 'token',
+          glueToPrev: !hadSpace && prev !== undefined && prev.kind === 'token',
         })
       } else {
         const pieces = segmentNonNameChunk(piece)
@@ -348,13 +512,14 @@ function tokenizeParts(parts: readonly ClassifiedPart[]): InternalToken[] {
   return tokens
 }
 
-interface WrapCluster {
-  tokens: InternalToken[]
+export interface WrapCluster {
+  tokens: TitleToken[]
   spaceBefore: boolean
   hasName: boolean
 }
 
-function buildClusters(tokens: readonly InternalToken[]): (WrapCluster | 'newline')[] {
+/** Groups glued adjacent tokens (`{name}!`, `word…`) so wrapping keeps them together. */
+export function buildWrapClusters(tokens: readonly TitleToken[]): (WrapCluster | 'newline')[] {
   const out: (WrapCluster | 'newline')[] = []
   for (const tok of tokens) {
     if (tok.kind === 'newline') {
@@ -370,6 +535,189 @@ function buildClusters(tokens: readonly InternalToken[]): (WrapCluster | 'newlin
     }
   }
   return out
+}
+
+export function makeEllipsisToken(spaceBefore: boolean): TitleToken {
+  return {
+    kind: 'token',
+    text: ELLIPSIS,
+    hl: false,
+    isName: false,
+    spaceBefore,
+    glueToPrev: !spaceBefore,
+    isEllipsis: true,
+  }
+}
+
+function trimTrailingNewlines(list: readonly TitleToken[]): TitleToken[] {
+  let end = list.length
+  while (end > 0 && list[end - 1]!.kind === 'newline') end--
+  return list.slice(0, end)
+}
+
+function suffixCutCandidate(tokens: readonly TitleToken[], cut: number): TitleToken[] {
+  const prefix = trimTrailingNewlines(tokens.slice(0, cut))
+  const dropped = tokens[cut]!
+  const prev = prefix[prefix.length - 1]
+  const needSpace =
+    prev !== undefined && prev.kind === 'token' && prev.isName && dropped.spaceBefore
+  return [...prefix, makeEllipsisToken(needSpace)]
+}
+
+/**
+ * Trims ONLY non-name tokens until `fitsFn` succeeds (with ellipsis where text was dropped).
+ * Never removes or cuts any `{name}` character.
+ */
+export function trimNonNameTokens(
+  tokens: readonly TitleToken[],
+  fitsFn: (candidate: readonly TitleToken[]) => boolean,
+): { tokens: TitleToken[]; truncated: boolean } {
+  if (fitsFn(tokens)) return { tokens: [...tokens], truncated: false }
+
+  let firstNameIdx = -1
+  let lastNameIdx = -1
+  let firstWordIdx = -1
+  tokens.forEach((t, idx) => {
+    if (t.kind === 'token') {
+      if (firstWordIdx < 0) firstWordIdx = idx
+      if (t.isName) {
+        if (firstNameIdx < 0) firstNameIdx = idx
+        lastNameIdx = idx
+      }
+    }
+  })
+  if (firstWordIdx < 0) return { tokens: [], truncated: false }
+
+  // Case 1: no `{name}` in headline — keep at least the first word and binary-search suffix cut.
+  if (lastNameIdx < 0) {
+    const cuts: number[] = []
+    for (let cut = firstWordIdx + 1; cut < tokens.length; cut++) {
+      if (tokens.slice(cut).some((t) => t.kind === 'token')) cuts.push(cut)
+    }
+    if (cuts.length > 0) {
+      let lo = 0
+      let hi = cuts.length - 1
+      let best = -1
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1
+        if (fitsFn(suffixCutCandidate(tokens, cuts[mid]!))) {
+          best = mid
+          lo = mid + 1
+        } else {
+          hi = mid - 1
+        }
+      }
+      if (best >= 0) {
+        return { tokens: suffixCutCandidate(tokens, cuts[best]!), truncated: true }
+      }
+    }
+    // Single oversized non-name first word: keep at least one grapheme + '…' (never bare '…').
+    const first = tokens[firstWordIdx]!
+    const gs = graphemes(first.text)
+    if (gs.length > 1) {
+      let loG = 1
+      let hiG = gs.length - 1
+      let bestG = 1
+      while (loG <= hiG) {
+        const midG = (loG + hiG) >> 1
+        const cand: TitleToken[] = [
+          { ...first, text: `${gs.slice(0, midG).join('')}${ELLIPSIS}`, spaceBefore: false },
+        ]
+        if (fitsFn(cand)) {
+          bestG = midG
+          loG = midG + 1
+        } else {
+          hiG = midG - 1
+        }
+      }
+      const cand: TitleToken[] = [
+        { ...first, text: `${gs.slice(0, bestG).join('')}${ELLIPSIS}`, spaceBefore: false },
+      ]
+      return { tokens: cand, truncated: true }
+    }
+    return { tokens: [first, makeEllipsisToken(false)], truncated: true }
+  }
+
+  // Case 2: `{name}` is present. First try trimming strictly trailing non-name tokens after `lastNameIdx`.
+  const suffixCuts: number[] = []
+  for (let cut = lastNameIdx + 1; cut < tokens.length; cut++) {
+    if (tokens.slice(cut).some((t) => t.kind === 'token')) suffixCuts.push(cut)
+  }
+  const hasTrailing = suffixCuts.length > 0
+
+  if (hasTrailing) {
+    let lo = 0
+    let hi = suffixCuts.length - 1
+    let best = -1
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1
+      if (fitsFn(suffixCutCandidate(tokens, suffixCuts[mid]!))) {
+        best = mid
+        lo = mid + 1
+      } else {
+        hi = mid - 1
+      }
+    }
+    if (best >= 0) {
+      return { tokens: suffixCutCandidate(tokens, suffixCuts[best]!), truncated: true }
+    }
+  }
+
+  // Next, if prefix tokens exist before `firstNameIdx`, keep protected name slice intact and trim prefix.
+  if (firstNameIdx > 0) {
+    const core = hasTrailing
+      ? [...tokens.slice(firstNameIdx, lastNameIdx + 1), makeEllipsisToken(true)]
+      : trimTrailingNewlines(tokens.slice(firstNameIdx))
+
+    const buildPrefixCand = (k: number, tail: readonly TitleToken[]): TitleToken[] => {
+      const leadTail = tail.map((t, i) =>
+        i === 0 ? { ...t, spaceBefore: true, glueToPrev: false } : t,
+      )
+      const kept = trimTrailingNewlines(tokens.slice(0, k))
+      if (kept.length > 0) return [...kept, makeEllipsisToken(false), ...leadTail]
+      return [makeEllipsisToken(false), ...leadTail]
+    }
+
+    let loP = 0
+    let hiP = firstNameIdx - 1
+    let bestP = -1
+    while (loP <= hiP) {
+      const midP = (loP + hiP) >> 1
+      if (fitsFn(buildPrefixCand(midP, core))) {
+        bestP = midP
+        loP = midP + 1
+      } else {
+        hiP = midP - 1
+      }
+    }
+    if (bestP >= 0) {
+      return { tokens: buildPrefixCand(bestP, core), truncated: true }
+    }
+  }
+
+  // Finally, keep all `{name}` tokens unbroken (dropping any remaining non-name tokens around/between them).
+  const onlyNames: TitleToken[] = []
+  let sawGap = false
+  for (const t of tokens) {
+    if (t.kind === 'newline' || !t.isName) {
+      if (onlyNames.length > 0) sawGap = true
+      continue
+    }
+    const spaceBefore = onlyNames.length > 0 && (t.spaceBefore || sawGap)
+    onlyNames.push({
+      ...t,
+      spaceBefore,
+      glueToPrev: onlyNames.length > 0 && !spaceBefore && t.glueToPrev,
+    })
+    sawGap = false
+  }
+  if (hasTrailing) {
+    const withTrailingEllipsis = [...onlyNames, makeEllipsisToken(true)]
+    if (fitsFn(withTrailingEllipsis)) {
+      return { tokens: withTrailingEllipsis, truncated: true }
+    }
+  }
+  return { tokens: onlyNames, truncated: true }
 }
 
 interface MeasureCache {
@@ -389,409 +737,191 @@ function makeCachedMeasure(fn: (text: string, fontSizePx: number) => number): Me
   }
 }
 
-interface LayoutSimulation {
-  lines: InternalToken[][]
-  overflowsSingleLine: boolean
-  nameOverflows: boolean
-}
-
 function simulateLayout(
-  tokens: readonly InternalToken[],
+  tokens: readonly TitleToken[],
   maxWidth: number,
   fontSizePx: number,
   measure: MeasureCache,
-): LayoutSimulation {
-  const clusters = buildClusters(tokens)
+  allowNameWrap = false,
+): { lineCount: number; lines: FittedLine[]; nameOverflows: boolean; clusterOverflows: boolean } {
+  const clusters = buildWrapClusters(tokens)
   const spaceW = measure(' ', fontSizePx)
-  const lines: InternalToken[][] = [[]]
+  const lines: {
+    tokens: TitleToken[]
+    explicitBreakBefore: boolean
+    spaceBeforeLine: boolean
+    extraWrapLines: number
+  }[] = [{ tokens: [], explicitBreakBefore: false, spaceBeforeLine: false, extraWrapLines: 0 }]
   let curW = 0
-  let overflowsSingleLine = false
   let nameOverflows = false
+  let clusterOverflows = false
 
   for (const item of clusters) {
     if (item === 'newline') {
-      lines.push([])
+      lines.push({
+        tokens: [],
+        explicitBreakBefore: true,
+        spaceBeforeLine: false,
+        extraWrapLines: 0,
+      })
       curW = 0
       continue
     }
     const text = item.tokens.map((t) => t.text).join('')
     const itemW = measure(text, fontSizePx)
     if (itemW > maxWidth + 0.5) {
-      overflowsSingleLine = true
-      if (item.hasName) nameOverflows = true
+      if (item.hasName && !allowNameWrap) nameOverflows = true
+      if (item.tokens.length > 1 && !allowNameWrap) clusterOverflows = true
+    }
+
+    // Non-name single words (and wrapped names when allowed at 10px) wrap internally via overflow-wrap: anywhere.
+    if ((!item.hasName || allowNameWrap) && itemW > maxWidth + 0.5 && item.tokens.length === 1) {
+      const tok = item.tokens[0]!
+      const wrappedLines = Math.max(1, Math.ceil(itemW / maxWidth))
+      const line = lines[lines.length - 1]!
+      if (line.tokens.length > 0) {
+        lines.push({
+          tokens: [tok],
+          explicitBreakBefore: false,
+          spaceBeforeLine: item.spaceBefore,
+          extraWrapLines: wrappedLines - 1,
+        })
+      } else {
+        line.tokens.push(tok)
+        line.extraWrapLines += wrappedLines - 1
+      }
+      curW = maxWidth
+      continue
     }
 
     const line = lines[lines.length - 1]!
-    const needSpace = line.length > 0 && item.spaceBefore
+    const needSpace = line.tokens.length > 0 && item.spaceBefore
     const addedW = (needSpace ? spaceW : 0) + itemW
 
-    if (line.length > 0 && curW + addedW > maxWidth + 0.5) {
-      lines.push(item.tokens.map((t, i) => (i === 0 ? { ...t, spaceBefore: false } : t)))
+    if (line.tokens.length > 0 && curW + addedW > maxWidth + 0.5) {
+      lines.push({
+        tokens: [...item.tokens],
+        explicitBreakBefore: false,
+        spaceBeforeLine: item.spaceBefore,
+        extraWrapLines: 0,
+      })
       curW = itemW
     } else {
-      item.tokens.forEach((t, i) => {
-        if (i === 0 && line.length === 0) line.push({ ...t, spaceBefore: false })
-        else line.push(t)
-      })
+      line.tokens.push(...item.tokens)
       curW += addedW
     }
   }
 
-  return {
-    lines: lines.filter((l) => l.length > 0),
-    overflowsSingleLine,
-    nameOverflows,
-  }
-}
-
-function fitsCleanly(
-  tokens: readonly InternalToken[],
-  maxWidth: number,
-  maxLines: number,
-  fontSizePx: number,
-  measure: MeasureCache,
-): boolean {
-  const sim = simulateLayout(tokens, maxWidth, fontSizePx, measure)
-  return sim.lines.length <= maxLines && !sim.overflowsSingleLine
-}
-
-function nameFitsAtSize(
-  tokens: readonly InternalToken[],
-  maxWidth: number,
-  maxLines: number,
-  fontSizePx: number,
-  measure: MeasureCache,
-): boolean {
-  let firstNameIdx = -1
-  let lastNameIdx = -1
-  tokens.forEach((t, idx) => {
-    if (t.kind === 'token' && t.isName) {
-      if (firstNameIdx < 0) firstNameIdx = idx
-      lastNameIdx = idx
+  const outLines: {
+    tokens: TitleToken[]
+    explicitBreakBefore: boolean
+    emptyBreaksBefore: number
+    spaceBeforeLine: boolean
+    extraWrapLines: number
+  }[] = []
+  let emptyBetween = 0
+  let seenNonEmpty = false
+  for (const l of lines) {
+    if (l.tokens.length === 0) {
+      if (seenNonEmpty && l.explicitBreakBefore) emptyBetween++
+      continue
     }
-  })
-  if (firstNameIdx < 0) return true
-  const nameTokens = tokens.filter((t) => t.kind === 'token' && t.isName)
-  const hasTrailing = tokens.slice(lastNameIdx + 1).some((t) => t.kind === 'token')
-  const check = hasTrailing
-    ? [...nameTokens, makeEllipsisToken(true)]
-    : firstNameIdx > 0
-      ? [
-          makeEllipsisToken(false),
-          ...nameTokens.map((t, i) =>
-            i === 0 ? { ...t, spaceBefore: true, glueToPrev: false } : t,
-          ),
-        ]
-      : nameTokens
-  const sim = simulateLayout(check, maxWidth, fontSizePx, measure)
-  return !sim.nameOverflows && !sim.overflowsSingleLine && sim.lines.length <= maxLines
-}
-
-function splitLongTokenByGraphemes(
-  tok: InternalToken,
-  maxWidth: number,
-  fontSizePx: number,
-  measure: MeasureCache,
-): InternalToken[] {
-  const gs = graphemes(tok.text)
-  if (gs.length <= 1) return [tok]
-  const out: InternalToken[] = []
-  let buf = ''
-  for (const g of gs) {
-    const next = buf + g
-    if (buf && measure(next, fontSizePx) > maxWidth + 0.5) {
-      out.push({
-        ...tok,
-        text: buf,
-        spaceBefore: out.length === 0 ? tok.spaceBefore : false,
-        glueToPrev: false,
-        isBrokenName: tok.isName,
-      })
-      buf = g
-    } else {
-      buf = next
-    }
-  }
-  if (buf) {
-    out.push({
-      ...tok,
-      text: buf,
-      spaceBefore: out.length === 0 ? tok.spaceBefore : false,
-      glueToPrev: false,
-      isBrokenName: tok.isName,
+    outLines.push({
+      tokens: l.tokens,
+      explicitBreakBefore: seenNonEmpty && (l.explicitBreakBefore || emptyBetween > 0),
+      emptyBreaksBefore: seenNonEmpty ? emptyBetween : 0,
+      spaceBeforeLine: l.spaceBeforeLine,
+      extraWrapLines: l.extraWrapLines,
     })
+    seenNonEmpty = true
+    emptyBetween = 0
   }
-  return out
-}
-
-function splitOversizedNonNameTokens(
-  tokens: readonly InternalToken[],
-  maxWidth: number,
-  fontSizePx: number,
-  measure: MeasureCache,
-): InternalToken[] {
-  const out: InternalToken[] = []
-  for (const t of tokens) {
-    if (t.kind === 'newline' || t.isName || measure(t.text, fontSizePx) <= maxWidth + 0.5) {
-      out.push(t)
-      continue
-    }
-    out.push(...splitLongTokenByGraphemes(t, maxWidth, fontSizePx, measure))
-  }
-  return out
-}
-
-function makeEllipsisToken(spaceBefore: boolean): InternalToken {
+  const lineCount = outLines.reduce((acc, l) => acc + 1 + l.extraWrapLines + l.emptyBreaksBefore, 0)
   return {
-    kind: 'token',
-    text: ELLIPSIS,
-    hl: false,
-    isName: false,
-    spaceBefore,
-    glueToPrev: !spaceBefore,
-    isEllipsis: true,
+    lineCount,
+    lines: outLines.map((l) => ({
+      ...(l.explicitBreakBefore ? { explicitBreakBefore: true } : {}),
+      ...(l.emptyBreaksBefore > 0 ? { emptyBreaksBefore: l.emptyBreaksBefore } : {}),
+      ...(l.spaceBeforeLine ? { spaceBeforeLine: true } : {}),
+      tokens: l.tokens.map((t, idx) => ({
+        text: t.text,
+        hl: t.hl,
+        isName: t.isName,
+        spaceBefore: idx > 0 && t.spaceBefore,
+        ...(t.isEllipsis ? { isEllipsis: true } : {}),
+      })),
+    })),
+    nameOverflows,
+    clusterOverflows,
   }
-}
-
-/** Attempts to trim `tok` by graphemes + `'…'` when it's CJK/emoji or long single token. */
-function trimTokenWithEllipsis(
-  prefix: readonly InternalToken[],
-  tok: InternalToken,
-  maxWidth: number,
-  maxLines: number,
-  fontSizePx: number,
-  measure: MeasureCache,
-): InternalToken[] | null {
-  const gs = graphemes(tok.text)
-  if (gs.length <= 1) return null
-  if (!NO_SPACE_SCRIPTS_RE.test(tok.text) && gs.length <= 10) return null
-  for (let keep = gs.length - 1; keep >= 1; keep--) {
-    const cutText = `${gs.slice(0, keep).join('')}${ELLIPSIS}`
-    const candidate: InternalToken[] = [...prefix, { ...tok, text: cutText, isEllipsis: false }]
-    if (fitsCleanly(candidate, maxWidth, maxLines, fontSizePx, measure)) return candidate
-  }
-  return null
-}
-
-function truncateTokensWithNameProtection(
-  rawTokens: readonly InternalToken[],
-  maxWidth: number,
-  maxLines: number,
-  fontSizePx: number,
-  measure: MeasureCache,
-): { tokens: InternalToken[]; truncated: boolean } {
-  let tokens = splitOversizedNonNameTokens(rawTokens, maxWidth, fontSizePx, measure)
-  if (fitsCleanly(tokens, maxWidth, maxLines, fontSizePx, measure)) {
-    return { tokens, truncated: false }
-  }
-
-  let firstNameIdx = -1
-  let lastNameIdx = -1
-  tokens.forEach((t, idx) => {
-    if (t.kind === 'token' && t.isName) {
-      if (firstNameIdx < 0) firstNameIdx = idx
-      lastNameIdx = idx
-    }
-  })
-
-  // Phase 1: trim non-name tokens strictly AFTER the last `{name}` token.
-  const minEnd = lastNameIdx >= 0 ? lastNameIdx + 1 : 0
-  for (let cut = tokens.length - 1; cut >= minEnd; cut--) {
-    const dropped = tokens[cut]!
-    if (dropped.kind === 'newline') {
-      const prefix = tokens.slice(0, cut)
-      if (fitsCleanly(prefix, maxWidth, maxLines, fontSizePx, measure)) {
-        return { tokens: [...prefix], truncated: true }
-      }
-      continue
-    }
-    const prefix = tokens.slice(0, cut)
-    const partial = trimTokenWithEllipsis(prefix, dropped, maxWidth, maxLines, fontSizePx, measure)
-    if (partial) return { tokens: partial, truncated: true }
-
-    const prev = prefix[prefix.length - 1]
-    const needSpaceBeforeEllipsis =
-      prev !== undefined && prev.kind === 'token' && prev.isName && dropped.spaceBefore
-    const candidate = [...prefix, makeEllipsisToken(needSpaceBeforeEllipsis)]
-    if (fitsCleanly(candidate, maxWidth, maxLines, fontSizePx, measure)) {
-      return { tokens: candidate, truncated: true }
-    }
-  }
-
-  // If `{name}` starts at index 0 and its trailing message was trimmed away completely, keep `{name}`
-  // unbroken rather than falling into grapheme-slicing `{name}`.
-  if (firstNameIdx === 0 && lastNameIdx >= 0) {
-    const onlyProtected = tokens.slice(0, lastNameIdx + 1).filter((t) => t.kind === 'token')
-    if (fitsCleanly(onlyProtected, maxWidth, maxLines, fontSizePx, measure)) {
-      return { tokens: onlyProtected, truncated: true }
-    }
-  }
-
-  // Phase 2: `{name}` sits after a long leading message; strip prefix tokens while keeping `{name}` whole.
-  if (firstNameIdx > 0) {
-    const tail = tokens.slice(firstNameIdx)
-    const withoutNewlines = tail.filter((t) => t.kind !== 'newline')
-    // Try keeping from start of prefix (`prefix.slice(0, k) + '… ' + tail`) while dropping tail of prefix.
-    for (let k = firstNameIdx - 1; k >= 1; k--) {
-      const keptPrefix = tokens.slice(0, k).filter((t) => t.kind !== 'newline')
-      if (keptPrefix.length === 0) continue
-      const candidate: InternalToken[] = [
-        ...keptPrefix,
-        makeEllipsisToken(false),
-        ...withoutNewlines.map((t, i) =>
-          i === 0 ? { ...t, spaceBefore: true, glueToPrev: false } : t,
-        ),
-      ]
-      if (fitsCleanly(candidate, maxWidth, maxLines, fontSizePx, measure)) {
-        return { tokens: candidate, truncated: true }
-      }
-    }
-
-    // Try just `'… ' + nameAndAfter`
-    const leadEllipsis: InternalToken[] = [
-      makeEllipsisToken(false),
-      ...withoutNewlines.map((t, i) =>
-        i === 0 ? { ...t, spaceBefore: true, glueToPrev: false } : t,
-      ),
-    ]
-    if (fitsCleanly(leadEllipsis, maxWidth, maxLines, fontSizePx, measure)) {
-      return { tokens: leadEllipsis, truncated: true }
-    }
-
-    // Try trimming suffix after `{name}` if `{name}` wasn't already at end
-    const onlyProtected = withoutNewlines.slice(0, lastNameIdx - firstNameIdx + 1)
-    const justProtectedWithEllipsis: InternalToken[] = [
-      ...onlyProtected.map((t, i) =>
-        i === 0 ? { ...t, spaceBefore: false, glueToPrev: false } : t,
-      ),
-      makeEllipsisToken(true),
-    ]
-    if (fitsCleanly(justProtectedWithEllipsis, maxWidth, maxLines, fontSizePx, measure)) {
-      return { tokens: justProtectedWithEllipsis, truncated: true }
-    }
-    if (fitsCleanly(onlyProtected, maxWidth, maxLines, fontSizePx, measure)) {
-      return { tokens: onlyProtected, truncated: true }
-    }
-    tokens = onlyProtected
-  }
-
-  // Phase 3: Last-resort safety if a single adversarial 120-char unbroken `{name}` exceeds maxLines*maxWidth at 10px.
-  const broken: InternalToken[] = []
-  for (const t of tokens) {
-    if (t.kind === 'newline') continue
-    if (measure(t.text, fontSizePx) > maxWidth + 0.5) {
-      broken.push(...splitLongTokenByGraphemes(t, maxWidth, fontSizePx, measure))
-    } else {
-      broken.push(t)
-    }
-  }
-  for (let cut = broken.length - 1; cut >= 1; cut--) {
-    const candidate = [...broken.slice(0, cut), makeEllipsisToken(false)]
-    if (fitsCleanly(candidate, maxWidth, maxLines, fontSizePx, measure)) {
-      return { tokens: candidate, truncated: true }
-    }
-  }
-  return { tokens: broken.slice(0, 1), truncated: true }
 }
 
 /**
- * Computes fitted font size, line wraps, and ellipsis truncation for an alert headline.
- * Runs identically against DOM measurement (preview + OBS) or off-DOM width estimation (unit tests).
+ * Off-DOM headline fitter (used before DOM mount and in happy-dom unit tests):
+ * binary-searches font size `[baseFontSize .. 10px]` until the headline fits `maxLines`
+ * and every `{name}` cluster fits `maxWidth`; if still oversized at 10px, trims only non-name text
+ * and lets a single oversized `{name}` wrap by characters rather than cutting it.
  */
 export function fitHeadline(
   parts: readonly ClassifiedPart[],
   opts: FitHeadlineOptions,
 ): FitHeadlineResult {
-  const baseFontSize = Math.max(10, Math.min(160, Math.round(opts.baseFontSize)))
+  const baseFontSize = Math.max(MIN_FIT_FONT_PX, Math.min(160, Math.round(opts.baseFontSize)))
   const maxWidth = Math.max(60, opts.maxWidth)
   const maxLines = normalizedLines(opts.maxLines)
-  const softFloor =
-    opts.softFloorPx ??
-    Math.max(Math.min(baseFontSize, 12), Math.round(baseFontSize * (opts.minShrinkRatio ?? 0.6)))
-  const hardFloor = Math.min(softFloor, opts.hardFloorPx ?? 10)
   const measure = makeCachedMeasure(opts.measureWidth)
 
-  const tokens = tokenizeParts(parts)
+  const tokens = tokenizeTitleParts(parts)
   if (!tokens.some((t) => t.kind === 'token')) {
-    return { fontSize: baseFontSize, shrank: false, truncated: false, lines: [] }
+    return { fontSize: baseFontSize, shrank: false, truncated: false, wrapName: false, lines: [] }
   }
 
-  // Fast path: everything already fits at baseFontSize within maxLines.
+  const fitsAtSize = (cand: readonly TitleToken[], px: number, allowNameWrap = false) => {
+    const sim = simulateLayout(cand, maxWidth, px, measure, allowNameWrap)
+    return sim.lineCount <= maxLines && !sim.nameOverflows && !sim.clusterOverflows
+  }
+
   let chosenSize = baseFontSize
-  if (!fitsCleanly(tokens, maxWidth, maxLines, baseFontSize, measure)) {
-    // Tier 1: auto-shrink from baseFontSize down to softFloor trying to fit all text cleanly.
-    let lo = softFloor
+  let finalTokens = tokens
+  let truncated = false
+  let wrapName = false
+
+  if (!fitsAtSize(tokens, baseFontSize)) {
+    let lo = MIN_FIT_FONT_PX
     let hi = baseFontSize - 1
-    let bestAll = -1
+    let best = -1
     while (lo <= hi) {
-      const mid = Math.floor((lo + hi) / 2)
-      if (fitsCleanly(tokens, maxWidth, maxLines, mid, measure)) {
-        bestAll = mid
+      const mid = (lo + hi) >> 1
+      if (fitsAtSize(tokens, mid)) {
+        best = mid
         lo = mid + 1
       } else {
         hi = mid - 1
       }
     }
 
-    if (bestAll >= softFloor) {
-      chosenSize = bestAll
-    } else if (!nameFitsAtSize(tokens, maxWidth, maxLines, softFloor, measure)) {
-      // Tier 2: shrink below softFloor only as far as needed so every `{name}` token fits whole.
-      let loName = hardFloor
-      let hiName = softFloor - 1
-      let bestName = hardFloor
-      while (loName <= hiName) {
-        const mid = Math.floor((loName + hiName) / 2)
-        if (nameFitsAtSize(tokens, maxWidth, maxLines, mid, measure)) {
-          bestName = mid
-          loName = mid + 1
-        } else {
-          hiName = mid - 1
-        }
-      }
-      chosenSize = bestName
+    if (best >= MIN_FIT_FONT_PX) {
+      chosenSize = best
     } else {
-      chosenSize = softFloor
+      chosenSize = MIN_FIT_FONT_PX
+      // Check if any single name token alone exceeds maxWidth at 10px.
+      wrapName = tokens.some(
+        (t) => t.kind === 'token' && t.isName && measure(t.text, MIN_FIT_FONT_PX) > maxWidth + 0.5,
+      )
+      const trimmed = trimNonNameTokens(tokens, (cand) =>
+        fitsAtSize(cand, MIN_FIT_FONT_PX, wrapName),
+      )
+      finalTokens = trimmed.tokens
+      truncated = trimmed.truncated
     }
   }
 
-  const { tokens: finalTokens, truncated } = truncateTokensWithNameProtection(
-    tokens,
-    maxWidth,
-    maxLines,
-    chosenSize,
-    measure,
-  )
-  const sim = simulateLayout(finalTokens, maxWidth, chosenSize, measure)
-  const lines: FittedLine[] = sim.lines.slice(0, maxLines).map((line, lineIdx) => {
-    const firstTok = line[0]
-    const prevLast = lineIdx > 0 ? sim.lines[lineIdx - 1]?.at(-1) : undefined
-    const hadNewlineBetween =
-      lineIdx > 0 &&
-      firstTok !== undefined &&
-      prevLast !== undefined &&
-      (() => {
-        const a = finalTokens.indexOf(prevLast)
-        const b = finalTokens.indexOf(firstTok)
-        return a >= 0 && b > a && finalTokens.slice(a + 1, b).some((t) => t.kind === 'newline')
-      })()
-    return {
-      ...(hadNewlineBetween ? { explicitBreakBefore: true } : {}),
-      tokens: line.map((t, idx) => ({
-        text: t.text,
-        hl: t.hl,
-        isName: t.isName,
-        spaceBefore: idx > 0 && t.spaceBefore,
-        ...(t.isEllipsis ? { isEllipsis: true } : {}),
-        ...(t.isBrokenName ? { isBrokenName: true } : {}),
-      })),
-    }
-  })
-
+  const sim = simulateLayout(finalTokens, maxWidth, chosenSize, measure, wrapName)
   return {
     fontSize: chosenSize,
     shrank: chosenSize < baseFontSize,
     truncated,
-    lines,
+    wrapName,
+    lines: sim.lines,
   }
 }

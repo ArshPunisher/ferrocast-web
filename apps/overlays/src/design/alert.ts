@@ -12,15 +12,21 @@ import { videoSources } from '../widgets/video-sources'
 import { fontStack } from './fonts'
 import { EASE_IN, EASE_OUT, IN, OUT, textAnimation, type Animate } from './motion'
 import {
+  buildWrapClusters,
   classifyTitleParts,
   estimateTextWidth,
   fitHeadline,
   graphemes,
   isComplexShapingWord,
+  MIN_FIT_FONT_PX,
   normalizedLines,
+  normalizedWidth,
   resolveCardMaxWidth,
   resolveTextMaxWidth,
+  tokenizeTitleParts,
+  trimNonNameTokens,
   type FitHeadlineResult,
+  type TitleToken,
 } from './text-fit'
 import { isTextLoop, runTextLoop, simpleTextMs } from './text-motion'
 import { isMotionIn, isMotionOut, isMotionText, motionOf, motionPlan } from '@ferrocast/api/motion'
@@ -115,111 +121,119 @@ export function isLightColor(c: string): boolean {
   return 0.2126 * lin(0) + 0.7152 * lin(2) + 0.0722 * lin(4) > 0.5
 }
 
-function renderTitleTokens(titleEl: HTMLElement, fitted: FitHeadlineResult): void {
+function buildWordNode(
+  text: string,
+  hl: boolean,
+  isName: boolean,
+  isEllipsis?: boolean,
+): HTMLElement {
+  const cls = [hl ? 'w hl' : 'w', isEllipsis ? 'fa-ellipsis' : ''].filter(Boolean).join(' ')
+  const w = el('span', cls)
+  if (isName) w.dataset.name = '1'
+  const units = isComplexShapingWord(text) ? [text] : graphemes(text)
+  for (const c of units) {
+    w.append(el('span', 'ch', c))
+  }
+  return w
+}
+
+function appendClusterNodes(
+  nodes: Node[],
+  cluster: readonly { text: string; hl: boolean; isName: boolean; isEllipsis?: boolean }[],
+): void {
+  const wordEls = cluster.map((t) => buildWordNode(t.text, t.hl, t.isName, t.isEllipsis))
+  if (wordEls.length === 1) {
+    nodes.push(wordEls[0]!)
+    return
+  }
+  const wc = el('span', 'wc')
+  for (const w of wordEls) wc.append(w)
+  nodes.push(wc)
+}
+
+function renderTitleFromTokens(titleEl: HTMLElement, tokens: readonly TitleToken[]): void {
+  const nodes: Node[] = []
+  let lineStart = true
+  const clusters = buildWrapClusters(tokens)
+  let firstContent = 0
+  let lastContent = clusters.length - 1
+  while (firstContent < clusters.length && clusters[firstContent] === 'newline') firstContent++
+  while (lastContent >= firstContent && clusters[lastContent] === 'newline') lastContent--
+
+  for (let i = firstContent; i <= lastContent; i++) {
+    const item = clusters[i]!
+    if (item === 'newline') {
+      nodes.push(document.createElement('br'))
+      lineStart = true
+      continue
+    }
+    if (!lineStart && item.spaceBefore) {
+      nodes.push(document.createTextNode(' '))
+    }
+    appendClusterNodes(nodes, item.tokens)
+    lineStart = false
+  }
+  titleEl.replaceChildren(...nodes)
+}
+
+function renderTitleFromLines(titleEl: HTMLElement, fitted: FitHeadlineResult): void {
   const nodes: Node[] = []
   fitted.lines.forEach((line, lineIdx) => {
     if (lineIdx > 0) {
-      nodes.push(document.createTextNode(' '))
-      if (line.explicitBreakBefore) nodes.push(document.createElement('br'))
-    }
-    for (const tok of line.tokens) {
-      if (tok.spaceBefore && nodes.length > 0) {
+      if (line.explicitBreakBefore) {
+        const count = 1 + (line.emptyBreaksBefore ?? 0)
+        for (let b = 0; b < count; b++) nodes.push(document.createElement('br'))
+      } else if (line.spaceBeforeLine) {
         nodes.push(document.createTextNode(' '))
       }
-      const cls = [tok.hl ? 'w hl' : 'w', tok.isEllipsis ? 'fa-ellipsis' : '']
-        .filter(Boolean)
-        .join(' ')
-      const w = el('span', cls)
-      if (tok.isName && !tok.isBrokenName) w.dataset.name = '1'
-      const units = isComplexShapingWord(tok.text) ? [tok.text] : graphemes(tok.text)
-      for (const c of units) {
-        const ch = el('span', 'ch', c)
-        w.append(ch)
-      }
-      nodes.push(w)
+    }
+    const asTokens: TitleToken[] = line.tokens.map((t, idx) => ({
+      kind: 'token',
+      text: t.text,
+      hl: t.hl,
+      isName: t.isName,
+      spaceBefore: idx > 0 && t.spaceBefore,
+      glueToPrev: idx > 0 && !t.spaceBefore,
+      ...(t.isEllipsis ? { isEllipsis: true } : {}),
+    }))
+    for (const item of buildWrapClusters(asTokens)) {
+      if (item === 'newline') continue
+      if (item.spaceBefore) nodes.push(document.createTextNode(' '))
+      appendClusterNodes(nodes, item.tokens)
     }
   })
   titleEl.replaceChildren(...nodes)
 }
 
-function countRenderedLines(titleEl: HTMLElement, fontPx: number): number {
-  const words = Array.from(titleEl.querySelectorAll<HTMLElement>('.w'))
-  if (words.length === 0) return 0
-  const bandPx = Math.max(4, fontPx * 0.45)
+function countRenderedLines(titleEl: HTMLElement, fontPx: number, cssScale = 1): number {
+  const chars = Array.from(titleEl.querySelectorAll<HTMLElement>('.ch'))
+  if (chars.length === 0) return 0
+  const bandPx = Math.max(4, fontPx * 0.45) * cssScale
+  const lh = parseFloat(getComputedStyle(titleEl).lineHeight || '')
+  const lineH = (Number.isFinite(lh) && lh > 0 ? lh : fontPx * 1.15) * cssScale
   const tops: number[] = []
-  for (const w of words) {
-    if (w.offsetWidth === 0 && w.offsetHeight === 0) continue
-    const top = w.offsetTop
+  let extraWrap = 0
+  for (const ch of chars) {
+    if (ch.offsetWidth === 0 && ch.offsetHeight === 0) continue
+    const top = ch.offsetTop
     if (!tops.some((t) => Math.abs(t - top) < bandPx)) tops.push(top)
-  }
-  return tops.length
-}
-
-function trimOneNonNameWordInDom(titleEl: HTMLElement): boolean {
-  const words = Array.from(titleEl.querySelectorAll<HTMLElement>('.w'))
-  let firstNameIdx = -1
-  let lastNameIdx = -1
-  words.forEach((w, idx) => {
-    if (w.dataset.name === '1') {
-      if (firstNameIdx < 0) firstNameIdx = idx
-      lastNameIdx = idx
-    }
-  })
-  let removeIdx = -1
-  for (let i = words.length - 1; i > lastNameIdx; i--) {
-    if (!words[i]!.classList.contains('fa-ellipsis')) {
-      removeIdx = i
-      break
+    if (ch.offsetHeight > lineH * 1.65) {
+      extraWrap += Math.max(0, Math.round(ch.offsetHeight / lineH) - 1)
     }
   }
-  if (removeIdx >= 0) {
-    const dropFrom = words[removeIdx]!
-    const keepSpace =
-      dropFrom.previousSibling?.nodeType === Node.TEXT_NODE &&
-      removeIdx > 0 &&
-      words[removeIdx - 1]?.dataset.name === '1'
-    let cur: ChildNode | null = dropFrom
-    while (cur) {
-      const next: ChildNode | null = cur.nextSibling
-      cur.remove()
-      cur = next
-    }
-    while (
-      titleEl.lastChild &&
-      titleEl.lastChild.nodeType === Node.TEXT_NODE &&
-      !titleEl.lastChild.textContent?.trim()
-    ) {
-      titleEl.lastChild.remove()
-    }
-    if (keepSpace) titleEl.append(document.createTextNode(' '))
-    const ell = el('span', 'w fa-ellipsis')
-    ell.append(el('span', 'ch', '…'))
-    titleEl.append(ell)
-    return true
-  }
-
-  // Fallback when `{name}` sits after a long leading message: drop one prefix word before `{name}`.
-  if (firstNameIdx > 0) {
-    for (let i = firstNameIdx - 1; i >= 0; i--) {
-      const w = words[i]!
-      if (w.classList.contains('fa-ellipsis')) continue
-      if (
-        w.previousSibling?.nodeType === Node.TEXT_NODE &&
-        !w.previousSibling.textContent?.trim()
-      ) {
-        w.previousSibling.remove()
-      }
-      if (titleEl.querySelector('.fa-ellipsis') === null) {
-        const ell = el('span', 'w fa-ellipsis')
-        ell.append(el('span', 'ch', '…'))
-        w.replaceWith(ell)
-      } else {
-        w.remove()
-      }
-      return true
+  let emptyLines = 0
+  let brRun = 0
+  let seenContent = false
+  for (const node of Array.from(titleEl.childNodes)) {
+    if (node instanceof HTMLBRElement) {
+      if (seenContent) brRun++
+    } else if (node instanceof Element) {
+      if (brRun > 1) emptyLines += brRun - 1
+      brRun = 0
+      seenContent = true
     }
   }
-  return false
+  return tops.length + extraWrap + emptyLines
 }
 
 function bodyNode(parts: TextPart[]): HTMLElement {
@@ -424,6 +438,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
     rawTitleParts,
     typeof look.title === 'string' ? look.title : undefined,
   )
+  const baseTokens = tokenizeTitleParts(classifiedTitleParts)
   const fallbackPadH = graphic ? (graphic === 'sparky-presents' ? 0 : 17) : 52
   const maxLines = normalizedLines(look.text_lines)
   const fontMeasureOpts = {
@@ -442,109 +457,157 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       c.style.setProperty('--c', Math.abs(i - (letters.length - 1) / 2).toFixed(1))
     })
   }
-  let currentTitleSize = baseFontSize
-  let currentContentMaxW = textMaxWidth - fallbackPadH - (graphic ? 0 : outlinePx) - 1
-  const enforceDomLineAndNameFit = () => {
-    const softFloor = Math.max(Math.min(baseFontSize, 12), Math.round(baseFontSize * 0.6))
-    let curSize = currentTitleSize
-    let renderedLines = countRenderedLines(title, curSize)
-    // Verify against real laid-out `.w` boxes (handles kerning / `.ch` inline-block delta & webfont swap).
-    for (let step = 0; renderedLines > maxLines && step < 14 && curSize > softFloor; step++) {
-      curSize = Math.max(softFloor, curSize - Math.max(1, Math.round(curSize * 0.06)))
-      st.setProperty('--tfs', `${curSize}px`)
-      renderedLines = countRenderedLines(title, curSize)
-    }
-    const nameOverflows = () =>
-      Array.from(title.querySelectorAll<HTMLElement>('[data-name="1"]')).some((w) => {
-        const lh = parseFloat(getComputedStyle(title).lineHeight || '')
-        const lineH = Number.isFinite(lh) && lh > 0 ? lh : curSize * 1.2
-        return w.offsetWidth > currentContentMaxW + 1 || w.offsetHeight > lineH * 1.5
-      })
-    for (let step = 0; nameOverflows() && step < 18 && curSize > 10; step++) {
-      curSize = Math.max(10, curSize - 1)
-      st.setProperty('--tfs', `${curSize}px`)
-    }
-    renderedLines = countRenderedLines(title, curSize)
-    let trimmed = false
-    for (let guard = 0; renderedLines > maxLines && guard < 60; guard++) {
-      if (!trimOneNonNameWordInDom(title)) break
-      trimmed = true
-      renderedLines = countRenderedLines(title, curSize)
-    }
-    currentTitleSize = curSize
-    if (trimmed) updateGraphicLetterIndices()
-  }
 
   const applyTitleFit = () => {
-    const stageRect = stage.getBoundingClientRect()
-    const totalScaleX = stageRect.width > 1 ? stageRect.width / CANVAS_W : 0
-    let boxMaxW = textMaxWidth
-    let padH = fallbackPadH
-    let strokeReserve = graphic ? 0 : outlinePx
-    if (totalScaleX > 0) {
-      const csText = getComputedStyle(text)
-      const cssMaxW = parseFloat(csText.maxWidth || '')
-      if (Number.isFinite(cssMaxW) && cssMaxW > 0) boxMaxW = cssMaxW
-      const pl = parseFloat(csText.paddingLeft || '')
-      const pr = parseFloat(csText.paddingRight || '')
-      if (Number.isFinite(pl) && Number.isFinite(pr)) padH = pl + pr
-      const csTitle = getComputedStyle(title)
-      const sw = parseFloat(csTitle.webkitTextStrokeWidth || '')
-      if (Number.isFinite(sw)) strokeReserve = Math.min(12, sw)
+    const setFontSize = (px: number) => {
+      if (px < baseFontSize) st.setProperty('--tfs', `${px}px`)
+      else st.removeProperty('--tfs')
     }
-    const contentMaxW = Math.max(60, boxMaxW - padH - strokeReserve - 1)
-    currentContentMaxW = contentMaxW
+    if (!baseTokens.some((t) => t.kind === 'token')) {
+      setFontSize(baseFontSize)
+      title.removeAttribute('data-wrap-name')
+      title.replaceChildren()
+      return
+    }
 
-    let probe: HTMLElement | null = null
-    if (totalScaleX > 0) {
-      probe = document.createElement('span')
-      probe.setAttribute('aria-hidden', 'true')
-      probe.style.cssText =
-        'position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;white-space:pre;' +
-        'display:inline-block;max-width:none;margin:0;padding:0;border:0;text-transform:inherit;' +
-        'font-family:inherit;font-weight:inherit;font-style:inherit;letter-spacing:inherit;' +
-        'font-variant:inherit;-webkit-text-stroke:inherit;paint-order:inherit;'
-      probe.textContent = 'M'
-      probe.style.fontSize = `${baseFontSize}px`
-      title.appendChild(probe)
-      if (probe.getBoundingClientRect().width <= 0) {
-        probe.remove()
-        probe = null
+    const stageRect = stage.getBoundingClientRect()
+    if (stage.isConnected && stageRect.width > 1) {
+      setFontSize(baseFontSize)
+      title.removeAttribute('data-wrap-name')
+      renderTitleFromTokens(title, baseTokens)
+      if (title.offsetHeight > 0) {
+        const cssScale = stage.offsetWidth > 0 ? stage.offsetWidth / CANVAS_W : 1
+        const csText = getComputedStyle(text)
+        const csCard = getComputedStyle(card)
+        const csTitle = getComputedStyle(title)
+        const parsePx = (v: string, fb: number) => {
+          const n = parseFloat(v)
+          return Number.isFinite(n) && n > 0 ? n : fb
+        }
+        const cssTextMaxW = parsePx(csText.maxWidth, textMaxWidth)
+        const cssCardMaxW = parsePx(csCard.maxWidth, cardMaxWidth)
+        let boxMaxW: number
+        if (layout === 'left' || layout === 'right') {
+          const mediaW = media.offsetWidth / cssScale
+          const gapPx = parsePx(csCard.columnGap || csCard.gap, graphic ? 11 : 18)
+          boxMaxW = Math.min(cssTextMaxW, Math.max(60, cssCardMaxW - mediaW - gapPx))
+        } else if (layout === 'over') {
+          const ml = parseFloat(csText.marginLeft || '0') || 0
+          const mr = parseFloat(csText.marginRight || '0') || 0
+          boxMaxW = Math.min(cssTextMaxW, Math.max(60, cssCardMaxW - ml - mr))
+        } else {
+          boxMaxW = Math.min(cssTextMaxW, cssCardMaxW)
+        }
+        const padH =
+          (parseFloat(csText.paddingLeft || '0') || 0) +
+          (parseFloat(csText.paddingRight || '0') || 0)
+        const sw = parseFloat(csTitle.webkitTextStrokeWidth || '0') || 0
+        const strokeReserve = graphic ? 0 : Math.min(12, sw)
+        const contentMaxW = Math.max(40, boxMaxW - padH - strokeReserve - 1)
+
+        const nameOverflowsInDom = (includeCluster = true) =>
+          Array.from(title.querySelectorAll<HTMLElement>('[data-name="1"]')).some((w) => {
+            if (w.scrollWidth / cssScale > contentMaxW + 1) return true
+            if (includeCluster && w.parentElement?.classList.contains('wc')) {
+              return w.parentElement.scrollWidth / cssScale > contentMaxW + 1
+            }
+            return false
+          })
+        const fitsCurrentDom = (px: number, allowWrapName = false) =>
+          countRenderedLines(title, px, cssScale) <= maxLines &&
+          (allowWrapName || !nameOverflowsInDom(true))
+
+        if (!fitsCurrentDom(baseFontSize)) {
+          let lo = MIN_FIT_FONT_PX
+          let hi = baseFontSize - 1
+          let best = -1
+          while (lo <= hi) {
+            const mid = (lo + hi) >> 1
+            setFontSize(mid)
+            if (fitsCurrentDom(mid)) {
+              best = mid
+              lo = mid + 1
+            } else {
+              hi = mid - 1
+            }
+          }
+
+          if (best >= MIN_FIT_FONT_PX) {
+            setFontSize(best)
+          } else {
+            setFontSize(MIN_FIT_FONT_PX)
+            // Single name alone wider than box at 10px wraps by characters rather than truncating.
+            const wrapName = nameOverflowsInDom(false)
+            if (wrapName) title.dataset.wrapName = '1'
+            if (!fitsCurrentDom(MIN_FIT_FONT_PX, wrapName)) {
+              const trimmed = trimNonNameTokens(baseTokens, (cand) => {
+                renderTitleFromTokens(title, cand)
+                if (wrapName) title.dataset.wrapName = '1'
+                else title.removeAttribute('data-wrap-name')
+                return fitsCurrentDom(MIN_FIT_FONT_PX, wrapName)
+              })
+              renderTitleFromTokens(title, trimmed.tokens)
+              if (wrapName) title.dataset.wrapName = '1'
+            }
+          }
+        }
+        updateGraphicLetterIndices()
+        return
       }
     }
 
-    const measureWidth = probe
-      ? (sampleText: string, px: number) => {
-          probe!.style.fontSize = `${px}px`
-          probe!.textContent = sampleText
-          return probe!.getBoundingClientRect().width / totalScaleX
-        }
-      : (sampleText: string, px: number) => estimateTextWidth(sampleText, px, fontMeasureOpts)
-
-    let fitted: FitHeadlineResult
-    try {
-      fitted = fitHeadline(classifiedTitleParts, {
-        maxWidth: contentMaxW,
-        maxLines,
-        baseFontSize,
-        measureWidth,
-      })
-    } finally {
-      probe?.remove()
-    }
-
-    currentTitleSize = fitted.fontSize
-    if (fitted.shrank) st.setProperty('--tfs', `${fitted.fontSize}px`)
-    else st.removeProperty('--tfs')
-    renderTitleTokens(title, fitted)
-    if (probe && totalScaleX > 0) enforceDomLineAndNameFit()
+    const fallbackMaxW = Math.max(60, textMaxWidth - fallbackPadH - (graphic ? 0 : outlinePx) - 1)
+    const fitted = fitHeadline(classifiedTitleParts, {
+      maxWidth: fallbackMaxW,
+      maxLines,
+      baseFontSize,
+      measureWidth: (sampleText: string, px: number) =>
+        estimateTextWidth(sampleText, px, fontMeasureOpts),
+    })
+    setFontSize(fitted.fontSize)
+    if (fitted.wrapName) title.dataset.wrapName = '1'
+    else title.removeAttribute('data-wrap-name')
+    renderTitleFromLines(title, fitted)
     updateGraphicLetterIndices()
   }
 
   let exited = false
   let fontListenerAttached = false
-  const onFontsLoaded = () => {
-    if (!exited && stage.isConnected) enforceDomLineAndNameFit()
+  let lastFontSig = ''
+  const currentFontSig = () => {
+    const fonts = document.fonts as FontFaceSet | undefined
+    if (!fonts || typeof fonts[Symbol.iterator] !== 'function') return ''
+    const family = typeof look.font?.family === 'string' ? look.font.family.trim() : ''
+    let total = 0
+    let matching = 0
+    for (const face of fonts) {
+      if (face.status !== 'loaded') continue
+      total++
+      if (family && face.family.replace(/^['"]|['"]$/g, '') === family) matching++
+    }
+    return `${matching}:${total}`
+  }
+  const watchFonts = () => {
+    const fonts = document.fonts as FontFaceSet | undefined
+    if (!fonts) return
+    if (!fontListenerAttached && fonts.addEventListener) {
+      fontListenerAttached = true
+      fonts.addEventListener('loadingdone', onFontsLoaded)
+    }
+    if (typeof fonts[Symbol.iterator] !== 'function') return
+    const family = typeof look.font?.family === 'string' ? look.font.family.trim() : ''
+    if (!family) return
+    const pending: Promise<unknown>[] = []
+    for (const face of fonts) {
+      if (face.family.replace(/^['"]|['"]$/g, '') === family && face.status !== 'loaded') {
+        pending.push(face.load().catch(() => undefined))
+      }
+    }
+    if (pending.length > 0) {
+      void Promise.all(pending).then(() => {
+        if (!exited && stage.isConnected) onFontsLoaded()
+      })
+    }
   }
   const detachFonts = () => {
     if (!fontListenerAttached) return
@@ -574,6 +637,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
   const shk = el('div', 'fa-shk')
   const pos = el('div', 'fa-pos')
   pos.dataset.spot = motion.position
+  if (normalizedWidth(look.text_width) === 'wide') pos.dataset.wide = '1'
   const wrap = el('div', 'fa-wrap')
   wrap.appendChild(card)
   pos.appendChild(wrap)
@@ -664,31 +728,61 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
   ro?.observe(host)
 
   const anims: Animation[] = []
-  const A: Animate = (node, kf, o) => {
-    if (!kf.length || typeof (node as HTMLElement).animate !== 'function') return null
-    try {
-      const an = (node as HTMLElement).animate(kf, o)
-      anims.push(an)
-      return an
-    } catch {
-      return null
+  const textAnims: Animation[] = []
+  const ATo =
+    (bucket: Animation[]): Animate =>
+    (node, kf, o) => {
+      if (!kf.length || typeof (node as HTMLElement).animate !== 'function') return null
+      try {
+        const an = (node as HTMLElement).animate(kf, o)
+        bucket.push(an)
+        return an
+      } catch {
+        return null
+      }
     }
-  }
+  const A = ATo(anims)
+  const AText = ATo(textAnims)
   const inMs = low ? 200 : num(look.anim?.in_ms, 0, 3000, 600)
   const outMs = low ? 200 : num(look.anim?.out_ms, 0, 3000, 400)
   let paused = false
+  let startedAtMs: number | null = null
+  let pausedAtMs: number | null = null
+  let totalPausedMs = 0
+  const activeElapsedMs = () => {
+    if (startedAtMs === null) return 0
+    const end = pausedAtMs ?? performance.now()
+    return Math.max(0, end - startedAtMs - totalPausedMs)
+  }
 
   const enterClock = new Clock()
+  let textClock = new Clock()
   // What the entrance and text effects leave to tidy if the alert leaves before they finish.
   const tidy: (() => void)[] = []
-  const finishEntrance = () => {
-    for (const fn of tidy.splice(0)) {
+  const textTidy: (() => void)[] = []
+  const runTidyList = (list: (() => void)[]) => {
+    for (const fn of list.splice(0)) {
       try {
         fn()
       } catch {
         /* already gone */
       }
     }
+  }
+  const cleanupTextMotion = () => {
+    textClock.kill()
+    runTidyList(textTidy)
+    for (const an of textAnims.splice(0)) {
+      try {
+        an.cancel()
+      } catch {
+        /* already cancelled */
+      }
+    }
+  }
+  const finishEntrance = () => {
+    runTidyList(tidy)
+    runTidyList(textTidy)
     // Letters still waiting to arrive land now, so the exit takes the whole name with it.
     for (const ch of Array.from(title.querySelectorAll('.ch')))
       for (const an of ch.getAnimations?.() ?? []) {
@@ -702,21 +796,128 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       }
   }
   const exitClock = new Clock()
-  const host1 = (clock: Clock): MotionHost => ({
+  const hostFor = (
+    clock: Clock,
+    bucket: Animation[],
+    tidyList: (() => void)[],
+    allowSound: boolean,
+    getSyncShift: () => number = () => 0,
+  ): MotionHost => ({
     clock,
     track: (an) => {
-      anims.push(an)
+      bucket.push(an)
+      const shift = getSyncShift()
+      if (shift > 0) {
+        try {
+          an.currentTime = shift
+        } catch {
+          /* ignore */
+        }
+      }
       if (paused) an.pause()
       return an
     },
-    sound: opts.impactSound === true && motion.impact_sounds,
+    sound: allowSound && opts.impactSound === true && motion.impact_sounds,
     ownSound: !!a.sound || (look.sound?.builtin ?? 'none') !== 'none',
     volume: num(look.sound?.volume, 0, 100, 70),
-    onEnd: (fn) => void tidy.push(fn),
+    onEnd: (fn) => void tidyList.push(fn),
   })
   const intensity = motion.by_amount ? num(view.intensity, 0.6, 2, 1) : 1
-  const ctx = new Ctx(mv, motion, host1(enterClock), intensity)
+  const ctx = new Ctx(mv, motion, hostFor(enterClock, anims, tidy, true), intensity)
   let idle: Animation[] = []
+  let settledState: { atMs: number; alive: boolean } | null = null
+
+  const startTextMotion = (elapsedMs = 0, silent = false) => {
+    const textId = look.anim?.text ?? 'none'
+    const chars = mv.chars()
+    const plan = motionPlan(look, { chars: chars.length, reduced: low })
+    const t0 = plan.textAt
+
+    let dead = false
+    let syncShift = elapsedMs
+    const rawClock = new Clock()
+    if (paused) rawClock.pause()
+    const proxyClock = Object.assign(Object.create(Clock.prototype), {
+      at(ms: number, fn: () => void) {
+        if (dead) return
+        const rem = ms - elapsedMs
+        if (rem <= 0) {
+          const prev = syncShift
+          syncShift = Math.max(0, elapsedMs - ms)
+          try {
+            fn()
+          } finally {
+            syncShift = prev
+          }
+        } else {
+          rawClock.at(rem, fn)
+        }
+      },
+      pause: () => rawClock.pause(),
+      resume: () => rawClock.resume(),
+      kill: () => {
+        dead = true
+        rawClock.kill()
+      },
+    }) as Clock
+    textClock = proxyClock
+
+    const textCtx = new Ctx(
+      mv,
+      motion,
+      hostFor(proxyClock, textAnims, textTidy, !silent, () => syncShift),
+      intensity,
+    )
+    const fresher = isMotionText(textId) && !(textId === 'type' && look.motion === undefined)
+    let arrived = t0 * textCtx.speed
+    if (!low && fresher) {
+      textCtx.off = 0
+      arrived += runText(textId, textCtx, t0 * textCtx.speed)
+    } else if (!low) {
+      arrived += simpleTextMs(textId, chars.length) * textCtx.speed
+      textAnimation(
+        textId as Parameters<typeof textAnimation>[0],
+        chars,
+        Array.from(title.querySelectorAll('.hl')),
+        t0,
+        (node, kf, o) => {
+          const an = AText(node, kf, o)
+          if (an) {
+            if (elapsedMs > 0) {
+              try {
+                an.currentTime = elapsedMs
+              } catch {
+                /* ignore */
+              }
+            }
+            if (paused) an.pause()
+          }
+          return an
+        },
+      )
+    }
+    const loop = look.anim?.text_loop
+    if (!low && loop && loop !== 'none' && isTextLoop(loop)) {
+      textCtx.off = 0
+      runTextLoop(loop, textCtx, arrived)
+    }
+  }
+
+  const settleAnimations = (list: Iterable<Animation>, atMs: number, alive: boolean) => {
+    for (const an of list) {
+      try {
+        an.pause()
+        const end = an.effect?.getComputedTiming().endTime
+        const finite = typeof end === 'number' && Number.isFinite(end)
+        const target = (an.effect as KeyframeEffect | null)?.target
+        const letter = !!graphic && target instanceof Element && target.classList.contains('ch')
+        an.currentTime = finite ? (letter ? end : Math.min(atMs, end)) : atMs
+        if (alive && !finite && !paused) an.play()
+      } catch {
+        /* an animation that cannot be moved stays where it is */
+      }
+    }
+  }
 
   /**
    * Draws the alert at its fullest (`atMs` into the show): the entrance and the words' arrival
@@ -728,6 +929,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
     finishEntrance()
     // Whatever the entrance still had planned (particles, an idle loop) never starts.
     enterClock.kill()
+    textClock.kill()
     // A video holds on its first frame when still (autoplay would carry on after the picture is
     // taken); a living alert lets it play.
     if (!alive)
@@ -736,7 +938,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
         v.loop = false
         v.pause()
       }
-    const all = new Set<Animation>(anims)
+    const all = new Set<Animation>([...anims, ...textAnims])
     for (const an of host.shadowRoot?.getAnimations?.() ?? []) all.add(an)
     // The moment asked for can be earlier than the alert has fully arrived (the Live preview draws
     // a held alert at the point it had reached, and an edit 0.6 s into a play asks for 0.6 s):
@@ -756,40 +958,47 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       if (typeof end === 'number' && Number.isFinite(end)) at = Math.max(at, end)
     }
     atMs = at
-    for (const an of all) {
-      try {
-        an.pause()
-        const end = an.effect?.getComputedTiming().endTime
-        const finite = typeof end === 'number' && Number.isFinite(end)
-        // A letter's entrance is finished whatever the frame time: a long headline's last
-        // letters arrive after the frame (a still of Sparky peeks is taken at 1.8 s), and a
-        // half-arrived letter is the garbled words the Character grid showed.
-        const target = (an.effect as KeyframeEffect | null)?.target
-        const letter = !!graphic && target instanceof Element && target.classList.contains('ch')
-        an.currentTime = finite ? (letter ? end : Math.min(atMs, end)) : atMs
-        if (alive && !finite && !paused) an.play()
-      } catch {
-        /* an animation that cannot be moved stays where it is */
-      }
-    }
+    settledState = { atMs, alive }
+    settleAnimations(all, atMs, alive)
     // The idle loop the entrance would have started once it landed.
     if (alive && !low && motion.idle !== 'none' && !paused) idle = runIdle(motion.idle, ctx)
+  }
+
+  function onFontsLoaded() {
+    if (exited || !stage.isConnected) return
+    const sig = currentFontSig()
+    if (sig && sig === lastFontSig) return
+    lastFontSig = sig
+    cleanupTextMotion()
+    applyTitleFit()
+    if (settledState) {
+      startTextMotion(0, true)
+      runTidyList(textTidy)
+      textClock.kill()
+      const textOnly = new Set<Animation>(textAnims)
+      for (const ch of Array.from(title.querySelectorAll('.ch, .hl')))
+        for (const an of ch.getAnimations?.() ?? []) textOnly.add(an)
+      settleAnimations(textOnly, settledState.atMs, settledState.alive)
+    } else {
+      startTextMotion(activeElapsedMs(), true)
+    }
   }
 
   const self: DesignAlert = {
     host,
     start() {
+      settledState = null
+      startedAtMs = performance.now()
+      pausedAtMs = paused ? startedAtMs : null
+      totalPausedMs = 0
       fit()
       applyTitleFit()
-      if (!fontListenerAttached && document.fonts?.addEventListener) {
-        fontListenerAttached = true
-        document.fonts.addEventListener('loadingdone', onFontsLoaded)
-      }
+      lastFontSig = currentFontSig()
+      watchFonts()
       // The character starts its loop with the headline.
       art?.classList.add('on')
       if (graphic) card.classList.add('g-on')
       const id = look.anim?.in
-      const textId = look.anim?.text ?? 'none'
       const chars = mv.chars()
       const plan = motionPlan(look, { chars: chars.length, reduced: low })
       // Waits for the beat (0 unless "Land on the beat" is on).
@@ -831,34 +1040,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
               fill: 'both',
               easing: 'ease-out',
             })
-      // A 1.0 look's Typewriter types exactly as it did (no cursor) until the look gets motion.
-      const fresher = isMotionText(textId) && !(textId === 'type' && look.motion === undefined)
-      // Design ms when the headline has finished arriving (a loop starts there).
-      let arrived = t0 * ctx.speed
-      if (!low && fresher) {
-        // Design time: the engine divides by the speed (the plan is already in real ms).
-        const saved = ctx.off
-        ctx.off = 0
-        arrived += runText(textId, ctx, t0 * ctx.speed)
-        ctx.off = saved
-      } else if (!low) {
-        arrived += simpleTextMs(textId, chars.length) * ctx.speed
-        textAnimation(
-          textId as Parameters<typeof textAnimation>[0],
-          chars,
-          Array.from(title.querySelectorAll('.hl')),
-          t0,
-          A,
-        )
-      }
-      // 4.1: the letters' loop starts once the headline has arrived and runs until the exit.
-      const loop = look.anim?.text_loop
-      if (!low && loop && loop !== 'none' && isTextLoop(loop)) {
-        const saved = ctx.off
-        ctx.off = 0
-        runTextLoop(loop, ctx, arrived)
-        ctx.off = saved
-      }
+      startTextMotion(0, false)
       if (!low && motion.idle !== 'none')
         enterClock.at(wait + plan.enter, () => (idle = runIdle(motion.idle, ctx)))
       const shard = text.querySelector('.spot-corner .sh, .spot-edge .sh, .spot-badge .sh')
@@ -887,17 +1069,18 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       if (art) art.dataset.state = 'out'
       // What the entrance still had planned (a late hit, the idle loop) never starts now.
       enterClock.kill()
+      textClock.kill()
       finishEntrance()
       endIdle(idle, ctx)
       idle = []
       // Loops end before the exit; one-shot animations stay where they finished.
-      for (const an of anims) {
+      for (const an of [...anims, ...textAnims]) {
         const it = an.effect?.getTiming().iterations
         if (typeof it === 'number' && it > 1) an.cancel()
       }
       const out = look.anim?.out
       if (isMotionOut(out)) {
-        const x = new Ctx(mv, motion, host1(exitClock), intensity)
+        const x = new Ctx(mv, motion, hostFor(exitClock, anims, tidy, true), intensity)
         if (low) {
           A(card, [{ opacity: 1 }, { opacity: 0 }], {
             duration: 220,
@@ -923,19 +1106,26 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
     },
     pause() {
       paused = true
+      if (pausedAtMs === null) pausedAtMs = performance.now()
       card.classList.add('is-paused')
       stage.classList.add('is-paused')
-      for (const an of anims) an.pause()
+      for (const an of [...anims, ...textAnims]) an.pause()
       enterClock.pause()
+      textClock.pause()
       exitClock.pause()
       fx?.pause()
     },
     resume() {
       paused = false
+      if (pausedAtMs !== null) {
+        totalPausedMs += performance.now() - pausedAtMs
+        pausedAtMs = null
+      }
       card.classList.remove('is-paused')
       stage.classList.remove('is-paused')
-      for (const an of anims) if (an.playState === 'paused') an.play()
+      for (const an of [...anims, ...textAnims]) if (an.playState === 'paused') an.play()
       enterClock.resume()
+      textClock.resume()
       exitClock.resume()
       fx?.resume()
     },
@@ -949,10 +1139,11 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       exited = true
       detachFonts()
       enterClock.kill()
+      textClock.kill()
       exitClock.kill()
       finishEntrance()
       fx?.destroy()
-      for (const an of anims) an.cancel()
+      for (const an of [...anims, ...textAnims]) an.cancel()
       ro?.disconnect()
       host.remove()
     },

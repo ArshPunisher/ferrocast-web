@@ -70,7 +70,7 @@ describe('text-fit layout math & segmentation', () => {
       spot: 'tl',
     })
     expect(mcWide).toBe(796)
-    expect(cornerWide).toBe(672)
+    expect(cornerWide).toBe(736)
 
     const sideWide = resolveTextMaxWidth({
       width: 'wide',
@@ -205,7 +205,11 @@ describe('text-fit layout math & segmentation', () => {
     const measure = (t: string, px: number) => estimateTextWidth(t, px, { weight: 800 })
     const parts = [
       { text: 'PixelPanda👨‍👩‍👧‍👦', hl: true, isName: true },
-      { text: ' 🎉🔥🚀✨🎊🙌💯🎈🏆🎁🥂🍾🥳🎊', hl: false, isName: false },
+      {
+        text: ' 🎉🔥🚀✨🎊🙌💯🎈🏆🎁🥂🍾🥳🎊🎉🔥🚀✨🎊🙌💯🎈🏆🎁🥂🍾🥳🎊',
+        hl: false,
+        isName: false,
+      },
     ]
     const fitted = fitHeadline(parts, {
       maxWidth: 300,
@@ -227,12 +231,12 @@ describe('text-fit layout math & segmentation', () => {
   it('wraps and clamps CJK, Devanagari, and Arabic text without breaking complex shaping', () => {
     const measure = (t: string, px: number) => estimateTextWidth(t, px, { weight: 700 })
 
-    // Japanese / CJK without spaces
+    // Japanese / CJK without spaces (exceeds 2 lines even at 10px)
     const cjkFitted = fitHeadline(
       [
         { text: 'さくら', hl: true, isName: true },
         {
-          text: 'さんがスーパーチャットで長い応援メッセージを送ってくれました本当にありがとうございます',
+          text: 'さんがスーパーチャットで長い応援メッセージを送ってくれました本当にありがとうございますこれからもよろしくお願いしますずっと応援しています',
           hl: false,
           isName: false,
         },
@@ -359,5 +363,292 @@ describe('buildDesignAlert text_width & text_lines DOM integration', () => {
     const chTexts = Array.from(root.querySelectorAll('.fa-title .ch')).map((n) => n.textContent)
     expect(chTexts).toContain('स्वागत')
     expect(chTexts).toContain('مباشر')
+  })
+
+  it('sanitizes bidi overrides (U+202E) and caps zalgo combining marks in title parts (regression #1)', () => {
+    const bidiName = 'Asha\u202Eevil'
+    const zalgo = 'a' + '\u0301'.repeat(5000) + ' followed'
+    const fitted = fitHeadline(
+      [
+        { text: bidiName, hl: true, isName: true },
+        { text: ' ' + zalgo, hl: false, isName: false },
+      ],
+      {
+        maxWidth: 500,
+        maxLines: 2,
+        baseFontSize: 48,
+        measureWidth: (t, px) => estimateTextWidth(t, px, { weight: 800 }),
+      },
+    )
+    const allText = fitted.lines
+      .flatMap((l) => l.tokens)
+      .map((t) => t.text)
+      .join(' ')
+    expect(allText).not.toContain('\u202e')
+    const marks = (allText.match(/\p{M}/gu) ?? []).length
+    expect(marks).toBeLessThanOrEqual(2)
+
+    const built = buildDesignAlert(
+      {
+        ...previewAlert(newAlertDesign('BidiZalgo') as AlertDesign, 'follow')!,
+        design: {
+          ...previewAlert(newAlertDesign('BidiZalgo') as AlertDesign, 'follow')!.design!,
+          title_parts: [
+            { text: bidiName, hl: true },
+            { text: ' ' + zalgo, hl: false },
+          ],
+        },
+      },
+      { lowMotion: true },
+    )
+    const domText = built.host.shadowRoot!.querySelector('.fa-title')!.textContent ?? ''
+    expect(domText).not.toContain('\u202e')
+    expect((domText.match(/\p{M}/gu) ?? []).length).toBeLessThanOrEqual(2)
+  })
+
+  it('aligns parsed template pieces to identify {name} even when other hl vars are empty or merged (regression #3)', () => {
+    // {reward} is empty so vars.length (3) !== hlIndices.length (2)
+    const parts: TextPart[] = [
+      { text: 'Huge ', hl: false },
+      { text: '₹500', hl: true },
+      { text: ' from ', hl: false },
+      { text: 'PixelPanda', hl: true },
+      { text: ' ()!', hl: false },
+    ]
+    const classified = classifyTitleParts(parts, 'Huge {amount} from {name} ({reward})!')
+    expect(classified.map((p) => p.isName)).toEqual([false, false, false, true, false])
+
+    // Repeated {name} with empty {reward}
+    const repeated: TextPart[] = [
+      { text: '₹500', hl: true },
+      { text: ' from ', hl: false },
+      { text: 'PixelPanda', hl: true },
+      { text: ' & ', hl: false },
+      { text: 'PixelPanda', hl: true },
+      { text: ' ()', hl: false },
+    ]
+    const classifiedRep = classifyTitleParts(repeated, '{amount} from {name} & {name} ({reward})')
+    expect(classifiedRep.map((p) => p.isName)).toEqual([false, false, true, false, true, false])
+
+    // Empty {reward} immediately before {name}
+    const adjacent: TextPart[] = [
+      { text: 'PixelPanda', hl: true },
+      { text: ' followed!', hl: false },
+    ]
+    expect(classifyTitleParts(adjacent, '{reward}{name} followed!').map((p) => p.isName)).toEqual([
+      true,
+      false,
+    ])
+  })
+
+  it('never truncates or breaks {name} characters even when wider than maxWidth at 10px, and fixes newline slicing (regression #4)', () => {
+    const measure = (t: string, px: number) => estimateTextWidth(t, px, { weight: 800 })
+    const fitted = fitHeadline(
+      [
+        { text: 'TheLegendaryChaiDrinker_9000xX', hl: true, isName: true },
+        { text: ' just tipped ₹500 for an awesome stream!', hl: false, isName: false },
+      ],
+      { maxWidth: 140, maxLines: 1, baseFontSize: 56, measureWidth: measure },
+    )
+    const nameTokens = fitted.lines.flatMap((l) => l.tokens).filter((t) => t.isName)
+    expect(nameTokens.map((t) => t.text).join('')).toBe('TheLegendaryChaiDrinker_9000xX')
+
+    // Newline sitting between two {name} tokens + trailing text must keep both names and drop only trailing words
+    const twoNames = fitHeadline(
+      [
+        { text: 'Asha', hl: true, isName: true },
+        { text: '\n', hl: false, isName: false },
+        { text: 'Meera', hl: true, isName: true },
+        {
+          text: ' just dropped a massive raid message for everyone watching!',
+          hl: false,
+          isName: false,
+        },
+      ],
+      { maxWidth: 140, maxLines: 1, baseFontSize: 48, measureWidth: measure },
+    )
+    const joined = twoNames.lines
+      .flatMap((l) => l.tokens)
+      .map((t) => (t.spaceBefore ? ` ${t.text}` : t.text))
+      .join('')
+    expect(joined).toContain('Asha')
+    expect(joined).toContain('Meera')
+    expect(joined).toBe('Asha Meera …')
+    expect(joined).not.toContain('everyone')
+
+    // Two names separated only by newline and compressed to 1 line keep a space separator without ellipsis
+    const twoNamesOnly = fitHeadline(
+      [
+        { text: 'Asha', hl: true, isName: true },
+        { text: '\n', hl: false, isName: false },
+        { text: 'Meera', hl: true, isName: true },
+      ],
+      { maxWidth: 140, maxLines: 1, baseFontSize: 48, measureWidth: measure },
+    )
+    const joinedTwoNamesOnly = twoNamesOnly.lines
+      .flatMap((l) => l.tokens)
+      .map((t) => (t.spaceBefore ? ` ${t.text}` : t.text))
+      .join('')
+    expect(joinedTwoNamesOnly).toBe('Asha Meera')
+
+    // Preserve blank rows between explicit double newlines when within maxLines
+    const blankRow = fitHeadline([{ text: 'Hello\n\nworld', hl: false, isName: false }], {
+      maxWidth: 400,
+      maxLines: 3,
+      baseFontSize: 28,
+      measureWidth: measure,
+    })
+    expect(blankRow.lines).toHaveLength(2)
+    expect(blankRow.lines[1]!.emptyBreaksBefore).toBe(1)
+
+    const blankRowClamped = fitHeadline([{ text: 'Hello\n\nworld', hl: false, isName: false }], {
+      maxWidth: 400,
+      maxLines: 2,
+      baseFontSize: 28,
+      measureWidth: measure,
+    })
+    expect(blankRowClamped.truncated).toBe(true)
+  })
+
+  it('preserves explicit newlines as <br> without bogus spaces and adds ellipsis when clipping at newline (regression #5)', () => {
+    const measure = (t: string, px: number) => estimateTextWidth(t, px, { weight: 800 })
+    const multi = fitHeadline(
+      [
+        { text: 'Asha', hl: true, isName: true },
+        { text: '\nfollowed!', hl: false, isName: false },
+      ],
+      { maxWidth: 500, maxLines: 2, baseFontSize: 40, measureWidth: measure },
+    )
+    expect(multi.lines).toHaveLength(2)
+    expect(multi.lines[1]!.explicitBreakBefore).toBe(true)
+
+    // Clipping right at \n with maxLines=1 must include ellipsis
+    const clipped = fitHeadline(
+      [
+        { text: 'Asha followed!', hl: false, isName: false },
+        { text: '\nThank you so much for watching tonight!', hl: false, isName: false },
+      ],
+      { maxWidth: 180, maxLines: 1, baseFontSize: 20, measureWidth: measure },
+    )
+    const outText = clipped.lines
+      .flatMap((l) => l.tokens)
+      .map((t) => (t.spaceBefore ? ` ${t.text}` : t.text))
+      .join('')
+    expect(clipped.truncated).toBe(true)
+    expect(outText.endsWith('…')).toBe(true)
+  })
+
+  it('makes Narrow < Normal < Wide strictly distinct for character alerts in corners and large left media (regression #9)', () => {
+    for (const layout of ['above', 'left', 'right', 'over', 'text', 'custom'] as const) {
+      const n = resolveTextMaxWidth({
+        width: 'narrow',
+        layout,
+        mediaKind: 'graphic',
+        mediaSize: 210,
+        hasGraphic: true,
+        graphicId: 'sparky-presents',
+        spot: 'tl',
+      })
+      const m = resolveTextMaxWidth({
+        width: 'normal',
+        layout,
+        mediaKind: 'graphic',
+        mediaSize: 210,
+        hasGraphic: true,
+        graphicId: 'sparky-presents',
+        spot: 'tl',
+      })
+      const w = resolveTextMaxWidth({
+        width: 'wide',
+        layout,
+        mediaKind: 'graphic',
+        mediaSize: 210,
+        hasGraphic: true,
+        graphicId: 'sparky-presents',
+        spot: 'tl',
+      })
+      expect(n, `corner graphic ${layout}`).toBeLessThan(m)
+      expect(m, `corner graphic ${layout}`).toBeLessThan(w)
+    }
+
+    const narrowMaxMedia = resolveTextMaxWidth({
+      width: 'narrow',
+      layout: 'left',
+      mediaKind: 'image',
+      mediaSize: 480,
+      hasGraphic: false,
+      spot: 'tl',
+    })
+    const normalMaxMedia = resolveTextMaxWidth({
+      width: 'normal',
+      layout: 'left',
+      mediaKind: 'image',
+      mediaSize: 480,
+      hasGraphic: false,
+      spot: 'tl',
+    })
+    const wideMaxMedia = resolveTextMaxWidth({
+      width: 'wide',
+      layout: 'left',
+      mediaKind: 'image',
+      mediaSize: 480,
+      hasGraphic: false,
+      spot: 'tl',
+    })
+    expect(narrowMaxMedia).toBeLessThan(normalMaxMedia)
+    expect(normalMaxMedia).toBeLessThan(wideMaxMedia)
+  })
+
+  it('keeps at least one word on nameless headline truncation and gives middle {name} independent prefix ellipsis (regression #10)', () => {
+    const measure = (t: string, px: number) => estimateTextWidth(t, px, { weight: 800 })
+    const nameless = fitHeadline(
+      [{ text: 'Celebrating a gigantic milestone tonight!', hl: false, isName: false }],
+      { maxWidth: 110, maxLines: 1, baseFontSize: 40, measureWidth: measure },
+    )
+    const namelessText = nameless.lines
+      .flatMap((l) => l.tokens)
+      .map((t) => (t.spaceBefore ? ` ${t.text}` : t.text))
+      .join('')
+    expect(namelessText).not.toBe('…')
+    expect(namelessText.length).toBeGreaterThan(1)
+
+    const middle = fitHeadline(
+      [
+        { text: 'Huge celebratory shoutout to ', hl: false, isName: false },
+        { text: 'PixelPanda', hl: true, isName: true },
+        { text: ' for the awesome stream gift!', hl: false, isName: false },
+      ],
+      { maxWidth: 90, maxLines: 1, baseFontSize: 40, measureWidth: measure },
+    )
+    const middleText = middle.lines
+      .flatMap((l) => l.tokens)
+      .map((t) => (t.spaceBefore ? ` ${t.text}` : t.text))
+      .join('')
+    expect(middleText).toContain('PixelPanda')
+    expect(middleText.startsWith('…')).toBe(true)
+    expect(middleText.endsWith('…')).toBe(true)
+
+    const middleWithPrefix = fitHeadline(
+      [
+        { text: 'Huge celebratory shoutout to ', hl: false, isName: false },
+        { text: 'PixelPanda', hl: true, isName: true },
+        { text: '!', hl: false, isName: false },
+      ],
+      { maxWidth: 140, maxLines: 1, baseFontSize: 40, measureWidth: measure },
+    )
+    const middleWithPrefixText = middleWithPrefix.lines
+      .flatMap((l) => l.tokens)
+      .map((t) => (t.spaceBefore ? ` ${t.text}` : t.text))
+      .join('')
+    expect(middleWithPrefixText).toMatch(/…\s+PixelPanda.*…$/)
+  })
+
+  it('keeps glued {name}! tokens inside a nowrap .wc cluster in DOM (regression #12)', () => {
+    const built = buildFor({ title: '{name}! Welcome!' })
+    const root = built.host.shadowRoot!
+    const wc = root.querySelector('.fa-title .wc')
+    expect(wc).toBeTruthy()
+    expect(wc!.querySelector('[data-name="1"]')).toBeTruthy()
+    expect(wc!.textContent).toMatch(/!$/)
   })
 })

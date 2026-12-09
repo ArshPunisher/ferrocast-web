@@ -13,7 +13,7 @@ type Filter =
   | { f: 'title' }
   | { f: 'truncate'; n: number }
   | { f: 'default'; text: string }
-type Piece = { text: string } | { name: string; filters: Filter[] }
+export type TemplatePiece = { text: string } | { name: string; filters: Filter[] }
 
 export const MAX_TEMPLATE_CHARS = 2000
 export const MAX_OUTPUT_CHARS = 4000
@@ -28,13 +28,13 @@ export class TemplateError extends Error {
 const chars = (s: string) => Array.from(s)
 
 export class Template {
-  private constructor(private readonly pieces: Piece[]) {}
+  private constructor(private readonly pieces: TemplatePiece[]) {}
 
   static parse(src: string): Template {
     const cs = chars(src)
     if (cs.length > MAX_TEMPLATE_CHARS)
       throw new TemplateError(`the template is longer than ${MAX_TEMPLATE_CHARS} characters`)
-    const pieces: Piece[] = []
+    const pieces: TemplatePiece[] = []
     let text = ''
     let i = 0
     while (i < cs.length) {
@@ -67,6 +67,10 @@ export class Template {
 
   variables(): string[] {
     return this.pieces.flatMap((p) => ('name' in p ? [p.name] : []))
+  }
+
+  templatePieces(): readonly TemplatePiece[] {
+    return this.pieces
   }
 
   render(vars: Vars): string {
@@ -114,7 +118,7 @@ export class Template {
   }
 }
 
-function parseVar(inner: string): Piece {
+function parseVar(inner: string): TemplatePiece {
   const parts = inner.split('|')
   const name = (parts[0] ?? '').trim()
   if (!name || !/^[A-Za-z0-9_.]+$/.test(name))
