@@ -143,4 +143,12 @@ describe('shared Pro status failure, retry and publish', () => {
     expect(proLiveAt()).toBe(0)
     expect(host.querySelector('[data-testid="snap"]')!.textContent).toBe('none:0')
   })
+
+  it('advances proLiveAt monotonically even when Date.now returns the same millisecond', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(200_000)
+    await act(async () => publishPro({ active: true, status: 'active' } as never, { live: true }))
+    const first = proLiveAt()
+    await act(async () => publishPro({ active: false, status: 'paused' } as never, { live: true }))
+    expect(proLiveAt()).toBeGreaterThan(first)
+  })
 })

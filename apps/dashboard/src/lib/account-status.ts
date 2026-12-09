@@ -15,6 +15,7 @@ import {
 } from '@ferrocast/api'
 import { useLive } from './store'
 import { publishPro } from './pro-status'
+import { nextAccountTick, resetAccountTick } from './monotonic-tick'
 
 let current: AccountView | null = null
 let updatedAt = 0
@@ -38,7 +39,7 @@ export function publishAccount(v: AccountView | null): void {
   const wasPending = current?.state === 'pending'
   const planBefore =
     current?.state === 'signed_in' ? `${current.plan}:${current.pro?.active}` : null
-  updatedAt = Date.now()
+  updatedAt = nextAccountTick()
   current = v
   snapshot = { view: current, at: updatedAt }
   subs.forEach((f) => f())
@@ -69,6 +70,7 @@ export function resetAccount(): void {
   asking++
   current = null
   updatedAt = 0
+  resetAccountTick()
   snapshot = { view: null, at: 0 }
   loading = null
   inFlight = null
