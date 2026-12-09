@@ -1,7 +1,7 @@
 // Solid minimal: flat matte dark cards, single Arc cyan accent (#33d4ff), and zero borders.
 // Designed for calm readability on both bright and dark stream backgrounds.
 
-import type { WidgetStyle } from '@ferrocast/api'
+import { SOLID_MINIMAL_WIDGET_STYLES } from '../widget-style-presets'
 import {
   brand,
   box,
@@ -23,33 +23,10 @@ const SURFACE = '#11141aed'
 const INK = '#f8fafc'
 const MUTED = '#cbd5e1'
 const ACCENT = '#33d4ff'
-const TRACK = '#ffffff1a'
 const FONT = 'Hanken Grotesk'
 const SOCIALS = ['{socials}'] as const
 
-const baseStyle: WidgetStyle = {
-  variant: 'solid_minimal',
-  accent: ACCENT,
-  text: INK,
-  muted: MUTED,
-  background: SURFACE,
-  radius: 14,
-  font: FONT,
-}
-
-export const SOLID_MINIMAL_WIDGET_STYLES: Readonly<{
-  viewers: WidgetStyle
-  goal: WidgetStyle
-  label: WidgetStyle
-  chat: WidgetStyle
-  events: WidgetStyle
-}> = {
-  viewers: { ...baseStyle, radius: 12 },
-  goal: { ...baseStyle, track: TRACK, radius: 14 },
-  label: { ...baseStyle, radius: 14 },
-  chat: { ...baseStyle, radius: 16 },
-  events: { ...baseStyle, muted: ACCENT, radius: 16 },
-}
+export { SOLID_MINIMAL_WIDGET_STYLES }
 
 const mainScenePerimeterWidgets = () => [
   widget(

@@ -11,9 +11,11 @@ import {
   type WidgetShadow,
   type WidgetStyle,
 } from '@ferrocast/api'
-import { CLEAN_GLASS_WIDGET_STYLES } from './themes/clean-glass'
-import { SOLID_MINIMAL_WIDGET_STYLES } from './themes/solid-minimal'
-import { BOLD_STREAMER_WIDGET_STYLES } from './themes/bold-streamer'
+import {
+  BOLD_STREAMER_WIDGET_STYLES,
+  CLEAN_GLASS_WIDGET_STYLES,
+  SOLID_MINIMAL_WIDGET_STYLES,
+} from './widget-style-presets'
 
 export type MainSceneStyledKind = 'viewers' | 'goal' | 'label' | 'chat' | 'events'
 export type MainSceneStyledWidget = Extract<Widget, { kind: MainSceneStyledKind }>
