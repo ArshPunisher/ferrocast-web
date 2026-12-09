@@ -5,6 +5,9 @@
   "license": "GPL-3.0-only",
   "exports": {
     ".": "./src/index.ts",
+    "./constants": "./src/constants.ts",
+    "./default-alert": "./src/default-alert.ts",
+    "./widget-themes": "./src/widget-themes.ts",
     "./store-packs": "./src/store-packs/index.ts",
     "./store-packs/flow": "./src/store-packs/flow/index.ts"
   },

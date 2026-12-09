@@ -2,12 +2,18 @@ import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
-import { catalog } from '@ferrocast/designs'
+import { defaultAlertCatalog } from '@ferrocast/designs/default-alert'
+
+// Load full catalog during top-level config evaluation while Vite's ModuleRunner is open.
+const legacyCatalog =
+  process.env.FERROCAST_LEGACY_CATALOG === '1' ? (await import('@ferrocast/designs')).catalog : null
 
 /**
- * Writes the built-in design catalogue next to the overlay page (`designs/catalog.json`).
- * The engine embeds this bundle and reads the file at start (API.md §4 Designs), so new
- * built-ins ship with an app update and need no server.
+ * Writes the shipped fallback alert design (`designs/default-alert.json`) next to the overlay page
+ * so the engine starts cleanly offline with Sparky peeks while full built-ins come from the cloud
+ * store catalog.
+ *
+ * Set `FERROCAST_LEGACY_CATALOG=1` during rollout to also emit the legacy `designs/catalog.json`.
  */
 function designCatalog(): Plugin {
   return {
@@ -16,9 +22,16 @@ function designCatalog(): Plugin {
     generateBundle() {
       this.emitFile({
         type: 'asset',
-        fileName: 'designs/catalog.json',
-        source: JSON.stringify(catalog()),
+        fileName: 'designs/default-alert.json',
+        source: JSON.stringify(defaultAlertCatalog()),
       })
+      if (legacyCatalog) {
+        this.emitFile({
+          type: 'asset',
+          fileName: 'designs/catalog.json',
+          source: JSON.stringify(legacyCatalog()),
+        })
+      }
     },
   }
 }

@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { BUILTINS } from '@ferrocast/designs'
-import type { Overlay, ThemeDesign } from '@ferrocast/api'
+import {
+  newAlertDesign,
+  type Overlay,
+  type StoreInstalledItem,
+  type ThemeDesign,
+} from '@ferrocast/api'
 import { useLive } from '../../lib/store'
 import { Designs } from '../../screens/Designs'
 import { ThemeCard } from './gallery'
@@ -187,5 +192,161 @@ describe('ThemeCard paused preview', () => {
     await act(async () => useBtn.click())
     await flushMicrotasks()
     expect(gridPreview()?.getAttribute('data-live')).toBe('false')
+  })
+
+  it('shows calm offline empty state on Widgets tab before first sync and warning + Uninstall on pulled My designs items', async () => {
+    const myAlert = {
+      ...newAlertDesign('Pulled Store Alert'),
+      id: 'store-alert-1',
+      built_in: false,
+      origin: { type: 'import' as const, from: 'store:pulled-pack' },
+    }
+    const pulledRow: StoreInstalledItem = {
+      item_id: 'pulled-pack',
+      kind: 'alert',
+      format: 'ferrodesign',
+      title: 'Pulled Pack',
+      version: '1.0.0',
+      creator_id: 'maker',
+      creator_name: 'Maker',
+      installed_at: 1,
+      updated_at: 1,
+      package_sha256: 'a'.repeat(64),
+      design_ids: ['store-alert-1'],
+      rule_ids: [],
+      plugin_id: null,
+      can_undo: false,
+      undo_token: null,
+      latest_version: null,
+      update_available: false,
+      pulled_reason: 'Removed due to broken layout',
+    }
+    let currentDesigns = [BUILTINS.find((d) => d.kind === 'alert')!, myAlert]
+    let currentInstalled: StoreInstalledItem[] = [pulledRow]
+    const widgetDesign = BUILTINS.find((d) => d.kind === 'widget')!
+    let syncedWidgets = false
+    const client = {
+      designs: vi.fn(async () =>
+        syncedWidgets ? [...currentDesigns, widgetDesign] : currentDesigns,
+      ),
+      activeAlertDesign: vi.fn().mockResolvedValue({ design_id: null }),
+      overlays: vi.fn(async () => [] as Overlay[]),
+      request: vi.fn(async (method: string, path: string, body?: { id?: string }) => {
+        if (method === 'GET' && path === '/api/v1/store/catalog?fresh=true') {
+          syncedWidgets = true
+          return {
+            version: 1,
+            generated_at: 0,
+            fetched_at: 0,
+            stale: false,
+            source: 'cloud',
+            creators: [],
+            items: [],
+            installed: currentInstalled,
+            last_undo: null,
+            warnings: [],
+          }
+        }
+        if (method === 'GET' && path === '/api/v1/store/installed') {
+          return { installed: currentInstalled, last_undo: null }
+        }
+        if (method === 'POST' && path === '/api/v1/store/uninstall' && body?.id === 'pulled-pack') {
+          currentDesigns = currentDesigns.filter((d) => d.id !== 'store-alert-1')
+          currentInstalled = []
+          return {
+            action: 'uninstall',
+            installed: null,
+            designs: [],
+            undo: {
+              token: 'u',
+              action: 'uninstall',
+              item_id: 'pulled-pack',
+              item_title: 'Pulled Pack',
+              created_at: 2,
+            },
+          }
+        }
+        return undefined
+      }),
+    }
+    useLive.setState({ conn: { client } as never })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+
+    // Filtering on Alerts then switching to unsynced Widgets still shows offline empty state with Try again.
+    await act(async () => {
+      root!.render(<Designs tab="alerts" />)
+    })
+    await flushMicrotasks()
+    const alertSearch = host.querySelector<HTMLInputElement>('input[type="search"]')!
+    const setVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => {
+      setVal.call(alertSearch, 'nonexistent-filter')
+      alertSearch.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      root!.render(<Designs tab="widgets" />)
+    })
+    await flushMicrotasks()
+    expect(host.textContent).toContain('No widgets synced yet')
+    expect(host.textContent).not.toContain('Nothing matches these filters')
+
+    const tryAgainBtn = [...host.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Try again',
+    )!
+    expect(tryAgainBtn).toBeTruthy()
+    await act(async () => tryAgainBtn.click())
+    await flushMicrotasks()
+    expect(host.textContent).not.toContain('No widgets synced yet')
+
+    await act(async () => {
+      setVal.call(alertSearch, '')
+      alertSearch.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    // Empty pulled_reason on My designs still shows Removed badge + fallback reason.
+    currentInstalled = [{ ...pulledRow, pulled_reason: '' }]
+    await act(async () => {
+      root!.render(<Designs tab="mine" />)
+    })
+    await flushMicrotasks()
+    expect(host.textContent).toContain('Removed from Store: Removed from the Community Store')
+
+    // My designs tab surfaces pulled warning + Uninstall for the pulled Store alert.
+    currentInstalled = [pulledRow]
+    await act(async () => {
+      root!.render(<Designs tab="alerts" />)
+    })
+    await flushMicrotasks()
+    await act(async () => {
+      root!.render(<Designs tab="mine" />)
+    })
+    await flushMicrotasks()
+    expect(host.textContent).toContain('Removed')
+    expect(host.textContent).toContain('Removed due to broken layout')
+    const uninstallBtn = [...host.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Uninstall',
+    )!
+    expect(uninstallBtn).toBeTruthy()
+    await act(async () => uninstallBtn.click())
+    await flushMicrotasks()
+    expect(host.textContent).toContain('No designs of your own yet')
+
+    // Filtering on another tab then switching to empty My designs still shows "No designs of your own yet".
+    await act(async () => {
+      root!.render(<Designs tab="alerts" />)
+    })
+    await flushMicrotasks()
+    const search = host.querySelector<HTMLInputElement>('input[type="search"]')!
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => {
+      set.call(search, 'sparky')
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      root!.render(<Designs tab="mine" />)
+    })
+    await flushMicrotasks()
+    expect(host.textContent).toContain('No designs of your own yet')
   })
 })

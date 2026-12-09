@@ -1,7 +1,7 @@
 import type { ApiErrorBody } from './types'
 
 /** Statuses the engine documents (API.md §1), plus 0 for "the engine isn't reachable". */
-export type KnownStatus = 0 | 400 | 401 | 403 | 404 | 409 | 413 | 415 | 422 | 429 | 502 | 503
+export type KnownStatus = 0 | 400 | 401 | 403 | 404 | 409 | 410 | 413 | 415 | 422 | 429 | 502 | 503
 
 /**
  * One error type for every failed call. `message` is always something a streamer can
@@ -62,6 +62,7 @@ export const STATUS_COPY: Record<KnownStatus, { message: string; hint: string | 
   },
   404: { message: "That doesn't exist anymore.", hint: 'Reload the page to get the latest list.' },
   409: { message: 'That clashes with something you already have.', hint: null },
+  410: { message: 'That item is no longer available.', hint: null },
   413: { message: 'That file is too big.', hint: 'Sounds can be up to 5 MB, images up to 10 MB.' },
   415: {
     message: "That file type isn't supported.",

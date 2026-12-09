@@ -310,7 +310,17 @@ export class DemoDesigns {
       ? d.origin.type
       : 'scratch'
     const from = typeof d.origin?.from === 'string' ? short(d.origin.from, 120) : null
-    const mine = intoUser(clone(d), this.host.newId(), { type: kind, from }, this.host.now())
+    const rawSource = (d.origin as { source?: unknown } | undefined)?.source
+    const source =
+      kind === 'duplicate' && typeof rawSource === 'string' && rawSource.trim()
+        ? short(rawSource.trim(), 120)
+        : undefined
+    const mine = intoUser(
+      clone(d),
+      this.host.newId(),
+      { type: kind, from, ...(source ? { source } : {}) },
+      this.host.now(),
+    )
     this.check(mine)
     this.mine.push(mine)
     return clone(mine)
@@ -375,10 +385,11 @@ export class DemoDesigns {
       const a = this.builtins.find((x) => x.id === copy.content.alert_design)
       copy.content.alert_design = a ? this.duplicate(a.id, null).id : null
     }
+    const source = src.built_in ? src.id : (src.origin.source ?? null)
     const mine = intoUser(
       copy,
       this.host.newId(),
-      { type: 'duplicate', from: short(src.name, 120) },
+      { type: 'duplicate', from: short(src.name, 120), ...(source ? { source } : {}) },
       this.host.now(),
     )
     this.check(mine)

@@ -81,5 +81,29 @@ for (const scheme of ['dark', 'light'] as const) {
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
         .toBeLessThanOrEqual(1)
     })
+
+    test('pulled installed theme warning + Uninstall fit at 375 px', async ({ page }) => {
+      await open(page, 'designs')
+      const tracer = card(page, 'Tracer Grid')
+      await tracer.scrollIntoViewIfNeeded()
+      await tracer.getByRole('button', { name: 'Install' }).click()
+      await expect(card(page, 'Tracer Grid').getByText('Installed', { exact: true })).toBeVisible()
+      await page.evaluate(() => {
+        window.__ferrocastDemo?.pullStoreItem('tracer-grid', 'Removed due to a rendering bug')
+        location.hash = '#/home'
+      })
+      await page.evaluate(() => {
+        location.hash = '#/designs'
+      })
+      await expect(page.getByTestId('themes-pulled-banner')).toBeVisible()
+      await expect(
+        card(page, 'Tracer Grid').getByTestId('theme-pulled-warning-tracer-grid'),
+      ).toBeVisible()
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+        .toBeLessThanOrEqual(1)
+      await card(page, 'Tracer Grid').getByRole('button', { name: 'Uninstall' }).click()
+      await expect(page.getByTestId('themes-pulled-banner')).toHaveCount(0)
+    })
   })
 }

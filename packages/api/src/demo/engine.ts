@@ -1019,6 +1019,32 @@ export class DemoEngine {
     this.storeCatalog.setMinAppVersion(id, version)
   }
 
+  /** Configures Store catalog source (`cloud | cache | bundled`) and fallback `refresh_error` (tests). */
+  setStoreSource(
+    source: 'cloud' | 'cache' | 'bundled',
+    refreshError: { code: string; message: string } | null = null,
+  ): void {
+    this.storeCatalog.setSource(source, refreshError)
+  }
+
+  /** Pulls a Store item into `catalog.pulled` with an optional reason (tests). */
+  pullStoreItem(id: string, reason?: string): void {
+    this.storeCatalog.pullItem(id, reason)
+  }
+
+  /** Adds a `core: true` built-in item to the demo Store catalog (tests). */
+  addCoreStoreItem(design: Design): void {
+    this.storeCatalog.addCoreItem(design)
+  }
+
+  /** Sets `scenes_hint` / `has_alerts` and optionally omits `preview.design` on a Store item (tests). */
+  setStorePreviewHints(
+    id: string,
+    opts: { scenes_hint?: number | null; has_alerts?: boolean | null; omitDesign?: boolean },
+  ): void {
+    this.storeCatalog.setPreviewHints(id, opts)
+  }
+
   /** Ferrocast voices: the relay-wide cap reached (`resting`), or this month's characters. */
   setTtsVoices(state: { resting?: boolean; used?: number }): void {
     this.ttsVoices.setState(state)

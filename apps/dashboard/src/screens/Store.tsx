@@ -26,9 +26,11 @@ import {
   catalogNotPublished,
   describeError,
   errorSentence,
+  isCatalogNotPublishedError,
   parseFerrocastStoreLink,
   safeCreatorLinkUrl,
   storeApi,
+  storeInstalledPulledReason,
   storeNeedsAppText,
   type StoreCatalogResponse,
   type StoreCategory,
@@ -60,7 +62,7 @@ import { useClient } from '../lib/hooks'
 import { useWidePage } from '../lib/wide'
 import { go, href, type Route } from '../lib/router'
 import { filterInstalled, latestOnly, withInstalled } from '../lib/store-state'
-import { readSaved, toggleSaved } from '../lib/store-saved'
+import { copyStoreInstallLink, readSaved, toggleSaved } from '../lib/store-saved'
 import {
   estimateItemPerf,
   measureItemLocally,
@@ -390,7 +392,7 @@ function CatalogNotPublished({ onCheck }: { onCheck: () => void }) {
       data-testid="store-not-published"
       className="flex flex-wrap items-center justify-between gap-4 rounded-panel border border-accent-line bg-accent-soft px-4 py-4"
     >
-      <div className="min-w-[240px] flex-1">
+      <div className="min-w-0 flex-1 sm:min-w-[240px]">
         <p className="text-[15px] font-semibold text-text">
           The Community Store catalog isn’t published yet
         </p>
@@ -497,13 +499,24 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
     setLinkBusy(false)
   }, [])
 
+  const communityItems = useMemo(() => (catalog?.items ?? []).filter((i) => !i.core), [catalog])
+
+  const pulledItems = useMemo(() => {
+    const out: { rec: StoreInstalledItem; reason: string }[] = []
+    for (const rec of installedFallback) {
+      const reason = storeInstalledPulledReason(rec)
+      if (reason !== null) out.push({ rec, reason })
+    }
+    return out
+  }, [installedFallback])
+
   // Measure each catalog item on this machine, a few at a time so a long catalog can't freeze
   // the page (cards show the quick estimate until their turn).
   useEffect(() => {
     if (!catalog) return
     let cancelled = false
     const next = new Map<string, LocalPerfReport>()
-    const items = catalog.items
+    const items = communityItems
     let i = 0
     const step = () => {
       if (cancelled) return
@@ -517,7 +530,7 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
     return () => {
       cancelled = true
     }
-  }, [catalog])
+  }, [catalog, communityItems])
 
   const resolveAndAsk = useCallback(
     async (uri: string) => {
@@ -595,10 +608,16 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
   }
 
   const doUninstall = async (id: string) => {
+    const wasPulled = pulledItems.some((p) => p.rec.item_id === id)
     setBusyId(id)
     try {
       await api.uninstall(id)
-      toast({ tone: 'info', message: 'Removed from Store installs. Click Undo to restore.' })
+      toast({
+        tone: 'info',
+        message: wasPulled
+          ? 'Uninstalled removed Store package.'
+          : 'Removed from Store installs. Click Undo to restore.',
+      })
       await loadAll(false)
     } catch (e) {
       const d = describeError(e)
@@ -643,10 +662,10 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
   }, [catalog])
 
   const selectedCreator = route.creator ? (creatorsById.get(route.creator) ?? null) : null
-  const selectedItem = route.item ? (catalog?.items.find((i) => i.id === route.item) ?? null) : null
+  const selectedItem = route.item ? (communityItems.find((i) => i.id === route.item) ?? null) : null
 
   const filteredItems = useMemo(() => {
-    const all = catalog?.items ?? []
+    const all = communityItems
     // Featured packs first (the store's own picks); the catalog's order holds inside each group.
     const list = [...all.filter((i) => i.featured), ...all.filter((i) => !i.featured)]
     const q = search.trim().toLowerCase()
@@ -665,25 +684,11 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
         item.tags.some((t) => t.toLowerCase().includes(q))
       )
     })
-  }, [catalog, filter, search, trust, creatorsById, saved])
+  }, [communityItems, filter, search, trust, creatorsById, saved])
 
   // The Saved view is empty because nothing is saved (not because a filter hides what is).
   const noneSaved =
-    filter === 'saved' && !search.trim() && !(catalog?.items ?? []).some((i) => saved.has(i.id))
-
-  const copyInstallLink = async (id: string) => {
-    try {
-      if (!navigator.clipboard) throw new Error('no clipboard')
-      await navigator.clipboard.writeText(`ferrocast://store/install/${id}`)
-      toast({ tone: 'info', message: 'Link copied' })
-    } catch {
-      toast({
-        tone: 'error',
-        message: 'Couldn’t copy the link',
-        hint: 'Allow copying in this window, then try again.',
-      })
-    }
-  }
+    filter === 'saved' && !search.trim() && !communityItems.some((i) => saved.has(i.id))
 
   const installedShown = useMemo(
     () => filterInstalled(installedFallback, search),
@@ -696,10 +701,23 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
 
   /** How many items each category holds (the rail's numbers), whatever the search says. */
   const counts = useMemo(() => {
-    const c: Record<string, number> = { all: catalog?.items.length ?? 0 }
-    for (const it of catalog?.items ?? []) c[it.kind] = (c[it.kind] ?? 0) + 1
+    const c: Record<string, number> = { all: communityItems.length }
+    for (const it of communityItems) c[it.kind] = (c[it.kind] ?? 0) + 1
     return c
-  }, [catalog])
+  }, [communityItems])
+
+  const catalogSource = catalog?.source ?? 'cloud'
+  const catalogRefreshError = catalog?.refresh_error ?? null
+  const bundledNotPublished =
+    !catalogError &&
+    !!catalog &&
+    catalogSource === 'bundled' &&
+    isCatalogNotPublishedError(catalogRefreshError)
+  const offlineBundled =
+    !catalogError && !!catalog && catalogSource === 'bundled' && !bundledNotPublished
+  const cachedFallback = !catalogError && !!catalog && catalogSource === 'cache'
+  const emptyCloudCatalog =
+    !catalogError && !!catalog && catalogSource === 'cloud' && communityItems.length === 0
 
   const selectedItemPerf = selectedItem
     ? (perfCache.get(selectedItem.id) ?? estimateItemPerf(selectedItem))
@@ -805,7 +823,7 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
       {selectedCreator && catalog ? (
         <CreatorPage
           creator={selectedCreator}
-          items={catalog.items}
+          items={communityItems}
           perfMap={perfCache}
           busyId={busyId}
           onSelectItem={(id) => go({ name: 'store', item: id })}
@@ -830,7 +848,7 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                       t.id === 'installed'
                         ? installedFallback.length
                         : t.id === 'saved'
-                          ? (catalog?.items.filter((i) => saved.has(i.id)).length ?? 0)
+                          ? communityItems.filter((i) => saved.has(i.id)).length
                           : counts[t.id]
                     const active = filter === t.id
                     return (
@@ -900,7 +918,108 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                 ) : (
                   <LoadError error={catalogError} onRetry={() => void loadAll(true)} />
                 )
+              ) : bundledNotPublished ? (
+                <CatalogNotPublished onCheck={() => void loadAll(true)} />
+              ) : offlineBundled ? (
+                <div
+                  role="status"
+                  data-testid="store-offline-banner"
+                  className="flex flex-wrap items-center justify-between gap-4 rounded-panel border border-line bg-surface-2 px-4 py-4"
+                >
+                  <div className="min-w-0 flex-1 sm:min-w-[240px]">
+                    <p className="text-[15px] font-semibold text-text">
+                      The Community Store can’t be reached right now
+                    </p>
+                    <p className="mt-1 text-[14px] text-text-2">
+                      Connect to the internet and try again to browse community packs. What you
+                      already have continues working.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href={href({ name: 'designs' })}
+                      className="fc-press inline-flex h-8 items-center rounded-control border border-line-strong bg-surface-3 px-3 text-[14.5px] font-semibold text-text hover:border-text-3"
+                    >
+                      Browse built-in designs
+                    </a>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      busy={refreshing}
+                      onClick={() => void loadAll(true)}
+                    >
+                      <ArrowClockwise size={15} aria-hidden="true" />
+                      Try again
+                    </Button>
+                  </div>
+                </div>
+              ) : cachedFallback ? (
+                <div
+                  role="status"
+                  data-testid="store-cached-banner"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-line bg-surface-2 px-4 py-3"
+                >
+                  <p className="min-w-0 flex-1 text-[14px] text-text-2">
+                    {catalogRefreshError
+                      ? 'Couldn’t reach the Store — showing your saved catalog. Installed items keep working.'
+                      : 'Showing your saved Store catalog.'}
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    busy={refreshing}
+                    onClick={() => void loadAll(true)}
+                  >
+                    <ArrowClockwise size={14} aria-hidden="true" />
+                    Try again
+                  </Button>
+                </div>
               ) : null}
+
+              {pulledItems.length > 0 && (
+                <div
+                  role="status"
+                  data-testid="store-pulled-banner"
+                  className="flex flex-col gap-2.5 rounded-panel border border-warn/35 bg-warn-soft px-4 py-3 text-[14px] text-text"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <Warning
+                      size={18}
+                      weight="fill"
+                      className="mt-0.5 shrink-0 text-warn"
+                      aria-hidden="true"
+                    />
+                    <p className="font-semibold">
+                      {pulledItems.length === 1
+                        ? '1 installed package was removed from the Store'
+                        : `${pulledItems.length} installed packages were removed from the Store`}
+                    </p>
+                  </div>
+                  <ul className="space-y-2 pl-6">
+                    {pulledItems.map(({ rec, reason }) => (
+                      <li
+                        key={rec.item_id}
+                        className="flex flex-wrap items-center justify-between gap-2 text-[13.5px]"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <span className="font-semibold text-text">{rec.title}</span>
+                          <span className="text-text-2"> — {reason}</span>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          busy={busyId === rec.item_id}
+                          aria-label={`Uninstall ${rec.title}`}
+                          onClick={() => void doUninstall(rec.item_id)}
+                        >
+                          <Trash size={14} aria-hidden="true" />
+                          Uninstall
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               {loading ? (
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4 max-sm:grid-cols-1">
@@ -917,7 +1036,8 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                 </div>
               ) : (
                 catalog &&
-                filter !== 'installed' && (
+                filter !== 'installed' &&
+                (communityItems.length > 0 ? (
                   <>
                     {filteredItems.length === 0 ? (
                       <EmptyState
@@ -961,7 +1081,24 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                       </div>
                     )}
                   </>
-                )
+                ) : emptyCloudCatalog ? (
+                  <EmptyState
+                    title="No community packages yet"
+                    action={
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        busy={refreshing}
+                        onClick={() => void loadAll(true)}
+                      >
+                        <ArrowClockwise size={15} aria-hidden="true" />
+                        Refresh
+                      </Button>
+                    }
+                  >
+                    Signed themes, alerts, widgets and plugins appear here when published.
+                  </EmptyState>
+                ) : null)
               )}
 
               {/* Always shown when Installed tab active OR when catalog fails so installed packages keep working */}
@@ -982,65 +1119,88 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                     </p>
                   ) : (
                     <ul ref={installedListRef} className="divide-y divide-line">
-                      {installedShown.map((rec) => (
-                        <li
-                          key={rec.item_id}
-                          data-testid={`installed-row-${rec.item_id}`}
-                          className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                        >
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-semibold text-text">{rec.title}</span>
-                              <Badge tone="neutral">v{rec.version}</Badge>
-                              <Badge tone="neutral">{rec.format}</Badge>
-                              {rec.update_available && rec.latest_version && (
-                                <Badge tone="accent">v{rec.latest_version} available</Badge>
+                      {installedShown.map((rec) => {
+                        const pulledReason = storeInstalledPulledReason(rec)
+                        return (
+                          <li
+                            key={rec.item_id}
+                            data-testid={`installed-row-${rec.item_id}`}
+                            className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                          >
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-semibold text-text">{rec.title}</span>
+                                <Badge tone="neutral">v{rec.version}</Badge>
+                                <Badge tone="neutral">{rec.format}</Badge>
+                                {pulledReason !== null && (
+                                  <Badge tone="warn">Removed from Store</Badge>
+                                )}
+                                {pulledReason === null &&
+                                  rec.update_available &&
+                                  rec.latest_version && (
+                                    <Badge tone="accent">v{rec.latest_version} available</Badge>
+                                  )}
+                              </div>
+                              <p className="text-[13px] text-text-3">
+                                By {rec.creator_name} · Verified on this PC{' '}
+                                <InfoTip label={`About the fingerprint of ${rec.title}`}>
+                                  Fingerprint {rec.package_sha256.slice(0, 12)}…
+                                </InfoTip>
+                              </p>
+                              {pulledReason !== null && (
+                                <p className="mt-1 flex items-start gap-1.5 text-[13.5px] font-medium text-warn">
+                                  <Warning
+                                    size={14}
+                                    weight="fill"
+                                    className="mt-0.5 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                  <span>
+                                    Removed from Store: {pulledReason}. Existing scenes stay
+                                    untouched.
+                                  </span>
+                                </p>
                               )}
                             </div>
-                            <p className="text-[13px] text-text-3">
-                              By {rec.creator_name} · Verified on this PC{' '}
-                              <InfoTip label={`About the fingerprint of ${rec.title}`}>
-                                Fingerprint {rec.package_sha256.slice(0, 12)}…
-                              </InfoTip>
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            {rec.update_available &&
-                              !catalogError &&
-                              (() => {
-                                const needsApp = storeNeedsAppText(
-                                  catalog?.items.find((i) => i.id === rec.item_id) ?? {
-                                    needs_newer_app: false,
-                                    min_app_version: null,
-                                  },
-                                )
-                                return needsApp ? (
-                                  <Button size="sm" variant="secondary" disabled>
-                                    {needsApp}
-                                  </Button>
-                                ) : (
-                                  <Button
-                                    size="sm"
-                                    variant="primary"
-                                    disabled={busyId === rec.item_id}
-                                    onClick={() => void doUpdate(rec.item_id)}
-                                  >
-                                    Update
-                                  </Button>
-                                )
-                              })()}
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              disabled={busyId === rec.item_id}
-                              onClick={() => void doUninstall(rec.item_id)}
-                            >
-                              <Trash size={14} aria-hidden="true" />
-                              Uninstall
-                            </Button>
-                          </div>
-                        </li>
-                      ))}
+                            <div className="flex items-center gap-2">
+                              {pulledReason === null &&
+                                rec.update_available &&
+                                !catalogError &&
+                                (() => {
+                                  const needsApp = storeNeedsAppText(
+                                    communityItems.find((i) => i.id === rec.item_id) ?? {
+                                      needs_newer_app: false,
+                                      min_app_version: null,
+                                    },
+                                  )
+                                  return needsApp ? (
+                                    <Button size="sm" variant="secondary" disabled>
+                                      {needsApp}
+                                    </Button>
+                                  ) : (
+                                    <Button
+                                      size="sm"
+                                      variant="primary"
+                                      disabled={busyId === rec.item_id}
+                                      onClick={() => void doUpdate(rec.item_id)}
+                                    >
+                                      Update
+                                    </Button>
+                                  )
+                                })()}
+                              <Button
+                                size="sm"
+                                variant={pulledReason !== null ? 'danger' : 'ghost'}
+                                disabled={busyId === rec.item_id}
+                                onClick={() => void doUninstall(rec.item_id)}
+                              >
+                                <Trash size={14} aria-hidden="true" />
+                                Uninstall
+                              </Button>
+                            </div>
+                          </li>
+                        )
+                      })}
                     </ul>
                   )}
                 </Panel>
@@ -1054,13 +1214,13 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
       {selectedItem && catalog && (
         <StoreDetailModal
           item={selectedItem}
-          items={catalog.items}
+          items={communityItems}
           creator={creatorsById.get(selectedItem.creator_id)}
           perf={selectedItemPerf}
           busy={busyId === selectedItem.id}
           saved={saved.has(selectedItem.id)}
           onToggleSaved={() => setSaved((cur) => toggleSaved(cur, selectedItem.id))}
-          onCopyLink={() => void copyInstallLink(selectedItem.id)}
+          onCopyLink={() => void copyStoreInstallLink(selectedItem.id)}
           onInstall={() => void doInstall(selectedItem.id)}
           onUpdate={() => void doUpdate(selectedItem.id)}
           onUninstall={() => void doUninstall(selectedItem.id)}
@@ -1158,12 +1318,13 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                       size="sm"
                       variant="primary"
                       onClick={() => {
-                        const id = linkPreview.item.id
+                        const { id, core } = linkPreview.item
                         closeLinkDialog()
-                        go({ name: 'store', item: id })
+                        if (core) go({ name: 'designs' })
+                        else go({ name: 'store', item: id })
                       }}
                     >
-                      View details
+                      {linkPreview.item.core ? 'Open in Designs' : 'View details'}
                     </Button>
                   ) : (
                     <Button
@@ -1171,15 +1332,18 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                       variant="primary"
                       disabled={
                         busyId === linkPreview.item.id ||
+                        !!linkPreview.item.core ||
                         !!linkPreview.installed ||
                         !!storeNeedsAppText(linkPreview.item)
                       }
                       onClick={() => void doInstall(linkPreview.item.id)}
                     >
-                      {linkPreview.installed
-                        ? `Already installed (v${linkPreview.installed.version})`
-                        : (storeNeedsAppText(linkPreview.item) ??
-                          (busyId === linkPreview.item.id ? 'Installing…' : 'Confirm & Install'))}
+                      {linkPreview.item.core
+                        ? 'Already built into Ferrocast'
+                        : linkPreview.installed
+                          ? `Already installed (v${linkPreview.installed.version})`
+                          : (storeNeedsAppText(linkPreview.item) ??
+                            (busyId === linkPreview.item.id ? 'Installing…' : 'Confirm & Install'))}
                     </Button>
                   )}
                 </div>

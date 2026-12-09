@@ -197,4 +197,30 @@ describe('store-perf local benchmarking', () => {
     expect(est.layerCount === 12 ? est.videoCount : est.layerCount - est.videoCount).toBe(0)
     expect(est.layerCount === 12 || est.layerCount === 4).toBe(true)
   })
+
+  it('estimates per-scene layers for slim community themes without preview.design', () => {
+    const slimTheme = {
+      id: 'slim-theme',
+      version: '1.0.0',
+      kind: 'theme',
+      package: { size: 1024 },
+      preview: {
+        palette: ['#000', '#111', '#222'],
+        style: 'bold',
+        motion: 'lively',
+        layers_hint: 35,
+        scenes_hint: 5,
+        design: null,
+      },
+    } as never
+    const est = estimateItemPerf(slimTheme)
+    expect(est.layerCount).toBe(7)
+    expect(est.nodeCount).toBe(28)
+    expect(est.score).toBeGreaterThan(80)
+    expect(est.tier).toBe('light')
+
+    const measured = measureItemLocally(slimTheme, true)
+    expect(measured.layerCount).toBe(7)
+    expect(measured.nodeCount).toBe(28)
+  })
 })

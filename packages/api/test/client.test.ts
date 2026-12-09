@@ -78,7 +78,7 @@ describe('FerroClient', () => {
     },
   )
 
-  it.each([400, 401, 403, 404, 409, 413, 415, 422, 429] as const)(
+  it.each([400, 401, 403, 404, 409, 410, 413, 415, 422, 429] as const)(
     'falls back to friendly copy when a %i has no body',
     async (status) => {
       const { fn } = mockFetch([new Response('<html>oops</html>', { status })])
@@ -88,6 +88,18 @@ describe('FerroClient', () => {
       expect(e.code).toBe(`http_${status}`)
     },
   )
+
+  it('does not attach a "try again" hint to 410 store_item_pulled when the server omits hint', async () => {
+    const { fn } = mockFetch([
+      json(410, { error: { code: 'store_item_pulled', message: 'Removed from Store.' } }),
+    ])
+    const c = new FerroClient({ base: 'http://x', token: 't', fetch: fn })
+    const e = (await c.overlays().catch((x: unknown) => x)) as ApiError
+    expect(e.status).toBe(410)
+    expect(e.code).toBe('store_item_pulled')
+    expect(e.message).toBe('Removed from Store.')
+    expect(e.hint).toBeNull()
+  })
 
   it('handles a 500 nobody documented', async () => {
     const { fn } = mockFetch([new Response('boom', { status: 500 })])

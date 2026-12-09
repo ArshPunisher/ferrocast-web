@@ -32,7 +32,7 @@ import {
   type MainSceneStyledKind,
   type WidgetStyleColorKey,
   type WidgetThemeStyleOption,
-} from '@ferrocast/designs'
+} from '@ferrocast/designs/widget-themes'
 import { Badge, Button, Select, cx, toast } from '@ferrocast/ui'
 import { useLive } from '../../lib/store'
 import { WidgetStyleColorPopover } from './WidgetStyleColorPopover'

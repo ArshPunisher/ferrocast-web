@@ -20,7 +20,7 @@ import {
   WIDGET_STYLE_RADIUS_MIN,
   type ResolvedWidgetStyle,
   type WidgetStyleColorKey,
-} from '@ferrocast/designs'
+} from '@ferrocast/designs/widget-themes'
 import { fontStack } from '@ferrocast/overlays'
 import { Button, Select, Switch, cx } from '@ferrocast/ui'
 import { FontPicker } from '../design/FontPicker'

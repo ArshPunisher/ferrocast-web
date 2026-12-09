@@ -9,7 +9,6 @@ import {
   type Overlay,
   type OverlayState,
 } from '@ferrocast/api'
-import { builtin } from '@ferrocast/designs'
 import { Button, Dialog, Skeleton, toast, useToastAvoid } from '@ferrocast/ui'
 import { LoadError } from '../components/Panel'
 import { useAddToObs } from '../components/obs'
@@ -100,18 +99,16 @@ export function OverlayEditor({ id }: { id: string }) {
   useUndoKeys(history)
   const media = useResource((c) => refreshClientMedia(c))
   const designId = ov.data?.id === id ? (ov.data.design?.id ?? null) : null
-  const builtinDesign = designId ? builtin(designId) : undefined
   const activeDesignRes = useResource(
     (c) =>
       designId && typeof c.design === 'function'
         ? c.design(designId).catch(() => null)
         : Promise.resolve(null),
     [designId],
-    { enabled: Boolean(designId) && !builtinDesign },
+    { enabled: Boolean(designId) },
   )
   const activeDesign =
-    builtinDesign ??
-    (designId && activeDesignRes.data?.id === designId ? activeDesignRes.data : null)
+    designId && activeDesignRes.data?.id === designId ? activeDesignRes.data : null
   const loadedId = useRef<string | null>(null)
   const activeIdRef = useRef(id)
   activeIdRef.current = id

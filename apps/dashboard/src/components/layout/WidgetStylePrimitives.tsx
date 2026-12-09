@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { CaretDown, CaretRight } from '@phosphor-icons/react'
 import { isFontFamily, type WidgetAnim, type WidgetShadow } from '@ferrocast/api'
-import { parseWidgetStyleColor, type WidgetStyleColorKey } from '@ferrocast/designs'
+import { parseWidgetStyleColor, type WidgetStyleColorKey } from '@ferrocast/designs/widget-themes'
 import { BUNDLED_FONTS, FONT_GROUPS } from '@ferrocast/overlays'
 import { Button, Field, Input, Select, cx } from '@ferrocast/ui'
 import { BoundedNumberInput } from './BoundedNumberInput'

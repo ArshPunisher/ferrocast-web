@@ -17,12 +17,12 @@ import {
   type Widget,
 } from '@ferrocast/api'
 import {
+  WIDGET_THEME_STYLE_OPTIONS,
   applyWidgetStyleToAll,
   applyWidgetThemeStyleOption,
-  builtin,
   sceneWidgetThemeStyleId,
   type WidgetThemeStyleOption,
-} from '@ferrocast/designs'
+} from '@ferrocast/designs/widget-themes'
 import { toast } from '@ferrocast/ui'
 import { useAction, useClient } from '../../lib/hooks'
 import { hasOpenDialog, isEditableElement, isTextEditingElement } from '../../lib/keys'
@@ -251,17 +251,38 @@ export function StageEditor({
   const goalsRef = useRef(goals)
   goalsRef.current = goals
 
+  const [designCatalog, setDesignCatalog] = useState<Design[]>([])
+
+  useEffect(() => {
+    let active = true
+    if (typeof client?.designs !== 'function') return
+    void client
+      .designs()
+      .then((list) => {
+        if (active && Array.isArray(list)) setDesignCatalog(list)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [client])
+
   const activeTheme: AddPanelTheme | undefined = useMemo(() => {
     if (design) return design
     const designId = overlay.design?.id
     if (designId) {
-      const matchedDesign = builtin(designId) ?? themes.find((t) => t.id === designId)
+      const matchedDesign =
+        designCatalog.find((d) => d.id === designId) ??
+        WIDGET_THEME_STYLE_OPTIONS.find((o) => o.id === designId) ??
+        themes.find((t) => t.id === designId)
       if (matchedDesign) return matchedDesign
     }
     const styleId = sceneWidgetThemeStyleId(overlay.widgets)
     if (styleId && styleId !== 'mixed') {
-      const builtInStyle = builtin(styleId)
-      if (builtInStyle) return builtInStyle
+      const styleOption =
+        designCatalog.find((d) => d.id === styleId) ??
+        WIDGET_THEME_STYLE_OPTIONS.find((o) => o.id === styleId)
+      if (styleOption) return styleOption
     }
     const widgetTheme = overlay.widgets.find(
       (w): w is Exclude<Widget, { kind: 'layer' }> =>
@@ -269,7 +290,7 @@ export function StageEditor({
     )?.config.theme
     const targetId = designId ?? widgetTheme
     return themes.find((t) => t.id === targetId) ?? themes[0]
-  }, [design, overlay.design?.id, overlay.widgets, themes])
+  }, [design, designCatalog, overlay.design?.id, overlay.widgets, themes])
 
   const updateWidget = useCallback((w: Widget, opts?: { merge?: boolean }) => {
     const clamped = clampWidget(w, layoutBoundsRef.current)

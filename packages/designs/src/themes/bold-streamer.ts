@@ -1,7 +1,7 @@
 // Bold streamer: high-impact obsidian broadcast plates, punchy molten-orange accent stripes,
 // strong Bricolage Grotesque typography, and vivid complete progress bars.
 
-import type { WidgetStyle } from '@ferrocast/api'
+import { BOLD_STREAMER_WIDGET_STYLES } from '../widget-style-presets'
 import {
   brand,
   box,
@@ -22,36 +22,12 @@ const BG = '#0b0e15'
 const CARD = '#0d0f14f0'
 const INK = '#ffffff'
 const MUTED = '#cbd5e1'
-const WIDGET_MUTED = '#ffb347'
 const ACCENT = '#ff9a1f'
-const TRACK = '#ffffff1f'
 const HEAD = 'Bricolage Grotesque'
 const BODY = 'Hanken Grotesk'
 const SOCIALS = ['{socials}'] as const
 
-const baseStyle: WidgetStyle = {
-  variant: 'bold_streamer',
-  accent: ACCENT,
-  text: INK,
-  muted: WIDGET_MUTED,
-  background: CARD,
-  radius: 10,
-  font: HEAD,
-}
-
-export const BOLD_STREAMER_WIDGET_STYLES: Readonly<{
-  viewers: WidgetStyle
-  goal: WidgetStyle
-  label: WidgetStyle
-  chat: WidgetStyle
-  events: WidgetStyle
-}> = {
-  viewers: { ...baseStyle, radius: 10 },
-  goal: { ...baseStyle, track: TRACK, radius: 10 },
-  label: { ...baseStyle, font: BODY, radius: 10 },
-  chat: { ...baseStyle, font: BODY, radius: 10 },
-  events: { ...baseStyle, font: BODY, radius: 10 },
-}
+export { BOLD_STREAMER_WIDGET_STYLES }
 
 const mainScenePerimeterWidgets = () => [
   widget(

@@ -54,6 +54,8 @@ export interface FerrodesignManifest {
   name: string
   kind: DesignKind
   designs: number
+  schema_version?: number
+  abilities?: string[]
   files: Record<string, FerrodesignFileEntry>
 }
 
@@ -80,6 +82,10 @@ export interface BuildFerrodesignInput {
   preserveIds?: boolean
   /** Pictures, sounds and videos the designs use (by digest). Every library id must be here. */
   media?: readonly BundledMedia[]
+  /** Highest `Design.schema` across the pack's designs (optional manifest metadata). */
+  schemaVersion?: number
+  /** Capability slugs required to open/use the pack (optional manifest metadata). */
+  abilities?: readonly string[]
 }
 
 export interface BuiltFerrodesignArchive {
@@ -217,6 +223,8 @@ export function buildFerrodesignArchive(input: BuildFerrodesignInput): BuiltFerr
     name: input.name,
     kind: input.kind,
     designs: prepared.length,
+    ...(input.schemaVersion !== undefined ? { schema_version: input.schemaVersion } : {}),
+    ...(input.abilities !== undefined ? { abilities: [...input.abilities] } : {}),
     files: {},
   }
   const mediaEntries: Record<string, Uint8Array> = {}
