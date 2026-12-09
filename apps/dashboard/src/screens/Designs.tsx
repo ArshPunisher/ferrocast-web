@@ -23,9 +23,12 @@ import {
   EVENT_LABEL,
   STYLE_LABEL,
   STYLE_TAGS,
+  intoUser,
   newAlertDesign,
   previewAlert,
   storeApi,
+  withSuggestedSounds,
+  type AlertDesign,
   type Design,
   type DesignKind,
   type StoreInstalledItem,
@@ -34,6 +37,7 @@ import {
   type MotionTag,
   type StyleTag,
 } from '@ferrocast/api'
+import { DEFAULT_ALERT_ID } from '@ferrocast/designs/constants'
 import {
   Badge,
   Button,
@@ -90,7 +94,20 @@ const MOTION_GROUPS: { value: '' | 'calm' | 'lively'; label: string; tags: Motio
 ]
 
 /** How a card relates to the alert that plays now: it is that design, or the copy made from it. */
-type InUse = 'self' | 'copy' | null
+export type InUse = 'self' | 'copy' | null
+
+export function alertInUse(d: Design, live: Design | undefined): InUse {
+  if (d.kind !== 'alert' || !live) return null
+  if (live.id === d.id) return 'self'
+  if (
+    d.built_in &&
+    !live.built_in &&
+    (live.origin.source ? live.origin.source === d.id : live.origin.from === d.name)
+  ) {
+    return 'copy'
+  }
+  return null
+}
 
 function Tile({
   design,
@@ -489,14 +506,7 @@ export function Designs({
   // The design that plays the alerts now. A built-in is never made live itself once Apply has made
   // a copy of it, so its card also says when the copy made from it is the one in use.
   const live = all.find((d) => d.id === active.data?.design_id)
-  const inUseOf = (d: Design): InUse =>
-    d.kind !== 'alert' || !live
-      ? null
-      : live.id === d.id
-        ? 'self'
-        : d.built_in && !live.built_in && live.origin.from === d.name
-          ? 'copy'
-          : null
+  const inUseOf = (d: Design): InUse => alertInUse(d, live)
   const applyDesign = (d: Design) => {
     if (d.kind !== 'alert') return setUsing({ design: d })
     void run(
@@ -519,9 +529,30 @@ export function Designs({
       if (c) go({ name: 'designer', id: c.id })
     })
   const startScratch = () =>
-    void run('new', () => client.createDesign(newAlertDesign('My alerts')), {
-      success: 'A fresh alert design is ready to edit.',
-    }).then((d) => {
+    void run(
+      'new',
+      async () => {
+        const alertList =
+          list.data?.filter((d): d is AlertDesign => d.kind === 'alert') ??
+          (await client.designs('alert').catch(() => [] as Design[]))
+        const template =
+          alertList.find(
+            (d): d is AlertDesign => d.kind === 'alert' && d.built_in && d.id === DEFAULT_ALERT_ID,
+          ) ??
+          alertList.find((d): d is AlertDesign => d.kind === 'alert' && d.id === DEFAULT_ALERT_ID)
+        const fresh = template
+          ? withSuggestedSounds({
+              ...intoUser(structuredClone(template), 'new', { type: 'scratch', from: null }, 0),
+              name: 'My alerts',
+              description: '',
+            })
+          : newAlertDesign('My alerts')
+        return client.createDesign(fresh)
+      },
+      {
+        success: 'A fresh alert design is ready to edit.',
+      },
+    ).then((d) => {
       if (d) go({ name: 'designer', id: d.id })
     })
 

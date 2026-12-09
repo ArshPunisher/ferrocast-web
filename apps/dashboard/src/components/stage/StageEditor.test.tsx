@@ -9,9 +9,13 @@ import {
   type Overlay,
   type OverlayState,
   type RenderedAlert,
+  type ThemeDesign,
   type Widget,
   type WidgetDesign,
 } from '@ferrocast/api'
+import { DEMO_TOKEN, DemoEngine } from '@ferrocast/api/demo'
+import { DEFAULT_ALERT, DEFAULT_ALERT_ID } from '@ferrocast/designs/default-alert'
+import { WIDGET_THEME_STYLE_OPTIONS } from '@ferrocast/designs/widget-themes'
 import { Toaster, currentToasts, dismissToast } from '@ferrocast/ui'
 import { useHistory } from '../../lib/history'
 import { useLive } from '../../lib/store'
@@ -229,6 +233,8 @@ function renderStageHarness({
     },
   })
 
+  let latest = initialOverlay
+
   function Harness() {
     const [ov, setOv] = useState(initialOverlay)
     return (
@@ -244,7 +250,10 @@ function renderStageHarness({
           onRedo={vi.fn()}
           onSave={vi.fn()}
           onDiscard={vi.fn()}
-          onWidgets={(widgets) => setOv((prev) => ({ ...prev, widgets }))}
+          onWidgets={(widgets) => {
+            latest = { ...latest, widgets }
+            setOv((prev) => ({ ...prev, widgets }))
+          }}
           brandLocked={brandLocked}
           state={sampleState}
           themes={[{ id: 'molten', name: 'Molten', description: '', pro: false }]}
@@ -263,7 +272,7 @@ function renderStageHarness({
 
   const host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
-  return { host, client, Harness }
+  return { host, client, Harness, getLatest: () => latest }
 }
 
 describe('StageEditor', () => {
@@ -1435,6 +1444,176 @@ describe('StageEditor', () => {
     expect(
       inspector.querySelector<HTMLSelectElement>(`#${styleLbl.getAttribute('for')!}`)!.value,
     ).toBe('builtin.clean-glass')
+  })
+
+  it('offline first run renders starter Main in Clean glass and AddPanel styles new widgets with only Sparky peeks bundled', async () => {
+    const engine = new DemoEngine({
+      autoplay: false,
+      latencyMs: 0,
+      setupDone: true,
+      designs: [DEFAULT_ALERT],
+    })
+    try {
+      const client = new FerroClient({
+        base: engine.base,
+        token: DEMO_TOKEN,
+        fetch: engine.fetch,
+      })
+      const starter = await client.createOverlay('Main', 'starter')
+      await client.setActiveAlertDesign(DEFAULT_ALERT_ID)
+      const designs = await client.designs()
+      expect(designs.map((d) => d.id)).toEqual([DEFAULT_ALERT_ID])
+
+      // Confirm Main starter widgets use Clean glass without loading builtin.clean-glass from the engine.
+      expect(starter.design).toBeNull()
+      expect(
+        starter.widgets.some((w) => w.kind === 'chat' && w.config.style?.variant === 'clean_glass'),
+      ).toBe(true)
+
+      const { host, Harness, getLatest } = renderStageHarness({
+        initialOverlay: starter,
+        clientOverrides: {
+          designs: ((k?: string) => client.designs(k as never)) as FerroClient['designs'],
+        },
+      })
+      await act(async () => root!.render(<Harness />))
+      await act(async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+
+      expect(host.querySelector<HTMLElement>('[data-canvas-surface]')?.dataset.canvasBackdrop).toBe(
+        'mixed',
+      )
+      const inspector = host.querySelector<HTMLElement>('aside[aria-label="Inspector"]')!
+      const sceneLbl = [...inspector.querySelectorAll('label')].find(
+        (l) => l.textContent === 'Scene widget theme',
+      )!
+      expect(
+        inspector.querySelector<HTMLSelectElement>(`#${sceneLbl.getAttribute('for')!}`)!.value,
+      ).toBe('builtin.clean-glass')
+
+      await act(async () => findButton(host, /^Add layer/).click())
+      const addDialog = document.body.querySelector<HTMLElement>(
+        '[role="dialog"][aria-label="Add widget"]',
+      )!
+      const search = addDialog.querySelector<HTMLInputElement>(
+        'input[aria-label="Search widgets"]',
+      )!
+      const setVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      await act(async () => {
+        setVal.call(search, 'stream label')
+        search.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await act(async () => {
+        search.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+        )
+      })
+
+      const addedLabel = getLatest().widgets.at(-1)!
+      expect(addedLabel.kind).toBe('label')
+      const cleanGlassStyles = WIDGET_THEME_STYLE_OPTIONS.find(
+        (o) => o.id === 'builtin.clean-glass',
+      )!.styles
+      if (addedLabel.kind === 'label') {
+        expect(addedLabel.config.theme).toBe('daylight')
+        expect(addedLabel.config.style?.variant).toBe('clean_glass')
+        expect(addedLabel.config.style?.accent).toBe(cleanGlassStyles.label.accent)
+        expect(addedLabel.config.style?.background).toBe(cleanGlassStyles.label.background)
+      }
+    } finally {
+      engine.dispose()
+    }
+  })
+
+  it('prefers cloud client.designs() over built-in preset fallback when overlay.design is set', async () => {
+    const cloudCleanGlass: ThemeDesign = {
+      schema: 5,
+      id: 'builtin.clean-glass',
+      kind: 'theme',
+      name: 'Cloud Clean Glass',
+      description: 'Updated in cloud',
+      tags: { style: 'minimal', motion: 'smooth' },
+      pro: false,
+      built_in: true,
+      branded: true,
+      origin: { type: 'built_in', from: null },
+      created_at: 1,
+      updated_at: 2,
+      content: {
+        alert_design: DEFAULT_ALERT_ID,
+        scenes: [
+          {
+            key: 'in_game',
+            name: 'Game',
+            width: 1920,
+            height: 1080,
+            background: '#10141c',
+            layers: [
+              {
+                id: 'cloud-label',
+                kind: 'label',
+                x: 40,
+                y: 40,
+                w: 400,
+                h: 56,
+                config: {
+                  source: 'latest_follower',
+                  template: '{value}',
+                  theme: 'daylight',
+                  style: {
+                    variant: 'clean_glass',
+                    accent: '#7c3aed',
+                    text: '#0f172a',
+                    background: '#f8fafce6',
+                    radius: 24,
+                    font: 'Hanken Grotesk',
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      },
+    }
+    const { host, Harness, getLatest } = renderStageHarness({
+      initialOverlay: {
+        ...makeOverlay([]),
+        design: { id: 'builtin.clean-glass', scene: 'in_game', branded: true },
+      },
+      clientOverrides: {
+        designs: vi.fn().mockResolvedValue([cloudCleanGlass]),
+      },
+    })
+    await act(async () => root!.render(<Harness />))
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    await act(async () => findButton(host, /^Add layer/).click())
+    const addDialog = document.body.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Add widget"]',
+    )!
+    const search = addDialog.querySelector<HTMLInputElement>('input[aria-label="Search widgets"]')!
+    const setVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => {
+      setVal.call(search, 'stream label')
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      search.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      )
+    })
+
+    const added = getLatest().widgets.at(-1)!
+    expect(added.kind).toBe('label')
+    if (added.kind === 'label') {
+      expect(added.config.style?.accent).toBe('#7c3aed')
+      expect(added.config.style?.radius).toBe(24)
+    }
   })
 
   it('shows Mixed when widgets disagree, resets to Default from Mixed, and skips locked widgets', async () => {

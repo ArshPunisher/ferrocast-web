@@ -1,7 +1,7 @@
 // Clean glass: light frosted glass cards with Cerulean accents, slate ink, and crisp hairline
 // borders. Designed to stay legible over both dark gameplay and bright frames without blur.
 
-import type { WidgetStyle } from '@ferrocast/api'
+import { CLEAN_GLASS_WIDGET_STYLES } from '../widget-style-presets'
 import {
   brand,
   box,
@@ -23,33 +23,10 @@ const GLASS = '#f8fafce6'
 const INK = '#0f172a'
 const MUTED = '#334155'
 const ACCENT = '#0369a1'
-const TRACK = '#0f172a1a'
 const FONT = 'Hanken Grotesk'
 const SOCIALS = ['{socials}'] as const
 
-const baseStyle: WidgetStyle = {
-  variant: 'clean_glass',
-  accent: ACCENT,
-  text: INK,
-  muted: MUTED,
-  background: GLASS,
-  radius: 16,
-  font: FONT,
-}
-
-export const CLEAN_GLASS_WIDGET_STYLES: Readonly<{
-  viewers: WidgetStyle
-  goal: WidgetStyle
-  label: WidgetStyle
-  chat: WidgetStyle
-  events: WidgetStyle
-}> = {
-  viewers: { ...baseStyle, radius: 32 },
-  goal: { ...baseStyle, track: TRACK, radius: 16 },
-  label: { ...baseStyle, radius: 14 },
-  chat: { ...baseStyle, radius: 18 },
-  events: { ...baseStyle, muted: INK, radius: 16 },
-}
+export { CLEAN_GLASS_WIDGET_STYLES }
 
 const mainScenePerimeterWidgets = () => [
   widget('label', 'label', [40, 40, 420, 56], {

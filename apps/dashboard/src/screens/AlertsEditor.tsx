@@ -4,7 +4,7 @@
 // Clear queue. `#/alerts/<rule>` opens it on that rule's event.
 
 import { useEffect, useMemo, useState } from 'react'
-import { DEFAULT_ALERT_ID } from '@ferrocast/designs'
+import { DEFAULT_ALERT_ID } from '@ferrocast/designs/constants'
 import {
   ApiError,
   type AlertDesign,
@@ -58,6 +58,17 @@ export function AlertsEditor({
   }, [removed, id])
   const rules = useResource((c) => c.alertRules(), [])
   const media = useResource((c) => c.media())
+  const alertDesigns = useResource(
+    (c) => (typeof c.designs === 'function' ? c.designs('alert') : Promise.resolve([] as Design[])),
+    [],
+  )
+  const builtinAlerts = useMemo(
+    () =>
+      alertDesigns.data === null
+        ? undefined
+        : alertDesigns.data.filter((x): x is AlertDesign => x.kind === 'alert' && x.built_in),
+    [alertDesigns.data],
+  )
   // Bumped by Reload so the editor starts again from the latest copy (a plain save keeps it).
   const [epoch, setEpoch] = useState(0)
   const rule = ruleId ? rules.data?.find((r) => r.id === ruleId) : undefined
@@ -80,11 +91,18 @@ export function AlertsEditor({
           res.reload()
           rules.reload()
           media.reload()
+          alertDesigns.reload()
         }}
       />
     )
   const d = res.data
-  if (!d || active.data === null || rules.data === null || media.data === null)
+  if (
+    !d ||
+    active.data === null ||
+    rules.data === null ||
+    media.data === null ||
+    (alertDesigns.data === null && alertDesigns.loading && !alertDesigns.error)
+  )
     return (
       <div className="flex flex-col gap-4">
         <Skeleton className="h-10 w-72" />
@@ -95,6 +113,7 @@ export function AlertsEditor({
     return <LoadError error={new Error('This is not an alert design.')} onRetry={res.reload} />
 
   const reloadLatest = async () => {
+    alertDesigns.reload()
     res.set(await client.design(d.id))
     setEpoch((n) => n + 1)
   }
@@ -122,6 +141,10 @@ export function AlertsEditor({
         key={`${custom.id}:${epoch}`}
         rule={custom}
         media={media.data}
+        builtinAlerts={builtinAlerts}
+        builtinsError={alertDesigns.error}
+        builtinsLoading={alertDesigns.loading}
+        onRetryBuiltins={alertDesigns.reload}
         onRules={common.onRules}
       />
     )
@@ -138,6 +161,10 @@ export function AlertsEditor({
         adopt,
         apply,
         rules: rules.data,
+        builtinAlerts,
+        builtinsError: alertDesigns.error,
+        builtinsLoading: alertDesigns.loading,
+        onRetryBuiltins: alertDesigns.reload,
         onRuleSaved: () => undefined,
         ...common,
       }}
@@ -152,10 +179,18 @@ export function AlertsEditor({
 function CustomRuleEditor({
   rule,
   media,
+  builtinAlerts,
+  builtinsError,
+  builtinsLoading,
+  onRetryBuiltins,
   onRules,
 }: {
   rule: AlertRule
   media: Media[]
+  builtinAlerts: readonly AlertDesign[] | undefined
+  builtinsError: unknown
+  builtinsLoading: boolean
+  onRetryBuiltins: () => void
   onRules: (rules: AlertRule[]) => void
 }) {
   const event: EventKey = eventForRule(rule) ?? 'follow'
@@ -172,6 +207,10 @@ function CustomRuleEditor({
         adopt: async () => undefined,
         apply: async () => undefined,
         rules: [],
+        builtinAlerts,
+        builtinsError,
+        builtinsLoading,
+        onRetryBuiltins,
         rule: { rule, platforms },
         onRules,
         onRuleSaved: (_saved, next) => setShown(next),

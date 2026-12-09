@@ -9,7 +9,14 @@ import {
   validateDesign,
   type Design,
 } from '@ferrocast/api'
-import { BUILTINS, catalog } from '../src'
+import { BUILTINS, DEFAULT_ALERT_ID, catalog, defaultAlertCatalog } from '../src'
+import { DEFAULT_ALERT_ID as CONSTANT_DEFAULT_ALERT_ID } from '../src/constants'
+import {
+  BOLD_STREAMER_WIDGET_STYLES,
+  CLEAN_GLASS_WIDGET_STYLES,
+  SOLID_MINIMAL_WIDGET_STYLES,
+} from '../src/widget-style-presets'
+import { WIDGET_THEME_STYLE_OPTIONS } from '../src/widget-themes'
 
 const of = <K extends Design['kind']>(k: K) =>
   BUILTINS.filter((d): d is Extract<Design, { kind: K }> => d.kind === k)
@@ -88,5 +95,24 @@ describe('built-in catalogue', () => {
     expect(c.version).toBe(1)
     expect(c.designs).toHaveLength(BUILTINS.length)
     expect(JSON.stringify(c)).not.toContain('undefined')
+  })
+
+  it('defaultAlertCatalog ships only Sparky peeks and matches the engine schema', () => {
+    expect(CONSTANT_DEFAULT_ALERT_ID).toBe(DEFAULT_ALERT_ID)
+    const raw = JSON.stringify(defaultAlertCatalog())
+    const parsed = JSON.parse(raw)
+    expect(parsed.format).toBe('ferrocast-designs')
+    expect(parsed.version).toBe(1)
+    expect(parsed.designs).toHaveLength(1)
+    expect(parsed.designs[0]?.id).toBe('builtin.sparky-peeks')
+    expect(validateDesign(parsed.designs[0])).toBeNull()
+    expect(Buffer.byteLength(raw, 'utf8')).toBeLessThan(20_000)
+  })
+
+  it('extracted widget-style presets stay identical to theme options', () => {
+    const byId = new Map(WIDGET_THEME_STYLE_OPTIONS.map((o) => [o.id, o.styles]))
+    expect(byId.get('builtin.clean-glass')).toEqual(CLEAN_GLASS_WIDGET_STYLES)
+    expect(byId.get('builtin.solid-minimal')).toEqual(SOLID_MINIMAL_WIDGET_STYLES)
+    expect(byId.get('builtin.bold-streamer')).toEqual(BOLD_STREAMER_WIDGET_STYLES)
   })
 })

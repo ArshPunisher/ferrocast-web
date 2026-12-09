@@ -23,6 +23,7 @@ import {
   type WidgetStyle,
 } from '@ferrocast/api'
 import { FX_PALETTE } from '@ferrocast/overlays'
+import type { WidgetThemeStyleOption } from '@ferrocast/designs/widget-themes'
 
 export const GRID = 8
 export const WIDGET_LIMIT = MAX_OVERLAY_WIDGETS
@@ -55,7 +56,7 @@ export interface AddPanelOverlay {
   design?: DesignRef | null | undefined
 }
 
-export type AddPanelTheme = Design | Theme
+export type AddPanelTheme = Design | Theme | WidgetThemeStyleOption
 
 export interface AddItemSpec {
   id: string
@@ -446,6 +447,32 @@ function isDesignObject(theme: AddPanelTheme): theme is Design {
   return 'schema' in theme && 'kind' in theme && 'content' in theme
 }
 
+function isWidgetThemeStyleOption(theme: AddPanelTheme): theme is WidgetThemeStyleOption {
+  return (
+    !isDesignObject(theme) &&
+    'styles' in theme &&
+    'baseTheme' in theme &&
+    'variant' in theme &&
+    typeof theme.styles === 'object' &&
+    theme.styles !== null
+  )
+}
+
+function collectFromStyleOption(option: WidgetThemeStyleOption): Partial<ThemeTokens> {
+  const displayFont = validFont(option.styles.viewers.font) ?? validFont(option.styles.goal.font)
+  const partial: Partial<ThemeTokens> = {
+    widgetTheme: option.baseTheme,
+    ...(displayFont ? { displayFont } : {}),
+    byKind: structuredClone(option.styles) as Partial<
+      Record<Exclude<WidgetKind, 'layer'>, WidgetStyle>
+    >,
+  }
+  for (const key of ['label', 'chat', 'events', 'goal', 'viewers'] as const) {
+    collectStyle(partial, option.styles[key], option.baseTheme)
+  }
+  return partial
+}
+
 function collectStyle(
   target: Partial<ThemeTokens>,
   style: WidgetStyle | undefined,
@@ -624,7 +651,7 @@ function collectFromScenes(scenes: readonly Scene[]): Partial<ThemeTokens> {
 export function extractThemeTokens(theme?: AddPanelTheme | undefined): ThemeTokens {
   if (!theme) return { ...DEFAULT_TOKENS, byKind: {} }
 
-  if (!isDesignObject(theme)) {
+  if (!isDesignObject(theme) && !isWidgetThemeStyleOption(theme)) {
     const preset = LEGACY_THEME_PRESETS[theme.id]
     if (!preset) return { ...DEFAULT_TOKENS, byKind: {} }
     return { ...DEFAULT_TOKENS, ...preset, byKind: {} }
@@ -632,7 +659,9 @@ export function extractThemeTokens(theme?: AddPanelTheme | undefined): ThemeToke
 
   let extracted: Partial<ThemeTokens> = {}
 
-  if (theme.kind === 'theme') {
+  if (isWidgetThemeStyleOption(theme)) {
+    extracted = collectFromStyleOption(theme)
+  } else if (theme.kind === 'theme') {
     extracted = collectFromScenes(theme.content.scenes)
   } else if (theme.kind === 'scene') {
     extracted = collectFromScenes([theme.content])

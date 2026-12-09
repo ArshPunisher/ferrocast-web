@@ -4,21 +4,13 @@
 
 import type { Design } from '@ferrocast/api'
 import { BUILTINS } from './registry'
+import { CATALOG_FORMAT, CATALOG_VERSION, DEFAULT_ALERT_ID, type Catalog } from './constants'
+import { DEFAULT_ALERT, defaultAlertCatalog } from './default-alert'
 
 export { BUILTINS }
 export { CHARACTER_EVENT } from './characters'
-
-/** The alert design a new install plays alerts with: Sparky peeks, in the Ferrocast colours. */
-export const DEFAULT_ALERT_ID = 'builtin.sparky-peeks'
-
-export const CATALOG_FORMAT = 'ferrocast-designs'
-export const CATALOG_VERSION = 1
-
-export interface Catalog {
-  format: typeof CATALOG_FORMAT
-  version: typeof CATALOG_VERSION
-  designs: Design[]
-}
+export { CATALOG_FORMAT, CATALOG_VERSION, DEFAULT_ALERT_ID, type Catalog }
+export { DEFAULT_ALERT, defaultAlertCatalog }
 
 export function catalog(): Catalog {
   return {

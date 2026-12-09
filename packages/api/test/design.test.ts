@@ -744,6 +744,36 @@ describe('demo engine: design routes', () => {
       design_id: 'builtin.goal',
       branded: true,
     })
+
+    // Built-in duplicates retain their original cloud ID in origin.source even after re-duplication.
+    const alertCopy = await client.duplicateDesign('builtin.molten')
+    expect(alertCopy.origin).toEqual({
+      type: 'duplicate',
+      from: 'Molten',
+      source: 'builtin.molten',
+    })
+    const nestedCopy = await client.duplicateDesign(alertCopy.id, 'My remix')
+    expect(nestedCopy.origin).toEqual({
+      type: 'duplicate',
+      from: 'Molten copy',
+      source: 'builtin.molten',
+    })
+    const createdCopy = await client.createDesign({
+      ...alertCopy,
+      name: 'Created from duplicate',
+      origin: { type: 'duplicate', from: 'Molten', source: 'builtin.molten' },
+    })
+    expect(createdCopy.origin).toEqual({
+      type: 'duplicate',
+      from: 'Molten',
+      source: 'builtin.molten',
+    })
+    const scratch = await client.createDesign({
+      ...alertCopy,
+      name: 'Scratch ignores source',
+      origin: { type: 'scratch', from: null, source: 'builtin.molten' },
+    })
+    expect(scratch.origin).toEqual({ type: 'scratch', from: null })
   })
 
   it('a test alert from the designer uses that design and amount', async () => {
