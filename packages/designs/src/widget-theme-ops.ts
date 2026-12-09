@@ -229,7 +229,7 @@ export function inspectWidgetStyle(
   return {
     selection: 'custom',
     customized: true,
-    hasOverrides: hasOverrides || hasGalleryVariant,
+    hasOverrides,
     baseOption: undefined,
     matchedDesign: undefined,
   }

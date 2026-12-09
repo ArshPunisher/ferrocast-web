@@ -963,4 +963,44 @@ describe('Main-scene built-in widget theme styles (Clean glass, Solid minimal, B
     expect((savedLarge.content.config as Record<string, unknown>).custom).toBeUndefined()
     expect(validateDesign(savedLarge)).toBeNull()
   })
+
+  it('inspectWidgetStyle leaves hasOverrides false on untouched gallery-variant widgets where Reset is a no-op', () => {
+    const untouchedHud: Widget = {
+      id: 'ev-hud',
+      kind: 'events',
+      x: 40,
+      y: 40,
+      w: 420,
+      h: 240,
+      config: {
+        theme: 'molten',
+        kinds: ['follow', 'subscribe'],
+        max_items: 5,
+        style: { variant: 'hud' },
+      },
+    }
+    expect(inspectWidgetStyle(untouchedHud)).toMatchObject({
+      selection: 'custom',
+      customized: true,
+      hasOverrides: false,
+    })
+    expect(resetWidgetStyleToTheme(untouchedHud)).toEqual(untouchedHud)
+
+    const customizedHud = applyWidgetStylePatch(untouchedHud, { text: '#10b981' })
+    expect(inspectWidgetStyle(customizedHud)).toMatchObject({
+      selection: 'custom',
+      customized: true,
+      hasOverrides: true,
+    })
+
+    const resetHud = resetWidgetStyleToTheme(customizedHud)
+    expect(inspectWidgetStyle(resetHud)).toMatchObject({
+      selection: 'custom',
+      customized: true,
+      hasOverrides: false,
+    })
+    expect((resetHud as Extract<Widget, { kind: 'events' }>).config.style).toEqual({
+      variant: 'hud',
+    })
+  })
 })
