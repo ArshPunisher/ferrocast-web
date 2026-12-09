@@ -51,10 +51,14 @@ describe('Alert Editor v2 validation and rendering (R25)', () => {
     expect(validateRule(hBad)).toMatch(/no_such_token/)
   })
 
-  it('allows style/script braces in html and validates timing constraints', () => {
+  it('allows style/script braces at root html and validates timing constraints', () => {
     const r = baseRule()
-    r.variations[0]!.html = '<div>{name}<style>.a{color:#fff}</style></div>'
+    r.variations[0]!.html = '<style>.a{color:#fff}</style><div>{name}</div>'
     expect(validateRule(r)).toBeNull()
+
+    const nestedStyle = baseRule()
+    nestedStyle.variations[0]!.html = '<div>{name}<style>.a{color:#fff}</style></div>'
+    expect(validateRule(nestedStyle)).toMatch(/top level/)
 
     const tooSlow = baseRule()
     tooSlow.variations[0]!.anim = { ...defaultAlertAnim(), in_ms: MAX_IN_MS + 1 }
@@ -76,32 +80,36 @@ describe('Alert Editor v2 validation and rendering (R25)', () => {
     expect(validateRule(badCss)).toMatch(/@import/)
 
     for (const bypass of [
-      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
-      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
-      'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{background:u\\72l(https://x)}',
+      'a{background:url(data:image/png;/*);background:url(https://x);b:url(*/)}',
       'a{background:url(data:image/png;/*);background:url(https://attacker.example/x);b:url(data:image/png;*/)}',
       'a{content:"\\\r\n/*";background:url(https://attacker.example/x);b:"*/"}',
-      'a{/* note */color:red}',
-      'a{content:"\\2022"}',
+      'a{content:"/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{/* unclosed',
+      'a{color:red}\\',
     ]) {
       const rCss = baseRule()
       rCss.variations[0]!.css = bypass
-      expect(validateRule(rCss), `css:${bypass}`).toMatch(/Custom CSS can't contain comments/)
+      expect(validateRule(rCss), `css:${bypass}`).not.toBeNull()
 
       const rStyleTag = baseRule()
       rStyleTag.variations[0]!.custom_enabled = true
       rStyleTag.variations[0]!.html = `<style>${bypass}</style><p>{name}</p>`
-      expect(validateRule(rStyleTag), `styleTag:${bypass}`).toMatch(
-        /<style>: Custom CSS can't contain comments/,
-      )
+      expect(validateRule(rStyleTag), `styleTag:${bypass}`).not.toBeNull()
 
       const rStyleAttr = baseRule()
       rStyleAttr.variations[0]!.custom_enabled = true
       rStyleAttr.variations[0]!.html = `<p style='${bypass.replace(/'/g, '&#39;')}'>{name}</p>`
-      expect(validateRule(rStyleAttr), `styleAttr:${bypass}`).toMatch(
-        /style attribute: Custom CSS can't contain comments/,
-      )
+      expect(validateRule(rStyleAttr), `styleAttr:${bypass}`).not.toBeNull()
     }
+
+    // Benign comments & 4.0/4.1 CSS escapes pass validation and canonicalize on render.
+    const rValidEsc = baseRule()
+    rValidEsc.variations[0]!.custom_enabled = true
+    rValidEsc.variations[0]!.css = '/* note */.a{content:"PLAY \\25B6\\00a0\\00a0SP 00:00:12"}'
+    rValidEsc.variations[0]!.html =
+      '<style>/* tag */.b{content:"\\2022"}</style><p style="color:&#114;ed;/*x*/">{name}</p>'
+    expect(validateRule(rValidEsc)).toBeNull()
 
     const shadowVar = baseRule()
     shadowVar.variations[0]!.fields = [{ key: 'name', label: 'Shadow', type: 'text', default: 'x' }]
@@ -170,11 +178,17 @@ describe('Alert Editor v2 validation and rendering (R25)', () => {
 
     const custom = structuredClone(rule)
     custom.variations[0]!.custom_enabled = true
-    custom.variations[0]!.html = '<span>{badge}</span>'
+    custom.variations[0]!.html =
+      '<style>/* hdr */.b{content:"\\2022"}</style><span style="color:&#114;ed;/*x*/">{badge}</span>'
+    custom.variations[0]!.css = '/* note */.fa-text::before{content:"PLAY \\25B6"}'
     custom.variations[0]!.fields = [{ key: 'badge', label: 'Badge', type: 'text', default: 'Live' }]
     custom.variations[0]!.field_values = { badge: 'Hero' }
     const saved = await c.saveAlertRule(custom)
     expect(saved.variations[0]!.field_values).toEqual({ badge: 'Hero' })
+    expect(saved.variations[0]!.css).toBe('.fa-text::before{content:"PLAY ▶"}')
+    expect(saved.variations[0]!.html).toBe(
+      '<style>.b{content:"•"}</style><span style="color:red;">{badge}</span>',
+    )
     e.dispose()
   })
 
@@ -202,8 +216,22 @@ describe('Alert Editor v2 validation and rendering (R25)', () => {
       '<img src="data:image/svg+xml,<svg onload=alert(1)>">',
       '<audio src="data:audio/wav;base64,AAAA" autoplay></audio>',
       '<div style="background:url(https://evil.example/a.png)">x</div>',
+      '<div style="background:&#117;rl(https://example.com/x.png)"></div>',
+      '<div style="background:&#x75;rl(https://example.com/x.png)"></div>',
+      '<div style="background:url&lpar;https://example.com/x.png&rpar;"></div>',
       '<style>@import url(https://evil.example/a.css);</style>',
       '<style>.a{background:u\\72l(https://evil.example/a.png)}</style>',
+      '<style>url(data:image/png;/*);background:url(https://x);b:url(*/)</style>',
+      '<!-- a note --><p>{amount|default:"0"}</p>',
+      '<!--><svg><style>@font-face{font-family:a;src:ur<use>x</use>l(https://fonts.gstatic.com/s/roboto/v30/KFOmCnqEu92Fr1Mu4mxK.woff2)}body{font-family:a;background:ur<use>x</use>l(https://example.com/x.png)}</style></svg><!-- -->',
+      '<!--><svg><style><g>body{background:{a|default:ur}{b|default:l(https://example.com/x.png)}}</g></style></svg><!-- -->',
+      '<svg><style>.a{color:#fff}</style></svg>',
+      '<div/><style>.a{color:#fff}</style>',
+      '<svg width="100" height="100"><rect width="100" height="100" mask="url(https://example.com/x.png)" filter="url(https://example.com/x.svg#f)" cursor="url(https://example.com/c.png), auto"/></svg>',
+      '<svg><rect mask="image-set(\'https://example.com/x.png\' 1x)"/></svg>',
+      '<svg><rect mask="&#117;rl(https://example.com/x.png)"/></svg>',
+      '<svg><rect mask="u\\72l(https://example.com/x.png)"/></svg>',
+      '<div data-x="url(https://example.com/x)">hi</div>',
       '<div class="{name}">x</div>',
       '<div class={name}>x</div>',
       '<img src="{message}">',
@@ -217,8 +245,9 @@ describe('Alert Editor v2 validation and rendering (R25)', () => {
       '<img src="data:image/png;base64,AAAA" alt="">',
       '<div style="color:#fff;background:linear-gradient(red,blue)" title="{name}">x</div>',
       '<style>.card{color:#fff}</style><p class="card" data-who="{name}">{{literal}}</p>',
-      '<!-- a note --><p>{amount|default:"0"}</p>',
+      '<p>{amount|default:"0"}</p>',
       "<style>.a{content:'{bogus}'}</style><p>{name}</p>",
+      '<svg width="100" height="100"><defs><linearGradient id="g1"><stop offset="0%" stop-color="#fff"/></linearGradient></defs><rect width="100" height="100" fill="url(#g1)" clip-path="url(#g1)"/></svg>',
     ]) {
       expect(run(good), good).toBeNull()
     }
@@ -280,28 +309,23 @@ describe('Alert Editor v2 validation and rendering (R25)', () => {
     expect(validateCustomVariation(v)).toMatch(/@import/)
 
     for (const bypass of [
-      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
-      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
-      'a{/* comment */color:red}',
-      'a{content:"\\2022"}',
+      'a{background:u\\72l(https://x)}',
+      'a{background:url(data:image/png;/*);background:url(https://x);b:url(*/)}',
+      'a{content:"/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{/* unclosed',
     ]) {
       v.html = '<p>{name}</p>'
       v.css = bypass
-      expect(validateCustomVariation(v), `variation.css:${bypass}`).toMatch(
-        /Custom CSS can't contain comments/,
-      )
+      expect(validateCustomVariation(v), `variation.css:${bypass}`).not.toBeNull()
       v.css = ''
       v.html = `<style>${bypass}</style><p>{name}</p>`
-      expect(validateCustomVariation(v), `variation.styleTag:${bypass}`).toMatch(
-        /<style>: Custom CSS can't contain comments/,
-      )
+      expect(validateCustomVariation(v), `variation.styleTag:${bypass}`).not.toBeNull()
       v.html = `<p style='${bypass.replace(/'/g, '&#39;')}'>{name}</p>`
-      expect(validateCustomVariation(v), `variation.styleAttr:${bypass}`).toMatch(
-        /style attribute: Custom CSS can't contain comments/,
-      )
+      expect(validateCustomVariation(v), `variation.styleAttr:${bypass}`).not.toBeNull()
     }
 
-    v.html = '<style>.bullet::before{content:"•"}</style><p style="color:#fff">{name}</p>'
+    v.html =
+      '<style>/* c */.bullet::before{content:"\\2022"}</style><p style="color:#fff">{name}</p>'
     v.css = '.custom-card { color: #fff; }'
     expect(validateCustomVariation(v)).toBeNull()
   })

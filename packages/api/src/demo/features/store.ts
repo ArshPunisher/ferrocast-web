@@ -3,9 +3,14 @@
 // plugins, supports update/uninstall/one-click undo, resolves ferrocast:// confirmation links,
 // and lets tests trigger fault/tamper modes cleanly.
 
-import { newAlertDesign, requiredDesignSchema, validateDesign } from '../../design'
+import {
+  canonicalizeDesign,
+  newAlertDesign,
+  requiredDesignSchema,
+  validateDesign,
+} from '../../design'
 import { checkCss } from '../../css-check'
-import { checkCustomHtml, defaultAlertAnim } from '../../alert'
+import { canonicalizeVariation, checkCustomHtml, defaultAlertAnim } from '../../alert'
 import {
   parseFerrocastStoreLink,
   storeVersionNewer,
@@ -1346,7 +1351,7 @@ export class DemoStore implements DemoFeature {
         }
         const err = validateDesign(next)
         if (err) throw new HttpError(422, 'store_unsafe_package', err)
-        createdDesigns.push(this.host.addDesign(next))
+        createdDesigns.push(this.host.addDesign(canonicalizeDesign(next)))
         nextMap.set(src.id, next.id)
       }
       if (mode === 'update' && existing) {
@@ -1370,6 +1375,7 @@ export class DemoStore implements DemoFeature {
         const cssErr = checkCss(`variation '${v.name}'.css`, v.css)
         if (cssErr) throw new HttpError(422, 'store_unsafe_package', cssErr)
       }
+      const canonicalV = canonicalizeVariation(v)
       const prefix = `store:${item.id}:`
       const eventMap: Record<'follow' | 'sub', string> = { follow: 'follow', sub: 'subscription' }
       // Plan every rule before changing one, as the engine does: nothing is touched when no rule
@@ -1395,10 +1401,10 @@ export class DemoStore implements DemoFeature {
           }
         }
         const next = clone(rule)
-        next.variations = [...rest, { ...clone(v), id: `${prefix}${v.id}` }]
+        next.variations = [...rest, { ...clone(canonicalV), id: `${prefix}${canonicalV.id}` }]
         plan.push({
           rule: next,
-          change: { rule_id: rule.id, removed, added: [`${prefix}${v.id}`] },
+          change: { rule_id: rule.id, removed, added: [`${prefix}${canonicalV.id}`] },
         })
       }
       if (plan.length === 0) {

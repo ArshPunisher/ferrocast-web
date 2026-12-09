@@ -1,4 +1,4 @@
-import { checkCss, isColor } from './css-check'
+import { checkAndCanonicalizeCss, checkAndCanonicalizeCssAttrValue, isColor } from './css-check'
 import { KNOWN_VARS } from './template'
 import type { CustomField, CustomFieldValue, WidgetCustom, WidgetKind } from './types'
 
@@ -91,6 +91,260 @@ const URL_ATTRS = new Set([
 ])
 
 const BANNED_ATTRS = new Set(['srcdoc', 'formaction', 'action', 'http-equiv', 'ping'])
+
+const CSS_VALUE_ATTRS = new Set([
+  'mask',
+  'mask-image',
+  'filter',
+  'clip-path',
+  'fill',
+  'stroke',
+  'marker',
+  'marker-start',
+  'marker-mid',
+  'marker-end',
+  'cursor',
+  'shape-outside',
+  'offset-path',
+  'color',
+  'stop-color',
+  'flood-color',
+  'lighting-color',
+])
+
+const VOID_TAGS = new Set([
+  'area',
+  'base',
+  'br',
+  'col',
+  'embed',
+  'hr',
+  'img',
+  'input',
+  'link',
+  'meta',
+  'param',
+  'source',
+  'track',
+  'wbr',
+])
+
+const P_CLOSERS = new Set([
+  'address',
+  'article',
+  'aside',
+  'blockquote',
+  'details',
+  'dialog',
+  'div',
+  'dl',
+  'fieldset',
+  'figcaption',
+  'figure',
+  'footer',
+  'form',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'header',
+  'hgroup',
+  'hr',
+  'main',
+  'menu',
+  'nav',
+  'ol',
+  'p',
+  'pre',
+  'section',
+  'table',
+  'ul',
+])
+
+const NAMED_ENTITIES: Record<string, string> = {
+  Tab: '\t',
+  NewLine: '\n',
+  excl: '!',
+  quot: '"',
+  QUOT: '"',
+  num: '#',
+  dollar: '$',
+  percnt: '%',
+  amp: '&',
+  AMP: '&',
+  apos: "'",
+  lpar: '(',
+  rpar: ')',
+  ast: '*',
+  midast: '*',
+  plus: '+',
+  comma: ',',
+  period: '.',
+  sol: '/',
+  colon: ':',
+  semi: ';',
+  lt: '<',
+  LT: '<',
+  equals: '=',
+  gt: '>',
+  GT: '>',
+  quest: '?',
+  commat: '@',
+  lsqb: '[',
+  lbrack: '[',
+  bsol: '\\',
+  rsqb: ']',
+  rbrack: ']',
+  Hat: '^',
+  lowbar: '_',
+  UnderBar: '_',
+  grave: '`',
+  DiacriticalGrave: '`',
+  lcub: '{',
+  lbrace: '{',
+  verbar: '|',
+  vert: '|',
+  VerticalLine: '|',
+  rcub: '}',
+  rbrace: '}',
+  nbsp: '\u00a0',
+  copy: '\u00a9',
+  reg: '\u00ae',
+  deg: '\u00b0',
+  middot: '\u00b7',
+  times: '\u00d7',
+  divide: '\u00f7',
+  ndash: '\u2013',
+  mdash: '\u2014',
+  lsquo: '\u2018',
+  rsquo: '\u2019',
+  ldquo: '\u201c',
+  rdquo: '\u201d',
+  bull: '\u2022',
+  hellip: '\u2026',
+  trade: '\u2122',
+}
+
+const LEGACY_ATTR_ENTITIES: Record<string, string> = {
+  amp: '&',
+  AMP: '&',
+  lt: '<',
+  LT: '<',
+  gt: '>',
+  GT: '>',
+  quot: '"',
+  QUOT: '"',
+}
+
+const C1_WIN1252: Record<number, number> = {
+  0x80: 0x20ac,
+  0x82: 0x201a,
+  0x83: 0x0192,
+  0x84: 0x201e,
+  0x85: 0x2026,
+  0x86: 0x2020,
+  0x87: 0x2021,
+  0x88: 0x02c6,
+  0x89: 0x2030,
+  0x8a: 0x0160,
+  0x8b: 0x2039,
+  0x8c: 0x0152,
+  0x8e: 0x017d,
+  0x91: 0x2018,
+  0x92: 0x2019,
+  0x93: 0x201c,
+  0x94: 0x201d,
+  0x95: 0x2022,
+  0x96: 0x2013,
+  0x97: 0x2014,
+  0x98: 0x02dc,
+  0x99: 0x2122,
+  0x9a: 0x0161,
+  0x9b: 0x203a,
+  0x9c: 0x0153,
+  0x9e: 0x017e,
+  0x9f: 0x0178,
+}
+
+function decodeHtmlCodePoint(cp: number): string {
+  // WHATWG HTML §13.2.5.79: remap 0x80–0x9F per Windows-1252, and replace 0 / surrogates / > U+10FFFF.
+  const mapped = C1_WIN1252[cp] ?? cp
+  if (
+    !Number.isFinite(mapped) ||
+    mapped <= 0 ||
+    mapped > 0x10ffff ||
+    (mapped >= 0xd800 && mapped <= 0xdfff)
+  ) {
+    return '\ufffd'
+  }
+  return String.fromCodePoint(mapped)
+}
+
+function decodeHtmlEntities(raw: string): { decoded: string; hasUnknownNamedEntity: boolean } {
+  if (!raw.includes('&')) return { decoded: raw, hasUnknownNamedEntity: false }
+  let hasUnknownNamedEntity = false
+  const decoded = raw.replace(
+    /&(?:#[xX]([0-9a-fA-F]+);?|#([0-9]+);?|([A-Za-z][A-Za-z0-9]*)(;?))/g,
+    (
+      full,
+      hex: string | undefined,
+      dec: string | undefined,
+      name: string | undefined,
+      semi: string | undefined,
+      offset: number,
+    ) => {
+      if (hex !== undefined) return decodeHtmlCodePoint(parseInt(hex, 16))
+      if (dec !== undefined) return decodeHtmlCodePoint(parseInt(dec, 10))
+      if (name !== undefined) {
+        if (semi === ';') {
+          if (Object.prototype.hasOwnProperty.call(NAMED_ENTITIES, name)) {
+            return NAMED_ENTITIES[name]!
+          }
+          hasUnknownNamedEntity = true
+          return full
+        }
+        // HTML5 §13.2.5.73: inside attribute values, legacy entity without ';' is ignored
+        // when followed by '=' or an ASCII alphanumeric character.
+        const next = raw[offset + full.length]
+        if (
+          Object.prototype.hasOwnProperty.call(LEGACY_ATTR_ENTITIES, name) &&
+          !(next && /[A-Za-z0-9=]/.test(next))
+        ) {
+          return LEGACY_ATTR_ENTITIES[name]!
+        }
+      }
+      return full
+    },
+  )
+  return { decoded, hasUnknownNamedEntity }
+}
+
+function htmlAttrEscape(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+}
+
+/** Exact local SVG fragment reference `url(#id)` allowed in SVG presentation attributes. */
+export function isFragmentUrlOnly(value: string): boolean {
+  return /^\s*url\(\s*(["']?)#[A-Za-z0-9_:-]+\1\s*\)\s*$/i.test(value)
+}
+
+function findRawtextStyleEnd(
+  lowerStr: string,
+  from: number,
+): { end: number; afterTag: number } | null {
+  let pos = lowerStr.indexOf('</style', from)
+  while (pos !== -1) {
+    const after = lowerStr[pos + 7]
+    if (after === '>' || after === '/' || (after !== undefined && /\s/.test(after))) {
+      const closeGt = lowerStr.indexOf('>', pos + 7)
+      return { end: pos, afterTag: closeGt === -1 ? lowerStr.length : closeGt + 1 }
+    }
+    pos = lowerStr.indexOf('</style', pos + 7)
+  }
+  return null
+}
 
 const UTF8 = new TextEncoder()
 
@@ -194,81 +448,119 @@ export interface CustomHtmlCheckOptions {
 }
 
 /**
- * Splits custom HTML into tags, text and `<style>` blocks, rejecting script execution,
- * navigation, unauthorized external URLs, dangerous attributes and undeclared tokens.
+ * Splits custom HTML into tags, text and top-level `<style>` blocks, rejecting HTML comments,
+ * script execution, navigation, unauthorized external URLs, dangerous attributes and undeclared
+ * tokens, while canonicalizing `<style>` blocks and `style=""` / CSS presentation attributes.
  */
-export function checkCustomHtmlWithOptions(
+export function canonicalizeAndCheckCustomHtmlWithOptions(
   html: string,
   opts: CustomHtmlCheckOptions,
-): string | null {
+): { html: string; error: null } | { html: null; error: string } {
+  const fail = (reason: string): { html: null; error: string } => ({
+    html: null,
+    error: opts.fail(reason),
+  })
+  if (html.includes('<!--')) return fail("can't contain HTML comments (<!--)")
+  if (/<!|<\?/.test(html)) return fail("can't contain <! or <? declarations")
+
   const allowed = opts.allowedVars instanceof Set ? opts.allowedVars : new Set(opts.allowedVars)
   const subject = opts.bannedSubject ?? 'custom code'
   const tokenErr = (tok: string) => (allowed.has(tok) ? null : opts.unknownToken(tok))
   const chars = html.split('')
   const lower = chars.map((c) => (c >= 'A' && c <= 'Z' ? c.toLowerCase() : c))
   const lowerStr = lower.join('')
+  const stack: string[] = []
+  let outHtml = ''
   let text = ''
   const flush = (): string | null => {
+    if (!text) return null
     for (const tok of tokensInText(text)) {
       const e = tokenErr(tok)
       if (e) return e
     }
+    const { decoded } = decodeHtmlEntities(text)
+    if (decoded !== text) {
+      for (const tok of tokensInText(decoded)) {
+        const e = tokenErr(tok)
+        if (e) return e
+      }
+    }
     text = ''
     return null
   }
+
   let i = 0
   while (i < chars.length) {
     if (chars[i] !== '<') {
       text += chars[i]
+      outHtml += chars[i]
       i += 1
-      continue
-    }
-    const here = lower.slice(i, i + 4).join('')
-    if (here === '<!--') {
-      const end = lowerStr.indexOf('-->', i + 4)
-      if (end === -1) return opts.fail('has a comment that never closes')
-      i = end + 3
-      continue
-    }
-    if (here.startsWith('<!') || here.startsWith('<?')) {
-      const end = lowerStr.indexOf('>', i)
-      if (end === -1) return opts.fail('has markup that never closes')
-      i = end + 1
       continue
     }
     const next = chars[i + 1] ?? ' '
     const isLetter = (c: string | undefined) => !!c && /[A-Za-z]/.test(c)
     if (!(isLetter(next) || (next === '/' && isLetter(chars[i + 2])))) {
       text += '<'
+      outHtml += '<'
       i += 1
       continue
     }
     const flushed = flush()
-    if (flushed) return flushed
+    if (flushed) return { html: null, error: flushed }
+
+    const tagStart = i
     const closing = next === '/'
     i += closing ? 2 : 1
     const start = i
     while (i < chars.length && !/[\s/>]/.test(chars[i]!)) i += 1
     const tag = lower.slice(start, i).join('')
-    if (tag.includes('{')) return opts.fail("can't put a {token} in a tag name")
-    if (BANNED_TAGS.has(tag))
-      return opts.fail(`can't use <${tag}>: ${subject} is HTML and CSS only`)
-    const attrs: [string, string][] = []
+    if (tag.includes('{')) return fail("can't put a {token} in a tag name")
+    if (BANNED_TAGS.has(tag)) return fail(`can't use <${tag}>: ${subject} is HTML and CSS only`)
+
+    interface ParsedAttr {
+      aname: string
+      rawName: string
+      value: string
+      hasEq: boolean
+      wsStart: number
+      attrStart: number
+      attrEnd: number
+    }
+    const attrs: ParsedAttr[] = []
+    let selfClosing = false
+    let prevPos = i
+    let tagEnd: number
     for (;;) {
-      while (i < chars.length && /[\s/]/.test(chars[i]!)) i += 1
-      if (i >= chars.length) return opts.fail('has a tag that never closes')
+      const wsStart = prevPos
+      while (i < chars.length && /\s/.test(chars[i]!)) i += 1
+      if (i >= chars.length) return fail('has a tag that never closes')
+      if (chars[i] === '/') {
+        i += 1
+        if (chars[i] === '>') {
+          selfClosing = true
+          i += 1
+          tagEnd = i
+          break
+        }
+        prevPos = wsStart
+        continue
+      }
       if (chars[i] === '>') {
         i += 1
+        tagEnd = i
         break
       }
       const astart = i
       while (i < chars.length && !/[\s=>/]/.test(chars[i]!)) i += 1
+      const rawName = html.slice(astart, i)
       const aname = lower.slice(astart, i).join('')
       if (!aname || aname.includes('{'))
-        return opts.fail("can't put a {token} where an attribute name goes")
+        return fail("can't put a {token} where an attribute name goes")
       while (i < chars.length && /\s/.test(chars[i]!)) i += 1
       let value = ''
+      let hasEq = false
       if (chars[i] === '=') {
+        hasEq = true
         i += 1
         while (i < chars.length && /\s/.test(chars[i]!)) i += 1
         const q = chars[i]
@@ -276,7 +568,7 @@ export function checkCustomHtmlWithOptions(
           i += 1
           const vstart = i
           while (i < chars.length && chars[i] !== q) i += 1
-          if (i >= chars.length) return opts.fail('has an attribute that never closes')
+          if (i >= chars.length) return fail('has an attribute that never closes')
           value = chars.slice(vstart, i).join('')
           i += 1
         } else {
@@ -285,47 +577,142 @@ export function checkCustomHtmlWithOptions(
           value = chars.slice(vstart, i).join('')
         }
       }
-      attrs.push([aname, value])
+      const attrEnd = i
+      attrs.push({ aname, rawName, value, hasEq, wsStart, attrStart: astart, attrEnd })
+      prevPos = attrEnd
     }
-    if (closing) continue
-    for (const [aname, value] of attrs) {
+
+    if (closing) {
+      for (let s = stack.length - 1; s >= 0; s -= 1) {
+        if (stack[s] === tag) {
+          stack.length = s
+          break
+        }
+      }
+      outHtml += html.slice(tagStart, tagEnd)
+      continue
+    }
+
+    if (tag === 'style' && stack.length > 0) {
+      return fail(
+        '<style> can only be at the top level of custom HTML (not inside another element)',
+      )
+    }
+
+    let rebuiltTag = html.slice(tagStart, attrs[0]?.wsStart ?? tagEnd)
+    for (let idx = 0; idx < attrs.length; idx += 1) {
+      const a = attrs[idx]!
+      const { aname, rawName, value, hasEq } = a
       if (aname.startsWith('on') || BANNED_ATTRS.has(aname))
-        return opts.fail(`can't use the "${aname}" attribute`)
+        return fail(`can't use the "${aname}" attribute`)
+
+      const { decoded, hasUnknownNamedEntity } = decodeHtmlEntities(value)
+      const hasUrlCall = decoded.toLowerCase().includes('url(')
+
+      if (aname !== 'style' && hasUrlCall && !isFragmentUrlOnly(decoded)) {
+        return fail(`"${aname}" can only use url(#id) references`)
+      }
+
+      let replacement: string | null = null
       if (URL_ATTRS.has(aname)) {
-        if (tokensInText(value).length > 0) return opts.fail(`can't put a {token} in "${aname}"`)
-        if (!urlAttrOk(value))
-          return opts.fail(
+        if (tokensInText(value).length > 0 || tokensInText(decoded).length > 0)
+          return fail(`can't put a {token} in "${aname}"`)
+        if (hasUnknownNamedEntity && !decoded.trim().toLowerCase().startsWith('https://'))
+          return fail(`"${aname}" contains an unsupported HTML entity`)
+        if (!urlAttrOk(decoded))
+          return fail(
             `"${aname}" can only be a #anchor, a data:image/ picture or an allowed picture host`,
           )
-        continue
-      }
-      if (aname === 'style') {
-        if (tokensInText(value).length > 0)
-          return opts.fail("can't put a {token} in a style attribute")
-        const cssErr = checkCss(opts.styleAttrPath, `x{${value}}`)
-        if (cssErr) return cssErr
-        continue
-      }
-      for (const tok of tokensInText(value)) {
-        if (!tokenAttrOk(aname))
-          return opts.fail(
-            `can only put a {token} in text or in alt, title, aria-label and data-* (not "${aname}")`,
+      } else if (aname === 'style') {
+        if (tokensInText(value).length > 0 || tokensInText(decoded).length > 0)
+          return fail("can't put a {token} in a style attribute")
+        if (hasUnknownNamedEntity)
+          return fail('"style" attribute contains an unsupported HTML entity')
+        const checked = checkAndCanonicalizeCss(opts.styleAttrPath, decoded)
+        if (checked.error !== null) return { html: null, error: checked.error }
+        if (hasEq) replacement = `${rawName}="${htmlAttrEscape(checked.css)}"`
+      } else if (CSS_VALUE_ATTRS.has(aname)) {
+        if (tokensInText(value).length > 0 || tokensInText(decoded).length > 0)
+          return fail(`can't put a {token} in "${aname}"`)
+        if (hasUnknownNamedEntity)
+          return fail(`"${aname}" attribute contains an unsupported HTML entity`)
+        if (!isFragmentUrlOnly(decoded)) {
+          const checked = checkAndCanonicalizeCssAttrValue(
+            `${opts.styleAttrPath} (${aname})`,
+            decoded,
           )
-        const e = tokenErr(tok)
-        if (e) return e
+          if (checked.error !== null) return { html: null, error: checked.error }
+          if (hasEq && checked.value !== decoded) {
+            replacement = `${rawName}="${htmlAttrEscape(checked.value)}"`
+          }
+        }
+      } else {
+        const toks = new Set([...tokensInText(value), ...tokensInText(decoded)])
+        for (const tok of toks) {
+          if (!tokenAttrOk(aname))
+            return fail(
+              `can only put a {token} in text or in alt, title, aria-label and data-* (not "${aname}")`,
+            )
+          const e = tokenErr(tok)
+          if (e) return { html: null, error: e }
+        }
+      }
+
+      const nextStart = attrs[idx + 1]?.wsStart ?? tagEnd
+      if (replacement !== null) {
+        rebuiltTag +=
+          html.slice(a.wsStart, a.attrStart) + replacement + html.slice(a.attrEnd, nextStart)
+      } else {
+        rebuiltTag += html.slice(a.wsStart, nextStart)
       }
     }
+    outHtml += rebuiltTag
+
     if (tag === 'style') {
-      const close = lowerStr.indexOf('</style', i)
-      const end = close === -1 ? chars.length : close
-      const cssBody = chars.slice(i, end).join('')
-      if (cssBody.includes('<')) return opts.fail("can't put a < inside <style>")
-      const cssErr = checkCss(opts.styleTagPath, cssBody)
-      if (cssErr) return cssErr
-      i = end
+      const endInfo = findRawtextStyleEnd(lowerStr, i)
+      const end = endInfo ? endInfo.end : chars.length
+      const cssBody = html.slice(i, end)
+      if (cssBody.includes('<')) return fail("can't put a < inside <style>")
+      const checked = checkAndCanonicalizeCss(opts.styleTagPath, cssBody)
+      if (checked.error !== null) return { html: null, error: checked.error }
+      if (checked.css.includes('<')) return fail("can't put a < inside <style>")
+      outHtml += checked.css
+      if (endInfo) {
+        outHtml += '</style>'
+        i = endInfo.afterTag
+      } else {
+        i = end
+      }
+      continue
+    }
+
+    const inSvg = tag === 'svg' || stack.includes('svg')
+    if (!inSvg && P_CLOSERS.has(tag) && stack[stack.length - 1] === 'p') {
+      stack.pop()
+    }
+    if (!VOID_TAGS.has(tag)) {
+      if (inSvg) {
+        if (!selfClosing) stack.push(tag)
+      } else {
+        if (tag === 'li' && stack[stack.length - 1] === 'li') stack.pop()
+        stack.push(tag)
+      }
     }
   }
-  return flush()
+  const flushed = flush()
+  if (flushed) return { html: null, error: flushed }
+  return { html: outHtml, error: null }
+}
+
+/**
+ * Splits custom HTML into tags, text and `<style>` blocks, rejecting script execution,
+ * navigation, unauthorized external URLs, dangerous attributes and undeclared tokens.
+ */
+export function checkCustomHtmlWithOptions(
+  html: string,
+  opts: CustomHtmlCheckOptions,
+): string | null {
+  return canonicalizeAndCheckCustomHtmlWithOptions(html, opts).error
 }
 
 export interface FieldValidationMessages {
@@ -460,39 +847,45 @@ const WIDGET_FIELD_MESSAGES: FieldValidationMessages = {
   unknownOverride: (key) => `config.custom.field_values.${key}: unknown custom field '${key}'.`,
 }
 
-/** Validates `config.custom` on a scene widget or layer (even when `enabled` is `false`). */
-export function validateWidgetCustom(kind: WidgetKind, rawCustom: unknown): string | null {
+/** Validates and canonicalizes `config.custom` on a scene widget or layer. */
+export function canonicalizeWidgetCustom(
+  kind: WidgetKind,
+  rawCustom: unknown,
+): { custom: WidgetCustom; error: null } | { custom: null; error: string } {
   if (typeof rawCustom !== 'object' || rawCustom === null || Array.isArray(rawCustom)) {
-    return 'config.custom: must be an object.'
+    return { custom: null, error: 'config.custom: must be an object.' }
   }
   const c = rawCustom as Record<string, unknown>
   if (c.enabled !== undefined && typeof c.enabled !== 'boolean') {
-    return 'config.custom.enabled: must be true or false.'
+    return { custom: null, error: 'config.custom.enabled: must be true or false.' }
   }
   if (c.html !== undefined && typeof c.html !== 'string') {
-    return 'config.custom.html: must be text.'
+    return { custom: null, error: 'config.custom.html: must be text.' }
   }
   if (c.css !== undefined && typeof c.css !== 'string') {
-    return 'config.custom.css: must be text.'
+    return { custom: null, error: 'config.custom.css: must be text.' }
   }
   if (c.fields !== undefined && !Array.isArray(c.fields)) {
-    return 'config.custom.fields: must be a list.'
+    return { custom: null, error: 'config.custom.fields: must be a list.' }
   }
   if (
     c.field_values !== undefined &&
     (typeof c.field_values !== 'object' || c.field_values === null || Array.isArray(c.field_values))
   ) {
-    return 'config.custom.field_values: must be an object keyed by field.'
+    return { custom: null, error: 'config.custom.field_values: must be an object keyed by field.' }
   }
 
   const custom = c as WidgetCustom
   const html = custom.html ?? ''
   if (utf8ByteLength(html) > MAX_CUSTOM_HTML_BYTES || Array.from(html).length > MAX_CUSTOM_HTML) {
-    return `config.custom.html: custom HTML can be up to ${MAX_CUSTOM_HTML} characters.`
+    return {
+      custom: null,
+      error: `config.custom.html: custom HTML can be up to ${MAX_CUSTOM_HTML} characters.`,
+    }
   }
   const css = custom.css ?? ''
-  const cssErr = checkCss('config.custom.css', css)
-  if (cssErr) return cssErr
+  const checkedCss = checkAndCanonicalizeCss('config.custom.css', css)
+  if (checkedCss.error !== null) return { custom: null, error: checkedCss.error }
 
   const { keys: customKeys, err: fieldsErr } = validateCustomFieldsWithFormatter(
     custom.fields ?? [],
@@ -500,9 +893,11 @@ export function validateWidgetCustom(kind: WidgetKind, rawCustom: unknown): stri
     WIDGET_FIELD_MESSAGES,
     WIDGET_BUILTIN_VARS[kind],
   )
-  if (fieldsErr || !customKeys) return fieldsErr ?? 'config.custom.fields: invalid custom fields.'
+  if (fieldsErr || !customKeys) {
+    return { custom: null, error: fieldsErr ?? 'config.custom.fields: invalid custom fields.' }
+  }
 
-  return checkCustomHtmlWithOptions(html, {
+  const checkedHtml = canonicalizeAndCheckCustomHtmlWithOptions(html, {
     allowedVars: allowedWidgetTokens(kind, customKeys),
     fail: (reason) => `config.custom.html: ${reason}.`,
     unknownToken: (tok) => `config.custom.html: unknown token '{${tok}}'.`,
@@ -510,4 +905,28 @@ export function validateWidgetCustom(kind: WidgetKind, rawCustom: unknown): stri
     styleAttrPath: 'config.custom.html style attribute',
     bannedSubject: 'custom widget code',
   })
+  if (checkedHtml.error !== null) return { custom: null, error: checkedHtml.error }
+  if (
+    utf8ByteLength(checkedHtml.html) > MAX_CUSTOM_HTML_BYTES ||
+    Array.from(checkedHtml.html).length > MAX_CUSTOM_HTML
+  ) {
+    return {
+      custom: null,
+      error: `config.custom.html: custom HTML can be up to ${MAX_CUSTOM_HTML} characters.`,
+    }
+  }
+
+  return {
+    custom: {
+      ...custom,
+      ...(c.html !== undefined ? { html: checkedHtml.html } : {}),
+      ...(c.css !== undefined ? { css: checkedCss.css } : {}),
+    },
+    error: null,
+  }
+}
+
+/** Validates `config.custom` on a scene widget or layer (even when `enabled` is `false`). */
+export function validateWidgetCustom(kind: WidgetKind, rawCustom: unknown): string | null {
+  return canonicalizeWidgetCustom(kind, rawCustom).error
 }

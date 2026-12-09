@@ -1972,9 +1972,8 @@ export function CssSection({ look, set }: SectionProps) {
         hint={
           <>
             Styles only this alert. Classes:{' '}
-            <code className="font-mono">.fa .fa-media .fa-text .fa-title .fa-body .hl</code>.
-            Comments (<code className="font-mono">/* */</code>), backslashes, and files from the
-            internet aren’t allowed.
+            <code className="font-mono">.fa .fa-media .fa-text .fa-title .fa-body .hl</code>. Files
+            from the internet aren’t allowed; comments and escapes are flattened when saved.
           </>
         }
       >

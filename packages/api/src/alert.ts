@@ -3,7 +3,7 @@
 
 import { actorOf, majorUnits } from './format'
 import { Template, eventVars, withPlurals } from './template'
-import { checkCss } from './css-check'
+import { checkAndCanonicalizeCss, checkCss } from './css-check'
 import {
   ALLOWED_ASSET_HOSTS,
   KNOWN_VAR_SET,
@@ -14,7 +14,7 @@ import {
   MAX_FIELD_LABEL_LEN,
   MAX_FIELD_TEXT_LEN,
   MAX_SELECT_OPTIONS,
-  checkCustomHtmlWithOptions,
+  canonicalizeAndCheckCustomHtmlWithOptions,
   isValidFieldKey,
   resolveCustomFields,
   utf8ByteLength,
@@ -303,6 +303,26 @@ function validateCustomFields(
 }
 
 /**
+ * Validates and canonicalizes custom HTML for one variation, rewriting `<style>` blocks,
+ * `style=""` attributes, and CSS presentation attributes to their canonical output.
+ */
+export function canonicalizeCustomHtml(
+  varName: string,
+  html: string,
+  customKeys: Iterable<string> = [],
+): { html: string; error: null } | { html: null; error: string } {
+  const keys = new Set(customKeys)
+  return canonicalizeAndCheckCustomHtmlWithOptions(html, {
+    allowedVars: [...KNOWN_VAR_SET, ...keys],
+    fail: (reason) => `Variation '${varName}': custom HTML ${reason}.`,
+    unknownToken: (tok) => `Variation '${varName}': unknown token '{${tok}}'.`,
+    styleTagPath: `variation '${varName}' <style>`,
+    styleAttrPath: `variation '${varName}' style attribute`,
+    bannedSubject: 'custom alerts',
+  })
+}
+
+/**
  * Reads custom HTML the way a browser splits it into tags, text and <style> blocks, and
  * refuses what could run code, navigate, fetch or break out of a token's context (the engine's
  * `check_custom_html`; the overlay's sandbox page enforces the same on the parsed document).
@@ -312,15 +332,7 @@ export function checkCustomHtml(
   html: string,
   customKeys: Iterable<string> = [],
 ): string | null {
-  const keys = new Set(customKeys)
-  return checkCustomHtmlWithOptions(html, {
-    allowedVars: [...KNOWN_VAR_SET, ...keys],
-    fail: (reason) => `Variation '${varName}': custom HTML ${reason}.`,
-    unknownToken: (tok) => `Variation '${varName}': unknown token '{${tok}}'.`,
-    styleTagPath: `variation '${varName}' <style>`,
-    styleAttrPath: `variation '${varName}' style attribute`,
-    bannedSubject: 'custom alerts',
-  })
+  return canonicalizeCustomHtml(varName, html, customKeys).error
 }
 
 export type NormalizedVariation = Variation & {
@@ -345,6 +357,32 @@ export function normalizeVariation(v: Variation): NormalizedVariation {
   }
 }
 
+/** Rewrites valid variation CSS and custom HTML to canonical output for storage. */
+export function canonicalizeVariation(v: Variation): Variation {
+  const css = typeof v.css === 'string' ? v.css : ''
+  const checkedCss = checkAndCanonicalizeCss(`variation '${v.name}'.css`, css)
+  const nextCss = checkedCss.css ?? css
+  let nextHtml = v.html
+  if (typeof v.html === 'string') {
+    const keys = new Set(Array.isArray(v.fields) ? v.fields.map((f) => f.key) : [])
+    const checkedHtml = canonicalizeCustomHtml(v.name, v.html, keys)
+    if (checkedHtml.html !== null) nextHtml = checkedHtml.html
+  }
+  return {
+    ...v,
+    css: nextCss,
+    ...(v.html !== undefined ? { html: nextHtml } : {}),
+  }
+}
+
+/** Rewrites every variation in an alert rule to canonical CSS/HTML before saving. */
+export function canonicalizeRule(r: AlertRule): AlertRule {
+  return {
+    ...r,
+    variations: r.variations.map(canonicalizeVariation),
+  }
+}
+
 export function render(
   alertId: string,
   rule: AlertRule,
@@ -365,6 +403,13 @@ export function render(
       return src
     }
   }
+  const checkedCss = checkAndCanonicalizeCss('css', norm.css)
+  const safeCss = checkedCss.css ?? ''
+  let safeHtml = ''
+  if (norm.custom_enabled) {
+    const keys = new Set(norm.fields.map((f) => f.key))
+    safeHtml = canonicalizeCustomHtml(norm.name, norm.html ?? '', keys).html ?? ''
+  }
   const body = fill(norm.body)
   return {
     alert_id: alertId,
@@ -380,7 +425,7 @@ export function render(
     volume: Math.min(Math.max(norm.volume, 0), 100),
     duration_ms: Math.min(Math.max(norm.duration_ms, MIN_DURATION_MS), MAX_DURATION_MS),
     layout: norm.layout,
-    css: norm.css,
+    css: safeCss,
     tts_text: norm.tts && body.trim() !== '' ? body : null,
     tts_audio: null,
     test: e.origin === 'test',
@@ -388,8 +433,8 @@ export function render(
     ...(norm.custom_enabled
       ? {
           custom: {
-            html: norm.html ?? '',
-            css: norm.css ?? '',
+            html: safeHtml,
+            css: safeCss,
             fields: resolvedFields,
             vars: baseVars,
           },
@@ -428,8 +473,14 @@ function validateCustomCodeBody(v: ReturnType<typeof normalizeVariation>): {
     v.field_values ?? {},
   )
   if (schemaErr || !customKeys) return { err: schemaErr ?? 'Invalid custom fields.' }
-  const htmlErr = checkCustomHtml(v.name, html, customKeys)
-  if (htmlErr) return { err: htmlErr }
+  const checkedHtml = canonicalizeCustomHtml(v.name, html, customKeys)
+  if (checkedHtml.error !== null) return { err: checkedHtml.error }
+  if (
+    utf8ByteLength(checkedHtml.html) > MAX_CUSTOM_HTML_BYTES ||
+    Array.from(checkedHtml.html).length > MAX_CUSTOM_HTML
+  ) {
+    return { err: `Variation '${v.name}': custom HTML can be up to ${MAX_CUSTOM_HTML} characters.` }
+  }
   return { keys: customKeys }
 }
 

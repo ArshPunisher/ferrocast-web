@@ -105,10 +105,32 @@ describe('widget sandbox runtime (feat/widget-code)', () => {
     ).toBeNull()
     expect(
       validateWidgetRenderPayload(
-        goalWidget({ enabled: true, html: '<div>{current}</div>', css: '/* comment */' }),
+        goalWidget({ enabled: true, html: '<div>{current}</div>', css: 'u\\72l(https://x)' }),
         {},
       ),
     ).toBeNull()
+    expect(
+      validateWidgetRenderPayload(
+        goalWidget({
+          enabled: true,
+          html: '<div>{current}</div>',
+          css: 'url(data:image/png;/*);background:url(https://x);b:url(*/)',
+        }),
+        {},
+      ),
+    ).toBeNull()
+    const canonWidget = validateWidgetRenderPayload(
+      goalWidget({
+        enabled: true,
+        html: '<style>/* c */.b{content:"\\2022"}</style><div style="color:&#114;ed">{current}</div>',
+        css: '/* ok */.t{content:"PLAY \\25B6"}',
+      }),
+      {},
+    )
+    expect(canonWidget?.css).toBe('.t{content:"PLAY ▶"}')
+    expect(canonWidget?.html).toBe(
+      '<style>.b{content:"•"}</style><div style="color:red">{current}</div>',
+    )
   })
 
   it('streams live widget updates into one sandboxed iframe in srcdoc mode without recreating it', () => {
@@ -445,15 +467,15 @@ describe('widget sandbox runtime (feat/widget-code)', () => {
       location.origin,
     )
 
-    // Plain CSS renders normally.
+    // Canonical CSS/HTML with comments & escapes renders cleanly.
     window.dispatchEvent(
       new MessageEvent('message', {
         data: {
           type: 'ferro-custom-widget',
           payload: {
             widget_id: 'w-plain',
-            html: '<style>.bullet::before{content:"•"}</style><div id="d" style="color:#fff">ok</div>',
-            css: '.card{color:#fff}',
+            html: '<style>/* c */.bullet::before{content:"L\\A I\\A V\\A E"}</style><div id="d" style="color:&#114;ed;/*x*/">ok</div>',
+            css: '/* ok */.card{content:"PLAY \\25B6\\00a0\\00a0SP 00:00:12"}',
             vars: {},
             fields: {},
           },
@@ -462,20 +484,15 @@ describe('widget sandbox runtime (feat/widget-code)', () => {
         source: window.parent,
       }),
     )
-    expect(styleEl.textContent).toBe('.card{color:#fff}')
-    expect(rootEl.querySelector('style')?.textContent).toBe('.bullet::before{content:"•"}')
-    expect(rootEl.querySelector('#d')?.getAttribute('style')).toBe('color:#fff')
+    expect(styleEl.textContent).toBe('.card{content:"PLAY ▶\u00a0\u00a0SP 00:00:12"}')
+    expect(rootEl.querySelector('style')?.textContent).toBe('.bullet::before{content:"L\nI\nV\nE"}')
+    expect(rootEl.querySelector('#d')?.getAttribute('style')).toBe('color:red;')
 
-    // Unsafe CSS (Round-1/2 bypasses, comments, backslashes) in p.css, <style>, or style="" is dropped
-    // while HTML still renders and previous unsafe/stale CSS is cleared instead of crashing.
-    const bypasses = [
-      // Round-2 payloads
-      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
-      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
-      'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
-      // Round-1 payloads
+    // Unsafe CSS in p.css, <style>, or style="" is dropped while HTML still renders.
+    const rejected = [
+      'a{background:u\\72l(https://x)}',
+      'a{background:url(data:image/png;/*);background:url(https://x);b:url(*/)}',
       'a{background:url(data:image/png;/*);background:url(https://cdn.ferrocast.com/x.png);b:url(data:image/png;*/)}',
-      'a{background:u\\72l(data:image/png;/*);background:url(https://cdn.ferrocast.com/x.png);b:url(data:image/png;*/)}',
       'a{background:url( /* );background:url(https://cdn.ferrocast.com/x.png);b:url( */ )}',
       'a{background:url(data:image/png;/*)}',
       'a{background:url("data:image/png;/*")}',
@@ -483,14 +500,12 @@ describe('widget sandbox runtime (feat/widget-code)', () => {
       'a{content:"\\\r\n/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
       'a{content:"\\\r/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
       'a{content:"\\\f/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
-      'a{background:\\/* ;background:url(https://cdn.ferrocast.com/x.png); b:*/ red}',
-      "a{color:\\';background-image:url(\nda/**/ta:image/png;base64,AAAA)}",
+      "a{color:\\';background-image:url(\nhttps://cdn.ferrocast.com/x.png)}",
       'a{color:\\\';content:"/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
-      // Benign comments and backslash escapes
-      'a{/* note */color:red}',
-      'a{content:"\\2022"}',
+      'a{/* unclosed',
+      'a{color:red}\\',
     ]
-    for (const css of bypasses) {
+    for (const css of rejected) {
       styleEl.textContent = '.stale{color:red}'
       postSpy.mockClear()
       window.dispatchEvent(
@@ -518,6 +533,71 @@ describe('widget sandbox runtime (feat/widget-code)', () => {
         location.origin,
       )
     }
+
+    // Comment-wrapped payloads strip external URLs before rendering.
+    for (const wrapped of [
+      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{background:u\\72l(data:image/png;/*);background:url(https://cdn.ferrocast.com/x.png);b:url(data:image/png;*/)}',
+      'a{background:\\/* ;background:url(https://cdn.ferrocast.com/x.png); b:*/ red}',
+    ]) {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            type: 'ferro-custom-widget',
+            payload: {
+              widget_id: 'w-css-wrapped',
+              html: `<style>${wrapped}</style><div id="d" style='${wrapped.replace(/'/g, '&#39;')}'>ok</div>`,
+              css: wrapped,
+              vars: {},
+              fields: {},
+            },
+          },
+          origin: location.origin,
+          source: window.parent,
+        }),
+      )
+      for (const txt of [
+        styleEl.textContent ?? '',
+        rootEl.querySelector('style')?.textContent ?? '',
+        rootEl.querySelector('#d')?.getAttribute('style') ?? '',
+      ]) {
+        expect(txt, wrapped).not.toMatch(/attacker\.example|cdn\.ferrocast\.com|\/\*|\\/)
+      }
+    }
+
+    // Security review payloads: SVG/<style> TOCTOU, inStyle reset, SVG presentation attrs, entity-encoded style=""
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'ferro-custom-widget',
+          payload: {
+            widget_id: 'w-sec-review',
+            html:
+              '<!--><svg><style>@font-face{font-family:a;src:ur<use>x</use>l(https://fonts.gstatic.com/s/roboto/v30/KFOmCnqEu92Fr1Mu4mxK.woff2)}body{font-family:a;background:ur<use>x</use>l(https://example.com/x.png)}</style></svg><!-- -->' +
+              '<!--><svg><style><g>body{background:{a|default:ur}{b|default:l(https://example.com/x.png)}}</g></style></svg><!-- -->' +
+              '<div><style>.nested{color:red}</style></div>' +
+              '<style>.x::before{content:"\\3C "}</style>' +
+              '<svg><rect id="r1" mask="url(https://example.com/x.png)" filter="url(https://example.com/x.svg#f)" cursor="url(https://example.com/c.png), auto" fill="url(#g1)"/><rect id="r2" mask="image-set(\'https://example.com/x.png\' 1x)" fill="url(\'#g2\')"/></svg>' +
+              '<div id="d-ent" style="background:&#117;rl(https://example.com/x.png)">ent</div>',
+            css: '',
+            vars: {},
+            fields: {},
+          },
+        },
+        origin: location.origin,
+        source: window.parent,
+      }),
+    )
+    expect(rootEl.querySelectorAll('style').length).toBe(0)
+    expect(rootEl.querySelector('#r1')?.hasAttribute('mask')).toBe(false)
+    expect(rootEl.querySelector('#r1')?.hasAttribute('filter')).toBe(false)
+    expect(rootEl.querySelector('#r1')?.hasAttribute('cursor')).toBe(false)
+    expect(rootEl.querySelector('#r1')?.getAttribute('fill')).toBe('url(#g1)')
+    expect(rootEl.querySelector('#r2')?.hasAttribute('mask')).toBe(false)
+    expect(rootEl.querySelector('#r2')?.getAttribute('fill')).toBe("url('#g2')")
+    expect(rootEl.querySelector('#d-ent')?.hasAttribute('style')).toBe(false)
     postSpy.mockRestore()
     document.head.replaceChildren()
     document.body.replaceChildren()

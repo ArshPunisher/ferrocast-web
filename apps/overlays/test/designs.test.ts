@@ -218,14 +218,13 @@ describe('built-in alert designs', () => {
     )
   })
 
-  it('custom CSS that breaks strict safety rules is dropped while the saved alert still renders', () => {
+  it('drops unsafe CSS and renders canonicalized 4.0/4.1 look CSS (rewind-vhs, neon-kanban)', () => {
     for (const [idx, badCss] of [
       '.fa{background:url(https://tracker.test/p.gif)}',
-      'a{content:"\\a\n/*";background:url(https://tracker.test/x);b:"*/"}',
-      'a{x:\\61 url(data:image/x"); /*");background:url(https://tracker.test/x);b:"*/"}',
-      'a{x:\\;url(data:image/x"); /*");background:url(https://tracker.test/x);b:"*/"}',
-      'a{/* note */color:red}',
-      'a{content:"\\2022"}',
+      'a{background:u\\72l(https://x)}',
+      'a{background:url(data:image/png;/*);background:url(https://x);b:url(*/)}',
+      'a{/* unclosed',
+      'a{content:"/*";background:url(https://tracker.test/x);b:"*/"}',
     ].entries()) {
       const d = structuredClone(alertDesigns[0]!)
       const a = previewAlert(d, 'follow', { id: `bad-design-${idx}` }) as RenderedAlert
@@ -236,7 +235,10 @@ describe('built-in alert designs', () => {
         deepAll(root, 'style').some((s) => {
           const t = s.textContent ?? ''
           return (
-            t.includes('tracker.test') || t.includes('/*') || t.includes('\\') || t.includes('x);')
+            t.includes('tracker.test') ||
+            t.includes('https://x') ||
+            t.includes('/*') ||
+            t.includes('\\')
           )
         }),
         badCss,
@@ -246,11 +248,36 @@ describe('built-in alert designs', () => {
       expect(deepAll(root, '.fa')).toHaveLength(0)
     }
 
-    const plainD = structuredClone(alertDesigns[0]!)
-    const plainA = previewAlert(plainD, 'follow', { id: 'plain-design' }) as RenderedAlert
-    plainA.design!.look.css = '.bullet::before{content:"•"}'
-    play(plainA)
-    expect(deepAll(root, 'style').some((s) => s.textContent?.includes('content:"•"'))).toBe(true)
+    // 4.1 rewind-vhs and neon-kanban CSS canonicalize at render with their <style> kept.
+    for (const [id, rawCss, expectedSubstr] of [
+      [
+        'rewind-vhs',
+        '.f-none .fa-text{background:#000000b3}.fa-text::before{content:"PLAY \\25B6\\00a0\\00a0SP 00:00:12"}',
+        'content:"PLAY ▶\u00a0\u00a0SP 00:00:12"',
+      ],
+      [
+        'neon-kanban',
+        '.f-neon .fa-text{background:#0d0a1af0}.fa-text::before{content:"L\\A I\\A V\\A E"}',
+        'content:"L\nI\nV\nE"',
+      ],
+    ] as const) {
+      const d = structuredClone(alertDesigns[0]!)
+      const a = previewAlert(d, 'follow', { id }) as RenderedAlert
+      a.design!.look.css = rawCss
+      play(a)
+      const styles = deepAll(root, 'style').map((s) => s.textContent ?? '')
+      expect(
+        styles.some((t) => t.includes(expectedSubstr)),
+        id,
+      ).toBe(true)
+      expect(
+        styles.some((t) => t.includes('\\')),
+        id,
+      ).toBe(false)
+      rt.apply(frame('alert_hide', { alert_id: id }))
+      vi.advanceTimersByTime(1000)
+      expect(deepAll(root, '.fa')).toHaveLength(0)
+    }
   })
 })
 

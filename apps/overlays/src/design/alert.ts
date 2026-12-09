@@ -4,7 +4,7 @@
 // puts it. Viewer text goes in through textContent only (R-37); every value from the look is
 // checked again here before it reaches CSS.
 
-import { checkCss, isColor, isMediaRef } from '@ferrocast/api/design'
+import { checkAndCanonicalizeCss, isColor, isMediaRef } from '@ferrocast/api/design'
 import type { AlertLook, BrandSpot, RenderedAlert, TextPart } from '@ferrocast/api/types'
 import designCss from '../styles/design-alert.css?inline'
 import { el, mediaRef, safeText, warnOnce } from '../dom'
@@ -647,11 +647,11 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
   root.appendChild(stage)
 
   if (typeof look.css === 'string' && look.css.trim() !== '' && root !== host) {
-    const bad = checkCss('css', look.css)
-    if (bad) warnOnce('skipped unsafe custom CSS', bad)
-    else {
+    const checked = checkAndCanonicalizeCss('css', look.css)
+    if (checked.error !== null) warnOnce('skipped unsafe custom CSS', checked.error)
+    else if (checked.css.trim() !== '') {
       const custom = document.createElement('style')
-      custom.textContent = look.css.slice(0, 20_000)
+      custom.textContent = checked.css
       root.appendChild(custom)
     }
   }

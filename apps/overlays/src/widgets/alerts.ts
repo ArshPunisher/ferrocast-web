@@ -6,7 +6,7 @@
 //   .al  .al-inner  .al-media  .al-text  .al-title  .al-body  .al-spikes
 
 import { ruleBuiltinSound } from '@ferrocast/api/alert'
-import { checkCss } from '@ferrocast/api/design'
+import { checkAndCanonicalizeCss } from '@ferrocast/api/design'
 import { ackFrame } from '@ferrocast/api/overlay-protocol'
 import type {
   AlertsConfig,
@@ -382,12 +382,12 @@ export function buildAlert(
     animTarget = inner
 
     if (typeof a.css === 'string' && a.css.trim() !== '' && root !== host) {
-      const bad = checkCss('css', a.css)
-      if (bad) warnOnce('skipped unsafe custom CSS', bad)
-      else {
+      const checked = checkAndCanonicalizeCss('css', a.css)
+      if (checked.error !== null) warnOnce('skipped unsafe custom CSS', checked.error)
+      else if (checked.css.trim() !== '') {
         // Inside the shadow root the streamer's CSS can only style this alert (R-39).
         const custom = document.createElement('style')
-        custom.textContent = a.css.slice(0, 20_000)
+        custom.textContent = checked.css
         root.appendChild(custom)
       }
     }

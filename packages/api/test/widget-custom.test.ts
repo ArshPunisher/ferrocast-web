@@ -8,6 +8,7 @@ import {
   MAX_WIDGET_CONFIG_BYTES,
   WIDGET_BUILTIN_VARS,
   allowedWidgetTokens,
+  canonicalizeWidgetCustom,
   sample,
   validateDesign,
   validateLayout,
@@ -86,13 +87,12 @@ describe('Widget config.custom validation (feat/widget-code)', () => {
       }),
     ).toMatch(/^config\.custom\.css:/)
     for (const bypass of [
-      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
-      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
-      'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{background:u\\72l(https://x)}',
+      'a{background:url(data:image/png;/*);background:url(https://x);b:url(*/)}',
       'a{background:url(data:image/png;/*);background:url(https://attacker.example/x);b:url(data:image/png;*/)}',
       'a{content:"\\\r\n/*";background:url(https://attacker.example/x);b:"*/"}',
-      'a{/* note */color:red}',
-      'a{content:"\\2022"}',
+      'a{content:"/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{/* unclosed',
     ]) {
       expect(
         validateWidgetCustom('label', {
@@ -101,22 +101,47 @@ describe('Widget config.custom validation (feat/widget-code)', () => {
           css: bypass,
         }),
         `css:${bypass}`,
-      ).toMatch(/^config\.custom\.css: Custom CSS can't contain comments/)
+      ).toMatch(/^config\.custom\.css:/)
       expect(
         validateWidgetCustom('label', {
           enabled: true,
           html: `<style>${bypass}</style><div>{label}</div>`,
         }),
         `style-tag:${bypass}`,
-      ).toMatch(/^config\.custom\.html <style>: Custom CSS can't contain comments/)
+      ).toMatch(/^config\.custom\.html <style>:/)
       expect(
         validateWidgetCustom('label', {
           enabled: true,
           html: `<div style='${bypass.replace(/'/g, '&#39;')}'>{label}</div>`,
         }),
         `style-attr:${bypass}`,
-      ).toMatch(/^config\.custom\.html style attribute: Custom CSS can't contain comments/)
+      ).toMatch(/^config\.custom\.html style attribute:/)
     }
+
+    // Security review payloads + HTML comments + nested <style> + SVG presentation attrs + entity-encoded style=""
+    for (const badHtml of [
+      '<!-- comment --><div>{label}</div>',
+      '<!--><svg><style>@font-face{font-family:a;src:ur<use>x</use>l(https://fonts.gstatic.com/s/roboto/v30/KFOmCnqEu92Fr1Mu4mxK.woff2)}body{font-family:a;background:ur<use>x</use>l(https://example.com/x.png)}</style></svg><!-- -->',
+      '<!--><svg><style><g>body{background:{a|default:ur}{b|default:l(https://example.com/x.png)}}</g></style></svg><!-- -->',
+      '<div><style>.a{color:#fff}</style>{label}</div>',
+      '<svg><style>.a{color:#fff}</style></svg>',
+      '<svg width="100" height="100"><rect width="100" height="100" mask="url(https://example.com/x.png)" filter="url(https://example.com/x.svg#f)" cursor="url(https://example.com/c.png), auto"/></svg>',
+      '<svg><rect mask="image-set(\'https://example.com/x.png\' 1x)"/></svg>',
+      '<div style="background:&#117;rl(https://example.com/x.png)">{label}</div>',
+    ]) {
+      expect(
+        validateWidgetCustom('label', { enabled: true, html: badHtml }),
+        badHtml,
+      ).not.toBeNull()
+    }
+
+    expect(
+      validateWidgetCustom('label', {
+        enabled: true,
+        html: '<style>/* ok */.a{content:"\\2022"}</style><svg><rect fill="url(#g1)"/></svg><div style="color:&#114;ed">{label}</div>',
+        css: '/* ok */.b{content:"PLAY \\25B6"}',
+      }),
+    ).toBeNull()
     expect(
       validateWidgetCustom('label', {
         enabled: true,
@@ -220,6 +245,30 @@ describe('Widget config.custom validation (feat/widget-code)', () => {
       validateWidgetCustom('alerts', { html: '\u{1F600}'.repeat(MAX_CUSTOM_HTML_BYTES / 4 + 1) }),
     ).toMatch(/20000/)
 
+    // Post-canonicalization size limit must reject HTML that expands past MAX_CUSTOM_HTML when quoted.
+    const unquoted = '<div style=color:red></div>'
+    const padded = unquoted + 'x'.repeat(MAX_CUSTOM_HTML - unquoted.length)
+    expect(padded.length).toBe(MAX_CUSTOM_HTML)
+    expect(validateWidgetCustom('alerts', { html: padded })).toMatch(/20000/)
+    expect(canonicalizeWidgetCustom('alerts', { html: padded }).error).toMatch(/20000/)
+
+    // Quoted SVG fragment URLs, C1 &#128;->€ parity, <hr> closing <p> before <style>, and \3C breakout in <style>.
+    const hrRes = canonicalizeWidgetCustom('alerts', {
+      html: '<p>Intro<hr><style>.x{color:red}</style><svg><rect fill="url(\'#grad\')" mask=\'url("#m")\'/></svg><div style="--l:\'&#128;\'">€</div>',
+    })
+    expect(hrRes.error).toBeNull()
+    expect(hrRes.custom?.html).toContain('<style>.x{color:red}</style>')
+    expect(hrRes.custom?.html).toContain('fill="url(\'#grad\')"')
+    expect(hrRes.custom?.html).toContain('mask=\'url("#m")\'')
+    expect(hrRes.custom?.html).toContain('style="--l:\'€\'"')
+
+    expect(validateWidgetCustom('alerts', { html: '<p><style>.x{color:red}</style></p>' })).toMatch(
+      /top level/i,
+    )
+    expect(
+      validateWidgetCustom('alerts', { html: '<style>.x::before{content:"\\3C "}</style>' }),
+    ).toMatch(/</)
+
     const oversized = goalWidget({
       config: {
         goal_id: 'g1',
@@ -307,7 +356,7 @@ describe('Widget config.custom validation (feat/widget-code)', () => {
     expect(validateDesign(widgetDesign)).toBeNull()
   })
 
-  it('rejects invalid widget custom code in DemoEngine saveOverlay', async () => {
+  it('stores canonical CSS/HTML in DemoEngine saveOverlay and rejects invalid widget custom code', async () => {
     const engine = new DemoEngine({ autoplay: false, latencyMs: 0 })
     const client = new FerroClient({
       base: engine.base,
@@ -331,6 +380,29 @@ describe('Widget config.custom validation (feat/widget-code)', () => {
         ],
       }),
     ).rejects.toMatchObject({ status: 400 })
+
+    const saved = await client.saveOverlay({
+      ...first,
+      widgets: [
+        goalWidget({
+          config: {
+            goal_id: '',
+            theme: 'molten',
+            custom: {
+              enabled: true,
+              html: '<style>/* c */.b{content:"\\2022"}</style><div style="color:&#114;ed">{current}</div>',
+              css: '/* ok */.t{content:"PLAY \\25B6"}',
+            },
+          },
+        }),
+      ],
+    })
+    const savedCustom = (saved.widgets[0]?.config as { custom?: { html?: string; css?: string } })
+      ?.custom
+    expect(savedCustom?.css).toBe('.t{content:"PLAY ▶"}')
+    expect(savedCustom?.html).toBe(
+      '<style>.b{content:"•"}</style><div style="color:red">{current}</div>',
+    )
     engine.dispose()
   })
 })

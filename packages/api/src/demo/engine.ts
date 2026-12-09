@@ -3,9 +3,16 @@
 // believable stream (chat flowing, alerts firing) so the dashboard and overlays can be
 // built, screenshotted and tested with no engine. Faults can be injected per route.
 
-import { normalizeVariation, platformsForKinds, render, select, validateRule } from '../alert'
+import {
+  canonicalizeRule,
+  normalizeVariation,
+  platformsForKinds,
+  render,
+  select,
+  validateRule,
+} from '../alert'
 import { zipSync, strToU8 } from 'fflate'
-import { withAmount } from '../design'
+import { canonicalizeLayout, withAmount } from '../design'
 import { checkOverlaySize, scaleWidgets } from '../overlay-size'
 import { DemoDesigns } from './features/designs'
 import { DemoObsTheme } from './features/obs-theme'
@@ -2526,7 +2533,7 @@ export class DemoEngine {
       name,
       width,
       height,
-      widgets: clone(widgets),
+      widgets: canonicalizeLayout(clone(widgets)),
       design: cur.design ? { ...cur.design, follows: !!cur.design.follows && !handEdited } : null,
       updated_at: Date.now(),
     })
@@ -2591,10 +2598,10 @@ export class DemoEngine {
     }))
     const err = validateRule(r)
     if (err) throw new HttpError(400, 'invalid', err)
-    const normalized: AlertRule = {
+    const normalized: AlertRule = canonicalizeRule({
       ...clone(r),
       variations: r.variations.map((v) => normalizeVariation(clone(v))),
-    }
+    })
     if (id === null) {
       const rule = { ...normalized, id: normalized.id || `r-${randomToken().slice(0, 8)}` }
       if (this.rules.some((x) => x.id === rule.id))
@@ -2679,10 +2686,11 @@ export class DemoEngine {
         : { ...parent, platforms: [platform] }
       const err = validateRule(next)
       if (err) throw new HttpError(400, 'invalid', err)
-      this.rules[parentIdx] = next
+      const canonical = canonicalizeRule(next)
+      this.rules[parentIdx] = canonical
       return {
-        parent: clone(next),
-        created: clone(next),
+        parent: clone(canonical),
+        created: clone(canonical),
         sibling: null,
         updated_overlay_ids: [],
         updated_design_ids: [],
@@ -2723,20 +2731,23 @@ export class DemoEngine {
     }
     const cErr = validateRule(created)
     if (cErr) throw new HttpError(400, 'invalid', cErr)
+    const canonicalCreated = canonicalizeRule(created)
 
     const sibling: AlertRule | null =
       remainingPlatforms.length > 0 && remainingKinds.length > 0
         ? {
             ...clone(parent),
-            id: nextId(`${platform}_rest`, created.id),
+            id: nextId(`${platform}_rest`, canonicalCreated.id),
             name: `${parent.name} (${label(platform)})`,
             kinds: remainingKinds,
             platforms: [platform],
           }
         : null
+    let canonicalSibling: AlertRule | null = null
     if (sibling) {
       const sErr = validateRule(sibling)
       if (sErr) throw new HttpError(400, 'invalid', sErr)
+      canonicalSibling = canonicalizeRule(sibling)
     }
 
     const updatedParent: AlertRule =
@@ -2745,14 +2756,21 @@ export class DemoEngine {
         : { ...parent, platforms: remainingPlatforms }
     const pErr = validateRule(updatedParent)
     if (pErr) throw new HttpError(400, 'invalid', pErr)
+    const canonicalParent = canonicalizeRule(updatedParent)
 
     // Every new rule goes right after its parent, so later rules keep their lower precedence.
-    this.rules.splice(parentIdx, 1, updatedParent, created, ...(sibling ? [sibling] : []))
+    this.rules.splice(
+      parentIdx,
+      1,
+      canonicalParent,
+      canonicalCreated,
+      ...(canonicalSibling ? [canonicalSibling] : []),
+    )
 
     // Every new id joins the parent's id wherever an Alerts widget lists it: on overlays, and in the
     // designs those overlays follow (else refreshing an overlay from its design would put the
     // parent-only list back).
-    const newIds = [created.id, ...(sibling ? [sibling.id] : [])]
+    const newIds = [canonicalCreated.id, ...(canonicalSibling ? [canonicalSibling.id] : [])]
     const updatedDesignIds = this.designs.addRulesToAlertWidgets(parent.id, newIds)
     const updatedOverlayIds: string[] = []
     for (const o of this.overlays) {

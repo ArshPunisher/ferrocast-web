@@ -8,6 +8,7 @@ import {
   BUILTIN_PREFIX,
   MAX_DESIGN_SCHEMA,
   allowsTts,
+  canonicalizeDesign,
   designMediaIds,
   intoUser,
   isBrandLayer,
@@ -322,8 +323,9 @@ export class DemoDesigns {
       this.host.now(),
     )
     this.check(mine)
-    this.mine.push(mine)
-    return clone(mine)
+    const canonical = canonicalizeDesign(mine)
+    this.mine.push(canonical)
+    return clone(canonical)
   }
 
   private update(id: string, body: unknown, baseUpdatedAt: number | null = null): Design {
@@ -357,7 +359,7 @@ export class DemoDesigns {
     } as Design
     saved.schema = requiredDesignSchema(saved)
     this.check(saved)
-    const clean = stripDefaultTextBox(saved)
+    const clean = canonicalizeDesign(stripDefaultTextBox(saved))
     this.mine[i] = clean
     this.refreshFollowing(clean)
     return clone(clean)
@@ -393,8 +395,9 @@ export class DemoDesigns {
       this.host.now(),
     )
     this.check(mine)
-    this.mine.push(mine)
-    return clone(mine)
+    const canonical = canonicalizeDesign(mine)
+    this.mine.push(canonical)
+    return clone(canonical)
   }
 
   private setActive(id: string | null): string | null {
@@ -856,11 +859,12 @@ export async function importEntries(
       e = 'a field is missing or wrong.'
     }
     if (e) throw invalid(`${name}: ${e}`)
-    if (designs.some((x) => x.id === check.id))
+    const canonical = canonicalizeDesign(check)
+    if (designs.some((x) => x.id === canonical.id))
       throw invalid(
-        `${name}: two designs in the file share the id "${String(check.id).slice(0, 40)}". Export it again from Ferrocast.`,
+        `${name}: two designs in the file share the id "${String(canonical.id).slice(0, 40)}". Export it again from Ferrocast.`,
       )
-    designs.push(check)
+    designs.push(canonical)
   }
   const present = new Set(media.map((m) => m.sha))
   for (const [i, d] of designs.entries()) {
