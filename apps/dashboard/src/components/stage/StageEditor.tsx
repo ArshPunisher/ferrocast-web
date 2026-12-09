@@ -99,7 +99,14 @@ function useIsCompactViewport(): boolean {
  * Full Stage overlay editor shell (Screen S1): top bar, left dock (or drawer < 1024 px),
  * auto-fitting canvas board with zoom/snap/nudge, and right inspector (or drawer < 1024 px).
  */
-function testAlertLifetimeMs(a: RenderedAlert): number {
+const TEST_ALERT_GAP_MS = 250
+const TEST_ALERT_EXIT_BUFFER_MS = 150
+
+/**
+ * Playback time (hold + exit) for one alert in `AlertsWidget`, excluding trailing buffer
+ * and inter-alert queue gap.
+ */
+function testAlertPlayDurationMs(a: RenderedAlert): number {
   const durationMs = Number.isFinite(a.duration_ms)
     ? Math.min(Math.max(a.duration_ms, 1000), 60_000)
     : 7000
@@ -109,9 +116,9 @@ function testAlertLifetimeMs(a: RenderedAlert): number {
       typeof rawOut === 'number' && Number.isFinite(rawOut)
         ? Math.max(220, Math.min(3000, rawOut))
         : 500
-    return durationMs + outMs + 150
+    return durationMs + outMs
   }
-  return durationMs + (a.anim ? 0 : 300) + 150
+  return durationMs + (a.anim ? 0 : 300)
 }
 
 export function StageEditor({
@@ -167,13 +174,15 @@ export function StageEditor({
   const [motionPreview, setMotionPreview] = useState<{ id: string; seq: number } | null>(null)
   const motionSeq = useRef(0)
   const testAlertTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const clearTestAlertTimer = useCallback(() => {
+  const testAlertPlayEndAt = useRef(0)
+  const clearTestAlertTimer = useCallback((resetEndAt = true) => {
     if (testAlertTimer.current) {
       clearTimeout(testAlertTimer.current)
       testAlertTimer.current = null
     }
+    if (resetEndAt) testAlertPlayEndAt.current = 0
   }, [])
-  useEffect(() => clearTestAlertTimer, [clearTestAlertTimer])
+  useEffect(() => () => clearTestAlertTimer(true), [clearTestAlertTimer])
   const [alertRules, setAlertRules] = useState<AlertRule[]>(() => defaultRules())
 
   const [announcement, setAnnouncement] = useState<{ seq: number; text: string } | null>(null)
@@ -436,13 +445,26 @@ export function StageEditor({
       matched.variation,
       sample,
     )
+    const now = Date.now()
+    const playMs = testAlertPlayDurationMs(rendered)
+    const playEndAt =
+      preview && testAlertPlayEndAt.current > now
+        ? testAlertPlayEndAt.current + TEST_ALERT_GAP_MS + playMs
+        : now + playMs
+    testAlertPlayEndAt.current = playEndAt
     if (!preview) setPreview(true)
     setTestAlert({ key: seqNum, alert: rendered })
-    clearTestAlertTimer()
-    testAlertTimer.current = setTimeout(() => {
-      testAlertTimer.current = null
-      if (testSeq.current === seqNum) setTestAlert(null)
-    }, testAlertLifetimeMs(rendered))
+    clearTestAlertTimer(false)
+    testAlertTimer.current = setTimeout(
+      () => {
+        testAlertTimer.current = null
+        if (testSeq.current === seqNum) {
+          testAlertPlayEndAt.current = 0
+          setTestAlert(null)
+        }
+      },
+      playEndAt + TEST_ALERT_EXIT_BUFFER_MS - now,
+    )
     const hasVisibleAlertsWidget = overlay.widgets.some((w) => w.kind === 'alerts' && !w.hidden)
     if (!hasVisibleAlertsWidget) {
       toast({
