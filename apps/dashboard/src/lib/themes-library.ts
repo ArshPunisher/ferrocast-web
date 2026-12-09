@@ -7,7 +7,6 @@ import {
   type Design,
   type StoreInstalledItem,
   type StoreItem,
-  type StorePulledItem,
   type StoreUndoSummary,
   type ThemeDesign,
 } from '@ferrocast/api'
@@ -65,7 +64,7 @@ export interface LibraryEntry {
   local: boolean
   store: StoreItem | null
   installed: StoreInstalledItem | null
-  /** Non-null when this installed item was pulled from the Store (`catalog.pulled`). */
+  /** Non-null when this installed item was pulled from the Store. */
   pulledReason: string | null
   /** Higher is newer (a date for store and yours; the registry order for built-ins). */
   addedAt: number
@@ -218,20 +217,14 @@ export interface LibraryInput {
   /** The Store's themes (other kinds and core built-ins are ignored); empty offline or while empty. */
   items: readonly StoreItem[]
   installed: readonly StoreInstalledItem[]
-  pulled?: readonly StorePulledItem[]
 }
 
-export function buildLibrary({
-  designs,
-  items,
-  installed,
-  pulled = [],
-}: LibraryInput): LibraryEntry[] {
+export function buildLibrary({ designs, items, installed }: LibraryInput): LibraryEntry[] {
   const out: LibraryEntry[] = []
   const installedBy = new Map(installed.map((r) => [r.item_id, r]))
   const pulledReasons = new Map<string, string>()
   for (const rec of installed) {
-    const reason = storeInstalledPulledReason(rec, pulled)
+    const reason = storeInstalledPulledReason(rec)
     if (reason !== null) pulledReasons.set(rec.item_id, reason)
   }
   const communityThemes = items.filter(

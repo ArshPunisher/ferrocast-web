@@ -223,11 +223,30 @@ describe('ThemeCard paused preview', () => {
     }
     let currentDesigns = [BUILTINS.find((d) => d.kind === 'alert')!, myAlert]
     let currentInstalled: StoreInstalledItem[] = [pulledRow]
+    const widgetDesign = BUILTINS.find((d) => d.kind === 'widget')!
+    let syncedWidgets = false
     const client = {
-      designs: vi.fn(async () => currentDesigns),
+      designs: vi.fn(async () =>
+        syncedWidgets ? [...currentDesigns, widgetDesign] : currentDesigns,
+      ),
       activeAlertDesign: vi.fn().mockResolvedValue({ design_id: null }),
       overlays: vi.fn(async () => [] as Overlay[]),
       request: vi.fn(async (method: string, path: string, body?: { id?: string }) => {
+        if (method === 'GET' && path === '/api/v1/store/catalog?fresh=true') {
+          syncedWidgets = true
+          return {
+            version: 1,
+            generated_at: 0,
+            fetched_at: 0,
+            stale: false,
+            source: 'cloud',
+            creators: [],
+            items: [],
+            installed: currentInstalled,
+            last_undo: null,
+            warnings: [],
+          }
+        }
         if (method === 'GET' && path === '/api/v1/store/installed') {
           return { installed: currentInstalled, last_undo: null }
         }
@@ -254,7 +273,17 @@ describe('ThemeCard paused preview', () => {
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
 
-    // Widgets tab with 0 built-in widgets synced yet shows a calm sync message, not filter mismatch.
+    // Filtering on Alerts then switching to unsynced Widgets still shows offline empty state with Try again.
+    await act(async () => {
+      root!.render(<Designs tab="alerts" />)
+    })
+    await flushMicrotasks()
+    const alertSearch = host.querySelector<HTMLInputElement>('input[type="search"]')!
+    const setVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => {
+      setVal.call(alertSearch, 'nonexistent-filter')
+      alertSearch.dispatchEvent(new Event('input', { bubbles: true }))
+    })
     await act(async () => {
       root!.render(<Designs tab="widgets" />)
     })
@@ -262,7 +291,33 @@ describe('ThemeCard paused preview', () => {
     expect(host.textContent).toContain('No widgets synced yet')
     expect(host.textContent).not.toContain('Nothing matches these filters')
 
+    const tryAgainBtn = [...host.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Try again',
+    )!
+    expect(tryAgainBtn).toBeTruthy()
+    await act(async () => tryAgainBtn.click())
+    await flushMicrotasks()
+    expect(host.textContent).not.toContain('No widgets synced yet')
+
+    await act(async () => {
+      setVal.call(alertSearch, '')
+      alertSearch.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    // Empty pulled_reason on My designs still shows Removed badge + fallback reason.
+    currentInstalled = [{ ...pulledRow, pulled_reason: '' }]
+    await act(async () => {
+      root!.render(<Designs tab="mine" />)
+    })
+    await flushMicrotasks()
+    expect(host.textContent).toContain('Removed from Store: Removed from the Community Store')
+
     // My designs tab surfaces pulled warning + Uninstall for the pulled Store alert.
+    currentInstalled = [pulledRow]
+    await act(async () => {
+      root!.render(<Designs tab="alerts" />)
+    })
+    await flushMicrotasks()
     await act(async () => {
       root!.render(<Designs tab="mine" />)
     })

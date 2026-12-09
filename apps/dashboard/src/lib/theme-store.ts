@@ -8,14 +8,15 @@ import {
   ApiError,
   catalogNotPublished,
   describeError,
+  isAbortError,
   isCatalogNotPublishedError,
   storeApi,
+  storeInstalledPulledReason,
   type StoreCatalogSource,
   type StoreCreator,
   type StoreInstalledItem,
   type StoreItem,
   type StoreMutationResult,
-  type StorePulledItem,
   type StoreRefreshError,
   type StoreUndoSummary,
 } from '@ferrocast/api'
@@ -33,7 +34,6 @@ export interface ThemeStore {
   items: StoreItem[]
   creators: Map<string, StoreCreator>
   installed: StoreInstalledItem[]
-  pulled: StorePulledItem[]
   lastUndo: StoreUndoSummary | null
   /** The id of the item an action is running for. */
   busyId: string | null
@@ -56,18 +56,18 @@ export function useThemeStore(onChanged: () => void): ThemeStore {
   const [items, setItems] = useState<StoreItem[]>([])
   const [creators, setCreators] = useState<Map<string, StoreCreator>>(() => new Map())
   const [installed, setInstalled] = useState<StoreInstalledItem[]>([])
-  const [pulled, setPulled] = useState<StorePulledItem[]>([])
   const [lastUndo, setLastUndo] = useState<StoreUndoSummary | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   // Only the newest load may change the screen: an old one landing late must not bring back what
   // an install just changed.
   const loads = useRef(latestOnly())
+  const sourceRef = useRef<StoreCatalogSource | null>(null)
   const changed = useRef(onChanged)
   changed.current = onChanged
 
   const load = useCallback(
-    async (fresh: boolean) => {
+    async (fresh: boolean, notifyOnCloud = true) => {
       const gen = loads.current.next()
       if (fresh) setRefreshing(true)
       setStatus((s) => (s === 'ready' || s === 'empty' || s === 'offline' ? s : 'loading'))
@@ -82,11 +82,12 @@ export function useThemeStore(onChanged: () => void): ThemeStore {
           const c = cat.value
           const themes = c.items.filter((i) => !i.core && i.kind === 'theme')
           const src: StoreCatalogSource = c.source ?? 'cloud'
+          const prevSource = sourceRef.current
+          sourceRef.current = src
           const err = c.refresh_error ?? null
           setCreators(new Map(c.creators.map((x) => [x.id, x])))
           setInstalled(c.installed)
           setLastUndo(c.last_undo)
-          setPulled(c.pulled ?? [])
           setSource(src)
           setRefreshError(err)
           if (src === 'bundled' && isCatalogNotPublishedError(err)) {
@@ -100,13 +101,16 @@ export function useThemeStore(onChanged: () => void): ThemeStore {
             return
           }
           setStatus(themes.length === 0 ? 'empty' : 'ready')
+          if (notifyOnCloud && (fresh || prevSource !== 'cloud')) {
+            changed.current()
+          }
           return
         }
         if (catalogNotPublished(cat.reason)) {
           // Nothing published at the Store's address yet: the internet is fine, there is just
           // nothing to show. Same as an empty catalog.
           setItems([])
-          setPulled([])
+          sourceRef.current = 'bundled'
           setSource('bundled')
           setRefreshError(null)
           setStatus('empty')
@@ -114,12 +118,17 @@ export function useThemeStore(onChanged: () => void): ThemeStore {
         }
         // Offline or refused: keep what was last read (its flags follow the installed list that did
         // load), and say so quietly.
+        sourceRef.current = sourceRef.current ?? 'bundled'
         setSource((prev) => prev ?? 'bundled')
+        const d = describeError(cat.reason)
         setRefreshError(
           cat.reason instanceof ApiError
             ? { code: cat.reason.code, message: cat.reason.message }
-            : { code: 'store_unreachable', message: describeError(cat.reason).message },
+            : { code: 'store_unreachable', message: d.message },
         )
+        if (fresh && !isAbortError(cat.reason)) {
+          toast({ tone: 'error', message: d.message, hint: d.hint })
+        }
         if (inst.status === 'fulfilled') {
           const rows = inst.value
           setItems((prev) =>
@@ -135,7 +144,7 @@ export function useThemeStore(onChanged: () => void): ThemeStore {
         }
         setStatus('offline')
       } finally {
-        if (fresh && loads.current.isCurrent(gen)) setRefreshing(false)
+        if (loads.current.isCurrent(gen)) setRefreshing(false)
       }
     },
     [api],
@@ -157,7 +166,7 @@ export function useThemeStore(onChanged: () => void): ThemeStore {
       try {
         const res = await task()
         done(res)
-        await load(false)
+        await load(false, false)
         changed.current()
         return res
       } catch (e) {
@@ -178,7 +187,6 @@ export function useThemeStore(onChanged: () => void): ThemeStore {
     items,
     creators,
     installed,
-    pulled,
     lastUndo,
     busyId,
     refreshing,
@@ -205,9 +213,9 @@ export function useThemeStore(onChanged: () => void): ThemeStore {
           }),
       ),
     uninstall: (item) => {
-      const isPulled =
-        pulled.some((p) => p.id === item.id) ||
-        installed.some((r) => r.item_id === item.id && r.pulled_reason != null)
+      const isPulled = installed.some(
+        (r) => r.item_id === item.id && storeInstalledPulledReason(r) !== null,
+      )
       return run(
         item,
         () => api.uninstall(item.id),
@@ -225,7 +233,7 @@ export function useThemeStore(onChanged: () => void): ThemeStore {
       try {
         const res = await api.undo(u.token)
         toast({ tone: 'ok', message: `Undid ${res.reverted_action} for ${res.item_title}.` })
-        await load(false)
+        await load(false, false)
         changed.current()
         return true
       } catch (e) {

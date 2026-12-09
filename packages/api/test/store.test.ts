@@ -332,12 +332,12 @@ describe('the demo Store’s themes (the Themes library grid)', () => {
 })
 
 describe('cloud store contract fields (Slice 5)', () => {
-  it('exposes source, refresh_error, pulled, core, schema_version, abilities, scenes_hint, and has_alerts', async () => {
+  it('exposes source, refresh_error, core, schema_version, abilities, scenes_hint, and has_alerts without inventing pulled', async () => {
     const { demo, store } = setup()
     const fresh = await store.catalog()
     expect(fresh.source).toBe('cloud')
     expect(fresh.refresh_error).toBeNull()
-    expect(fresh.pulled).toEqual([])
+    expect('pulled' in fresh).toBe(false)
     const aurora = fresh.items.find((i) => i.id === 'aurora-pulse')!
     expect(aurora.core).toBe(false)
     expect(aurora.schema_version).toBe(1)
@@ -395,7 +395,7 @@ describe('cloud store contract fields (Slice 5)', () => {
     expect(coreItem.abilities).toEqual(['design.v1'])
     await expect(store.install('builtin.core-test')).rejects.toMatchObject({
       status: 409,
-      code: 'store_core_item',
+      code: 'store_core_builtin',
     })
 
     // Install a community theme with an alert companion, activate it, then pull the pack.
@@ -406,22 +406,19 @@ describe('cloud store contract fields (Slice 5)', () => {
     demo.pullStoreItem('aurora-pulse', 'Removed due to a display bug')
     const afterPull = await store.catalog()
     expect(afterPull.items.some((i) => i.id === 'aurora-pulse')).toBe(false)
-    expect(afterPull.pulled).toEqual([
-      expect.objectContaining({
-        id: 'aurora-pulse',
-        reason: 'Removed due to a display bug',
-      }),
-    ])
+    expect('pulled' in afterPull).toBe(false)
     const instRow = afterPull.installed.find((r) => r.item_id === 'aurora-pulse')!
     expect(instRow.pulled_reason).toBe('Removed due to a display bug')
     expect(instRow.update_available).toBe(false)
-    expect(storeInstalledPulledReason(instRow, afterPull.pulled)).toBe(
-      'Removed due to a display bug',
+    expect(storeInstalledPulledReason(instRow)).toBe('Removed due to a display bug')
+    expect(storeInstalledPulledReason({ pulled_reason: '' })).toBe(
+      'Removed from the Community Store',
     )
-    expect(storeInstalledPulledReason({ item_id: 'aurora-pulse' }, afterPull.pulled)).toBe(
-      'Removed due to a display bug',
+    expect(storeInstalledPulledReason({ pulled_reason: '   ' })).toBe(
+      'Removed from the Community Store',
     )
-    expect(storeInstalledPulledReason({ item_id: 'other' }, afterPull.pulled)).toBeNull()
+    expect(storeInstalledPulledReason({ pulled_reason: null })).toBeNull()
+    expect(storeInstalledPulledReason({})).toBeNull()
 
     // Pulled pack cannot be installed, updated, or resolved via deep link.
     await expect(store.install('aurora-pulse')).rejects.toMatchObject({

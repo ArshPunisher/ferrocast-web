@@ -655,4 +655,95 @@ describe('4.2 cloud store UI: core deduping, cached/bundled fallback, hints, and
     expect(document.body.textContent).toContain('Tracer Grid uninstalled.')
     expect(document.body.textContent).not.toContain('Undo brings it back')
   })
+
+  it('opens StoreDetailModal when clicking Preview or thumbnail on an uninstalled slim theme and keeps hover previews working', async () => {
+    const first = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    first.setStorePreviewHints('tracer-grid', {
+      scenes_hint: 5,
+      has_alerts: true,
+      omitDesign: true,
+    })
+    const el = await mount({}, null, first)
+    const tracer = card(el, 'Tracer Grid')
+    await click(button(tracer, 'Preview'))
+    const detail = document.querySelector('[data-testid="store-item-detail"]')!
+    expect(detail).toBeTruthy()
+    expect(detail.textContent).toContain('Tracer Grid')
+    expect(detail.textContent).toContain('5 scenes')
+    expect(button(detail, 'Install')).toBeTruthy()
+    await click(detail.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!)
+    expect(document.querySelector('[data-testid="store-item-detail"]')).toBeNull()
+
+    // Clicking the card thumbnail also opens the detail modal; closing keeps hover previews working.
+    const thumbBtn = card(el, 'Tracer Grid').querySelector<HTMLButtonElement>(
+      'button[tabindex="-1"]',
+    )!
+    await click(thumbBtn)
+    const detail2 = document.querySelector('[data-testid="store-item-detail"]')!
+    expect(detail2).toBeTruthy()
+    await click(detail2.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!)
+
+    await hover(card(el, 'Forge'), 'pointerover')
+    expect(
+      el
+        .querySelector('[data-testid="scene-preview-builtin.forge"]')
+        ?.parentElement?.getAttribute('data-live'),
+    ).toBe('true')
+  })
+
+  it('shows skeleton cards instead of "No themes yet" on Day-0 while catalog is still loading', async () => {
+    const first = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    const alertOnly = BUILTINS.find((d) => d.kind === 'alert')!
+    let releaseCatalog!: () => void
+    const origFetch = first.fetch.bind(first)
+    first.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      if (url.includes('/api/v1/store/catalog')) {
+        await new Promise<void>((r) => {
+          releaseCatalog = r
+        })
+      }
+      return origFetch(url, init)
+    }) as typeof first.fetch
+
+    const el = await mount({ initialDesigns: [alertOnly] }, null, first)
+    expect(el.querySelectorAll('.fc-skeleton').length).toBeGreaterThan(0)
+    expect(el.textContent).not.toContain('No themes yet')
+
+    releaseCatalog()
+    await flush()
+    expect(el.querySelectorAll('.fc-skeleton')).toHaveLength(0)
+    expect(card(el, 'Tracer Grid')).toBeTruthy()
+  })
+
+  it('surfaces signature errors on explicit Try again and keeps empty pulled_reason warnings visible', async () => {
+    const first = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    const el = await mount({}, null, first)
+    await click(button(card(el, 'Tracer Grid'), 'Install'))
+
+    first.pullStoreItem('tracer-grid', '')
+    first.setStoreFault('bad_signature')
+    const r = root
+    root = null
+    if (r) await act(async () => r.unmount())
+    const reloaded = await mount({}, 'bad_signature', first)
+
+    // Empty pulled_reason still renders warning banner, card warning, and sheet warning.
+    expect(reloaded.querySelector('[data-testid="themes-pulled-banner"]')?.textContent).toContain(
+      'Removed from the Community Store',
+    )
+    expect(
+      card(reloaded, 'Tracer Grid').querySelector(
+        '[data-testid="theme-pulled-warning-tracer-grid"]',
+      )?.textContent,
+    ).toContain('Removed from the Community Store')
+
+    // Offline banner reflects non-unreachable error message, and explicit Try again shows error toast.
+    const bar = reloaded.querySelector('[data-testid="themes-offline"]')!
+    expect(bar.textContent).not.toContain('can’t be reached')
+    expect(bar.textContent).toContain('signature')
+    await click(button(bar, 'Try again'))
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toContain('signature')
+  })
 })

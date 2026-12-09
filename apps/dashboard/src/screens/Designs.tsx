@@ -5,6 +5,7 @@
 
 import { useMemo, useRef, useState } from 'react'
 import {
+  ArrowClockwise,
   Check,
   Copy,
   DotsThree,
@@ -27,6 +28,7 @@ import {
   newAlertDesign,
   previewAlert,
   storeApi,
+  storeInstalledPulledReason,
   withSuggestedSounds,
   type AlertDesign,
   type Design,
@@ -462,7 +464,7 @@ export function Designs({
     const map = new Map<string, StoreInstalledItem>()
     if (tab !== 'mine') return map
     for (const rec of storeInstalls.data?.installed ?? []) {
-      if (typeof rec.pulled_reason !== 'string') continue
+      if (storeInstalledPulledReason(rec) === null) continue
       for (const did of rec.design_ids) map.set(did, rec)
     }
     return map
@@ -502,6 +504,17 @@ export function Designs({
     setStyle('')
     setMotion('')
     setQ('')
+  }
+  const syncDesigns = () => {
+    void run(
+      'sync',
+      async () => {
+        await storeApi(client).catalog(true)
+        list.reload()
+        return true
+      },
+      { once: true },
+    )
   }
   // The design that plays the alerts now. A built-in is never made live itself once Apply has made
   // a copy of it, so its card also says when the copy made from it is the one in use.
@@ -561,8 +574,7 @@ export function Designs({
     ? (all.find((d) => d.id === sheetTheme.content.alert_design) ?? null)
     : null
   const sheetPulled = sheetTheme ? pulledByDesign.get(sheetTheme.id) : undefined
-  const sheetPulledReason =
-    sheetPulled && typeof sheetPulled.pulled_reason === 'string' ? sheetPulled.pulled_reason : null
+  const sheetPulledReason = sheetPulled ? storeInstalledPulledReason(sheetPulled) : null
   const onSheetUseAlert = (a: Design) => {
     setSheet(null)
     applyDesign(a)
@@ -808,18 +820,25 @@ export function Designs({
                   Duplicate a built-in, start from scratch, or import a design file or an asset
                   pack.
                 </EmptyState>
-              ) : !filtered && source.length === 0 ? (
-                tab === 'widgets' ? (
-                  <EmptyState title="No widgets synced yet">
-                    Connect to the internet so Ferrocast can fetch built-in widgets, or build one in
-                    My designs.
-                  </EmptyState>
-                ) : (
-                  <EmptyState title="No alert packs synced yet">
-                    Connect to the internet so Ferrocast can fetch built-in alert packs, or start
-                    from scratch.
-                  </EmptyState>
-                )
+              ) : source.length === 0 ? (
+                <EmptyState
+                  title={tab === 'widgets' ? 'No widgets synced yet' : 'No alert packs synced yet'}
+                  action={
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      busy={busy === 'sync'}
+                      icon={<ArrowClockwise size={14} aria-hidden="true" />}
+                      onClick={syncDesigns}
+                    >
+                      Try again
+                    </Button>
+                  }
+                >
+                  {tab === 'widgets'
+                    ? 'Connect to the internet so Ferrocast can fetch built-in widgets, or build one in My designs.'
+                    : 'Connect to the internet so Ferrocast can fetch built-in alert packs, or start from scratch.'}
+                </EmptyState>
               ) : (
                 <div className="flex flex-col items-center gap-3 rounded-panel border border-dashed border-line-strong px-4 py-10 text-center">
                   <b className="text-base text-text">Nothing matches these filters</b>
@@ -838,10 +857,11 @@ export function Designs({
                 >
                   {items.map((d) => {
                     const pulledRec = pulledByDesign.get(d.id)
+                    const pulledReason = pulledRec ? storeInstalledPulledReason(pulledRec) : null
                     const pulled =
-                      pulledRec && typeof pulledRec.pulled_reason === 'string'
+                      pulledRec && pulledReason !== null
                         ? {
-                            reason: pulledRec.pulled_reason,
+                            reason: pulledReason,
                             busy: busy === `uninstall:${pulledRec.item_id}`,
                             onUninstall: () => uninstallPulled(pulledRec),
                           }

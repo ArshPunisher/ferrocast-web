@@ -688,11 +688,8 @@ describe('4.2 cloud store library deduping, hints, and pulled tombstones', () =>
         }),
         installedRow('pulled-alert', ['alert-only-1'], {
           title: 'Pulled Alert',
+          pulled_reason: '',
         }),
-      ],
-      pulled: [
-        { id: 'pulled-theme', reason: 'Removed due to a display bug', pulled_at: 10 },
-        { id: 'pulled-alert', reason: 'Alert removed', pulled_at: 11 },
       ],
     })
 
@@ -709,5 +706,18 @@ describe('4.2 cloud store library deduping, hints, and pulled tombstones', () =>
     expect(sortEntries([builtinEntry!, entry], 'featured').map((e) => e.key)[0]).toBe(
       `store:pulled-theme`,
     )
+
+    const [emptyReason] = buildLibrary({
+      designs: [installedCopy],
+      items: [],
+      installed: [
+        installedRow('pulled-theme', ['copy-1'], {
+          title: 'Pulled Theme',
+          pulled_reason: '',
+        }),
+      ],
+    })
+    expect(emptyReason?.state).toBe('pulled')
+    expect(emptyReason?.pulledReason).toBe('Removed from the Community Store')
   })
 })

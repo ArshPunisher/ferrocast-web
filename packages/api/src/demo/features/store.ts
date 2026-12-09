@@ -16,7 +16,6 @@ import {
   type StoreItem,
   type StoreLinkPreview,
   type StoreMutationResult,
-  type StorePulledItem,
   type StoreRefreshError,
   type StoreUndoResult,
   type StoreUndoSummary,
@@ -944,10 +943,16 @@ const FERROCAST_CORE_CREATOR: StoreCreator = {
   },
 }
 
+interface PulledTombstone {
+  id: string
+  reason: string
+  pulled_at: number
+}
+
 export class DemoStore implements DemoFeature {
   private readonly host: DemoStoreHost
   private items: InternalItem[] = seedCatalog()
-  private pulled: StorePulledItem[] = []
+  private pulled: PulledTombstone[] = []
   private source: StoreCatalogSource = 'cloud'
   private refreshError: StoreRefreshError | null = null
   private installs = new Map<string, StoreInstalledItem>()
@@ -1187,7 +1192,6 @@ export class DemoStore implements DemoFeature {
       refresh_error: clone(this.refreshError),
       creators: clone(creators),
       items: rawItems.map((it) => this.toPublicItem(it)),
-      pulled: clone(this.pulled),
       installed: this.installedList(),
       last_undo: this.lastUndo(),
       warnings: stale
@@ -1227,7 +1231,7 @@ export class DemoStore implements DemoFeature {
     if (item.core) {
       throw new HttpError(
         409,
-        'store_core_item',
+        'store_core_builtin',
         `${item.title} is already built into Ferrocast.`,
         'Open Designs to use or customise it.',
       )

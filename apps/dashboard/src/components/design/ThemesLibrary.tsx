@@ -26,7 +26,10 @@ import {
 import { Badge, Button, Input, Select, Skeleton, cx } from '@ferrocast/ui'
 import { LoadError } from '../Panel'
 import { useThemeStore } from '../../lib/theme-store'
+import { go } from '../../lib/router'
 import { shotsFor } from '../../lib/store-detail'
+import { estimateItemPerf } from '../../lib/store-perf'
+import { copyStoreInstallLink, readSaved, toggleSaved } from '../../lib/store-saved'
 import {
   PILLS,
   PILL_LABEL,
@@ -48,6 +51,7 @@ import { BrandChip } from './brand-chip'
 import { ThemeSheet } from './gallery'
 import { useStoreUndoConfirm } from './store-undo'
 import { ScenePreview } from './previews'
+import { StoreDetailModal } from '../store/StoreDetailModal'
 import { useStorePictures } from '../store/StorePreviews'
 import { MakeItYoursDialog } from './theme-obs'
 
@@ -347,6 +351,7 @@ export function ThemesLibrary({
   const [hover, setHover] = useState<string | null>(null)
   const [openKey, setOpenKey] = useState<string | null>(null)
   const [styling, setStyling] = useState<ThemeDesign | null>(null)
+  const [saved, setSaved] = useState(readSaved)
 
   const all = useMemo(
     () =>
@@ -354,9 +359,8 @@ export function ThemesLibrary({
         designs: designs ?? [],
         items: store.items,
         installed: store.installed,
-        pulled: store.pulled,
       }),
-    [designs, store.items, store.installed, store.pulled],
+    [designs, store.items, store.installed],
   )
   const pulledEntries = useMemo(() => all.filter((e) => e.state === 'pulled'), [all])
   const canUse = canSortByUse(all)
@@ -372,6 +376,7 @@ export function ThemesLibrary({
   }, [designs, all.length, onCount])
 
   const open = openKey ? (all.find((e) => e.key === openKey) ?? null) : null
+  const sheetEntry = open && (open.design || open.store) ? open : null
   const filtered = pill !== 'all' || query.trim() !== ''
   const visiblePills = PILLS.filter((p) => counts[p.id] > 0 || p.id === pill)
   const creatorName = (e: LibraryEntry) =>
@@ -578,11 +583,15 @@ export function ThemesLibrary({
             className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-panel border border-line bg-surface-2 px-4 py-2.5"
           >
             <p className="min-w-0 flex-1 text-[14px] text-text-2">
-              {store.source === 'cache'
-                ? 'The Store can’t be reached right now. Showing your cached Store themes alongside your designs.'
-                : all.length === 0
-                  ? 'The Store can’t be reached right now. Connect to the internet and try again to download themes.'
-                  : 'The Store can’t be reached right now. These are your built-in and own themes.'}
+              {store.refreshError && store.refreshError.code !== 'store_unreachable'
+                ? store.source === 'cache'
+                  ? `${store.refreshError.message} Showing your cached Store themes alongside your designs.`
+                  : store.refreshError.message
+                : store.source === 'cache'
+                  ? 'The Store can’t be reached right now. Showing your cached Store themes alongside your designs.'
+                  : all.length === 0
+                    ? 'The Store can’t be reached right now. Connect to the internet and try again to download themes.'
+                    : 'The Store can’t be reached right now. These are your built-in and own themes.'}
             </p>
             <Button
               size="sm"
@@ -648,7 +657,7 @@ export function ThemesLibrary({
 
         {error ? (
           <LoadError error={error} onRetry={onRetry} />
-        ) : loading && !designs ? (
+        ) : (loading && !designs) || (all.length === 0 && store.status === 'loading') ? (
           <div className={GRID}>
             {Array.from({ length: 8 }, (_, i) => (
               <Skeleton key={i} className="aspect-[4/3]" />
@@ -704,7 +713,7 @@ export function ThemesLibrary({
                   creator={creatorName(e)}
                   lastUndo={store.lastUndo}
                   busy={busyOf(e)}
-                  hovered={hover === e.key && !paused && !open && !styling}
+                  hovered={hover === e.key && !paused && !sheetEntry && !styling}
                   onHover={(on) => setHover((cur) => (on ? e.key : cur === e.key ? null : cur))}
                   onOpen={() => setOpenKey(e.key)}
                   onPrimary={() => primary(e)}
@@ -730,61 +739,98 @@ export function ThemesLibrary({
       </div>
 
       {undoConfirm.dialog}
-      <ThemeSheet
-        key={`sheet-${open?.key ?? 'none'}`}
-        theme={open?.design ?? null}
-        alertDesign={
-          open?.local && open.design?.content.alert_design
-            ? ((designs ?? []).find((d) => d.id === open.design?.content.alert_design) ?? null)
-            : null
-        }
-        onClose={() => setOpenKey(null)}
-        onUse={(t) => {
-          setOpenKey(null)
-          if (open && open.design?.id === t.id) startUse(open)
-          else onUse(t)
-        }}
-        {...(open?.local && open.state !== 'pulled'
-          ? {
-              onUseScreen: (t: ThemeDesign, key: string) => {
-                setOpenKey(null)
-                onUse(t, [key])
-              },
-              onUseAlert: (a: Design) => {
-                setOpenKey(null)
-                onUseAlert(a)
-              },
-              onDuplicate: (t: ThemeDesign) => {
-                setOpenKey(null)
-                onDuplicate(t)
-              },
-              onMakeYours: (t: ThemeDesign) => {
-                setOpenKey(null)
-                setStyling(t)
-              },
+      {sheetEntry?.store && !sheetEntry.design ? (
+        <StoreDetailModal
+          item={sheetEntry.store}
+          items={store.items}
+          creator={store.creators.get(sheetEntry.store.creator_id)}
+          perf={estimateItemPerf(sheetEntry.store)}
+          busy={busyOf(sheetEntry)}
+          saved={saved.has(sheetEntry.store.id)}
+          onToggleSaved={() => setSaved((cur) => toggleSaved(cur, sheetEntry.store!.id))}
+          onCopyLink={() => void copyStoreInstallLink(sheetEntry.store!.id)}
+          onInstall={() => void store.install(sheetEntry.store!)}
+          onUpdate={() => void store.update(sheetEntry.store!)}
+          onUninstall={() =>
+            void store.uninstall({ id: sheetEntry.store!.id, title: sheetEntry.name }).then((r) => {
+              if (r) setOpenKey(null)
+            })
+          }
+          onOpenItem={(id) => {
+            const next = all.find((x) => x.store?.id === id)
+            if (next) setOpenKey(next.key)
+            else {
+              setOpenKey(null)
+              go({ name: 'store', item: id })
             }
-          : {})}
-        {...(open?.state === 'pulled' && open.pulledReason
-          ? {
-              warning: `Removed from the Store: ${open.pulledReason}. Existing overlays stay untouched; uninstall when you’re ready.`,
-            }
-          : {})}
-        {...(sheetPrimary ? { primary: sheetPrimary } : {})}
-        {...(open?.state === 'installed' || open?.state === 'update'
-          ? {
-              onUninstall: () => {
-                const target =
-                  open.store ??
-                  (open.installed ? { id: open.installed.item_id, title: open.name } : null)
-                if (target) {
-                  void store.uninstall(target).then((r) => {
-                    if (r) setOpenKey(null)
-                  })
-                }
-              },
-            }
-          : {})}
-      />
+          }}
+          onOpenCreator={() => {
+            const cid = sheetEntry.store!.creator_id
+            setOpenKey(null)
+            go({ name: 'store', creator: cid })
+          }}
+          onClose={() => setOpenKey(null)}
+        />
+      ) : (
+        <ThemeSheet
+          key={`sheet-${sheetEntry?.key ?? 'none'}`}
+          theme={sheetEntry?.design ?? null}
+          alertDesign={
+            sheetEntry?.local && sheetEntry.design?.content.alert_design
+              ? ((designs ?? []).find((d) => d.id === sheetEntry.design?.content.alert_design) ??
+                null)
+              : null
+          }
+          onClose={() => setOpenKey(null)}
+          onUse={(t) => {
+            setOpenKey(null)
+            if (sheetEntry && sheetEntry.design?.id === t.id) startUse(sheetEntry)
+            else onUse(t)
+          }}
+          {...(sheetEntry?.local && sheetEntry.state !== 'pulled'
+            ? {
+                onUseScreen: (t: ThemeDesign, key: string) => {
+                  setOpenKey(null)
+                  onUse(t, [key])
+                },
+                onUseAlert: (a: Design) => {
+                  setOpenKey(null)
+                  onUseAlert(a)
+                },
+                onDuplicate: (t: ThemeDesign) => {
+                  setOpenKey(null)
+                  onDuplicate(t)
+                },
+                onMakeYours: (t: ThemeDesign) => {
+                  setOpenKey(null)
+                  setStyling(t)
+                },
+              }
+            : {})}
+          {...(sheetEntry?.state === 'pulled' && sheetEntry.pulledReason
+            ? {
+                warning: `Removed from the Store: ${sheetEntry.pulledReason}. Existing overlays stay untouched; uninstall when you’re ready.`,
+              }
+            : {})}
+          {...(sheetPrimary ? { primary: sheetPrimary } : {})}
+          {...(sheetEntry?.state === 'installed' || sheetEntry?.state === 'update'
+            ? {
+                onUninstall: () => {
+                  const target =
+                    sheetEntry.store ??
+                    (sheetEntry.installed
+                      ? { id: sheetEntry.installed.item_id, title: sheetEntry.name }
+                      : null)
+                  if (target) {
+                    void store.uninstall(target).then((r) => {
+                      if (r) setOpenKey(null)
+                    })
+                  }
+                },
+              }
+            : {})}
+        />
+      )}
       {styling && (
         <MakeItYoursDialog
           design={styling}

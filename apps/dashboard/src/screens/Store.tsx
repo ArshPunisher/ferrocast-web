@@ -62,7 +62,7 @@ import { useClient } from '../lib/hooks'
 import { useWidePage } from '../lib/wide'
 import { go, href, type Route } from '../lib/router'
 import { filterInstalled, latestOnly, withInstalled } from '../lib/store-state'
-import { readSaved, toggleSaved } from '../lib/store-saved'
+import { copyStoreInstallLink, readSaved, toggleSaved } from '../lib/store-saved'
 import {
   estimateItemPerf,
   measureItemLocally,
@@ -504,11 +504,11 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
   const pulledItems = useMemo(() => {
     const out: { rec: StoreInstalledItem; reason: string }[] = []
     for (const rec of installedFallback) {
-      const reason = storeInstalledPulledReason(rec, catalog?.pulled)
+      const reason = storeInstalledPulledReason(rec)
       if (reason !== null) out.push({ rec, reason })
     }
     return out
-  }, [installedFallback, catalog?.pulled])
+  }, [installedFallback])
 
   // Measure each catalog item on this machine, a few at a time so a long catalog can't freeze
   // the page (cards show the quick estimate until their turn).
@@ -689,20 +689,6 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
   // The Saved view is empty because nothing is saved (not because a filter hides what is).
   const noneSaved =
     filter === 'saved' && !search.trim() && !communityItems.some((i) => saved.has(i.id))
-
-  const copyInstallLink = async (id: string) => {
-    try {
-      if (!navigator.clipboard) throw new Error('no clipboard')
-      await navigator.clipboard.writeText(`ferrocast://store/install/${id}`)
-      toast({ tone: 'info', message: 'Link copied' })
-    } catch {
-      toast({
-        tone: 'error',
-        message: 'Couldn’t copy the link',
-        hint: 'Allow copying in this window, then try again.',
-      })
-    }
-  }
 
   const installedShown = useMemo(
     () => filterInstalled(installedFallback, search),
@@ -1134,7 +1120,7 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                   ) : (
                     <ul ref={installedListRef} className="divide-y divide-line">
                       {installedShown.map((rec) => {
-                        const pulledReason = storeInstalledPulledReason(rec, catalog?.pulled)
+                        const pulledReason = storeInstalledPulledReason(rec)
                         return (
                           <li
                             key={rec.item_id}
@@ -1234,7 +1220,7 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
           busy={busyId === selectedItem.id}
           saved={saved.has(selectedItem.id)}
           onToggleSaved={() => setSaved((cur) => toggleSaved(cur, selectedItem.id))}
-          onCopyLink={() => void copyInstallLink(selectedItem.id)}
+          onCopyLink={() => void copyStoreInstallLink(selectedItem.id)}
           onInstall={() => void doInstall(selectedItem.id)}
           onUpdate={() => void doUpdate(selectedItem.id)}
           onUninstall={() => void doUninstall(selectedItem.id)}
@@ -1332,12 +1318,13 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                       size="sm"
                       variant="primary"
                       onClick={() => {
-                        const id = linkPreview.item.id
+                        const { id, core } = linkPreview.item
                         closeLinkDialog()
-                        go({ name: 'store', item: id })
+                        if (core) go({ name: 'designs' })
+                        else go({ name: 'store', item: id })
                       }}
                     >
-                      View details
+                      {linkPreview.item.core ? 'Open in Designs' : 'View details'}
                     </Button>
                   ) : (
                     <Button

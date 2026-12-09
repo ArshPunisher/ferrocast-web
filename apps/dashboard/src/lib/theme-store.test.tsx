@@ -124,9 +124,6 @@ describe('useThemeStore 4.2 catalog contract', () => {
     })
     await flush()
 
-    expect(getStore().pulled).toEqual([
-      expect.objectContaining({ id: target.id, reason: 'Removed from Store for a shader bug' }),
-    ])
     expect(getStore().installed.find((r) => r.item_id === target.id)?.pulled_reason).toBe(
       'Removed from Store for a shader bug',
     )
@@ -141,5 +138,67 @@ describe('useThemeStore 4.2 catalog contract', () => {
     expect(getStore().refreshing).toBe(false)
     expect(document.body.textContent).toContain(`${target.title} uninstalled.`)
     expect(document.body.textContent).not.toContain('Undo brings it back')
+  })
+
+  it('calls onChanged when recovering from offline to cloud, clears refreshing when superseded, and toasts explicit refresh errors', async () => {
+    demo = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    demo.setStoreSource('bundled', { code: 'store_unreachable', message: 'Offline.' })
+
+    let changedCount = 0
+    const getStore = await mountStore(demo, () => {
+      changedCount += 1
+    })
+    await flush()
+    expect(getStore().status).toBe('offline')
+    expect(getStore().source).toBe('bundled')
+
+    // 1) Explicit reload(true) failure surfaces toast with describeError and stops refreshing.
+    await act(async () => {
+      getStore().reload(true)
+    })
+    await flush()
+    expect(getStore().refreshing).toBe(false)
+    expect(document.body.textContent).toContain('Offline.')
+
+    // 2) Recovering from bundled offline -> cloud triggers onChanged so built-ins reload.
+    const beforeRecovery = changedCount
+    demo.setStoreSource('cloud', null)
+    await act(async () => {
+      getStore().reload(true)
+    })
+    await flush()
+    expect(getStore().status).toBe('ready')
+    expect(getStore().source).toBe('cloud')
+    expect(changedCount).toBeGreaterThan(beforeRecovery)
+
+    // 3) Slow reload(true) superseded by reload(false) must NOT stick refreshing = true.
+    let resolveSlow!: (v: unknown) => void
+    const slowCatalog = new Promise((r) => {
+      resolveSlow = r
+    })
+    const client = useLive.getState().conn!.client as FerroClient
+    const origReq = client.request.bind(client)
+    let holdFresh = true
+    client.request = (async (method: string, path: string, body?: unknown) => {
+      if (method === 'GET' && path === '/api/v1/store/catalog?fresh=true' && holdFresh) {
+        holdFresh = false
+        return slowCatalog
+      }
+      return origReq(method, path, body)
+    }) as typeof client.request
+
+    await act(async () => {
+      getStore().reload(true)
+    })
+    expect(getStore().refreshing).toBe(true)
+
+    await act(async () => {
+      getStore().reload(false)
+    })
+    await flush()
+    expect(getStore().refreshing).toBe(false)
+    resolveSlow(await origReq('GET', '/api/v1/store/catalog'))
+    await flush()
+    expect(getStore().refreshing).toBe(false)
   })
 })

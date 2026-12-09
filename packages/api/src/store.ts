@@ -25,12 +25,6 @@ export interface StoreRefreshError {
   message: string
 }
 
-export interface StorePulledItem {
-  id: string
-  reason: string
-  pulled_at: number
-}
-
 export interface StoreCreatorLinks {
   website?: string | null
   twitch?: string | null
@@ -163,7 +157,7 @@ export interface StoreInstalledItem {
   undo_token: string | null
   latest_version: string | null
   update_available: boolean
-  /** Non-null when this installed item was pulled from the Store (`catalog.pulled`). */
+  /** Non-null when this installed item was pulled from the Store. */
   pulled_reason?: string | null
 }
 
@@ -184,7 +178,6 @@ export interface StoreCatalogResponse {
   refresh_error?: StoreRefreshError | null
   creators: StoreCreator[]
   items: StoreItem[]
-  pulled?: StorePulledItem[]
   installed: StoreInstalledItem[]
   last_undo: StoreUndoSummary | null
   warnings: string[]
@@ -443,14 +436,12 @@ export function storeApi(client: FerroClient) {
   }
 }
 
-/** Resolves the pulled reason for an installed Store item (from its row or `catalog.pulled`). */
+/** Resolves the non-empty pulled reason for an installed Store item, or null if not pulled. */
 export function storeInstalledPulledReason(
-  rec: Pick<StoreInstalledItem, 'item_id' | 'pulled_reason'>,
-  pulled?: readonly StorePulledItem[] | null,
+  rec: Pick<StoreInstalledItem, 'pulled_reason'>,
 ): string | null {
-  if (typeof rec.pulled_reason === 'string') return rec.pulled_reason
-  const entry = pulled?.find((p) => p.id === rec.item_id)
-  return entry ? entry.reason : null
+  if (typeof rec.pulled_reason !== 'string') return null
+  return rec.pulled_reason.trim() || 'Removed from the Community Store'
 }
 
 /** Whether an error shape (ApiError or catalog `refresh_error`) means "catalog not published yet" (404/410). */

@@ -309,4 +309,54 @@ describe('Store: 4.2 cloud catalog, core deduping, offline/cached notices, and p
     expect(document.body.textContent).toContain('Uninstalled removed Store package.')
     expect(document.body.textContent).not.toContain('Click Undo to restore')
   })
+
+  it('normalizes empty pulled_reason without broken punctuation and opens core item links in Designs', async () => {
+    const { host } = await mount({ name: 'store' })
+    await flushUntil(() => !!host.querySelector('[data-testid="store-card-aurora-pulse"]'))
+
+    // Empty pulled_reason falls back cleanly in banner and installed row.
+    const installBtn = [
+      ...host.querySelectorAll<HTMLButtonElement>('[data-testid="store-card-aurora-pulse"] button'),
+    ].find((b) => b.textContent?.trim() === 'Install')!
+    await act(async () => installBtn.click())
+    await flushUntil(() => !!host.querySelector('[data-testid="installed-row-aurora-pulse"]'))
+
+    engine!.pullStoreItem('aurora-pulse', '')
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('button[aria-label="Refresh catalog"]')!.click()
+    })
+    await flushUntil(() => !!host.querySelector('[data-testid="store-pulled-banner"]'))
+
+    const banner = host.querySelector('[data-testid="store-pulled-banner"]')!
+    expect(banner.textContent).toContain('Aurora Pulse — Removed from the Community Store')
+    const row = host.querySelector('[data-testid="installed-row-aurora-pulse"]')!
+    expect(row.textContent).toContain('Removed from Store: Removed from the Community Store.')
+
+    // Core item view link offers "Open in Designs" and navigates to #/designs instead of broken store item route.
+    const builtinForge = BUILTINS.find((d) => d.id === 'builtin.forge')!
+    engine!.addCoreStoreItem(builtinForge)
+    window.location.hash = '#/store'
+    const openLinkBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes('Open ferrocast:// link'),
+    )!
+    await act(async () => openLinkBtn.click())
+    await flushUntil(() => !!document.querySelector('[data-testid="ferrocast-link-dialog"]'))
+    const dlg = document.querySelector('[data-testid="ferrocast-link-dialog"]')!
+    const input = dlg.querySelector<HTMLInputElement>('input')!
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => {
+      set.call(input, 'ferrocast://store/item/builtin.forge')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const inspectBtn = [...dlg.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Inspect',
+    )!
+    await act(async () => inspectBtn.click())
+    await flushUntil(() => dlg.textContent?.includes('Open in Designs') ?? false)
+    const openInDesignsBtn = [...dlg.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Open in Designs',
+    )!
+    await act(async () => openInDesignsBtn.click())
+    expect(window.location.hash).toBe('#/designs')
+  })
 })
