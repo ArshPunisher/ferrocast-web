@@ -43,7 +43,7 @@ import {
   type WidgetKind,
 } from '@ferrocast/api'
 import { DESIGN_FONTS } from '@ferrocast/overlays'
-import { isMainSceneStyledKind, widgetThemeStyleId } from '@ferrocast/designs'
+import { isMainSceneStyledKind, widgetThemeStyleId } from '@ferrocast/designs/widget-themes'
 import { Button, Field, IconButton, Input, PlatformMark, Select, Switch, cx } from '@ferrocast/ui'
 import { useAction, useClient } from '../../lib/hooks'
 import { BoundedNumberInput } from './BoundedNumberInput'

@@ -15,7 +15,7 @@ import {
   isMainSceneStyledKind,
   sceneWidgetThemeStyleId,
   type WidgetThemeStyleOption,
-} from '@ferrocast/designs'
+} from '@ferrocast/designs/widget-themes'
 import {
   Field,
   ResizeHandle,

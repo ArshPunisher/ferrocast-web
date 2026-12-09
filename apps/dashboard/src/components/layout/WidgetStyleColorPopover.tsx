@@ -1,7 +1,7 @@
 // Colour picker popover for WidgetStylePanel: palette swatches, native picker, hex draft, and opacity.
 
 import { Check, X } from '@phosphor-icons/react'
-import { WIDGET_STYLE_PALETTE, type ParsedWidgetColor } from '@ferrocast/designs'
+import { WIDGET_STYLE_PALETTE, type ParsedWidgetColor } from '@ferrocast/designs/widget-themes'
 import { IconButton, Input, PopoverSurface, cx } from '@ferrocast/ui'
 import { relativeLuminance, type ColorFieldSpec } from './WidgetStylePrimitives'
 
