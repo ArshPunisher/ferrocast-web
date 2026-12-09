@@ -511,7 +511,11 @@ describe('AddSourceDialog Video device with paired sound', () => {
         takenNames.add(s.name)
         collectionSources.push({ kind: s.kind, name: s.name, scenes: [sc] })
         settingsByName[s.name] = { ...(s.settings ?? {}) }
-        return { item: { id: nextId++, name: s.name }, settings: settingsByName[s.name], reused: false }
+        return {
+          item: { id: nextId++, name: s.name },
+          settings: settingsByName[s.name],
+          reused: false,
+        }
       },
     )
 

@@ -739,8 +739,7 @@ export function soundShareAction(
 }
 
 type PairedSoundOutcome =
-  | { ok: true }
-  | { ok: false; stage: 'add' | 'monitor'; soundSource?: string; err: unknown }
+  { ok: true } | { ok: false; stage: 'add' | 'monitor'; soundSource?: string; err: unknown }
 
 /** Adds or reuses a video device's paired microphone source in `scene`, returning any failure instead of hiding it. */
 async function addPairedSound(opts: {
