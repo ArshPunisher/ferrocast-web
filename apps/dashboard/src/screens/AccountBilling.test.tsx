@@ -1056,6 +1056,76 @@ describe('Account billing in the app', () => {
     expect(proLiveAt()).toBeGreaterThan(0)
     expect(req.mock.calls.some((c) => c[1] === '/api/v1/pro/account?refresh=1')).toBe(true)
   })
+
+  it('active PC comp_ grant does not shadow active or past_due paid account subscription, while still beating ended ones', async () => {
+    const future = Date.now() + 200 * 86_400_000
+    const past = Date.UTC(2025, 0, 10, 12)
+
+    // 1) Active PC comp_ grant + active paid account sub -> account paid sub wins.
+    m = await mountDemo(<Account />, {
+      account: 'signed_in',
+      pro: { testGrant: 'active' },
+      accountPro: {
+        active: true,
+        status: 'active',
+        plan: 'yearly',
+        gateway: 'paddle',
+        currency: 'USD',
+        subscription_id: 'sub_01acctactive000001',
+        current_end: future,
+        access_until: future,
+      },
+    })
+    await ready()
+    expect(billing().textContent).toContain('Pro, yearly')
+    expect(billing().textContent).toContain('Billing is managed on the PC that bought Pro.')
+    expect(billing().textContent).not.toContain('Complimentary Pro')
+
+    // 2) Active PC comp_ grant + grace-expired past_due paid account sub -> past_due warning wins.
+    await m.unmount()
+    resetProStatus()
+    resetAccount()
+    m = await mountDemo(<Account />, {
+      account: 'signed_in',
+      pro: { testGrant: 'active' },
+      accountPro: {
+        active: false,
+        status: 'past_due',
+        plan: 'yearly',
+        gateway: 'paddle',
+        currency: 'USD',
+        subscription_id: 'sub_01acctpastdue00002',
+        current_end: past,
+        access_until: past,
+      },
+    })
+    await ready()
+    expect(document.querySelector('[data-testid="past-due"]')).not.toBeNull()
+    expect(billing().textContent).toContain('grace period has ended')
+    expect(billing().textContent).toContain('Pro, yearly')
+    expect(billing().textContent).not.toContain('Complimentary Pro')
+
+    // 3) Active PC comp_ grant + ended (cancelled) paid account sub -> active PC comp_ grant wins.
+    await m.unmount()
+    resetProStatus()
+    resetAccount()
+    m = await mountDemo(<Account />, {
+      account: 'signed_in',
+      pro: { testGrant: 'active' },
+      accountPro: {
+        active: false,
+        status: 'cancelled',
+        plan: 'yearly',
+        gateway: 'paddle',
+        currency: 'USD',
+        subscription_id: 'sub_01acctended0000002',
+        current_end: past,
+        access_until: past,
+      },
+    })
+    await ready()
+    expect(billing().textContent).toContain('Complimentary Pro')
+  })
 })
 
 describe('Account billing on the web', () => {
