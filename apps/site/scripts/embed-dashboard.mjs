@@ -3,8 +3,8 @@
 // dist/app, and adds the config script that tells it where Ferrocast's server is (the API
 // host, through the server's Cloudflare Tunnel). FC_API_ORIGIN overrides it for testing.
 import { execSync } from 'node:child_process'
-import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { cpSync, existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const site = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -55,6 +55,10 @@ export function embedDashboard() {
   console.log(`embed-dashboard: /app ready, server ${api}`)
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  existsSync(process.argv[1]) &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+) {
   embedDashboard()
 }
