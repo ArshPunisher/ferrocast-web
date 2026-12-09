@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_MOTION,
+  MAX_DESIGN_SCHEMA,
   MOTION_TEXT,
   NEW_TEXT_ANIMS_4_1,
   QUICK_MS,
@@ -85,7 +86,7 @@ describe('design schema 3', () => {
 
   it('a design from a newer format than this build reads is still refused', () => {
     const d = alertWith({})
-    ;(d as { schema: number }).schema = 5
+    ;(d as { schema: number }).schema = MAX_DESIGN_SCHEMA + 1
     expect(validateDesign(d)).toMatch(/newer Ferrocast/)
   })
 

@@ -31,6 +31,8 @@ import {
   Warning,
 } from '@phosphor-icons/react'
 import {
+  DEFAULT_TEXT_LINES,
+  DEFAULT_TEXT_WIDTH,
   EVENT_LABEL,
   GRAPHIC_IDS,
   KNOWN_VARS,
@@ -47,6 +49,8 @@ import {
   type Media,
   type RenderedAlert,
   type Platform,
+  type TextLines,
+  type TextWidth,
 } from '@ferrocast/api'
 import { DESIGN_FONTS, GOOGLE_FONTS, SYSTEM_FONTS } from '@ferrocast/overlays'
 import { DesignStage } from './DesignStage'
@@ -953,6 +957,7 @@ function TextLook({
         ]}
         onChange={(v) => set({ font: { ...look.font, size: Number(v) } })}
       />
+      <TextBoxControls look={look} set={set} />
       <Group label="Colour for the name and amount">
         <div className="flex flex-wrap gap-2">
           {SWATCHES.map(([c, name]) => (
@@ -1013,6 +1018,54 @@ function TextLook({
           />
         </>
       )}
+    </>
+  )
+}
+
+function TextBoxControls({ look, set }: { look: AlertLook; set: SetLook }) {
+  const widthValue = look.text_width ?? DEFAULT_TEXT_WIDTH
+  const linesValue = String(look.text_lines ?? DEFAULT_TEXT_LINES) as '1' | '2' | '3'
+  return (
+    <>
+      <div className="flex flex-col gap-2">
+        <div className="inline-flex items-center gap-1 text-[14.5px] font-medium text-text-2">
+          <span>Text width</span>
+          <InfoTip label="About text width and lines">
+            Sets how wide the headline box grows and how many lines it keeps. Longer headlines
+            shrink to fit first, then cut off extra message words while keeping viewer names whole.
+          </InfoTip>
+        </div>
+        <Segmented<TextWidth>
+          label="Text width"
+          size="sm"
+          even
+          value={widthValue}
+          options={[
+            { value: 'narrow', label: 'Narrow' },
+            { value: 'normal', label: 'Normal' },
+            { value: 'wide', label: 'Wide' },
+          ]}
+          onChange={(v) => set({ text_width: v === DEFAULT_TEXT_WIDTH ? undefined : v })}
+        />
+      </div>
+      <div className="flex flex-col gap-2">
+        <span className="text-[14.5px] font-medium text-text-2">Lines</span>
+        <Segmented<'1' | '2' | '3'>
+          label="Lines"
+          size="sm"
+          even
+          value={linesValue}
+          options={[
+            { value: '1', label: '1' },
+            { value: '2', label: '2' },
+            { value: '3', label: '3' },
+          ]}
+          onChange={(v) => {
+            const n = Number(v) as TextLines
+            set({ text_lines: n === DEFAULT_TEXT_LINES ? undefined : n })
+          }}
+        />
+      </div>
     </>
   )
 }

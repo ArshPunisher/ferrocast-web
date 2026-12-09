@@ -9,6 +9,8 @@ import {
   FX_PRESETS,
   GRAPHIC_IDS,
   TEXT_ANIMS,
+  TEXT_LINES,
+  TEXT_WIDTHS,
   Template,
   baseLook,
   checkCss,
@@ -36,6 +38,7 @@ import {
   WIDGET_ANIMS,
   WIDGET_SHADOWS,
   validateDesign,
+  validateLook,
   validateLabelConfig,
   validateRule,
   validateLayer,
@@ -1602,5 +1605,122 @@ describe('validateWidgetStyle extended fields', () => {
         new RegExp(`^config\\.style\\.${key}:`),
       )
     }
+  })
+})
+
+describe('alert text_width & text_lines (4.2 schema 5)', () => {
+  it('validates text_width and text_lines bounds cleanly', () => {
+    for (const w of [undefined, ...TEXT_WIDTHS]) {
+      for (const n of [undefined, ...TEXT_LINES]) {
+        const l = baseLook()
+        if (w !== undefined) l.text_width = w
+        if (n !== undefined) l.text_lines = n
+        expect(validateLook('look', l)).toBeNull()
+      }
+    }
+
+    for (const badW of ['huge', 'extra_wide', '', null, 42]) {
+      const l = baseLook()
+      ;(l as unknown as { text_width: unknown }).text_width = badW
+      expect(validateLook('look', l)).toMatch(/^look\.text_width:/)
+    }
+
+    for (const badN of [0, 4, -1, 1.5, NaN, null, '2']) {
+      const l = baseLook()
+      ;(l as unknown as { text_lines: unknown }).text_lines = badN
+      expect(validateLook('look', l)).toBe('look.text_lines: must be 1 to 3.')
+    }
+  })
+
+  it('requires schema 5 only when text_width or text_lines is non-default (events or platform_events)', () => {
+    const d = newAlertDesign('Box')
+    if (d.kind !== 'alert') throw new Error('expected alert')
+    const look = d.content.events.follow!.variations[0]!.look
+
+    expect(requiredDesignSchema(d)).toBe(1)
+
+    look.text_width = 'normal'
+    look.text_lines = 2
+    expect(requiredDesignSchema(d)).toBe(1)
+
+    look.text_width = 'narrow'
+    expect(requiredDesignSchema(d)).toBe(5)
+
+    look.text_width = 'normal'
+    look.text_lines = 3
+    expect(requiredDesignSchema(d)).toBe(5)
+
+    // Restoring defaults drops back to earlier schema (4 if user graphic, 1 otherwise).
+    look.text_lines = 2
+    look.media = { kind: 'graphic', ref: null, graphic: 'spark-buddy' }
+    expect(requiredDesignSchema(d)).toBe(4)
+    look.text_width = 'wide'
+    expect(requiredDesignSchema(d)).toBe(5)
+
+    // Platform override non-default text_lines also triggers schema 5 even if base events are default.
+    look.media = { kind: 'emblem', ref: null }
+    delete look.text_width
+    delete look.text_lines
+    const platVar = structuredClone(d.content.events.follow!.variations[0]!)
+    platVar.look.text_lines = 1
+    d.content.platform_events = { twitch: { follow: { variations: [platVar] } } }
+    expect(requiredDesignSchema(d)).toBe(5)
+  })
+
+  it('omits default text_width / text_lines on renderOnto, intoUser, and demo update', async () => {
+    const d = newAlertDesign('OmitDefaults')
+    if (d.kind !== 'alert') throw new Error('expected alert')
+    const v = d.content.events.follow!.variations[0]!
+    v.look.text_width = 'normal'
+    v.look.text_lines = 2
+
+    const userCopy = intoUser(d, 'mine', { type: 'scratch', from: null }, 10)
+    if (userCopy.kind !== 'alert') throw new Error('expected alert')
+    const copyLook = userCopy.content.events.follow!.variations[0]!.look
+    expect('text_width' in copyLook).toBe(false)
+    expect('text_lines' in copyLook).toBe(false)
+    expect(userCopy.schema).toBe(1)
+
+    const ev = designSample('follow')!
+    const rule = defaultRules()[0]!
+    const rendered = renderOnto(
+      renderAlert('a1', rule, newVariation('v1', 'v1'), ev),
+      userCopy,
+      'follow',
+      v,
+      ev,
+    )
+    expect('text_width' in rendered.design!.look).toBe(false)
+    expect('text_lines' in rendered.design!.look).toBe(false)
+
+    // Demo save strips defaults when set to Normal/2 and bumps schema 5 when changed.
+    const demo = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    const api = new FerroClient({
+      base: demo.base,
+      token: DEMO_TOKEN,
+      fetch: demo.fetch,
+      sleep: async () => {},
+    })
+    const created = await api.createDesign(d)
+    if (created.kind !== 'alert') throw new Error('expected alert')
+    expect('text_width' in created.content.events.follow!.variations[0]!.look).toBe(false)
+    expect('text_lines' in created.content.events.follow!.variations[0]!.look).toBe(false)
+
+    created.content.events.follow!.variations[0]!.look.text_width = 'wide'
+    created.content.events.follow!.variations[0]!.look.text_lines = 1
+    const updated = await api.saveDesign(created, created.updated_at)
+    if (updated.kind !== 'alert') throw new Error('expected alert')
+    expect(updated.schema).toBe(5)
+    expect(updated.content.events.follow!.variations[0]!.look.text_width).toBe('wide')
+    expect(updated.content.events.follow!.variations[0]!.look.text_lines).toBe(1)
+
+    updated.content.events.follow!.variations[0]!.look.text_width = 'normal'
+    updated.content.events.follow!.variations[0]!.look.text_lines = 2
+    const resetSaved = await api.saveDesign(updated, updated.updated_at)
+    if (resetSaved.kind !== 'alert') throw new Error('expected alert')
+    expect(resetSaved.schema).toBe(1)
+    expect('text_width' in resetSaved.content.events.follow!.variations[0]!.look).toBe(false)
+    expect('text_lines' in resetSaved.content.events.follow!.variations[0]!.look).toBe(false)
+    demo.dispose()
   })
 })

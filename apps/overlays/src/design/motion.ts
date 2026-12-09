@@ -4,6 +4,7 @@
 // animation.
 
 import type { AnimIn, AnimOut, TextAnim } from '@ferrocast/api/types'
+import { graphemes, isComplexShapingWord } from './text-fit'
 
 type Frames = Keyframe[]
 
@@ -143,7 +144,8 @@ export function appendSplitWords(
     w.className = wordClass
     if (opts.dataIndex) w.dataset.i = String(i)
     if (letters) {
-      for (const c of Array.from(p)) {
+      const units = isComplexShapingWord(p) ? [p] : graphemes(p)
+      for (const c of units) {
         const ch = document.createElement('span')
         ch.className = 'ch'
         ch.textContent = c

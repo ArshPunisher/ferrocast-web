@@ -5,14 +5,20 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FerroClient, baseLook, newAlertDesign, type Design } from '@ferrocast/api'
+import {
+  FerroClient,
+  baseLook,
+  newAlertDesign,
+  type AlertDesign,
+  type Design,
+} from '@ferrocast/api'
 import { BUILTINS } from '@ferrocast/designs'
 import { DEMO_TOKEN, DemoEngine } from '@ferrocast/api/demo'
 import { Toaster } from '@ferrocast/ui'
 import { useLive } from '../lib/store'
 import { newCustomRule } from '../lib/custom-rules'
 import { AlertsEditor } from './AlertsEditor'
-import { Designer } from './Designer'
+import { AlertDesigner, Designer, useDesignSave } from './Designer'
 
 // The preview stage, the timeline, the layout and motion editors draw a lot and take no part in saving:
 // they are left blank so these tests spend their time on the save and revision code.
@@ -586,5 +592,158 @@ describe('AlertDesigner: resizable side drawers', () => {
       root = null
       host.remove()
     }
+  })
+})
+
+describe('AlertDesigner: save omission & key-order-independent dirty (regressions #7 & #8)', () => {
+  let root: Root | null = null
+  let engine: DemoEngine | null = null
+  const origMatchMedia = window.matchMedia
+
+  beforeEach(() => {
+    window.matchMedia = (() => ({
+      matches: false,
+      media: '',
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0, setupDone: true, designs: BUILTINS })
+  })
+
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    engine?.dispose()
+    engine = null
+    document.body.innerHTML = ''
+    localStorage.clear()
+    useLive.setState({ conn: null, connectors: null, status: null, queue: null, resyncs: 0 })
+    window.matchMedia = origMatchMedia
+    vi.restoreAllMocks()
+  })
+
+  it('useDesignSave sends stripped candidate (omits default text_width/text_lines) on PUT (regression #7)', async () => {
+    const client = new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
+    const created = (await client.createDesign(newAlertDesign('StripPutTest'))) as AlertDesign
+    const draft = structuredClone(created)
+    draft.content.events.follow!.variations[0]!.look.text_width = 'normal'
+    draft.content.events.follow!.variations[0]!.look.text_lines = 2
+
+    const saveSpy = vi.spyOn(client, 'saveDesign')
+    const onSaved = vi.fn()
+    let doSave!: (d: Design) => Promise<Design | undefined>
+
+    useLive.setState({
+      conn: { mode: 'local', client, socket: () => null } as never,
+      status: await client.status(),
+      resyncs: 0,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    const Harness = () => {
+      const { save } = useDesignSave(created, onSaved, async () => undefined)
+      doSave = save
+      return null
+    }
+    await act(async () => {
+      root!.render(
+        <>
+          <Harness />
+          <Toaster />
+        </>,
+      )
+    })
+
+    await act(async () => {
+      await doSave(draft)
+    })
+    expect(saveSpy).toHaveBeenCalledTimes(1)
+    const sent = saveSpy.mock.calls[0]![0] as AlertDesign
+    const sentLook = sent.content.events.follow!.variations[0]!.look
+    expect('text_width' in sentLook).toBe(false)
+    expect('text_lines' in sentLook).toBe(false)
+    expect(onSaved).toHaveBeenCalledTimes(1)
+    expect(onSaved.mock.calls[0]![1]).toBe(draft)
+  })
+
+  it('dirty stays false when toggling Narrow -> Normal -> Narrow on a Rust-ordered loaded design (regression #8)', async () => {
+    const client = new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
+    const base = newAlertDesign('RustOrder') as AlertDesign
+    const baseLookVal = base.content.events.follow!.variations[0]!.look
+    base.content.events.follow!.variations[0]!.look = {
+      layout: baseLookVal.layout,
+      frame: baseLookVal.frame,
+      media: baseLookVal.media,
+      media_size: baseLookVal.media_size,
+      text_width: 'narrow',
+      font: baseLookVal.font,
+      colors: baseLookVal.colors,
+      plate: baseLookVal.plate,
+      shadow: baseLookVal.shadow,
+      outline: baseLookVal.outline,
+      offsets: baseLookVal.offsets,
+      anim: baseLookVal.anim,
+      ...(baseLookVal.motion !== undefined ? { motion: baseLookVal.motion } : {}),
+      sound: baseLookVal.sound,
+      tts: baseLookVal.tts,
+      title: baseLookVal.title,
+      body: baseLookVal.body,
+      duration_ms: baseLookVal.duration_ms,
+      brand: baseLookVal.brand,
+      css: baseLookVal.css,
+    }
+    const created = (await client.createDesign(base)) as AlertDesign
+
+    useLive.setState({
+      conn: { mode: 'local', client, socket: () => null } as never,
+      status: await client.status(),
+      resyncs: 0,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <>
+          <AlertDesigner
+            design={created}
+            onSaved={() => {}}
+            onReload={async () => {}}
+            alerts={{
+              event: 'follow',
+              liveId: null,
+              adopt: async () => {},
+              apply: async () => {},
+              rules: await client.alertRules(),
+              onRules: () => {},
+              onRuleSaved: () => {},
+              media: [],
+            }}
+          />
+          <Toaster />
+        </>,
+      )
+    })
+    await flushTicks(60, () => !!host.querySelector('[role="tab"]'))
+    const textTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
+      (b) => b.textContent?.trim() === 'Text',
+    )!
+    await act(async () => textTab.click())
+
+    const wGroup = host.querySelector<HTMLElement>('[role="radiogroup"][aria-label="Text width"]')!
+    const pick = (label: string) =>
+      [...wGroup.querySelectorAll('label')]
+        .find((l) => l.textContent?.trim() === label)!
+        .querySelector<HTMLInputElement>('input[type="radio"]')!
+
+    expect(button(host, 'Save')!.disabled).toBe(true)
+    await act(async () => pick('Normal').click())
+    expect(button(host, 'Save')!.disabled).toBe(false)
+    await act(async () => pick('Narrow').click())
+    expect(button(host, 'Save')!.disabled).toBe(true)
+    expect(button(host, 'Discard')!.disabled).toBe(true)
   })
 })

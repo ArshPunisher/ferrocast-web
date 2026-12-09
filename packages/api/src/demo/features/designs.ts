@@ -15,6 +15,7 @@ import {
   remapMedia,
   renderOnto,
   requiredDesignSchema,
+  stripDefaultTextBox,
   validateDesign,
   validateLayout,
 } from '../../design'
@@ -346,9 +347,10 @@ export class DemoDesigns {
     } as Design
     saved.schema = requiredDesignSchema(saved)
     this.check(saved)
-    this.mine[i] = saved
-    this.refreshFollowing(saved)
-    return clone(saved)
+    const clean = stripDefaultTextBox(saved)
+    this.mine[i] = clean
+    this.refreshFollowing(clean)
+    return clone(clean)
   }
 
   private remove(id: string): void {
@@ -640,7 +642,7 @@ export class DemoDesigns {
       designs.map((x, i) => [x.id, `d${i + 1}`]),
     )
     const out = designs.map((x) => {
-      const c = remapMedia(x, remap)
+      const c = stripDefaultTextBox(remapMedia(x, remap))
       c.id = ids[x.id] ?? x.id
       c.built_in = false
       c.branded = false

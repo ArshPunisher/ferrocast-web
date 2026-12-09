@@ -415,7 +415,7 @@ describe('built-in designs cloud store export', () => {
     expect(mixedPack.item.alert_events).toEqual(['follow', 'superchat'])
   })
 
-  it('derives min_app_version from requiredDesignSchema (1..4) and rejects invalid inputs', () => {
+  it('derives min_app_version from requiredDesignSchema (1..5) and rejects invalid inputs', () => {
     const sample = BUILTINS[0]!
     expect(minAppVersionForBuiltin(sample)).toBe('1.0.0')
 
@@ -442,6 +442,12 @@ describe('built-in designs cloud store export', () => {
 
     const charAlert = BUILTINS.find((d) => d.id === DEFAULT_ALERT_ID)!
     expect(minAppVersionForBuiltin(charAlert)).toBe('4.1.2')
+
+    const v5Alert = structuredClone(BUILTINS.find((d) => d.kind === 'alert')!)
+    if (v5Alert.kind === 'alert') {
+      v5Alert.content.events.follow!.variations[0]!.look.text_width = 'wide'
+      expect(minAppVersionForBuiltin(v5Alert)).toBe('4.2.0')
+    }
 
     const badGraphicAlert = structuredClone(BUILTINS.find((d) => d.kind === 'alert')!)
     if (badGraphicAlert.kind === 'alert') {

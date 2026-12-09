@@ -3,6 +3,7 @@
 // change; every click is a step of its own.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { sameJson } from './json-equal'
 
 export interface History<T> {
   value: T
@@ -37,8 +38,7 @@ export function useHistory<T>(initial: T): History<T> {
     lastMerged.current = opts.merge === true
     setState((s) => {
       const value = typeof next === 'function' ? (next as (p: T) => T)(s.present) : next
-      if (Object.is(value, s.present) || JSON.stringify(value) === JSON.stringify(s.present))
-        return s
+      if (Object.is(value, s.present) || sameJson(value, s.present)) return s
       if (merge && s.past.length > 0) return { past: s.past, present: value, future: [] }
       return { past: [...s.past, s.present].slice(-MAX_STEPS), present: value, future: [] }
     })
@@ -92,7 +92,7 @@ export function useUndoKeys(h: { undo: () => void; redo: () => void }, enabled =
       if (!(e.metaKey || e.ctrlKey) || e.altKey) return
       const t = e.target as HTMLElement | null
       const typing = !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
-      if (typing && (t as HTMLInputElement).type !== 'range') return
+      if (typing && !/^(range|radio|checkbox)$/i.test((t as HTMLInputElement).type)) return
       const k = e.key.toLowerCase()
       if (k === 'z' && !e.shiftKey) {
         e.preventDefault()

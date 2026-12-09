@@ -1140,6 +1140,9 @@ export type PlayableSound =
 export type LegacySound = 'chime' | 'coin' | 'whoosh' | 'boing' | 'bass'
 export type BuiltinSound = 'none' | PlayableSound | LegacySound
 export type BrandSpot = 'corner' | 'divider' | 'watermark' | 'notch' | 'badge' | 'edge'
+export type TextWidth = 'narrow' | 'normal' | 'wide'
+export type TextLines = 1 | 2 | 3
+export type DesignSchema = 1 | 2 | 3 | 4 | 5
 /** Ferrocast's own drawn characters an alert look may show (`media.graphic`). */
 export type GraphicId =
   | 'spark-buddy'
@@ -1180,6 +1183,10 @@ export interface AlertLook {
   offsets: { text_x: number; text_y: number; media_x: number; media_y: number }
   title: string
   body: string
+  /** 4.2: width cap for the headline box (`"normal"` default, omitted when default; non-default bumps schema to 5). */
+  text_width?: TextWidth | undefined
+  /** 4.2: maximum headline lines before ellipsis (`2` default, omitted when default; non-default bumps schema to 5). */
+  text_lines?: TextLines | undefined
   font: {
     family: string
     source: 'bundled' | 'google' | 'system'
@@ -1255,7 +1262,7 @@ export interface WidgetContent {
 }
 
 interface DesignBase {
-  schema: 1 | 2 | 3 | 4
+  schema: DesignSchema
   id: string
   name: string
   description: string

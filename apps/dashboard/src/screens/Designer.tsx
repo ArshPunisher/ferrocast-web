@@ -42,8 +42,10 @@ import {
   hasAmount,
   isDesignChanged,
   looksFor,
+  omitDefaultTextBox,
   previewAlert,
   stripBrand,
+  stripDefaultTextBox,
   validateDesign,
   type AlertDesign,
   type AlertLook,
@@ -142,6 +144,7 @@ import { BrandChip } from '../components/design/brand-chip'
 import { StaleNotice } from '../components/design/StaleNotice'
 import { SceneDesigner, WidgetDesigner } from '../components/design/LayoutDesigners'
 import { useHistory, useUndoKeys, type History } from '../lib/history'
+import { sameJson } from '../lib/json-equal'
 import { useAction, useClient, useMediaQuery, useResource } from '../lib/hooks'
 import { go, href, leaveTo } from '../lib/router'
 import { galleryTab } from '../components/design/gallery'
@@ -204,7 +207,7 @@ export function applySavedDraft<T extends Design>(
   sent: Design,
 ): void {
   if (saved.kind !== sent.kind) return
-  if (JSON.stringify(currentDraft) === JSON.stringify(sent)) {
+  if (sameJson(currentDraft, sent)) {
     h.reset(saved as T)
     return
   }
@@ -238,10 +241,11 @@ export function useDesignSave(
     /** Apply: make the copy live first, and open it after (the editor is replaced when it opens). */
     opts: { holdAdopt?: boolean } = {},
   ): Promise<Design | undefined> => {
-    // A built-in's copy drops the Ferrocast mark layers before it's checked and saved.
-    const candidate = design.built_in
-      ? { ...stripBrand(draft), built_in: false, branded: false }
-      : draft
+    // A built-in's copy drops the Ferrocast mark layers before it's checked and saved;
+    // default text_width / text_lines are omitted on save to match engine serialization.
+    const candidate = stripDefaultTextBox(
+      design.built_in ? { ...stripBrand(draft), built_in: false, branded: false } : draft,
+    )
     const problem = validateDesign(candidate)
     if (problem) {
       toast({ tone: 'error', message: 'This design can’t be saved yet.', hint: problem })
@@ -270,7 +274,7 @@ export function useDesignSave(
       async () => {
         try {
           // The copy this editor loaded: a design changed since is refused, nothing written.
-          return await client.saveDesign(draft, design.updated_at)
+          return await client.saveDesign(candidate, design.updated_at)
         } catch (e) {
           if (!isDesignChanged(e)) throw e
           changed = true
@@ -435,7 +439,7 @@ export function AlertDesigner({
     onReload,
     alerts.adopt,
   )
-  const dirty = JSON.stringify(draft) !== JSON.stringify(design)
+  const dirty = !sameJson(draft, design)
   useEffect(() => {
     if (!dirty) setMovedCount(0)
   }, [dirty])
@@ -552,7 +556,10 @@ export function AlertDesigner({
     }, opts)
   const setLook: SetLook = (patch, opts) =>
     editVariations(
-      (vs) => vs.map((v, i) => (i === index ? { ...v, look: { ...v.look, ...patch } } : v)),
+      (vs) =>
+        vs.map((v, i) =>
+          i === index ? { ...v, look: omitDefaultTextBox({ ...v.look, ...patch }) } : v,
+        ),
       opts,
     )
   const addVariation = () => {
@@ -801,7 +808,9 @@ export function AlertDesigner({
   const resetToDefault = () => {
     if (!resetLook || !resetSource) return
     editVariations((vs) =>
-      vs.map((v, i) => (i === index ? { ...v, look: { ...resetLook, brand: v.look.brand } } : v)),
+      vs.map((v, i) =>
+        i === index ? { ...v, look: omitDefaultTextBox({ ...resetLook, brand: v.look.brand }) } : v,
+      ),
     )
     toast({
       tone: 'ok',
