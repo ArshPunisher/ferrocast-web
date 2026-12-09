@@ -163,6 +163,34 @@ describe('the account plan line', () => {
       }),
     ).toBe('Never ends.')
   })
+
+  it('treats legacy plan/gateway/id comp payloads without source or renews as Ends, never Renews', () => {
+    const future = Date.UTC(2027, 5, 20, 12)
+    expect(
+      accountPlanLine({
+        plan: 'comp',
+        cancel_at_period_end: false,
+        current_end: future,
+        access_until: future,
+      }),
+    ).toMatch(/^Ends .*2027\.$/)
+    expect(
+      accountPlanLine({
+        gateway: 'comp',
+        cancel_at_period_end: false,
+        current_end: null,
+        access_until: future,
+      }),
+    ).toMatch(/^Ends .*2027\.$/)
+    expect(
+      accountPlanLine({
+        subscription_id: 'comp_legacy_01',
+        cancel_at_period_end: false,
+        current_end: future,
+        access_until: null,
+      }),
+    ).toMatch(/^Ends .*2027\.$/)
+  })
 })
 
 describe('the PC plan renewal line', () => {

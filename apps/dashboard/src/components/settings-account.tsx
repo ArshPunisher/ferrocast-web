@@ -228,6 +228,9 @@ function toPlan() {
 export interface PlanDateLike {
   status?: string | null
   source?: string | null
+  plan?: string | null
+  gateway?: string | null
+  subscription_id?: string | null
   renews?: boolean
   cancel_at_period_end: boolean
   access_until: number | null
@@ -254,7 +257,13 @@ export function accountPlanLine(p: PlanDateLike): string {
     const until = futureDay(end, now)
     return until ? `Renewal is being retried. On until ${until}.` : ''
   }
-  if (p.renews === false || p.source === 'grant') {
+  if (
+    p.renews === false ||
+    p.source === 'grant' ||
+    p.plan === 'comp' ||
+    p.gateway === 'comp' ||
+    p.subscription_id?.startsWith('comp_')
+  ) {
     const until = futureDay(end, now)
     return until ? `Ends ${until}.` : ''
   }
