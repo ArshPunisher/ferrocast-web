@@ -504,5 +504,126 @@ test.describe('Community Theme Store (R37)', () => {
       expect(a).toBeLessThanOrEqual(1)
       await expect(text).toHaveAccessibleName(/value/i)
     })
+
+    test('4.2 cloud store: core deduping, slim hints, cached/offline notices, and pulled packs at 375px + axe', async ({
+      page,
+    }) => {
+      await open(page, 'store', 'autoplay=0&latency=0')
+      await expect(page.getByTestId('store-card-aurora-pulse')).toBeVisible()
+
+      // 1) core: true items are deduped from Store cards & counts; slim preview hints still drive detail tiles.
+      await page.evaluate(async () => {
+        const d = window.__ferrocastDemo!
+        const res = await d.fetch('/api/v1/designs', {
+          headers: { authorization: 'Bearer demo-session' },
+        })
+        const list = (await res.json()) as { id: string }[]
+        const forge = list.find((x) => x.id === 'builtin.forge')!
+        d.addCoreStoreItem(forge as never)
+        d.setStorePreviewHints('aurora-pulse', {
+          scenes_hint: 5,
+          has_alerts: true,
+          omitDesign: true,
+        })
+      })
+      await page.getByRole('button', { name: 'Refresh catalog' }).click()
+      await expect(page.getByTestId('store-card-builtin.forge')).toHaveCount(0)
+      await expect(
+        page
+          .getByRole('group', { name: 'Store categories' })
+          .getByRole('button', { name: /^All\b/ }),
+      ).toContainText('11')
+
+      await page
+        .getByTestId('store-card-aurora-pulse')
+        .getByRole('button', { name: 'Preview' })
+        .click()
+      const detail = page.getByTestId('store-item-detail')
+      await expect(detail.getByText('5 scenes')).toBeVisible()
+      await expect(detail.getByTestId('store-get-tile').filter({ hasText: 'Alerts' })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(detail).toBeHidden()
+
+      // 2) Install -> pull -> warning banner + installed row notice + keyboard Uninstall at 375px + axe.
+      await page
+        .getByTestId('store-card-aurora-pulse')
+        .getByRole('button', { name: 'Install' })
+        .click()
+      await expect(page.getByTestId('installed-row-aurora-pulse')).toBeVisible()
+      await page.evaluate(() => {
+        window.__ferrocastDemo?.pullStoreItem('aurora-pulse', 'Removed due to a shader bug')
+      })
+      await page.getByRole('button', { name: 'Refresh catalog' }).click()
+
+      const pulledBanner = page.getByTestId('store-pulled-banner')
+      await expect(pulledBanner).toBeVisible()
+      await expect(pulledBanner).toContainText('Aurora Pulse')
+      await expect(pulledBanner).toContainText('Removed due to a shader bug')
+      const row = page.getByTestId('installed-row-aurora-pulse')
+      await expect(row).toContainText('Removed from Store')
+      await expect(row).toContainText('Removed due to a shader bug')
+
+      await page.setViewportSize({ width: 375, height: 812 })
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          ),
+        )
+        .toBe(false)
+      const axe = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa'])
+        .exclude('[data-overlay-preview]')
+        .analyze()
+      expect(
+        axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'),
+      ).toEqual([])
+
+      const uninstallBtn = pulledBanner.getByRole('button', { name: 'Uninstall Aurora Pulse' })
+      await uninstallBtn.focus()
+      await page.keyboard.press('Enter')
+      await expect(pulledBanner).toHaveCount(0)
+      await expect(page.getByTestId('installed-row-aurora-pulse')).toHaveCount(0)
+
+      // 3) source: 'cache' shows quiet cached banner while keeping cards browsable; Try again fails cleanly.
+      await page.evaluate(() => {
+        window.__ferrocastDemo?.setStoreSource('cache', {
+          code: 'store_unreachable',
+          message: 'Offline.',
+        })
+      })
+      await page.evaluate(() => {
+        location.hash = '#/home'
+      })
+      await page.evaluate(() => {
+        location.hash = '#/store'
+      })
+      await expect(page.getByTestId('store-cached-banner')).toBeVisible()
+      await expect(page.getByTestId('store-card-tracer-grid')).toBeVisible()
+      await page
+        .getByTestId('store-cached-banner')
+        .getByRole('button', { name: 'Try again' })
+        .click()
+      await expect(page.getByRole('alert')).toBeVisible()
+      await expect(page.getByTestId('store-card-tracer-grid')).toBeVisible()
+
+      // 4) source: 'bundled' offline shows quiet day-0 offline banner (no filter mismatch).
+      await page.evaluate(() => {
+        window.__ferrocastDemo?.setStoreSource('bundled', {
+          code: 'store_unreachable',
+          message: 'Offline.',
+        })
+        location.hash = '#/home'
+      })
+      await page.evaluate(() => {
+        location.hash = '#/store'
+      })
+      await expect(page.getByTestId('store-offline-banner')).toBeVisible()
+      await expect(page.getByText('No store items match that search')).toHaveCount(0)
+
+      await page.evaluate(() => {
+        window.__ferrocastDemo?.setStoreSource('cloud', null)
+      })
+    })
   })
 })
