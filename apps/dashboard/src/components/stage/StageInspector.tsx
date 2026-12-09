@@ -386,14 +386,18 @@ export function StageInspector({
       aria-label="Inspector"
       style={{ width: `${resize.width}px`, maxWidth: `${resize.maxWidth}px` }}
       className={cx(
-        'relative flex min-h-0 shrink-0 flex-col rounded-panel border border-line bg-surface-1 shadow-1',
+        'fc-scroll fc-scroll-stable relative flex min-h-0 shrink-0 flex-col overflow-y-auto rounded-panel border border-line bg-surface-1 p-3.5 shadow-1',
         className,
       )}
     >
-      <ResizeHandle {...resize.handleProps} label="Resize inspector" className="sm:flex" />
-      <div className="fc-scroll fc-scroll-stable flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3.5">
-        {content}
+      <div className="sticky top-1/2 z-20 -mx-3.5 h-0 shrink-0 self-stretch">
+        <ResizeHandle
+          {...resize.handleProps}
+          label="Resize inspector"
+          className="fc-inspector-resize sm:flex"
+        />
       </div>
+      {content}
     </aside>
   )
 }

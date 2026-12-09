@@ -101,6 +101,95 @@ test.describe('Overlay editor layout, single scroller, Unsaved bar and steady ca
       })
   })
 
+  test('desktop 1440x900 Style tab keeps strictly one inspector scroller, sticky footer anchored, and resize handle unclipped while scrolled', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await open(page, 'overlays/ov-main')
+    await settled(page)
+
+    await page
+      .locator('[data-canvas-surface]')
+      .getByRole('button', { name: /^Goal widget/ })
+      .click()
+
+    const insp = page.getByRole('complementary', { name: 'Inspector' })
+    await insp.getByRole('tab', { name: 'Style' }).click()
+    await insp.getByRole('button', { name: 'Box', exact: true }).click()
+    await insp.getByRole('button', { name: 'Bar', exact: true }).click()
+    await insp.getByRole('button', { name: 'Motion', exact: true }).click()
+    await settled(page)
+
+    const auditAtScroll = (targetScrollTop: number) =>
+      page.evaluate((st) => {
+        const aside = document.querySelector<HTMLElement>('aside[aria-label="Inspector"]')
+        if (!aside) return { ready: false }
+        aside.scrollTop = st
+        const hasInnerScroller = [...aside.querySelectorAll('*')].some((el) => {
+          const s = getComputedStyle(el)
+          return (
+            (s.overflowY === 'auto' || s.overflowY === 'scroll') &&
+            el.scrollHeight > el.clientHeight + 1
+          )
+        })
+        const saveBtn = [...aside.querySelectorAll<HTMLButtonElement>('button')].find(
+          (b) => b.textContent?.trim() === 'Save as my theme',
+        )
+        const footer = saveBtn?.parentElement ?? null
+        const handle = aside.querySelector<HTMLElement>('[role="separator"]')
+        const asideRect = aside.getBoundingClientRect()
+        const footerRect = footer?.getBoundingClientRect() ?? null
+        const saveRect = saveBtn?.getBoundingClientRect() ?? null
+        const handleRect = handle?.getBoundingClientRect() ?? null
+        return {
+          ready: Boolean(footer && saveBtn && handle),
+          inspOverflowY: getComputedStyle(aside).overflowY,
+          inspNestedScrollers: hasInnerScroller,
+          overflowsVertically: aside.scrollHeight > aside.clientHeight + 20,
+          noHorizontalOverflow: aside.scrollWidth <= aside.clientWidth + 1,
+          scrollTop: aside.scrollTop,
+          footerAnchoredToAsideBottom: Boolean(
+            footerRect && Math.abs(footerRect.bottom - (asideRect.bottom - 1)) <= 2,
+          ),
+          saveFitsInsideAside: Boolean(
+            saveRect && saveRect.top >= asideRect.top && saveRect.bottom <= asideRect.bottom - 4,
+          ),
+          handleUnclippedAndVisible: Boolean(
+            handleRect &&
+            handleRect.left >= asideRect.left &&
+            handleRect.top >= asideRect.top &&
+            handleRect.bottom <= asideRect.bottom,
+          ),
+        }
+      }, targetScrollTop)
+
+    await expect
+      .poll(() => auditAtScroll(0))
+      .toMatchObject({
+        ready: true,
+        inspOverflowY: 'auto',
+        inspNestedScrollers: false,
+        overflowsVertically: true,
+        noHorizontalOverflow: true,
+        footerAnchoredToAsideBottom: true,
+        saveFitsInsideAside: true,
+        handleUnclippedAndVisible: true,
+      })
+
+    await expect
+      .poll(() => auditAtScroll(400))
+      .toMatchObject({
+        ready: true,
+        inspOverflowY: 'auto',
+        inspNestedScrollers: false,
+        noHorizontalOverflow: true,
+        scrollTop: 400,
+        footerAnchoredToAsideBottom: true,
+        saveFitsInsideAside: true,
+        handleUnclippedAndVisible: true,
+      })
+  })
+
   test('canvas keeps steady size and Unsaved bar stays anchored with 0 px jump on inspector edits', async ({
     page,
   }) => {

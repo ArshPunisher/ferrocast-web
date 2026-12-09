@@ -1809,6 +1809,9 @@ describe('StageEditor', () => {
     await act(async () => root!.render(<Harness />))
 
     const inspector = host.querySelector<HTMLElement>('aside[aria-label="Inspector"]')!
+    expect(inspector.className).toContain('overflow-y-auto')
+    expect(inspector.className).toContain('fc-scroll')
+    expect(inspector.querySelector('[class*="overflow-y-auto"]')).toBeNull()
     const handle = inspector.querySelector<HTMLElement>(
       '[role="separator"][aria-label="Resize inspector"]',
     )!
