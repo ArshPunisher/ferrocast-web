@@ -438,6 +438,39 @@ describe('widget sandbox runtime (feat/widget-code)', () => {
       { type: 'ferro-custom-widget-error', id: 'w-bad' },
       location.origin,
     )
+
+    const bypasses = [
+      'a{background:url(data:image/png;/*);background:url(https://cdn.ferrocast.com/x.png);b:url(data:image/png;*/)}',
+      'a{background:u\\72l(data:image/png;/*);background:url(https://cdn.ferrocast.com/x.png);b:url(data:image/png;*/)}',
+      'a{background:url(data:image/png;/*)}',
+      'a{content:"/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
+      'a{content:"\\\r\n/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
+      'a{content:"\\\r/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
+      'a{content:"\\\f/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
+    ]
+    for (const css of bypasses) {
+      postSpy.mockClear()
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            type: 'ferro-custom-widget',
+            payload: {
+              widget_id: 'w-css-bypass',
+              html: '<div>ok</div>',
+              css,
+              vars: {},
+              fields: {},
+            },
+          },
+          origin: location.origin,
+          source: window.parent,
+        }),
+      )
+      expect(postSpy, css).toHaveBeenCalledWith(
+        { type: 'ferro-custom-widget-error', id: 'w-css-bypass' },
+        location.origin,
+      )
+    }
     postSpy.mockRestore()
     document.head.replaceChildren()
     document.body.replaceChildren()

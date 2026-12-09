@@ -5,7 +5,7 @@ import bootstrap from '../src/widgets/alert-sandbox-bootstrap.js?raw'
 // The engine serves a copy of this file (ferrocast `crates/server/assets/alert-sandbox-bootstrap.js`)
 // and pins the same hash in `crates/engine/tests/sandbox_bootstrap_pin.rs`. Change both copies
 // together, then update the hash in both tests.
-const BOOTSTRAP_SHA256 = 'ebf0db667de5a1f383f8a0e7ed51a5c722ef8abc82202bed2660b3859cea4806'
+const BOOTSTRAP_SHA256 = '87d9ae4f8bdea127a65877ccfa0e31481c322c849c93fb2436d6ab9b38c01cb1'
 
 /** Runs the frame's bootstrap in this document, standing in for the sandboxed page. */
 function boot(): { send: (payload: unknown, origin?: string) => void; root: HTMLElement } {
@@ -128,6 +128,29 @@ describe('custom alert sandbox bootstrap', () => {
     expect(style.getPropertyValue('--field-sneaky')).toBe('')
     expect(style.getPropertyValue('--field-slash')).toBe('')
     expect(document.getElementById('fc-custom-style')?.textContent).toBe('')
+  })
+
+  it('rejects CSS comment-tokenization bypasses in p.css, <style>, and style=""', () => {
+    const bypasses = [
+      'a{background:url(data:image/png;/*);background:url(https://cdn.ferrocast.com/x.png);b:url(data:image/png;*/)}',
+      'a{background:u\\72l(data:image/png;/*);background:url(https://cdn.ferrocast.com/x.png);b:url(data:image/png;*/)}',
+      'a{background:url(data:image/png;/*)}',
+      'a{content:"/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
+      'a{content:"\\\r\n/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
+      'a{content:"\\\r/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
+      'a{content:"\\\f/*";background:url(https://cdn.ferrocast.com/x.png);b:"*/"}',
+    ]
+    for (const css of bypasses) {
+      const { send, root } = boot()
+      send(
+        payload(`<style>${css}</style><div id="d" style='${css}'>ok</div>`, {
+          css,
+        }),
+      )
+      expect(document.getElementById('fc-custom-style')?.textContent, css).toBe('')
+      expect(root.querySelector('style'), css).toBeNull()
+      expect(root.querySelector('#d')?.hasAttribute('style'), css).toBe(false)
+    }
   })
 
   it('renders once, and only for its own parent', () => {
