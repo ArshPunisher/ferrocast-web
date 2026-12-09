@@ -14,6 +14,13 @@ const PRO_STATUSES: ReadonlySet<string> = new Set<ProView['status']>([
   'expired',
 ])
 
+const RECOVERABLE_STATUSES: ReadonlySet<string> = new Set([
+  'active',
+  'paused',
+  'past_due',
+  'pending',
+])
+
 function toProStatus(s: string | null | undefined, fallback: ProView['status']): ProView['status'] {
   return s && PRO_STATUSES.has(s) ? (s as ProView['status']) : fallback
 }
@@ -50,6 +57,11 @@ export function effectivePro(
     pro: accountPro.active,
     status: toProStatus(accountPro.status, accountPro.active ? 'active' : 'none'),
     plan: accountPro.plan === 'comp' ? null : (accountPro.plan ?? proView.plan),
+    refunded:
+      accountPro.active ||
+      (accountPro.status !== null && RECOVERABLE_STATUSES.has(accountPro.status))
+        ? false
+        : proView.refunded,
     current_end: accountPro.current_end,
     access_until: accountPro.access_until,
     cancel_at_period_end: accountPro.cancel_at_period_end,
