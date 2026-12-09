@@ -13,6 +13,7 @@ import {
   SquaresFour,
 } from '@phosphor-icons/react'
 import {
+  ApiError,
   describeError,
   type EngineAudio,
   type EngineAudioCanvas,
@@ -34,6 +35,7 @@ import {
   Skeleton,
   Switch,
   cx,
+  toast,
 } from '@ferrocast/ui'
 import { LoadError } from '../../Panel'
 import { inDesktopApp } from '../../../lib/external'
@@ -62,10 +64,19 @@ export interface Choice {
   tone: string
 }
 
-/** A name not used yet in the collection. */
+/** A name not used yet in the collection, within the engine's 100-character limit. */
 function freeName(base: string, taken: Set<string>): string {
-  if (!taken.has(base)) return base
-  for (let i = 2; ; i++) if (!taken.has(`${base} ${i}`)) return `${base} ${i}`
+  const chars = [...base.trim()]
+  const stem = chars.slice(0, 100).join('').trimEnd()
+  if (!taken.has(stem)) return stem
+  for (let i = 2; ; i++) {
+    const suffix = ` ${i}`
+    const cand = `${chars
+      .slice(0, Math.max(0, 100 - suffix.length))
+      .join('')
+      .trimEnd()}${suffix}`
+    if (!taken.has(cand)) return cand
+  }
 }
 
 /** The option listing devices, from the entry's candidates (or none). */
@@ -727,6 +738,86 @@ export function soundShareAction(
   return { kind: 'scene', needed: !match.scenes.includes(scene) }
 }
 
+type PairedSoundOutcome =
+  | { ok: true }
+  | { ok: false; stage: 'add' | 'monitor'; soundSource?: string; err: unknown }
+
+/** Adds or reuses a video device's paired microphone source in `scene`, returning any failure instead of hiding it. */
+async function addPairedSound(opts: {
+  api: EngineApi
+  scene: string
+  soundName: string
+  micKind: string
+  micKey: string
+  micVal: unknown
+  sourcesFallback: readonly EngineSourceUse[]
+  audioNow: readonly EngineAudio[]
+  taken: ReadonlySet<string>
+  cameraSourceName: string
+  made: { item: EngineItem; reused?: boolean }
+}): Promise<PairedSoundOutcome> {
+  if (opts.micVal === undefined || opts.micVal === null || opts.micVal === '') {
+    return {
+      ok: false,
+      stage: 'add',
+      err: new ApiError(
+        422,
+        'studio_no_sound_device',
+        `Couldn’t find "${opts.soundName}" in audio devices.`,
+        `Check that ${opts.soundName} is connected.`,
+      ),
+    }
+  }
+  let addedSoundName: string | undefined
+  try {
+    const freshSources = await opts.api.sources().catch(() => null)
+    const knownSources = freshSources ?? opts.sourcesFallback
+    const hasDevice = async (sourceName: string): Promise<boolean> => {
+      const set = await opts.api.settings(sourceName).catch(() => null)
+      const cur = set?.[opts.micKey]
+      return cur !== undefined && cur !== null && String(cur) === String(opts.micVal)
+    }
+    for (const m of knownSources) {
+      if (m.kind !== opts.micKind) continue
+      if (!(await hasDevice(m.name))) continue
+      const onChannel = opts.audioNow.some((a) => a.name === m.name && a.channel !== null)
+      if (!onChannel && !m.scenes.includes(opts.scene)) {
+        await opts.api.addExisting(opts.scene, m.name)
+      }
+      return { ok: true }
+    }
+    for (const a of opts.audioNow) {
+      if (a.kind !== opts.micKind || a.channel === null) continue
+      if (await hasDevice(a.name)) return { ok: true }
+    }
+    // Include the just-created camera name and fresh sources so identical video/mic device names
+    // (e.g. "Owl 4K PRO Camera") never collide with studio_name_taken.
+    const soundTaken = new Set([
+      ...opts.taken,
+      ...knownSources.map((s) => s.name),
+      ...opts.audioNow.map((a) => a.name),
+      ...(opts.made.reused ? [] : [opts.cameraSourceName]),
+      opts.made.item.name,
+    ])
+    const snd = {
+      kind: opts.micKind,
+      name: freeName(opts.soundName, soundTaken),
+      settings: { [opts.micKey]: opts.micVal },
+    }
+    await opts.api.addSource(opts.scene, snd)
+    addedSoundName = snd.name
+    await opts.api.setAudio(snd.name, { monitor: 'me_and_stream' })
+    return { ok: true }
+  } catch (err) {
+    return {
+      ok: false,
+      stage: addedSoundName ? 'monitor' : 'add',
+      ...(addedSoundName ? { soundSource: addedSoundName } : {}),
+      err,
+    }
+  }
+}
+
 /** Loads device settings and global-channel info for sound sources matching the picked kind. */
 function useSoundInventory(
   api: EngineApi,
@@ -1128,6 +1219,7 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
         ),
       )
     }
+    const wantsSound = Boolean(withSound && soundName && micKind && micDev)
     const made = await run(
       'add',
       async () => {
@@ -1140,7 +1232,9 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
       },
       {
         quiet: true,
-        success: (m) => (m.reused ? reusedNote(m.item.name) : `Added ${source.name}.`),
+        ...(wantsSound
+          ? {}
+          : { success: (m) => (m.reused ? reusedNote(m.item.name) : `Added ${source.name}.`) }),
       },
     )
     if (made && !visible) await api.editItem(scene, made.item.id, 'hide').catch(() => undefined)
@@ -1148,35 +1242,51 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
     // Its own sound, in this scene, heard by you and the stream (a console through a capture
     // card is heard like in OBS). A card already used elsewhere brings the sound source it has
     // there (the same one, not the device opened again); else its sound is added new.
-    if (made && withSound && soundName && micKind && micDev) {
+    if (made && wantsSound && soundName && micKind && micDev) {
       const at = micDev.choices.indexOf(soundName)
-      const micVal = micDev.values[at]
-      await run(
+      const micVal = at >= 0 ? micDev.values[at] : undefined
+      const soundRes = await run(
         'add-sound',
-        async () => {
-          try {
-            const mics = (srcs.data ?? []).filter((x) => x.kind === micKind)
-            for (const m of mics) {
-              const set = await api.settings(m.name).catch(() => null)
-              if (set?.[micDev.key] !== micVal) continue
-              if (!m.scenes.includes(scene)) await api.addExisting(scene, m.name)
-              return true
-            }
-            const snd = {
-              kind: micKind,
-              name: freeName(soundName, taken),
-              settings: { [micDev.key]: micVal },
-            }
-            await api.addSource(scene, snd)
-            await api.setAudio(snd.name, { monitor: 'me_and_stream' })
-            return true
-          } catch (err) {
-            setActionError(describeError(err))
-            throw err
-          }
-        },
+        () =>
+          addPairedSound({
+            api,
+            scene,
+            soundName,
+            micKind,
+            micKey: micDev.key,
+            micVal,
+            sourcesFallback: sourcesNow,
+            audioNow: audio.data ?? [],
+            taken,
+            cameraSourceName: source.name,
+            made,
+          }),
         { quiet: true },
       )
+      finish(made, made.item.id)
+      if (soundRes?.ok) {
+        toast({
+          tone: 'ok',
+          message: made.reused ? reusedNote(made.item.name) : `Added ${source.name}.`,
+        })
+      } else {
+        const d = describeError(soundRes?.err)
+        const detail = d.hint ? `${d.message} ${d.hint}` : d.message
+        if (soundRes?.stage === 'monitor' && soundRes.soundSource) {
+          toast({
+            tone: 'error',
+            message: `Added ${made.item.name} and ${soundRes.soundSource}, but couldn’t turn on monitoring.`,
+            hint: `${detail} Turn on monitoring in the mixer if you want to hear it.`,
+          })
+        } else {
+          toast({
+            tone: 'error',
+            message: `Added ${made.item.name}, but its sound couldn’t be added.`,
+            hint: `${detail} Add ${soundName} from Sound → Microphone.`,
+          })
+        }
+      }
+      return
     }
     finish(made, made?.item.id)
   }
