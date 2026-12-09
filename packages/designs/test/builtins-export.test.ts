@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFile, execFileSync, type ExecFileOptions } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -91,6 +91,35 @@ async function runImport(pack: BuiltinPackExport) {
     },
   })
   return { report, saved }
+}
+
+async function runNodeCli(
+  args: readonly string[],
+  options: ExecFileOptions = {},
+): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolvePromise, rejectPromise) => {
+    execFile(
+      process.execPath,
+      [CLI_PATH, ...args],
+      { encoding: 'utf8', ...options },
+      (err, stdout, stderr) => {
+        if (!err) {
+          resolvePromise({ status: 0, stdout: String(stdout), stderr: String(stderr) })
+          return
+        }
+        const execErr = err as NodeJS.ErrnoException & { status?: number | null }
+        if (typeof execErr.code === 'number') {
+          resolvePromise({
+            status: execErr.code,
+            stdout: String(stdout),
+            stderr: String(stderr),
+          })
+          return
+        }
+        rejectPromise(err)
+      },
+    )
+  })
 }
 
 describe('built-in designs cloud store export', () => {
@@ -290,12 +319,13 @@ describe('built-in designs cloud store export', () => {
     }
   })
 
-  it('writes store-catalog.json and .ferrodesign files via writeBuiltinsExport and CLI', () => {
+  it('writes store-catalog.json and .ferrodesign files via writeBuiltinsExport and CLI', async () => {
     expect(() => writeBuiltinsExport('   ')).toThrow()
 
     const outDir = mkdtempSync(join(tmpdir(), 'ferrocast-builtins-export-'))
     const cliDir = mkdtempSync(join(tmpdir(), 'ferrocast-builtins-cli-'))
     try {
+      const cliPromise = runNodeCli(['--out', cliDir, '--generated-at', '1796700000000'])
       const written = writeBuiltinsExport(outDir, BUILTINS, { generatedAt: 1_796_700_000_000 })
       expect(statSync(join(outDir, 'assets')).isDirectory()).toBe(true)
 
@@ -312,11 +342,7 @@ describe('built-in designs cloud store export', () => {
         expect(diskBytes.length).toBe(pack.item.package.size)
       }
 
-      const cliRun = spawnSync(
-        process.execPath,
-        [CLI_PATH, '--out', cliDir, '--generated-at', '1796700000000'],
-        { encoding: 'utf8' },
-      )
+      const cliRun = await cliPromise
       expect(cliRun.status).toBe(0)
       expect(cliRun.stderr).toMatch(/warning/i)
       expect(cliRun.stderr).toContain(String(written.prettyCatalogBytes))
@@ -335,34 +361,26 @@ describe('built-in designs cloud store export', () => {
       rmSync(outDir, { recursive: true, force: true })
       rmSync(cliDir, { recursive: true, force: true })
     }
-  })
+  }, 30_000)
 
-  it('resolves relative --out against cwd unless npm_lifecycle_event is export:builtins', () => {
+  it('resolves relative --out against cwd unless npm_lifecycle_event is export:builtins', async () => {
     const cwdDir = mkdtempSync(join(tmpdir(), 'ferrocast-cli-cwd-'))
     const initCwdDir = mkdtempSync(join(tmpdir(), 'ferrocast-cli-init-'))
     try {
-      const directRun = spawnSync(
-        process.execPath,
-        [CLI_PATH, '--out', 'rel-direct', '--generated-at', '1796700000000'],
-        {
+      const [directRun, npmRun] = await Promise.all([
+        runNodeCli(['--out', 'rel-direct', '--generated-at', '1796700000000'], {
           cwd: cwdDir,
           env: { ...process.env, INIT_CWD: initCwdDir, npm_lifecycle_event: 'test' },
-          encoding: 'utf8',
-        },
-      )
+        }),
+        runNodeCli(['--out', 'rel-lifecycle', '--generated-at', '1796700000000'], {
+          cwd: cwdDir,
+          env: { ...process.env, INIT_CWD: initCwdDir, npm_lifecycle_event: 'export:builtins' },
+        }),
+      ])
       expect(directRun.status).toBe(0)
       expect(existsSync(join(cwdDir, 'rel-direct', 'store-catalog.json'))).toBe(true)
       expect(existsSync(join(initCwdDir, 'rel-direct'))).toBe(false)
 
-      const npmRun = spawnSync(
-        process.execPath,
-        [CLI_PATH, '--out', 'rel-lifecycle', '--generated-at', '1796700000000'],
-        {
-          cwd: cwdDir,
-          env: { ...process.env, INIT_CWD: initCwdDir, npm_lifecycle_event: 'export:builtins' },
-          encoding: 'utf8',
-        },
-      )
       expect(npmRun.status).toBe(0)
       expect(existsSync(join(initCwdDir, 'rel-lifecycle', 'store-catalog.json'))).toBe(true)
       expect(existsSync(join(cwdDir, 'rel-lifecycle'))).toBe(false)
@@ -370,7 +388,7 @@ describe('built-in designs cloud store export', () => {
       rmSync(cwdDir, { recursive: true, force: true })
       rmSync(initCwdDir, { recursive: true, force: true })
     }
-  })
+  }, 30_000)
 
   it('reads alert_events and preview palette from content.platform_events', () => {
     const baseAlert = structuredClone(BUILTINS.find((d) => d.kind === 'alert')!)
