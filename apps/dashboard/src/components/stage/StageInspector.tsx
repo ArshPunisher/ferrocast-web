@@ -312,19 +312,23 @@ export function StageInspector({
         compact={inDrawer}
         liveVars={liveCodeVars}
         testVars={testVarsByWidgetId?.[sel.id] ?? null}
-        onChangeCustom={(nextCustom: WidgetCustom | undefined) => {
+        onChangeCustom={(nextCustom: WidgetCustom | undefined, opts?: { merge?: boolean }) => {
           if (readOnly || isRemote || sel.locked) return
           const nextConfig = { ...sel.config } as typeof sel.config
           if (nextCustom === undefined) delete (nextConfig as { custom?: unknown }).custom
           else (nextConfig as { custom?: WidgetCustom }).custom = nextCustom
-          onUpdate({ ...sel, config: nextConfig } as Widget)
+          onUpdate({ ...sel, config: nextConfig } as Widget, opts)
         }}
         onChangeTestVars={(next) => onChangeWidgetTestVars?.(sel.id, next)}
       />
     ) : null
 
   const positionSection =
-    sel && !lockedBrandOrReadOnly && !unseen && effectiveTab !== 'style' && effectiveTab !== 'code' ? (
+    sel &&
+    !lockedBrandOrReadOnly &&
+    !unseen &&
+    effectiveTab !== 'style' &&
+    effectiveTab !== 'code' ? (
       <div className="border-t border-line pt-3">
         <div className="mb-2 text-[12px] font-semibold text-text-2">Position & size</div>
         <div key={sel.id} className="grid grid-cols-2 gap-2">

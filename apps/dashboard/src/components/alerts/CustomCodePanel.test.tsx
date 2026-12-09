@@ -36,4 +36,36 @@ describe('CustomCodePanel field schema row layout (Problem 11.2)', () => {
     expect(select).not.toBeNull()
     expect(select.selectedOptions[0]?.textContent).toBe('Colour')
   })
+
+  it('clears local field drafts when switching between alert variations', async () => {
+    const v1 = newVariation('v1', '{name}')
+    v1.custom_enabled = true
+    v1.fields = [{ key: 'mode', label: 'Mode', type: 'select', default: 'A', options: ['A', 'B'] }]
+    v1.field_values = { mode: 'A' }
+
+    const v2 = newVariation('v2', '{name}')
+    v2.custom_enabled = true
+    v2.fields = [{ key: 'mode', label: 'Mode', type: 'select', default: 'X', options: ['X', 'Y'] }]
+    v2.field_values = { mode: 'X' }
+
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => root!.render(<CustomCodePanel v={v1} onChange={vi.fn()} />))
+
+    const optsInput = host.querySelector<HTMLInputElement>(
+      '[data-schema-field="mode"] input[id*="-fo-"]',
+    )!
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      setter.call(optsInput, 'A, B, Z')
+      optsInput.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(optsInput.value).toBe('A, B, Z')
+
+    await act(async () => root!.render(<CustomCodePanel v={v2} onChange={vi.fn()} />))
+    const nextOptsInput = host.querySelector<HTMLInputElement>(
+      '[data-schema-field="mode"] input[id*="-fo-"]',
+    )!
+    expect(nextOptsInput.value).toBe('X, Y')
+  })
 })

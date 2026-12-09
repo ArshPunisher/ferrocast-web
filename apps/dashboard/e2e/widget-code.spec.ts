@@ -53,7 +53,9 @@ test.describe('Scene widget Code tab and live sandbox preview', () => {
     await inspector.getByRole('tab', { name: 'CSS' }).click()
     await inspector
       .locator('textarea')
-      .fill('.fc-widget-card { background: rgb(30, 41, 59); color: rgb(255, 255, 255); padding: 12px; }')
+      .fill(
+        '.fc-widget-card { background: rgb(30, 41, 59); color: rgb(255, 255, 255); padding: 12px; }',
+      )
     await expect(sandboxDoc.locator('.fc-widget-card')).toHaveCSS(
       'background-color',
       'rgb(30, 41, 59)',
@@ -77,7 +79,7 @@ test.describe('Scene widget Code tab and live sandbox preview', () => {
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText(/Overlay saved/)).toBeVisible()
 
-    // Verify 375px mobile drawer fits Code tab with zero horizontal overflow
+    // Verify 375px mobile drawer fits Code tab with zero horizontal overflow and >=40px targets
     await page.setViewportSize({ width: 375, height: 812 })
     await layoutSettled(page)
     await page.getByRole('button', { name: 'Inspector', exact: true }).click()
@@ -85,6 +87,10 @@ test.describe('Scene widget Code tab and live sandbox preview', () => {
     await expect(drawer).toBeVisible()
     await drawer.getByRole('tab', { name: 'Code' }).click()
     await expect(drawer.getByRole('switch', { name: /Use custom code/ })).toBeVisible()
+    await expect(drawer.getByRole('button', { name: 'Event tokens' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
 
     const mobileAudit = await drawer.evaluate((el) => ({
       docScrollW: document.documentElement.scrollWidth,
@@ -96,16 +102,34 @@ test.describe('Scene widget Code tab and live sandbox preview', () => {
           (t) => t.getBoundingClientRect().height,
         ),
       ),
+      minChipH: Math.min(
+        ...[...el.querySelectorAll<HTMLElement>('[data-variable-chips] button')].map(
+          (b) => b.getBoundingClientRect().height,
+        ),
+      ),
+      eventToggleH:
+        [...el.querySelectorAll<HTMLElement>('button')]
+          .find((b) => b.textContent?.includes('Event tokens'))
+          ?.getBoundingClientRect().height ?? 0,
     }))
     expect(mobileAudit.docScrollW).toBeLessThanOrEqual(mobileAudit.innerW)
     expect(mobileAudit.drawerScrollW).toBeLessThanOrEqual(mobileAudit.drawerClientW + 1)
     expect(mobileAudit.minTabH).toBeGreaterThanOrEqual(40)
+    expect(mobileAudit.minChipH).toBeGreaterThanOrEqual(40)
+    expect(mobileAudit.eventToggleH).toBeGreaterThanOrEqual(40)
 
     // Verify phone/remote shows Code tab read-only with PC note
     await page.setViewportSize({ width: 1280, height: 800 })
-    await open(page, 'overlays/ov-main', 'autoplay=0&latency=0&remote=owner&pro=active&pro_features=on')
+    await open(
+      page,
+      'overlays/ov-main',
+      'autoplay=0&latency=0&remote=owner&pro=active&pro_features=on',
+    )
     await layoutSettled(page)
-    await page.locator('[data-canvas-surface]').getByRole('button', { name: /^Goal widget/ }).click()
+    await page
+      .locator('[data-canvas-surface]')
+      .getByRole('button', { name: /^Goal widget/ })
+      .click()
     const remoteInspector = page.getByRole('complementary', { name: 'Inspector' })
     await remoteInspector.getByRole('tab', { name: 'Code' }).click()
     await expect(remoteInspector.getByText('Edit custom code on your PC')).toBeVisible()

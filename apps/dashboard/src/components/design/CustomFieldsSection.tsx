@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Plus, Trash } from '@phosphor-icons/react'
 import {
   KNOWN_VARS,
@@ -42,9 +42,15 @@ export function replaceCustomFieldKind(prev: CustomField, kind: CustomFieldKind)
 export interface CustomFieldsSectionProps {
   fields: CustomField[]
   values: Record<string, CustomFieldValue>
+  reservedKeys?: readonly string[]
   disabled?: boolean
   compact?: boolean
-  onChange: (nextFields: CustomField[], nextValues: Record<string, CustomFieldValue>) => void
+  touchTargets?: boolean
+  onChange: (
+    nextFields: CustomField[],
+    nextValues: Record<string, CustomFieldValue>,
+    opts?: { merge?: boolean },
+  ) => void
   onInsertToken?: ((key: string) => void) | undefined
 }
 
@@ -52,21 +58,47 @@ export interface CustomFieldsSectionProps {
 export function CustomFieldsSection({
   fields,
   values,
+  reservedKeys,
   disabled = false,
   compact = false,
+  touchTargets = false,
   onChange,
   onInsertToken,
 }: CustomFieldsSectionProps) {
   const idPrefix = useId()
   const [selectDrafts, setSelectDrafts] = useState<Record<string, string>>({})
   const [keyDrafts, setKeyDrafts] = useState<Record<number, string>>({})
+  const reservedSet = useMemo(() => new Set(reservedKeys ?? []), [reservedKeys])
+  const fieldsSig = useMemo(() => JSON.stringify(fields), [fields])
+  const emittedFieldsSigRef = useRef(fieldsSig)
+
+  useEffect(() => {
+    if (fieldsSig !== emittedFieldsSigRef.current) {
+      emittedFieldsSigRef.current = fieldsSig
+      setSelectDrafts({})
+      setKeyDrafts({})
+    }
+  }, [fieldsSig])
+
+  const emitChange = (
+    nextFields: CustomField[],
+    nextValues: Record<string, CustomFieldValue>,
+    opts?: { merge?: boolean },
+  ) => {
+    emittedFieldsSigRef.current = JSON.stringify(nextFields)
+    onChange(nextFields, nextValues, opts)
+  }
 
   const addField = () => {
     if (disabled || fields.length >= MAX_CUSTOM_FIELDS) return
     let idx = fields.length + 1
     let key = `custom_${idx}`
     const existing = new Set(fields.map((f) => f.key))
-    while (existing.has(key) || (KNOWN_VARS as readonly string[]).includes(key)) {
+    while (
+      existing.has(key) ||
+      (KNOWN_VARS as readonly string[]).includes(key) ||
+      reservedSet.has(key)
+    ) {
       idx += 1
       key = `custom_${idx}`
     }
@@ -76,10 +108,10 @@ export function CustomFieldsSection({
       type: 'text',
       default: 'Value',
     }
-    onChange([...fields, nextField], { ...values, [key]: nextField.default })
+    emitChange([...fields, nextField], { ...values, [key]: nextField.default }, { merge: false })
   }
 
-  const updateField = (idx: number, patch: Partial<CustomField>) => {
+  const updateField = (idx: number, patch: Partial<CustomField>, opts?: { merge?: boolean }) => {
     if (disabled) return
     const prev = fields[idx]
     if (!prev) return
@@ -93,10 +125,8 @@ export function CustomFieldsSection({
     }
     if (nextKey !== undefined) {
       setKeyDrafts((d) => {
-        if (!(idx in d)) return d
-        const copy = { ...d }
-        delete copy[idx]
-        return copy
+        if (Object.keys(d).length === 0) return d
+        return {}
       })
     }
     if (nextKey !== undefined && nextKey !== prev.key) {
@@ -114,7 +144,7 @@ export function CustomFieldsSection({
     if (patch.type !== undefined && patch.type !== prev.type) {
       nextValues[updated.key] = updated.default
     }
-    onChange(nextFields, nextValues)
+    emitChange(nextFields, nextValues, opts)
   }
 
   const removeField = (idx: number) => {
@@ -130,15 +160,16 @@ export function CustomFieldsSection({
       delete copy[prev.key]
       return copy
     })
-    onChange(
+    emitChange(
       fields.filter((_, i) => i !== idx),
       nextValues,
+      { merge: false },
     )
   }
 
-  const setFieldValue = (key: string, val: CustomFieldValue) => {
+  const setFieldValue = (key: string, val: CustomFieldValue, opts?: { merge?: boolean }) => {
     if (disabled) return
-    onChange(fields, { ...values, [key]: val })
+    emitChange(fields, { ...values, [key]: val }, opts)
   }
 
   return (
@@ -168,7 +199,7 @@ export function CustomFieldsSection({
       ) : (
         <div className="flex flex-col gap-2">
           {fields.map((f, idx) => {
-            const keyValid = isValidFieldKey(f.key)
+            const keyValid = isValidFieldKey(f.key, reservedSet)
             const currentVal = Object.prototype.hasOwnProperty.call(values, f.key)
               ? (values[f.key] as CustomFieldValue)
               : f.default
@@ -203,7 +234,15 @@ export function CustomFieldsSection({
                       value={keyDrafts[idx] ?? f.key}
                       disabled={disabled}
                       aria-invalid={!keyValid || keyDrafts[idx] !== undefined || undefined}
-                      onChange={(e) => updateField(idx, { key: e.target.value })}
+                      onChange={(e) => updateField(idx, { key: e.target.value }, { merge: true })}
+                      onBlur={() =>
+                        setKeyDrafts((d) => {
+                          if (!(idx in d)) return d
+                          const copy = { ...d }
+                          delete copy[idx]
+                          return copy
+                        })
+                      }
                       className="font-mono text-[12.5px]"
                     />
                   </div>
@@ -216,14 +255,11 @@ export function CustomFieldsSection({
                       value={f.label}
                       maxLength={80}
                       disabled={disabled}
-                      onChange={(e) => updateField(idx, { label: e.target.value })}
+                      onChange={(e) => updateField(idx, { label: e.target.value }, { merge: true })}
                     />
                   </div>
                   <div
-                    className={cx(
-                      'flex min-w-0 items-end gap-1.5',
-                      compact && '@sm:col-span-2',
-                    )}
+                    className={cx('flex min-w-0 items-end gap-1.5', compact && '@sm:col-span-2')}
                   >
                     <Field label="Type" className="min-w-0 flex-1">
                       {(p) => (
@@ -246,7 +282,7 @@ export function CustomFieldsSection({
                               delete copy[f.key]
                               return copy
                             })
-                            onChange(nextFields, nextValues)
+                            emitChange(nextFields, nextValues, { merge: false })
                           }}
                         >
                           {CUSTOM_FIELD_KIND_OPTIONS.map((o) => (
@@ -270,13 +306,13 @@ export function CustomFieldsSection({
                 </div>
 
                 {keyDrafts[idx] !== undefined && (
-                  <p className="text-[12px] font-medium text-danger" role="alert">
+                  <p className="break-words text-[12px] font-medium text-danger" role="alert">
                     Another field already uses the key “{keyDrafts[idx]}”. Pick a different one;
                     this field keeps “{f.key}” until you do.
                   </p>
                 )}
                 {!keyValid && (
-                  <p className="text-[12px] font-medium text-danger" role="alert">
+                  <p className="break-words text-[12px] font-medium text-danger" role="alert">
                     Keys use lowercase letters, numbers, and underscores, and cannot match built-in
                     tokens.
                   </p>
@@ -294,10 +330,14 @@ export function CustomFieldsSection({
                       onChange={(e) => {
                         const raw = e.target.value
                         setSelectDrafts((d) => ({ ...d, [f.key]: raw }))
-                        const parsed = raw
-                          .split(',')
-                          .map((s) => s.trim())
-                          .filter(Boolean)
+                        const parsed = Array.from(
+                          new Set(
+                            raw
+                              .split(',')
+                              .map((s) => s.trim())
+                              .filter(Boolean),
+                          ),
+                        )
                         if (parsed.length > 0) {
                           const nextDefault = parsed.includes(String(f.default))
                             ? f.default
@@ -309,84 +349,110 @@ export function CustomFieldsSection({
                           if (!parsed.includes(String(currentVal))) {
                             nextValues[f.key] = parsed[0]!
                           }
-                          onChange(nextFields, nextValues)
+                          emitChange(nextFields, nextValues, { merge: true })
                         }
                       }}
+                      onBlur={() =>
+                        setSelectDrafts((d) => {
+                          if (!(f.key in d)) return d
+                          const copy = { ...d }
+                          delete copy[f.key]
+                          return copy
+                        })
+                      }
                     />
                   </div>
                 )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2">
                   <div className="flex min-w-0 basis-full flex-wrap items-center gap-2 sm:flex-1 sm:basis-auto">
-                    <label htmlFor={fvId} className="text-[12px] font-semibold text-text-2">
-                      Value
-                    </label>
                     {f.type === 'toggle' ? (
-                      <input
-                        id={fvId}
-                        type="checkbox"
-                        disabled={disabled}
-                        checked={Boolean(currentVal)}
-                        onChange={(e) => setFieldValue(f.key, e.target.checked)}
-                        className="h-4 w-4 accent-accent"
-                      />
-                    ) : f.type === 'color' ? (
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="color"
-                          disabled={disabled}
-                          aria-label={`${f.label || f.key} colour picker`}
-                          value={
-                            /^#[0-9a-fA-F]{6}$/.test(String(currentVal))
-                              ? String(currentVal)
-                              : '#ffa424'
-                          }
-                          onChange={(e) => setFieldValue(f.key, e.target.value)}
-                          className="h-8 w-10 cursor-pointer rounded border border-line bg-transparent p-0.5 disabled:opacity-45"
-                        />
-                        <Input
-                          id={fvId}
-                          disabled={disabled}
-                          value={String(currentVal)}
-                          onChange={(e) => setFieldValue(f.key, e.target.value)}
-                          className="w-28 font-mono text-[12.5px]"
-                        />
-                      </div>
-                    ) : f.type === 'select' ? (
-                      <Select
-                        id={fvId}
-                        disabled={disabled}
-                        value={String(currentVal)}
-                        onChange={(e) => setFieldValue(f.key, e.target.value)}
+                      <label
+                        htmlFor={fvId}
+                        className={cx(
+                          'inline-flex items-center gap-2 text-[12px] font-semibold text-text-2',
+                          disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
+                          touchTargets && 'min-h-[40px] pr-2',
+                        )}
                       >
-                        {(f.options ?? []).map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </Select>
-                    ) : f.type === 'number' ? (
-                      <Input
-                        id={fvId}
-                        type="number"
-                        disabled={disabled}
-                        value={Number(currentVal)}
-                        min={f.min ?? undefined}
-                        max={f.max ?? undefined}
-                        onChange={(e) => {
-                          const n = Number(e.target.value)
-                          if (Number.isFinite(n)) setFieldValue(f.key, n)
-                        }}
-                        className="w-28 font-mono text-[13px] tabular-nums"
-                      />
+                        <span>Value</span>
+                        <input
+                          id={fvId}
+                          type="checkbox"
+                          disabled={disabled}
+                          checked={Boolean(currentVal)}
+                          onChange={(e) => setFieldValue(f.key, e.target.checked, { merge: false })}
+                          className="h-4 w-4 accent-accent"
+                        />
+                      </label>
                     ) : (
-                      <Input
-                        id={fvId}
-                        disabled={disabled}
-                        value={String(currentVal)}
-                        onChange={(e) => setFieldValue(f.key, e.target.value)}
-                        className="min-w-0 flex-1"
-                      />
+                      <>
+                        <label htmlFor={fvId} className="text-[12px] font-semibold text-text-2">
+                          Value
+                        </label>
+                        {f.type === 'color' ? (
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="color"
+                              disabled={disabled}
+                              aria-label={`${f.label || f.key} colour picker`}
+                              value={
+                                /^#[0-9a-fA-F]{6}$/.test(String(currentVal))
+                                  ? String(currentVal)
+                                  : '#ffa424'
+                              }
+                              onChange={(e) =>
+                                setFieldValue(f.key, e.target.value, { merge: true })
+                              }
+                              className="h-8 w-10 cursor-pointer rounded border border-line bg-transparent p-0.5 disabled:opacity-45"
+                            />
+                            <Input
+                              id={fvId}
+                              disabled={disabled}
+                              value={String(currentVal)}
+                              onChange={(e) =>
+                                setFieldValue(f.key, e.target.value, { merge: true })
+                              }
+                              className="w-28 font-mono text-[12.5px]"
+                            />
+                          </div>
+                        ) : f.type === 'select' ? (
+                          <Select
+                            id={fvId}
+                            disabled={disabled}
+                            value={String(currentVal)}
+                            onChange={(e) => setFieldValue(f.key, e.target.value, { merge: false })}
+                          >
+                            {(f.options ?? []).map((opt) => (
+                              <option key={opt} value={opt}>
+                                {opt}
+                              </option>
+                            ))}
+                          </Select>
+                        ) : f.type === 'number' ? (
+                          <Input
+                            id={fvId}
+                            type="number"
+                            disabled={disabled}
+                            value={Number(currentVal)}
+                            min={f.min ?? undefined}
+                            max={f.max ?? undefined}
+                            onChange={(e) => {
+                              const n = Number(e.target.value)
+                              if (Number.isFinite(n)) setFieldValue(f.key, n, { merge: true })
+                            }}
+                            className="w-28 font-mono text-[13px] tabular-nums"
+                          />
+                        ) : (
+                          <Input
+                            id={fvId}
+                            disabled={disabled}
+                            value={String(currentVal)}
+                            onChange={(e) => setFieldValue(f.key, e.target.value, { merge: true })}
+                            className="min-w-0 flex-1"
+                          />
+                        )}
+                      </>
                     )}
                   </div>
                   {onInsertToken && (
@@ -394,7 +460,10 @@ export function CustomFieldsSection({
                       type="button"
                       disabled={disabled}
                       onClick={() => onInsertToken(f.key)}
-                      className="rounded-full border border-accent-line bg-accent-soft px-2.5 py-0.5 font-mono text-[11.5px] font-semibold text-text hover:border-arc focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none disabled:pointer-events-none disabled:opacity-45"
+                      className={cx(
+                        'max-w-full truncate rounded-full border border-accent-line bg-accent-soft px-2.5 font-mono text-[11.5px] font-semibold text-text hover:border-arc focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none disabled:pointer-events-none disabled:opacity-45',
+                        touchTargets ? 'inline-flex min-h-[40px] items-center py-1.5' : 'py-0.5',
+                      )}
                     >
                       Insert {`{${f.key}}`}
                     </button>

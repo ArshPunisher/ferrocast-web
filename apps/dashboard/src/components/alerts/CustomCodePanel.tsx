@@ -130,6 +130,7 @@ export function CustomCodePanel({
           </div>
 
           <CustomFieldsSection
+            key={v.id}
             fields={fields}
             values={values}
             onChange={(nextFields, nextValues) =>

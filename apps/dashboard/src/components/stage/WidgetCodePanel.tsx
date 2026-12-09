@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Desktop, ShieldCheck, SlidersHorizontal, Warning } from '@phosphor-icons/react'
 import {
   KNOWN_VARS,
+  KNOWN_VAR_SET,
   MAX_CSS,
   MAX_CUSTOM_HTML,
   MAX_CUSTOM_HTML_BYTES,
@@ -83,6 +84,89 @@ function starterHtmlFor(kind: WidgetKind): string {
   }
 }
 
+const EMPTY_DERIVED_KEYS: ReadonlySet<string> = new Set()
+
+function parsePreviewNumber(raw: string | undefined, fallback = 0): number {
+  if (!raw) return fallback
+  const trimmed = raw.trim()
+  if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(trimmed)) {
+    const direct = Number(trimmed)
+    return Number.isFinite(direct) ? direct : fallback
+  }
+  const cleaned = trimmed.replace(/[^0-9.-]/g, '')
+  const n = Number.parseFloat(cleaned)
+  return Number.isFinite(n) ? n : fallback
+}
+
+function shallowEqualRecord(a: Record<string, string>, b: Record<string, string>): boolean {
+  const keysA = Object.keys(a)
+  const keysB = Object.keys(b)
+  if (keysA.length !== keysB.length) return false
+  for (const k of keysA) {
+    if (!Object.prototype.hasOwnProperty.call(b, k) || a[k] !== b[k]) return false
+  }
+  return true
+}
+
+function derivePreviewOverrides(
+  kind: WidgetKind,
+  specs: readonly { key: string; sample: string }[],
+  overrides: Record<string, string>,
+  liveVars: Record<string, string>,
+  manualDerived: ReadonlySet<string>,
+): Record<string, string> {
+  const effective: Record<string, string> = {}
+  for (const spec of specs) {
+    const overridden = Object.prototype.hasOwnProperty.call(overrides, spec.key)
+      ? overrides[spec.key]
+      : undefined
+    const live = liveVars[spec.key]
+    effective[spec.key] = overridden ?? (live && live !== '' ? live : spec.sample)
+  }
+
+  const next = { ...overrides }
+  if (
+    kind === 'goal' &&
+    (Object.prototype.hasOwnProperty.call(overrides, 'current') ||
+      Object.prototype.hasOwnProperty.call(overrides, 'target'))
+  ) {
+    const cur = Math.max(0, parsePreviewNumber(effective.current, 0))
+    const tgt = Math.max(1, parsePreviewNumber(effective.target, 1))
+    if (!manualDerived.has('percent')) {
+      next.percent = String(Math.round(Math.min(1, cur / tgt) * 100))
+    }
+    if (!manualDerived.has('remaining')) {
+      next.remaining = String(Math.max(0, Math.round(tgt - cur)))
+    }
+  } else if (
+    kind === 'counter' &&
+    (Object.prototype.hasOwnProperty.call(overrides, 'count') ||
+      Object.prototype.hasOwnProperty.call(overrides, 'goal'))
+  ) {
+    const cur = Math.max(0, parsePreviewNumber(effective.count, 0))
+    const tgt = Math.max(0, parsePreviewNumber(effective.goal, 0))
+    if (!manualDerived.has('percent')) {
+      next.percent = tgt > 0 ? String(Math.round(Math.min(1, cur / tgt) * 100)) : '0'
+    }
+    if (!manualDerived.has('remaining')) {
+      next.remaining = tgt > 0 ? String(Math.max(0, Math.round(tgt - cur))) : '0'
+    }
+  } else if (
+    kind === 'viewers' &&
+    (Object.prototype.hasOwnProperty.call(overrides, 'twitch') ||
+      Object.prototype.hasOwnProperty.call(overrides, 'youtube') ||
+      Object.prototype.hasOwnProperty.call(overrides, 'kick'))
+  ) {
+    if (!manualDerived.has('total')) {
+      const tw = Math.max(0, Math.trunc(parsePreviewNumber(effective.twitch, 0)))
+      const yt = Math.max(0, Math.trunc(parsePreviewNumber(effective.youtube, 0)))
+      const kk = Math.max(0, Math.trunc(parsePreviewNumber(effective.kick, 0)))
+      next.total = String(tw + yt + kk)
+    }
+  }
+  return next
+}
+
 export interface WidgetCodePanelProps {
   widget: Widget
   readOnly: boolean
@@ -91,7 +175,7 @@ export interface WidgetCodePanelProps {
   compact?: boolean
   liveVars: Record<string, string>
   testVars: Record<string, string> | null
-  onChangeCustom: (next: WidgetCustom | undefined) => void
+  onChangeCustom: (next: WidgetCustom | undefined, opts?: { merge?: boolean }) => void
   onChangeTestVars: (next: Record<string, string> | null) => void
 }
 
@@ -115,6 +199,8 @@ export function WidgetCodePanel({
   const htmlId = useId()
   const cssId = useId()
   const tabPrefix = useId()
+  const errorId = useId()
+  const panelId = `${tabPrefix}-panel`
   const htmlRef = useRef<HTMLTextAreaElement>(null)
   const pendingCursorRef = useRef<number | null>(null)
 
@@ -137,12 +223,12 @@ export function WidgetCodePanel({
   const css = typeof custom.css === 'string' ? custom.css : ''
   const fields = useMemo(() => (Array.isArray(custom.fields) ? custom.fields : []), [custom.fields])
   const fieldValues = useMemo(
-    () => (custom.field_values && typeof custom.field_values === 'object' ? custom.field_values : {}),
+    () =>
+      custom.field_values && typeof custom.field_values === 'object' ? custom.field_values : {},
     [custom.field_values],
   )
 
-  const hasSavedContent =
-    enabled || html.length > 0 || css.length > 0 || fields.length > 0
+  const hasSavedContent = enabled || html.length > 0 || css.length > 0 || fields.length > 0
 
   const validationError = useMemo(() => {
     if (!hasSavedContent) return null
@@ -166,31 +252,37 @@ export function WidgetCodePanel({
       ? validationError
       : null
 
-  const patchCustom = (patch: Partial<WidgetCustom>) => {
+  const patchCustom = (patch: Partial<WidgetCustom>, opts?: { merge?: boolean }) => {
     if (locked) return
-    onChangeCustom({
-      enabled,
-      html,
-      css,
-      fields,
-      field_values: fieldValues,
-      ...patch,
-    })
+    onChangeCustom(
+      {
+        enabled,
+        html,
+        css,
+        fields,
+        field_values: fieldValues,
+        ...patch,
+      },
+      opts,
+    )
   }
 
   const toggleEnabled = (on: boolean) => {
     if (locked) return
     if (on && !html.trim() && !css.trim() && fields.length === 0) {
-      onChangeCustom({
-        enabled: true,
-        html: starterHtmlFor(widget.kind),
-        css: STARTER_CSS,
-        fields: STARTER_FIELDS,
-        field_values: { accent: '#ffa424' },
-      })
+      onChangeCustom(
+        {
+          enabled: true,
+          html: starterHtmlFor(widget.kind),
+          css: STARTER_CSS,
+          fields: STARTER_FIELDS,
+          field_values: { accent: '#ffa424' },
+        },
+        { merge: false },
+      )
       return
     }
-    patchCustom({ enabled: on })
+    patchCustom({ enabled: on }, { merge: false })
   }
 
   const insertIntoHtml = (tok: string) => {
@@ -201,7 +293,7 @@ export function WidgetCodePanel({
     const end = el?.selectionEnd ?? start
     const snippet = `{${tok}}`
     const nextCursor = start + snippet.length
-    patchCustom({ html: html.slice(0, start) + snippet + html.slice(end) })
+    patchCustom({ html: html.slice(0, start) + snippet + html.slice(end) }, { merge: false })
     if (!htmlRef.current) {
       pendingCursorRef.current = nextCursor
       return
@@ -227,43 +319,70 @@ export function WidgetCodePanel({
     }
     return out
   }, [specs, widget.kind])
-  const extraKnownVars = useMemo(
-    () => KNOWN_VARS.filter((k) => !specKeys.has(k)),
-    [specKeys],
+  const widgetOnlyVarSet = useMemo(() => new Set(widgetOnlyVars), [widgetOnlyVars])
+  const extraKnownVars = useMemo(() => KNOWN_VARS.filter((k) => !specKeys.has(k)), [specKeys])
+  const visibleFields = useMemo(
+    () => fields.filter((f) => !widgetOnlyVarSet.has(f.key) && !KNOWN_VAR_SET.has(f.key)),
+    [fields, widgetOnlyVarSet],
   )
+
+  const [manualState, setManualState] = useState<{ widgetId: string; keys: ReadonlySet<string> }>({
+    widgetId: widget.id,
+    keys: EMPTY_DERIVED_KEYS,
+  })
+  const manualDerived = useMemo(
+    () =>
+      testVars !== null && manualState.widgetId === widget.id
+        ? manualState.keys
+        : EMPTY_DERIVED_KEYS,
+    [testVars, manualState, widget.id],
+  )
+
+  const syncedTestVars = useMemo(() => {
+    if (!testVars) return null
+    return derivePreviewOverrides(widget.kind, specs, testVars, liveVars, manualDerived)
+  }, [widget.kind, specs, testVars, liveVars, manualDerived])
 
   const effectiveTestVars = useMemo(() => {
     const out: Record<string, string> = {}
     for (const spec of specs) {
-      const overridden = testVars?.[spec.key]
+      const overridden = syncedTestVars?.[spec.key]
       const live = liveVars[spec.key]
       out[spec.key] = overridden ?? (live && live !== '' ? live : spec.sample)
     }
     return out
-  }, [specs, testVars, liveVars])
+  }, [specs, syncedTestVars, liveVars])
+
+  const lastAutoSyncRef = useRef<{
+    testVars: Record<string, string>
+    next: Record<string, string>
+  } | null>(null)
+  useEffect(() => {
+    if (!testVars || !syncedTestVars) return
+    if (shallowEqualRecord(testVars, syncedTestVars)) return
+    if (
+      lastAutoSyncRef.current?.testVars === testVars &&
+      shallowEqualRecord(lastAutoSyncRef.current.next, syncedTestVars)
+    ) {
+      return
+    }
+    lastAutoSyncRef.current = { testVars, next: syncedTestVars }
+    onChangeTestVars(syncedTestVars)
+  }, [testVars, syncedTestVars, onChangeTestVars])
 
   const updateTestValue = (key: string, value: string) => {
-    const next: Record<string, string> = { ...effectiveTestVars, [key]: value }
-    if (widget.kind === 'goal' && (key === 'current' || key === 'target')) {
-      const cur = Math.max(0, Number.parseFloat(next.current ?? '0') || 0)
-      const tgt = Math.max(1, Number.parseFloat(next.target ?? '1') || 1)
-      next.percent = String(Math.round(Math.min(1, cur / tgt) * 100))
-      next.remaining = String(Math.max(0, Math.round(tgt - cur)))
-    } else if (widget.kind === 'counter' && (key === 'count' || key === 'goal')) {
-      const cur = Math.max(0, Number.parseFloat(next.count ?? '0') || 0)
-      const tgt = Math.max(0, Number.parseFloat(next.goal ?? '0') || 0)
-      next.percent = tgt > 0 ? String(Math.round(Math.min(1, cur / tgt) * 100)) : '0'
-      next.remaining = tgt > 0 ? String(Math.max(0, Math.round(tgt - cur))) : '0'
-    } else if (
-      widget.kind === 'viewers' &&
-      (key === 'twitch' || key === 'youtube' || key === 'kick')
-    ) {
-      const tw = Math.max(0, Number.parseInt(next.twitch ?? '0', 10) || 0)
-      const yt = Math.max(0, Number.parseInt(next.youtube ?? '0', 10) || 0)
-      const kk = Math.max(0, Number.parseInt(next.kick ?? '0', 10) || 0)
-      next.total = String(tw + yt + kk)
+    const nextManual = new Set(manualDerived)
+    if (key === 'percent' || key === 'remaining' || key === 'total') {
+      nextManual.add(key)
+    } else if (key === 'current' || key === 'target' || key === 'count' || key === 'goal') {
+      nextManual.delete('percent')
+      nextManual.delete('remaining')
+    } else if (key === 'twitch' || key === 'youtube' || key === 'kick') {
+      nextManual.delete('total')
     }
-    onChangeTestVars(next)
+    setManualState({ widgetId: widget.id, keys: nextManual })
+    const base: Record<string, string> = { ...(syncedTestVars ?? {}), [key]: value }
+    onChangeTestVars(derivePreviewOverrides(widget.kind, specs, base, liveVars, nextManual))
   }
 
   const handleSubTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, cur: CodeSubTab) => {
@@ -334,11 +453,12 @@ export function WidgetCodePanel({
 
       {validationError && (
         <p
+          id={errorId}
           role="alert"
           className="flex items-start gap-1.5 rounded-control border border-danger/45 bg-danger/10 px-2.5 py-2 text-[12px] font-medium text-danger"
         >
           <Warning size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-          <span>{validationError}</span>
+          <span className="min-w-0 flex-1 break-words">{validationError}</span>
         </p>
       )}
 
@@ -370,6 +490,7 @@ export function WidgetCodePanel({
                   type="button"
                   role="tab"
                   aria-selected={selected}
+                  aria-controls={panelId}
                   tabIndex={selected ? 0 : -1}
                   data-code-subtab={t}
                   onClick={() => setSubTab(t)}
@@ -377,9 +498,7 @@ export function WidgetCodePanel({
                   className={cx(
                     'inline-flex items-center justify-center gap-1.5 rounded-[7px] px-2 text-[12px] font-semibold transition-colors focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
                     compact ? 'min-h-[40px]' : 'min-h-[32px] py-1',
-                    selected
-                      ? 'bg-surface-1 text-text shadow-xs'
-                      : 'text-text-3 hover:text-text-2',
+                    selected ? 'bg-surface-1 text-text shadow-xs' : 'text-text-3 hover:text-text-2',
                   )}
                 >
                   <span className="truncate">{label}</span>
@@ -395,6 +514,7 @@ export function WidgetCodePanel({
           </div>
 
           <div
+            id={panelId}
             role="tabpanel"
             aria-labelledby={`${tabPrefix}-${subTab}`}
             className="flex flex-col gap-3"
@@ -408,8 +528,12 @@ export function WidgetCodePanel({
                     </span>
                     <button
                       type="button"
+                      aria-expanded={showEventVars}
                       onClick={() => setShowEventVars((v) => !v)}
-                      className="text-[11.5px] font-medium text-arc hover:underline focus-visible:outline-none focus-visible:underline"
+                      className={cx(
+                        'text-[11.5px] font-medium text-arc hover:underline focus-visible:outline-none focus-visible:underline',
+                        compact && 'inline-flex min-h-[40px] items-center px-1',
+                      )}
                     >
                       {showEventVars ? 'Hide event tokens' : 'Event tokens'}
                     </button>
@@ -422,19 +546,25 @@ export function WidgetCodePanel({
                         disabled={locked}
                         aria-label={`Insert {${tok}}`}
                         onClick={() => insertIntoHtml(tok)}
-                        className="rounded-full border border-line bg-surface-1 px-2 py-0.5 font-mono text-[11.5px] font-medium text-text hover:border-arc hover:text-arc focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none disabled:pointer-events-none disabled:opacity-45"
+                        className={cx(
+                          'max-w-full truncate rounded-full border border-line bg-surface-1 px-2 font-mono text-[11.5px] font-medium text-text hover:border-arc hover:text-arc focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none disabled:pointer-events-none disabled:opacity-45',
+                          compact ? 'inline-flex min-h-[40px] items-center py-1.5' : 'py-0.5',
+                        )}
                       >
                         {`{${tok}}`}
                       </button>
                     ))}
-                    {fields.map((f) => (
+                    {visibleFields.map((f, idx) => (
                       <button
-                        key={`field:${f.key}`}
+                        key={`field:${idx}:${f.key}`}
                         type="button"
                         disabled={locked}
                         aria-label={`Insert {${f.key}}`}
                         onClick={() => insertIntoHtml(f.key)}
-                        className="rounded-full border border-accent-line bg-accent-soft px-2 py-0.5 font-mono text-[11.5px] font-semibold text-text hover:border-arc focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none disabled:pointer-events-none disabled:opacity-45"
+                        className={cx(
+                          'max-w-full truncate rounded-full border border-accent-line bg-accent-soft px-2 font-mono text-[11.5px] font-semibold text-text hover:border-arc focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none disabled:pointer-events-none disabled:opacity-45',
+                          compact ? 'inline-flex min-h-[40px] items-center py-1.5' : 'py-0.5',
+                        )}
                       >
                         {`{${f.key}}`}
                       </button>
@@ -447,7 +577,10 @@ export function WidgetCodePanel({
                           disabled={locked}
                           aria-label={`Insert {${tok}}`}
                           onClick={() => insertIntoHtml(tok)}
-                          className="rounded-full border border-line/70 bg-surface-2 px-2 py-0.5 font-mono text-[11px] text-text-2 hover:border-arc hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none disabled:pointer-events-none disabled:opacity-45"
+                          className={cx(
+                            'max-w-full truncate rounded-full border border-line/70 bg-surface-2 px-2 font-mono text-[11px] text-text-2 hover:border-arc hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none disabled:pointer-events-none disabled:opacity-45',
+                            compact ? 'inline-flex min-h-[40px] items-center py-1.5' : 'py-0.5',
+                          )}
                         >
                           {`{${tok}}`}
                         </button>
@@ -473,7 +606,10 @@ export function WidgetCodePanel({
                     disabled={locked}
                     value={html}
                     aria-invalid={htmlTooLong || Boolean(htmlSpecificError) || undefined}
-                    onChange={(e) => patchCustom({ html: e.target.value })}
+                    aria-describedby={
+                      (htmlTooLong || htmlSpecificError) && validationError ? errorId : undefined
+                    }
+                    onChange={(e) => patchCustom({ html: e.target.value }, { merge: true })}
                     className={cx(
                       'font-mono text-[12.5px] leading-relaxed',
                       (htmlTooLong || htmlSpecificError) && 'border-danger',
@@ -495,9 +631,9 @@ export function WidgetCodePanel({
                   </span>
                 </div>
                 {fields.length > 0 && (
-                  <p className="text-[11.5px] text-text-3">
+                  <p className="min-w-0 break-words text-[11.5px] text-text-3">
                     Field variables:{' '}
-                    <span className="font-mono text-text-2">
+                    <span className="break-all font-mono text-text-2">
                       {fields.map((f) => `--field-${f.key}`).join(', ')}
                     </span>
                   </p>
@@ -510,7 +646,8 @@ export function WidgetCodePanel({
                   disabled={locked}
                   value={css}
                   aria-invalid={Boolean(cssError) || undefined}
-                  onChange={(e) => patchCustom({ css: e.target.value })}
+                  aria-describedby={cssError && validationError ? errorId : undefined}
+                  onChange={(e) => patchCustom({ css: e.target.value }, { merge: true })}
                   className={cx(
                     'font-mono text-[12.5px] leading-relaxed',
                     cssError && 'border-danger',
@@ -523,11 +660,13 @@ export function WidgetCodePanel({
             {subTab === 'fields' && (
               <CustomFieldsSection
                 compact
+                touchTargets={compact}
                 disabled={locked}
                 fields={fields}
                 values={fieldValues}
-                onChange={(nextFields, nextValues) =>
-                  patchCustom({ fields: nextFields, field_values: nextValues })
+                reservedKeys={WIDGET_BUILTIN_VARS[widget.kind]}
+                onChange={(nextFields, nextValues, opts) =>
+                  patchCustom({ fields: nextFields, field_values: nextValues }, opts)
                 }
                 onInsertToken={
                   locked
@@ -552,8 +691,14 @@ export function WidgetCodePanel({
                   <button
                     type="button"
                     disabled={locked}
-                    onClick={() => onChangeTestVars(null)}
-                    className="text-[11.5px] font-semibold text-arc hover:underline focus-visible:outline-none focus-visible:underline"
+                    onClick={() => {
+                      setManualState({ widgetId: widget.id, keys: EMPTY_DERIVED_KEYS })
+                      onChangeTestVars(null)
+                    }}
+                    className={cx(
+                      'text-[11.5px] font-semibold text-arc hover:underline focus-visible:outline-none focus-visible:underline',
+                      compact && 'inline-flex min-h-[40px] items-center px-1',
+                    )}
                   >
                     Reset
                   </button>
@@ -565,13 +710,16 @@ export function WidgetCodePanel({
                   const val = effectiveTestVars[spec.key] ?? spec.sample
                   const inputId = `${tabPrefix}-test-${spec.key}`
                   if (spec.kind === 'number') {
-                    const numVal = Number.parseFloat(val.replace(/,/g, '')) || 0
+                    const numVal = parsePreviewNumber(val, 0)
                     const min = spec.min ?? 0
                     const max = Math.max(spec.max ?? 1000, numVal)
                     return (
                       <div key={spec.key} className="flex flex-col gap-1">
                         <div className="flex items-center justify-between gap-2">
-                          <label htmlFor={inputId} className="text-[11.5px] font-medium text-text-2">
+                          <label
+                            htmlFor={inputId}
+                            className="text-[11.5px] font-medium text-text-2"
+                          >
                             {spec.label}{' '}
                             <code className="font-mono text-[10.5px] text-text-3">
                               {`{${spec.key}}`}
@@ -596,7 +744,10 @@ export function WidgetCodePanel({
                           max={max}
                           step={spec.step ?? 1}
                           disabled={locked}
-                          value={Math.min(max, Math.max(min, Number.isFinite(numVal) ? numVal : min))}
+                          value={Math.min(
+                            max,
+                            Math.max(min, Number.isFinite(numVal) ? numVal : min),
+                          )}
                           onChange={(e) => updateTestValue(spec.key, e.target.value)}
                           className="w-full accent-arc focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
                         />
@@ -608,7 +759,10 @@ export function WidgetCodePanel({
                       <label
                         key={spec.key}
                         htmlFor={inputId}
-                        className="flex items-center justify-between gap-2 text-[12px] text-text-2"
+                        className={cx(
+                          'flex items-center justify-between gap-2 text-[12px] text-text-2',
+                          compact && 'min-h-[40px]',
+                        )}
                       >
                         <span>
                           {spec.label}{' '}
@@ -621,7 +775,9 @@ export function WidgetCodePanel({
                           type="checkbox"
                           disabled={locked}
                           checked={val === 'true'}
-                          onChange={(e) => updateTestValue(spec.key, e.target.checked ? 'true' : 'false')}
+                          onChange={(e) =>
+                            updateTestValue(spec.key, e.target.checked ? 'true' : 'false')
+                          }
                           className="h-4 w-4 accent-arc"
                         />
                       </label>
