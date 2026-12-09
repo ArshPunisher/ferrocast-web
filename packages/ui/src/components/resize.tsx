@@ -17,6 +17,8 @@ export interface ResizablePanelSpec {
   defaultWidth: number | (() => number)
   minWidth: number
   maxWidth: number
+  /** Optional minimum share (0..1) of `(availableWidth + gapTotal - siblingWidth)` reserved for centre. */
+  minCenterShare?: number | undefined
 }
 
 export interface ResizeHandleProps {
@@ -69,6 +71,8 @@ export interface UseResizableWidthPairOptions {
   minCenterWidth: number
   /** Returns total available width for left + centre + right (excluding fixed grid gaps). */
   getAvailableWidth: () => number
+  /** Returns total fixed gap width between columns so share rules measure full row width. */
+  getGapTotal?: (() => number) | undefined
   enabled?: boolean | undefined
   observeRef?: RefObject<HTMLElement | null> | undefined
   syncEvents?: readonly string[] | undefined
@@ -96,31 +100,66 @@ export function clampWidth(width: number, min: number, max: number): number {
   return Math.round(Math.min(ceiling, Math.max(min, width)))
 }
 
-/** Computes effective max width for a panel while preserving minCenterWidth and siblingWidth. */
+/** Computes effective max width for a panel while preserving minCenterWidth, siblingWidth, and optional minCenterShare. */
 export function computeAvailableMaxWidth(
   availableWidth: number,
   minWidth: number,
   maxWidth: number,
   minCenterWidth: number,
   siblingWidth = 0,
+  minCenterShare?: number,
+  gapTotal = 0,
 ): number {
   if (!(availableWidth > 0)) return Math.round(Math.max(minWidth, maxWidth))
   const room = availableWidth - minCenterWidth - siblingWidth
-  return Math.round(Math.max(minWidth, Math.min(maxWidth, room)))
+  const shareCap =
+    minCenterShare !== undefined
+      ? Math.round((availableWidth + gapTotal - siblingWidth) * (1 - minCenterShare)) - gapTotal
+      : Infinity
+  return Math.round(Math.max(minWidth, Math.min(maxWidth, room, shareCap)))
 }
 
-/** Proportionally clamps two opposing panels so their sum leaves at least minCenterWidth. */
+/** Proportionally clamps two opposing panels so their sum leaves at least minCenterWidth (and any minCenterShare). */
 export function clampWidthPair(
-  left: Pick<ResizablePanelSpec, 'minWidth' | 'maxWidth'>,
-  right: Pick<ResizablePanelSpec, 'minWidth' | 'maxWidth'>,
+  left: Pick<ResizablePanelSpec, 'minWidth' | 'maxWidth' | 'minCenterShare'>,
+  right: Pick<ResizablePanelSpec, 'minWidth' | 'maxWidth' | 'minCenterShare'>,
   leftPreferred: number,
   rightPreferred: number,
   availableWidth: number,
   minCenterWidth: number,
+  gapTotal = 0,
 ): [number, number] {
   let l = clampWidth(leftPreferred, left.minWidth, left.maxWidth)
   let r = clampWidth(rightPreferred, right.minWidth, right.maxWidth)
   if (!(availableWidth > 0)) return [l, r]
+  if (left.minCenterShare !== undefined) {
+    l = Math.min(
+      l,
+      computeAvailableMaxWidth(
+        availableWidth,
+        left.minWidth,
+        left.maxWidth,
+        minCenterWidth,
+        r,
+        left.minCenterShare,
+        gapTotal,
+      ),
+    )
+  }
+  if (right.minCenterShare !== undefined) {
+    r = Math.min(
+      r,
+      computeAvailableMaxWidth(
+        availableWidth,
+        right.minWidth,
+        right.maxWidth,
+        minCenterWidth,
+        l,
+        right.minCenterShare,
+        gapTotal,
+      ),
+    )
+  }
   const excess = l + r - (availableWidth - minCenterWidth)
   if (excess <= 0) return [l, r]
   const lSlack = l - left.minWidth
@@ -136,6 +175,25 @@ export function clampWidthPair(
   l -= lDrop
   r -= rDrop
   return [l, r]
+}
+
+/**
+ * Resolves the rendered width and updated saved preference for a user resize action.
+ * While a viewport squeeze holds a larger preference below its chosen size (`prevPreferred > effectiveMax`),
+ * hitting or pushing against that temporary ceiling preserves `prevPreferred` instead of overwriting it.
+ */
+function resolveResizeStep(
+  nextWidth: number,
+  prevPreferred: number,
+  minWidth: number,
+  effectiveMax: number,
+): { rendered: number; preferred: number } {
+  const rendered = clampWidth(nextWidth, minWidth, effectiveMax)
+  const squeezedAtCeiling = rendered >= effectiveMax && prevPreferred > effectiveMax
+  return {
+    rendered,
+    preferred: squeezedAtCeiling ? prevPreferred : rendered,
+  }
 }
 
 export function readStoredWidth(
@@ -252,8 +310,12 @@ export function useResizableWidth({
     readStoredWidth(storageKey, defaultWidth, minWidth, maxWidth),
   )
   const [effectiveMax, setEffectiveMax] = useState<number>(resolveMax)
+  const [renderedWidth, setRenderedWidth] = useState<number>(() =>
+    clampWidth(preferredWidth, minWidth, effectiveMax),
+  )
 
-  const width = clampWidth(preferredWidth, minWidth, effectiveMax)
+  const prefRef = useRef(preferredWidth)
+  prefRef.current = preferredWidth
   const stateRef = useRef({
     storageKey,
     defaultWidth,
@@ -264,8 +326,11 @@ export function useResizableWidth({
   stateRef.current = { storageKey, defaultWidth, minWidth, maxWidth, resolveMax }
 
   const sync = useCallback(() => {
-    const nextMax = stateRef.current.resolveMax()
+    const cur = stateRef.current
+    const nextMax = cur.resolveMax()
+    const nextRendered = clampWidth(prefRef.current, cur.minWidth, nextMax)
     setEffectiveMax((prev) => (prev === nextMax ? prev : nextMax))
+    setRenderedWidth((prev) => (prev === nextRendered ? prev : nextRendered))
   }, [])
 
   useContainerSync(enabled, observeRef, syncEvents, sync)
@@ -273,31 +338,43 @@ export function useResizableWidth({
   const setWidth = useCallback((nextWidth: number, opts?: { persist?: boolean }) => {
     const cur = stateRef.current
     const nextMax = cur.resolveMax()
-    const clamped = clampWidth(nextWidth, cur.minWidth, nextMax)
     setEffectiveMax((prev) => (prev === nextMax ? prev : nextMax))
-    setPreferredWidth(clamped)
-    if (opts?.persist !== false) {
-      writeStoredWidth(cur.storageKey, clamped, cur.minWidth, cur.maxWidth)
+    if (opts?.persist === false) {
+      const preview = clampWidth(nextWidth, cur.minWidth, nextMax)
+      setRenderedWidth(preview)
+      return
     }
+    const { rendered, preferred } = resolveResizeStep(
+      nextWidth,
+      prefRef.current,
+      cur.minWidth,
+      nextMax,
+    )
+    prefRef.current = preferred
+    setPreferredWidth(preferred)
+    setRenderedWidth(rendered)
+    writeStoredWidth(cur.storageKey, preferred, cur.minWidth, cur.maxWidth)
   }, [])
 
   const resetWidth = useCallback(() => {
     const cur = stateRef.current
     const def = resolveDefault(cur.defaultWidth, cur.minWidth, cur.maxWidth)
     const nextMax = cur.resolveMax()
+    prefRef.current = def
     setEffectiveMax((prev) => (prev === nextMax ? prev : nextMax))
     setPreferredWidth(def)
+    setRenderedWidth(clampWidth(def, cur.minWidth, nextMax))
     writeStoredWidth(cur.storageKey, def, cur.minWidth, cur.maxWidth)
   }, [])
 
   return {
-    width,
+    width: renderedWidth,
     preferredWidth,
     maxWidth: effectiveMax,
     setWidth,
     resetWidth,
     handleProps: {
-      value: width,
+      value: renderedWidth,
       min: minWidth,
       max: effectiveMax,
       edge,
@@ -310,14 +387,15 @@ export function useResizableWidth({
 }
 
 /**
- * Coordinates two opposing side drawers sharing a single container and minimum centre width.
- * Temporary viewport squeezes trim both proportionally without overwriting saved preferences.
+ * Coordinates two opposing side drawers sharing a single container, minimum centre width, and optional centre share.
+ * Temporary viewport squeezes trim widths without overwriting saved preferences.
  */
 export function useResizableWidthPair({
   left,
   right,
   minCenterWidth,
   getAvailableWidth,
+  getGapTotal,
   enabled = true,
   observeRef,
   syncEvents,
@@ -328,38 +406,57 @@ export function useResizableWidthPair({
     readStoredWidth(left.storageKey, left.defaultWidth, left.minWidth, left.maxWidth),
     readStoredWidth(right.storageKey, right.defaultWidth, right.minWidth, right.maxWidth),
   ])
-  const [availableWidth, setAvailableWidth] = useState<number>(() =>
-    enabled ? getAvailableWidth() : 0,
-  )
+  const [metrics, setMetrics] = useState<{ availableWidth: number; gapTotal: number }>(() => ({
+    availableWidth: enabled ? getAvailableWidth() : 0,
+    gapTotal: enabled ? (getGapTotal?.() ?? 0) : 0,
+  }))
   const [rendered, setRendered] = useState<[number, number]>(() =>
-    clampWidthPair(left, right, preferred[0], preferred[1], availableWidth, minCenterWidth),
+    clampWidthPair(
+      left,
+      right,
+      preferred[0],
+      preferred[1],
+      metrics.availableWidth,
+      minCenterWidth,
+      metrics.gapTotal,
+    ),
   )
 
-  const cfgRef = useRef({ left, right, minCenterWidth, getAvailableWidth })
-  cfgRef.current = { left, right, minCenterWidth, getAvailableWidth }
+  const cfgRef = useRef({ left, right, minCenterWidth, getAvailableWidth, getGapTotal })
+  cfgRef.current = { left, right, minCenterWidth, getAvailableWidth, getGapTotal }
   const prefRef = useRef(preferred)
   prefRef.current = preferred
   const rendRef = useRef(rendered)
   rendRef.current = rendered
 
-  const sync = useCallback(() => {
-    const { left: ls, right: rs, minCenterWidth: mc, getAvailableWidth: avail } = cfgRef.current
-    const nextAvail = avail()
-    const [pl, pr] = prefRef.current
-    const [nl, nr] = clampWidthPair(ls, rs, pl, pr, nextAvail, mc)
-    setAvailableWidth((prev) => (prev === nextAvail ? prev : nextAvail))
-    setRendered(([cl, cr]) => (cl === nl && cr === nr ? [cl, cr] : [nl, nr]))
+  const readMetrics = useCallback(() => {
+    const { getAvailableWidth: ga, getGapTotal: gg } = cfgRef.current
+    return { availableWidth: ga(), gapTotal: gg?.() ?? 0 }
   }, [])
+
+  const sync = useCallback(() => {
+    const { left: ls, right: rs, minCenterWidth: mc } = cfgRef.current
+    const next = readMetrics()
+    const [pl, pr] = prefRef.current
+    const [nl, nr] = clampWidthPair(ls, rs, pl, pr, next.availableWidth, mc, next.gapTotal)
+    setMetrics((prev) =>
+      prev.availableWidth === next.availableWidth && prev.gapTotal === next.gapTotal ? prev : next,
+    )
+    setRendered(([cl, cr]) => (cl === nl && cr === nr ? [cl, cr] : [nl, nr]))
+  }, [readMetrics])
 
   useContainerSync(enabled, observeRef, syncEvents, sync)
 
-  const avail = enabled ? availableWidth : 0
+  const avail = enabled ? metrics.availableWidth : 0
+  const gaps = enabled ? metrics.gapTotal : 0
   const leftMax = computeAvailableMaxWidth(
     avail,
     left.minWidth,
     left.maxWidth,
     minCenterWidth,
     rendered[1],
+    left.minCenterShare,
+    gaps,
   )
   const rightMax = computeAvailableMaxWidth(
     avail,
@@ -367,47 +464,101 @@ export function useResizableWidthPair({
     right.maxWidth,
     minCenterWidth,
     rendered[0],
+    right.minCenterShare,
+    gaps,
   )
 
-  const setLeft = useCallback((next: number, opts?: { persist?: boolean }) => {
-    const { left: ls, minCenterWidth: mc, getAvailableWidth: ga } = cfgRef.current
-    const max = computeAvailableMaxWidth(ga(), ls.minWidth, ls.maxWidth, mc, rendRef.current[1])
-    const clamped = clampWidth(next, ls.minWidth, max)
-    setPreferred(([, pr]) => [clamped, pr])
-    setRendered(([, cr]) => [clamped, cr])
-    if (opts?.persist !== false) {
-      writeStoredWidth(ls.storageKey, clamped, ls.minWidth, ls.maxWidth)
-    }
-  }, [])
+  const updateSide = useCallback(
+    (side: 0 | 1, next: number, opts?: { persist?: boolean }) => {
+      const { left: ls, right: rs, minCenterWidth: mc } = cfgRef.current
+      const m = readMetrics()
+      const spec = side === 0 ? ls : rs
+      const otherSpec = side === 0 ? rs : ls
+      const siblingRendered = rendRef.current[side === 0 ? 1 : 0]
+      const max = computeAvailableMaxWidth(
+        m.availableWidth,
+        spec.minWidth,
+        spec.maxWidth,
+        mc,
+        siblingRendered,
+        spec.minCenterShare,
+        m.gapTotal,
+      )
+      setMetrics((prev) =>
+        prev.availableWidth === m.availableWidth && prev.gapTotal === m.gapTotal ? prev : m,
+      )
+      const { rendered: activeRendered, preferred: nextPref } = resolveResizeStep(
+        next,
+        prefRef.current[side],
+        spec.minWidth,
+        max,
+      )
+      const otherMax = computeAvailableMaxWidth(
+        m.availableWidth,
+        otherSpec.minWidth,
+        otherSpec.maxWidth,
+        mc,
+        activeRendered,
+        otherSpec.minCenterShare,
+        m.gapTotal,
+      )
+      // Keep the sibling's rendered width stable unless the active resize trims into it, so
+      // narrowing one squeezed panel never lets the sibling expand mid-drag and steal its ceiling.
+      const siblingNext = Math.min(siblingRendered, otherMax)
+      const nextRendered: [number, number] =
+        side === 0 ? [activeRendered, siblingNext] : [siblingNext, activeRendered]
+      rendRef.current = nextRendered
+      setRendered(nextRendered)
+      if (opts?.persist === false) return
 
-  const setRight = useCallback((next: number, opts?: { persist?: boolean }) => {
-    const { right: rs, minCenterWidth: mc, getAvailableWidth: ga } = cfgRef.current
-    const max = computeAvailableMaxWidth(ga(), rs.minWidth, rs.maxWidth, mc, rendRef.current[0])
-    const clamped = clampWidth(next, rs.minWidth, max)
-    setPreferred(([pl]) => [pl, clamped])
-    setRendered(([cl]) => [cl, clamped])
-    if (opts?.persist !== false) {
-      writeStoredWidth(rs.storageKey, clamped, rs.minWidth, rs.maxWidth)
-    }
-  }, [])
+      const nextPreferred: [number, number] =
+        side === 0 ? [nextPref, prefRef.current[1]] : [prefRef.current[0], nextPref]
+      prefRef.current = nextPreferred
+      setPreferred(nextPreferred)
+      writeStoredWidth(spec.storageKey, nextPref, spec.minWidth, spec.maxWidth)
+    },
+    [readMetrics],
+  )
 
-  const resetLeft = useCallback(() => {
-    const { left: ls, minCenterWidth: mc, getAvailableWidth: ga } = cfgRef.current
-    const def = resolveDefault(ls.defaultWidth, ls.minWidth, ls.maxWidth)
-    const max = computeAvailableMaxWidth(ga(), ls.minWidth, ls.maxWidth, mc, rendRef.current[1])
-    setPreferred(([, pr]) => [def, pr])
-    setRendered(([, cr]) => [clampWidth(def, ls.minWidth, max), cr])
-    writeStoredWidth(ls.storageKey, def, ls.minWidth, ls.maxWidth)
-  }, [])
+  const resetSide = useCallback(
+    (side: 0 | 1) => {
+      const { left: ls, right: rs, minCenterWidth: mc } = cfgRef.current
+      const m = readMetrics()
+      const spec = side === 0 ? ls : rs
+      const def = resolveDefault(spec.defaultWidth, spec.minWidth, spec.maxWidth)
+      const nextPreferred: [number, number] =
+        side === 0 ? [def, prefRef.current[1]] : [prefRef.current[0], def]
+      const nextRendered = clampWidthPair(
+        ls,
+        rs,
+        nextPreferred[0],
+        nextPreferred[1],
+        m.availableWidth,
+        mc,
+        m.gapTotal,
+      )
+      prefRef.current = nextPreferred
+      rendRef.current = nextRendered
+      setMetrics((prev) =>
+        prev.availableWidth === m.availableWidth && prev.gapTotal === m.gapTotal ? prev : m,
+      )
+      setPreferred(nextPreferred)
+      setRendered(nextRendered)
+      writeStoredWidth(spec.storageKey, def, spec.minWidth, spec.maxWidth)
+    },
+    [readMetrics],
+  )
 
-  const resetRight = useCallback(() => {
-    const { right: rs, minCenterWidth: mc, getAvailableWidth: ga } = cfgRef.current
-    const def = resolveDefault(rs.defaultWidth, rs.minWidth, rs.maxWidth)
-    const max = computeAvailableMaxWidth(ga(), rs.minWidth, rs.maxWidth, mc, rendRef.current[0])
-    setPreferred(([pl]) => [pl, def])
-    setRendered(([cl]) => [cl, clampWidth(def, rs.minWidth, max)])
-    writeStoredWidth(rs.storageKey, def, rs.minWidth, rs.maxWidth)
-  }, [])
+  const setLeft = useCallback(
+    (next: number, opts?: { persist?: boolean }) => updateSide(0, next, opts),
+    [updateSide],
+  )
+  const setRight = useCallback(
+    (next: number, opts?: { persist?: boolean }) => updateSide(1, next, opts),
+    [updateSide],
+  )
+  const resetLeft = useCallback(() => resetSide(0), [resetSide])
+  const resetRight = useCallback(() => resetSide(1), [resetSide])
 
   return {
     left: {

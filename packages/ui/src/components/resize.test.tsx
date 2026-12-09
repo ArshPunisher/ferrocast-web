@@ -59,6 +59,24 @@ describe('resize width helpers', () => {
     expect(computeAvailableMaxWidth(800, 240, 420, 480, 320)).toBe(240)
     // Non-positive measurement falls back to spec maxWidth
     expect(computeAvailableMaxWidth(0, 320, 560, 480, 240)).toBe(560)
+    // Optional minCenterShare (with grid gap total) caps inspector at 1280px (1144 avail, 28 gaps, 232 left) -> 395
+    expect(computeAvailableMaxWidth(1144, 300, 520, 380, 232, 0.55, 28)).toBe(395)
+    expect(computeAvailableMaxWidth(1304, 300, 520, 380, 232, 0.55, 28)).toBe(467)
+  })
+
+  it('enforces minCenterShare in clampWidthPair when sharing row width with grid gaps', () => {
+    const [l, r] = clampWidthPair(
+      { minWidth: 200, maxWidth: 360 },
+      { minWidth: 300, maxWidth: 520, minCenterShare: 0.55 },
+      232,
+      440,
+      1144,
+      380,
+      28,
+    )
+    expect([l, r]).toEqual([232, 395])
+    const stage = 1144 - l - r
+    expect(stage / (1144 + 28 - l)).toBeGreaterThanOrEqual(0.55)
   })
 
   it('proportionally clamps a pair of panels to preserve centre min', () => {
@@ -465,5 +483,172 @@ describe('useResizableWidthPair', () => {
       window.dispatchEvent(new Event('resize'))
     })
     expect(handle.getAttribute('aria-valuenow')).toBe('480')
+  })
+
+  it('does not overwrite larger saved width when squeezed and dragged wider or back to ceiling', async () => {
+    localStorage.setItem('squeeze.width', '500')
+    let available = 1100 // 1100 - 480 - 240 = 380 max -> renders squeezed 380
+
+    function Harness() {
+      const panel = useResizableWidth({
+        storageKey: 'squeeze.width',
+        defaultWidth: 340,
+        minWidth: 320,
+        maxWidth: 560,
+        edge: 'left',
+        getMaxWidth: () => computeAvailableMaxWidth(available, 320, 560, 480, 240),
+      })
+      return <ResizeHandle {...panel.handleProps} label="Resize" />
+    }
+
+    await act(async () => root!.render(<Harness />))
+    const handle = host!.querySelector<HTMLElement>('[role="separator"]')!
+    handle.setPointerCapture = () => {}
+    expect(handle.getAttribute('aria-valuenow')).toBe('380')
+
+    // Drag wider while squeezed -> stays 380 on screen, keeps 500 in storage.
+    await act(async () => {
+      handle.dispatchEvent(
+        new MouseEvent('pointerdown', { button: 0, clientX: 500, bubbles: true }),
+      )
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 460, bubbles: true }))
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 460, bubbles: true }))
+    })
+    expect(handle.getAttribute('aria-valuenow')).toBe('380')
+    expect(localStorage.getItem('squeeze.width')).toBe('500')
+
+    // Drag narrower mid-drag, then return past ceiling before pointerup -> still keeps 500.
+    await act(async () => {
+      handle.dispatchEvent(
+        new MouseEvent('pointerdown', { button: 0, clientX: 500, bubbles: true }),
+      )
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 530, bubbles: true }))
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 490, bubbles: true }))
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 490, bubbles: true }))
+    })
+    expect(handle.getAttribute('aria-valuenow')).toBe('380')
+    expect(localStorage.getItem('squeeze.width')).toBe('500')
+
+    // Expand viewport -> restores 500.
+    available = 1400
+    await act(async () => {
+      window.dispatchEvent(new Event('resize'))
+    })
+    expect(handle.getAttribute('aria-valuenow')).toBe('500')
+
+    // Shrink again and drag explicitly narrower below ceiling -> updates storage to 350.
+    available = 1100
+    await act(async () => {
+      window.dispatchEvent(new Event('resize'))
+    })
+    expect(handle.getAttribute('aria-valuenow')).toBe('380')
+    await act(async () => {
+      handle.dispatchEvent(
+        new MouseEvent('pointerdown', { button: 0, clientX: 500, bubbles: true }),
+      )
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 530, bubbles: true }))
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 530, bubbles: true }))
+    })
+    expect(handle.getAttribute('aria-valuenow')).toBe('350')
+    expect(localStorage.getItem('squeeze.width')).toBe('350')
+  })
+
+  it('preserves larger saved width in useResizableWidthPair when squeezed and dragged wider', async () => {
+    localStorage.setItem('pair.sq.l', '232')
+    localStorage.setItem('pair.sq.r', '460')
+    let avail = 1144 // 1280px -> right squeezed to 395 via 55% share rule
+
+    function Harness() {
+      const { left, right } = useResizableWidthPair({
+        left: { storageKey: 'pair.sq.l', defaultWidth: 232, minWidth: 200, maxWidth: 360 },
+        right: {
+          storageKey: 'pair.sq.r',
+          defaultWidth: 440,
+          minWidth: 300,
+          maxWidth: 520,
+          minCenterShare: 0.55,
+        },
+        minCenterWidth: 380,
+        getAvailableWidth: () => avail,
+        getGapTotal: () => 28,
+      })
+      return (
+        <div>
+          <ResizeHandle {...left.handleProps} label="Left" />
+          <ResizeHandle {...right.handleProps} label="Right" />
+        </div>
+      )
+    }
+
+    await act(async () => root!.render(<Harness />))
+    const right = host!.querySelector<HTMLElement>('[aria-label="Right"]')!
+    right.setPointerCapture = () => {}
+    expect(right.getAttribute('aria-valuenow')).toBe('395')
+
+    await act(async () => {
+      right.dispatchEvent(new MouseEvent('pointerdown', { button: 0, clientX: 800, bubbles: true }))
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 760, bubbles: true }))
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 760, bubbles: true }))
+    })
+    expect(right.getAttribute('aria-valuenow')).toBe('395')
+    expect(localStorage.getItem('pair.sq.r')).toBe('460')
+
+    avail = 1304
+    await act(async () => {
+      window.dispatchEvent(new Event('resize'))
+    })
+    expect(right.getAttribute('aria-valuenow')).toBe('460')
+  })
+
+  it('preserves a narrowing drag after rAF preview renders when both panels had squeezed preferences', async () => {
+    localStorage.setItem('pair.cr.l', '420')
+    localStorage.setItem('pair.cr.r', '560')
+    const rafQueue: FrameRequestCallback[] = []
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafQueue.push(cb)
+      return rafQueue.length
+    })
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
+
+    function Harness() {
+      const { left, right } = useResizableWidthPair({
+        left: { storageKey: 'pair.cr.l', defaultWidth: 240, minWidth: 240, maxWidth: 420 },
+        right: { storageKey: 'pair.cr.r', defaultWidth: 320, minWidth: 320, maxWidth: 560 },
+        minCenterWidth: 480,
+        getAvailableWidth: () => 1200,
+      })
+      return (
+        <div>
+          <ResizeHandle {...left.handleProps} label="Left" />
+          <ResizeHandle {...right.handleProps} label="Right" />
+        </div>
+      )
+    }
+
+    await act(async () => root!.render(<Harness />))
+    const left = host!.querySelector<HTMLElement>('[aria-label="Left"]')!
+    const right = host!.querySelector<HTMLElement>('[aria-label="Right"]')!
+    right.setPointerCapture = () => {}
+    expect(left.getAttribute('aria-valuenow')).toBe('309')
+    expect(right.getAttribute('aria-valuenow')).toBe('411')
+
+    // Drag right handle 11px right (narrowing 411 -> 400), flush preview rAF, then release separately.
+    act(() => {
+      right.dispatchEvent(new MouseEvent('pointerdown', { button: 0, clientX: 800, bubbles: true }))
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 811, bubbles: true }))
+    })
+    await act(async () => {
+      while (rafQueue.length) rafQueue.shift()?.(0)
+    })
+    expect(left.getAttribute('aria-valuenow')).toBe('309')
+    expect(right.getAttribute('aria-valuenow')).toBe('400')
+
+    await act(async () => {
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 811, bubbles: true }))
+    })
+    expect(left.getAttribute('aria-valuenow')).toBe('309')
+    expect(right.getAttribute('aria-valuenow')).toBe('400')
+    expect(localStorage.getItem('pair.cr.r')).toBe('400')
+    expect(localStorage.getItem('pair.cr.l')).toBe('420')
   })
 })
