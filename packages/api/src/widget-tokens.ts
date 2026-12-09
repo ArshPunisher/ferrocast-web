@@ -1,11 +1,13 @@
 import { counterLabel, readCounter } from './counter'
 import { exponent, formatCount, formatMoney, isAlertable, plural } from './format'
 import { resolveLayerText } from './links'
-import { eventVars } from './template'
+import { eventVars, renderSafeTemplate } from './template'
 import type {
+  ChatConfig,
   CounterConfig,
   CreditsSection,
   FerroEvent,
+  LabelConfig,
   OverlayState,
   Platform,
   Widget,
@@ -45,6 +47,7 @@ export interface WidgetTokenContext {
   preview?: boolean
   nowMs?: number
   countdownEndsAtMs?: number | null
+  trainDeadlineMs?: number | null
   activeEvent?: FerroEvent | null
   emoteTotal?: number
   /** Preview overrides (typically from the editor's Code tab test sliders/inputs). */
@@ -65,7 +68,7 @@ export interface WidgetTokenSpec {
 export const WIDGET_TOKEN_SPECS: Record<WidgetKind, readonly WidgetTokenSpec[]> = {
   alerts: [
     { key: 'name', label: 'Sender name', kind: 'text', sample: 'Nova' },
-    { key: 'platform', label: 'Platform', kind: 'text', sample: 'twitch' },
+    { key: 'platform', label: 'Platform', kind: 'text', sample: 'Twitch' },
     { key: 'amount', label: 'Amount', kind: 'text', sample: '$15' },
     { key: 'months', label: 'Months', kind: 'number', min: 1, max: 120, step: 1, sample: '6' },
     { key: 'message', label: 'Message', kind: 'text', sample: 'Happy anniversary!' },
@@ -73,7 +76,7 @@ export const WIDGET_TOKEN_SPECS: Record<WidgetKind, readonly WidgetTokenSpec[]> 
   ],
   chat: [
     { key: 'name', label: 'Chatter', kind: 'text', sample: 'Yuna' },
-    { key: 'platform', label: 'Platform', kind: 'text', sample: 'twitch' },
+    { key: 'platform', label: 'Platform', kind: 'text', sample: 'Twitch' },
     { key: 'message', label: 'Message', kind: 'text', sample: 'Hype in the chat!' },
   ],
   events: [
@@ -86,7 +89,15 @@ export const WIDGET_TOKEN_SPECS: Record<WidgetKind, readonly WidgetTokenSpec[]> 
   goal: [
     { key: 'title', label: 'Title', kind: 'text', sample: 'Follower Goal' },
     { key: 'kind', label: 'Goal kind', kind: 'text', sample: 'followers' },
-    { key: 'current', label: 'Current', kind: 'number', min: 0, max: 10000, step: 1, sample: '340' },
+    {
+      key: 'current',
+      label: 'Current',
+      kind: 'number',
+      min: 0,
+      max: 10000,
+      step: 1,
+      sample: '340',
+    },
     { key: 'target', label: 'Target', kind: 'number', min: 1, max: 10000, step: 1, sample: '500' },
     { key: 'percent', label: 'Percent', kind: 'number', min: 0, max: 100, step: 1, sample: '68' },
     { key: 'remaining', label: 'Remaining', kind: 'text', sample: '160' },
@@ -96,14 +107,38 @@ export const WIDGET_TOKEN_SPECS: Record<WidgetKind, readonly WidgetTokenSpec[]> 
     { key: 'value', label: 'Raw value', kind: 'text', sample: 'Ava' },
   ],
   viewers: [
-    { key: 'total', label: 'Total viewers', kind: 'number', min: 0, max: 50000, step: 10, sample: '420' },
+    {
+      key: 'total',
+      label: 'Total viewers',
+      kind: 'number',
+      min: 0,
+      max: 50000,
+      step: 10,
+      sample: '420',
+    },
     { key: 'twitch', label: 'Twitch', kind: 'number', min: 0, max: 50000, step: 10, sample: '260' },
-    { key: 'youtube', label: 'YouTube', kind: 'number', min: 0, max: 50000, step: 10, sample: '120' },
+    {
+      key: 'youtube',
+      label: 'YouTube',
+      kind: 'number',
+      min: 0,
+      max: 50000,
+      step: 10,
+      sample: '120',
+    },
     { key: 'kick', label: 'Kick', kind: 'number', min: 0, max: 50000, step: 10, sample: '40' },
   ],
   poll: [
     { key: 'question', label: 'Question', kind: 'text', sample: 'Next game?' },
-    { key: 'total', label: 'Total votes', kind: 'number', min: 0, max: 5000, step: 1, sample: '142' },
+    {
+      key: 'total',
+      label: 'Total votes',
+      kind: 'number',
+      min: 0,
+      max: 5000,
+      step: 1,
+      sample: '142',
+    },
     { key: 'closed', label: 'Closed', kind: 'toggle', sample: 'false' },
     { key: 'status', label: 'Status', kind: 'text', sample: 'Vote in chat' },
   ],
@@ -117,25 +152,65 @@ export const WIDGET_TOKEN_SPECS: Record<WidgetKind, readonly WidgetTokenSpec[]> 
   ],
   end_credits: [
     { key: 'title', label: 'Title', kind: 'text', sample: 'Stream Credits' },
-    { key: 'total', label: 'Total entries', kind: 'number', min: 0, max: 500, step: 1, sample: '48' },
+    {
+      key: 'total',
+      label: 'Total entries',
+      kind: 'number',
+      min: 0,
+      max: 500,
+      step: 1,
+      sample: '48',
+    },
   ],
   emote_wall: [
-    { key: 'total', label: 'Emotes shown', kind: 'number', min: 0, max: 500, step: 1, sample: '64' },
+    {
+      key: 'total',
+      label: 'Emotes shown',
+      kind: 'number',
+      min: 0,
+      max: 500,
+      step: 1,
+      sample: '64',
+    },
   ],
   chat_highlight: [
     { key: 'name', label: 'Sender', kind: 'text', sample: 'Kuro' },
-    { key: 'platform', label: 'Platform', kind: 'text', sample: 'twitch' },
+    { key: 'platform', label: 'Platform', kind: 'text', sample: 'Twitch' },
     { key: 'message', label: 'Message', kind: 'text', sample: 'Clean play tonight!' },
     { key: 'color', label: 'Actor color', kind: 'text', sample: '#ffa424' },
   ],
   counter: [
     { key: 'label', label: 'Label', kind: 'text', sample: 'Followers' },
-    { key: 'count', label: 'Total count', kind: 'number', min: 0, max: 100000, step: 10, sample: '1240' },
+    {
+      key: 'count',
+      label: 'Total count',
+      kind: 'number',
+      min: 0,
+      max: 100000,
+      step: 10,
+      sample: '1240',
+    },
     { key: 'goal', label: 'Goal', kind: 'number', min: 0, max: 100000, step: 10, sample: '2000' },
     { key: 'percent', label: 'Percent', kind: 'number', min: 0, max: 100, step: 1, sample: '62' },
     { key: 'remaining', label: 'Remaining', kind: 'text', sample: '760' },
-    { key: 'twitch', label: 'Twitch', kind: 'number', min: 0, max: 100000, step: 10, sample: '820' },
-    { key: 'youtube', label: 'YouTube', kind: 'number', min: 0, max: 100000, step: 10, sample: '310' },
+    {
+      key: 'twitch',
+      label: 'Twitch',
+      kind: 'number',
+      min: 0,
+      max: 100000,
+      step: 10,
+      sample: '820',
+    },
+    {
+      key: 'youtube',
+      label: 'YouTube',
+      kind: 'number',
+      min: 0,
+      max: 100000,
+      step: 10,
+      sample: '310',
+    },
     { key: 'kick', label: 'Kick', kind: 'number', min: 0, max: 100000, step: 10, sample: '110' },
   ],
   layer: [
@@ -173,7 +248,10 @@ function latestMatchingEvent(
  * Resolves live built-in tokens (`KNOWN_VARS` + `WIDGET_BUILTIN_VARS[w.kind]`) for a custom
  * scene widget or layer. Used by the overlays runtime and editor preview.
  */
-export function widgetCustomVars(widget: Widget, ctx: WidgetTokenContext = {}): Record<string, string> {
+export function widgetCustomVars(
+  widget: Widget,
+  ctx: WidgetTokenContext = {},
+): Record<string, string> {
   const state = ctx.state ?? {}
   const nowMs = ctx.nowMs ?? Date.now()
   const preview = Boolean(ctx.preview)
@@ -215,15 +293,34 @@ export function widgetCustomVars(widget: Widget, ctx: WidgetTokenContext = {}): 
     }
 
     case 'label': {
-      let val = typeof state.labels?.[widget.id] === 'string' ? state.labels[widget.id]! : ''
-      if (!val && widget.config?.source === 'hype_train') {
-        const tr = state.label_trains?.[widget.id]
-        if (tr && tr.active && tr.remaining_ms > 0) {
-          const secs = Math.max(1, Math.ceil(tr.remaining_ms / 1000))
-          const mm = String(Math.floor(secs / 60)).padStart(2, '0')
-          const ss = String(secs % 60).padStart(2, '0')
-          val = `Lv.${tr.level} · ${tr.events} events · ${mm}:${ss}`
+      const cfg = widget.config as LabelConfig | undefined
+      const tr = state.label_trains?.[widget.id]
+      let val = ''
+      if (cfg?.source === 'hype_train' && tr && typeof tr === 'object') {
+        const remMs =
+          typeof tr.ends_at === 'number' && Number.isFinite(tr.ends_at)
+            ? Math.max(0, tr.ends_at - nowMs)
+            : ctx.trainDeadlineMs != null
+              ? Math.max(0, ctx.trainDeadlineMs - nowMs)
+              : Math.max(0, tr.remaining_ms)
+        if (tr.active && tr.remaining_ms > 0 && remMs > 0) {
+          const clock = clockText(remMs / 1000)
+          const summary = `Lv.${tr.level} · ${tr.events} events · ${clock}`
+          const template =
+            typeof cfg.template === 'string' && cfg.template ? cfg.template : '{value}'
+          val = renderSafeTemplate(template, {
+            value: summary,
+            name: summary,
+            level: String(tr.level),
+            count: String(tr.events),
+            events: String(tr.events),
+            contributors: String(tr.contributors),
+            timer: clock,
+            latest: tr.latest_actor ?? '',
+          })
         }
+      } else {
+        val = typeof state.labels?.[widget.id] === 'string' ? state.labels[widget.id]! : ''
       }
       out.label = val
       out.value = val
@@ -250,8 +347,7 @@ export function widgetCustomVars(widget: Widget, ctx: WidgetTokenContext = {}): 
       out.goal = goalNum ? formatCount(goalNum) : ''
       out.percent =
         goalNum && total !== null ? String(Math.round(Math.min(1, total / goalNum) * 100)) : '0'
-      out.remaining =
-        goalNum && total !== null ? formatCount(Math.max(0, goalNum - total)) : '0'
+      out.remaining = goalNum && total !== null ? formatCount(Math.max(0, goalNum - total)) : '0'
       out.twitch = partVal('twitch')
       out.youtube = partVal('youtube')
       out.kick = partVal('kick')
@@ -292,7 +388,8 @@ export function widgetCustomVars(widget: Widget, ctx: WidgetTokenContext = {}): 
               0,
             )
           : 0
-        const total = typeof p.total === 'number' && Number.isFinite(p.total) ? Math.max(0, p.total) : optSum
+        const total =
+          typeof p.total === 'number' && Number.isFinite(p.total) ? Math.max(0, p.total) : optSum
         out.question = p.question ?? ''
         out.total = formatCount(total)
         out.closed = p.closed ? 'true' : 'false'
@@ -336,7 +433,9 @@ export function widgetCustomVars(widget: Widget, ctx: WidgetTokenContext = {}): 
         out.total = '0'
         break
       }
-      const rawSecs = Array.isArray(widget.config?.sections) ? widget.config.sections : CREDITS_SECTIONS
+      const rawSecs = Array.isArray(widget.config?.sections)
+        ? widget.config.sections
+        : CREDITS_SECTIONS
       const sections = rawSecs.length ? rawSecs : CREDITS_SECTIONS
       let count = 0
       for (const sec of sections) {
@@ -379,13 +478,29 @@ export function widgetCustomVars(widget: Widget, ctx: WidgetTokenContext = {}): 
     }
 
     case 'chat': {
-      const ps = Array.isArray(widget.config?.platforms) ? widget.config.platforms : []
+      const cfg = widget.config as Partial<ChatConfig> | undefined
+      const ps = Array.isArray(cfg?.platforms) ? cfg.platforms : []
+      const hideBots = cfg?.hide_bots !== false
+      const hideCommands = cfg?.hide_commands !== false
       const ev =
         ctx.activeEvent ??
-        latestMatchingEvent(
-          state.chat,
-          (e) => e.kind.type === 'chat_message' && (!ps.length || ps.includes(e.platform)),
-        )
+        latestMatchingEvent(state.chat, (e) => {
+          if (e.kind.type !== 'chat_message') return false
+          if (ps.length > 0 && !ps.includes(e.platform)) return false
+          if (
+            hideBots &&
+            typeof e.kind.actor?.roles === 'number' &&
+            (e.kind.actor.roles & 256) !== 0
+          )
+            return false
+          if (
+            hideCommands &&
+            typeof e.kind.content?.text === 'string' &&
+            e.kind.content.text.trimStart().startsWith('!')
+          )
+            return false
+          return true
+        })
       if (ev) Object.assign(out, eventVars(ev))
       break
     }
@@ -416,17 +531,20 @@ export function widgetCustomVars(widget: Widget, ctx: WidgetTokenContext = {}): 
             ? c.countdown
             : 0
         if (countFrom > 0) {
-          const showEnd = c.countdown_show === false ? null : (state.show?.countdown_ends_at ?? null)
+          const showEnd =
+            c.countdown_show === false ? null : (state.show?.countdown_ends_at ?? null)
           const endsAt = showEnd ?? ctx.countdownEndsAtMs ?? null
           const left = endsAt !== null ? (endsAt - nowMs) / 1000 : countFrom
           if (left <= 0 && c.countdown_up) {
             time = `+${clockText(Math.floor(-left))}`
+            text = time
           } else if (left <= 0 && typeof c.countdown_done === 'string' && c.countdown_done.trim()) {
             time = c.countdown_done.trim()
+            text = time
           } else {
             time = c.countdown_look === 'words' ? wordsText(left) : clockText(left)
+            text = resolved.includes('{time}') ? resolved.split('{time}').join(time) : time
           }
-          text = resolved.includes('{time}') ? resolved.split('{time}').join(time) : time
         } else {
           text = resolved
         }

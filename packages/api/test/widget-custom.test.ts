@@ -15,7 +15,7 @@ import {
   validateWidgetCustom,
   widgetCustomVars,
 } from '../src/index'
-import type { CustomField, Design, FerroEvent, OverlayState, Widget } from '../src/types'
+import type { CustomField, Design, FerroEvent, OverlayState, Platform, Widget } from '../src/types'
 
 function goalWidget(over: Partial<Widget & { kind: 'goal' }> = {}): Widget {
   return {
@@ -41,7 +41,13 @@ describe('Widget config.custom validation (feat/widget-code)', () => {
         { key: 'tint', label: 'Tint', type: 'color', default: '#ffa424' },
         { key: 'pct_cap', label: 'Cap', type: 'number', default: 100, min: null, max: null },
         { key: 'show_pct', label: 'Show %', type: 'toggle', default: true },
-        { key: 'align_mode', label: 'Align', type: 'select', default: 'left', options: ['left', 'center'] },
+        {
+          key: 'align_mode',
+          label: 'Align',
+          type: 'select',
+          default: 'left',
+          options: ['left', 'center'],
+        },
       ],
       field_values: { accent_text: 'members', tint: 'transparent' },
     })
@@ -73,7 +79,11 @@ describe('Widget config.custom validation (feat/widget-code)', () => {
       expect(validateWidgetCustom('label', { enabled: true, html }), html).not.toBeNull()
     }
     expect(
-      validateWidgetCustom('label', { enabled: true, html: '<div>{label}</div>', css: '@import "x";' }),
+      validateWidgetCustom('label', {
+        enabled: true,
+        html: '<div>{label}</div>',
+        css: '@import "x";',
+      }),
     ).toMatch(/^config\.custom\.css:/)
     expect(
       validateWidgetCustom('label', {
@@ -135,6 +145,18 @@ describe('Widget config.custom validation (feat/widget-code)', () => {
       }),
     ).toMatch(/built-in tokens/)
 
+    expect(
+      validateWidgetCustom('goal', {
+        fields: [{ key: 'title', label: 'Shadow Title', type: 'text', default: 'x' }],
+      }),
+    ).toMatch(/built-in tokens/)
+
+    expect(
+      validateWidgetCustom('chat_highlight', {
+        fields: [{ key: 'color', label: 'Shadow Color', type: 'color', default: '#ffffff' }],
+      }),
+    ).toMatch(/built-in tokens/)
+
     const manyFields: CustomField[] = Array.from({ length: MAX_CUSTOM_FIELDS + 1 }, (_, i) => ({
       key: `f_${i}`,
       label: `Field ${i}`,
@@ -158,9 +180,9 @@ describe('Widget config.custom validation (feat/widget-code)', () => {
   })
 
   it('checks HTML/CSS/widget config size caps on layout and WidgetContent', () => {
-    expect(
-      validateWidgetCustom('alerts', { html: 'a'.repeat(MAX_CUSTOM_HTML + 1) }),
-    ).toMatch(/20000/)
+    expect(validateWidgetCustom('alerts', { html: 'a'.repeat(MAX_CUSTOM_HTML + 1) })).toMatch(
+      /20000/,
+    )
 
     expect(
       validateWidgetCustom('alerts', { html: '\u{1F600}'.repeat(MAX_CUSTOM_HTML_BYTES / 4 + 1) }),
@@ -205,7 +227,9 @@ describe('Widget config.custom validation (feat/widget-code)', () => {
         },
       },
     ])
-    expect(alertsLayoutErr).toBe("widget 'al-1': config.custom.html: unknown token '{unknown_alert_tok}'.")
+    expect(alertsLayoutErr).toBe(
+      "widget 'al-1': config.custom.html: unknown token '{unknown_alert_tok}'.",
+    )
 
     const layerErr = validateLayout('Main', 1920, 1080, [
       {
@@ -306,7 +330,18 @@ describe('widgetCustomVars token mapping for all 13 widget kinds', () => {
   }
 
   const state: Partial<OverlayState> = {
-    goals: [{ id: 'g1', kind: 'subs', title: 'Sub Goal', current: 35, target: 50, currency: null, starts_at: 1, ends_at: null }],
+    goals: [
+      {
+        id: 'g1',
+        kind: 'subs',
+        title: 'Sub Goal',
+        current: 35,
+        target: 50,
+        currency: null,
+        starts_at: 1,
+        ends_at: null,
+      },
+    ],
     labels: { 'lbl-1': 'Ava · 5 subs' },
     viewers: { twitch: 200, youtube: 50, kick: 25 },
     poll: {
@@ -329,11 +364,20 @@ describe('widgetCustomVars token mapping for all 13 widget kinds', () => {
       keyword: '!win',
       entries: 64,
       open: false,
-      winner: { platform: 'twitch', user_id: 'u1', login: 'mika', display_name: 'Mika', tickets: 1 },
+      winner: {
+        platform: 'twitch',
+        user_id: 'u1',
+        login: 'mika',
+        display_name: 'Mika',
+        tickets: 1,
+      },
     },
     credits: {
       started_at: 1,
-      followers: [{ platform: 'twitch', name: 'A' }, { platform: 'twitch', name: 'B' }],
+      followers: [
+        { platform: 'twitch', name: 'A' },
+        { platform: 'twitch', name: 'B' },
+      ],
       subs: [{ platform: 'twitch', name: 'C', months: 3, gifts: 0 }],
       gifters: [],
       tippers: [],
@@ -362,8 +406,24 @@ describe('widgetCustomVars token mapping for all 13 widget kinds', () => {
       expires_at: null,
     },
     channel_totals: {
-      twitch: { followers: { value: 1200, status: 'ok', rounded: false, since_connected: true, updated_at: 1 } },
-      youtube: { followers: { value: 300, status: 'ok', rounded: true, since_connected: false, updated_at: 1 } },
+      twitch: {
+        followers: {
+          value: 1200,
+          status: 'ok',
+          rounded: false,
+          since_connected: true,
+          updated_at: 1,
+        },
+      },
+      youtube: {
+        followers: {
+          value: 300,
+          status: 'ok',
+          rounded: true,
+          since_connected: false,
+          updated_at: 1,
+        },
+      },
     },
     events: [sampleSub],
     chat: [sampleChat],
@@ -383,21 +443,45 @@ describe('widgetCustomVars token mapping for all 13 widget kinds', () => {
 
     expect(
       widgetCustomVars(
-        { id: 'lbl-1', kind: 'label', x: 0, y: 0, w: 200, h: 40, config: { source: 'latest_sub', template: '{value}', theme: 'molten' } },
+        {
+          id: 'lbl-1',
+          kind: 'label',
+          x: 0,
+          y: 0,
+          w: 200,
+          h: 40,
+          config: { source: 'latest_sub', template: '{value}', theme: 'molten' },
+        },
         { state },
       ),
     ).toMatchObject({ label: 'Ava · 5 subs', value: 'Ava · 5 subs' })
 
     expect(
       widgetCustomVars(
-        { id: 'v1', kind: 'viewers', x: 0, y: 0, w: 200, h: 40, config: { platforms: ['twitch', 'kick'], theme: 'molten' } },
+        {
+          id: 'v1',
+          kind: 'viewers',
+          x: 0,
+          y: 0,
+          w: 200,
+          h: 40,
+          config: { platforms: ['twitch', 'kick'], theme: 'molten' },
+        },
         { state },
       ),
     ).toMatchObject({ total: '225', twitch: '200', youtube: '0', kick: '25' })
 
     expect(
       widgetCustomVars(
-        { id: 'c1', kind: 'counter', x: 0, y: 0, w: 300, h: 80, config: { theme: 'molten', preset: 'followers', goal: 2000 } },
+        {
+          id: 'c1',
+          kind: 'counter',
+          x: 0,
+          y: 0,
+          w: 300,
+          h: 80,
+          config: { theme: 'molten', preset: 'followers', goal: 2000 },
+        },
         { state },
       ),
     ).toMatchObject({
@@ -412,7 +496,10 @@ describe('widgetCustomVars token mapping for all 13 widget kinds', () => {
     })
 
     expect(
-      widgetCustomVars({ id: 'p1', kind: 'poll', x: 0, y: 0, w: 300, h: 200, config: { theme: 'molten' } }, { state }),
+      widgetCustomVars(
+        { id: 'p1', kind: 'poll', x: 0, y: 0, w: 300, h: 200, config: { theme: 'molten' } },
+        { state },
+      ),
     ).toEqual({
       question: 'Next map?',
       total: '30',
@@ -421,7 +508,10 @@ describe('widgetCustomVars token mapping for all 13 widget kinds', () => {
     })
 
     expect(
-      widgetCustomVars({ id: 'gw1', kind: 'giveaway', x: 0, y: 0, w: 300, h: 120, config: { theme: 'molten' } }, { state }),
+      widgetCustomVars(
+        { id: 'gw1', kind: 'giveaway', x: 0, y: 0, w: 300, h: 120, config: { theme: 'molten' } },
+        { state },
+      ),
     ).toEqual({
       prize: 'Headset',
       keyword: '!win',
@@ -465,7 +555,14 @@ describe('widgetCustomVars token mapping for all 13 widget kinds', () => {
           y: 0,
           w: 400,
           h: 300,
-          config: { theme: 'molten', platforms: ['twitch'], max_emotes: 40, size: 48, lifetime_s: 4, physics: 'bounce' },
+          config: {
+            theme: 'molten',
+            platforms: ['twitch'],
+            max_emotes: 40,
+            size: 48,
+            lifetime_s: 4,
+            physics: 'bounce',
+          },
         },
         { state, emoteTotal: 18 },
       ),
@@ -480,20 +577,69 @@ describe('widgetCustomVars token mapping for all 13 widget kinds', () => {
           y: 0,
           w: 400,
           h: 100,
-          config: { theme: 'molten', duration_s: null, font_size: 20, show_badges: true, show_platform: true },
+          config: {
+            theme: 'molten',
+            duration_s: null,
+            font_size: 20,
+            show_badges: true,
+            show_platform: true,
+          },
         },
         { state },
       ),
     ).toMatchObject({ color: '#33d4ff', name: 'Kuro', message: 'Insane clutch!' })
 
     expect(
-      widgetCustomVars({ id: 'al1', kind: 'alerts', x: 0, y: 0, w: 400, h: 200, config: { theme: 'molten', rule_ids: null } }, { state, activeEvent: sampleSub }).name,
+      widgetCustomVars(
+        {
+          id: 'al1',
+          kind: 'alerts',
+          x: 0,
+          y: 0,
+          w: 400,
+          h: 200,
+          config: { theme: 'molten', rule_ids: null },
+        },
+        { state, activeEvent: sampleSub },
+      ).name,
     ).toBeTruthy()
     expect(
-      widgetCustomVars({ id: 'ch1', kind: 'chat', x: 0, y: 0, w: 400, h: 200, config: { platforms: ['twitch'], max_messages: 5, fade_after_s: null, show_badges: true, show_platform: true, hide_commands: true, hide_bots: true, font_size: 16, theme: 'molten' } }, { state }).message,
+      widgetCustomVars(
+        {
+          id: 'ch1',
+          kind: 'chat',
+          x: 0,
+          y: 0,
+          w: 400,
+          h: 200,
+          config: {
+            platforms: ['twitch'],
+            max_messages: 5,
+            fade_after_s: null,
+            show_badges: true,
+            show_platform: true,
+            hide_commands: true,
+            hide_bots: true,
+            font_size: 16,
+            theme: 'molten',
+          },
+        },
+        { state },
+      ).message,
     ).toBeTruthy()
     expect(
-      widgetCustomVars({ id: 'ev1', kind: 'events', x: 0, y: 0, w: 400, h: 200, config: { kinds: ['subscription'], max_items: 5, theme: 'molten' } }, { state }).name,
+      widgetCustomVars(
+        {
+          id: 'ev1',
+          kind: 'events',
+          x: 0,
+          y: 0,
+          w: 400,
+          h: 200,
+          config: { kinds: ['subscription'], max_items: 5, theme: 'molten' },
+        },
+        { state },
+      ).name,
     ).toBeTruthy()
 
     expect(
@@ -522,5 +668,166 @@ describe('widgetCustomVars token mapping for all 13 widget kinds', () => {
     expect(
       widgetCustomVars(goalWidget(), { state, overrides: { current: '49', percent: '98' } }),
     ).toMatchObject({ current: '49', percent: '98', target: '50' })
+  })
+
+  it('filters bots and !commands on custom chat widgets when configured', () => {
+    const botChat: FerroEvent = {
+      ...sampleChat,
+      id: 'chat-bot',
+      kind: {
+        type: 'chat_message',
+        actor: { ...chatActor, id: 'u-bot', display_name: 'Nightbot', roles: 256 },
+        content: { text: 'Scheduled reminder', fragments: [] },
+        reply_to: null,
+        is_action: false,
+      },
+    }
+    const cmdChat: FerroEvent = {
+      ...sampleChat,
+      id: 'chat-cmd',
+      kind: {
+        type: 'chat_message',
+        actor: { ...chatActor, id: 'u-cmd', display_name: 'Viewer', roles: 0 },
+        content: { text: '  !discord', fragments: [] },
+        reply_to: null,
+        is_action: false,
+      },
+    }
+    const baseCfg = {
+      platforms: ['twitch'] as Platform[],
+      max_messages: 10,
+      fade_after_s: null,
+      show_badges: true,
+      show_platform: true,
+      hide_commands: true,
+      hide_bots: true,
+      font_size: 16,
+      theme: 'molten',
+    }
+    expect(
+      widgetCustomVars(
+        { id: 'ch-filter', kind: 'chat', x: 0, y: 0, w: 400, h: 200, config: { ...baseCfg } },
+        { state: { ...state, chat: [sampleChat, botChat, cmdChat] } },
+      ),
+    ).toMatchObject({ name: 'Yuna', message: 'Hype in chat!' })
+
+    expect(
+      widgetCustomVars(
+        { id: 'ch-only-hidden', kind: 'chat', x: 0, y: 0, w: 400, h: 200, config: { ...baseCfg } },
+        { state: { ...state, chat: [botChat, cmdChat] } },
+      ),
+    ).toEqual({})
+
+    expect(
+      widgetCustomVars(
+        {
+          id: 'ch-allow-all',
+          kind: 'chat',
+          x: 0,
+          y: 0,
+          w: 400,
+          h: 200,
+          config: { ...baseCfg, hide_bots: false, hide_commands: false },
+        },
+        { state: { ...state, chat: [sampleChat, botChat, cmdChat] } },
+      ),
+    ).toMatchObject({ name: 'Viewer', message: '  !discord' })
+  })
+
+  it('aligns hype_train label precedence/deadline/template and layer countdown done/up text', () => {
+    const trainState: Partial<OverlayState> = {
+      labels: { 'lbl-ht': 'Stale label' },
+      label_trains: {
+        'lbl-ht': {
+          active: true,
+          level: 3,
+          events: 12,
+          contributors: 5,
+          latest_actor: 'Kuro',
+          remaining_ms: 90_000,
+          ends_at: 45_000,
+          warmup_count: 12,
+          threshold: 3,
+        },
+      },
+    }
+    expect(
+      widgetCustomVars(
+        {
+          id: 'lbl-ht',
+          kind: 'label',
+          x: 0,
+          y: 0,
+          w: 300,
+          h: 60,
+          config: {
+            source: 'hype_train',
+            template: 'Hype Lv.{level} ({timer}) by {latest}',
+            theme: 'molten',
+          },
+        },
+        { state: trainState, nowMs: 10_000 },
+      ),
+    ).toEqual({
+      label: 'Hype Lv.3 (00:35) by Kuro',
+      value: 'Hype Lv.3 (00:35) by Kuro',
+    })
+
+    // Expired hype train must clear instead of falling back to stale state.labels
+    expect(
+      widgetCustomVars(
+        {
+          id: 'lbl-ht',
+          kind: 'label',
+          x: 0,
+          y: 0,
+          w: 300,
+          h: 60,
+          config: { source: 'hype_train', template: '{value}', theme: 'molten' },
+        },
+        { state: trainState, nowMs: 50_000 },
+      ),
+    ).toEqual({ label: '', value: '' })
+
+    // Layer countdown_done and countdown_up replace the full text rather than interpolating {time}
+    expect(
+      widgetCustomVars(
+        {
+          id: 'l-done',
+          kind: 'layer',
+          x: 0,
+          y: 0,
+          w: 400,
+          h: 80,
+          config: {
+            type: 'text',
+            text: 'Starting in {time}',
+            countdown: 60,
+            countdown_done: "We're live!",
+          },
+        },
+        { state, nowMs: 20_000, countdownEndsAtMs: 10_000 },
+      ).text,
+    ).toBe("We're live!")
+
+    expect(
+      widgetCustomVars(
+        {
+          id: 'l-up',
+          kind: 'layer',
+          x: 0,
+          y: 0,
+          w: 400,
+          h: 80,
+          config: {
+            type: 'text',
+            text: 'Starting in {time}',
+            countdown: 60,
+            countdown_up: true,
+          },
+        },
+        { state, nowMs: 75_000, countdownEndsAtMs: 10_000 },
+      ).text,
+    ).toBe('+01:05')
   })
 })

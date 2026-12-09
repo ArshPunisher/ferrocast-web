@@ -98,12 +98,17 @@ export function utf8ByteLength(text: string): number {
   return UTF8.encode(text).length
 }
 
-/** Valid custom field key: lowercase `a-z` + digits/underscores (<= 40), not reserved, not in `KNOWN_VARS`. */
-export function isValidFieldKey(key: string): boolean {
+/** Valid custom field key: lowercase `a-z` + digits/underscores (<= 40), not reserved, not in `KNOWN_VARS` or `reservedKeys`. */
+export function isValidFieldKey(key: string, reservedKeys?: Iterable<string>): boolean {
   if (!key || key.length > MAX_FIELD_KEY_LEN) return false
   if (!/^[a-z][a-z0-9_]*$/.test(key)) return false
   if (key === '__proto__' || key === 'constructor' || key === 'prototype') return false
-  return !KNOWN_VAR_SET.has(key)
+  if (KNOWN_VAR_SET.has(key)) return false
+  if (reservedKeys) {
+    const reserved = reservedKeys instanceof Set ? reservedKeys : new Set(reservedKeys)
+    if (reserved.has(key)) return false
+  }
+  return true
 }
 
 /** All allowed `{token}` names for a widget kind (known event vars + widget state vars + custom field keys). */
@@ -246,7 +251,8 @@ export function checkCustomHtmlWithOptions(
     while (i < chars.length && !/[\s/>]/.test(chars[i]!)) i += 1
     const tag = lower.slice(start, i).join('')
     if (tag.includes('{')) return opts.fail("can't put a {token} in a tag name")
-    if (BANNED_TAGS.has(tag)) return opts.fail(`can't use <${tag}>: ${subject} is HTML and CSS only`)
+    if (BANNED_TAGS.has(tag))
+      return opts.fail(`can't use <${tag}>: ${subject} is HTML and CSS only`)
     const attrs: [string, string][] = []
     for (;;) {
       while (i < chars.length && /[\s/]/.test(chars[i]!)) i += 1
@@ -294,7 +300,8 @@ export function checkCustomHtmlWithOptions(
         continue
       }
       if (aname === 'style') {
-        if (tokensInText(value).length > 0) return opts.fail("can't put a {token} in a style attribute")
+        if (tokensInText(value).length > 0)
+          return opts.fail("can't put a {token} in a style attribute")
         const cssErr = checkCss(opts.styleAttrPath, `x{${value}}`)
         if (cssErr) return cssErr
         continue
@@ -367,14 +374,20 @@ export function validateCustomFieldsWithFormatter(
   fields: CustomField[],
   values: Record<string, CustomFieldValue>,
   msg: FieldValidationMessages,
+  reservedKeys?: Iterable<string>,
 ): { keys?: Set<string>; err?: string } {
   if (fields.length > MAX_CUSTOM_FIELDS) return { err: msg.tooMany() }
+  const reserved = reservedKeys
+    ? reservedKeys instanceof Set
+      ? reservedKeys
+      : new Set(reservedKeys)
+    : undefined
   const keys = new Set<string>()
   const byKey = new Map<string, CustomField>()
   for (let i = 0; i < fields.length; i += 1) {
     const f = fields[i]
     if (!f || typeof f !== 'object') return { err: msg.notObject(i) }
-    if (typeof f.key !== 'string' || !isValidFieldKey(f.key)) {
+    if (typeof f.key !== 'string' || !isValidFieldKey(f.key, reserved)) {
       return { err: msg.badKey(i, f.key) }
     }
     if (keys.has(f.key)) return { err: msg.duplicateKey(i, f.key) }
@@ -485,6 +498,7 @@ export function validateWidgetCustom(kind: WidgetKind, rawCustom: unknown): stri
     custom.fields ?? [],
     custom.field_values ?? {},
     WIDGET_FIELD_MESSAGES,
+    WIDGET_BUILTIN_VARS[kind],
   )
   if (fieldsErr || !customKeys) return fieldsErr ?? 'config.custom.fields: invalid custom fields.'
 
