@@ -1070,6 +1070,19 @@ export class DemoStore implements DemoFeature {
     if (opts.omitDesign) delete it.preview.design
   }
 
+  /** Test helper: replaces bundled custom CSS on a catalog item (tests). */
+  setItemCss(id: string, css: string): void {
+    const it = this.items.find((i) => i.id === id)
+    if (!it) return
+    if (it.bundle_alert) it.bundle_alert.variation.css = css
+    for (const d of it.bundle_designs ?? []) {
+      if (d.kind === 'alert') {
+        const first = Object.values(d.content.events).find((g) => g?.variations[0])
+        if (first?.variations[0]) first.variations[0].look.css = css
+      }
+    }
+  }
+
   private lastUndo(): StoreUndoSummary | null {
     const u = this.undos[0]
     if (!u) return null

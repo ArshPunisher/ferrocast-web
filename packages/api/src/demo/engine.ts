@@ -1045,6 +1045,11 @@ export class DemoEngine {
     this.storeCatalog.setPreviewHints(id, opts)
   }
 
+  /** Replaces bundled custom CSS on a Store item (tests). */
+  setStoreItemCss(id: string, css: string): void {
+    this.storeCatalog.setItemCss(id, css)
+  }
+
   /** Ferrocast voices: the relay-wide cap reached (`resting`), or this month's characters. */
   setTtsVoices(state: { resting?: boolean; used?: number }): void {
     this.ttsVoices.setState(state)

@@ -218,12 +218,39 @@ describe('built-in alert designs', () => {
     )
   })
 
-  it('custom CSS that tries to load files is skipped', () => {
-    const d = structuredClone(alertDesigns[0]!)
-    const a = previewAlert(d, 'follow') as RenderedAlert
-    a.design!.look.css = '.fa{background:url(https://tracker.test/p.gif)}'
-    play(a)
-    expect(deepAll(root, 'style').some((s) => s.textContent?.includes('tracker.test'))).toBe(false)
+  it('custom CSS that breaks strict safety rules is dropped while the saved alert still renders', () => {
+    for (const [idx, badCss] of [
+      '.fa{background:url(https://tracker.test/p.gif)}',
+      'a{content:"\\a\n/*";background:url(https://tracker.test/x);b:"*/"}',
+      'a{x:\\61 url(data:image/x"); /*");background:url(https://tracker.test/x);b:"*/"}',
+      'a{x:\\;url(data:image/x"); /*");background:url(https://tracker.test/x);b:"*/"}',
+      'a{/* note */color:red}',
+      'a{content:"\\2022"}',
+    ].entries()) {
+      const d = structuredClone(alertDesigns[0]!)
+      const a = previewAlert(d, 'follow', { id: `bad-design-${idx}` }) as RenderedAlert
+      a.design!.look.css = badCss
+      play(a)
+      expect(deepAll(root, '.fa-title').length, badCss).toBeGreaterThan(0)
+      expect(
+        deepAll(root, 'style').some((s) => {
+          const t = s.textContent ?? ''
+          return (
+            t.includes('tracker.test') || t.includes('/*') || t.includes('\\') || t.includes('x);')
+          )
+        }),
+        badCss,
+      ).toBe(false)
+      rt.apply(frame('alert_hide', { alert_id: a.alert_id }))
+      vi.advanceTimersByTime(1000)
+      expect(deepAll(root, '.fa')).toHaveLength(0)
+    }
+
+    const plainD = structuredClone(alertDesigns[0]!)
+    const plainA = previewAlert(plainD, 'follow', { id: 'plain-design' }) as RenderedAlert
+    plainA.design!.look.css = '.bullet::before{content:"•"}'
+    play(plainA)
+    expect(deepAll(root, 'style').some((s) => s.textContent?.includes('content:"•"'))).toBe(true)
   })
 })
 

@@ -20,6 +20,15 @@ import {
 import { Switch, Textarea, cx } from '@ferrocast/ui'
 import { CustomFieldsSection } from '../design/CustomFieldsSection'
 
+function formatWidgetCodeError(msg: string): string {
+  return msg
+    .replace(/^config\.custom\.css: Custom CSS /, 'Custom CSS ')
+    .replace(/^config\.custom\.css: /, 'CSS: ')
+    .replace(/^config\.custom\.html /, 'HTML ')
+    .replace(/^config\.custom\.html: /, 'HTML: ')
+    .replace(/^config\.custom\./, '')
+}
+
 type CodeSubTab = 'html' | 'css' | 'fields'
 const SUB_TABS: readonly CodeSubTab[] = ['html', 'css', 'fields']
 
@@ -458,7 +467,9 @@ export function WidgetCodePanel({
           className="flex items-start gap-1.5 rounded-control border border-danger/45 bg-danger/10 px-2.5 py-2 text-[12px] font-medium text-danger"
         >
           <Warning size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 flex-1 break-words">{validationError}</span>
+          <span className="min-w-0 flex-1 break-words">
+            {formatWidgetCodeError(validationError)}
+          </span>
         </p>
       )}
 

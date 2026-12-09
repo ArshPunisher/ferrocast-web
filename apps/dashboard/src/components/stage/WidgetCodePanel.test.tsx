@@ -126,6 +126,25 @@ describe('WidgetCodePanel (feat/widget-code)', () => {
     const htmlArea = host.querySelector<HTMLTextAreaElement>('textarea')!
     expect(htmlArea.value).toContain('{remaining}')
 
+    // Typing <style> or style="" with comments/backslashes flags HTML inline error clearly
+    for (const [badHtml, expected] of [
+      [
+        '<style>a{/* note */color:red}</style><div>{current}</div>',
+        "HTML <style>: Custom CSS can't contain comments (/* */) or backslashes. Remove them and try again.",
+      ],
+      [
+        '<div style="content:\\2022">{current}</div>',
+        "HTML style attribute: Custom CSS can't contain comments (/* */) or backslashes. Remove them and try again.",
+      ],
+    ] as const) {
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+        setter.call(htmlArea, badHtml)
+        htmlArea.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      expect(host.querySelector('[role="alert"]')?.textContent).toBe(expected)
+    }
+
     // Typing forbidden tag surfaces engine-matched inline error
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
@@ -134,11 +153,19 @@ describe('WidgetCodePanel (feat/widget-code)', () => {
     })
     expect(host.querySelector('[role="alert"]')?.textContent).toMatch(/<script>/)
 
-    // Switch to CSS tab -> shows CSS textarea & flags @import
+    // Switch to CSS tab -> shows CSS textarea & flags @import and strict /* or \
     await act(async () =>
       host.querySelector<HTMLButtonElement>('[data-code-subtab="css"]')!.click(),
     )
     const cssArea = host.querySelector<HTMLTextAreaElement>('textarea')!
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+      setter.call(cssArea, 'a{/* hi */color:red}')
+      cssArea.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+      "Custom CSS can't contain comments (/* */) or backslashes. Remove them and try again.",
+    )
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
       setter.call(cssArea, '@import "https://evil.example/x.css";')

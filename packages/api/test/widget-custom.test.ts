@@ -85,6 +85,38 @@ describe('Widget config.custom validation (feat/widget-code)', () => {
         css: '@import "x";',
       }),
     ).toMatch(/^config\.custom\.css:/)
+    for (const bypass of [
+      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{background:url(data:image/png;/*);background:url(https://attacker.example/x);b:url(data:image/png;*/)}',
+      'a{content:"\\\r\n/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{/* note */color:red}',
+      'a{content:"\\2022"}',
+    ]) {
+      expect(
+        validateWidgetCustom('label', {
+          enabled: true,
+          html: '<div>{label}</div>',
+          css: bypass,
+        }),
+        `css:${bypass}`,
+      ).toMatch(/^config\.custom\.css: Custom CSS can't contain comments/)
+      expect(
+        validateWidgetCustom('label', {
+          enabled: true,
+          html: `<style>${bypass}</style><div>{label}</div>`,
+        }),
+        `style-tag:${bypass}`,
+      ).toMatch(/^config\.custom\.html <style>: Custom CSS can't contain comments/)
+      expect(
+        validateWidgetCustom('label', {
+          enabled: true,
+          html: `<div style='${bypass.replace(/'/g, '&#39;')}'>{label}</div>`,
+        }),
+        `style-attr:${bypass}`,
+      ).toMatch(/^config\.custom\.html style attribute: Custom CSS can't contain comments/)
+    }
     expect(
       validateWidgetCustom('label', {
         enabled: true,

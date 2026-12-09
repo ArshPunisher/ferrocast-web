@@ -68,4 +68,45 @@ describe('CustomCodePanel field schema row layout (Problem 11.2)', () => {
     )!
     expect(nextOptsInput.value).toBe('X, Y')
   })
+
+  it('displays strict CSS and HTML <style>/style="" errors cleanly with aria wiring and no redundant prefixes', async () => {
+    const v = newVariation('v1', '{name}')
+    v.custom_enabled = true
+    v.html = '<style>a{/* note */color:red}</style><p>{name}</p>'
+    v.css = 'a{content:"\\2022"}'
+
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => root!.render(<CustomCodePanel v={v} onChange={vi.fn()} />))
+
+    const alerts = [...host.querySelectorAll('[role="alert"]')].map((el) => el.textContent)
+    expect(alerts[0]).toBe(
+      "<style>: Custom CSS can't contain comments (/* */) or backslashes. Remove them and try again.",
+    )
+    expect(alerts[1]).toBe(
+      "Custom CSS can't contain comments (/* */) or backslashes. Remove them and try again.",
+    )
+
+    const areas = host.querySelectorAll('textarea')
+    const htmlArea = areas[0]!
+    const cssArea = areas[1]!
+    expect(htmlArea.getAttribute('aria-invalid')).toBe('true')
+    expect(cssArea.getAttribute('aria-invalid')).toBe('true')
+    expect(document.getElementById(htmlArea.getAttribute('aria-describedby')!)?.textContent).toBe(
+      alerts[0],
+    )
+    expect(document.getElementById(cssArea.getAttribute('aria-describedby')!)?.textContent).toBe(
+      alerts[1],
+    )
+
+    // style="" with /* or \ also strips any internal "variation ''" prefix.
+    const next = structuredClone(v)
+    next.html = '<p style="a{/* x */color:red}">{name}</p>'
+    next.css = '.bullet::before{content:"•"}'
+    await act(async () => root!.render(<CustomCodePanel v={next} onChange={vi.fn()} />))
+    const afterAlerts = [...host.querySelectorAll('[role="alert"]')].map((el) => el.textContent)
+    expect(afterAlerts).toEqual([
+      "style attribute: Custom CSS can't contain comments (/* */) or backslashes. Remove them and try again.",
+    ])
+  })
 })

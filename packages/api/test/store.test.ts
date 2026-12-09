@@ -448,4 +448,39 @@ describe('cloud store contract fields (Slice 5)', () => {
       code: 'store_item_pulled',
     })
   })
+
+  it('rejects Store package installs whose custom CSS has comments or backslashes', async () => {
+    for (const [itemId, css] of [
+      ['aurora-pulse', 'a{/* hi */color:red}'],
+      ['aurora-pulse', 'a{content:"\\2022"}'],
+      [
+        'aurora-pulse',
+        'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      ],
+      [
+        'arcade-ticker-alert',
+        'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
+      ],
+      [
+        'arcade-ticker-alert',
+        'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      ],
+      [
+        'arcade-ticker-alert',
+        'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      ],
+    ] as const) {
+      const { demo, store } = setup()
+      demo.setStoreItemCss(itemId, css)
+      await expect(store.install(itemId), `${itemId}:${css}`).rejects.toMatchObject({
+        status: 422,
+        code: 'store_unsafe_package',
+      })
+    }
+
+    const { demo, store } = setup()
+    demo.setStoreItemCss('aurora-pulse', '.bullet::before{content:"•"}')
+    const inst = await store.install('aurora-pulse')
+    expect(inst.designs.some((d) => d.kind === 'alert')).toBe(true)
+  })
 })

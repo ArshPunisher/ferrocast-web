@@ -15,7 +15,6 @@ import {
   baseLook,
   checkCss,
   defaultRules,
-  normalizeCss,
   designMediaIds,
   designSample,
   eventKey,
@@ -363,30 +362,20 @@ describe('checks (same messages as the engine)', () => {
     expect(isFontFamily('Press Start 2P') && !isFontFamily("a';}")).toBe(true)
     expect(checkCss('css', 'div{background:url(https://t.test/p.gif)}')).toMatch(/^css: url\(\)/)
     expect(checkCss('css', '@import "x";')).toMatch(/@import/)
-    // a comment opener inside a string can't hide a later fetch (matches core::layer)
-    expect(
-      checkCss('css', '.x{content:"/*"} .y{background:url(https://tracker.test/p.gif)} /* */'),
-    ).toMatch(/url\(\)/)
-    expect(checkCss('css', ".x{content:'/*'} .y{background:url(//t.test/p.gif)}")).toMatch(
-      /url\(\)/,
+    expect(checkCss('css', 'div{background:src("https://t.test/a.png")}')).toMatch(/src\(/)
+    expect(checkCss('css', "div{background:image-set('https://t.test/a.png' 1x)}")).toMatch(
+      /image-set\(/,
     )
-    expect(normalizeCss('a{/* hi */color:red}')).toBe('a{color:red}')
-    expect(normalizeCss('.x{content:"/* not a comment */"}')).toBe(
-      '.x{content:"/* not a comment */"}',
-    )
-    for (const sneaky of [
-      'div{background:u\\72l(https://t.test)}',
-      '@\\69mport "x";',
-      'div{background:ur\\l(//t.test)}',
-      "div{background:image-set('https://t.test/a.png' 1x)}",
-    ])
-      expect(checkCss('css', sneaky), sneaky).not.toBeNull()
-    expect(checkCss('css', 'div{background:url("data:image/png;base64,AA")}')).toBeNull()
-    expect(checkCss('css', 'div{background:url(data:image/png;base64,AA)} /* ok */')).toBeNull()
-    expect(normalizeCss('.x{content:"/* ok */"} /* bye */')).toBe('.x{content:"/* ok */"} ')
 
-    // Finding 2: unquoted url(...) containing /*, escaped u\72l(.../*), and CRLF/CR/FF string continuations
+    // Strict no-comments / no-backslashes rule (identical to engine): rejects any /* or \.
+    const strictMsg =
+      "css: Custom CSS can't contain comments (/* */) or backslashes. Remove them and try again."
     for (const bypass of [
+      // Round-2 payloads (hex escape + newline continuation, escaped ident prefix before url()
+      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      // Round-1 payloads
       'a{background:url(data:image/png;/*);background:url(https://attacker.example/x);b:url(data:image/png;*/)}',
       'a{background:u\\72l(data:image/png;/*);background:url(https://attacker.example/x);b:url(data:image/png;*/)}',
       'a{background:url( /* );background:url(https://attacker.example/x);b:url( */ )}',
@@ -398,13 +387,38 @@ describe('checks (same messages as the engine)', () => {
       'a{background:\\/* ;background:url(https://evil.example/x); b:*/ red}',
       "a{color:\\';background-image:url(\nda/**/ta:image/png;base64,AAAA)}",
       'a{color:\\\';content:"/*";background:url(https://evil.example/x);b:"*/"}',
+      'a{content:"/*";background:url(https://attacker.example/x);b:"*/"}',
+      // Earlier sneaky escapes + comment tricks + benign /* or \
+      '.x{content:"/*"} .y{background:url(https://tracker.test/p.gif)} /* */',
+      ".x{content:'/*'} .y{background:url(//t.test/p.gif)}",
+      'div{background:u\\72l(https://t.test)}',
+      '@\\69mport "x";',
+      'div{background:ur\\l(//t.test)}',
+      'a{/* hi */color:red}',
+      'a{content:"\\2022"}',
+      'div{background:url(data:image/png;base64,AA)} /* ok */',
+      '.x{content:"/* ok */"} /* bye */',
     ]) {
-      expect(checkCss('css', bypass), bypass).not.toBeNull()
+      expect(checkCss('css', bypass), bypass).toBe(strictMsg)
     }
-    expect(normalizeCss('a{content:"\\\r\n/*"}')).toBe('a{content:"/*"}')
-    expect(normalizeCss('a{background:url(data:image/png;/*)}')).toBe(
-      'a{background:url(data:image/png;/*)}',
+
+    // Only CSS ASCII whitespace is trimmed before data:image/; NBSP before URL fails the allowlist.
+    expect(checkCss('css', 'div{background:url(\u00a0https://t.test/a.png)}')).toMatch(
+      /^css: url\(\)/,
     )
+
+    // Plain built-in-style CSS (real unicode glyph instead of \2022, inline data:image/ PNG) passes.
+    expect(checkCss('css', 'div{background:url("data:image/png;base64,AA")}')).toBeNull()
+    expect(checkCss('css', 'div{background:url(data:image/png;base64,AA)}')).toBeNull()
+    expect(checkCss('css', '.al-title{color:#fff}.bullet::before{content:"•"}')).toBeNull()
+
+    // A built-in alert design with plain CSS passes full validateDesign cleanly.
+    const plainDesign = newAlertDesign('Plain Built-in CSS')
+    if (plainDesign.kind === 'alert') {
+      plainDesign.content.events.tip!.variations[0]!.look.css =
+        '.al-title{letter-spacing:0.04em}.bullet::before{content:"•"}'
+    }
+    expect(validateDesign(plainDesign)).toBeNull()
   })
 
   it('every look field names itself', () => {
@@ -577,6 +591,20 @@ describe('checks (same messages as the engine)', () => {
         hue: 181,
       }),
     ).toMatch(/^config\.hue/)
+    for (const badCss of [
+      'a{/* note */color:red}',
+      'a{content:"\\2022"}',
+      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+    ]) {
+      expect(validateLayer({ type: 'text', text: 'a', css: badCss }), badCss).toMatch(
+        /^config\.css: Custom CSS can't contain comments/,
+      )
+    }
+    expect(
+      validateLayer({ type: 'text', text: 'a', css: '.bullet::before{content:"•"}' }),
+    ).toBeNull()
   })
 
   it('layers and scenes are checked like overlays', () => {
@@ -998,6 +1026,52 @@ describe('demo engine: design routes', () => {
     expect((e as { code: string }).code).toBe('unsupported_type')
     expect(sniff(PNG)?.mime).toBe('image/png')
     expect(sniff(strToU8('<svg/>'))).toBeNull()
+  })
+
+  it('rejects imported .ferrodesign archives containing CSS comments or backslashes', async () => {
+    const io = {
+      newId: () => 'n',
+      now: () => 0,
+      addMedia: () => {
+        throw new Error('never')
+      },
+      save: () => {},
+    }
+    for (const badCss of [
+      'a{/* comment */color:red}',
+      'a{content:"\\2022"}',
+      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+    ]) {
+      const d = newAlertDesign('Bad CSS Import')
+      if (d.kind === 'alert') d.content.events.tip!.variations[0]!.look.css = badCss
+      const errObj = await importEntries(
+        {
+          'manifest.json': strToU8('{"format":"ferrodesign","version":1}'),
+          'designs/1.json': strToU8(JSON.stringify(d)),
+        },
+        io,
+      ).catch((x: unknown) => x)
+      expect(errObj, badCss).toMatchObject({ status: 422, code: 'invalid_design' })
+      expect(String((errObj as Error).message), badCss).toMatch(
+        /comments \(\/\* \*\/\) or backslashes/,
+      )
+    }
+    const saved: Design[] = []
+    const okDesign = newAlertDesign('Plain CSS Import')
+    if (okDesign.kind === 'alert') {
+      okDesign.content.events.tip!.variations[0]!.look.css = '.bullet::before{content:"•"}'
+    }
+    const okReport = await importEntries(
+      {
+        'manifest.json': strToU8('{"format":"ferrodesign","version":1}'),
+        'designs/1.json': strToU8(JSON.stringify(okDesign)),
+      },
+      { ...io, save: (d) => saved.push(d) },
+    )
+    expect(okReport.designs).toHaveLength(1)
+    expect(saved).toHaveLength(1)
   })
 
   it('first match wins on equal priority ties and platform_events beat global events', () => {

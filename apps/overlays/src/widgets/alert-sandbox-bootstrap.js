@@ -97,148 +97,10 @@
     )
   }
 
-  function isIdentPrev(src, idx) {
-    if (idx <= 0) return false
-    var code = src.charCodeAt(idx - 1)
-    return (
-      (code >= 48 && code <= 57) ||
-      (code >= 65 && code <= 90) ||
-      (code >= 97 && code <= 122) ||
-      code === 95 ||
-      code === 45 ||
-      code >= 128
-    )
-  }
-  function decodeCp(hex) {
-    var cp = parseInt(hex, 16)
-    return cp > 0 && cp <= 0x10ffff && (cp < 0xd800 || cp > 0xdfff)
-      ? String.fromCodePoint(cp)
-      : '\ufffd'
-  }
-  function matchUnquotedUrlStart(src, idx) {
-    if (isIdentPrev(src, idx)) return null
-    var p = idx
-    var ident = ''
-    for (var n = 0; n < 3; n++) {
-      if (p >= src.length) return null
-      var c = src.charAt(p)
-      if (c === '\\') {
-        if (p + 1 >= src.length || src.charAt(p + 1) === '\n') return null
-        p += 1
-        var hex = ''
-        while (hex.length < 6 && p < src.length && /[0-9a-fA-F]/.test(src.charAt(p))) {
-          hex += src.charAt(p)
-          p += 1
-        }
-        if (!hex) {
-          ident += src.charAt(p)
-          p += 1
-        } else {
-          if (
-            p < src.length &&
-            (src.charAt(p) === ' ' || src.charAt(p) === '\t' || src.charAt(p) === '\n')
-          )
-            p += 1
-          ident += decodeCp(hex)
-        }
-      } else {
-        ident += c
-        p += 1
-      }
-    }
-    if (ident.toLowerCase() !== 'url') return null
-    if (p >= src.length || src.charAt(p) !== '(') return null
-    var q = p + 1
-    while (
-      q < src.length &&
-      (src.charAt(q) === ' ' || src.charAt(q) === '\t' || src.charAt(q) === '\n')
-    )
-      q += 1
-    if (q < src.length && (src.charAt(q) === '"' || src.charAt(q) === "'")) return null
-    return p
-  }
-  function readUrlBody(afterOpen) {
-    var quote = null
-    for (var i = 0; i < afterOpen.length; i++) {
-      var c = afterOpen.charAt(i)
-      if (quote) {
-        if (c === quote) quote = null
-        continue
-      }
-      if (c === '"' || c === "'") {
-        quote = c
-        continue
-      }
-      if (c === ')') return afterOpen.slice(0, i)
-    }
-    return afterOpen
-  }
-  /** Lowercase CSS with comments dropped outside strings/unquoted url(), escapes decoded, as a browser reads it. */
-  function normCss(css) {
-    var src = css.replace(/\r\n|\r|\f/g, '\n')
-    var noComments = ''
-    var quote = null
-    var inUrl = false
-    var i
-    for (i = 0; i < src.length; i++) {
-      var c = src.charAt(i)
-      if (quote) {
-        noComments += c
-        if (c === '\\') noComments += src.charAt(++i)
-        else if (c === quote || c === '\n') quote = null
-      } else if (inUrl) {
-        noComments += c
-        if (c === '\\') noComments += src.charAt(++i)
-        else if (c === ')') inUrl = false
-      } else if (c === '"' || c === "'") {
-        quote = c
-        noComments += c
-      } else if (c === '/' && src.charAt(i + 1) === '*') {
-        var end = src.indexOf('*/', i + 2)
-        i = end === -1 ? src.length : end + 1
-      } else {
-        var urlOpen = matchUnquotedUrlStart(src, i)
-        if (urlOpen !== null) {
-          noComments += src.slice(i, urlOpen + 1)
-          i = urlOpen
-          inUrl = true
-        } else if (c === '\\') {
-          noComments += c
-          if (i + 1 < src.length && src.charAt(i + 1) !== '\n') noComments += src.charAt(++i)
-        } else {
-          noComments += c
-        }
-      }
-    }
-    var out = ''
-    for (i = 0; i < noComments.length; i++) {
-      var ch = noComments.charAt(i)
-      if (ch !== '\\') {
-        out += ch
-        continue
-      }
-      var hex = ''
-      while (
-        hex.length < 6 &&
-        i + 1 < noComments.length &&
-        /[0-9a-fA-F]/.test(noComments.charAt(i + 1))
-      )
-        hex += noComments.charAt(++i)
-      if (!hex) {
-        if (i + 1 < noComments.length) {
-          var next = noComments.charAt(++i)
-          if (next !== '\n') out += next
-        }
-        continue
-      }
-      if (i + 1 < noComments.length && /[ \t\n]/.test(noComments.charAt(i + 1))) i += 1
-      out += decodeCp(hex)
-    }
-    return out.toLowerCase()
-  }
   function cssOk(css) {
-    if (css.length > MAX_CSS) return false
-    var l = normCss(css)
+    if (typeof css !== 'string' || css.length > MAX_CSS) return false
+    if (css.indexOf('/*') !== -1 || css.indexOf('\\') !== -1) return false
+    var l = css.toLowerCase()
     var bad = [
       '@import',
       'expression(',
@@ -252,8 +114,7 @@
     var at = l.indexOf('url(')
     while (at !== -1) {
       var afterOpen = l.slice(at + 4)
-      if (readUrlBody(afterOpen).indexOf('/*') !== -1) return false
-      var inner = afterOpen.replace(/^\s+/, '').replace(/^["']+/, '')
+      var inner = afterOpen.replace(/^[ \t\n\r\f]+/, '').replace(/^["']+/, '')
       if (inner.indexOf('data:image/') !== 0) return false
       at = l.indexOf('url(', at + 4)
     }
@@ -290,7 +151,8 @@
         continue
       }
       if (name === 'style') {
-        if (!cssOk(c.textContent || '')) {
+        var rawCss = c.textContent || ''
+        if (rawCss.indexOf('<') !== -1 || !cssOk(rawCss)) {
           node.removeChild(c)
           continue
         }

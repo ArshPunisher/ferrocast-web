@@ -108,15 +108,22 @@ function Inner({
   // Back to the saved code is not a change worth keeping or asking about.
   const setDraft = (v: Variation) => onDraft(draftKey, codeOf(v) === codeOf(saved) ? null : v)
   const dirty = codeOf(draft) !== codeOf(saved)
+  const stripVariationPrefix = (msg: string) =>
+    msg
+      .replace(/^Variation '[^']*': /, '')
+      .replace(/^variation '[^']*'\.css: /, '')
+      .replace(/^variation '[^']*' /, '')
+
   const problem = useMemo(() => {
     if (draft.custom_enabled) {
       const own = validateCustomVariation(draft)
-      if (own) return own.replace(/^Variation '[^']*': /, '')
+      if (own) return stripVariationPrefix(own)
     }
-    return validateRule({
+    const err = validateRule({
       ...rule,
       variations: rule.variations.map((x) => (x.id === draft.id ? draft : x)),
     })
+    return err ? stripVariationPrefix(err) : null
   }, [draft, rule])
   const event = useMemo(
     () => sample(rule.kinds[0] ?? 'follow', platform, 0) ?? sample('follow', platform, 0),

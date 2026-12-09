@@ -27,7 +27,7 @@ import {
 } from './motion'
 import { anySample, sample } from './samples'
 import { Template, eventVars, withPlurals } from './template'
-import { MAX_CSS, checkCss, isColor, normalizeCss } from './css-check'
+import { MAX_CSS, checkCss, isColor } from './css-check'
 import {
   MAX_WIDGET_CONFIG_BYTES,
   MAX_WIDGET_CONTENT_BYTES,
@@ -1277,7 +1277,7 @@ export function remapMedia<T extends Design>(d: T, map: Record<string, string>):
 
 // ---------------------------------------------------------------------- value checks
 
-export { checkCss, isColor, normalizeCss }
+export { checkCss, isColor }
 
 export function isMediaRef(s: unknown): boolean {
   if (typeof s !== 'string') return false

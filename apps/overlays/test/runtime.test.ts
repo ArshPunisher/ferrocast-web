@@ -377,7 +377,7 @@ describe('alerts', () => {
     expect(sent).toEqual([])
   })
 
-  it('keeps streamer CSS inside the alert shadow root', () => {
+  it('keeps streamer CSS inside the alert shadow root and skips unsafe rule CSS without crashing', () => {
     rt.apply(snapshot())
     rt.apply(
       frame('alert', alert('css', { css: '.al-title { color: red } body { display: none }' })),
@@ -387,6 +387,52 @@ describe('alerts', () => {
     const styles = [...(host.shadowRoot?.querySelectorAll('style') ?? [])].map((s) => s.textContent)
     expect(styles.some((s) => s?.includes('body { display: none }'))).toBe(true)
     expect(document.head.querySelectorAll('style').length).toBe(0)
+    rt.apply(frame('alert_hide', { alert_id: 'css' }))
+    vi.advanceTimersByTime(1000)
+
+    for (const [idx, badCss] of [
+      'a{/* note */color:red}',
+      'a{content:"\\2022"}',
+      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{background:url(https://attacker.example/x)}',
+    ].entries()) {
+      const id = `css-bad-${idx}`
+      rt.apply(frame('alert', alert(id, { title: id, css: badCss })))
+      const hosts = [...root.querySelectorAll('.fc-alert-host')] as HTMLElement[]
+      expect(hosts).toHaveLength(1)
+      const last = hosts[0]!
+      expect(last.shadowRoot?.querySelector('.al-title')?.textContent).toBe(id)
+      const lastStyles = [...(last.shadowRoot?.querySelectorAll('style') ?? [])].map(
+        (s) => s.textContent ?? '',
+      )
+      expect(
+        lastStyles.some(
+          (t) =>
+            t.includes('/*') ||
+            t.includes('\\') ||
+            t.includes('attacker.example') ||
+            t.includes('color:red'),
+        ),
+        badCss,
+      ).toBe(false)
+      rt.apply(frame('alert_hide', { alert_id: id }))
+      vi.advanceTimersByTime(1000)
+    }
+
+    rt.apply(
+      frame(
+        'alert',
+        alert('css-plain', { title: 'css-plain', css: '.bullet::before{content:"•"}' }),
+      ),
+    )
+    const plainHost = root.querySelector('.fc-alert-host') as HTMLElement
+    expect(plainHost.shadowRoot?.querySelector('.al-title')?.textContent).toBe('css-plain')
+    const plainStyles = [...(plainHost.shadowRoot?.querySelectorAll('style') ?? [])].map(
+      (s) => s.textContent ?? '',
+    )
+    expect(plainStyles.some((t) => t.includes('content:"•"'))).toBe(true)
   })
 
   it('a theme or layout it does not know falls back safely', () => {
