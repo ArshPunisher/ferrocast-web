@@ -70,6 +70,19 @@ function makeSandboxIframe(title: string): HTMLIFrameElement {
   return iframe
 }
 
+const SANDBOX_WATCHDOG_MS = 4000
+
+function sanitizeAlertFields(
+  fields: Record<string, CustomFieldValue>,
+  vars: Record<string, string>,
+): Record<string, CustomFieldValue> {
+  const out: Record<string, CustomFieldValue> = {}
+  for (const [k, v] of Object.entries(fields)) {
+    if (!Object.prototype.hasOwnProperty.call(vars, k)) out[k] = v
+  }
+  return out
+}
+
 /**
  * Mounts custom widget markup inside a `sandbox="allow-scripts"` iframe (no `allow-same-origin`).
  * - When the host does not impose `OVERLAY_CSP` `/alert-sandbox` (dashboard, demo, Vite), keeps one
@@ -99,10 +112,27 @@ export function mountSandboxedWidget(
     let latest = initial
     let ready = false
     let loads = 0
+    let watchdog: ReturnType<typeof setTimeout> | null = null
+
+    const clearWatchdog = () => {
+      if (watchdog !== null) {
+        clearTimeout(watchdog)
+        watchdog = null
+      }
+    }
+
+    const armWatchdog = () => {
+      if (watchdog !== null) return
+      watchdog = setTimeout(() => {
+        watchdog = null
+        triggerFail()
+      }, SANDBOX_WATCHDOG_MS)
+    }
 
     const sendPayload = (payload: ValidatedWidgetPayload) => {
       const win = iframe.contentWindow
       if (stopped || !ready || !win) return
+      armWatchdog()
       win.postMessage({ type: 'ferro-custom-widget', payload }, '*')
     }
 
@@ -112,7 +142,10 @@ export function mountSandboxedWidget(
       const data = ev.data as { type?: unknown } | null
       if (data?.type === 'ferro-custom-widget-ready') {
         ready = true
+        clearWatchdog()
         sendPayload(latest)
+      } else if (data?.type === 'ferro-custom-widget-rendered') {
+        clearWatchdog()
       } else if (data?.type === 'ferro-custom-widget-error') {
         triggerFail()
       }
@@ -123,15 +156,25 @@ export function mountSandboxedWidget(
       if (loads > 1) triggerFail()
     }
 
+    let mounted = false
+    const onError = () => {
+      if (mounted) triggerFail()
+    }
+
     window.addEventListener('message', onMessage)
     iframe.addEventListener('load', onLoad)
+    iframe.addEventListener('error', onError)
+    armWatchdog()
     iframe.srcdoc = buildWidgetSandboxSrcdoc(here)
     container.appendChild(iframe)
+    mounted = true
 
     cleanup = () => {
       stopped = true
+      clearWatchdog()
       window.removeEventListener('message', onMessage)
       iframe.removeEventListener('load', onLoad)
+      iframe.removeEventListener('error', onError)
       iframe.remove()
     }
 
@@ -149,56 +192,91 @@ export function mountSandboxedWidget(
   }
 
   // Engine `/o/<token>/` route: double-buffered swap through the signed `/alert-sandbox` asset.
-  let activeFrame: HTMLIFrameElement | null = null
-  let pendingFrame: HTMLIFrameElement | null = null
+  interface TrackedFrame {
+    frame: HTMLIFrameElement
+    detach: () => void
+  }
+  let active: TrackedFrame | null = null
+  let pending: TrackedFrame | null = null
   let pendingPayload: ValidatedWidgetPayload = initial
   let queuedPayload: ValidatedWidgetPayload | null = null
   let pendingSent = false
-  let pendingLoads = 0
+  let watchdog: ReturnType<typeof setTimeout> | null = null
 
-  const detachPending = () => {
-    if (!pendingFrame) return
-    pendingFrame.removeEventListener('load', onPendingLoad)
-    pendingFrame.remove()
-    pendingFrame = null
+  const clearWatchdog = () => {
+    if (watchdog !== null) {
+      clearTimeout(watchdog)
+      watchdog = null
+    }
   }
 
-  const onPendingLoad = () => {
-    pendingLoads += 1
-    if (pendingLoads > 1) triggerFail()
+  const armWatchdog = () => {
+    clearWatchdog()
+    watchdog = setTimeout(() => {
+      watchdog = null
+      triggerFail()
+    }, SANDBOX_WATCHDOG_MS)
   }
 
-  const onActiveLoad = () => {
-    triggerFail()
-  }
-
-  const removeActive = () => {
-    if (!activeFrame) return
-    activeFrame.removeEventListener('load', onActiveLoad)
-    activeFrame.remove()
-    activeFrame = null
+  const attachFrame = (frame: HTMLIFrameElement): TrackedFrame & { armError: () => void } => {
+    let loads = 0
+    let errorArmed = false
+    const onLoad = () => {
+      loads += 1
+      if (loads > 1) triggerFail()
+    }
+    const onError = () => {
+      if (errorArmed) triggerFail()
+    }
+    frame.addEventListener('load', onLoad)
+    frame.addEventListener('error', onError)
+    return {
+      frame,
+      armError() {
+        if (frame.isConnected) {
+          errorArmed = true
+        } else {
+          queueMicrotask(() => {
+            errorArmed = true
+          })
+        }
+      },
+      detach() {
+        frame.removeEventListener('load', onLoad)
+        frame.removeEventListener('error', onError)
+        frame.remove()
+      },
+    }
   }
 
   const startSwap = (payload: ValidatedWidgetPayload) => {
     if (stopped) return
-    detachPending()
+    pending?.detach()
+    pending = null
     pendingPayload = payload
     pendingSent = false
-    pendingLoads = 0
     const nextFrame = makeSandboxIframe('Custom widget')
     nextFrame.style.position = 'absolute'
     nextFrame.style.inset = '0'
-    nextFrame.style.visibility = activeFrame ? 'hidden' : 'visible'
-    nextFrame.addEventListener('load', onPendingLoad)
+    nextFrame.style.visibility = active ? 'hidden' : 'visible'
+    const tracked = attachFrame(nextFrame)
+    pending = tracked
+    armWatchdog()
     nextFrame.src = `${sandboxPath}?origin=${encodeURIComponent(here)}`
-    pendingFrame = nextFrame
     container.appendChild(nextFrame)
+    tracked.armError()
   }
 
   const onMessage = (ev: MessageEvent) => {
     if (stopped) return
-    const win = pendingFrame?.contentWindow
-    if (pendingFrame && win && ev.source === win && ev.origin === 'null') {
+    const activeWin = active?.frame.contentWindow
+    if (activeWin && ev.source === activeWin && ev.origin === 'null') {
+      const data = ev.data as { type?: unknown } | null
+      if (data?.type === 'ferro-custom-alert-error') triggerFail()
+      return
+    }
+    const win = pending?.frame.contentWindow
+    if (pending && win && ev.source === win && ev.origin === 'null') {
       const data = ev.data as { type?: unknown } | null
       if (data?.type === 'ferro-custom-alert-ready' && !pendingSent) {
         pendingSent = true
@@ -210,21 +288,24 @@ export function mountSandboxedWidget(
               html: pendingPayload.html,
               css: pendingPayload.css,
               vars: pendingPayload.vars,
-              fields: pendingPayload.fields,
+              fields: sanitizeAlertFields(pendingPayload.fields, pendingPayload.vars),
             },
           },
           '*',
         )
         return
       }
+      if (data?.type === 'ferro-custom-alert-error') {
+        triggerFail()
+        return
+      }
       if (data?.type === 'ferro-custom-alert-rendered') {
-        const promoted = pendingFrame
-        promoted.removeEventListener('load', onPendingLoad)
-        promoted.addEventListener('load', onActiveLoad)
-        promoted.style.visibility = 'visible'
-        pendingFrame = null
-        removeActive()
-        activeFrame = promoted
+        clearWatchdog()
+        const promoted = pending
+        pending = null
+        promoted.frame.style.visibility = 'visible'
+        active?.detach()
+        active = promoted
         if (queuedPayload) {
           const next = queuedPayload
           queuedPayload = null
@@ -239,9 +320,13 @@ export function mountSandboxedWidget(
 
   cleanup = () => {
     stopped = true
+    clearWatchdog()
+    queuedPayload = null
     window.removeEventListener('message', onMessage)
-    detachPending()
-    removeActive()
+    pending?.detach()
+    pending = null
+    active?.detach()
+    active = null
   }
 
   return {
@@ -250,7 +335,7 @@ export function mountSandboxedWidget(
       const sig = JSON.stringify(next)
       if (sig === latestSig) return
       latestSig = sig
-      if (pendingFrame) {
+      if (pending) {
         queuedPayload = next
       } else {
         startSwap(next)

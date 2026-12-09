@@ -399,7 +399,10 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
     for (const w of byId.values()) {
       const custom = (w.config as { custom?: { enabled?: unknown } } | undefined)?.custom
       const prevFailed = customFailedSig.get(w.id)
-      if (prevFailed !== undefined && (!custom || custom.enabled !== true || customPayloadSig(custom) !== prevFailed)) {
+      if (
+        prevFailed !== undefined &&
+        (!custom || custom.enabled !== true || customPayloadSig(custom) !== prevFailed)
+      ) {
         customFailedSig.delete(w.id)
       }
       const cur = views.get(w.id)
@@ -666,13 +669,13 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
         break
       }
       case 'delete_message':
-        each((v) => v.onDeleteMessage?.(frame.data.platform, frame.data.message_id))
         state.chat = state.chat.filter(
           (e) =>
             !(
               e.platform === frame.data.platform && (e.source_id ?? e.id) === frame.data.message_id
             ),
         )
+        each((v) => v.onDeleteMessage?.(frame.data.platform, frame.data.message_id))
         break
       case 'delete_user': {
         const { platform, user_id } = frame.data

@@ -266,8 +266,13 @@
 
   function onMessage(ev) {
     if (ev.source !== window.parent || ev.origin !== PARENT) return
+    if (!isObj(ev.data) || ev.data.type !== 'ferro-custom-widget') return
     var p = validate(ev.data)
-    if (!p) return
+    if (!p) {
+      var badId = isObj(ev.data.payload) ? String(ev.data.payload.widget_id || '') : ''
+      window.parent.postMessage({ type: 'ferro-custom-widget-error', id: badId }, PARENT)
+      return
+    }
     try {
       if (!render(p)) {
         window.parent.postMessage(
