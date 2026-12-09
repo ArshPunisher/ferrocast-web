@@ -144,19 +144,14 @@ export default themeDesign(
         fill: SURFACE,
         radius: 12,
       }),
-      rotator('socials', [560, 1002, 800, 36], SOCIALS, {
+      rotator('socials', [584, 1002, 752, 36], SOCIALS, {
         font: FONT,
         size: 20,
         weight: 600,
         color: MUTED,
         align: 'center',
       }),
-      box('brand-bg', [1836, 1004, 44, 44], {
-        shape: 'rect',
-        fill: SURFACE,
-        radius: 12,
-      }),
-      brand([1845, 1013, 26, 26], 'mark', ACCENT),
+      brand([1342, 1007, 26, 26], 'mark', ACCENT),
     ]),
     scene('just_chatting', 'Just chatting', [
       ...surround('bg', [64, 140, 1200, 675], { shape: 'rect', fill: BG }),
