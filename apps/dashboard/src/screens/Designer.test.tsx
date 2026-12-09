@@ -746,4 +746,47 @@ describe('AlertDesigner: save omission & key-order-independent dirty (regression
     expect(button(host, 'Save')!.disabled).toBe(true)
     expect(button(host, 'Discard')!.disabled).toBe(true)
   })
+
+  it('renders LayoutArt across all layouts without React key warnings', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const client = new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
+    const created = (await client.createDesign(
+      newAlertDesign('Key check', baseLook()),
+    )) as AlertDesign
+
+    useLive.setState({
+      conn: { mode: 'local', client, socket: () => null } as never,
+      status: await client.status(),
+      resyncs: 0,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <>
+          <AlertDesigner
+            design={created}
+            onSaved={() => {}}
+            onReload={async () => {}}
+            alerts={{
+              event: 'follow',
+              liveId: null,
+              adopt: async () => {},
+              apply: async () => {},
+              rules: await client.alertRules(),
+              onRules: () => {},
+              onRuleSaved: () => {},
+              media: [],
+            }}
+          />
+          <Toaster />
+        </>,
+      )
+    })
+    await flushTicks(60, () => !!host.querySelector('button'))
+    const keyWarnings = errSpy.mock.calls.filter((args) =>
+      args.some((a) => typeof a === 'string' && a.includes('unique "key" prop')),
+    )
+    expect(keyWarnings).toEqual([])
+  })
 })

@@ -2,7 +2,6 @@
 
 import { TestVoiceButton } from '../tts-voices'
 import {
-  Children,
   type ComponentProps,
   useEffect,
   useId,
@@ -320,16 +319,17 @@ export function Chips<T extends string>({
 }
 
 function LayoutArt({ layout }: { layout: AlertLook['layout'] }) {
-  const m = <span className="block size-3 rounded-[3px] bg-[var(--fc-accent)]" />
+  const m = <span key="m" className="block size-3 rounded-[3px] bg-[var(--fc-accent)]" />
   const t = (
-    <span className="flex flex-col gap-1">
+    <span key="t" className="flex flex-col gap-1">
       <span className="block h-1 w-7 rounded bg-text-3" />
       <span className="block h-1 w-5 rounded bg-text-3/60" />
     </span>
   )
-  const row = (cls: string, ...k: ReactNode[]) => (
+  const row = (cls: string, first: ReactNode, second?: ReactNode) => (
     <span aria-hidden="true" className={cx('flex items-center gap-1.5', cls)}>
-      {Children.toArray(k)}
+      {first}
+      {second}
     </span>
   )
   switch (layout) {
