@@ -10,7 +10,7 @@ import {
   resolveWidgetStyle,
   sanitizeWidgetStyle,
   type WidgetThemeId,
-} from '@ferrocast/designs'
+} from '@ferrocast/designs/widget-themes'
 import { fontStack } from './fonts'
 import { sparkSvg } from './spark'
 

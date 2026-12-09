@@ -380,3 +380,39 @@ test("hiding the source pauses a rule alert's loops and showing it resumes them"
   await setObsVisible(page, true)
   await expect.poll(() => allLoops(() => loopStates(page, ...sel), 'running')).toBe(true)
 })
+
+test('built overlay serves only designs/default-alert.json and skips demo chunks without ?demo', async ({
+  page,
+}) => {
+  const def = await page.request.get('/designs/default-alert.json')
+  expect(def.status()).toBe(200)
+  const body = (await def.json()) as { format: string; version: number; designs: { id: string }[] }
+  expect(body.format).toBe('ferrocast-designs')
+  expect(body.version).toBe(1)
+  expect(body.designs).toHaveLength(1)
+  expect(body.designs[0]?.id).toBe('builtin.sparky-peeks')
+
+  const legacy = await page.request.get('/designs/catalog.json')
+  // Vite preview falls back to index.html (200 text/html) when an asset is absent.
+  expect(legacy.headers()['content-type'] ?? '').not.toContain('json')
+
+  const pendingBodies: Promise<string>[] = []
+  page.on('response', (res) => {
+    if (res.url().endsWith('.js') && res.status() === 200) {
+      pendingBodies.push(res.text())
+    }
+  })
+  const warned = page.waitForEvent(
+    'console',
+    (m) => m.type() === 'warning' && m.text().includes('needs an overlay URL'),
+  )
+  await page.goto('/')
+  await warned
+  const requestedBodies = await Promise.all(pendingBodies)
+  expect(requestedBodies.length).toBeGreaterThanOrEqual(1)
+  for (const js of requestedBodies) {
+    expect(js).not.toContain('builtin.forge')
+    expect(js).not.toContain('builtin.lofi-loft')
+    expect(js).not.toContain('Lo-fi loft')
+  }
+})
