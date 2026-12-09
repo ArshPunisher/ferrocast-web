@@ -4,37 +4,57 @@
 // host, through the server's Cloudflare Tunnel). FC_API_ORIGIN overrides it for testing.
 import { execSync } from 'node:child_process'
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const site = join(dirname(fileURLToPath(import.meta.url)), '..')
 const root = join(site, '../..')
-const built = join(root, 'dist/dashboard')
-const out = join(site, 'dist/app')
-const api = (process.env.FC_API_ORIGIN ?? 'https://api.clearcraftlabs.com').replace(/\/+$/, '')
 
-if (!/^https:\/\/[a-z0-9.-]+$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(api)) {
-  throw new Error(`FC_API_ORIGIN must be an https origin, got "${api}"`)
+const SANDBOX_HTML =
+  '<!doctype html><meta charset="utf-8">' +
+  '<style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:transparent;display:flex;align-items:center;justify-content:center}#fc-custom-root{width:100%;height:100%;display:flex;align-items:center;justify-content:center;position:relative}</style>' +
+  '<style id="fc-custom-style"></style><div id="fc-custom-root" role="status" aria-live="polite"></div>' +
+  '<script src="/app/alert-sandbox-bootstrap.js"></script>\n'
+
+export function writeHostedAlertSandbox(outDir, repoRoot = root) {
+  const bootstrapSrc = join(repoRoot, 'apps/overlays/src/widgets/alert-sandbox-bootstrap.js')
+  writeFileSync(join(outDir, 'alert-sandbox-bootstrap.js'), readFileSync(bootstrapSrc, 'utf8'))
+  writeFileSync(join(outDir, 'alert-sandbox.html'), SANDBOX_HTML)
 }
-if (!existsSync(join(built, 'index.html'))) {
-  console.log('embed-dashboard: building the dashboard first')
-  execSync('pnpm --filter @ferrocast/dashboard build', { cwd: root, stdio: 'inherit' })
+
+export function embedDashboard() {
+  const built = join(root, 'dist/dashboard')
+  const out = join(site, 'dist/app')
+  const api = (process.env.FC_API_ORIGIN ?? 'https://api.clearcraftlabs.com').replace(/\/+$/, '')
+
+  if (!/^https:\/\/[a-z0-9.-]+$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(api)) {
+    throw new Error(`FC_API_ORIGIN must be an https origin, got "${api}"`)
+  }
+  if (!existsSync(join(built, 'index.html'))) {
+    console.log('embed-dashboard: building the dashboard first')
+    execSync('pnpm --filter @ferrocast/dashboard build', { cwd: root, stdio: 'inherit' })
+  }
+
+  rmSync(out, { recursive: true, force: true })
+  cpSync(built, out, { recursive: true })
+
+  // The same config the server used to add: the dashboard reads it before it starts.
+  const config = 'ferrocast-remote.js'
+  writeFileSync(
+    join(out, config),
+    `window.__FERROCAST__ = Object.freeze({ api: ${JSON.stringify(`${api}/r`)}, remote: true });\n`,
+  )
+  const index = join(out, 'index.html')
+  const html = readFileSync(index, 'utf8')
+  const tag = `<script src="/app/${config}"></script>`
+  const at = html.search(/<head[^>]*>/i)
+  if (at < 0) throw new Error('embed-dashboard: the dashboard has no <head>')
+  const end = html.indexOf('>', at) + 1
+  writeFileSync(index, html.slice(0, end) + tag + html.slice(end))
+  writeHostedAlertSandbox(out, root)
+  console.log(`embed-dashboard: /app ready, server ${api}`)
 }
 
-rmSync(out, { recursive: true, force: true })
-cpSync(built, out, { recursive: true })
-
-// The same config the server used to add: the dashboard reads it before it starts.
-const config = 'ferrocast-remote.js'
-writeFileSync(
-  join(out, config),
-  `window.__FERROCAST__ = Object.freeze({ api: ${JSON.stringify(`${api}/r`)}, remote: true });\n`,
-)
-const index = join(out, 'index.html')
-const html = readFileSync(index, 'utf8')
-const tag = `<script src="/app/${config}"></script>`
-const at = html.search(/<head[^>]*>/i)
-if (at < 0) throw new Error('embed-dashboard: the dashboard has no <head>')
-const end = html.indexOf('>', at) + 1
-writeFileSync(index, html.slice(0, end) + tag + html.slice(end))
-console.log(`embed-dashboard: /app ready, server ${api}`)
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  embedDashboard()
+}
