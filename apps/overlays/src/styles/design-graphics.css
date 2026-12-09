@@ -17,12 +17,12 @@
 }
 .fa[data-g] .fa-text {
   padding: 0 calc(var(--u) * 20);
-  max-width: calc(var(--u) * 1860);
+  max-width: var(--tw, calc(var(--u) * 1860));
   border-radius: 0;
   background: none;
 }
 .fa[data-g^='sparky'] .fa-text {
-  max-width: calc(var(--u) * 1800);
+  max-width: var(--tw, calc(var(--u) * 1800));
 }
 /* A thin, soft dark outline behind the whole headline, drawn on the finished words (filters on
    the block), so one letter's outline never paints over its neighbour's fill. It is sized from the
@@ -42,7 +42,7 @@
     drop-shadow(0 calc(var(--hr) * 0.5) calc(var(--hr) * 1.6) rgb(11 12 15 / 0.32));
 }
 .fa[data-g] .fa-title {
-  --hr: calc(var(--fs) * 0.03);
+  --hr: calc(var(--tfs, var(--fs)) * 0.03);
 }
 .fa[data-g] .fa-body {
   /* The message is small (half the headline), so its outline is relatively a little thicker. */
@@ -1550,7 +1550,7 @@
   align-items: center;
 }
 .fa[data-g='sparky-presents'] .fa-text {
-  max-width: calc(var(--u) * 1300);
+  max-width: var(--tw, calc(var(--u) * 1300));
   padding: 0;
   text-align: left;
   text-wrap: pretty;

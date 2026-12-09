@@ -48,12 +48,14 @@ const DEFAULT_PALETTE: readonly [string, string, string] = ['#101216', '#ffa424'
  * - `2`: `4.0.0` (`MAX_SCHEMA = 2`, 4.0-only alert/layer features)
  * - `3`: `4.1.0` (`MAX_SCHEMA = 3`, 4.1 text entrances & `text_loop`)
  * - `4`: `4.1.2` (`MAX_SCHEMA = 4`, streamer alerts keeping built-in characters)
+ * - `5`: `4.2.0` (`MAX_SCHEMA = 5`, alert `text_width` & `text_lines`)
  */
-const SCHEMA_MIN_APP_VERSION: Readonly<Record<1 | 2 | 3 | 4, string>> = {
+const SCHEMA_MIN_APP_VERSION: Readonly<Record<1 | 2 | 3 | 4 | 5, string>> = {
   1: '1.0.0',
   2: '4.0.0',
   3: '4.1.0',
   4: '4.1.2',
+  5: '4.2.0',
 }
 
 export const OFFICIAL_CREATOR: StoreCreator = {

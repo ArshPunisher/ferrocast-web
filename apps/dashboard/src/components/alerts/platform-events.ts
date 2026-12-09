@@ -19,6 +19,7 @@ import {
   type Condition,
   type Connectors,
   type Design,
+  type DesignSchema,
   type DesignVariation,
   type EventKey,
   type FerroEvent,
@@ -685,7 +686,7 @@ export function withPlatformEventVariations(
   platform: AlertPlatform,
   key: EventKey,
   variations: readonly DesignVariation[],
-  requiredSchemaFn: (d: Design) => 1 | 2 | 3 | 4,
+  requiredSchemaFn: (d: Design) => DesignSchema,
   rule?: AlertRule | null,
 ): AlertDesign {
   // Conditioned Resub looks the editor never showed (a full Sub rule left no room for them) are

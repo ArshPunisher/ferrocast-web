@@ -7,6 +7,7 @@ import {
   designMediaIds,
   requiredDesignSchema,
   stripBrand,
+  stripDefaultTextBox,
   validateDesign,
 } from './design'
 import type { Design, DesignKind } from './types'
@@ -171,7 +172,7 @@ export function buildFerrodesignArchive(input: BuildFerrodesignInput): BuiltFerr
       )
     }
     // The Ferrocast mark belongs to built-in designs only: a copy leaves it behind.
-    const clean = stripBrand(source)
+    const clean = stripDefaultTextBox(stripBrand(source))
     const nextId = idMap.get(source.id) ?? source.id
     if (seenIds.has(nextId)) {
       throw new Error(`ferrodesign archive contains duplicate design id "${nextId}"`)

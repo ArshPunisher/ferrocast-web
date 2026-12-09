@@ -32,7 +32,7 @@
   align-items: center;
   gap: 18px;
   width: max-content;
-  max-width: 760px;
+  max-width: var(--cw, 760px);
   font-family: var(--font);
   color: var(--c);
 }
@@ -99,7 +99,7 @@
   align-self: end;
   justify-self: center;
   margin: 72px 20px 22px;
-  max-width: 520px;
+  max-width: var(--tw, 520px);
 }
 /* On a picture the words keep their plate (unless the plate is switched off). */
 .fa.plate.lay-over .fa-text {
@@ -166,7 +166,7 @@
 .fa-text {
   position: relative;
   min-width: 0;
-  max-width: 640px;
+  max-width: var(--tw, 650px);
   padding: 16px 26px 18px;
   border-radius: 16px;
 }
@@ -174,7 +174,7 @@
   background: var(--plate);
 }
 .fa-title {
-  font-size: var(--fs);
+  font-size: var(--tfs, var(--fs));
   font-weight: var(--fw);
   line-height: 1.08;
   letter-spacing: var(--ls);
@@ -208,6 +208,10 @@
      long name with no spaces) wraps inside instead of running off the alert. */
   max-width: 100%;
   overflow-wrap: anywhere;
+}
+.w[data-name='1'] {
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 .ch {
   display: inline-block;
@@ -406,7 +410,7 @@
   translate: none;
 }
 .fa-pos:not([data-spot='mc']) .fa-wrap > .fa {
-  max-width: 672px;
+  max-width: var(--cw, 672px);
 }
 /* Bigger than the alert's box on every side (`--fx-m`), so sparks, dust and rings that fly out of
    it are not cut off at a hard edge. */

@@ -4,7 +4,7 @@
 // a character are that built-in's look for the event on screen.
 
 import type { AlertDesign, AlertLook, Design, EventKey, GraphicId } from '@ferrocast/api'
-import { looksFor } from '@ferrocast/api'
+import { DEFAULT_TEXT_LINES, DEFAULT_TEXT_WIDTH, looksFor } from '@ferrocast/api'
 import { BUILTINS } from '@ferrocast/designs'
 
 const builtinAlerts = (): AlertDesign[] =>
@@ -37,9 +37,15 @@ export function defaultLook(source: AlertDesign, ev: EventKey): AlertLook | null
   return look ? structuredClone(look) : null
 }
 
-/** Whether two looks are the same, apart from the brand spot (a copy never carries the mark). */
+/** Whether two looks are the same, apart from the brand spot and omitted default text-box values. */
 export function sameLook(a: AlertLook, b: AlertLook): boolean {
-  return JSON.stringify({ ...a, brand: 0 }) === JSON.stringify({ ...b, brand: 0 })
+  const canon = (l: AlertLook) => ({
+    ...l,
+    brand: 0,
+    text_width: l.text_width ?? DEFAULT_TEXT_WIDTH,
+    text_lines: l.text_lines ?? DEFAULT_TEXT_LINES,
+  })
+  return JSON.stringify(canon(a)) === JSON.stringify(canon(b))
 }
 
 /**

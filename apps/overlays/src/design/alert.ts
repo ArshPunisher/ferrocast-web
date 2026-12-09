@@ -10,7 +10,18 @@ import designCss from '../styles/design-alert.css?inline'
 import { el, mediaRef, safeText, warnOnce } from '../dom'
 import { videoSources } from '../widgets/video-sources'
 import { fontStack } from './fonts'
-import { EASE_IN, EASE_OUT, IN, OUT, appendSplitWords, textAnimation, type Animate } from './motion'
+import { EASE_IN, EASE_OUT, IN, OUT, textAnimation, type Animate } from './motion'
+import {
+  classifyTitleParts,
+  estimateTextWidth,
+  fitHeadline,
+  graphemes,
+  isComplexShapingWord,
+  normalizedLines,
+  resolveCardMaxWidth,
+  resolveTextMaxWidth,
+  type FitHeadlineResult,
+} from './text-fit'
 import { isTextLoop, runTextLoop, simpleTextMs } from './text-motion'
 import { isMotionIn, isMotionOut, isMotionText, motionOf, motionPlan } from '@ferrocast/api/motion'
 import {
@@ -104,18 +115,111 @@ export function isLightColor(c: string): boolean {
   return 0.2126 * lin(0) + 0.7152 * lin(2) + 0.0722 * lin(4) > 0.5
 }
 
-/** Splits the headline into words (no break inside) and letters (for text animation). */
-function titleNode(parts: TextPart[]): HTMLElement {
-  const h = el('div', 'fa-title')
-  h.dir = 'auto'
-  let budget = 300
-  for (const part of parts) {
-    if (budget <= 0) break
-    const text = safeText(part.text, budget)
-    budget -= Array.from(text).length
-    appendSplitWords(h, text, { wordClass: part.hl ? 'w hl' : 'w', letters: true })
+function renderTitleTokens(titleEl: HTMLElement, fitted: FitHeadlineResult): void {
+  const nodes: Node[] = []
+  fitted.lines.forEach((line, lineIdx) => {
+    if (lineIdx > 0) {
+      nodes.push(document.createTextNode(' '))
+      if (line.explicitBreakBefore) nodes.push(document.createElement('br'))
+    }
+    for (const tok of line.tokens) {
+      if (tok.spaceBefore && nodes.length > 0) {
+        nodes.push(document.createTextNode(' '))
+      }
+      const cls = [tok.hl ? 'w hl' : 'w', tok.isEllipsis ? 'fa-ellipsis' : '']
+        .filter(Boolean)
+        .join(' ')
+      const w = el('span', cls)
+      if (tok.isName && !tok.isBrokenName) w.dataset.name = '1'
+      const units = isComplexShapingWord(tok.text) ? [tok.text] : graphemes(tok.text)
+      for (const c of units) {
+        const ch = el('span', 'ch', c)
+        w.append(ch)
+      }
+      nodes.push(w)
+    }
+  })
+  titleEl.replaceChildren(...nodes)
+}
+
+function countRenderedLines(titleEl: HTMLElement, fontPx: number): number {
+  const words = Array.from(titleEl.querySelectorAll<HTMLElement>('.w'))
+  if (words.length === 0) return 0
+  const bandPx = Math.max(4, fontPx * 0.45)
+  const tops: number[] = []
+  for (const w of words) {
+    if (w.offsetWidth === 0 && w.offsetHeight === 0) continue
+    const top = w.offsetTop
+    if (!tops.some((t) => Math.abs(t - top) < bandPx)) tops.push(top)
   }
-  return h
+  return tops.length
+}
+
+function trimOneNonNameWordInDom(titleEl: HTMLElement): boolean {
+  const words = Array.from(titleEl.querySelectorAll<HTMLElement>('.w'))
+  let firstNameIdx = -1
+  let lastNameIdx = -1
+  words.forEach((w, idx) => {
+    if (w.dataset.name === '1') {
+      if (firstNameIdx < 0) firstNameIdx = idx
+      lastNameIdx = idx
+    }
+  })
+  let removeIdx = -1
+  for (let i = words.length - 1; i > lastNameIdx; i--) {
+    if (!words[i]!.classList.contains('fa-ellipsis')) {
+      removeIdx = i
+      break
+    }
+  }
+  if (removeIdx >= 0) {
+    const dropFrom = words[removeIdx]!
+    const keepSpace =
+      dropFrom.previousSibling?.nodeType === Node.TEXT_NODE &&
+      removeIdx > 0 &&
+      words[removeIdx - 1]?.dataset.name === '1'
+    let cur: ChildNode | null = dropFrom
+    while (cur) {
+      const next: ChildNode | null = cur.nextSibling
+      cur.remove()
+      cur = next
+    }
+    while (
+      titleEl.lastChild &&
+      titleEl.lastChild.nodeType === Node.TEXT_NODE &&
+      !titleEl.lastChild.textContent?.trim()
+    ) {
+      titleEl.lastChild.remove()
+    }
+    if (keepSpace) titleEl.append(document.createTextNode(' '))
+    const ell = el('span', 'w fa-ellipsis')
+    ell.append(el('span', 'ch', '…'))
+    titleEl.append(ell)
+    return true
+  }
+
+  // Fallback when `{name}` sits after a long leading message: drop one prefix word before `{name}`.
+  if (firstNameIdx > 0) {
+    for (let i = firstNameIdx - 1; i >= 0; i--) {
+      const w = words[i]!
+      if (w.classList.contains('fa-ellipsis')) continue
+      if (
+        w.previousSibling?.nodeType === Node.TEXT_NODE &&
+        !w.previousSibling.textContent?.trim()
+      ) {
+        w.previousSibling.remove()
+      }
+      if (titleEl.querySelector('.fa-ellipsis') === null) {
+        const ell = el('span', 'w fa-ellipsis')
+        ell.append(el('span', 'ch', '…'))
+        w.replaceWith(ell)
+      } else {
+        w.remove()
+      }
+      return true
+    }
+  }
+  return false
 }
 
 function bodyNode(parts: TextPart[]): HTMLElement {
@@ -265,20 +369,38 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
     card.dataset.ge = graphicEvent(view.event_key)
   }
   const st = card.style
+  const motion = motionOf(look)
   const colors = look.colors ?? ({} as AlertLook['colors'])
   const plate = color(colors.plate, '#101216')
+  const baseFontSize = Math.round(num(look.font?.size, 10, 160, 42))
+  const fontWeight = Math.round(num(look.font?.weight, 100, 900, 800))
+  const letterSpacing = num(look.font?.letter_spacing, -0.2, 0.5, 0)
+  const outlinePx = num(look.outline, 0, 12, 0)
+  const mediaSize = layout === 'over' ? 0 : num(look.media_size, 24, 480, 150)
+  const cardMaxWidth = resolveCardMaxWidth(look.text_width, motion.position)
+  const textMaxWidth = resolveTextMaxWidth({
+    width: look.text_width,
+    layout: layout as AlertLook['layout'],
+    mediaKind: look.media?.kind ?? 'emblem',
+    mediaSize,
+    hasGraphic: graphic !== null,
+    graphicId: graphic,
+    spot: motion.position,
+  })
   st.setProperty('--font', fontStack(look.font?.family))
-  st.setProperty('--fs', `${num(look.font?.size, 10, 160, 42)}px`)
-  st.setProperty('--fw', String(Math.round(num(look.font?.weight, 100, 900, 800))))
-  st.setProperty('--ls', `${num(look.font?.letter_spacing, -0.2, 0.5, 0)}em`)
+  st.setProperty('--fs', `${baseFontSize}px`)
+  st.setProperty('--fw', String(fontWeight))
+  st.setProperty('--ls', `${letterSpacing}em`)
+  st.setProperty('--cw', `${cardMaxWidth}px`)
+  st.setProperty('--tw', `${textMaxWidth}px`)
   st.setProperty('--c', color(colors.text, '#eef0f4'))
   st.setProperty('--hl', color(colors.highlight, '#ffa424'))
   st.setProperty('--plate', plate)
   st.setProperty('--accent', color(colors.accent, '#33d4ff'))
   st.setProperty('--olc', color(colors.outline, '#07080a'))
-  st.setProperty('--ol', `${num(look.outline, 0, 12, 0)}px`)
+  st.setProperty('--ol', `${outlinePx}px`)
   st.setProperty('--sh', SHADOW[look.shadow] ?? 'none')
-  st.setProperty('--ms', `${layout === 'over' ? 0 : num(look.media_size, 24, 480, 150)}px`)
+  st.setProperty('--ms', `${mediaSize}px`)
   st.setProperty('--ink', LIGHT_PLATES.has(frame) || /^#f/i.test(plate) ? '#0e1014' : '#eef0f4')
   // Frosted glass is mostly see-through: a light plate (a cream card's dark words) gets a
   // light pane, or the words vanish on a dark game.
@@ -293,9 +415,143 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
   card.appendChild(media)
   const emblemShown = media.querySelector('.fa-emblem') !== null
   const text = el('div', 'fa-text')
-  const title = titleNode(
-    Array.isArray(view.title_parts) ? view.title_parts : [{ text: a.title, hl: false }],
+  const title = el('div', 'fa-title')
+  title.dir = 'auto'
+  const rawTitleParts: TextPart[] = Array.isArray(view.title_parts)
+    ? view.title_parts
+    : [{ text: a.title, hl: false }]
+  const classifiedTitleParts = classifyTitleParts(
+    rawTitleParts,
+    typeof look.title === 'string' ? look.title : undefined,
   )
+  const fallbackPadH = graphic ? (graphic === 'sparky-presents' ? 0 : 17) : 52
+  const maxLines = normalizedLines(look.text_lines)
+  const fontMeasureOpts = {
+    weight: fontWeight,
+    uppercase: look.font?.uppercase === true,
+    italic: look.font?.italic === true,
+    letterSpacingEm: letterSpacing,
+  }
+  const updateGraphicLetterIndices = () => {
+    if (!graphic) return
+    // The character's own letter motion (design-graphics.css): each letter knows its place.
+    const letters = Array.from(title.querySelectorAll<HTMLElement>('.ch'))
+    card.style.setProperty('--ln', String(letters.length))
+    letters.forEach((c, i) => {
+      c.style.setProperty('--i', String(i))
+      c.style.setProperty('--c', Math.abs(i - (letters.length - 1) / 2).toFixed(1))
+    })
+  }
+  let currentTitleSize = baseFontSize
+  let currentContentMaxW = textMaxWidth - fallbackPadH - (graphic ? 0 : outlinePx) - 1
+  const enforceDomLineAndNameFit = () => {
+    const softFloor = Math.max(Math.min(baseFontSize, 12), Math.round(baseFontSize * 0.6))
+    let curSize = currentTitleSize
+    let renderedLines = countRenderedLines(title, curSize)
+    // Verify against real laid-out `.w` boxes (handles kerning / `.ch` inline-block delta & webfont swap).
+    for (let step = 0; renderedLines > maxLines && step < 14 && curSize > softFloor; step++) {
+      curSize = Math.max(softFloor, curSize - Math.max(1, Math.round(curSize * 0.06)))
+      st.setProperty('--tfs', `${curSize}px`)
+      renderedLines = countRenderedLines(title, curSize)
+    }
+    const nameOverflows = () =>
+      Array.from(title.querySelectorAll<HTMLElement>('[data-name="1"]')).some((w) => {
+        const lh = parseFloat(getComputedStyle(title).lineHeight || '')
+        const lineH = Number.isFinite(lh) && lh > 0 ? lh : curSize * 1.2
+        return w.offsetWidth > currentContentMaxW + 1 || w.offsetHeight > lineH * 1.5
+      })
+    for (let step = 0; nameOverflows() && step < 18 && curSize > 10; step++) {
+      curSize = Math.max(10, curSize - 1)
+      st.setProperty('--tfs', `${curSize}px`)
+    }
+    renderedLines = countRenderedLines(title, curSize)
+    let trimmed = false
+    for (let guard = 0; renderedLines > maxLines && guard < 60; guard++) {
+      if (!trimOneNonNameWordInDom(title)) break
+      trimmed = true
+      renderedLines = countRenderedLines(title, curSize)
+    }
+    currentTitleSize = curSize
+    if (trimmed) updateGraphicLetterIndices()
+  }
+
+  const applyTitleFit = () => {
+    const stageRect = stage.getBoundingClientRect()
+    const totalScaleX = stageRect.width > 1 ? stageRect.width / CANVAS_W : 0
+    let boxMaxW = textMaxWidth
+    let padH = fallbackPadH
+    let strokeReserve = graphic ? 0 : outlinePx
+    if (totalScaleX > 0) {
+      const csText = getComputedStyle(text)
+      const cssMaxW = parseFloat(csText.maxWidth || '')
+      if (Number.isFinite(cssMaxW) && cssMaxW > 0) boxMaxW = cssMaxW
+      const pl = parseFloat(csText.paddingLeft || '')
+      const pr = parseFloat(csText.paddingRight || '')
+      if (Number.isFinite(pl) && Number.isFinite(pr)) padH = pl + pr
+      const csTitle = getComputedStyle(title)
+      const sw = parseFloat(csTitle.webkitTextStrokeWidth || '')
+      if (Number.isFinite(sw)) strokeReserve = Math.min(12, sw)
+    }
+    const contentMaxW = Math.max(60, boxMaxW - padH - strokeReserve - 1)
+    currentContentMaxW = contentMaxW
+
+    let probe: HTMLElement | null = null
+    if (totalScaleX > 0) {
+      probe = document.createElement('span')
+      probe.setAttribute('aria-hidden', 'true')
+      probe.style.cssText =
+        'position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;white-space:pre;' +
+        'display:inline-block;max-width:none;margin:0;padding:0;border:0;text-transform:inherit;' +
+        'font-family:inherit;font-weight:inherit;font-style:inherit;letter-spacing:inherit;' +
+        'font-variant:inherit;-webkit-text-stroke:inherit;paint-order:inherit;'
+      probe.textContent = 'M'
+      probe.style.fontSize = `${baseFontSize}px`
+      title.appendChild(probe)
+      if (probe.getBoundingClientRect().width <= 0) {
+        probe.remove()
+        probe = null
+      }
+    }
+
+    const measureWidth = probe
+      ? (sampleText: string, px: number) => {
+          probe!.style.fontSize = `${px}px`
+          probe!.textContent = sampleText
+          return probe!.getBoundingClientRect().width / totalScaleX
+        }
+      : (sampleText: string, px: number) => estimateTextWidth(sampleText, px, fontMeasureOpts)
+
+    let fitted: FitHeadlineResult
+    try {
+      fitted = fitHeadline(classifiedTitleParts, {
+        maxWidth: contentMaxW,
+        maxLines,
+        baseFontSize,
+        measureWidth,
+      })
+    } finally {
+      probe?.remove()
+    }
+
+    currentTitleSize = fitted.fontSize
+    if (fitted.shrank) st.setProperty('--tfs', `${fitted.fontSize}px`)
+    else st.removeProperty('--tfs')
+    renderTitleTokens(title, fitted)
+    if (probe && totalScaleX > 0) enforceDomLineAndNameFit()
+    updateGraphicLetterIndices()
+  }
+
+  let exited = false
+  let fontListenerAttached = false
+  const onFontsLoaded = () => {
+    if (!exited && stage.isConnected) enforceDomLineAndNameFit()
+  }
+  const detachFonts = () => {
+    if (!fontListenerAttached) return
+    fontListenerAttached = false
+    document.fonts?.removeEventListener?.('loadingdone', onFontsLoaded)
+  }
+
   text.appendChild(title)
   // A character, or the F in the picture slot, is Ferrocast's mark already: the small Spark is
   // left off beside it.
@@ -311,18 +567,9 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
   )
   if (spot && spot !== 'divider') text.appendChild(sparkSvg(`fa-spark spot-${spot}`, true))
   card.appendChild(text)
-  if (graphic) {
-    // The character's own letter motion (design-graphics.css): each letter knows its place.
-    const letters = Array.from(title.querySelectorAll<HTMLElement>('.ch'))
-    card.style.setProperty('--ln', String(letters.length))
-    letters.forEach((c, i) => {
-      c.style.setProperty('--i', String(i))
-      c.style.setProperty('--c', Math.abs(i - (letters.length - 1) / 2).toFixed(1))
-    })
-  }
+  applyTitleFit()
   // The motion layers (zoom punch, shake, placement, idle loop) around the card; in the
   // middle spot the card sits exactly where it always did.
-  const motion = motionOf(look)
   const punch = el('div', 'fa-punch')
   const shk = el('div', 'fa-shk')
   const pos = el('div', 'fa-pos')
@@ -533,6 +780,11 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
     host,
     start() {
       fit()
+      applyTitleFit()
+      if (!fontListenerAttached && document.fonts?.addEventListener) {
+        fontListenerAttached = true
+        document.fonts.addEventListener('loadingdone', onFontsLoaded)
+      }
       // The character starts its loop with the headline.
       art?.classList.add('on')
       if (graphic) card.classList.add('g-on')
@@ -630,6 +882,8 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       if (paused) for (const an of anims) an.pause()
     },
     exit() {
+      exited = true
+      detachFonts()
       if (art) art.dataset.state = 'out'
       // What the entrance still had planned (a late hit, the idle loop) never starts now.
       enterClock.kill()
@@ -692,6 +946,8 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       settle(atMs, true)
     },
     destroy() {
+      exited = true
+      detachFonts()
       enterClock.kill()
       exitClock.kill()
       finishEntrance()

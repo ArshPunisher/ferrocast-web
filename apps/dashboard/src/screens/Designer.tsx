@@ -42,8 +42,10 @@ import {
   hasAmount,
   isDesignChanged,
   looksFor,
+  omitDefaultTextBox,
   previewAlert,
   stripBrand,
+  stripDefaultTextBox,
   validateDesign,
   type AlertDesign,
   type AlertLook,
@@ -238,10 +240,11 @@ export function useDesignSave(
     /** Apply: make the copy live first, and open it after (the editor is replaced when it opens). */
     opts: { holdAdopt?: boolean } = {},
   ): Promise<Design | undefined> => {
-    // A built-in's copy drops the Ferrocast mark layers before it's checked and saved.
-    const candidate = design.built_in
-      ? { ...stripBrand(draft), built_in: false, branded: false }
-      : draft
+    // A built-in's copy drops the Ferrocast mark layers before it's checked and saved;
+    // default text_width / text_lines are omitted on save to match engine serialization.
+    const candidate = stripDefaultTextBox(
+      design.built_in ? { ...stripBrand(draft), built_in: false, branded: false } : draft,
+    )
     const problem = validateDesign(candidate)
     if (problem) {
       toast({ tone: 'error', message: 'This design can’t be saved yet.', hint: problem })
@@ -552,7 +555,10 @@ export function AlertDesigner({
     }, opts)
   const setLook: SetLook = (patch, opts) =>
     editVariations(
-      (vs) => vs.map((v, i) => (i === index ? { ...v, look: { ...v.look, ...patch } } : v)),
+      (vs) =>
+        vs.map((v, i) =>
+          i === index ? { ...v, look: omitDefaultTextBox({ ...v.look, ...patch }) } : v,
+        ),
       opts,
     )
   const addVariation = () => {
@@ -801,7 +807,9 @@ export function AlertDesigner({
   const resetToDefault = () => {
     if (!resetLook || !resetSource) return
     editVariations((vs) =>
-      vs.map((v, i) => (i === index ? { ...v, look: { ...resetLook, brand: v.look.brand } } : v)),
+      vs.map((v, i) =>
+        i === index ? { ...v, look: omitDefaultTextBox({ ...resetLook, brand: v.look.brand }) } : v,
+      ),
     )
     toast({
       tone: 'ok',

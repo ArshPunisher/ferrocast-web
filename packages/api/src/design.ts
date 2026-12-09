@@ -45,6 +45,7 @@ import type {
   Condition,
   Design,
   DesignKind,
+  DesignSchema,
   DesignVariation,
   EventKey,
   FerroEvent,
@@ -64,7 +65,9 @@ import type {
   StyleTag,
   TextAnim,
   TextEffect,
+  TextLines,
   TextPart,
+  TextWidth,
   Widget,
   WidgetAnim,
   WidgetKind,
@@ -72,7 +75,7 @@ import type {
 } from './types'
 
 export const DESIGN_SCHEMA = 1
-export const MAX_DESIGN_SCHEMA = 4
+export const MAX_DESIGN_SCHEMA = 5
 export const MAX_DESIGN_NAME = 60
 export const MAX_DESCRIPTION = 200
 export const MAX_VARIATIONS = 10
@@ -145,6 +148,12 @@ export const FRAMES: readonly Frame[] = [
   'none',
 ]
 export const LAYOUTS: readonly LookLayout[] = ['above', 'left', 'right', 'over', 'text', 'custom']
+export const TEXT_WIDTHS: readonly TextWidth[] = ['narrow', 'normal', 'wide']
+export const DEFAULT_TEXT_WIDTH: TextWidth = 'normal'
+export const MIN_TEXT_LINES = 1
+export const MAX_TEXT_LINES = 3
+export const DEFAULT_TEXT_LINES: TextLines = 2
+export const TEXT_LINES: readonly TextLines[] = [1, 2, 3]
 export const ANIM_IN: readonly AnimIn[] = [
   'none',
   'fade',
@@ -977,6 +986,30 @@ export function textParts(src: string, e: FerroEvent): TextPart[] {
 
 const joinParts = (p: TextPart[]) => p.map((x) => x.text).join('')
 
+/** Removes default `text_width` / `text_lines` so saved/wire looks match the engine's skip_serializing_if. */
+export function omitDefaultTextBox(look: AlertLook): AlertLook {
+  const copy = structuredClone(look)
+  if (copy.text_width === DEFAULT_TEXT_WIDTH || copy.text_width === undefined) {
+    delete copy.text_width
+  }
+  if (copy.text_lines === DEFAULT_TEXT_LINES || copy.text_lines === undefined) {
+    delete copy.text_lines
+  }
+  return copy
+}
+
+/** Strips default `text_width` / `text_lines` from every look inside an alert design clone. */
+export function stripDefaultTextBox<T extends Design>(d: T): T {
+  const copy = structuredClone(d)
+  if (copy.kind !== 'alert') return copy
+  for (const looks of alertLooksList(copy.content)) {
+    for (const v of looks?.variations ?? []) {
+      v.look = omitDefaultTextBox(v.look)
+    }
+  }
+  return copy
+}
+
 /** core::design::render_onto */
 export function renderOnto(
   alert: RenderedAlert,
@@ -995,7 +1028,7 @@ export function renderOnto(
     variation_id: v.id,
     event_key: key,
     branded: d.branded,
-    look: structuredClone(look),
+    look: omitDefaultTextBox(look),
     title_parts,
     body_parts,
     intensity: intensityOf(e),
@@ -1109,11 +1142,32 @@ export function usesV3DesignFeatures(d: Design): boolean {
 }
 
 /**
- * Minimum design schema: `1` compatible with 3.x, `2` when 4.0-only fields are used, `3` when
- * 4.1-only fields are used, `4` when a streamer's own alert draws one of the app's characters
- * (4.1.x and older can't read that media kind, so they say "made by a newer Ferrocast").
+ * core::design::Design::uses_v5_features: 4.2 alert text box width / lines (non-default `text_width`
+ * or `text_lines`; absent or `'normal'` / `2` keeps earlier formats).
  */
-export function requiredDesignSchema(d: Design): 1 | 2 | 3 | 4 {
+export function usesV5DesignFeatures(d: Design): boolean {
+  if (d.kind !== 'alert') return false
+  for (const looks of alertLooksList(d.content)) {
+    for (const v of looks?.variations ?? []) {
+      const w = v.look.text_width
+      const n = v.look.text_lines
+      if (
+        (w !== undefined && w !== DEFAULT_TEXT_WIDTH) ||
+        (n !== undefined && n !== DEFAULT_TEXT_LINES)
+      )
+        return true
+    }
+  }
+  return false
+}
+
+/**
+ * Minimum design schema: `1` compatible with 3.x, `2` when 4.0-only fields are used, `3` when
+ * 4.1-only fields are used, `4` when a streamer's own alert draws one of the app's characters,
+ * `5` when an alert look sets a non-default `text_width` or `text_lines`.
+ */
+export function requiredDesignSchema(d: Design): DesignSchema {
+  if (usesV5DesignFeatures(d)) return 5
   if (usesV4DesignFeatures(d)) return 4
   if (usesV3DesignFeatures(d)) return 3
   return usesV2DesignFeatures(d) ? 2 : 1
@@ -1126,7 +1180,7 @@ export function intoUser<T extends Design>(
   origin: { type: OriginKind; from: string | null },
   now: number,
 ): T {
-  const c = stripBrand(d)
+  const c = stripDefaultTextBox(stripBrand(d))
   return {
     ...c,
     id,
@@ -2010,6 +2064,16 @@ export function validateLook(path: string, l: AlertLook): string | null {
     ),
     checkTemplate(`${path}.title`, l.title, MAX_TITLE),
     checkTemplate(`${path}.body`, l.body, MAX_BODY),
+    l.text_width === undefined || (TEXT_WIDTHS as readonly unknown[]).includes(l.text_width)
+      ? null
+      : `${path}.text_width: "${clip(String(l.text_width))}" isn't one of ${TEXT_WIDTHS.join(', ')}.`,
+    l.text_lines === undefined ||
+      (typeof l.text_lines === 'number' &&
+        Number.isInteger(l.text_lines) &&
+        l.text_lines >= MIN_TEXT_LINES &&
+        l.text_lines <= MAX_TEXT_LINES)
+      ? null
+      : `${path}.text_lines: must be ${MIN_TEXT_LINES} to ${MAX_TEXT_LINES}.`,
     isFontFamily(l.font.family)
       ? null
       : `${path}.font.family: "${clip(l.font.family)}" isn't a font name (letters, digits, spaces and hyphens).`,
