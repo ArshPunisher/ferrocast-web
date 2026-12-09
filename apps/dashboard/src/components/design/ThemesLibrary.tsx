@@ -13,6 +13,8 @@ import {
   MagnifyingGlass,
   Sparkle,
   Storefront,
+  Trash,
+  Warning,
 } from '@phosphor-icons/react'
 import {
   storeNeedsAppText,
@@ -225,23 +227,42 @@ function Card({
           </h3>
           {entry.source === 'builtin' && <BrandChip />}
           {entry.source === 'mine' && <Badge tone="accent">Mine</Badge>}
+          {badges.includes('Removed') && <Badge tone="warn">Removed</Badge>}
           {badges.includes('Update') && <Badge tone="accent">Update</Badge>}
           {badges.includes('Installed') && <Badge tone="ok">Installed</Badge>}
         </div>
-        <p className="line-clamp-2 text-[14.5px] leading-snug text-text-3" title={entry.summary}>
-          {entry.summary}
-        </p>
-        <p className="text-[13.5px] font-medium text-text-2">{meta}</p>
-        {entry.source === 'store' && (
-          <p className="flex flex-wrap items-center gap-x-2 text-[13.5px] text-text-3">
-            {creator && <span>{creator}</span>}
-            {entry.installs !== null && entry.installs > 0 && (
-              <span className="tabular-nums">
-                {entry.installs.toLocaleString('en-US')} installs
-              </span>
-            )}
+        {entry.pulledReason ? (
+          <p
+            data-testid={`theme-pulled-warning-${entry.installed?.item_id ?? entry.key}`}
+            className="flex items-start gap-1.5 rounded-control border border-warn/35 bg-warn-soft px-2.5 py-2 text-[13.5px] leading-snug text-text"
+          >
+            <Warning
+              size={15}
+              weight="fill"
+              className="mt-0.5 shrink-0 text-warn"
+              aria-hidden="true"
+            />
+            <span className="min-w-0">
+              <strong className="font-semibold">Removed from Store:</strong> {entry.pulledReason}
+            </span>
+          </p>
+        ) : (
+          <p className="line-clamp-2 text-[14.5px] leading-snug text-text-3" title={entry.summary}>
+            {entry.summary}
           </p>
         )}
+        <p className="text-[13.5px] font-medium text-text-2">{meta}</p>
+        {entry.source === 'store' &&
+          (creator || (entry.installs !== null && entry.installs > 0)) && (
+            <p className="flex flex-wrap items-center gap-x-2 text-[13.5px] text-text-3">
+              {creator && <span>{creator}</span>}
+              {entry.installs !== null && entry.installs > 0 && (
+                <span className="tabular-nums">
+                  {entry.installs.toLocaleString('en-US')} installs
+                </span>
+              )}
+            </p>
+          )}
       </div>
       <div className="mt-auto flex flex-wrap gap-2 px-3.5 pt-3 pb-3.5">
         <Button size="sm" variant="secondary" onClick={onOpen} className="flex-1">
@@ -249,10 +270,16 @@ function Card({
         </Button>
         <Button
           size="sm"
-          variant="primary"
+          variant={action === 'uninstall' ? 'danger' : 'primary'}
           busy={busy}
           disabled={!!needsApp}
-          icon={action === 'use' ? undefined : <DownloadSimple size={14} />}
+          icon={
+            action === 'use' ? undefined : action === 'uninstall' ? (
+              <Trash size={14} aria-hidden="true" />
+            ) : (
+              <DownloadSimple size={14} aria-hidden="true" />
+            )
+          }
           onClick={onPrimary}
           className="flex-[2]"
         >
@@ -262,7 +289,9 @@ function Card({
               ? 'Install'
               : action === 'update'
                 ? `Update to ${entry.store?.version ?? ''}`.trim()
-                : 'Use theme'}
+                : action === 'uninstall'
+                  ? 'Uninstall'
+                  : 'Use theme'}
         </Button>
         {undo && (
           <Button
@@ -320,9 +349,16 @@ export function ThemesLibrary({
   const [styling, setStyling] = useState<ThemeDesign | null>(null)
 
   const all = useMemo(
-    () => buildLibrary({ designs: designs ?? [], items: store.items, installed: store.installed }),
-    [designs, store.items, store.installed],
+    () =>
+      buildLibrary({
+        designs: designs ?? [],
+        items: store.items,
+        installed: store.installed,
+        pulled: store.pulled,
+      }),
+    [designs, store.items, store.installed, store.pulled],
   )
+  const pulledEntries = useMemo(() => all.filter((e) => e.state === 'pulled'), [all])
   const canUse = canSortByUse(all)
   // "Most used" only while the Store gives counts; otherwise it is not offered.
   const sortNow: SortId = sort === 'used' && !canUse ? 'featured' : sort
@@ -339,7 +375,9 @@ export function ThemesLibrary({
   const filtered = pill !== 'all' || query.trim() !== ''
   const visiblePills = PILLS.filter((p) => counts[p.id] > 0 || p.id === pill)
   const creatorName = (e: LibraryEntry) =>
-    e.creatorId ? (store.creators.get(e.creatorId)?.name ?? null) : null
+    (e.creatorId ? store.creators.get(e.creatorId)?.name : null) ??
+    e.installed?.creator_name ??
+    null
 
   // An Undo of an install that would also take overlays or the alert asks first.
   const undoConfirm = useStoreUndoConfirm(store.undo)
@@ -357,11 +395,17 @@ export function ThemesLibrary({
     if (action !== 'use' && e.store && storeNeedsAppText(e.store)) return
     if (action === 'install' && e.store) return void store.install(e.store)
     if (action === 'update' && e.store) return void store.update(e.store)
+    if (action === 'uninstall' && e.installed) {
+      return void store.uninstall({ id: e.installed.item_id, title: e.name })
+    }
     if (e.design && e.local) return startUse(e)
     // An update on a pack whose copy is not found: open it, so nothing is silently skipped.
     setOpenKey(e.key)
   }
-  const busyOf = (e: LibraryEntry) => !!e.store && store.busyId === e.store.id
+  const busyOf = (e: LibraryEntry) => {
+    const id = e.store?.id ?? e.installed?.item_id
+    return !!id && store.busyId === id
+  }
 
   // The genre row scrolls sideways on a phone and a browser leaves a half-hidden chip where it is
   // when it takes keyboard focus: bring it fully into view.
@@ -381,16 +425,28 @@ export function ThemesLibrary({
     )
 
   const sheetPrimary =
-    open && open.store && actionOf(open) !== 'use'
+    open?.state === 'pulled' && open.installed
       ? {
-          label:
-            storeNeedsAppText(open.store) ??
-            (actionOf(open) === 'install' ? 'Install' : `Update to ${open.store.version}`),
+          label: 'Uninstall',
+          variant: 'danger' as const,
           busy: busyOf(open),
-          disabled: !!storeNeedsAppText(open.store),
-          onClick: () => primary(open),
+          onClick: () => {
+            if (!open.installed) return
+            void store.uninstall({ id: open.installed.item_id, title: open.name }).then((r) => {
+              if (r) setOpenKey(null)
+            })
+          },
         }
-      : undefined
+      : open && open.store && actionOf(open) !== 'use'
+        ? {
+            label:
+              storeNeedsAppText(open.store) ??
+              (actionOf(open) === 'install' ? 'Install' : `Update to ${open.store.version}`),
+            busy: busyOf(open),
+            disabled: !!storeNeedsAppText(open.store),
+            onClick: () => primary(open),
+          }
+        : undefined
 
   return (
     <div className="flex flex-col gap-5 lg:flex-row lg:items-start" data-testid="themes-library">
@@ -521,17 +577,72 @@ export function ThemesLibrary({
             data-testid="themes-offline"
             className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-panel border border-line bg-surface-2 px-4 py-2.5"
           >
-            <p className="text-[14px] text-text-2">
-              The Store can’t be reached right now. These are your built-in and own themes.
+            <p className="min-w-0 flex-1 text-[14px] text-text-2">
+              {store.source === 'cache'
+                ? 'The Store can’t be reached right now. Showing your cached Store themes alongside your designs.'
+                : all.length === 0
+                  ? 'The Store can’t be reached right now. Connect to the internet and try again to download themes.'
+                  : 'The Store can’t be reached right now. These are your built-in and own themes.'}
             </p>
             <Button
               size="sm"
               variant="ghost"
-              icon={<ArrowClockwise size={14} />}
+              busy={store.refreshing}
+              icon={<ArrowClockwise size={14} aria-hidden="true" />}
               onClick={() => store.reload(true)}
             >
               Try again
             </Button>
+          </div>
+        )}
+
+        {pulledEntries.length > 0 && (
+          <div
+            role="status"
+            data-testid="themes-pulled-banner"
+            className="mb-4 flex flex-col gap-2.5 rounded-panel border border-warn/35 bg-warn-soft px-4 py-3 text-[14px] text-text"
+          >
+            <div className="flex items-start gap-2.5">
+              <Warning
+                size={18}
+                weight="fill"
+                className="mt-0.5 shrink-0 text-warn"
+                aria-hidden="true"
+              />
+              <p className="font-semibold">
+                {pulledEntries.length === 1
+                  ? '1 installed theme was removed from the Store'
+                  : `${pulledEntries.length} installed themes were removed from the Store`}
+              </p>
+            </div>
+            <ul className="space-y-2 pl-6">
+              {pulledEntries.map((e) => (
+                <li
+                  key={e.key}
+                  className="flex flex-wrap items-center justify-between gap-2 text-[13.5px]"
+                >
+                  <div className="min-w-0 flex-1">
+                    <span className="font-semibold text-text">{e.name}</span>
+                    {e.pulledReason && <span className="text-text-2"> — {e.pulledReason}</span>}
+                  </div>
+                  {e.installed && (
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      busy={busyOf(e)}
+                      aria-label={`Uninstall ${e.name}`}
+                      icon={<Trash size={14} aria-hidden="true" />}
+                      onClick={() =>
+                        e.installed &&
+                        void store.uninstall({ id: e.installed.item_id, title: e.name })
+                      }
+                    >
+                      Uninstall
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 
@@ -546,11 +657,22 @@ export function ThemesLibrary({
         ) : shown.length === 0 ? (
           <div className="flex flex-col items-center gap-3 rounded-panel border border-dashed border-line-strong px-4 py-10 text-center">
             <b className="text-base text-text">
-              {pill === 'vertical' && !query.trim()
-                ? 'No vertical themes yet'
-                : 'Nothing matches these filters'}
+              {!filtered && all.length === 0
+                ? store.status === 'offline'
+                  ? 'No themes synced yet'
+                  : 'No themes yet'
+                : pill === 'vertical' && !query.trim()
+                  ? 'No vertical themes yet'
+                  : 'Nothing matches these filters'}
             </b>
-            {pill === 'vertical' && !query.trim() && (
+            {!filtered && all.length === 0 && (
+              <p className="max-w-[44ch] text-[14.5px] text-text-3">
+                {store.status === 'offline'
+                  ? 'Connect to the internet and try again to browse Ferrocast and Community themes.'
+                  : 'Themes arrive here from the Store without an app update, or you can import a design file.'}
+              </p>
+            )}
+            {pill === 'vertical' && !query.trim() && all.length > 0 && (
               <p className="max-w-[44ch] text-[14.5px] text-text-3">
                 Themes with a layout for a vertical canvas arrive in the Store without an app
                 update.
@@ -622,7 +744,7 @@ export function ThemesLibrary({
           if (open && open.design?.id === t.id) startUse(open)
           else onUse(t)
         }}
-        {...(open?.local
+        {...(open?.local && open.state !== 'pulled'
           ? {
               onUseScreen: (t: ThemeDesign, key: string) => {
                 setOpenKey(null)
@@ -642,12 +764,23 @@ export function ThemesLibrary({
               },
             }
           : {})}
+        {...(open?.state === 'pulled' && open.pulledReason
+          ? {
+              warning: `Removed from the Store: ${open.pulledReason}. Existing overlays stay untouched; uninstall when you’re ready.`,
+            }
+          : {})}
         {...(sheetPrimary ? { primary: sheetPrimary } : {})}
         {...(open?.state === 'installed' || open?.state === 'update'
           ? {
               onUninstall: () => {
-                const item = open.store
-                if (item) void store.uninstall(item).then(() => setOpenKey(null))
+                const target =
+                  open.store ??
+                  (open.installed ? { id: open.installed.item_id, title: open.name } : null)
+                if (target) {
+                  void store.uninstall(target).then((r) => {
+                    if (r) setOpenKey(null)
+                  })
+                }
               },
             }
           : {})}

@@ -16,6 +16,7 @@ import {
   PaintBrushBroad,
   Plus,
   Trash,
+  Warning,
 } from '@phosphor-icons/react'
 import {
   EVENT_KEYS,
@@ -24,8 +25,10 @@ import {
   STYLE_TAGS,
   newAlertDesign,
   previewAlert,
+  storeApi,
   type Design,
   type DesignKind,
+  type StoreInstalledItem,
   type ThemeDesign,
   type EventKey,
   type MotionTag,
@@ -93,6 +96,7 @@ function Tile({
   design,
   ev,
   inUse,
+  pulled,
   onUse,
   onDuplicate,
   onDelete,
@@ -100,6 +104,7 @@ function Tile({
   design: Design
   ev: EventKey
   inUse: InUse
+  pulled?: { reason: string; busy?: boolean; onUninstall: () => void } | undefined
   onUse: () => void
   onDuplicate: () => void
   onDelete: () => void
@@ -144,7 +149,7 @@ function Tile({
       aria-current={inUse === 'self' ? 'true' : undefined}
       className={cx(
         'group relative flex flex-col overflow-hidden rounded-panel bg-surface-1 transition-[transform,border-color,box-shadow] duration-150 motion-reduce:transition-none',
-        isAlert
+        isAlert && !pulled
           ? // An alert card is one control (no buttons on it): a lift on hover and focus, and the
             // one in use wears a ring in the brand blue, a tick and "In use" under its name.
             cx(
@@ -164,7 +169,7 @@ function Tile({
       onPointerEnter={(e) => e.pointerType === 'mouse' && setHover(true)}
       onPointerLeave={(e) => e.pointerType === 'mouse' && setHover(false)}
     >
-      {isAlert && (
+      {isAlert && !pulled && (
         // The card's one control: it covers the whole card, so a click anywhere on the card is
         // this button (the Menu and the name stay readable under it; the Menu sits above it). A
         // built-in opens the editor on its own copy (the character and its motion kept), my own
@@ -218,7 +223,7 @@ function Tile({
             className="min-w-0 flex-1 truncate font-display text-[18px] font-extrabold tracking-tight"
             title={design.name}
           >
-            {isAlert ? (
+            {isAlert || pulled ? (
               design.name
             ) : (
               // The whole card is this link (it stretches over the picture); the buttons stay on top.
@@ -231,8 +236,14 @@ function Tile({
               </a>
             )}
           </h3>
-          {design.built_in ? <BrandChip /> : <Badge tone="accent">Mine</Badge>}
-          {isAlert && !design.built_in && (
+          {design.built_in ? (
+            <BrandChip />
+          ) : pulled ? (
+            <Badge tone="warn">Removed</Badge>
+          ) : (
+            <Badge tone="accent">Mine</Badge>
+          )}
+          {isAlert && !design.built_in && !pulled && (
             // Export, duplicate and delete stay, above the card's click layer.
             <div className="relative z-10 -mr-1.5 shrink-0">
               <Menu
@@ -248,21 +259,48 @@ function Tile({
             </div>
           )}
         </div>
-        <p
-          className="line-clamp-2 text-[14.5px] leading-snug text-text-3"
-          title={
-            design.description ||
-            (design.origin.from ? `From ${design.origin.from}.` : 'Your own design.')
-          }
-        >
-          {design.kind !== 'alert' && (
-            <span className="font-medium text-text-2">{KIND_NAME[design.kind]}. </span>
-          )}
-          {design.description ||
-            (design.origin.from ? `From ${design.origin.from}.` : 'Your own design.')}
-        </p>
+        {pulled ? (
+          <p className="mt-1 flex items-start gap-1.5 rounded-control border border-warn/35 bg-warn-soft px-2.5 py-2 text-[13.5px] leading-snug text-text">
+            <Warning
+              size={15}
+              weight="fill"
+              className="mt-0.5 shrink-0 text-warn"
+              aria-hidden="true"
+            />
+            <span className="min-w-0">
+              <strong className="font-semibold">Removed from Store:</strong> {pulled.reason}
+            </span>
+          </p>
+        ) : (
+          <p
+            className="line-clamp-2 text-[14.5px] leading-snug text-text-3"
+            title={
+              design.description ||
+              (design.origin.from ? `From ${design.origin.from}.` : 'Your own design.')
+            }
+          >
+            {design.kind !== 'alert' && (
+              <span className="font-medium text-text-2">{KIND_NAME[design.kind]}. </span>
+            )}
+            {design.description ||
+              (design.origin.from ? `From ${design.origin.from}.` : 'Your own design.')}
+          </p>
+        )}
       </div>
-      {isAlert ? (
+      {pulled ? (
+        <div className="mt-auto flex gap-2 px-3.5 pt-2.5 pb-3.5">
+          <Button
+            size="sm"
+            variant="danger"
+            busy={!!pulled.busy}
+            icon={<Trash size={14} aria-hidden="true" />}
+            onClick={pulled.onUninstall}
+            className="w-full"
+          >
+            Uninstall
+          </Button>
+        </div>
+      ) : isAlert ? (
         <p
           data-testid="card-hint"
           className={cx(
@@ -373,9 +411,17 @@ export function Designs({
   useWidePage()
   const cloud = isCloud(useLive((s) => s.conn))
   const client = useClient()
-  const { run } = useAction()
+  const { run, busy } = useAction()
   const list = useResource((c) => c.designs())
   const active = useResource((c) => c.activeAlertDesign())
+  const storeInstalls = useResource(
+    (c) =>
+      Promise.resolve()
+        .then(() => storeApi(c).installed())
+        .catch(() => ({ installed: [], last_undo: null })),
+    [],
+    { enabled: tab === 'mine' },
+  )
   const [ev, setEv] = useState<EventKey>('tip')
   const [style, setStyle] = useState<StyleTag | ''>('')
   const [motion, setMotion] = useState<'' | 'calm' | 'lively'>('')
@@ -395,6 +441,26 @@ export function Designs({
   const all = list.data ?? []
   const built = all.filter((d) => d.built_in)
   const mine = all.filter((d) => !d.built_in)
+  const pulledByDesign = useMemo(() => {
+    const map = new Map<string, StoreInstalledItem>()
+    if (tab !== 'mine') return map
+    for (const rec of storeInstalls.data?.installed ?? []) {
+      if (typeof rec.pulled_reason !== 'string') continue
+      for (const did of rec.design_ids) map.set(did, rec)
+    }
+    return map
+  }, [tab, storeInstalls.data])
+  const uninstallPulled = (rec: StoreInstalledItem) => {
+    void run(`uninstall:${rec.item_id}`, () => storeApi(client).uninstall(rec.item_id), {
+      once: true,
+      success: `${rec.title} uninstalled.`,
+    }).then((res) => {
+      if (res) {
+        list.reload()
+        storeInstalls.reload()
+      }
+    })
+  }
   const source = (tab === 'mine' ? mine : built).filter((d) => inTab(tab, d))
   const count = (t: GalleryTab) =>
     t === 'themes' && libraryCount !== null
@@ -431,7 +497,7 @@ export function Designs({
         : d.built_in && !live.built_in && live.origin.from === d.name
           ? 'copy'
           : null
-  const use = (d: Design) => {
+  const applyDesign = (d: Design) => {
     if (d.kind !== 'alert') return setUsing({ design: d })
     void run(
       'use',
@@ -463,6 +529,13 @@ export function Designs({
   const sheetAlert = sheetTheme?.content.alert_design
     ? (all.find((d) => d.id === sheetTheme.content.alert_design) ?? null)
     : null
+  const sheetPulled = sheetTheme ? pulledByDesign.get(sheetTheme.id) : undefined
+  const sheetPulledReason =
+    sheetPulled && typeof sheetPulled.pulled_reason === 'string' ? sheetPulled.pulled_reason : null
+  const onSheetUseAlert = (a: Design) => {
+    setSheet(null)
+    applyDesign(a)
+  }
   const searchLabel =
     tab === 'themes'
       ? 'Search themes'
@@ -563,7 +636,7 @@ export function Designs({
               ...(layouts ? { layouts } : {}),
             })
           }
-          onUseAlert={use}
+          onUseAlert={applyDesign}
           onDuplicate={duplicate}
           onCount={setLibraryCount}
           paused={!!using || !!dialog || !!deleting || !!styling}
@@ -704,6 +777,18 @@ export function Designs({
                   Duplicate a built-in, start from scratch, or import a design file or an asset
                   pack.
                 </EmptyState>
+              ) : !filtered && source.length === 0 ? (
+                tab === 'widgets' ? (
+                  <EmptyState title="No widgets synced yet">
+                    Connect to the internet so Ferrocast can fetch built-in widgets, or build one in
+                    My designs.
+                  </EmptyState>
+                ) : (
+                  <EmptyState title="No alert packs synced yet">
+                    Connect to the internet so Ferrocast can fetch built-in alert packs, or start
+                    from scratch.
+                  </EmptyState>
+                )
               ) : (
                 <div className="flex flex-col items-center gap-3 rounded-panel border border-dashed border-line-strong px-4 py-10 text-center">
                   <b className="text-base text-text">Nothing matches these filters</b>
@@ -720,12 +805,22 @@ export function Designs({
                   className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3"
                   aria-live="polite"
                 >
-                  {items.map((d) =>
-                    isTheme(d) ? (
+                  {items.map((d) => {
+                    const pulledRec = pulledByDesign.get(d.id)
+                    const pulled =
+                      pulledRec && typeof pulledRec.pulled_reason === 'string'
+                        ? {
+                            reason: pulledRec.pulled_reason,
+                            busy: busy === `uninstall:${pulledRec.item_id}`,
+                            onUninstall: () => uninstallPulled(pulledRec),
+                          }
+                        : undefined
+                    return isTheme(d) ? (
                       <ThemeCard
                         key={d.id}
                         theme={d}
                         paused={!!sheet || !!using || !!dialog || !!deleting}
+                        pulled={pulled}
                         onOpen={() => setSheet(d)}
                         onUse={() => setUsing({ design: d })}
                       />
@@ -735,12 +830,13 @@ export function Designs({
                         design={d}
                         ev={ev}
                         inUse={inUseOf(d)}
-                        onUse={() => use(d)}
+                        pulled={pulled}
+                        onUse={() => applyDesign(d)}
                         onDuplicate={() => duplicate(d)}
                         onDelete={() => setDeleting(d)}
                       />
-                    ),
-                  )}
+                    )
+                  })}
                 </div>
               </>
             )}
@@ -756,22 +852,34 @@ export function Designs({
           setSheet(null)
           setUsing({ design: t })
         }}
-        onUseScreen={(t, key) => {
-          setSheet(null)
-          setUsing({ design: t, scenes: [key] })
-        }}
-        onUseAlert={(a) => {
-          setSheet(null)
-          use(a)
-        }}
-        onDuplicate={(t) => {
-          setSheet(null)
-          duplicate(t)
-        }}
-        onMakeYours={(t) => {
-          setSheet(null)
-          setStyling(t)
-        }}
+        {...(sheetPulled && sheetPulledReason !== null
+          ? {
+              warning: `Removed from the Store: ${sheetPulledReason}. Existing overlays stay untouched; uninstall when you’re ready.`,
+              primary: {
+                label: 'Uninstall',
+                variant: 'danger' as const,
+                busy: busy === `uninstall:${sheetPulled.item_id}`,
+                onClick: () => {
+                  setSheet(null)
+                  uninstallPulled(sheetPulled)
+                },
+              },
+            }
+          : {
+              onUseScreen: (t: ThemeDesign, key: string) => {
+                setSheet(null)
+                setUsing({ design: t, scenes: [key] })
+              },
+              onUseAlert: onSheetUseAlert,
+              onDuplicate: (t: ThemeDesign) => {
+                setSheet(null)
+                duplicate(t)
+              },
+              onMakeYours: (t: ThemeDesign) => {
+                setSheet(null)
+                setStyling(t)
+              },
+            })}
       />
       {styling && (
         <MakeItYoursDialog

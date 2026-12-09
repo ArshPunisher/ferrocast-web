@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, useEffect, useState } from 'react'
+import { act, useEffect, useRef, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { BUILTINS } from '@ferrocast/designs'
 import { FerroClient, newAlertDesign, type Design, type ThemeDesign } from '@ferrocast/api'
 import { DEMO_TOKEN, DemoEngine } from '@ferrocast/api/demo'
-import { Toaster } from '@ferrocast/ui'
+import { Toaster, currentToasts, dismissToast } from '@ferrocast/ui'
 import { rememberPrevAlert } from '../../lib/store-undo'
 import { useLive } from '../../lib/store'
 import { ThemesLibrary } from './ThemesLibrary'
@@ -53,13 +53,17 @@ async function flush() {
 function Harness(props: {
   onUse?: (d: ThemeDesign, scenes?: string[], layouts?: ThemeDesign[]) => void
   initialPill?: 'all' | 'vertical'
+  initialDesigns?: Design[]
 }) {
-  const [designs, setDesigns] = useState<Design[]>([...BUILTINS])
+  const [designs, setDesigns] = useState<Design[]>(() => props.initialDesigns ?? [...BUILTINS])
+  const baseRef = useRef<Design[]>(designs)
   const reload = () =>
     void demo
       .fetch('/api/v1/designs', { headers: { authorization: `Bearer ${DEMO_TOKEN}` } })
       .then((r) => r.json())
-      .then((list: Design[]) => setDesigns([...BUILTINS, ...list.filter((d) => !d.built_in)]))
+      .then((list: Design[]) =>
+        setDesigns([...baseRef.current, ...list.filter((d) => !d.built_in)]),
+      )
   // What the real screen reads: the built-ins and whatever the engine holds of yours (installed packs).
   useEffect(reload, [])
   return (
@@ -129,6 +133,7 @@ afterEach(async () => {
   const r = root
   root = null
   if (r) await act(async () => r.unmount())
+  for (const t of currentToasts()) dismissToast(t.id)
   demo?.dispose()
   document.body.innerHTML = ''
   useLive.setState({ conn: null })
@@ -556,5 +561,98 @@ describe('the sheet', () => {
     const sheet = document.querySelector('dialog')!
     await click(button(sheet, 'Make it yours'))
     expect(document.querySelector('[aria-label="Make Forge yours"]')).toBeTruthy()
+  })
+})
+
+describe('4.2 cloud store UI: core deduping, cached/bundled fallback, hints, and pulled packs', () => {
+  it('dedupes core: true items and renders scene/alert hints when preview.design is omitted', async () => {
+    const first = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    const forge = BUILT_IN_THEMES.find((t) => t.id === 'builtin.forge')!
+    first.addCoreStoreItem(forge)
+    first.setStorePreviewHints('tracer-grid', {
+      scenes_hint: 5,
+      has_alerts: true,
+      omitDesign: true,
+    })
+    const el = await mount({}, null, first)
+    expect(
+      [...el.querySelectorAll('[aria-live="polite"] > article h3')].filter(
+        (h) => h.textContent === forge.name,
+      ),
+    ).toHaveLength(1)
+    expect(card(el, forge.name).textContent).toContain('Built-in')
+    const tracer = card(el, 'Tracer Grid')
+    expect(tracer.textContent).toContain('5 scenes + alerts')
+    expect(tracer.querySelector('[data-testid="theme-picture"]')).toBeTruthy()
+  })
+
+  it('shows cached catalog with quiet notice, day-0 offline prompt, and recovers on Try again', async () => {
+    const first = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    first.setStoreSource('cache', { code: 'store_unreachable', message: 'Offline.' })
+    const el = await mount({}, null, first)
+    const cachedBar = el.querySelector('[data-testid="themes-offline"]')!
+    expect(cachedBar.textContent).toContain('can’t be reached')
+    expect(cachedBar.textContent).toContain('cached Store themes')
+    expect(card(el, 'Tracer Grid')).toBeTruthy()
+
+    // Day-0 offline with zero built-in themes synced yet shows a calm offline prompt (not filter mismatch).
+    const r = root
+    root = null
+    if (r) await act(async () => r.unmount())
+    first.setStoreSource('bundled', { code: 'store_unreachable', message: 'Offline.' })
+    const day0 = await mount(
+      { initialDesigns: [BUILTINS.find((d) => d.kind === 'alert')!] },
+      null,
+      first,
+    )
+    expect(day0.querySelector('[data-testid="themes-offline"]')?.textContent).toContain(
+      'can’t be reached',
+    )
+    expect(day0.textContent).toContain('No themes synced yet')
+    expect(day0.textContent).not.toContain('Nothing matches these filters')
+
+    // Coming back online and clicking Try again restores Store items.
+    first.setStoreSource('cloud', null)
+    await click(button(day0.querySelector('[data-testid="themes-offline"]')!, 'Try again'))
+    expect(day0.querySelector('[data-testid="themes-offline"]')).toBeNull()
+    expect(card(day0, 'Tracer Grid')).toBeTruthy()
+  })
+
+  it('shows pulled installed theme warning + Uninstall on banner, card, and Preview sheet', async () => {
+    const first = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    const el = await mount({}, null, first)
+    await click(button(card(el, 'Tracer Grid'), 'Install'))
+
+    first.pullStoreItem('tracer-grid', 'Removed due to a rendering bug')
+    const r = root
+    root = null
+    if (r) await act(async () => r.unmount())
+    const reloaded = await mount({}, null, first)
+
+    const banner = reloaded.querySelector('[data-testid="themes-pulled-banner"]')!
+    expect(banner.textContent).toContain('Tracer Grid')
+    expect(banner.textContent).toContain('Removed due to a rendering bug')
+
+    const c = card(reloaded, 'Tracer Grid')
+    expect(c.textContent).toContain('Removed')
+    expect(
+      c.querySelector('[data-testid="theme-pulled-warning-tracer-grid"]')?.textContent,
+    ).toContain('Removed due to a rendering bug')
+    expect(button(c, 'Uninstall')).toBeTruthy()
+    expect(button(c, 'Use theme')).toBeUndefined()
+
+    // Preview sheet also shows the warning and Uninstall instead of Use theme.
+    await click(button(c, 'Preview'))
+    const sheet = document.querySelector('dialog')!
+    expect(sheet.querySelector('[data-testid="theme-sheet-warning"]')?.textContent).toContain(
+      'Removed due to a rendering bug',
+    )
+    expect(button(sheet, 'Use theme')).toBeUndefined()
+    await click(button(sheet, 'Uninstall'))
+    expect(document.querySelector('dialog[open]')).toBeNull()
+    expect(reloaded.querySelector('[data-testid="themes-pulled-banner"]')).toBeNull()
+    expect(card(reloaded, 'Tracer Grid')).toBeUndefined()
+    expect(document.body.textContent).toContain('Tracer Grid uninstalled.')
+    expect(document.body.textContent).not.toContain('Undo brings it back')
   })
 })

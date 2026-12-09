@@ -184,3 +184,129 @@ describe('Store: featured packs come first', () => {
     expect(shown).toEqual(want.filter((id) => shown.includes(id)))
   })
 })
+
+describe('Store: 4.2 cloud catalog, core deduping, offline/cached notices, and pulled packs', () => {
+  async function renderStore(route: React.ComponentProps<typeof Store>['route']) {
+    if (root) {
+      const prev = root
+      root = null
+      await act(async () => prev.unmount())
+    }
+    const client = new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
+    useLive.setState({ conn: { client, mode: 'demo' } as never })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <>
+          <Store route={route} />
+          <Toaster />
+        </>,
+      )
+    })
+    return host
+  }
+
+  it('excludes core: true items from Store grid and category counts, and keeps slim hints working', async () => {
+    const { host } = await mount({ name: 'store' })
+    await flushUntil(() => !!host.querySelector('[data-testid="store-card-aurora-pulse"]'))
+    const builtinForge = BUILTINS.find((d) => d.id === 'builtin.forge')!
+    engine!.addCoreStoreItem(builtinForge)
+    engine!.setStorePreviewHints('aurora-pulse', {
+      scenes_hint: 5,
+      has_alerts: true,
+      omitDesign: true,
+    })
+
+    const refreshBtn = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Refresh catalog"]',
+    )!
+    await act(async () => refreshBtn.click())
+    await flushUntil(() => host.querySelectorAll('[data-testid^="store-card-"]').length > 0)
+
+    expect(host.querySelector(`[data-testid="store-card-${builtinForge.id}"]`)).toBeNull()
+    expect(
+      [...host.querySelectorAll('[data-testid^="store-card-"] button')].some(
+        (b) => b.textContent?.trim() === builtinForge.name,
+      ),
+    ).toBe(false)
+    expect(host.querySelector('[aria-label="Store categories"] button')?.textContent).toContain(
+      '11',
+    )
+
+    // Detail view still renders "What you get" from scenes_hint and has_alerts without preview.design.
+    await renderStore({ name: 'store', item: 'aurora-pulse' })
+    await flushUntil(() => !!document.querySelector('dialog[open]'))
+    const dlg = document.querySelector('dialog[open]')!
+    expect(dlg.textContent).toContain('5 scenes')
+    expect(dlg.textContent).toContain('Alerts')
+  })
+
+  it('shows cached notice while keeping cached items, and handles bundled offline vs 404 cleanly', async () => {
+    const { host } = await mount({ name: 'store' })
+    await flushUntil(() => !!host.querySelector('[data-testid="store-card-aurora-pulse"]'))
+
+    // Cache fallback on fresh=false keeps items visible with a quiet cached notice.
+    engine!.setStoreSource('cache', { code: 'store_unreachable', message: 'Offline.' })
+    const cachedHost = await renderStore({ name: 'store' })
+    await flushUntil(() => !!cachedHost.querySelector('[data-testid="store-cached-banner"]'))
+    expect(cachedHost.querySelector('[data-testid="store-card-aurora-pulse"]')).not.toBeNull()
+    expect(cachedHost.textContent).toContain('showing your saved catalog')
+
+    // Explicit Try again (fresh=true) fails cleanly while keeping cached cards visible.
+    const tryAgain = [...cachedHost.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Try again',
+    )!
+    await act(async () => tryAgain.click())
+    await flushUntil(() => !!cachedHost.querySelector('[role="alert"]'))
+    expect(cachedHost.querySelector('[data-testid="store-card-aurora-pulse"]')).not.toBeNull()
+
+    // Day-0 bundled offline shows store-offline-banner without bogus "No store items match that search".
+    engine!.setStoreSource('bundled', { code: 'store_unreachable', message: 'Offline.' })
+    const bundledHost = await renderStore({ name: 'store' })
+    await flushUntil(() => !!bundledHost.querySelector('[data-testid="store-offline-banner"]'))
+    expect(bundledHost.textContent).not.toContain('No store items match that search')
+
+    // Day-0 bundled 404 shows store-not-published without bogus filter empty state.
+    engine!.setStoreSource('bundled', {
+      code: 'store_unreachable',
+      message: 'The catalog server didn’t answer: it said 404 Not Found',
+    })
+    const notPubHost = await renderStore({ name: 'store' })
+    await flushUntil(() => !!notPubHost.querySelector('[data-testid="store-not-published"]'))
+    expect(notPubHost.textContent).not.toContain('No store items match that search')
+  })
+
+  it('shows warning + Uninstall on pulled installed items and omits false Undo hint', async () => {
+    const { host } = await mount({ name: 'store' })
+    await flushUntil(() => !!host.querySelector('[data-testid="store-card-aurora-pulse"]'))
+    const installBtn = [
+      ...host.querySelectorAll<HTMLButtonElement>('[data-testid="store-card-aurora-pulse"] button'),
+    ].find((b) => b.textContent?.trim() === 'Install')!
+    await act(async () => installBtn.click())
+    await flushUntil(() => !!host.querySelector('[data-testid="installed-row-aurora-pulse"]'))
+
+    engine!.pullStoreItem('aurora-pulse', 'Removed due to a shader bug')
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('button[aria-label="Refresh catalog"]')!.click()
+    })
+    await flushUntil(() => !!host.querySelector('[data-testid="store-pulled-banner"]'))
+
+    const banner = host.querySelector('[data-testid="store-pulled-banner"]')!
+    expect(banner.textContent).toContain('Aurora Pulse')
+    expect(banner.textContent).toContain('Removed due to a shader bug')
+
+    const row = host.querySelector('[data-testid="installed-row-aurora-pulse"]')!
+    expect(row.textContent).toContain('Removed from Store')
+    expect(row.textContent).toContain('Removed due to a shader bug')
+
+    const uninstallBtn = [...row.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Uninstall',
+    )!
+    await act(async () => uninstallBtn.click())
+    await flushUntil(() => !host.querySelector('[data-testid="installed-row-aurora-pulse"]'))
+    expect(host.querySelector('[data-testid="store-pulled-banner"]')).toBeNull()
+    expect(document.body.textContent).toContain('Uninstalled removed Store package.')
+    expect(document.body.textContent).not.toContain('Click Undo to restore')
+  })
+})

@@ -10,6 +10,7 @@ import {
   PaintBrushBroad,
   Play,
   Trash,
+  Warning,
 } from '@phosphor-icons/react'
 import { MOTION_LABEL, SCENE_LABEL, STYLE_LABEL, previewAlert, type Design } from '@ferrocast/api'
 import { Badge, Button, Dialog, IconButton, cx } from '@ferrocast/ui'
@@ -195,6 +196,7 @@ export function ThemeCard({
   onUse,
   isNew,
   paused = false,
+  pulled,
 }: {
   theme: Theme
   onOpen: () => void
@@ -202,6 +204,8 @@ export function ThemeCard({
   isNew?: boolean
   /** Stops the card playing, e.g. while a dialog covers it. */
   paused?: boolean | undefined
+  /** Set when this installed Store theme was pulled from the Store. */
+  pulled?: { reason: string; busy?: boolean; onUninstall: () => void } | undefined
 }) {
   const [hover, setHover] = useState(false)
   const titleId = `theme-${theme.id}`
@@ -240,23 +244,56 @@ export function ThemeCard({
           >
             {theme.name}
           </h3>
-          {theme.built_in ? <BrandChip /> : <Badge tone="accent">Mine</Badge>}
+          {theme.built_in ? (
+            <BrandChip />
+          ) : pulled ? (
+            <Badge tone="warn">Removed</Badge>
+          ) : (
+            <Badge tone="accent">Mine</Badge>
+          )}
         </div>
-        <p
-          className="line-clamp-2 text-[14.5px] leading-snug text-text-3"
-          title={theme.description}
-        >
-          {theme.description}
-        </p>
+        {pulled ? (
+          <p className="flex items-start gap-1.5 rounded-control border border-warn/35 bg-warn-soft px-2.5 py-2 text-[13.5px] leading-snug text-text">
+            <Warning
+              size={15}
+              weight="fill"
+              className="mt-0.5 shrink-0 text-warn"
+              aria-hidden="true"
+            />
+            <span className="min-w-0">
+              <strong className="font-semibold">Removed from Store:</strong> {pulled.reason}
+            </span>
+          </p>
+        ) : (
+          <p
+            className="line-clamp-2 text-[14.5px] leading-snug text-text-3"
+            title={theme.description}
+          >
+            {theme.description}
+          </p>
+        )}
         <Tags design={theme} />
       </div>
       <div className="mt-auto flex gap-2 px-3.5 pt-3 pb-3.5">
         <Button size="sm" variant="secondary" onClick={onOpen} className="flex-1">
           Preview
         </Button>
-        <Button size="sm" variant="primary" onClick={onUse} className="flex-[2]">
-          Use theme
-        </Button>
+        {pulled ? (
+          <Button
+            size="sm"
+            variant="danger"
+            busy={!!pulled.busy}
+            icon={<Trash size={14} aria-hidden="true" />}
+            onClick={pulled.onUninstall}
+            className="flex-[2]"
+          >
+            Uninstall
+          </Button>
+        ) : (
+          <Button size="sm" variant="primary" onClick={onUse} className="flex-[2]">
+            Use theme
+          </Button>
+        )}
       </div>
     </article>
   )
@@ -274,6 +311,7 @@ export function ThemeSheet({
   onMakeYours,
   primary,
   onUninstall,
+  warning,
 }: {
   theme: Theme | null
   alertDesign: Design | null
@@ -285,10 +323,18 @@ export function ThemeSheet({
   onDuplicate?: (t: Theme) => void
   /** "Make it yours": colour, font and logo, promoted next to Use theme. */
   onMakeYours?: (t: Theme) => void
-  /** Replaces "Use theme" as the main button (Install, Update). */
-  primary?: { label: string; busy?: boolean; disabled?: boolean; onClick: () => void }
+  /** Replaces "Use theme" as the main button (Install, Update, Uninstall). */
+  primary?: {
+    label: string
+    variant?: 'primary' | 'danger'
+    busy?: boolean
+    disabled?: boolean
+    onClick: () => void
+  }
   /** Takes an installed Store pack off this PC (it can be undone). */
   onUninstall?: () => void
+  /** Notice shown above the preview (for example, why a Store pack was removed). */
+  warning?: string | null
 }) {
   const [view, setView] = useState<string>('')
   // The big preview first; then, once the dialog has opened, one thumbnail per frame so
@@ -363,7 +409,7 @@ export function ThemeSheet({
           )}
           {primary ? (
             <Button
-              variant="primary"
+              variant={primary.variant ?? 'primary'}
               busy={!!primary.busy}
               disabled={!!primary.disabled}
               onClick={primary.onClick}
@@ -379,6 +425,21 @@ export function ThemeSheet({
       }
     >
       <div className="flex flex-col gap-3">
+        {warning && (
+          <div
+            role="status"
+            data-testid="theme-sheet-warning"
+            className="flex items-start gap-2.5 rounded-panel border border-warn/35 bg-warn-soft px-3.5 py-2.5 text-[14px] text-text"
+          >
+            <Warning
+              size={17}
+              weight="fill"
+              className="mt-0.5 shrink-0 text-warn"
+              aria-hidden="true"
+            />
+            <p className="min-w-0 flex-1 leading-snug">{warning}</p>
+          </div>
+        )}
         <div className="overflow-hidden rounded-[12px] border border-line">
           {current === '__alert' ? (
             <DesignStage alert={alert} loop autoplay label={`${theme.name} alert preview`} />
