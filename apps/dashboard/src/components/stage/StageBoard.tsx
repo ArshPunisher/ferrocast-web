@@ -25,6 +25,7 @@ export interface StageBoardProps {
   state: OverlayState
   testAlert?: { key: number; alert: RenderedAlert } | null | undefined
   motionPreview?: { id: string; seq: number } | null | undefined
+  widgetTestVars?: Record<string, Record<string, string>> | undefined
   /** The media library, so pictures and videos in the live view load their own files. */
   media?: Media[] | null | undefined
   canvasRef?: RefObject<HTMLDivElement | null> | undefined
@@ -54,6 +55,7 @@ export function StageBoard({
   state,
   testAlert,
   motionPreview,
+  widgetTestVars,
   media,
   canvasRef,
   className,
@@ -159,6 +161,7 @@ export function StageBoard({
               showDimensionBadge
               testAlert={testAlert}
               motionPreview={motionPreview}
+              widgetTestVars={widgetTestVars}
               media={media}
             />
           </div>

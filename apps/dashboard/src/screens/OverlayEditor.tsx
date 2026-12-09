@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CaretLeft } from '@phosphor-icons/react'
-import { DEFAULT_THEME, describeError, type Overlay, type OverlayState } from '@ferrocast/api'
+import {
+  DEFAULT_THEME,
+  MAX_WIDGET_CONFIG_BYTES,
+  describeError,
+  utf8ByteLength,
+  validateWidgetCustom,
+  type Overlay,
+  type OverlayState,
+} from '@ferrocast/api'
 import { builtin } from '@ferrocast/designs'
 import { Button, Dialog, Skeleton, toast, useToastAvoid } from '@ferrocast/ui'
 import { LoadError } from '../components/Panel'
@@ -302,6 +310,31 @@ export function OverlayEditor({ id }: { id: string }) {
       width: sent.width,
       height: sent.height,
       widgets: sent.widgets,
+    }
+    for (const w of payload.widgets) {
+      const cfg = w.config as { custom?: unknown }
+      if (utf8ByteLength(JSON.stringify(w.config ?? {})) > MAX_WIDGET_CONFIG_BYTES) {
+        const msg = `${w.kind} '${w.id}': widget settings must be under 64 KB.`
+        setSaveError(msg)
+        toast({ tone: 'error', message: msg })
+        if (saveGenRef.current === gen) {
+          savingRef.current = false
+          setSaving(false)
+        }
+        return undefined
+      }
+      if (cfg && 'custom' in cfg && cfg.custom !== undefined && cfg.custom !== null) {
+        const err = validateWidgetCustom(w.kind, cfg.custom)
+        if (err) {
+          setSaveError(err)
+          toast({ tone: 'error', message: err })
+          if (saveGenRef.current === gen) {
+            savingRef.current = false
+            setSaving(false)
+          }
+          return undefined
+        }
+      }
     }
     try {
       const o = await client.saveOverlay(payload)

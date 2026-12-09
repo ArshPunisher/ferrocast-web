@@ -1412,10 +1412,11 @@ test.describe('Stage overlay editor shell (S1)', () => {
     const tablist = inspector.getByRole('tablist', { name: 'Widget settings' })
     await expect(tablist).toBeVisible()
     const tabs = tablist.getByRole('tab')
-    await expect(tabs).toHaveCount(2)
+    await expect(tabs).toHaveCount(3)
     await expect(tabs.nth(0)).toHaveText('Layout')
     await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true')
     await expect(tabs.nth(1)).toHaveText('Style')
+    await expect(tabs.nth(2)).toHaveText('Code')
     await expect(inspector.getByText('Position & size')).toBeVisible()
 
     // Switch to Style tab and check sticky footer buttons align on same height with no wrapping at 280px

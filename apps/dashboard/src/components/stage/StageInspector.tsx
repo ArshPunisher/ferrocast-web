@@ -1,7 +1,15 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Palette, SlidersHorizontal } from '@phosphor-icons/react'
-import type { Goal, Media, OverlayState, Theme, Widget, WidgetDesign } from '@ferrocast/api'
-import { isBrandLayer } from '@ferrocast/api'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Code, Palette, SlidersHorizontal } from '@phosphor-icons/react'
+import type {
+  Goal,
+  Media,
+  OverlayState,
+  Theme,
+  Widget,
+  WidgetCustom,
+  WidgetDesign,
+} from '@ferrocast/api'
+import { isBrandLayer, widgetCustomVars } from '@ferrocast/api'
 import {
   WIDGET_THEME_STYLE_OPTIONS,
   isMainSceneStyledKind,
@@ -20,8 +28,9 @@ import { useLive } from '../../lib/store'
 import { LayerInspector, type Layout } from '../layout/LayoutEditor'
 import { BoundedNumberInput } from '../layout/widget-settings'
 import { MIN_LAYER_HEIGHT, MIN_LAYER_WIDTH } from './geometry'
+import { WidgetCodePanel } from './WidgetCodePanel'
 
-type InspectorTab = 'layout' | 'style'
+type InspectorTab = 'layout' | 'style' | 'code'
 
 export const INSPECTOR_WIDTH_MIN = 280
 export const INSPECTOR_WIDTH_MAX = 560
@@ -101,13 +110,17 @@ export interface StageInspectorProps {
   onApplyWidgetThemeStyle?: ((optionId: WidgetThemeStyleOption['id'] | '') => void) | undefined
   onApplyStyleToAll?: ((source: Widget) => void) | undefined
   onPreviewMotion?: ((id: string) => void) | undefined
+  saving?: boolean | undefined
+  testVarsByWidgetId?: Record<string, Record<string, string>> | undefined
+  onChangeWidgetTestVars?:
+    ((widgetId: string, next: Record<string, string> | null) => void) | undefined
   inDrawer?: boolean | undefined
   className?: string | undefined
 }
 
 /**
  * Right Stage inspector card reusing LayerInspector (LayerSettings + WidgetSettings),
- * adding Layout | Style tabs on styleable widgets and commit-on-blur/Enter coordinate fields.
+ * adding Layout | Style | Code tabs and commit-on-blur/Enter coordinate fields.
  */
 export function StageInspector({
   layout,
@@ -126,11 +139,15 @@ export function StageInspector({
   onApplyWidgetThemeStyle,
   onApplyStyleToAll,
   onPreviewMotion,
+  saving = false,
+  testVarsByWidgetId,
+  onChangeWidgetTestVars,
   inDrawer = false,
   className,
 }: StageInspectorProps) {
   const baseId = useId()
   const client = useLive((s) => s.conn?.client ?? null)
+  const isRemote = useLive((s) => s.remote !== null)
   const [activeTab, setActiveTab] = useState<InspectorTab>('layout')
   const [userThemes, setUserThemes] = useState<WidgetDesign[]>([])
   const asideRef = useRef<HTMLElement | null>(null)
@@ -156,6 +173,7 @@ export function StageInspector({
   })
   const layoutTabRef = useRef<HTMLButtonElement>(null)
   const styleTabRef = useRef<HTMLButtonElement>(null)
+  const codeTabRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     setUserThemes([])
@@ -181,7 +199,22 @@ export function StageInspector({
   const lockedBrandOrReadOnly = !!sel && (readOnly || (isBrandLayer(sel) && brandLocked))
   const unseen = sel?.kind === 'layer' && sel.config.type === 'sound'
   const isStyleable = !!sel && isMainSceneStyledKind(sel.kind)
-  const effectiveTab: InspectorTab | undefined = isStyleable ? activeTab : undefined
+  const canCode = !!sel && !(isBrandLayer(sel) && brandLocked)
+  const availableTabs: InspectorTab[] = !sel
+    ? []
+    : isStyleable && canCode
+      ? ['layout', 'style', 'code']
+      : isStyleable
+        ? ['layout', 'style']
+        : canCode
+          ? ['layout', 'code']
+          : ['layout']
+  const effectiveTab: InspectorTab | undefined =
+    availableTabs.length > 1
+      ? availableTabs.includes(activeTab)
+        ? activeTab
+        : 'layout'
+      : undefined
   const hasStyleableWidgets = layout.widgets.some((w) => isMainSceneStyledKind(w.kind))
   const hasUnlockedStyleableWidgets = layout.widgets.some(
     (w) => isMainSceneStyledKind(w.kind) && !w.locked,
@@ -189,69 +222,109 @@ export function StageInspector({
   const sceneThemeStyleId = sceneWidgetThemeStyleId(layout.widgets)
   const layoutTabId = `${baseId}-tab-layout`
   const styleTabId = `${baseId}-tab-style`
+  const codeTabId = `${baseId}-tab-code`
   const tabPanelId = `${baseId}-tabpanel`
 
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, current: InspectorTab) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') {
+    if (
+      availableTabs.length < 2 ||
+      (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End')
+    ) {
       return
     }
     e.preventDefault()
+    const i = availableTabs.indexOf(current)
     const next: InspectorTab =
       e.key === 'Home'
-        ? 'layout'
+        ? availableTabs[0]!
         : e.key === 'End'
-          ? 'style'
-          : current === 'layout'
-            ? 'style'
-            : 'layout'
+          ? availableTabs[availableTabs.length - 1]!
+          : e.key === 'ArrowRight'
+            ? availableTabs[(i + 1) % availableTabs.length]!
+            : availableTabs[(i - 1 + availableTabs.length) % availableTabs.length]!
     setActiveTab(next)
-    ;(next === 'layout' ? layoutTabRef : styleTabRef).current?.focus()
+    const nextRef = next === 'layout' ? layoutTabRef : next === 'style' ? styleTabRef : codeTabRef
+    nextRef.current?.focus()
   }
 
-  const tabsBar = isStyleable ? (
-    <div
-      role="tablist"
-      aria-label="Widget settings"
-      className="grid grid-cols-2 gap-1 rounded-[10px] border border-line bg-inset p-1"
-    >
-      {(
-        [
-          ['layout', 'Layout', SlidersHorizontal, layoutTabId, layoutTabRef],
-          ['style', 'Style', Palette, styleTabId, styleTabRef],
-        ] as const
-      ).map(([tabKey, label, Icon, id, ref]) => {
-        const selected = activeTab === tabKey
-        return (
-          <button
-            key={tabKey}
-            ref={ref}
-            id={id}
-            type="button"
-            role="tab"
-            aria-selected={selected}
-            aria-controls={tabPanelId}
-            tabIndex={selected ? 0 : -1}
-            onClick={() => setActiveTab(tabKey)}
-            onKeyDown={(e) => handleTabKeyDown(e, tabKey)}
-            className={cx(
-              'fc-press inline-flex items-center justify-center gap-1.5 rounded-[7px] border px-2 text-[13px] font-semibold transition-colors',
-              'focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
-              inDrawer ? 'min-h-[42px]' : 'h-9',
-              selected
-                ? 'border-[var(--fc-accent-line)] bg-[var(--fc-accent-soft)] text-text shadow-1'
-                : 'border-transparent text-text-2 hover:bg-surface-2 hover:text-text',
-            )}
-          >
-            <Icon size={15} aria-hidden="true" />
-            <span>{label}</span>
-          </button>
-        )
-      })}
-    </div>
-  ) : null
+  const tabsMeta = (
+    [
+      ['layout', 'Layout', SlidersHorizontal, layoutTabId, layoutTabRef],
+      ['style', 'Style', Palette, styleTabId, styleTabRef],
+      ['code', 'Code', Code, codeTabId, codeTabRef],
+    ] as const
+  ).filter(([k]) => availableTabs.includes(k))
+
+  const tabsBar =
+    availableTabs.length > 1 ? (
+      <div
+        role="tablist"
+        aria-label="Widget settings"
+        className={cx(
+          'grid gap-1 rounded-[10px] border border-line bg-inset p-1',
+          tabsMeta.length === 3 ? 'grid-cols-3' : 'grid-cols-2',
+        )}
+      >
+        {tabsMeta.map(([tabKey, label, Icon, id, ref]) => {
+          const selected = effectiveTab === tabKey
+          return (
+            <button
+              key={tabKey}
+              ref={ref}
+              id={id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={tabPanelId}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => setActiveTab(tabKey)}
+              onKeyDown={(e) => handleTabKeyDown(e, tabKey)}
+              className={cx(
+                'fc-press inline-flex min-w-0 items-center justify-center gap-1 rounded-[7px] border px-1.5 text-[12.5px] font-semibold transition-colors',
+                'focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
+                inDrawer ? 'min-h-[42px]' : 'h-9',
+                selected
+                  ? 'border-[var(--fc-accent-line)] bg-[var(--fc-accent-soft)] text-text shadow-1'
+                  : 'border-transparent text-text-2 hover:bg-surface-2 hover:text-text',
+              )}
+            >
+              <Icon size={14} className="shrink-0" aria-hidden="true" />
+              <span className="truncate">{label}</span>
+            </button>
+          )
+        })}
+      </div>
+    ) : null
+
+  const liveCodeVars = useMemo(
+    () => (sel ? widgetCustomVars(sel, { state, preview: true }) : {}),
+    [sel, state],
+  )
+
+  const codePanelNode =
+    sel && effectiveTab === 'code' ? (
+      <WidgetCodePanel
+        key={sel.id}
+        widget={sel}
+        readOnly={readOnly || !!sel.locked}
+        isRemote={isRemote}
+        saving={saving}
+        compact={inDrawer}
+        liveVars={liveCodeVars}
+        testVars={testVarsByWidgetId?.[sel.id] ?? null}
+        onChangeCustom={(nextCustom: WidgetCustom | undefined) => {
+          if (readOnly || isRemote || sel.locked) return
+          const nextConfig = { ...sel.config } as typeof sel.config
+          if (nextCustom === undefined) delete (nextConfig as { custom?: unknown }).custom
+          else (nextConfig as { custom?: WidgetCustom }).custom = nextCustom
+          onUpdate({ ...sel, config: nextConfig } as Widget)
+        }}
+        onChangeTestVars={(next) => onChangeWidgetTestVars?.(sel.id, next)}
+      />
+    ) : null
 
   const positionSection =
-    sel && !lockedBrandOrReadOnly && !unseen && effectiveTab !== 'style' ? (
+    sel && !lockedBrandOrReadOnly && !unseen && effectiveTab !== 'style' && effectiveTab !== 'code' ? (
       <div className="border-t border-line pt-3">
         <div className="mb-2 text-[12px] font-semibold text-text-2">Position & size</div>
         <div key={sel.id} className="grid grid-cols-2 gap-2">
@@ -313,8 +386,11 @@ export function StageInspector({
         hideWidgetHeader
         inspectorTab={effectiveTab}
         renderTabs={tabsBar}
+        renderCode={codePanelNode}
         tabPanelId={tabPanelId}
-        activeTabId={activeTab === 'layout' ? layoutTabId : styleTabId}
+        activeTabId={
+          effectiveTab === 'style' ? styleTabId : effectiveTab === 'code' ? codeTabId : layoutTabId
+        }
         compact={inDrawer}
         userThemes={userThemes}
         onApplyToAll={onApplyStyleToAll ? () => onApplyStyleToAll(sel) : undefined}

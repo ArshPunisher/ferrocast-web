@@ -198,6 +198,7 @@ export function OverlayPreview({
   media,
   testAlert,
   motionPreview,
+  widgetTestVars,
 }: {
   overlay: Overlay
   state: OverlayState
@@ -211,15 +212,18 @@ export function OverlayPreview({
   media?: PreviewMedia | undefined
   testAlert?: { key: number; alert: RenderedAlert } | null | undefined
   motionPreview?: { id: string; seq: number } | null | undefined
+  widgetTestVars?: Record<string, Record<string, string>> | undefined
 }) {
   const [host, root] = useShadowRoot()
   const rt = useRef<OverlayRuntime | null>(null)
   const latest = useRef({ overlay, state })
   const mediaProps = useRef(media)
+  const widgetTestVarsRef = useRef(widgetTestVars)
   const appliedMediaKey = useRef<string | null>(null)
   useLayoutEffect(() => {
     latest.current = { overlay, state }
     mediaProps.current = media
+    widgetTestVarsRef.current = widgetTestVars
   })
   const applied = useRef<{ overlay: Overlay; state: OverlayState } | null>(null)
   const seq = useRef(0)
@@ -313,6 +317,7 @@ export function OverlayPreview({
       ...(curMedia ? { mediaUrl: (id: string) => mediaProps.current?.resolve(id) ?? null } : {}),
     })
     rt.current = r
+    r.setWidgetTestVars?.(widgetTestVarsRef.current ?? {})
     applied.current = { ...latest.current }
     pending.current = { config: false, state: false, snapshot: false }
     seq.current += 1
@@ -336,6 +341,9 @@ export function OverlayPreview({
       mediaProps.current ? (id: string) => mediaProps.current?.resolve(id) ?? null : null,
     )
   }, [mediaKey])
+  useEffect(() => {
+    rt.current?.setWidgetTestVars?.(widgetTestVars ?? {})
+  }, [widgetTestVars, root])
   useEffect(() => {
     if (!rt.current || overlay === applied.current?.overlay) return
     schedule('config')
