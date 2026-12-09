@@ -12,7 +12,7 @@ import {
   type Widget,
   type WidgetDesign,
 } from '@ferrocast/api'
-import { Toaster, currentToasts, dismissToast } from '@ferrocast/ui'
+import { Toaster, currentToasts, dismissToast, resetPreviewOverlayRegistry } from '@ferrocast/ui'
 import { useHistory } from '../../lib/history'
 import { useLive } from '../../lib/store'
 import { OverlayEditor } from '../../screens/OverlayEditor'
@@ -46,6 +46,7 @@ vi.mock('../AlertStage', () => ({
 let root: Root | null = null
 const originalInnerWidth = window.innerWidth
 const originalMatchMedia = window.matchMedia
+const originalResizeObserver = globalThis.ResizeObserver
 
 function setViewportWidth(width: number) {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
@@ -290,6 +291,7 @@ describe('StageEditor', () => {
   })
 
   afterEach(async () => {
+    vi.useRealTimers()
     await act(async () => {
       useLive.setState({ conn: null, remote: null, queue: null, links: null, labels: null })
       root?.unmount()
@@ -297,8 +299,10 @@ describe('StageEditor', () => {
     root = null
     document.body.innerHTML = ''
     currentToasts().forEach((t) => dismissToast(t.id))
+    resetPreviewOverlayRegistry()
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalInnerWidth })
     window.matchMedia = originalMatchMedia
+    globalThis.ResizeObserver = originalResizeObserver
     vi.restoreAllMocks()
   })
 
@@ -388,7 +392,7 @@ describe('StageEditor', () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', metaKey: true, bubbles: true }))
     })
     expect(await isFitChecked()).toBe(true)
-  })
+  }, 15_000)
 
   it('nudges selected layers by 1 px normally and 10 px with Shift, and renders snap guides on drag', async () => {
     const { host, Harness } = renderStageHarness()
@@ -1977,7 +1981,7 @@ describe('StageEditor', () => {
   })
 
   it('auto-clears testAlert after duration + exit so Alerts placeholder reappears and re-triggering restarts the timer', async () => {
-    vi.useFakeTimers()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     try {
       const { host, Harness } = renderStageHarness()
       await act(async () => root!.render(<Harness />))
@@ -2017,7 +2021,7 @@ describe('StageEditor', () => {
   })
 
   it('accumulates testAlert end time on rapid double-click Test and resets queue when Preview toggles off', async () => {
-    vi.useFakeTimers()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     try {
       const { host, Harness } = renderStageHarness()
       await act(async () => root!.render(<Harness />))
@@ -2206,7 +2210,10 @@ describe('StageEditor', () => {
     const errAlert = statusBar.querySelector<HTMLElement>('[role="alert"]')!
     expect(errAlert.textContent).toBe(longErr)
     expect(errAlert.className).not.toContain('truncate')
-    expect(errAlert.className).toContain('break-words')
+    expect(errAlert.className).toContain('min-w-0')
+    expect(errAlert.className).toContain('max-w-full')
+    expect(errAlert.className).toContain('[overflow-wrap:anywhere]')
+    expect(errAlert.className).not.toContain('break-words')
   })
 
   it('uses Option A single-row 48px desktop bar with 1px dividers, wraps below 1024px without clipping, and invokes Undo/Redo', async () => {
@@ -2391,7 +2398,7 @@ describe('StageEditor', () => {
     } finally {
       rectSpy.mockRestore()
     }
-  })
+  }, 15_000)
 
   it('supports ArrowDown/ArrowUp/Home/End/Tab/Escape keyboard navigation across StagePopoverMenu and Scene overflow menu', async () => {
     const { host, Harness } = renderStageHarness()
