@@ -205,6 +205,48 @@ describe('What you get', () => {
       { icon: 'vertical', title: 'Vertical too', note: 'For Shorts and TikTok' },
     ])
   })
+
+  it('ignores non-preview role: "media" assets when computing What you get tiles', () => {
+    const mediaOnlyTheme = item({
+      id: 'media-theme',
+      kind: 'theme',
+      assets: [
+        {
+          name: 'vertical-bg-loop.webm',
+          role: 'media',
+          url: 'assets/vertical-bg-loop.webm',
+          sha256: 'a'.repeat(64),
+          size: 1024,
+          mime: 'video/webm',
+        },
+        {
+          name: 'alert.mp3',
+          role: 'media',
+          url: 'assets/alert.mp3',
+          sha256: 'b'.repeat(64),
+          size: 512,
+          mime: 'audio/mpeg',
+        },
+        {
+          name: 'landscape-starting_soon.webp',
+          role: 'preview',
+          url: 'assets/landscape-starting_soon.webp',
+          sha256: 'c'.repeat(64),
+          size: 128,
+          mime: 'image/webp',
+        },
+      ],
+      preview: {
+        palette: ['#000', '#111', '#222'],
+        style: 'bold',
+        motion: 'lively',
+        design: null,
+      },
+    })
+    expect(whatYouGet(mediaOnlyTheme)).toEqual([
+      { icon: 'scenes', title: '1 scene', note: 'Start' },
+    ])
+  })
 })
 
 describe('Runs smooth on this PC', () => {

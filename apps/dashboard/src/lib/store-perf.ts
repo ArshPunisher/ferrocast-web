@@ -183,6 +183,15 @@ export function scoreFromMetrics(
   }
 }
 
+function estimatedLayersForSlimItem(item: StoreItem): number {
+  const raw = item.preview.layers_hint
+  if (raw == null) return 2
+  if (item.kind === 'theme' && (item.preview.scenes_hint ?? 0) > 1) {
+    return Math.max(1, Math.ceil(raw / item.preview.scenes_hint!))
+  }
+  return raw
+}
+
 /**
  * A first score from the catalog's own numbers (no DOM, no measuring): what a card shows while
  * the real measurement waits its turn, and what render may call.
@@ -202,7 +211,7 @@ export function estimateItemPerf(item: StoreItem): LocalPerfReport {
       c.hasBlurOrFx || item.kind === 'plugin',
     )
   }
-  const layers = item.preview.layers_hint ?? 2
+  const layers = estimatedLayersForSlimItem(item)
   return scoreFromMetrics(1.2, Math.max(4, layers * 4), layers, 0, item.kind === 'plugin')
 }
 
@@ -221,8 +230,9 @@ export function measureItemLocally(item: StoreItem, force = false): LocalPerfRep
   // Only without a design is `layers_hint` a guess to start from: it adds up all of a theme's
   // scenes, so with a design it would put a floor of 4 nodes per hinted layer under the real count.
   const hasDesign = Boolean(item.preview.design)
-  let nodeCount = hasDesign ? 4 : Math.max(4, (item.preview.layers_hint ?? 2) * 4)
-  let layerCount = hasDesign ? 1 : (item.preview.layers_hint ?? 2)
+  const estLayers = estimatedLayersForSlimItem(item)
+  let nodeCount = hasDesign ? 4 : Math.max(4, estLayers * 4)
+  let layerCount = hasDesign ? 1 : estLayers
   let videoCount = 0
   let hasBlurOrFx = item.kind === 'plugin'
 

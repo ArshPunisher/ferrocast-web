@@ -113,7 +113,9 @@ interface AlertLike {
 /** The tiles under "What you get": only what the pack really contains. */
 export function whatYouGet(item: StoreItem): GetTile[] {
   const d = item.preview.design as ThemeLike | AlertLike | { kind: string } | null | undefined
-  const assets = item.assets ?? []
+  const assets = (item.assets ?? []).filter(
+    (a) => a.role === 'preview' && a.mime.startsWith('image/'),
+  )
   const tiles: GetTile[] = []
   const vertical =
     item.tags.includes('vertical') || assets.some((a) => parse(a.name).orientation === 'vertical')
