@@ -16,7 +16,7 @@ import {
 } from 'react'
 import { Info } from '@phosphor-icons/react'
 import { cx } from '../cx'
-import { PopoverSurface } from './popover-surface'
+import { PopoverSurface, hasOpenPopoverOutside } from './popover-surface'
 
 function textOf(node: ReactNode): string {
   if (typeof node === 'string' || typeof node === 'number') return String(node)
@@ -114,7 +114,11 @@ export function InfoTip({
         aria-label={label}
         aria-describedby={textId}
         aria-expanded={open}
-        onPointerEnter={(e) => e.pointerType === 'mouse' && show()}
+        onPointerEnter={(e) => {
+          if (e.pointerType !== 'mouse') return
+          if (!open && hasOpenPopoverOutside(btn.current)) return
+          show()
+        }}
         onPointerLeave={(e) => e.pointerType === 'mouse' && !pinned && hide()}
         onFocus={show}
         onBlur={(e) => onFocusLeave(e.relatedTarget)}
@@ -156,6 +160,7 @@ export function InfoTip({
         align="center"
         gap={6}
         edgePadding={8}
+        isTooltip={!pinned}
         onBlur={(e) => onFocusLeave(e.relatedTarget)}
         onPointerEnter={show}
         onPointerLeave={() => !pinned && hide()}
