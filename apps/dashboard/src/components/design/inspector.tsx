@@ -1023,23 +1023,18 @@ function TextLook({
 }
 
 function TextBoxControls({ look, set }: { look: AlertLook; set: SetLook }) {
-  const widthId = useId()
-  const linesId = useId()
   const widthValue = look.text_width ?? DEFAULT_TEXT_WIDTH
   const linesValue = String(look.text_lines ?? DEFAULT_TEXT_LINES) as '1' | '2' | '3'
   return (
     <>
-      <div role="group" aria-labelledby={widthId} className="flex flex-col gap-2">
-        <span
-          id={widthId}
-          className="inline-flex items-center gap-1 text-[14.5px] font-medium text-text-2"
-        >
-          Text width
+      <div className="flex flex-col gap-2">
+        <div className="inline-flex items-center gap-1 text-[14.5px] font-medium text-text-2">
+          <span>Text width</span>
           <InfoTip label="About text width and lines">
             Sets how wide the headline box grows and how many lines it keeps. Longer headlines
             shrink to fit first, then cut off extra message words while keeping viewer names whole.
           </InfoTip>
-        </span>
+        </div>
         <Segmented<TextWidth>
           label="Text width"
           size="sm"
@@ -1053,10 +1048,8 @@ function TextBoxControls({ look, set }: { look: AlertLook; set: SetLook }) {
           onChange={(v) => set({ text_width: v === DEFAULT_TEXT_WIDTH ? undefined : v })}
         />
       </div>
-      <div role="group" aria-labelledby={linesId} className="flex flex-col gap-2">
-        <span id={linesId} className="text-[14.5px] font-medium text-text-2">
-          Lines
-        </span>
+      <div className="flex flex-col gap-2">
+        <span className="text-[14.5px] font-medium text-text-2">Lines</span>
         <Segmented<'1' | '2' | '3'>
           label="Lines"
           size="sm"

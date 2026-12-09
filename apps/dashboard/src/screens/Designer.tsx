@@ -144,6 +144,7 @@ import { BrandChip } from '../components/design/brand-chip'
 import { StaleNotice } from '../components/design/StaleNotice'
 import { SceneDesigner, WidgetDesigner } from '../components/design/LayoutDesigners'
 import { useHistory, useUndoKeys, type History } from '../lib/history'
+import { sameJson } from '../lib/json-equal'
 import { useAction, useClient, useMediaQuery, useResource } from '../lib/hooks'
 import { go, href, leaveTo } from '../lib/router'
 import { galleryTab } from '../components/design/gallery'
@@ -206,7 +207,7 @@ export function applySavedDraft<T extends Design>(
   sent: Design,
 ): void {
   if (saved.kind !== sent.kind) return
-  if (JSON.stringify(currentDraft) === JSON.stringify(sent)) {
+  if (sameJson(currentDraft, sent)) {
     h.reset(saved as T)
     return
   }
@@ -273,7 +274,7 @@ export function useDesignSave(
       async () => {
         try {
           // The copy this editor loaded: a design changed since is refused, nothing written.
-          return await client.saveDesign(draft, design.updated_at)
+          return await client.saveDesign(candidate, design.updated_at)
         } catch (e) {
           if (!isDesignChanged(e)) throw e
           changed = true
@@ -438,7 +439,7 @@ export function AlertDesigner({
     onReload,
     alerts.adopt,
   )
-  const dirty = JSON.stringify(draft) !== JSON.stringify(design)
+  const dirty = !sameJson(draft, design)
   useEffect(() => {
     if (!dirty) setMovedCount(0)
   }, [dirty])

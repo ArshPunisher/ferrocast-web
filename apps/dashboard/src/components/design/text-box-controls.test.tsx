@@ -113,5 +113,45 @@ describe('Alert Text section: Text width & Lines controls', () => {
     expect(sameLook(def, { ...def, text_width: 'normal', text_lines: 2 })).toBe(true)
     expect(sameLook({ ...def, text_width: 'wide' }, def)).toBe(false)
     expect(sameLook({ ...def, text_lines: 3 }, def)).toBe(false)
+
+    // Key-order independence against Rust serde_json struct serialization order (regression #8)
+    const rustOrdered: AlertLook = {
+      layout: def.layout,
+      frame: def.frame,
+      media: def.media,
+      media_size: def.media_size,
+      text_width: 'normal',
+      text_lines: 2,
+      font: def.font,
+      colors: def.colors,
+      plate: def.plate,
+      shadow: def.shadow,
+      outline: def.outline,
+      offsets: def.offsets,
+      anim: def.anim,
+      ...(def.motion !== undefined ? { motion: def.motion } : {}),
+      sound: def.sound,
+      tts: def.tts,
+      title: def.title,
+      body: def.body,
+      duration_ms: def.duration_ms,
+      brand: def.brand,
+      css: def.css,
+    }
+    expect(sameLook(rustOrdered, def)).toBe(true)
+  })
+
+  it('does not pollute group accessible names with InfoTip or wrap Lines in a redundant role="group" (regression #11)', async () => {
+    await renderTextSection(baseLook())
+    const groupLabels = Array.from(host.querySelectorAll('[role="group"]')).map((g) => {
+      const id = g.getAttribute('aria-labelledby')
+      return id
+        ? (host.querySelector(`#${CSS.escape(id)}`)?.textContent ?? '')
+        : (g.getAttribute('aria-label') ?? '')
+    })
+    expect(groupLabels.some((name) => /text width/i.test(name))).toBe(false)
+    expect(groupLabels.some((name) => /lines/i.test(name))).toBe(false)
+    expect(host.querySelector('[role="radiogroup"][aria-label="Text width"]')).toBeTruthy()
+    expect(host.querySelector('[role="radiogroup"][aria-label="Lines"]')).toBeTruthy()
   })
 })

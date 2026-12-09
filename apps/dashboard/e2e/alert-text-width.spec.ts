@@ -15,14 +15,14 @@ async function inspectPreview(page: Page) {
     const textBox = root.querySelector<HTMLElement>('.fa-text')!
     const title = root.querySelector<HTMLElement>('.fa-title')!
     const nameEls = Array.from(root.querySelectorAll<HTMLElement>('[data-name="1"]'))
-    const wordEls = Array.from(root.querySelectorAll<HTMLElement>('.fa-title .w'))
+    const charEls = Array.from(root.querySelectorAll<HTMLElement>('.fa-title .ch'))
     const fontSize = parseFloat(getComputedStyle(title).fontSize)
     const lineHeight = parseFloat(getComputedStyle(title).lineHeight || '') || fontSize * 1.2
     const band = Math.max(4, fontSize * 0.45)
     const tops: number[] = []
-    for (const w of wordEls) {
-      if (w.offsetWidth === 0 && w.offsetHeight === 0) continue
-      const top = w.offsetTop
+    for (const ch of charEls) {
+      if (ch.offsetWidth === 0 && ch.offsetHeight === 0) continue
+      const top = ch.offsetTop
       if (!tops.some((t) => Math.abs(t - top) < band)) tops.push(top)
     }
     return {
@@ -103,7 +103,12 @@ test.describe('Alert editor Text width & Lines', () => {
     await pickRadio(lGroup, '3')
     await expect.poll(async () => (await inspectPreview(page))?.lineCount).toBeLessThanOrEqual(3)
 
-    // Undo / Redo restore exact states.
+    // Undo / Redo restore exact states — including Cmd/Ctrl+Z while focus remains on the radio (#13).
+    await pickRadio(wGroup, 'Normal')
+    await expectChecked(wGroup, 'Normal')
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
+    await expectChecked(wGroup, 'Wide')
+
     const actions = page.getByTestId('alerts-header-actions')
     const undo = actions.getByRole('button', { name: 'Undo' })
     const redo = actions.getByRole('button', { name: 'Redo' })
@@ -187,6 +192,48 @@ test.describe('Alert editor Text width & Lines', () => {
       })`,
     )
     expect(savedDefault).toEqual({ schema: 4, hasWidth: false, hasLines: false })
+  })
+
+  test('editor preview refits after delayed font finishes loading (regression #6)', async ({
+    page,
+  }) => {
+    let releaseFont!: () => void
+    const fontGate = new Promise<void>((r) => (releaseFont = r))
+    await page.route('**/press-start-2p*.woff2', async (route) => {
+      await fontGate
+      await route.continue()
+    })
+    await open(page, 'alerts/follow')
+    await page.getByRole('tab', { name: 'Text' }).click()
+    await page
+      .getByRole('textbox', { name: 'Headline' })
+      .fill('{name} dropped a super mega hype gift!')
+    await pickRadio(textWidthGroup(page), 'Narrow')
+    await pickRadio(linesGroup(page), '1')
+    await page.getByTestId('font-styles').getByRole('button', { name: 'Pixel' }).click()
+    await page
+      .getByTestId('font-tiles')
+      .getByRole('button', { name: /Press Start 2P/ })
+      .click()
+
+    // While Press Start 2P is still blocked, preview fits using the narrower fallback font.
+    await expect.poll(async () => (await inspectPreview(page))?.lineCount).toBe(1)
+    const beforeFont = await inspectPreview(page)
+    expect(beforeFont).toBeTruthy()
+
+    // Release Press Start 2P: DesignAlert refits automatically once the wide pixel face loads.
+    releaseFont()
+    await page.evaluate(() => document.fonts.ready)
+    await expect
+      .poll(async () => {
+        const cur = await inspectPreview(page)
+        return (
+          cur && (cur.fontSize < beforeFont!.fontSize || cur.titleText !== beforeFont!.titleText)
+        )
+      })
+      .toBe(true)
+    const afterFont = await inspectPreview(page)
+    expect(afterFont!.lineCount).toBe(1)
   })
 
   test.describe('mobile 375px layout', () => {

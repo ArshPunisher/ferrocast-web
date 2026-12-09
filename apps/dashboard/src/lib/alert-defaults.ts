@@ -6,6 +6,7 @@
 import type { AlertDesign, AlertLook, Design, EventKey, GraphicId } from '@ferrocast/api'
 import { DEFAULT_TEXT_LINES, DEFAULT_TEXT_WIDTH, looksFor } from '@ferrocast/api'
 import { BUILTINS } from '@ferrocast/designs'
+import { sameJson } from './json-equal'
 
 const builtinAlerts = (): AlertDesign[] =>
   BUILTINS.filter((d): d is AlertDesign => d.kind === 'alert')
@@ -39,13 +40,15 @@ export function defaultLook(source: AlertDesign, ev: EventKey): AlertLook | null
 
 /** Whether two looks are the same, apart from the brand spot and omitted default text-box values. */
 export function sameLook(a: AlertLook, b: AlertLook): boolean {
-  const canon = (l: AlertLook) => ({
-    ...l,
-    brand: 0,
-    text_width: l.text_width ?? DEFAULT_TEXT_WIDTH,
-    text_lines: l.text_lines ?? DEFAULT_TEXT_LINES,
-  })
-  return JSON.stringify(canon(a)) === JSON.stringify(canon(b))
+  const canon = (l: AlertLook) => {
+    const { brand: _brand, text_width, text_lines, ...rest } = l
+    return {
+      ...rest,
+      text_width: text_width ?? DEFAULT_TEXT_WIDTH,
+      text_lines: text_lines ?? DEFAULT_TEXT_LINES,
+    }
+  }
+  return sameJson(canon(a), canon(b))
 }
 
 /**

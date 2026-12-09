@@ -1,12 +1,13 @@
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
-import { useHistory, type History } from './history'
+import { useHistory, useUndoKeys, type History } from './history'
 
 function harness<T>(initial: T) {
   const ref: { h: History<T> | null } = { h: null }
   const Probe = () => {
     ref.h = useHistory(initial)
+    useUndoKeys(ref.h)
     return null
   }
   const div = document.createElement('div')
@@ -44,5 +45,53 @@ describe('useHistory', () => {
     expect([t.get().value, t.get().canUndo]).toEqual([9, false])
     act(() => t.root.unmount())
     vi.useRealTimers()
+  })
+
+  it('handles Cmd/Ctrl+Z when focus is on a radio or checkbox, while ignoring text inputs (regression #13)', () => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const t = harness('a')
+    act(() => t.get().set('b'))
+    expect(t.get().value).toBe('b')
+
+    const radio = document.body.appendChild(document.createElement('input'))
+    radio.type = 'radio'
+    radio.focus()
+    act(() => {
+      radio.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true }),
+      )
+    })
+    expect(t.get().value).toBe('a')
+
+    const checkbox = document.body.appendChild(document.createElement('input'))
+    checkbox.type = 'checkbox'
+    checkbox.focus()
+    act(() => {
+      checkbox.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'z',
+          metaKey: true,
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+    })
+    expect(t.get().value).toBe('b')
+
+    const text = document.body.appendChild(document.createElement('input'))
+    text.type = 'text'
+    text.focus()
+    act(() => {
+      text.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true }),
+      )
+    })
+    expect(t.get().value).toBe('b')
+
+    radio.remove()
+    checkbox.remove()
+    text.remove()
+    act(() => t.root.unmount())
   })
 })
