@@ -21,19 +21,25 @@ export interface Resource<T> {
 export function useResource<T>(
   load: (c: FerroClient) => Promise<T>,
   deps: unknown[] = [],
-  opts: { enabled?: boolean } = {},
+  opts: { enabled?: boolean; initialData?: T | null } = {},
 ): Resource<T> {
   const enabled = opts.enabled ?? true
+  const initialData = opts.initialData ?? null
   const client = useClient()
-  const [data, setData] = useState<T | null>(null)
+  const [data, setData] = useState<T | null>(initialData)
   const [error, setError] = useState<unknown>(null)
-  const [loading, setLoading] = useState(enabled)
+  const [loading, setLoading] = useState(enabled && initialData === null)
   const [nonce, setNonce] = useState(0)
   const loadRef = useRef(load)
   loadRef.current = load
+  const skipInitialRef = useRef(initialData !== null)
   useEffect(() => {
     if (!enabled) {
       setLoading(false)
+      return
+    }
+    if (skipInitialRef.current) {
+      skipInitialRef.current = false
       return
     }
     let alive = true

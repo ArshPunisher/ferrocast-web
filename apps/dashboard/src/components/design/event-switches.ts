@@ -366,3 +366,5 @@ export function useEventSwitches(
     busy: busyEvent,
   }
 }
+
+export type EventSwitchesHandle = ReturnType<typeof useEventSwitches>

@@ -79,7 +79,7 @@ export function EventList({
   custom,
   ruleEvent,
 }: {
-  design: AlertDesign
+  design: AlertDesign | null
   /** The event open in the editor; none while a custom rule is. */
   event: EventKey | null
   /** Index of the look on screen within the open event. */
@@ -102,7 +102,7 @@ export function EventList({
   const events = eventsFor(platform)
   // While a custom rule is open, the editor's event is that rule's: its looks are listed under it.
   const openEvent = event ?? ruleEvent ?? 'follow'
-  const openLooks = looksFor(design, openEvent)
+  const openLooks = design ? looksFor(design, openEvent) : null
   return (
     <nav aria-label="Alert events" className="flex min-h-0 flex-col">
       <PlatformFilter value={platform} onChange={onPlatform} />
@@ -128,7 +128,7 @@ export function EventList({
         {events.map((k) => {
           const Icon = EVENT_ICON[k]
           const open = event !== null && k === event
-          const looks = looksFor(design, k)
+          const looks = design ? looksFor(design, k) : null
           const sw = switches?.stateOf(k)
           return (
             <li key={k}>
@@ -179,7 +179,7 @@ export function EventList({
                   {sw.hint ?? sw.note}
                 </p>
               )}
-              {open && (
+              {open && looks && (
                 <LookList
                   label={`${EVENT_LABEL[k]} looks`}
                   event={k}
@@ -198,7 +198,7 @@ export function EventList({
       {custom && (
         <CustomGroup
           custom={custom}
-          looks={event === null ? openLooks : []}
+          looks={event === null ? openLooks : null}
           look={look}
           onLook={onLook}
           onAddLook={onAddLook}
@@ -222,7 +222,7 @@ function CustomGroup({
   openEvent,
 }: {
   custom: CustomRules
-  looks: DesignVariation[]
+  looks: DesignVariation[] | null
   look: number
   onLook: (i: number) => void
   onAddLook: () => void
@@ -291,7 +291,7 @@ function CustomGroup({
                   </IconButton>
                 </div>
               )}
-              {open && (
+              {open && looks && (
                 <LookList
                   label={`${r.name} looks`}
                   event={openEvent}
