@@ -287,57 +287,60 @@ describe('DesignStage: the card is measured again when a web font arrives', () =
     expect(measured()).toBe(before + 1)
   })
 
-  it('the drawn card size reports (first, then a font change) measure it again, with no font event', async () => {
-    // CI WebKit, 10 Dec: the hidden measure's font load was cut short and the later real load
-    // fired no loadingdone, so the card stayed measured in the fallback font.
-    const watched: { cb: ResizeObserverCallback; el: Element }[] = []
-    ;(globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
-      constructor(private cb: ResizeObserverCallback) {}
-      observe(el: Element) {
-        watched.push({ cb: this.cb, el })
-      }
-      unobserve() {}
-      disconnect() {}
-    }
+  it('a card font that is not loaded yet is waited for and measured again, with no font event', async () => {
+    // CI WebKit, 10 Dec: the face read "error" at the measure and "loaded" later, with no event.
+    const face = { family: 'Montserrat', status: 'error' as FontFaceLoadStatus }
+    const fonts = Object.assign(new EventTarget(), {
+      status: 'loaded',
+      [Symbol.iterator]: function* () {
+        yield face
+      },
+    })
+    ;(document as unknown as { fonts: unknown }).fonts = fonts
+    const css = vi.spyOn(globalThis, 'getComputedStyle')
+    css.mockImplementation(
+      () =>
+        ({
+          fontFamily: 'Montserrat, "Hanken Grotesk Variable", sans-serif',
+        }) as CSSStyleDeclaration,
+    )
     nextShadowInit = (h) => {
       const sr = h.attachShadow({ mode: 'open' })
       const card = document.createElement('div')
       card.className = 'fa'
+      const title = document.createElement('div')
+      title.className = 'fa-title'
+      card.appendChild(title)
       sr.appendChild(card)
     }
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 80))
+    const withMedia = {
+      ...alert,
+      design: {
+        look: {
+          ...(alert.design as { look: object }).look,
+          media: { kind: 'graphic', ref: null, graphic: 'spark' },
+        },
+      },
+    } as unknown as RenderedAlert
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
     await act(async () => {
-      root!.render(<DesignStage alert={alert} real still />)
+      root!.render(<DesignStage alert={withMedia} real still />)
     })
     const measured = () =>
       built.mock.calls.filter((c) => (c[1] as { lowMotion?: boolean } | undefined)?.lowMotion)
         .length
-    const card = watched.find((w) => (w.el as HTMLElement).classList.contains('fa'))
-    expect(card).toBeDefined()
-    const resize = (width: number) =>
-      card!.cb(
-        [{ contentRect: new DOMRect(0, 0, width, 80) } as ResizeObserverEntry],
-        {} as ResizeObserver,
-      )
     const before = measured()
-    const frame = async () => {
-      await act(async () => {
-        vi.advanceTimersByTime(20)
-      })
-    }
-    // The first report measures too: the card may already be drawn in the real font while the
-    // hidden measure ran in the fallback.
-    await act(async () => resize(300))
-    await frame()
+    expect(before).toBeGreaterThan(0)
+    await act(async () => void vi.advanceTimersByTime(1000)) // still not in: no new measure
+    expect(measured()).toBe(before)
+    face.status = 'loaded'
+    await act(async () => void vi.advanceTimersByTime(250))
     expect(measured()).toBe(before + 1)
-    await act(async () => resize(350)) // the web font arrived: wider words
-    await frame()
-    expect(measured()).toBe(before + 2)
-    await act(async () => resize(350)) // the same size again changes nothing
-    await frame()
-    expect(measured()).toBe(before + 2)
+    await act(async () => void vi.advanceTimersByTime(2000)) // once only
+    expect(measured()).toBe(before + 1)
+    css.mockRestore()
   })
 
   it('shrinks framing="fit" below boxK when wide title + outline bleed exceeds the alert box proportion', async () => {

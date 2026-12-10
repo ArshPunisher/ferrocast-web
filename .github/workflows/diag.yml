@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [head, base0412]
+        ref: [head]
     runs-on: ubuntu-24.04
     container:
       image: mcr.microsoft.com/playwright:v1.64.1-noble
@@ -17,7 +17,6 @@ jobs:
         with:
           fetch-depth: 0
       - name: Old code with the same diagnostic test
-        if: matrix.ref == 'base0412'
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           cp apps/dashboard/e2e/zz-diag.spec.ts /tmp/zz-diag.spec.ts

@@ -37,6 +37,9 @@ const canZoom = (): boolean =>
   typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('zoom', '1')
 
 const NARROW_PX = 480
+/** How often, and how long, a measure taken before its card's web font was in waits for it. */
+const FONT_POLL_MS = 200
+const FONT_WAIT_MS = 15_000
 const ALERT_BOX = { x: 560, y: 360, w: 800, h: 360 } as const
 /** Fit: how much of the stage the alert's card fills, and the most it is magnified (drawn large, not stretched). */
 const FIT_FILL = 0.85
@@ -195,7 +198,8 @@ export function DesignStage({
   // The scene's size on screen (real mode): how far the 1920x1080 scene is scaled, where it sits, and whether
   // it is laid out at its final size with `zoom` (magnified, so the text is drawn large and crisp) or shrunk
   // with one transform.
-  const cardWatch = useRef<ResizeObserver | null>(null)
+  const fontWait = useRef(0)
+  const measureAgain = useRef<(a: RenderedAlert, hostCss: string) => void>(() => {})
   const [fit, setFit] = useState({ k: 0.4, x: 0, y: 0, zoom: false })
   // Where the alert card sits in the scene (1920x1080 pixels), measured when it is drawn at rest.
   const [content, setContent] = useState<{ cx: number; cy: number; w: number; h: number } | null>(
@@ -264,8 +268,6 @@ export function DesignStage({
     for (const t of timers.current) clearTimeout(t)
     timers.current = []
     cancelAnimationFrame(raf.current)
-    cardWatch.current?.disconnect()
-    cardWatch.current = null
     current.current?.destroy()
     current.current = null
   }, [])
@@ -349,6 +351,34 @@ export function DesignStage({
             : next,
         )
       } else setContent(null)
+      // The card's web font may not be usable yet, so this measure used the fallback font. On CI
+      // WebKit its FontFace read "error" here and "loaded" a little later with no event at all,
+      // and the Zoomed card stayed a sixth too big (10 Dec). Watch the face itself and measure
+      // once more when it is in.
+      const words = shadowRoot?.querySelector<HTMLElement>('.fa-title, .fa-text')
+      const family = words
+        ? getComputedStyle(words)
+            .fontFamily.split(',')[0]
+            ?.trim()
+            .replace(/^["']|["']$/g, '')
+        : ''
+      const faces =
+        family && typeof document !== 'undefined' && document.fonts
+          ? Array.from(document.fonts).filter(
+              (f) => f.family.replace(/^["']|["']$/g, '') === family,
+            )
+          : []
+      window.clearInterval(fontWait.current)
+      if (faces.length && !faces.some((f) => f.status === 'loaded')) {
+        const started = Date.now()
+        fontWait.current = window.setInterval(() => {
+          const ready = faces.some((f) => f.status === 'loaded')
+          if (!ready && Date.now() - started < FONT_WAIT_MS) return
+          window.clearInterval(fontWait.current)
+          const now = latest.current.alert
+          if (ready && now?.design && latest.current.real) { ((globalThis as {__fcM?: string[]}).__fcM ??= []).push('facewait ' + Math.round(performance.now())); measureAgain.current(now, hostCss) }
+        }, FONT_POLL_MS)
+      }
     } catch {
       // No measure: Fit frames the alert box instead (not the last alert's card).
       setContent(null)
@@ -357,6 +387,9 @@ export function DesignStage({
       scene.remove()
     }
   }, [])
+
+  measureAgain.current = measureCard
+  useEffect(() => () => window.clearInterval(fontWait.current), [])
 
   const hostCss = useCallback(
     () =>
@@ -413,31 +446,6 @@ export function DesignStage({
         } else d.still()
       }
       if (!animate && latest.current.real) { ((globalThis as {__fcM?: string[]}).__fcM ??= []).push('mount ' + Math.round(performance.now())); measureCard(a, d.host.style.cssText) }
-      // The drawn card is the truth about its font: the hidden measure above can run while the
-      // card's web font is not usable yet (on CI WebKit its FontFace read "error", then "loaded"
-      // later with no event), and the card may already be drawn in the real font by its first
-      // layout. So measure again on the drawn card's first size report, and whenever it changes.
-      const drawn = root?.querySelector<HTMLElement>('.fa')
-      if (!animate && drawn && typeof ResizeObserver === 'function') {
-        let lastW = -1
-        let lastH = -1
-        let frame = 0
-        const watch = new ResizeObserver(([entry]) => {
-          const box = entry?.contentRect
-          if (!box) return
-          if (Math.abs(box.width - lastW) <= 0.5 && Math.abs(box.height - lastH) <= 0.5) return
-          lastW = box.width
-          lastH = box.height
-          // At most once a frame: several reports in one frame need one measure.
-          cancelAnimationFrame(frame)
-          frame = requestAnimationFrame(() => {
-            const now = latest.current.alert
-            if (now?.design && latest.current.real) { ((globalThis as {__fcM?: string[]}).__fcM ??= []).push('observer ' + Math.round(performance.now())); measureCard(now, hostCss()) }
-          })
-        })
-        watch.observe(drawn)
-        cardWatch.current = watch
-      }
       if (!animate) latest.current.onTick?.({ phase: 'idle', t: 0, total: a.duration_ms })
       return d
     },
