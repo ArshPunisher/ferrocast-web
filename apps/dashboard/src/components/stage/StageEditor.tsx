@@ -20,6 +20,7 @@ import {
   WIDGET_THEME_STYLE_OPTIONS,
   applyWidgetStyleToAll,
   applyWidgetThemeStyleOption,
+  isMainSceneStyledKind,
   sceneWidgetThemeStyleId,
   type WidgetThemeStyleOption,
 } from '@ferrocast/designs/widget-themes'
@@ -120,6 +121,9 @@ function testAlertPlayDurationMs(a: RenderedAlert): number {
   }
   return durationMs + (a.anim ? 0 : 300)
 }
+
+/** Widget theme style every new scene starts in (owner decision, 9 Dec). */
+const NEW_SCENE_STYLE_ID = 'builtin.clean-glass'
 
 export function StageEditor({
   overlay,
@@ -283,6 +287,12 @@ export function StageEditor({
         designCatalog.find((d) => d.id === styleId) ??
         WIDGET_THEME_STYLE_OPTIONS.find((o) => o.id === styleId)
       if (styleOption) return styleOption
+    }
+    // A scene with no styleable widgets yet (empty board, alerts only) has no style to follow:
+    // every new scene starts in Clean glass, like the sample Main scene and the Everything starter.
+    if (!overlay.widgets.some((w) => isMainSceneStyledKind(w.kind))) {
+      const cleanGlass = WIDGET_THEME_STYLE_OPTIONS.find((o) => o.id === NEW_SCENE_STYLE_ID)
+      if (cleanGlass) return cleanGlass
     }
     const widgetTheme = overlay.widgets.find(
       (w): w is Exclude<Widget, { kind: 'layer' }> =>

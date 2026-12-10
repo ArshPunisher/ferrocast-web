@@ -1573,7 +1573,10 @@ export function buildThemedWidget(
     fillCanvas: item.fillCanvas,
   })
   const base = item.build(id, box)
-  let styled = theme ? applyThemeToWidget(base, extractThemeTokens(theme)) : base
+  // Alert boxes keep their own alert design: a scene widget style (Clean glass...) is for the
+  // goal, chat, label, viewers and events widgets, not for them.
+  const keepOwnLook = base.kind === 'alerts' && !!theme && isWidgetThemeStyleOption(theme)
+  let styled = theme && !keepOwnLook ? applyThemeToWidget(base, extractThemeTokens(theme)) : base
   if (styled.kind === 'layer' && styled.config.type === 'image') {
     const picked = options?.media?.find((m) => m.kind === 'image' && isMediaRef(m.id))
     const resolvedMedia = picked?.id ?? DEFAULT_IMAGE_MEDIA_REF

@@ -115,6 +115,17 @@ describe('add-items centred placement and layout limits', () => {
     expect(goal.y + goal.h).toBeLessThanOrEqual(overlay.height)
   })
 
+  it('styles a goal with a scene widget style but keeps the alert box on its own look', () => {
+    const overlay = { width: 1920, height: 1080, widgets: [] }
+    const cleanGlass = WIDGET_THEME_STYLE_OPTIONS.find((o) => o.id === 'builtin.clean-glass')!
+    const goal = buildThemedWidget(byId('goal'), overlay, cleanGlass)
+    const alerts = buildThemedWidget(byId('alerts'), overlay, cleanGlass)
+    expect(goal.kind === 'goal' && goal.config.theme).toBe('daylight')
+    expect(goal.kind === 'goal' && goal.config.style?.variant).toBe('clean_glass')
+    expect(alerts.kind === 'alerts' && alerts.config.theme).toBe(DEFAULT_THEME)
+    expect(alerts.kind === 'alerts' && alerts.config.style).toBeUndefined()
+  })
+
   it('clamps oversized defaults cleanly into portrait and small overlays', () => {
     const narrow = { width: 375, height: 667, widgets: [] }
     const box = placeCentered(800, 360, narrow)

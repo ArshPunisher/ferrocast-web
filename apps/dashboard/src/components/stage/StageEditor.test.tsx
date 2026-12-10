@@ -1450,6 +1450,120 @@ describe('StageEditor', () => {
     ).toBe('builtin.clean-glass')
   })
 
+  describe.each([
+    ['an empty board', [] as Widget[]],
+    [
+      'a scene with only an alert box',
+      [
+        {
+          id: 'a',
+          kind: 'alerts',
+          x: 560,
+          y: 80,
+          w: 800,
+          h: 360,
+          config: { theme: 'molten', rule_ids: null },
+        },
+      ] as Widget[],
+    ],
+  ])('new styleable widgets on %s', (_name, startWidgets) => {
+    it('start in Clean glass, show it in the scene picker, and leave alerts untouched', async () => {
+      const { host, Harness, getLatest } = renderStageHarness({
+        initialOverlay: makeOverlay(startWidgets),
+      })
+      await act(async () => root!.render(<Harness />))
+      await flush()
+
+      await act(async () =>
+        (startWidgets.length === 0
+          ? findButton(host, 'Add your first layer')
+          : findButton(host, /^Add layer/)
+        ).click(),
+      )
+      const addDialog = document.body.querySelector<HTMLElement>(
+        '[role="dialog"][aria-label="Add widget"]',
+      )!
+      const search = addDialog.querySelector<HTMLInputElement>(
+        'input[aria-label="Search widgets"]',
+      )!
+      const setVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      await act(async () => {
+        setVal.call(search, 'goal bar')
+        search.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await act(async () => {
+        search.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+        )
+      })
+
+      const added = getLatest().widgets.at(-1)!
+      expect(added.kind).toBe('goal')
+      if (added.kind === 'goal') {
+        expect(added.config.theme).toBe('daylight')
+        expect(added.config.style?.variant).toBe('clean_glass')
+      }
+      const alerts = getLatest().widgets.find((w) => w.kind === 'alerts')
+      if (alerts?.kind === 'alerts') {
+        expect(alerts.config.theme).toBe('molten')
+        expect(alerts.config.style).toBeUndefined()
+      }
+
+      // Escape drops the selection so the inspector shows the scene-wide picker.
+      await flush()
+      await act(async () => {
+        ;(document.activeElement as HTMLElement | null)?.blur()
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      })
+      const inspector = host.querySelector<HTMLElement>('aside[aria-label="Inspector"]')!
+      const sceneLbl = [...inspector.querySelectorAll('label')].find(
+        (l) => l.textContent === 'Scene widget theme',
+      )!
+      expect(
+        inspector.querySelector<HTMLSelectElement>(`#${sceneLbl.getAttribute('for')!}`)!.value,
+      ).toBe('builtin.clean-glass')
+    })
+  })
+
+  it('keeps following the scene own style when it already has styleable widgets', async () => {
+    const { host, Harness, getLatest } = renderStageHarness({
+      initialOverlay: makeOverlay([
+        {
+          id: 'g',
+          kind: 'goal',
+          x: 40,
+          y: 110,
+          w: 460,
+          h: 100,
+          config: { goal_id: 'g1', theme: 'molten' },
+        },
+      ]),
+    })
+    await act(async () => root!.render(<Harness />))
+    await flush()
+    await act(async () => findButton(host, /^Add layer/).click())
+    const addDialog = document.body.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Add widget"]',
+    )!
+    const search = addDialog.querySelector<HTMLInputElement>('input[aria-label="Search widgets"]')!
+    const setVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => {
+      setVal.call(search, 'stream label')
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      search.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      )
+    })
+    const added = getLatest().widgets.at(-1)!
+    expect(added.kind).toBe('label')
+    if (added.kind === 'label') {
+      expect(added.config.theme).toBe('molten')
+      expect(added.config.style?.variant).not.toBe('clean_glass')
+    }
+  })
+
   it('offline first run renders starter Main in Clean glass and AddPanel styles new widgets with only Sparky peeks bundled', async () => {
     const engine = new DemoEngine({
       autoplay: false,
