@@ -436,10 +436,11 @@ describe('checks (same messages as the engine)', () => {
       error: null,
     })
     expect(checkAndCanonicalizeCss('css', '.fa-text::before{content:"L\\A I\\A V\\A E"}')).toEqual({
-      css: '.fa-text::before{content:"L\nI\nV\nE"}',
+      css: '.fa-text::before{content:"L\\A I\\A V\\A E"}',
       error: null,
     })
-    expect(canonicalizeCss('a{content:"\\5c 2022"}')).toBe('a{content:"•"}')
+    // An escaped backslash inside a string stays one backslash character (never decoded twice).
+    expect(canonicalizeCss('a{content:"\\5c 2022"}')).toBe('a{content:"\\5C 2022"}')
 
     // Only CSS ASCII whitespace is trimmed before data:image/; NBSP before URL fails the allowlist.
     expect(checkCss('css', 'div{background:url(\u00a0https://t.test/a.png)}')).toMatch(
@@ -1120,7 +1121,7 @@ describe('demo engine: design routes', () => {
       '.fa-text::before{content:"PLAY ▶\u00a0\u00a0SP 00:00:12"}',
     )
     expect(imported.content.events.follow!.variations[0]!.look.css).toBe(
-      '.fa-text::before{content:"L\nI\nV\nE"}',
+      '.fa-text::before{content:"L\\A I\\A V\\A E"}',
     )
   })
 

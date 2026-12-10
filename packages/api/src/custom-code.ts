@@ -21,6 +21,8 @@ export const ALLOWED_ASSET_HOSTS = [
   'https://fonts.gstatic.com',
 ] as const
 
+const FONT_ASSET_HOST = 'https://fonts.gstatic.com'
+
 export const KNOWN_VAR_SET = new Set<string>(KNOWN_VARS)
 
 /** Live-state token names available to each scene widget kind in `config.custom.html`. */
@@ -433,7 +435,8 @@ function urlAttrOk(value: string): boolean {
   if (/^data:image\/(png|jpeg|gif|webp|avif);/.test(v)) return true
   if (v.startsWith('https://')) {
     const host = v.slice(8).split(/[/?#]/)[0] ?? ''
-    return ALLOWED_ASSET_HOSTS.some((h) => h === `https://${host}`)
+    // Picture hosts only: the font host serves fonts to `<style>`, not images (sandbox `img-src`).
+    return ALLOWED_ASSET_HOSTS.some((h) => h !== FONT_ASSET_HOST && h === `https://${host}`)
   }
   return false
 }
