@@ -43,6 +43,7 @@ import {
   hasAmount,
   isDesignChanged,
   looksFor,
+  newAlertDesign,
   omitDefaultTextBox,
   previewAlert,
   stripBrand,
@@ -86,7 +87,7 @@ import {
 import { readBackdropColour, saveBackdropColour } from '../lib/backdrop-colour'
 import { Timeline } from '../components/design/Timeline'
 import { EventList } from '../components/design/EventList'
-import { useEventSwitches } from '../components/design/event-switches'
+import { useEventSwitches, type EventSwitchesHandle } from '../components/design/event-switches'
 import { ruleTargets, switchState } from '../lib/event-switch'
 import { customRules, standardRuleFor } from '../lib/custom-rules'
 import { CustomCodeSection } from '../components/design/CustomCodeSection'
@@ -146,7 +147,7 @@ import { StaleNotice } from '../components/design/StaleNotice'
 import { SceneDesigner, WidgetDesigner } from '../components/design/LayoutDesigners'
 import { useHistory, useUndoKeys, type History } from '../lib/history'
 import { sameJson } from '../lib/json-equal'
-import { useAction, useClient, useMediaQuery, useResource } from '../lib/hooks'
+import { useAction, useClient, useMediaQuery, useResource, type Resource } from '../lib/hooks'
 import { go, href, leaveTo } from '../lib/router'
 import { galleryTab } from '../components/design/gallery'
 import { useLeaveGuard } from '../lib/unsaved'
@@ -195,7 +196,7 @@ export function Designer({ id }: { id: string }) {
   const key = `${d.id}:${epoch}`
   const common = { onSaved: (x: Design) => res.set(x), onReload: reloadLatest }
   // An alert design opens in the one alert editor (events, stage, inspector), as the Alerts page.
-  if (d.kind === 'alert') return <AlertsEditor key={key} designId={d.id} />
+  if (d.kind === 'alert') return <AlertsEditor key={key} designId={d.id} initialDesign={d} />
   if (d.kind === 'widget') return <WidgetDesigner key={key} design={d} {...common} />
   return <SceneDesigner key={key} design={d} {...common} />
 }
@@ -237,6 +238,9 @@ export function useDesignSave(
   const { run, busy } = useAction()
   // Another screen saved this design first: the draft stays and the notice offers Reload.
   const [stale, setStale] = useState(false)
+  useEffect(() => {
+    setStale(false)
+  }, [design.id, design.updated_at])
   const save = async (
     draft: Design,
     /** Apply: make the copy live first, and open it after (the editor is replaced when it opens). */
@@ -325,18 +329,36 @@ export interface AlertsMode {
   /** Retry loading built-in alert presets without discarding the open draft. */
   onRetryBuiltins?: () => void
   /** Media, for converting the rule's looks. */
-  media: readonly Media[]
+  media?: readonly Media[] | undefined
+  /** Shared media resource owned by the parent page to avoid duplicate requests. */
+  mediaRes?: Resource<Media[]> | undefined
+  mediaLoading?: boolean | undefined
+  mediaError?: unknown
+  onRetryMedia?: (() => void) | undefined
+  /** Shared alert-rules switch controller owned by the parent page. */
+  switches?: EventSwitchesHandle | undefined
+  platform?: PlatformChoice | undefined
+  onPlatform?: ((f: PlatformChoice) => void) | undefined
 }
 
 const NEW_RULE = '__new_rule'
+const PENDING_ALERT_DESIGN = newAlertDesign('') as AlertDesign
 
 export function AlertDesigner({
   design,
+  designLoading = false,
+  designError = null,
+  onRetryDesign,
+  revisionEpoch = 0,
   onSaved,
   onReload,
   alerts,
 }: {
-  design: AlertDesign
+  design: AlertDesign | null
+  designLoading?: boolean | undefined
+  designError?: unknown
+  onRetryDesign?: (() => void) | undefined
+  revisionEpoch?: number | undefined
   onSaved: (d: Design) => void
   onReload: () => Promise<unknown>
   alerts: AlertsMode
@@ -383,22 +405,37 @@ export function AlertDesigner({
   // The editor uses the whole window, not the page's usual 1400px column.
   useWidePage()
   const { run, busy } = useAction()
+  const rulesSource = alerts.switches?.rules ?? alerts.rules
+  const resetKey = design ? `${design.id}:${revisionEpoch}` : 'pending'
   // Chance used to sit on a rule's looks: the design's looks take it over when the page opens,
   // as an edit to save (so it is plain that something moved; it is the page's starting point, so
   // Undo does not go back past it: Discard does).
-  const [opened] = useState(() => migrateRuleChance(design, alerts.rules))
+  const opened = useMemo(
+    () =>
+      design ? migrateRuleChance(design, rulesSource) : { design: PENDING_ALERT_DESIGN, moved: 0 },
+    // Only re-migrate when the loaded design ID or explicit reload epoch changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [design?.id, revisionEpoch],
+  )
   // The notice is for the edit the page made on opening: it goes once that is saved or discarded
   // (not on every later edit of the same page).
-  const [movedCount, setMovedCount] = useState(opened.moved)
-  const h = useHistory<AlertDesign>(opened.design)
-  useUndoKeys(h)
+  const [movedState, setMovedState] = useState<{ key: string; count: number }>({
+    key: resetKey,
+    count: opened.moved,
+  })
+  if (movedState.key !== resetKey) {
+    setMovedState({ key: resetKey, count: opened.moved })
+  }
+  const movedCount = movedState.count
+  const h = useHistory<AlertDesign>(opened.design, resetKey)
+  useUndoKeys(h, design !== null)
   const draft = h.value
   const draftRef = useRef(draft)
   draftRef.current = draft
   // Which platform's alerts the event list shows (kept for next time). A link that names an event
   // the kept platform has none of (#/alerts/follow under YouTube) shows it under All platforms
   // instead, and without a link the first event of that platform opens.
-  const [platform, setPlatformState] = useState<PlatformChoice>(() => {
+  const [ownPlatform, setOwnPlatform] = useState<PlatformChoice>(() => {
     let kept: PlatformChoice = 'all'
     try {
       const v = localStorage.getItem('fc.designer.platform')
@@ -408,14 +445,19 @@ export function AlertDesigner({
     }
     return alerts.event && !eventsFor(kept).includes(alerts.event) ? 'all' : kept
   })
+  const platform = alerts.platform ?? ownPlatform
   const [ev, setEv] = useState<EventKey>(alerts.event ?? eventsFor(platform)[0] ?? 'follow')
   const [vi, setVi] = useState(0)
   const setPlatform = (f: PlatformChoice) => {
-    setPlatformState(f)
-    try {
-      localStorage.setItem('fc.designer.platform', f)
-    } catch {
-      // ignore
+    if (alerts.onPlatform) {
+      alerts.onPlatform(f)
+    } else {
+      setOwnPlatform(f)
+      try {
+        localStorage.setItem('fc.designer.platform', f)
+      } catch {
+        // ignore
+      }
     }
     const shown = eventsFor(f)
     if (!rm && shown.length > 0 && !shown.includes(ev)) {
@@ -467,21 +509,29 @@ export function AlertDesigner({
     }
   }
   const [tick, setTick] = useState<StageTick | null>(null)
-  const media = useResource((c) => c.media())
+  const ownMedia = useResource((c) => c.media(), [], {
+    enabled: !alerts.mediaRes && alerts.media === undefined,
+  })
+  const mediaRes = alerts.mediaRes ?? ownMedia
+  const mediaList = useMemo(
+    () => [...(mediaRes.data ?? alerts.media ?? [])],
+    [mediaRes.data, alerts.media],
+  )
   const stage = useRef<StageHandle>(null)
   useEffect(() => {
     if (lastMode.current === mode) return
     lastMode.current = mode
     if (mode === 'once') stage.current?.play()
   }, [mode])
-  const switches = useEventSwitches(platform, true, alerts.onRules)
+  const ownSwitches = useEventSwitches(platform, !alerts.switches, alerts.onRules)
+  const switches = alerts.switches ?? ownSwitches
   const rm = alerts.rule ?? null
   const {
     save: saveDesign,
     busy: designSaving,
     notice,
   } = useDesignSave(
-    design,
+    design ?? PENDING_ALERT_DESIGN,
     (d, sent) => {
       onSaved(d)
       applySavedDraft(h, draftRef.current, d, sent)
@@ -489,13 +539,16 @@ export function AlertDesigner({
     onReload,
     alerts.adopt,
   )
-  const dirty = !sameJson(draft, design)
+  const dirty = design !== null && !sameJson(draft, design)
   useEffect(() => {
-    if (!dirty) setMovedCount(0)
+    if (!dirty) setMovedState((s) => (s.count === 0 ? s : { ...s, count: 0 }))
   }, [dirty])
   // Custom code written and not saved yet (by rule and look): it lives here so that another tab
   // or event does not throw it away, and leaving the page asks first.
   const [codeDrafts, setCodeDrafts] = useState<ReadonlyMap<string, Variation>>(new Map())
+  useEffect(() => {
+    setCodeDrafts(new Map())
+  }, [resetKey])
   const setCodeDraft = (key: string, v: Variation | null) =>
     setCodeDrafts((prev) => {
       if (!v && !prev.has(key)) return prev
@@ -511,7 +564,7 @@ export function AlertDesigner({
     const saved = await switches.saveCustomLooks(rm.rule.id, d, ev)
     if (!saved) return undefined
     // The editor's own media list: a picture uploaded here is not in the page's older one.
-    const shown = ruleToDesign(saved, ev, media.data ?? alerts.media)
+    const shown = ruleToDesign(saved, ev, mediaList)
     alerts.onRuleSaved(saved, shown)
     applySavedDraft(h, draftRef.current, shown, d)
     return shown
@@ -588,7 +641,7 @@ export function AlertDesigner({
       : false
   // Through the client: the engine's own url needs the session (1.0.0 showed the event art
   // instead of an uploaded picture because the request was refused).
-  const mediaUrl = (mid: string) => previewMediaUrl(client, media.data, mid)
+  const mediaUrl = (mid: string) => previewMediaUrl(client, mediaRes.data, mid)
 
   /** Edits the variation on screen (for an event without its own look yet, it gets one). */
   const editVariations = (
@@ -670,7 +723,7 @@ export function AlertDesigner({
     editVariations((vs) => vs.filter((_, k) => k !== i))
     setVi(0)
   }
-  const onUploaded = (m: Media) => media.set((prev) => [...(prev ?? []), m])
+  const onUploaded = (m: Media) => mediaRes.set((prev) => [...(prev ?? []), m])
   // Keep characterAlert stable across timeline ticks so CharacterGrid's 200ms debounce settles.
   const characterAlert = useCallback<NonNullable<SectionProps['characterAlert']>>(
     (g) => {
@@ -713,16 +766,17 @@ export function AlertDesigner({
     },
     advanced: true,
     ev,
-    media: media.data ?? [],
+    media: mediaList,
     onUploaded,
     ruleMode: rm !== null,
+    builtinsLoading,
     // Each tile draws the alert as picking it would leave it: that character's own settings, not
     // this look's colours and size carried over. The picked one shows the look as it is now.
     characterAlert,
     // One undo step: the look takes the character's own settings (what I wrote stays). Picking the
     // character already shown does nothing (it would throw away my edits for no change).
     onCharacter: (g) => {
-      if (g === look.media.graphic) return
+      if (!design || builtinsLoading || g === look.media.graphic) return
       const next = lookForCharacter(g, look, ev, builtinAlerts)
       if (!next) return setLook({ media: { ...look.media, kind: 'graphic', graphic: g } })
       const prev = defaultSource(design, look, builtinAlerts)
@@ -740,6 +794,7 @@ export function AlertDesigner({
   }
 
   const sendTest = async () => {
+    if (!design) return
     // A built-in tests as it is; your own design tests with what's on screen (saved first).
     let target: Design | undefined = design
     if (!design.built_in && dirty && !rm) {
@@ -830,6 +885,7 @@ export function AlertDesigner({
   // Apply: save what is on screen (a built-in becomes my copy first), then make it the design the
   // alerts use. A custom rule has no design to switch to: saving it is applying it.
   const apply = async () => {
+    if (!design) return
     if (rm) {
       await save(draft)
       return
@@ -856,7 +912,7 @@ export function AlertDesigner({
   }
   // The design's name (a copy can be renamed here) and what Reset puts back. Which design this is
   // is the gallery's to change, not this editor's.
-  const resetSource = rm ? null : defaultSource(design, look, builtinAlerts)
+  const resetSource = !design || rm ? null : defaultSource(design, look, builtinAlerts)
   const resetLook = resetSource ? defaultLook(resetSource, ev) : null
   const atDefault = !resetLook || sameLook(look, resetLook)
   // One undo step: the look on screen takes the source's settings (words included), Undo puts it back.
@@ -874,7 +930,7 @@ export function AlertDesigner({
     })
   }
   const designLine =
-    !rm && !design.built_in ? (
+    design && !rm && !design.built_in ? (
       <label className="flex flex-col gap-1 text-[13.5px] font-semibold text-text-3">
         Design name
         <Input
@@ -888,9 +944,10 @@ export function AlertDesigner({
     ) : null
   const eventState = switches.loaded && !rm ? switches.stateOf(ev).state : null
   const ruleLive = rm && switches.loaded ? (liveRule?.enabled ?? null) : null
-  const liveHere = !rm && alerts.liveId === design.id
+  const liveHere = !rm && design !== null && alerts.liveId === design.id
   // A custom rule is live as soon as it is saved: Apply is Save there.
-  const applied = rm ? !dirty : liveHere && !dirty
+  const applied = design === null ? false : rm ? !dirty : liveHere && !dirty
+  const applyDisabled = design === null || applied
   const catalogueNotice = builtinsError ? (
     <div
       role="alert"
@@ -904,15 +961,29 @@ export function AlertDesigner({
       </Button>
     </div>
   ) : null
+  const mediaNotice = alerts.mediaError ? (
+    <div
+      role="alert"
+      data-testid="alerts-media-retry"
+      className="flex flex-wrap items-center gap-2 rounded-control border border-warn/30 bg-warn-soft px-3 py-2 text-[14.5px] font-medium text-text"
+    >
+      <WarningCircle size={18} aria-hidden="true" className="shrink-0 text-warn" />
+      <span className="min-w-0">Couldn’t load your media library.</span>
+      {alerts.onRetryMedia && (
+        <Button
+          size="sm"
+          className="ml-auto"
+          busy={Boolean(alerts.mediaLoading)}
+          onClick={alerts.onRetryMedia}
+        >
+          Retry media
+        </Button>
+      )}
+    </div>
+  ) : null
+  const notices = [notice, catalogueNotice, mediaNotice].filter(Boolean)
   const headerNotice =
-    notice && catalogueNotice ? (
-      <div className="flex flex-col gap-2">
-        {notice}
-        {catalogueNotice}
-      </div>
-    ) : (
-      (notice ?? catalogueNotice)
-    )
+    notices.length > 1 ? <div className="flex flex-col gap-2">{notices}</div> : (notices[0] ?? null)
   const header = (
     <AlertsHeader
       history={h}
@@ -924,7 +995,8 @@ export function AlertDesigner({
       applying={busy === 'apply'}
       live={liveHere}
       applied={applied}
-      saveDisabled={rm ? !dirty : !dirty && !design.built_in}
+      applyDisabled={applyDisabled}
+      saveDisabled={design === null ? true : rm ? !dirty : !dirty && !design.built_in}
       reset={
         !rm && resetSource
           ? { sourceName: resetSource.name, atDefault, onReset: resetToDefault }
@@ -932,7 +1004,7 @@ export function AlertDesigner({
       }
       onSave={() => void save(draft)}
       onApply={() => void apply()}
-      onDiscard={() => h.reset(design)}
+      onDiscard={() => design && h.reset(design)}
       notice={headerNotice}
     />
   )
@@ -1261,7 +1333,7 @@ export function AlertDesigner({
           variant="primary"
           icon={<PaperPlaneTilt size={15} />}
           busy={busy === 'test'}
-          disabled={saving === 'save' || !canSend}
+          disabled={!design || saving === 'save' || !canSend}
           aria-describedby={canSend ? undefined : 'alerts-not-connected'}
           onClick={() => void sendTest()}
           className="min-h-9 max-[899px]:min-h-10"
@@ -1406,7 +1478,7 @@ export function AlertDesigner({
           {(eventsFor(platform).length > 0 ? eventsFor(platform) : EVENT_KEYS).map((k) => (
             <option key={k} value={k}>
               {EVENT_LABEL[k]}
-              {draft.content.events[k] ? '' : ' (uses its plainer look)'}
+              {design && !draft.content.events[k] ? ' (uses its plainer look)' : ''}
             </option>
           ))}
           {switches.loaded && (
@@ -1425,7 +1497,8 @@ export function AlertDesigner({
   )
   const eventList = (
     <EventList
-      design={draft}
+      design={design ? draft : null}
+      designLoading={designLoading}
       event={rm ? null : ev}
       ruleEvent={rm ? ev : undefined}
       look={index}
@@ -1472,68 +1545,156 @@ export function AlertDesigner({
     />
   )
   const chipTitles = lookTitles(variations)
-  const variationTabs = (
-    <div
-      role="group"
-      aria-label="Variations"
-      className="fc-focus-inset flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]"
-    >
-      {variations.map((v, i) => (
-        <button
-          key={v.id}
-          type="button"
-          aria-pressed={i === index}
-          title={conditionText(v.condition)}
-          onClick={() => setVi(i)}
-          className={cx(
-            'fc-press inline-flex h-8 shrink-0 items-center rounded-full border px-3 text-[14px] font-medium',
-            i === index
-              ? 'fc-picked border-transparent'
-              : 'border-line text-text-2 hover:border-line-strong',
-          )}
+  const variationTabs =
+    design === null ? (
+      designLoading ? (
+        <span
+          role="status"
+          aria-label="Loading looks"
+          className="inline-flex h-8 w-20 animate-pulse rounded-full bg-surface-3"
+        />
+      ) : null
+    ) : (
+      <div
+        role="group"
+        aria-label="Variations"
+        className="fc-focus-inset flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]"
+      >
+        {variations.map((v, i) => (
+          <button
+            key={v.id}
+            type="button"
+            aria-pressed={i === index}
+            title={conditionText(v.condition)}
+            onClick={() => setVi(i)}
+            className={cx(
+              'fc-press inline-flex h-8 shrink-0 items-center rounded-full border px-3 text-[14px] font-medium',
+              i === index
+                ? 'fc-picked border-transparent'
+                : 'border-line text-text-2 hover:border-line-strong',
+            )}
+          >
+            {onlyOn(v.condition) && (
+              <PlatformMark platform={onlyOn(v.condition)!} size={14} className="mr-1.5" />
+            )}
+            {chipTitles[i] ?? v.name}
+          </button>
+        ))}
+        {variations.length < 10 && (
+          <IconButton size="sm" variant="ghost" label="Add a variation" onClick={addLookFromList}>
+            <Plus size={14} />
+          </IconButton>
+        )}
+      </div>
+    )
+  const preview =
+    design === null ? (
+      designError ? (
+        <div
+          data-testid="alerts-preview-error"
+          className="flex h-full min-h-[160px] items-center justify-center p-2"
         >
-          {onlyOn(v.condition) && (
-            <PlatformMark platform={onlyOn(v.condition)!} size={14} className="mr-1.5" />
-          )}
-          {chipTitles[i] ?? v.name}
-        </button>
-      ))}
-      {variations.length < 10 && (
-        <IconButton size="sm" variant="ghost" label="Add a variation" onClick={addLookFromList}>
-          <Plus size={14} />
-        </IconButton>
-      )}
-    </div>
-  )
-  const preview = (
-    <DesignStage
-      alert={alert}
-      scene={scene}
-      colour={colour}
-      shot={shot}
-      sound={sound}
-      // A new event or look plays in; an edit to the one on screen updates it in place (Replay
-      // plays it again), so a change never flashes the alert away.
-      autoplay
-      // Live: the alert plays in and then stays, following every edit. Play once: it plays its
-      // whole run, exit included, and rests at its finished frame (`still`), so the editor is never
-      // empty.
-      hold={mode === 'live'}
-      identity={`${design.id}:${ev}:${index}`}
-      still
-      handle={stage}
-      onTick={setTick}
-      mediaUrl={mediaUrl}
-      refresh={media.data?.length ?? 0}
-      label={`${EVENT_LABEL[ev]} alert preview`}
-      real
-      framing={framing}
-      fill
-      className="h-full !rounded-[10px] border-0 !bg-transparent"
-    >
-      {stageTools}
-    </DesignStage>
-  )
+          <LoadError error={designError} onRetry={onRetryDesign ?? (() => void onReload())} />
+        </div>
+      ) : (
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label="Loading alert preview"
+          data-testid="alerts-preview-loading"
+          className="flex h-full min-h-[160px] flex-col items-center justify-center gap-3 rounded-[10px] border border-line bg-surface-2 p-6 text-center"
+        >
+          <Skeleton className="h-24 w-48 max-w-full rounded-[12px]" />
+          <p className="m-0 text-[13.5px] font-medium text-text-2">Loading preview…</p>
+        </div>
+      )
+    ) : (
+      <DesignStage
+        alert={alert}
+        scene={scene}
+        colour={colour}
+        shot={shot}
+        sound={sound}
+        // A new event or look plays in; an edit to the one on screen updates it in place (Replay
+        // plays it again), so a change never flashes the alert away.
+        autoplay
+        // Live: the alert plays in and then stays, following every edit. Play once: it plays its
+        // whole run, exit included, and rests at its finished frame (`still`), so the editor is never
+        // empty.
+        hold={mode === 'live'}
+        identity={`${design.id}:${ev}:${index}`}
+        still
+        handle={stage}
+        onTick={setTick}
+        mediaUrl={mediaUrl}
+        refresh={mediaList.length}
+        label={`${EVENT_LABEL[ev]} alert preview`}
+        real
+        framing={framing}
+        fill
+        className="h-full !rounded-[10px] border-0 !bg-transparent"
+      >
+        {stageTools}
+      </DesignStage>
+    )
+  const timelinePlaceholder =
+    design !== null ? undefined : designError ? null : (
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label="Loading timeline"
+        data-testid="alerts-timeline-loading"
+        className="shrink-0 rounded-panel border border-line bg-surface-1 px-4 pt-2.5 pb-3"
+      >
+        <div className="@container">
+          <div className="flex min-h-[239px] flex-col justify-between gap-3 @[520px]:min-h-[189px]">
+            <Skeleton className="h-5 w-44 rounded-[6px]" />
+            <div className="flex flex-col gap-1.5">
+              <Skeleton className="h-4 w-full rounded-[6px]" />
+              <Skeleton className="h-[22px] w-full rounded-[6px]" />
+              <Skeleton className="h-[22px] w-full rounded-[6px]" />
+              <Skeleton className="h-[22px] w-full rounded-[6px]" />
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 @[520px]:grid-cols-4">
+              <Skeleton className="h-10 w-full rounded-control" />
+              <Skeleton className="h-10 w-full rounded-control" />
+              <Skeleton className="h-10 w-full rounded-control" />
+              <Skeleton className="h-10 w-full rounded-control" />
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  const inspectorPlaceholder =
+    design !== null ? undefined : designError ? (
+      <div
+        role="alert"
+        data-testid="alerts-inspector-error"
+        className="flex flex-col gap-3 p-4 text-[14px] text-text-2"
+      >
+        <p className="m-0 font-medium text-danger">Couldn’t load the alert design settings.</p>
+        {onRetryDesign && (
+          <div>
+            <Button size="sm" onClick={onRetryDesign}>
+              Try again
+            </Button>
+          </div>
+        )}
+      </div>
+    ) : (
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label="Loading alert settings"
+        data-testid="alerts-inspector-loading"
+        className="flex flex-col gap-4 p-4"
+      >
+        <Skeleton className="h-5 w-28" />
+        <Skeleton className="h-10 w-full rounded-[10px]" />
+        <Skeleton className="h-24 w-full rounded-[10px]" />
+        <p className="m-0 text-[13.5px] font-medium text-text-2">Loading settings…</p>
+      </div>
+    )
 
   const motionStage: MotionStage = {
     scene,
@@ -1605,6 +1766,8 @@ export function AlertDesigner({
           ) : null
         }
         brand={designLine}
+        timeline={timelinePlaceholder}
+        inspectorPlaceholder={inspectorPlaceholder}
       />
       {
         <>
@@ -1664,7 +1827,7 @@ export function AlertDesigner({
             ? 'Custom code is saved with its own Save custom code button (Advanced tab). Stay to save it, or Discard to drop it.'
             : rm
               ? 'You changed this rule. Alerts keep using the saved version until you save.'
-              : design.built_in
+              : design?.built_in
                 ? 'Your changes to this built-in only stay if you save them as your own copy.'
                 : 'You changed this design. Overlays keep the saved version until you save.'
         }
@@ -1676,7 +1839,7 @@ export function AlertDesigner({
             <Button
               variant="secondary"
               onClick={() => {
-                h.reset(design)
+                if (design) h.reset(design)
                 setCodeDrafts(new Map())
                 leaving.leave()
               }}
@@ -1689,7 +1852,7 @@ export function AlertDesigner({
                 busy={saving === 'save'}
                 onClick={() => void save(draft).then((d) => d && leaving.leave())}
               >
-                {design.built_in ? 'Save my copy' : 'Save and leave'}
+                {design?.built_in ? 'Save my copy' : 'Save and leave'}
               </Button>
             )}
           </>
@@ -1829,6 +1992,7 @@ function AlertsHeader({
   applying,
   live,
   applied,
+  applyDisabled,
   saveDisabled,
   reset,
   onSave,
@@ -1850,6 +2014,7 @@ function AlertsHeader({
   live: boolean
   /** Live and nothing unsaved: Apply has nothing to do. */
   applied: boolean
+  applyDisabled?: boolean | undefined
   saveDisabled: boolean
   reset?: {
     sourceName: string
@@ -1966,7 +2131,7 @@ function AlertsHeader({
             className="max-[899px]:min-h-10 max-sm:px-2"
             icon={<Check size={14} />}
             busy={applying}
-            disabled={applied || saving}
+            disabled={(applyDisabled ?? applied) || saving}
             onClick={onApply}
           >
             {applied ? 'Applied' : 'Apply'}
@@ -2096,6 +2261,8 @@ function StageView({
   brand,
   playsWhen,
   whenAsked,
+  timeline,
+  inspectorPlaceholder,
 }: {
   eventSelect: React.ReactNode
   /** Wide screens: every event with its looks, in place of the dropdown. */
@@ -2117,6 +2284,10 @@ function StageView({
   playsWhen: (change: () => void) => React.ReactNode
   /** Counts up each time something asks for the When tab (Add look in the list). */
   whenAsked: number
+  /** Replaces Timeline while the active alert design is still loading or failed. */
+  timeline?: React.ReactNode | undefined
+  /** Replaces Inspector controls while the active alert design is still loading or failed. */
+  inspectorPlaceholder?: React.ReactNode | undefined
 }) {
   const [tab, setTab] = useState<TabId>('look')
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -2248,9 +2419,13 @@ function StageView({
           {testBar}
         </div>
       </section>
-      <Timeline look={look} set={setLook} tick={tick} onCommit={onReplay} card>
-        <MotionPicks look={look} set={setLook} />
-      </Timeline>
+      {timeline !== undefined ? (
+        timeline
+      ) : (
+        <Timeline look={look} set={setLook} tick={tick} onCommit={onReplay} card>
+          <MotionPicks look={look} set={setLook} />
+        </Timeline>
+      )}
     </>
   )
   if (threeColumns)
@@ -2302,7 +2477,7 @@ function StageView({
             aria-labelledby={`tab-${tab}`}
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line"
           >
-            {body}
+            {inspectorPlaceholder ?? body}
           </div>
         </section>
       </div>
@@ -2350,7 +2525,7 @@ function StageView({
             aria-labelledby={`tab-${tab}`}
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line"
           >
-            {body}
+            {inspectorPlaceholder ?? body}
           </div>
         )}
         {phone && <div className="border-t border-line">{tabs}</div>}

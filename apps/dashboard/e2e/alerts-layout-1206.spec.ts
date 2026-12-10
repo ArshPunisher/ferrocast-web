@@ -604,7 +604,10 @@ test.describe('the preview stage’s bookkeeping', () => {
     await open(page, 'alerts/follow')
     const run = page.locator('[data-playing]')
     await page.getByRole('tab', { name: 'Look' }).click()
-    await page.getByRole('radiogroup', { name: 'Character' }).getByRole('radio').first().click()
+    const first = page.getByRole('radiogroup', { name: 'Character' }).getByRole('radio').first()
+    const picked = await first.getAttribute('data-character')
+    await first.click()
+    await expect.poll(() => stageCharacter(page), { timeout: 8_000 }).toBe(picked)
     await expect(run, 'the pick never played').toHaveCount(1, { timeout: 8_000 })
     // Live holds the alert on screen: a headline edit redraws it at rest, nothing is playing.
     await page.getByRole('tab', { name: 'Text' }).click()

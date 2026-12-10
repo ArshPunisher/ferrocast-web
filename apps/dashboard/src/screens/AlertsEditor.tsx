@@ -15,30 +15,63 @@ import {
 } from '@ferrocast/api'
 import { Skeleton } from '@ferrocast/ui'
 import { LoadError } from '../components/Panel'
-import { useClient, useResource } from '../lib/hooks'
+import { useClient, useResource, type Resource } from '../lib/hooks'
 import { eventForRule, ruleTargets } from '../lib/event-switch'
+import { eventsFor, isFilter, type PlatformFilter as PlatformChoice } from '../lib/event-platforms'
+import { useEventSwitches, type EventSwitchesHandle } from '../components/design/event-switches'
 import { href, leaveTo } from '../lib/router'
 import { isStandardRule } from '../lib/custom-rules'
 import { rememberPrevAlert } from '../lib/store-undo'
 import { ruleToDesign } from '../lib/rule-design'
 import { AlertDesigner } from './Designer'
 
+function readPlatformFilter(): PlatformChoice {
+  try {
+    const v = localStorage.getItem('fc.designer.platform')
+    if (isFilter(v)) return v
+  } catch {
+    // ignore
+  }
+  return 'all'
+}
+
 export function AlertsEditor({
   ruleId,
   designId,
+  initialDesign,
 }: {
   ruleId?: string | undefined
   /** Edit this design (Designs > Open) instead of the one that plays the alerts. */
   designId?: string | undefined
+  /** Design already fetched by Designer so opening an alert design avoids a duplicate request. */
+  initialDesign?: Design | undefined
 }) {
   const client = useClient()
+  const [platform, setPlatformState] = useState<PlatformChoice>(readPlatformFilter)
+  const [platformTouched, setPlatformTouched] = useState(false)
+  const [prevRuleId, setPrevRuleId] = useState(ruleId)
+  const ruleChanged = prevRuleId !== ruleId
+  if (ruleChanged) {
+    setPrevRuleId(ruleId)
+    if (platformTouched) setPlatformTouched(false)
+  }
+  const touchedPlatform = ruleChanged ? false : platformTouched
+  const switches = useEventSwitches(platform, true)
+  const setPlatform = (f: PlatformChoice) => {
+    setPlatformTouched(true)
+    setPlatformState(f)
+    try {
+      localStorage.setItem('fc.designer.platform', f)
+    } catch {
+      // ignore
+    }
+  }
   const active = useResource((c) => c.activeAlertDesign(), [])
   // A copy made here (Save on a built-in) is opened without being made live.
   const [openId, setOpenId] = useState<string | null>(null)
-  // No design plays the alerts yet: the default built-in is the starting point.
-  const asked = active.data
-    ? (openId ?? designId ?? active.data.design_id ?? DEFAULT_ALERT_ID)
-    : null
+  // Explicit designId starts loading immediately instead of waiting on activeAlertDesign().
+  const asked =
+    openId ?? designId ?? (active.data ? (active.data.design_id ?? DEFAULT_ALERT_ID) : null)
   // A built-in alert design the catalogue no longer has (the generic ones were removed on 6 Dec)
   // plays as the default everywhere else, so it opens as the default here: an old link or a saved
   // choice an older engine did not map is not an error.
@@ -46,6 +79,7 @@ export function AlertsEditor({
   const id = asked !== null && asked === gone ? DEFAULT_ALERT_ID : asked
   const res = useResource((c) => (id ? c.design(id) : Promise.resolve(null)), [id], {
     enabled: id !== null,
+    initialData: initialDesign ?? null,
   })
   const removed =
     res.error instanceof ApiError &&
@@ -56,12 +90,20 @@ export function AlertsEditor({
   useEffect(() => {
     if (removed && id) setGone(id)
   }, [removed, id])
-  const rules = useResource((c) => c.alertRules(), [])
-  const media = useResource((c) => c.media())
+  const media = useResource((c) => c.media(), [])
   const alertDesigns = useResource(
     (c) => (typeof c.designs === 'function' ? c.designs('alert') : Promise.resolve([] as Design[])),
     [],
   )
+  const [builtinsSettled, setBuiltinsSettled] = useState(
+    () => alertDesigns.data !== null || !alertDesigns.loading || Boolean(alertDesigns.error),
+  )
+  if (
+    !builtinsSettled &&
+    (alertDesigns.data !== null || !alertDesigns.loading || alertDesigns.error != null)
+  ) {
+    setBuiltinsSettled(true)
+  }
   const builtinAlerts = useMemo(
     () =>
       alertDesigns.data === null
@@ -71,50 +113,60 @@ export function AlertsEditor({
   )
   // Bumped by Reload so the editor starts again from the latest copy (a plain save keeps it).
   const [epoch, setEpoch] = useState(0)
-  const rule = ruleId ? rules.data?.find((r) => r.id === ruleId) : undefined
+  const rule = ruleId ? switches.rules.find((r) => r.id === ruleId) : undefined
   const event = useMemo(
     () => (rule ? (eventForRule(rule) ?? undefined) : undefined),
     // Only the rule's identity matters: its kind and platforms do not move the open event.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [rule?.id],
   )
+  if (switches.loaded && !touchedPlatform && event && !eventsFor(platform).includes(event)) {
+    setPlatformState('all')
+  }
   // A custom rule (any rule that is not one of the events' own) opens in the same editor.
   const custom = rule && !isStandardRule(rule) ? rule : undefined
+  const retryAll = () => {
+    active.reload()
+    res.reload()
+    switches.reload()
+    media.reload()
+    alertDesigns.reload()
+  }
 
-  const error = active.error ?? (removed ? null : res.error) ?? rules.error ?? media.error
-  if (error)
-    return (
-      <LoadError
-        error={error}
-        onRetry={() => {
-          active.reload()
-          res.reload()
-          rules.reload()
-          media.reload()
-          alertDesigns.reload()
-        }}
-      />
-    )
-  const d = res.data
-  if (
-    !d ||
-    active.data === null ||
-    rules.data === null ||
-    media.data === null ||
-    (alertDesigns.data === null && alertDesigns.loading && !alertDesigns.error)
+  // Opening a specific design from Designs > Open waits until that design and presets settle so
+  // missing custom design IDs surface a page-level error and Reset/character controls start complete.
+  const loadingShell = (
+    <div className="flex flex-col gap-4">
+      <Skeleton className="h-10 w-72" />
+      <Skeleton className="aspect-video w-full" />
+    </div>
   )
-    return (
-      <div className="flex flex-col gap-4">
-        <Skeleton className="h-10 w-72" />
-        <Skeleton className="aspect-video w-full" />
-      </div>
+  if (designId) {
+    const err =
+      (active.data === null ? active.error : null) ??
+      (!switches.loaded ? switches.error : null) ??
+      (removed ? null : res.error) ??
+      media.error
+    if (err) return <LoadError error={err} onRetry={retryAll} />
+    if (
+      active.data === null ||
+      !switches.loaded ||
+      !res.data ||
+      media.data === null ||
+      !builtinsSettled
     )
-  if (d.kind !== 'alert')
-    return <LoadError error={new Error('This is not an alert design.')} onRetry={res.reload} />
+      return loadingShell
+    if (res.data.kind !== 'alert')
+      return <LoadError error={new Error('This is not an alert design.')} onRetry={res.reload} />
+  } else {
+    if (!switches.loaded && switches.error)
+      return <LoadError error={switches.error} onRetry={retryAll} />
+    if (!switches.loaded) return loadingShell
+  }
 
   const reloadLatest = async () => {
     alertDesigns.reload()
-    res.set(await client.design(d.id))
+    if (id) res.set(await client.design(id))
     setEpoch((n) => n + 1)
   }
   // A built-in's copy is opened here; it plays your alerts only once Apply says so.
@@ -132,41 +184,71 @@ export function AlertsEditor({
     active.set({ design_id: design.id })
   }
   const common = {
-    onRules: (next: AlertRule[]) => rules.set(next),
-    media: media.data,
+    onRules: () => undefined,
+    rules: switches.rules,
+    switches,
+    platform,
+    onPlatform: setPlatform,
+    media: media.data ?? undefined,
+    mediaRes: media,
+    mediaLoading: media.loading,
+    mediaError: media.error,
+    onRetryMedia: media.reload,
   }
   if (custom)
     return (
       <CustomRuleEditor
-        key={`${custom.id}:${epoch}`}
+        key={custom.id}
         rule={custom}
         media={media.data}
+        mediaLoading={media.loading}
+        mediaError={media.error}
+        onRetryMedia={media.reload}
+        mediaRes={media}
         builtinAlerts={builtinAlerts}
         builtinsError={alertDesigns.error}
         builtinsLoading={alertDesigns.loading}
         onRetryBuiltins={alertDesigns.reload}
-        onRules={common.onRules}
+        switches={switches}
+        platform={platform}
+        onPlatform={setPlatform}
       />
     )
+  const rawDesign = res.data
+  const alertDesign = rawDesign?.kind === 'alert' ? rawDesign : null
+  const wrongKindError =
+    rawDesign && rawDesign.kind !== 'alert' ? new Error('This is not an alert design.') : null
+  const designError = active.error ?? (removed ? null : res.error) ?? wrongKindError ?? null
+  const designLoading = alertDesign === null && !designError
+  const onRetryDesign = () => {
+    if (wrongKindError) res.reload()
+    else {
+      active.reload()
+      res.reload()
+    }
+  }
   return (
     <AlertDesigner
-      // Another event's page opens the editor on that event.
-      key={`${d.id}:${epoch}:${event ?? ''}`}
-      design={d}
+      // Remount when navigating to another rule URL, not when the design finishes loading.
+      key={event ?? 'all'}
+      design={alertDesign}
+      designLoading={designLoading}
+      designError={designError}
+      onRetryDesign={onRetryDesign}
+      revisionEpoch={epoch}
       onSaved={(x) => res.set(x)}
       onReload={reloadLatest}
       alerts={{
+        ...common,
         event,
-        liveId: active.data.design_id,
+        liveId: active.data?.design_id ?? null,
         adopt,
         apply,
-        rules: rules.data,
         builtinAlerts,
         builtinsError: alertDesigns.error,
         builtinsLoading: alertDesigns.loading,
         onRetryBuiltins: alertDesigns.reload,
         onRuleSaved: () => undefined,
-        ...common,
       }}
     />
   )
@@ -179,26 +261,48 @@ export function AlertsEditor({
 function CustomRuleEditor({
   rule,
   media,
+  mediaLoading,
+  mediaError,
+  onRetryMedia,
+  mediaRes,
   builtinAlerts,
   builtinsError,
   builtinsLoading,
   onRetryBuiltins,
-  onRules,
+  switches,
+  platform,
+  onPlatform,
 }: {
   rule: AlertRule
-  media: Media[]
+  media: Media[] | null
+  mediaLoading: boolean
+  mediaError: unknown
+  onRetryMedia: () => void
+  mediaRes: Resource<Media[]>
   builtinAlerts: readonly AlertDesign[] | undefined
   builtinsError: unknown
   builtinsLoading: boolean
   onRetryBuiltins: () => void
-  onRules: (rules: AlertRule[]) => void
+  switches: EventSwitchesHandle
+  platform: PlatformChoice
+  onPlatform: (f: PlatformChoice) => void
 }) {
   const event: EventKey = eventForRule(rule) ?? 'follow'
-  const [shown, setShown] = useState<AlertDesign>(() => ruleToDesign(rule, event, media))
+  const [shown, setShown] = useState<AlertDesign | null>(() =>
+    media !== null ? ruleToDesign(rule, event, media) : null,
+  )
+  useEffect(() => {
+    if (shown === null && media !== null) {
+      setShown(ruleToDesign(rule, event, media))
+    }
+  }, [shown, rule, event, media])
   const platforms = useMemo(() => [...new Set(ruleTargets(event).map((t) => t.platform))], [event])
   return (
     <AlertDesigner
       design={shown}
+      designLoading={shown === null && mediaLoading && !mediaError}
+      designError={shown === null ? mediaError : null}
+      onRetryDesign={onRetryMedia}
       onSaved={() => undefined}
       onReload={async () => undefined}
       alerts={{
@@ -206,15 +310,23 @@ function CustomRuleEditor({
         liveId: null,
         adopt: async () => undefined,
         apply: async () => undefined,
-        rules: [],
+        rules: switches.rules,
+        switches,
+        platform,
+        onPlatform,
         builtinAlerts,
         builtinsError,
         builtinsLoading,
         onRetryBuiltins,
         rule: { rule, platforms },
-        onRules,
+        onRules: () => undefined,
         onRuleSaved: (_saved, next) => setShown(next),
-        media,
+        media: media ?? undefined,
+        mediaRes,
+        mediaLoading,
+        // Avoid duplicating the retry banner in the header while designError already shows it inline.
+        mediaError: shown !== null ? mediaError : null,
+        onRetryMedia,
       }}
     />
   )
