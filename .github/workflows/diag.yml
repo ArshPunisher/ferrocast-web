@@ -16,12 +16,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Old code with the same diagnostic test
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          cp apps/dashboard/e2e/zz-diag.spec.ts /tmp/zz-diag.spec.ts
-          git checkout -q 04b63ef2
-          cp /tmp/zz-diag.spec.ts apps/dashboard/e2e/zz-diag.spec.ts
       - name: Release head without the fix
         if: matrix.ref == 'release'
         run: |
