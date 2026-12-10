@@ -581,4 +581,49 @@ describe('Alerts page: the event switches write the rules', () => {
       'Live: your alerts use this design',
     )
   })
+
+  it('resets platform filter to All platforms when ruleId changes to an incompatible event after manual filter selection', async () => {
+    const client = newClient()
+    const host = await mount(client, 'twitch')
+    await flushTicks(80, () => !!host.querySelector('button[role="combobox"]'))
+
+    const pickPlatform = async (label: string) => {
+      await act(async () =>
+        host.querySelector<HTMLButtonElement>('button[role="combobox"]')!.click(),
+      )
+      const opt = [...host.querySelectorAll<HTMLElement>('[role="option"]')].find((el) =>
+        el.textContent?.includes(label),
+      )!
+      await act(async () => opt.click())
+    }
+
+    await pickPlatform('YouTube')
+    expect(host.querySelector('button[role="combobox"]')?.textContent).toContain('YouTube')
+
+    // Re-render the mounted AlertsEditor with ruleId='follow' (same pattern as App.tsx route switches).
+    await act(async () => {
+      root!.render(
+        <>
+          <AlertsEditor ruleId="follow" />
+          <Toaster />
+        </>,
+      )
+    })
+    await flushTicks(40)
+
+    expect(host.querySelector('button[role="combobox"]')?.textContent).toContain('All platforms')
+    const followBtn = [
+      ...host.querySelectorAll<HTMLButtonElement>('nav[aria-label="Alert events"] button'),
+    ].find((b) => b.textContent?.includes('Follow'))
+    expect(followBtn?.getAttribute('aria-current')).toBe('true')
+    const sendBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes('Send to stream'),
+    )!
+    expect(sendBtn.disabled).toBe(false)
+    expect(host.querySelector('[data-testid="alerts-not-connected"]')).toBeNull()
+
+    // While staying on ruleId="follow", manually picking YouTube still works and does not snap back.
+    await pickPlatform('YouTube')
+    expect(host.querySelector('button[role="combobox"]')?.textContent).toContain('YouTube')
+  })
 })

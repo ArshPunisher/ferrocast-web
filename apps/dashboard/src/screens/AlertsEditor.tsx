@@ -49,6 +49,13 @@ export function AlertsEditor({
   const client = useClient()
   const [platform, setPlatformState] = useState<PlatformChoice>(readPlatformFilter)
   const [platformTouched, setPlatformTouched] = useState(false)
+  const [prevRuleId, setPrevRuleId] = useState(ruleId)
+  const ruleChanged = prevRuleId !== ruleId
+  if (ruleChanged) {
+    setPrevRuleId(ruleId)
+    if (platformTouched) setPlatformTouched(false)
+  }
+  const touchedPlatform = ruleChanged ? false : platformTouched
   const switches = useEventSwitches(platform, true)
   const setPlatform = (f: PlatformChoice) => {
     setPlatformTouched(true)
@@ -113,7 +120,7 @@ export function AlertsEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [rule?.id],
   )
-  if (switches.loaded && !platformTouched && event && !eventsFor(platform).includes(event)) {
+  if (switches.loaded && !touchedPlatform && event && !eventsFor(platform).includes(event)) {
     setPlatformState('all')
   }
   // A custom rule (any rule that is not one of the events' own) opens in the same editor.
