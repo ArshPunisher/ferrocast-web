@@ -287,71 +287,47 @@ describe('DesignStage: the card is measured again when a web font arrives', () =
     expect(measured()).toBe(before + 1)
   })
 
-  it('a card font that is not in yet is loaded and measured again, with no loadingdone event', async () => {
-    // CI WebKit, 10 Dec: `loadingdone` never came and `fonts.status` read "loaded" before the
-    // card's font was fetched, so the card stayed measured in the narrow fallback font.
-    let loaded = false
-    let finish!: () => void
-    const fonts = Object.assign(new EventTarget(), {
-      status: 'loaded',
-      check: vi.fn(() => loaded),
-      load: vi.fn(
-        () =>
-          new Promise<FontFace[]>((r) => {
-            finish = () => {
-              loaded = true
-              r([])
-            }
-          }),
-      ),
-    })
-    ;(document as unknown as { fonts: unknown }).fonts = fonts
-    const css = vi.spyOn(globalThis, 'getComputedStyle')
-    css.mockImplementation(() => ({ font: '800 56px Montserrat' }) as CSSStyleDeclaration)
+  it('the drawn card changing size (its font arrived) measures it again, with no font event', async () => {
+    // CI WebKit, 10 Dec: the hidden measure's font load was cut short and the later real load
+    // fired no loadingdone, so the card stayed measured in the fallback font.
+    const watched: { cb: ResizeObserverCallback; el: Element }[] = []
+    ;(globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+      constructor(private cb: ResizeObserverCallback) {}
+      observe(el: Element) {
+        watched.push({ cb: this.cb, el })
+      }
+      unobserve() {}
+      disconnect() {}
+    }
     nextShadowInit = (h) => {
       const sr = h.attachShadow({ mode: 'open' })
       const card = document.createElement('div')
       card.className = 'fa'
-      const title = document.createElement('div')
-      title.className = 'fa-title'
-      title.textContent = 'NovaRiver just followed!'
-      card.appendChild(title)
       sr.appendChild(card)
     }
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 80))
-    const withFont = {
-      ...alert,
-      design: {
-        look: {
-          ...(alert.design as { look: object }).look,
-          media: { kind: 'graphic', ref: null, graphic: 'spark' },
-          font: { family: 'Montserrat', size: 56, weight: 800 },
-        },
-      },
-    } as unknown as RenderedAlert
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
     await act(async () => {
-      root!.render(<DesignStage alert={withFont} real still />)
+      root!.render(<DesignStage alert={alert} real still />)
     })
     const measured = () =>
       built.mock.calls.filter((c) => (c[1] as { lowMotion?: boolean } | undefined)?.lowMotion)
         .length
+    const card = watched.find((w) => (w.el as HTMLElement).classList.contains('fa'))
+    expect(card).toBeDefined()
+    const resize = (width: number) =>
+      card!.cb(
+        [{ contentRect: new DOMRect(0, 0, width, 80) } as ResizeObserverEntry],
+        {} as ResizeObserver,
+      )
     const before = measured()
-    expect(before).toBeGreaterThan(0)
-    expect(fonts.load).toHaveBeenCalledWith('800 56px Montserrat', 'NovaRiver just followed!')
-    await act(async () => {
-      finish()
-      await Promise.resolve()
-    })
-    expect(measured()).toBeGreaterThan(before)
-    // Measured once more after the font, not again and again.
-    const after = measured()
-    await act(async () => {
-      await Promise.resolve()
-    })
-    expect(measured()).toBe(after)
-    css.mockRestore()
+    await act(async () => resize(300)) // the first report is the size it was drawn at
+    expect(measured()).toBe(before)
+    await act(async () => resize(350)) // the web font arrived: wider words
+    expect(measured()).toBe(before + 1)
+    await act(async () => resize(350)) // the same size again changes nothing
+    expect(measured()).toBe(before + 1)
   })
 
   it('shrinks framing="fit" below boxK when wide title + outline bleed exceeds the alert box proportion', async () => {
