@@ -23,12 +23,14 @@ test('diag zoomed card', async ({ page }) => {
       return r
     }
   })
+  page.on('pageerror', (e) => console.log('PAGEERR ' + String(e).slice(0, 300)))
+  page.on('console', (m) => { if (m.type() === 'error') console.log('CONSOLEERR ' + m.text().slice(0, 300)) })
   await open(page, 'alerts/follow')
   await page.waitForTimeout(6_000)
   const out = await page.evaluate(() => {
     const f = document.querySelector('figure[aria-label$="alert preview"]')!
     const s = f.getBoundingClientRect()
-    let r = 'none'
+    let r = 'none figs=' + document.querySelectorAll('figure').length + ' hash=' + location.hash + ' h1=' + (document.querySelector('h1')?.textContent ?? '')
     for (const el of Array.from(f.querySelectorAll('*'))) {
       const sr = el.shadowRoot
       const card = sr?.querySelector<HTMLElement>('.fa')
