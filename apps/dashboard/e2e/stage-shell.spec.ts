@@ -136,6 +136,14 @@ async function stepAndAuditBottomBar(
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
       }),
   )
+  // A resize that closes an open menu thaws the bar and re-picks its density over a few React
+  // commits (close, thaw, measure). Two frames were not always enough on a loaded CI runner
+  // (WebKit, 10 Dec): wait for the density the width calls for, then audit the settled bar.
+  if (expectedDensity)
+    await expect(page.getByTestId('stage-bottom-bar'), tag).toHaveAttribute(
+      'data-density',
+      expectedDensity,
+    )
   const density = await auditBottomBarAtCurrentWidth(page, tag)
   if (expectedDensity) expect(density, tag).toBe(expectedDensity)
   return density
