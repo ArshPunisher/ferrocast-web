@@ -191,7 +191,7 @@ export function AlertsEditor({
     onPlatform: setPlatform,
     media: media.data ?? undefined,
     mediaRes: media,
-    mediaLoading: media.data === null && !media.error,
+    mediaLoading: media.loading,
     mediaError: media.error,
     onRetryMedia: media.reload,
   }
@@ -201,7 +201,7 @@ export function AlertsEditor({
         key={custom.id}
         rule={custom}
         media={media.data}
-        mediaLoading={media.data === null && !media.error}
+        mediaLoading={media.loading}
         mediaError={media.error}
         onRetryMedia={media.reload}
         mediaRes={media}
@@ -300,7 +300,7 @@ function CustomRuleEditor({
   return (
     <AlertDesigner
       design={shown}
-      designLoading={shown === null && mediaLoading}
+      designLoading={shown === null && mediaLoading && !mediaError}
       designError={shown === null ? mediaError : null}
       onRetryDesign={onRetryMedia}
       onSaved={() => undefined}

@@ -11,6 +11,7 @@ import { DEMO_TOKEN, DemoEngine } from '@ferrocast/api/demo'
 import { Toaster } from '@ferrocast/ui'
 import { useLive } from '../lib/store'
 import { enginePlatformRule } from '../components/alerts/platform-events'
+import { newCustomRule } from '../lib/custom-rules'
 import { AlertsEditor } from './AlertsEditor'
 
 vi.mock('../components/design/DesignStage', () => ({ DesignStage: () => null }))
@@ -625,5 +626,104 @@ describe('Alerts page: the event switches write the rules', () => {
     // While staying on ruleId="follow", manually picking YouTube still works and does not snap back.
     await pickPlatform('YouTube')
     expect(host.querySelector('button[role="combobox"]')?.textContent).toContain('YouTube')
+  })
+
+  it('marks Retry media busy while media reload is in flight', async () => {
+    const client = newClient()
+    const realMedia = client.media.bind(client)
+    let releaseRetry!: () => void
+    vi.spyOn(client, 'media')
+      .mockRejectedValueOnce(new Error('media offline'))
+      .mockImplementationOnce(
+        () =>
+          new Promise((r) => {
+            releaseRetry = () => void realMedia().then(r)
+          }),
+      )
+
+    const host = await mount(client, 'twitch')
+    await flushTicks(40, () => !!host.querySelector('[data-testid="alerts-media-retry"]'))
+    const retryBtn = host
+      .querySelector('[data-testid="alerts-media-retry"]')!
+      .querySelector<HTMLButtonElement>('button')!
+    expect(retryBtn.textContent).toBe('Retry media')
+    expect(retryBtn.getAttribute('aria-busy')).toBeNull()
+
+    await act(async () => retryBtn.click())
+    expect(retryBtn.getAttribute('aria-busy')).toBe('true')
+    expect(retryBtn.disabled).toBe(true)
+
+    await act(async () => releaseRetry())
+    await flushTicks(40, () => !host.querySelector('[data-testid="alerts-media-retry"]'))
+    expect(host.querySelector('[data-testid="alerts-media-retry"]')).toBeNull()
+  })
+
+  it('does not mark CustomRuleEditor designLoading during media retry while mediaError is set', async () => {
+    const origMatchMedia = window.matchMedia
+    window.matchMedia = (() => ({
+      matches: false,
+      media: '',
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+    try {
+      const client = newClient()
+      const existing = await client.alertRules()
+      const rule = newCustomRule(
+        'follow',
+        'VIP follow',
+        existing.map((r) => r.id),
+      )
+      await client.createAlertRule(rule)
+
+      const realMedia = client.media.bind(client)
+      let releaseRetry!: () => void
+      vi.spyOn(client, 'media')
+        .mockRejectedValueOnce(new Error('media offline'))
+        .mockImplementationOnce(
+          () =>
+            new Promise((r) => {
+              releaseRetry = () => void realMedia().then(r)
+            }),
+        )
+
+      const status = await client.status()
+      useLive.setState({
+        conn: { mode: 'local', client, socket: () => null } as never,
+        connectors: status.connectors,
+        status,
+        queue: await client.queue(),
+        resyncs: 0,
+      })
+      const host = document.body.appendChild(document.createElement('div'))
+      root = createRoot(host)
+      await act(async () => {
+        root!.render(
+          <>
+            <AlertsEditor ruleId={rule.id} />
+            <Toaster />
+          </>,
+        )
+      })
+      await flushTicks(40, () => !!host.querySelector('[data-testid="alerts-preview-error"]'))
+      expect(host.querySelector('[aria-label="Loading looks"]')).toBeNull()
+
+      const retry = host
+        .querySelector('[data-testid="alerts-preview-error"]')!
+        .querySelector<HTMLButtonElement>('button')!
+      await act(async () => retry.click())
+      expect(host.querySelector('[data-testid="alerts-preview-error"]')).not.toBeNull()
+      expect(host.querySelector('[aria-label="Loading looks"]')).toBeNull()
+
+      await act(async () => releaseRetry())
+      await flushTicks(40, () => !host.querySelector('[data-testid="alerts-preview-error"]'))
+      expect(host.querySelector('[data-testid="custom-rule-name"]')).not.toBeNull()
+    } finally {
+      window.matchMedia = origMatchMedia
+    }
   })
 })
