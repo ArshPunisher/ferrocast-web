@@ -1,6 +1,6 @@
 # Ferrocast web
 
-The dashboard, OBS overlays, website and promo videos for **[Ferrocast](https://ferrocast.clearcraftlabs.com)**: a free, open-source, local-first companion app for streamers. Alerts, overlays, merged chat, a chatbot and cross-platform moderation for Twitch, YouTube and Kick, on macOS, Windows, Linux and the web.
+The dashboard, overlays, website and promo videos for **[Ferrocast](https://ferrocast.clearcraftlabs.com)**: the free, open-source stream studio with multistreaming built in. Scenes on its own Rust engine (Ferrocore, no OBS needed), alerts, overlays, merged chat, a chatbot and cross-platform moderation for Twitch, YouTube, Kick and Facebook, on macOS, Windows, Linux and the web. The engine and desktop app live in [`ferrocast`](https://github.com/ArshPunisher/ferrocast).
 
 The engine (Rust) lives in a separate repository. This one holds everything that runs in a browser.
 
