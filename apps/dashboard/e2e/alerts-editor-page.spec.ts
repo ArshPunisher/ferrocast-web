@@ -304,4 +304,29 @@ test.describe('what only the old rule editor had, now in the When tab', () => {
     await expect(down).toBeDisabled()
     await expect(up).toBeFocused()
   })
+
+  test('shows heading and switches within 2 s while the active design request is still pending', async ({
+    page,
+  }) => {
+    // Hold every /design request (active-alert + designs/<id>) for 3 s; alert rules finish right away.
+    await page.goto('./?autoplay=0&latency=3000&latency_path=/design#/alerts')
+    await expect(page.getByRole('heading', { level: 1, name: 'Alerts' })).toBeVisible({
+      timeout: 2_000,
+    })
+    await expect(follow(page)).toBeVisible({ timeout: 2_000 })
+    // Preview and settings show their own small loading states while active design requests wait.
+    await expect(page.getByTestId('alerts-preview-loading')).toBeVisible()
+    await expect(page.getByTestId('alerts-inspector-loading')).toBeVisible()
+    await expect(page.locator('figure[aria-label$="alert preview"] .fc-design-host')).toHaveCount(0)
+
+    // Event switches are interactive before the active design finishes loading.
+    await follow(page).click()
+    await expect(follow(page)).toHaveAttribute('aria-checked', 'false')
+
+    // Once the active design requests complete, preview and inspector load without dropping switch state.
+    await expect(page.locator('figure[aria-label$="alert preview"] .fc-design-host')).toBeVisible()
+    await expect(page.getByTestId('alerts-preview-loading')).toHaveCount(0)
+    await expect(page.getByTestId('alerts-inspector-loading')).toHaveCount(0)
+    await expect(follow(page)).toHaveAttribute('aria-checked', 'false')
+  })
 })

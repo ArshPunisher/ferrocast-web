@@ -325,4 +325,79 @@ describe('Alerts page: the event switches write the rules', () => {
     // The failure is told to the person, in plain words.
     expect(document.body.textContent).toContain('Something went wrong.')
   })
+
+  it('renders heading and interactive switches as soon as rules arrive, before design/media/presets finish', async () => {
+    const client = newClient()
+    const realActive = client.activeAlertDesign.bind(client)
+    const realMedia = client.media.bind(client)
+    const realDesigns = client.designs.bind(client)
+    let releaseActive!: () => void
+    let releaseMedia!: () => void
+    let releaseDesigns!: () => void
+    vi.spyOn(client, 'activeAlertDesign').mockImplementation(
+      () =>
+        new Promise((r) => {
+          releaseActive = () => void realActive().then(r)
+        }),
+    )
+    vi.spyOn(client, 'media').mockImplementation(
+      () =>
+        new Promise((r) => {
+          releaseMedia = () => void realMedia().then(r)
+        }),
+    )
+    vi.spyOn(client, 'designs').mockImplementation(
+      (kind) =>
+        new Promise((r) => {
+          releaseDesigns = () => void realDesigns(kind).then(r)
+        }),
+    )
+
+    const host = await mount(client)
+    expect(host.querySelector('h1')?.textContent).toBe('Alerts')
+    expect(sw(host, 'Follow alerts').getAttribute('aria-checked')).toBe('true')
+    const previewLoading = host.querySelector('[data-testid="alerts-preview-loading"]')
+    const inspectorLoading = host.querySelector('[data-testid="alerts-inspector-loading"]')
+    expect(previewLoading?.getAttribute('role')).toBe('status')
+    expect(previewLoading?.getAttribute('aria-busy')).toBe('true')
+    expect(inspectorLoading?.getAttribute('role')).toBe('status')
+    expect(inspectorLoading?.getAttribute('aria-busy')).toBe('true')
+
+    await act(async () => sw(host, 'Follow alerts').click())
+    await flushTicks(40, () => sw(host, 'Follow alerts').getAttribute('aria-checked') === 'false')
+    expect(sw(host, 'Follow alerts').getAttribute('aria-checked')).toBe('false')
+
+    await act(async () => {
+      releaseActive()
+      releaseMedia()
+      releaseDesigns()
+    })
+    await flushTicks(80, () => !host.querySelector('[data-testid="alerts-preview-loading"]'))
+    expect(host.querySelector('[data-testid="alerts-inspector-loading"]')).toBeNull()
+    expect(sw(host, 'Follow alerts').getAttribute('aria-checked')).toBe('false')
+    expect(host.textContent).toContain('Layout')
+  })
+
+  it('keeps heading and switches interactive and offers Try again when the active design fails on #/alerts', async () => {
+    const client = newClient()
+    const realActive = client.activeAlertDesign.bind(client)
+    vi.spyOn(client, 'activeAlertDesign')
+      .mockRejectedValueOnce(new Error('active design unavailable'))
+      .mockImplementation(() => realActive())
+
+    const host = await mount(client)
+    await flushTicks(40, () => !!host.querySelector('[data-testid="alerts-preview-error"]'))
+    expect(host.querySelector('h1')?.textContent).toBe('Alerts')
+    expect(sw(host, 'Follow alerts')).not.toBeNull()
+    expect(host.querySelector('[data-testid="alerts-inspector-error"]')).not.toBeNull()
+
+    const retry = host
+      .querySelector('[data-testid="alerts-preview-error"]')!
+      .querySelector<HTMLButtonElement>('button')!
+    expect(retry.textContent).toBe('Try again')
+    await act(async () => retry.click())
+    await flushTicks(80, () => !host.querySelector('[data-testid="alerts-preview-error"]'))
+    expect(host.querySelector('[data-testid="alerts-inspector-error"]')).toBeNull()
+    expect(host.textContent).toContain('Layout')
+  })
 })
