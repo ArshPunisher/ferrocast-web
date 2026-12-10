@@ -12,7 +12,7 @@ import {
   type EventKey,
 } from '@ferrocast/api'
 import { useState } from 'react'
-import { IconButton, InfoTip, PlatformMark, Switch, cx } from '@ferrocast/ui'
+import { IconButton, InfoTip, PlatformMark, Skeleton, Switch, cx } from '@ferrocast/ui'
 import { YOUTUBE_SUBSCRIBER_INFO, impossibleReason } from '../alerts/platform-events'
 import { EVENT_ICON, conditionText, hasOwnName, lookTitles } from './inspector'
 import type { SwitchState } from '../../lib/event-switch'
@@ -67,6 +67,7 @@ function focusMove(lookId: string, dir: 'up' | 'down'): void {
 
 export function EventList({
   design,
+  designLoading = false,
   event,
   look,
   onEvent,
@@ -80,6 +81,8 @@ export function EventList({
   ruleEvent,
 }: {
   design: AlertDesign | null
+  /** True while the design is still loading so the open event reserves its LookList space. */
+  designLoading?: boolean | undefined
   /** The event open in the editor; none while a custom rule is. */
   event: EventKey | null
   /** Index of the look on screen within the open event. */
@@ -179,18 +182,21 @@ export function EventList({
                   {sw.hint ?? sw.note}
                 </p>
               )}
-              {open && looks && (
-                <LookList
-                  label={`${EVENT_LABEL[k]} looks`}
-                  event={k}
-                  looks={looks}
-                  look={look}
-                  onLook={onLook}
-                  onAddLook={onAddLook}
-                  onMoveLook={onMoveLook}
-                  platform={platform}
-                />
-              )}
+              {open &&
+                (looks ? (
+                  <LookList
+                    label={`${EVENT_LABEL[k]} looks`}
+                    event={k}
+                    looks={looks}
+                    look={look}
+                    onLook={onLook}
+                    onAddLook={onAddLook}
+                    onMoveLook={onMoveLook}
+                    platform={platform}
+                  />
+                ) : (
+                  designLoading && <LookListPlaceholder />
+                ))}
             </li>
           )
         })}
@@ -199,6 +205,7 @@ export function EventList({
         <CustomGroup
           custom={custom}
           looks={event === null ? openLooks : null}
+          designLoading={designLoading}
           look={look}
           onLook={onLook}
           onAddLook={onAddLook}
@@ -214,6 +221,7 @@ export function EventList({
 function CustomGroup({
   custom,
   looks,
+  designLoading = false,
   look,
   onLook,
   onAddLook,
@@ -223,6 +231,7 @@ function CustomGroup({
 }: {
   custom: CustomRules
   looks: DesignVariation[] | null
+  designLoading?: boolean | undefined
   look: number
   onLook: (i: number) => void
   onAddLook: () => void
@@ -291,18 +300,21 @@ function CustomGroup({
                   </IconButton>
                 </div>
               )}
-              {open && looks && (
-                <LookList
-                  label={`${r.name} looks`}
-                  event={openEvent}
-                  looks={looks}
-                  look={look}
-                  onLook={onLook}
-                  onAddLook={onAddLook}
-                  onMoveLook={onMoveLook}
-                  platform={platform}
-                />
-              )}
+              {open &&
+                (looks ? (
+                  <LookList
+                    label={`${r.name} looks`}
+                    event={openEvent}
+                    looks={looks}
+                    look={look}
+                    onLook={onLook}
+                    onAddLook={onAddLook}
+                    onMoveLook={onMoveLook}
+                    platform={platform}
+                  />
+                ) : (
+                  designLoading && <LookListPlaceholder />
+                ))}
             </li>
           )
         })}
@@ -315,6 +327,19 @@ function CustomGroup({
         <Plus size={14} aria-hidden="true" />
         New rule
       </button>
+    </div>
+  )
+}
+
+function LookListPlaceholder() {
+  return (
+    <div
+      aria-hidden="true"
+      data-testid="event-looks-placeholder"
+      className="mt-0.5 mb-1 ml-5 flex flex-col gap-0.5 border-l border-line pl-2"
+    >
+      <Skeleton className="h-9 w-full rounded-[8px]" />
+      <Skeleton className="h-9 w-full rounded-[8px]" />
     </div>
   )
 }

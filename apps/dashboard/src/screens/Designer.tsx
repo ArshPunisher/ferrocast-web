@@ -1498,6 +1498,7 @@ export function AlertDesigner({
   const eventList = (
     <EventList
       design={design ? draft : null}
+      designLoading={designLoading}
       event={rm ? null : ev}
       ruleEvent={rm ? ev : undefined}
       look={index}
@@ -1643,9 +1644,25 @@ export function AlertDesigner({
         aria-busy="true"
         aria-label="Loading timeline"
         data-testid="alerts-timeline-loading"
-        className="rounded-panel border border-line bg-surface-1 p-3"
+        className="shrink-0 rounded-panel border border-line bg-surface-1 px-4 pt-2.5 pb-3"
       >
-        <Skeleton className="h-10 w-full rounded-[8px]" />
+        <div className="@container">
+          <div className="flex min-h-[239px] flex-col justify-between gap-3 @[520px]:min-h-[189px]">
+            <Skeleton className="h-5 w-44 rounded-[6px]" />
+            <div className="flex flex-col gap-1.5">
+              <Skeleton className="h-4 w-full rounded-[6px]" />
+              <Skeleton className="h-[22px] w-full rounded-[6px]" />
+              <Skeleton className="h-[22px] w-full rounded-[6px]" />
+              <Skeleton className="h-[22px] w-full rounded-[6px]" />
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 @[520px]:grid-cols-4">
+              <Skeleton className="h-10 w-full rounded-control" />
+              <Skeleton className="h-10 w-full rounded-control" />
+              <Skeleton className="h-10 w-full rounded-control" />
+              <Skeleton className="h-10 w-full rounded-control" />
+            </div>
+          </div>
+        </div>
       </div>
     )
   const inspectorPlaceholder =

@@ -329,4 +329,69 @@ test.describe('what only the old rule editor had, now in the When tab', () => {
     await expect(page.getByTestId('alerts-inspector-loading')).toHaveCount(0)
     await expect(follow(page)).toHaveAttribute('aria-checked', 'false')
   })
+
+  const gateBuiltinDesign = async (page: Page) => {
+    await open(page, 'home')
+    await page.evaluate(() => {
+      const d = window.__ferrocastDemo as unknown as {
+        route: (method: string, url: URL, body: unknown) => Promise<unknown>
+      }
+      const realRoute = d.route.bind(d)
+      let release!: () => void
+      ;(window as unknown as { __releaseDesign: () => void }).__releaseDesign = () => release?.()
+      const gate = new Promise<void>((r) => {
+        release = r
+      })
+      d.route = async (method, url, body) => {
+        if (url.pathname.includes('/api/v1/designs/builtin.')) await gate
+        return realRoute(method, url, body)
+      }
+    })
+    await page.evaluate(() => (location.hash = '#/alerts'))
+    return () =>
+      page.evaluate(() => (window as unknown as { __releaseDesign: () => void }).__releaseDesign())
+  }
+
+  test('does not shift switches, preview bar, or inspector when the design finishes loading', async ({
+    page,
+  }) => {
+    const releaseDesign = await gateBuiltinDesign(page)
+    const subSwitch = events(page).getByRole('switch', { name: 'Sub alerts', exact: true })
+    await expect(subSwitch).toBeVisible()
+    await expect(page.getByTestId('alerts-timeline-loading')).toBeVisible()
+
+    const subBefore = (await subSwitch.boundingBox())!.y
+    const sendBefore = (await page.getByRole('button', { name: 'Send to stream' }).boundingBox())!.y
+    const barBefore = (await page.getByTestId('preview-bar').boundingBox())!.y
+
+    await releaseDesign()
+    await expect(page.locator('figure[aria-label$="alert preview"] .fc-design-host')).toBeVisible()
+    await expect(page.getByTestId('alerts-timeline-loading')).toHaveCount(0)
+
+    const subAfter = (await subSwitch.boundingBox())!.y
+    const sendAfter = (await page.getByRole('button', { name: 'Send to stream' }).boundingBox())!.y
+    const barAfter = (await page.getByTestId('preview-bar').boundingBox())!.y
+
+    expect(Math.abs(subAfter - subBefore)).toBeLessThanOrEqual(4)
+    expect(Math.abs(sendAfter - sendBefore)).toBeLessThanOrEqual(4)
+    expect(Math.abs(barAfter - barBefore)).toBeLessThanOrEqual(4)
+  })
+
+  test('does not shift the inspector down on narrow viewports when the design finishes loading', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1100, height: 800 })
+    const releaseDesign = await gateBuiltinDesign(page)
+    const inspector = page.getByRole('region', { name: 'Inspector' })
+    await expect(inspector).toBeVisible()
+    await expect(page.getByTestId('alerts-timeline-loading')).toBeVisible()
+
+    const inspectorBefore = (await inspector.boundingBox())!.y
+    await releaseDesign()
+    await expect(page.locator('figure[aria-label$="alert preview"] .fc-design-host')).toBeVisible()
+    await expect(page.getByTestId('alerts-timeline-loading')).toHaveCount(0)
+    const inspectorAfter = (await inspector.boundingBox())!.y
+
+    expect(Math.abs(inspectorAfter - inspectorBefore)).toBeLessThanOrEqual(4)
+  })
 })
