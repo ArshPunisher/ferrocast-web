@@ -195,6 +195,7 @@ export function DesignStage({
   // The scene's size on screen (real mode): how far the 1920x1080 scene is scaled, where it sits, and whether
   // it is laid out at its final size with `zoom` (magnified, so the text is drawn large and crisp) or shrunk
   // with one transform.
+  const cardWatch = useRef<ResizeObserver | null>(null)
   const [fit, setFit] = useState({ k: 0.4, x: 0, y: 0, zoom: false })
   // Where the alert card sits in the scene (1920x1080 pixels), measured when it is drawn at rest.
   const [content, setContent] = useState<{ cx: number; cy: number; w: number; h: number } | null>(
@@ -263,6 +264,8 @@ export function DesignStage({
     for (const t of timers.current) clearTimeout(t)
     timers.current = []
     cancelAnimationFrame(raf.current)
+    cardWatch.current?.disconnect()
+    cardWatch.current = null
     current.current?.destroy()
     current.current = null
   }, [])
@@ -277,7 +280,7 @@ export function DesignStage({
   // Where the alert's card sits once it has played in (its resting place, not its first frame, which
   // is moved off by the entrance): a hidden copy is drawn at real size, to its final frame, in a plain
   // 1920x1080 box (no zoom or transform to read through) and measured.
-  const measureCard = useCallback((a: RenderedAlert, hostCss: string, retry = true) => {
+  const measureCard = useCallback((a: RenderedAlert, hostCss: string) => {
     let probe: DesignAlert | null = null
     const scene = document.createElement('div')
     scene.setAttribute('aria-hidden', 'true')
@@ -346,25 +349,6 @@ export function DesignStage({
             : next,
         )
       } else setContent(null)
-      // The card's web font may not have arrived yet (it is only fetched once text uses it), and
-      // nothing else promises a later measure: `loadingdone` is not fired for it in every browser
-      // and `fonts.status` can read "loaded" before the fetch starts. Ask for the exact font the
-      // words use and measure once more when it is in, so the framing is not sized for the
-      // narrower fallback (CI WebKit, 10 Dec: the Zoomed card came out a sixth too big).
-      const words = shadowRoot?.querySelector<HTMLElement>('.fa-title, .fa-text') ?? card
-      const fontSet = typeof document === 'undefined' ? undefined : document.fonts
-      const spec = getComputedStyle(words).font
-      if (retry && spec && fontSet?.check && fontSet.load && !fontSet.check(spec)) {
-        void fontSet
-          .load(spec, words.textContent || undefined)
-          .then(() => {
-            const now = latest.current.alert
-            if (now?.design && latest.current.real) measureCardRef.current(now, hostCss, false)
-          })
-          .catch(() => {
-            // The font failed: the fallback is what will be drawn, so the measure stands.
-          })
-      }
     } catch {
       // No measure: Fit frames the alert box instead (not the last alert's card).
       setContent(null)
@@ -373,9 +357,6 @@ export function DesignStage({
       scene.remove()
     }
   }, [])
-
-  const measureCardRef = useRef(measureCard)
-  measureCardRef.current = measureCard
 
   const hostCss = useCallback(
     () =>
@@ -432,6 +413,31 @@ export function DesignStage({
         } else d.still()
       }
       if (!animate && latest.current.real) measureCard(a, d.host.style.cssText)
+      // The drawn card changes size when its web font arrives (or fails and falls back): measure
+      // again then, so the framing is never left sized for the other font. Font events alone
+      // missed it: on CI WebKit the hidden measure's font load was cut short ("error") and the
+      // later real load fired no loadingdone, so Zoomed stayed a sixth too big (10 Dec).
+      const drawn = root?.querySelector<HTMLElement>('.fa')
+      if (!animate && drawn && typeof ResizeObserver === 'function') {
+        let first = true
+        let lastW = -1
+        let lastH = -1
+        const watch = new ResizeObserver(([entry]) => {
+          const box = entry?.contentRect
+          if (!box) return
+          const changed = Math.abs(box.width - lastW) > 0.5 || Math.abs(box.height - lastH) > 0.5
+          lastW = box.width
+          lastH = box.height
+          if (first) {
+            first = false
+            return
+          }
+          const now = latest.current.alert
+          if (changed && now?.design && latest.current.real) measureCard(now, hostCss())
+        })
+        watch.observe(drawn)
+        cardWatch.current = watch
+      }
       if (!animate) latest.current.onTick?.({ phase: 'idle', t: 0, total: a.duration_ms })
       return d
     },
