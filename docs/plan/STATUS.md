@@ -64,6 +64,35 @@
   screen cannot know a payment finished in another browser until Check payment status or the next
   poll.
 
+## 7 Dec 2026 (selling outside India goes live on the site, for Paddle's website review)
+
+- Owner approved putting the US$ pages live. `apps/site/src/data/flags.ts` now defaults `INTERNATIONAL` to ON in code (no hosting setting needed): US$13 a month and US$129 a year plus tax, Paddle.com as Merchant of Record in terms, refunds, privacy and FAQ, the 14-day refund, and the `/checkout/` page. The India price (₹399, ₹3,999, Razorpay) stays. `PUBLIC_FC_INTERNATIONAL=0` builds the India-only site again.
+- A second switch, `INTL_CHECKOUT_OPEN` (env `PUBLIC_FC_INTL_CHECKOUT=1`), is OFF: Paddle is not approved yet, the relay has no Paddle and there is no live client token. Pricing and the FAQ say "International checkout opens soon" with hello@ to write to, and `/checkout/` shows that and loads no Paddle.js. **To open US$ buying:** relay with Paddle deployed, live client token set, then set the default to true in flags.ts (or the env var) and redeploy.
+- A browser in India's time zone starts the pricing page on rupees; everyone else starts on US$; the switch and the relay's answer still apply.
+- Tests: three builds. `dist` (shipped) is covered by `intl-default.spec.ts`; `dist-intl` (checkout open) by `*.intl.spec.ts`; `dist-india` (`PUBLIC_FC_INTERNATIONAL=0`) by `*.india.spec.ts`. Playwright pins the time zone to UTC.
+- Rebased onto main (bc6b0b28): the cloud bot is Pro, and the Pro list says it can run from cloud mode's Bot page.
+
+## 6 Dec 2026 (later: site shippable before Paddle, branch feat/paddle-site, unpushed)
+
+**Done**
+
+- Build-time switch `PUBLIC_FC_INTERNATIONAL` (`apps/site/src/data/flags.ts`), default OFF. Off: the site shows only the India price (₹399, ₹3,999 through Razorpay), the honest limits and the 14-day refund. No US$ price, no Paddle text, no `/checkout/` page (it is not built, not in the sitemap, 404). On (`=1`): the dollar region, the Paddle text in terms, refunds, privacy, FAQ and JSON-LD, and `/checkout/` all return. Turn it on only when Paddle is live.
+- Tests run both states: `*.intl.spec.ts` run against a second build in `dist-intl` (Playwright starts it), `india-only.spec.ts` and the rest against `dist`.
+- One contact address, hello@clearcraftlabs.com, in the dashboard and demo engine strings (and the relay, in `ferrocast-paddle2`). `one-address.spec.ts` guards the site, dashboard and built pages.
+- Free-list and other pages no longer say the Twitch/Kick bot is free (pricing, getting started, login, web dashboard, compare, dashboard Cloud page).
+
+**Open for the owner:** the relay still lets a free cloud-mode account run the Twitch/Kick bot (`bot_allowed` in `crates/relay/src/cloud/mod.rs`); `require_pro` gates only the desktop's `/v1/pro/bot*` endpoints. Decide: gate it in the relay, or say it is free again.
+
+## 6 Dec 2026 (Paddle step 4, site: branch feat/paddle-site, unpushed)
+
+- **Pricing:** US$13 a month / US$129 a year outside India (Paddle.com, plus tax) and ₹399 / ₹3,999 in India (Razorpay). Both are in the HTML; a switch (needs JS) shows one; the relay's `GET /v1/pro/prices` picks the region and shows a sale per gateway. Prices live in `apps/site/src/data/company.ts`.
+- **Legal:** Terms (Merchant of Record clause, renewal and cancelling), Refunds (14 days on the first payment, was 7), Privacy (Paddle as its own controller, the one script exception, country code read in memory). `legalUpdated` is 6 Dec 2026.
+- **`/checkout/`:** the only page that loads Paddle.js. Its own layout and bundled script; its own CSP and Permissions-Policy in `public/_headers` (the global Permissions-Policy is detached for it; checked with `wrangler pages dev`, one policy of each kind). Reads the environment and client token from the relay at run time. The checkout id is checked, taken out of the address and kept in the tab for a reload. States: loading, missing, invalid, relay down, Paddle unavailable, script blocked, open, closed, paid, failed.
+- **Tests:** `e2e/pricing.spec.ts`, `checkout.spec.ts`, `headers.spec.ts`, `legal-paddle.spec.ts`. Real Paddle.js has not run under this CSP (stub only): test with a sandbox token and look for CSP errors.
+- **Owner checks:** see the commit bodies and the hand-off report.
+- **Promises (same day):** the phone dashboard moved from the Pro list to Free (the relay gives it to any free account); the custom tip address promise is gone; no "24/7" or "YouTube included": YouTube from the cloud states its shared Google limit (about 5 live hours a day for all of Pro, about 20 minutes on a busy day); smart and voice limits are on the pricing page; one contact address (hello@) on the whole site. Test: `e2e/promises.spec.ts`.
+- **Left for the owner:** GST wording, 8-year retention, whether privacy@ and support@ mailboxes exist (the app and relay still say support@), the Twitch/Kick cloud bot "free or Pro" wording, and the YouTube numbers once Google raises the quota.
+
 ## 5 Dec 2026 (4.2: eight built-in character alerts, branch feat/builtin-alerts-8, unpushed)
 
 - **New:** Spark buddy, Spark burst, Spark glow, Spark snap and Sparky cheers, reacts, peeks,

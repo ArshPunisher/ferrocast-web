@@ -2,6 +2,8 @@
 // Open Graph image endpoint can render a card per page. Titles ≤ 60 characters,
 // descriptions 120 to 160 (checked by e2e/seo.spec.ts).
 
+import { INTERNATIONAL } from './flags'
+
 export interface PageMeta {
   path: string
   title: string
@@ -117,8 +119,9 @@ export const PAGES = {
   pricing: p({
     path: '/pricing/',
     title: 'Ferrocast pricing: free forever, Pro for cloud extras',
-    description:
-      'The Ferrocast app is free forever. Pro adds only things that cost us money to run, like a 24/7 cloud bot and backups, priced for India first and billed in INR.',
+    description: INTERNATIONAL
+      ? 'Ferrocast is free forever. Pro adds optional cloud and AI tools: ₹399 a month in India or US$13 a month elsewhere, with a 14-day refund on the first payment.'
+      : 'Ferrocast is free forever. Pro adds optional cloud and AI tools for ₹399 a month or ₹3,999 a year in India, with a 14-day refund on the first payment.',
     ogTitle: 'Free stays free',
     ogKicker: 'Pricing',
     crumb: 'Pricing',
@@ -181,8 +184,9 @@ export const PAGES = {
   terms: p({
     path: '/terms/',
     title: 'Terms of service | Ferrocast',
-    description:
-      'The terms for using the Ferrocast app, website and the optional Ferrocast Pro subscription, offered by ClearCraft Labs and billed in INR through Razorpay.',
+    description: INTERNATIONAL
+      ? 'Terms for the Ferrocast app, website and optional Pro plan from ClearCraft Labs: Razorpay in India, Paddle.com as Merchant of Record elsewhere.'
+      : 'Terms for the Ferrocast app, website and optional Pro plan from ClearCraft Labs: what is free, what Pro adds, billing through Razorpay, and fair use.',
     ogTitle: 'Terms of service',
     ogKicker: 'Legal',
     crumb: 'Terms',
@@ -199,8 +203,9 @@ export const PAGES = {
   refunds: p({
     path: '/refunds/',
     title: 'Refund and cancellation policy | Ferrocast',
-    description:
-      'How to cancel Ferrocast Pro, when you get a refund, how long refunds take through Razorpay, and what happens to your data when a subscription ends.',
+    description: INTERNATIONAL
+      ? 'A 14-day refund on your first Ferrocast Pro payment, how to cancel, how refunds are paid through Razorpay or Paddle.com, and what happens to your data.'
+      : 'A 14-day refund on your first Ferrocast Pro payment, how to cancel, how refunds are paid back through Razorpay, and what happens to your data.',
     ogTitle: 'Refunds and cancellation',
     ogKicker: 'Legal',
     crumb: 'Refunds',

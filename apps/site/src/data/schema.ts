@@ -1,6 +1,7 @@
 // JSON-LD builders shared by pages. Company facts the owner has not confirmed yet are
 // left out: search engines keep what they read, so only final values go in.
 import { COMPANY, PRO, SITE, confirmed } from './company'
+import { INTERNATIONAL } from './flags'
 
 const a = COMPANY.address
 
@@ -47,23 +48,46 @@ export const softwareApplication = {
   isAccessibleForFree: true,
   image: `${SITE.url}/og/home.png`,
   downloadUrl: `${SITE.url}/download/`,
-  // The app is free; Pro adds the optional server-side extras, billed in rupees.
+  // The app is free; Pro adds the optional server-side extras: rupees in India, and US dollars
+  // elsewhere once selling outside India is on (src/data/flags.ts).
   offers: [
     { '@type': 'Offer', name: 'Ferrocast', price: '0', priceCurrency: 'INR' },
+    ...(INTERNATIONAL
+      ? [{ '@type': 'Offer', name: 'Ferrocast', price: '0', priceCurrency: 'USD' }]
+      : []),
     {
       '@type': 'Offer',
-      name: 'Ferrocast Pro, monthly',
+      name: 'Ferrocast Pro, monthly (India)',
       price: String(PRO.monthlyInr),
       priceCurrency: 'INR',
       url: `${SITE.url}/pricing/`,
     },
     {
       '@type': 'Offer',
-      name: 'Ferrocast Pro, yearly',
+      name: 'Ferrocast Pro, yearly (India)',
       price: String(PRO.yearlyInr),
       priceCurrency: 'INR',
       url: `${SITE.url}/pricing/`,
     },
+    // Outside India: US dollars, plus tax, through Paddle.com. Only once that is on sale.
+    ...(INTERNATIONAL
+      ? [
+          {
+            '@type': 'Offer',
+            name: 'Ferrocast Pro, monthly (outside India)',
+            price: String(PRO.monthlyUsd),
+            priceCurrency: 'USD',
+            url: `${SITE.url}/pricing/`,
+          },
+          {
+            '@type': 'Offer',
+            name: 'Ferrocast Pro, yearly (outside India)',
+            price: String(PRO.yearlyUsd),
+            priceCurrency: 'USD',
+            url: `${SITE.url}/pricing/`,
+          },
+        ]
+      : []),
   ],
   sameAs: [COMPANY.github],
   publisher: {

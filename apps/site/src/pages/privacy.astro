@@ -2,7 +2,8 @@
 import Legal from '../layouts/Legal.astro'
 import Address from '../components/Address.astro'
 import { PAGES } from '../data/pages'
-import { COMPANY } from '../data/company'
+import { COMPANY, PADDLE } from '../data/company'
+import { INTERNATIONAL } from '../data/flags'
 ---
 
 <Legal
@@ -39,7 +40,17 @@ import { COMPANY } from '../data/company'
       Everything we keep is encrypted in transit and at rest.{' '}
       <a href="#protection">How we protect your data</a>.
     </li>
-    <li>This website has no analytics, no tracking cookies and no third-party scripts.</li>
+    <li>
+      {INTERNATIONAL ? (
+        <>
+          This website has no analytics, no tracking cookies and no third-party scripts. The one
+          exception is the checkout page (<code>/checkout/</code>), which loads Paddle’s payment
+          form for orders outside India. No other page loads it.
+        </>
+      ) : (
+        <>This website has no analytics, no tracking cookies and no third-party scripts.</>
+      )}
+    </li>
   </ul>
 
   <h2>Who is responsible</h2>
@@ -183,15 +194,50 @@ import { COMPANY } from '../data/company'
 
   <h2>Ferrocast Pro</h2>
   <p>
-    When you buy Pro we need an email address for your account and receive billing records from
-    Razorpay (what you bought, when, and the payment status, not your card or UPI details). We also
-    keep which of your PCs share the subscription (up to 3). The details of each Pro feature are
-    below.
+    When you buy Pro we need an email address for your account and receive billing records from the
+    payment provider you paid through (what you bought, when, and the payment status, not your card
+    or UPI details). We also keep which of your PCs share the subscription (up to 3). The details of
+    each Pro feature are below.
   </p>
   <p>
-    <strong>Billing records are kept for 8 years.</strong> These are your Razorpay subscription id,
-    payment ids, amounts and dates, never your card or UPI details. Indian tax and accounting rules
-    require us to keep them that long. Everything else about Pro follows the deletion rules below.
+    {INTERNATIONAL
+      ? 'We use two payment providers, by where you buy:'
+      : 'We use one payment provider:'}
+  </p>
+  <ul>
+    {INTERNATIONAL && (
+      <li>
+        <strong>Outside India: {PADDLE.name}.</strong> It is the Merchant of Record for these
+        orders, and it decides for itself how it uses the data it collects for payment, invoicing,
+        tax, fraud checks and billing support. That makes it an independent data controller. To make
+        your checkout, our relay gives Paddle your email address and a Ferrocast reference for your
+        account or install. On Paddle’s payment form you give Paddle your name, country and payment
+        details (card, PayPal or a wallet), and Paddle may collect device and IP data to prevent
+        fraud. Read the{' '}
+        <a href={PADDLE.privacy} rel="noopener">
+          Paddle privacy policy
+        </a>
+        .
+      </li>
+    )}
+    <li>
+      <strong>{INTERNATIONAL ? 'In India: ' : ''}Razorpay.</strong> It takes UPI and Indian card
+      payments in rupees and holds your UPI or card details and the recurring-payment mandate.
+      Razorpay’s page and receipt may show our merchant name as TransformX, another app from{' '}
+      {COMPANY.name}.
+    </li>
+  </ul>
+  <p>
+    <strong>Billing records are kept for 8 years.</strong> For India these are your Razorpay
+    subscription id, payment ids, amounts and dates.
+    {INTERNATIONAL
+      ? ' For orders outside India they are your Paddle customer, subscription and transaction ids, with the plan, amount, currency and dates.'
+      : ''}{' '}
+    We never receive or keep your card or UPI details, your PayPal login or your full billing
+    address. Indian tax and accounting rules require us to keep these records that long.{' '}
+    {INTERNATIONAL ? 'Paddle and Razorpay also' : 'Razorpay also'}
+    keep their own records of the payments they process. Everything else about Pro follows the
+    deletion rules below.
   </p>
 
   <h2 id="accounts">Ferrocast accounts</h2>
@@ -223,9 +269,10 @@ import { COMPANY } from '../data/company'
   </p>
   <p>
     <strong>Deleting your account.</strong> Write to
-    <a href="mailto:support@clearcraftlabs.com">support@clearcraftlabs.com</a> and we will delete
-    your account, its sign-in details and its sessions. Payment records stay with Razorpay and in
-    our billing records for as long as the law requires.
+    <a href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a> and we will delete your account, its
+    sign-in details and its sessions. Payment records stay with{' '}
+    {INTERNATIONAL ? `Razorpay or ${PADDLE.name}` : 'Razorpay'} and in our billing records for as
+    long as the law requires.
   </p>
 
   <h2 id="pro-data">What each Pro feature stores</h2>
@@ -253,7 +300,7 @@ import { COMPANY } from '../data/company'
     </li>
   </ul>
 
-  <h3>24/7 cloud bot (Twitch and Kick)</h3>
+  <h3>Cloud bot (Twitch and Kick)</h3>
   <ul>
     <li>
       <strong>What:</strong> for each platform, the bot and channel account ids and names, the
@@ -274,7 +321,7 @@ import { COMPANY } from '../data/company'
     </li>
   </ul>
 
-  <h3>Dashboard from anywhere</h3>
+  <h3>Dashboard from anywhere (free account or Pro)</h3>
   <ul>
     <li>
       <strong>What:</strong> for each phone or mod you add, its id, the PC it belongs to, its role
@@ -447,11 +494,36 @@ import { COMPANY } from '../data/company'
 
   <h2>This website</h2>
   <p>
-    ferrocast.clearcraftlabs.com is a static site. It sets no cookies and loads nothing from other
-    companies: fonts and images are served from the same address. It stores one setting in your
-    browser, your light or dark theme choice, which never leaves your device. Our hosting provider
-    may keep standard server logs (IP address, page, time) for security, for a short period.
+    ferrocast.clearcraftlabs.com is a static site. It sets no cookies and, apart from the checkout
+    page below, loads nothing from other companies: fonts and images are served from the same
+    address. It stores one setting in your browser, your light or dark theme choice, which never
+    leaves your device. Our hosting provider may keep standard server logs (IP address, page, time)
+    for security, for a short period.
   </p>
+  {INTERNATIONAL ? (
+    <p>
+      <strong>The pricing page and your country.</strong> To suggest rupees or US dollars, our relay
+      reads the country code that Cloudflare adds to your request. It uses it in memory to answer
+      that one request. It does not save it to an account or use it for analytics. You can switch
+      between the two on the page yourself.
+    </p>
+  ) : (
+    <p>
+      <strong>The pricing page.</strong> To show today’s price (and a sale, if one is on), the page
+      asks our relay, with no cookie and no account. Cloudflare adds a country code to that request.
+      The relay may read it in memory to answer that one request. It does not save it to an account
+      or use it for analytics.
+    </p>
+  )}
+  {INTERNATIONAL && (
+    <p>
+      <strong>The checkout page.</strong> <code>/checkout/</code> is the only page that loads a
+      script from another company: Paddle’s payment form (from <code>cdn.paddle.com</code>), and
+      only when the link holds a valid checkout reference, which our relay makes when you start
+      checkout in the app. No other page loads it, and the web dashboard (<code>/app/</code>) loads
+      no third-party scripts.
+    </p>
+  )}
 
   <h2 id="protection">How we protect your data</h2>
   <p>
@@ -513,8 +585,9 @@ import { COMPANY } from '../data/company'
   <h2>Sharing</h2>
   <p>
     We do not sell or rent personal data, and we do not use it for advertising. We share data only
-    with the services needed to run what you ask for (hosting for the relay, Razorpay for Pro
-    payments) or when the law requires it.
+    with the services needed to run what you ask for (hosting for the relay,{' '}
+    {INTERNATIONAL ? `Razorpay or ${PADDLE.name}` : 'Razorpay'} for Pro payments) or when the law
+    requires it.
   </p>
   <p>
     For Pro, these companies process data for us, each only for a feature you turned on, and each
@@ -522,8 +595,18 @@ import { COMPANY } from '../data/company'
   </p>
   <ul>
     <li>
-      <strong>Razorpay</strong>: Pro payments and subscriptions.
+      <strong>Razorpay</strong>: Pro payments and subscriptions in India, in rupees.
     </li>
+    {INTERNATIONAL && (
+      <li>
+        <strong>{PADDLE.name}</strong>: Pro payments and subscriptions outside India, in US dollars,
+        as Merchant of Record. See{' '}
+        <a href={PADDLE.privacy} rel="noopener">
+          its privacy policy
+        </a>
+        .
+      </li>
+    )}
     <li>
       <strong>Google Cloud Text-to-Speech</strong>: the text of lines read by Ferrocast voices.
     </li>

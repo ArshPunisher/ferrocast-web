@@ -258,7 +258,7 @@ const GATE_COPY: Record<RemoteProblem, { title: string; body: string }> = {
   },
   account_disabled: {
     title: 'This account is turned off',
-    body: 'Write to support@clearcraftlabs.com and we’ll sort it out.',
+    body: 'Write to hello@clearcraftlabs.com and we’ll sort it out.',
   },
   choose_pc: {
     title: 'Which PC?',
@@ -388,8 +388,8 @@ export function RemoteGate({
               problem === 'pro_paused') && (
               <div className="flex w-full flex-col items-start gap-2 rounded-panel border border-line bg-surface-1 p-4">
                 <p className="text-[16px] leading-snug text-text-2">
-                  No PC needed: alerts, overlays, chat and the bot can run from Ferrocast’s servers.
-                  It’s free.
+                  No PC needed: alerts, overlays and chat can run from Ferrocast’s servers. It’s
+                  free.
                 </p>
                 <Button
                   variant="secondary"

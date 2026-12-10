@@ -120,7 +120,7 @@ function NotSignedIn({ view }: { view: AccountView }) {
       <p className="max-w-[58ch] text-[15.5px] text-text-2">
         {view.state === 'disabled'
           ? [view.error?.message, view.error?.hint].filter(Boolean).join(' ') ||
-            'Write to support@clearcraftlabs.com and we’ll sort it out.'
+            'Write to hello@clearcraftlabs.com and we’ll sort it out.'
           : 'Optional. Keeps Pro on every PC and opens your dashboard on the web.'}
       </p>
       {view.error && view.state !== 'disabled' && (

@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-intl/
+dist-india/
 .astro/
 pnpm-lock.yaml
 *.md

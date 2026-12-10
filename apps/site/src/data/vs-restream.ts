@@ -6,6 +6,7 @@
 // help.kick.com (article 11091744), read the same day.
 
 import type { DocPage } from '../lib/doc'
+import { INTERNATIONAL } from './flags'
 
 export const RESTREAM_CHECKED = 'Checked on 5 December 2026'
 
@@ -51,7 +52,10 @@ export const VS_RESTREAM: DocPage = {
         ],
       },
       after: [
-        'Restream shows prices per month in US dollars, and its pricing page offers a cheaper annual option (it says "Save 20%"). Ferrocast’s optional Pro plan is billed in rupees and adds only cloud extras, never multistreaming. See [pricing](/pricing/).',
+        'Restream shows prices per month in US dollars, and its pricing page offers a cheaper annual option (it says "Save 20%"). ' +
+          (INTERNATIONAL
+            ? 'Ferrocast’s optional Pro plan is billed in rupees in India and in US dollars elsewhere, and adds only cloud extras, never multistreaming. See [pricing](/pricing/).'
+            : 'Ferrocast’s optional Pro plan is billed in rupees in India and adds only cloud extras, never multistreaming. See [pricing](/pricing/).'),
       ],
     },
     {

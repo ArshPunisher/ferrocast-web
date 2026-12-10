@@ -110,8 +110,8 @@ test('pricing: the new prices, and the sale chip stays hidden without a live sal
 }) => {
   await page.route('**/v1/pro/prices', (r) => r.abort())
   await page.goto('/pricing/')
-  await expect(page.locator('[data-live-price="monthly"]')).toHaveText('₹399')
-  await expect(page.locator('[data-live-price="yearly"]')).toHaveText('₹3,999')
+  await expect(page.locator('[data-live-price="inr-monthly"]')).toHaveText('₹399')
+  await expect(page.locator('[data-live-price="inr-yearly"]')).toHaveText('₹3,999')
   await expect(page.locator('[data-live-chip]')).toBeHidden()
   await expect(
     page.getByText('you keep your price for at least 12 months', { exact: false }),

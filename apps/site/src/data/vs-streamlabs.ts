@@ -79,7 +79,7 @@ export const VS_GROUPS: VsGroup[] = [
       {
         feature: 'Chatbot',
         streamlabs: y('Cloudbot, in their cloud.'),
-        ferrocast: y('On your PC. A 24/7 cloud bot is in Pro.'),
+        ferrocast: y('On your PC. A cloud bot is in Pro.'),
       },
     ],
   },

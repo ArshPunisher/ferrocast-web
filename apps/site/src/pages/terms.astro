@@ -2,10 +2,13 @@
 import Legal from '../layouts/Legal.astro'
 import Address from '../components/Address.astro'
 import { PAGES } from '../data/pages'
-import { COMPANY, PRO, inr, taxNote } from '../data/company'
+import { COMPANY, PADDLE, PRO, REFUND_DAYS, inr, taxNote, usd } from '../data/company'
+import { INTERNATIONAL } from '../data/flags'
 
 const monthly = inr(PRO.monthlyInr)
 const yearly = inr(PRO.yearlyInr)
+const monthlyUsd = usd(PRO.monthlyUsd)
+const yearlyUsd = usd(PRO.yearlyUsd)
 ---
 
 <Legal
@@ -56,11 +59,27 @@ const yearly = inr(PRO.yearlyInr)
   </p>
   <ul>
     <li>
-      Prices are in Indian rupees. The price you pay is the one shown in the app and on the
-      <a href="/pricing/">pricing page</a> when you buy. Our standard prices are {monthly} a month
-      or {yearly} a year, and a sale can show less. {taxNote()}
-      Payments are processed by Razorpay, which also sends your payment receipt. Other currencies
-      are shown only as an estimate.
+      The price you pay is the one shown in the app and on the
+      <a href="/pricing/">pricing page</a> when you buy, and a sale can show less. It depends on
+      where you buy:
+      <ul>
+        <li>
+          <strong>In India:</strong> {monthly} a month or {yearly} a year, in Indian rupees,
+          processed by Razorpay (UPI and Indian cards). Razorpay also sends your payment receipt.
+          {taxNote()} On Razorpay’s payment page and receipt, our merchant name may show as
+          TransformX, another app from {COMPANY.name}.
+        </li>
+        {INTERNATIONAL ? (
+          <li>
+            <strong>Outside India:</strong> {monthlyUsd} a month or {yearlyUsd} a year, in US
+            dollars, plus VAT, GST or sales tax where it applies, worked out before you pay. These
+            orders are processed by {PADDLE.name}. See
+            <a href="#merchant-of-record">Merchant of Record</a>.
+          </li>
+        ) : (
+          <li>Paying from outside India is not open yet. This page will say so here when it is.</li>
+        )}
+      </ul>
     </li>
     <li>
       You must be 18 or over to buy Pro, or have the consent of a parent or lawful guardian who
@@ -80,21 +99,61 @@ const yearly = inr(PRO.yearlyInr)
       for, except as described under <a href="#closing">If we close a cloud service</a>.
     </li>
     <li>
-      Refunds follow our <a href="/refunds/">refund and cancellation policy</a>.
+      Your first Pro payment has a {REFUND_DAYS}-day full refund. Refunds follow our
+      <a href="/refunds/">refund and cancellation policy</a>.
     </li>
   </ul>
+
+  {INTERNATIONAL && (
+    <>
+      <h2 id="merchant-of-record">Merchant of Record (orders outside India)</h2>
+      <p>
+        For orders outside India, our order process is conducted by our online reseller{' '}
+        {PADDLE.name}. {PADDLE.name} is the Merchant of Record for all international orders.{' '}
+        {PADDLE.name} handles customer service inquiries about payment and billing, collects the tax
+        that applies, issues invoices, and handles returns.
+      </p>
+      <!-- prettier-ignore -->
+      <p>
+    International orders are also subject to the <a href={PADDLE.buyerTerms} rel="noopener">Paddle Buyer Terms</a>. For a payment or invoice question, you can use the link in your Paddle receipt email or go to <a href={PADDLE.support} rel="noopener">Paddle’s buyer support</a>. For anything else about Ferrocast, write to <a href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a>.
+  </p>
+      <p>
+        Orders in India are not sold through {PADDLE.name}. They are paid to {COMPANY.name} through
+        Razorpay.
+      </p>
+    </>
+  )}
+
+  <h2 id="renewal">Automatic renewal and cancelling</h2>
+  <ul>
+    <li>Pro renews automatically every month or every year until you cancel.</li>
+    {INTERNATIONAL && (
+      <li>
+        <strong>Outside India:</strong> in the Ferrocast app on your PC, open Account and choose
+        Manage billing (it opens Paddle’s customer portal), or use the link in your Paddle receipt
+        email.
+      </li>
+    )}
+    <li>
+      <strong>In India:</strong> in the Ferrocast app on your PC, open Account and choose Cancel
+      renewal, email us, or stop the recurring payment in your UPI app or with your bank.
+    </li>
+    <li>
+      Cancelling stops the next charge. You keep Pro until the end of the period you paid for, then
+      your account goes back to Free.
+    </li>
+  </ul>
+  <p>
+    A price change for existing subscribers, and what happens when Pro ends, are covered above and
+    under <a href="#lapse">When Pro ends</a>.
+  </p>
 
   <h2 id="pro-services">What Pro includes</h2>
   <p>Pro covers these services. Each one runs on our servers.</p>
   <ul>
     <li>
-      <strong>24/7 cloud bot.</strong> Your commands, timers and auto-replies keep running on Twitch
-      and Kick when your PC is off.
-    </li>
-    <li>
-      <strong>Dashboard from anywhere.</strong> Your dashboard on your phone, for you and the mods
-      you invite. Offline mode: with the cloud bot on, chat, bans and history keep working when your
-      PC is off.
+      <strong>Cloud bot.</strong> Your commands, timers and auto-replies keep running on Twitch and
+      Kick when your PC is off.
     </li>
     <li>
       <strong>Ferrocast voices.</strong> Text-to-speech voices made by Google Cloud Text-to-Speech.
@@ -108,7 +167,7 @@ const yearly = inr(PRO.yearlyInr)
     </li>
     <li>
       <strong>YouTube from the cloud.</strong> Your YouTube chat and bot on our servers, within a
-      fair share of YouTube’s daily limit.
+      fair share of YouTube’s daily limit (see Fair-use limits).
     </li>
     <li>
       <strong>Smart moderation, smart replies and recaps.</strong> Suggestions and answers you stay
@@ -126,7 +185,7 @@ const yearly = inr(PRO.yearlyInr)
       goal.
     </li>
   </ul>
-  <p>Custom tip addresses are coming later. They are not part of Pro until they ship.</p>
+  <p>The dashboard on your phone is part of a free Ferrocast account. It is not part of Pro.</p>
   <p>
     One subscription covers up to 3 of your PCs. Pro never posts to your audience on its own and
     never puts our name on your overlays or tip page. The cloud bot sends only what you set up, and
@@ -144,8 +203,14 @@ const yearly = inr(PRO.yearlyInr)
       50 timers, 500 commands and 256 KB of bot settings.
     </li>
     <li>
-      <strong>Dashboard from anywhere:</strong> up to 5 of your own devices and 10 mods per PC, and
-      up to 20 requests a second per device.
+      <strong>YouTube from the cloud:</strong> YouTube lets us read only so much chat a day for all
+      Pro users together, about 5 live hours in total. Each subscription gets a fair share, and on a
+      busy day yours can be as small as about 20 minutes of live chat. When it is used up, the cloud
+      bot rests on YouTube until midnight Pacific time. The bot on your PC is not affected.
+    </li>
+    <li>
+      <strong>Dashboard from anywhere (free account or Pro):</strong> up to 5 of your own devices
+      and 10 mods per PC, and up to 20 requests a second per device.
     </li>
     <li>
       <strong>Ferrocast voices:</strong> 20,000 characters a month and up to 300 characters a line.
@@ -174,7 +239,9 @@ const yearly = inr(PRO.yearlyInr)
   </ul>
   <p>
     Streaming platforms set their own limits too. Ferrocast tells you when a platform refuses or
-    limits an action.
+    limits an action. Pro also relies on services we do not run (Twitch, Kick, YouTube, Discord and
+    our AI and voice providers), so we cannot promise that a feature is always available. We may
+    slow or pause automated use that overloads a shared service.
   </p>
 
   <h2 id="lapse">When Pro ends</h2>
@@ -204,8 +271,10 @@ const yearly = inr(PRO.yearlyInr)
 
   <h2>Delivery</h2>
   <p>
-    Pro is a digital service, provided from India. It is activated on your Ferrocast account right
-    after a successful payment, and you get a receipt by email. Nothing is shipped.
+    Pro is a digital service, provided from India. It is activated on your Ferrocast account soon
+    after a successful payment (if Pro does not show at once, refresh your account), and you get a
+    receipt by email from {INTERNATIONAL ? `Razorpay or ${PADDLE.name}` : 'Razorpay'}. Nothing is
+    shipped.
   </p>
 
   <h2 id="closing">If we close a cloud service</h2>

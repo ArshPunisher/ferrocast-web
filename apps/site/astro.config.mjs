@@ -26,21 +26,26 @@ const unconfirmedWarning = {
 const buildTime = new Date().toISOString()
 const root = fileURLToPath(new URL('.', import.meta.url))
 const DATA = {
-  '': ['src/data/schema.ts'],
+  '': ['src/data/schema.ts', 'src/data/flags.ts'],
   '/features': ['src/data/features.ts'],
   '/overlays': ['src/data/overlay-packs.json', 'src/data/overlay-copy.ts', 'src/lib/overlays.ts'],
-  '/faq': ['src/data/faq.ts'],
-  '/compare': ['src/data/compare.ts'],
+  '/faq': ['src/data/faq.ts', 'src/data/flags.ts'],
+  '/compare': ['src/data/compare.ts', 'src/data/flags.ts'],
   '/use-cases': ['src/data/usecases.ts'],
   '/vs-streamlabs': ['src/data/vs-streamlabs.ts'],
   '/vs-obs': ['src/data/vs-obs.ts', 'src/lib/doc.ts', 'src/components/Doc.astro'],
-  '/vs-restream': ['src/data/vs-restream.ts', 'src/lib/doc.ts', 'src/components/Doc.astro'],
+  '/vs-restream': [
+    'src/data/vs-restream.ts',
+    'src/data/flags.ts',
+    'src/lib/doc.ts',
+    'src/components/Doc.astro',
+  ],
   '/guides': ['src/data/guides.ts', 'src/lib/doc.ts', 'src/components/Doc.astro'],
   '/linux-streaming-software': ['src/data/linux.ts', 'src/lib/doc.ts', 'src/components/Doc.astro'],
-  '/pricing': ['src/data/company.ts'],
-  '/terms': ['src/data/company.ts'],
-  '/privacy': ['src/data/company.ts'],
-  '/refunds': ['src/data/company.ts'],
+  '/pricing': ['src/data/company.ts', 'src/data/flags.ts'],
+  '/terms': ['src/data/company.ts', 'src/data/flags.ts'],
+  '/privacy': ['src/data/company.ts', 'src/data/flags.ts'],
+  '/refunds': ['src/data/company.ts', 'src/data/flags.ts'],
   '/contact': ['src/data/company.ts'],
 }
 function lastmod(url) {
@@ -77,17 +82,20 @@ function lastmod(url) {
 export default defineConfig({
   site: 'https://ferrocast.clearcraftlabs.com',
   trailingSlash: 'always',
+  // The tests also build the site with selling outside India switched on, into its own folder.
+  outDir: process.env.FC_OUT_DIR ?? './dist',
   build: { format: 'directory', inlineStylesheets: 'always' },
   compressHTML: true,
   integrations: [
     unconfirmedWarning,
     sitemap({
-      // Thank-you and sign-in pages are steps, not pages to find.
+      // Thank-you, sign-in and checkout pages are steps, not pages to find.
       filter: (page) =>
         !page.includes('/og/') &&
         !page.endsWith('/404/') &&
         !page.includes('/download/thanks/') &&
-        !page.includes('/login/'),
+        !page.includes('/login/') &&
+        !page.includes('/checkout/'),
       serialize: (item) => ({ ...item, lastmod: lastmod(item.url) }),
     }),
   ],
