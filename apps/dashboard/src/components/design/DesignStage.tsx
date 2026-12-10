@@ -277,7 +277,7 @@ export function DesignStage({
   // Where the alert's card sits once it has played in (its resting place, not its first frame, which
   // is moved off by the entrance): a hidden copy is drawn at real size, to its final frame, in a plain
   // 1920x1080 box (no zoom or transform to read through) and measured.
-  const measureCard = useCallback((a: RenderedAlert, hostCss: string) => {
+  const measureCard = useCallback((a: RenderedAlert, hostCss: string, retry = true) => {
     let probe: DesignAlert | null = null
     const scene = document.createElement('div')
     scene.setAttribute('aria-hidden', 'true')
@@ -346,6 +346,25 @@ export function DesignStage({
             : next,
         )
       } else setContent(null)
+      // The card's web font may not have arrived yet (it is only fetched once text uses it), and
+      // nothing else promises a later measure: `loadingdone` is not fired for it in every browser
+      // and `fonts.status` can read "loaded" before the fetch starts. Ask for the exact font the
+      // words use and measure once more when it is in, so the framing is not sized for the
+      // narrower fallback (CI WebKit, 10 Dec: the Zoomed card came out a sixth too big).
+      const words = shadowRoot?.querySelector<HTMLElement>('.fa-title, .fa-text') ?? card
+      const fontSet = typeof document === 'undefined' ? undefined : document.fonts
+      const spec = getComputedStyle(words).font
+      if (retry && spec && fontSet?.check && fontSet.load && !fontSet.check(spec)) {
+        void fontSet
+          .load(spec, words.textContent || undefined)
+          .then(() => {
+            const now = latest.current.alert
+            if (now?.design && latest.current.real) measureCardRef.current(now, hostCss, false)
+          })
+          .catch(() => {
+            // The font failed: the fallback is what will be drawn, so the measure stands.
+          })
+      }
     } catch {
       // No measure: Fit frames the alert box instead (not the last alert's card).
       setContent(null)
@@ -354,6 +373,9 @@ export function DesignStage({
       scene.remove()
     }
   }, [])
+
+  const measureCardRef = useRef(measureCard)
+  measureCardRef.current = measureCard
 
   const hostCss = useCallback(
     () =>
