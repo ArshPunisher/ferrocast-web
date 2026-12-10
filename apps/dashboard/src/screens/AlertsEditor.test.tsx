@@ -490,4 +490,95 @@ describe('Alerts page: the event switches write the rules', () => {
     expect(resetBtn.title).toContain('Spark burst')
     expect(resetBtn.disabled).toBe(true)
   })
+
+  it('waits for activeAlertDesign in designId mode so live designs start with Live badge and Applied', async () => {
+    const client = newClient()
+    const copy = await client.duplicateDesign('builtin.sparky-peeks')
+    await client.useDesign(copy.id)
+
+    const realActive = client.activeAlertDesign.bind(client)
+    let releaseActive!: () => void
+    vi.spyOn(client, 'activeAlertDesign').mockImplementation(
+      () =>
+        new Promise((r) => {
+          releaseActive = () => void realActive().then(r)
+        }),
+    )
+
+    const status = await client.status()
+    useLive.setState({
+      conn: { mode: 'local', client, socket: () => null } as never,
+      connectors: status.connectors,
+      status,
+      queue: await client.queue(),
+      resyncs: 0,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <>
+          <AlertsEditor designId={copy.id} initialDesign={copy} />
+          <Toaster />
+        </>,
+      )
+    })
+    await flushTicks(20)
+
+    // Must not render Apply enabled without the Live badge while activeAlertDesign() is still pending.
+    expect(host.querySelector('[data-testid="alerts-editor"]')).toBeNull()
+
+    await act(async () => releaseActive())
+    await flushTicks(80, () => !!host.querySelector('[data-testid="alerts-editor"]'))
+    expect(host.querySelector('[data-testid="live-note"]')?.textContent).toContain(
+      'Live: your alerts use this design',
+    )
+    const appliedBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Applied',
+    )
+    expect(appliedBtn?.disabled).toBe(true)
+  })
+
+  it('surfaces activeAlertDesign error and retry in designId mode instead of silently dropping it', async () => {
+    const client = newClient()
+    const copy = await client.duplicateDesign('builtin.sparky-peeks')
+    await client.useDesign(copy.id)
+
+    const realActive = client.activeAlertDesign.bind(client)
+    vi.spyOn(client, 'activeAlertDesign')
+      .mockRejectedValueOnce(new Error('active alert endpoint unavailable'))
+      .mockImplementation(() => realActive())
+
+    const status = await client.status()
+    useLive.setState({
+      conn: { mode: 'local', client, socket: () => null } as never,
+      connectors: status.connectors,
+      status,
+      queue: await client.queue(),
+      resyncs: 0,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <>
+          <AlertsEditor designId={copy.id} initialDesign={copy} />
+          <Toaster />
+        </>,
+      )
+    })
+    await flushTicks(40, () => host.textContent?.includes('Try again') ?? false)
+
+    expect(host.querySelector('[data-testid="alerts-editor"]')).toBeNull()
+    const retry = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Try again',
+    )
+    expect(retry).toBeDefined()
+
+    await act(async () => retry!.click())
+    await flushTicks(80, () => !!host.querySelector('[data-testid="alerts-editor"]'))
+    expect(host.querySelector('[data-testid="live-note"]')?.textContent).toContain(
+      'Live: your alerts use this design',
+    )
+  })
 })
