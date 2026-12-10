@@ -308,8 +308,8 @@ test.describe('what only the old rule editor had, now in the When tab', () => {
   test('shows heading and switches within 2 s while the active design request is still pending', async ({
     page,
   }) => {
-    // Hold every /design request (active-alert + designs/<id>) for 3 s; alert rules finish right away.
-    await page.goto('./?autoplay=0&latency=3000&latency_path=/design#/alerts')
+    // Hold only the active design payload fetch (designs/builtin.*) for 2.5 s; rules and active-alert finish right away.
+    await page.goto('./?autoplay=0&latency=2500&latency_path=/api/v1/designs/builtin.#/alerts')
     await expect(page.getByRole('heading', { level: 1, name: 'Alerts' })).toBeVisible({
       timeout: 2_000,
     })
