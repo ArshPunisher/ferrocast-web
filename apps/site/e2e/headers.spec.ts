@@ -33,7 +33,10 @@ test('the web dashboard keeps its strict policy, with no third-party script', ()
   const csp = siteHeaders('/app/')['content-security-policy']
   expect(csp).toHaveLength(1)
   expect(csp?.[0]).toContain("script-src 'self';")
-  expect(csp?.[0]).toContain("frame-src 'none'")
+  // Only our own frames: the custom-alert sandbox (/app/alert-sandbox) is same-origin, so
+  // frame-src is 'self'; no third-party frame may load.
+  expect(csp?.[0]).toContain("frame-src 'self';")
+  expect(csp?.[0]).not.toMatch(/frame-src[^;]*https?:/)
 })
 
 for (const path of CHECKOUT) {

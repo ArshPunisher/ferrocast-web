@@ -434,7 +434,7 @@ export function SignInGroup() {
           label="This account is turned off"
           description={
             [account.error?.message, account.error?.hint].filter(Boolean).join(' ') ||
-            'Write to support@clearcraftlabs.com and we’ll sort it out.'
+            'Write to hello@clearcraftlabs.com and we’ll sort it out.'
           }
         />
       ) : (
