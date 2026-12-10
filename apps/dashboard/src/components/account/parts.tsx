@@ -21,6 +21,7 @@ import { accountApi, publishAccount, reloadAccount } from '../../lib/account-sta
 import { accountInitials } from '../../lib/pro-status'
 import { href } from '../../lib/router'
 import { openExternal } from '../../lib/external'
+import { clearPending } from '../../lib/pay-prefs'
 
 /** The person's picture (Google's), or their initials. Pro gets the two-tone seam ring. */
 export function AccountAvatar({
@@ -139,7 +140,7 @@ export async function startSignIn(label?: string): Promise<boolean> {
     }
     lastSignInUrl = { url, at: Date.now() }
     openExternal(url)
-    await reloadAccount()
+    await reloadAccount(false, true)
     return true
   } catch (e) {
     const d = describeError(e)
@@ -153,7 +154,7 @@ export async function cancelSignIn(): Promise<void> {
   if (!api) return
   await api.cancelSignIn().catch(() => undefined)
   lastSignInUrl = null
-  await reloadAccount()
+  await reloadAccount(false, true)
 }
 
 export async function signOut(everywhere = false): Promise<boolean> {
@@ -162,6 +163,8 @@ export async function signOut(everywhere = false): Promise<boolean> {
   try {
     await api.signOut(everywhere)
     lastSignInUrl = null
+    // An unpaid checkout belongs to the account that opened it.
+    clearPending()
     if (api.where === 'web') {
       // The web dashboard needs an account: back to the sign-in page.
       window.location.assign(`${window.location.origin}/login/?next=${encodeURIComponent('/app/')}`)
@@ -408,7 +411,7 @@ export function SidebarAccount({
   view: AccountView
   /** Pro on this PC (its own or the account's). */
   pro: boolean
-  /** "Pro, yearly" for this PC's Pro, when the account itself doesn't say. */
+  /** "Pro, yearly" from the resolved Pro view; falls back to the account's plan when null. */
   planLine: string | null
   utils: Utils
 }) {
@@ -495,8 +498,7 @@ export function SidebarAccount({
     )
 
   const name = accountName(view.account)
-  const line =
-    pro && view.pro?.active ? accountPlanLine(view) : pro ? (planLine ?? 'Pro') : 'Free plan'
+  const line = pro ? (planLine ?? (view.pro?.active ? accountPlanLine(view) : 'Pro')) : 'Free plan'
   return (
     <div
       className="flex flex-col gap-2"

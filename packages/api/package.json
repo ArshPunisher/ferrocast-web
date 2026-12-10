@@ -16,7 +16,9 @@
     "./demo": "./src/demo/index.ts",
     "./design": "./src/design.ts",
     "./designfile": "./src/designfile.ts",
-    "./motion": "./src/motion.ts"
+    "./motion": "./src/motion.ts",
+    "./custom-code": "./src/custom-code.ts",
+    "./widget-tokens": "./src/widget-tokens.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

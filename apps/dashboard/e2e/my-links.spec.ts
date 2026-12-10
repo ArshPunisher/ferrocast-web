@@ -135,6 +135,10 @@ test.describe('My links, real labels, and token resolution', () => {
   }) => {
     await page.setViewportSize({ width: 375, height: 812 })
     await open(page, 'settings/accounts')
+    // Axe reads computed colours. Adding a row turns "Save links" from its disabled look to its
+    // normal one with a colour ease; WebKit on a slow CI machine sampled it half-way (grey text on
+    // a half-faded orange, 1.1:1) after `settled` had already looked. The desktop test above does this too.
+    await noMotion(page)
 
     const group = page.locator('#my-links')
     await expect(group).toBeVisible()

@@ -226,6 +226,50 @@ describe('ferrodesign archive builder & reader', () => {
     expect(out.kind === 'scene' && out.content.layers).toEqual([])
   })
 
+  it('recomputes schema from requiredDesignSchema after clearing built_in on export', () => {
+    const decoder = new TextDecoder()
+
+    const charAlert = sampleAlert('builtin.sparky-peeks')
+    if (charAlert.kind !== 'alert') throw new Error('expected alert')
+    charAlert.built_in = true
+    charAlert.branded = true
+    charAlert.schema = 1
+    charAlert.content.events.follow!.variations[0]!.look.media = {
+      kind: 'graphic',
+      ref: null,
+      graphic: 'sparky-peeks',
+    }
+    const charArchive = buildFerrodesignArchive({
+      name: 'Sparky peeks',
+      kind: 'alert',
+      designs: [charAlert],
+    })
+    expect(charArchive.designs[0]?.built_in).toBe(false)
+    expect(charArchive.designs[0]?.schema).toBe(4)
+    const charJson = JSON.parse(
+      decoder.decode(parseFerrodesignEntries(charArchive.bytes)['designs/1.json']!),
+    ) as Design
+    expect(charJson.schema).toBe(4)
+
+    const v3Alert = sampleAlert('v3-alert')
+    if (v3Alert.kind !== 'alert') throw new Error('expected alert')
+    v3Alert.schema = 1
+    v3Alert.content.events.follow!.variations[0]!.look.anim.text_loop = 'float'
+    expect(
+      buildFerrodesignArchive({ name: 'V3', kind: 'alert', designs: [v3Alert] }).designs[0]?.schema,
+    ).toBe(3)
+
+    const v2Alert = sampleAlert('v2-alert')
+    if (v2Alert.kind !== 'alert') throw new Error('expected alert')
+    v2Alert.schema = 1
+    v2Alert.content.platform_events = {
+      youtube: { member: structuredClone(v2Alert.content.events.sub!) },
+    }
+    expect(
+      buildFerrodesignArchive({ name: 'V2', kind: 'alert', designs: [v2Alert] }).designs[0]?.schema,
+    ).toBe(2)
+  })
+
   it('keeps FERRODESIGN_FIXED_MTIME at local 1980-01-01 00:00:00 and normalizes archive fields', () => {
     expect(FERRODESIGN_FIXED_MTIME.getFullYear()).toBe(1980)
     expect(FERRODESIGN_FIXED_MTIME.getMonth()).toBe(0)
@@ -262,6 +306,16 @@ describe('ferrodesign archive builder & reader', () => {
       'd2',
     )
     expect(archive.designs.every((d) => !d.built_in && !d.branded && !d.pro)).toBe(true)
+
+    const withMeta = buildFerrodesignArchive({
+      name: 'Meta',
+      kind: 'alert',
+      designs: [builtInAlert],
+      schemaVersion: 4,
+      abilities: ['design.v4', 'character.builtin.v1'],
+    })
+    expect(withMeta.manifest.schema_version).toBe(4)
+    expect(withMeta.manifest.abilities).toEqual(['design.v4', 'character.builtin.v1'])
 
     const unzipped = parseFerrodesignEntries(archive.bytes)
     expect(Object.keys(unzipped).sort()).toEqual([

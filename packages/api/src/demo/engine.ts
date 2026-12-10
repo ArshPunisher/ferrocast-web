@@ -3,9 +3,16 @@
 // believable stream (chat flowing, alerts firing) so the dashboard and overlays can be
 // built, screenshotted and tested with no engine. Faults can be injected per route.
 
-import { normalizeVariation, platformsForKinds, render, select, validateRule } from '../alert'
+import {
+  canonicalizeRule,
+  normalizeVariation,
+  platformsForKinds,
+  render,
+  select,
+  validateRule,
+} from '../alert'
 import { zipSync, strToU8 } from 'fflate'
-import { withAmount } from '../design'
+import { canonicalizeLayout, withAmount } from '../design'
 import { checkOverlaySize, scaleWidgets } from '../overlay-size'
 import { DemoDesigns } from './features/designs'
 import { DemoObsTheme } from './features/obs-theme'
@@ -110,7 +117,7 @@ import { DemoObsDetect } from './features/obs-detect'
 import { DemoStarter } from './features/starter'
 import { DemoImporters } from './features/importers'
 import { DemoPro, type DemoProSetup } from './features/pro'
-import { DemoAccount, type DemoAccountSetup } from './features/account'
+import { DemoAccount, type DemoAccountSetup, type DemoAccountSignIn } from './features/account'
 import { DemoStudio } from './features/studio'
 import { DemoStudioEngine, type DemoStudioEngineOptions } from './features/studio-engine'
 import { DemoGoLive, type DemoGoLiveSetup } from './features/golive'
@@ -185,6 +192,8 @@ export interface DemoOptions {
   latencyPath?: string
   /** How long a clips job takes per step (default 450 ms; a test that stops one makes it long). */
   clipStepMs?: number
+  /** How long the demo's sign-in browser takes to come back, ms (default 1200). */
+  signInMs?: number
   /** Accept any pairing code except these special ones (see `pair`). */
   token?: string
   /** Whether this build has a relay (default true). Without one, saving tips is a 422. */
@@ -197,6 +206,10 @@ export interface DemoOptions {
   pro?: DemoProSetup
   /** The Ferrocast account on this PC: signed out (default), signed in or disabled. */
   account?: DemoAccountSetup
+  /** How sign-in finishes: `'auto'` (1.2 s timer, default) or `'manual'` (holds `'pending'` until `setAccount`). */
+  accountSignIn?: DemoAccountSignIn
+  /** The account's own plan when it is not this PC's (a plan bought on another PC or the web). */
+  accountPro?: Partial<ProView>
   /** Pro stream history: a demo year of streams (default) or none yet. */
   history?: 'demo' | 'empty'
   /** Pro cloud backups: a few from this PC (default), none yet, or a new PC's view. */
@@ -738,6 +751,9 @@ export class DemoEngine {
       this.host,
       () => this.pro.route('GET', ['pro'], undefined) as ProView,
       opts.account,
+      opts.accountPro ?? null,
+      opts.accountSignIn,
+      opts.signInMs,
     )
     this.loyalty = new DemoLoyalty(this.host)
     this.polls = new DemoPolls(this.host)
@@ -1008,6 +1024,37 @@ export class DemoEngine {
   /** Makes a catalog item ask for a newer Ferrocast than the demo is (tests). */
   setStoreItemMinApp(id: string, version: string | null): void {
     this.storeCatalog.setMinAppVersion(id, version)
+  }
+
+  /** Configures Store catalog source (`cloud | cache | bundled`) and fallback `refresh_error` (tests). */
+  setStoreSource(
+    source: 'cloud' | 'cache' | 'bundled',
+    refreshError: { code: string; message: string } | null = null,
+  ): void {
+    this.storeCatalog.setSource(source, refreshError)
+  }
+
+  /** Pulls a Store item into `catalog.pulled` with an optional reason (tests). */
+  pullStoreItem(id: string, reason?: string): void {
+    this.storeCatalog.pullItem(id, reason)
+  }
+
+  /** Adds a `core: true` built-in item to the demo Store catalog (tests). */
+  addCoreStoreItem(design: Design): void {
+    this.storeCatalog.addCoreItem(design)
+  }
+
+  /** Sets `scenes_hint` / `has_alerts` and optionally omits `preview.design` on a Store item (tests). */
+  setStorePreviewHints(
+    id: string,
+    opts: { scenes_hint?: number | null; has_alerts?: boolean | null; omitDesign?: boolean },
+  ): void {
+    this.storeCatalog.setPreviewHints(id, opts)
+  }
+
+  /** Replaces bundled custom CSS on a Store item (tests). */
+  setStoreItemCss(id: string, css: string): void {
+    this.storeCatalog.setItemCss(id, css)
   }
 
   /** Ferrocast voices: the relay-wide cap reached (`resting`), or this month's characters. */
@@ -2486,7 +2533,7 @@ export class DemoEngine {
       name,
       width,
       height,
-      widgets: clone(widgets),
+      widgets: canonicalizeLayout(clone(widgets)),
       design: cur.design ? { ...cur.design, follows: !!cur.design.follows && !handEdited } : null,
       updated_at: Date.now(),
     })
@@ -2551,10 +2598,10 @@ export class DemoEngine {
     }))
     const err = validateRule(r)
     if (err) throw new HttpError(400, 'invalid', err)
-    const normalized: AlertRule = {
+    const normalized: AlertRule = canonicalizeRule({
       ...clone(r),
       variations: r.variations.map((v) => normalizeVariation(clone(v))),
-    }
+    })
     if (id === null) {
       const rule = { ...normalized, id: normalized.id || `r-${randomToken().slice(0, 8)}` }
       if (this.rules.some((x) => x.id === rule.id))
@@ -2639,10 +2686,11 @@ export class DemoEngine {
         : { ...parent, platforms: [platform] }
       const err = validateRule(next)
       if (err) throw new HttpError(400, 'invalid', err)
-      this.rules[parentIdx] = next
+      const canonical = canonicalizeRule(next)
+      this.rules[parentIdx] = canonical
       return {
-        parent: clone(next),
-        created: clone(next),
+        parent: clone(canonical),
+        created: clone(canonical),
         sibling: null,
         updated_overlay_ids: [],
         updated_design_ids: [],
@@ -2683,20 +2731,23 @@ export class DemoEngine {
     }
     const cErr = validateRule(created)
     if (cErr) throw new HttpError(400, 'invalid', cErr)
+    const canonicalCreated = canonicalizeRule(created)
 
     const sibling: AlertRule | null =
       remainingPlatforms.length > 0 && remainingKinds.length > 0
         ? {
             ...clone(parent),
-            id: nextId(`${platform}_rest`, created.id),
+            id: nextId(`${platform}_rest`, canonicalCreated.id),
             name: `${parent.name} (${label(platform)})`,
             kinds: remainingKinds,
             platforms: [platform],
           }
         : null
+    let canonicalSibling: AlertRule | null = null
     if (sibling) {
       const sErr = validateRule(sibling)
       if (sErr) throw new HttpError(400, 'invalid', sErr)
+      canonicalSibling = canonicalizeRule(sibling)
     }
 
     const updatedParent: AlertRule =
@@ -2705,14 +2756,21 @@ export class DemoEngine {
         : { ...parent, platforms: remainingPlatforms }
     const pErr = validateRule(updatedParent)
     if (pErr) throw new HttpError(400, 'invalid', pErr)
+    const canonicalParent = canonicalizeRule(updatedParent)
 
     // Every new rule goes right after its parent, so later rules keep their lower precedence.
-    this.rules.splice(parentIdx, 1, updatedParent, created, ...(sibling ? [sibling] : []))
+    this.rules.splice(
+      parentIdx,
+      1,
+      canonicalParent,
+      canonicalCreated,
+      ...(canonicalSibling ? [canonicalSibling] : []),
+    )
 
     // Every new id joins the parent's id wherever an Alerts widget lists it: on overlays, and in the
     // designs those overlays follow (else refreshing an overlay from its design would put the
     // parent-only list back).
-    const newIds = [created.id, ...(sibling ? [sibling.id] : [])]
+    const newIds = [canonicalCreated.id, ...(canonicalSibling ? [canonicalSibling.id] : [])]
     const updatedDesignIds = this.designs.addRulesToAlertWidgets(parent.id, newIds)
     const updatedOverlayIds: string[] = []
     for (const o of this.overlays) {
@@ -4797,12 +4855,16 @@ export class DemoEngine {
     step(0)
   }
 
-  private later(fn: () => void, ms: number): void {
+  private later(fn: () => void, ms: number): () => void {
     const t = setTimeout(() => {
       this.timers.delete(t)
       fn()
     }, ms)
     this.timers.add(t)
+    return () => {
+      clearTimeout(t)
+      this.timers.delete(t)
+    }
   }
 }
 

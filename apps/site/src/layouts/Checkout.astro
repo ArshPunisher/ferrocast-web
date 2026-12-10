@@ -1,0 +1,118 @@
+---
+// The checkout page's own frame. It does not use Base: Base brings an inline theme script, the
+// menus and other scripts, and /checkout/ is the one page whose Content-Security-Policy (see
+// public/_headers) allows Paddle's script, so it keeps `script-src 'self'` and runs nothing
+// inline. The only script here is the page's own bundled file, added by the page itself.
+import '../styles/global.css'
+import hanken from '@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2?url'
+import bricolage from '@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2?url'
+import Logo from '../components/Logo.astro'
+import { COMPANY } from '../data/company'
+
+interface Props {
+  title: string
+  description: string
+}
+const { title, description } = Astro.props
+---
+
+<!doctype html>
+<html lang="en" dir="ltr" data-app="site">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0b0d" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f3f6" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href={hanken} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={bricolage} as="font" type="font/woff2" crossorigin />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">
+      Skip to content
+    </a>
+    <header class="bar">
+      <div class="container bar-in">
+        <a href="/" class="brand" aria-label="Ferrocast home">
+          <Logo id="co" height={24} />
+        </a>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <slot />
+    </main>
+    <footer class="foot">
+      <div class="container foot-in">
+        <nav aria-label="Legal">
+          <a href="/terms/">Terms of service</a>
+          <a href="/refunds/">Refund policy</a>
+          <a href="/privacy/">Privacy policy</a>
+        </nav>
+        <p>
+          Help with billing:
+          <a href={`mailto:${COMPANY.billingEmail}`}>{COMPANY.billingEmail}</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>
+
+<style>
+  .bar {
+    border-bottom: 1px solid var(--fc-line);
+  }
+  .bar-in {
+    display: flex;
+    align-items: center;
+    min-height: 64px;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--fc-text);
+  }
+  main {
+    min-height: calc(100svh - 64px - 140px);
+    padding-block: 32px 48px;
+  }
+  main:focus {
+    outline: none;
+  }
+  .foot {
+    border-top: 1px solid var(--fc-line);
+    padding-block: 20px;
+    font-size: 0.875rem;
+    color: var(--fc-text-2);
+  }
+  .foot-in {
+    display: grid;
+    gap: 8px;
+  }
+  .foot nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+  }
+  .foot a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--fc-accent-text);
+  }
+  .foot p {
+    margin: 0;
+  }
+  @media (min-width: 640px) {
+    .foot-in {
+      grid-template-columns: 1fr auto;
+      align-items: center;
+    }
+  }
+</style>

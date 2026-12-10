@@ -16,6 +16,7 @@ import {
 import { Button, Dialog, Field, Select, Switch, cx } from '@ferrocast/ui'
 import { LayoutEditor } from '../layout/LayoutEditor'
 import { useHistory, useUndoKeys } from '../../lib/history'
+import { sameJson } from '../../lib/json-equal'
 import { useClient, useResource } from '../../lib/hooks'
 import { recordUploadedMedia, refreshClientMedia } from '../../lib/media-url'
 import { go } from '../../lib/router'
@@ -152,7 +153,7 @@ export function SceneDesigner({
     },
     onReload,
   )
-  const dirty = JSON.stringify(draft) !== JSON.stringify(design)
+  const dirty = !sameJson(draft, design)
   const leaving = useLeaveGuard(dirty)
   if (!scene) return null
   const sceneKey = scene.key
@@ -329,7 +330,7 @@ export function WidgetDesigner({
     },
     onReload,
   )
-  const dirty = JSON.stringify(draft) !== JSON.stringify(design)
+  const dirty = !sameJson(draft, design)
   const leaving = useLeaveGuard(dirty)
   const variants = VARIANTS[draft.content.widget] ?? []
   return (

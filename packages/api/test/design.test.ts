@@ -9,11 +9,14 @@ import {
   FX_PRESETS,
   GRAPHIC_IDS,
   TEXT_ANIMS,
+  TEXT_LINES,
+  TEXT_WIDTHS,
   Template,
   baseLook,
+  canonicalizeCss,
+  checkAndCanonicalizeCss,
   checkCss,
   defaultRules,
-  normalizeCss,
   designMediaIds,
   designSample,
   eventKey,
@@ -33,10 +36,14 @@ import {
   seededRandom,
   requiredDesignSchema,
   sample,
+  WIDGET_ANIMS,
+  WIDGET_SHADOWS,
   validateDesign,
+  validateLook,
   validateLabelConfig,
   validateRule,
   validateLayer,
+  validateWidgetStyle,
   withAmount,
   type Design,
   type Widget,
@@ -357,25 +364,101 @@ describe('checks (same messages as the engine)', () => {
     expect(isFontFamily('Press Start 2P') && !isFontFamily("a';}")).toBe(true)
     expect(checkCss('css', 'div{background:url(https://t.test/p.gif)}')).toMatch(/^css: url\(\)/)
     expect(checkCss('css', '@import "x";')).toMatch(/@import/)
-    // a comment opener inside a string can't hide a later fetch (matches core::layer)
-    expect(
-      checkCss('css', '.x{content:"/*"} .y{background:url(https://tracker.test/p.gif)} /* */'),
-    ).toMatch(/url\(\)/)
-    expect(checkCss('css', ".x{content:'/*'} .y{background:url(//t.test/p.gif)}")).toMatch(
-      /url\(\)/,
+    expect(checkCss('css', 'div{background:src("https://t.test/a.png")}')).toMatch(/src\(/)
+    expect(checkCss('css', "div{background:image-set('https://t.test/a.png' 1x)}")).toMatch(
+      /image-set\(/,
     )
-    expect(normalizeCss('a{/* hi */color:red}')).toBe('a{color:red}')
-    expect(normalizeCss('.x{content:"/* not a comment */"}')).toBe(
-      '.x{content:"/* not a comment */"}',
-    )
-    for (const sneaky of [
+
+    // Canonicalize-then-check rule: comments and CSS escapes are flattened first, canonical output
+    // cannot contain /* or \, and the blocklist runs on the exact text stored and rendered.
+    for (const bad of [
+      'u\\72l(https://x)',
+      'url(data:image/png;/*);background:url(https://x);b:url(*/)',
+      'a{background:url(data:image/png;/*);background:url(https://attacker.example/x);b:url(data:image/png;*/)}',
+      'a{background:url( /* );background:url(https://attacker.example/x);b:url( */ )}',
+      'a{background:url(data:image/png;/*)}',
+      'a{background:url("data:image/png;/*")}',
+      'a{content:"\\\r\n/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{content:"\\\r/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{content:"\\\f/*";background:url(https://attacker.example/x);b:"*/"}',
+      "a{color:\\';background-image:url(\nhttps://evil.example/x)}",
+      'a{color:\\\';content:"/*";background:url(https://evil.example/x);b:"*/"}',
+      'a{content:"/*";background:url(https://attacker.example/x);b:"*/"}',
+      ".x{content:'/*'} .y{background:url(//t.test/p.gif)}",
       'div{background:u\\72l(https://t.test)}',
       '@\\69mport "x";',
       'div{background:ur\\l(//t.test)}',
-      "div{background:image-set('https://t.test/a.png' 1x)}",
-    ])
-      expect(checkCss('css', sneaky), sneaky).not.toBeNull()
+      'a{/* unclosed',
+      'a{color:red}\\',
+      'a{background:u\\5c 5c 5c 72l(https://x)}',
+      'a{background:image("https://x")}',
+    ]) {
+      expect(checkCss('css', bad), bad).not.toBeNull()
+    }
+
+    // Payloads where comment stripping removes the commented-out external URL from canonical output
+    // must never retain the external host, /*, or \ in the checked canonical CSS.
+    for (const stripped of [
+      'a{content:"\\a\n/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\61 url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{x:\\;url(data:image/x"); /*");background:url(https://attacker.example/x);b:"*/"}',
+      'a{background:\\/* ;background:url(https://evil.example/x); b:*/ red}',
+      'a{background:u\\72l(data:image/png;/*);background:url(https://attacker.example/x);b:url(data:image/png;*/)}',
+    ]) {
+      const res = checkAndCanonicalizeCss('css', stripped)
+      if (res.error === null) {
+        expect(res.css, stripped).not.toMatch(/attacker\.example|evil\.example|\/\*|\\/)
+      }
+    }
+
+    // Benign comments, CSS escapes, and 4.0/4.1 built-in patterns canonicalize cleanly.
+    expect(checkAndCanonicalizeCss('css', 'a{/* hi */color:red}')).toEqual({
+      css: 'a{color:red}',
+      error: null,
+    })
+    expect(checkAndCanonicalizeCss('css', 'a{content:"\\2022"}')).toEqual({
+      css: 'a{content:"•"}',
+      error: null,
+    })
+    expect(
+      checkAndCanonicalizeCss('css', 'div{background:url(data:image/png;base64,AA)} /* ok */'),
+    ).toEqual({
+      css: 'div{background:url(data:image/png;base64,AA)} ',
+      error: null,
+    })
+    expect(
+      checkAndCanonicalizeCss(
+        'css',
+        '.fa-text::before{content:"PLAY \\25B6\\00a0\\00a0SP 00:00:12"}',
+      ),
+    ).toEqual({
+      css: '.fa-text::before{content:"PLAY ▶\u00a0\u00a0SP 00:00:12"}',
+      error: null,
+    })
+    expect(checkAndCanonicalizeCss('css', '.fa-text::before{content:"L\\A I\\A V\\A E"}')).toEqual({
+      css: '.fa-text::before{content:"L\\A I\\A V\\A E"}',
+      error: null,
+    })
+    // An escaped backslash inside a string stays one backslash character (never decoded twice).
+    expect(canonicalizeCss('a{content:"\\5c 2022"}')).toBe('a{content:"\\5C 2022"}')
+
+    // Only CSS ASCII whitespace is trimmed before data:image/; NBSP before URL fails the allowlist.
+    expect(checkCss('css', 'div{background:url(\u00a0https://t.test/a.png)}')).toMatch(
+      /^css: url\(\)/,
+    )
+
+    // Plain built-in-style CSS (real unicode glyph instead of \2022, inline data:image/ PNG) passes.
     expect(checkCss('css', 'div{background:url("data:image/png;base64,AA")}')).toBeNull()
+    expect(checkCss('css', 'div{background:url(data:image/png;base64,AA)}')).toBeNull()
+    expect(checkCss('css', '.al-title{color:#fff}.bullet::before{content:"•"}')).toBeNull()
+
+    // A built-in alert design with plain CSS passes full validateDesign cleanly.
+    const plainDesign = newAlertDesign('Plain Built-in CSS')
+    if (plainDesign.kind === 'alert') {
+      plainDesign.content.events.tip!.variations[0]!.look.css =
+        '.al-title{letter-spacing:0.04em}.bullet::before{content:"•"}'
+    }
+    expect(validateDesign(plainDesign)).toBeNull()
   })
 
   it('every look field names itself', () => {
@@ -548,6 +631,23 @@ describe('checks (same messages as the engine)', () => {
         hue: 181,
       }),
     ).toMatch(/^config\.hue/)
+    for (const badCss of [
+      'a{background:u\\72l(https://x)}',
+      'a{background:url(data:image/png;/*);background:url(https://x);b:url(*/)}',
+      'a{/* unclosed',
+      'a{content:"/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{background:url("data:image/png;/*")}',
+    ]) {
+      expect(validateLayer({ type: 'text', text: 'a', css: badCss }), badCss).toMatch(
+        /^config\.css:/,
+      )
+    }
+    expect(
+      validateLayer({ type: 'text', text: 'a', css: 'a{/* note */color:red;content:"\\2022"}' }),
+    ).toBeNull()
+    expect(
+      validateLayer({ type: 'text', text: 'a', css: '.bullet::before{content:"•"}' }),
+    ).toBeNull()
   })
 
   it('layers and scenes are checked like overlays', () => {
@@ -738,6 +838,36 @@ describe('demo engine: design routes', () => {
       design_id: 'builtin.goal',
       branded: true,
     })
+
+    // Built-in duplicates retain their original cloud ID in origin.source even after re-duplication.
+    const alertCopy = await client.duplicateDesign('builtin.molten')
+    expect(alertCopy.origin).toEqual({
+      type: 'duplicate',
+      from: 'Molten',
+      source: 'builtin.molten',
+    })
+    const nestedCopy = await client.duplicateDesign(alertCopy.id, 'My remix')
+    expect(nestedCopy.origin).toEqual({
+      type: 'duplicate',
+      from: 'Molten copy',
+      source: 'builtin.molten',
+    })
+    const createdCopy = await client.createDesign({
+      ...alertCopy,
+      name: 'Created from duplicate',
+      origin: { type: 'duplicate', from: 'Molten', source: 'builtin.molten' },
+    })
+    expect(createdCopy.origin).toEqual({
+      type: 'duplicate',
+      from: 'Molten',
+      source: 'builtin.molten',
+    })
+    const scratch = await client.createDesign({
+      ...alertCopy,
+      name: 'Scratch ignores source',
+      origin: { type: 'scratch', from: null, source: 'builtin.molten' },
+    })
+    expect(scratch.origin).toEqual({ type: 'scratch', from: null })
   })
 
   it('a test alert from the designer uses that design and amount', async () => {
@@ -939,6 +1069,60 @@ describe('demo engine: design routes', () => {
     expect((e as { code: string }).code).toBe('unsupported_type')
     expect(sniff(PNG)?.mime).toBe('image/png')
     expect(sniff(strToU8('<svg/>'))).toBeNull()
+  })
+
+  it('rejects unsafe imported .ferrodesign CSS and stores canonical CSS for 4.0/4.1 designs', async () => {
+    const io = {
+      newId: () => 'n',
+      now: () => 0,
+      addMedia: () => {
+        throw new Error('never')
+      },
+      save: () => {},
+    }
+    for (const badCss of [
+      'a{background:u\\72l(https://x)}',
+      'a{background:url(data:image/png;/*);background:url(https://x);b:url(*/)}',
+      'a{/* unclosed',
+      'a{content:"/*";background:url(https://attacker.example/x);b:"*/"}',
+      'a{background:url("data:image/png;/*")}',
+    ]) {
+      const d = newAlertDesign('Bad CSS Import')
+      if (d.kind === 'alert') d.content.events.tip!.variations[0]!.look.css = badCss
+      const errObj = await importEntries(
+        {
+          'manifest.json': strToU8('{"format":"ferrodesign","version":1}'),
+          'designs/1.json': strToU8(JSON.stringify(d)),
+        },
+        io,
+      ).catch((x: unknown) => x)
+      expect(errObj, badCss).toMatchObject({ status: 422, code: 'invalid_design' })
+    }
+    const saved: Design[] = []
+    const oldDesign = newAlertDesign('4.1 Rewind VHS Import')
+    if (oldDesign.kind === 'alert') {
+      oldDesign.content.events.tip!.variations[0]!.look.css =
+        '/* 4.1 */.fa-text::before{content:"PLAY \\25B6\\00a0\\00a0SP 00:00:12"}'
+      oldDesign.content.events.follow!.variations[0]!.look.css =
+        '.fa-text::before{content:"L\\A I\\A V\\A E"}'
+    }
+    const okReport = await importEntries(
+      {
+        'manifest.json': strToU8('{"format":"ferrodesign","version":1}'),
+        'designs/1.json': strToU8(JSON.stringify(oldDesign)),
+      },
+      { ...io, save: (d) => saved.push(d) },
+    )
+    expect(okReport.designs).toHaveLength(1)
+    expect(saved).toHaveLength(1)
+    const imported = saved[0]!
+    if (imported.kind !== 'alert') throw new Error('expected alert')
+    expect(imported.content.events.tip!.variations[0]!.look.css).toBe(
+      '.fa-text::before{content:"PLAY ▶\u00a0\u00a0SP 00:00:12"}',
+    )
+    expect(imported.content.events.follow!.variations[0]!.look.css).toBe(
+      '.fa-text::before{content:"L\\A I\\A V\\A E"}',
+    )
   })
 
   it('first match wins on equal priority ties and platform_events beat global events', () => {
@@ -1525,5 +1709,196 @@ describe('a look’s chance (weight)', () => {
     if (d.kind !== 'alert') throw new Error()
     expect(d.content.events.tip!.variations[0]!.weight).toBeUndefined()
     expect(validateDesign(d)).toBeNull()
+  })
+})
+
+describe('validateWidgetStyle extended fields', () => {
+  it('accepts bar_height, border, shadow, outline, title/value typography, and enter/exit within bounds and rejects bad values', () => {
+    expect(
+      validateWidgetStyle({
+        bar_height: 12,
+        border_width: 2.5,
+        border: '#ffa42480',
+        shadow: 'soft',
+        shadow_color: '#00000080',
+        outline_width: 1.5,
+        outline: '#112233',
+        title_font: 'Bricolage Grotesque',
+        title_color: '#eef0f4',
+        title_size: 28,
+        value_font: 'JetBrains-Mono',
+        value_color: 'transparent',
+        value_size: 42,
+        enter: 'slide_up',
+        exit: 'fade',
+        anim_ms: 450,
+      }),
+    ).toBeNull()
+
+    for (const [key, lo, mid, hi, below, above] of [
+      ['bar_height', 2, 14.5, 40, 1.99, 40.01],
+      ['border_width', 0, 3.5, 8, -0.01, 8.01],
+      ['outline_width', 0, 1.5, 4, -0.01, 4.01],
+      ['title_size', 8, 24.5, 120, 7.99, 120.01],
+      ['value_size', 8, 36.5, 120, 7.99, 120.01],
+      ['anim_ms', 100, 350, 2000, 99.9, 2000.1],
+    ] as const) {
+      expect(validateWidgetStyle({ [key]: lo })).toBeNull()
+      expect(validateWidgetStyle({ [key]: mid })).toBeNull()
+      expect(validateWidgetStyle({ [key]: hi })).toBeNull()
+      expect(validateWidgetStyle({ [key]: below })).toMatch(new RegExp(`^config\\.style\\.${key}:`))
+      expect(validateWidgetStyle({ [key]: above })).toMatch(new RegExp(`^config\\.style\\.${key}:`))
+      expect(validateWidgetStyle({ [key]: '10' })).toMatch(new RegExp(`^config\\.style\\.${key}:`))
+    }
+
+    for (const s of WIDGET_SHADOWS) expect(validateWidgetStyle({ shadow: s })).toBeNull()
+    for (const bad of ['hard', 'glow', 'Soft', '']) {
+      expect(validateWidgetStyle({ shadow: bad })).toMatch(/^config\.style\.shadow:/)
+    }
+
+    for (const key of ['enter', 'exit'] as const) {
+      for (const anim of WIDGET_ANIMS) expect(validateWidgetStyle({ [key]: anim })).toBeNull()
+      for (const bad of ['rise', 'drop', 'bounce', 'Fade', '']) {
+        expect(validateWidgetStyle({ [key]: bad })).toMatch(new RegExp(`^config\\.style\\.${key}:`))
+      }
+    }
+
+    for (const key of [
+      'border',
+      'shadow_color',
+      'outline',
+      'title_color',
+      'value_color',
+    ] as const) {
+      expect(validateWidgetStyle({ [key]: '#ffa42480' })).toBeNull()
+      expect(validateWidgetStyle({ [key]: 'transparent' })).toBeNull()
+      expect(validateWidgetStyle({ [key]: 'rgb(0,0,0)' })).toMatch(
+        new RegExp(`^config\\.style\\.${key}:`),
+      )
+    }
+
+    for (const key of ['title_font', 'value_font'] as const) {
+      expect(validateWidgetStyle({ [key]: 'Space Grotesk' })).toBeNull()
+      expect(validateWidgetStyle({ [key]: 'Bad;Font' })).toMatch(
+        new RegExp(`^config\\.style\\.${key}:`),
+      )
+    }
+  })
+})
+
+describe('alert text_width & text_lines (4.2 schema 5)', () => {
+  it('validates text_width and text_lines bounds cleanly', () => {
+    for (const w of [undefined, ...TEXT_WIDTHS]) {
+      for (const n of [undefined, ...TEXT_LINES]) {
+        const l = baseLook()
+        if (w !== undefined) l.text_width = w
+        if (n !== undefined) l.text_lines = n
+        expect(validateLook('look', l)).toBeNull()
+      }
+    }
+
+    for (const badW of ['huge', 'extra_wide', '', null, 42]) {
+      const l = baseLook()
+      ;(l as unknown as { text_width: unknown }).text_width = badW
+      expect(validateLook('look', l)).toMatch(/^look\.text_width:/)
+    }
+
+    for (const badN of [0, 4, -1, 1.5, NaN, null, '2']) {
+      const l = baseLook()
+      ;(l as unknown as { text_lines: unknown }).text_lines = badN
+      expect(validateLook('look', l)).toBe('look.text_lines: must be 1 to 3.')
+    }
+  })
+
+  it('requires schema 5 only when text_width or text_lines is non-default (events or platform_events)', () => {
+    const d = newAlertDesign('Box')
+    if (d.kind !== 'alert') throw new Error('expected alert')
+    const look = d.content.events.follow!.variations[0]!.look
+
+    expect(requiredDesignSchema(d)).toBe(1)
+
+    look.text_width = 'normal'
+    look.text_lines = 2
+    expect(requiredDesignSchema(d)).toBe(1)
+
+    look.text_width = 'narrow'
+    expect(requiredDesignSchema(d)).toBe(5)
+
+    look.text_width = 'normal'
+    look.text_lines = 3
+    expect(requiredDesignSchema(d)).toBe(5)
+
+    // Restoring defaults drops back to earlier schema (4 if user graphic, 1 otherwise).
+    look.text_lines = 2
+    look.media = { kind: 'graphic', ref: null, graphic: 'spark-buddy' }
+    expect(requiredDesignSchema(d)).toBe(4)
+    look.text_width = 'wide'
+    expect(requiredDesignSchema(d)).toBe(5)
+
+    // Platform override non-default text_lines also triggers schema 5 even if base events are default.
+    look.media = { kind: 'emblem', ref: null }
+    delete look.text_width
+    delete look.text_lines
+    const platVar = structuredClone(d.content.events.follow!.variations[0]!)
+    platVar.look.text_lines = 1
+    d.content.platform_events = { twitch: { follow: { variations: [platVar] } } }
+    expect(requiredDesignSchema(d)).toBe(5)
+  })
+
+  it('omits default text_width / text_lines on renderOnto, intoUser, and demo update', async () => {
+    const d = newAlertDesign('OmitDefaults')
+    if (d.kind !== 'alert') throw new Error('expected alert')
+    const v = d.content.events.follow!.variations[0]!
+    v.look.text_width = 'normal'
+    v.look.text_lines = 2
+
+    const userCopy = intoUser(d, 'mine', { type: 'scratch', from: null }, 10)
+    if (userCopy.kind !== 'alert') throw new Error('expected alert')
+    const copyLook = userCopy.content.events.follow!.variations[0]!.look
+    expect('text_width' in copyLook).toBe(false)
+    expect('text_lines' in copyLook).toBe(false)
+    expect(userCopy.schema).toBe(1)
+
+    const ev = designSample('follow')!
+    const rule = defaultRules()[0]!
+    const rendered = renderOnto(
+      renderAlert('a1', rule, newVariation('v1', 'v1'), ev),
+      userCopy,
+      'follow',
+      v,
+      ev,
+    )
+    expect('text_width' in rendered.design!.look).toBe(false)
+    expect('text_lines' in rendered.design!.look).toBe(false)
+
+    // Demo save strips defaults when set to Normal/2 and bumps schema 5 when changed.
+    const demo = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    const api = new FerroClient({
+      base: demo.base,
+      token: DEMO_TOKEN,
+      fetch: demo.fetch,
+      sleep: async () => {},
+    })
+    const created = await api.createDesign(d)
+    if (created.kind !== 'alert') throw new Error('expected alert')
+    expect('text_width' in created.content.events.follow!.variations[0]!.look).toBe(false)
+    expect('text_lines' in created.content.events.follow!.variations[0]!.look).toBe(false)
+
+    created.content.events.follow!.variations[0]!.look.text_width = 'wide'
+    created.content.events.follow!.variations[0]!.look.text_lines = 1
+    const updated = await api.saveDesign(created, created.updated_at)
+    if (updated.kind !== 'alert') throw new Error('expected alert')
+    expect(updated.schema).toBe(5)
+    expect(updated.content.events.follow!.variations[0]!.look.text_width).toBe('wide')
+    expect(updated.content.events.follow!.variations[0]!.look.text_lines).toBe(1)
+
+    updated.content.events.follow!.variations[0]!.look.text_width = 'normal'
+    updated.content.events.follow!.variations[0]!.look.text_lines = 2
+    const resetSaved = await api.saveDesign(updated, updated.updated_at)
+    if (resetSaved.kind !== 'alert') throw new Error('expected alert')
+    expect(resetSaved.schema).toBe(1)
+    expect('text_width' in resetSaved.content.events.follow!.variations[0]!.look).toBe(false)
+    expect('text_lines' in resetSaved.content.events.follow!.variations[0]!.look).toBe(false)
+    demo.dispose()
   })
 })

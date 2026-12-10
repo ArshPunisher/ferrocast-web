@@ -8,6 +8,7 @@ import {
   BUILTIN_PREFIX,
   MAX_DESIGN_SCHEMA,
   allowsTts,
+  canonicalizeDesign,
   designMediaIds,
   intoUser,
   isBrandLayer,
@@ -15,6 +16,7 @@ import {
   remapMedia,
   renderOnto,
   requiredDesignSchema,
+  stripDefaultTextBox,
   validateDesign,
   validateLayout,
 } from '../../design'
@@ -309,10 +311,21 @@ export class DemoDesigns {
       ? d.origin.type
       : 'scratch'
     const from = typeof d.origin?.from === 'string' ? short(d.origin.from, 120) : null
-    const mine = intoUser(clone(d), this.host.newId(), { type: kind, from }, this.host.now())
+    const rawSource = (d.origin as { source?: unknown } | undefined)?.source
+    const source =
+      kind === 'duplicate' && typeof rawSource === 'string' && rawSource.trim()
+        ? short(rawSource.trim(), 120)
+        : undefined
+    const mine = intoUser(
+      clone(d),
+      this.host.newId(),
+      { type: kind, from, ...(source ? { source } : {}) },
+      this.host.now(),
+    )
     this.check(mine)
-    this.mine.push(mine)
-    return clone(mine)
+    const canonical = canonicalizeDesign(mine)
+    this.mine.push(canonical)
+    return clone(canonical)
   }
 
   private update(id: string, body: unknown, baseUpdatedAt: number | null = null): Design {
@@ -346,9 +359,10 @@ export class DemoDesigns {
     } as Design
     saved.schema = requiredDesignSchema(saved)
     this.check(saved)
-    this.mine[i] = saved
-    this.refreshFollowing(saved)
-    return clone(saved)
+    const clean = canonicalizeDesign(stripDefaultTextBox(saved))
+    this.mine[i] = clean
+    this.refreshFollowing(clean)
+    return clone(clean)
   }
 
   private remove(id: string): void {
@@ -373,15 +387,17 @@ export class DemoDesigns {
       const a = this.builtins.find((x) => x.id === copy.content.alert_design)
       copy.content.alert_design = a ? this.duplicate(a.id, null).id : null
     }
+    const source = src.built_in ? src.id : (src.origin.source ?? null)
     const mine = intoUser(
       copy,
       this.host.newId(),
-      { type: 'duplicate', from: short(src.name, 120) },
+      { type: 'duplicate', from: short(src.name, 120), ...(source ? { source } : {}) },
       this.host.now(),
     )
     this.check(mine)
-    this.mine.push(mine)
-    return clone(mine)
+    const canonical = canonicalizeDesign(mine)
+    this.mine.push(canonical)
+    return clone(canonical)
   }
 
   private setActive(id: string | null): string | null {
@@ -640,7 +656,7 @@ export class DemoDesigns {
       designs.map((x, i) => [x.id, `d${i + 1}`]),
     )
     const out = designs.map((x) => {
-      const c = remapMedia(x, remap)
+      const c = stripDefaultTextBox(remapMedia(x, remap))
       c.id = ids[x.id] ?? x.id
       c.built_in = false
       c.branded = false
@@ -843,11 +859,12 @@ export async function importEntries(
       e = 'a field is missing or wrong.'
     }
     if (e) throw invalid(`${name}: ${e}`)
-    if (designs.some((x) => x.id === check.id))
+    const canonical = canonicalizeDesign(check)
+    if (designs.some((x) => x.id === canonical.id))
       throw invalid(
-        `${name}: two designs in the file share the id "${String(check.id).slice(0, 40)}". Export it again from Ferrocast.`,
+        `${name}: two designs in the file share the id "${String(canonical.id).slice(0, 40)}". Export it again from Ferrocast.`,
       )
-    designs.push(check)
+    designs.push(canonical)
   }
   const present = new Set(media.map((m) => m.sha))
   for (const [i, d] of designs.entries()) {

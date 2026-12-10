@@ -22,6 +22,7 @@ import {
 } from '@ferrocast/api'
 import type { RemoteState } from './store'
 import { markUnlockShown } from './pro-status'
+import { setInternational } from './international'
 import { accountApi, publishAccount } from './account-status'
 import {
   cloudApi,
@@ -250,6 +251,7 @@ async function remoteConnect(
       noPc = pcs.length === 0
     }
     if (asked || choice === 'cloud' || noPc) {
+      document.documentElement.dataset.fcSandbox = '/app/alert-sandbox'
       return { mode: 'cloud', client: cloudClient(api, web), socket: wsFactory, cloud: true }
     }
   }
@@ -290,6 +292,7 @@ async function remoteConnect(
     const client = remoteClient(api, token, me.role)
     // Previews need their ticket before they render; they still work without one (no image).
     if (!limited) await client.refreshMediaTicket().catch(() => {})
+    document.documentElement.dataset.fcSandbox = '/app/alert-sandbox'
     return { mode: 'remote', client, socket: wsFactory, remote }
   } catch (e) {
     // Removed (401): forget the token. Pro paused (402): keep it, it works again later.
@@ -453,11 +456,13 @@ export async function demo(opts: { setupDone?: boolean } = {}): Promise<Connecti
         : web === 'cloud-sleeping'
           ? 'sleeping'
           : null
-  const [{ DemoEngine, DEMO_TOKEN, DEMO_PRO_SUBSCRIPTION }, { BUILTINS }] = await Promise.all([
-    import('@ferrocast/api/demo'),
-    import('@ferrocast/designs'),
-  ])
+  const [
+    { DemoEngine, DEMO_TOKEN, DEMO_PRO_SUBSCRIPTION, DEMO_PADDLE_SUBSCRIPTION },
+    { BUILTINS },
+  ] = await Promise.all([import('@ferrocast/api/demo'), import('@ferrocast/designs')])
   const params = new URLSearchParams(location.search)
+  // `?international=1`: the US$ way to buy Pro (Paddle) is on; it is off in a normal build.
+  if (params.get('international') === '1') setInternational(true)
   const setupDone = opts.setupDone ?? params.get('firstrun') === null
   const useStudioEngine =
     params.get('studioEngine') !== '0' && (!setupDone || params.get('studioEngine') === '1')
@@ -488,6 +493,8 @@ export async function demo(opts: { setupDone?: boolean } = {}): Promise<Connecti
     // `&latency_path=/designs`: only requests to a path with this in it wait the latency.
     ...(params.has('latency_path') ? { latencyPath: params.get('latency_path') ?? '' } : {}),
     ...(params.has('clipstep') ? { clipStepMs: Number(params.get('clipstep')) } : {}),
+    // `&signinms=60000`: the sign-in browser takes this long to come back (a test that cancels it).
+    ...(params.has('signinms') ? { signInMs: Number(params.get('signinms')) } : {}),
     // `?tips=empty` starts with no tip page saved; `?relay=0` is a build without a relay.
     ...(params.get('tips') === 'empty' ? { tips: 'empty' as const } : {}),
     ...(params.get('relay') === '0' ? { relay: false } : {}),
@@ -495,6 +502,8 @@ export async function demo(opts: { setupDone?: boolean } = {}): Promise<Connecti
     ...(params.get('account') === 'signed_in' || params.get('account') === 'disabled'
       ? { account: params.get('account') as 'signed_in' | 'disabled' }
       : {}),
+    // `?account_signin=manual`: holds `pending` sign-in until `d.setAccount('signed_in')` (tests).
+    ...(params.get('account_signin') === 'manual' ? { accountSignIn: 'manual' as const } : {}),
     ...(cloudMode ? { cloudMode: cloudMode as 'on' | 'off' | 'sleeping' } : {}),
     // `?history=empty`: Pro stream history with no streams yet.
     ...(params.get('history') === 'empty' ? { history: 'empty' as const } : {}),
@@ -523,6 +532,17 @@ export async function demo(opts: { setupDone?: boolean } = {}): Promise<Connecti
       sale: params.get('pro_sale') === 'on',
       active: params.get('pro') === 'active',
       features: params.get('pro_features') === 'on',
+      // `?pro_country=US`: where the visitor is (IN, the default, is offered ₹ first; anywhere
+      // else US$). `?pro_legacy=1`: a relay from before Paddle (₹ only). `?pro_paddle=off`: US$
+      // is not set up. `?pro_paddle=down`: US$ checkout fails. `?pro_gateway=paddle` with
+      // `?pro=active`: Pro bought in US$. `?pro_state=past_due|paused` for the status.
+      ...(params.has('pro_country') ? { country: params.get('pro_country') } : {}),
+      legacy: params.get('pro_legacy') === '1',
+      paddle: params.get('pro_paddle') !== 'off',
+      paddleDown: params.get('pro_paddle') === 'down',
+      ...(params.get('pro_gateway') === 'paddle' ? { gateway: 'paddle' as const } : {}),
+      pastDue: params.get('pro_state') === 'past_due',
+      paused: params.get('pro_state') === 'paused',
     },
     designs: BUILTINS,
   })
@@ -549,7 +569,10 @@ export async function demo(opts: { setupDone?: boolean } = {}): Promise<Connecti
   // `?pro=active` is a PC that was already Pro, so the one-time unlock doesn't cover the
   // screen under test; `&unlock=1` plays it.
   if (params.get('pro') === 'active' && params.get('unlock') !== '1')
-    markUnlockShown({ subscription_id: DEMO_PRO_SUBSCRIPTION })
+    markUnlockShown({
+      subscription_id:
+        params.get('pro_gateway') === 'paddle' ? DEMO_PADDLE_SUBSCRIPTION : DEMO_PRO_SUBSCRIPTION,
+    })
   const role = params.get('remote')
   const remote: RemoteState | undefined =
     role === 'owner' || role === 'mod'

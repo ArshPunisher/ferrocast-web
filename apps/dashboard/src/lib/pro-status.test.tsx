@@ -1,12 +1,20 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { ApiError, type FerroClient } from '@ferrocast/api'
-import { resetProStatus, useProStatus, useProStatusFailure } from './pro-status'
+import {
+  proLiveAt,
+  publishPro,
+  resetProStatus,
+  useProLiveAt,
+  useProStatus,
+  useProStatusFailure,
+} from './pro-status'
 import { useLive } from './store'
 
 let root: Root | null = null
 afterEach(async () => {
+  vi.restoreAllMocks()
   await act(async () => root?.unmount())
   root = null
   document.body.innerHTML = ''
@@ -104,5 +112,43 @@ describe('shared Pro status failure, retry and publish', () => {
     // Later the status is forgotten: the old failure does not come back.
     await act(async () => publishPro(null))
     expect(host.querySelectorAll('[data-testid="err"]')[1]!.textContent).toBe('ok')
+  })
+
+  it('records proLiveAt only on { live: true }, exposes it via getter and snapshot hook, and preserves it across cached reads', async () => {
+    function LiveProbe() {
+      const pro = useProStatus()
+      const at = useProLiveAt()
+      return <p data-testid="snap">{`${pro?.status ?? 'none'}:${at}`}</p>
+    }
+    const host = await mount(<LiveProbe />)
+    expect(proLiveAt()).toBe(0)
+    expect(host.querySelector('[data-testid="snap"]')!.textContent).toBe('none:0')
+
+    vi.spyOn(Date, 'now').mockReturnValue(123_456)
+    await act(async () => publishPro({ active: false, status: 'paused' } as never))
+    expect(proLiveAt()).toBe(0)
+    expect(host.querySelector('[data-testid="snap"]')!.textContent).toBe('paused:0')
+
+    await act(async () => publishPro({ active: true, status: 'active' } as never, { live: true }))
+    expect(proLiveAt()).toBe(123_456)
+    expect(host.querySelector('[data-testid="snap"]')!.textContent).toBe('active:123456')
+
+    // A later cached non-live publish must not overwrite the recorded live timestamp.
+    vi.spyOn(Date, 'now').mockReturnValue(999_999)
+    await act(async () => publishPro({ active: true, status: 'past_due' } as never))
+    expect(proLiveAt()).toBe(123_456)
+    expect(host.querySelector('[data-testid="snap"]')!.textContent).toBe('past_due:123456')
+
+    await act(async () => resetProStatus())
+    expect(proLiveAt()).toBe(0)
+    expect(host.querySelector('[data-testid="snap"]')!.textContent).toBe('none:0')
+  })
+
+  it('advances proLiveAt monotonically even when Date.now returns the same millisecond', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(200_000)
+    await act(async () => publishPro({ active: true, status: 'active' } as never, { live: true }))
+    const first = proLiveAt()
+    await act(async () => publishPro({ active: false, status: 'paused' } as never, { live: true }))
+    expect(proLiveAt()).toBeGreaterThan(first)
   })
 })

@@ -5,12 +5,20 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FerroClient, newAlertDesign, type Design } from '@ferrocast/api'
+import {
+  FerroClient,
+  baseLook,
+  newAlertDesign,
+  type AlertDesign,
+  type Design,
+} from '@ferrocast/api'
 import { BUILTINS } from '@ferrocast/designs'
 import { DEMO_TOKEN, DemoEngine } from '@ferrocast/api/demo'
 import { Toaster } from '@ferrocast/ui'
 import { useLive } from '../lib/store'
-import { Designer } from './Designer'
+import { newCustomRule } from '../lib/custom-rules'
+import { AlertsEditor } from './AlertsEditor'
+import { AlertDesigner, Designer, useDesignSave } from './Designer'
 
 // The preview stage, the timeline, the layout and motion editors draw a lot and take no part in saving:
 // they are left blank so these tests spend their time on the save and revision code.
@@ -331,4 +339,658 @@ describe('Designer: a save that another screen got ahead of', () => {
       expect((await client.design(made.id)).name).toBe('Edited while saving')
     },
   )
+})
+
+describe('AlertDesigner: header Reset button and no built-in note', () => {
+  let root: Root | null = null
+  let engine: DemoEngine | null = null
+
+  beforeEach(() => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0, setupDone: true, designs: BUILTINS })
+  })
+
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    engine?.dispose()
+    engine = null
+    document.body.innerHTML = ''
+    localStorage.clear()
+    useLive.setState({ conn: null, connectors: null, status: null, queue: null, resyncs: 0 })
+    vi.restoreAllMocks()
+  })
+
+  async function mountEditor(ui: React.ReactElement, waitFor: (host: HTMLElement) => boolean) {
+    const client = new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
+    useLive.setState({
+      conn: { mode: 'local', client, socket: () => null } as never,
+      status: await client.status(),
+      resyncs: 0,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <>
+          {ui}
+          <Toaster />
+        </>,
+      )
+    })
+    await flushTicks(80, () => waitFor(host))
+    return { client, host }
+  }
+
+  it('places Reset in the header action row left of Undo, removes built-in-note, and resets on click', async () => {
+    const { host } = await mountEditor(
+      <Designer id="builtin.sparky-peeks" />,
+      (h) => !!h.querySelector('[data-testid="alerts-header-actions"]'),
+    )
+
+    expect(host.querySelector('[data-testid="built-in-note"]')).toBeNull()
+    expect(host.textContent).not.toContain('Built-in. Apply saves your own copy.')
+
+    const actions = host.querySelector('[data-testid="alerts-header-actions"]')!
+    const inspector = host.querySelector('#designer-pane')
+    const reset = actions.querySelector<HTMLButtonElement>('button[aria-label="Reset to default"]')!
+    expect(reset).not.toBeNull()
+    expect(inspector?.querySelector('button[aria-label="Reset to default"]')).toBeNull()
+    expect(reset.disabled).toBe(true)
+    expect(reset.getAttribute('aria-describedby')).toBe('reset-hint')
+    expect(reset.title).toContain('Sparky peeks')
+    expect(host.querySelector('#reset-hint')?.textContent).toContain('Sparky peeks')
+
+    const labels = [...actions.querySelectorAll('button')].map(
+      (b) => b.getAttribute('aria-label') || b.textContent?.trim(),
+    )
+    expect(labels).toEqual(['Reset to default', 'Undo', 'Redo', 'Discard', 'Save', 'Apply'])
+
+    await act(async () => button(host, 'Image left')!.click())
+    expect(reset.disabled).toBe(false)
+    expect(button(host, 'Image left')!.getAttribute('aria-pressed')).toBe('true')
+
+    await act(async () => reset.click())
+    expect(reset.disabled).toBe(true)
+    expect(button(host, 'Image above')!.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('hides Reset when there is no resetSource (scratch design without character)', async () => {
+    const c = new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
+    const scratch = await c.createDesign(
+      newAlertDesign('Scratch', {
+        ...baseLook(),
+        media: { ...baseLook().media, kind: 'none', graphic: null },
+      }),
+    )
+    const { host } = await mountEditor(
+      <Designer id={scratch.id} />,
+      (h) => !!h.querySelector('[data-testid="alerts-header-actions"]'),
+    )
+    expect(host.querySelector('button[aria-label="Reset to default"]')).toBeNull()
+  })
+
+  it('hides Reset in custom rule mode', async () => {
+    const c = new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
+    const existing = await c.alertRules()
+    const rule = newCustomRule(
+      'follow',
+      'VIP follow',
+      existing.map((r) => r.id),
+    )
+    await c.createAlertRule(rule)
+    const { host } = await mountEditor(
+      <AlertsEditor ruleId={rule.id} />,
+      (h) => !!h.querySelector('[data-testid="alerts-header-actions"]'),
+    )
+    expect(host.querySelector('[data-testid="custom-rule-name"]')).not.toBeNull()
+    expect(host.querySelector('button[aria-label="Reset to default"]')).toBeNull()
+  })
+
+  it('reads cloud-modified built-ins for Reset and character switch, and records origin.source on Save', async () => {
+    const cloudPeeks = structuredClone(
+      BUILTINS.find((d): d is AlertDesign => d.id === 'builtin.sparky-peeks')!,
+    )
+    cloudPeeks.name = 'Sparky Peeks Cloud'
+    cloudPeeks.content.events.follow!.variations[0]!.look.colors.highlight = '#22c55e'
+
+    const cloudBurst = structuredClone(
+      BUILTINS.find((d): d is AlertDesign => d.id === 'builtin.spark-burst')!,
+    )
+    cloudBurst.name = 'Spark Burst Cloud'
+    cloudBurst.content.events.follow!.variations[0]!.look.colors.highlight = '#eab308'
+
+    engine?.dispose()
+    engine = new DemoEngine({
+      autoplay: false,
+      latencyMs: 0,
+      setupDone: true,
+      designs: [cloudPeeks, cloudBurst],
+    })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    const copy = await client.duplicateDesign('builtin.sparky-peeks')
+    if (copy.kind !== 'alert') throw new Error('expected alert copy')
+    expect(copy.origin.source).toBe('builtin.sparky-peeks')
+
+    // Simulate cloud rename after copy was created: origin.source still resolves Reset.
+    cloudPeeks.name = 'Sparky Peeks Renamed'
+    engine.dispose()
+    engine = new DemoEngine({
+      autoplay: false,
+      latencyMs: 0,
+      setupDone: true,
+      designs: [cloudPeeks, cloudBurst],
+    })
+    const c2 = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    const savedCopy = await c2.createDesign({
+      ...copy,
+      name: 'Renamed Copy',
+      content: {
+        ...copy.content,
+        events: {
+          ...copy.content.events,
+          follow: {
+            variations: [
+              {
+                ...copy.content.events.follow!.variations[0]!,
+                look: {
+                  ...copy.content.events.follow!.variations[0]!.look,
+                  layout: 'left',
+                  media: { kind: 'emblem', ref: null },
+                },
+              },
+            ],
+          },
+        },
+      },
+    })
+
+    const { host } = await mountEditor(
+      <Designer id={savedCopy.id} />,
+      (h) => !!h.querySelector('[data-testid="alerts-header-actions"]'),
+    )
+    const actions = host.querySelector('[data-testid="alerts-header-actions"]')!
+    const reset = actions.querySelector<HTMLButtonElement>('button[aria-label="Reset to default"]')!
+    expect(reset.title).toContain('Sparky Peeks Renamed')
+    expect(reset.disabled).toBe(false)
+
+    await act(async () => reset.click())
+    expect(reset.disabled).toBe(true)
+
+    // Switch character via radio button -> picks up cloudBurst (#eab308) and toast name.
+    const burstBtn = host.querySelector<HTMLButtonElement>('button[data-character="spark-burst"]')!
+    await act(async () => burstBtn.click())
+    expect(document.body.textContent).toContain('Spark Burst Cloud')
+  })
+
+  it('records origin.source when saving a built-in copy and degrades cleanly when only Sparky peeks is offline', async () => {
+    const peeks = BUILTINS.find((d): d is AlertDesign => d.id === 'builtin.sparky-peeks')!
+    engine?.dispose()
+    engine = new DemoEngine({
+      autoplay: false,
+      latencyMs: 0,
+      setupDone: true,
+      designs: [peeks],
+    })
+    const { host } = await mountEditor(
+      <Designer id="builtin.sparky-peeks" />,
+      (h) => !!h.querySelector('[data-testid="alerts-header-actions"]'),
+    )
+
+    // Only Sparky peeks exists offline; picking Spark burst switches graphic cleanly without failing.
+    const burstBtn = host.querySelector<HTMLButtonElement>('button[data-character="spark-burst"]')!
+    await act(async () => burstBtn.click())
+    expect(burstBtn.getAttribute('aria-checked')).toBe('true')
+
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    const beforeIds = new Set((await client.designs('alert')).map((d) => d.id))
+    await act(async () => button(host, 'Save')!.click())
+    await flushTicks(40, () => false)
+
+    const after = await client.designs('alert')
+    const created = after.find((d) => !beforeIds.has(d.id))
+    expect(created).toBeDefined()
+    expect(created?.origin).toEqual({
+      type: 'duplicate',
+      from: peeks.name,
+      source: 'builtin.sparky-peeks',
+    })
+  })
+
+  it('retries a failed alert catalogue request in AlertsEditor without discarding unsaved edits', async () => {
+    const cloudPeeks = BUILTINS.find((d): d is AlertDesign => d.id === 'builtin.sparky-peeks')!
+    const client = new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
+    const copy = (await client.duplicateDesign(cloudPeeks.id)) as AlertDesign
+    const editedCopy = await client.createDesign({
+      ...copy,
+      name: 'Custom Draft Test',
+      content: {
+        ...copy.content,
+        events: {
+          ...copy.content.events,
+          follow: {
+            variations: [
+              {
+                ...copy.content.events.follow!.variations[0]!,
+                look: {
+                  ...copy.content.events.follow!.variations[0]!.look,
+                  layout: 'left',
+                  media: { kind: 'emblem', ref: null },
+                },
+              },
+            ],
+          },
+        },
+      },
+    })
+
+    const realDesigns = client.designs.bind(client)
+    let failNext = true
+    let resolveRetry: (() => void) | null = null
+    const designsSpy = vi.spyOn(client, 'designs').mockImplementation(async (kind) => {
+      if (kind === 'alert' && failNext) {
+        failNext = false
+        throw new Error('temporary network hiccup')
+      }
+      if (kind === 'alert') {
+        await new Promise<void>((r) => {
+          resolveRetry = r
+        })
+      }
+      return realDesigns(kind)
+    })
+
+    useLive.setState({
+      conn: { mode: 'local', client, socket: () => null } as never,
+      status: await client.status(),
+      resyncs: 0,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <>
+          <AlertsEditor designId={editedCopy.id} />
+          <Toaster />
+        </>,
+      )
+    })
+    await flushTicks(80, () => !!host.querySelector('[data-testid="alert-presets-retry"]'))
+
+    expect(host.querySelector('[data-testid="alert-presets-retry"]')).not.toBeNull()
+    expect(host.querySelector('button[aria-label="Reset to default"]')).toBeNull()
+
+    // Editing stays available and unsaved edits survive clicking Retry presets even while in-flight.
+    const designName = host.querySelector<HTMLInputElement>('input[aria-label="Design name"]')!
+    await act(async () => typeInto(designName, 'My unsaved edit'))
+    expect(button(host, 'Save')!.disabled).toBe(false)
+
+    await act(async () => {
+      button(host.querySelector('[data-testid="alert-presets-retry"]')!, 'Retry presets')!.click()
+    })
+    // While the retry is in flight, AlertDesigner remains mounted (not replaced by Skeleton).
+    expect(designName.isConnected).toBe(true)
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="Design name"]')!.value).toBe(
+      'My unsaved edit',
+    )
+
+    await act(async () => {
+      resolveRetry?.()
+    })
+    await flushTicks(80, () => !!host.querySelector('button[aria-label="Reset to default"]'))
+
+    expect(designsSpy).toHaveBeenCalledTimes(2)
+    expect(host.querySelector('[data-testid="alert-presets-retry"]')).toBeNull()
+    expect(designName.isConnected).toBe(true)
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="Design name"]')!.value).toBe(
+      'My unsaved edit',
+    )
+    expect(button(host, 'Save')!.disabled).toBe(false)
+    expect(
+      host.querySelector<HTMLButtonElement>('button[aria-label="Reset to default"]')!.disabled,
+    ).toBe(false)
+  })
+})
+
+describe('AlertDesigner: resizable side drawers', () => {
+  let root: Root | null = null
+  let engine: DemoEngine | null = null
+  const origMatchMedia = window.matchMedia
+
+  function mockViewport(width: number) {
+    vi.stubGlobal('innerWidth', width)
+    window.matchMedia = ((query: string) => {
+      const minMatch = /\(min-width:\s*(\d+)px\)/.exec(query)
+      const maxMatch = /\(max-width:\s*(\d+)px\)/.exec(query)
+      const matches = minMatch
+        ? width >= Number(minMatch[1])
+        : maxMatch
+          ? width <= Number(maxMatch[1])
+          : false
+      return {
+        matches,
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }
+    }) as unknown as typeof window.matchMedia
+  }
+
+  beforeEach(() => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0, setupDone: true, designs: BUILTINS })
+  })
+
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    engine?.dispose()
+    engine = null
+    document.body.innerHTML = ''
+    localStorage.clear()
+    useLive.setState({ conn: null, connectors: null, status: null, queue: null, resyncs: 0 })
+    window.matchMedia = origMatchMedia
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  async function mountWide(width: number) {
+    mockViewport(width)
+    const client = new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
+    useLive.setState({
+      conn: { mode: 'local', client, socket: () => null } as never,
+      status: await client.status(),
+      resyncs: 0,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <>
+          <Designer id="builtin.sparky-peeks" />
+          <Toaster />
+        </>,
+      )
+    })
+    await flushTicks(80, () => !!host.querySelector('[data-testid="alerts-editor"]'))
+    return host
+  }
+
+  it('renders both resize handles at 1440px, enforces [200..360] / [300..520], 55% stage share, and persists', async () => {
+    const host = await mountWide(1440)
+    const editor = host.querySelector<HTMLElement>('[data-testid="alerts-editor"]')!
+    const left = host.querySelector<HTMLElement>(
+      '[role="separator"][aria-label="Resize the events column"]',
+    )!
+    const right = host.querySelector<HTMLElement>(
+      '[role="separator"][aria-label="Resize the inspector column"]',
+    )!
+    expect(left).not.toBeNull()
+    expect(right).not.toBeNull()
+    expect(left.getAttribute('aria-valuemin')).toBe('200')
+    expect(left.getAttribute('aria-valuemax')).toBe('360')
+    expect(left.getAttribute('aria-valuenow')).toBe('232')
+    expect(right.getAttribute('aria-valuemin')).toBe('300')
+    expect(right.getAttribute('aria-valuemax')).toBe('467')
+    expect(right.getAttribute('aria-valuenow')).toBe('440')
+    expect(editor.style.getPropertyValue('--col-l')).toBe('232px')
+    expect(editor.style.getPropertyValue('--col-r')).toBe('440px')
+
+    // Narrow right via Home (300), then left End can reach 360 while centre >= 380.
+    await act(async () => {
+      right.focus()
+      right.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
+    })
+    expect(right.getAttribute('aria-valuenow')).toBe('300')
+    expect(localStorage.getItem('fc-alerts-dock-right')).toBe('300')
+    expect(left.getAttribute('aria-valuemax')).toBe('360')
+
+    await act(async () => {
+      left.focus()
+      left.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    })
+    expect(left.getAttribute('aria-valuenow')).toBe('360')
+    expect(localStorage.getItem('fc-alerts-dock-left')).toBe('360')
+    // Right max now clamps to round((1332 - 360) * 0.45) - 28 = 409 to keep 55% stage share.
+    expect(right.getAttribute('aria-valuemax')).toBe('409')
+  })
+
+  it('gives left handle room at 1280px and preserves larger saved right width when dragged while squeezed', async () => {
+    localStorage.setItem('fc-alerts-dock-right', '460')
+    const host = await mountWide(1280)
+    const left = host.querySelector<HTMLElement>(
+      '[role="separator"][aria-label="Resize the events column"]',
+    )!
+    const right = host.querySelector<HTMLElement>(
+      '[role="separator"][aria-label="Resize the inspector column"]',
+    )!
+    expect(left.getAttribute('aria-valuemin')).toBe('200')
+    expect(left.getAttribute('aria-valuemax')).toBe('360')
+    expect(left.getAttribute('aria-valuenow')).toBe('232')
+    expect(right.getAttribute('aria-valuenow')).toBe('395')
+    expect(right.getAttribute('aria-valuemax')).toBe('395')
+
+    right.setPointerCapture = () => {}
+    await act(async () => {
+      right.dispatchEvent(new MouseEvent('pointerdown', { button: 0, clientX: 800, bubbles: true }))
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 760, bubbles: true }))
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 760, bubbles: true }))
+    })
+    expect(right.getAttribute('aria-valuenow')).toBe('395')
+    expect(localStorage.getItem('fc-alerts-dock-right')).toBe('460')
+  })
+
+  it('omits handles at 1024px and 375px stacked layouts without overwriting stored widths', async () => {
+    localStorage.setItem('fc-alerts-dock-left', '320')
+    localStorage.setItem('fc-alerts-dock-right', '480')
+    for (const vw of [1024, 375]) {
+      const host = await mountWide(vw)
+      expect(host.querySelectorAll('[role="separator"][aria-orientation="vertical"]')).toHaveLength(
+        0,
+      )
+      expect(localStorage.getItem('fc-alerts-dock-left')).toBe('320')
+      expect(localStorage.getItem('fc-alerts-dock-right')).toBe('480')
+      await act(async () => root?.unmount())
+      root = null
+      host.remove()
+    }
+  })
+})
+
+describe('AlertDesigner: save omission & key-order-independent dirty (regressions #7 & #8)', () => {
+  let root: Root | null = null
+  let engine: DemoEngine | null = null
+  const origMatchMedia = window.matchMedia
+
+  beforeEach(() => {
+    window.matchMedia = (() => ({
+      matches: false,
+      media: '',
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0, setupDone: true, designs: BUILTINS })
+  })
+
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    engine?.dispose()
+    engine = null
+    document.body.innerHTML = ''
+    localStorage.clear()
+    useLive.setState({ conn: null, connectors: null, status: null, queue: null, resyncs: 0 })
+    window.matchMedia = origMatchMedia
+    vi.restoreAllMocks()
+  })
+
+  it('useDesignSave sends stripped candidate (omits default text_width/text_lines) on PUT (regression #7)', async () => {
+    const client = new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
+    const created = (await client.createDesign(newAlertDesign('StripPutTest'))) as AlertDesign
+    const draft = structuredClone(created)
+    draft.content.events.follow!.variations[0]!.look.text_width = 'normal'
+    draft.content.events.follow!.variations[0]!.look.text_lines = 2
+
+    const saveSpy = vi.spyOn(client, 'saveDesign')
+    const onSaved = vi.fn()
+    let doSave!: (d: Design) => Promise<Design | undefined>
+
+    useLive.setState({
+      conn: { mode: 'local', client, socket: () => null } as never,
+      status: await client.status(),
+      resyncs: 0,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    const Harness = () => {
+      const { save } = useDesignSave(created, onSaved, async () => undefined)
+      doSave = save
+      return null
+    }
+    await act(async () => {
+      root!.render(
+        <>
+          <Harness />
+          <Toaster />
+        </>,
+      )
+    })
+
+    await act(async () => {
+      await doSave(draft)
+    })
+    expect(saveSpy).toHaveBeenCalledTimes(1)
+    const sent = saveSpy.mock.calls[0]![0] as AlertDesign
+    const sentLook = sent.content.events.follow!.variations[0]!.look
+    expect('text_width' in sentLook).toBe(false)
+    expect('text_lines' in sentLook).toBe(false)
+    expect(onSaved).toHaveBeenCalledTimes(1)
+    expect(onSaved.mock.calls[0]![1]).toBe(draft)
+  })
+
+  it('dirty stays false when toggling Narrow -> Normal -> Narrow on a Rust-ordered loaded design (regression #8)', async () => {
+    const client = new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
+    const base = newAlertDesign('RustOrder') as AlertDesign
+    const baseLookVal = base.content.events.follow!.variations[0]!.look
+    base.content.events.follow!.variations[0]!.look = {
+      layout: baseLookVal.layout,
+      frame: baseLookVal.frame,
+      media: baseLookVal.media,
+      media_size: baseLookVal.media_size,
+      text_width: 'narrow',
+      font: baseLookVal.font,
+      colors: baseLookVal.colors,
+      plate: baseLookVal.plate,
+      shadow: baseLookVal.shadow,
+      outline: baseLookVal.outline,
+      offsets: baseLookVal.offsets,
+      anim: baseLookVal.anim,
+      ...(baseLookVal.motion !== undefined ? { motion: baseLookVal.motion } : {}),
+      sound: baseLookVal.sound,
+      tts: baseLookVal.tts,
+      title: baseLookVal.title,
+      body: baseLookVal.body,
+      duration_ms: baseLookVal.duration_ms,
+      brand: baseLookVal.brand,
+      css: baseLookVal.css,
+    }
+    const created = (await client.createDesign(base)) as AlertDesign
+
+    useLive.setState({
+      conn: { mode: 'local', client, socket: () => null } as never,
+      status: await client.status(),
+      resyncs: 0,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <>
+          <AlertDesigner
+            design={created}
+            onSaved={() => {}}
+            onReload={async () => {}}
+            alerts={{
+              event: 'follow',
+              liveId: null,
+              adopt: async () => {},
+              apply: async () => {},
+              rules: await client.alertRules(),
+              onRules: () => {},
+              onRuleSaved: () => {},
+              media: [],
+            }}
+          />
+          <Toaster />
+        </>,
+      )
+    })
+    await flushTicks(60, () => !!host.querySelector('[role="tab"]'))
+    const textTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
+      (b) => b.textContent?.trim() === 'Text',
+    )!
+    await act(async () => textTab.click())
+
+    const wGroup = host.querySelector<HTMLElement>('[role="radiogroup"][aria-label="Text width"]')!
+    const pick = (label: string) =>
+      [...wGroup.querySelectorAll('label')]
+        .find((l) => l.textContent?.trim() === label)!
+        .querySelector<HTMLInputElement>('input[type="radio"]')!
+
+    expect(button(host, 'Save')!.disabled).toBe(true)
+    await act(async () => pick('Normal').click())
+    expect(button(host, 'Save')!.disabled).toBe(false)
+    await act(async () => pick('Narrow').click())
+    expect(button(host, 'Save')!.disabled).toBe(true)
+    expect(button(host, 'Discard')!.disabled).toBe(true)
+  })
+
+  it('renders LayoutArt across all layouts without React key warnings', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const client = new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
+    const created = (await client.createDesign(
+      newAlertDesign('Key check', baseLook()),
+    )) as AlertDesign
+
+    useLive.setState({
+      conn: { mode: 'local', client, socket: () => null } as never,
+      status: await client.status(),
+      resyncs: 0,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <>
+          <AlertDesigner
+            design={created}
+            onSaved={() => {}}
+            onReload={async () => {}}
+            alerts={{
+              event: 'follow',
+              liveId: null,
+              adopt: async () => {},
+              apply: async () => {},
+              rules: await client.alertRules(),
+              onRules: () => {},
+              onRuleSaved: () => {},
+              media: [],
+            }}
+          />
+          <Toaster />
+        </>,
+      )
+    })
+    await flushTicks(60, () => !!host.querySelector('button'))
+    const keyWarnings = errSpy.mock.calls.filter((args) =>
+      args.some((a) => typeof a === 'string' && a.includes('unique "key" prop')),
+    )
+    expect(keyWarnings).toEqual([])
+  })
 })

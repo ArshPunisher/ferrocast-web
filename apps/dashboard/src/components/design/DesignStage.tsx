@@ -11,8 +11,10 @@ import { useReducedMotion } from 'motion/react'
 import { buildDesignAlert, playBuiltin, type DesignAlert } from '@ferrocast/overlays'
 import type { RenderedAlert } from '@ferrocast/api'
 import { cx } from '@ferrocast/ui'
+import { CanvasBackdropLayer, type CanvasBackdropId } from '../stage/backdrop'
+import { DEFAULT_PREVIEW_SCENE, normalizePreviewScene } from '../../lib/preview-prefs'
 
-export type Scene = 'game' | 'light' | 'checker' | 'colour'
+export type Scene = CanvasBackdropId | 'colour' | 'game' | 'light'
 
 export interface StageTick {
   phase: 'idle' | 'in' | 'hold' | 'out'
@@ -35,12 +37,19 @@ const canZoom = (): boolean =>
   typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('zoom', '1')
 
 const NARROW_PX = 480
+/** How often, and how long, a measure taken before its card's web font was in waits for it. */
+const FONT_POLL_MS = 200
+const FONT_WAIT_MS = 15_000
 const ALERT_BOX = { x: 560, y: 360, w: 800, h: 360 } as const
 /** Fit: how much of the stage the alert's card fills, and the most it is magnified (drawn large, not stretched). */
 const FIT_FILL = 0.85
 const FIT_MAX_ZOOM = 3
 /** Zoomed (the editor's default): the card is about this share of the stage width, centred. */
 const ZOOM_FILL = 0.55
+/** How long the alert on stage fades while a replay takes its place (never a blank stage). */
+const REPLAY_FADE_MS = 160
+/** A held alert that is about to play in waits this long (a quick burst of edits plays once). */
+const HELD_PLAY_DELAY_MS = 120
 
 /** A backdrop that reads like a game behind the alert, so contrast looks like it will on stream. */
 function Backdrop({
@@ -60,7 +69,8 @@ function Backdrop({
         style={{ backgroundImage: `url("${shot.replace(/["\\]/g, '')}")` }}
       />
     )
-  if (scene === 'colour')
+  const resolved = normalizePreviewScene(scene)
+  if (resolved === 'colour')
     return (
       <div
         aria-hidden="true"
@@ -69,27 +79,7 @@ function Backdrop({
         style={{ backgroundColor: colour ?? '#181818' }}
       />
     )
-  if (scene === 'checker')
-    return (
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 bg-[repeating-conic-gradient(#2a2e36_0%_25%,#1c1f25_0%_50%)] [background-size:24px_24px]"
-      />
-    )
-  if (scene === 'light')
-    return (
-      <div aria-hidden="true" className="absolute inset-0 overflow-hidden bg-[#c9d6e3]">
-        <div className="absolute -top-1/4 -left-1/4 h-3/4 w-3/4 rounded-full bg-[radial-gradient(circle,rgb(255_255_255/0.85),transparent_65%)]" />
-        <div className="absolute -right-1/5 -bottom-1/3 h-3/4 w-2/3 rounded-full bg-[radial-gradient(circle,rgb(120_170_110/0.6),transparent_65%)]" />
-      </div>
-    )
-  return (
-    <div aria-hidden="true" className="absolute inset-0 overflow-hidden bg-[#0d1016]">
-      <div className="absolute -top-1/4 -left-1/4 h-3/4 w-3/4 rounded-full bg-[radial-gradient(circle,rgb(64_92_160/0.55),transparent_65%)]" />
-      <div className="absolute -right-1/5 -bottom-1/3 h-3/4 w-2/3 rounded-full bg-[radial-gradient(circle,rgb(150_90_60/0.4),transparent_65%)]" />
-      <div className="absolute inset-x-0 bottom-0 h-1/3 bg-[linear-gradient(to_top,rgb(10_12_16/0.9),transparent)]" />
-    </div>
-  )
+  return <CanvasBackdropLayer backdrop={resolved} showGrid={resolved === 'checker'} />
 }
 
 /**
@@ -99,7 +89,7 @@ function Backdrop({
  */
 export function DesignStage({
   alert,
-  scene = 'game',
+  scene = DEFAULT_PREVIEW_SCENE,
   colour,
   shot = null,
   autoplay = false,
@@ -118,6 +108,7 @@ export function DesignStage({
   still = false,
   real = false,
   framing = 'fit',
+  defer = false,
   children,
 }: {
   alert: RenderedAlert | null
@@ -164,6 +155,8 @@ export function DesignStage({
    * size), `scene` shows the whole 1920x1080 scene as OBS does. A narrow stage always frames.
    */
   framing?: 'zoom' | 'fit' | 'scene'
+  /** Defer initial static shadow DOM mount so heavy thumbnail grids do not stall first paint. */
+  defer?: boolean | undefined
   children?: React.ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -197,10 +190,16 @@ export function DesignStage({
   }
   // The alert that has played in and is being held (an edit to it redraws in place).
   const settled = useRef<string | null>(null)
+  // When the alert on stage began to play: an edit redraws it at the same moment of its loops.
+  const startedAt = useRef<number | null>(null)
+  // Alerts a replay is fading out (they go when the fade is over).
+  const leaving = useRef(new Set<{ d: DesignAlert; t: ReturnType<typeof setTimeout> }>())
   const frame = useRef<HTMLDivElement>(null)
   // The scene's size on screen (real mode): how far the 1920x1080 scene is scaled, where it sits, and whether
   // it is laid out at its final size with `zoom` (magnified, so the text is drawn large and crisp) or shrunk
   // with one transform.
+  const fontWait = useRef(0)
+  const measureAgain = useRef<(a: RenderedAlert, hostCss: string) => void>(() => {})
   const [fit, setFit] = useState({ k: 0.4, x: 0, y: 0, zoom: false })
   // Where the alert card sits in the scene (1920x1080 pixels), measured when it is drawn at rest.
   const [content, setContent] = useState<{ cx: number; cy: number; w: number; h: number } | null>(
@@ -222,11 +221,21 @@ export function DesignStage({
       let cy = ALERT_BOX.y + ALERT_BOX.h / 2
       if (framing !== 'scene' && content) {
         const fill = framing === 'fit' ? FIT_FILL : ZOOM_FILL
-        // Fit: the card fills about three quarters of the stage (up to 3x), never less than the
-        // alert box would. Zoomed: the card is about 55% of the stage width, even when the card
-        // is nearly as wide as its box. A phone-width stage keeps the box as the least.
-        const big = Math.min((fill * w) / content.w, (FIT_FILL * h) / content.h, FIT_MAX_ZOOM)
-        k = framing === 'fit' || w < NARROW_PX ? Math.max(boxK, big) : big
+        // Fit: shrink or grow the card to fill about 85% of the stage (up to 3x), never letting
+        // wide headlines or tall characters overflow the tile. Zoomed: keep the card around 55%
+        // of the stage width, capped to fit safely inside the frame even at phone widths.
+        const fitMax = Math.min(
+          (FIT_FILL * w) / content.w,
+          (FIT_FILL * h) / content.h,
+          FIT_MAX_ZOOM,
+        )
+        const zoomTarget = Math.min((fill * w) / content.w, fitMax)
+        k =
+          framing === 'fit'
+            ? fitMax
+            : w < NARROW_PX
+              ? Math.min(Math.max(boxK, zoomTarget), fitMax)
+              : zoomTarget
         cx = content.cx
         cy = content.cy
       }
@@ -262,6 +271,13 @@ export function DesignStage({
     current.current?.destroy()
     current.current = null
   }, [])
+  const dropLeaving = useCallback(() => {
+    for (const l of leaving.current) {
+      clearTimeout(l.t)
+      l.d.destroy()
+    }
+    leaving.current.clear()
+  }, [])
 
   // Where the alert's card sits once it has played in (its resting place, not its first frame, which
   // is moved off by the entrance): a hidden copy is drawn at real size, to its final frame, in a plain
@@ -281,20 +297,88 @@ export function DesignStage({
       scene.appendChild(probe.host)
       document.body.appendChild(scene)
       probe.still()
-      const card = probe.host.shadowRoot?.querySelector<HTMLElement>('.fa')
+      const shadowRoot = probe.host.shadowRoot
+      const card = shadowRoot?.querySelector<HTMLElement>('.fa')
       if (!card) {
         setContent(null)
         return
       }
       const rc = card.getBoundingClientRect()
-      if (rc.width > 4 && rc.height > 4)
-        setContent({
-          cx: rc.left + rc.width / 2,
-          cy: rc.top + rc.height / 2,
-          w: rc.width,
-          h: rc.height,
-        })
-      else setContent(null)
+      // Measure .fa and its layout slots/text, not inner SVGs: sparky-peeks uses 220x240 SVGs
+      // inside a 220x152 .peek box clipped at bottom 0, so raw SVG rects pull cy downward.
+      const parts = [
+        card,
+        ...Array.from(
+          shadowRoot?.querySelectorAll<Element>('.fa-media, .fa-text, .fa-title, .fa-body') ?? [],
+        ),
+      ]
+      let minL = Infinity
+      let minT = Infinity
+      let maxR = -Infinity
+      let maxB = -Infinity
+      for (const el of parts) {
+        const r = el.getBoundingClientRect()
+        if (r.width <= 0 && r.height <= 0) continue
+        if (r.left < minL) minL = r.left
+        if (r.top < minT) minT = r.top
+        if (r.right > maxR) maxR = r.right
+        if (r.bottom > maxB) maxB = r.bottom
+      }
+      const stageEl = shadowRoot?.querySelector<HTMLElement>('.fa-stage')
+      const stageScale = stageEl ? stageEl.getBoundingClientRect().width / 800 : 1
+      const look = a.design?.look
+      const outlineBleed = Math.max(0, look?.outline ?? 0) * 0.5
+      const graphicBleed =
+        look?.media.kind === 'graphic' ? Math.ceil((look.font?.size ?? 56) * 0.04) : 0
+      const bleed = Math.max(outlineBleed, graphicBleed) * stageScale
+      const w = Number.isFinite(minL) ? maxR - minL + bleed * 2 : rc.width
+      const h = Number.isFinite(minT) ? maxB - minT + bleed * 2 : rc.height
+      if (w > 4 && h > 4) {
+        const next = {
+          cx: Number.isFinite(minL) ? (minL + maxR) / 2 : rc.left + rc.width / 2,
+          cy: Number.isFinite(minT) ? (minT + maxB) / 2 : rc.top + rc.height / 2,
+          w,
+          h,
+        }
+        // The same place again changes nothing (a font that finishes loading measures again).
+        setContent((prev) =>
+          prev &&
+          Math.abs(prev.cx - next.cx) < 0.5 &&
+          Math.abs(prev.cy - next.cy) < 0.5 &&
+          Math.abs(prev.w - next.w) < 0.5 &&
+          Math.abs(prev.h - next.h) < 0.5
+            ? prev
+            : next,
+        )
+      } else setContent(null)
+      // The card's web font may not be usable yet, so this measure used the fallback font. On CI
+      // WebKit its FontFace read "error" here and "loaded" a little later with no event at all,
+      // and the Zoomed card stayed a sixth too big (10 Dec). Watch the face itself and measure
+      // once more when it is in.
+      const words = shadowRoot?.querySelector<HTMLElement>('.fa-title, .fa-text')
+      const family = words
+        ? getComputedStyle(words)
+            .fontFamily.split(',')[0]
+            ?.trim()
+            .replace(/^["']|["']$/g, '')
+        : ''
+      const faces =
+        family && typeof document !== 'undefined' && document.fonts
+          ? Array.from(document.fonts).filter(
+              (f) => f.family.replace(/^["']|["']$/g, '') === family,
+            )
+          : []
+      window.clearInterval(fontWait.current)
+      if (faces.length && !faces.some((f) => f.status === 'loaded')) {
+        const started = Date.now()
+        fontWait.current = window.setInterval(() => {
+          const ready = faces.some((f) => f.status === 'loaded')
+          if (!ready && Date.now() - started < FONT_WAIT_MS) return
+          window.clearInterval(fontWait.current)
+          const now = latest.current.alert
+          if (ready && now?.design && latest.current.real) measureAgain.current(now, hostCss)
+        }, FONT_POLL_MS)
+      }
     } catch {
       // No measure: Fit frames the alert box instead (not the last alert's card).
       setContent(null)
@@ -303,6 +387,17 @@ export function DesignStage({
       scene.remove()
     }
   }, [])
+
+  measureAgain.current = measureCard
+  useEffect(() => () => window.clearInterval(fontWait.current), [])
+
+  const hostCss = useCallback(
+    () =>
+      latest.current.real
+        ? `position:absolute;left:${ALERT_BOX.x}px;top:${ALERT_BOX.y}px;width:${ALERT_BOX.w}px;height:${ALERT_BOX.h}px`
+        : 'position:absolute;inset:0;width:100%;height:100%',
+    [],
+  )
 
   const mount = useCallback(
     (animate: boolean) => {
@@ -326,9 +421,7 @@ export function DesignStage({
       } catch {
         return null
       }
-      d.host.style.cssText = latest.current.real
-        ? `position:absolute;left:${ALERT_BOX.x}px;top:${ALERT_BOX.y}px;width:${ALERT_BOX.w}px;height:${ALERT_BOX.h}px`
-        : 'position:absolute;inset:0;width:100%;height:100%'
+      d.host.style.cssText = hostCss()
       el.appendChild(d.host)
       current.current = d
       const root = d.host.shadowRoot
@@ -344,12 +437,19 @@ export function DesignStage({
           node.addEventListener('click', () => latest.current.onPart?.(part))
         }
       }
-      if (!animate && (latest.current.still || latest.current.hold)) d.still()
+      if (!animate && (latest.current.still || latest.current.hold)) {
+        // Held (the Live preview): the alert is drawn at rest but still alive, at the point of
+        // its loops it had reached, so an edit never freezes it. Otherwise a still picture.
+        if (latest.current.hold) {
+          const t = startedAt.current === null ? undefined : performance.now() - startedAt.current
+          d.rest(t === undefined ? undefined : Math.max(t, 600))
+        } else d.still()
+      }
       if (!animate && latest.current.real) measureCard(a, d.host.style.cssText)
       if (!animate) latest.current.onTick?.({ phase: 'idle', t: 0, total: a.duration_ms })
       return d
     },
-    [clear, reduce, measureCard],
+    [clear, reduce, measureCard, hostCss],
   )
 
   // The replay an edit has queued: a Replay (or the timeline's own) first takes its place.
@@ -362,6 +462,31 @@ export function DesignStage({
     queued.current = null
     wanted.current = false
     settled.current = latest.current.hold ? (latest.current.identity ?? null) : null
+    // A replay never cuts the alert on stage to a blank: the old one fades out under the new one,
+    // which starts at its own first frame.
+    const prev = current.current
+    if (prev && !reduce) {
+      current.current = null
+      prev.host.style.pointerEvents = 'none'
+      try {
+        prev.host.animate([{ opacity: 1 }, { opacity: 0 }], {
+          duration: REPLAY_FADE_MS,
+          easing: 'ease-out',
+          fill: 'forwards',
+        })
+      } catch {
+        /* no fade: it goes with the next draw */
+      }
+      const gone = {
+        d: prev,
+        t: setTimeout(() => {
+          prev.destroy()
+          leaving.current.delete(gone)
+        }, REPLAY_FADE_MS + 30),
+      }
+      leaving.current.add(gone)
+    }
+    startedAt.current = performance.now()
     const d = mount(true)
     const a = latest.current.alert
     if (!d || !a?.design) return
@@ -434,21 +559,80 @@ export function DesignStage({
     seen.current = { motionKey, soundKey }
     if (was.motionKey !== motionKey || (was.soundKey !== soundKey && latest.current.sound))
       wanted.current = true
-    mount(false)
     if (!(autoplay || loop) || reduce) {
       // Nothing will play it: a later, unrelated edit must not inherit this one's replay.
       wanted.current = false
+      if (defer) return
+      mount(false)
       return
     }
-    // Held and already on screen: the edit is drawn (above); only a change you would otherwise
-    // have to press Replay to see (motion, or a sound you can hear) plays it again.
-    if (hold && identity !== undefined && settled.current === identity && !wanted.current) return
+    // Held and already on screen: the edit is drawn at once, in place; only a change you would
+    // otherwise have to press Replay to see (motion, or a sound you can hear) plays it again.
+    if (hold && identity !== undefined && settled.current === identity && !wanted.current) {
+      mount(false)
+      return
+    }
+    // Held and about to play in: no still picture first (it showed as a frozen frame for a moment
+    // before the entrance). What is on stage stays until the replay fades it out; the card's place
+    // is measured so the framing is right from the first frame.
+    const next = latest.current.alert
+    if (hold && next?.design) {
+      let rafId = 0
+      if (latest.current.real) {
+        rafId = requestAnimationFrame(() => {
+          if (latest.current.real) measureCard(next, hostCss())
+        })
+      }
+      const t = setTimeout(play, HELD_PLAY_DELAY_MS)
+      queued.current = t
+      return () => {
+        cancelAnimationFrame(rafId)
+        clearTimeout(t)
+      }
+    }
+    mount(false)
     const t = setTimeout(play, 500)
     queued.current = t
     return () => clearTimeout(t)
-  }, [key, autoplay, loop, hold, identity, mount, play, reduce, motionKey, soundKey])
+  }, [
+    key,
+    autoplay,
+    loop,
+    hold,
+    identity,
+    mount,
+    play,
+    reduce,
+    motionKey,
+    soundKey,
+    measureCard,
+    hostCss,
+    defer,
+  ])
   useEffect(() => clear, [clear])
-  useEffect(() => clear, [clear])
+  // A web font that arrives after the card was measured makes the words wider: the card is
+  // measured again, or the framing stays sized for the narrow fallback font (the preview came out
+  // about a sixth too big when the font was slow to load, 8 Dec).
+  useEffect(() => {
+    const fonts = typeof document === 'undefined' ? undefined : document.fonts
+    if (!real || defer || !fonts?.addEventListener) return
+    let alive = true
+    const again = () => {
+      if (!alive) return
+      const a = latest.current.alert
+      if (a?.design && latest.current.real) measureCard(a, hostCss())
+    }
+    fonts.addEventListener('loadingdone', again)
+    // Skip duplicate full-stage re-measure when all document fonts already settled cleanly.
+    if ((fonts as { status?: string }).status !== 'loaded') {
+      void fonts.ready?.then(again)
+    }
+    return () => {
+      alive = false
+      fonts.removeEventListener('loadingdone', again)
+    }
+  }, [real, defer, measureCard, hostCss])
+  useEffect(() => dropLeaving, [dropLeaving])
   // Sound switched on: play it now, so the click is heard. Off: stop what's playing.
   const wasSound = useRef(sound)
   useEffect(() => {
@@ -464,7 +648,7 @@ export function DesignStage({
   return (
     <figure
       className={cx(
-        'relative m-0 overflow-hidden rounded-panel border border-line bg-black',
+        'relative m-0 overflow-hidden rounded-panel border border-line bg-surface-2',
         className,
       )}
       aria-label={label}
@@ -495,9 +679,11 @@ export function DesignStage({
           data-playing={playing ? 'true' : undefined}
         />
         {!alert?.design && (
-          <p className="absolute inset-0 flex items-center justify-center text-sm text-white/70">
-            Nothing to preview for this event yet.
-          </p>
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
+            <p className="m-0 rounded-full border border-white/25 bg-[#0b0f14]/90 px-4 py-1.5 text-center text-sm font-medium text-white shadow-sm">
+              Nothing to preview for this event yet.
+            </p>
+          </div>
         )}
       </div>
       {children}

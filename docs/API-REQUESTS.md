@@ -654,3 +654,73 @@ and an API key can never reach them), and the demo engine implements them.
   dialog is open. Settings › Privacy holds the choice.
 - Demo: `?crash=crash|error|unclean_exit|hang` leaves a report waiting, `&crash_after=<ms>` shows it
   only that long after start, `&crash_send=old|limited|other|fail` sets what Send does, `?crash_setting=always|never` starts the setting there.
+
+## Alert text box: width and lines (needs an engine change before the dashboard can offer it)
+
+Asked by the owner (8 Dec): a long name wraps into three narrow lines. The look has no setting for
+the width of the text box or for how many lines the headline may use (`AlertLook` in
+`packages/api/src/types.ts` and `ferrocast_core::design::AlertLook` have neither; the overlay
+wraps by the card's own width).
+
+**Checked against the engine (4.1.1, `crates/core/src/design.rs`, `crates/server/src/routes/designs.rs`):**
+`AlertLook` has no `deny_unknown_fields`, so a design with extra look fields is **accepted**, but
+`POST/PUT /designs` reads the body into the typed `Design` and stores that, so any field the
+struct does not know is **silently dropped on save**. A dashboard that writes new look fields
+would show them in the demo (which keeps the JSON as is) and lose them on the real app after
+Save. The fields have to exist in the engine first.
+
+Requested (all optional, absent = what plays today):
+
+- `look.text_box?: { width?: "narrow" | "normal" | "wide"; lines?: 1 | 2 | 3 }`, or flat
+  `look.text_width?` and `look.text_lines?`. Absent `width` = today's width. Absent `lines` = no
+  limit as today (the dashboard would offer 2 as the starting value only on a new look).
+- `Design.schema`: a look that uses either field is format 5 (`requiredDesignSchema` in the
+  dashboard); older apps then say "made by a newer Ferrocast" instead of dropping the fields.
+  Designs that do not use them stay at their current schema.
+- Validation: `lines` 1 to 3; `width` one of the three words (or a number of 40 to 100 per cent of
+  the card, if a slider is wanted). Unknown values are refused with a message naming the field.
+- Rendering (overlay, mirrored in `apps/overlays/src/design/alert.ts`): wrap at word boundaries up
+  to `lines`; then shrink the font to fit down to a floor (60 per cent); only then an ellipsis.
+  Never drop part of a name silently.
+
+Nothing of this is built in the dashboard yet; it waits for the engine fields.
+
+## Pro with two gateways (Razorpay ₹, Paddle US$): what the web dashboard still needs
+
+Built against `ferrocast-paddle2/docs/API.md` (§ Ferrocast Pro and the relay's Pro routes). The
+dashboard treats every new field as optional, so an older engine or relay still works (₹ only,
+no gateway sent, no gateway named in the copy). The demo engine implements all of it
+(`?pro_country=US|IN`, `?pro_legacy=1`, `?pro_paddle=off|down`, `?pro_gateway=paddle`,
+`?pro_state=past_due|paused`).
+
+- **`GET /v1/account` (web) `pro`**: add `gateway` (`razorpay | paddle | comp`) and `currency`.
+  Without them the web Account page cannot tell which gateway's invoices to describe, so it says
+  "Each receipt is emailed to you" and names neither. Manage billing and Cancel renewal on the web
+  still work through `POST /r/v1/pro/manage-link` and `/r/v1/pro/cancel`.
+- **`GET /v1/pro/prices`**: confirm it carries `sales_open`. The web Plans page shows "Pro launches
+  after version 1" only when `sales_open === false`; if the field is never sent it always shows
+  the plans.
+- **Restore errors** (`422 invalid_subscription`, `404 not_found`): the relay's hint says the id is
+  "in Razorpay's emails". With Paddle that is wrong. The dashboard replaces both with
+  gateway-neutral words; the relay text should be neutral too. Restore also checks the id with
+  `razorpay::is_id(&id, "sub_")`: confirm a Paddle `sub_01…` id passes.
+- **Paddle checkout page**: the dashboard opens `checkout_url` as given (https only). It assumes
+  the site's `/checkout/?_ptxn=…` page returns the buyer to Pro on its own; the dashboard keeps
+  asking (every 6 s while visible, and when the window comes back) and never waits on a
+  subscription status for Paddle.
+- **Wording to confirm with the owner**: the Paddle footer says "Billed in US$ through Paddle,
+  which adds any tax at checkout" instead of "merchant of record". The switch link says "(cards &
+  PayPal)" for US$: confirm Paddle's checkout offers PayPal for this account.
+
+## R40. Cloud built-ins: `core` flag on store catalog items (Cloud designs plan, Slice 1)
+
+`tools/export-builtins.mjs` exports all 97 built-in designs (`packages/designs/src/registry.ts`) into the Community Theme Store format (`store-catalog.json` + `packages/<id>-<version>.ferrodesign`). Today's store contract (`StoreItemRaw` / `StoreItem` in `crates/engine/src/store_catalog.rs`, `packages/api/src/store.ts`, and `apps/site/public/specs/openapi.json`) has no `core` boolean field: unknown fields in `store-catalog.json` are ignored by serde and dropped when `StoreCatalogView` is serialized to the dashboard.
+
+Until the engine and store contract gain `core`, exported built-ins mark themselves with `"core"` in `tags`. Proposed additions for the engine/store contract (Slice 2):
+
+- `StoreItemRaw.core` (`#[serde(default)] pub core: bool`) and `StoreItem.core: bool` (defaults to `false` when omitted from older catalog items): distinguishes Ferrocast's core library packs from community packs so galleries and offline-seed logic can tell them apart without relying solely on tags.
+- `StoreItemRaw.is_default` (optional `bool`, or `default: true` only on `builtin.sparky-peeks`): identifies the single default alert (`builtin.sparky-peeks`, `DEFAULT_ALERT_ID`) that remains bundled inside the app as the offline fallback while all other built-ins come from the cloud.
+- **Note on catalog byte size (`MAX_CATALOG_BYTES = 2 MB`):** `ferrocast-store/tools/store-add.py` re-serializes `store-catalog.json` with `indent=2` (`catalog_bytes`), which expands all 97 exported items with inline `preview.design` from `904,212` bytes (compact JSON) to `2,571,913` bytes (~2.57 MB), exceeding the `2,097,152`-byte (2 MB) `MAX_CATALOG_BYTES` cap enforced by both `store-add.py` and shipped engine clients (`ferrocast-store/store-catalog.json` already uses `1,064,801` bytes for 29 items). Two options to keep the signed catalog under 2 MB without breaking existing clients:
+  1. **Compact JSON in `store-add.py`:** serialize `store-catalog.json` with `separators=(",", ":")` instead of `indent=2` in `catalog_bytes`, keeping `preview.design` inline (~904 KB for all 97 built-ins).
+  2. **Drop `preview.design` when rendered previews exist:** omit inline `preview.design` on catalog items that ship rendered `role: "preview"` WebP assets in `assets/` (`StorePreviewSpec.design` is already optional with `#[serde(default)]`).
+- **Note on `MediaKind::Graphic` and schema 4 in `.ferrodesign`:** `packages/api/src/design.ts` (`validateDesign`) and the engine (`4.1.2`, `MAX_SCHEMA = 4` in `crates/core/src/design.rs`) validate `media.kind: "graphic"` with `isGraphicId` even when `built_in: false` (schema 4, `min_app_version: "4.1.2"`). `ferrocast-store/tools/store-add.py` (`validate_design_object`, which currently requires `schema == 1`) will need to allow schema `1..=4` (and `media.kind: "graphic"` via `isGraphicId`) for schema-4 store alert packs, while keeping `built_in: false, branded: false` inside store archives.

@@ -57,21 +57,75 @@ export function findFocusableElements(container: HTMLElement | null): HTMLElemen
   })
 }
 
-const openPopoverStack: string[] = []
+interface OpenPopoverEntry {
+  id: string
+  getElement: () => HTMLElement | null
+  getAnchor: () => Element | null
+  dismissible: boolean
+  closeOnEscape: boolean
+  isTooltip: () => boolean
+}
 
-function pushPopover(id: string): void {
-  const idx = openPopoverStack.indexOf(id)
+const openPopoverStack: OpenPopoverEntry[] = []
+
+function pushPopover(entry: OpenPopoverEntry): void {
+  const idx = openPopoverStack.findIndex((item) => item.id === entry.id)
   if (idx !== -1) openPopoverStack.splice(idx, 1)
-  openPopoverStack.push(id)
+  openPopoverStack.push(entry)
 }
 
 function removePopover(id: string): void {
-  const idx = openPopoverStack.indexOf(id)
+  const idx = openPopoverStack.findIndex((item) => item.id === id)
   if (idx !== -1) openPopoverStack.splice(idx, 1)
 }
 
 function isTopPopover(id: string): boolean {
-  return openPopoverStack[openPopoverStack.length - 1] === id
+  for (let i = openPopoverStack.length - 1; i >= 0; i -= 1) {
+    const entry = openPopoverStack[i]!
+    if (entry.dismissible && entry.closeOnEscape) return entry.id === id
+  }
+  return false
+}
+
+function surfaceOwnsTarget(owner: HTMLElement, target: Element): boolean {
+  if (owner.contains(target)) return true
+  let cur: Element | null = target
+  const visited = new Set<HTMLElement>()
+  while (cur) {
+    let enclosing: OpenPopoverEntry | undefined
+    for (let i = openPopoverStack.length - 1; i >= 0; i -= 1) {
+      const entry = openPopoverStack[i]!
+      const el = entry.getElement()
+      if (el && el.isConnected && el.contains(cur)) {
+        enclosing = entry
+        break
+      }
+    }
+    const el = enclosing?.getElement() ?? null
+    if (!el || visited.has(el)) return false
+    if (el === owner) return true
+    visited.add(el)
+    cur = enclosing?.getAnchor() ?? null
+  }
+  return false
+}
+
+/**
+ * Returns true when a dismissible non-tooltip PopoverSurface is open in the same modal layer
+ * (page or enclosing open dialog) and does not own `target` (directly or via an anchored submenu).
+ */
+export function hasOpenPopoverOutside(target: Element | null): boolean {
+  if (!target) return false
+  const targetDialog = target.closest('dialog[open]')
+  for (let i = openPopoverStack.length - 1; i >= 0; i -= 1) {
+    const entry = openPopoverStack[i]!
+    if (!entry.dismissible || entry.isTooltip()) continue
+    const surface = entry.getElement()
+    if (!surface || !surface.isConnected) continue
+    if ((surface.closest('dialog[open]') ?? null) !== targetDialog) continue
+    return !surfaceOwnsTarget(surface, target)
+  }
+  return false
 }
 
 function visibleChromeRect(selector: string): DOMRect | null {
@@ -276,6 +330,8 @@ export interface PopoverSurfaceProps extends Omit<
   dismissible?: boolean | undefined
   /** Also skip registering/punching holes in PreviewOverlayRegistry (default false). */
   disableHole?: boolean | undefined
+  /** Hover-only tooltip surface: does not suppress background tooltips on open overlays. */
+  isTooltip?: boolean | undefined
   children: ReactNode
 }
 
@@ -312,6 +368,7 @@ export function PopoverSurface({
   shouldIgnoreOutsidePointerDown,
   dismissible = true,
   disableHole = false,
+  isTooltip = false,
   className,
   style,
   onKeyDown,
@@ -337,6 +394,12 @@ export function PopoverSurface({
   styleMaxWRef.current = style?.maxWidth
   const openerRef = useRef<HTMLElement | null>(null)
   const didAutoFocusRef = useRef(false)
+  const isTooltipRef = useRef(isTooltip)
+  isTooltipRef.current = isTooltip
+  const anchorElRef = useRef(anchorEl)
+  anchorElRef.current = anchorEl
+  const anchorTargetRef = useRef(anchorRef)
+  anchorTargetRef.current = anchorRef
 
   const setSurfaceRefs = (node: HTMLElement | null) => {
     localRef.current = node
@@ -508,9 +571,16 @@ export function PopoverSurface({
     }
   }, [open, pos, focusOnOpen])
 
-  useEffect(() => {
-    if (!open || !effectiveHost || !dismissible || !closeOnEscape) return
-    pushPopover(id)
+  useLayoutEffect(() => {
+    if (!open || !effectiveHost) return
+    pushPopover({
+      id,
+      getElement: () => localRef.current,
+      getAnchor: () => anchorTargetRef.current?.current ?? anchorElRef.current ?? null,
+      dismissible,
+      closeOnEscape,
+      isTooltip: () => isTooltipRef.current,
+    })
     return () => removePopover(id)
   }, [open, effectiveHost, dismissible, closeOnEscape, id])
 

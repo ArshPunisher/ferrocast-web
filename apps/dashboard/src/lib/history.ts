@@ -3,6 +3,7 @@
 // change; every click is a step of its own.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { sameJson } from './json-equal'
 
 export interface History<T> {
   value: T
@@ -21,14 +22,28 @@ export interface History<T> {
 const BURST_MS = 600
 const MAX_STEPS = 200
 
-export function useHistory<T>(initial: T): History<T> {
-  const [state, setState] = useState<{ past: T[]; present: T; future: T[] }>({
+export function useHistory<T>(initial: T, resetKey?: string): History<T> {
+  const [state, setState] = useState<{
+    key: string | undefined
+    past: T[]
+    present: T
+    future: T[]
+  }>({
+    key: resetKey,
     past: [],
     present: initial,
     future: [],
   })
   const last = useRef(0)
   const lastMerged = useRef(false)
+  // Synchronous reset during render keeps the editor mounted without a stale frame.
+  if (resetKey !== undefined && state.key !== resetKey) {
+    setState({ key: resetKey, past: [], present: initial, future: [] })
+  }
+  useEffect(() => {
+    last.current = 0
+    lastMerged.current = false
+  }, [resetKey])
   const set = useCallback((next: T | ((prev: T) => T), opts: { merge?: boolean } = {}) => {
     // Decided here, not inside the updater: React may run an updater twice.
     const now = Date.now()
@@ -37,18 +52,18 @@ export function useHistory<T>(initial: T): History<T> {
     lastMerged.current = opts.merge === true
     setState((s) => {
       const value = typeof next === 'function' ? (next as (p: T) => T)(s.present) : next
-      if (Object.is(value, s.present) || JSON.stringify(value) === JSON.stringify(s.present))
-        return s
-      if (merge && s.past.length > 0) return { past: s.past, present: value, future: [] }
-      return { past: [...s.past, s.present].slice(-MAX_STEPS), present: value, future: [] }
+      if (Object.is(value, s.present) || sameJson(value, s.present)) return s
+      if (merge && s.past.length > 0) return { ...s, past: s.past, present: value, future: [] }
+      return { ...s, past: [...s.past, s.present].slice(-MAX_STEPS), present: value, future: [] }
     })
   }, [])
   const reset = useCallback((value: T) => {
     last.current = 0
-    setState({ past: [], present: value, future: [] })
+    setState((s) => ({ ...s, past: [], present: value, future: [] }))
   }, [])
   const rebase = useCallback((fn: (v: T) => T) => {
     setState((s) => ({
+      ...s,
       past: s.past.map(fn),
       present: fn(s.present),
       future: s.future.map(fn),
@@ -60,7 +75,7 @@ export function useHistory<T>(initial: T): History<T> {
     setState((s) => {
       const prev = s.past.at(-1)
       if (prev === undefined) return s
-      return { past: s.past.slice(0, -1), present: prev, future: [s.present, ...s.future] }
+      return { ...s, past: s.past.slice(0, -1), present: prev, future: [s.present, ...s.future] }
     })
   }, [])
   const redo = useCallback(() => {
@@ -69,7 +84,7 @@ export function useHistory<T>(initial: T): History<T> {
     setState((s) => {
       const [next, ...rest] = s.future
       if (next === undefined) return s
-      return { past: [...s.past, s.present], present: next, future: rest }
+      return { ...s, past: [...s.past, s.present], present: next, future: rest }
     })
   }, [])
   return {
@@ -92,7 +107,7 @@ export function useUndoKeys(h: { undo: () => void; redo: () => void }, enabled =
       if (!(e.metaKey || e.ctrlKey) || e.altKey) return
       const t = e.target as HTMLElement | null
       const typing = !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
-      if (typing && (t as HTMLInputElement).type !== 'range') return
+      if (typing && !/^(range|radio|checkbox)$/i.test((t as HTMLInputElement).type)) return
       const k = e.key.toLowerCase()
       if (k === 'z' && !e.shiftKey) {
         e.preventDefault()

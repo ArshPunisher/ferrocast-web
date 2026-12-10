@@ -194,8 +194,11 @@ export function OverlayPreview({
   className,
   live = false,
   exact = false,
+  staticAlerts = false,
   media,
   testAlert,
+  motionPreview,
+  widgetTestVars,
 }: {
   overlay: Overlay
   state: OverlayState
@@ -203,18 +206,24 @@ export function OverlayPreview({
   live?: boolean | undefined
   /** Scale the whole real-size scene with a transform (text keeps its real layout). */
   exact?: boolean | undefined
+  /** Keep alerts statically visible with zero motion and no auto-dismiss timer (card previews). */
+  staticAlerts?: boolean | undefined
   /** Where the streamer's own files load from (see `usePreviewMedia`). */
   media?: PreviewMedia | undefined
   testAlert?: { key: number; alert: RenderedAlert } | null | undefined
+  motionPreview?: { id: string; seq: number } | null | undefined
+  widgetTestVars?: Record<string, Record<string, string>> | undefined
 }) {
   const [host, root] = useShadowRoot()
   const rt = useRef<OverlayRuntime | null>(null)
   const latest = useRef({ overlay, state })
   const mediaProps = useRef(media)
+  const widgetTestVarsRef = useRef(widgetTestVars)
   const appliedMediaKey = useRef<string | null>(null)
   useLayoutEffect(() => {
     latest.current = { overlay, state }
     mediaProps.current = media
+    widgetTestVarsRef.current = widgetTestVars
   })
   const applied = useRef<{ overlay: Overlay; state: OverlayState } | null>(null)
   const seq = useRef(0)
@@ -303,10 +312,12 @@ export function OverlayPreview({
       audio: false,
       fit: 'contain',
       ...(exact ? { exact: true } : {}),
-      lowMotion: !live,
+      lowMotion: !live || staticAlerts,
+      ...(staticAlerts ? { staticAlerts: true } : {}),
       ...(curMedia ? { mediaUrl: (id: string) => mediaProps.current?.resolve(id) ?? null } : {}),
     })
     rt.current = r
+    r.setWidgetTestVars?.(widgetTestVarsRef.current ?? {})
     applied.current = { ...latest.current }
     pending.current = { config: false, state: false, snapshot: false }
     seq.current += 1
@@ -317,10 +328,12 @@ export function OverlayPreview({
       pending.current = { config: false, state: false, snapshot: false }
       applied.current = null
       appliedMediaKey.current = null
+      lastAppliedTest.current = null
+      lastMotionSeq.current = null
       r.destroy()
       rt.current = null
     }
-  }, [root, live, exact])
+  }, [root, live, exact, staticAlerts])
   useEffect(() => {
     if (!rt.current || appliedMediaKey.current === mediaKey) return
     appliedMediaKey.current = mediaKey
@@ -329,16 +342,60 @@ export function OverlayPreview({
     )
   }, [mediaKey])
   useEffect(() => {
+    rt.current?.setWidgetTestVars?.(widgetTestVars ?? {})
+  }, [widgetTestVars, root])
+  useEffect(() => {
     if (!rt.current || overlay === applied.current?.overlay) return
     schedule('config')
   }, [overlay])
-  const lastTestKey = useRef<number | null>(null)
+  const lastMotionSeq = useRef<number | null>(null)
   useEffect(() => {
-    if (!rt.current || !testAlert || testAlert.key === lastTestKey.current) return
-    lastTestKey.current = testAlert.key
+    if (!rt.current || !motionPreview || motionPreview.seq === lastMotionSeq.current) return
+    lastMotionSeq.current = motionPreview.seq
+    if (applied.current && latest.current.overlay !== applied.current.overlay) {
+      pending.current.config = false
+      applied.current = { ...applied.current, overlay: latest.current.overlay }
+      seq.current += 1
+      rt.current.apply({ v: 1, seq: seq.current, type: 'config', data: latest.current.overlay })
+    }
+    rt.current.previewWidgetMotion?.(motionPreview.id)
+  }, [motionPreview, root])
+  const lastAppliedTest = useRef<{ key: number; alertId: string } | null>(null)
+  useEffect(() => {
+    if (!rt.current) return
+    if (!testAlert) {
+      if (staticAlerts && lastAppliedTest.current) {
+        seq.current += 1
+        rt.current.apply({
+          v: 1,
+          seq: seq.current,
+          type: 'alert_hide',
+          data: { alert_id: lastAppliedTest.current.alertId },
+        })
+        lastAppliedTest.current = null
+      }
+      return
+    }
+    if (testAlert.key === lastAppliedTest.current?.key) return
+    if (staticAlerts && lastAppliedTest.current) {
+      seq.current += 1
+      rt.current.apply({
+        v: 1,
+        seq: seq.current,
+        type: 'alert_hide',
+        data: { alert_id: lastAppliedTest.current.alertId },
+      })
+    }
+    if (applied.current && latest.current.overlay !== applied.current.overlay) {
+      pending.current.config = false
+      applied.current = { ...applied.current, overlay: latest.current.overlay }
+      seq.current += 1
+      rt.current.apply({ v: 1, seq: seq.current, type: 'config', data: latest.current.overlay })
+    }
+    lastAppliedTest.current = { key: testAlert.key, alertId: testAlert.alert.alert_id }
     seq.current += 1
     rt.current.apply({ v: 1, seq: seq.current, type: 'alert', data: testAlert.alert })
-  }, [testAlert, root, live])
+  }, [testAlert, root, live, exact, staticAlerts])
   useEffect(() => {
     const prev = applied.current?.state
     if (!rt.current || !prev || state === prev) return

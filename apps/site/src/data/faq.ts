@@ -1,4 +1,5 @@
 // FAQ answers. Plain text only: the same strings feed the page and the FAQPage JSON-LD.
+import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from './flags'
 
 export interface QA {
   q: string
@@ -82,11 +83,19 @@ export const FAQ: FaqGroup[] = [
     items: [
       {
         q: 'What is in Ferrocast Pro?',
-        a: 'Things that run on our servers. YouTube from the cloud: your YouTube chat and bot keep running with your PC off, or with no PC. Smart moderation, a second look at doubtful chat in English, Hindi and Hinglish, where you decide and can undo. Smart replies from facts you approve, and a written recap after each stream. A year of stream insights (free accounts keep 30 days). A 24/7 cloud bot, for the setup in your desktop app or on cloud mode’s Bot page, your dashboard on your phone for you and your mods, Ferrocast voices, a Discord bot, cloud backups, an optional weekly email, and tip branding with a goal.',
+        a: 'Things that run on our servers. YouTube from the cloud: your YouTube chat and bot keep running with your PC off, within a shared daily limit from YouTube (the pricing page says how much). Smart moderation, a second look at doubtful chat in English, Hindi and Hinglish, where you decide and can undo. Smart replies from facts you approve, and a written recap after each stream. A year of stream insights (free accounts keep 30 days). A cloud bot, for the setup in your desktop app or on cloud mode’s Bot page, Ferrocast voices, a Discord bot, cloud backups, an optional weekly email, and tip branding with a goal. Your dashboard on your phone is free with a free account.',
       },
       {
         q: 'Can I buy Pro now?',
-        a: 'Yes. Buy it in the app under Settings › Pro: ₹399 a month or ₹3,999 a year. Everything in the free app works without it.',
+        a: INTERNATIONAL
+          ? `Yes${INTL_CHECKOUT_OPEN ? '' : ' in India'}. Buy it in the app under Settings › Pro. In India it is ₹399 a month or ₹3,999 a year, paid in rupees through Razorpay. Outside India it is US$13 a month or US$129 a year, plus tax, paid in US dollars through Paddle.com.${INTL_CHECKOUT_OPEN ? '' : ' International checkout opens soon; write to hello@clearcraftlabs.com and we will tell you the day it opens.'} Everything in the free app works without it.`
+          : 'Yes. Buy it in the app under Settings › Pro. It is ₹399 a month or ₹3,999 a year, paid in rupees through Razorpay with UPI and Indian cards. Paying from outside India is not open yet. Everything in the free app works without it.',
+      },
+      {
+        q: 'Can I get a refund on Pro?',
+        a: INTERNATIONAL
+          ? 'Yes. Your first Pro payment has a 14-day full refund, in India and abroad. You can cancel any time and keep Pro until the end of the period you paid for. Outside India, Paddle.com is the Merchant of Record and makes the refund. The refund policy page has the steps.'
+          : 'Yes. Your first Pro payment has a 14-day full refund. You can cancel any time and keep Pro until the end of the period you paid for. The refund policy page has the steps.',
       },
       {
         q: 'Will Pro ever post to my audience?',

@@ -466,6 +466,140 @@ describe('Dynamic overlay resize holes, opacity-only entrance, and InfoTip bound
     expect(document.body.querySelector('[data-over-preview]')).toBeNull()
     vi.useRealTimers()
   })
+
+  it('ignores hover on outside InfoTips while another PopoverSurface is open, without blocking inside or unpinned tips', async () => {
+    function hoverMouse(el: Element) {
+      const ev = new MouseEvent('pointerover', { bubbles: true })
+      Object.defineProperty(ev, 'pointerType', { value: 'mouse' })
+      el.dispatchEvent(ev)
+    }
+
+    function Host() {
+      const [panelOpen, setPanelOpen] = useState(false)
+      const anchorRef = useRef<HTMLButtonElement>(null)
+      return (
+        <>
+          <button ref={anchorRef} type="button" onClick={() => setPanelOpen(true)}>
+            More tools
+          </button>
+          <InfoTip label="Outside tip">Outside text</InfoTip>
+          <InfoTip label="Second tip">Second text</InfoTip>
+          <PopoverSurface
+            open={panelOpen}
+            onClose={() => setPanelOpen(false)}
+            anchorRef={anchorRef}
+            anchorRect={rect(300, 100, 80, 32)}
+            role="group"
+            aria-label="More tools"
+          >
+            <InfoTip label="Inside tip">Inside text</InfoTip>
+          </PopoverSurface>
+        </>
+      )
+    }
+
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => root!.render(<Host />))
+
+    const openBtn = [...host.querySelectorAll('button')].find(
+      (b) => b.textContent === 'More tools',
+    )!
+    const outsideBtn = host.querySelector('button[aria-label="Outside tip"]') as HTMLButtonElement
+    const secondBtn = host.querySelector('button[aria-label="Second tip"]') as HTMLButtonElement
+    outsideBtn.getBoundingClientRect = () => rect(400, 300, 24, 24)
+    secondBtn.getBoundingClientRect = () => rect(450, 300, 24, 24)
+
+    await act(async () => openBtn.click())
+    const panel = document.body.querySelector('[role="group"][aria-label="More tools"]')!
+    expect(panel).toBeTruthy()
+
+    // Background InfoTip hover while More tools is open must NOT open or hijack Escape.
+    await act(async () => hoverMouse(outsideBtn))
+    expect(document.body.querySelector('[role="tooltip"]')).toBeNull()
+
+    // Hovering an InfoTip INSIDE the open PopoverSurface still works and closes first on Escape.
+    const insideBtn = panel.querySelector('button[aria-label="Inside tip"]') as HTMLButtonElement
+    insideBtn.getBoundingClientRect = () => rect(320, 140, 24, 24)
+    await act(async () => hoverMouse(insideBtn))
+    expect(document.body.querySelector('[role="tooltip"]')?.textContent).toContain('Inside text')
+
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(document.body.querySelector('[role="tooltip"]')).toBeNull()
+    expect(document.body.querySelector('[role="group"][aria-label="More tools"]')).toBeTruthy()
+
+    // Hovering outside again still stays suppressed, so Escape closes More tools.
+    await act(async () => hoverMouse(outsideBtn))
+    expect(document.body.querySelector('[role="tooltip"]')).toBeNull()
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(document.body.querySelector('[role="group"][aria-label="More tools"]')).toBeNull()
+
+    // With no blocking popover open, hovering between unpinned InfoTips works, while a pinned InfoTip blocks background hover.
+    await act(async () => hoverMouse(outsideBtn))
+    expect(document.body.querySelector('[role="tooltip"]')?.textContent).toContain('Outside text')
+    await act(async () => hoverMouse(secondBtn))
+    expect(document.body.querySelectorAll('[role="tooltip"]').length).toBe(2)
+
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    await act(async () => outsideBtn.click())
+    await act(async () => hoverMouse(secondBtn))
+    expect(document.body.querySelectorAll('[role="tooltip"]').length).toBe(1)
+    expect(document.body.querySelector('[role="tooltip"]')?.textContent).toContain('Outside text')
+
+    // Clean up pinned tooltip before testing submenu InfoTip hover.
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+
+    // Hovering an InfoTip inside a root-owned dismissible=false submenu still works.
+    function SubmenuHost() {
+      const rootBtn = useRef<HTMLButtonElement>(null)
+      const itemRef = useRef<HTMLButtonElement>(null)
+      return (
+        <>
+          <button ref={rootBtn} type="button">
+            Open root
+          </button>
+          <PopoverSurface
+            open
+            onClose={() => undefined}
+            anchorRef={rootBtn}
+            anchorRect={rect(100, 100, 80, 32)}
+            role="menu"
+          >
+            <button ref={itemRef} type="button" role="menuitem">
+              Parent item
+            </button>
+          </PopoverSurface>
+          <PopoverSurface
+            open
+            dismissible={false}
+            onClose={() => undefined}
+            anchorRef={itemRef}
+            anchorRect={rect(220, 100, 120, 48)}
+            role="menu"
+          >
+            <InfoTip label="Submenu tip">Submenu text</InfoTip>
+          </PopoverSurface>
+        </>
+      )
+    }
+
+    await act(async () => root!.render(<SubmenuHost />))
+    const subTipBtn = document.body.querySelector(
+      'button[aria-label="Submenu tip"]',
+    ) as HTMLButtonElement
+    subTipBtn.getBoundingClientRect = () => rect(240, 110, 24, 24)
+    await act(async () => hoverMouse(subTipBtn))
+    expect(document.body.querySelector('[role="tooltip"]')?.textContent).toContain('Submenu text')
+  })
 })
 
 describe('Dialog focus and toasts (shared lifecycle)', () => {

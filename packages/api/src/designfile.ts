@@ -2,7 +2,15 @@
 // `packages/api/src/demo/features/designs.ts`.
 
 import { strToU8, unzipSync, zipSync } from 'fflate'
-import { BUILTIN_PREFIX, designMediaIds, stripBrand, validateDesign } from './design'
+import {
+  BUILTIN_PREFIX,
+  canonicalizeDesign,
+  designMediaIds,
+  requiredDesignSchema,
+  stripBrand,
+  stripDefaultTextBox,
+  validateDesign,
+} from './design'
 import type { Design, DesignKind } from './types'
 
 export const FERRODESIGN_FORMAT = 'ferrodesign' as const
@@ -47,6 +55,8 @@ export interface FerrodesignManifest {
   name: string
   kind: DesignKind
   designs: number
+  schema_version?: number
+  abilities?: string[]
   files: Record<string, FerrodesignFileEntry>
 }
 
@@ -73,6 +83,10 @@ export interface BuildFerrodesignInput {
   preserveIds?: boolean
   /** Pictures, sounds and videos the designs use (by digest). Every library id must be here. */
   media?: readonly BundledMedia[]
+  /** Highest `Design.schema` across the pack's designs (optional manifest metadata). */
+  schemaVersion?: number
+  /** Capability slugs required to open/use the pack (optional manifest metadata). */
+  abilities?: readonly string[]
 }
 
 export interface BuiltFerrodesignArchive {
@@ -165,7 +179,7 @@ export function buildFerrodesignArchive(input: BuildFerrodesignInput): BuiltFerr
       )
     }
     // The Ferrocast mark belongs to built-in designs only: a copy leaves it behind.
-    const clean = stripBrand(source)
+    const clean = stripDefaultTextBox(stripBrand(source))
     const nextId = idMap.get(source.id) ?? source.id
     if (seenIds.has(nextId)) {
       throw new Error(`ferrodesign archive contains duplicate design id "${nextId}"`)
@@ -176,6 +190,7 @@ export function buildFerrodesignArchive(input: BuildFerrodesignInput): BuiltFerr
     clean.built_in = false
     clean.branded = false
     clean.pro = false
+    clean.schema = requiredDesignSchema(clean)
     if (clean.kind === 'theme') {
       const alertRef = clean.content.alert_design
       if (alertRef === null) {
@@ -191,7 +206,7 @@ export function buildFerrodesignArchive(input: BuildFerrodesignInput): BuiltFerr
     if (problem !== null) {
       throw new Error(`designs/${index + 1}.json (${clean.id}): ${problem}`)
     }
-    prepared.push(clean)
+    prepared.push(canonicalizeDesign(clean))
   }
 
   const unused = [...bundled.keys()].filter((id) => !usedMedia.has(id))
@@ -209,6 +224,8 @@ export function buildFerrodesignArchive(input: BuildFerrodesignInput): BuiltFerr
     name: input.name,
     kind: input.kind,
     designs: prepared.length,
+    ...(input.schemaVersion !== undefined ? { schema_version: input.schemaVersion } : {}),
+    ...(input.abilities !== undefined ? { abilities: [...input.abilities] } : {}),
     files: {},
   }
   const mediaEntries: Record<string, Uint8Array> = {}

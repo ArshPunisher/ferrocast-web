@@ -86,3 +86,74 @@ describe('alert headline contrast', () => {
     expect([...new Set(bad)]).toEqual([])
   })
 })
+
+// The eight character alerts have no pane: their words sit straight on the stream, held up by the
+// shipped dark outline on each look (`outline > 0` + `colors.outline`, rendered via `-webkit-text-stroke`
+// in Chromium & WebKit) together with the overlay's character halo (`apps/overlays/src/styles/design-graphics.css`).
+// Both keep white and light event words readable on white, Bright snow, green, blue and black backdrops.
+describe('character alerts: words read on white, black, green and blue', () => {
+  const OUTLINE = '#0b0c0f'
+  const BRIGHT_SNOW = '#eef4fb'
+  const alerts = BUILTINS.filter(
+    (d) =>
+      d.kind === 'alert' &&
+      Object.values(d.content.events).some((g) =>
+        g?.variations.some((v) => v.look.media.kind === 'graphic'),
+      ),
+  )
+  it('there are eight', () => expect(alerts).toHaveLength(8))
+  it.each(alerts.map((d) => [d.id, d] as const))('%s', (_id, d) => {
+    const bad: string[] = []
+    if (d.kind !== 'alert') return
+    const entries = [
+      ...Object.entries(d.content.events),
+      ...Object.entries(d.content.platform_events ?? {}).flatMap(([p, m]) =>
+        Object.entries(m ?? {}).map(([k, g]) => [`${p}.${k}`, g] as const),
+      ),
+    ]
+    for (const [key, group] of entries)
+      for (const v of group?.variations ?? []) {
+        const { text, highlight, plate: plateColor, outline } = v.look.colors
+        const hasPlate = v.look.plate !== false
+        const hasOutline = v.look.outline > 0
+        const hasShadow = v.look.shadow !== 'none'
+        if (!hasOutline && !hasPlate && !hasShadow) {
+          bad.push(`${key}: no outline, plate, or shadow for light backgrounds`)
+        }
+        if (hasPlate) {
+          for (const c of [text, highlight]) {
+            const r = contrast(c, plateColor)
+            if (r === null || r < 4.5)
+              bad.push(`${key}: ${c} on plate ${plateColor} is ${r?.toFixed(2)}:1`)
+          }
+        }
+        if (hasOutline) {
+          for (const [bgName, bgHex] of [
+            ['white', '#ffffff'],
+            ['Bright snow', BRIGHT_SNOW],
+          ] as const) {
+            const edge = contrast(outline, bgHex)
+            if (edge === null || edge < 7)
+              bad.push(`${key}: outline ${outline} on ${bgName} is ${edge?.toFixed(2)}:1`)
+          }
+        } else if (!hasPlate) {
+          bad.push(
+            `${key}: character look must ship outline > 0 when unplated (got ${v.look.outline})`,
+          )
+        }
+        for (const c of [text, highlight]) {
+          const against = (name: string, bg: string) => {
+            const r = contrast(c, bg)
+            if (r === null || r < 4.5) bad.push(`${key}: ${c} on ${name} is ${r?.toFixed(2)}:1`)
+          }
+          against('its outline', outline)
+          against('overlay halo', OUTLINE)
+          against('black', '#000000')
+        }
+        // The look's own outline colour is a dark one too, for light backdrops.
+        const dark = contrast(outline, '#ffffff')
+        if (dark === null || dark < 7) bad.push(`${key}: outline ${outline} is not dark`)
+      }
+    expect(bad).toEqual([])
+  })
+})

@@ -1,10 +1,10 @@
 // The designer's motion option tiles (entrance, text, exit...) are drawn with Sparky, the
 // Ferrocast bot, not a generic card with a coloured square (owner, 6 Dec, item 26).
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BUILTINS } from '@ferrocast/designs'
 import type { AlertDesign } from '@ferrocast/api'
-import { mountMotionSwatch } from '../src/design/motion-swatch'
+import { MAX_LIVE_SWATCHES, mountMotionSwatch, swatchTurns } from '../src/design/motion-swatch'
 
 const looks = () => {
   const d = BUILTINS.find((x) => x.id === 'builtin.sparky-cheers') as AlertDesign
@@ -12,7 +12,24 @@ const looks = () => {
 }
 
 let box: HTMLElement | null = null
+const realAnimate = Element.prototype.animate
+beforeEach(() => {
+  vi.useFakeTimers()
+  // happy-dom's animations cannot be cancelled; the swatches' own rounds need to.
+  ;(Element.prototype as unknown as { animate: unknown }).animate = function () {
+    return {
+      cancel() {},
+      pause() {},
+      play() {},
+      finish() {},
+      commitStyles() {},
+      effect: { getComputedTiming: () => ({ endTime: 0 }), getTiming: () => ({}) },
+    } as unknown as Animation
+  }
+})
 afterEach(() => {
+  ;(Element.prototype as unknown as { animate: unknown }).animate = realAnimate
+  vi.useRealTimers()
   box?.remove()
   box = null
 })
@@ -39,10 +56,56 @@ describe('motion swatches', () => {
     sw.destroy()
   })
 
-  it('Sparky is awake (the character starts still until it is told to run)', () => {
-    const { sw, root } = mount('in', 'slam')
-    expect(root.querySelector('.fa-graphic')?.classList.contains('on')).toBe(true)
+  it('an entrance tile for a look saved with a plain entrance (fade, pop) plays instead of throwing', () => {
+    // The designer lists the look's current entrance even when it is a 1.0 one with no 4.1 timing.
+    const { sw } = mount('in', 'fade')
+    expect(() => {
+      sw.start()
+      vi.advanceTimersByTime(5000)
+    }).not.toThrow()
     sw.destroy()
+  })
+
+  it('Sparky is awake while the tile plays and still while it rests', () => {
+    const { sw, root } = mount('in', 'slam')
+    const bot = root.querySelector('.fa-graphic')
+    // Not started (or waiting for its turn): the finished card, Sparky still.
+    expect(bot?.classList.contains('on')).toBe(false)
+    sw.start()
+    vi.advanceTimersByTime(500)
+    expect(bot?.classList.contains('on')).toBe(true)
+    sw.stop()
+    expect(bot?.classList.contains('on')).toBe(false)
+    sw.destroy()
+  })
+
+  it('tiles take turns: no more than the limit play at once, and a stopped tile gives its turn on', () => {
+    const tiles = Array.from({ length: MAX_LIVE_SWATCHES + 3 }, () => mount('in', 'slam'))
+    const boxes = tiles.map((t) => t.root)
+    for (const t of tiles) t.sw.start()
+    vi.advanceTimersByTime(500)
+    expect(swatchTurns()).toEqual({ playing: MAX_LIVE_SWATCHES, waiting: 3 })
+    const awake = () => boxes.filter((r) => r.querySelector('.fa-graphic.on')).length
+    expect(awake()).toBe(MAX_LIVE_SWATCHES)
+    // One scrolls out of view: its turn goes to the next in line.
+    tiles[0]!.sw.stop()
+    expect(swatchTurns()).toEqual({ playing: MAX_LIVE_SWATCHES, waiting: 2 })
+    expect(awake()).toBe(MAX_LIVE_SWATCHES)
+    // They all go (a tile that is destroyed while it waits leaves the queue too).
+    for (const t of tiles) t.sw.destroy()
+    expect(swatchTurns()).toEqual({ playing: 0, waiting: 0 })
+  })
+
+  it('with few tiles on screen every one plays all the time (nothing waits)', () => {
+    const a = mount('in', 'slam')
+    const b = mount('text', 'bounce')
+    a.sw.start()
+    b.sw.start()
+    vi.advanceTimersByTime(6000)
+    expect(swatchTurns().waiting).toBe(0)
+    expect(swatchTurns().playing).toBe(2)
+    a.sw.destroy()
+    b.sw.destroy()
   })
 
   it('the card has no coloured plate of the look behind the bot', () => {

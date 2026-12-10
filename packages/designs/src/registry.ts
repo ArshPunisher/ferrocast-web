@@ -93,6 +93,9 @@ import arenaLights from './themes/arena-lights'
 import codeRainCity from './themes/code-rain-city'
 import orbit from './themes/orbit'
 import deepSonar from './themes/deep-sonar'
+import cleanGlass from './themes/clean-glass'
+import solidMinimal from './themes/solid-minimal'
+import boldStreamer from './themes/bold-streamer'
 
 import sparkBuddy from './alerts/spark-buddy'
 import sparkBurst from './alerts/spark-burst'
@@ -193,6 +196,9 @@ export const BUILTINS: readonly Design[] = [
   codeRainCity,
   orbit,
   deepSonar,
+  cleanGlass,
+  solidMinimal,
+  boldStreamer,
   // 4.2: Ferrocast's own characters (Spark and Sparky), drawn by the overlay.
   sparkBuddy,
   sparkBurst,

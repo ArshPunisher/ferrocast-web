@@ -3,6 +3,8 @@
 // and the public pages linked in SOURCES. Neutral wording only: what each one does, no
 // verdicts. Ferrocast's column describes the current release (1.4: accounts, cloud mode, Pro).
 
+import { INTERNATIONAL } from './flags'
+
 /** `unknown`: not in the vendor's public docs, which is not the same as no. */
 export type Mark = 'yes' | 'partial' | 'no' | 'unknown' | 'info'
 export interface Cell {
@@ -75,7 +77,12 @@ export const COMPARE: Group[] = [
       },
       {
         topic: 'Paid plan',
-        ferrocast: c('info', 'Pro: ₹399 a month, cloud extras only'),
+        ferrocast: c(
+          'info',
+          INTERNATIONAL
+            ? 'Pro: ₹399 a month in India or US$13 a month elsewhere, cloud extras only'
+            : 'Pro: ₹399 a month in India, cloud extras only',
+        ),
         streamelements: c('info', 'None; future fees not announced'),
         streamlabs: c('info', 'Ultra: US$27 a month or US$189 a year'),
       },
@@ -146,7 +153,7 @@ export const COMPARE: Group[] = [
         topic: 'Chatbot',
         ferrocast: c(
           'yes',
-          'Runs on your PC, or in free cloud mode for Twitch and Kick; Pro adds YouTube from the cloud',
+          'Runs on your PC for free; Pro adds a cloud bot that runs with your PC off',
         ),
         streamelements: c('yes', 'Cloud bot with many modules'),
         streamlabs: c('yes', 'Cloudbot, runs 24/7'),

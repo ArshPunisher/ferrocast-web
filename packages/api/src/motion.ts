@@ -577,6 +577,10 @@ export function staggerFor(m: Motion, chars: number): number {
 }
 
 /** How long one 4.1 entrance step takes, design ms. */
+/** RGB glitch headline: one letter's own run, the random wait before it, and the share of a stagger step between letters. */
+export const RGB_LETTER_MS = 300
+export const RGB_JITTER_MS = 60
+export const RGB_STAGGER = 0.14
 export const QUICK_MS = 380
 /** The longest a 4.1 entrance may take until the last letter has landed, at any speed (real ms). */
 export const QUICK_TOTAL_MS = 1000
@@ -617,7 +621,7 @@ export function textLength(id: TextAnim, m: Motion, chars: number): number {
     case 'neon':
       return n * stg * 0.8 + 860
     case 'rgb':
-      return 580 + n * stg * 0.3
+      return RGB_LETTER_MS + RGB_JITTER_MS + n * stg * RGB_STAGGER
     case 'fade_up':
     case 'zoom_in':
     case 'flip_in':

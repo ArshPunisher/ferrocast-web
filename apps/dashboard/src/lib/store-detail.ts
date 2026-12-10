@@ -113,10 +113,12 @@ interface AlertLike {
 /** The tiles under "What you get": only what the pack really contains. */
 export function whatYouGet(item: StoreItem): GetTile[] {
   const d = item.preview.design as ThemeLike | AlertLike | { kind: string } | null | undefined
+  const assets = (item.assets ?? []).filter(
+    (a) => a.role === 'preview' && a.mime.startsWith('image/'),
+  )
   const tiles: GetTile[] = []
   const vertical =
-    item.tags.includes('vertical') ||
-    item.assets.some((a) => parse(a.name).orientation === 'vertical')
+    item.tags.includes('vertical') || assets.some((a) => parse(a.name).orientation === 'vertical')
   if (d?.kind === 'theme') {
     const t = d as ThemeLike
     const n = t.content.scenes.length
@@ -138,6 +140,31 @@ export function whatYouGet(item: StoreItem): GetTile[] {
       tiles.push({ icon: 'chat', title: 'Chat box', note: 'Matches the theme' })
     if (vertical)
       tiles.push({ icon: 'vertical', title: 'Vertical too', note: 'For Shorts and TikTok' })
+  } else if (item.kind === 'theme') {
+    const sceneKeys = shotsFor(assets, 'landscape')
+      .filter((s) => s.key !== 'alert')
+      .map((s) => SCENE_SHORT[s.key] ?? sceneLabel(s.key).toLowerCase())
+    const sceneCount = item.preview.scenes_hint ?? sceneKeys.length
+    if (sceneCount > 0) {
+      tiles.push({
+        icon: 'scenes',
+        title: `${sceneCount} ${sceneCount === 1 ? 'scene' : 'scenes'}`,
+        note: sceneKeys.length ? sceneNote(sceneKeys) : 'Ready-to-use scenes',
+      })
+    }
+    const hasAlerts =
+      item.preview.has_alerts ??
+      (item.alert_events.length > 0 || assets.some((a) => parse(a.name).key === 'alert'))
+    if (hasAlerts) {
+      const events = item.alert_events.map((e) => EVENT_LABEL[e as EventKey] ?? e)
+      tiles.push({
+        icon: 'alerts',
+        title: 'Alerts',
+        note: events.length ? listWords(events) : 'Follow, sub, tip and more',
+      })
+    }
+    if (vertical)
+      tiles.push({ icon: 'vertical', title: 'Vertical too', note: 'For Shorts and TikTok' })
   } else if (d?.kind === 'alert') {
     const events = Object.keys((d as AlertLike).content.events).map(
       (e) => EVENT_LABEL[e as EventKey] ?? e,
@@ -147,7 +174,16 @@ export function whatYouGet(item: StoreItem): GetTile[] {
       title: 'Alerts',
       note: events.length ? listWords(events) : 'Matches your stream',
     })
-    if (item.assets.some((a) => parse(a.name).orientation === 'vertical'))
+    if (vertical)
+      tiles.push({ icon: 'vertical', title: 'Vertical too', note: 'For Shorts and TikTok' })
+  } else if (item.kind === 'alert') {
+    const events = item.alert_events.map((e) => EVENT_LABEL[e as EventKey] ?? e)
+    tiles.push({
+      icon: 'alerts',
+      title: 'Alerts',
+      note: events.length ? listWords(events) : 'Follow, sub, tip and more',
+    })
+    if (vertical)
       tiles.push({ icon: 'vertical', title: 'Vertical too', note: 'For Shorts and TikTok' })
   } else if (item.kind === 'widget') {
     tiles.push({ icon: 'widget', title: 'Widget', note: 'Drop it into any scene' })

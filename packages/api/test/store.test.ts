@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   FerroClient,
+  isCatalogNotPublishedError,
+  newAlertDesign,
   parseFerrocastStoreLink,
   safeCreatorLinkUrl,
   storeApi,
+  storeInstalledPulledReason,
   storeNeedsAppText,
   type ApiError,
+  type Design,
 } from '../src'
 import { DEMO_TOKEN, DemoEngine } from '../src/demo'
 
@@ -324,5 +328,155 @@ describe('the demo Store’s themes (the Themes library grid)', () => {
     expect(cat.stale).toBe(false)
     demo.setStoreFault(null)
     expect((await store.catalog()).items.length).toBeGreaterThan(5)
+  })
+})
+
+describe('cloud store contract fields (Slice 5)', () => {
+  it('exposes source, refresh_error, core, schema_version, abilities, scenes_hint, and has_alerts without inventing pulled', async () => {
+    const { demo, store } = setup()
+    const fresh = await store.catalog()
+    expect(fresh.source).toBe('cloud')
+    expect(fresh.refresh_error).toBeNull()
+    expect('pulled' in fresh).toBe(false)
+    const aurora = fresh.items.find((i) => i.id === 'aurora-pulse')!
+    expect(aurora.core).toBe(false)
+    expect(aurora.schema_version).toBe(1)
+    expect(aurora.abilities).toEqual(['design.v1'])
+
+    // Community item without preview.design can expose scenes_hint and has_alerts.
+    demo.setStorePreviewHints('aurora-pulse', {
+      scenes_hint: 5,
+      has_alerts: true,
+      omitDesign: true,
+    })
+    const hinted = (await store.catalog()).items.find((i) => i.id === 'aurora-pulse')!
+    expect(hinted.preview.design).toBeUndefined()
+    expect(hinted.preview.scenes_hint).toBe(5)
+    expect(hinted.preview.has_alerts).toBe(true)
+
+    // Cache / bundled fallback returns 200 on fresh=false with refresh_error, while fresh=true errors.
+    demo.setStoreSource('cache', { code: 'store_unreachable', message: 'Offline.' })
+    const cached = await store.catalog(false)
+    expect(cached.source).toBe('cache')
+    expect(cached.refresh_error).toEqual({ code: 'store_unreachable', message: 'Offline.' })
+    expect(cached.items.length).toBeGreaterThan(0)
+    await expect(store.catalog(true)).rejects.toMatchObject({
+      status: 502,
+      code: 'store_unreachable',
+    })
+
+    demo.setStoreSource('bundled', {
+      code: 'store_unreachable',
+      message: 'The catalog server didn’t answer: it said 404 Not Found',
+    })
+    const bundled = await store.catalog(false)
+    expect(bundled.source).toBe('bundled')
+    expect(bundled.items).toEqual([])
+    expect(isCatalogNotPublishedError(bundled.refresh_error)).toBe(true)
+    expect(isCatalogNotPublishedError({ code: 'store_unreachable', message: 'timeout' })).toBe(
+      false,
+    )
+  })
+
+  it('refuses installing core: true items and enforces pulled tombstone semantics', async () => {
+    const { demo, store, client } = setup()
+    const coreAlert: Design = {
+      ...newAlertDesign('Core Alert'),
+      id: 'builtin.core-test',
+      built_in: true,
+      branded: true,
+      origin: { type: 'built_in', from: null },
+    }
+    demo.addCoreStoreItem(coreAlert)
+    const withCore = await store.catalog()
+    const coreItem = withCore.items.find((i) => i.id === 'builtin.core-test')!
+    expect(coreItem.core).toBe(true)
+    expect(coreItem.schema_version).toBe(1)
+    expect(coreItem.abilities).toEqual(['design.v1'])
+    await expect(store.install('builtin.core-test')).rejects.toMatchObject({
+      status: 409,
+      code: 'store_core_builtin',
+    })
+
+    // Install a community theme with an alert companion, activate it, then pull the pack.
+    const inst = await store.install('aurora-pulse')
+    const alertDesign = inst.designs.find((d) => d.kind === 'alert')!
+    await client.setActiveAlertDesign(alertDesign.id)
+
+    demo.pullStoreItem('aurora-pulse', 'Removed due to a display bug')
+    const afterPull = await store.catalog()
+    expect(afterPull.items.some((i) => i.id === 'aurora-pulse')).toBe(false)
+    expect('pulled' in afterPull).toBe(false)
+    const instRow = afterPull.installed.find((r) => r.item_id === 'aurora-pulse')!
+    expect(instRow.pulled_reason).toBe('Removed due to a display bug')
+    expect(instRow.update_available).toBe(false)
+    expect(storeInstalledPulledReason(instRow)).toBe('Removed due to a display bug')
+    expect(storeInstalledPulledReason({ pulled_reason: '' })).toBe(
+      'Removed from the Community Store',
+    )
+    expect(storeInstalledPulledReason({ pulled_reason: '   ' })).toBe(
+      'Removed from the Community Store',
+    )
+    expect(storeInstalledPulledReason({ pulled_reason: null })).toBeNull()
+    expect(storeInstalledPulledReason({})).toBeNull()
+
+    // Pulled pack cannot be installed, updated, or resolved via deep link.
+    await expect(store.install('aurora-pulse')).rejects.toMatchObject({
+      status: 410,
+      code: 'store_item_pulled',
+    })
+    await expect(store.update('aurora-pulse')).rejects.toMatchObject({
+      status: 410,
+      code: 'store_item_pulled',
+    })
+    await expect(store.resolveLink('ferrocast://store/install/aurora-pulse')).rejects.toMatchObject(
+      {
+        status: 410,
+        code: 'store_item_pulled',
+      },
+    )
+    // Active alert from pulled pack is cleared (or swapped to sparky-peeks when available).
+    expect((await client.activeAlertDesign()).design_id).toBeNull()
+
+    // Pulled pack can still be uninstalled cleanly, and cannot be restored via undo.
+    const removed = await store.uninstall('aurora-pulse')
+    expect(removed.action).toBe('uninstall')
+    expect((await store.installed()).installed).toEqual([])
+    expect((await store.installed()).last_undo).toBeNull()
+    await expect(store.undo(removed.undo.token)).rejects.toMatchObject({
+      status: 410,
+      code: 'store_item_pulled',
+    })
+  })
+
+  it('rejects unsafe Store CSS and canonicalizes valid Store CSS comments/escapes on install', async () => {
+    for (const [itemId, css] of [
+      ['aurora-pulse', 'a{background:u\\72l(https://x)}'],
+      ['aurora-pulse', 'a{background:url(data:image/png;/*);background:url(https://x);b:url(*/)}'],
+      ['aurora-pulse', 'a{/* unclosed'],
+      ['arcade-ticker-alert', 'a{background:u\\72l(https://x)}'],
+      [
+        'arcade-ticker-alert',
+        'a{background:url(data:image/png;/*);background:url(https://x);b:url(*/)}',
+      ],
+      ['arcade-ticker-alert', 'a{content:"/*";background:url(https://attacker.example/x);b:"*/"}'],
+    ] as const) {
+      const { demo, store } = setup()
+      demo.setStoreItemCss(itemId, css)
+      await expect(store.install(itemId), `${itemId}:${css}`).rejects.toMatchObject({
+        status: 422,
+        code: 'store_unsafe_package',
+      })
+    }
+
+    const { demo, store } = setup()
+    demo.setStoreItemCss('aurora-pulse', '/* note */.bullet::before{content:"\\2022"}')
+    const inst = await store.install('aurora-pulse')
+    const alertDesign = inst.designs.find((d) => d.kind === 'alert')
+    expect(alertDesign).toBeDefined()
+    if (alertDesign?.kind === 'alert') {
+      const lookCss = Object.values(alertDesign.content.events)[0]?.variations[0]?.look.css
+      expect(lookCss).toBe('.bullet::before{content:"•"}')
+    }
   })
 })

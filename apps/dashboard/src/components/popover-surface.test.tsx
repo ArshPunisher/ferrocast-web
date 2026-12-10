@@ -5,6 +5,7 @@ import {
   Dialog,
   PopoverSurface,
   getPreviewOverlays,
+  hasOpenPopoverOutside,
   resetPreviewOverlayRegistry,
   safeViewportBounds,
 } from '@ferrocast/ui'
@@ -512,5 +513,167 @@ describe('PopoverSurface', () => {
       ancestor.dispatchEvent(new Event('scroll'))
     })
     expect(onClose).toHaveBeenCalledWith('scroll')
+  })
+
+  it('tracks openPopoverStack synchronously on commit and respects dialog boundaries in hasOpenPopoverOutside', async () => {
+    const closeRoot = vi.fn()
+    const closeTop = vi.fn()
+    let setShowTop!: (v: boolean) => void
+    let setShowDlg!: (v: boolean) => void
+
+    function Host() {
+      const [showTop, _setShowTop] = useState(true)
+      const [showDlg, _setShowDlg] = useState(false)
+      setShowTop = _setShowTop
+      setShowDlg = _setShowDlg
+      const rootBtn = useRef<HTMLButtonElement>(null)
+      const topBtn = useRef<HTMLButtonElement>(null)
+      return (
+        <div>
+          <button ref={rootBtn} type="button">
+            Root
+          </button>
+          <button ref={topBtn} type="button">
+            Top
+          </button>
+          <button type="button" data-testid="outside">
+            Outside
+          </button>
+          <PopoverSurface
+            open
+            onClose={closeRoot}
+            anchorRef={rootBtn}
+            anchorRect={rect(100, 100, 80, 32)}
+            role="group"
+            aria-label="Root"
+          >
+            <button type="button">Root item</button>
+          </PopoverSurface>
+          <PopoverSurface
+            open={showTop}
+            onClose={closeTop}
+            anchorRef={topBtn}
+            anchorRect={rect(200, 100, 80, 32)}
+            role="menu"
+            aria-label="Top"
+          >
+            <button type="button" role="menuitem">
+              Top item
+            </button>
+          </PopoverSurface>
+          <Dialog open={showDlg} onClose={() => undefined} title="Modal">
+            <button type="button" data-testid="inside-dialog">
+              In dialog
+            </button>
+          </Dialog>
+        </div>
+      )
+    }
+
+    const container = document.body.appendChild(document.createElement('div'))
+    root = createRoot(container)
+    await act(async () => root!.render(<Host />))
+
+    const outside = container.querySelector('[data-testid="outside"]')!
+    expect(hasOpenPopoverOutside(outside)).toBe(true)
+
+    await act(async () => setShowTop(false))
+    expect(document.body.querySelector('[role="menu"][aria-label="Top"]')).toBeNull()
+    expect(hasOpenPopoverOutside(outside)).toBe(true)
+
+    // Removing the top popover immediately frees Escape for the underlying popover.
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(closeRoot).toHaveBeenCalledWith('escape')
+    expect(closeTop).not.toHaveBeenCalled()
+
+    // A body popover does not block targets inside an open modal dialog layer.
+    await act(async () => setShowDlg(true))
+    const inDialog = container.querySelector('[data-testid="inside-dialog"]')!
+    expect(hasOpenPopoverOutside(inDialog)).toBe(false)
+  })
+
+  it('tracks closeOnEscape=false hover blockers independently of Escape and recognizes dismissible=false submenus via anchor chain', async () => {
+    const closeRoot = vi.fn()
+    const closeNoEsc = vi.fn()
+
+    function Host({ showNoEsc = false }: { showNoEsc?: boolean }) {
+      const rootBtn = useRef<HTMLButtonElement>(null)
+      const itemRef = useRef<HTMLButtonElement>(null)
+      const noEscBtn = useRef<HTMLButtonElement>(null)
+      return (
+        <div>
+          <button ref={rootBtn} type="button">
+            Root
+          </button>
+          <button ref={noEscBtn} type="button">
+            NoEsc
+          </button>
+          <button type="button" data-testid="bg">
+            Background
+          </button>
+          <PopoverSurface
+            open
+            onClose={closeRoot}
+            anchorRef={rootBtn}
+            anchorRect={rect(100, 100, 80, 32)}
+            role="menu"
+            aria-label="Root"
+          >
+            <button ref={itemRef} type="button" role="menuitem">
+              Has sub
+            </button>
+          </PopoverSurface>
+          <PopoverSurface
+            open={!showNoEsc}
+            dismissible={false}
+            onClose={() => undefined}
+            anchorRef={itemRef}
+            anchorRect={rect(220, 100, 80, 32)}
+            role="menu"
+            aria-label="Submenu"
+          >
+            <button type="button" data-testid="sub-target">
+              Sub target
+            </button>
+          </PopoverSurface>
+          <PopoverSurface
+            open={showNoEsc}
+            closeOnEscape={false}
+            onClose={closeNoEsc}
+            anchorRef={noEscBtn}
+            anchorRect={rect(320, 100, 80, 32)}
+            role="group"
+            aria-label="NoEscape"
+          >
+            <button type="button" data-testid="noesc-target">
+              Panel target
+            </button>
+          </PopoverSurface>
+        </div>
+      )
+    }
+
+    const container = document.body.appendChild(document.createElement('div'))
+    root = createRoot(container)
+    await act(async () => root!.render(<Host showNoEsc={false} />))
+
+    const bg = container.querySelector('[data-testid="bg"]')!
+    const subTarget = document.body.querySelector('[data-testid="sub-target"]')!
+    expect(hasOpenPopoverOutside(subTarget)).toBe(false)
+    expect(hasOpenPopoverOutside(bg)).toBe(true)
+
+    await act(async () => root!.render(<Host showNoEsc />))
+    const panelTarget = document.body.querySelector('[data-testid="noesc-target"]')!
+    expect(hasOpenPopoverOutside(panelTarget)).toBe(false)
+    expect(hasOpenPopoverOutside(bg)).toBe(true)
+
+    // Escape still reaches Root because the closeOnEscape=false panel does not claim Escape.
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(closeRoot).toHaveBeenCalledWith('escape')
+    expect(closeNoEsc).not.toHaveBeenCalled()
   })
 })

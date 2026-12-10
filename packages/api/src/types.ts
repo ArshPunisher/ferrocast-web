@@ -199,9 +199,18 @@ export interface CustomField {
   label: string
   type: CustomFieldKind
   default: CustomFieldValue
-  min?: number
-  max?: number
+  min?: number | null
+  max?: number | null
   options?: string[]
+}
+
+/** Custom HTML/CSS + schema-driven fields attached to any scene widget or layer (`config.custom`). */
+export interface WidgetCustom {
+  enabled?: boolean
+  html?: string
+  css?: string
+  fields?: CustomField[]
+  field_values?: Record<string, CustomFieldValue>
 }
 
 export interface AlertAnim {
@@ -629,6 +638,10 @@ export interface ChannelTotalsResponse {
   totals: ChannelTotals
 }
 
+export type WidgetShadow = 'none' | 'soft' | 'strong'
+export type WidgetAnim =
+  'none' | 'fade' | 'slide_up' | 'slide_down' | 'slide_left' | 'slide_right' | 'pop' | 'zoom'
+
 /** How a widget design styles a live widget (`config.style`, API.md §4 Overlays). */
 export interface WidgetStyle {
   variant?: string
@@ -642,12 +655,29 @@ export interface WidgetStyle {
   font_size?: number
   uppercase?: boolean
   brand?: BrandSpot
+  bar_height?: number
+  border_width?: number
+  border?: string
+  shadow?: WidgetShadow
+  shadow_color?: string
+  outline_width?: number
+  outline?: string
+  title_font?: string
+  title_color?: string
+  title_size?: number
+  value_font?: string
+  value_color?: string
+  value_size?: number
+  enter?: WidgetAnim
+  exit?: WidgetAnim
+  anim_ms?: number
 }
 /** Present on any live widget that a widget design styled. */
 export interface StyledConfig {
   style?: WidgetStyle
   design_id?: string
   branded?: boolean
+  custom?: WidgetCustom | null
 }
 
 export type LayerType =
@@ -661,6 +691,7 @@ export interface LayerAnim {
 interface LayerBase {
   anim?: LayerAnim
   css?: string
+  custom?: WidgetCustom | null
 }
 /** A silhouette a shape layer is cut to (design library, API-REQUESTS R20). */
 export type ShapeClip =
@@ -1120,6 +1151,9 @@ export type PlayableSound =
 export type LegacySound = 'chime' | 'coin' | 'whoosh' | 'boing' | 'bass'
 export type BuiltinSound = 'none' | PlayableSound | LegacySound
 export type BrandSpot = 'corner' | 'divider' | 'watermark' | 'notch' | 'badge' | 'edge'
+export type TextWidth = 'narrow' | 'normal' | 'wide'
+export type TextLines = 1 | 2 | 3
+export type DesignSchema = 1 | 2 | 3 | 4 | 5
 /** Ferrocast's own drawn characters an alert look may show (`media.graphic`). */
 export type GraphicId =
   | 'spark-buddy'
@@ -1160,6 +1194,10 @@ export interface AlertLook {
   offsets: { text_x: number; text_y: number; media_x: number; media_y: number }
   title: string
   body: string
+  /** 4.2: width cap for the headline box (`"normal"` default, omitted when default; non-default bumps schema to 5). */
+  text_width?: TextWidth | undefined
+  /** 4.2: maximum headline lines before ellipsis (`2` default, omitted when default; non-default bumps schema to 5). */
+  text_lines?: TextLines | undefined
   font: {
     family: string
     source: 'bundled' | 'google' | 'system'
@@ -1235,7 +1273,7 @@ export interface WidgetContent {
 }
 
 interface DesignBase {
-  schema: 1 | 2 | 3 | 4
+  schema: DesignSchema
   id: string
   name: string
   description: string

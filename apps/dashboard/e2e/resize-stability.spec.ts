@@ -220,38 +220,44 @@ test.describe('Studio CSS layout and resize stability', () => {
     expect(await putCount(page)).toBe(1)
 
     // Test fc://preview-live-resize equal seq active:false + trailing grace absorption (F2).
+    // A window resize 180 ms into the 350 ms grace window is absorbed: no still goes up and
+    // nothing hides the live picture. The grace window opens when the app handles active:false,
+    // so the events and the resize go out in one page task, timed by the page's own clock: a
+    // Playwright round trip between them took long enough on CI WebKit (10 Dec) to land the
+    // resize after the window, which is a different case.
     await page.evaluate(() => {
       const w = window as unknown as { __previewPuts?: PreviewReqLog[] }
       if (w.__previewPuts) w.__previewPuts.length = 0
-      window.dispatchEvent(
-        new CustomEvent('fc://preview-live-resize', {
-          detail: { active: true, reason: 'window', seq: 9, scale: 1 },
-        }),
-      )
-      window.dispatchEvent(
-        new CustomEvent('fc://preview-live-resize', {
-          detail: { active: false, reason: 'window', seq: 9, scale: 1 },
-        }),
-      )
     })
-    // A window resize 180 ms into the 350 ms grace window is absorbed: no still goes up and
-    // nothing hides the live picture. The page fires it from its own clock (a Playwright round
-    // trip takes seconds on a slow CI browser and would land after the window, which is a
-    // different case) and reads the still in the same task, right after the app has handled it.
-    const stillRightAfterResize = await page.evaluate(
+    const after = await page.evaluate(
       () =>
-        new Promise<boolean>((resolve) => {
+        new Promise<{ still: boolean; ms: number }>((resolve) => {
+          window.dispatchEvent(
+            new CustomEvent('fc://preview-live-resize', {
+              detail: { active: true, reason: 'window', seq: 9, scale: 1 },
+            }),
+          )
+          window.dispatchEvent(
+            new CustomEvent('fc://preview-live-resize', {
+              detail: { active: false, reason: 'window', seq: 9, scale: 1 },
+            }),
+          )
+          const t0 = performance.now()
           window.setTimeout(() => {
             window.dispatchEvent(new Event('resize'))
-            resolve(
-              Boolean(
+            resolve({
+              still: Boolean(
                 document.querySelector<HTMLElement>('[data-canvas-box]')?.style.backgroundImage,
               ),
-            )
+              ms: performance.now() - t0,
+            })
           }, 180)
         }),
     )
-    expect(stillRightAfterResize).toBe(false)
+    // The case under test is a resize inside the window; say so plainly if the page was too
+    // starved to fire it there.
+    expect(after.ms, 'the resize fired inside the 350 ms grace window').toBeLessThan(350)
+    expect(after.still).toBe(false)
     await frames(page, 3)
     expect(await hasStill(page)).toBe(false)
     const hiddenPuts = await page.evaluate(() => {

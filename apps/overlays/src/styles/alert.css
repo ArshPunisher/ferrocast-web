@@ -396,3 +396,14 @@
 .al.is-paused * {
   animation-play-state: paused !important;
 }
+
+.al[data-motion='static'] .al-inner,
+.al[data-motion='static'] .al-spikes,
+.al[data-motion='static'] .al-magnet,
+.al[data-motion='static'] .al-title,
+.al[data-motion='static'] .al-body,
+.al[data-motion='static'] .al-media,
+.al[data-motion='static'] * {
+  animation: none !important;
+  transition: none !important;
+}

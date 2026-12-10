@@ -11,3 +11,6 @@ apps/video/out/
 .env.*
 .playwright-cli/
 .coderabbit/
+tools/out/
+dist-intl/
+dist-india/

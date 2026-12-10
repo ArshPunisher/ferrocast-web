@@ -35,9 +35,9 @@ test.describe('Themes library', () => {
     )
     await expect(card(page, 'Tracer Grid')).toBeVisible()
     await expect(card(page, 'Forge')).toBeVisible()
-    // 39 built-ins and 7 Store themes in the demo; the tab's number is the library's.
-    await expect(grid(page).locator('> article')).toHaveCount(46)
-    await expect(page.getByRole('link', { name: /^Themes 46/ })).toBeVisible()
+    // 42 built-ins and 7 Store themes in the demo; the tab's number is the library's.
+    await expect(grid(page).locator('> article')).toHaveCount(49)
+    await expect(page.getByRole('link', { name: /^Themes 49/ })).toBeVisible()
     await expect(card(page, 'Tracer Grid').getByRole('button', { name: 'Install' })).toBeVisible()
     await expect(card(page, 'Forge').getByRole('button', { name: 'Use theme' })).toBeVisible()
     await expect(card(page, 'Forge').getByText('Built-in')).toBeVisible()
@@ -88,7 +88,7 @@ test.describe('Themes library', () => {
     await search.fill('zzz-nothing')
     await expect(page.getByText('Nothing matches these filters')).toBeVisible()
     await page.getByRole('button', { name: 'Clear filters' }).click()
-    await expect(grid(page).locator('> article')).toHaveCount(46)
+    await expect(grid(page).locator('> article')).toHaveCount(49)
     // Sort: Featured is first; Most used is there because the Store gives install counts.
     const sort = page.getByLabel('Sort by')
     await expect(sort.locator('option')).toHaveText(['Featured', 'Most used', 'Newest', 'Name'])
@@ -195,7 +195,7 @@ test.describe('Themes library states', () => {
     await expect(page.getByTestId('themes-store-empty')).toHaveText(
       'More themes arrive here without an app update.',
     )
-    await expect(grid(page).locator('> article')).toHaveCount(39)
+    await expect(grid(page).locator('> article')).toHaveCount(42)
     await expect(page.getByTestId('themes-offline')).toHaveCount(0)
     // No install counts from the Store, so no "Most used".
     await expect(page.getByLabel('Sort by').locator('option')).toHaveText([
@@ -221,7 +221,7 @@ test.describe('Themes library states', () => {
     await reopen(page)
     const bar = page.getByTestId('themes-offline')
     await expect(bar).toContainText('can’t be reached')
-    await expect(grid(page).locator('> article')).toHaveCount(39)
+    await expect(grid(page).locator('> article')).toHaveCount(42)
     await expect(page.getByTestId('themes-store-empty')).toHaveCount(0)
     await demo(page, `(d) => d.setStoreFault(null)`)
     await bar.getByRole('button', { name: 'Try again' }).click()
@@ -276,4 +276,100 @@ test.describe('Themes library accessibility', () => {
       await check('offline')
     })
   }
+
+  test('4.2 cloud store: dedupes core items, shows hints, cached notice, and pulled warning + keyboard Uninstall', async ({
+    page,
+  }) => {
+    await open(page, 'designs')
+    await expect(card(page, 'Tracer Grid')).toBeVisible()
+
+    // Inject core item + slim hints (omitting preview.design).
+    await page.evaluate(async () => {
+      const d = window.__ferrocastDemo!
+      const res = await d.fetch('/api/v1/designs', {
+        headers: { authorization: 'Bearer demo-session' },
+      })
+      const list = (await res.json()) as { id: string }[]
+      const forge = list.find((x) => x.id === 'builtin.forge')!
+      d.addCoreStoreItem(forge as never)
+      d.setStorePreviewHints('tracer-grid', {
+        scenes_hint: 5,
+        has_alerts: true,
+        omitDesign: true,
+      })
+    })
+    await reopen(page)
+    await expect(
+      grid(page).getByRole('heading', { name: 'Forge', exact: true, level: 3 }),
+    ).toHaveCount(1)
+    await expect(card(page, 'Tracer Grid')).toContainText('5 scenes + alerts')
+
+    // Previewing an uninstalled slim theme (preview.design omitted) opens StoreDetailModal and does not freeze hover previews.
+    await card(page, 'Tracer Grid').getByRole('button', { name: 'Preview' }).click()
+    const detail = page.getByTestId('store-item-detail')
+    await expect(detail).toBeVisible()
+    await expect(detail.getByText('5 scenes')).toBeVisible()
+    await expect(detail.getByRole('button', { name: 'Install', exact: true })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(detail).toBeHidden()
+    await card(page, 'Forge').hover()
+    await expect(card(page, 'Forge').locator('[data-live="true"]')).toHaveCount(1)
+    await page.mouse.move(2, 2)
+
+    // Install, pull, verify warning banner + card + Preview sheet + keyboard Uninstall.
+    await card(page, 'Tracer Grid').getByRole('button', { name: 'Install' }).click()
+    await expect(card(page, 'Tracer Grid').getByText('Installed', { exact: true })).toBeVisible()
+    await demo(page, `(d) => d.pullStoreItem('tracer-grid', 'Removed due to a rendering bug')`)
+    await reopen(page)
+
+    const banner = page.getByTestId('themes-pulled-banner')
+    await expect(banner).toBeVisible()
+    await expect(banner).toContainText('Tracer Grid')
+    await expect(banner).toContainText('Removed due to a rendering bug')
+    const c = card(page, 'Tracer Grid')
+    await expect(c.getByText('Removed', { exact: true })).toBeVisible()
+    await expect(c.getByTestId('theme-pulled-warning-tracer-grid')).toContainText(
+      'Removed due to a rendering bug',
+    )
+    await expect(c.getByRole('button', { name: 'Use theme' })).toHaveCount(0)
+
+    await c.getByRole('button', { name: 'Preview' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Tracer Grid' })
+    await expect(sheet.getByTestId('theme-sheet-warning')).toContainText(
+      'Removed due to a rendering bug',
+    )
+    await expect(sheet.getByRole('button', { name: 'Use theme' })).toHaveCount(0)
+    const sheetUninstall = sheet.getByRole('button', { name: 'Uninstall' })
+    await sheetUninstall.focus()
+    await page.keyboard.press('Enter')
+    await expect(sheet).toBeHidden()
+    await expect(banner).toHaveCount(0)
+    await expect(card(page, 'Tracer Grid')).toHaveCount(0)
+
+    // Cached fallback notice keeps cached themes visible and recovers on Try again.
+    await page.evaluate(() => {
+      window.__ferrocastDemo?.setStoreSource('cache', {
+        code: 'store_unreachable',
+        message: 'Offline.',
+      })
+    })
+    await reopen(page)
+    const offlineBar = page.getByTestId('themes-offline')
+    await expect(offlineBar).toContainText('cached Store themes')
+    await expect(card(page, 'Aurora Pulse')).toBeVisible()
+
+    const r = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .exclude('[data-overlay-preview]')
+      .analyze()
+    expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual(
+      [],
+    )
+
+    await page.evaluate(() => {
+      window.__ferrocastDemo?.setStoreSource('cloud', null)
+    })
+    await offlineBar.getByRole('button', { name: 'Try again' }).click()
+    await expect(offlineBar).toHaveCount(0)
+  })
 })

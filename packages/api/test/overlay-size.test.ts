@@ -215,7 +215,10 @@ describe('demo engine POST /overlays with a size and a copy', () => {
       expect(w.x + w.w).toBeLessThanOrEqual(1080)
       expect(w.y + w.h).toBeLessThanOrEqual(1920)
     }
-    expect(o.widgets.find((w) => w.kind === 'chat')?.w).toBe(292)
+    const chat = o.widgets.find((w) => w.kind === 'chat')!
+    expect(chat.w).toBe(292)
+    expect(chat.config.theme).toBe('daylight')
+    expect((chat.config as { style?: unknown }).style).toEqual({ variant: 'clean_glass' })
     demo.dispose()
   })
 

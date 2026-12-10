@@ -529,6 +529,27 @@ test.describe('Unified Overlays & Native Preview Hole Registry', () => {
     await expect(moreBtn).toBeFocused()
   })
 
+  test('background InfoTip hover does not open over More tools or block Escape (1024x600)', async ({
+    page,
+  }) => {
+    await openDesktopStudio(page, 1024, 600)
+    await settled(page)
+
+    const moreBtn = page.getByRole('button', { name: 'More tools' })
+    await expect(moreBtn).toBeVisible()
+    await moreBtn.click()
+    const morePanel = page.getByRole('group', { name: 'More tools' })
+    await assertOverlayFullyVisible(morePanel)
+
+    const guidesTip = page.getByRole('button', { name: 'About the guides' })
+    await expect(guidesTip).toBeVisible()
+    await guidesTip.hover()
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
+
+    await page.keyboard.press('Escape')
+    await expect(morePanel).toHaveCount(0)
+  })
+
   test('dynamic dialog height growth updates fc:preview-overlays via ResizeObserver (F1)', async ({
     page,
   }) => {

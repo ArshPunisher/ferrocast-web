@@ -56,6 +56,8 @@ function makeDesk({
   ],
   tallAudio = [],
   apiOverrides = {},
+  adding = 'mic',
+  inputs = [{ id: 'coreaudio_input_capture', name: 'Audio Input Capture' }],
 }: {
   canvas?: 'main' | 'vertical'
   scene?: string
@@ -64,6 +66,8 @@ function makeDesk({
   wideAudio?: EngineAudio[]
   tallAudio?: EngineAudio[]
   apiOverrides?: Record<string, unknown>
+  adding?: string
+  inputs?: { id: string; name: string }[]
 } = {}) {
   const refresh = vi.fn()
   const select = vi.fn()
@@ -111,7 +115,7 @@ function makeDesk({
     },
     kinds: {
       data: {
-        inputs: [{ id: 'coreaudio_input_capture', name: 'Audio Input Capture' }],
+        inputs,
         filters: [],
         transitions: [],
         encoders: [],
@@ -125,7 +129,7 @@ function makeDesk({
     prefs: { data: null, error: null, loading: false, reload: vi.fn(), set: vi.fn() },
     refresh,
     select,
-    adding: 'mic',
+    adding,
     setAdding,
   } as unknown as Desk
   return { desk, api, refresh, select, setAdding }
@@ -172,7 +176,7 @@ afterEach(async () => {
 })
 
 async function mountAdd(desk: Desk) {
-  useLive.setState({ conn: { client: {} } as never })
+  useLive.setState({ conn: { client: { request: vi.fn(async () => ({ image: null })) } } as never })
   const host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
   await act(async () => {
@@ -453,5 +457,303 @@ describe('AddSourceDialog when a mic or sound device already is a source', () =>
     await act(async () => yetiBtn!.click())
     await flushMicrotasks()
     expect(api.addExisting).toHaveBeenCalledWith('Vertical', 'Blue Yeti')
+  })
+})
+
+describe('AddSourceDialog Video device with paired sound', () => {
+  const VIDEO_OPTIONS = [
+    {
+      key: 'device',
+      label: 'Device',
+      kind: 'list',
+      visible: true,
+      choices: ['Owl 4K PRO Camera'],
+      values: ['0xowl-cam'],
+    },
+  ]
+
+  const OWL_MIC_OPTIONS = [
+    {
+      key: 'device_id',
+      label: 'Device',
+      kind: 'list',
+      visible: true,
+      choices: ['Default', 'Owl 4K PRO Camera'],
+      values: ['default', 'owl-mic-id'],
+    },
+  ]
+
+  function makeCameraSetup(
+    over: {
+      sources?: EngineSourceUse[]
+      settingsByName?: Record<string, Record<string, unknown>>
+      wideAudio?: EngineAudio[]
+      apiOverrides?: Record<string, unknown>
+    } = {},
+  ) {
+    const collectionSources: EngineSourceUse[] = [...(over.sources ?? [])]
+    const settingsByName: Record<string, Record<string, unknown>> = {
+      ...(over.settingsByName ?? {}),
+    }
+    const takenNames = new Set(['Main', 'Vertical', ...collectionSources.map((s) => s.name)])
+    let nextId = 10
+
+    const addSource = vi.fn(
+      async (sc: string, s: { kind: string; name: string; settings?: Record<string, unknown> }) => {
+        if (takenNames.has(s.name)) {
+          throw new ApiError(
+            409,
+            'studio_name_taken',
+            `"${s.name}" is taken: pick another name.`,
+            'Scenes and sources share one set of names.',
+          )
+        }
+        takenNames.add(s.name)
+        collectionSources.push({ kind: s.kind, name: s.name, scenes: [sc] })
+        settingsByName[s.name] = { ...(s.settings ?? {}) }
+        return {
+          item: { id: nextId++, name: s.name },
+          settings: settingsByName[s.name],
+          reused: false,
+        }
+      },
+    )
+
+    const { desk, api, refresh, select, setAdding } = makeDesk({
+      canvas: 'main',
+      scene: 'Main',
+      adding: 'camera',
+      inputs: [
+        { id: 'av_capture_input_v2', name: 'Video Capture Device' },
+        { id: 'coreaudio_input_capture', name: 'Audio Input Capture' },
+      ],
+      sources: collectionSources,
+      settingsByName,
+      wideAudio: over.wideAudio ?? [],
+      apiOverrides: {
+        sources: vi.fn(async () => [...collectionSources]),
+        settings: vi.fn(async (name: string) => settingsByName[name] ?? {}),
+        options: vi.fn(async (kind: string) =>
+          kind === 'av_capture_input_v2' ? VIDEO_OPTIONS : OWL_MIC_OPTIONS,
+        ),
+        defaults: vi.fn(async (kind: string) =>
+          kind === 'av_capture_input_v2' ? { device: '' } : { device_id: 'default' },
+        ),
+        addSource,
+        ...over.apiOverrides,
+      },
+    })
+    return { desk, api, collectionSources, addSource, refresh, select, setAdding }
+  }
+
+  it('adds both the camera and its paired audio source when camera and mic share the same device name', async () => {
+    const { desk, api, collectionSources, addSource, setAdding } = makeCameraSetup()
+    await mountAdd(desk)
+
+    await act(async () => btn(/Owl 4K PRO Camera/)!.click())
+    await flushMicrotasks()
+
+    const soundLabel = [...document.querySelectorAll('label')].find((l) =>
+      l.textContent?.includes('With its sound (Owl 4K PRO Camera)'),
+    )
+    expect(soundLabel).toBeDefined()
+    const soundSwitch = document.getElementById(
+      soundLabel!.getAttribute('for')!,
+    ) as HTMLButtonElement | null
+    expect(soundSwitch).not.toBeNull()
+    expect(soundSwitch!.getAttribute('aria-checked')).toBe('false')
+    await act(async () => soundSwitch!.click())
+    expect(soundSwitch!.getAttribute('aria-checked')).toBe('true')
+
+    await act(async () => btn('Add')!.click())
+    await flushMicrotasks()
+
+    expect(addSource).toHaveBeenCalledTimes(2)
+    expect(collectionSources).toEqual([
+      { kind: 'av_capture_input_v2', name: 'Owl 4K PRO Camera', scenes: ['Main'] },
+      { kind: 'coreaudio_input_capture', name: 'Owl 4K PRO Camera 2', scenes: ['Main'] },
+    ])
+    expect(api.setAudio).toHaveBeenCalledWith('Owl 4K PRO Camera 2', {
+      monitor: 'me_and_stream',
+    })
+    expect(currentToasts().filter((t) => t.tone === 'error')).toHaveLength(0)
+    expect(currentToasts().filter((t) => t.tone === 'ok')).toHaveLength(1)
+    expect(setAdding).toHaveBeenCalledWith(null)
+  })
+
+  async function pickOwlAndEnableSound() {
+    await act(async () => btn(/Owl 4K PRO Camera/)!.click())
+    await flushMicrotasks()
+    const soundLabel = [...document.querySelectorAll('label')].find((l) =>
+      l.textContent?.includes('With its sound (Owl 4K PRO Camera)'),
+    )
+    const soundSwitch = document.getElementById(
+      soundLabel!.getAttribute('for')!,
+    ) as HTMLButtonElement
+    await act(async () => soundSwitch.click())
+    await act(async () => btn('Add')!.click())
+    await flushMicrotasks()
+  }
+
+  it('still picks a free sound name when api.sources returns a stale snapshot or the base name was already taken', async () => {
+    const { desk, addSource, collectionSources } = makeCameraSetup({
+      sources: [{ kind: 'image_source', name: 'Owl 4K PRO Camera', scenes: ['Main'] }],
+      apiOverrides: {
+        // Stale snapshot: never reflects newly added camera before sound is added.
+        sources: vi.fn(async () => [
+          { kind: 'image_source', name: 'Owl 4K PRO Camera', scenes: ['Main'] },
+        ]),
+      },
+    })
+    await mountAdd(desk)
+    await pickOwlAndEnableSound()
+
+    expect(addSource).toHaveBeenCalledTimes(2)
+    expect(collectionSources.map((s) => [s.kind, s.name])).toEqual([
+      ['image_source', 'Owl 4K PRO Camera'],
+      ['av_capture_input_v2', 'Owl 4K PRO Camera 2'],
+      ['coreaudio_input_capture', 'Owl 4K PRO Camera 3'],
+    ])
+  })
+
+  it('reuses an existing matching mic from another scene and ignores mics whose settings fail to load', async () => {
+    const { desk, api, addSource } = makeCameraSetup({
+      sources: [
+        { kind: 'coreaudio_input_capture', name: 'Broken Mic', scenes: ['Main'] },
+        { kind: 'coreaudio_input_capture', name: 'Owl Mic Elsewhere', scenes: ['Other'] },
+      ],
+      settingsByName: {
+        'Owl Mic Elsewhere': { device_id: 'owl-mic-id' },
+      },
+      apiOverrides: {
+        settings: vi.fn(async (name: string) => {
+          if (name === 'Broken Mic') throw new Error('offline')
+          return name === 'Owl Mic Elsewhere' ? { device_id: 'owl-mic-id' } : {}
+        }),
+      },
+    })
+    await mountAdd(desk)
+    await pickOwlAndEnableSound()
+
+    expect(addSource).toHaveBeenCalledTimes(1)
+    expect(api.addExisting).toHaveBeenCalledWith('Main', 'Owl Mic Elsewhere')
+    expect(currentToasts().filter((t) => t.tone === 'error')).toHaveLength(0)
+  })
+
+  it('shows an error toast with what failed and what to do instead of silently failing when adding the sound source fails', async () => {
+    const { desk, select, refresh, setAdding } = makeCameraSetup({
+      apiOverrides: {
+        addSource: vi.fn(async (sc: string, s: { kind: string; name: string }) => {
+          if (s.kind === 'coreaudio_input_capture') {
+            throw new ApiError(422, 'studio_failed', 'Mic device is busy.', 'Close Zoom and retry.')
+          }
+          return { item: { id: 77, name: s.name }, settings: {}, reused: false }
+        }),
+      },
+    })
+    await mountAdd(desk)
+    await pickOwlAndEnableSound()
+
+    expect(select).toHaveBeenCalledWith(77)
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(setAdding).toHaveBeenCalledWith(null)
+    expect(currentToasts().filter((t) => t.tone === 'ok')).toHaveLength(0)
+    const errs = currentToasts().filter((t) => t.tone === 'error')
+    expect(errs).toHaveLength(1)
+    expect(errs[0]!.message).toContain('Owl 4K PRO Camera')
+    expect(errs[0]!.message).toContain('sound')
+    expect(errs[0]!.hint).toContain('Mic device is busy.')
+    expect(errs[0]!.hint).toContain('Sound → Microphone')
+  })
+
+  it('shows an error toast if monitoring fails after the sound source was added', async () => {
+    const { desk, collectionSources, setAdding } = makeCameraSetup({
+      apiOverrides: {
+        setAudio: vi.fn(async () => {
+          throw new ApiError(422, 'studio_failed', 'Monitor device unavailable.')
+        }),
+      },
+    })
+    await mountAdd(desk)
+    await pickOwlAndEnableSound()
+
+    expect(collectionSources).toHaveLength(2)
+    expect(setAdding).toHaveBeenCalledWith(null)
+    expect(currentToasts().filter((t) => t.tone === 'ok')).toHaveLength(0)
+    const errs = currentToasts().filter((t) => t.tone === 'error')
+    expect(errs).toHaveLength(1)
+    expect(errs[0]!.message).toContain('Owl 4K PRO Camera')
+    expect(errs[0]!.message).toContain('Owl 4K PRO Camera 2')
+    expect(errs[0]!.message).toContain('monitoring')
+    expect(errs[0]!.hint).toContain('Monitor device unavailable.')
+    expect(errs[0]!.hint).toContain('mixer')
+  })
+
+  it('reports an error and never matches an unrelated mic when the mic device value is missing', async () => {
+    const { desk, api, addSource } = makeCameraSetup({
+      sources: [{ kind: 'coreaudio_input_capture', name: 'Other Mic', scenes: ['Main'] }],
+      settingsByName: { 'Other Mic': {} },
+      apiOverrides: {
+        options: vi.fn(async (kind: string) =>
+          kind === 'av_capture_input_v2'
+            ? VIDEO_OPTIONS
+            : [
+                {
+                  key: 'device_id',
+                  label: 'Device',
+                  kind: 'list',
+                  visible: true,
+                  choices: ['Default', 'Owl 4K PRO Camera'],
+                  values: ['default'],
+                },
+              ],
+        ),
+      },
+    })
+    await mountAdd(desk)
+    await pickOwlAndEnableSound()
+
+    expect(addSource).toHaveBeenCalledTimes(1)
+    expect(api.addExisting).not.toHaveBeenCalled()
+    const errs = currentToasts().filter((t) => t.tone === 'error')
+    expect(errs).toHaveLength(1)
+    expect(errs[0]!.hint).toContain('Owl 4K PRO Camera')
+    expect(errs[0]!.hint).toContain('Sound → Microphone')
+  })
+
+  it('keeps the disambiguated sound name within the 100-character engine limit', async () => {
+    const longName = `Owl ${'X'.repeat(96)}`
+    expect([...longName].length).toBe(100)
+    const { desk, collectionSources } = makeCameraSetup({
+      apiOverrides: {
+        options: vi.fn(async (kind: string) => [
+          {
+            key: kind === 'av_capture_input_v2' ? 'device' : 'device_id',
+            label: 'Device',
+            kind: 'list',
+            visible: true,
+            choices: [longName],
+            values: [kind === 'av_capture_input_v2' ? '0xlong-cam' : 'long-mic'],
+          },
+        ]),
+      },
+    })
+    await mountAdd(desk)
+
+    await act(async () => btn(new RegExp(longName))!.click())
+    await flushMicrotasks()
+    const soundLabel = [...document.querySelectorAll('label')].find((l) =>
+      l.textContent?.includes(`With its sound (${longName})`),
+    )
+    const soundSwitch = document.getElementById(
+      soundLabel!.getAttribute('for')!,
+    ) as HTMLButtonElement
+    await act(async () => soundSwitch.click())
+    await act(async () => btn('Add')!.click())
+    await flushMicrotasks()
+
+    expect(collectionSources).toHaveLength(2)
+    expect([...collectionSources[1]!.name].length).toBeLessThanOrEqual(100)
+    expect(collectionSources[1]!.name).toBe(`${longName.slice(0, 98)} 2`)
   })
 })

@@ -152,6 +152,101 @@ describe('What you get', () => {
     })
     expect(whatYouGet(it).map((t) => t.title)).toContain('Sandboxed')
   })
+
+  it('derives What you get from scenes_hint, has_alerts, and WebP shots when preview.design is omitted', () => {
+    const asset = (name: string, ch: string) => ({
+      name,
+      url: `assets/${name}`,
+      sha256: ch.repeat(64),
+      size: 128,
+      mime: 'image/webp',
+      role: 'preview' as const,
+    })
+    const slimTheme = item({
+      id: 'slim-theme',
+      kind: 'theme',
+      alert_events: ['follow', 'tip'],
+      assets: [
+        asset('landscape-starting_soon.webp', 'a'),
+        asset('landscape-in_game.webp', 'b'),
+        asset('landscape-alert.webp', 'c'),
+        asset('vertical-starting_soon.webp', 'd'),
+      ],
+      preview: {
+        palette: ['#000', '#111', '#222'],
+        style: 'bold',
+        motion: 'lively',
+        scenes_hint: 5,
+        has_alerts: true,
+        design: null,
+      },
+    })
+    const themeTiles = whatYouGet(slimTheme)
+    expect(themeTiles).toEqual([
+      { icon: 'scenes', title: '5 scenes', note: 'Start, game' },
+      { icon: 'alerts', title: 'Alerts', note: 'Follow and Tip' },
+      { icon: 'vertical', title: 'Vertical too', note: 'For Shorts and TikTok' },
+    ])
+
+    const slimAlert = item({
+      id: 'slim-alert',
+      kind: 'alert',
+      alert_events: ['follow', 'sub'],
+      assets: [asset('vertical-alert.webp', 'e')],
+      preview: {
+        palette: ['#000', '#111', '#222'],
+        style: 'bold',
+        motion: 'lively',
+        design: null,
+      },
+    })
+    expect(whatYouGet(slimAlert)).toEqual([
+      { icon: 'alerts', title: 'Alerts', note: 'Follow and Sub' },
+      { icon: 'vertical', title: 'Vertical too', note: 'For Shorts and TikTok' },
+    ])
+  })
+
+  it('ignores non-preview role: "media" assets when computing What you get tiles', () => {
+    const mediaOnlyTheme = item({
+      id: 'media-theme',
+      kind: 'theme',
+      assets: [
+        {
+          name: 'vertical-bg-loop.webm',
+          role: 'media',
+          url: 'assets/vertical-bg-loop.webm',
+          sha256: 'a'.repeat(64),
+          size: 1024,
+          mime: 'video/webm',
+        },
+        {
+          name: 'alert.mp3',
+          role: 'media',
+          url: 'assets/alert.mp3',
+          sha256: 'b'.repeat(64),
+          size: 512,
+          mime: 'audio/mpeg',
+        },
+        {
+          name: 'landscape-starting_soon.webp',
+          role: 'preview',
+          url: 'assets/landscape-starting_soon.webp',
+          sha256: 'c'.repeat(64),
+          size: 128,
+          mime: 'image/webp',
+        },
+      ],
+      preview: {
+        palette: ['#000', '#111', '#222'],
+        style: 'bold',
+        motion: 'lively',
+        design: null,
+      },
+    })
+    expect(whatYouGet(mediaOnlyTheme)).toEqual([
+      { icon: 'scenes', title: '1 scene', note: 'Start' },
+    ])
+  })
 })
 
 describe('Runs smooth on this PC', () => {

@@ -185,7 +185,7 @@ export class ChatWidget implements WidgetView {
     line.dataset.mid = String(e.source_id ?? e.id)
     line.dataset.uid = String(actor.id ?? '')
     if (this.cfg.show_platform) {
-      const g = platformGlyph(e.platform, Math.round(this.cfg.font_size * 0.8))
+      const g = platformGlyph(e.platform, 18)
       if (g) line.appendChild(g)
     }
     if (this.cfg.show_badges && Array.isArray(actor.badges)) {

@@ -19,6 +19,7 @@ import {
   type Condition,
   type Connectors,
   type Design,
+  type DesignSchema,
   type DesignVariation,
   type EventKey,
   type FerroEvent,
@@ -28,6 +29,7 @@ import {
   type TipSettings,
   type Variation,
 } from '@ferrocast/api'
+import { EVENT_SOURCES } from '../../lib/event-platforms'
 
 /** Platforms that can raise alerts and have their own configuration rail in AlertsStage (S4). */
 export type AlertPlatform = 'twitch' | 'youtube' | 'kick' | 'tips'
@@ -684,7 +686,7 @@ export function withPlatformEventVariations(
   platform: AlertPlatform,
   key: EventKey,
   variations: readonly DesignVariation[],
-  requiredSchemaFn: (d: Design) => 1 | 2 | 3 | 4,
+  requiredSchemaFn: (d: Design) => DesignSchema,
   rule?: AlertRule | null,
 ): AlertDesign {
   // Conditioned Resub looks the editor never showed (a full Sub rule left no room for them) are
@@ -851,47 +853,126 @@ export function amountMetricForEvent(
   }
 }
 
-/** Returns sentence-builder clause options suited to `(key, platform)` (while allowing saved clauses too). */
+/**
+ * What an event's alert actually carries, as the engine fills it (`matches` in packages/api: the
+ * kinds a look key can receive, with the sub look also serving resub, member and gift, bits also
+ * kicks and jewels, tip also Super Chat). A rule on something the event never has can never match,
+ * so the look would never play.
+ */
+export interface EventCarries {
+  /** An amount: money, a count, viewers, points (a sub's amount is its months). */
+  amount: boolean
+  months: boolean
+  tier: boolean
+  gifted: boolean
+  message: boolean
+}
+const NONE: EventCarries = {
+  amount: false,
+  months: false,
+  tier: false,
+  gifted: false,
+  message: false,
+}
+const CARRIES: Record<EventKey, EventCarries> = {
+  // A follow is only "who" and "where": nothing to compare but the platform.
+  follow: NONE,
+  sub: { amount: true, months: true, tier: true, gifted: true, message: true },
+  resub: { amount: true, months: true, tier: true, gifted: true, message: true },
+  // YouTube memberships have no tiers.
+  member: { amount: true, months: true, tier: false, gifted: true, message: true },
+  // A gift batch has a count and a tier, but no message and no months.
+  gift: { ...NONE, amount: true, tier: true, gifted: true },
+  bits: { ...NONE, amount: true, message: true },
+  kicks: { ...NONE, amount: true, message: true },
+  jewels: { ...NONE, amount: true, message: true },
+  tip: { ...NONE, amount: true, message: true },
+  superchat: { ...NONE, amount: true, message: true },
+  raid: { ...NONE, amount: true },
+  redeem: { ...NONE, amount: true, message: true },
+}
+export function eventCarries(key: EventKey): EventCarries {
+  return CARRIES[key] ?? NONE
+}
+
+/** "follows", "raids", "super chats", "bits": the event's alerts in plain words. */
+export function eventPlural(key: EventKey): string {
+  const w = (EVENT_LABEL[key] ?? key).toLowerCase()
+  return w.endsWith('s') ? w : `${w}s`
+}
+
+/**
+ * Why a rule can never match this event's alerts ("follows have no message"), or null when it can.
+ * A saved design may hold such a rule, so it still loads; the editor says it never plays.
+ */
+export function impossibleReason(c: Condition | null, key: EventKey): string | null {
+  if (c === null) return null
+  const has = eventCarries(key)
+  const who = eventPlural(key)
+  switch (c.type) {
+    case 'amount_at_least':
+    case 'amount_below':
+      return has.amount ? null : `${who} have no amount`
+    case 'months_at_least':
+      return has.months ? null : `${who} have no months`
+    case 'tier_at_least':
+    case 'tier_is':
+      // Tier 1 is what an alert with no tier counts as.
+      return has.tier || (c.type === 'tier_at_least' && c.tier <= 1) ? null : `${who} have no tier`
+    case 'is_gifted':
+      return has.gifted ? null : `${who} are never gifts`
+    case 'has_message':
+    case 'message_contains':
+      return has.message ? null : `${who} have no message`
+    case 'platform_is': {
+      const from = EVENT_SOURCES[key] as readonly string[]
+      return from.includes(c.platform)
+        ? null
+        : `${who} do not come from ${ALERT_PLATFORM_LABEL[c.platform as AlertPlatform] ?? c.platform}`
+    }
+    case 'all':
+      for (const x of c.of) {
+        const r = impossibleReason(x, key)
+        if (r) return r
+      }
+      return null
+    case 'any': {
+      // One branch that can match is enough.
+      const reasons = c.of.map((x) => impossibleReason(x, key))
+      return reasons.length > 0 && reasons.every((r) => r !== null) ? (reasons[0] ?? null) : null
+    }
+  }
+}
+
+/** Returns sentence-builder clause options suited to `(key, platform)`: only what the event carries. */
 export function clauseOptionsForEvent(key: EventKey, platform?: AlertPlatform): ClauseTypeOption[] {
   const metric = amountMetricForEvent(key, platform)
-  switch (key) {
-    case 'sub':
-    case 'resub':
-    case 'member':
-      return [
-        { type: 'tier_is', label: 'Tier is' },
-        { type: 'tier_at_least', label: 'Tier is at least' },
-        { type: 'months_at_least', label: 'Months at least' },
-        { type: 'is_gifted', label: 'Is a gift sub' },
-        { type: 'has_message', label: 'Has a message' },
-        { type: 'message_contains', label: 'Message contains' },
-      ]
-    case 'follow':
-      return [
-        { type: 'has_message', label: 'Has a message' },
-        { type: 'message_contains', label: 'Message contains' },
-        { type: 'platform_is', label: 'Platform is' },
-      ]
-    case 'gift':
-    case 'raid':
-    case 'bits':
-    case 'jewels':
-    case 'superchat':
-    case 'tip':
-    case 'redeem':
-      return [
-        { type: 'amount_at_least', label: `${metric.label} is at least` },
-        { type: 'amount_below', label: `${metric.label} is below` },
-        { type: 'has_message', label: 'Has a message' },
-        { type: 'message_contains', label: 'Message contains' },
-      ]
-    default:
-      return [
-        { type: 'amount_at_least', label: 'Amount is at least' },
-        { type: 'has_message', label: 'Has a message' },
-        { type: 'message_contains', label: 'Message contains' },
-      ]
+  const has = eventCarries(key)
+  const out: ClauseTypeOption[] = []
+  if (has.tier) {
+    out.push(
+      { type: 'tier_is', label: 'Tier is' },
+      { type: 'tier_at_least', label: 'Tier is at least' },
+    )
   }
+  if (has.months) out.push({ type: 'months_at_least', label: 'Months at least' })
+  if (has.gifted && key !== 'gift') out.push({ type: 'is_gifted', label: 'Is a gift sub' })
+  // A sub's amount is its months, which has its own clause above.
+  if (has.amount && !has.months) {
+    out.push(
+      { type: 'amount_at_least', label: `${metric.label} is at least` },
+      { type: 'amount_below', label: `${metric.label} is below` },
+    )
+  }
+  if (has.message) {
+    out.push(
+      { type: 'has_message', label: 'Has a message' },
+      { type: 'message_contains', label: 'Message contains' },
+    )
+  }
+  // The platform is a look's own "Only on" control; it is the one thing a follow can be told by.
+  if (key === 'follow') out.push({ type: 'platform_is', label: 'Platform is' })
+  return out
 }
 
 export function defaultClauseForEvent(
@@ -900,7 +981,11 @@ export function defaultClauseForEvent(
   clauseType?: Exclude<ClauseType, 'all' | 'any'>,
 ): Condition {
   const metric = amountMetricForEvent(key, platform)
-  const chosen = clauseType ?? clauseOptionsForEvent(key, platform)[0]?.type ?? 'has_message'
+  const offered = clauseOptionsForEvent(key, platform)
+  const chosen =
+    clauseType ??
+    (offered.find((o) => o.type !== 'platform_is') ?? offered[0])?.type ??
+    'platform_is'
   switch (chosen) {
     case 'amount_at_least':
       return {
@@ -986,3 +1071,102 @@ export const CONDITION_EXTRA_PARTICLES: readonly MotionParticles[] = [
   'embers',
   'stars',
 ]
+
+/**
+ * The rule a new look starts with: one the event can carry, and a round number above what it
+ * usually brings, so the look plays for the bigger ones. A follow carries nothing to compare, so a
+ * follow look is told by platform instead (see `defaultLookPlatform`).
+ */
+export function defaultLookCondition(key: EventKey): Condition | null {
+  switch (key) {
+    case 'follow':
+      return null
+    case 'sub':
+      return { type: 'tier_at_least', tier: 2 }
+    case 'resub':
+    case 'member':
+      return { type: 'months_at_least', months: 6 }
+    case 'gift':
+      return { type: 'amount_at_least', value: 5, currency: null }
+    case 'raid':
+      return { type: 'amount_at_least', value: 10, currency: null }
+    case 'redeem':
+      return { type: 'amount_at_least', value: 1000, currency: null }
+    case 'bits':
+    case 'kicks':
+    case 'jewels':
+    case 'tip':
+    case 'superchat':
+      return { type: 'amount_at_least', value: 500, currency: null }
+  }
+}
+
+/**
+ * Where a new look for an event that has no rule to start with (a follow) plays: the first platform
+ * the event comes from that has no look of its own yet, else the first.
+ */
+export function defaultLookPlatform(
+  key: EventKey,
+  taken: readonly (Platform | null)[],
+): 'twitch' | 'youtube' | 'kick' | null {
+  const from = EVENT_SOURCES[key].filter(
+    (s): s is 'twitch' | 'youtube' | 'kick' => s === 'twitch' || s === 'youtube' || s === 'kick',
+  )
+  return from.find((p) => !taken.includes(p)) ?? from[0] ?? null
+}
+
+/** What an amount is called in a sentence about this event. */
+function amountWords(key: EventKey, n: number, below: boolean, platform?: AlertPlatform): string {
+  const v = n.toLocaleString('en-IN')
+  const more = below ? `less than ${v}` : `${v} or more`
+  switch (key) {
+    case 'tip':
+      return `the tip is ${more}`
+    case 'superchat':
+      return `the Super Chat is ${more}`
+    case 'bits':
+      // Kick's gift currency shares the look key with Twitch's Bits.
+      return `it has ${more} ${platform === 'kick' ? 'KICKs' : 'bits'}`
+    case 'kicks':
+      return `it has ${more} KICKs`
+    case 'jewels':
+      return `it has ${more} Jewels`
+    case 'gift':
+      return `it gifts ${more} subs`
+    case 'raid':
+      return `the raid has ${more} viewers`
+    case 'redeem':
+      return `the reward costs ${more} points`
+    default:
+      return `the amount is ${more}`
+  }
+}
+
+/** A rule in words after "Plays when": "the tip is 500 or more", "it has a message". */
+export function ruleInWords(c: Condition | null, key: EventKey, platform?: AlertPlatform): string {
+  if (c === null) return 'no other look matches'
+  switch (c.type) {
+    case 'amount_at_least':
+      return `${amountWords(key, c.value, false, platform)}${c.currency ? ` ${c.currency}` : ''}`
+    case 'amount_below':
+      return `${amountWords(key, c.value, true, platform)}${c.currency ? ` ${c.currency}` : ''}`
+    case 'months_at_least':
+      return `it is ${c.months} or more months in`
+    case 'tier_at_least':
+      return c.tier <= 1 ? 'it is any tier' : `the tier is ${c.tier} or higher`
+    case 'tier_is':
+      return `the tier is ${c.tier}`
+    case 'is_gifted':
+      return 'it is a gift'
+    case 'has_message':
+      return 'it has a message'
+    case 'message_contains':
+      return c.text ? `the message contains "${c.text}"` : 'the message contains the words you set'
+    case 'platform_is':
+      return `it comes from ${ALERT_PLATFORM_LABEL[c.platform as AlertPlatform] ?? c.platform}`
+    case 'all':
+      return c.of.map((x) => ruleInWords(x, key, platform)).join(', and ')
+    case 'any':
+      return c.of.map((x) => ruleInWords(x, key, platform)).join(', or ')
+  }
+}

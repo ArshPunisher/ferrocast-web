@@ -27,7 +27,14 @@ import {
 } from './motion'
 import { anySample, sample } from './samples'
 import { Template, eventVars, withPlurals } from './template'
-import { MAX_CSS, checkCss, isColor, normalizeCss } from './css-check'
+import { MAX_CSS, canonicalizeCss, checkAndCanonicalizeCss, checkCss, isColor } from './css-check'
+import {
+  MAX_WIDGET_CONFIG_BYTES,
+  MAX_WIDGET_CONTENT_BYTES,
+  canonicalizeWidgetCustom,
+  utf8ByteLength,
+  validateWidgetCustom,
+} from './custom-code'
 import type {
   LayerLoop,
   AlertContent,
@@ -45,6 +52,7 @@ import type {
   Condition,
   Design,
   DesignKind,
+  DesignSchema,
   DesignVariation,
   EventKey,
   FerroEvent,
@@ -64,13 +72,17 @@ import type {
   StyleTag,
   TextAnim,
   TextEffect,
+  TextLines,
   TextPart,
+  TextWidth,
   Widget,
+  WidgetAnim,
   WidgetKind,
+  WidgetShadow,
 } from './types'
 
 export const DESIGN_SCHEMA = 1
-export const MAX_DESIGN_SCHEMA = 4
+export const MAX_DESIGN_SCHEMA = 5
 export const MAX_DESIGN_NAME = 60
 export const MAX_DESCRIPTION = 200
 export const MAX_VARIATIONS = 10
@@ -143,6 +155,12 @@ export const FRAMES: readonly Frame[] = [
   'none',
 ]
 export const LAYOUTS: readonly LookLayout[] = ['above', 'left', 'right', 'over', 'text', 'custom']
+export const TEXT_WIDTHS: readonly TextWidth[] = ['narrow', 'normal', 'wide']
+export const DEFAULT_TEXT_WIDTH: TextWidth = 'normal'
+export const MIN_TEXT_LINES = 1
+export const MAX_TEXT_LINES = 3
+export const DEFAULT_TEXT_LINES: TextLines = 2
+export const TEXT_LINES: readonly TextLines[] = [1, 2, 3]
 export const ANIM_IN: readonly AnimIn[] = [
   'none',
   'fade',
@@ -346,6 +364,19 @@ export const COUNTDOWN_LOOK_LABEL: Record<CountdownLook, string> = {
   words: 'Words',
 }
 const SHADOWS = ['none', 'soft', 'hard', 'glow'] as const
+/** Drop-shadow presets a widget style (`config.style.shadow`) accepts. */
+export const WIDGET_SHADOWS: readonly WidgetShadow[] = ['none', 'soft', 'strong']
+/** Entrance and exit presets a widget style (`config.style.enter` / `exit`) accepts. */
+export const WIDGET_ANIMS: readonly WidgetAnim[] = [
+  'none',
+  'fade',
+  'slide_up',
+  'slide_down',
+  'slide_left',
+  'slide_right',
+  'pop',
+  'zoom',
+]
 const LOOPS = ['none', 'float', 'pulse', 'shimmer', 'drift'] as const
 /** Richer layer options (API-REQUESTS R20). The engine passes them through untouched. */
 export const SHAPE_CLIPS: readonly ShapeClip[] = [
@@ -962,6 +993,30 @@ export function textParts(src: string, e: FerroEvent): TextPart[] {
 
 const joinParts = (p: TextPart[]) => p.map((x) => x.text).join('')
 
+/** Removes default `text_width` / `text_lines` so saved/wire looks match the engine's skip_serializing_if. */
+export function omitDefaultTextBox(look: AlertLook): AlertLook {
+  const copy = structuredClone(look)
+  if (copy.text_width === DEFAULT_TEXT_WIDTH || copy.text_width === undefined) {
+    delete copy.text_width
+  }
+  if (copy.text_lines === DEFAULT_TEXT_LINES || copy.text_lines === undefined) {
+    delete copy.text_lines
+  }
+  return copy
+}
+
+/** Strips default `text_width` / `text_lines` from every look inside an alert design clone. */
+export function stripDefaultTextBox<T extends Design>(d: T): T {
+  const copy = structuredClone(d)
+  if (copy.kind !== 'alert') return copy
+  for (const looks of alertLooksList(copy.content)) {
+    for (const v of looks?.variations ?? []) {
+      v.look = omitDefaultTextBox(v.look)
+    }
+  }
+  return copy
+}
+
 /** core::design::render_onto */
 export function renderOnto(
   alert: RenderedAlert,
@@ -972,6 +1027,7 @@ export function renderOnto(
 ): RenderedAlert {
   if (alert.custom) return alert
   const look = v.look
+  const safeCss = checkAndCanonicalizeCss('css', look.css).css ?? ''
   const title_parts = textParts(look.title, e)
   const body_parts = textParts(look.body, e)
   const user = (r: string | null) => (r && !r.startsWith('asset:') ? r : null)
@@ -980,7 +1036,7 @@ export function renderOnto(
     variation_id: v.id,
     event_key: key,
     branded: d.branded,
-    look: structuredClone(look),
+    look: omitDefaultTextBox({ ...look, css: safeCss }),
     title_parts,
     body_parts,
     intensity: intensityOf(e),
@@ -994,7 +1050,7 @@ export function renderOnto(
     volume: Math.min(Math.max(look.sound.volume, 0), 100),
     duration_ms: Math.min(Math.max(look.duration_ms, 1000), 60_000),
     layout: 'design',
-    css: look.css,
+    css: safeCss,
     design: view,
   }
 }
@@ -1094,11 +1150,32 @@ export function usesV3DesignFeatures(d: Design): boolean {
 }
 
 /**
- * Minimum design schema: `1` compatible with 3.x, `2` when 4.0-only fields are used, `3` when
- * 4.1-only fields are used, `4` when a streamer's own alert draws one of the app's characters
- * (4.1.x and older can't read that media kind, so they say "made by a newer Ferrocast").
+ * core::design::Design::uses_v5_features: 4.2 alert text box width / lines (non-default `text_width`
+ * or `text_lines`; absent or `'normal'` / `2` keeps earlier formats).
  */
-export function requiredDesignSchema(d: Design): 1 | 2 | 3 | 4 {
+export function usesV5DesignFeatures(d: Design): boolean {
+  if (d.kind !== 'alert') return false
+  for (const looks of alertLooksList(d.content)) {
+    for (const v of looks?.variations ?? []) {
+      const w = v.look.text_width
+      const n = v.look.text_lines
+      if (
+        (w !== undefined && w !== DEFAULT_TEXT_WIDTH) ||
+        (n !== undefined && n !== DEFAULT_TEXT_LINES)
+      )
+        return true
+    }
+  }
+  return false
+}
+
+/**
+ * Minimum design schema: `1` compatible with 3.x, `2` when 4.0-only fields are used, `3` when
+ * 4.1-only fields are used, `4` when a streamer's own alert draws one of the app's characters,
+ * `5` when an alert look sets a non-default `text_width` or `text_lines`.
+ */
+export function requiredDesignSchema(d: Design): DesignSchema {
+  if (usesV5DesignFeatures(d)) return 5
   if (usesV4DesignFeatures(d)) return 4
   if (usesV3DesignFeatures(d)) return 3
   return usesV2DesignFeatures(d) ? 2 : 1
@@ -1108,10 +1185,10 @@ export function requiredDesignSchema(d: Design): 1 | 2 | 3 | 4 {
 export function intoUser<T extends Design>(
   d: T,
   id: string,
-  origin: { type: OriginKind; from: string | null },
+  origin: { type: OriginKind; from: string | null; source?: string | null },
   now: number,
 ): T {
-  const c = stripBrand(d)
+  const c = stripDefaultTextBox(stripBrand(d))
   return {
     ...c,
     id,
@@ -1202,7 +1279,98 @@ export function remapMedia<T extends Design>(d: T, map: Record<string, string>):
 
 // ---------------------------------------------------------------------- value checks
 
-export { checkCss, isColor, normalizeCss }
+export { canonicalizeCss, checkAndCanonicalizeCss, checkCss, isColor }
+
+function canonicalizeWidgetEntry(w: Widget): Widget {
+  if (!isObj(w.config)) return w
+  const cfg = { ...w.config } as Record<string, unknown>
+  let changed = false
+  if (w.kind === 'layer' && typeof cfg.css === 'string') {
+    const checked = checkAndCanonicalizeCss('config.css', cfg.css)
+    if (checked.css !== null && checked.css !== cfg.css) {
+      cfg.css = checked.css
+      changed = true
+    }
+  }
+  if ('custom' in cfg && cfg.custom !== undefined && cfg.custom !== null) {
+    const res = canonicalizeWidgetCustom(w.kind, cfg.custom)
+    if (res.custom !== null) {
+      cfg.custom = res.custom
+      changed = true
+    }
+  }
+  return changed ? ({ ...w, config: cfg } as unknown as Widget) : w
+}
+
+/** Rewrites valid custom CSS and HTML inside widgets/layers to their canonical output for storage. */
+export function canonicalizeLayout(widgets: Widget[]): Widget[] {
+  return widgets.map(canonicalizeWidgetEntry)
+}
+
+function canonicalizeAlertLooksMap(
+  map: Partial<Record<EventKey, { variations: DesignVariation[] }>> | undefined,
+): Partial<Record<EventKey, { variations: DesignVariation[] }>> | undefined {
+  if (!map) return map
+  const out: Partial<Record<EventKey, { variations: DesignVariation[] }>> = {}
+  for (const [k, entry] of Object.entries(map) as [EventKey, { variations: DesignVariation[] }][]) {
+    if (!entry) continue
+    out[k] = {
+      variations: entry.variations.map((v) => {
+        const checked = checkAndCanonicalizeCss('look.css', v.look.css)
+        if (checked.css === null || checked.css === v.look.css) return v
+        return { ...v, look: { ...v.look, css: checked.css } }
+      }),
+    }
+  }
+  return out
+}
+
+/** Rewrites valid custom CSS and HTML inside a design to canonical output for storage. */
+export function canonicalizeDesign(d: Design): Design {
+  switch (d.kind) {
+    case 'alert':
+      return {
+        ...d,
+        content: {
+          ...d.content,
+          events: canonicalizeAlertLooksMap(d.content.events) ?? {},
+          ...(d.content.platform_events
+            ? {
+                platform_events: Object.fromEntries(
+                  Object.entries(d.content.platform_events).map(([plat, m]) => [
+                    plat,
+                    canonicalizeAlertLooksMap(m),
+                  ]),
+                ) as typeof d.content.platform_events,
+              }
+            : {}),
+        },
+      }
+    case 'theme':
+      return {
+        ...d,
+        content: {
+          ...d.content,
+          scenes: d.content.scenes.map((s) => ({ ...s, layers: canonicalizeLayout(s.layers) })),
+        },
+      }
+    case 'scene':
+      return {
+        ...d,
+        content: { ...d.content, layers: canonicalizeLayout(d.content.layers) },
+      }
+    case 'widget': {
+      const cfg = d.content.config as Record<string, unknown> | undefined
+      if (!cfg || !('custom' in cfg) || cfg.custom === undefined || cfg.custom === null) return d
+      const res = canonicalizeWidgetCustom(d.content.widget, cfg.custom)
+      if (res.custom === null) return d
+      return {
+        ...d,
+        content: { ...d.content, config: { ...cfg, custom: res.custom } },
+      }
+    }
+  }
+}
 
 export function isMediaRef(s: unknown): boolean {
   if (typeof s !== 'string') return false
@@ -1454,7 +1622,12 @@ export function validateLayer(config: unknown): string | null {
   const css = optStr(config, path, 'css')
   if (css !== null) {
     if (typeof css !== 'string') return css.err
-    return checkCss('config.css', css)
+    const cssErr = checkCss('config.css', css)
+    if (cssErr) return cssErr
+  }
+  if ('custom' in config && config.custom !== undefined && config.custom !== null) {
+    const customErr = validateWidgetCustom('layer', config.custom)
+    if (customErr) return customErr
   }
   return null
 }
@@ -1566,6 +1739,15 @@ export function validateLabelConfig(config: unknown): string | null {
   return null
 }
 
+function optFont(o: Obj, path: string, key: string): string | null {
+  const f = optStr(o, path, key)
+  if (f === null) return null
+  if (typeof f !== 'string') return f.err
+  return isFontFamily(f)
+    ? null
+    : `${path}.${key}: "${clip(f)}" isn't a font name (letters, digits, spaces and hyphens).`
+}
+
 /** core::layer::validate_widget_style */
 export function validateWidgetStyle(style: unknown, path = 'config.style'): string | null {
   if (!isObj(style)) return `${path}: must be an object.`
@@ -1575,18 +1757,33 @@ export function validateWidgetStyle(style: unknown, path = 'config.style'): stri
     if (v.length === 0 || v.length > 24 || !/^[a-z_]+$/.test(v))
       return `${path}.variant: use a short name in lowercase letters.`
   }
-  const f = optStr(style, path, 'font')
-  if (f !== null) {
-    if (typeof f !== 'string') return f.err
-    if (!isFontFamily(f))
-      return `${path}.font: "${clip(f)}" isn't a font name (letters, digits, spaces and hyphens).`
-  }
   return first(
-    ...['text', 'accent', 'background', 'track', 'muted'].map((c) => optColor(style, path, c)),
+    ...['font', 'title_font', 'value_font'].map((k) => optFont(style, path, k)),
+    ...[
+      'text',
+      'accent',
+      'background',
+      'track',
+      'muted',
+      'border',
+      'shadow_color',
+      'outline',
+      'title_color',
+      'value_color',
+    ].map((c) => optColor(style, path, c)),
     numIn(style, path, 'radius', 0, 64),
     numIn(style, path, 'font_size', 8, 120),
+    numIn(style, path, 'bar_height', 2, 40),
+    numIn(style, path, 'border_width', 0, 8),
+    numIn(style, path, 'outline_width', 0, 4),
+    numIn(style, path, 'title_size', 8, 120),
+    numIn(style, path, 'value_size', 8, 120),
+    numIn(style, path, 'anim_ms', 100, 2000),
     optBool(style, path, 'uppercase'),
     oneOf(style, path, 'brand', BRAND_SPOTS),
+    oneOf(style, path, 'shadow', WIDGET_SHADOWS),
+    oneOf(style, path, 'enter', WIDGET_ANIMS),
+    oneOf(style, path, 'exit', WIDGET_ANIMS),
   )
 }
 
@@ -1616,7 +1813,7 @@ export function validateLayout(
       w.x + w.w <= width &&
       w.y + w.h <= height
     if (!fits) return `widget '${w.id}' is outside the canvas or has no size`
-    if (!isObj(w.config) || JSON.stringify(w.config).length > 64 * 1024)
+    if (!isObj(w.config) || utf8ByteLength(JSON.stringify(w.config)) > MAX_WIDGET_CONFIG_BYTES)
       return `widget '${w.id}': settings must be an object under 64 KB`
     const rot = w.rotation ?? 0
     const op = w.opacity ?? 1
@@ -1762,6 +1959,20 @@ function validateCounterConfig(config: Record<string, unknown>): string | null {
 }
 
 export function validateWidgetConfig(kind: WidgetKind, config: unknown): string | null {
+  if (!isObj(config)) {
+    if (
+      kind !== 'end_credits' &&
+      kind !== 'emote_wall' &&
+      kind !== 'chat_highlight' &&
+      kind !== 'counter'
+    )
+      return null
+    return 'config: must be an object.'
+  }
+  if ('custom' in config && config.custom !== undefined && config.custom !== null) {
+    const customErr = validateWidgetCustom(kind, config.custom)
+    if (customErr) return customErr
+  }
   if (
     kind !== 'end_credits' &&
     kind !== 'emote_wall' &&
@@ -1769,7 +1980,6 @@ export function validateWidgetConfig(kind: WidgetKind, config: unknown): string 
     kind !== 'counter'
   )
     return null
-  if (!isObj(config)) return 'config: must be an object.'
   if (config.theme !== undefined && config.theme !== null) {
     if (typeof config.theme !== 'string' || !WIDGET_THEMES.has(config.theme))
       return 'config.theme: choose molten, daylight, arcade, minimal or sticker.'
@@ -1971,6 +2181,16 @@ export function validateLook(path: string, l: AlertLook): string | null {
     ),
     checkTemplate(`${path}.title`, l.title, MAX_TITLE),
     checkTemplate(`${path}.body`, l.body, MAX_BODY),
+    l.text_width === undefined || (TEXT_WIDTHS as readonly unknown[]).includes(l.text_width)
+      ? null
+      : `${path}.text_width: "${clip(String(l.text_width))}" isn't one of ${TEXT_WIDTHS.join(', ')}.`,
+    l.text_lines === undefined ||
+      (typeof l.text_lines === 'number' &&
+        Number.isInteger(l.text_lines) &&
+        l.text_lines >= MIN_TEXT_LINES &&
+        l.text_lines <= MAX_TEXT_LINES)
+      ? null
+      : `${path}.text_lines: must be ${MIN_TEXT_LINES} to ${MAX_TEXT_LINES}.`,
     isFontFamily(l.font.family)
       ? null
       : `${path}.font.family: "${clip(l.font.family)}" isn't a font name (letters, digits, spaces and hyphens).`,
@@ -2162,6 +2382,9 @@ export function validateDesign(d: Design): string | null {
         within('content.h', w.h, 20, 1080, ' px'),
         !isObj(w.config) || 'style' in w.config
           ? "content.config: must be the widget's settings, without its style."
+          : null,
+        isObj(w.config) && utf8ByteLength(JSON.stringify(w.config)) > MAX_WIDGET_CONTENT_BYTES
+          ? 'content.config: widget settings must be under 16 KB.'
           : null,
         validateWidgetConfig(w.widget, w.config)?.replace(/^config\./, 'content.config.') ?? null,
         validateWidgetStyle(w.style, 'content.style'),

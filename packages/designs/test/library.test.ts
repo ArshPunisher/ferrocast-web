@@ -15,7 +15,7 @@ import {
   type Scene,
   type Widget,
 } from '@ferrocast/api'
-import { BUILTINS, DEFAULT_ALERT_ID, catalog } from '../src'
+import { BUILTINS, DEFAULT_ALERT, DEFAULT_ALERT_ID, catalog } from '../src'
 
 const of = <K extends Design['kind']>(k: K) =>
   BUILTINS.filter((d): d is Extract<Design, { kind: K }> => d.kind === k)
@@ -122,9 +122,12 @@ describe('variety in structure, not just colour', () => {
   })
 
   it('alert designs use their own CSS, and every look stays inside the CSS rules', () => {
-    for (const d of of('alert'))
+    expect(DEFAULT_ALERT.kind).toBe('alert')
+    const allAlerts = [...of('alert'), ...(DEFAULT_ALERT.kind === 'alert' ? [DEFAULT_ALERT] : [])]
+    for (const d of allAlerts)
       for (const l of looks(d)) {
         expect(checkCss('css', l.css), d.id).toBeNull()
+        expect(l.css, `${d.id}: no comments or backslashes`).not.toMatch(/\/\*|\\/)
         expect(l.css, `${d.id}: no endless CSS loops (R-38)`).not.toMatch(/\binfinite\b/)
         expect(l.css.length, d.id).toBeLessThanOrEqual(4000)
       }
@@ -164,7 +167,13 @@ describe('the Spark mark', () => {
       const mine = intoUser(d, 'mine', { type: 'duplicate', from: d.name }, 0)
       expect(mine.branded).toBe(false)
       expect(mine.pro).toBe(false)
-      for (const s of scenesOf(mine)) expect(s.layers.some(isBrandLayer), d.id).toBe(false)
+      for (const s of scenesOf(mine)) {
+        expect(s.layers.some(isBrandLayer), d.id).toBe(false)
+        expect(
+          s.layers.some((l) => l.id === 'brand-bg'),
+          `${d.id}/${s.key}`,
+        ).toBe(false)
+      }
       if (mine.kind === 'widget') expect(mine.content.style.brand, d.id).toBeUndefined()
     }
   })

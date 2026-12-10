@@ -62,6 +62,16 @@ textarea:not([data-keep-placeholder])::placeholder {
 .fc-scroll-stable {
   scrollbar-gutter: stable;
 }
+/* Stage inspector resize handle: stays vertically centred inside the single-scroll aside without clipping. */
+.fc-inspector-resize {
+  top: -3rem;
+  bottom: auto;
+  left: 0.125rem;
+  height: 6rem;
+}
+.fc-inspector-resize:focus-visible {
+  box-shadow: var(--fc-focus-inset);
+}
 /* Desktop viewport lock for the overlay layout editor; dropped on narrow or short windows
    (including 150-200% zoom) so the canvas stays readable in normal page scroll. */
 .fc-overlay-layers {

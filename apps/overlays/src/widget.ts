@@ -12,11 +12,15 @@ export interface WidgetContext {
   send(data: string): void
   readonly audio: boolean
   readonly preview?: boolean
+  /** Hold alerts statically at their resting frame with zero motion or auto-dismiss timer. */
+  readonly staticAlerts?: boolean
   lowMotion(): boolean
   /** Whether the overlay source is currently visible (defaults to true when omitted). */
   visible?(): boolean
   /** Where a library media id loads from, when the page cannot use the overlay's own `media/<id>`. */
   mediaUrl?(id: string): string | null
+  /** Dashboard preview overrides keyed by token name for the given widget id. */
+  testVarsFor?(widgetId: string): Record<string, string> | null
   /** The latest merged state from snapshot + `state` frames. */
   readonly state: OverlayState
 }

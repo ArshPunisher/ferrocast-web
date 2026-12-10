@@ -2,12 +2,13 @@
 // streamer's own are merged into one list of entries, then filtered by genre pill and search and
 // sorted. Pure functions (no React, no network) so every rule is tested without a browser.
 
-import type {
-  Design,
-  StoreInstalledItem,
-  StoreItem,
-  StoreUndoSummary,
-  ThemeDesign,
+import {
+  storeInstalledPulledReason,
+  type Design,
+  type StoreInstalledItem,
+  type StoreItem,
+  type StoreUndoSummary,
+  type ThemeDesign,
 } from '@ferrocast/api'
 
 export const PILLS = [
@@ -37,8 +38,8 @@ export const SORT_LABEL: Record<SortId, string> = {
 }
 
 export type EntrySource = 'store' | 'builtin' | 'mine'
-/** What the card offers: get it, update it, or use it. */
-export type EntryState = 'available' | 'installed' | 'update' | 'builtin' | 'mine'
+/** What the card offers: get it, update it, remove a pulled item, or use it. */
+export type EntryState = 'available' | 'installed' | 'update' | 'pulled' | 'builtin' | 'mine'
 
 export interface LibraryEntry {
   /** `store:<item id>` or `design:<design id>`. */
@@ -63,6 +64,8 @@ export interface LibraryEntry {
   local: boolean
   store: StoreItem | null
   installed: StoreInstalledItem | null
+  /** Non-null when this installed item was pulled from the Store. */
+  pulledReason: string | null
   /** Higher is newer (a date for store and yours; the registry order for built-ins). */
   addedAt: number
   /** Where a built-in sits in the registry; -1 for the rest. */
@@ -107,6 +110,9 @@ const BUILTIN_PILLS: Record<string, PillId[]> = {
   'builtin.pixel-quest': ['arcade', 'fantasy'],
   'builtin.phosphor-terminal': ['arcade'],
   'builtin.clean-studio': ['just_chatting'],
+  'builtin.clean-glass': ['just_chatting'],
+  'builtin.solid-minimal': ['just_chatting'],
+  'builtin.bold-streamer': ['shooter', 'racing'],
   'builtin.cafe-corner': ['just_chatting'],
   'builtin.lofi-loft': ['just_chatting'],
   'builtin.chai-rain': ['just_chatting'],
@@ -208,7 +214,7 @@ function storePills(item: StoreItem, design: ThemeDesign | null, vertical: boole
 
 export interface LibraryInput {
   designs: readonly Design[]
-  /** The Store's themes (other kinds are ignored); empty offline or while the catalog is empty. */
+  /** The Store's themes (other kinds and core built-ins are ignored); empty offline or while empty. */
   items: readonly StoreItem[]
   installed: readonly StoreInstalledItem[]
 }
@@ -216,15 +222,23 @@ export interface LibraryInput {
 export function buildLibrary({ designs, items, installed }: LibraryInput): LibraryEntry[] {
   const out: LibraryEntry[] = []
   const installedBy = new Map(installed.map((r) => [r.item_id, r]))
-  // A theme the Store installed is one card (the store's), not also one under "mine": but only
-  // while that card is on screen. If the catalog could not be read (no items), the installed
-  // copies stay under "mine" instead of vanishing.
-  const ownedByStore = new Set(
-    items.filter((i) => i.kind === 'theme').flatMap((i) => installedBy.get(i.id)?.design_ids ?? []),
+  const pulledReasons = new Map<string, string>()
+  for (const rec of installed) {
+    const reason = storeInstalledPulledReason(rec)
+    if (reason !== null) pulledReasons.set(rec.item_id, reason)
+  }
+  const communityThemes = items.filter(
+    (i) => !i.core && i.kind === 'theme' && !pulledReasons.has(i.id),
   )
+  // A theme the Store installed is one card (the store's), not also one under "mine": but only
+  // while that card or its pulled tombstone warning is on screen. If the catalog could not be
+  // read (offline with empty items and no tombstones), installed copies stay under "mine".
+  const ownedByStore = new Set([
+    ...communityThemes.flatMap((i) => installedBy.get(i.id)?.design_ids ?? []),
+    ...[...pulledReasons.keys()].flatMap((id) => installedBy.get(id)?.design_ids ?? []),
+  ])
 
-  for (const item of items) {
-    if (item.kind !== 'theme') continue
+  for (const item of communityThemes) {
     const rec = installedBy.get(item.id) ?? null
     const layouts = rec
       ? orderLayouts(
@@ -247,8 +261,10 @@ export function buildLibrary({ designs, items, installed }: LibraryInput): Libra
       summary: item.summary,
       pills: storePills(item, design, vertical),
       vertical,
-      scenes: design ? design.content.scenes.length : null,
-      alerts: !!design?.content.alert_design,
+      scenes: design ? design.content.scenes.length : (item.preview.scenes_hint ?? null),
+      alerts: design
+        ? !!design.content.alert_design
+        : (item.preview.has_alerts ?? item.alert_events.length > 0),
       creatorId: item.creator_id,
       installs: item.stats.installs,
       design,
@@ -256,11 +272,47 @@ export function buildLibrary({ designs, items, installed }: LibraryInput): Libra
       local: !!local,
       store: item,
       installed: rec,
+      pulledReason: null,
       addedAt: item.created_at,
       registryIndex: -1,
       featured: item.featured,
       featuredRank: 0,
       tags: item.tags,
+    })
+  }
+
+  for (const rec of installed) {
+    const reason = pulledReasons.get(rec.item_id)
+    if (reason === undefined) continue
+    const layouts = orderLayouts(
+      designs.filter((d): d is ThemeDesign => isTheme(d) && rec.design_ids.includes(d.id)),
+    )
+    const local = layouts[0] ?? null
+    if (!local) continue
+    const vertical = layouts.some(hasVerticalScene)
+    out.push({
+      key: `store:${rec.item_id}`,
+      source: 'store',
+      state: 'pulled',
+      name: rec.title || local.name,
+      summary: reason,
+      pills: derivePills(local.tags.style, local.tags.motion, [], vertical),
+      vertical,
+      scenes: local.content.scenes.length,
+      alerts: !!local.content.alert_design,
+      creatorId: null,
+      installs: null,
+      design: local,
+      layouts,
+      local: true,
+      store: null,
+      installed: rec,
+      pulledReason: reason,
+      addedAt: Math.max(rec.updated_at, 1),
+      registryIndex: -1,
+      featured: false,
+      featuredRank: 0,
+      tags: [],
     })
   }
 
@@ -287,6 +339,7 @@ export function buildLibrary({ designs, items, installed }: LibraryInput): Libra
         local: true,
         store: null,
         installed: null,
+        pulledReason: null,
         addedAt: registry,
         registryIndex: registry,
         featured: rank !== -1,
@@ -313,6 +366,7 @@ export function buildLibrary({ designs, items, installed }: LibraryInput): Libra
         local: true,
         store: null,
         installed: null,
+        pulledReason: null,
         addedAt: Math.max(d.updated_at, d.created_at, 1),
         registryIndex: -1,
         featured: false,
@@ -347,9 +401,10 @@ export function canSortByUse(entries: readonly LibraryEntry[]): boolean {
 const byName = (a: LibraryEntry, b: LibraryEntry) =>
   a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.key.localeCompare(b.key)
 
-/** The tier a card sits in for Featured: featured store packs, featured built-ins, your own, the
- *  rest of the store, the other built-ins. */
+/** The tier a card sits in for Featured: pulled warnings first so they are noticed, then featured
+ *  store packs, featured built-ins, your own, the rest of the store, the other built-ins. */
 function tier(e: LibraryEntry): number {
+  if (e.state === 'pulled') return -1
   if (e.source === 'store') return e.featured ? 0 : 3
   if (e.source === 'builtin') return e.featured ? 1 : 4
   return 2
@@ -385,20 +440,22 @@ export function pillCounts(entries: readonly LibraryEntry[]): Record<PillId | 'a
 }
 
 /** What the card's main button does. */
-export type EntryAction = 'install' | 'update' | 'use'
+export type EntryAction = 'install' | 'update' | 'use' | 'uninstall'
 export function actionOf(e: LibraryEntry): EntryAction {
   if (e.state === 'available') return 'install'
   if (e.state === 'update') return 'update'
+  if (e.state === 'pulled') return 'uninstall'
   return 'use'
 }
 
 /** The badge a card wears: where it is from, or where it stands. Never empty. */
-export type EntryBadge = 'Update' | 'Installed' | 'Built-in' | 'Mine' | 'New'
+export type EntryBadge = 'Update' | 'Installed' | 'Removed' | 'Built-in' | 'Mine' | 'New'
 export function badgeOf(e: LibraryEntry): EntryBadge[] {
   const out: EntryBadge[] = []
   if (e.source === 'store') {
     // Only what is installed now: the last action (an uninstall, say) is for Undo, not for this.
-    if (e.state === 'update') out.push('Update')
+    if (e.state === 'pulled') out.push('Removed')
+    else if (e.state === 'update') out.push('Update')
     else if (e.state === 'installed') out.push('Installed')
   } else out.push(e.source === 'builtin' ? 'Built-in' : 'Mine')
   return out

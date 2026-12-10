@@ -21,5 +21,5 @@ test('a page goes quiet and stays usable when Ferrocast’s servers never answer
   expect(silent.some((u) => u.startsWith(`${API_ORIGIN}/v1/account`))).toBe(true)
   // Signed out and offline looks like this: "Sign in" stays, and the listed prices stay.
   await expect(page.locator('[data-acct]')).toHaveAttribute('href', '/login/')
-  await expect(page.locator('[data-live-price="monthly"]')).toHaveText('₹399')
+  await expect(page.locator('[data-live-price="inr-monthly"]')).toHaveText('₹399')
 })

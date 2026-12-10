@@ -218,12 +218,66 @@ describe('built-in alert designs', () => {
     )
   })
 
-  it('custom CSS that tries to load files is skipped', () => {
-    const d = structuredClone(alertDesigns[0]!)
-    const a = previewAlert(d, 'follow') as RenderedAlert
-    a.design!.look.css = '.fa{background:url(https://tracker.test/p.gif)}'
-    play(a)
-    expect(deepAll(root, 'style').some((s) => s.textContent?.includes('tracker.test'))).toBe(false)
+  it('drops unsafe CSS and renders canonicalized 4.0/4.1 look CSS (rewind-vhs, neon-kanban)', () => {
+    for (const [idx, badCss] of [
+      '.fa{background:url(https://tracker.test/p.gif)}',
+      'a{background:u\\72l(https://x)}',
+      'a{background:url(data:image/png;/*);background:url(https://x);b:url(*/)}',
+      'a{/* unclosed',
+      'a{content:"/*";background:url(https://tracker.test/x);b:"*/"}',
+    ].entries()) {
+      const d = structuredClone(alertDesigns[0]!)
+      const a = previewAlert(d, 'follow', { id: `bad-design-${idx}` }) as RenderedAlert
+      a.design!.look.css = badCss
+      play(a)
+      expect(deepAll(root, '.fa-title').length, badCss).toBeGreaterThan(0)
+      expect(
+        deepAll(root, 'style').some((s) => {
+          const t = s.textContent ?? ''
+          return (
+            t.includes('tracker.test') ||
+            t.includes('https://x') ||
+            t.includes('/*') ||
+            t.includes('\\')
+          )
+        }),
+        badCss,
+      ).toBe(false)
+      rt.apply(frame('alert_hide', { alert_id: a.alert_id }))
+      vi.advanceTimersByTime(1000)
+      expect(deepAll(root, '.fa')).toHaveLength(0)
+    }
+
+    // 4.1 rewind-vhs and neon-kanban CSS canonicalize at render with their <style> kept.
+    for (const [id, rawCss, expectedSubstr] of [
+      [
+        'rewind-vhs',
+        '.f-none .fa-text{background:#000000b3}.fa-text::before{content:"PLAY \\25B6\\00a0\\00a0SP 00:00:12"}',
+        'content:"PLAY ▶\u00a0\u00a0SP 00:00:12"',
+      ],
+      [
+        'neon-kanban',
+        '.f-neon .fa-text{background:#0d0a1af0}.fa-text::before{content:"L\\A I\\A V\\A E"}',
+        'content:"L\\A I\\A V\\A E"',
+      ],
+    ] as const) {
+      const d = structuredClone(alertDesigns[0]!)
+      const a = previewAlert(d, 'follow', { id }) as RenderedAlert
+      a.design!.look.css = rawCss
+      play(a)
+      const styles = deepAll(root, 'style').map((s) => s.textContent ?? '')
+      expect(
+        styles.some((t) => t.includes(expectedSubstr)),
+        id,
+      ).toBe(true)
+      expect(
+        styles.some((t) => t.replace(/\\(?:A|22|27|5C) /g, '').includes('\\')),
+        id,
+      ).toBe(false)
+      rt.apply(frame('alert_hide', { alert_id: id }))
+      vi.advanceTimersByTime(1000)
+      expect(deepAll(root, '.fa')).toHaveLength(0)
+    }
   })
 })
 

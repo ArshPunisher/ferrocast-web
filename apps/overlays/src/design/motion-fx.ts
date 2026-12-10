@@ -52,6 +52,8 @@ const TAU = 6.283
 
 /** The most particles alive at once: a weak PC in OBS must never drop frames for confetti. */
 export const MAX_PARTICLES = 900
+/** The most pixels one particle canvas may have (it is bigger than the alert: see `margin`). */
+const MAX_CANVAS_PX = 6_000_000
 
 export class Particles {
   readonly canvas: HTMLCanvasElement
@@ -63,12 +65,19 @@ export class Particles {
   /** Logical size (alert canvas units). */
   w: number
   h: number
+  /**
+   * How far the canvas reaches past the logical size on every side, in the same units. Particles
+   * fly, and rings spread, past the alert's own box; a canvas of exactly that size cut them off at
+   * a hard edge (an invisible box). 0 keeps the canvas to the box (a designer swatch).
+   */
+  readonly margin: number
   private scale = 1
 
-  constructor(canvas: HTMLCanvasElement, w: number, h: number) {
+  constructor(canvas: HTMLCanvasElement, w: number, h: number, margin = 0) {
     this.canvas = canvas
     this.w = w
     this.h = h
+    this.margin = Math.max(0, margin)
     let g: CanvasRenderingContext2D | null
     try {
       g = canvas.getContext('2d')
@@ -80,10 +89,16 @@ export class Particles {
 
   /** `px`: device pixels per logical unit (on-screen scale × devicePixelRatio). */
   fit(px: number): void {
-    const s = Math.min(3, Math.max(0.25, Number.isFinite(px) ? px : 1))
+    const full = (this.w + 2 * this.margin) * (this.h + 2 * this.margin)
+    // At most about 6 million pixels, however far the preview is zoomed.
+    const s = Math.min(
+      3,
+      Math.sqrt(MAX_CANVAS_PX / full),
+      Math.max(0.25, Number.isFinite(px) ? px : 1),
+    )
     this.scale = s
-    this.canvas.width = Math.max(1, Math.round(this.w * s))
-    this.canvas.height = Math.max(1, Math.round(this.h * s))
+    this.canvas.width = Math.max(1, Math.round((this.w + 2 * this.margin) * s))
+    this.canvas.height = Math.max(1, Math.round((this.h + 2 * this.margin) * s))
   }
 
   get count(): number {
@@ -131,8 +146,9 @@ export class Particles {
     if (!g || this.paused) return
     const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000))
     this.last = now
-    g.setTransform(this.scale, 0, 0, this.scale, 0, 0)
-    g.clearRect(0, 0, this.w, this.h)
+    const m = this.margin
+    g.setTransform(this.scale, 0, 0, this.scale, m * this.scale, m * this.scale)
+    g.clearRect(-m, -m, this.w + 2 * m, this.h + 2 * m)
     const ps = this.ps
     for (let i = ps.length - 1; i >= 0; i--) {
       const p = ps[i] as Particle & { age: number }
@@ -149,7 +165,7 @@ export class Particles {
     g.globalAlpha = 1
     g.globalCompositeOperation = 'source-over'
     if (ps.length) this.raf = requestAnimationFrame((t) => this.tick(t))
-    else g.clearRect(0, 0, this.w, this.h)
+    else g.clearRect(-m, -m, this.w + 2 * m, this.h + 2 * m)
   }
 }
 

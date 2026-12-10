@@ -32,7 +32,7 @@
   align-items: center;
   gap: 18px;
   width: max-content;
-  max-width: 760px;
+  max-width: var(--cw, 760px);
   font-family: var(--font);
   color: var(--c);
 }
@@ -99,21 +99,11 @@
   align-self: end;
   justify-self: center;
   margin: 72px 20px 22px;
-  max-width: 520px;
+  max-width: var(--tw, 520px);
 }
-/* On a picture the words keep their plate (unless the plate is switched off), even on
-   frames that drop it beside the art (Slim pill, Text only). */
+/* On a picture the words keep their plate (unless the plate is switched off). */
 .fa.plate.lay-over .fa-text {
   background: var(--plate);
-}
-.fa.f-pill.lay-over {
-  background: none;
-  border: 0;
-  padding: 0;
-  box-shadow: none;
-}
-.fa.f-pill.lay-over .fa-text {
-  border-radius: 999px;
 }
 .fa.lay-custom .fa-media {
   translate: var(--mx) var(--my);
@@ -176,7 +166,7 @@
 .fa-text {
   position: relative;
   min-width: 0;
-  max-width: 640px;
+  max-width: var(--tw, 650px);
   padding: 16px 26px 18px;
   border-radius: 16px;
 }
@@ -184,7 +174,7 @@
   background: var(--plate);
 }
 .fa-title {
-  font-size: var(--fs);
+  font-size: var(--tfs, var(--fs));
   font-weight: var(--fw);
   line-height: 1.08;
   letter-spacing: var(--ls);
@@ -208,16 +198,40 @@
   opacity: 0.88;
   overflow-wrap: anywhere;
   text-shadow: var(--sh);
+  -webkit-text-stroke: calc(var(--ol) * 0.5) var(--olc);
+  paint-order: stroke fill;
 }
 .fa-body:empty {
   display: none;
 }
+.wc {
+  display: inline-block;
+  max-width: 100%;
+  white-space: nowrap;
+}
+.wc > .w:not([data-name='1']) {
+  white-space: normal;
+}
 .w {
   display: inline-block;
-  /* One word per box, so it stays whole; only a word wider than the card on its own (a
-     long name with no spaces) wraps inside instead of running off the alert. */
+  /* One word per box, so it stays whole; only a word wider than the card on its own
+     wraps inside instead of running off the alert. */
   max-width: 100%;
   overflow-wrap: anywhere;
+}
+.w[data-name='1'] {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.fa-title[data-wrap-name='1'] .w[data-name='1'],
+.fa-title[data-wrap-name='1'] .wc {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.fa-title[data-wrap-name='1'] .ch {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 .ch {
   display: inline-block;
@@ -317,195 +331,12 @@
   inset: auto;
 }
 
-/* ---------------------------------------------------------------- frames */
-/* Molten plate: dark plate, hairline border, a molten top edge. */
-.f-plate .fa-text {
-  border: 1px solid #343a44;
-  box-shadow:
-    inset 0 3px 0 var(--hl),
-    0 24px 50px -24px rgb(0 0 0 / 0.8);
-}
-.f-plate .fa-media {
-  box-shadow:
-    0 0 0 1px #343a44,
-    0 20px 40px -20px rgb(0 0 0 / 0.8);
-}
-
-/* Neon sign: a glowing tube around dark glass. */
-.f-neon .fa-text {
-  background: color-mix(in srgb, var(--plate) 70%, transparent);
-  border: 2.5px solid var(--accent);
-  border-radius: 22px;
-  box-shadow:
-    0 0 18px var(--accent),
-    inset 0 0 18px color-mix(in srgb, var(--accent) 55%, transparent);
-}
-.f-neon .fa-title .hl {
-  text-shadow:
-    0 0 14px var(--hl),
-    0 0 2px var(--hl);
-}
-.f-neon .fa-media {
-  border-radius: 50%;
-  border: 2.5px solid var(--hl);
-  box-shadow: 0 0 18px var(--hl);
-}
-
-/* Comic burst: a starburst behind the art, an inked tilted caption on halftone. */
-.f-comic .fa-deco {
-  position: absolute;
-  left: 50%;
-  top: 0;
-  width: calc(var(--ms) * 1.7);
-  height: calc(var(--ms) * 1.7);
-  translate: -50% calc(var(--ms) * -0.35);
-  background: conic-gradient(
-    from 10deg,
-    var(--hl),
-    var(--plate),
-    var(--hl),
-    var(--accent),
-    var(--hl),
-    var(--plate),
-    var(--hl)
-  );
-  clip-path: polygon(
-    50% 0%,
-    61% 30%,
-    95% 18%,
-    72% 45%,
-    100% 62%,
-    66% 64%,
-    74% 98%,
-    50% 74%,
-    26% 98%,
-    34% 64%,
-    0% 62%,
-    28% 45%,
-    5% 18%,
-    39% 30%
-  );
-  z-index: -1;
-}
-.f-comic.lay-left .fa-deco,
-.f-comic.lay-right .fa-deco {
-  left: calc(var(--ms) / 2);
-  top: 50%;
-  translate: -50% -50%;
-}
-.f-comic .fa-text {
-  border: 4px solid var(--olc);
-  border-radius: 6px;
-  box-shadow: 7px 7px 0 var(--olc);
-  rotate: -2deg;
-  background-color: var(--plate);
-  background-image: radial-gradient(rgb(0 0 0 / 0.12) 1.2px, transparent 1.6px);
-  background-size: 9px 9px;
-}
-.f-comic .fa-media {
-  border: 4px solid var(--olc);
-  border-radius: 50%;
-  box-shadow: 5px 5px 0 var(--olc);
-  rotate: 4deg;
-}
-
-/* Glass card: solid surface from tokens, crisp highlight border (no compositor blur). */
-.f-glass .fa-text {
-  background: color-mix(in srgb, var(--plate) 16%, var(--fc-surface-1, #1d2833));
-  border: 1px solid rgb(255 255 255 / 0.32);
-  border-radius: 22px;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.35),
-    0 20px 44px -22px rgb(0 0 0 / 0.7);
-}
-.f-glass .fa-media {
-  border-radius: 24px;
-  border: 1px solid rgb(255 255 255 / 0.35);
-}
-.f-glass.plate-light .fa-text {
-  background: color-mix(in srgb, var(--plate) 92%, var(--fc-surface-2, #24313d));
-  border-color: rgb(0 0 0 / 0.14);
-}
-.low .f-glass .fa-text {
-  background: color-mix(in srgb, var(--plate) 12%, var(--fc-surface-inset, #121a22));
-}
-.low .f-glass.plate-light .fa-text {
-  background: color-mix(in srgb, var(--plate) 95%, var(--fc-surface-2, #24313d));
-}
-
-/* Pixel arcade: stepped corners, a hard pixel shadow, pixelated art. */
-.f-pixel .fa-text {
-  border-radius: 0;
-  border: 4px solid var(--hl);
-  box-shadow:
-    0 0 0 4px var(--olc),
-    10px 10px 0 4px var(--accent);
-}
-.f-pixel .fa-media {
-  border-radius: 0;
-  border: 4px solid var(--c);
-  box-shadow: 6px 6px 0 var(--accent);
-  image-rendering: pixelated;
-}
-.f-pixel .fa-spark.spot-notch {
-  border-radius: 0;
-}
-
-/* Esports banner: a slanted bar, a hard edge, stripes on the end cap. */
-.f-banner .fa-text {
-  border-radius: 4px;
-  transform: skewX(-9deg);
-  background: linear-gradient(90deg, var(--plate), color-mix(in srgb, var(--plate) 55%, #000));
-  border-left: 8px solid var(--hl);
-  padding: 14px 54px 16px 28px;
-}
-.f-banner .fa-text > * {
-  transform: skewX(9deg);
-}
-.f-banner .fa-text::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  width: 40px;
-  background: repeating-linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--accent) 70%, transparent) 0 6px,
-    transparent 6px 12px
-  );
-}
-.f-banner .fa-title {
-  line-height: 1;
-}
-.f-banner .fa-media {
-  border-radius: 4px;
-  transform: skewX(-9deg);
-}
-.f-banner .fa-spark.spot-edge {
-  right: -48px;
-}
-
-/* Slim pill: one line, round art. */
-.fa.f-pill {
-  gap: 0;
-  background: var(--plate);
-  border-radius: 999px;
-  padding: 8px;
-  border: 1px solid #343a44;
-  box-shadow: 0 16px 36px -18px rgb(0 0 0 / 0.8);
-}
-.f-pill .fa-text {
-  background: none;
-  padding: 6px 24px 8px 16px;
-}
-.f-pill .fa-media {
-  border-radius: 50%;
-}
-.f-pill .fa-body {
-  display: none;
-}
-
+/* ---------------------------------------------------------------- frames
+   A look still names a frame (plate, neon, comic ...: the field is part of the saved design and of
+   the API), and the card still carries the matching `f-*` class, which a design's own CSS may
+   build on. The overlay itself draws none of them any more (owner round, 8 Dec: the eight frame
+   styles looked bad). What is left is the plate behind the words (`.plate`, from the look's
+   "Background plate" switch) and "Text only" below. */
 /* Text only. */
 .f-none .fa-text {
   background: none;
@@ -561,6 +392,9 @@
 .fa-pos:not([data-spot='mc']) {
   inset: 7% 8%;
 }
+.fa-pos:not([data-spot='mc'])[data-wide='1'] {
+  inset: 7% 4%;
+}
 .fa-pos[data-spot='tl'] {
   place-items: start start;
 }
@@ -599,31 +433,25 @@
   translate: none;
 }
 .fa-pos:not([data-spot='mc']) .fa-wrap > .fa {
-  max-width: 672px;
+  max-width: var(--cw, 672px);
 }
+/* Bigger than the alert's box on every side (`--fx-m`), so sparks, dust and rings that fly out of
+   it are not cut off at a hard edge. */
 .fa-fx {
   position: absolute;
-  left: 0;
-  top: 0;
-  width: 800px;
-  height: 450px;
+  left: calc(var(--fx-m, 0px) * -1);
+  top: calc(var(--fx-m, 0px) * -1);
+  width: calc(800px + var(--fx-m, 0px) * 2);
+  height: calc(450px + var(--fx-m, 0px) * 2);
   pointer-events: none;
 }
-.fa-flash,
-.fa-vig {
+.fa-flash {
   position: absolute;
   inset: 0;
   opacity: 0;
   pointer-events: none;
-}
-.fa-flash {
-  background: #fff;
+  background: radial-gradient(closest-side, #fff 0%, #fff 35%, transparent 100%);
   mix-blend-mode: screen;
-}
-.fa-vig {
-  background:
-    radial-gradient(75% 75% at 50% 50%, transparent 45%, rgb(0 0 0 / 0.75) 100%),
-    radial-gradient(90% 90% at 50% 50%, transparent 60%, rgb(255 120 20 / 0.28) 100%);
 }
 /* Temporary layers some effects make (ghosts, shards, the ring, the pour). */
 .fa-tmp {

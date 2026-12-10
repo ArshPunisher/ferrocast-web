@@ -52,6 +52,12 @@ jobs:
   e2e:
     name: Browser tests (${{ matrix.app }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
     runs-on: ubuntu-24.04
+    # Playwright's own image has the browsers and their system libraries already, so no apt
+    # install runs (a slow apt mirror hung `playwright install --with-deps` for 30+ minutes).
+    # Its tag must match @playwright/test in pnpm-lock.yaml; the first step checks that.
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-noble
+      options: --ipc=host
     strategy:
       fail-fast: false
       matrix:
@@ -72,8 +78,12 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Browsers
-        run: pnpm --filter @ferrocast/${{ matrix.app }} exec playwright install --with-deps chromium webkit
+      - name: Playwright image matches the lockfile
+        run: |
+          want="$(pnpm --filter @ferrocast/${{ matrix.app }} exec playwright --version | awk '{print $2}')"
+          echo "lockfile Playwright: $want"
+          test -n "$want"
+          grep -q "playwright:v$want-" .github/workflows/ci.yml || { echo "::error::The container image tag in ci.yml does not match Playwright $want from pnpm-lock.yaml. Update the image tag."; exit 1; }
       - name: Build what the tests serve
         run: pnpm build
         env:

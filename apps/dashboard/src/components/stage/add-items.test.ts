@@ -12,6 +12,7 @@ import {
   type Widget,
 } from '@ferrocast/api'
 import { BUILTINS } from '@ferrocast/designs'
+import { WIDGET_THEME_STYLE_OPTIONS } from '@ferrocast/designs/widget-themes'
 import {
   ADD_CATEGORIES,
   ADD_ITEMS,
@@ -112,6 +113,17 @@ describe('add-items centred placement and layout limits', () => {
     expect(goal.y).toBe(488)
     expect(goal.x + goal.w).toBeLessThanOrEqual(overlay.width)
     expect(goal.y + goal.h).toBeLessThanOrEqual(overlay.height)
+  })
+
+  it('styles a goal with a scene widget style but keeps the alert box on its own look', () => {
+    const overlay = { width: 1920, height: 1080, widgets: [] }
+    const cleanGlass = WIDGET_THEME_STYLE_OPTIONS.find((o) => o.id === 'builtin.clean-glass')!
+    const goal = buildThemedWidget(byId('goal'), overlay, cleanGlass)
+    const alerts = buildThemedWidget(byId('alerts'), overlay, cleanGlass)
+    expect(goal.kind === 'goal' && goal.config.theme).toBe('daylight')
+    expect(goal.kind === 'goal' && goal.config.style?.variant).toBe('clean_glass')
+    expect(alerts.kind === 'alerts' && alerts.config.theme).toBe(DEFAULT_THEME)
+    expect(alerts.kind === 'alerts' && alerts.config.style).toBeUndefined()
   })
 
   it('clamps oversized defaults cleanly into portrait and small overlays', () => {
@@ -453,5 +465,61 @@ describe('add-items theme styling and API validation', () => {
         }
       }
     }
+  })
+
+  it('extracts widget style presets without requiring full ThemeDesign objects', () => {
+    const cleanGlassOption = WIDGET_THEME_STYLE_OPTIONS.find((o) => o.id === 'builtin.clean-glass')!
+    const tokens = extractThemeTokens(cleanGlassOption)
+    expect(tokens.widgetTheme).toBe('daylight')
+    expect(tokens.isLight).toBe(true)
+    expect(tokens.accent).toBe('#0369a1')
+    expect(tokens.background).toBe('#f8fafce6')
+    expect(tokens.byKind.goal?.variant).toBe('clean_glass')
+    expect(tokens.byKind.label?.radius).toBe(14)
+
+    const goalSpec = ADD_ITEMS.find((i) => i.widgetKind === 'goal')!
+    const widget = buildThemedWidget(
+      goalSpec,
+      { width: 1920, height: 1080, widgets: [] },
+      cleanGlassOption,
+    )
+    const fullCleanGlass = getDesign('builtin.clean-glass')
+    const fullGoal = buildThemedWidget(
+      goalSpec,
+      { width: 1920, height: 1080, widgets: [] },
+      fullCleanGlass,
+    )
+    expect(widget.kind).toBe('goal')
+    if (widget.kind === 'goal' && fullGoal.kind === 'goal') {
+      expect(widget.config.theme).toBe('daylight')
+      expect(widget.config.style?.variant).toBe('clean_glass')
+      expect(widget.config.style?.accent).toBe('#0369a1')
+      expect(widget.config.style?.track).toBe(tokens.track)
+      expect(widget.config.style?.track).toBe(fullGoal.config.style?.track)
+    }
+
+    for (const option of WIDGET_THEME_STYLE_OPTIONS) {
+      for (const item of ADD_ITEMS) {
+        const built = buildThemedWidget(item, { width: 1920, height: 1080, widgets: [] }, option, {
+          media: [
+            {
+              id: '01m8y4vmkjjsq4zpnae5v876bs',
+              kind: 'video',
+              name: 'clip.mp4',
+              bytes: 1,
+              url: '',
+            },
+          ],
+        })
+        expect(validateLayout('Main', 1920, 1080, [built]), `${option.id}/${item.id}`).toBeNull()
+      }
+    }
+
+    const boldOption = WIDGET_THEME_STYLE_OPTIONS.find((o) => o.id === 'builtin.bold-streamer')!
+    const boldTokens = extractThemeTokens(boldOption)
+    expect(boldTokens.widgetTheme).toBe('molten')
+    expect(boldTokens.isLight).toBe(false)
+    expect(boldTokens.displayFont).toBe('Bricolage Grotesque')
+    expect(boldTokens.bodyFont).toBe('Hanken Grotesk')
   })
 })

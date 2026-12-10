@@ -8,28 +8,42 @@ import { HttpError } from '../http-error'
 import { NOT_MINE, clone, requireObj, type DemoHost, type Routed } from './host'
 
 export type DemoAccountSetup = 'signed_out' | 'signed_in' | 'disabled'
+export type DemoAccountSignIn = 'auto' | 'manual'
 
-/** How long the demo's browser takes to come back. */
+/** How long the demo's browser takes to come back (a test that must act while it waits sets more). */
 const BROWSER_MS = 1200
 
 export class DemoAccount {
   private state: DemoAccountSetup | 'pending' = 'signed_out'
   private sessions: AccountSession[] = []
   private error: { message: string; hint: string | null } | null = null
+  private cancelTimer: (() => void) | null = null
+  private signInSeq = 0
 
   constructor(
     private readonly host: DemoHost,
     private readonly pro: () => ProView,
     setup: DemoAccountSetup = 'signed_out',
+    /** What the account's own plan differs by from this PC's (tests: a plan bought elsewhere). */
+    private readonly accountPro: Partial<ProView> | null = null,
+    private readonly signInMode: DemoAccountSignIn = 'auto',
+    private readonly browserMs: number = BROWSER_MS,
   ) {
     this.setup(setup)
   }
 
+  private clearTimer(): void {
+    this.signInSeq++
+    this.cancelTimer?.()
+    this.cancelTimer = null
+  }
+
   setup(s: DemoAccountSetup): void {
+    this.clearTimer()
     this.state = s
     this.error =
       s === 'disabled'
-        ? { message: 'This account is turned off.', hint: 'Write to support@clearcraftlabs.com.' }
+        ? { message: 'This account is turned off.', hint: 'Write to hello@clearcraftlabs.com.' }
         : null
     const now = Date.now()
     this.sessions =
@@ -69,7 +83,7 @@ export class DemoAccount {
   view(): AccountView {
     if (this.state === 'pending') return { state: 'pending', started_at: Date.now() }
     if (this.state !== 'signed_in') return { state: this.state, error: this.error }
-    const p = this.pro()
+    const p = this.accountPro ? { ...this.pro(), ...this.accountPro } : this.pro()
     return {
       state: 'signed_in',
       stale: false,
@@ -82,19 +96,26 @@ export class DemoAccount {
         providers: ['google'],
       },
       plan: p.active ? 'pro' : 'free',
-      pro: p.active
-        ? {
-            active: true,
-            source: p.subscription_id?.startsWith('comp_') ? 'grant' : 'subscription',
-            plan: p.plan,
-            status: p.status,
-            subscription_id: p.subscription_id,
-            current_end: p.current_end,
-            access_until: p.access_until,
-            renews: !p.cancel_at_period_end,
-            cancel_at_period_end: p.cancel_at_period_end,
-          }
-        : null,
+      pro:
+        p.active || p.subscription_id
+          ? {
+              active: p.active,
+              source: p.subscription_id?.startsWith('comp_') ? 'grant' : 'subscription',
+              plan: p.plan,
+              status: p.status,
+              subscription_id: p.subscription_id,
+              current_end: p.current_end,
+              access_until: p.access_until,
+              renews:
+                !p.subscription_id?.startsWith('comp_') &&
+                (p.status === 'active' || p.status === 'pending' || p.status === 'past_due') &&
+                !p.cancel_at_period_end,
+              cancel_at_period_end: p.cancel_at_period_end,
+              ...(p.gateway !== undefined
+                ? { gateway: p.gateway, currency: p.currency ?? null }
+                : {}),
+            }
+          : null,
       session: {
         id: 'se_this',
         kind: 'app',
@@ -121,17 +142,23 @@ export class DemoAccount {
           'conflict',
           'This PC is already signed in. Sign out first to switch accounts.',
         )
+      this.clearTimer()
       this.state = 'pending'
       this.error = null
-      this.host.later(() => {
-        if (this.state === 'pending') this.setup('signed_in')
-      }, BROWSER_MS)
+      if (this.signInMode === 'auto') {
+        const seq = this.signInSeq
+        this.cancelTimer = this.host.later(() => {
+          this.cancelTimer = null
+          if (seq === this.signInSeq && this.state === 'pending') this.setup('signed_in')
+        }, this.browserMs)
+      }
       return {
         url: 'https://ferrocast.clearcraftlabs.com/login/?flow=af_demo',
         expires_at: Date.now() + 600_000,
       }
     }
     if (is('POST', 'sign-in', 'cancel')) {
+      this.clearTimer()
       if (this.state === 'pending') this.state = 'signed_out'
       return undefined
     }

@@ -12,7 +12,36 @@
 
 # The web dashboard (plan §9): its data and live connection come from the API host.
 /app/*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https://api.clearcraftlabs.com; font-src 'self' data:; connect-src 'self' https://api.clearcraftlabs.com wss://api.clearcraftlabs.com; frame-src 'none'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https://api.clearcraftlabs.com; font-src 'self' data:; connect-src 'self' https://api.clearcraftlabs.com wss://api.clearcraftlabs.com; frame-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
 
 /app/assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+# Custom alert/widget sandbox frame: runs external bootstrap in an opaque allow-scripts sandbox.
+/app/alert-sandbox
+  ! X-Frame-Options
+  ! Content-Security-Policy
+  ! Referrer-Policy
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data: blob: https://static-cdn.jtvnw.net https://yt3.ggpht.com https://files.kick.com https://cdn.ferrocast.com https://cdn.discordapp.com; font-src data: https://fonts.gstatic.com; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts
+  Cache-Control: no-store
+
+/app/alert-sandbox.html
+  ! X-Frame-Options
+  ! Content-Security-Policy
+  ! Referrer-Policy
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data: blob: https://static-cdn.jtvnw.net https://yt3.ggpht.com https://files.kick.com https://cdn.ferrocast.com https://cdn.discordapp.com; font-src data: https://fonts.gstatic.com; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts
+  Cache-Control: no-store
+
+# The checkout page (/checkout/ and /checkout): the ONLY page that loads Paddle.js. It gets its
+# own Content-Security-Policy and its own Permissions-Policy. The global Permissions-Policy
+# above (payment=()) is detached first, so the browser sees exactly one policy of each kind and
+# does not enforce the intersection of two (which would still block Paddle). No other path may
+# name paddle.com. The page's script is a bundled file ('self'): script-src has no 'unsafe-inline'.
+# `connect-src` names the relay (live prices and Paddle's client token); change it together
+# with PUBLIC_FC_RELAY_ORIGIN. Checked by e2e/headers.spec.ts.
+/checkout*
+  ! Permissions-Policy
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), interest-cohort=(), payment=(self "https://buy.paddle.com" "https://sandbox-buy.paddle.com" "https://checkout.paddle.com" "https://sandbox-checkout.paddle.com")
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://cdn.paddle.com https://sandbox-cdn.paddle.com; style-src 'self' 'unsafe-inline' https://*.paddle.com; img-src 'self' data: https://*.paddle.com https://paddle.s3.amazonaws.com https://paddle-sandbox.s3.amazonaws.com; font-src 'self' data: https://*.paddle.com; connect-src 'self' https://ferrocast-relay.clearcraftlabs.com https://*.paddle.com; frame-src https://*.paddle.com; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'

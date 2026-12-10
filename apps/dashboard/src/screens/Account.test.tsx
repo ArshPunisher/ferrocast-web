@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resetAccount } from '../lib/account-status'
 import { resetProStatus } from '../lib/pro-status'
 import { button, click, mountDemo, pageText, waitFor, type Mounted } from '../lib/test-harness'
+import { savePending } from '../lib/pay-prefs'
 import { Account } from './Account'
 
 let m: Mounted | null = null
@@ -40,7 +41,7 @@ describe('Account: loading and sign-in', () => {
   })
 
   it('while a browser sign-in is pending the sign-in page can be opened again, outside the status line', async () => {
-    m = await mountDemo(<Account />, { account: 'signed_out' })
+    m = await mountDemo(<Account />, { account: 'signed_out', accountSignIn: 'manual' })
     await waitFor(() => !!button(m!.host, 'Sign in'), 'Sign in')
     await click(button(m.host, 'Sign in'))
     await waitFor(() => /Finish signing in/.test(pageText()), 'pending')
@@ -62,6 +63,20 @@ describe('Account: devices', () => {
     await click(button(m.host, 'Sign out of this device'))
     await click(button(dialog()!, 'Sign out'))
     await waitFor(() => !!button(m!.host, 'Sign in'), 'signed out')
+  })
+
+  it('signing out forgets a checkout the account left unpaid', async () => {
+    m = await mountDemo(<Account />, { account: 'signed_in' })
+    savePending({
+      checkout_url: 'https://ferrocast.clearcraftlabs.com/checkout/?_ptxn=txn_1',
+      plan: 'yearly',
+      gateway: 'paddle',
+    })
+    await waitFor(() => !!button(m!.host, 'Sign out of this device'), 'button')
+    await click(button(m.host, 'Sign out of this device'))
+    await click(button(dialog()!, 'Sign out'))
+    await waitFor(() => !!button(m!.host, 'Sign in'), 'signed out')
+    expect(localStorage.getItem('fc.pendingCheckout')).toBeNull()
   })
 
   it('a device with no name is called by its kind, so its Sign out button says which', async () => {

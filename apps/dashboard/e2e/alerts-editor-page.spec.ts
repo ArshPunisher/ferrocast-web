@@ -20,8 +20,9 @@ test.describe('Alerts page = the A2 editor', () => {
   test('opens the editor, with the design, switches and the page’s actions', async ({ page }) => {
     await open(page, 'alerts')
     await expect(page.getByRole('heading', { level: 1, name: 'Alerts' })).toBeVisible()
-    await expect(page.getByRole('link', { name: /Change design$/ })).toBeVisible()
-    await expect(page.getByTestId('used-by')).toContainText(/Used by \d+ events?/)
+    // No design dropdown on the Look tab (the gallery is where a design is picked).
+    await expect(page.getByRole('link', { name: /Change design$/ })).toHaveCount(0)
+    await expect(page.getByTestId('used-by')).toHaveCount(0)
     // The old page's layout and Classic editor link are gone.
     await expect(page.getByTestId('alerts-stage')).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Classic editor' })).toHaveCount(0)
@@ -109,12 +110,15 @@ test.describe('Alerts page = the A2 editor', () => {
     page,
   }) => {
     await open(page, 'alerts')
+    await expect(page.getByTestId('built-in-note')).toHaveCount(0)
+    await expect(page.getByText('Built-in. Apply saves your own copy.')).toHaveCount(0)
     await page.getByRole('button', { name: 'Image left' }).click()
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
     await expect(page).toHaveURL(/#\/alerts$/)
     // The page now shows your copy ("Mine"), not the built-in. Nothing is live until Apply.
-    await expect(page.getByRole('link', { name: /Change design$/ }).getByText('Mine')).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'Design name' })).toBeVisible()
+    await expect(page.getByTestId('built-in-note')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
     await expect(page.getByText('Live: your alerts use this design')).toHaveCount(0)
   })
@@ -179,10 +183,10 @@ test.describe('what only the old rule editor had, now in the When tab', () => {
     await events(page).getByRole('button', { name: /^Tip/ }).first().click()
     await page.getByRole('tab', { name: 'When' }).click()
     await page.getByRole('button', { name: 'Add a variation' }).last().click()
-    // The default look has no chance; the new variation starts at Equal.
-    const chance = page.getByRole('slider', { name: 'Chance' })
+    // The default look has no chance; the new variation starts at 1 (an equal share), under More options.
+    await page.getByRole('button', { name: 'More options' }).click()
+    const chance = page.getByLabel('Chance', { exact: true })
     await expect(chance).toHaveValue('1')
-    await expect(page.getByText('Equal', { exact: true })).toBeVisible()
     await chance.fill('7')
     await expect(chance).toHaveValue('7')
     await page.getByLabel('Priority').fill('9')
@@ -198,11 +202,12 @@ test.describe('what only the old rule editor had, now in the When tab', () => {
     // The page reopened on your copy: pick the variation again, then Equal.
     await events(page).getByRole('button', { name: /^Tip/ }).first().click()
     await events(page)
-      .getByRole('button', { name: /^Variation 1/ })
+      .getByRole('button', { name: /^Amount ≥ 500/ })
       .click()
     await page.getByRole('tab', { name: 'When' }).click()
-    await expect(page.getByRole('slider', { name: 'Chance' })).toHaveValue('7')
-    await page.getByRole('slider', { name: 'Chance' }).fill('1')
+    // A look with its own chance opens with More options already shown.
+    await expect(page.getByLabel('Chance', { exact: true })).toHaveValue('7')
+    await page.getByLabel('Chance', { exact: true }).fill('1')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText('Design saved.')).toBeVisible()
     const after = await demo<Record<string, unknown>[]>(
@@ -273,10 +278,12 @@ test.describe('what only the old rule editor had, now in the When tab', () => {
     await open(page, 'alerts/follow')
     await page.getByRole('tab', { name: 'When' }).click()
     await page.getByRole('button', { name: 'Add a variation' }).last().click()
-    const only = page.getByRole('radiogroup', { name: 'Only on' })
-    await only.getByText('Twitch', { exact: true }).click()
-    await page.getByLabel('Plays when').selectOption({ label: 'Every one' })
-    await only.getByText('All', { exact: true }).click()
+    // A follow look starts as a Twitch look (a follow has no amount or message to tell it by), and
+    // can only be moved to another platform, never to "All" with no rule at all.
+    const only = page.getByLabel('Only on')
+    await expect(only).toHaveValue('twitch')
+    await expect(only.locator('option')).toHaveText(['Twitch', 'Kick'])
+    await expect(page.getByLabel('Plays when')).toHaveCount(0)
     await expect(page.getByLabel('Amount', { exact: true })).toHaveCount(0)
   })
   // Review #24a: Move up on the second look disables it (it is now first); focus fell to the page.
@@ -296,5 +303,95 @@ test.describe('what only the old rule editor had, now in the When tab', () => {
     await page.keyboard.press('Enter')
     await expect(down).toBeDisabled()
     await expect(up).toBeFocused()
+  })
+
+  test('shows heading and switches within 2 s while the active design request is still pending', async ({
+    page,
+  }) => {
+    // Hold only the active design payload fetch (designs/builtin.*) for 2.5 s; rules and active-alert finish right away.
+    await page.goto('./?autoplay=0&latency=2500&latency_path=/api/v1/designs/builtin.#/alerts')
+    await expect(page.getByRole('heading', { level: 1, name: 'Alerts' })).toBeVisible({
+      timeout: 2_000,
+    })
+    await expect(follow(page)).toBeVisible({ timeout: 2_000 })
+    // Preview and settings show their own small loading states while active design requests wait.
+    await expect(page.getByTestId('alerts-preview-loading')).toBeVisible()
+    await expect(page.getByTestId('alerts-inspector-loading')).toBeVisible()
+    await expect(page.locator('figure[aria-label$="alert preview"] .fc-design-host')).toHaveCount(0)
+
+    // Event switches are interactive before the active design finishes loading.
+    await follow(page).click()
+    await expect(follow(page)).toHaveAttribute('aria-checked', 'false')
+
+    // Once the active design requests complete, preview and inspector load without dropping switch state.
+    await expect(page.locator('figure[aria-label$="alert preview"] .fc-design-host')).toBeVisible()
+    await expect(page.getByTestId('alerts-preview-loading')).toHaveCount(0)
+    await expect(page.getByTestId('alerts-inspector-loading')).toHaveCount(0)
+    await expect(follow(page)).toHaveAttribute('aria-checked', 'false')
+  })
+
+  const gateBuiltinDesign = async (page: Page) => {
+    await open(page, 'home')
+    await page.evaluate(() => {
+      const d = window.__ferrocastDemo as unknown as {
+        route: (method: string, url: URL, body: unknown) => Promise<unknown>
+      }
+      const realRoute = d.route.bind(d)
+      let release!: () => void
+      ;(window as unknown as { __releaseDesign: () => void }).__releaseDesign = () => release?.()
+      const gate = new Promise<void>((r) => {
+        release = r
+      })
+      d.route = async (method, url, body) => {
+        if (url.pathname.includes('/api/v1/designs/builtin.')) await gate
+        return realRoute(method, url, body)
+      }
+    })
+    await page.evaluate(() => (location.hash = '#/alerts'))
+    return () =>
+      page.evaluate(() => (window as unknown as { __releaseDesign: () => void }).__releaseDesign())
+  }
+
+  test('does not shift switches, preview bar, or inspector when the design finishes loading', async ({
+    page,
+  }) => {
+    const releaseDesign = await gateBuiltinDesign(page)
+    const subSwitch = events(page).getByRole('switch', { name: 'Sub alerts', exact: true })
+    await expect(subSwitch).toBeVisible()
+    await expect(page.getByTestId('alerts-timeline-loading')).toBeVisible()
+
+    const subBefore = (await subSwitch.boundingBox())!.y
+    const sendBefore = (await page.getByRole('button', { name: 'Send to stream' }).boundingBox())!.y
+    const barBefore = (await page.getByTestId('preview-bar').boundingBox())!.y
+
+    await releaseDesign()
+    await expect(page.locator('figure[aria-label$="alert preview"] .fc-design-host')).toBeVisible()
+    await expect(page.getByTestId('alerts-timeline-loading')).toHaveCount(0)
+
+    const subAfter = (await subSwitch.boundingBox())!.y
+    const sendAfter = (await page.getByRole('button', { name: 'Send to stream' }).boundingBox())!.y
+    const barAfter = (await page.getByTestId('preview-bar').boundingBox())!.y
+
+    expect(Math.abs(subAfter - subBefore)).toBeLessThanOrEqual(4)
+    expect(Math.abs(sendAfter - sendBefore)).toBeLessThanOrEqual(4)
+    expect(Math.abs(barAfter - barBefore)).toBeLessThanOrEqual(4)
+  })
+
+  test('does not shift the inspector down on narrow viewports when the design finishes loading', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1100, height: 800 })
+    const releaseDesign = await gateBuiltinDesign(page)
+    const inspector = page.getByRole('region', { name: 'Inspector' })
+    await expect(inspector).toBeVisible()
+    await expect(page.getByTestId('alerts-timeline-loading')).toBeVisible()
+
+    const inspectorBefore = (await inspector.boundingBox())!.y
+    await releaseDesign()
+    await expect(page.locator('figure[aria-label$="alert preview"] .fc-design-host')).toBeVisible()
+    await expect(page.getByTestId('alerts-timeline-loading')).toHaveCount(0)
+    const inspectorAfter = (await inspector.boundingBox())!.y
+
+    expect(Math.abs(inspectorAfter - inspectorBefore)).toBeLessThanOrEqual(4)
   })
 })

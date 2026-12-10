@@ -16,7 +16,7 @@ import {
 } from 'react'
 import { Info } from '@phosphor-icons/react'
 import { cx } from '../cx'
-import { PopoverSurface } from './popover-surface'
+import { PopoverSurface, hasOpenPopoverOutside } from './popover-surface'
 
 function textOf(node: ReactNode): string {
   if (typeof node === 'string' || typeof node === 'number') return String(node)
@@ -57,6 +57,7 @@ export function InfoTip({
   id,
   className,
   above = false,
+  icon,
 }: {
   children: ReactNode
   /** The button's name for screen readers ("About Upload protection"). */
@@ -66,6 +67,8 @@ export function InfoTip({
   className?: string
   /** Open over the button, not under it (when what's under it is what the tip is about). */
   above?: boolean
+  /** Optional custom icon element replacing the default info glyph. */
+  icon?: ReactNode
 }) {
   const auto = useId()
   const textId = id ?? `${auto}-tip`
@@ -111,7 +114,11 @@ export function InfoTip({
         aria-label={label}
         aria-describedby={textId}
         aria-expanded={open}
-        onPointerEnter={(e) => e.pointerType === 'mouse' && show()}
+        onPointerEnter={(e) => {
+          if (e.pointerType !== 'mouse') return
+          if (!open && hasOpenPopoverOutside(btn.current)) return
+          show()
+        }}
         onPointerLeave={(e) => e.pointerType === 'mouse' && !pinned && hide()}
         onFocus={show}
         onBlur={(e) => onFocusLeave(e.relatedTarget)}
@@ -134,7 +141,7 @@ export function InfoTip({
           className,
         )}
       >
-        <Info size={16} weight="bold" aria-hidden />
+        {icon ?? <Info size={16} weight="bold" aria-hidden />}
       </button>
       {!open && (
         <span id={textId} className="sr-only">
@@ -153,6 +160,7 @@ export function InfoTip({
         align="center"
         gap={6}
         edgePadding={8}
+        isTooltip={!pinned}
         onBlur={(e) => onFocusLeave(e.relatedTarget)}
         onPointerEnter={show}
         onPointerLeave={() => !pinned && hide()}

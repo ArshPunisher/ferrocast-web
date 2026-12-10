@@ -9,7 +9,7 @@ import { open, settled } from './helpers'
 async function motionTab(page: Page): Promise<void> {
   await open(page, 'designer/builtin.sparky-peeks')
   await page.locator('#tab-motion').click()
-  await expect(page.getByRole('button', { name: 'Play alert' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Surprise me' })).toBeVisible()
 }
 
 const section = (page: Page, name: string) =>
@@ -28,7 +28,9 @@ test.describe('Motion area', () => {
     )
     await expect(page.getByText(/hit lands at 170 ms/)).toBeVisible()
     await expect(page.getByLabel('Timeline').getByText('Breathe')).toBeVisible()
-    await page.getByRole('button', { name: 'Play alert' }).click()
+    // Playing lives in the preview bar (Play once), not on the Motion tab.
+    await expect(page.getByRole('button', { name: 'Play alert' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Play once' }).click()
     // At the hit the stage flashes, shakes and throws particles on its own canvas.
     await expect
       .poll(() =>
@@ -165,7 +167,7 @@ test.describe('Motion area', () => {
     await page.setViewportSize({ width: 375, height: 812 })
     await open(page, 'designer/builtin.sparky-peeks')
     await page.locator('#tab-motion').click()
-    await expect(page.getByRole('button', { name: 'Play alert' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Surprise me' })).toBeVisible()
     await expect
       .poll(() =>
         page.evaluate(

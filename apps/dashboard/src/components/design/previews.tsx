@@ -3,22 +3,38 @@
 
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  TESTABLE,
   anySample,
+  defaultRules,
   namedActor,
+  renderAlert,
   renderSafeTemplate,
+  selectAlert,
   type ChannelTotals,
   type Design,
   type FerroEvent,
   type Goal,
   type Overlay,
   type OverlayState,
+  type RenderedAlert,
   type ResolvedLinks,
   type Widget,
 } from '@ferrocast/api'
 import { beginLabelsLoad, beginLinksLoad, useLive } from '../../lib/store'
 import { OverlayPreview } from '../AlertStage'
 import { usePreviewMedia } from '../../lib/media-url'
-import { SAMPLE_CREDITS, SAMPLE_HIGHLIGHT } from '../community/preview'
+import {
+  SAMPLE_CREDITS,
+  SAMPLE_GIVEAWAY,
+  SAMPLE_HIGHLIGHT,
+  SAMPLE_POLL,
+} from '../community/preview'
+import {
+  CANVAS_BACKDROP_STORAGE_KEY,
+  CanvasBackdropLayer,
+  readStoredBackdrop,
+  type CanvasBackdropId,
+} from '../stage/backdrop'
 
 const GOAL: Goal = {
   id: 'sample-goal',
@@ -188,12 +204,16 @@ export function useSampleState(
   overrides?: { links?: ResolvedLinks | null; labels?: Record<string, string> | null },
 ): OverlayState {
   const creator = useCreatorPreview()
+  const liveGoals = useLive((s) => s.goals)
   const realLabels = overrides?.labels !== undefined ? overrides.labels : creator.labels
   const realLinks = overrides?.links !== undefined ? overrides.links : creator.links
   const labelKey = JSON.stringify(
     widgets.flatMap((w) =>
       w.kind === 'label' ? [[w.id, w.config.source, w.config.template]] : [],
     ),
+  )
+  const goalKey = JSON.stringify(
+    widgets.flatMap((w) => (w.kind === 'goal' ? [w.config.goal_id ?? ''] : [])),
   )
   const events = useMemo(() => sampleEvents(), [])
   const chat = useMemo(() => sampleChat(), [])
@@ -202,18 +222,32 @@ export function useSampleState(
       ([id, source, template]) =>
         ({ id, kind: 'label', x: 0, y: 0, w: 1, h: 1, config: { source, template } }) as Widget,
     )
+    const goals: Goal[] = [...(liveGoals ?? [])]
+    const seenGoalIds = new Set(goals.map((g) => g.id))
+    if (!seenGoalIds.has(GOAL.id)) {
+      goals.push(GOAL)
+      seenGoalIds.add(GOAL.id)
+    }
+    for (const gid of JSON.parse(goalKey) as string[]) {
+      if (gid && !seenGoalIds.has(gid)) {
+        goals.push({ ...GOAL, id: gid })
+        seenGoalIds.add(gid)
+      }
+    }
     return {
-      goals: [GOAL],
+      goals,
       labels: resolvePreviewLabelMap(labelWidgets, realLabels),
       viewers: { twitch: 412, youtube: 188 },
       events,
       chat,
+      poll: SAMPLE_POLL,
+      giveaway: SAMPLE_GIVEAWAY,
       credits: SAMPLE_CREDITS,
       chat_highlight: SAMPLE_HIGHLIGHT,
       sample_totals: SAMPLE_TOTALS,
       links: realLinks ?? null,
     }
-  }, [labelKey, realLabels, realLinks, events, chat])
+  }, [labelKey, goalKey, liveGoals, realLabels, realLinks, events, chat])
 }
 
 /**
@@ -316,8 +350,76 @@ export const ScenePreview = memo(function ScenePreview({
   )
 })
 
+const EMPTY_WIDGETS: Widget[] = []
+
+function hashKey(s: string): number {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return h >>> 0 || 1
+}
+
+function overlayAlertSignature(widgets: readonly Widget[]): string {
+  return JSON.stringify(
+    widgets
+      .filter((w) => !w.hidden)
+      .map((w) =>
+        w.kind === 'alerts'
+          ? [
+              w.id,
+              w.kind,
+              w.config?.theme ?? '',
+              Array.isArray(w.config?.rule_ids) ? w.config.rule_ids : null,
+            ]
+          : [w.kind],
+      ),
+  )
+}
+
+/**
+ * Returns a sample alert when an overlay has only visible Alerts (plus decorative/text/brand
+ * `layer` widgets) so its card preview shows an alert instead of an empty backdrop.
+ */
+export function sampleOverlayAlert(widgets: readonly Widget[]): RenderedAlert | null {
+  const alertsWidgets = widgets.filter(
+    (w): w is Extract<Widget, { kind: 'alerts' }> => w.kind === 'alerts' && !w.hidden,
+  )
+  if (alertsWidgets.length === 0) return null
+  if (widgets.some((w) => !w.hidden && w.kind !== 'alerts' && w.kind !== 'layer')) return null
+
+  const acceptsAny = alertsWidgets.some((w) => !Array.isArray(w.config?.rule_ids))
+  const allowedRuleIds = new Set(
+    alertsWidgets.flatMap((w) => (Array.isArray(w.config?.rule_ids) ? w.config.rule_ids : [])),
+  )
+  if (!acceptsAny && allowedRuleIds.size === 0) return null
+
+  const rules = defaultRules()
+  for (const kind of TESTABLE) {
+    const sample = anySample(kind, 0)
+    if (!sample) continue
+    const matched = selectAlert(rules, sample)
+    if (!matched) continue
+    if (acceptsAny || allowedRuleIds.has(matched.rule.id)) {
+      return renderAlert(`card-preview-${kind}`, matched.rule, matched.variation, sample)
+    }
+  }
+
+  const fallbackRuleId = [...allowedRuleIds][0]
+  const fallbackSample = anySample('follow', 0)
+  const fallbackMatched = fallbackSample ? selectAlert(rules, fallbackSample) : null
+  if (!fallbackRuleId || !fallbackSample || !fallbackMatched) return null
+  return renderAlert(
+    'card-preview-follow',
+    { ...fallbackMatched.rule, id: fallbackRuleId },
+    fallbackMatched.variation,
+    fallbackSample,
+  )
+}
+
 /** A saved overlay drawn whole with sample state (the Overlays page's cards). */
-export function SavedOverlayPreview({
+export const SavedOverlayPreview = memo(function SavedOverlayPreview({
   overlay,
   className,
 }: {
@@ -325,26 +427,57 @@ export function SavedOverlayPreview({
   className?: string
 }) {
   const [box, near] = useNear<HTMLDivElement>(true)
-  const state = useSampleState(overlay.widgets)
-  const previewMedia = usePreviewMedia(overlay.widgets)
+  const [backdrop, setBackdrop] = useState<CanvasBackdropId>(() => readStoredBackdrop())
+
+  useEffect(() => {
+    setBackdrop(readStoredBackdrop())
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === CANVAS_BACKDROP_STORAGE_KEY) {
+        setBackdrop(readStoredBackdrop())
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
+  const activeWidgets = near ? overlay.widgets : EMPTY_WIDGETS
+  const state = useSampleState(activeWidgets)
+  const previewMedia = usePreviewMedia(activeWidgets)
+  const alertsSig = near ? overlayAlertSignature(overlay.widgets) : ''
+  const testAlert = useMemo(() => {
+    if (!near) return null
+    const rendered = sampleOverlayAlert(overlay.widgets)
+    if (!rendered) return null
+    const key = hashKey(alertsSig)
+    return {
+      key,
+      alert: { ...rendered, alert_id: `${rendered.alert_id}#${key}` },
+    }
+    // `alertsSig` tracks visible widget kinds plus Alerts theme and rule_ids.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [near, alertsSig])
+
   return (
-    <div ref={box} className={className ?? 'relative aspect-video w-full'}>
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 bg-[radial-gradient(circle_at_30%_30%,#2a3550,#0d1016_70%)]"
-      />
+    <div
+      ref={box}
+      data-canvas-backdrop={backdrop}
+      className={className ?? 'relative aspect-video w-full'}
+    >
+      <CanvasBackdropLayer backdrop={backdrop} showGrid={backdrop === 'checker'} />
       {near && (
         <OverlayPreview
           overlay={overlay}
           state={state}
           media={previewMedia}
           exact
+          staticAlerts
+          testAlert={testAlert}
           className="absolute inset-0"
         />
       )}
     </div>
   )
-}
+})
 
 /** A widget design's widget on its own, with sample state (memoised like `ScenePreview`). */
 export const WidgetPreview = memo(function WidgetPreview({

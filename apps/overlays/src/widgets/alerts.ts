@@ -6,6 +6,7 @@
 //   .al  .al-inner  .al-media  .al-text  .al-title  .al-body  .al-spikes
 
 import { ruleBuiltinSound } from '@ferrocast/api/alert'
+import { checkAndCanonicalizeCss } from '@ferrocast/api/design'
 import { ackFrame } from '@ferrocast/api/overlay-protocol'
 import type {
   AlertsConfig,
@@ -288,6 +289,7 @@ export function buildAlert(
   theme: string,
   lowMotion: boolean,
   branded = true,
+  staticMotion = false,
 ): HTMLElement {
   if (typeof a.title !== 'string' || typeof a.body !== 'string') throw new Error('bad alert')
   const host = el('div', 'fc-alert-host')
@@ -301,16 +303,17 @@ export function buildAlert(
   const card = el('div', 'al')
   card.dataset.layout = layout
   card.dataset.theme = themeOf(theme)
-  card.dataset.motion = lowMotion ? 'low' : 'full'
+  card.dataset.motion = staticMotion ? 'static' : lowMotion ? 'low' : 'full'
   card.dataset.kind = typeof a.kind === 'string' ? a.kind.replace(/[^a-z_]/g, '') : ''
+  const staticOrLow = staticMotion || lowMotion
   if (a.anim) {
     card.dataset.animIn = String(a.anim.in)
     card.dataset.animOut = String(a.anim.out)
-    // What actually plays: low motion skips the text effect, so its styles stay off too.
+    // What actually plays: low/static motion skips the text effect, so its styles stay off too.
     // A loop alone also needs the letter styles (solid colour: the gradient can't follow letters).
     const loopOnly =
       a.anim.text === 'none' && isTextLoop(a.anim.text_loop) && a.anim.text_loop !== 'none'
-    card.dataset.textAnim = lowMotion ? 'none' : loopOnly ? 'loop' : String(a.anim.text)
+    card.dataset.textAnim = staticOrLow ? 'none' : loopOnly ? 'loop' : String(a.anim.text)
     card.dataset.customAnim = '1'
   }
   card.setAttribute('role', 'status')
@@ -339,8 +342,8 @@ export function buildAlert(
       if (isVideo(img)) {
         const v = el('video')
         v.muted = true
-        v.loop = true
-        v.autoplay = true
+        v.loop = !staticMotion
+        v.autoplay = !staticMotion
         v.playsInline = true
         v.setAttribute('playsinline', '')
         v.src = img
@@ -358,11 +361,11 @@ export function buildAlert(
     }
     const text = el('div', 'al-text')
     const rawTitle = safeText(a.title, 300)
-    const textEffect = !lowMotion && a.anim?.text && a.anim.text !== 'none' ? a.anim.text : 'none'
+    const textEffect = !staticOrLow && a.anim?.text && a.anim.text !== 'none' ? a.anim.text : 'none'
     const title = el('div', 'al-title')
     title.dir = 'auto'
-    // 4.1: letters that keep moving while the alert shows (none in low motion).
-    const loop = !lowMotion && isTextLoop(a.anim?.text_loop) ? a.anim?.text_loop : undefined
+    // 4.1: letters that keep moving while the alert shows (none in low/static motion).
+    const loop = !staticOrLow && isTextLoop(a.anim?.text_loop) ? a.anim?.text_loop : undefined
     const hasLoop = loop !== undefined && loop !== 'none'
     const chars = textEffect !== 'none' || hasLoop ? appendTitleChars(title, rawTitle) : []
     if (chars.length === 0) title.textContent = rawTitle
@@ -379,10 +382,14 @@ export function buildAlert(
     animTarget = inner
 
     if (typeof a.css === 'string' && a.css.trim() !== '' && root !== host) {
-      // Inside the shadow root the streamer's CSS can only style this alert (R-39).
-      const custom = document.createElement('style')
-      custom.textContent = a.css.slice(0, 20_000)
-      root.appendChild(custom)
+      const checked = checkAndCanonicalizeCss('css', a.css)
+      if (checked.error !== null) warnOnce('skipped unsafe custom CSS', checked.error)
+      else if (checked.css.trim() !== '') {
+        // Inside the shadow root the streamer's CSS can only style this alert (R-39).
+        const custom = document.createElement('style')
+        custom.textContent = checked.css
+        root.appendChild(custom)
+      }
     }
 
     if (textEffect !== 'none' || hasLoop) {
@@ -414,7 +421,7 @@ export function buildAlert(
     }
   }
 
-  if (a.anim) {
+  if (a.anim && !staticMotion) {
     const inMs = Math.max(0, Math.min(3000, a.anim.in_ms ?? 400))
     if (lowMotion) {
       // Low motion only shortens an entrance; a zero stays no entrance.
@@ -519,6 +526,16 @@ export class AlertsWidget implements WidgetView {
 
   onAlert(a: RenderedAlert, primary: boolean): boolean {
     if (!this.accepts(a)) return false
+    if (this.ctx.staticAlerts) {
+      if (this.gapTimer) {
+        clearTimeout(this.gapTimer)
+        this.gapTimer = null
+      }
+      this.queue = []
+      this.clearPlaying(true)
+      this.seen.clear()
+      this.seenOrder = []
+    }
     if (this.seen.has(a.alert_id)) return true // a duplicate frame: already playing or played
     this.seen.add(a.alert_id)
     this.seenOrder.push(a.alert_id)
@@ -534,8 +551,10 @@ export class AlertsWidget implements WidgetView {
   }
 
   onAlertHide(alertId: string): void {
-    if (this.playing?.alert.alert_id === alertId) this.leave(true)
-    else this.queue = this.queue.filter((q) => q.alert.alert_id !== alertId)
+    if (this.playing?.alert.alert_id === alertId) {
+      if (this.ctx.staticAlerts) this.clearPlaying(true)
+      else this.leave(true)
+    } else this.queue = this.queue.filter((q) => q.alert.alert_id !== alertId)
   }
 
   onTtsStop(): void {
@@ -584,7 +603,7 @@ export class AlertsWidget implements WidgetView {
     }
     if (p) {
       for (const a of p.audio) if (!a.ended && a.paused && a.currentTime > 0) this.tryPlay(a)
-      if (!p.leaving && !p.hold) this.startHold(p, p.remaining)
+      if (!p.leaving && !p.hold && !this.ctx.staticAlerts) this.startHold(p, p.remaining)
     } else if (this.queue.length && !this.gapTimer) this.next()
   }
 
@@ -639,7 +658,15 @@ export class AlertsWidget implements WidgetView {
       // Classic themes are built-ins and keep their Spark; an alert that came with a design
       // (even one this page couldn't draw) shows the mark only when that design is branded.
       const branded = alert.design ? (alert.design as { branded?: unknown }).branded === true : true
-      host = design ? design.host : buildAlert(alert, this.cfg.theme, this.ctx.lowMotion(), branded)
+      host = design
+        ? design.host
+        : buildAlert(
+            alert,
+            this.cfg.theme,
+            this.ctx.lowMotion(),
+            branded,
+            this.ctx.staticAlerts === true,
+          )
     } catch (e) {
       warnOnce('could not render an alert', e)
       if (primary) this.ctx.send(ackFrame(alert.alert_id, 'failed'))
@@ -651,7 +678,8 @@ export class AlertsWidget implements WidgetView {
         'is-paused',
       )
     this.el.appendChild(host)
-    design?.start()
+    if (this.ctx.staticAlerts) design?.still()
+    else design?.start()
     if (this.paused) design?.pause()
     if (this.paused && !design) HOST_LIFECYCLE.get(host)?.pause()
     const ms = Number.isFinite(alert.duration_ms)
@@ -679,7 +707,7 @@ export class AlertsWidget implements WidgetView {
     this.playing = p
     if (primary) this.ctx.send(ackFrame(alert.alert_id, 'started'))
     this.playSound(p)
-    this.startHold(p, hold)
+    if (!this.ctx.staticAlerts) this.startHold(p, hold)
   }
 
   /** Whether an alert sound or alert TTS audio element is actively playing right now. */
@@ -807,28 +835,42 @@ export class AlertsWidget implements WidgetView {
     )
   }
 
+  private clearPlaying(silent = false): void {
+    const p = this.playing
+    if (!p) return
+    this.playing = null
+    for (const t of p.timers) clearTimeout(t)
+    p.timers = []
+    if (p.hold) clearTimeout(p.hold)
+    p.hold = null
+    p.ttsStop = null
+    for (const a of p.audio) a.pause()
+    const hadAudio = p.activeAudio > 0
+    p.activeAudio = 0
+    if (hadAudio) this.onAudioIdle?.()
+    if (p.ttsSpoken) {
+      p.ttsSpoken = false
+      try {
+        globalThis.speechSynthesis?.cancel()
+      } catch {
+        /* nothing to stop */
+      }
+    }
+    p.design?.destroy()
+    HOST_LIFECYCLE.get(p.host)?.cleanup()
+    p.host.remove()
+    if (p.primary && !silent) this.ctx.send(ackFrame(p.alert.alert_id, 'finished'))
+  }
+
   /** `silent` (the URL was revoked): no acks, the engine no longer counts this page. */
   destroy(silent = false): void {
     this.destroyed = true
     if (this.gapTimer) clearTimeout(this.gapTimer)
-    const p = this.playing
-    if (p) {
-      for (const t of p.timers) clearTimeout(t)
-      if (p.hold) clearTimeout(p.hold)
-      for (const a of p.audio) a.pause()
-      p.design?.destroy()
-      HOST_LIFECYCLE.get(p.host)?.cleanup()
-      // Let the engine move on instead of waiting for its deadlines.
-      if (p.primary && !silent) this.ctx.send(ackFrame(p.alert.alert_id, 'finished'))
-    }
+    this.gapTimer = null
+    this.clearPlaying(silent)
     if (!silent)
       for (const q of this.queue) if (q.primary) this.ctx.send(ackFrame(q.alert.alert_id, 'failed'))
-    this.playing = null
     this.queue = []
-    if (p && p.activeAudio > 0) {
-      p.activeAudio = 0
-      this.onAudioIdle?.()
-    }
     this.el.remove()
   }
 }

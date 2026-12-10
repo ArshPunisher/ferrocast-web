@@ -4,17 +4,27 @@
 
 import { useState } from 'react'
 import { Check, Crown, EnvelopeSimple, SignOut } from '@phosphor-icons/react'
-import { PLATFORM_LABEL, accountIsPro, type AccountPlatform, type ProView } from '@ferrocast/api'
+import {
+  PLATFORM_LABEL,
+  type AccountPlatform,
+  type AccountView,
+  type ProView,
+} from '@ferrocast/api'
 import { Badge, BrandIcon, Button, Dialog, Skeleton, cx, toast } from '@ferrocast/ui'
 import { done, useAction, useClient } from '../lib/hooks'
 import { useLive } from '../lib/store'
-import { useAccount, useAccountLoadFailed } from '../lib/account-status'
-import { isTestGrant, useProStatus } from '../lib/pro-status'
+import { useAccount, useAccountAt, useAccountLoadFailed } from '../lib/account-status'
+import { isTestGrant, useProLiveAt, useProStatus } from '../lib/pro-status'
+import {
+  accountProOf,
+  effectivePro,
+  isEffectivePro,
+  isSameSubscription,
+} from '../lib/effective-pro'
 import { Group, Row } from './settings-kit'
 import { useConnect } from './accounts'
 import { stateCopy } from './StatusStrip'
-import { day, canBuyPro, proSummary } from './pro'
-import { isForever } from '../screens/Account'
+import { futureDay, isForever, pickFutureEnd, canBuyPro, proSummary } from './pro'
 import { cancelSignIn, reopenSignIn, signOut, startSignIn } from './account/parts'
 import { href } from '../lib/router'
 
@@ -168,23 +178,44 @@ export function PlatformList({ title = 'Platforms' }: { title?: string | null })
 
 /** When the plan renews or ends, in a few words ('' when nothing is known). */
 export function renewalLine(p: ProView): string {
-  const end = p.access_until ?? p.current_end
   if (isTestGrant(p)) {
     if (!p.active) return ''
-    return isForever(end) ? 'Given to you, never ends.' : end ? `Test Pro until ${day(end)}.` : ''
+    const now = Date.now()
+    const end = pickFutureEnd(now, p.access_until, p.current_end)
+    if (isForever(end)) return 'Given to you, never ends.'
+    const until = futureDay(end, now)
+    return until ? `Test Pro until ${until}.` : ''
   }
-  if (p.cancel_at_period_end) return end ? `Ends ${day(end)}.` : ''
-  if (p.status === 'pending') return end ? `Renewal is being retried. On until ${day(end)}.` : ''
-  return p.current_end ? `Renews ${day(p.current_end)}.` : ''
+  return accountPlanLine(p)
 }
 
 const FEATURES = 'Cloud bot, AI replies, recaps and voices.'
 
+function resolvePlanCardPro(
+  pro: ProView | null,
+  account: AccountView | null,
+  opts: { proLiveAt: number; accountAt: number },
+) {
+  const accountPro = accountProOf(account)
+  const sameSub = isSameSubscription(pro, accountPro)
+  const eff = effectivePro(pro, accountPro, opts)
+  const isPro = isEffectivePro(pro, account, opts)
+  return {
+    isPro,
+    sameSub,
+    accountPro,
+    eff,
+    liveWins: sameSub && opts.proLiveAt > opts.accountAt,
+  }
+}
+
 /** Whether this PC is Pro (its own plan, or the signed-in account's). */
 export function useIsPro(): boolean {
   const pro = useProStatus()
+  const proLiveAt = useProLiveAt()
   const account = useAccount()
-  return !!pro?.active || accountIsPro(account)
+  const accountAt = useAccountAt()
+  return isEffectivePro(pro, account, { proLiveAt, accountAt })
 }
 
 function toPlan() {
@@ -194,30 +225,75 @@ function toPlan() {
   el.querySelector<HTMLElement>('a[href],button,input')?.focus({ preventScroll: true })
 }
 
-/** When an account's plan renews or ends ('' when no date is known: never "Ends ."). */
-export function accountPlanLine(p: {
+export interface PlanDateLike {
+  status?: string | null
+  source?: string | null
+  plan?: string | null
+  gateway?: string | null
+  subscription_id?: string | null
+  renews?: boolean
   cancel_at_period_end: boolean
   access_until: number | null
   current_end: number | null
-}): string {
+}
+
+/** When an account's plan renews or ends ('' when no date is known: never "Ends ."). */
+export function accountPlanLine(p: PlanDateLike): string {
+  const now = Date.now()
+  const end = pickFutureEnd(now, p.access_until, p.current_end)
+  if (isForever(end)) return 'Never ends.'
+  if (p.status === 'paused') return 'Pro is paused.'
   if (p.cancel_at_period_end) {
-    const end = p.access_until ?? p.current_end
-    return end ? `Ends ${day(end)}.` : ''
+    const until = futureDay(end, now)
+    return until ? `Ends ${until}.` : ''
   }
-  if (isForever(p.access_until)) return 'Never ends.'
-  return p.current_end ? `Renews ${day(p.current_end)}.` : ''
+  if (p.status === 'past_due') {
+    const until = futureDay(end, now)
+    return until
+      ? `Renewal payment didn’t go through. On until ${until}.`
+      : 'Renewal payment didn’t go through.'
+  }
+  if (p.status === 'pending') {
+    const until = futureDay(end, now)
+    return until ? `Renewal is being retried. On until ${until}.` : ''
+  }
+  if (
+    p.renews === false ||
+    p.source === 'grant' ||
+    p.plan === 'comp' ||
+    p.gateway === 'comp' ||
+    p.subscription_id?.startsWith('comp_')
+  ) {
+    const until = futureDay(end, now)
+    return until ? `Ends ${until}.` : ''
+  }
+  const renews = futureDay(pickFutureEnd(now, p.current_end, p.access_until), now)
+  return renews ? `Renews ${renews}.` : ''
 }
 
 /** The card at the top of Account and Pro: Pro for Pro users, an Upgrade card for the rest. */
 export function PlanCard() {
   const pro = useProStatus()
+  const proLiveAt = useProLiveAt()
   const account = useAccount()
-  const accountPro = account?.state === 'signed_in' ? account.pro : null
-  const isPro = !!pro?.active || accountIsPro(account)
+  const accountAt = useAccountAt()
+  const { isPro, sameSub, accountPro, eff, liveWins } = resolvePlanCardPro(pro, account, {
+    proLiveAt,
+    accountAt,
+  })
   if (!pro && !accountPro)
     return <Skeleton className="h-[102px] rounded-panel" data-testid="plan-card-loading" />
   if (isPro) {
-    const line = pro?.active ? renewalLine(pro) : accountPro ? accountPlanLine(accountPro) : ''
+    const line =
+      sameSub && accountPro
+        ? liveWins && eff
+          ? renewalLine(eff)
+          : accountPlanLine(accountPro)
+        : eff?.active
+          ? renewalLine(eff)
+          : accountPro
+            ? accountPlanLine(accountPro)
+            : ''
     return (
       <section
         data-testid="plan-card"
@@ -244,7 +320,7 @@ export function PlanCard() {
       </section>
     )
   }
-  const sale = pro ? canBuyPro(pro) : false
+  const sale = eff ? canBuyPro(eff) : false
   return (
     <section
       data-testid="upgrade-card"
@@ -257,7 +333,7 @@ export function PlanCard() {
       <div className="min-w-0 flex-1">
         <h3 className="text-[18px] leading-tight font-extrabold text-text">Ferrocast Pro</h3>
         <p className="mt-0.5 text-[15px] text-text-2">
-          {pro && !sale ? proSummary(pro).text : `${FEATURES} Everything free stays free.`}
+          {eff && !sale ? proSummary(eff).text : `${FEATURES} Everything free stays free.`}
         </p>
       </div>
       {sale && (
@@ -358,7 +434,7 @@ export function SignInGroup() {
           label="This account is turned off"
           description={
             [account.error?.message, account.error?.hint].filter(Boolean).join(' ') ||
-            'Write to support@clearcraftlabs.com and we’ll sort it out.'
+            'Write to hello@clearcraftlabs.com and we’ll sort it out.'
           }
         />
       ) : (

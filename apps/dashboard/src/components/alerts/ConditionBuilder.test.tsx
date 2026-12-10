@@ -126,12 +126,25 @@ describe('ConditionBuilder', () => {
     const onChange = vi.fn((c: Condition | null) => {
       latest = c
     })
-    await mount(latest, 'follow', 'twitch', onChange)
+    await mount(latest, 'tip', 'tips', onChange)
     for (const sel of host.querySelectorAll<HTMLSelectElement>('select[aria-label^="Condition"]'))
       expect([...sel.options].map((o) => o.value)).not.toContain('platform_is')
     await act(async () => button('Add condition')!.click())
     const types = latest?.type === 'all' ? latest.of.map((c) => c.type) : []
     expect(types).not.toContain('platform_is')
+  })
+
+  it('a follow has nothing to add a clause with: saved clauses show, Add condition is gone', async () => {
+    const onChange = vi.fn()
+    await mount(
+      { type: 'all', of: [{ type: 'has_message' }, { type: 'message_contains', text: 'hi' }] },
+      'follow',
+      'twitch',
+      onChange,
+    )
+    // What was saved still shows (the file loads as it was), but no new clause can be added.
+    expect(host.querySelectorAll('li[data-clause-index]')).toHaveLength(2)
+    expect(button('Add condition')).toBeUndefined()
   })
 
   it('names a saved currency filter on a count-based event and clears it on request', async () => {

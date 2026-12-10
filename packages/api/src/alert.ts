@@ -2,8 +2,25 @@
 // The engine stays the source of truth; this only answers "what would this look like?".
 
 import { actorOf, majorUnits } from './format'
-import { Template, KNOWN_VARS, eventVars, withPlurals } from './template'
-import { checkCss, isColor } from './css-check'
+import { Template, eventVars, withPlurals } from './template'
+import { checkAndCanonicalizeCss, checkCss } from './css-check'
+import {
+  ALLOWED_ASSET_HOSTS,
+  KNOWN_VAR_SET,
+  MAX_CUSTOM_FIELDS,
+  MAX_CUSTOM_HTML,
+  MAX_CUSTOM_HTML_BYTES,
+  MAX_FIELD_KEY_LEN,
+  MAX_FIELD_LABEL_LEN,
+  MAX_FIELD_TEXT_LEN,
+  MAX_SELECT_OPTIONS,
+  canonicalizeAndCheckCustomHtmlWithOptions,
+  isValidFieldKey,
+  resolveCustomFields,
+  utf8ByteLength,
+  validateCustomFieldsWithFormatter,
+  type FieldValidationMessages,
+} from './custom-code'
 import { TEXT_LOOPS } from './text-loops'
 import {
   ALERT_KINDS,
@@ -25,25 +42,20 @@ export const MAX_DURATION_MS = 60_000
 export const MAX_IN_MS = 3000
 export const MAX_OUT_MS = 3000
 export const MAX_TEXT_DELAY_MS = 10_000
-export const MAX_CUSTOM_HTML = 20_000
-export const MAX_CUSTOM_HTML_BYTES = 80_000
-export const MAX_CUSTOM_FIELDS = 32
-export const MAX_FIELD_KEY_LEN = 40
-export const MAX_FIELD_LABEL_LEN = 80
-export const MAX_FIELD_TEXT_LEN = 500
-export const MAX_SELECT_OPTIONS = 20
+export {
+  ALLOWED_ASSET_HOSTS,
+  MAX_CUSTOM_FIELDS,
+  MAX_CUSTOM_HTML,
+  MAX_CUSTOM_HTML_BYTES,
+  MAX_FIELD_KEY_LEN,
+  MAX_FIELD_LABEL_LEN,
+  MAX_FIELD_TEXT_LEN,
+  MAX_SELECT_OPTIONS,
+  isValidFieldKey,
+}
 
 /** Most looks one rule may hold (the engine's MAX_VARIATIONS). */
 export const MAX_VARIATIONS = 20
-
-export const ALLOWED_ASSET_HOSTS = [
-  'https://static-cdn.jtvnw.net',
-  'https://yt3.ggpht.com',
-  'https://files.kick.com',
-  'https://cdn.ferrocast.com',
-  'https://cdn.discordapp.com',
-  'https://fonts.gstatic.com',
-] as const
 
 export function defaultAlertAnim(): AlertAnim {
   return {
@@ -260,16 +272,67 @@ export function select(
   return null
 }
 
-function resolveCustomFields(v: Variation): Record<string, CustomFieldValue> {
-  const out: Record<string, CustomFieldValue> = Object.create(null)
-  const fields = Array.isArray(v.fields) ? v.fields : []
-  const overrides = v.field_values ?? {}
-  for (const f of fields) {
-    out[f.key] = Object.prototype.hasOwnProperty.call(overrides, f.key)
-      ? (overrides[f.key] as CustomFieldValue)
-      : f.default
+function alertFieldMessages(varName: string): FieldValidationMessages {
+  return {
+    tooMany: () => `Variation '${varName}': can have at most ${MAX_CUSTOM_FIELDS} custom fields.`,
+    notObject: () => `Variation '${varName}': field definition must be an object.`,
+    badKey: (_i, key) =>
+      `Variation '${varName}': field key '${String(key)}' must start with lowercase a-z, use a-z/0-9/_ (up to ${MAX_FIELD_KEY_LEN} chars), and not collide with built-in tokens.`,
+    duplicateKey: (_i, key) => `Variation '${varName}': duplicate custom field key '${key}'.`,
+    badLabel: (_i, key) =>
+      `Variation '${varName}': field '${key}' label must be 1 to ${MAX_FIELD_LABEL_LEN} characters.`,
+    badNumberBound: (_i, key, bound) =>
+      `Variation '${varName}': field '${key}' ${bound} must be finite.`,
+    minExceedsMax: (_i, key) => `Variation '${varName}': field '${key}' min cannot exceed max.`,
+    badSelectCount: (_i, key) =>
+      `Variation '${varName}': field '${key}' select fields need 1 to ${MAX_SELECT_OPTIONS} options.`,
+    badSelectOption: (_i, key) =>
+      `Variation '${varName}': field '${key}' options must be unique and 1 to ${MAX_FIELD_LABEL_LEN} characters.`,
+    badDefaultValue: (_i, key, detail) => `Variation '${varName}': field '${key}': ${detail}`,
+    badOverrideValue: (key, detail) => `Variation '${varName}': field '${key}': ${detail}`,
+    unknownOverride: (key) => `Variation '${varName}': unknown custom field value '${key}'.`,
   }
-  return { ...out }
+}
+
+function validateCustomFields(
+  varName: string,
+  fields: CustomField[],
+  values: Record<string, CustomFieldValue>,
+): { keys?: Set<string>; err?: string } {
+  return validateCustomFieldsWithFormatter(fields, values, alertFieldMessages(varName))
+}
+
+/**
+ * Validates and canonicalizes custom HTML for one variation, rewriting `<style>` blocks,
+ * `style=""` attributes, and CSS presentation attributes to their canonical output.
+ */
+export function canonicalizeCustomHtml(
+  varName: string,
+  html: string,
+  customKeys: Iterable<string> = [],
+): { html: string; error: null } | { html: null; error: string } {
+  const keys = new Set(customKeys)
+  return canonicalizeAndCheckCustomHtmlWithOptions(html, {
+    allowedVars: [...KNOWN_VAR_SET, ...keys],
+    fail: (reason) => `Variation '${varName}': custom HTML ${reason}.`,
+    unknownToken: (tok) => `Variation '${varName}': unknown token '{${tok}}'.`,
+    styleTagPath: `variation '${varName}' <style>`,
+    styleAttrPath: `variation '${varName}' style attribute`,
+    bannedSubject: 'custom alerts',
+  })
+}
+
+/**
+ * Reads custom HTML the way a browser splits it into tags, text and <style> blocks, and
+ * refuses what could run code, navigate, fetch or break out of a token's context (the engine's
+ * `check_custom_html`; the overlay's sandbox page enforces the same on the parsed document).
+ */
+export function checkCustomHtml(
+  varName: string,
+  html: string,
+  customKeys: Iterable<string> = [],
+): string | null {
+  return canonicalizeCustomHtml(varName, html, customKeys).error
 }
 
 export type NormalizedVariation = Variation & {
@@ -294,6 +357,32 @@ export function normalizeVariation(v: Variation): NormalizedVariation {
   }
 }
 
+/** Rewrites valid variation CSS and custom HTML to canonical output for storage. */
+export function canonicalizeVariation(v: Variation): Variation {
+  const css = typeof v.css === 'string' ? v.css : ''
+  const checkedCss = checkAndCanonicalizeCss(`variation '${v.name}'.css`, css)
+  const nextCss = checkedCss.css ?? css
+  let nextHtml = v.html
+  if (typeof v.html === 'string') {
+    const keys = new Set(Array.isArray(v.fields) ? v.fields.map((f) => f.key) : [])
+    const checkedHtml = canonicalizeCustomHtml(v.name, v.html, keys)
+    if (checkedHtml.html !== null) nextHtml = checkedHtml.html
+  }
+  return {
+    ...v,
+    css: nextCss,
+    ...(v.html !== undefined ? { html: nextHtml } : {}),
+  }
+}
+
+/** Rewrites every variation in an alert rule to canonical CSS/HTML before saving. */
+export function canonicalizeRule(r: AlertRule): AlertRule {
+  return {
+    ...r,
+    variations: r.variations.map(canonicalizeVariation),
+  }
+}
+
 export function render(
   alertId: string,
   rule: AlertRule,
@@ -302,7 +391,7 @@ export function render(
 ): RenderedAlert {
   const norm = normalizeVariation(v)
   const baseVars = eventVars(e)
-  const resolvedFields = resolveCustomFields(norm)
+  const resolvedFields = resolveCustomFields(norm.fields, norm.field_values)
   const templateVars: Record<string, string> = { ...baseVars }
   for (const [k, val] of Object.entries(resolvedFields)) {
     if (!Object.prototype.hasOwnProperty.call(templateVars, k)) templateVars[k] = String(val)
@@ -313,6 +402,13 @@ export function render(
     } catch {
       return src
     }
+  }
+  const checkedCss = checkAndCanonicalizeCss('css', norm.css)
+  const safeCss = checkedCss.css ?? ''
+  let safeHtml = ''
+  if (norm.custom_enabled) {
+    const keys = new Set(norm.fields.map((f) => f.key))
+    safeHtml = canonicalizeCustomHtml(norm.name, norm.html ?? '', keys).html ?? ''
   }
   const body = fill(norm.body)
   return {
@@ -329,7 +425,7 @@ export function render(
     volume: Math.min(Math.max(norm.volume, 0), 100),
     duration_ms: Math.min(Math.max(norm.duration_ms, MIN_DURATION_MS), MAX_DURATION_MS),
     layout: norm.layout,
-    css: norm.css,
+    css: safeCss,
     tts_text: norm.tts && body.trim() !== '' ? body : null,
     tts_audio: null,
     test: e.origin === 'test',
@@ -337,354 +433,14 @@ export function render(
     ...(norm.custom_enabled
       ? {
           custom: {
-            html: norm.html ?? '',
-            css: norm.css ?? '',
+            html: safeHtml,
+            css: safeCss,
             fields: resolvedFields,
             vars: baseVars,
           },
         }
       : {}),
   }
-}
-
-const KNOWN_VAR_SET = new Set<string>(KNOWN_VARS)
-
-export function isValidFieldKey(key: string): boolean {
-  if (!key || key.length > MAX_FIELD_KEY_LEN) return false
-  if (!/^[a-z][a-z0-9_]*$/.test(key)) return false
-  if (key === '__proto__' || key === 'constructor' || key === 'prototype') return false
-  return !KNOWN_VAR_SET.has(key)
-}
-
-function validateFieldValue(varName: string, f: CustomField, val: unknown): string | null {
-  const prefix = `Variation '${varName}': field '${f.key}'`
-  switch (f.type) {
-    case 'text':
-      if (typeof val !== 'string') return `${prefix}: expected text.`
-      if (Array.from(val).length > MAX_FIELD_TEXT_LEN)
-        return `${prefix}: text can be up to ${MAX_FIELD_TEXT_LEN} characters.`
-      return null
-    case 'number':
-      if (typeof val !== 'number' || !Number.isFinite(val))
-        return `${prefix}: expected a finite number.`
-      if (f.min !== undefined && val < f.min) return `${prefix}: value must be at least ${f.min}.`
-      if (f.max !== undefined && val > f.max) return `${prefix}: value must be at most ${f.max}.`
-      return null
-    case 'color':
-      if (!isColor(val)) return `${prefix}: use #rrggbb or transparent.`
-      return null
-    case 'toggle':
-      if (typeof val !== 'boolean') return `${prefix}: expected true or false.`
-      return null
-    case 'select':
-      if (typeof val !== 'string' || !f.options?.includes(val))
-        return `${prefix}: value must be one of its options.`
-      return null
-    default:
-      return `${prefix}: unknown field type '${String((f as { type?: unknown }).type)}'.`
-  }
-}
-
-function validateCustomFields(
-  varName: string,
-  fields: CustomField[],
-  values: Record<string, CustomFieldValue>,
-): { keys?: Set<string>; err?: string } {
-  if (fields.length > MAX_CUSTOM_FIELDS)
-    return { err: `Variation '${varName}': can have at most ${MAX_CUSTOM_FIELDS} custom fields.` }
-  const keys = new Set<string>()
-  const byKey = new Map<string, CustomField>()
-  for (const f of fields) {
-    if (!f || typeof f !== 'object')
-      return { err: `Variation '${varName}': field definition must be an object.` }
-    if (typeof f.key !== 'string' || !isValidFieldKey(f.key)) {
-      return {
-        err: `Variation '${varName}': field key '${String(f.key)}' must start with lowercase a-z, use a-z/0-9/_ (up to ${MAX_FIELD_KEY_LEN} chars), and not collide with built-in tokens.`,
-      }
-    }
-    if (keys.has(f.key))
-      return { err: `Variation '${varName}': duplicate custom field key '${f.key}'.` }
-    keys.add(f.key)
-    const labelLen = typeof f.label === 'string' ? Array.from(f.label.trim()).length : 0
-    if (labelLen === 0 || labelLen > MAX_FIELD_LABEL_LEN) {
-      return {
-        err: `Variation '${varName}': field '${f.key}' label must be 1 to ${MAX_FIELD_LABEL_LEN} characters.`,
-      }
-    }
-    if (f.type === 'number') {
-      if (f.min !== undefined && (typeof f.min !== 'number' || !Number.isFinite(f.min)))
-        return { err: `Variation '${varName}': field '${f.key}' min must be finite.` }
-      if (f.max !== undefined && (typeof f.max !== 'number' || !Number.isFinite(f.max)))
-        return { err: `Variation '${varName}': field '${f.key}' max must be finite.` }
-      if (f.min !== undefined && f.max !== undefined && f.min > f.max)
-        return { err: `Variation '${varName}': field '${f.key}' min cannot exceed max.` }
-    }
-    if (f.type === 'select') {
-      if (
-        !Array.isArray(f.options) ||
-        f.options.length === 0 ||
-        f.options.length > MAX_SELECT_OPTIONS
-      ) {
-        return {
-          err: `Variation '${varName}': field '${f.key}' select fields need 1 to ${MAX_SELECT_OPTIONS} options.`,
-        }
-      }
-      const optSeen = new Set<string>()
-      for (const opt of f.options) {
-        const n = typeof opt === 'string' ? Array.from(opt.trim()).length : 0
-        if (n === 0 || n > MAX_FIELD_LABEL_LEN || optSeen.has(opt)) {
-          return {
-            err: `Variation '${varName}': field '${f.key}' options must be unique and 1 to ${MAX_FIELD_LABEL_LEN} characters.`,
-          }
-        }
-        optSeen.add(opt)
-      }
-    }
-    const defErr = validateFieldValue(varName, f, f.default)
-    if (defErr) return { err: defErr }
-    byKey.set(f.key, f)
-  }
-  for (const [k, val] of Object.entries(values)) {
-    const f = byKey.get(k)
-    if (!f) return { err: `Variation '${varName}': unknown custom field value '${k}'.` }
-    const valErr = validateFieldValue(varName, f, val)
-    if (valErr) return { err: valErr }
-  }
-  return { keys }
-}
-
-const BANNED_TAGS = new Set([
-  'script',
-  'meta',
-  'base',
-  'form',
-  'iframe',
-  'frame',
-  'frameset',
-  'object',
-  'embed',
-  'link',
-  'applet',
-  'noscript',
-  'noembed',
-  'noframes',
-  'xmp',
-  'plaintext',
-  'textarea',
-  'title',
-  'template',
-  'math',
-  'foreignobject',
-  'use',
-  'animate',
-  'set',
-  'animatemotion',
-  'animatetransform',
-  'input',
-  'button',
-  'select',
-  'audio',
-  'video',
-  'source',
-  'track',
-])
-const URL_ATTRS = new Set([
-  'href',
-  'src',
-  'xlink:href',
-  'poster',
-  'data',
-  'background',
-  'srcset',
-  'cite',
-  'longdesc',
-  'manifest',
-  'icon',
-])
-const BANNED_ATTRS = new Set(['srcdoc', 'formaction', 'action', 'http-equiv', 'ping'])
-
-function tokenAttrOk(name: string): boolean {
-  return (
-    ['alt', 'title', 'aria-label', 'aria-description', 'aria-valuetext'].includes(name) ||
-    name.startsWith('data-')
-  )
-}
-
-/** `{token}` names in `text` (a `{{` is a literal brace). */
-function tokensIn(text: string): string[] {
-  const out: string[] = []
-  const chars = Array.from(text)
-  for (let i = 0; i < chars.length; i++) {
-    if (chars[i] !== '{') continue
-    if (chars[i + 1] === '{') {
-      i += 1
-      continue
-    }
-    const end = chars.indexOf('}', i + 1)
-    if (end === -1) break
-    const raw = (
-      chars
-        .slice(i + 1, end)
-        .join('')
-        .split('|')[0] ?? ''
-    ).trim()
-    if (raw && /^[A-Za-z0-9_:]+$/.test(raw)) out.push(raw)
-    i = end
-  }
-  return out
-}
-
-function urlAttrOk(value: string): boolean {
-  const v = value.trim().toLowerCase()
-  // eslint-disable-next-line no-control-regex
-  if (/[\s\u0000-\u001f\u007f\\]/.test(v)) return false
-  // Entities (&#106;avascript:) only matter where a scheme could hide; a picture host's
-  // signed links legitimately carry & in their query.
-  if (v.includes('&') && !v.startsWith('https://')) return false
-  if (v.startsWith('#')) return true
-  if (/^data:image\/(png|jpeg|gif|webp|avif);/.test(v)) return true
-  if (v.startsWith('https://')) {
-    const host = v.slice(8).split(/[/?#]/)[0] ?? ''
-    return ALLOWED_ASSET_HOSTS.some((h) => h === `https://${host}`)
-  }
-  return false
-}
-
-/**
- * Reads custom HTML the way a browser splits it into tags, text and <style> blocks, and
- * refuses what could run code, navigate, fetch or break out of a token's context (the engine's
- * `check_custom_html`; the overlay's sandbox page enforces the same on the parsed document).
- */
-export function checkCustomHtml(
-  varName: string,
-  html: string,
-  customKeys: Iterable<string> = [],
-): string | null {
-  const keys = new Set(customKeys)
-  const fail = (reason: string) => `Variation '${varName}': custom HTML ${reason}.`
-  const tokenErr = (tok: string) =>
-    !KNOWN_VAR_SET.has(tok) && !keys.has(tok)
-      ? `Variation '${varName}': unknown token '{${tok}}'.`
-      : null
-  // UTF-16 units, so indexes into `html` and into these arrays are the same numbers.
-  const chars = html.split('')
-  const lower = chars.map((c) => (c >= 'A' && c <= 'Z' ? c.toLowerCase() : c))
-  const lowerStr = lower.join('')
-  let text = ''
-  const flush = (): string | null => {
-    for (const tok of tokensIn(text)) {
-      const e = tokenErr(tok)
-      if (e) return e
-    }
-    text = ''
-    return null
-  }
-  let i = 0
-  while (i < chars.length) {
-    if (chars[i] !== '<') {
-      text += chars[i]
-      i += 1
-      continue
-    }
-    const here = lower.slice(i, i + 4).join('')
-    if (here === '<!--') {
-      const end = lowerStr.indexOf('-->', i + 4)
-      if (end === -1) return fail('has a comment that never closes')
-      i = end + 3
-      continue
-    }
-    if (here.startsWith('<!') || here.startsWith('<?')) {
-      const end = lowerStr.indexOf('>', i)
-      if (end === -1) return fail('has markup that never closes')
-      i = end + 1
-      continue
-    }
-    const next = chars[i + 1] ?? ' '
-    const isLetter = (c: string | undefined) => !!c && /[A-Za-z]/.test(c)
-    if (!(isLetter(next) || (next === '/' && isLetter(chars[i + 2])))) {
-      text += '<'
-      i += 1
-      continue
-    }
-    const flushed = flush()
-    if (flushed) return flushed
-    const closing = next === '/'
-    i += closing ? 2 : 1
-    const start = i
-    while (i < chars.length && !/[\s/>]/.test(chars[i]!)) i += 1
-    const tag = lower.slice(start, i).join('')
-    if (tag.includes('{')) return fail("can't put a {token} in a tag name")
-    if (BANNED_TAGS.has(tag)) return fail(`can't use <${tag}>: custom alerts are HTML and CSS only`)
-    const attrs: [string, string][] = []
-    for (;;) {
-      while (i < chars.length && /[\s/]/.test(chars[i]!)) i += 1
-      if (i >= chars.length) return fail('has a tag that never closes')
-      if (chars[i] === '>') {
-        i += 1
-        break
-      }
-      const astart = i
-      while (i < chars.length && !/[\s=>/]/.test(chars[i]!)) i += 1
-      const aname = lower.slice(astart, i).join('')
-      if (!aname || aname.includes('{'))
-        return fail("can't put a {token} where an attribute name goes")
-      while (i < chars.length && /\s/.test(chars[i]!)) i += 1
-      let value = ''
-      if (chars[i] === '=') {
-        i += 1
-        while (i < chars.length && /\s/.test(chars[i]!)) i += 1
-        const q = chars[i]
-        if (q === '"' || q === "'") {
-          i += 1
-          const vstart = i
-          while (i < chars.length && chars[i] !== q) i += 1
-          if (i >= chars.length) return fail('has an attribute that never closes')
-          value = chars.slice(vstart, i).join('')
-          i += 1
-        } else {
-          const vstart = i
-          while (i < chars.length && !/[\s>]/.test(chars[i]!)) i += 1
-          value = chars.slice(vstart, i).join('')
-        }
-      }
-      attrs.push([aname, value])
-    }
-    if (closing) continue
-    for (const [aname, value] of attrs) {
-      if (aname.startsWith('on') || BANNED_ATTRS.has(aname))
-        return fail(`can't use the "${aname}" attribute`)
-      if (URL_ATTRS.has(aname)) {
-        if (tokensIn(value).length > 0) return fail(`can't put a {token} in "${aname}"`)
-        if (!urlAttrOk(value))
-          return fail(
-            `"${aname}" can only be a #anchor, a data:image/ picture or an allowed picture host`,
-          )
-        continue
-      }
-      if (aname === 'style') {
-        if (tokensIn(value).length > 0) return fail("can't put a {token} in a style attribute")
-        const cssErr = checkCss(`variation '${varName}' style attribute`, `x{${value}}`)
-        if (cssErr) return cssErr
-        continue
-      }
-      for (const tok of tokensIn(value)) {
-        if (!tokenAttrOk(aname))
-          return fail(
-            `can only put a {token} in text or in alt, title, aria-label and data-* (not "${aname}")`,
-          )
-        const e = tokenErr(tok)
-        if (e) return e
-      }
-    }
-    if (tag === 'style') {
-      const close = lowerStr.indexOf('</style', i)
-      const end = close === -1 ? chars.length : close
-      const cssErr = checkCss(`variation '${varName}' <style>`, chars.slice(i, end).join(''))
-      if (cssErr) return cssErr
-      i = end
-    }
-  }
-  return flush()
 }
 
 function validateCustomShape(rawV: Variation): string | null {
@@ -706,10 +462,7 @@ function validateCustomCodeBody(v: ReturnType<typeof normalizeVariation>): {
   err?: string
 } {
   const html = v.html ?? ''
-  if (
-    new TextEncoder().encode(html).length > MAX_CUSTOM_HTML_BYTES ||
-    Array.from(html).length > MAX_CUSTOM_HTML
-  )
+  if (utf8ByteLength(html) > MAX_CUSTOM_HTML_BYTES || Array.from(html).length > MAX_CUSTOM_HTML)
     return { err: `Variation '${v.name}': custom HTML can be up to ${MAX_CUSTOM_HTML} characters.` }
   if (typeof (v.css ?? '') !== 'string') return { err: `Variation '${v.name}': css must be text.` }
   const cssErr = checkCss(`variation '${v.name}'.css`, v.css ?? '')
@@ -720,8 +473,14 @@ function validateCustomCodeBody(v: ReturnType<typeof normalizeVariation>): {
     v.field_values ?? {},
   )
   if (schemaErr || !customKeys) return { err: schemaErr ?? 'Invalid custom fields.' }
-  const htmlErr = checkCustomHtml(v.name, html, customKeys)
-  if (htmlErr) return { err: htmlErr }
+  const checkedHtml = canonicalizeCustomHtml(v.name, html, customKeys)
+  if (checkedHtml.error !== null) return { err: checkedHtml.error }
+  if (
+    utf8ByteLength(checkedHtml.html) > MAX_CUSTOM_HTML_BYTES ||
+    Array.from(checkedHtml.html).length > MAX_CUSTOM_HTML
+  ) {
+    return { err: `Variation '${v.name}': custom HTML can be up to ${MAX_CUSTOM_HTML} characters.` }
+  }
   return { keys: customKeys }
 }
 
