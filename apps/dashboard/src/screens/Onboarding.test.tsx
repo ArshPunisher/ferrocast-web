@@ -344,11 +344,11 @@ describe('Onboarding: finishing', () => {
       { studioEngine: true, designs: BUILTINS },
       false,
       async (c) => {
-        await c.setActiveAlertDesign('builtin.molten-plate')
+        await c.setActiveAlertDesign('builtin.sparky-peeks')
       },
     )
     await finishSetup(host, onDone)
-    expect((await client.activeAlertDesign()).design_id).toBe('builtin.molten-plate')
+    expect((await client.activeAlertDesign()).design_id).toBe('builtin.sparky-peeks')
   })
 
   it('setup still finishes when the default alert cannot be set', async () => {

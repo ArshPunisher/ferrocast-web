@@ -52,6 +52,7 @@ export {
   validateCustomVariation,
   validateRule,
   MAX_WEIGHT,
+  seededRandom,
   MIN_DURATION_MS,
   MAX_DURATION_MS,
   MAX_IN_MS,

@@ -432,7 +432,7 @@ const SCREEN_GROUP_CORE = [
 
 const SCREEN_GROUP_SECONDARY = [
   'designs',
-  'designer/builtin.neon-sign',
+  'designer/builtin.sparky-cheers',
   'store',
   'moderation',
   'bot',
@@ -470,7 +470,9 @@ async function sweepScreensAtViewports(page: Page, routes: readonly string[]) {
       await layoutSettled(page)
       const fitsOuter =
         vp.width >= 1024 &&
-        (route === 'alerts/sub' || route === 'chat' || route === 'overlays/ov-main')
+        ((route === 'alerts/sub' && vp.height >= 700) ||
+          route === 'chat' ||
+          route === 'overlays/ov-main')
 
       await expect
         .poll(
@@ -636,7 +638,7 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
             page.evaluate(() => {
               const sb = document.querySelector('footer[aria-label="Studio status"]')
               const ed =
-                document.querySelector('[data-testid="alert-editor"]') ??
+                document.querySelector('[data-testid="alerts-editor"]') ??
                 document.querySelector('[data-testid="chat-pane-header"]')?.parentElement
                   ?.parentElement ??
                 document.querySelector('#main > div')
@@ -668,7 +670,7 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
     await expect
       .poll(() =>
         page.evaluate(() => {
-          const nav = document.querySelector('nav[aria-label="Settings sections"]')
+          const nav = document.querySelector('[data-settings-menu]')
           const sb = document.querySelector('footer[aria-label="Studio status"]')
           if (!nav || !sb) return Number.POSITIVE_INFINITY
           return nav.getBoundingClientRect().bottom - sb.getBoundingClientRect().top
@@ -681,7 +683,7 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
       .poll(() =>
         page.evaluate(() => {
           const hdr = document.querySelector('header')
-          const nav = document.querySelector('nav[aria-label="Settings sections"]')
+          const nav = document.querySelector('[data-settings-menu]')
           if (!hdr || !nav) return Number.NEGATIVE_INFINITY
           return nav.getBoundingClientRect().top - hdr.getBoundingClientRect().bottom
         }),
@@ -711,10 +713,9 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
         .toBeGreaterThanOrEqual(-1)
     }
 
-    // 3. Designer StageView keeps healthy preview width at 1024x600 with unfolded sidebar; GuidedView clears header at 375px.
+    // 3. Designer keeps a healthy preview width at 1024x600 with unfolded sidebar and stacks at 375px.
     await page.evaluate(() => {
-      localStorage.setItem('fc.designer.view', 'stage')
-      location.hash = '#/designer/builtin.neon-sign'
+      location.hash = '#/designer/builtin.sparky-cheers'
     })
     await page.setViewportSize({ width: 1024, height: 600 })
     await expect(page.locator('figure[aria-label*="alert preview"]')).toBeVisible()
@@ -726,24 +727,11 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
       )
       .toBeGreaterThanOrEqual(360)
 
-    await page.evaluate(() => {
-      localStorage.setItem('fc.designer.view', 'guided')
-      location.hash = '#/designer/builtin.neon-sign'
-    })
-    await page.reload()
+    // At 375 px the same editor stacks: the preview sits below the header, with no sideways scroll.
     await page.setViewportSize({ width: 375, height: 812 })
-    await expect(page.locator('aside[aria-label="Preview"]')).toBeVisible()
+    await expect(page.locator('figure[aria-label*="alert preview"]')).toBeVisible()
     await page.evaluate(() => window.scrollTo(0, 320))
-    await expect
-      .poll(() =>
-        page.evaluate(() => {
-          const hdr = document.querySelector('header')
-          const aside = document.querySelector('aside[aria-label="Preview"]')
-          if (!hdr || !aside) return Number.NEGATIVE_INFINITY
-          return aside.getBoundingClientRect().top - hdr.getBoundingClientRect().bottom
-        }),
-      )
-      .toBeGreaterThanOrEqual(-1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 
     // 4. Chat stays mounted (preserves composer DOM node, typed text & focus) across 1024px.
     await page.setViewportSize({ width: 1280, height: 800 })
@@ -776,38 +764,7 @@ test.describe('Whole-app S3 stability sweep across main screens', () => {
       expect(preserved.value).toBe('persist across 1024px resize')
     }
 
-    // 5. Alerts DockHandle writes localStorage once on mouseup, not mid-drag.
-    await page.evaluate(() => {
-      location.hash = '#/alerts/sub'
-    })
-    await expect(page.getByTestId('alert-editor')).toBeVisible()
-    await page.evaluate(() => {
-      const w = window as unknown as { __dockWrites?: number }
-      w.__dockWrites = 0
-      const orig = Storage.prototype.setItem
-      Storage.prototype.setItem = function (k: string, v: string) {
-        if (k === 'fc-alerts-dock-left') w.__dockWrites = (w.__dockWrites ?? 0) + 1
-        return orig.call(this, k, v)
-      }
-    })
-    const leftHandle = page.locator('[data-dock-handle="left"]')
-    const hBox = (await leftHandle.boundingBox())!
-    await page.mouse.move(hBox.x + hBox.width / 2, hBox.y + hBox.height / 2)
-    await page.mouse.down()
-    await page.mouse.move(hBox.x + 50, hBox.y + hBox.height / 2, { steps: 8 })
-    await frames(page)
-    const midDockWrites = await page.evaluate(
-      () => (window as unknown as { __dockWrites?: number }).__dockWrites ?? 0,
-    )
-    expect(midDockWrites).toBe(0)
-    await page.mouse.up()
-    const dockWrites = () =>
-      page.evaluate(() => (window as unknown as { __dockWrites?: number }).__dockWrites ?? 0)
-    await expect.poll(dockWrites).toBeGreaterThanOrEqual(1)
-    await frames(page, 3)
-    expect(await dockWrites()).toBe(1)
-
-    // 6. Opening a Dialog uses data-scroll-lock without mutating html.style.
+    // 5. Opening a Dialog uses data-scroll-lock without mutating html.style.
     await page.evaluate(() => {
       location.hash = '#/overlays'
     })

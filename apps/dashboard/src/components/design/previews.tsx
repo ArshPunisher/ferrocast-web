@@ -306,6 +306,9 @@ export const ScenePreview = memo(function ScenePreview({
           state={state}
           media={previewMedia}
           live={live}
+          // A playing card shows one scene: draw it at its real size and shrink it, so the text
+          // lays out exactly as in OBS (`zoom` squeezes it at this size).
+          exact={live}
           className="absolute inset-0"
         />
       )}
@@ -335,6 +338,7 @@ export function SavedOverlayPreview({
           overlay={overlay}
           state={state}
           media={previewMedia}
+          exact
           className="absolute inset-0"
         />
       )}
@@ -404,7 +408,9 @@ export const WidgetPreview = memo(function WidgetPreview({
         aria-hidden="true"
         className="absolute inset-0 bg-[radial-gradient(circle_at_70%_30%,#3a2a20,#0d1016_70%)]"
       />
-      {near && <OverlayPreview overlay={overlay} state={state} live className="absolute inset-0" />}
+      {near && (
+        <OverlayPreview overlay={overlay} state={state} live exact className="absolute inset-0" />
+      )}
     </div>
   )
 })

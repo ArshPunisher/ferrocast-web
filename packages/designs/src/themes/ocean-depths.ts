@@ -418,5 +418,5 @@ export default themeDesign(
       rotator('socials', [560, 820, 800, 36], SOCIALS, { ...gauge(22, FOAM), align: 'center' }),
     ]),
   ],
-  'builtin.abyss-glow',
+  'builtin.sparky-peeks',
 )

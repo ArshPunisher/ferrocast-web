@@ -249,6 +249,8 @@ test.describe('Unified Overlays & Native Preview Hole Registry', () => {
         await page.getByRole('menuitem', { name: 'On air' }).click()
         const subMenu = page.getByRole('menu', { name: 'On air' })
         await assertOverlayFullyVisible(subMenu)
+        // The keys go to what has focus: wait until the opened submenu holds it.
+        await expect(subMenu.locator(':focus')).toHaveCount(1)
         await page.keyboard.press('ArrowLeft')
         await expect(subMenu).toHaveCount(0)
         await page.keyboard.press('Escape')

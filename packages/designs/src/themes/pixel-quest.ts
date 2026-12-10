@@ -305,5 +305,5 @@ export default themeDesign(
       ),
     ]),
   ],
-  'builtin.quest-dialog',
+  'builtin.sparky-peeks',
 )

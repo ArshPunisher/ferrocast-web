@@ -46,11 +46,17 @@ export function Timeline({
   set,
   tick,
   onCommit,
+  card = false,
+  children,
 }: {
   look: AlertLook
   set: SetLook
   tick: StageTick | null
   onCommit: () => void
+  /** A card of its own (the editor's centre column) instead of a strip with a top border. */
+  card?: boolean
+  /** Under the lanes, inside the card (the motion pickers). */
+  children?: React.ReactNode
 }) {
   const lane = useRef<HTMLDivElement>(null)
   const drag = useRef<Handle | null>(null)
@@ -163,19 +169,19 @@ export function Timeline({
           'bg-accent-soft text-accent-text shadow-[inset_0_0_0_1px_var(--fc-accent-line)]',
           wait,
           Math.max(0, inMs - wait),
-          IN_INFO[look.anim.in].name,
+          IN_INFO[look.anim.in]?.name ?? String(look.anim.in),
         )}
         {seg(
           'bg-surface-3 text-text-2 shadow-[inset_0_0_0_1px_var(--fc-line-strong)]',
           inMs,
           hold,
-          m.idle === 'none' ? 'Hold' : IDLE_INFO[m.idle].name,
+          m.idle === 'none' ? 'Hold' : (IDLE_INFO[m.idle]?.name ?? String(m.idle)),
         )}
         {seg(
           'bg-accent-soft text-accent-text shadow-[inset_0_0_0_1px_var(--fc-accent-line)]',
           inMs + hold,
           outMs,
-          OUT_INFO[look.anim.out].name,
+          OUT_INFO[look.anim.out]?.name ?? String(look.anim.out),
         )}
         {!freshIn && handle('in', inMs, 'Entrance length', inMs, `${inMs} ms`)}
         {!freshOut && handle('out', inMs + hold, 'Exit length', outMs, `${outMs} ms`)}
@@ -203,7 +209,7 @@ export function Timeline({
             'bg-[color-mix(in_srgb,var(--fc-accent)_14%,transparent)] text-text shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--fc-accent)_45%,transparent)]',
             textStart,
             Math.max(textLen, span * 0.06),
-            TEXT_INFO[look.anim.text].name,
+            TEXT_INFO[look.anim.text]?.name ?? String(look.anim.text),
           )}
         {handle(
           'delay',
@@ -241,7 +247,10 @@ export function Timeline({
   return (
     <section
       aria-label="Timeline"
-      className="border-t border-line bg-surface-1 px-4 pt-2.5 pb-3 select-none"
+      className={cx(
+        'bg-surface-1 px-4 pt-2.5 pb-3 select-none',
+        card ? 'shrink-0 rounded-panel border border-line' : 'border-t border-line',
+      )}
       onPointerMove={onMove}
       onPointerUp={onUp}
       onPointerCancel={onUp}
@@ -289,6 +298,7 @@ export function Timeline({
           </div>
         ))}
       </div>
+      {children && <div className="mt-3">{children}</div>}
     </section>
   )
 }

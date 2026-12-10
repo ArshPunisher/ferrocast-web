@@ -33,7 +33,7 @@ describe('character alerts', () => {
     // They are the last eight: nothing that shipped moves, and no existing user's design
     // choice changes (the design in use is a saved id, never a position).
     expect(BUILTINS.slice(-8).map((d) => d.id)).toEqual(characters.map((d) => d.id))
-    expect(BUILTINS[0]?.id).toBe('builtin.molten-plate')
+    expect(BUILTINS[0]?.id).toBe('builtin.forge')
   })
 
   it('every look passes the engine checks and is branded, free and built in', () => {
@@ -85,12 +85,19 @@ describe('character alerts', () => {
       )
   })
 
-  it('the streamer’s copy gets the event icon, and passes the same checks', () => {
+  it('the streamer’s copy keeps its character (format 4), and passes the same checks', () => {
     for (const d of characters) {
       const mine = intoUser(d, 'mine', { type: 'duplicate', from: d.name }, 1)
       expect(validateDesign(mine), d.id).toBeNull()
-      expect(JSON.stringify(mine)).not.toContain('"graphic"')
-      for (const [, l] of looks(mine as typeof d)) expect(l.media.kind).toBe('emblem')
+      expect(mine.schema, d.id).toBe(4)
+      expect(mine.built_in).toBe(false)
+      const before = looks(d)
+      const after = looks(mine as typeof d)
+      expect(after.length).toBe(before.length)
+      for (const [i, [, l]] of after.entries()) {
+        expect(l.media.kind).toBe('graphic')
+        expect(l.media.graphic).toBe(before[i]![1].media.graphic)
+      }
     }
   })
 

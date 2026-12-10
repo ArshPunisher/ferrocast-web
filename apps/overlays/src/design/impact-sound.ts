@@ -3,6 +3,8 @@
 // at the look's own sound volume, and only where the alert's sound may play (the overlay's
 // audio, the designer's sound toggle). OBS captures a browser source's audio like any sound.
 
+import { whenRunning } from './audio-ready'
+
 let ctx: AudioContext | null = null
 let noise: AudioBuffer | null = null
 
@@ -204,13 +206,19 @@ export function playImpact(name: ImpactSound, k: number, volume: number): void {
   if (!hit || !(volume > 0)) return
   const a = context()
   if (!a) return
-  try {
-    const bus = a.createGain()
-    bus.gain.value = (Math.min(100, Math.max(0, volume)) / 100) * 0.5
-    bus.connect(a.destination)
-    hit({ a, bus }, a.currentTime + 0.005, Math.min(1.4, 0.7 + 0.3 * k))
-    setTimeout(() => bus.disconnect(), 2500)
-  } catch {
-    /* a browser without Web Audio stays silent */
+  const go = () => {
+    try {
+      const bus = a.createGain()
+      bus.gain.value = (Math.min(100, Math.max(0, volume)) / 100) * 0.5
+      bus.connect(a.destination)
+      hit({ a, bus }, a.currentTime + 0.005, Math.min(1.4, 0.7 + 0.3 * k))
+      setTimeout(() => bus.disconnect(), 2500)
+    } catch {
+      /* a browser without Web Audio stays silent */
+    }
   }
+  // Running: now, in step with the motion. Not yet: a short wait (a hit that comes much later
+  // than its entrance is worse than none), then dropped.
+  if (a.state === 'running') go()
+  else void whenRunning(a, 250).then((ok) => ok && go())
 }

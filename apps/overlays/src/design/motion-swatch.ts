@@ -1,6 +1,7 @@
 // The designer's live option tiles: a tiny alert card in the look's own colours that loops
 // one entrance, text effect, exit, idle loop, particle type or recipe through the very same
 // engine the overlay uses. Swatches never make a sound and stay still with reduced motion.
+// The card is drawn with Sparky, the Ferrocast bot (owner, 6 Dec), not a generic coloured square.
 
 import type {
   AlertLook,
@@ -26,6 +27,7 @@ import {
 } from './motion-engine'
 import { isTextLoop, runTextLoop } from './text-motion'
 import { Particles } from './motion-fx'
+import { buildGraphic, graphicStyles } from './graphics'
 
 export type SwatchKind = 'in' | 'text' | 'loop' | 'out' | 'idle' | 'parts' | 'recipe'
 
@@ -45,7 +47,9 @@ const CSS = `
 .w{position:relative}
 .c{position:relative;display:flex;align-items:center;gap:4px;padding:4px 8px 4px 4px;border-radius:5px;white-space:nowrap;
   background:var(--plate);color:var(--tx);border:1px solid rgb(255 255 255/.14);box-shadow:0 6px 12px -6px rgb(0 0 0/.85);will-change:transform,opacity}
-.e{width:15px;height:15px;border-radius:4px;flex:none;background:radial-gradient(circle at 30% 25%,color-mix(in srgb,var(--hl) 80%,#fff),var(--hl) 45%,color-mix(in srgb,var(--hl) 40%,#05060a))}
+.c.bot{flex-direction:column;gap:1px;padding:2px 4px;background:none;border:0;box-shadow:none;border-radius:0}
+.c.bot .t{justify-items:center;text-align:center}
+.bg{width:26px;flex:none}
 .t{display:grid;gap:1px;font-family:"Bricolage Grotesque Variable","Bricolage Grotesque",system-ui,sans-serif}
 .n{font-size:9px;font-weight:800;line-height:1;color:var(--ac)}
 .n .ch{display:inline-block;white-space:pre}
@@ -123,7 +127,16 @@ export function mountMotionSwatch(
   const t = el('span', 't')
   t.append(name, amount)
   const clip = el('span', 'clip')
-  card.append(el('span', 'e'), t, clip)
+  // Sparky, awake (`.on`), above the name. Its own styles come with it: the tile is a shadow root.
+  const bot = el('span', 'bg')
+  const sparky = buildGraphic('sparky-peeks', 'tip')
+  sparky.classList.add('on')
+  bot.appendChild(sparky)
+  card.classList.add('bot')
+  const botStyle = document.createElement('style')
+  botStyle.textContent = graphicStyles('sparky-peeks')
+  root.appendChild(botStyle)
+  card.append(bot, t, clip)
   wrap.appendChild(card)
   pos.appendChild(wrap)
   const cv = el('canvas', '')

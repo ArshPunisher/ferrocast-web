@@ -71,6 +71,7 @@ import { mountMotionSwatch, type SwatchKind } from '@ferrocast/overlays'
 import { Button, Segmented, Select, Switch, cx, toast } from '@ferrocast/ui'
 import { Range, type SectionProps } from './inspector'
 import type { Scene, StageTick } from './DesignStage'
+import { BackdropColour } from './BackdropColour'
 import { tempoOf } from '../../lib/tempo'
 
 /** What the Motion area needs from the designer around it (the stage and the test bar). */
@@ -80,6 +81,9 @@ export interface MotionStage {
   onSound: () => void
   scene: Scene
   onScene: (s: Scene) => void
+  /** The flat colour behind the alert on the Colour backdrop. */
+  colour: string
+  onColour: (hex: string) => void
   /** A screenshot to preview over (an object URL), or null for the built-in backdrops. */
   onShot: (url: string | null) => void
   amount: number | null
@@ -338,7 +342,7 @@ export function MotionSection({
   timing = false,
 }: SectionProps & {
   stage?: MotionStage
-  /** Show the length sliders (the guided view has no timeline). */
+  /** Show the length sliders (when the page has no timeline). */
   timing?: boolean
 }) {
   const m = motionOf(look)
@@ -542,7 +546,7 @@ export function MotionSection({
         <Section
           id="in"
           label="Entrance"
-          value={IN_INFO[look.anim.in].name}
+          value={IN_INFO[look.anim.in]?.name ?? String(look.anim.in)}
           open={open === 'in'}
           onToggle={() => toggle('in')}
         >
@@ -566,7 +570,7 @@ export function MotionSection({
         <Section
           id="text"
           label="Text"
-          value={TEXT_INFO[look.anim.text].name}
+          value={TEXT_INFO[look.anim.text]?.name ?? String(look.anim.text)}
           open={open === 'text'}
           onToggle={() => toggle('text')}
         >
@@ -590,7 +594,10 @@ export function MotionSection({
         <Section
           id="loop"
           label="Letters while showing"
-          value={TEXT_LOOP_INFO[look.anim.text_loop ?? 'none'].name}
+          value={
+            TEXT_LOOP_INFO[look.anim.text_loop ?? 'none']?.name ??
+            String(look.anim.text_loop ?? 'none')
+          }
           open={open === 'loop'}
           onToggle={() => toggle('loop')}
         >
@@ -607,7 +614,7 @@ export function MotionSection({
         <Section
           id="out"
           label="Exit"
-          value={OUT_INFO[look.anim.out].name}
+          value={OUT_INFO[look.anim.out]?.name ?? String(look.anim.out)}
           open={open === 'out'}
           onToggle={() => toggle('out')}
         >
@@ -631,7 +638,7 @@ export function MotionSection({
         <Section
           id="idle"
           label="While on screen"
-          value={IDLE_INFO[m.idle].name}
+          value={IDLE_INFO[m.idle]?.name ?? String(m.idle)}
           open={open === 'idle'}
           onToggle={() => toggle('idle')}
         >
@@ -648,7 +655,7 @@ export function MotionSection({
         <Section
           id="parts"
           label="Particles"
-          value={PARTICLE_INFO[m.particles].name}
+          value={PARTICLE_INFO[m.particles]?.name ?? String(m.particles)}
           open={open === 'parts'}
           onToggle={() => toggle('parts')}
         >
@@ -862,6 +869,7 @@ export function MotionSection({
                   { value: 'game', label: 'Game' },
                   { value: 'light', label: 'Bright' },
                   { value: 'checker', label: 'Clear' },
+                  { value: 'colour', label: 'Colour' },
                 ]}
                 onChange={(s) => {
                   stage.onShot(null)
@@ -882,6 +890,9 @@ export function MotionSection({
                 />
               </label>
             </div>
+            {stage.scene === 'colour' && (
+              <BackdropColour value={stage.colour} onChange={stage.onColour} />
+            )}
             {shotErr && (
               <p role="alert" className="text-[14px] text-danger">
                 {shotErr}

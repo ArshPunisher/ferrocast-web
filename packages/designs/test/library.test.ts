@@ -15,7 +15,7 @@ import {
   type Scene,
   type Widget,
 } from '@ferrocast/api'
-import { BUILTINS, catalog } from '../src'
+import { BUILTINS, DEFAULT_ALERT_ID, catalog } from '../src'
 
 const of = <K extends Design['kind']>(k: K) =>
   BUILTINS.filter((d): d is Extract<Design, { kind: K }> => d.kind === k)
@@ -31,7 +31,8 @@ const looks = (d: Extract<Design, { kind: 'alert' }>) =>
 describe('library size', () => {
   it('has the promised counts by kind', () => {
     expect(of('theme').length).toBeGreaterThanOrEqual(12)
-    expect(of('alert').length).toBeGreaterThanOrEqual(30)
+    // Only the eight Sparky and Spark characters are left (6 Dec): see removed-alert-designs.test.ts.
+    expect(of('alert').length).toBe(8)
     const widgets = of('widget')
     expect(widgets.length).toBeGreaterThanOrEqual(25)
     const kinds = (k: string) => widgets.filter((w) => w.content.widget === k).length
@@ -63,11 +64,15 @@ describe('library size', () => {
     for (const d of BUILTINS) expect(d.pro, d.id).toBe(false)
   })
 
-  it('every theme points at its own matching alert design', () => {
+  it('every theme points at a real alert design; only the default (Sparky peeks) is shared', () => {
+    // The generic icon-tile alert designs were removed on 6 Dec: the themes that used one now
+    // pair with Sparky peeks. A theme with an alert design of its own keeps it, and no other
+    // design is shared.
     const used = new Set<string>()
     for (const t of of('theme')) {
       const a = t.content.alert_design
       expect(a && BUILTINS.some((d) => d.id === a && d.kind === 'alert'), t.id).toBe(true)
+      if (a === DEFAULT_ALERT_ID) continue
       expect(used.has(a as string), `${t.id} shares its alert design`).toBe(false)
       used.add(a as string)
     }
@@ -123,7 +128,6 @@ describe('variety in structure, not just colour', () => {
         expect(l.css, `${d.id}: no endless CSS loops (R-38)`).not.toMatch(/\binfinite\b/)
         expect(l.css.length, d.id).toBeLessThanOrEqual(4000)
       }
-    expect(of('alert').filter((d) => looks(d)[0]!.css.length > 0).length).toBeGreaterThanOrEqual(25)
   })
 })
 
@@ -150,7 +154,7 @@ describe('the Spark mark', () => {
     )
     expect(spots.size).toBeGreaterThanOrEqual(20)
     const alertSpots = new Set(of('alert').map((d) => looks(d)[0]!.brand))
-    expect(alertSpots.size).toBe(6)
+    expect(alertSpots.size).toBeGreaterThanOrEqual(1)
     const widgetSpots = new Set(of('widget').map((w) => w.content.style.brand))
     expect(widgetSpots.size).toBe(6)
   })

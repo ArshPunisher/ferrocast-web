@@ -137,6 +137,15 @@ function buildBenchOverlay(d: Design): Overlay | null {
   return null
 }
 
+/** What the tier is called to a person: no score, no jargon. */
+export function perfWords(tier: LocalPerfReport['tier']): string {
+  return tier === 'light'
+    ? 'Very light'
+    : tier === 'balanced'
+      ? 'Runs smoothly'
+      : 'Needs a strong PC'
+}
+
 export function scoreFromMetrics(
   mountMs: number,
   nodeCount: number,

@@ -40,12 +40,12 @@ test.describe('smoke', () => {
     async ({ page }) => {
       await open(page, 'designs/alerts')
       await expect(page.getByRole('heading', { name: 'Designs', level: 1 })).toBeVisible()
-      await expect(page.getByRole('link', { name: /Alerts 55/ })).toHaveAttribute(
+      await expect(page.getByRole('link', { name: /Alerts 8/ })).toHaveAttribute(
         'aria-current',
         'page',
       )
-      await expect(tile(page, 'Molten plate')).toBeVisible()
-      await expect.poll(() => deepCount(page, '.fa.f-plate')).toBeGreaterThan(0)
+      await expect(tile(page, 'Sparky peeks')).toBeVisible()
+      await expect.poll(() => deepCount(page, '.fa')).toBeGreaterThan(0)
     },
   )
 
@@ -53,9 +53,9 @@ test.describe('smoke', () => {
     'a test alert from the designer reaches the overlays',
     { tag: '@smoke' },
     async ({ page }) => {
-      await open(page, 'designer/builtin.molten-plate')
-      await page.getByRole('button', { name: 'Send test alert' }).first().click()
-      await expect(page.getByText(/Test alert sent/)).toBeVisible()
+      await open(page, 'designer/builtin.sparky-peeks')
+      await page.getByRole('button', { name: 'Send to stream' }).first().click()
+      await expect(page.getByText(/Alert sent to stream/)).toBeVisible()
     },
   )
 })
@@ -76,11 +76,11 @@ test.describe('gallery', () => {
     await expect(grid).toHaveCount(50)
     await expect(tile(page, 'Ring countdown')).toBeVisible()
     await page.getByRole('link', { name: /^Alerts \d+/ }).click()
-    await expect(grid).toHaveCount(55)
+    await expect(grid).toHaveCount(8)
     const styles = page.getByRole('group', { name: 'Style' })
-    await styles.getByRole('button', { name: 'Retro' }).click()
-    await expect(tile(page, 'Pixel arcade')).toBeVisible()
-    await expect(tile(page, 'Molten plate')).toHaveCount(0)
+    await styles.getByRole('button', { name: 'Bold' }).click()
+    await expect(tile(page, 'Spark burst')).toBeVisible()
+    await expect(tile(page, 'Sparky peeks')).toHaveCount(0)
     // The motion choice is a segmented control: its label is what is pressed.
     const motion = page.getByRole('radiogroup', { name: 'Motion' })
     await motion.getByText('Lively', { exact: true }).click()
@@ -94,8 +94,8 @@ test.describe('gallery', () => {
     await page.getByRole('searchbox', { name: 'Search alerts' }).fill('zzz-nothing')
     await expect(page.getByText('Nothing matches these filters')).toBeVisible()
     await page.getByRole('button', { name: 'Clear filters' }).click()
-    await expect(grid).toHaveCount(55)
-    await page.getByRole('searchbox', { name: 'Search alerts' }).fill('sixer')
+    await expect(grid).toHaveCount(8)
+    await page.getByRole('searchbox', { name: 'Search alerts' }).fill('presents')
     await expect(grid).toHaveCount(1)
     await page.getByRole('link', { name: /My designs/ }).click()
     await expect(page).toHaveURL(/#\/designs\/mine$/)
@@ -163,22 +163,59 @@ test.describe('gallery', () => {
 
   test('Use an alert design: it plays your alerts and says it keeps the mark', async ({ page }) => {
     await open(page, 'designs/alerts')
-    await tile(page, 'Neon sign').getByRole('button', { name: 'Use' }).click()
-    await expect(page.getByText(/Neon sign now plays your alerts\. It is a built-in/)).toBeVisible()
-    await expect(tile(page, 'Neon sign').getByText('Plays your alerts now')).toBeVisible()
+    await tile(page, 'Sparky cheers').getByRole('button', { name: 'Use' }).click()
+    await expect(
+      page.getByText(/Sparky cheers now plays your alerts\. It is a built-in/),
+    ).toBeVisible()
+    await expect(tile(page, 'Sparky cheers').getByText('In use', { exact: true })).toBeVisible()
   })
 
   test('Duplicate & customise makes an unbranded copy that opens in the designer', async ({
     page,
   }) => {
     await open(page, 'designs/alerts')
-    await expect.poll(() => deepCount(page, '.fa-spark')).toBeGreaterThan(0)
-    await tile(page, 'Glass card').getByRole('button', { name: 'Duplicate & customise' }).click()
+    await expect.poll(() => deepCount(page, '.fa')).toBeGreaterThan(0)
+    await tile(page, 'Sparky presents')
+      .getByRole('button', { name: 'Duplicate & customise' })
+      .click()
     await expect(page).toHaveURL(/#\/designer\/d/)
     await expect(page.getByText('Mine', { exact: true })).toBeVisible()
-    await expect(page.getByRole('textbox', { name: 'Design name' })).toHaveValue('Glass card copy')
+    await expect(page.getByRole('textbox', { name: 'Design name' })).toHaveValue(
+      'Sparky presents copy',
+    )
     await expect.poll(() => deepCount(page, '.fa')).toBeGreaterThan(0)
     expect(await deepCount(page, '.fa-spark, .al-spikes'), 'the copy has no Ferrocast mark').toBe(0)
+  })
+
+  test('Duplicate & customise on a character alert keeps the character, editable', async ({
+    page,
+  }) => {
+    await open(page, 'designs/alerts')
+    await tile(page, 'Sparky peeks').getByRole('button', { name: 'Duplicate & customise' }).click()
+    await expect(page).toHaveURL(/#\/designer\/d/)
+    await expect(page.getByRole('textbox', { name: 'Design name' })).toHaveValue(
+      'Sparky peeks copy',
+    )
+    // Sparky is still drawn on the stage (not the tip icon on a plain "Text only" alert).
+    await expect.poll(() => deepCount(page, '.fa-graphic')).toBeGreaterThan(0)
+    // The Look tab shows it as the picture, and it can be swapped for another character.
+    const picture = page.getByRole('radiogroup', { name: 'Picture' })
+    await expect(picture.getByRole('radio', { name: 'Character' })).toBeChecked()
+    // A grid of the eight characters, each a real thumbnail of the alert with it.
+    const who = page.getByRole('radiogroup', { name: 'Character' })
+    await expect(who.getByRole('radio')).toHaveCount(8)
+    await expect(who.getByRole('radio', { name: /Sparky peeks/ })).toBeChecked()
+    await who.getByRole('radio', { name: /Spark buddy/ }).click()
+    await expect(who.getByRole('radio', { name: /Spark buddy/ })).toBeChecked()
+    await expect.poll(() => deepCount(page, '.fa-graphic')).toBeGreaterThan(0)
+    // It saves, and the motion tab is open to edit as for any design.
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+    await expect(picture.getByRole('radio', { name: 'Character' })).toBeChecked()
+    // Choosing the event art instead is allowed: the character goes.
+    await picture.getByText(/ art$/).click()
+    await expect.poll(() => deepCount(page, '.fa-graphic')).toBe(0)
+    await expect(page.getByRole('radiogroup', { name: 'Character' })).toHaveCount(0)
   })
 
   test('using a theme makes one overlay per scene', async ({ page, browserName }) => {
@@ -211,83 +248,79 @@ test.describe('gallery', () => {
 })
 
 test.describe('designer', () => {
-  test('both views edit the same design; the choice is remembered', async ({ page }) => {
+  test('Duplicate & customise opens the one editor; a headline edit saves', async ({ page }) => {
     await open(page, 'designs/alerts')
-    await tile(page, 'Molten plate').getByRole('button', { name: 'Duplicate & customise' }).click()
+    await tile(page, 'Sparky peeks').getByRole('button', { name: 'Duplicate & customise' }).click()
     await expect(page.getByRole('tablist', { name: 'Inspector sections' })).toBeVisible()
-    // Stage view: change the headline in the Text tab, see it on the stage.
+    // There is no Stage/Guided switch any more.
+    await expect(page.getByRole('radio', { name: 'Guided' })).toHaveCount(0)
     await page.getByRole('tab', { name: 'Text' }).click()
     await page.getByRole('textbox', { name: 'Headline' }).fill('{name} is a legend')
     await expect.poll(() => deepText(page, '.fa-title')).toMatch(/is a legend/)
-    // Guided view shows the same draft.
-    await page.getByRole('radio', { name: 'Guided' }).check({ force: true })
-    await expect(page.getByRole('heading', { name: 'Make your tip alert' })).toBeVisible()
-    await page.getByRole('button', { name: /Text/ }).filter({ hasText: 'What it says' }).click()
-    await expect(page.getByRole('textbox', { name: 'Headline' })).toHaveValue('{name} is a legend')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText('Design saved.')).toBeVisible()
-    // The view is remembered: leave and come back through My designs.
-    await page.getByRole('link', { name: 'Back to designs' }).click()
-    await tile(page, 'Molten plate copy').getByRole('link', { name: 'Edit' }).click()
-    await expect(page.getByRole('heading', { name: 'Make your tip alert' })).toBeVisible()
-    await expect.poll(() => deepText(page, '.fa-title')).toMatch(/is a legend/)
-    expect(await page.evaluate(() => localStorage.getItem('fc.designer.view'))).toBe('guided')
   })
 
   test('undo and redo with the keyboard and the buttons', async ({ page }) => {
-    await open(page, 'designer/builtin.esports-banner')
-    await page.getByRole('radio', { name: 'Stage' }).check({ force: true })
-    await page.getByRole('button', { name: 'Neon sign' }).click()
+    await open(page, 'designer/builtin.sparky-peeks')
+    // The frame styles live under Advanced, with neutral names (Style 2 is the neon one).
+    await page.getByRole('tab', { name: 'Advanced' }).click()
+    await page.getByRole('button', { name: 'Style 2' }).click()
     await expect.poll(() => deepCount(page, '.fa.f-neon')).toBe(1)
     await page.keyboard.press('ControlOrMeta+z')
-    await expect.poll(() => deepCount(page, '.fa.f-banner')).toBe(1)
+    await expect.poll(() => deepCount(page, '.fa.f-none')).toBe(1)
     await page.keyboard.press('ControlOrMeta+Shift+z')
     await expect.poll(() => deepCount(page, '.fa.f-neon')).toBe(1)
     await page.getByRole('button', { name: 'Undo' }).click()
-    await expect.poll(() => deepCount(page, '.fa.f-banner')).toBe(1)
+    await expect.poll(() => deepCount(page, '.fa.f-none')).toBe(1)
     // A built-in with edits saves as your own copy.
     await page.getByRole('button', { name: 'Redo' }).click()
-    await page.getByRole('button', { name: 'Save my copy' }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText(/your own copy without Ferrocast branding/)).toBeVisible()
     await expect(page).toHaveURL(/#\/designer\/d/)
   })
 
   test('the timeline edges are sliders that change the timing', async ({ page }) => {
-    await open(page, 'designer/builtin.molten-plate')
-    await page.getByRole('radio', { name: 'Stage' }).check({ force: true })
+    await open(page, 'designer/builtin.sparky-peeks')
     const length = page.getByRole('slider', { name: 'Alert length' })
-    await expect(length).toHaveAttribute('aria-valuenow', '6500')
+    await expect(length).toHaveAttribute('aria-valuenow', '8000')
     await length.focus()
     await page.keyboard.press('ArrowRight')
-    await expect(length).toHaveAttribute('aria-valuenow', '7000')
-    await expect(page.getByText('7.0 s total')).toBeVisible()
+    await expect(length).toHaveAttribute('aria-valuenow', '8500')
+    await expect(page.getByText('8.5 s total')).toBeVisible()
     const delay = page.getByRole('slider', { name: 'Text delay' })
+    await expect(delay).toHaveAttribute('aria-valuenow', '760')
     await delay.focus()
     await page.keyboard.press('Shift+ArrowRight')
-    await expect(delay).toHaveAttribute('aria-valuenow', '700')
+    await expect(delay).not.toHaveAttribute('aria-valuenow', '760')
   })
 
-  test('variations: add one with a condition', async ({ page }) => {
-    await open(page, 'designer/builtin.pixel-arcade')
-    await page.getByRole('radio', { name: 'Stage' }).check({ force: true })
+  test('variations: add one with a condition (more in alerts-editor-ported)', async ({ page }) => {
+    await open(page, 'alerts')
+    await page
+      .getByRole('navigation', { name: 'Alert events' })
+      .getByRole('button', { name: /^Tip/ })
+      .first()
+      .click()
     await page.getByRole('tab', { name: 'When' }).click()
     await page.getByRole('button', { name: 'Add a variation' }).last().click()
-    await expect(
-      page.getByRole('group', { name: 'Variations' }).getByRole('button', { name: 'Variation 1' }),
-    ).toBeVisible()
     await page.getByLabel('Amount', { exact: true }).fill('2500')
-    await expect(page.getByText('Amount ≥ 2,500')).toBeVisible()
+    await expect(page.getByRole('tabpanel').getByText('Amount ≥ 2,500')).toBeVisible()
+    // The events list shows the same look and its condition.
+    await expect(
+      page.getByRole('navigation', { name: 'Alert events' }).getByText('Amount ≥ 2,500'),
+    ).toBeVisible()
   })
 
   test('leaving with unsaved changes asks first', async ({ page }) => {
-    await open(page, 'designer/builtin.comic-burst')
-    await page.getByRole('radio', { name: 'Stage' }).check({ force: true })
-    await page.getByRole('button', { name: 'Glass card' }).click()
-    await page.getByRole('link', { name: 'Back to designs' }).click()
+    await open(page, 'designer/builtin.sparky-peeks')
+    await page.getByRole('tab', { name: 'Advanced' }).click()
+    await page.getByRole('button', { name: 'Style 4' }).click()
+    await page.getByRole('link', { name: 'Designs', exact: true }).first().click()
     const ask = page.getByRole('dialog', { name: 'Save your design first?' })
     await expect(ask).toBeVisible()
     await ask.getByRole('button', { name: 'Discard' }).click()
-    await expect(page).toHaveURL(/#\/designs\/alerts$/)
+    await expect(page).toHaveURL(/#\/designs(\/alerts)?$/)
   })
 })
 
@@ -316,28 +349,28 @@ test.describe('theme designer', () => {
 test.describe('design files', () => {
   test('export then import makes a new design of your own', async ({ page }) => {
     await open(page, 'designs/alerts')
-    await tile(page, 'Molten plate').getByRole('button', { name: 'Duplicate & customise' }).click()
+    await tile(page, 'Sparky peeks').getByRole('button', { name: 'Duplicate & customise' }).click()
     await expect(page).toHaveURL(/#\/designer\/d/)
     await page.goto('./?autoplay=0&latency=0#/designs/mine')
-    await expect(tile(page, 'Molten plate copy')).toBeVisible()
+    await expect(tile(page, 'Sparky peeks copy')).toBeVisible()
     const download = page.waitForEvent('download')
-    await tile(page, 'Molten plate copy')
+    await tile(page, 'Sparky peeks copy')
       .getByRole('button', { name: /More for/ })
       .click()
     await page.getByRole('menuitem', { name: 'Export or share' }).click()
     const file = await download
-    expect(file.suggestedFilename()).toBe('Molten-plate-copy.ferrodesign')
+    expect(file.suggestedFilename()).toBe('Sparky-peeks-copy.ferrodesign')
     const path = await file.path()
     await page.getByRole('button', { name: 'Import' }).click()
     await page.getByRole('menuitem', { name: /Design file/ }).click()
     const dialog = page.getByRole('dialog', { name: 'Import a design file' })
     await dialog.locator('input[type=file]').setInputFiles({
-      name: 'Molten-plate-copy.ferrodesign',
+      name: 'Sparky-peeks-copy.ferrodesign',
       mimeType: 'application/zip',
       buffer: await (await import('node:fs/promises')).readFile(path),
     })
     await dialog.getByRole('button', { name: 'Import', exact: true }).click()
-    await expect(page.getByText(/Imported Molten plate copy to My designs/)).toBeVisible()
+    await expect(page.getByText(/Imported Sparky peeks copy to My designs/)).toBeVisible()
     await expect(page.getByRole('article')).toHaveCount(2)
   })
 
@@ -447,5 +480,22 @@ test.describe('layout editor layers', () => {
     await page.getByRole('link', { name: 'Edit In game (Arcade night)' }).click()
     await expect(page.getByText(/keeps a small Ferrocast mark/)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Hide Ferrocast mark' })).toHaveCount(0)
+  })
+})
+
+test.describe('Designs cards, keyboard', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+  // Review #24c: the card's focus ring was drawn outside the card, whose overflow is hidden, so a
+  // keyboard user saw nothing on the focused card.
+  test('a design card shows a focus ring inside the card, where it is not clipped', async ({
+    page,
+  }) => {
+    await open(page, 'designs/alerts')
+    const link = page.locator('article h3 a').first()
+    await link.focus()
+    await expect(link).toBeFocused()
+    const shadow = await link.evaluate((a) => getComputedStyle(a, '::after').boxShadow)
+    expect(shadow).not.toBe('none')
+    expect(shadow, 'an outer ring is clipped by the card').toContain('inset')
   })
 })

@@ -6,6 +6,7 @@
 // Sounds saved before 1.1 (Chime, Coin, Whoosh, Boing, Bass hit) keep working: each plays
 // the new sound closest to it (`resolveSound`), so nobody's alerts go quiet.
 
+import { whenRunning } from './audio-ready'
 import { resolveSound } from '@ferrocast/api/design'
 import type { BuiltinSound, PlayableSound } from '@ferrocast/api/types'
 
@@ -140,8 +141,8 @@ export function playBuiltin(name: BuiltinSound, volume: number, exclusive = fals
   if (exclusive) stopBuiltin()
   const gen = generation
   const gainValue = Math.max(0, Math.min(100, Number.isFinite(volume) ? volume : 70)) / 100
-  void load(a, url).then((buf) => {
-    if (!buf || (exclusive && gen !== generation)) return
+  void Promise.all([load(a, url), whenRunning(a)]).then(([buf, ok]) => {
+    if (!buf || !ok || (exclusive && gen !== generation)) return
     try {
       const src = a.createBufferSource()
       const gain = a.createGain()

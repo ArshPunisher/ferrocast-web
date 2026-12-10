@@ -1,10 +1,18 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref,
+} from 'react'
 import { useReducedMotion } from 'motion/react'
 import { buildDesignAlert, playBuiltin, type DesignAlert } from '@ferrocast/overlays'
 import type { RenderedAlert } from '@ferrocast/api'
 import { cx } from '@ferrocast/ui'
 
-export type Scene = 'game' | 'light' | 'checker'
+export type Scene = 'game' | 'light' | 'checker' | 'colour'
 
 export interface StageTick {
   phase: 'idle' | 'in' | 'hold' | 'out'
@@ -17,14 +25,48 @@ export interface StageHandle {
   play: () => void
 }
 
+/** The scene the real overlay page draws (1080p) and the alert box OBS gives an alert (800 x 360, as the default overlay),
+ * centred in the preview so the picture reads well. */
+const SCENE_W = 1920
+const SCENE_H = 1080
+/** Below this width the stage frames the alert box, not the whole scene. */
+/** Whether this browser has the CSS `zoom` property (Firefox before 126 does not). */
+const canZoom = (): boolean =>
+  typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('zoom', '1')
+
+const NARROW_PX = 480
+const ALERT_BOX = { x: 560, y: 360, w: 800, h: 360 } as const
+/** Fit: how much of the stage the alert's card fills, and the most it is magnified (drawn large, not stretched). */
+const FIT_FILL = 0.85
+const FIT_MAX_ZOOM = 3
+/** Zoomed (the editor's default): the card is about this share of the stage width, centred. */
+const ZOOM_FILL = 0.55
+
 /** A backdrop that reads like a game behind the alert, so contrast looks like it will on stream. */
-function Backdrop({ scene, shot }: { scene: Scene; shot?: string | null }) {
+function Backdrop({
+  scene,
+  shot,
+  colour,
+}: {
+  scene: Scene
+  shot?: string | null
+  colour?: string | undefined
+}) {
   if (shot)
     return (
       <div
         aria-hidden="true"
         className="absolute inset-0 bg-[#0d1016] bg-cover bg-center"
         style={{ backgroundImage: `url("${shot.replace(/["\\]/g, '')}")` }}
+      />
+    )
+  if (scene === 'colour')
+    return (
+      <div
+        aria-hidden="true"
+        data-testid="backdrop-colour"
+        className="absolute inset-0"
+        style={{ backgroundColor: colour ?? '#181818' }}
       />
     )
   if (scene === 'checker')
@@ -58,9 +100,12 @@ function Backdrop({ scene, shot }: { scene: Scene; shot?: string | null }) {
 export function DesignStage({
   alert,
   scene = 'game',
+  colour,
   shot = null,
   autoplay = false,
   loop = false,
+  hold = false,
+  identity,
   sound = false,
   onTick,
   onPart,
@@ -70,14 +115,29 @@ export function DesignStage({
   mediaUrl,
   fill = false,
   refresh = 0,
+  still = false,
+  real = false,
+  framing = 'fit',
   children,
 }: {
   alert: RenderedAlert | null
   scene?: Scene
+  /** The flat colour behind the alert when `scene` is `colour`. */
+  colour?: string | undefined
   /** A screenshot of the streamer's scene to preview over (an object URL). */
   shot?: string | null
   autoplay?: boolean
   loop?: boolean
+  /**
+   * Play in, then stay on screen: no exit, no empty stage. (The editor wants this, so a look is
+   * always seen; `loop` and the exit are for a preview that should behave like the stream.)
+   */
+  hold?: boolean
+  /**
+   * Which alert this is (the event and look). With `hold`, an edit to the same alert redraws it in
+   * place within a moment, with no replay; a different one (another event or look) plays in.
+   */
+  identity?: string
   sound?: boolean
   onTick?: (t: StageTick) => void
   /** Clicking the picture or the text on the stage (the designer opens that section). */
@@ -91,6 +151,19 @@ export function DesignStage({
   fill?: boolean
   /** Redraws when this changes (the media library finished loading). */
   refresh?: number
+  /** At rest, show the alert at its fullest (a thumbnail), not the empty first frame. */
+  still?: boolean
+  /**
+   * Draw it as OBS does: the alert box at its real size inside a real 1920x1080 scene, and the
+   * whole scene shrunk to fit with one transform. The picture is only ever made smaller, so the
+   * text stays sharp (stretching a small picture up is what blurred the old preview).
+   */
+  real?: boolean
+  /**
+   * With `real`: `fit` frames the alert box as large as the stage allows (never past its real
+   * size), `scene` shows the whole 1920x1080 scene as OBS does. A narrow stage always frames.
+   */
+  framing?: 'zoom' | 'fit' | 'scene'
   children?: React.ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -98,8 +171,85 @@ export function DesignStage({
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
   const raf = useRef(0)
   const sounding = useRef<HTMLAudioElement | null>(null)
-  const latest = useRef({ alert, loop, sound, onTick, onPart, mediaUrl })
-  latest.current = { alert, loop, sound, onTick, onPart, mediaUrl }
+  const latest = useRef({
+    alert,
+    loop,
+    hold,
+    identity,
+    sound,
+    onTick,
+    onPart,
+    mediaUrl,
+    still,
+    real,
+  })
+  latest.current = {
+    alert,
+    loop,
+    hold,
+    identity,
+    sound,
+    onTick,
+    onPart,
+    mediaUrl,
+    still,
+    real,
+  }
+  // The alert that has played in and is being held (an edit to it redraws in place).
+  const settled = useRef<string | null>(null)
+  const frame = useRef<HTMLDivElement>(null)
+  // The scene's size on screen (real mode): how far the 1920x1080 scene is scaled, where it sits, and whether
+  // it is laid out at its final size with `zoom` (magnified, so the text is drawn large and crisp) or shrunk
+  // with one transform.
+  const [fit, setFit] = useState({ k: 0.4, x: 0, y: 0, zoom: false })
+  // Where the alert card sits in the scene (1920x1080 pixels), measured when it is drawn at rest.
+  const [content, setContent] = useState<{ cx: number; cy: number; w: number; h: number } | null>(
+    null,
+  )
+  useLayoutEffect(() => {
+    const el = frame.current
+    if (!real || !el) return
+    const measure = () => {
+      const w = el.clientWidth
+      const h = el.clientHeight
+      if (!w || !h) return
+      // Fit frames the alert's card, as large as the stage allows. A phone-width stage frames the
+      // alert box (a 1080p scene would shrink to a speck). Real size shows the whole scene.
+      const framed = framing !== 'scene' || w < NARROW_PX
+      const boxK = Math.min(w / (ALERT_BOX.w * 1.05), h / (ALERT_BOX.h * 1.15), 1)
+      let k = framed ? boxK : Math.min(w / SCENE_W, h / SCENE_H, 1)
+      let cx = SCENE_W / 2
+      let cy = ALERT_BOX.y + ALERT_BOX.h / 2
+      if (framing !== 'scene' && content) {
+        const fill = framing === 'fit' ? FIT_FILL : ZOOM_FILL
+        // Fit: the card fills about three quarters of the stage (up to 3x), never less than the
+        // alert box would. Zoomed: the card is about 55% of the stage width, even when the card
+        // is nearly as wide as its box. A phone-width stage keeps the box as the least.
+        const big = Math.min((fill * w) / content.w, (FIT_FILL * h) / content.h, FIT_MAX_ZOOM)
+        k = framing === 'fit' || w < NARROW_PX ? Math.max(boxK, big) : big
+        cx = content.cx
+        cy = content.cy
+      }
+      // `zoom` lays the scene out at its final size; a browser without it scales it instead.
+      const zoom = framing !== 'scene' && k > 1 && canZoom()
+      setFit((f) => {
+        const next = framed
+          ? { k, x: w / 2 - cx * k, y: h / 2 - cy * k, zoom }
+          : { k, x: (w - SCENE_W * k) / 2, y: (h - SCENE_H * k) / 2, zoom: false }
+        return Math.abs(f.k - next.k) < 1e-4 &&
+          f.x === next.x &&
+          f.y === next.y &&
+          f.zoom === next.zoom
+          ? f
+          : next
+      })
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [real, fill, framing, content])
   const reduce = useReducedMotion() ?? false
   const [playing, setPlaying] = useState(false)
 
@@ -113,9 +263,52 @@ export function DesignStage({
     current.current = null
   }, [])
 
+  // Where the alert's card sits once it has played in (its resting place, not its first frame, which
+  // is moved off by the entrance): a hidden copy is drawn at real size, to its final frame, in a plain
+  // 1920x1080 box (no zoom or transform to read through) and measured.
+  const measureCard = useCallback((a: RenderedAlert, hostCss: string) => {
+    let probe: DesignAlert | null = null
+    const scene = document.createElement('div')
+    scene.setAttribute('aria-hidden', 'true')
+    scene.style.cssText = `position:fixed;left:0;top:0;width:${SCENE_W}px;height:${SCENE_H}px;visibility:hidden;pointer-events:none;overflow:hidden`
+    try {
+      const toUrl = latest.current.mediaUrl
+      probe = buildDesignAlert(
+        a,
+        toUrl ? { lowMotion: true, mediaUrl: toUrl } : { lowMotion: true },
+      )
+      probe.host.style.cssText = hostCss
+      scene.appendChild(probe.host)
+      document.body.appendChild(scene)
+      probe.still()
+      const card = probe.host.shadowRoot?.querySelector<HTMLElement>('.fa')
+      if (!card) {
+        setContent(null)
+        return
+      }
+      const rc = card.getBoundingClientRect()
+      if (rc.width > 4 && rc.height > 4)
+        setContent({
+          cx: rc.left + rc.width / 2,
+          cy: rc.top + rc.height / 2,
+          w: rc.width,
+          h: rc.height,
+        })
+      else setContent(null)
+    } catch {
+      // No measure: Fit frames the alert box instead (not the last alert's card).
+      setContent(null)
+    } finally {
+      probe?.destroy()
+      scene.remove()
+    }
+  }, [])
+
   const mount = useCallback(
     (animate: boolean) => {
       clear()
+      // Whatever was running has just been cut off (its exit timer went with it).
+      setPlaying(false)
       const el = box.current
       const a = latest.current.alert
       if (!el || !a?.design) return null
@@ -133,7 +326,9 @@ export function DesignStage({
       } catch {
         return null
       }
-      d.host.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'
+      d.host.style.cssText = latest.current.real
+        ? `position:absolute;left:${ALERT_BOX.x}px;top:${ALERT_BOX.y}px;width:${ALERT_BOX.w}px;height:${ALERT_BOX.h}px`
+        : 'position:absolute;inset:0;width:100%;height:100%'
       el.appendChild(d.host)
       current.current = d
       const root = d.host.shadowRoot
@@ -149,13 +344,24 @@ export function DesignStage({
           node.addEventListener('click', () => latest.current.onPart?.(part))
         }
       }
+      if (!animate && (latest.current.still || latest.current.hold)) d.still()
+      if (!animate && latest.current.real) measureCard(a, d.host.style.cssText)
       if (!animate) latest.current.onTick?.({ phase: 'idle', t: 0, total: a.duration_ms })
       return d
     },
-    [clear, reduce],
+    [clear, reduce, measureCard],
   )
 
+  // The replay an edit has queued: a Replay (or the timeline's own) first takes its place.
+  const queued = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // A replay an edit asked for stays wanted across other redraws (a headline typed 100 ms later
+  // must not cancel it) until a play starts.
+  const wanted = useRef(false)
   const play = useCallback(() => {
+    if (queued.current) clearTimeout(queued.current)
+    queued.current = null
+    wanted.current = false
+    settled.current = latest.current.hold ? (latest.current.identity ?? null) : null
     const d = mount(true)
     const a = latest.current.alert
     if (!d || !a?.design) return
@@ -177,26 +383,28 @@ export function DesignStage({
         }
       } else if (look.sound.builtin !== 'none') playBuiltin(look.sound.builtin, look.sound.volume)
     }
-    timers.current.push(
-      setTimeout(
-        () => {
-          const ms = d.exit()
-          timers.current.push(
-            setTimeout(() => {
-              setPlaying(false)
-              if (latest.current.loop && !reduce) timers.current.push(setTimeout(play, 900))
-              else mount(false)
-            }, ms + 60),
-          )
-        },
-        Math.max(200, total - outMs),
-      ),
-    )
+    // Held: the alert stays as it is after it has played in. Only Replay or a change moves it.
+    if (!latest.current.hold)
+      timers.current.push(
+        setTimeout(
+          () => {
+            const ms = d.exit()
+            timers.current.push(
+              setTimeout(() => {
+                setPlaying(false)
+                if (latest.current.loop && !reduce) timers.current.push(setTimeout(play, 900))
+                else mount(false)
+              }, ms + 60),
+            )
+          },
+          Math.max(200, total - outMs),
+        ),
+      )
     const start = performance.now()
     const inMs = reduce ? 200 : look.anim.in_ms
     const tick = () => {
       const t = performance.now() - start
-      const phase = t < inMs ? 'in' : t < total - outMs ? 'hold' : 'out'
+      const phase = t < inMs ? 'in' : latest.current.hold || t < total - outMs ? 'hold' : 'out'
       latest.current.onTick?.({ phase, t, total })
       if (t < total + 60) raf.current = requestAnimationFrame(tick)
       else latest.current.onTick?.({ phase: 'idle', t: 0, total })
@@ -209,12 +417,37 @@ export function DesignStage({
   // A changed look shows at once; with autoplay or loop it replays a moment later.
   const key =
     JSON.stringify(alert?.design ?? null) + (alert?.title ?? '') + (alert?.body ?? '') + refresh
+  // What an edit to the motion (entrances, exits, text effects, loops, effects), to the picture
+  // (a different character, icon or file) or the sound changes: held at rest it would show
+  // nothing new until Replay, so these play it in again from the entrance.
+  const look = alert?.design?.look
+  const motionKey = JSON.stringify([
+    look?.anim ?? null,
+    look?.motion ?? null,
+    look?.media ?? null,
+    alert?.duration_ms,
+  ])
+  const soundKey = JSON.stringify(look?.sound ?? null)
+  const seen = useRef({ motionKey, soundKey })
   useEffect(() => {
+    const was = seen.current
+    seen.current = { motionKey, soundKey }
+    if (was.motionKey !== motionKey || (was.soundKey !== soundKey && latest.current.sound))
+      wanted.current = true
     mount(false)
-    if (!(autoplay || loop) || reduce) return
+    if (!(autoplay || loop) || reduce) {
+      // Nothing will play it: a later, unrelated edit must not inherit this one's replay.
+      wanted.current = false
+      return
+    }
+    // Held and already on screen: the edit is drawn (above); only a change you would otherwise
+    // have to press Replay to see (motion, or a sound you can hear) plays it again.
+    if (hold && identity !== undefined && settled.current === identity && !wanted.current) return
     const t = setTimeout(play, 500)
+    queued.current = t
     return () => clearTimeout(t)
-  }, [key, autoplay, loop, mount, play, reduce])
+  }, [key, autoplay, loop, hold, identity, mount, play, reduce, motionKey, soundKey])
+  useEffect(() => clear, [clear])
   useEffect(() => clear, [clear])
   // Sound switched on: play it now, so the click is heard. Off: stop what's playing.
   const wasSound = useRef(sound)
@@ -236,9 +469,31 @@ export function DesignStage({
       )}
       aria-label={label}
     >
-      <div className={fill ? 'absolute inset-0' : 'relative aspect-video w-full'}>
-        <Backdrop scene={scene} shot={shot} />
-        <div ref={box} className="absolute inset-0" data-playing={playing ? 'true' : undefined} />
+      <div ref={frame} className={fill ? 'absolute inset-0' : 'relative aspect-video w-full'}>
+        <Backdrop scene={scene} shot={shot} colour={colour} />
+        <div
+          ref={box}
+          className={real ? 'absolute top-0 left-0 origin-top-left' : 'absolute inset-0'}
+          style={
+            real
+              ? fit.zoom
+                ? {
+                    // Magnified: laid out at its final size, so the text is drawn large, not stretched.
+                    width: SCENE_W,
+                    height: SCENE_H,
+                    zoom: fit.k,
+                    left: fit.x / fit.k,
+                    top: fit.y / fit.k,
+                  }
+                : {
+                    width: SCENE_W,
+                    height: SCENE_H,
+                    transform: `translate(${fit.x}px, ${fit.y}px) scale(${fit.k})`,
+                  }
+              : undefined
+          }
+          data-playing={playing ? 'true' : undefined}
+        />
         {!alert?.design && (
           <p className="absolute inset-0 flex items-center justify-center text-sm text-white/70">
             Nothing to preview for this event yet.

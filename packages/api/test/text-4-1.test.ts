@@ -83,9 +83,9 @@ describe('design schema 3', () => {
     expect(validateDesign(mine)).toBeNull()
   })
 
-  it('a design from a newer format than 3 is still refused', () => {
+  it('a design from a newer format than this build reads is still refused', () => {
     const d = alertWith({})
-    ;(d as { schema: number }).schema = 4
+    ;(d as { schema: number }).schema = 5
     expect(validateDesign(d)).toMatch(/newer Ferrocast/)
   })
 

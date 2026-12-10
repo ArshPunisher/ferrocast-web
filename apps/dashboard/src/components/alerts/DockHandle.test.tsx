@@ -183,7 +183,8 @@ describe('useDockWidth & DockHandle stability', () => {
     }
 
     await act(async () => root!.render(<Harness />))
-    expect(latest).toEqual({ l: 360, r: 520 })
+    // The stage keeps 55% of what the events column leaves, so the inspector is held to 391.
+    expect(latest).toEqual({ l: 360, r: 391 })
 
     // Unfold sidebar (240px) AND shrink viewport to 1200px -> room = 960, max sum = 580
     await act(async () => {
@@ -194,7 +195,63 @@ describe('useDockWidth & DockHandle stability', () => {
 
     expect(960 - latest.l - latest.r).toBeGreaterThanOrEqual(MIN_STAGE)
     expect(latest.l).toBeGreaterThan(LEFT_DOCK.min)
-    expect(latest.r).toBeGreaterThan(RIGHT_DOCK.min)
+    expect(latest.r).toBeGreaterThanOrEqual(RIGHT_DOCK.min)
+    document.documentElement.removeAttribute('style')
+  })
+
+  it('a squeeze only shrinks the columns on screen: the saved widths stay what the person chose', async () => {
+    localStorage.setItem(LEFT_DOCK.key, '360')
+    localStorage.setItem(RIGHT_DOCK.key, '520')
+    document.documentElement.style.setProperty('--fc-nav-w', '60px')
+    vi.stubGlobal('innerWidth', 1400)
+    let latest = { l: 0, r: 0 }
+    function Harness() {
+      const pair = useDockPair(LEFT_DOCK, RIGHT_DOCK, 1280)
+      latest = { l: pair.left.width, r: pair.right.width }
+      return null
+    }
+    await act(async () => root!.render(<Harness />))
+    await act(async () => {
+      vi.stubGlobal('innerWidth', 1290)
+      window.dispatchEvent(new Event('resize'))
+    })
+    expect(latest.l + latest.r).toBeLessThan(880)
+    expect(localStorage.getItem(LEFT_DOCK.key)).toBe('360')
+    expect(localStorage.getItem(RIGHT_DOCK.key)).toBe('520')
+    document.documentElement.removeAttribute('style')
+  })
+
+  it('does nothing below the width where the columns are shown (the layout stacks)', async () => {
+    localStorage.setItem(LEFT_DOCK.key, '360')
+    localStorage.setItem(RIGHT_DOCK.key, '520')
+    vi.stubGlobal('innerWidth', 1100)
+    let latest = { l: 0, r: 0 }
+    function Harness() {
+      const pair = useDockPair(LEFT_DOCK, RIGHT_DOCK, 1280)
+      latest = { l: pair.left.width, r: pair.right.width }
+      return null
+    }
+    await act(async () => root!.render(<Harness />))
+    expect(latest).toEqual({ l: 360, r: 520 })
+    expect(localStorage.getItem(LEFT_DOCK.key)).toBe('360')
+    expect(localStorage.getItem(RIGHT_DOCK.key)).toBe('520')
+  })
+
+  it('reset gives the usual width, but never takes the stage below its minimum', async () => {
+    document.documentElement.style.setProperty('--fc-nav-w', '240px')
+    vi.stubGlobal('innerWidth', 1280)
+    let pair: ReturnType<typeof useDockPair> | null = null
+    function Harness() {
+      pair = useDockPair(LEFT_DOCK, RIGHT_DOCK, 1280)
+      return null
+    }
+    await act(async () => root!.render(<Harness />))
+    // 1280 - 240 = 1040 of room; a 360px left column leaves 680, so the right one can have 300.
+    await act(async () => pair!.left.set(360, pair!.right.width, { save: false }))
+    await act(async () => pair!.right.reset(360))
+    expect(1040 - 360 - pair!.right.width).toBeGreaterThanOrEqual(MIN_STAGE)
+    // What is written down is the usual width, not the squeezed one.
+    expect(localStorage.getItem(RIGHT_DOCK.key)).toBe(String(RIGHT_DOCK.def))
     document.documentElement.removeAttribute('style')
   })
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cx } from '@ferrocast/ui'
 import {
   clampDock,
@@ -15,28 +15,37 @@ export type DockResizeHandler = (w: number, other: number, opts?: { save?: boole
 export function useDockWidth(spec: DockSpec): {
   width: number
   set: DockResizeHandler
-  reset: () => void
+  /** The usual width (held to the room the other column leaves); the usual width is what is saved. */
+  reset: (otherWidth?: number) => void
 } {
-  const { key, def, min, max } = spec
+  const { key, def, min, max, stageShare } = spec
+  const full = useMemo<DockSpec>(
+    () => (stageShare === undefined ? { key, def, min, max } : { key, def, min, max, stageShare }),
+    [key, def, min, max, stageShare],
+  )
   const [width, setWidth] = useState(() => readDock(spec))
   const set = useCallback<DockResizeHandler>(
     (w, other, opts) => {
       if (window.innerWidth < 1024) return
-      const next = clampDock({ key, def, min, max }, w, other, window.innerWidth - navWidth())
+      const next = clampDock(full, w, other, window.innerWidth - navWidth())
       setWidth(next)
-      if (opts?.save !== false) saveDock({ key, def, min, max }, next)
+      if (opts?.save !== false) saveDock(full, next)
     },
-    [key, def, min, max],
+    [full],
   )
-  const reset = useCallback(() => {
-    setWidth(def)
-    saveDock({ key, def, min, max }, def)
-  }, [key, def, min, max])
+  const reset = useCallback(
+    (other = 0) => {
+      const room = window.innerWidth < 1024 ? Infinity : window.innerWidth - navWidth()
+      setWidth(clampDock(full, def, other, room))
+      saveDock(full, def)
+    },
+    [full, def],
+  )
   return { width, set, reset }
 }
 
 /** Manages both Alert docks together so viewport shrinks and sidebar toggles clamp them in one pass. */
-export function useDockPair(leftSpec: DockSpec, rightSpec: DockSpec) {
+export function useDockPair(leftSpec: DockSpec, rightSpec: DockSpec, minWindow = 1024) {
   const left = useDockWidth(leftSpec)
   const right = useDockWidth(rightSpec)
   const refs = useRef({
@@ -56,13 +65,25 @@ export function useDockPair(leftSpec: DockSpec, rightSpec: DockSpec) {
     setRight: right.set,
   }
 
-  useEffect(() => {
+  // Before the first paint, so a window that cannot hold the usual width never shows it.
+  useLayoutEffect(() => {
     const fit = () => {
-      if (window.innerWidth < 1024) return
+      // Below `minWindow` the columns are not shown at all: leave them be.
+      if (window.innerWidth < minWindow) return
       const { leftSpec: ls, rightSpec: rs, lw, rw, setLeft, setRight } = refs.current
-      const [nl, nr] = clampDockPair(ls, rs, lw, rw, window.innerWidth - navWidth())
-      if (nl !== lw) setLeft(nl, nr)
-      if (nr !== rw) setRight(nr, nl)
+      // From what the person chose (saved, or the usual width), not from what a squeeze left on
+      // screen: the width comes back when the room does.
+      const [nl, nr] = clampDockPair(
+        ls,
+        rs,
+        readDock(ls),
+        readDock(rs),
+        window.innerWidth - navWidth(),
+      )
+      // A squeeze shrinks what is on screen but is not written down: the saved width is the
+      // person's choice, and it comes back when there is room again.
+      if (nl !== lw) setLeft(nl, nr, { save: false })
+      if (nr !== rw) setRight(nr, nl, { save: false })
     }
     fit()
     window.addEventListener('resize', fit)
@@ -71,7 +92,7 @@ export function useDockPair(leftSpec: DockSpec, rightSpec: DockSpec) {
       window.removeEventListener('resize', fit)
       window.removeEventListener('fc:nav-width-change', fit)
     }
-  }, [])
+  }, [minWindow])
 
   return { left, right }
 }

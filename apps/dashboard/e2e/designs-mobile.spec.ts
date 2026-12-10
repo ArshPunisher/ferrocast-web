@@ -1,5 +1,5 @@
 // Designs at phone width (375 px) in both themes: nothing scrolls sideways, the designer's
-// inspector becomes a bottom sheet, the guided view keeps its send and next buttons.
+// inspector becomes a bottom sheet, Send to stream stays in reach.
 
 import { expect, test, type Page } from '@playwright/test'
 import { open } from './helpers'
@@ -28,23 +28,16 @@ for (const scheme of ['dark', 'light'] as const) {
       await expect(page.getByRole('article').first()).toBeVisible()
     })
 
-    test('designer, stage view: the inspector is a bottom sheet', async ({ page }) => {
-      await page.addInitScript(() => localStorage.setItem('fc.designer.view', 'stage'))
-      await open(page, 'designer/builtin.neon-sign')
+    test('designer: the inspector is a bottom sheet, and Send to stream stays in reach', async ({
+      page,
+    }) => {
+      await open(page, 'designer/builtin.sparky-cheers')
       await noSideScroll(page)
+      await expect(page.getByRole('button', { name: 'Send to stream' })).toBeVisible()
       await page.getByRole('tab', { name: 'Text' }).click()
       await expect(page.getByRole('textbox', { name: 'Headline' })).toBeVisible()
       await page.getByRole('tab', { name: 'Text' }).click()
       await expect(page.getByRole('textbox', { name: 'Headline' })).toBeHidden()
-    })
-
-    test('designer, guided view: send and next stay in reach', async ({ page }) => {
-      await page.addInitScript(() => localStorage.setItem('fc.designer.view', 'guided'))
-      await open(page, 'designer/builtin.glass-card')
-      await noSideScroll(page)
-      await expect(page.getByRole('button', { name: 'Send test', exact: true })).toBeVisible()
-      await page.getByRole('button', { name: 'Next: Text' }).last().click()
-      await expect(page.getByRole('textbox', { name: 'Headline' })).toBeVisible()
     })
   })
 }

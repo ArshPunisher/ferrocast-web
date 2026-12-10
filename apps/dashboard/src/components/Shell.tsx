@@ -465,7 +465,6 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
   const { theme, pref: themePref, setPref: setThemePref, toggle: toggleTheme } = useTheme()
   const [more, setMore] = useState(false)
   const alerts = route.name === 'alerts'
-  const legacyAlerts = route.name === 'alerts' && Boolean(route.rule)
   const [folded, flipNav] = useNavFold(alerts)
   const studio = route.name === 'studio'
   const safeMode = useLive((s) => s.status?.safe_mode ?? null)
@@ -681,8 +680,8 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
             'sticky top-0 z-20 border-b border-line bg-bg pt-[env(safe-area-inset-top)]',
             // The Studio on a computer starts at its own one-row header (owner, 10 Nov): no
             // platform strip or Panic above it. Hidden, not removed, so Panic's shortcut still
-            // works there.
-            studio && 'lg:hidden',
+            // works there. The Alerts editor wants the room too (owner, 6 Dec).
+            (studio || alerts) && 'lg:hidden',
           )}
         >
           {remote && <RemoteStrip remote={remote} />}
@@ -743,15 +742,13 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
             // Full-width screens (the Studio's desk, docked Alerts and Chat+Events fill the window).
             studio && wide
               ? 'max-w-none lg:px-3 lg:pt-2 lg:pb-[calc(0.5rem+var(--fc-statusbar,0px))]'
-              : legacyAlerts
-                ? 'max-w-none lg:p-0'
-                : alerts
-                  ? 'max-w-none lg:pb-[calc(2rem+var(--fc-statusbar,0px))]'
-                  : flush && wide
-                    ? 'max-w-none lg:px-3.5 lg:pt-3 lg:pb-[calc(0.75rem+var(--fc-statusbar,0px))]'
-                    : wide
-                      ? 'max-w-none lg:pb-[calc(1.25rem+var(--fc-statusbar,0px))]'
-                      : 'max-w-[1400px] lg:pb-[calc(3rem+var(--fc-statusbar,0px))]',
+              : alerts
+                ? 'max-w-none lg:pb-[calc(2rem+var(--fc-statusbar,0px))]'
+                : flush && wide
+                  ? 'max-w-none lg:px-3.5 lg:pt-3 lg:pb-[calc(0.75rem+var(--fc-statusbar,0px))]'
+                  : wide
+                    ? 'max-w-none lg:pb-[calc(1.25rem+var(--fc-statusbar,0px))]'
+                    : 'max-w-[1400px] lg:pb-[calc(3rem+var(--fc-statusbar,0px))]',
           )}
         >
           {children}

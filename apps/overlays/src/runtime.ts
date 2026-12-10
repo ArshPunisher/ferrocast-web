@@ -51,6 +51,13 @@ export interface OverlayOptions {
   /** `contain` scales the canvas into the root element (dashboard previews). */
   fit?: 'none' | 'contain'
   /**
+   * With `fit: 'contain'`, always scale with `transform` (the scene is laid out at its real size
+   * and shrunk as one picture), even where `zoom` is cheaper. `zoom` lays the text out at its
+   * tiny final size, where WebKit rounds glyph widths: lines that fit in the real scene run into
+   * each other. For a card that plays one scene, not for a page of dozens.
+   */
+  exact?: boolean
+  /**
    * Turns a library media id into a URL the page can load. The overlay page itself leaves this
    * out and uses its relative `media/<id>`; the dashboard's previews pass one, because the
    * engine's media route needs the session.
@@ -215,7 +222,7 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
     const k = Math.min(r.width / overlay.width, r.height / overlay.height) || 0
     const x = Math.max(0, (r.width - overlay.width * k) / 2)
     const y = Math.max(0, (r.height - overlay.height * k) / 2)
-    if (k > 0 && zoomFit()) {
+    if (k > 0 && !opts.exact && zoomFit()) {
       // `left` and `top` are zoomed with the element, so give them in unscaled pixels.
       canvas.style.transform = 'none'
       canvas.style.setProperty('zoom', String(k))

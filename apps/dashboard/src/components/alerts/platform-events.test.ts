@@ -705,29 +705,28 @@ describe('video media preservation, active-design conditioned looks, and upfront
 describe('editing an alert while a built-in character design is active', () => {
   const character = BUILTINS.find((d) => d.id === 'builtin.sparky-reacts') as AlertDesign
 
-  it('shows the event art, never the character (only built-ins may draw one)', () => {
+  it('shows the character: a streamer’s own copy may keep it', () => {
     for (const key of ['follow', 'sub', 'tip', 'raid'] as const) {
       const looks = looksForPlatformEvent(character, 'twitch', key)
       expect(looks.length, key).toBeGreaterThan(0)
-      for (const v of looks) expect(v.look.media.kind, key).not.toBe('graphic')
+      for (const v of looks) expect(v.look.media.kind, key).toBe('graphic')
     }
     // The built-in itself is untouched.
     expect(character.content.events.follow?.variations[0]?.look.media.kind).toBe('graphic')
   })
 
-  it('saving writes a design the engine accepts (a copy with the event art)', () => {
-    const edited = looksForPlatformEvent(character, 'twitch', 'follow')
-    // Even a character look handed in directly is swapped on the way out.
+  it('saving writes a design the engine accepts (a copy with the character, format 4)', () => {
     const withCharacter = structuredClone(character.content.events.follow!.variations)
     const saved = withPlatformEventVariations(
       character,
       'twitch',
       'follow',
-      [...edited.slice(0, 0), ...withCharacter],
+      withCharacter,
       requiredDesignSchema,
     )
-    expect(JSON.stringify(saved)).not.toContain('"graphic"')
+    expect(JSON.stringify(saved)).toContain('"graphic"')
     expect(saved.built_in).toBe(false)
+    expect(saved.schema).toBe(4)
     expect(validateDesign(saved)).toBeNull()
   })
 

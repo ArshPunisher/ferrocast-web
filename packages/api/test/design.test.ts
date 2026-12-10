@@ -30,6 +30,7 @@ import {
   remapMedia,
   renderAlert,
   renderOnto,
+  seededRandom,
   requiredDesignSchema,
   sample,
   validateDesign,
@@ -255,7 +256,7 @@ describe('built-in characters (media.graphic)', () => {
     return c
   }
 
-  it('a built-in may name each character; the same design as the streamer’s own is refused', () => {
+  it('a built-in may name each character, and so may the streamer’s own design (as format 4)', () => {
     for (const id of GRAPHIC_IDS) {
       const d = withGraphic(builtinAlert(), id)
       expect(validateDesign(d), id).toBeNull()
@@ -267,8 +268,19 @@ describe('built-in characters (media.graphic)', () => {
         graphic: id,
       })
     }
+    // 6 Dec: the owner's own copy keeps the character. It is a new design format, so 4.1.x and
+    // older say "made by a newer Ferrocast" instead of failing to read the media kind.
     const mine = { ...withGraphic(builtinAlert(), 'spark-buddy'), built_in: false, branded: false }
-    expect(validateDesign(mine)).toMatch(/^look\.media\.graphic: .*only in built-in designs/)
+    expect(validateDesign(mine)).toBeNull()
+    expect(requiredDesignSchema(mine)).toBe(4)
+    expect(validateDesign({ ...mine, schema: 4 })).toBeNull()
+    expect(
+      validateDesign({
+        ...withGraphic(builtinAlert(), 'sparky-dances'),
+        built_in: false,
+        branded: false,
+      }),
+    ).toMatch(/isn't one of Ferrocast's characters/)
   })
 
   it('needs a known id, and nothing else takes one (same messages as the engine)', () => {
@@ -293,7 +305,7 @@ describe('built-in characters (media.graphic)', () => {
     )
   })
 
-  it('the platform checks come first, like the engine', () => {
+  it('the platform checks still run for a streamer’s design that carries a character', () => {
     const mine = {
       ...withGraphic(builtinAlert(), 'spark-buddy'),
       built_in: false,
@@ -303,19 +315,30 @@ describe('built-in characters (media.graphic)', () => {
     withPlat.content.platform_events = {
       facebook: structuredClone(mine.content.events),
     } as never
-    // Two faults: a platform with no alerts and a character in a streamer's design.
     expect(validateDesign(withPlat)).toMatch(/content\.platform_events\.facebook: that platform/)
   })
 
-  it('Duplicate swaps the character for the event icon, platform looks included', () => {
+  it('Duplicate keeps the character and its motion, platform looks included, as format 4', () => {
     const d = withGraphic(builtinAlert(), 'sparky-reacts')
+    if (d.kind !== 'alert') throw new Error('alert expected')
+    const first = Object.values(d.content.events)[0]?.variations[0]
+    if (first) first.look.anim.in_ms = 777
     const mine = intoUser(d, 'mine', { type: 'duplicate', from: 'Sparky reacts' }, 1)
     expect(validateDesign(mine)).toBeNull()
-    const kinds = Object.values(mine.kind === 'alert' ? mine.content.events : {}).flatMap((e) =>
-      (e?.variations ?? []).map((v) => [v.look.media.kind, v.look.media.graphic]),
+    expect(mine.schema).toBe(4)
+    expect(mine.built_in).toBe(false)
+    const looks = Object.values(mine.kind === 'alert' ? mine.content.events : {}).flatMap(
+      (e) => e?.variations ?? [],
     )
-    expect(kinds.length).toBeGreaterThan(0)
-    for (const k of kinds) expect(k).toEqual(['emblem', undefined])
+    expect(looks.length).toBeGreaterThan(0)
+    for (const v of looks) {
+      expect(v.look.media.kind).toBe('graphic')
+      expect(v.look.media.graphic).toBe('sparky-reacts')
+    }
+    expect(looks[0]?.look.anim.in_ms).toBe(777)
+    // The built-in itself is not touched, and a plain alert's copy stays format 1.
+    expect(requiredDesignSchema(d)).toBe(1)
+    expect(intoUser(builtinAlert(), 'p', { type: 'duplicate', from: null }, 1).schema).toBe(1)
   })
 
   it('a character alert carries no media id', () => {
@@ -1433,5 +1456,74 @@ describe('retired frame rings (owner rule, 4 Dec)', () => {
     expect([...FRAME_VARIANTS_PICK].sort()).toEqual(
       FRAME_VARIANTS.filter((v) => v !== 'gold' && v !== 'holo').sort(),
     )
+  })
+})
+
+describe('a look’s chance (weight)', () => {
+  function tipWith(weights: number[]): Design {
+    const d = newAlertDesign('x')
+    if (d.kind !== 'alert') throw new Error()
+    const tip = d.content.events.tip!
+    const base = tip.variations[0]!
+    tip.variations = [
+      base,
+      ...weights.map((weight, i) => ({
+        ...structuredClone(base),
+        id: `w${i}`,
+        name: `Look ${i}`,
+        condition: { type: 'has_message' as const },
+        priority: 5,
+        weight,
+      })),
+    ]
+    return d
+  }
+  const withMessage = () => {
+    const e = designSample('tip')!
+    if (e.kind.type === 'tip') e.kind.message = 'hello'
+    return e
+  }
+  const counts = (d: Design, seed: number, n: number) => {
+    const rand = seededRandom(seed)
+    const c: Record<string, number> = {}
+    for (let i = 0; i < n; i++) {
+      const id = pickLook(d, withMessage(), rand)!.variation.id
+      c[id] = (c[id] ?? 0) + 1
+    }
+    return c
+  }
+
+  it('shares equal-priority looks by weight, as the engine does', () => {
+    const c = counts(tipWith([1, 3]), 7, 20_000)
+    expect(c.w1! / c.w0!).toBeGreaterThan(2.7)
+    expect(c.w1! / c.w0!).toBeLessThan(3.3)
+  })
+
+  it('keeps the first look while every weight is the default (existing designs play as before)', () => {
+    expect(counts(tipWith([1, 1]), 3, 100)).toEqual({ w0: 100 })
+  })
+
+  it('never picks a zero weight beside a weighted look; all zero still alerts', () => {
+    expect(counts(tipWith([0, 2, 0]), 1, 300)).toEqual({ w1: 300 })
+    const c = counts(tipWith([0, 0]), 3, 2_000)
+    expect(c.w0).toBeGreaterThan(800)
+    expect(c.w1).toBeGreaterThan(800)
+  })
+
+  it('is checked like the engine: 0 to 1000, whole numbers', () => {
+    const d = tipWith([1, 1])
+    expect(validateDesign(d)).toBeNull()
+    if (d.kind !== 'alert') throw new Error()
+    d.content.events.tip!.variations[1]!.weight = 1001
+    expect(validateDesign(d)).toMatch(/weight/)
+    d.content.events.tip!.variations[1]!.weight = 2.5
+    expect(validateDesign(d)).toMatch(/weight/)
+  })
+
+  it('a look without the field reads as the default', () => {
+    const d = newAlertDesign('x')
+    if (d.kind !== 'alert') throw new Error()
+    expect(d.content.events.tip!.variations[0]!.weight).toBeUndefined()
+    expect(validateDesign(d)).toBeNull()
   })
 })

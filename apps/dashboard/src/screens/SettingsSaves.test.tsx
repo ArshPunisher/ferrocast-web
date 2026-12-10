@@ -45,7 +45,7 @@ describe('Settings, text-to-speech numbers', () => {
 
 describe('Settings: a save that fails is rolled back', () => {
   it('the switch goes back and the person is told', async () => {
-    m = await mountDemo(<Settings section="advanced" />)
+    m = await mountDemo(<Settings section="updates" />)
     const sw = () => {
       const l = [...m!.host.querySelectorAll('label')].find((x) =>
         /Start Ferrocast when I log in/.test(x.textContent ?? ''),
@@ -67,7 +67,7 @@ describe('Settings: a save that fails is rolled back', () => {
 
 describe('Settings: other browser link', () => {
   it('can make a new link after the first one', async () => {
-    m = await mountDemo(<Settings section="advanced" />)
+    m = await mountDemo(<Settings section="devices" />)
     await waitFor(() => !!button(m!.host, 'Make a link'), 'Make a link')
     const spy = vi.spyOn(m.client, 'pairCode')
     await click(button(m.host, 'Make a link'))
@@ -77,20 +77,38 @@ describe('Settings: other browser link', () => {
   })
 })
 
-describe('Settings: the section list on a phone', () => {
-  it('is one strip that scrolls sideways, not rows stacked above the page', async () => {
-    m = await mountDemo(<Settings section="obs" />)
+describe('Settings: the menu on a phone', () => {
+  const phone = (matches: boolean) =>
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches,
+      media: q,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('is a list page with no page open, and a page has a way back to the list', async () => {
+    phone(false)
+    m = await mountDemo(<Settings />)
     const nav = m.host.querySelector('nav[aria-label="Settings sections"]')!
-    expect(nav.className).toMatch(/max-lg:overflow-x-auto/)
-    expect(nav.className).not.toMatch(/(^|\s)flex-wrap/)
+    expect(nav.querySelectorAll('a').length).toBeGreaterThanOrEqual(12)
+    expect(m.host.querySelector('[data-settings-page]')).toBeNull()
     // 12px is the smallest text.
     expect(m.host.innerHTML).not.toMatch(/text-\[11\.5px\]/)
+    await m.unmount()
+    m = await mountDemo(<Settings section="obs" />)
+    expect(m.host.querySelector('[data-settings-page="obs"]')).not.toBeNull()
+    expect(m.host.querySelector('nav[aria-label="Settings sections"]')).toBeNull()
+    const back = [...m.host.querySelectorAll('a')].find((a) =>
+      /^Settings$/.test(a.textContent ?? ''),
+    )
+    expect(back?.getAttribute('href')).toBe('#/settings')
   })
 })
 
 describe('Settings: two quick saves that both fail', () => {
   it('both switches go back to what the engine still has', async () => {
-    m = await mountDemo(<Settings section="advanced" />, { latencyMs: 40 })
+    m = await mountDemo(<Settings section="updates" />, { latencyMs: 40 })
     const sw = (name: RegExp) => {
       const l = [...m!.host.querySelectorAll('label')].find((x) => name.test(x.textContent ?? ''))
       return l ? document.getElementById(l.getAttribute('for')!) : null

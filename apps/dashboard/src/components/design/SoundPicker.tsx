@@ -76,6 +76,8 @@ export function SoundPicker({
   }
   const onKey = (e: KeyboardEvent) => {
     unlockAudio()
+    // The keys own the cursor now: a mouse rest that began earlier must not pull it back.
+    if (hover.current) clearTimeout(hover.current)
     if (e.key === 'ArrowDown') move(active + 1)
     else if (e.key === 'ArrowUp') move(active - 1)
     else if (e.key === 'Home') move(0)
@@ -135,6 +137,7 @@ export function SoundPicker({
                 }}
                 onClick={(e) => {
                   unlockAudio()
+                  if (hover.current) clearTimeout(hover.current)
                   // Touch has no hover: a tap plays it too.
                   if ((e.nativeEvent as PointerEvent).pointerType !== 'mouse') preview(o)
                   choose(i)

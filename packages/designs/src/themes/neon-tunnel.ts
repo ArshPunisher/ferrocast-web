@@ -27,5 +27,5 @@ export default fxTheme({
   mark: [1850, 540, 32, 32],
   speed: 1.2,
   density: 1,
-  alert: 'builtin.neon-sign',
+  alert: 'builtin.sparky-peeks',
 })

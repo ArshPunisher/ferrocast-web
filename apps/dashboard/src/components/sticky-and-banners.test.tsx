@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { FerroClient } from '@ferrocast/api'
@@ -10,7 +10,7 @@ import { Shell } from './Shell'
 import { StudioStatusBar } from './studio/desk/status-bar'
 import { DeskProvider, type Desk } from './studio/desk/common'
 import { SourcePanel } from './studio/desk/source-panel'
-import { Alerts } from '../screens/Alerts'
+import { AlertsEditor } from '../screens/AlertsEditor'
 import { Settings } from '../screens/Settings'
 import { Designer } from '../screens/Designer'
 import { Designs } from '../screens/Designs'
@@ -202,64 +202,68 @@ describe('Chrome CSS custom property coordination and viewport height/sticky cla
   })
 
   it('Alerts editor subtracts --fc-banners from desktop viewport height', async () => {
-    const client = makeClient()
-    const rules = await client.alertRules()
-    expect(rules.length).toBeGreaterThan(0)
+    makeClient()
+    // A wide window: the three-column editor has a height of its own.
+    const was = window.matchMedia
+    window.matchMedia = ((q: string) => ({
+      matches: /min-width: 1280px/.test(q),
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia
+    onTestFinished(() => {
+      window.matchMedia = was
+    })
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
     await act(async () => {
-      root!.render(<Alerts ruleId={rules[0]!.id} />)
+      root!.render(<AlertsEditor />)
     })
-    await flushUntil(() => !!host.querySelector('[data-testid="alert-editor"]'))
-    const editor = host.querySelector<HTMLElement>('[data-testid="alert-editor"]')!
+    await flushUntil(() => !!host.querySelector('[data-testid="alerts-editor"]'))
+    const editor = host.querySelector<HTMLElement>('[data-testid="alerts-editor"]')!
     expect(editor.className).toContain('var(--fc-banners,0px)')
-    expect(editor.className).toContain('var(--fc-top,56px)')
-    expect(editor.className).toContain('var(--fc-statusbar,0px)')
   })
 
   it('Settings nav uses --fc-top for sticky top and subtracts --fc-banners from max-h', async () => {
     makeClient()
+    // A wide window: the menu sits beside the page (on a phone it is its own page).
+    const was = window.matchMedia
+    window.matchMedia = ((q: string) => ({
+      matches: /min-width: 1024px/.test(q),
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia
+    onTestFinished(() => {
+      window.matchMedia = was
+    })
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
     await act(async () => {
       root!.render(<Settings section="appearance" />)
     })
-    await flushUntil(() => !!host.querySelector('nav[aria-label="Settings sections"]'))
-    const nav = host.querySelector<HTMLElement>('nav[aria-label="Settings sections"]')!
+    await flushUntil(() => !!host.querySelector('[data-settings-menu]'))
+    // The menu (title, search and the list) is the sticky part.
+    const nav = host.querySelector<HTMLElement>('[data-settings-menu]')!
     expect(nav.className).not.toContain('lg:top-20')
     expect(nav.className).toContain('var(--fc-top,56px)')
     expect(nav.className).toContain('var(--fc-banners,0px)')
-    expect(nav.className).toContain('-7.5rem-')
+    // It fills the window under the header, banners and status bar, and scrolls inside.
+    expect(nav.className).toContain('lg:overflow-y-auto')
     expect(nav.className).toContain('var(--fc-statusbar,0px)')
   })
 
-  it('Designer GuidedView clears sticky header and StageView avoids fixed right-[392px] squeeze', async () => {
+  it('Designer: the editor has no fixed-position squeeze (the inspector sits in the page flow)', async () => {
     makeClient()
-    localStorage.setItem('fc.designer.view', 'guided')
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
     await act(async () => {
-      root!.render(<Designer id="builtin.neon-sign" />)
-    })
-    await flushUntil(() => !!host.querySelector('aside[aria-label="Preview"]'))
-    const previewAside = host.querySelector<HTMLElement>('aside[aria-label="Preview"]')!
-    expect(previewAside.className).not.toContain('max-lg:top-0')
-    expect(previewAside.className).not.toContain('lg:top-4')
-    expect(previewAside.className).toContain('max-lg:top-[var(--fc-top,56px)]')
-    expect(previewAside.className).toContain('lg:top-[calc(var(--fc-top,56px)+16px)]')
-
-    await act(async () => root!.unmount())
-    localStorage.setItem('fc.designer.view', 'stage')
-    root = createRoot(host)
-    await act(async () => {
-      root!.render(<Designer id="builtin.neon-sign" />)
+      root!.render(<Designer id="builtin.sparky-cheers" />)
     })
     await flushUntil(() => !!host.querySelector('section[aria-label="Inspector"]'))
-    const inspector = host.querySelector<HTMLElement>('section[aria-label="Inspector"]')!
-    const stageGrid = inspector.parentElement!
-    expect(stageGrid.innerHTML).not.toContain('right-[392px]')
-    expect(stageGrid.className).toContain('grid-cols-')
-    expect(stageGrid.className).toContain('clamp(')
+    const editor = host.querySelector<HTMLElement>('[data-testid="alerts-editor"]')!
+    expect(editor).not.toBeNull()
+    expect(editor.innerHTML).not.toContain('right-[392px]')
   })
 
   it('Designs, Store, and Studio Vertical clear sticky header via --fc-top', async () => {

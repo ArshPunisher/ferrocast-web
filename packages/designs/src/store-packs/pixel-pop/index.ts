@@ -8,7 +8,7 @@ export interface PixelPopPack {
   readonly kind: 'alert'
   readonly name: 'Pixel Pop'
   readonly description: string
-  readonly version: '1.0.0'
+  readonly version: '1.0.1'
   readonly tags: {
     readonly style: StyleTag
     readonly motion: MotionTag
@@ -26,7 +26,7 @@ export const pixelPop: PixelPopPack = {
   kind: 'alert',
   name: 'Pixel Pop',
   description: 'Chunky retro pixel alert shapes with arcade motion and high-contrast tokens.',
-  version: '1.0.0',
+  version: '1.0.1',
   tags: {
     style: 'retro',
     motion: 'bouncy',

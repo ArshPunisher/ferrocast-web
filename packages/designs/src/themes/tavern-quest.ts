@@ -399,5 +399,5 @@ export default themeDesign(
       }),
     ]),
   ],
-  'builtin.quest-scroll',
+  'builtin.sparky-peeks',
 )

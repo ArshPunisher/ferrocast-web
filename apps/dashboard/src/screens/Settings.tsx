@@ -1,29 +1,23 @@
-import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
 import {
   ArrowClockwise,
   ArrowSquareIn,
-  ArrowsClockwise,
-  Broadcast,
-  Cloud,
-  Database,
-  DiscordLogo,
+  CaretLeft,
   DownloadSimple,
-  MusicNotes,
-  PaintBrush,
-  PuzzlePiece,
-  Lightning,
-  ShieldCheck,
-  SlidersHorizontal,
-  Sparkle,
-  SpeakerHigh,
+  MagnifyingGlass,
   UploadSimple,
-  UserCircle,
 } from '@phosphor-icons/react'
 import {
-  PLATFORM_LABEL,
   describeError,
   type Backup,
-  type AccountPlatform,
   type ObsState,
   type PairLink,
   type PackImportReport,
@@ -45,10 +39,25 @@ import {
   cx,
   toast,
 } from '@ferrocast/ui'
-import { LoadError, PageHeader } from '../components/Panel'
+import { LoadError } from '../components/Panel'
 import { Group, Row, SettingsHead, SwitchRow } from '../components/settings-kit'
+import {
+  PlanCard,
+  PlatformList,
+  SignInGroup,
+  useConnectedCount,
+  useIsPro,
+} from '../components/settings-account'
+import {
+  ALL_PAGES,
+  GROUPS,
+  PAGES,
+  resolvePage,
+  searchSettings,
+  type SearchEntry,
+  type SettingsPage,
+} from '../lib/settings-nav'
 import { AppearanceGroups } from '../components/appearance-settings'
-import { AccountRow, useConnect } from '../components/accounts'
 import { MyLinksCard } from '../components/my-links'
 import { YoutubePrivacyGroup } from '../components/youtube-privacy'
 import { stateCopy } from '../components/StatusStrip'
@@ -85,158 +94,22 @@ import { CRASH_REPORTS_EVENT } from '../lib/crash-prompt'
 import { useWidePage } from '../lib/wide'
 import { OWNER_HIDDEN_SETTINGS } from '@ferrocast/api'
 
-// One area at a time (owner's pick S1, 29 Oct): the list picks it and only it shows, so the
-// list is always right, and the page ends where the area does (a long page of every section
-// in two columns had a list that didn't follow and a lot of empty page at the end).
-const GROUPS = [
-  {
-    label: 'Streaming',
-    items: [
-      ['accounts', 'Accounts', UserCircle],
-      ['obs', 'OBS', Broadcast],
-      ['cloud', 'Cloud mode', Cloud],
-    ],
-  },
-  {
-    label: 'Extras',
-    items: [
-      ['music', 'Music', MusicNotes],
-      ['tts', 'Text-to-speech', SpeakerHigh],
-      ['discord', 'Discord', DiscordLogo],
-      ['automations', 'Automations', Lightning],
-    ],
-  },
-  {
-    label: 'App',
-    items: [
-      ['appearance', 'Appearance', PaintBrush],
-      ['data', 'Your data', Database],
-      ['privacy', 'Privacy', ShieldCheck],
-      ['updates', 'Updates', ArrowsClockwise],
-      ['pro', 'Pro', Sparkle],
-      ['plugins', 'Plugins', PuzzlePiece],
-      ['advanced', 'Advanced', SlidersHorizontal],
-    ],
-  },
-] as const
-type SectionItem = (typeof GROUPS)[number]['items'][number]
-const SECTIONS: readonly SectionItem[] = GROUPS.flatMap((g): readonly SectionItem[] => g.items)
-type SectionId = SectionItem[0]
-const ALIAS: Record<string, SectionId> = {
-  remote: 'advanced',
-  'api-keys': 'advanced',
-  'cloud-backups': 'data',
-  'discord-pro': 'discord',
-}
-const isSection = (id: string | undefined): id is SectionId => SECTIONS.some(([s]) => s === id)
-
-/** Each page's icon tile colour (layout A): solids white reads on, one per page. */
-const TONE: Record<SectionId, string> = {
-  accounts: '#3d6fd8',
-  obs: '#4f5662',
-  cloud: '#0888b8',
-  music: '#c26a00',
-  tts: '#0888b8',
-  discord: '#5865f2',
-  appearance: '#c2417a',
-  data: '#0a8f5c',
-  privacy: '#3b6fb0',
-  updates: '#1f7f86',
-  pro: '#b35900',
-  automations: '#7a4fd0',
-  plugins: '#4a7a1f',
-  advanced: '#5b6370',
-}
-
-/** One page of settings: its head (icon, title, one line), then its groups. */
-function Section({
-  id,
-  title,
-  description,
-  aside,
-  children,
-}: {
-  id: SectionId
-  title: string
-  description?: ReactNode
-  aside?: ReactNode
-  children: ReactNode
-}) {
-  const item = SECTIONS.find(([s]) => s === id)
+/** One page of settings: its anchor and its groups (the page's own head is drawn once, above). */
+function Section({ id, children }: { id: string; children: ReactNode }) {
   return (
     // Inside, layouts follow the page's own width.
     <div id={`settings-${id}`} className="@container scroll-mt-20">
-      <div id={`s-${id}`}>
-        {item && (
-          <SettingsHead
-            icon={item[2]}
-            tone={TONE[id]}
-            title={title}
-            description={description}
-            aside={aside}
-          />
-        )}
-        {children}
-      </div>
+      <div id={`s-${id}`}>{children}</div>
     </div>
   )
 }
 
-function Accounts() {
-  const client = useClient()
-  const { connect, busy, dialog } = useConnect()
-  const { run, busy: acting } = useAction()
-  const [leaving, setLeaving] = useState<AccountPlatform | null>(null)
-  const name = leaving ? PLATFORM_LABEL[leaving] : ''
+function Platforms() {
   return (
-    <Section
-      id="accounts"
-      title="Accounts"
-      description="Sign-ins stay on this computer, never in exports or logs."
-    >
-      <Group title="Platforms" plain>
-        <ul className="flex flex-col gap-2">
-          {(['twitch', 'youtube', 'kick', 'facebook'] as const).map((p) => (
-            <AccountRow
-              key={p}
-              platform={p}
-              busy={busy === p}
-              onConnect={() => void connect(p)}
-              onDisconnect={() => setLeaving(p)}
-            />
-          ))}
-        </ul>
-      </Group>
+    <Section id="accounts">
+      <PlatformList title={null} />
       <YoutubePrivacyGroup />
       <MyLinksCard />
-      {dialog}
-      <Dialog
-        open={leaving !== null}
-        onClose={() => setLeaving(null)}
-        size="sm"
-        title={`Disconnect ${name}?`}
-        description={`${name} chat and alerts stop. Your overlays and settings stay.`}
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setLeaving(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              busy={acting === 'dc'}
-              onClick={() => {
-                const p = leaving
-                if (!p) return
-                void run('dc', () => done(client.disconnect(p)), {
-                  success: `${PLATFORM_LABEL[p]} disconnected.`,
-                }).then((ok) => ok && setLeaving(null))
-              }}
-            >
-              Disconnect {name}
-            </Button>
-          </>
-        }
-      />
     </Section>
   )
 }
@@ -337,7 +210,7 @@ function Obs() {
   const auto = obs.data?.auto === true
   const saved = obs.data?.has_password === true
   return (
-    <Section id="obs" title="OBS" description="Lets Ferrocast put overlays and themes into OBS.">
+    <Section id="obs">
       {obs.error && !obs.data ? (
         <LoadError error={obs.error} onRetry={obs.reload} />
       ) : !obs.data ? (
@@ -583,11 +456,7 @@ function Tts({ currency }: { currency?: string | undefined }) {
     : true
   const save = useRollbackSave(res, run, 'tts', (v: TtsSettings) => client.saveTts(v))
   return (
-    <Section
-      id="tts"
-      title="Text-to-speech"
-      description="Reads tip and chat messages aloud on stream. Off by default."
-    >
+    <Section id="tts">
       {res.error ? (
         <LoadError error={res.error} onRetry={res.reload} />
       ) : !t ? (
@@ -623,7 +492,7 @@ function Tts({ currency }: { currency?: string | undefined }) {
                       label="Minimum amount"
                       hint={
                         (currency ?? t.currency)
-                          ? `In ${currency ?? t.currency} (set in Appearance).`
+                          ? `In ${currency ?? t.currency} (set in Going live).`
                           : 'In your main currency (Appearance).'
                       }
                     >
@@ -706,6 +575,43 @@ const CURRENCIES = [
   'BDT',
 ]
 
+/** How alerts look on stream (a Going live setting): light overlays and the main currency. */
+function OnStream({ settings, save }: { settings: SettingsData; save: (s: SettingsData) => void }) {
+  const currencyId = useId()
+  return (
+    <Group title="On stream">
+      <SwitchRow
+        checked={settings.low_motion_overlays}
+        onChange={(low_motion_overlays) => save({ ...settings, low_motion_overlays })}
+        label="Light overlays"
+        description="Overlays fade instead of move. Helps if OBS stutters."
+      />
+      <Row
+        label="Main currency"
+        description="Tips in other currencies show as sent, never converted."
+        htmlFor={currencyId}
+        control={
+          <Select
+            id={currencyId}
+            className="w-40"
+            value={settings.currency}
+            onChange={(e) => save({ ...settings, currency: e.target.value })}
+          >
+            {(CURRENCIES.includes(settings.currency)
+              ? CURRENCIES
+              : [settings.currency, ...CURRENCIES]
+            ).map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </Select>
+        }
+      />
+    </Group>
+  )
+}
+
 function Appearance({
   settings,
   save,
@@ -713,7 +619,6 @@ function Appearance({
   settings: SettingsData
   save: (s: SettingsData) => void
 }) {
-  const currencyId = useId()
   const choose = (theme: SettingsData['theme']) => {
     applyThemePref(theme)
     save({ ...settings, theme })
@@ -731,7 +636,7 @@ function Appearance({
   const following = applied === 'system'
   const picked = following ? null : resolvedTheme(applied, prefersLight())
   return (
-    <Section id="appearance" title="Appearance" description="How Ferrocast and your overlays look.">
+    <Section id="appearance">
       <Group title="Dashboard">
         <SwitchRow
           checked={following}
@@ -744,36 +649,6 @@ function Appearance({
         </Row>
       </Group>
       <AppearanceGroups />
-      <Group title="On stream">
-        <SwitchRow
-          checked={settings.low_motion_overlays}
-          onChange={(low_motion_overlays) => save({ ...settings, low_motion_overlays })}
-          label="Light overlays"
-          description="Overlays fade instead of move. Helps if OBS stutters."
-        />
-        <Row
-          label="Main currency"
-          description="Tips in other currencies show as sent, never converted."
-          htmlFor={currencyId}
-          control={
-            <Select
-              id={currencyId}
-              className="w-40"
-              value={settings.currency}
-              onChange={(e) => save({ ...settings, currency: e.target.value })}
-            >
-              {(CURRENCIES.includes(settings.currency)
-                ? CURRENCIES
-                : [settings.currency, ...CURRENCIES]
-              ).map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </Select>
-          }
-        />
-      </Group>
     </Section>
   )
 }
@@ -827,11 +702,7 @@ function Data() {
       },
     )
   return (
-    <Section
-      id="data"
-      title="Your data"
-      description="Everything is stored on this computer. Take it with you any time."
-    >
+    <Section id="data">
       <Group title="Move your setup">
         <Row
           label="Export everything"
@@ -1045,7 +916,7 @@ function Privacy({
   // An engine that doesn't send the setting asks first, like the default.
   const value = settings.crash_reports ?? 'ask'
   return (
-    <Section id="privacy" title="Privacy" description="You decide what leaves this computer.">
+    <Section id="privacy">
       <Group title="Crash reports">
         <Row
           label={
@@ -1101,11 +972,7 @@ function Updates({ settings, save }: { settings: SettingsData; save: (s: Setting
       },
     })
   return (
-    <Section
-      id="updates"
-      title="Updates"
-      description="Never forced, never while you’re live. You can always roll back."
-    >
+    <Section id="updates">
       <Group title="This version">
         {u ? (
           <div className="flex flex-col gap-3 px-4 py-3.5 sm:px-5">
@@ -1232,7 +1099,37 @@ function Updates({ settings, save }: { settings: SettingsData; save: (s: Setting
   )
 }
 
-function Advanced({ settings, save }: { settings: SettingsData; save: (s: SettingsData) => void }) {
+/** Starting and closing: this PC's own behaviour (a phone never gets it). */
+function Startup({ settings, save }: { settings: SettingsData; save: (s: SettingsData) => void }) {
+  return (
+    <Group title="Starting and closing">
+      <SwitchRow
+        checked={settings.launch_at_login}
+        onChange={(v) => save({ ...settings, launch_at_login: v })}
+        label="Start Ferrocast when I log in"
+      />
+      <SwitchRow
+        checked={settings.close_to_tray}
+        onChange={(v) => save({ ...settings, close_to_tray: v })}
+        label="Keep running in the tray when the window closes"
+        description="Alerts and chat keep working."
+      />
+    </Group>
+  )
+}
+
+/** Other devices: other computers and phones on the network, and a link for another browser. */
+function Devices({
+  settings,
+  save,
+  showLan,
+  showRemote,
+}: {
+  settings: SettingsData
+  save: (s: SettingsData) => void
+  showLan: boolean
+  showRemote: boolean
+}) {
   const client = useClient()
   const { run, busy } = useAction()
   const [link, setLink] = useState<PairLink | null>(null)
@@ -1247,121 +1144,274 @@ function Advanced({ settings, save }: { settings: SettingsData; save: (s: Settin
         : 'Works on this computer only. For a phone, allow other devices and restart.'
     : null
   return (
-    <Section
-      id="advanced"
-      title="Advanced"
-      description="Support report, local API keys, startup behaviour, and remote access."
-    >
-      <SupportReportSection />
-      <ApiKeysSection />
-      <Group title="Starting and closing">
-        <SwitchRow
-          checked={settings.launch_at_login}
-          onChange={(v) => save({ ...settings, launch_at_login: v })}
-          label="Start Ferrocast when I log in"
-        />
-        <SwitchRow
-          checked={settings.close_to_tray}
-          onChange={(v) => save({ ...settings, close_to_tray: v })}
-          label="Keep running in the tray when the window closes"
-          description="Alerts and chat keep working."
-        />
-      </Group>
-      <Group title="Other devices">
-        <SwitchRow
-          checked={settings.lan_access}
-          onChange={(v) => {
-            save({ ...settings, lan_access: v })
-            setLink(null)
-            toast({
-              key: 'lan',
-              tone: 'info',
-              message: v
-                ? 'Other devices can connect after you restart Ferrocast.'
-                : 'Only this computer can connect after you restart Ferrocast.',
-              hint: v ? 'Then make a link below and open it on the other device.' : null,
-            })
-          }}
-          label="Allow other devices on my network"
-          description="A mod’s phone or second PC on your Wi-Fi can open this with a link. Applies after restart."
-        />
-        <SwitchRow
-          checked={settings.api_keys_over_lan}
-          onChange={(v) => save({ ...settings, api_keys_over_lan: v })}
-          label="Allow API keys from other devices"
-          description="Off: a key only works from this computer. On: a script on your network can use one, over plain HTTP that others on the network can read."
-        />
-        {lanPending && (
-          <Row child>
-            <p role="status" className="text-[14.5px] font-medium text-warn">
-              Restart Ferrocast to{' '}
-              {settings.lan_access ? 'let other devices in' : 'close it to other devices'}.
-            </p>
-          </Row>
-        )}
-        <Row
-          label="Open in another browser"
-          description="One-time link, 2 minutes."
-          control={
-            link ? undefined : (
-              <Button
-                variant="outline"
-                busy={busy === 'pair'}
-                onClick={() =>
-                  void run('pair', () => client.pairCode()).then((r) => r && setLink(r))
-                }
-              >
-                Make a link
-              </Button>
-            )
-          }
-        >
-          {link && (
-            <div className="flex flex-col gap-2">
-              <div className="flex gap-2">
-                <code
-                  title={link.url}
-                  className="block h-10 min-w-0 flex-1 truncate rounded-control border border-line bg-inset px-3 font-mono text-[14.5px] leading-10 text-text-2"
-                >
-                  {link.url}
-                </code>
+    <Section id="devices">
+      {showLan && (
+        <Group title="Other devices">
+          <SwitchRow
+            checked={settings.lan_access}
+            onChange={(v) => {
+              save({ ...settings, lan_access: v })
+              setLink(null)
+              toast({
+                key: 'lan',
+                tone: 'info',
+                message: v
+                  ? 'Other devices can connect after you restart Ferrocast.'
+                  : 'Only this computer can connect after you restart Ferrocast.',
+                hint: v ? 'Then make a link below and open it on the other device.' : null,
+              })
+            }}
+            label="Allow other devices on my network"
+            description="A mod’s phone or second PC on your Wi-Fi can open this with a link. Applies after restart."
+          />
+          <SwitchRow
+            checked={settings.api_keys_over_lan}
+            onChange={(v) => save({ ...settings, api_keys_over_lan: v })}
+            label="Allow API keys from other devices"
+            description="Off: a key only works from this computer. On: a script on your network can use one, over plain HTTP that others on the network can read."
+          />
+          {lanPending && (
+            <Row child>
+              <p role="status" className="text-[14.5px] font-medium text-warn">
+                Restart Ferrocast to{' '}
+                {settings.lan_access ? 'let other devices in' : 'close it to other devices'}.
+              </p>
+            </Row>
+          )}
+          <Row
+            label="Open in another browser"
+            description="One-time link, 2 minutes."
+            control={
+              link ? undefined : (
                 <Button
                   variant="outline"
+                  busy={busy === 'pair'}
                   onClick={() =>
-                    void copyText(link.url).then(
-                      (ok) => ok && toast({ tone: 'ok', message: 'Link copied. It works once.' }),
-                    )
+                    void run('pair', () => client.pairCode()).then((r) => r && setLink(r))
                   }
                 >
-                  Copy
+                  Make a link
                 </Button>
-              </div>
-              {/* The link lasts 2 minutes and works once: a new one must be one tap away. */}
-              <Button
-                variant="ghost"
-                className="self-start"
-                busy={busy === 'pair'}
-                onClick={() =>
-                  void run('pair', () => client.pairCode()).then((r) => r && setLink(r))
-                }
-              >
-                Make a new link
-              </Button>
-              {lanNote && (
-                <p
-                  className={cx(
-                    'text-[14.5px]',
-                    link.lan?.active ? 'text-text-2' : 'font-medium text-warn',
-                  )}
+              )
+            }
+          >
+            {link && (
+              <div className="flex flex-col gap-2">
+                <div className="flex gap-2">
+                  <code
+                    title={link.url}
+                    className="block h-10 min-w-0 flex-1 truncate rounded-control border border-line bg-inset px-3 font-mono text-[14.5px] leading-10 text-text-2"
+                  >
+                    {link.url}
+                  </code>
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      void copyText(link.url).then(
+                        (ok) => ok && toast({ tone: 'ok', message: 'Link copied. It works once.' }),
+                      )
+                    }
+                  >
+                    Copy
+                  </Button>
+                </div>
+                {/* The link lasts 2 minutes and works once: a new one must be one tap away. */}
+                <Button
+                  variant="ghost"
+                  className="self-start"
+                  busy={busy === 'pair'}
+                  onClick={() =>
+                    void run('pair', () => client.pairCode()).then((r) => r && setLink(r))
+                  }
                 >
-                  {lanNote}
-                </p>
-              )}
-            </div>
-          )}
-        </Row>
-      </Group>
+                  Make a new link
+                </Button>
+                {lanNote && (
+                  <p
+                    className={cx(
+                      'text-[14.5px]',
+                      link.lan?.active ? 'text-text-2' : 'font-medium text-warn',
+                    )}
+                  >
+                    {lanNote}
+                  </p>
+                )}
+              </div>
+            )}
+          </Row>
+        </Group>
+      )}
+      {showRemote && <RemoteDevices />}
     </Section>
+  )
+}
+
+/** Advanced: plugins, the support report and local API keys. */
+function Advanced({ showAdvanced, showPlugins }: { showAdvanced: boolean; showPlugins: boolean }) {
+  return (
+    <Section id="advanced">
+      {showAdvanced && (
+        <>
+          <SupportReportSection />
+          <ApiKeysSection />
+        </>
+      )}
+      {showPlugins && (
+        <Section id="plugins">
+          <Group title="Plugins" plain>
+            <PluginsSettings />
+          </Group>
+        </Section>
+      )}
+    </Section>
+  )
+}
+
+/** Whether the settings show as two panes (menu and page) or as a list that opens a page. */
+function useTwoPanes(): boolean {
+  const [two, setTwo] = useState(() =>
+    typeof matchMedia === 'function' ? matchMedia('(min-width: 1024px)').matches : true,
+  )
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return
+    const mq = matchMedia('(min-width: 1024px)')
+    const on = () => setTwo(mq.matches)
+    mq.addEventListener('change', on)
+    on()
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return two
+}
+
+/** Pro: the account page's badge (this PC's plan, or the account's). */
+function ProBadge() {
+  const pro = useIsPro()
+  if (!pro) return null
+  return (
+    <span className="ml-auto inline-flex h-[26px] items-center rounded-full bg-ok/15 px-2.5 text-[12px] font-bold text-ok">
+      Pro
+    </span>
+  )
+}
+
+/** How many platforms are connected. */
+function ConnectedBadge() {
+  const connected = useConnectedCount()
+  return (
+    <span
+      className="ml-auto inline-flex h-[26px] min-w-[26px] items-center justify-center rounded-full bg-surface-3 px-2 text-[12px] font-bold text-text-2"
+      aria-label={`${connected} connected`}
+    >
+      {connected}
+    </span>
+  )
+}
+
+/** The menu's right-hand badge for a page. Only pages a phone also gets read nothing the phone
+ *  may not ask for (the Pro and account pages are not in a phone's menu). */
+function MenuBadge({ page }: { page: SettingsPage }) {
+  if (page === 'account') return <ProBadge />
+  if (page === 'platforms') return <ConnectedBadge />
+  return null
+}
+
+/** The search box and, while something is typed, what matches. */
+function SearchBox({
+  query,
+  setQuery,
+  inputRef,
+  results,
+  at,
+}: {
+  query: string
+  setQuery: (q: string) => void
+  inputRef: React.RefObject<HTMLInputElement | null>
+  results: SearchEntry[]
+  at: SettingsPage | undefined
+}) {
+  const id = useId()
+  const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+  return (
+    <div role="search" className="relative">
+      <label htmlFor={id} className="sr-only">
+        Search settings
+      </label>
+      <MagnifyingGlass
+        size={20}
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-text-3"
+      />
+      <input
+        id={id}
+        ref={inputRef}
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && query) {
+            e.preventDefault()
+            setQuery('')
+          } else if (e.key === 'Enter' && results[0]) {
+            e.preventDefault()
+            location.hash = href({ name: 'settings', section: results[0].page }).replace(/^#/, '')
+            setQuery('')
+          }
+        }}
+        placeholder="Search settings"
+        data-keep-placeholder
+        autoComplete="off"
+        spellCheck={false}
+        aria-describedby={`${id}-count`}
+        className="h-[46px] w-full rounded-[12px] border border-line bg-surface-1 pr-14 pl-11 text-[15px] font-medium text-text placeholder:text-text-3 focus-visible:border-accent-line focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden"
+      />
+      {!query && (
+        <kbd
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded-[6px] border border-line lg:block px-1.5 py-0.5 font-sans text-[12px] font-semibold text-text-3"
+        >
+          {mac ? '⌘K' : 'Ctrl K'}
+        </kbd>
+      )}
+      <p id={`${id}-count`} role="status" className="sr-only">
+        {query.trim() ? `${results.length} ${results.length === 1 ? 'result' : 'results'}` : ''}
+      </p>
+      {query.trim() && (
+        <ul
+          aria-label="Search results"
+          className="m-0 mt-3 flex list-none flex-col gap-0.5 p-0"
+          data-testid="settings-results"
+        >
+          {results.length === 0 ? (
+            <li className="px-2.5 py-3 text-[14px] text-text-3">
+              Nothing matches “{query.trim()}”. Try another word.
+            </li>
+          ) : (
+            results.map((r) => (
+              <li key={`${r.page}:${r.label}`}>
+                <a
+                  href={href({ name: 'settings', section: r.page })}
+                  onClick={() => {
+                    setQuery('')
+                    // The link the keyboard was on goes with the results: the page it opened takes
+                    // the focus (once it is drawn; on a phone the page does this itself).
+                    requestAnimationFrame(() =>
+                      document
+                        .querySelector<HTMLElement>('[data-settings-page]')
+                        ?.focus({ preventScroll: true }),
+                    )
+                  }}
+                  aria-current={at === r.page ? 'page' : undefined}
+                  className="flex flex-col rounded-[10px] px-2.5 py-2 text-text hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none"
+                >
+                  <span className="text-[14.5px] font-semibold">{r.label}</span>
+                  <span className="text-[13px] text-text-3">{PAGES[r.page].label}</span>
+                </a>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+    </div>
   )
 }
 
@@ -1371,10 +1421,6 @@ export function Settings({ section }: { section?: string | undefined }) {
   const { run } = useAction()
   // The window's full width, as the Studio and Community.
   useWidePage()
-  // A page opens at its top.
-  useEffect(() => {
-    window.scrollTo({ top: 0 })
-  }, [section])
   const save = useRollbackSave(res, run, 'settings', (v: SettingsData) => client.saveSettings(v))
   // The consent for crash reports is saved on its own, with nothing else in the request: a
   // form that loaded an old value must never put it back (and `save` never sends it).
@@ -1393,69 +1439,129 @@ export function Settings({ section }: { section?: string | undefined }) {
       window.removeEventListener(CRASH_REPORTS_EVENT, reload)
     }
   }, [reload])
-  // On a phone through Ferrocast's servers, the sections that need the PC itself are hidden.
+  // On a phone through Ferrocast's servers, the parts that need the PC itself are hidden
+  // (by their old section names: that list is a contract with the relay).
   const remote = useLive((s) => s.remote)
   const current = useLive((s) => s.update?.current)
   const show = (id: string) => !remote || !OWNER_HIDDEN_SETTINGS.includes(id)
-  const visible = (id: string) => show(id) && (id !== 'cloud' || !remote)
-  const first = SECTIONS.find(([id]) => visible(id))?.[0] ?? 'appearance'
-  // Parts that live inside an area (older links name them).
-  const asked = section && ALIAS[section] ? ALIAS[section] : section
-  const at: SectionId = isSection(asked) && visible(asked) ? asked : first
-  // On a phone the sections are a strip that scrolls sideways: the current one is brought into
-  // view (the strip only, not the page).
-  const navRef = useRef<HTMLElement>(null)
+  const visible = (page: SettingsPage): boolean => {
+    switch (page) {
+      case 'account':
+        return show('pro')
+      case 'platforms':
+        return show('accounts')
+      case 'obs':
+        return show('obs')
+      case 'discord':
+        return show('discord')
+      case 'data':
+        return show('data')
+      case 'devices':
+        return show('remote') || show('advanced')
+      case 'advanced':
+        return show('advanced') || show('plugins')
+      default:
+        return true
+    }
+  }
+  const two = useTwoPanes()
+  const first = ALL_PAGES.find(visible) ?? 'appearance'
+  const asked = resolvePage(section)
+  // Two panes always show a page; on a phone no page named means the list.
+  const at: SettingsPage | undefined = asked && visible(asked) ? asked : two ? first : undefined
+  // A page opens at its top, and (on a phone) focus moves to it; back returns to the list.
+  const pageRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const seen = useRef<SettingsPage | undefined>(at)
   useEffect(() => {
-    const nav = navRef.current
-    const cur = nav?.querySelector<HTMLElement>('[aria-current="page"]')
-    if (!nav || !cur || nav.scrollWidth <= nav.clientWidth) return
-    const left =
-      cur.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft
-    nav.scrollTo({ left: left - (nav.clientWidth - cur.offsetWidth) / 2 })
+    window.scrollTo?.({ top: 0 })
+    if (two) return
+    if (at) pageRef.current?.focus({ preventScroll: true })
+    else if (seen.current)
+      listRef.current
+        ?.querySelector<HTMLElement>(`[data-page="${seen.current}"]`)
+        ?.focus({ preventScroll: true })
+    seen.current = at
+  }, [at, two])
+  // Search: the typed words, Esc clears, Cmd or Ctrl+K from anywhere on this screen focuses it.
+  const [query, setQuery] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        if (searchRef.current) {
+          searchRef.current.focus()
+          searchRef.current.select()
+        } else {
+          // A phone's page has no search: open the menu, which focuses it once it is there.
+          wantSearch.current = true
+          location.hash = href({ name: 'settings' }).replace(/^#/, '')
+        }
+      }
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [])
+  const wantSearch = useRef(false)
+  useEffect(() => {
+    if (wantSearch.current && searchRef.current) {
+      wantSearch.current = false
+      searchRef.current.focus()
+    }
   }, [at])
-  return (
-    <div>
-      <PageHeader title="Settings" />
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[176px_minmax(0,1fr)] xl:grid-cols-[210px_minmax(0,1fr)]">
-        <nav
-          ref={navRef}
-          aria-label="Settings sections"
-          className="fc-focus-inset flex gap-1 max-lg:overflow-x-auto max-lg:pb-1 lg:sticky lg:top-[calc(var(--fc-top,56px)+16px)] lg:max-h-[calc(100dvh-var(--fc-top,56px)-var(--fc-banners,0px)-7.5rem-var(--fc-statusbar,0px))] lg:flex-col lg:flex-nowrap lg:gap-0.5 lg:self-start lg:overflow-x-hidden lg:overflow-y-auto lg:pb-2"
-        >
-          {GROUPS.map((g, gi) => {
-            const items = g.items.filter(([id]) => visible(id))
-            if (items.length === 0) return null
+  const results = useMemo(() => searchSettings(query, visible, show), [query, remote]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const menu = (
+    <div
+      ref={listRef}
+      data-settings-frame
+      data-settings-menu
+      className="fc-focus-inset flex flex-col gap-0 px-4 pt-6 pb-8 lg:sticky lg:top-[var(--fc-top,56px)] lg:max-h-[calc(100dvh-var(--fc-top,56px)-var(--fc-banners,0px)-var(--fc-statusbar,0px))] lg:overflow-y-auto"
+    >
+      <h1 className="mx-2 mb-4 font-display text-[26px] leading-tight font-bold tracking-[-0.02em] text-text lg:text-[30px]">
+        Settings
+      </h1>
+      <SearchBox query={query} setQuery={setQuery} inputRef={searchRef} results={results} at={at} />
+      {!query.trim() && (
+        <nav aria-label="Settings sections" className="flex flex-col">
+          {GROUPS.map((g) => {
+            const pages = g.pages.filter(visible)
+            if (pages.length === 0) return null
             return (
-              <div key={g.label} className="flex shrink-0 gap-1 lg:flex-col lg:gap-0.5">
+              <div key={g.label} role="group" aria-label={g.label} className="flex flex-col">
                 <span
-                  className={cx(
-                    'hidden px-3 pb-1 text-[12px] font-extrabold tracking-[0.08em] text-text-3 uppercase lg:block',
-                    gi === 0 ? 'pt-0.5' : 'pt-2.5',
-                  )}
+                  aria-hidden="true"
+                  className="mx-2.5 mt-5 mb-1.5 text-[12px] font-bold text-text-3"
                 >
                   {g.label}
                 </span>
-                {items.map(([id, label, SectionIcon]) => (
-                  <a
-                    key={id}
-                    href={href({ name: 'settings', section: id })}
-                    aria-current={at === id ? 'page' : undefined}
-                    className={cx(
-                      'flex shrink-0 items-center gap-2.5 rounded-control px-3 py-2 text-[15px] font-semibold whitespace-nowrap lg:py-1.5 lg:text-[14.5px]',
-                      at === id
-                        ? 'bg-[var(--fc-accent-soft)] font-bold text-text shadow-[inset_3px_0_0_var(--fc-arc)] [&>svg]:text-accent-text'
-                        : 'text-text-2 hover:bg-surface-2 hover:text-text',
-                    )}
-                  >
-                    <SectionIcon
-                      size={18}
-                      weight={at === id ? 'fill' : 'regular'}
-                      className={at === id ? undefined : 'text-icon'}
-                      aria-hidden
-                    />
-                    {label}
-                  </a>
-                ))}
+                {pages.map((id) => {
+                  const P = PAGES[id]
+                  const Icon = P.icon
+                  return (
+                    <a
+                      key={id}
+                      data-page={id}
+                      href={href({ name: 'settings', section: id })}
+                      aria-current={at === id ? 'page' : undefined}
+                      className={cx(
+                        'flex h-[42px] items-center gap-3 rounded-[10px] px-2.5 text-[15px] font-semibold text-text-2 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
+                        at === id
+                          ? 'bg-surface-1 text-text shadow-[0_1px_3px_rgb(0_0_0/0.08)]'
+                          : 'hover:bg-surface-1/60',
+                      )}
+                    >
+                      <Icon
+                        size={20}
+                        weight={at === id ? 'fill' : 'regular'}
+                        className={at === id ? 'text-accent-text' : 'text-icon'}
+                      />
+                      <span className="min-w-0 flex-1 truncate">{P.label}</span>
+                      <MenuBadge page={id} />
+                    </a>
+                  )
+                })}
               </div>
             )
           })}
@@ -1463,98 +1569,157 @@ export function Settings({ section }: { section?: string | undefined }) {
             <a
               href={href({ name: 'settings', section: 'updates' })}
               data-testid="app-version"
-              className="mt-2 hidden rounded-control px-3 py-1 text-[13.5px] text-text-3 hover:text-text lg:block"
+              className="mx-2.5 mt-5 rounded-control py-1 text-[13px] text-text-3 hover:text-text"
             >
               Version <span className="font-mono tabular-nums">{current}</span>
             </a>
           )}
         </nav>
-        <div className="flex max-w-[860px] min-w-0 flex-col gap-5">
-          {at === 'accounts' && <Accounts />}
-          {at === 'obs' && <Obs />}
-          {at === 'music' && (
-            <Section
-              id="music"
-              title="Music"
-              description="Show the song that’s playing, and let your screens move to the beat."
-            >
-              <MusicSettings />
+      )}
+    </div>
+  )
+
+  const settingsReady = (render: (s: SettingsData) => ReactNode) =>
+    res.error ? (
+      <LoadError error={res.error} onRetry={res.reload} />
+    ) : !res.data ? (
+      <Skeleton className="h-48" />
+    ) : (
+      render(res.data)
+    )
+
+  const body = (page: SettingsPage): ReactNode => {
+    switch (page) {
+      case 'account':
+        return (
+          <div className="flex flex-col gap-6">
+            <PlanCard />
+            <PlatformList />
+            <SignInGroup />
+            <Section id="pro">
+              <Group title="Plan and billing" plain>
+                <ProSettings />
+              </Group>
             </Section>
-          )}
-          {at === 'automations' && (
-            <Section
-              id="automations"
-              title="Automations"
-              description="When something happens, do something."
-            >
-              <AutomationsSettings />
-            </Section>
-          )}
-          {at === 'plugins' && (
-            <Section
-              id="plugins"
-              title="Plugins"
-              description="Effects, logic and panels others make."
-            >
-              <PluginsSettings />
-            </Section>
-          )}
-          {/* A phone never changes the PC's sync (it's under /pro). */}
-          {at === 'cloud' && <CloudSyncSettings />}
-          {at === 'tts' && <Tts currency={res.data?.currency} />}
-          {at === 'discord' && (
-            <>
-              <Section
-                id="discord"
-                title="Discord"
-                description="Tell your server when you go live. The webhook stays on this computer."
-              >
-                <Group title="Go-live post">
-                  <Row>
-                    <DiscordSettingsForm />
-                  </Row>
-                </Group>
-              </Section>
-              <DiscordPro />
-            </>
-          )}
-          {['appearance', 'data', 'privacy', 'updates', 'pro', 'advanced'].includes(at) &&
-            (res.error ? (
-              <LoadError error={res.error} onRetry={res.reload} />
-            ) : !res.data ? (
-              <Skeleton className="h-48" />
-            ) : (
-              <>
-                {at === 'appearance' && <Appearance settings={res.data} save={save} />}
-                {at === 'data' && (
-                  <>
-                    <Data />
-                    <div className="mt-2">
-                      <CloudBackups />
-                    </div>
-                  </>
-                )}
-                {at === 'privacy' && <Privacy settings={res.data} saveConsent={saveConsent} />}
-                {at === 'updates' && <Updates settings={res.data} save={save} />}
-                {at === 'pro' && (
-                  <Section
-                    id="pro"
-                    title="Ferrocast Pro"
-                    description="Optional hosted extras. Everything free stays free."
-                  >
-                    <ProSettings />
-                  </Section>
-                )}
-                {at === 'advanced' && (
-                  <>
-                    <Advanced settings={res.data} save={save} />
-                    {show('remote') && <RemoteDevices />}
-                  </>
-                )}
-              </>
+            {!remote && (
+              <Group title="Cloud mode" plain>
+                <CloudSyncSettings bare />
+              </Group>
+            )}
+          </div>
+        )
+      case 'platforms':
+        return <Platforms />
+      case 'obs':
+        return (
+          <>
+            <Obs />
+            {settingsReady((d) => (
+              <OnStream settings={d} save={save} />
             ))}
-        </div>
+          </>
+        )
+      case 'tts':
+        return <Tts currency={res.data?.currency} />
+      case 'music':
+        return (
+          <Section id="music">
+            <MusicSettings />
+          </Section>
+        )
+      case 'automations':
+        return (
+          <Section id="automations">
+            <AutomationsSettings />
+          </Section>
+        )
+      case 'discord':
+        return (
+          <>
+            <Section id="discord">
+              <Group title="Go-live post">
+                <Row>
+                  <DiscordSettingsForm />
+                </Row>
+              </Group>
+            </Section>
+            <DiscordPro />
+          </>
+        )
+      case 'appearance':
+        return settingsReady((d) => <Appearance settings={d} save={save} />)
+      case 'updates':
+        return settingsReady((d) => (
+          <>
+            <Updates settings={d} save={save} />
+            {show('advanced') && <Startup settings={d} save={save} />}
+          </>
+        ))
+      case 'devices':
+        return settingsReady((d) => (
+          <Devices
+            settings={d}
+            save={save}
+            showLan={show('advanced')}
+            showRemote={show('remote')}
+          />
+        ))
+      case 'data':
+        return settingsReady((d) => (
+          <>
+            <Data />
+            <div className="mt-2">
+              <CloudBackups />
+            </div>
+            {show('privacy') && <Privacy settings={d} saveConsent={saveConsent} />}
+          </>
+        ))
+      case 'advanced':
+        return <Advanced showAdvanced={show('advanced')} showPlugins={show('plugins')} />
+    }
+  }
+
+  const back = (
+    <a
+      href={href({ name: 'settings' })}
+      className="mb-4 inline-flex h-10 items-center gap-1.5 rounded-[10px] pr-3 text-[15px] font-semibold text-accent-text hover:underline focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+    >
+      <CaretLeft size={18} weight="bold" aria-hidden="true" />
+      Settings
+    </a>
+  )
+
+  const page = at && (
+    <div
+      ref={pageRef}
+      tabIndex={-1}
+      aria-labelledby="settings-page-title"
+      className="flex max-w-[920px] min-w-0 flex-col outline-none"
+      data-settings-page={at}
+    >
+      {!two && (
+        <>
+          <h1 className="sr-only">Settings</h1>
+          {back}
+        </>
+      )}
+      <SettingsHead
+        title={PAGES[at].label}
+        description={PAGES[at].about}
+        titleId="settings-page-title"
+      />
+      <div className="flex min-w-0 flex-col gap-6">{body(at)}</div>
+    </div>
+  )
+
+  if (!two)
+    return <div className="@container">{at ? <div className="px-0 pb-4">{page}</div> : menu}</div>
+  return (
+    <div className="-mx-4 -mt-5 -mb-5 grid grid-cols-[280px_minmax(0,1fr)] sm:-mx-6 sm:-mt-7">
+      <div className="border-r border-line bg-surface-2 lg:min-h-[calc(100dvh-var(--fc-top,56px)-var(--fc-banners,0px)-var(--fc-statusbar,0px))]">
+        {menu}
       </div>
+      <div className="@container px-12 py-8">{page}</div>
     </div>
   )
 }

@@ -25,11 +25,14 @@ export interface DialogProps {
   footer?: ReactNode
   /** `xl`: most of the screen (a big picker), its body filling the height. */
   /** `wide`: a settings window (wide, a steady height so pages don't jump). */
-  size?: 'sm' | 'md' | 'lg' | 'wide' | 'xl'
+  size?: 'sm' | 'md' | 'lg' | 'wide' | 'xl' | 'gallery'
   /** The content lays itself out edge to edge and scrolls its own parts. */
   flush?: boolean
   /** Bottom sheet on phones, centred card above 640 px. */
   sheetOnMobile?: boolean
+  /** No heading band and no Close button of its own: the content draws both (the Store's pack
+   *  window). Escape, the backdrop and the focus trap still close it. Pair with `size="gallery"`. */
+  bare?: boolean
   /** The Studio's compact look (owner's pick, design A, 10 Nov): a grey heading band, a
    *  smaller title, tighter padding, small corners. */
   compact?: boolean
@@ -131,6 +134,7 @@ export function Dialog({
   flush = false,
   sheetOnMobile = true,
   compact = false,
+  bare = false,
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -163,9 +167,11 @@ export function Dialog({
         ? 'sm:max-w-3xl'
         : size === 'wide'
           ? 'sm:max-w-[min(1080px,94vw)] sm:h-[min(780px,90dvh)]'
-          : size === 'xl'
-            ? 'sm:max-w-[min(1280px,92vw)] sm:h-[min(860px,88dvh)]'
-            : 'sm:max-w-xl'
+          : size === 'gallery'
+            ? 'sm:max-w-[min(1240px,94vw)] min-[900px]:h-[min(780px,92dvh)]'
+            : size === 'xl'
+              ? 'sm:max-w-[min(1280px,92vw)] sm:h-[min(860px,88dvh)]'
+              : 'sm:max-w-xl'
   return (
     <dialog
       ref={ref}
@@ -196,59 +202,66 @@ export function Dialog({
             transition={{ duration: reduce ? 0 : 0.16, ease: [0.22, 1, 0.36, 1] }}
             onAnimationComplete={() => notifyPreviewOverlays()}
             className={cx(
-              'pointer-events-auto flex max-h-[92dvh] w-full flex-col overflow-hidden border border-line-strong bg-surface-1 shadow-pop outline-none',
-              compact
-                ? sheetOnMobile
-                  ? 'rounded-t-[14px] sm:rounded-[7px]'
-                  : 'mx-4 rounded-[7px]'
-                : sheetOnMobile
-                  ? 'rounded-t-[20px] sm:rounded-panel'
-                  : 'mx-4 rounded-panel',
+              'pointer-events-auto flex max-h-[92dvh] w-full flex-col overflow-hidden bg-surface-1 outline-none',
+              bare
+                ? 'rounded-t-[20px] shadow-[0_30px_80px_rgb(0_0_0/0.35)] sm:rounded-[22px]'
+                : 'border border-line-strong shadow-pop',
+              bare
+                ? undefined
+                : compact
+                  ? sheetOnMobile
+                    ? 'rounded-t-[14px] sm:rounded-[7px]'
+                    : 'mx-4 rounded-[7px]'
+                  : sheetOnMobile
+                    ? 'rounded-t-[20px] sm:rounded-panel'
+                    : 'mx-4 rounded-panel',
               width,
             )}
           >
-            <div
-              className={cx(
-                'flex justify-between',
-                compact
-                  ? 'min-h-11 flex-none items-center gap-3 border-b border-line-strong bg-dock-head py-2 pr-2 pl-4'
-                  : 'items-start gap-4 px-5 pt-5 pb-3 sm:px-6',
-              )}
-            >
-              <div className="min-w-0">
-                <h2
-                  className={cx(
-                    'font-display tracking-tight text-text',
-                    compact ? 'text-[15px] font-bold' : 'text-lg font-semibold',
-                  )}
-                >
-                  {title}
-                </h2>
-                {description && (
-                  <div
-                    className={cx(
-                      'text-text-2',
-                      compact ? 'mt-0.5 text-[12.5px]' : 'mt-1 text-sm leading-relaxed',
-                    )}
-                  >
-                    {description}
-                  </div>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close"
+            {!bare && (
+              <div
                 className={cx(
-                  'fc-press inline-flex shrink-0 items-center justify-center text-icon hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
-                  compact ? 'size-7 rounded-[5px]' : '-mt-1 -mr-2 size-9 rounded-control',
+                  'flex justify-between',
+                  compact
+                    ? 'min-h-11 flex-none items-center gap-3 border-b border-line-strong bg-dock-head py-2 pr-2 pl-4'
+                    : 'items-start gap-4 px-5 pt-5 pb-3 sm:px-6',
                 )}
               >
-                <X size={compact ? 15 : 18} />
-              </button>
-            </div>
+                <div className="min-w-0">
+                  <h2
+                    className={cx(
+                      'font-display tracking-tight text-text',
+                      compact ? 'text-[15px] font-bold' : 'text-lg font-semibold',
+                    )}
+                  >
+                    {title}
+                  </h2>
+                  {description && (
+                    <div
+                      className={cx(
+                        'text-text-2',
+                        compact ? 'mt-0.5 text-[12.5px]' : 'mt-1 text-sm leading-relaxed',
+                      )}
+                    >
+                      {description}
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close"
+                  className={cx(
+                    'fc-press inline-flex shrink-0 items-center justify-center text-icon hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
+                    compact ? 'size-7 rounded-[5px]' : '-mt-1 -mr-2 size-9 rounded-control',
+                  )}
+                >
+                  <X size={compact ? 15 : 18} />
+                </button>
+              </div>
+            )}
             {children &&
-              (flush ? (
+              (flush || bare ? (
                 <div className="relative flex min-h-0 flex-1 flex-col">{children}</div>
               ) : (
                 <div
@@ -1079,15 +1092,25 @@ export function Toaster() {
       }
 
       const activeEl = typeof document !== 'undefined' ? document.activeElement : null
+      // Focus moved into the stack itself (a press on a notice's Close or action): keep the lift
+      // as it is. Dropping it now would slide the button out from under the pointer before it is
+      // released. It is worked out again when focus leaves the stack or the stack changes.
+      if (activeEl instanceof HTMLElement && el.contains(activeEl)) return
       if (
         typeof HTMLElement !== 'undefined' &&
         activeEl instanceof HTMLElement &&
         !el.contains(activeEl) &&
         typeof activeEl.matches === 'function' &&
         activeEl.matches(
-          'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled]), [contenteditable="true"], [contenteditable=""]',
+          // Anything the person is using: typing fields, and buttons and links too, so a notice
+          // never sits over the control they just reached (a row's Uninstall, an Update).
+          'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), a[href], summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [contenteditable="true"], [contenteditable=""]',
         ) &&
         !activeEl.closest('dialog:not([open])') &&
+        // An open menu is not something to lift over: its items take focus as the pointer passes,
+        // and a stack that jumps up on that focus lands over the item about to be clicked (the
+        // press then hits a notice and the item never fires).
+        !activeEl.closest('[role="menu"], [role="listbox"]') &&
         isToastAvoidElementVisible(activeEl) &&
         !registeredEls.some((obs) => obs === activeEl || obs.contains(activeEl))
       ) {
