@@ -135,14 +135,16 @@ export function AlertsEditor({
     </div>
   )
   if (designId) {
-    const err = switches.error ?? (removed ? null : res.error) ?? media.error
+    const err =
+      (!switches.loaded ? switches.error : null) ?? (removed ? null : res.error) ?? media.error
     if (err) return <LoadError error={err} onRetry={retryAll} />
     if (!switches.loaded || !res.data || media.data === null || !builtinsSettled)
       return loadingShell
     if (res.data.kind !== 'alert')
       return <LoadError error={new Error('This is not an alert design.')} onRetry={res.reload} />
   } else {
-    if (switches.error) return <LoadError error={switches.error} onRetry={retryAll} />
+    if (!switches.loaded && switches.error)
+      return <LoadError error={switches.error} onRetry={retryAll} />
     if (!switches.loaded) return loadingShell
   }
 

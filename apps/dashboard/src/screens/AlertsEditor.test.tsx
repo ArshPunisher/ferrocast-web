@@ -400,4 +400,55 @@ describe('Alerts page: the event switches write the rules', () => {
     expect(host.querySelector('[data-testid="alerts-inspector-error"]')).toBeNull()
     expect(host.textContent).toContain('Layout')
   })
+
+  it.each([undefined, 'builtin.sparky-peeks'] as const)(
+    'keeps unsaved edits and shows inline retry banner on transient alertRules resync failure (designId=%s)',
+    async (designId) => {
+      const client = newClient()
+      const realAlertRules = client.alertRules.bind(client)
+      const host = await mount(client, 'twitch', designId)
+      await flushTicks(80, () => !!host.querySelector('button[aria-label="Image left"], button'))
+      const layoutBtn = () =>
+        [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+          (b) => b.textContent?.trim() === 'Image left',
+        )
+      const saveBtn = () =>
+        [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+          (b) => b.textContent?.trim() === 'Save',
+        )
+      await flushTicks(80, () => Boolean(layoutBtn() && saveBtn()))
+      expect(layoutBtn()).toBeDefined()
+      await act(async () => layoutBtn()!.click())
+      expect(layoutBtn()!.getAttribute('aria-pressed')).toBe('true')
+      expect(saveBtn()!.disabled).toBe(false)
+
+      vi.spyOn(client, 'alertRules')
+        .mockRejectedValueOnce(new Error('transient resync hiccup'))
+        .mockImplementation(() => realAlertRules())
+
+      await act(async () => {
+        useLive.setState((s) => ({ resyncs: s.resyncs + 1 }))
+      })
+      await flushTicks(
+        40,
+        () => host.textContent?.includes('The on and off switches could not load.') ?? false,
+      )
+
+      expect(layoutBtn()?.getAttribute('aria-pressed')).toBe('true')
+      expect(saveBtn()?.disabled).toBe(false)
+      expect(host.textContent).toContain('The on and off switches could not load.')
+
+      const banner = [...host.querySelectorAll<HTMLElement>('[role="alert"]')].find((el) =>
+        el.textContent?.includes('The on and off switches could not load.'),
+      )
+      expect(banner).toBeDefined()
+      await act(async () => banner!.querySelector<HTMLButtonElement>('button')!.click())
+      await flushTicks(
+        40,
+        () => !(host.textContent?.includes('The on and off switches could not load.') ?? false),
+      )
+      expect(layoutBtn()?.getAttribute('aria-pressed')).toBe('true')
+      expect(saveBtn()?.disabled).toBe(false)
+    },
+  )
 })
