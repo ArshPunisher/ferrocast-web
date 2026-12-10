@@ -343,7 +343,12 @@ test.describe('design files', () => {
     await open(page, 'designs/alerts')
     await tile(page, 'Sparky peeks').getByRole('button', { name: 'Customise' }).click()
     await expect(page).toHaveURL(/#\/designer\/d/)
-    await page.goto('./?autoplay=0&latency=0#/designs/mine')
+    // Go there inside the app: demo designs live in memory, so a page load (which WebKit may
+    // make of page.goto) would drop the copy just made.
+    await page.evaluate(() => {
+      location.hash = '#/designs/mine'
+    })
+    await expect(page).toHaveURL(/#\/designs\/mine$/)
     await expect(tile(page, 'Sparky peeks copy')).toBeVisible()
     const download = page.waitForEvent('download')
     await tile(page, 'Sparky peeks copy')
