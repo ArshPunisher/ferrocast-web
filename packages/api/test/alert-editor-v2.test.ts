@@ -244,6 +244,9 @@ describe('Alert Editor v2 validation and rendering (R25)', () => {
       '<svg><stop stop-color="url(https://example.com/x.png)"/></svg>',
       '<svg><stop flood-color="image(\'x.png\')"/></svg>',
       '<svg><rect color="u/**/rl(#a)x"/></svg>',
+      '<svg><rect fill="url/**/(#g1)"/></svg>',
+      '<svg><rect fill="\\75 rl(#g1)"/></svg>',
+      '<svg><rect fill="url(#g1) url(#g2)"/></svg>',
     ]) {
       expect(run(bad), bad).not.toBeNull()
     }
@@ -255,6 +258,7 @@ describe('Alert Editor v2 validation and rendering (R25)', () => {
       '<style>.card{color:#fff}</style><p class="card" data-who="{name}">{{literal}}</p>',
       '<p>{amount|default:"0"}</p>',
       '<style>.k::before{content:"L\\A I\\A V\\A E"} .q::before{content:"\\""}</style><p>{name}</p>',
+      '<svg><rect fill="url(\'#g1\')"/><rect fill="url(#g:1)"/><rect fill=" URL( #g1 ) "/></svg>',
       '<svg><stop stop-color="#ff0000" flood-color="#00ff00" lighting-color="#fff" color="#000"/></svg>',
       "<style>.a{content:'{bogus}'}</style><p>{name}</p>",
       '<svg width="100" height="100"><defs><linearGradient id="g1"><stop offset="0%" stop-color="#fff"/></linearGradient></defs><rect width="100" height="100" fill="url(#g1)" clip-path="url(#g1)"/></svg>',

@@ -52,12 +52,43 @@ function isCssDigit(c: string | undefined): boolean {
   return c !== undefined && c >= '0' && c <= '9'
 }
 
-function isCssTokenLeftBoundary(c: string | undefined): boolean {
-  return c !== undefined && (isCssIdentChar(c) || isCssDigit(c) || '%)#'.includes(c))
+/** True when the text ends a number (`1`, `1.5`, `-2`), not an identifier ending in a digit (`a1`). */
+function cssEndsWithNumber(out: string[]): boolean {
+  let i = out.length - 1
+  let digits = 0
+  while (i >= 0 && (isCssDigit(out[i]) || out[i] === '.')) {
+    if (isCssDigit(out[i])) digits += 1
+    i -= 1
+  }
+  if (digits === 0) return false
+  const prev = out[i]
+  if (prev === undefined) return true
+  if (prev === '-') return !(isCssIdentChar(out[i - 1]) || out[i - 1] === '\\')
+  return !(isCssIdentChar(prev) || prev === '#' || prev === '@' || prev === '\\')
 }
 
-function isCssTokenRightBoundary(c: string | undefined): boolean {
-  return c !== undefined && (isCssIdentChar(c) || isCssDigit(c) || '#.'.includes(c))
+/**
+ * Whether removing a comment would glue the text before it to the text after it into different
+ * tokens (CSS Syntax 3, "serialization needs a comment"): identifier, number or hash followed by
+ * an identifier, number, `-`, `(` or `%`, and the like. Anywhere else the comment just vanishes,
+ * so `a<comment>:hover` and `div<comment>.card` stay the selectors they were.
+ */
+function commentNeedsSpace(out: string[], next: string | undefined): boolean {
+  const last = out[out.length - 1]
+  if (last === undefined || next === undefined) return false
+  const nextIdentStart = /^[A-Za-z_\\]$/.test(next) || isCssNonAsciiIdent(next)
+  const identLikeEnd = isCssIdentChar(last)
+  if (identLikeEnd && (nextIdentStart || isCssDigit(next) || next === '-')) return true
+  if (identLikeEnd && next === '(' && !cssEndsWithNumber(out)) return true
+  if (cssEndsWithNumber(out) && (next === '%' || next === '.')) return true
+  if ((last === '#' || last === '@') && (nextIdentStart || isCssDigit(next) || next === '-'))
+    return true
+  if ((last === '.' || last === '+') && isCssDigit(next)) return true
+  return (
+    (last === '/' && next === '*') ||
+    (next === '>' && out[out.length - 2] === '-' && last === '-') ||
+    (last === '!' && next === '-' && out[out.length - 2] === '<')
+  )
 }
 
 function isCssSpace(c: string | undefined): boolean {
@@ -175,12 +206,7 @@ function stripCssComments(preprocessed: string, join: boolean): string {
         j += 1
       }
       if (closed) {
-        if (
-          !join &&
-          isCssTokenLeftBoundary(out[out.length - 1]) &&
-          isCssTokenRightBoundary(chars[j])
-        )
-          out.push(' ')
+        if (!join && commentNeedsSpace(out, chars[j])) out.push(' ')
         pos.i = j
       } else {
         // Keep unclosed `/*` so the canonical output fails the no-'/*' check.
@@ -322,18 +348,26 @@ const CSS_OUTPUT: CssView = { keepStringEscapes: true, joinComments: false }
 const CSS_DECODED: CssView = { keepStringEscapes: false, joinComments: false }
 const CSS_JOINED: CssView = { keepStringEscapes: false, joinComments: true }
 
+function preprocessCss(text: string): string {
+  return text.replace(/\r\n|\r|\f/g, '\n').replace(/\0/g, '�')
+}
+
+function cssPass(text: string, view: CssView): string {
+  return decodeCssEscapes(
+    stripCssComments(preprocessCss(text), view.joinComments),
+    view.keepStringEscapes,
+  )
+}
+
 function canonicalizeView(css: string, view: CssView): string {
   let cur = css
   for (let pass = 0; pass < 3; pass += 1) {
-    const preprocessed = cur.replace(/\r\n|\r|\f/g, '\n').replace(/\0/g, '�')
-    const next = decodeCssEscapes(
-      stripCssComments(preprocessed, view.joinComments),
-      view.keepStringEscapes,
-    )
+    const next = cssPass(cur, view)
     if (next === cur) return next
     cur = next
   }
-  return cur
+  // A decoded `\D ` or `\C ` can still be a raw CR/FF here; normalize once more so it is stable.
+  return preprocessCss(cur)
 }
 
 /**
@@ -374,6 +408,76 @@ function onlyStringEscapesRemain(canon: string): boolean {
 function undoStringEscapes(canon: string): string {
   const map: Record<string, string> = { 'A ': '\n', '22 ': '"', '27 ': "'", '5C ': '\\' }
   return canon.replace(/\\(A |22 |27 |5C )/g, (_m, e: string) => map[e]!)
+}
+
+function isCssControlChar(c: string): boolean {
+  const n = c.charCodeAt(0)
+  return n <= 0x1f || n === 0x7f
+}
+
+function isCssSpaceChar(c: string | undefined): boolean {
+  return c === ' ' || c === '\t' || c === '\n' || c === '\r' || c === '\f'
+}
+
+/**
+ * Checks every `url(` in the stored CSS the way a browser tokenizes it. A quoted `url("…")` must
+ * hold a string that starts with `data:image/`. An unquoted one ends at `)` and must start with
+ * `data:image/` too, and may not hold a quote, `(`, a backslash, a control character or inner
+ * whitespace (the browser calls that a bad url). `url(` inside a string is plain text.
+ */
+function storedUrlsOk(canon: string): boolean {
+  const chars = Array.from(canon)
+  let i = 0
+  while (i < chars.length) {
+    const c = chars[i]!
+    if (c === '"' || c === "'") {
+      let j = i + 1
+      while (j < chars.length && chars[j] !== c && chars[j] !== '\n') j += chars[j] === '\\' ? 2 : 1
+      i = chars[j] === c ? j + 1 : j
+    } else if (
+      chars
+        .slice(i, i + 4)
+        .join('')
+        .toLowerCase() === 'url('
+    ) {
+      i += 4
+      while (isCssSpaceChar(chars[i])) i += 1
+      let value = ''
+      const q = chars[i]
+      if (q === '"' || q === "'") {
+        i += 1
+        while (i < chars.length && chars[i] !== q && chars[i] !== '\n') {
+          value += chars[i]
+          i += 1
+        }
+        if (chars[i] !== q) return false
+        value = undoStringEscapes(value)
+        i += 1
+        while (isCssSpaceChar(chars[i])) i += 1
+        if (chars[i] !== ')') return false
+      } else {
+        for (;;) {
+          const ch = chars[i]
+          if (ch === undefined) return false
+          if (ch === ')') break
+          if (isCssSpaceChar(ch)) {
+            while (isCssSpaceChar(chars[i])) i += 1
+            if (chars[i] !== ')') return false
+            break
+          }
+          if (ch === '"' || ch === "'" || ch === '(' || ch === '\\' || isCssControlChar(ch))
+            return false
+          value += ch
+          i += 1
+        }
+      }
+      if (!asciiLower(value).startsWith('data:image/')) return false
+      i += 1
+    } else {
+      i += 1
+    }
+  }
+  return true
 }
 
 /** True when every `url(` opens a `data:image/` picture (at most one opening quote is skipped). */
@@ -420,6 +524,9 @@ function checkCanonicalCss(path: string, css: string, isDocument: boolean): stri
   // Escaping a quote can make the canonical text longer than the input.
   if (Array.from(canon).length > MAX_CSS)
     return `${path}: custom CSS can be up to ${MAX_CSS} characters.`
+  // The stored form must be a fixed point, or saving and rendering it again would change it.
+  if (cssPass(canon, isDocument ? CSS_OUTPUT : CSS_DECODED) !== canon)
+    return `${path}: Custom CSS has escapes nested too deeply. Remove them and try again.`
   const decoded = isDocument ? canonicalizeView(css, CSS_DECODED) : canon
   if (decoded.includes('/*') || decoded.includes('\\')) return NO_MARKERS(path)
   // The stored text itself is checked too: the over-decoded view can read an escaped quote as
@@ -427,7 +534,11 @@ function checkCanonicalCss(path: string, css: string, isDocument: boolean): stri
   return (
     blocklistError(path, undoStringEscapes(canon), isDocument) ??
     blocklistError(path, decoded, isDocument) ??
-    blocklistError(path, canonicalizeView(css, CSS_JOINED), isDocument)
+    blocklistError(path, canonicalizeView(css, CSS_JOINED), isDocument) ??
+    // Last, because the checks above give the more specific message for `@import` and the like.
+    (isDocument && !storedUrlsOk(canon)
+      ? `${path}: url() can only use data:image/… pictures; files from the internet aren't allowed.`
+      : null)
   )
 }
 

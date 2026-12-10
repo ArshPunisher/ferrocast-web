@@ -7,7 +7,7 @@ import bootstrap from '../src/widgets/alert-sandbox-bootstrap.js?raw'
 // The engine serves a copy of this file (ferrocast `crates/server/assets/alert-sandbox-bootstrap.js`)
 // and pins the same hash in `crates/engine/tests/sandbox_bootstrap_pin.rs`. Change both copies
 // together, then update the hash in both tests.
-const BOOTSTRAP_SHA256 = 'df302dd0e1e22d4232a67592a894e543434d1b56276f4b42167ff078bee6dd38'
+const BOOTSTRAP_SHA256 = '75128e5e53b3f38ed3df31d775bbaba8585614f04c3b513dde7ac9e32d39dc4e'
 
 /** Runs the frame's bootstrap in this document, standing in for the sandboxed page. */
 function boot(): { send: (payload: unknown, origin?: string) => void; root: HTMLElement } {
@@ -271,6 +271,27 @@ describe('custom alert sandbox bootstrap', () => {
     expect(root.querySelector('#d2')?.hasAttribute('style')).toBe(false)
     expect(root.querySelector('#d3')?.hasAttribute('style')).toBe(false)
     expect(root.querySelector('#d4')?.hasAttribute('style')).toBe(false)
+  })
+
+  it('judges url(#id) the same before and after canonicalization, and counts code points', () => {
+    const { send, root } = boot()
+    send(
+      payload(
+        '<svg><rect id="a" fill="url(#g1)"/><rect id="b" fill="url(\'#g1\')"/><rect id="c" fill="url(#g:1)"/>' +
+          '<rect id="d" fill="url/**/(#g1)"/><rect id="e" fill="\\75 rl(#g1)"/><rect id="f" fill="url(#g1) url(#g2)"/></svg>',
+      ),
+    )
+    for (const id of ['a', 'b', 'c'])
+      expect(root.querySelector(`#${id}`)?.hasAttribute('fill'), id).toBe(true)
+    for (const id of ['d', 'e', 'f'])
+      expect(root.querySelector(`#${id}`)?.hasAttribute('fill'), id).toBe(false)
+    const astral = `a{content:"${'\u{1F600}'.repeat(19_000)}"}`
+    const first = boot()
+    first.send(payload('<p>x</p>', { css: astral }))
+    expect(document.getElementById('fc-custom-style')?.textContent).toBe(astral)
+    const second = boot()
+    second.send(payload('<p>x</p>', { css: `a{content:"${'x'.repeat(20_000)}"}` }))
+    expect(document.getElementById('fc-custom-style')?.textContent).toBe('')
   })
 
   it('checks the 17 presentation attributes and only allows picture hosts for images', () => {

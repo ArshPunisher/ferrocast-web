@@ -34,6 +34,24 @@ describe('css canonicalization parity corpus (engine, web, bootstrap)', () => {
   }
 })
 
+describe('canonical CSS is a fixed point', () => {
+  it('canonicalizing accepted CSS twice changes nothing, and the carriage-return case is stable', () => {
+    for (const c of corpus.filter((x) => x.canon !== null)) {
+      expect(canonicalizeCss(c.canon!), c.name).toBe(c.canon)
+    }
+    const once = canonicalizeCss('a{x:\\5c 5c d }')
+    expect(canonicalizeCss(once)).toBe(once)
+    expect(once).not.toContain('\r')
+  })
+
+  it('counts code points, not UTF-16 units, against the 20,000 cap', () => {
+    const astral = `a{content:"${'\u{1F600}'.repeat(19_000)}"}`
+    expect(astral.length).toBeGreaterThan(MAX_CSS)
+    expect(checkCss('css', astral)).toBeNull()
+    expect(checkCss('css', `a{content:"${'x'.repeat(MAX_CSS)}"}`)).toMatch(/up to 20000 characters/)
+  })
+})
+
 describe('css strings, url quotes and comments', () => {
   it('keeps newline, quotes and backslash in strings as hex escapes', () => {
     expect(canonicalizeCss('.fa-text::before{content:"L\\A I\\A V\\A E"}')).toBe(

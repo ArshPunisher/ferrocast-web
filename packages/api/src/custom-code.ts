@@ -329,7 +329,9 @@ function htmlAttrEscape(value: string): string {
 
 /** Exact local SVG fragment reference `url(#id)` allowed in SVG presentation attributes. */
 export function isFragmentUrlOnly(value: string): boolean {
-  return /^\s*url\(\s*(["']?)#[A-Za-z0-9_:-]+\1\s*\)\s*$/i.test(value)
+  return /^[ \t\n\f\r]*url\([ \t\n\f\r]*(["']?)#[A-Za-z0-9_:-]+\1[ \t\n\f\r]*\)[ \t\n\f\r]*$/i.test(
+    value,
+  )
 }
 
 function findRawtextStyleEnd(
