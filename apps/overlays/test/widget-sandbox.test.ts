@@ -485,7 +485,9 @@ describe('widget sandbox runtime (feat/widget-code)', () => {
       }),
     )
     expect(styleEl.textContent).toBe('.card{content:"PLAY ▶\u00a0\u00a0SP 00:00:12"}')
-    expect(rootEl.querySelector('style')?.textContent).toBe('.bullet::before{content:"L\nI\nV\nE"}')
+    expect(rootEl.querySelector('style')?.textContent).toBe(
+      '.bullet::before{content:"L\\A I\\A V\\A E"}',
+    )
     expect(rootEl.querySelector('#d')?.getAttribute('style')).toBe('color:red;')
 
     // Unsafe CSS in p.css, <style>, or style="" is dropped while HTML still renders.
