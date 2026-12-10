@@ -501,6 +501,8 @@ export interface SectionProps {
    * (they would be thrown away on Save).
    */
   ruleMode?: boolean
+  /** Built-in alert catalogue is still loading: defer building character thumbnails. */
+  builtinsLoading?: boolean | undefined
 }
 
 /** The eight characters as real thumbnails: pick one, the alert on the stage changes at once. */
@@ -519,10 +521,28 @@ function CharacterGrid({
   set,
   characterAlert: liveAlert,
   onCharacter,
-}: Pick<SectionProps, 'look' | 'set' | 'characterAlert' | 'onCharacter'>) {
+  builtinsLoading = false,
+}: Pick<SectionProps, 'look' | 'set' | 'characterAlert' | 'onCharacter' | 'builtinsLoading'>) {
   // Each tile is a shadow DOM and a measuring pass: they follow the look once it stops moving, not
   // on every pointer move of the Size slider or the colour picker.
   const characterAlert = useSettled(liveAlert, 200)
+  // Stagger mounting tile shadow DOMs one per painted frame so the main editor paints right away.
+  const [mountedTiles, setMountedTiles] = useState(0)
+  useEffect(() => {
+    if (builtinsLoading || !characterAlert || mountedTiles >= GRAPHIC_IDS.length) return
+    let alive = true
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const raf = requestAnimationFrame(() => {
+      timer = setTimeout(() => {
+        if (alive) setMountedTiles((n) => Math.min(GRAPHIC_IDS.length, n + 1))
+      }, 0)
+    })
+    return () => {
+      alive = false
+      cancelAnimationFrame(raf)
+      if (timer !== null) clearTimeout(timer)
+    }
+  }, [builtinsLoading, characterAlert, mountedTiles])
   const alerts = useMemo(
     () => new Map(GRAPHIC_IDS.map((g) => [g, characterAlert?.(g) ?? null] as const)),
     [characterAlert],
@@ -582,6 +602,7 @@ function CharacterGrid({
                     real
                     framing="fit"
                     fill
+                    defer={builtinsLoading || i >= mountedTiles}
                     className="h-full w-full rounded-none! border-0! bg-transparent! shadow-none!"
                     scene="colour"
                     colour="#ffffff"
@@ -610,6 +631,7 @@ export function LookSection({
   characterAlert,
   onCharacter,
   ruleMode,
+  builtinsLoading,
 }: SectionProps) {
   return (
     <div className="flex flex-col gap-4">
@@ -619,6 +641,7 @@ export function LookSection({
           set={set}
           characterAlert={characterAlert}
           onCharacter={onCharacter}
+          builtinsLoading={builtinsLoading}
         />
       )}
       <Tiles

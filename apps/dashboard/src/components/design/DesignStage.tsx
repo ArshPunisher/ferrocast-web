@@ -105,6 +105,7 @@ export function DesignStage({
   still = false,
   real = false,
   framing = 'fit',
+  defer = false,
   children,
 }: {
   alert: RenderedAlert | null
@@ -151,6 +152,8 @@ export function DesignStage({
    * size), `scene` shows the whole 1920x1080 scene as OBS does. A narrow stage always frames.
    */
   framing?: 'zoom' | 'fit' | 'scene'
+  /** Defer initial static shadow DOM mount so heavy thumbnail grids do not stall first paint. */
+  defer?: boolean | undefined
   children?: React.ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -521,9 +524,10 @@ export function DesignStage({
     if (was.motionKey !== motionKey || (was.soundKey !== soundKey && latest.current.sound))
       wanted.current = true
     if (!(autoplay || loop) || reduce) {
-      mount(false)
       // Nothing will play it: a later, unrelated edit must not inherit this one's replay.
       wanted.current = false
+      if (defer) return
+      mount(false)
       return
     }
     // Held and already on screen: the edit is drawn at once, in place; only a change you would
@@ -537,10 +541,18 @@ export function DesignStage({
     // is measured so the framing is right from the first frame.
     const next = latest.current.alert
     if (hold && next?.design) {
-      if (latest.current.real) measureCard(next, hostCss())
+      let rafId = 0
+      if (latest.current.real) {
+        rafId = requestAnimationFrame(() => {
+          if (latest.current.real) measureCard(next, hostCss())
+        })
+      }
       const t = setTimeout(play, HELD_PLAY_DELAY_MS)
       queued.current = t
-      return () => clearTimeout(t)
+      return () => {
+        cancelAnimationFrame(rafId)
+        clearTimeout(t)
+      }
     }
     mount(false)
     const t = setTimeout(play, 500)
@@ -559,6 +571,7 @@ export function DesignStage({
     soundKey,
     measureCard,
     hostCss,
+    defer,
   ])
   useEffect(() => clear, [clear])
   // A web font that arrives after the card was measured makes the words wider: the card is
@@ -566,7 +579,7 @@ export function DesignStage({
   // about a sixth too big when the font was slow to load, 8 Dec).
   useEffect(() => {
     const fonts = typeof document === 'undefined' ? undefined : document.fonts
-    if (!real || !fonts?.addEventListener) return
+    if (!real || defer || !fonts?.addEventListener) return
     let alive = true
     const again = () => {
       if (!alive) return
@@ -574,12 +587,15 @@ export function DesignStage({
       if (a?.design && latest.current.real) measureCard(a, hostCss())
     }
     fonts.addEventListener('loadingdone', again)
-    void fonts.ready?.then(again)
+    // Skip duplicate full-stage re-measure when all document fonts already settled cleanly.
+    if ((fonts as { status?: string }).status !== 'loaded') {
+      void fonts.ready?.then(again)
+    }
     return () => {
       alive = false
       fonts.removeEventListener('loadingdone', again)
     }
-  }, [real, measureCard, hostCss])
+  }, [real, defer, measureCard, hostCss])
   useEffect(() => dropLeaving, [dropLeaving])
   // Sound switched on: play it now, so the click is heard. Off: stop what's playing.
   const wasSound = useRef(sound)
