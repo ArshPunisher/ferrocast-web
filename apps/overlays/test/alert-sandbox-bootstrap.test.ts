@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import bootstrap from '../src/widgets/alert-sandbox-bootstrap.js?raw'
 
 // The engine serves a copy of this file (ferrocast `crates/server/assets/alert-sandbox-bootstrap.js`)
 // and pins the same hash in `crates/engine/tests/sandbox_bootstrap_pin.rs`. Change both copies
 // together, then update the hash in both tests.
-const BOOTSTRAP_SHA256 = 'b64222699f2986c3d63e83aecce497d9ff6315677759cc1d3e380ef33c218244'
+const BOOTSTRAP_SHA256 = '75128e5e53b3f38ed3df31d775bbaba8585614f04c3b513dde7ac9e32d39dc4e'
 
 /** Runs the frame's bootstrap in this document, standing in for the sandboxed page. */
 function boot(): { send: (payload: unknown, origin?: string) => void; root: HTMLElement } {
@@ -202,7 +204,9 @@ describe('custom alert sandbox bootstrap', () => {
     expect(document.getElementById('fc-custom-style')?.textContent).toBe(
       '.fa-text::before{content:"PLAY ▶\u00a0\u00a0SP 00:00:12"}',
     )
-    expect(root.querySelector('style')?.textContent).toBe('.bullet::before{content:"L\nI\nV\nE"}')
+    expect(root.querySelector('style')?.textContent).toBe(
+      '.bullet::before{content:"L\\A I\\A V\\A E"}',
+    )
     expect(root.querySelector('#d')?.getAttribute('style')).toBe("color:red;content:'•'")
   })
 
@@ -231,6 +235,89 @@ describe('custom alert sandbox bootstrap', () => {
     expect(root.querySelector('#r2')?.getAttribute('fill')).toBe("url('#g2')")
     expect(root.querySelector('#d-ent')?.hasAttribute('style')).toBe(false)
     expect(root.querySelector('#d-attr')?.hasAttribute('data-x')).toBe(false)
+  })
+
+  it('canonicalizes p.css exactly like the engine and packages/api (shared parity corpus)', () => {
+    // Same file as `packages/api/test/fixtures/css-canon-parity.json` and the engine's copy.
+    const corpus = JSON.parse(
+      readFileSync(
+        join(__dirname, '../../../packages/api/test/fixtures/css-canon-parity.json'),
+        'utf8',
+      ),
+    ) as { name: string; css: string; canon: string | null }[]
+    expect(corpus.length).toBeGreaterThan(50)
+    for (const c of corpus) {
+      const { send } = boot()
+      send(payload('<p>x</p>', { css: c.css }))
+      expect(document.getElementById('fc-custom-style')?.textContent, c.name).toBe(c.canon ?? '')
+    }
+  })
+
+  it('keeps string escapes in <style> and style="", refuses quote-run data URLs and split words', () => {
+    const { send, root } = boot()
+    send(
+      payload(
+        '<style>.k::before{content:"L\\A I\\A V\\A E"} .q::before{content:"\\""}</style>' +
+          '<div id="d1" style="content:&quot;\\\\&quot;;color:red">a</div>' +
+          '<div id="d2" style="background:url(\'&quot;data:image/x\')">b</div>' +
+          '<div id="d3" style="background:u/**/rl(https://x.test/a.png)">c</div>' +
+          '<div id="d4" style="background:image(\'x.png\')">d</div>',
+      ),
+    )
+    expect(root.querySelector('style')?.textContent).toBe(
+      '.k::before{content:"L\\A I\\A V\\A E"} .q::before{content:"\\22 "}',
+    )
+    expect(root.querySelector('#d1')?.getAttribute('style')).toBe('content:"\\5C ";color:red')
+    expect(root.querySelector('#d2')?.hasAttribute('style')).toBe(false)
+    expect(root.querySelector('#d3')?.hasAttribute('style')).toBe(false)
+    expect(root.querySelector('#d4')?.hasAttribute('style')).toBe(false)
+  })
+
+  it('judges url(#id) the same before and after canonicalization, and counts code points', () => {
+    const { send, root } = boot()
+    send(
+      payload(
+        '<svg><rect id="a" fill="url(#g1)"/><rect id="b" fill="url(\'#g1\')"/><rect id="c" fill="url(#g:1)"/>' +
+          '<rect id="d" fill="url/**/(#g1)"/><rect id="e" fill="\\75 rl(#g1)"/><rect id="f" fill="url(#g1) url(#g2)"/></svg>',
+      ),
+    )
+    for (const id of ['a', 'b', 'c'])
+      expect(root.querySelector(`#${id}`)?.hasAttribute('fill'), id).toBe(true)
+    for (const id of ['d', 'e', 'f'])
+      expect(root.querySelector(`#${id}`)?.hasAttribute('fill'), id).toBe(false)
+    const astral = `a{content:"${'\u{1F600}'.repeat(19_000)}"}`
+    const first = boot()
+    first.send(payload('<p>x</p>', { css: astral }))
+    expect(document.getElementById('fc-custom-style')?.textContent).toBe(astral)
+    const second = boot()
+    second.send(payload('<p>x</p>', { css: `a{content:"${'x'.repeat(20_000)}"}` }))
+    expect(document.getElementById('fc-custom-style')?.textContent).toBe('')
+  })
+
+  it('checks the 17 presentation attributes and only allows picture hosts for images', () => {
+    const { send, root } = boot()
+    const attrs = ['color', 'stop-color', 'flood-color', 'lighting-color']
+    const rects = attrs
+      .map(
+        (a, i) =>
+          `<rect id="bad${i}" ${a}="url(https://evil.example/x.png)"/><rect id="alt${i}" ${a}="image('x.png')"/><rect id="split${i}" ${a}="u/**/rl(#a)x"/><rect id="ok${i}" ${a}="#ff0000"/>`,
+      )
+      .join('')
+    send(
+      payload(
+        `<svg>${rects}</svg>` +
+          '<img id="font" src="https://fonts.gstatic.com/s/a.png" alt="">' +
+          '<img id="pic" src="https://cdn.discordapp.com/a.png" alt="">',
+      ),
+    )
+    for (let i = 0; i < attrs.length; i++) {
+      expect(root.querySelector(`#bad${i}`)?.hasAttribute(attrs[i]!), attrs[i]).toBe(false)
+      expect(root.querySelector(`#alt${i}`)?.hasAttribute(attrs[i]!), attrs[i]).toBe(false)
+      expect(root.querySelector(`#split${i}`)?.hasAttribute(attrs[i]!), attrs[i]).toBe(false)
+      expect(root.querySelector(`#ok${i}`)?.getAttribute(attrs[i]!), attrs[i]).toBe('#ff0000')
+    }
+    expect(root.querySelector('#font')?.hasAttribute('src')).toBe(false)
+    expect(root.querySelector('#pic')?.hasAttribute('src')).toBe(true)
   })
 
   it('renders once, and only for its own parent', () => {

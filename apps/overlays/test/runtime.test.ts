@@ -427,7 +427,7 @@ describe('alerts', () => {
         '/* 4.1 */.fa-text::before{content:"PLAY \\25B6\\00a0\\00a0SP 00:00:12"}',
         'content:"PLAY ▶\u00a0\u00a0SP 00:00:12"',
       ],
-      ['css-kanban', '.fa-text::before{content:"L\\A I\\A V\\A E"}', 'content:"L\nI\nV\nE"'],
+      ['css-kanban', '.fa-text::before{content:"L\\A I\\A V\\A E"}', 'content:"L\\A I\\A V\\A E"'],
     ] as const) {
       rt.apply(frame('alert', alert(id, { title: id, css: rawCss })))
       const h = root.querySelector('.fc-alert-host') as HTMLElement
@@ -440,7 +440,7 @@ describe('alerts', () => {
         id,
       ).toBe(true)
       expect(
-        styles.some((t) => t.includes('\\') || t.includes('/*')),
+        styles.some((t) => t.replace(/\\(?:A|22|27|5C) /g, '').includes('\\') || t.includes('/*')),
         id,
       ).toBe(false)
       rt.apply(frame('alert_hide', { alert_id: id }))

@@ -258,7 +258,7 @@ describe('built-in alert designs', () => {
       [
         'neon-kanban',
         '.f-neon .fa-text{background:#0d0a1af0}.fa-text::before{content:"L\\A I\\A V\\A E"}',
-        'content:"L\nI\nV\nE"',
+        'content:"L\\A I\\A V\\A E"',
       ],
     ] as const) {
       const d = structuredClone(alertDesigns[0]!)
@@ -271,7 +271,7 @@ describe('built-in alert designs', () => {
         id,
       ).toBe(true)
       expect(
-        styles.some((t) => t.includes('\\')),
+        styles.some((t) => t.replace(/\\(?:A|22|27|5C) /g, '').includes('\\')),
         id,
       ).toBe(false)
       rt.apply(frame('alert_hide', { alert_id: id }))

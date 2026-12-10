@@ -21,6 +21,8 @@ export const ALLOWED_ASSET_HOSTS = [
   'https://fonts.gstatic.com',
 ] as const
 
+const FONT_ASSET_HOST = 'https://fonts.gstatic.com'
+
 export const KNOWN_VAR_SET = new Set<string>(KNOWN_VARS)
 
 /** Live-state token names available to each scene widget kind in `config.custom.html`. */
@@ -327,7 +329,9 @@ function htmlAttrEscape(value: string): string {
 
 /** Exact local SVG fragment reference `url(#id)` allowed in SVG presentation attributes. */
 export function isFragmentUrlOnly(value: string): boolean {
-  return /^\s*url\(\s*(["']?)#[A-Za-z0-9_:-]+\1\s*\)\s*$/i.test(value)
+  return /^[ \t\n\f\r]*url\([ \t\n\f\r]*(["']?)#[A-Za-z0-9_:-]+\1[ \t\n\f\r]*\)[ \t\n\f\r]*$/i.test(
+    value,
+  )
 }
 
 function findRawtextStyleEnd(
@@ -433,7 +437,8 @@ function urlAttrOk(value: string): boolean {
   if (/^data:image\/(png|jpeg|gif|webp|avif);/.test(v)) return true
   if (v.startsWith('https://')) {
     const host = v.slice(8).split(/[/?#]/)[0] ?? ''
-    return ALLOWED_ASSET_HOSTS.some((h) => h === `https://${host}`)
+    // Picture hosts only: the font host serves fonts to `<style>`, not images (sandbox `img-src`).
+    return ALLOWED_ASSET_HOSTS.some((h) => h !== FONT_ASSET_HOST && h === `https://${host}`)
   }
   return false
 }
