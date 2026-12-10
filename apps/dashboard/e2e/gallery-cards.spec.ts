@@ -287,6 +287,8 @@ test.describe('alert cards', () => {
   }) => {
     // Streamers who pressed Use on a built-in before copies existed are in this state.
     await open(page, 'designs/alerts')
+    // The gallery has drawn, so its first read of the live design is done before the change below.
+    await expect(card(page, 'Sparky cheers')).toBeVisible()
     await demo(
       page,
       `async (d) => {
@@ -297,8 +299,15 @@ test.describe('alert cards', () => {
         })
       }`,
     )
-    await page.goto('./?autoplay=0&latency=0#/designs/mine')
-    await page.goto('./?autoplay=0&latency=0#/designs/alerts')
+    // Leave Designs and come back so it mounts again and reads the live design afresh. Switching
+    // its own tabs (Mine, then Alerts) keeps it mounted: it then shows whatever it read when it
+    // opened, which raced the change above (it lost on CI WebKit, 10 Dec).
+    for (const hash of ['#/home', '#/designs/alerts']) {
+      await page.evaluate((h) => {
+        location.hash = h
+      }, hash)
+      await expect(page).toHaveURL(new RegExp(hash.replace(/\//g, '\\/') + '$'))
+    }
     await expect(page.getByTestId('in-use-tick')).toHaveCount(1)
     await expect(card(page, 'Sparky cheers').getByTestId('card-hint')).toHaveText('In use')
     await expect(card(page, 'Sparky cheers')).toHaveCSS('border-top-width', '2px')
