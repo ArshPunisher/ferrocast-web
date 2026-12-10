@@ -287,7 +287,7 @@ describe('DesignStage: the card is measured again when a web font arrives', () =
     expect(measured()).toBe(before + 1)
   })
 
-  it('the drawn card changing size (its font arrived) measures it again, with no font event', async () => {
+  it('the drawn card size reports (first, then a font change) measure it again, with no font event', async () => {
     // CI WebKit, 10 Dec: the hidden measure's font load was cut short and the later real load
     // fired no loadingdone, so the card stayed measured in the fallback font.
     const watched: { cb: ResizeObserverCallback; el: Element }[] = []
@@ -322,12 +322,22 @@ describe('DesignStage: the card is measured again when a web font arrives', () =
         {} as ResizeObserver,
       )
     const before = measured()
-    await act(async () => resize(300)) // the first report is the size it was drawn at
-    expect(measured()).toBe(before)
+    const frame = async () => {
+      await act(async () => {
+        vi.advanceTimersByTime(20)
+      })
+    }
+    // The first report measures too: the card may already be drawn in the real font while the
+    // hidden measure ran in the fallback.
+    await act(async () => resize(300))
+    await frame()
+    expect(measured()).toBe(before + 1)
     await act(async () => resize(350)) // the web font arrived: wider words
-    expect(measured()).toBe(before + 1)
+    await frame()
+    expect(measured()).toBe(before + 2)
     await act(async () => resize(350)) // the same size again changes nothing
-    expect(measured()).toBe(before + 1)
+    await frame()
+    expect(measured()).toBe(before + 2)
   })
 
   it('shrinks framing="fit" below boxK when wide title + outline bleed exceeds the alert box proportion', async () => {
