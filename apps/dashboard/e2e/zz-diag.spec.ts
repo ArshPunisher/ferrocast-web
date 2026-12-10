@@ -37,7 +37,7 @@ test('diag zoomed card', async ({ page }) => {
       r = `sw=${s.width} cw=${card.getBoundingClientRect().width.toFixed(1)} ratio=${(card.getBoundingClientRect().width / s.width).toFixed(4)} font=${t ? getComputedStyle(t).font : '-'} zoomStyle=${(el as HTMLElement).style.cssText.slice(0, 120)} parent=${(el.parentElement as HTMLElement).style.cssText.slice(0, 160)}`
       break
     }
-    return r + '\nLOG\n' + (window as unknown as { __log: string[] }).__log.slice(-10).join('\n')
+    return r + '\nLOG\n' + (window as unknown as { __log: string[] }).__log.slice(-10).join('\n') + '\nTAGS ' + ((globalThis as { __fcM?: string[] }).__fcM ?? []).slice(-12).join(' | ')
   })
   console.log('DIAG ' + out)
 })

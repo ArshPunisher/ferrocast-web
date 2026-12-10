@@ -412,7 +412,7 @@ export function DesignStage({
           d.rest(t === undefined ? undefined : Math.max(t, 600))
         } else d.still()
       }
-      if (!animate && latest.current.real) measureCard(a, d.host.style.cssText)
+      if (!animate && latest.current.real) { ((globalThis as {__fcM?: string[]}).__fcM ??= []).push('mount ' + Math.round(performance.now())); measureCard(a, d.host.style.cssText) }
       // The drawn card is the truth about its font: the hidden measure above can run while the
       // card's web font is not usable yet (on CI WebKit its FontFace read "error", then "loaded"
       // later with no event), and the card may already be drawn in the real font by its first
@@ -432,7 +432,7 @@ export function DesignStage({
           cancelAnimationFrame(frame)
           frame = requestAnimationFrame(() => {
             const now = latest.current.alert
-            if (now?.design && latest.current.real) measureCard(now, hostCss())
+            if (now?.design && latest.current.real) { ((globalThis as {__fcM?: string[]}).__fcM ??= []).push('observer ' + Math.round(performance.now())); measureCard(now, hostCss()) }
           })
         })
         watch.observe(drawn)
@@ -572,7 +572,7 @@ export function DesignStage({
       let rafId = 0
       if (latest.current.real) {
         rafId = requestAnimationFrame(() => {
-          if (latest.current.real) measureCard(next, hostCss())
+          if (latest.current.real) { ((globalThis as {__fcM?: string[]}).__fcM ??= []).push('held ' + Math.round(performance.now())); measureCard(next, hostCss()) }
         })
       }
       const t = setTimeout(play, HELD_PLAY_DELAY_MS)
@@ -612,7 +612,7 @@ export function DesignStage({
     const again = () => {
       if (!alive) return
       const a = latest.current.alert
-      if (a?.design && latest.current.real) measureCard(a, hostCss())
+      if (a?.design && latest.current.real) { ((globalThis as {__fcM?: string[]}).__fcM ??= []).push('font ' + Math.round(performance.now())); measureCard(a, hostCss()) }
     }
     fonts.addEventListener('loadingdone', again)
     // Skip duplicate full-stage re-measure when all document fonts already settled cleanly.
