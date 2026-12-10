@@ -547,11 +547,15 @@ function CharacterGrid({
     () => new Map(GRAPHIC_IDS.map((g) => [g, characterAlert?.(g) ?? null] as const)),
     [characterAlert],
   )
-  const pick = (g: GraphicId) =>
-    onCharacter ? onCharacter(g) : set({ media: { ...look.media, kind: 'graphic', graphic: g } })
+  const pick = (g: GraphicId) => {
+    if (builtinsLoading) return
+    if (onCharacter) onCharacter(g)
+    else set({ media: { ...look.media, kind: 'graphic', graphic: g } })
+  }
   // One tab stop for the group (the picked one); the arrow keys move and pick, as a radio group does.
   const current = GRAPHIC_IDS.find((g) => g === look.media.graphic) ?? GRAPHIC_IDS[0]
   const onKey = (e: React.KeyboardEvent<HTMLElement>, i: number) => {
+    if (builtinsLoading) return
     const step =
       e.key === 'ArrowRight' || e.key === 'ArrowDown'
         ? 1
@@ -569,7 +573,12 @@ function CharacterGrid({
   }
   return (
     <Group label="Character">
-      <div role="radiogroup" aria-label="Character" className="grid grid-cols-2 gap-2">
+      <div
+        role="radiogroup"
+        aria-label="Character"
+        aria-busy={builtinsLoading || undefined}
+        className="grid grid-cols-2 gap-2"
+      >
         {GRAPHIC_IDS.map((g, i) => {
           const on = look.media.graphic === g
           const alert = alerts.get(g) ?? null
@@ -581,16 +590,19 @@ function CharacterGrid({
               aria-checked={on}
               aria-label={graphicLabel(g)}
               data-character={g}
+              disabled={builtinsLoading}
               tabIndex={g === current ? 0 : -1}
               onKeyDown={(e) => onKey(e, i)}
               onClick={() => pick(g)}
               className={cx(
-                'fc-press flex flex-col overflow-hidden rounded-[12px] bg-surface-1 text-left transition-[box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text motion-reduce:transition-none',
+                'fc-press flex flex-col overflow-hidden rounded-[12px] bg-surface-1 text-left transition-[box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none',
                 // One clean card: thumbnail fills the top edge-to-edge under the card's own
                 // radius; selected state uses only the card's own ring (no inner box or inset).
                 on
                   ? 'ring-2 ring-[var(--fc-accent-text)]'
-                  : 'ring-1 ring-line hover:ring-line-strong',
+                  : builtinsLoading
+                    ? 'ring-1 ring-line'
+                    : 'ring-1 ring-line hover:ring-line-strong',
               )}
             >
               <span className="pointer-events-none relative block aspect-[16/10] w-full bg-white">

@@ -164,6 +164,40 @@ describe('CharacterGrid tile structure', () => {
     expect(onCharacter).toHaveBeenCalledWith(GRAPHIC_IDS[1])
   })
 
+  it('disables character radios and ignores clicks/arrows while builtinsLoading is true', async () => {
+    const onCharacter = vi.fn()
+    const set = vi.fn()
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <LookSection
+          look={characterLook('spark-buddy')}
+          set={set}
+          advanced={false}
+          ev="follow"
+          media={[]}
+          onUploaded={vi.fn()}
+          characterAlert={(g) => renderedAlert(g)}
+          onCharacter={onCharacter}
+          builtinsLoading
+        />,
+      )
+    })
+
+    const group = host.querySelector('[role="radiogroup"][aria-label="Character"]')!
+    const radios = [...group.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+    expect(radios).toHaveLength(GRAPHIC_IDS.length)
+    for (const r of radios) expect(r.disabled).toBe(true)
+
+    const burst = host.querySelector<HTMLButtonElement>('[data-character="spark-burst"]')!
+    await act(async () => {
+      burst.click()
+      burst.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    })
+    expect(onCharacter).not.toHaveBeenCalled()
+    expect(set).not.toHaveBeenCalled()
+  })
+
   it('keeps Motion option rows free of nested DesignStage boxes', async () => {
     const motionLook: AlertLook = {
       ...characterLook('sparky-peeks'),

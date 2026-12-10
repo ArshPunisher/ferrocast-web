@@ -776,7 +776,7 @@ export function AlertDesigner({
     // One undo step: the look takes the character's own settings (what I wrote stays). Picking the
     // character already shown does nothing (it would throw away my edits for no change).
     onCharacter: (g) => {
-      if (!design || g === look.media.graphic) return
+      if (!design || builtinsLoading || g === look.media.graphic) return
       const next = lookForCharacter(g, look, ev, builtinAlerts)
       if (!next) return setLook({ media: { ...look.media, kind: 'graphic', graphic: g } })
       const prev = defaultSource(design, look, builtinAlerts)

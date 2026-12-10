@@ -451,4 +451,43 @@ describe('Alerts page: the event switches write the rules', () => {
       expect(saveBtn()?.disabled).toBe(false)
     },
   )
+
+  it('disables character radios while presets are loading so clicking a tile cannot swap only graphic', async () => {
+    const client = newClient()
+    const realDesigns = client.designs.bind(client)
+    let releaseDesigns!: () => void
+    vi.spyOn(client, 'designs').mockImplementation(
+      (kind) =>
+        new Promise((r) => {
+          releaseDesigns = () => void realDesigns(kind).then(r)
+        }),
+    )
+
+    const host = await mount(client, 'twitch')
+    await flushTicks(80, () => !!host.querySelector('button[data-character="spark-burst"]'))
+
+    const peeks = host.querySelector<HTMLButtonElement>('button[data-character="sparky-peeks"]')!
+    const burst = host.querySelector<HTMLButtonElement>('button[data-character="spark-burst"]')!
+    const discardBtn = () =>
+      [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+        (b) => b.textContent?.trim() === 'Discard',
+      )!
+
+    expect(burst.disabled).toBe(true)
+    await act(async () => burst.click())
+    expect(peeks.getAttribute('aria-checked')).toBe('true')
+    expect(burst.getAttribute('aria-checked')).toBe('false')
+    expect(discardBtn().disabled).toBe(true)
+
+    await act(async () => releaseDesigns())
+    await flushTicks(40, () => !burst.disabled)
+    expect(burst.disabled).toBe(false)
+
+    await act(async () => burst.click())
+    expect(burst.getAttribute('aria-checked')).toBe('true')
+    expect(discardBtn().disabled).toBe(false)
+    const resetBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Reset to default"]')!
+    expect(resetBtn.title).toContain('Spark burst')
+    expect(resetBtn.disabled).toBe(true)
+  })
 })
