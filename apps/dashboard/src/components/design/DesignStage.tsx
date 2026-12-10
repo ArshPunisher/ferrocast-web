@@ -413,27 +413,27 @@ export function DesignStage({
         } else d.still()
       }
       if (!animate && latest.current.real) measureCard(a, d.host.style.cssText)
-      // The drawn card changes size when its web font arrives (or fails and falls back): measure
-      // again then, so the framing is never left sized for the other font. Font events alone
-      // missed it: on CI WebKit the hidden measure's font load was cut short ("error") and the
-      // later real load fired no loadingdone, so Zoomed stayed a sixth too big (10 Dec).
+      // The drawn card is the truth about its font: the hidden measure above can run while the
+      // card's web font is not usable yet (on CI WebKit its FontFace read "error", then "loaded"
+      // later with no event), and the card may already be drawn in the real font by its first
+      // layout. So measure again on the drawn card's first size report, and whenever it changes.
       const drawn = root?.querySelector<HTMLElement>('.fa')
       if (!animate && drawn && typeof ResizeObserver === 'function') {
-        let first = true
         let lastW = -1
         let lastH = -1
+        let frame = 0
         const watch = new ResizeObserver(([entry]) => {
           const box = entry?.contentRect
           if (!box) return
-          const changed = Math.abs(box.width - lastW) > 0.5 || Math.abs(box.height - lastH) > 0.5
+          if (Math.abs(box.width - lastW) <= 0.5 && Math.abs(box.height - lastH) <= 0.5) return
           lastW = box.width
           lastH = box.height
-          if (first) {
-            first = false
-            return
-          }
-          const now = latest.current.alert
-          if (changed && now?.design && latest.current.real) measureCard(now, hostCss())
+          // At most once a frame: several reports in one frame need one measure.
+          cancelAnimationFrame(frame)
+          frame = requestAnimationFrame(() => {
+            const now = latest.current.alert
+            if (now?.design && latest.current.real) measureCard(now, hostCss())
+          })
         })
         watch.observe(drawn)
         cardWatch.current = watch
