@@ -5,19 +5,22 @@ test('diag zoomed card', async ({ page }) => {
     const w = window as unknown as { __log: string[] }
     w.__log = []
     const t0 = performance.now()
-    const rm = Element.prototype.remove
-    Element.prototype.remove = function (this: Element) {
-      const el = this as HTMLElement
-      if (el.style?.width === '1920px' && el.style?.visibility === 'hidden') {
-        const host = Array.from(el.querySelectorAll<HTMLElement>('*')).find((x) => x.shadowRoot) ?? null
-        const sr = host?.shadowRoot
-        const fa = sr?.querySelector<HTMLElement>('.fa')
-        const t = sr?.querySelector<HTMLElement>('.fa-title') ?? sr?.querySelector<HTMLElement>('.fa-text')
-        w.__log.push(
-          `probe t=${Math.round(performance.now() - t0)} txt=${(sr?.querySelector('.fa-title')?.textContent ?? '').slice(0, 30)} media=${sr?.querySelector('.fa-media')?.getBoundingClientRect().width.toFixed(0)} fa=${fa?.getBoundingClientRect().width.toFixed(1)} font=${t ? getComputedStyle(t).font : '-'} check=${t ? document.fonts.check(getComputedStyle(t).font) : '-'} mont=${Array.from(document.fonts).filter((f) => f.family.includes('Montserrat')).map((f) => f.status).join(',')}`,
-        )
-      }
-      return rm.call(this)
+    const gb = Element.prototype.getBoundingClientRect
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      const r = gb.call(this)
+      try {
+        if (this.classList?.contains('fa')) {
+          const host = (this.getRootNode() as ShadowRoot).host as HTMLElement | undefined
+          const scene = host?.parentElement
+          if (scene?.style.width === '1920px' && scene.style.visibility === 'hidden') {
+            const t = (this.getRootNode() as ShadowRoot).querySelector<HTMLElement>('.fa-title')
+            w.__log.push(
+              `probe t=${Math.round(performance.now() - t0)} faW=${r.width.toFixed(1)} titleW=${t?.getBoundingClientRect().width.toFixed(1)} txt=${(t?.textContent ?? '').slice(0, 26)} mont=${Array.from(document.fonts).filter((f) => f.family.includes('Montserrat')).map((f) => f.status).join(',')}`,
+            )
+          }
+        }
+      } catch {}
+      return r
     }
   })
   await open(page, 'alerts/follow')
@@ -34,7 +37,7 @@ test('diag zoomed card', async ({ page }) => {
       r = `sw=${s.width} cw=${card.getBoundingClientRect().width.toFixed(1)} ratio=${(card.getBoundingClientRect().width / s.width).toFixed(4)} font=${t ? getComputedStyle(t).font : '-'} zoomStyle=${(el as HTMLElement).style.cssText.slice(0, 120)} parent=${(el.parentElement as HTMLElement).style.cssText.slice(0, 160)}`
       break
     }
-    return r + '\nLOG\n' + (window as unknown as { __log: string[] }).__log.filter((l) => !l.includes('fa=undefined')).slice(-14).join('\n')
+    return r + '\nLOG\n' + (window as unknown as { __log: string[] }).__log.slice(-10).join('\n')
   })
   console.log('DIAG ' + out)
 })
