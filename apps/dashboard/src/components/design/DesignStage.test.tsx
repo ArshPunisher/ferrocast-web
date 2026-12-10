@@ -287,70 +287,59 @@ describe('DesignStage: the card is measured again when a web font arrives', () =
     expect(measured()).toBe(before + 1)
   })
 
-  it('a card font that is not in yet is loaded and measured again, with no loadingdone event', async () => {
-    // CI WebKit, 10 Dec: `loadingdone` never came and `fonts.status` read "loaded" before the
-    // card's font was fetched, so the card stayed measured in the narrow fallback font.
-    let loaded = false
-    let finish!: () => void
+  it('a card font that is not loaded yet is waited for and measured again, with no font event', async () => {
+    // CI WebKit, 10 Dec: the face read "error" at the measure and "loaded" later, with no event.
+    const face = { family: 'Montserrat', status: 'error' as FontFaceLoadStatus }
     const fonts = Object.assign(new EventTarget(), {
       status: 'loaded',
-      check: vi.fn(() => loaded),
-      load: vi.fn(
-        () =>
-          new Promise<FontFace[]>((r) => {
-            finish = () => {
-              loaded = true
-              r([])
-            }
-          }),
-      ),
+      [Symbol.iterator]: function* () {
+        yield face
+      },
     })
     ;(document as unknown as { fonts: unknown }).fonts = fonts
     const css = vi.spyOn(globalThis, 'getComputedStyle')
-    css.mockImplementation(() => ({ font: '800 56px Montserrat' }) as CSSStyleDeclaration)
+    css.mockImplementation(
+      () =>
+        ({
+          fontFamily: 'Montserrat, "Hanken Grotesk Variable", sans-serif',
+        }) as CSSStyleDeclaration,
+    )
     nextShadowInit = (h) => {
       const sr = h.attachShadow({ mode: 'open' })
       const card = document.createElement('div')
       card.className = 'fa'
       const title = document.createElement('div')
       title.className = 'fa-title'
-      title.textContent = 'NovaRiver just followed!'
       card.appendChild(title)
       sr.appendChild(card)
     }
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 80))
-    const withFont = {
+    const withMedia = {
       ...alert,
       design: {
         look: {
           ...(alert.design as { look: object }).look,
           media: { kind: 'graphic', ref: null, graphic: 'spark' },
-          font: { family: 'Montserrat', size: 56, weight: 800 },
         },
       },
     } as unknown as RenderedAlert
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
     await act(async () => {
-      root!.render(<DesignStage alert={withFont} real still />)
+      root!.render(<DesignStage alert={withMedia} real still />)
     })
     const measured = () =>
       built.mock.calls.filter((c) => (c[1] as { lowMotion?: boolean } | undefined)?.lowMotion)
         .length
     const before = measured()
     expect(before).toBeGreaterThan(0)
-    expect(fonts.load).toHaveBeenCalledWith('800 56px Montserrat', 'NovaRiver just followed!')
-    await act(async () => {
-      finish()
-      await Promise.resolve()
-    })
-    expect(measured()).toBeGreaterThan(before)
-    // Measured once more after the font, not again and again.
-    const after = measured()
-    await act(async () => {
-      await Promise.resolve()
-    })
-    expect(measured()).toBe(after)
+    await act(async () => void vi.advanceTimersByTime(1000)) // still not in: no new measure
+    expect(measured()).toBe(before)
+    face.status = 'loaded'
+    await act(async () => void vi.advanceTimersByTime(250))
+    expect(measured()).toBe(before + 1)
+    await act(async () => void vi.advanceTimersByTime(2000)) // once only
+    expect(measured()).toBe(before + 1)
     css.mockRestore()
   })
 
