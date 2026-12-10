@@ -17,6 +17,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @ferrocast/dashboard... build
-      - run: pnpm --filter @ferrocast/dashboard e2e e2e/zz-diag.spec.ts --project=webkit --repeat-each=12 --workers=6
+      - run: pnpm --filter @ferrocast/dashboard e2e e2e/zz-diag.spec.ts --project=webkit --repeat-each=24 --workers=6
         env:
           CI: '1'
