@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { canonicalizeCss, checkAndCanonicalizeCss, checkCss } from '../src/css-check'
+import { MAX_CSS, canonicalizeCss, checkAndCanonicalizeCss, checkCss } from '../src/css-check'
 
 // Same cases, byte-identical file, as the engine's `crates/core/tests/fixtures/css-canon-parity.json`
 // (run by `css_canonicalization_matches_the_shared_parity_corpus` in `layer.rs`) and the sandbox
@@ -47,6 +47,16 @@ describe('css strings, url quotes and comments', () => {
     )
     // Outside a string, escapes decode fully.
     expect(canonicalizeCss('a\\2d b{c\\6flor:red}')).toBe('a-b{color:red}')
+  })
+
+  it('refuses escapes that close a string early and hide a comment, and caps the canonical length', () => {
+    expect(
+      checkCss('css', 'a{x:"\\22 \\5C 2f\\5C 2a ";background:url(https://evil.test/p);y:"*/"}'),
+    ).not.toBeNull()
+    // Escaping quotes makes the stored text longer than the input; it is capped too.
+    const long = `a{content:"${'\\"'.repeat(MAX_CSS / 2 - 10)}"}`
+    expect(Array.from(long).length).toBeLessThanOrEqual(MAX_CSS)
+    expect(checkCss('css', long)).toMatch(/up to 20000 characters/)
   })
 
   it('strips at most one quote before data:image/', () => {

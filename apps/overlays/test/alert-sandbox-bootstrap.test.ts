@@ -7,7 +7,7 @@ import bootstrap from '../src/widgets/alert-sandbox-bootstrap.js?raw'
 // The engine serves a copy of this file (ferrocast `crates/server/assets/alert-sandbox-bootstrap.js`)
 // and pins the same hash in `crates/engine/tests/sandbox_bootstrap_pin.rs`. Change both copies
 // together, then update the hash in both tests.
-const BOOTSTRAP_SHA256 = '3af080cb4d55941a8381ea3904c2f30266a7a28f10caf9cdcf1156ded757f84d'
+const BOOTSTRAP_SHA256 = 'dea05ccc59d52d88eaa1fdd701625f45d29d4cf1fddc179f41a7e554512bc14e'
 
 /** Runs the frame's bootstrap in this document, standing in for the sandboxed page. */
 function boot(): { send: (payload: unknown, origin?: string) => void; root: HTMLElement } {

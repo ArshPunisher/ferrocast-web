@@ -411,9 +411,15 @@ function checkCanonicalCss(path: string, css: string, isDocument: boolean): stri
   const canon = canonicalizeView(css, isDocument ? CSS_OUTPUT : CSS_DECODED)
   if (canon.includes('/*')) return NO_MARKERS(path)
   if (isDocument ? !onlyStringEscapesRemain(canon) : canon.includes('\\')) return NO_MARKERS(path)
+  // Escaping a quote can make the canonical text longer than the input.
+  if (Array.from(canon).length > MAX_CSS)
+    return `${path}: custom CSS can be up to ${MAX_CSS} characters.`
   const decoded = isDocument ? canonicalizeView(css, CSS_DECODED) : canon
   if (decoded.includes('/*') || decoded.includes('\\')) return NO_MARKERS(path)
+  // The stored text itself is checked too: the over-decoded view can read an escaped quote as
+  // closing a string and then see a comment where the browser sees live CSS.
   return (
+    blocklistError(path, canon, isDocument) ??
     blocklistError(path, decoded, isDocument) ??
     blocklistError(path, canonicalizeView(css, CSS_JOINED), isDocument)
   )
