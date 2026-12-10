@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [head]
+        ref: [head, release]
     runs-on: ubuntu-24.04
     container:
       image: mcr.microsoft.com/playwright:v1.64.1-noble
@@ -22,6 +22,11 @@ jobs:
           cp apps/dashboard/e2e/zz-diag.spec.ts /tmp/zz-diag.spec.ts
           git checkout -q 04b63ef2
           cp /tmp/zz-diag.spec.ts apps/dashboard/e2e/zz-diag.spec.ts
+      - name: Release head without the fix
+        if: matrix.ref == 'release'
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git checkout -q 3ab6ae95
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -29,6 +34,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @ferrocast/dashboard... build
-      - run: pnpm --filter @ferrocast/dashboard e2e e2e/zz-diag.spec.ts --project=webkit --repeat-each=12 --workers=4
+      - run: pnpm --filter @ferrocast/dashboard e2e e2e/alerts-layout-1206.spec.ts:268 --project=webkit --repeat-each=16 --workers=4
         env:
           CI: '1'
