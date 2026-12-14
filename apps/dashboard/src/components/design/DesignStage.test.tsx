@@ -96,6 +96,41 @@ describe('DesignStage: the alert stays on screen when held', () => {
     expect(exit).toHaveBeenCalledTimes(1)
   })
 
+  it('E3: anim.out none treats exit length as 0 (holds until total, no early exit or out phase) and anim.in none starts in hold', async () => {
+    const ticks: { phase: string; t: number; total: number }[] = []
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    const noneAlert = {
+      ...alert,
+      duration_ms: 8000,
+      design: {
+        look: {
+          anim: { in: 'none', out: 'none', in_ms: 500, out_ms: 500 },
+          sound: { builtin: 'none', volume: 50 },
+        },
+      },
+    } as unknown as RenderedAlert
+
+    await act(async () => {
+      root!.render(<DesignStage alert={noneAlert} autoplay still onTick={(tk) => ticks.push(tk)} />)
+    })
+    // Autoplay starts at 500ms; advance past 500 + 7500 = 8000 (where stale out_ms=500 would have exited),
+    // but before 500 + 8000 = 8500.
+    await act(async () => void vi.advanceTimersByTime(8300))
+    expect(start).toHaveBeenCalledTimes(1)
+    expect(exit).not.toHaveBeenCalled()
+    const activePhases = ticks.filter((tk) => tk.phase !== 'idle').map((tk) => tk.phase)
+    expect(activePhases.length).toBeGreaterThan(0)
+    expect(activePhases).not.toContain('in')
+    expect(activePhases).not.toContain('out')
+
+    // Now advance past total + 60ms (8000ms after play started at 500ms): exit fires at total and tick never emits 'out'.
+    await act(async () => void vi.advanceTimersByTime(400))
+    expect(exit).toHaveBeenCalledTimes(1)
+    expect(ticks.map((tk) => tk.phase)).not.toContain('out')
+    expect(ticks.at(-1)?.phase).toBe('idle')
+  })
+
   const edited = { ...alert, title: 'Asha tipped $5' } as RenderedAlert
 
   it('held: an edit to the alert on screen redraws it in place, with no replay', async () => {
@@ -578,5 +613,92 @@ describe('DesignStage: shared mountain scene backdrops', () => {
     expect(msg?.textContent).toContain('Nothing to preview for this event yet.')
     expect(msg?.className).toContain('text-white')
     expect(msg?.className).toContain('bg-[#0b0f14]')
+  })
+
+  it('F3: tells the host its on-screen scale via --fc-preview-scale and updates on resize and framing change', async () => {
+    let roCb: (() => void) | null = null
+    ;(globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+      constructor(cb: () => void) {
+        roCb = cb
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+
+    let boxW = 640
+    let boxH = 360
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => boxW)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => boxH)
+
+    nextShadowInit = (h) => {
+      const sr = h.attachShadow({ mode: 'open' })
+      const card = document.createElement('div')
+      card.className = 'fa'
+      vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(new DOMRect(800, 420, 320, 240))
+      sr.appendChild(card)
+    }
+
+    try {
+      await act(async () => {
+        root!.render(<DesignStage alert={alert} real still framing="zoom" fill />)
+      })
+      const alertHost = host.querySelector<HTMLElement>('figure > div > div > div')!
+      const sZoom = parseFloat(alertHost.style.getPropertyValue('--fc-preview-scale'))
+      expect(sZoom).toBeGreaterThan(0)
+
+      // Framing change updates scale
+      await act(async () => {
+        root!.render(<DesignStage alert={alert} real still framing="scene" fill />)
+      })
+      const sScene = parseFloat(alertHost.style.getPropertyValue('--fc-preview-scale'))
+      expect(sScene).toBeCloseTo(640 / 1920, 3)
+      expect(sScene).not.toBeCloseTo(sZoom, 2)
+
+      // Resize updates scale
+      boxW = 960
+      boxH = 540
+      await act(async () => {
+        roCb?.()
+      })
+      const sResized = parseFloat(alertHost.style.getPropertyValue('--fc-preview-scale'))
+      expect(sResized).toBeCloseTo(960 / 1920, 3)
+    } finally {
+      nextShadowInit = null
+      vi.restoreAllMocks()
+    }
+  })
+
+  it('drops default rounded/border/bg frame classes when overridden by caller className', async () => {
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+
+    await act(async () => {
+      root!.render(<DesignStage alert={alert} still />)
+    })
+    const fig = document.body.querySelector('figure')!
+    expect(fig.className).toContain('rounded-panel')
+    expect(fig.className).toContain('border-line')
+    expect(fig.className).toContain('bg-surface-2')
+
+    await act(async () => {
+      root!.render(
+        <DesignStage
+          alert={alert}
+          still
+          fill
+          className="pointer-events-none h-full w-full rounded-none border-0 bg-transparent"
+        />,
+      )
+    })
+    const framelessFig = document.body.querySelector('figure')!
+    expect(framelessFig.className).toContain('rounded-none')
+    expect(framelessFig.className).toContain('border-0')
+    expect(framelessFig.className).toContain('bg-transparent')
+    expect(framelessFig.className).not.toContain('rounded-panel')
+    expect(framelessFig.className).not.toContain('border-line')
+    expect(framelessFig.className).not.toContain('bg-surface-2')
   })
 })

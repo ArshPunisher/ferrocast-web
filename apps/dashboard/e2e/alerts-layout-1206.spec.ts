@@ -6,8 +6,12 @@ import { expect, test, type Page } from '@playwright/test'
 import { open } from './helpers'
 
 const bar = (page: Page) => page.getByTestId('preview-bar')
-const mountains = ['Bright snow', 'Mixed arena', 'Dark night']
-const dots = ['white', 'black', 'green', 'blue']
+const quickBackdrops = [
+  'Backdrop Mixed arena',
+  'Backdrop white',
+  'Backdrop black',
+  'More backdrops',
+]
 
 /** The character the preview stage draws (the alert's `data-g`), or null while none is on it. */
 const stageCharacter = (page: Page) =>
@@ -77,34 +81,22 @@ test.describe('the editor layout', () => {
     expect(i!.x).toBeGreaterThan(centre!.x + centre!.width + 4)
   })
 
-  test('the bar: Backdrop dots and a picker, the sound switch, Play once | Live', async ({
+  test('the bar: three quick backdrops and More backdrops, the sound switch, Play once | Live', async ({
     page,
   }) => {
     await open(page, 'alerts/follow')
     const b = bar(page)
-    await expect(b.getByText('Backdrop', { exact: true })).toBeVisible()
-    for (const m of mountains)
-      await expect(b.getByRole('button', { name: `Backdrop ${m}` })).toBeVisible()
-    for (const d of dots)
-      await expect(b.getByRole('button', { name: `Backdrop ${d}` })).toBeVisible()
-    await expect(b.getByRole('button', { name: 'More backdrops' })).toBeVisible()
-    await expect(b.getByRole('button', { name: 'Backdrop Bright snow' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
+    // "Backdrop" is kept for screen readers, not shown on screen.
+    await expect(b.getByText('Backdrop', { exact: true })).toHaveClass(/sr-only/)
+    for (const label of quickBackdrops)
+      await expect(b.getByRole('button', { name: label })).toBeVisible()
+    await expect(b.getByRole('button', { name: 'More backdrops' })).toHaveClass(
+      /outline-accent-text/,
     )
     const swatchOrder = await b
       .locator('[role="group"][aria-labelledby] button')
       .evaluateAll((bs) => bs.map((el) => el.getAttribute('aria-label')))
-    expect(swatchOrder).toEqual([
-      'Backdrop Bright snow',
-      'Backdrop Mixed arena',
-      'Backdrop Dark night',
-      'Backdrop white',
-      'Backdrop black',
-      'Backdrop green',
-      'Backdrop blue',
-      'More backdrops',
-    ])
+    expect(swatchOrder).toEqual(quickBackdrops)
     await expect(b.getByRole('button', { name: /preview sound|Mute preview/ })).toBeVisible()
     const mode = b.getByRole('group', { name: 'Preview mode' })
     await expect(mode.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'true')
@@ -127,9 +119,177 @@ test.describe('the editor layout', () => {
       'aria-pressed',
       'true',
     )
+    await expect(
+      page.getByRole('region', { name: 'Preview' }).getByTestId('backdrop-colour'),
+    ).toHaveCSS('background-color', 'rgb(0, 0, 0)')
   })
 
-  test('the rainbow dot opens the rest: scenes, a full colour field, Fit or Real size', async ({
+  test('under the preview is one row at 1440px and 1280px (Tip & Follow, connected & not connected), and two tidy rows at 375px', async ({
+    page,
+  }) => {
+    const checkOneRow = async (label: string, hasAmount: boolean, canSend: boolean) => {
+      const b = bar(page)
+      const barBox = (await b.boundingBox())!
+      expect(barBox.width).toBeGreaterThanOrEqual(460)
+      if (hasAmount) {
+        const input = b.getByRole('spinbutton', { name: 'Test amount' })
+        await expect(input).toBeVisible()
+        const box = (await input.boundingBox())!
+        expect(Math.round(box.height), `${label}: Amount height`).toBe(32)
+        const phColor = await input.evaluate((el) => getComputedStyle(el, '::placeholder').color)
+        expect(phColor, `${label}: placeholder visible`).not.toBe('rgba(0, 0, 0, 0)')
+        expect(phColor, `${label}: placeholder visible`).not.toBe('transparent')
+      } else {
+        await expect(b.getByRole('spinbutton', { name: 'Test amount' })).toHaveCount(0)
+      }
+      if (canSend) {
+        await expect(b.getByRole('button', { name: 'Send to stream' })).toBeVisible()
+      } else {
+        await expect(b.getByRole('link', { name: 'Connect to send' })).toBeVisible()
+      }
+
+      const controls = await b.locator('button, input, a').evaluateAll((els) =>
+        els
+          .map((el) => {
+            const r = el.getBoundingClientRect()
+            return { x: r.left, right: r.right, y: r.top, h: r.height, w: r.width }
+          })
+          .filter((r) => r.w > 0 && r.h > 0),
+      )
+      const centers = controls.map((c) => c.y + c.h / 2)
+      expect(Math.max(...centers) - Math.min(...centers), `${label}: one row`).toBeLessThanOrEqual(
+        6,
+      )
+      const sorted = [...controls].sort((a, b2) => a.x - b2.x)
+      for (let i = 0; i < sorted.length; i++) {
+        const c = sorted[i]!
+        expect(c.x, `${label}: left bound`).toBeGreaterThanOrEqual(barBox.x - 1)
+        expect(c.right, `${label}: right bound`).toBeLessThanOrEqual(barBox.x + barBox.width + 1)
+        if (i > 0) {
+          expect(sorted[i - 1]!.right, `${label}: no overlap`).toBeLessThanOrEqual(c.x + 1)
+        }
+      }
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        `${label}: no page overflow`,
+      ).toBe(true)
+    }
+
+    for (const [width, height] of [
+      [1440, 900],
+      [1280, 800],
+    ] as const) {
+      await page.setViewportSize({ width, height })
+      await open(page, 'alerts/tip')
+      await expect(page.getByRole('complementary', { name: 'Events' })).toBeVisible()
+      await expect(page.getByRole('region', { name: 'Inspector' })).toBeVisible()
+      await checkOneRow(`${width} Tip connected`, true, true)
+
+      if (width === 1280) {
+        // Between 460 and 560: mode labels hidden, "Amount" hidden on screen, Send shows "Send".
+        const b = bar(page)
+        const modeTextW = await b
+          .getByRole('group', { name: 'Preview mode' })
+          .locator('button span')
+          .evaluateAll((spans) => spans.map((s) => s.getBoundingClientRect().width))
+        expect(modeTextW).toEqual([0, 0])
+        const amountLabelW = await b
+          .locator('label span')
+          .first()
+          .evaluate((s) => s.getBoundingClientRect().width)
+        expect(amountLabelW).toBeLessThanOrEqual(2)
+        const toStreamW = await b
+          .getByRole('button', { name: 'Send to stream' })
+          .locator('span > span')
+          .evaluate((s) => s.getBoundingClientRect().width)
+        expect(toStreamW).toBeLessThanOrEqual(2)
+      }
+
+      await open(page, 'alerts/follow')
+      await checkOneRow(`${width} Follow connected`, false, true)
+    }
+
+    // Disconnect all connectors & tips in DemoEngine and re-check with "Connect to send" at both widths.
+    await open(page, 'home')
+    await page.evaluate(() => {
+      const d = (
+        window as unknown as {
+          __ferrocastDemo: {
+            connectors: Record<string, { state: string }>
+            tips: {
+              page_url: string | null
+              razorpay: unknown
+              kofi: unknown
+              stripe: unknown
+            }
+            broadcastLive: (f: unknown) => void
+          }
+        }
+      ).__ferrocastDemo
+      for (const k of ['twitch', 'youtube', 'kick']) {
+        if (d.connectors[k]) d.connectors[k].state = 'off'
+      }
+      d.tips = { ...d.tips, page_url: null, razorpay: null, kofi: null, stripe: null }
+      d.broadcastLive({
+        v: 1,
+        type: 'status',
+        data: { connectors: JSON.parse(JSON.stringify(d.connectors)) },
+      })
+    })
+    for (const [width, height] of [
+      [1440, 900],
+      [1280, 800],
+    ] as const) {
+      await page.setViewportSize({ width, height })
+      await page.evaluate(() => (location.hash = '#/alerts/tip'))
+      await checkOneRow(`${width} Tip not connected`, true, false)
+      await page.evaluate(() => (location.hash = '#/alerts/follow'))
+      await checkOneRow(`${width} Follow not connected`, false, false)
+    }
+
+    // At 375px (< 460px): two tidy rows, 40px Amount input, nothing sticks out of the card.
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.goto('./?autoplay=0&latency=0#/alerts/tip')
+    await page.reload()
+    await expect(page.locator('#main')).toBeVisible()
+    const b375 = bar(page)
+    const barBox375 = (await b375.boundingBox())!
+    const row2 = b375.getByRole('spinbutton', { name: 'Test amount' })
+    const row1 = b375.getByRole('button', { name: 'Backdrop Mixed arena' })
+    const r1 = (await row1.boundingBox())!
+    const r2 = (await row2.boundingBox())!
+    expect(r2.y).toBeGreaterThan(r1.y + r1.height - 2)
+    expect(Math.round(r2.height)).toBe(40)
+    const boxes375 = await b375.locator('button, input, a').evaluateAll((els) =>
+      els
+        .map((el) => el.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.height > 0)
+        .map((r) => ({ x: r.left, right: r.right, cy: r.top + r.height / 2 })),
+    )
+    for (const c of boxes375) {
+      expect(c.x).toBeGreaterThanOrEqual(barBox375.x - 1)
+      expect(c.right).toBeLessThanOrEqual(barBox375.x + barBox375.width + 1)
+    }
+    // Exactly two rows on phone, with no horizontal overlap inside either row.
+    const rows375: (typeof boxes375)[] = []
+    for (const c of [...boxes375].sort((a, b2) => a.cy - b2.cy)) {
+      const lastRow = rows375[rows375.length - 1]
+      if (lastRow && Math.abs(lastRow[0]!.cy - c.cy) <= 8) lastRow.push(c)
+      else rows375.push([c])
+    }
+    expect(rows375).toHaveLength(2)
+    for (const row of rows375) {
+      const sortedRow = [...row].sort((a, b2) => a.x - b2.x)
+      for (let i = 1; i < sortedRow.length; i++) {
+        expect(sortedRow[i - 1]!.right).toBeLessThanOrEqual(sortedRow[i]!.x + 1)
+      }
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true)
+  })
+
+  test('the rainbow dot opens the rest: scenes, flat colours, a full colour field, Fit or Real size', async ({
     page,
   }) => {
     await open(page, 'alerts/follow')
@@ -137,6 +297,8 @@ test.describe('the editor layout', () => {
     const more = page.getByRole('group', { name: 'More backdrops' }).last()
     for (const label of ['Bright snow', 'Mixed arena', 'Dark night', 'Checker'])
       await expect(more.getByRole('button', { name: label })).toBeVisible()
+    for (const name of ['white', 'black', 'green', 'blue'])
+      await expect(more.getByRole('button', { name: `Backdrop ${name}` })).toBeVisible()
     await expect(more.getByRole('textbox', { name: 'Backdrop colour', exact: true })).toBeVisible()
     await more.getByRole('textbox', { name: 'Backdrop colour', exact: true }).fill('#336699')
     await more.getByRole('textbox', { name: 'Backdrop colour', exact: true }).press('Enter')
@@ -214,16 +376,16 @@ test.describe('the editor layout', () => {
       )
       // Up (or at rest), not ducked behind the words (a duck is +36 px).
       .toBeLessThanOrEqual(0.5)
-    // The alert's own box fills the tile: its text is wider than a third of the thumbnail.
+    // The character drawing fills the tile well: wider than 40% of the thumbnail box.
     const share = await tile.evaluate((el) => {
       const fig = el.querySelector('figure')!.getBoundingClientRect()
       for (const d of Array.from(el.querySelectorAll('div'))) {
-        const t = d.shadowRoot?.querySelector('.fa-text')
-        if (t) return t.getBoundingClientRect().width / fig.width
+        const g = d.shadowRoot?.querySelector('.fa-graphic')
+        if (g) return g.getBoundingClientRect().width / fig.width
       }
       return 0
     })
-    expect(share).toBeGreaterThan(0.45)
+    expect(share).toBeGreaterThan(0.4)
   })
 
   test('the Character grid is one tab stop and the arrow keys pick the next character', async ({
@@ -690,8 +852,8 @@ test.describe('Preview mountain backdrop and persistence', () => {
     await expect(layer.locator('svg')).toBeVisible()
     await expect(layer.locator('img')).toHaveCount(0)
     await expect(
-      page.getByTestId('preview-bar').getByRole('button', { name: 'Backdrop Bright snow' }),
-    ).toHaveAttribute('aria-pressed', 'true')
+      page.getByTestId('preview-bar').getByRole('button', { name: 'More backdrops' }),
+    ).toHaveClass(/outline-accent-text/)
 
     await page
       .getByTestId('preview-bar')
@@ -704,6 +866,9 @@ test.describe('Preview mountain backdrop and persistence', () => {
 
     await page.reload()
     await expect(preview.locator('[data-backdrop-layer="mixed"]')).toBeVisible()
+    expect(await page.evaluate(() => localStorage.getItem('fc-stage-canvas-backdrop'))).toBe(
+      'mixed',
+    )
     await expect(
       page.getByTestId('preview-bar').getByRole('button', { name: 'Backdrop Mixed arena' }),
     ).toHaveAttribute('aria-pressed', 'true')

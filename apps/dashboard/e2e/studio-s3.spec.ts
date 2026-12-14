@@ -1,10 +1,6 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test'
 import { settled } from './helpers'
-
-const SHOT_DIR = '/Users/arshramgarhia/Documents/Projects/ferrocast/notes/design/studio-clips'
 
 async function openPreStartDemo(page: Page, viewport: { width: number; height: number }) {
   await page.setViewportSize(viewport)
@@ -67,9 +63,11 @@ async function assertNoVerticalPageScroll(page: Page) {
     .toMatchObject({ fits: true })
 }
 
-async function maybeShot(page: Page, width: number) {
-  if (!fs.existsSync(SHOT_DIR)) return
-  await page.screenshot({ path: path.join(SHOT_DIR, `S3-${width}.png`) })
+async function maybeShot(page: Page, testInfo: TestInfo, width: number) {
+  await testInfo.attach(`S3-${width}`, {
+    body: await page.screenshot(),
+    contentType: 'image/png',
+  })
 }
 
 async function countWordOccurrences(root: Locator, word: string): Promise<number> {
@@ -93,7 +91,7 @@ test.describe('Studio > Go live pre-start S3 (Studio-Desk Silhouette)', () => {
   ]) {
     test(`fits ${vp.width}x${vp.height} without scroll, mirrors Studio layout, and shows platforms once`, async ({
       page,
-    }) => {
+    }, testInfo) => {
       await openPreStartDemo(page, vp)
 
       await assertNoHorizontalOverflow(page)
@@ -162,7 +160,7 @@ test.describe('Studio > Go live pre-start S3 (Studio-Desk Silhouette)', () => {
         .toBeLessThanOrEqual(85)
 
       // Capture deliverable screenshot before mutating schedule/route state.
-      await maybeShot(page, vp.width)
+      await maybeShot(page, testInfo, vp.width)
 
       // Planned streams no longer sits in the Go live dock; it lives in its own Schedule tab.
       await expect(dock.getByRole('heading', { name: 'Planned streams' })).toHaveCount(0)
@@ -191,7 +189,7 @@ test.describe('Studio > Go live pre-start S3 (Studio-Desk Silhouette)', () => {
     })
   }
 
-  test('stacks cleanly at 375 px with zero horizontal overflow', async ({ page }) => {
+  test('stacks cleanly at 375 px with zero horizontal overflow', async ({ page }, testInfo) => {
     await openPreStartDemo(page, { width: 375, height: 812 })
     await assertNoHorizontalOverflow(page)
 
@@ -229,7 +227,7 @@ test.describe('Studio > Go live pre-start S3 (Studio-Desk Silhouette)', () => {
     await expect.poll(() => countWordOccurrences(main, 'YouTube')).toBe(1)
     await expect.poll(() => countWordOccurrences(main, 'Kick')).toBe(1)
 
-    await maybeShot(page, 375)
+    await maybeShot(page, testInfo, 375)
   })
 
   test('handles not-started, starting, failed (retry + mic alert), and running transitions', async ({

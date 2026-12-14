@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import {
+  DEFAULT_READABLE_SHADOW,
   EVENT_KEYS,
   FX_PRESETS,
   GRAPHIC_IDS,
@@ -67,7 +68,7 @@ const PNG = new Uint8Array([
 ])
 
 function builtinAlert(): Design {
-  const d = newAlertDesign('Molten')
+  const d = newAlertDesign('Molten', baseLook())
   return {
     ...d,
     id: 'builtin.molten',
@@ -1126,7 +1127,7 @@ describe('demo engine: design routes', () => {
   })
 
   it('first match wins on equal priority ties and platform_events beat global events', () => {
-    const d = newAlertDesign('Tie and platform')
+    const d = newAlertDesign('Tie and platform', baseLook())
     if (d.kind !== 'alert') throw new Error()
     const tip = d.content.events.tip!
     tip.variations.push(
@@ -1239,7 +1240,7 @@ describe('demo engine: design routes', () => {
         themeWith({ type: 'image', media: 'a', anim: { in: 'none', delay_ms: 0, loop: 'drift' } }),
       ),
     ).toBe(2)
-    const alert = newAlertDesign('Slice')
+    const alert = newAlertDesign('Slice', baseLook())
     expect(requiredDesignSchema(alert)).toBe(1)
     if (alert.kind !== 'alert') throw new Error()
     for (const t of ['slice', 'flow', 'liquid'] as const) {
@@ -1252,12 +1253,12 @@ describe('demo engine: design routes', () => {
   })
 
   it('keeps schema 1 unless 4.0-only fields are used, and clones rules per platform atomically', async () => {
-    const plain = newAlertDesign('Compat')
+    const plain = newAlertDesign('Compat', baseLook())
     expect(requiredDesignSchema(plain)).toBe(1)
     const createdPlain = await client.createDesign(plain)
     expect(createdPlain.schema).toBe(1)
 
-    const withTier = newAlertDesign('Tiered')
+    const withTier = newAlertDesign('Tiered', baseLook())
     if (withTier.kind !== 'alert') throw new Error()
     withTier.content.events.sub!.variations.push({
       id: 'sub-t2',
@@ -1811,7 +1812,7 @@ describe('alert text_width & text_lines (4.2 schema 5)', () => {
   })
 
   it('requires schema 5 only when text_width or text_lines is non-default (events or platform_events)', () => {
-    const d = newAlertDesign('Box')
+    const d = newAlertDesign('Box', baseLook())
     if (d.kind !== 'alert') throw new Error('expected alert')
     const look = d.content.events.follow!.variations[0]!.look
 
@@ -1846,7 +1847,7 @@ describe('alert text_width & text_lines (4.2 schema 5)', () => {
   })
 
   it('omits default text_width / text_lines on renderOnto, intoUser, and demo update', async () => {
-    const d = newAlertDesign('OmitDefaults')
+    const d = newAlertDesign('OmitDefaults', baseLook())
     if (d.kind !== 'alert') throw new Error('expected alert')
     const v = d.content.events.follow!.variations[0]!
     v.look.text_width = 'normal'
@@ -1899,6 +1900,152 @@ describe('alert text_width & text_lines (4.2 schema 5)', () => {
     expect(resetSaved.schema).toBe(1)
     expect('text_width' in resetSaved.content.events.follow!.variations[0]!.look).toBe(false)
     expect('text_lines' in resetSaved.content.events.follow!.variations[0]!.look).toBe(false)
+    demo.dispose()
+  })
+})
+
+describe('alert shadow_style (schema 6)', () => {
+  it('validates shadow_style bounds and matches Rust plain error messages', () => {
+    const valid = [
+      { color: '#000000', opacity: 0, blur: 0, distance: 0, angle: 0 },
+      { color: '#ffa424', opacity: 100, blur: 40, distance: 40, angle: 359 },
+      { color: '#112233', opacity: 90, blur: 0, distance: 4.2, angle: 45 },
+      { ...DEFAULT_READABLE_SHADOW },
+    ]
+    for (const s of valid) {
+      expect(validateLook('look', baseLook({ shadow_style: s }))).toBeNull()
+    }
+
+    const badCases: [unknown, string][] = [
+      ['bad', 'look.shadow_style: must be an object of shadow settings.'],
+      [null, 'look.shadow_style: must be an object of shadow settings.'],
+      [[], 'look.shadow_style: must be an object of shadow settings.'],
+      [
+        { color: 'red', opacity: 70, blur: 4, distance: 1, angle: 90 },
+        'look.shadow_style.color: "red" isn\'t a colour; use #rrggbb.',
+      ],
+      [
+        { color: '#000000', opacity: -1, blur: 4, distance: 1, angle: 90 },
+        'look.shadow_style.opacity: must be 0 to 100.',
+      ],
+      [
+        { color: '#000000', opacity: 101, blur: 4, distance: 1, angle: 90 },
+        'look.shadow_style.opacity: must be 0 to 100.',
+      ],
+      [
+        { color: '#000000', opacity: 50.5, blur: 4, distance: 1, angle: 90 },
+        'look.shadow_style.opacity: must be 0 to 100.',
+      ],
+      [
+        { color: '#000000', opacity: 70, blur: -0.1, distance: 1, angle: 90 },
+        'look.shadow_style.blur: must be 0 to 40 px.',
+      ],
+      [
+        { color: '#000000', opacity: 70, blur: 40.1, distance: 1, angle: 90 },
+        'look.shadow_style.blur: must be 0 to 40 px.',
+      ],
+      [
+        { color: '#000000', opacity: 70, blur: NaN, distance: 1, angle: 90 },
+        'look.shadow_style.blur: must be 0 to 40 px.',
+      ],
+      [
+        { color: '#000000', opacity: 70, blur: 4, distance: -1, angle: 90 },
+        'look.shadow_style.distance: must be 0 to 40 px.',
+      ],
+      [
+        { color: '#000000', opacity: 70, blur: 4, distance: 40.1, angle: 90 },
+        'look.shadow_style.distance: must be 0 to 40 px.',
+      ],
+      [
+        { color: '#000000', opacity: 70, blur: 4, distance: 1, angle: -1 },
+        'look.shadow_style.angle: must be 0 to 359 degrees.',
+      ],
+      [
+        { color: '#000000', opacity: 70, blur: 4, distance: 1, angle: 360 },
+        'look.shadow_style.angle: must be 0 to 359 degrees.',
+      ],
+      [
+        { color: '#000000', opacity: 70, blur: 4, distance: 1, angle: 45.5 },
+        'look.shadow_style.angle: must be 0 to 359 degrees.',
+      ],
+    ]
+    for (const [bad, expected] of badCases) {
+      const l = baseLook()
+      ;(l as unknown as { shadow_style: unknown }).shadow_style = bad
+      expect(validateLook('look', l)).toBe(expected)
+    }
+  })
+
+  it('requires schema 6 when shadow_style is present (events or platform_events) and keeps older looks unchanged', async () => {
+    const base = baseLook()
+    expect(base.outline).toBe(0)
+    expect(base.shadow).toBe('soft')
+    expect('shadow_style' in base).toBe(false)
+
+    const fresh = newAlertDesign('Fresh')
+    if (fresh.kind !== 'alert') throw new Error('expected alert')
+    const freshLook = fresh.content.events.follow!.variations[0]!.look
+    expect(freshLook.outline).toBe(3)
+    expect(freshLook.shadow).toBe('soft')
+    expect(freshLook.shadow_style).toEqual(DEFAULT_READABLE_SHADOW)
+    expect(requiredDesignSchema(fresh)).toBe(6)
+    expect(fresh.schema).toBe(6)
+
+    const d = newAlertDesign('Compat', baseLook())
+    if (d.kind !== 'alert') throw new Error('expected alert')
+    expect(requiredDesignSchema(d)).toBe(1)
+
+    const style = { color: '#112233', opacity: 80, blur: 10, distance: 4.2, angle: 45 }
+    const platVar = structuredClone(d.content.events.follow!.variations[0]!)
+    platVar.look.shadow = 'none'
+    platVar.look.shadow_style = style
+    d.content.platform_events = { twitch: { follow: { variations: [platVar] } } }
+    expect(requiredDesignSchema(d)).toBe(6)
+
+    const demo = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    const api = new FerroClient({
+      base: demo.base,
+      token: DEMO_TOKEN,
+      fetch: demo.fetch,
+      sleep: async () => {},
+    })
+    const created = await api.createDesign(d)
+    if (created.kind !== 'alert') throw new Error('expected alert')
+    expect(created.schema).toBe(6)
+    expect('shadow_style' in created.content.events.follow!.variations[0]!.look).toBe(false)
+    expect(
+      created.content.platform_events?.twitch?.follow?.variations[0]?.look.shadow_style,
+    ).toEqual(style)
+
+    const blob = await api.exportDesign(created.id)
+    const imported = await api.importDesign(blob, 'shadow.ferrodesign')
+    const impAlert = imported.designs[0]
+    if (!impAlert || impAlert.kind !== 'alert') throw new Error('expected imported alert')
+    expect(impAlert.schema).toBe(6)
+    expect('shadow_style' in impAlert.content.events.follow!.variations[0]!.look).toBe(false)
+    expect(
+      impAlert.content.platform_events?.twitch?.follow?.variations[0]?.look.shadow_style,
+    ).toEqual(style)
+
+    const ev = designSample('follow')!
+    const rule = defaultRules()[0]!
+    const rendered = renderOnto(
+      renderAlert('a6', rule, newVariation('v1', 'v1'), ev),
+      impAlert,
+      'follow',
+      impAlert.content.platform_events!.twitch!.follow!.variations[0]!,
+      ev,
+    )
+    expect(rendered.design?.look.shadow_style).toEqual(style)
+
+    const renderedOld = renderOnto(
+      renderAlert('a1', rule, newVariation('v1', 'v1'), ev),
+      impAlert,
+      'follow',
+      impAlert.content.events.follow!.variations[0]!,
+      ev,
+    )
+    expect('shadow_style' in renderedOld.design!.look).toBe(false)
     demo.dispose()
   })
 })

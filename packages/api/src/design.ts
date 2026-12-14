@@ -65,6 +65,8 @@ import type {
   Platform,
   RenderedAlert,
   Scene,
+  ShadowKind,
+  ShadowStyle,
   ShapeClip,
   ShapePattern,
   SoundLoop,
@@ -82,7 +84,7 @@ import type {
 } from './types'
 
 export const DESIGN_SCHEMA = 1
-export const MAX_DESIGN_SCHEMA = 5
+export const MAX_DESIGN_SCHEMA = 6
 export const MAX_DESIGN_NAME = 60
 export const MAX_DESCRIPTION = 200
 export const MAX_VARIATIONS = 10
@@ -161,6 +163,35 @@ export const MIN_TEXT_LINES = 1
 export const MAX_TEXT_LINES = 3
 export const DEFAULT_TEXT_LINES: TextLines = 2
 export const TEXT_LINES: readonly TextLines[] = [1, 2, 3]
+/** Default small readable shadow used for new alert designs and outline-0 safety fallback. */
+export const DEFAULT_READABLE_SHADOW: Readonly<ShadowStyle> = {
+  color: '#000000',
+  opacity: 100,
+  blur: 5,
+  distance: 1.5,
+  angle: 90,
+}
+
+/** Preset slider values for each built-in shadow style (when `shadow_style` is absent). */
+export function presetShadowStyle(
+  kind: Exclude<ShadowKind, 'none'>,
+  highlight: string,
+): ShadowStyle {
+  switch (kind) {
+    case 'soft':
+      return { color: '#000000', opacity: 55, blur: 14, distance: 2, angle: 90 }
+    case 'hard':
+      return { color: '#000000', opacity: 90, blur: 0, distance: 4.2, angle: 45 }
+    case 'glow':
+      return {
+        color: isColor(highlight) ? highlight : '#ffa424',
+        opacity: 100,
+        blur: 16,
+        distance: 0,
+        angle: 90,
+      }
+  }
+}
 export const ANIM_IN: readonly AnimIn[] = [
   'none',
   'fade',
@@ -1002,6 +1033,9 @@ export function omitDefaultTextBox(look: AlertLook): AlertLook {
   if (copy.text_lines === DEFAULT_TEXT_LINES || copy.text_lines === undefined) {
     delete copy.text_lines
   }
+  if (copy.shadow_style === undefined) {
+    delete copy.shadow_style
+  }
   return copy
 }
 
@@ -1170,11 +1204,26 @@ export function usesV5DesignFeatures(d: Design): boolean {
 }
 
 /**
+ * core::design::Design::uses_v6_features: format 6 (`shadow_style` present on an alert look).
+ */
+export function usesV6DesignFeatures(d: Design): boolean {
+  if (d.kind !== 'alert') return false
+  for (const looks of alertLooksList(d.content)) {
+    for (const v of looks?.variations ?? []) {
+      if (v.look.shadow_style !== undefined) return true
+    }
+  }
+  return false
+}
+
+/**
  * Minimum design schema: `1` compatible with 3.x, `2` when 4.0-only fields are used, `3` when
  * 4.1-only fields are used, `4` when a streamer's own alert draws one of the app's characters,
- * `5` when an alert look sets a non-default `text_width` or `text_lines`.
+ * `5` when an alert look sets a non-default `text_width` or `text_lines`, `6` when an alert look
+ * sets `shadow_style`.
  */
 export function requiredDesignSchema(d: Design): DesignSchema {
+  if (usesV6DesignFeatures(d)) return 6
   if (usesV5DesignFeatures(d)) return 5
   if (usesV4DesignFeatures(d)) return 4
   if (usesV3DesignFeatures(d)) return 3
@@ -2203,6 +2252,7 @@ export function validateLook(path: string, l: AlertLook): string | null {
         : `${path}.colors.${k}: "${clip(String(l.colors[k]))}" isn't a colour; use #rrggbb.`,
     ),
     within(`${path}.outline`, l.outline, 0, 12),
+    validateShadowStyle(`${path}.shadow_style`, l),
     within(`${path}.anim.in_ms`, l.anim.in_ms, 0, 3000, ' ms'),
     within(`${path}.anim.out_ms`, l.anim.out_ms, 0, 3000, ' ms'),
     within(`${path}.anim.text_delay_ms`, l.anim.text_delay_ms, 0, 10_000, ' ms'),
@@ -2226,6 +2276,34 @@ export function validateLook(path: string, l: AlertLook): string | null {
     checkCss(`${path}.css`, l.css),
   )
   return e
+}
+
+/** core::design::ShadowStyle::validate */
+function validateShadowStyle(path: string, l: AlertLook): string | null {
+  if (l.shadow_style === undefined) return null
+  if (
+    l.shadow_style === null ||
+    typeof l.shadow_style !== 'object' ||
+    Array.isArray(l.shadow_style)
+  )
+    return `${path}: must be an object of shadow settings.`
+  const s = l.shadow_style
+  return first(
+    isColor(s.color)
+      ? null
+      : `${path}.color: "${clip(String(s.color))}" isn't a colour; use #rrggbb.`,
+    typeof s.opacity === 'number' &&
+      Number.isInteger(s.opacity) &&
+      s.opacity >= 0 &&
+      s.opacity <= 100
+      ? null
+      : `${path}.opacity: must be 0 to 100.`,
+    within(`${path}.blur`, s.blur, 0, 40, ' px'),
+    within(`${path}.distance`, s.distance, 0, 40, ' px'),
+    typeof s.angle === 'number' && Number.isInteger(s.angle) && s.angle >= 0 && s.angle <= 359
+      ? null
+      : `${path}.angle: must be 0 to 359 degrees.`,
+  )
 }
 
 /** core::design::Motion::validate (a look without motion reads as the defaults). */
@@ -2478,9 +2556,19 @@ export function eventsFrom(
   return events
 }
 
+/** Default look for a brand-new alert design: 3 px outline + small readable shadow. */
+export function newAlertDefaultLook(over: Partial<AlertLook> = {}): AlertLook {
+  return baseLook({
+    shadow: 'soft',
+    shadow_style: { ...DEFAULT_READABLE_SHADOW },
+    outline: 3,
+    ...over,
+  })
+}
+
 /** A new design from scratch; each event starts with its suggested sound (owner, 20 Oct). */
-export function newAlertDesign(name: string, base: AlertLook = baseLook()): Design {
-  return withSuggestedSounds({
+export function newAlertDesign(name: string, base: AlertLook = newAlertDefaultLook()): Design {
+  const d: Design = withSuggestedSounds({
     schema: 1,
     id: 'new',
     kind: 'alert',
@@ -2495,6 +2583,8 @@ export function newAlertDesign(name: string, base: AlertLook = baseLook()): Desi
     created_at: 0,
     updated_at: 0,
   })
+  d.schema = requiredDesignSchema(d)
+  return d
 }
 
 // ---------------------------------------------------------------------- previews

@@ -67,8 +67,13 @@ export function AlertsEditor({
     }
   }
   const active = useResource((c) => c.activeAlertDesign(), [])
-  // A copy made here (Save on a built-in) is opened without being made live.
-  const [openId, setOpenId] = useState<string | null>(null)
+  // A copy made here (Save on a built-in) or switched via Change design is tracked without fighting route changes.
+  const [openState, setOpenState] = useState<{
+    forDesignId: string | undefined
+    id: string
+  } | null>(null)
+  const openId = openState && openState.forDesignId === designId ? openState.id : null
+  const setOpenId = (nextId: string) => setOpenState({ forDesignId: designId, id: nextId })
   // Explicit designId starts loading immediately instead of waiting on activeAlertDesign().
   const asked =
     openId ?? designId ?? (active.data ? (active.data.design_id ?? DEFAULT_ALERT_ID) : null)
@@ -183,6 +188,17 @@ export function AlertsEditor({
     await client.useDesign(design.id)
     active.set({ design_id: design.id })
   }
+  // Change design dialog: make the picked design live and load it into this editor.
+  const switchDesign = async (next: AlertDesign) => {
+    await rememberPrevAlert(client, next)
+    await client.useDesign(next.id)
+    active.set({ design_id: next.id })
+    setOpenId(next.id)
+    res.set((prev) =>
+      prev && prev.id === next.id && prev.updated_at > next.updated_at ? prev : next,
+    )
+    if (designId) leaveTo(href({ name: 'designer', id: next.id }))
+  }
   const common = {
     onRules: () => undefined,
     rules: switches.rules,
@@ -244,6 +260,7 @@ export function AlertsEditor({
         liveId: active.data?.design_id ?? null,
         adopt,
         apply,
+        switchDesign,
         builtinAlerts,
         builtinsError: alertDesigns.error,
         builtinsLoading: alertDesigns.loading,

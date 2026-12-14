@@ -1,9 +1,10 @@
-// The built-in sound picker (sound board option C): one listbox, grouped Crystal, Felt and
-// Classic. Arrow keys or a resting mouse play the sound under them; Enter, Space or a click
-// picks it. Only one preview rings at a time.
+// The built-in sound picker: a select-only combobox whose popup opens a grouped listbox
+// (No sound, Crystal, Felt, Classic). Arrow keys or a resting mouse play the sound under them;
+// click or Enter picks it and closes; Escape, Tab or an outside click closes, stops the sound
+// and changes nothing. Opening does not play anything by itself.
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
-import { Check } from '@phosphor-icons/react'
+import { CaretDown, Check } from '@phosphor-icons/react'
 import {
   SOUND_GROUPS,
   SOUND_LABEL,
@@ -12,7 +13,7 @@ import {
   type BuiltinSound,
   type PlayableSound,
 } from '@ferrocast/api'
-import { cx } from '@ferrocast/ui'
+import { PopoverSurface, cx } from '@ferrocast/ui'
 import { playBuiltin, preloadBuiltins, stopBuiltin, unlockAudio } from '@ferrocast/overlays'
 
 type Option = { id: PlayableSound | 'none'; group: string | null }
@@ -23,19 +24,25 @@ const OPTIONS: Option[] = [
 
 export function SoundPicker({
   value,
+  customName = null,
   volume,
   onChange,
   label = 'Built-in sound',
 }: {
   /** The saved id; a retired one (Chime…) shows as the sound it plays now. */
   value: BuiltinSound | null
+  /** Display name of the streamer's own sound file when one is set (value is null). */
+  customName?: string | null | undefined
   volume: number
   onChange: (s: BuiltinSound) => void
   label?: string
 }) {
   const base = useId()
-  const list = useRef<HTMLDivElement>(null)
+  const listId = `${base}-list`
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const selected = value === null ? -1 : OPTIONS.findIndex((o) => o.id === resolveSound(value))
+  const [open, setOpen] = useState(false)
   const [active, setActive] = useState(Math.max(0, selected))
   const [sounding, setSounding] = useState<string | null>(null)
   const hover = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -50,6 +57,29 @@ export function SoundPicker({
     [],
   )
 
+  const ensureInView = (opt: HTMLElement | null) => {
+    const box = listRef.current
+    if (!opt || !box) return
+    if (box.clientHeight > 0 && box.scrollHeight > box.clientHeight) {
+      const br = box.getBoundingClientRect()
+      const or = opt.getBoundingClientRect()
+      if (or.top < br.top) box.scrollTop -= br.top - or.top + 4
+      else if (or.bottom > br.bottom) box.scrollTop += or.bottom - br.bottom + 4
+    } else {
+      opt.scrollIntoView?.({ block: 'nearest' })
+    }
+  }
+
+  useEffect(() => {
+    if (!open) return
+    preloadBuiltins(OPTIONS.map((o) => o.id))
+    const idx = selected >= 0 ? selected : 0
+    const raf = requestAnimationFrame(() => {
+      ensureInView(document.getElementById(`${base}-${idx}`))
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [open, base, selected])
+
   const preview = (o: Option) => {
     if (o.id === 'none') {
       stopBuiltin()
@@ -61,20 +91,47 @@ export function SoundPicker({
     if (ring.current) clearTimeout(ring.current)
     ring.current = setTimeout(() => setSounding(null), ms)
   }
+
   const move = (i: number, sound = true) => {
     const n = Math.max(0, Math.min(OPTIONS.length - 1, i))
     setActive(n)
-    document.getElementById(`${base}-${n}`)?.scrollIntoView({ block: 'nearest' })
+    ensureInView(document.getElementById(`${base}-${n}`))
     const o = OPTIONS[n]
     if (sound && o) preview(o)
   }
+
+  const openList = () => {
+    unlockAudio()
+    setActive(Math.max(0, selected))
+    setOpen(true)
+  }
+
+  const dismiss = () => {
+    if (hover.current) clearTimeout(hover.current)
+    if (ring.current) clearTimeout(ring.current)
+    stopBuiltin()
+    setSounding(null)
+    setOpen(false)
+  }
+
   const choose = (i: number) => {
     const o = OPTIONS[i]
     if (!o) return
+    if (hover.current) clearTimeout(hover.current)
     setActive(i)
     onChange(o.id)
+    setOpen(false)
+    triggerRef.current?.focus({ preventScroll: true })
   }
+
   const onKey = (e: KeyboardEvent) => {
+    if (!open) {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        openList()
+      }
+      return
+    }
     unlockAudio()
     // The keys own the cursor now: a mouse rest that began earlier must not pull it back.
     if (hover.current) clearTimeout(hover.current)
@@ -83,9 +140,19 @@ export function SoundPicker({
     else if (e.key === 'Home') move(0)
     else if (e.key === 'End') move(OPTIONS.length - 1)
     else if (e.key === 'Enter' || e.key === ' ') choose(active)
-    else return
+    else if (e.key === 'Escape') {
+      e.stopPropagation()
+      dismiss()
+      triggerRef.current?.focus({ preventScroll: true })
+    } else if (e.key === 'Tab') {
+      dismiss()
+      return
+    } else return
     e.preventDefault()
   }
+
+  const currentLabel =
+    value === null ? customName?.trim() || 'Your sound' : SOUND_LABEL[resolveSound(value)]
 
   let lastGroup: string | null = null
   return (
@@ -93,23 +160,59 @@ export function SoundPicker({
       <span id={`${base}-label`} className="text-[14.5px] font-semibold text-text">
         {label}
       </span>
-      <p id={`${base}-hint`} className="text-[14px] leading-snug text-text-3">
-        Arrow keys or hover to hear one. Enter or click to pick it.
-      </p>
-      <div
-        ref={list}
-        role="listbox"
-        tabIndex={0}
-        aria-labelledby={`${base}-label`}
-        aria-describedby={`${base}-hint`}
-        aria-activedescendant={`${base}-${active}`}
+      <button
+        ref={triggerRef}
+        type="button"
+        role="combobox"
+        data-testid="sound-trigger"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-labelledby={`${base}-label ${base}-value`}
+        aria-activedescendant={open ? `${base}-${active}` : undefined}
+        onClick={() => (open ? dismiss() : openList())}
         onKeyDown={onKey}
-        onFocus={() => preloadBuiltins(OPTIONS.map((o) => o.id))}
+        className="fc-press flex h-10 w-full items-center justify-between gap-2 rounded-control border border-line-strong bg-inset px-3 text-left text-[15px] font-medium text-text transition-[border-color,box-shadow] duration-150 hover:border-text-3 focus-visible:border-accent-text focus-visible:shadow-[0_0_0_3px_var(--fc-accent-soft)] focus-visible:outline-none"
+      >
+        <span id={`${base}-value`} className="min-w-0 flex-1 truncate" title={currentLabel}>
+          {currentLabel}
+        </span>
+        <CaretDown
+          size={15}
+          aria-hidden="true"
+          className={cx(
+            'shrink-0 text-text-3 transition-transform duration-150',
+            open && 'rotate-180',
+          )}
+        />
+      </button>
+      <PopoverSurface
+        open={open}
+        onClose={(reason) => {
+          dismiss()
+          if (reason === 'escape' || reason === 'tab') {
+            triggerRef.current?.focus({ preventScroll: true })
+          }
+        }}
+        anchorRef={triggerRef}
+        surfaceRef={listRef}
+        placement="bottom"
+        align="start"
+        matchAnchorWidth
+        gap={6}
+        edgePadding={8}
+        closeOnTab
+        id={listId}
+        role="listbox"
+        tabIndex={-1}
+        aria-labelledby={`${base}-label`}
+        aria-activedescendant={`${base}-${active}`}
+        data-testid="sound-picker"
+        onKeyDown={onKey}
         onPointerLeave={() => {
           if (hover.current) clearTimeout(hover.current)
         }}
-        className="fc-scroll max-h-[360px] overflow-y-auto overscroll-contain rounded-[12px] border border-line bg-surface-2 py-1 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
-        data-testid="sound-picker"
+        className="fc-scroll z-[80] max-h-[360px] overflow-y-auto overscroll-contain rounded-[12px] border border-line-strong bg-surface-2 py-1 shadow-pop focus-visible:outline-none"
       >
         {OPTIONS.map((o, i) => {
           const header = o.group !== lastGroup ? o.group : null
@@ -141,7 +244,6 @@ export function SoundPicker({
                   // Touch has no hover: a tap plays it too.
                   if ((e.nativeEvent as PointerEvent).pointerType !== 'mouse') preview(o)
                   choose(i)
-                  list.current?.focus({ preventScroll: true })
                 }}
                 className={cx(
                   'mx-1 grid cursor-pointer grid-cols-[1fr_auto] items-center gap-2 rounded-[8px] px-2.5 py-2',
@@ -175,7 +277,7 @@ export function SoundPicker({
             </div>
           )
         })}
-      </div>
+      </PopoverSurface>
     </div>
   )
 }

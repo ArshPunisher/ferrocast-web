@@ -55,7 +55,11 @@ test.describe('preview background colour', () => {
 
   test('a dot picks its colour at once', async ({ page }) => {
     await open(page, DESIGN)
-    await page.getByTestId('preview-bar').getByRole('button', { name: 'Backdrop green' }).click()
+    await page.getByTestId('preview-bar').getByRole('button', { name: 'More backdrops' }).click()
+    await page
+      .getByRole('group', { name: 'More backdrops' })
+      .getByRole('button', { name: 'Backdrop green' })
+      .click()
     await expect(
       page.getByRole('region', { name: 'Preview' }).getByTestId('backdrop-colour'),
     ).toHaveCSS('background-color', 'rgb(0, 177, 64)')

@@ -204,37 +204,39 @@ test.describe('Picking another character', () => {
 
   test('the other tiles show the character as its own settings draw it', async ({ page }) => {
     await open(page, 'alerts/tip')
+    await who(page)
+      .getByRole('radio', { name: /Spark buddy/ })
+      .click()
     await setNameColour(page, '#ff00ff')
-    // The tiles are the alert with each character; the picked one follows my edit, the others do
-    // not carry it over.
-    const colours = async () =>
+    // The tiles draw each character without alert words; the picked Spark character follows my
+    // Name colour edit, while the others keep their own settings.
+    const fills = async () =>
       who(page).evaluate((group) => {
-        const out: Record<string, string[]> = {}
+        const out: Record<string, string | null> = {}
         for (const r of Array.from(group.querySelectorAll('[role=radio]'))) {
           const id = r.getAttribute('data-character')!
-          const cols: string[] = []
-          for (const d of Array.from(r.querySelectorAll('div'))) {
-            for (const hl of Array.from(d.shadowRoot?.querySelectorAll('.hl') ?? []))
-              cols.push(getComputedStyle(hl).color)
-          }
-          out[id] = cols
+          const host = r.querySelector('.fc-design-host')
+          const top = host?.shadowRoot?.querySelector('.mk-top')
+          out[id] = top ? getComputedStyle(top).fill : null
         }
         return out
       })
     await expect
       .poll(async () => {
-        const c = await colours()
+        const f = await fills()
         return JSON.stringify({
-          mine: c['sparky-peeks']?.[0],
-          other: c['spark-burst']?.[0],
+          mine: f['spark-buddy'],
+          other: f['spark-burst'],
         })
       })
       .toBe(JSON.stringify({ mine: 'rgb(255, 0, 255)', other: 'rgb(255, 210, 74)' }))
   })
 })
 
-test.describe('Character grid tiles show finished words', () => {
-  test('a long headline is fully in on every tile (no half-arrived letters)', async ({ page }) => {
+test.describe('Character grid tiles show settled characters without alert words', () => {
+  test('a long headline settles on the stage while character tiles keep only the character drawing', async ({
+    page,
+  }) => {
     await open(page, 'alerts/tip')
     await page.getByRole('tab', { name: 'Text' }).click()
     await page
@@ -244,22 +246,21 @@ test.describe('Character grid tiles show finished words', () => {
     await expect
       .poll(() =>
         who(page).evaluate((group) => {
-          let letters = 0
-          let unfinished = 0
-          for (const r of Array.from(group.querySelectorAll('[role=radio]'))) {
-            for (const d of Array.from(r.querySelectorAll('div'))) {
-              for (const ch of Array.from(d.shadowRoot?.querySelectorAll('.ch') ?? [])) {
-                letters++
-                const cs = getComputedStyle(ch)
-                if (parseFloat(cs.opacity) < 0.999 || !/^(none|0px( 0px)?)$/.test(cs.translate))
-                  unfinished++
-              }
-            }
-          }
-          return letters > 200 ? unfinished : -1
+          const radios = Array.from(group.querySelectorAll('[role=radio]'))
+          return (
+            radios.length === 8 &&
+            radios.every((r) => {
+              const sr = r.querySelector('.fc-design-host')?.shadowRoot
+              const g = sr?.querySelector<HTMLElement>('.fa-graphic')
+              const titleText = sr?.querySelector('.fa-title')?.textContent?.trim() ?? ''
+              return (
+                Boolean(g) && parseFloat(getComputedStyle(g!).opacity) > 0.99 && titleText === ''
+              )
+            })
+          )
         }),
       )
-      .toBe(0)
+      .toBe(true)
   })
 })
 
@@ -427,8 +428,9 @@ test.describe('Resizable side drawers', () => {
     await layoutSettled(page)
 
     const bar = page.getByTestId('preview-bar')
-    const selected = bar.getByRole('button', { name: 'Backdrop Bright snow' })
-    const unselected = bar.getByRole('button', { name: 'Backdrop Mixed arena' })
+    const selected = bar.getByRole('button', { name: 'Backdrop Mixed arena' })
+    const unselected = bar.getByRole('button', { name: 'Backdrop white' })
+    await selected.click()
     await expect(selected).toHaveAttribute('aria-pressed', 'true')
 
     const before = await selected.evaluate((el) => {

@@ -7,6 +7,7 @@
 
 import { ruleBuiltinSound } from '@ferrocast/api/alert'
 import { checkAndCanonicalizeCss } from '@ferrocast/api/design'
+import { motionPlan } from '@ferrocast/api/motion'
 import { ackFrame } from '@ferrocast/api/overlay-protocol'
 import type {
   AlertsConfig,
@@ -32,6 +33,14 @@ const EXIT_LOW_MS = 200
 const GAP_MS = 250
 const MAX_LOCAL_QUEUE = 50
 const LAYOUTS = new Set(['stack', 'side', 'banner'])
+
+function hasCustomAlertCode(a: RenderedAlert): boolean {
+  if (a.custom && typeof a.custom === 'object') return true
+  if (typeof a.css === 'string' && a.css.trim() !== '') return true
+  const lookCss = a.design?.look?.css
+  if (typeof lookCss === 'string' && lookCss.trim() !== '') return true
+  return false
+}
 
 interface HostLifecycle {
   cleanup: () => void
@@ -677,6 +686,7 @@ export class AlertsWidget implements WidgetView {
       (host.shadowRoot?.querySelector('.al') ?? host.querySelector('.al'))?.classList.add(
         'is-paused',
       )
+    this.el.classList.toggle('fc-alerts-unclipped', !hasCustomAlertCode(alert))
     this.el.appendChild(host)
     if (this.ctx.staticAlerts) design?.still()
     else design?.start()
@@ -685,10 +695,23 @@ export class AlertsWidget implements WidgetView {
     const ms = Number.isFinite(alert.duration_ms)
       ? Math.min(Math.max(alert.duration_ms, 1000), 60_000)
       : 7000
+    const low = this.ctx.lowMotion()
+    const designExitMs =
+      design && alert.design?.look?.anim
+        ? alert.design.look.anim.out === 'none'
+          ? 0
+          : Math.min(
+              3000,
+              Math.max(0, Math.round(motionPlan(alert.design.look, { reduced: low }).exit)),
+            )
+        : 0
     // A look with its own timing counts the exit inside the total; older alerts keep
     // hold plus the fixed exit.
-    const hold =
-      alert.anim && !design ? Math.max(0, ms - exitMsFor(alert, this.ctx.lowMotion())) : ms
+    const hold = design
+      ? Math.max(200, ms - designExitMs)
+      : alert.anim
+        ? Math.max(0, ms - exitMsFor(alert, low))
+        : ms
     const p: Playing = {
       alert,
       primary,
@@ -827,7 +850,10 @@ export class AlertsWidget implements WidgetView {
         if (p.design) p.design.destroy()
         HOST_LIFECYCLE.get(p.host)?.cleanup()
         p.host.remove()
-        if (this.playing === p) this.playing = null
+        if (this.playing === p) {
+          this.playing = null
+          this.el.classList.remove('fc-alerts-unclipped')
+        }
         if (p.primary) this.ctx.send(ackFrame(p.alert.alert_id, 'finished'))
         if (!this.destroyed && !this.paused && this.queue.length)
           this.gapTimer = setTimeout(() => this.next(), GAP_MS)
@@ -839,6 +865,7 @@ export class AlertsWidget implements WidgetView {
     const p = this.playing
     if (!p) return
     this.playing = null
+    this.el.classList.remove('fc-alerts-unclipped')
     for (const t of p.timers) clearTimeout(t)
     p.timers = []
     if (p.hold) clearTimeout(p.hold)

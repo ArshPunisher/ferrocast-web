@@ -171,10 +171,26 @@ async function measureAlertBox(page: Page) {
       titleText: title.textContent ?? '',
       nameCount: nameEls.length,
       nameTexts: nameEls.map((e) => e.textContent ?? ''),
-      nameMaxScrollW: nameEls.reduce((m, e) => Math.max(m, e.scrollWidth), 0),
+      nameMaxScrollW: nameEls.reduce((m, e) => {
+        const chs = Array.from(e.querySelectorAll<HTMLElement>('.ch'))
+        if (!chs.length) return Math.max(m, e.scrollWidth)
+        const cs = getComputedStyle(chs[0]!)
+        const padL = parseFloat(cs.paddingLeft || '0') || 0
+        const padR = parseFloat(cs.paddingRight || '0') || 0
+        let minL = Infinity
+        let maxR = -Infinity
+        for (const c of chs) {
+          if (c.offsetWidth === 0 && c.offsetHeight === 0) continue
+          minL = Math.min(minL, c.offsetLeft + padL)
+          maxR = Math.max(maxR, c.offsetLeft + c.offsetWidth - padR)
+        }
+        return Math.max(m, maxR > minL ? maxR - minL : 0)
+      }, 0),
       nameSingleLineAll: nameEls.every((e) => e.offsetHeight <= lineHeight * 1.5),
       nameCharsVisibleInBox: nameCharEls.every((e) => {
-        const r = e.getBoundingClientRect()
+        const rg = document.createRange()
+        rg.selectNodeContents(e)
+        const r = rg.getBoundingClientRect()
         return (
           r.left >= textRect.left - 2 &&
           r.right <= textRect.right + 2 &&

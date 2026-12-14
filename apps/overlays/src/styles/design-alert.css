@@ -48,7 +48,9 @@
   flex-direction: row-reverse;
   text-align: right;
 }
-.fa.lay-text .fa-media {
+.fa.lay-text .fa-media,
+.fa.no-media .fa-media,
+.fa-media[hidden] {
   display: none;
 }
 .fa.lay-over,
@@ -170,10 +172,81 @@
   padding: 16px 26px 18px;
   border-radius: 16px;
 }
+.fa-ol {
+  position: absolute;
+  inset: 0;
+  padding: inherit;
+  pointer-events: none;
+  z-index: 0;
+}
+.fa[data-ol-copy='1'] .fa-title,
+.fa[data-ol-copy='1'] .fa-body {
+  position: relative;
+  z-index: 1;
+  -webkit-text-stroke: 0;
+  paint-order: normal;
+}
+.fa[data-ol-copy='1'] .fa-title-ol,
+.fa[data-ol-copy='1'] .fa-body-ol {
+  -webkit-text-stroke: 0;
+  paint-order: normal;
+}
+/* Preview only: DesignStage sets --fc-preview-scale on the host (absent on stream).
+   A radius under ~1.3 screen pixels looks faint/grey on some sides on a 1x screen as letters
+   move, so it is lifted 70% of the way toward 1.5 screen px (the slider steps stay different).
+   Once the real radius reaches that floor, and on stream (no variable), --r is exactly
+   --ol * 0.5 / --ol * 0.25, so the preview shows the real width. */
+.fa[data-ol-copy='1'] .fa-title-ol,
+.fa[data-g][data-ol='1']:not([data-ol-copy='1']) .fa-title {
+  --r: calc(
+    var(--ol) * 0.5 +
+      max(
+        0px,
+        (1.5px / (var(--fc-preview-scale, 9999) * var(--fa-stage-scale, 1)) - var(--ol) * 0.5) * 0.7
+      )
+  );
+}
+.fa[data-ol-copy='1'] .fa-body-ol,
+.fa[data-g][data-ol='1']:not([data-ol-copy='1']) .fa-body {
+  --r: calc(
+    var(--ol) * 0.25 +
+      max(
+        0px,
+        (1.5px / (var(--fc-preview-scale, 9999) * var(--fa-stage-scale, 1)) - var(--ol) * 0.25) *
+          0.7
+      )
+  );
+}
+.fa[data-ol-copy='1'] .fa-title-ol,
+.fa[data-ol-copy='1'] .fa-body-ol,
+.fa[data-g][data-ol='1']:not([data-ol-copy='1']) .fa-title,
+.fa[data-g][data-ol='1']:not([data-ol-copy='1']) .fa-body {
+  --a: calc(var(--r) * 0.9239);
+  --b: calc(var(--r) * 0.7071);
+  --d: calc(var(--r) * 0.3827);
+  --g-ol:
+    var(--r) 0 0 var(--olc), var(--a) var(--d) 0 var(--olc), var(--b) var(--b) 0 var(--olc),
+    var(--d) var(--a) 0 var(--olc), 0 var(--r) 0 var(--olc),
+    calc(var(--d) * -1) var(--a) 0 var(--olc), calc(var(--b) * -1) var(--b) 0 var(--olc),
+    calc(var(--a) * -1) var(--d) 0 var(--olc), calc(var(--r) * -1) 0 0 var(--olc),
+    calc(var(--a) * -1) calc(var(--d) * -1) 0 var(--olc),
+    calc(var(--b) * -1) calc(var(--b) * -1) 0 var(--olc),
+    calc(var(--d) * -1) calc(var(--a) * -1) 0 var(--olc), 0 calc(var(--r) * -1) 0 var(--olc),
+    var(--d) calc(var(--a) * -1) 0 var(--olc), var(--b) calc(var(--b) * -1) 0 var(--olc),
+    var(--a) calc(var(--d) * -1) 0 var(--olc);
+  text-shadow: var(--g-ol);
+}
+.fa[data-ol-copy='1'][data-sh] .fa-title-ol,
+.fa[data-ol-copy='1'][data-sh] .fa-body-ol,
+.fa[data-g][data-ol='1']:not([data-ol-copy='1'])[data-sh] .fa-title,
+.fa[data-g][data-ol='1']:not([data-ol-copy='1'])[data-sh] .fa-body {
+  text-shadow: var(--g-ol), var(--g-sh);
+}
 .plate .fa-text {
   background: var(--plate);
 }
-.fa-title {
+.fa-title,
+.fa-title-ol {
   font-size: var(--tfs, var(--fs));
   font-weight: var(--fw);
   line-height: 1.08;
@@ -184,13 +257,16 @@
   -webkit-text-stroke: var(--ol) var(--olc);
   paint-order: stroke fill;
 }
-.up .fa-title {
+.up .fa-title,
+.up .fa-title-ol {
   text-transform: uppercase;
 }
-.it .fa-title {
+.it .fa-title,
+.it .fa-title-ol {
   font-style: italic;
 }
-.fa-body {
+.fa-body,
+.fa-body-ol {
   margin-top: 8px;
   font-size: calc(var(--fs) * 0.5);
   font-weight: 500;
@@ -201,43 +277,74 @@
   -webkit-text-stroke: calc(var(--ol) * 0.5) var(--olc);
   paint-order: stroke fill;
 }
-.fa-body:empty {
+.fa-body:empty,
+.fa-body-ol:empty {
   display: none;
 }
-.wc {
+/* When outlined via the separate .fa-ol copy, .fa-body must stay opaque so .fa-body-ol never
+   bleeds through its fill. */
+.fa[data-ol-copy='1'] .fa-body {
+  opacity: 1;
+}
+/* Overflow room on .fa-body/.fa-body-ol when it fades on its own WKWebView layer (skipped for
+   custom-CSS designs, which may override margin-top/padding on .fa-body). */
+.fa:not([data-custom='1']) .fa-body,
+.fa:not([data-custom='1']) .fa-body-ol {
+  --body-px: calc(0.45em + max(10px, var(--sh-room, 0px)));
+  --body-py: calc(0.45em + max(10px, var(--sh-room, 0px)));
+  padding: var(--body-py) var(--body-px);
+  margin: calc(8px - var(--body-py)) calc(var(--body-px) * -1) calc(var(--body-py) * -1);
+}
+.wc,
+.wc-ol {
   display: inline-block;
   max-width: 100%;
   white-space: nowrap;
 }
-.wc > .w:not([data-name='1']) {
+.wc > .w:not([data-name='1']),
+.wc-ol > .w-ol:not([data-ol-name='1']) {
   white-space: normal;
 }
-.w {
+.w,
+.w-ol {
   display: inline-block;
   /* One word per box, so it stays whole; only a word wider than the card on its own
      wraps inside instead of running off the alert. */
   max-width: 100%;
   overflow-wrap: anywhere;
 }
-.w[data-name='1'] {
+.w[data-name='1'],
+.w-ol[data-ol-name='1'] {
   white-space: nowrap;
   overflow-wrap: normal;
 }
 .fa-title[data-wrap-name='1'] .w[data-name='1'],
-.fa-title[data-wrap-name='1'] .wc {
+.fa-title[data-wrap-name='1'] .wc,
+.fa-title-ol[data-wrap-name='1'] .w-ol[data-ol-name='1'],
+.fa-title-ol[data-wrap-name='1'] .wc-ol {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.fa-title[data-wrap-name='1'] .ch {
+.fa-title[data-wrap-name='1'] .ch,
+.fa-title-ol[data-wrap-name='1'] .ch-ol {
   white-space: normal;
   overflow-wrap: anywhere;
-  max-width: 100%;
+  max-width: calc(100% + var(--ch-px, 0px) * 2);
 }
-.ch {
+/* WKWebView clips each animated .ch/.ch-ol composited layer at its border box: symmetric padding
+   plus equal negative margin gives room for descenders, italic/script overhangs, outline radius
+   and glow/shadow without moving layout, wrapping, kerning or 50% transform-origin. */
+.ch,
+.ch-ol {
+  --ch-px: calc(0.5em + max(12px, var(--sh-room, 0px)));
+  --ch-py: calc(0.5em + max(12px, var(--sh-room, 0px)));
   display: inline-block;
   white-space: pre;
+  padding: var(--ch-py) var(--ch-px);
+  margin: calc(var(--ch-py) * -1) calc(var(--ch-px) * -1);
 }
-.hl {
+.hl,
+.hl-ol {
   color: var(--hl);
 }
 
@@ -330,6 +437,12 @@
   height: 22px;
   inset: auto;
 }
+.fa-divider-ol {
+  height: 22px;
+  margin: 10px 4px 0;
+  visibility: hidden;
+  pointer-events: none;
+}
 
 /* ---------------------------------------------------------------- frames
    A look still names a frame (plate, neon, comic ...: the field is part of the saved design and of
@@ -338,7 +451,7 @@
    styles looked bad). What is left is the plate behind the words (`.plate`, from the look's
    "Background plate" switch) and "Text only" below. */
 /* Text only. */
-.f-none .fa-text {
+.f-none:not(.plate) .fa-text {
   background: none;
 }
 
@@ -521,6 +634,7 @@
   content: attr(data-halo) / '';
   position: absolute;
   inset: 0;
+  padding: inherit;
   color: transparent;
   text-shadow:
     0 0 0.28em var(--fa-halo, currentColor),

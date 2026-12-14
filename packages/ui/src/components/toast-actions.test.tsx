@@ -81,6 +81,7 @@ describe('toast action buttons', () => {
     document.body.innerHTML = ''
     resetPreviewOverlayRegistry()
     vi.useRealTimers()
+    vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
 
@@ -279,5 +280,203 @@ describe('toast action buttons', () => {
     await flushMicrotasks()
     expect(actionButton('Sync').disabled).toBe(false)
     expect(actionButton('Sync').getAttribute('aria-busy')).toBeNull()
+  })
+
+  it('Finding 13: does not freeze lifted toasts after right-click contextmenu or outside-window pointer release', async () => {
+    await mountToaster()
+    const toasterEl = host!.querySelector<HTMLElement>('[aria-label="Notifications"]')!
+    const btn = document.body.appendChild(document.createElement('button'))
+    btn.type = 'button'
+    btn.textContent = 'Target'
+    btn.getBoundingClientRect = () =>
+      ({
+        top: 700,
+        right: 1200,
+        bottom: 750,
+        left: 900,
+        width: 300,
+        height: 50,
+        x: 900,
+        y: 700,
+        toJSON: () => {},
+      }) as DOMRect
+    toasterEl.getBoundingClientRect = () => {
+      const avoid = parseFloat(toasterEl.style.getPropertyValue('--fc-toast-avoid') || '0') || 0
+      return {
+        top: 690 - avoid,
+        right: 1260,
+        bottom: 750 - avoid,
+        left: 880,
+        width: 380,
+        height: 60,
+        x: 880,
+        y: 690 - avoid,
+        toJSON: () => {},
+      } as DOMRect
+    }
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) =>
+      window.setTimeout(() => cb(0), 16),
+    )
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => window.clearTimeout(id))
+
+    await act(async () => {
+      btn.focus()
+      toast({ tone: 'info', message: 'Saved.', duration: null })
+      vi.advanceTimersByTime(20)
+    })
+    expect(parseFloat(toasterEl.style.getPropertyValue('--fc-toast-avoid') || '0')).toBeGreaterThan(
+      0,
+    )
+
+    // Right-click (button: 2) followed by contextmenu and blur of target must allow toast to drop back down.
+    await act(async () => {
+      const pd = new Event('pointerdown', { bubbles: true })
+      Object.defineProperty(pd, 'button', { value: 2 })
+      window.dispatchEvent(pd)
+      window.dispatchEvent(new Event('contextmenu', { bubbles: true }))
+      btn.blur()
+      document.dispatchEvent(new Event('focusout', { bubbles: true }))
+      vi.advanceTimersByTime(20)
+    })
+    expect(toasterEl.style.getPropertyValue('--fc-toast-avoid')).toBe('')
+
+    // Re-lift by focusing the overlapping button, press primary button, and release outside window (pointermove with buttons=0).
+    await act(async () => {
+      btn.focus()
+      document.dispatchEvent(new Event('focusin', { bubbles: true }))
+      vi.advanceTimersByTime(20)
+    })
+    expect(parseFloat(toasterEl.style.getPropertyValue('--fc-toast-avoid') || '0')).toBeGreaterThan(
+      0,
+    )
+
+    await act(async () => {
+      const pd0 = new Event('pointerdown', { bubbles: true })
+      Object.defineProperty(pd0, 'button', { value: 0 })
+      window.dispatchEvent(pd0)
+      btn.blur()
+      document.dispatchEvent(new Event('focusout', { bubbles: true }))
+      vi.advanceTimersByTime(20)
+      // Still frozen while primary button is held down.
+      expect(
+        parseFloat(toasterEl.style.getPropertyValue('--fc-toast-avoid') || '0'),
+      ).toBeGreaterThan(0)
+      const pm = new Event('pointermove', { bubbles: true })
+      Object.defineProperty(pm, 'buttons', { value: 0 })
+      window.dispatchEvent(pm)
+      vi.advanceTimersByTime(20)
+    })
+    expect(toasterEl.style.getPropertyValue('--fc-toast-avoid')).toBe('')
+  })
+
+  it('releases toast hold only for the pointerId that started it, while keeping window blur reset', async () => {
+    await mountToaster()
+    const toasterEl = host!.querySelector<HTMLElement>('[aria-label="Notifications"]')!
+    const btn = document.body.appendChild(document.createElement('button'))
+    btn.type = 'button'
+    btn.textContent = 'Target'
+    btn.getBoundingClientRect = () =>
+      ({
+        top: 700,
+        right: 1200,
+        bottom: 750,
+        left: 900,
+        width: 300,
+        height: 50,
+        x: 900,
+        y: 700,
+        toJSON: () => {},
+      }) as DOMRect
+    toasterEl.getBoundingClientRect = () => {
+      const avoid = parseFloat(toasterEl.style.getPropertyValue('--fc-toast-avoid') || '0') || 0
+      return {
+        top: 690 - avoid,
+        right: 1260,
+        bottom: 750 - avoid,
+        left: 880,
+        width: 380,
+        height: 60,
+        x: 880,
+        y: 690 - avoid,
+        toJSON: () => {},
+      } as DOMRect
+    }
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) =>
+      window.setTimeout(() => cb(0), 16),
+    )
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => window.clearTimeout(id))
+
+    const pointerEvt = (
+      type: string,
+      props: { button?: number; buttons?: number; pointerId?: number },
+    ) => {
+      const ev = new Event(type, { bubbles: true })
+      for (const [k, v] of Object.entries(props)) {
+        Object.defineProperty(ev, k, { value: v })
+      }
+      return ev
+    }
+
+    const liftAndHold = async (pointerId: number) => {
+      await act(async () => {
+        btn.focus()
+        toast({ tone: 'info', message: 'Saved.', duration: null })
+        vi.advanceTimersByTime(20)
+      })
+      expect(
+        parseFloat(toasterEl.style.getPropertyValue('--fc-toast-avoid') || '0'),
+      ).toBeGreaterThan(0)
+      await act(async () => {
+        window.dispatchEvent(pointerEvt('pointerdown', { button: 0, pointerId }))
+        btn.blur()
+        document.dispatchEvent(new Event('focusout', { bubbles: true }))
+        vi.advanceTimersByTime(20)
+      })
+      expect(
+        parseFloat(toasterEl.style.getPropertyValue('--fc-toast-avoid') || '0'),
+      ).toBeGreaterThan(0)
+    }
+
+    // Hold started by pointerId 1: unpressed pen move/up/cancel from pointerId 2 must NOT clear hold.
+    await liftAndHold(1)
+    await act(async () => {
+      window.dispatchEvent(pointerEvt('pointermove', { pointerId: 2, buttons: 0 }))
+      window.dispatchEvent(pointerEvt('pointerup', { pointerId: 2 }))
+      window.dispatchEvent(pointerEvt('pointercancel', { pointerId: 2 }))
+      vi.advanceTimersByTime(20)
+    })
+    expect(parseFloat(toasterEl.style.getPropertyValue('--fc-toast-avoid') || '0')).toBeGreaterThan(
+      0,
+    )
+
+    // Matching pointerId 1 pointerup releases the hold.
+    await act(async () => {
+      window.dispatchEvent(pointerEvt('pointerup', { pointerId: 1 }))
+      vi.advanceTimersByTime(20)
+    })
+    expect(toasterEl.style.getPropertyValue('--fc-toast-avoid')).toBe('')
+
+    // Hold started by pointerId 0 (falsy numeric ID): pointerId 2 cannot clear it, pointerId 0 zero-button move recovers it.
+    await liftAndHold(0)
+    await act(async () => {
+      window.dispatchEvent(pointerEvt('pointermove', { pointerId: 2, buttons: 0 }))
+      vi.advanceTimersByTime(20)
+    })
+    expect(parseFloat(toasterEl.style.getPropertyValue('--fc-toast-avoid') || '0')).toBeGreaterThan(
+      0,
+    )
+    await act(async () => {
+      window.dispatchEvent(pointerEvt('pointermove', { pointerId: 0, buttons: 0 }))
+      vi.advanceTimersByTime(20)
+    })
+    expect(toasterEl.style.getPropertyValue('--fc-toast-avoid')).toBe('')
+
+    // Window blur still clears the hold regardless of pointerId.
+    await liftAndHold(5)
+    await act(async () => {
+      window.dispatchEvent(new Event('blur'))
+      vi.advanceTimersByTime(20)
+    })
+    expect(toasterEl.style.getPropertyValue('--fc-toast-avoid')).toBe('')
   })
 })

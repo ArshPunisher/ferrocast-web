@@ -16,39 +16,28 @@
   gap: calc(var(--u) * var(--gap, 8));
 }
 .fa[data-g] .fa-text {
-  padding: 0 calc(var(--u) * 20);
   max-width: var(--tw, calc(var(--u) * 1860));
+}
+.fa[data-g]:not(.plate) .fa-text {
+  padding: 0 calc(var(--u) * 20);
   border-radius: 0;
   background: none;
 }
 .fa[data-g^='sparky'] .fa-text {
   max-width: var(--tw, calc(var(--u) * 1800));
 }
-/* A thin, soft dark outline behind the whole headline, drawn on the finished words (filters on
-   the block), so one letter's outline never paints over its neighbour's fill. It is sized from the
-   words' own font size (`--hr`, em-based), not in fixed pixels: the card grows and shrinks with
-   its size setting, and a fixed hair of an outline went thin on the larger cards, so pale words
-   (white, the event's light blue or yellow) vanished on a white or light backdrop. Four crisp
-   shadows make the outline (slightly see-through, so its edge is soft, not a black rim), and one
-   faint shadow under it lifts the words off a busy scene. Streamlabs' own alerts are the model:
-   clean white words, a thin line round them, no halo. */
+/* One outline on character alerts, driven solely by look.outline (--ol) and colors.outline
+   (--olc). Drawn via 16-direction text-shadow in design-alert.css (on the .fa-ol copy when
+   no custom CSS is present, or directly on .fa-title/.fa-body when custom CSS disables .fa-ol). */
 .fa[data-g] .fa-title,
-.fa[data-g] .fa-body {
-  text-shadow: none;
-  filter: drop-shadow(var(--hr) 0 0 rgb(11 12 15 / 0.9))
-    drop-shadow(calc(var(--hr) * -1) 0 0 rgb(11 12 15 / 0.9))
-    drop-shadow(0 var(--hr) 0 rgb(11 12 15 / 0.9))
-    drop-shadow(0 calc(var(--hr) * -1) 0 rgb(11 12 15 / 0.9))
-    drop-shadow(0 calc(var(--hr) * 0.5) calc(var(--hr) * 1.6) rgb(11 12 15 / 0.32));
+.fa[data-g] .fa-body,
+.fa[data-g] .fa-title-ol,
+.fa[data-g] .fa-body-ol {
+  -webkit-text-stroke: 0;
+  paint-order: normal;
 }
-.fa[data-g] .fa-title {
-  --hr: calc(var(--tfs, var(--fs)) * 0.03);
-}
-.fa[data-g] .fa-body {
-  /* The message is small (half the headline), so its outline is relatively a little thicker. */
-  --hr: calc(var(--fs) * 0.024);
-}
-.fa[data-g] .fa-title {
+.fa[data-g] .fa-title,
+.fa[data-g] .fa-title-ol {
   line-height: 1.2;
 }
 .fa[data-g] .fa-media {
@@ -58,6 +47,13 @@
   border-radius: 0;
   background: none;
   display: block;
+}
+.fa.lay-over[data-g] .fa-media {
+  min-width: 0;
+  min-height: 0;
+  width: min(260px, 100%);
+  justify-self: center;
+  align-self: center;
 }
 
 /* ---------------------------------------------------------------- side layouts
@@ -114,19 +110,50 @@
     calc(var(--td, 420ms) + var(--i, 0) * 22ms),
     calc(var(--td, 420ms) + 800ms + var(--i, 0) * var(--lstag, 60ms));
 }
-.fa[data-g]:not(.g-on) .ch {
+.fa[data-g] .ch-ol {
+  animation:
+    l-in-ol 560ms cubic-bezier(0.23, 1, 0.32, 1) both,
+    var(--lname, l-wave) var(--lper, 3.2s) ease-in-out infinite;
+  animation-delay:
+    calc(var(--td, 420ms) + var(--i, 0) * 22ms),
+    calc(var(--td, 420ms) + 800ms + var(--i, 0) * var(--lstag, 60ms));
+}
+.fa[data-g]:not(.g-on) .ch,
+.fa[data-g]:not(.g-on) .ch-ol {
   animation-play-state: paused !important;
 }
-.low .fa[data-g] .ch {
+.low .fa[data-g] .ch,
+.low .fa[data-g] .ch-ol {
   animation: none !important;
 }
 @keyframes l-in {
-  from {
+  0% {
     opacity: 0;
     translate: 0 calc(var(--u) * 24);
     scale: 0.94;
   }
-  to {
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+@keyframes l-in-ol {
+  0% {
+    opacity: 0;
+    translate: 0 calc(var(--u) * 24);
+    scale: 0.94;
+  }
+  18% {
+    opacity: 0;
+  }
+  36% {
+    opacity: 1;
+  }
+  100% {
     opacity: 1;
     translate: 0 0;
     scale: 1;
@@ -138,7 +165,25 @@
     translate: 0 calc(var(--u) * 30);
     scale: 0.7;
   }
-  60% {
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+@keyframes l-in-pop-ol {
+  0% {
+    opacity: 0;
+    translate: 0 calc(var(--u) * 30);
+    scale: 0.7;
+  }
+  18% {
+    opacity: 0;
+  }
+  36% {
     opacity: 1;
   }
   100% {
@@ -148,12 +193,33 @@
   }
 }
 @keyframes l-in-s4 {
-  from {
+  0% {
     opacity: 0;
     translate: calc(var(--u) * -70) 0;
     scale: 0.7;
   }
-  to {
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+@keyframes l-in-s4-ol {
+  0% {
+    opacity: 0;
+    translate: calc(var(--u) * -70) 0;
+    scale: 0.7;
+  }
+  18% {
+    opacity: 0;
+  }
+  36% {
+    opacity: 1;
+  }
+  100% {
     opacity: 1;
     translate: 0 0;
     scale: 1;
@@ -246,6 +312,9 @@
 .fa[data-g='spark-burst'] .ch {
   animation-name: l-in-pop, l-pop2;
 }
+.fa[data-g='spark-burst'] .ch-ol {
+  animation-name: l-in-pop-ol, l-pop2;
+}
 .fa[data-g='spark-glow'] {
   --td: 200ms;
   --lstag: 90ms;
@@ -259,7 +328,8 @@
   --lname: l-wave4;
 }
 /* Split and snap: the letters ripple out from the middle. */
-.fa[data-g='spark-snap'] .ch {
+.fa[data-g='spark-snap'] .ch,
+.fa[data-g='spark-snap'] .ch-ol {
   animation-delay:
     calc(var(--td) + var(--i, 0) * 22ms), calc(var(--td) + 800ms + var(--c, 0) * var(--lstag));
 }
@@ -296,7 +366,55 @@
 }
 .fa[data-g='sparky-presents'] .ch {
   animation-name: l-in-s4, l-wave-s4;
-  animation-delay: calc(var(--td) + var(--i, 0) * 24ms), calc(1100ms + var(--i, 0) * var(--lstag));
+  animation-delay:
+    calc(var(--td) + var(--i, 0) * 24ms), calc(var(--td) + 580ms + var(--i, 0) * var(--lstag));
+}
+.fa[data-g='sparky-presents'] .ch-ol {
+  animation-name: l-in-s4-ol, l-wave-s4;
+  animation-delay:
+    calc(var(--td) + var(--i, 0) * 24ms), calc(var(--td) + 580ms + var(--i, 0) * var(--lstag));
+}
+/* Text effect chosen: drop CSS l-in so WAAPI owns the entrance, keep the wave unless replaced. */
+.fa[data-g][data-g-text='1'] .ch,
+.fa[data-g][data-g-text='1'] .ch-ol {
+  animation: var(--lname, l-wave) var(--lper, 3.2s) ease-in-out infinite;
+  animation-delay: calc(var(--td, 420ms) + 800ms + var(--i, 0) * var(--lstag, 60ms));
+}
+.fa[data-g='spark-snap'][data-g-text='1'] .ch,
+.fa[data-g='spark-snap'][data-g-text='1'] .ch-ol {
+  animation-delay: calc(var(--td, 640ms) + 800ms + var(--c, 0) * var(--lstag, 60ms));
+}
+.fa[data-g='sparky-presents'][data-g-text='1'] .ch,
+.fa[data-g='sparky-presents'][data-g-text='1'] .ch-ol {
+  animation-delay: calc(var(--td, 520ms) + 580ms + var(--i, 0) * var(--lstag));
+}
+/* Letter loop chosen: drop CSS l-wave so WAAPI owns the loop, keep l-in unless replaced. */
+.fa[data-g][data-g-loop='1'] .ch {
+  animation: l-in 560ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation-delay: calc(var(--td, 420ms) + var(--i, 0) * 22ms);
+}
+.fa[data-g][data-g-loop='1'] .ch-ol {
+  animation: l-in-ol 560ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation-delay: calc(var(--td, 420ms) + var(--i, 0) * 22ms);
+}
+.fa[data-g='spark-burst'][data-g-loop='1'] .ch {
+  animation-name: l-in-pop;
+}
+.fa[data-g='spark-burst'][data-g-loop='1'] .ch-ol {
+  animation-name: l-in-pop-ol;
+}
+.fa[data-g='sparky-presents'][data-g-loop='1'] .ch {
+  animation-name: l-in-s4;
+  animation-delay: calc(var(--td, 520ms) + var(--i, 0) * 24ms);
+}
+.fa[data-g='sparky-presents'][data-g-loop='1'] .ch-ol {
+  animation-name: l-in-s4-ol;
+  animation-delay: calc(var(--td, 520ms) + var(--i, 0) * 24ms);
+}
+/* Both Text effect and Letter loop chosen: WAAPI drives all letter motion. */
+.fa[data-g][data-g-text='1'][data-g-loop='1'] .ch,
+.fa[data-g][data-g-text='1'][data-g-loop='1'] .ch-ol {
+  animation: none;
 }
 
 /* ---------------------------------------------------------------- the character root */
@@ -339,10 +457,38 @@
   position: absolute;
   inset: 0;
 }
-.fa-graphic[data-g^='spark-'] .g-in > div:first-child,
-.fa-graphic[data-g^='spark-'] .g-in > div:first-child svg {
+.fa-graphic[data-g^='spark-'] .g-in > div:first-child {
+  position: relative;
   width: 100%;
   height: 100%;
+}
+.fa-graphic[data-g='spark-buddy'] .g-in > div:first-child svg {
+  position: absolute;
+  left: -14.2857%;
+  top: -57.1429%;
+  width: 128.5714%;
+  height: 164.2857%;
+}
+.fa-graphic[data-g='spark-burst'] .g-in > div:first-child svg {
+  position: absolute;
+  left: -14.7059%;
+  top: -14.7059%;
+  width: 129.4118%;
+  height: 129.4118%;
+}
+.fa-graphic[data-g='spark-glow'] .g-in > div:first-child svg {
+  position: absolute;
+  left: -4.5455%;
+  top: -4.5455%;
+  width: 109.0909%;
+  height: 109.0909%;
+}
+.fa-graphic[data-g='spark-snap'] .g-in > div:first-child svg {
+  position: absolute;
+  left: -25%;
+  top: -35.7143%;
+  width: 150%;
+  height: 185.7143%;
 }
 .mk-f {
   fill: var(--ink);
@@ -1139,12 +1285,17 @@
   --T: 3.6s;
   --ld: 620ms;
 }
-.fa-graphic[data-g^='sparky'] svg.sk {
-  width: 100%;
-  height: auto;
-}
-.fa-graphic[data-g^='sparky'] .g-in > div {
+.fa-graphic[data-g^='sparky']:not([data-g='sparky-peeks']) .g-in > div {
   position: relative;
+  width: 100%;
+  aspect-ratio: 220 / 240;
+}
+.fa-graphic[data-g^='sparky']:not([data-g='sparky-peeks']) svg.sk {
+  position: absolute;
+  left: -9.0909%;
+  top: -116.6667%;
+  width: 118.1818%;
+  height: 220.8333%;
 }
 
 /* ---------------------------------------------------------------- S1 Sparky cheers */
@@ -1384,6 +1535,7 @@
   bottom: calc(var(--u) * 14);
   left: calc(50% + (var(--x) - 56) * var(--u));
   width: calc(var(--u) * 112);
+  aspect-ratio: 220 / 240;
   animation: mini-run 1000ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
   animation-delay: calc(120ms + var(--k) * 70ms);
 }
@@ -1401,7 +1553,11 @@
   }
 }
 .mini svg.sk {
-  width: 100%;
+  position: absolute;
+  left: -9.0909%;
+  top: -116.6667%;
+  width: 118.1818%;
+  height: 220.8333%;
 }
 .mini:nth-child(even) {
   --ear: #33d4ff;
@@ -1476,14 +1632,17 @@
 .pk-clip svg.sk,
 .pk-hands {
   position: absolute;
-  left: 0;
-  top: 0;
-  width: 100%;
+  left: -9.0909%;
+  width: 118.1818%;
   height: auto;
   overflow: visible;
   display: block;
 }
+.pk-clip svg.sk {
+  top: -184.2105%;
+}
 .pk-hands {
+  top: -13.1579%;
   pointer-events: none;
 }
 .fa-graphic[data-g='sparky-peeks'] .sk-rise {
@@ -1551,9 +1710,13 @@
 }
 .fa[data-g='sparky-presents'] .fa-text {
   max-width: var(--tw, calc(var(--u) * 1300));
-  padding: 0;
+}
+.fa.lay-left[data-g='sparky-presents'] .fa-text {
   text-align: left;
   text-wrap: pretty;
+}
+.fa[data-g='sparky-presents']:not(.plate) .fa-text {
+  padding: 0;
 }
 .fa-graphic[data-g='sparky-presents'] {
   --T: 3.6s;

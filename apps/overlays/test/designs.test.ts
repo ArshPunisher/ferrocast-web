@@ -4,10 +4,13 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  DEFAULT_READABLE_SHADOW,
   EVENT_KEYS,
   SAMPLE_LINKS,
+  baseLook,
   intoUser,
   isBrandLayer,
+  newAlertDesign,
   previewAlert,
   resolveLayerItems,
   type Design,
@@ -198,9 +201,12 @@ describe('built-in alert designs', () => {
       duration_ms: 3000,
     }
     play(a)
-    vi.advanceTimersByTime(3000)
+    const outMs = a.design!.look.anim.out_ms
+    vi.advanceTimersByTime(3000 - outMs - 10)
     expect(sent.some((s) => s.includes('"finished"'))).toBe(false)
-    vi.advanceTimersByTime(a.design!.look.anim.out_ms + 5)
+    vi.advanceTimersByTime(20)
+    expect(sent.some((s) => s.includes('"finished"'))).toBe(false)
+    vi.advanceTimersByTime(outMs)
     expect(sent.some((s) => s.includes('"finished"'))).toBe(true)
     expect(deepAll(root, '.fa')).toHaveLength(0)
   })
@@ -753,5 +759,271 @@ describe('frames and layouts a design wasn’t drawn for', () => {
       }
       expect(foundCustom, `${d.id} renders custom links from My links`).toBe(true)
     }
+  })
+
+  it('draws preset shadows identically when shadow_style is absent across all four presets', () => {
+    const base = alertDesigns[0]!
+    const expectedPreset: Record<'none' | 'soft' | 'hard' | 'glow', string> = {
+      none: 'none',
+      soft: '0 2px 14px rgb(0 0 0 / 0.55)',
+      hard: '3px 3px 0 rgb(0 0 0 / 0.9)',
+      glow: '0 0 16px var(--hl), 0 0 2px var(--hl)',
+    }
+    for (const preset of ['none', 'soft', 'hard', 'glow'] as const) {
+      for (const outline of [0, 3]) {
+        const a = previewAlert(
+          {
+            ...structuredClone(base),
+            content: {
+              events: {
+                follow: {
+                  variations: [
+                    {
+                      id: 'v1',
+                      name: 'v1',
+                      condition: null,
+                      priority: 0,
+                      look: baseLook({ shadow: preset, outline }),
+                    },
+                  ],
+                },
+              },
+            },
+          },
+          'follow',
+          { id: `preset-${preset}-${outline}` },
+        )!
+        const card = buildDesignAlert(a, {
+          lowMotion: true,
+        }).host.shadowRoot!.querySelector<HTMLElement>('.fa')!
+        if (outline > 0) {
+          expect(card.style.getPropertyValue('--sh')).toBe('none')
+          expect(card.style.getPropertyValue('--g-sh')).toBe(
+            preset === 'none' ? '' : expectedPreset[preset],
+          )
+        } else {
+          expect(card.style.getPropertyValue('--sh')).toBe(expectedPreset[preset])
+          expect(card.style.getPropertyValue('--g-sh')).toBe('')
+        }
+        expect(card.style.getPropertyValue('--sh-room')).toBe('')
+        if (preset === 'none') {
+          expect(card.dataset.sh).toBeUndefined()
+        } else {
+          expect(card.dataset.sh).toBe(preset)
+        }
+      }
+    }
+  })
+
+  it('draws shadow_style via --sh/--g-sh, respects shadow: none, sanitizes inputs, and grows --sh-room only when needed', () => {
+    const mkCard = (lookPatch: Partial<ReturnType<typeof baseLook>>) => {
+      const d = newAlertDesign('ShadowTest', baseLook(lookPatch))
+      const a = previewAlert(d, 'follow', { id: `sh-${Math.random()}` })!
+      return buildDesignAlert(a, { lowMotion: true }).host.shadowRoot!.querySelector<HTMLElement>(
+        '.fa',
+      )!
+    }
+
+    // No outline copy: --sh gets the computed shadow; small reach does not set --sh-room.
+    const small = mkCard({
+      outline: 0,
+      shadow: 'soft',
+      shadow_style: { ...DEFAULT_READABLE_SHADOW },
+    })
+    expect(small.style.getPropertyValue('--sh')).toBe('0px 1.5px 5px rgb(0 0 0 / 1)')
+    expect(small.style.getPropertyValue('--g-sh')).toBe('')
+    expect(small.style.getPropertyValue('--sh-room')).toBe('')
+
+    // Outline copy (normal & character) and custom CSS: --g-sh / --sh carry shadow_style; large reach sets --sh-room.
+    const withOl = mkCard({
+      outline: 3,
+      shadow: 'hard',
+      shadow_style: { color: '#112233', opacity: 80, blur: 20, distance: 10, angle: 0 },
+    })
+    expect(withOl.style.getPropertyValue('--sh')).toBe('none')
+    expect(withOl.style.getPropertyValue('--g-sh')).toBe('10px 0px 20px rgb(17 34 51 / 0.8)')
+    expect(withOl.style.getPropertyValue('--sh-room')).toBe('30px')
+
+    const charWithOl = mkCard({
+      media: { kind: 'graphic', ref: null, graphic: 'sparky-peeks' },
+      outline: 3,
+      shadow: 'soft',
+      shadow_style: { color: '#ff0000', opacity: 50, blur: 12, distance: 4, angle: 180 },
+    })
+    expect(charWithOl.dataset.g).toBe('sparky-peeks')
+    expect(charWithOl.style.getPropertyValue('--g-sh')).toBe('-4px 0px 12px rgb(255 0 0 / 0.5)')
+    expect(charWithOl.style.getPropertyValue('--sh-room')).toBe('16px')
+
+    const customCss = mkCard({
+      outline: 3,
+      css: '.fa-title { letter-spacing: 0.04em; }',
+      shadow: 'soft',
+      shadow_style: { color: '#00ff00', opacity: 60, blur: 6, distance: 2, angle: 90 },
+    })
+    expect(customCss.dataset.custom).toBe('1')
+    expect(customCss.style.getPropertyValue('--sh')).toBe('0px 2px 6px rgb(0 255 0 / 0.6)')
+
+    // shadow: 'none' always means no shadow even when shadow_style is present.
+    const shadowNone = mkCard({
+      outline: 0,
+      shadow: 'none',
+      shadow_style: { color: '#ff0000', opacity: 100, blur: 30, distance: 30, angle: 45 },
+    })
+    expect(shadowNone.style.getPropertyValue('--sh')).toBe('none')
+    expect(shadowNone.style.getPropertyValue('--sh-room')).toBe('')
+    expect(shadowNone.dataset.sh).toBeUndefined()
+
+    // Malicious / out-of-range values are sanitized and clamped, never interpolated raw.
+    const unsafe = mkCard({
+      outline: 0,
+      shadow: 'soft',
+      shadow_style: {
+        color: 'red; background:url(https://evil.test)',
+        opacity: 999,
+        blur: 999,
+        distance: -50,
+        angle: 999,
+      },
+    })
+    expect(unsafe.style.getPropertyValue('--sh')).toBe('0px 0px 40px rgb(0 0 0 / 1)')
+    expect(unsafe.style.getPropertyValue('--sh')).not.toContain('evil')
+    expect(unsafe.style.getPropertyValue('--sh-room')).toBe('40px')
+  })
+
+  it('adds an invisible .fa-divider-ol spacer inside .fa-ol for branded divider alerts with outline, and omits it without outline', () => {
+    const mkBrandedDivider = (outline: number) => {
+      const a = previewAlert(alertDesigns[0]!, 'follow') as RenderedAlert
+      const look = a.design!.look
+      const built = buildDesignAlert(
+        {
+          ...a,
+          alert_id: `div-${outline}`,
+          image: null,
+          design: {
+            ...a.design!,
+            branded: true,
+            look: {
+              ...look,
+              brand: 'divider',
+              outline,
+              media: { kind: 'none', ref: null, graphic: null },
+            },
+          },
+        },
+        { lowMotion: false },
+      )
+      built.still()
+      return built
+    }
+
+    const withOl = mkBrandedDivider(3)
+    const sr3 = withOl.host.shadowRoot!
+    expect(sr3.querySelectorAll('.fa-divider')).toHaveLength(1)
+    expect(sr3.querySelectorAll('.fa-spark')).toHaveLength(1)
+    const olLayer = sr3.querySelector('.fa-ol')!
+    expect(olLayer.getAttribute('aria-hidden')).toBe('true')
+    const children = Array.from(olLayer.children).map((c) => c.className)
+    expect(children).toEqual(['fa-title-ol', 'fa-divider-ol', 'fa-body-ol'])
+    withOl.destroy()
+
+    const noOl = mkBrandedDivider(0)
+    const sr0 = noOl.host.shadowRoot!
+    expect(sr0.querySelectorAll('.fa-divider')).toHaveLength(1)
+    expect(sr0.querySelector('.fa-ol')).toBeNull()
+    expect(sr0.querySelector('.fa-divider-ol')).toBeNull()
+    noOl.destroy()
+  })
+
+  it('does not subtract media gap in name fitter when layout is left/right and media.kind is none', () => {
+    const base = previewAlert(alertDesigns[0]!, 'follow') as RenderedAlert
+    const look = base.design!.look
+    const built = buildDesignAlert(
+      {
+        ...base,
+        alert_id: 'no-media-gap',
+        title: 'MMMMMMMMMMMM',
+        design: {
+          ...base.design!,
+          title_parts: [{ text: 'MMMMMMMMMMMM', hl: true }],
+          look: {
+            ...look,
+            layout: 'left',
+            text_width: 'wide',
+            text_lines: 1,
+            font: { ...look.font, size: 70 },
+            media: { kind: 'none', ref: null, graphic: null },
+            title: '{name}',
+            css: '',
+          },
+        },
+      },
+      { lowMotion: false },
+    )
+    document.body.appendChild(built.host)
+    const sr = built.host.shadowRoot!
+    const stage = sr.querySelector<HTMLElement>('.fa-stage')!
+    const card = sr.querySelector<HTMLElement>('.fa')!
+    const text = sr.querySelector<HTMLElement>('.fa-text')!
+    const title = sr.querySelector<HTMLElement>('.fa-title')!
+    const media = sr.querySelector<HTMLElement>('.fa-media')!
+    expect(media.hidden).toBe(true)
+
+    // Mock layout metrics so applyTitleFit runs its DOM fitting loop in happy-dom.
+    vi.spyOn(stage, 'getBoundingClientRect').mockReturnValue({
+      width: 800,
+      height: 450,
+      top: 0,
+      left: 0,
+      right: 800,
+      bottom: 450,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    })
+    Object.defineProperty(stage, 'offsetWidth', { configurable: true, value: 800 })
+    Object.defineProperty(title, 'offsetHeight', { configurable: true, value: 60 })
+    Object.defineProperty(media, 'offsetWidth', { configurable: true, value: 180 })
+    // Override text maxWidth to equal card maxWidth (796) so only gap subtraction would shrink boxMaxW.
+    text.style.maxWidth = '796px'
+    card.style.maxWidth = '796px'
+    card.style.columnGap = '18px'
+
+    // If a name is 730px wide: with gap=0, contentMaxW ~ 796 - 52 - 1 = 743 (fits!);
+    // if gap=18 had been subtracted, contentMaxW ~ 725 (would fail and shrink font!).
+    const origGetCS = window.getComputedStyle
+    const csSpy = vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const cs = origGetCS.call(window, el, pseudo)
+      if (el instanceof HTMLElement && el.classList.contains('ch')) {
+        return new Proxy(cs, {
+          get(target, prop) {
+            if (prop === 'paddingLeft' || prop === 'paddingRight') return '0px'
+            if (prop === 'paddingTop' || prop === 'paddingBottom') return '0px'
+            const val = Reflect.get(target, prop, target)
+            return typeof val === 'function' ? val.bind(target) : val
+          },
+        })
+      }
+      return cs
+    })
+    const origQsa = title.querySelectorAll.bind(title)
+    vi.spyOn(title, 'querySelectorAll').mockImplementation(((sel: string) => {
+      const list = origQsa(sel)
+      if (sel === '.ch') {
+        list.forEach((node, idx) => {
+          const el = node as HTMLElement
+          Object.defineProperty(el, 'offsetLeft', { configurable: true, value: idx * 60 })
+          Object.defineProperty(el, 'offsetWidth', { configurable: true, value: 60 })
+          Object.defineProperty(el, 'offsetHeight', { configurable: true, value: 50 })
+          Object.defineProperty(el, 'offsetTop', { configurable: true, value: 0 })
+        })
+      }
+      return list
+    }) as typeof title.querySelectorAll)
+
+    built.still()
+    // 12 chars * 60px = 720px; with media.hidden=true, gap=0 so 720px <= contentMaxW (743px) -> no shrink!
+    expect(card.style.getPropertyValue('--tfs')).toBe('')
+    csSpy.mockRestore()
+    built.destroy()
   })
 })

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { strToU8 } from 'fflate'
-import { newAlertDesign } from '../src/design'
+import { baseLook, newAlertDesign } from '../src/design'
 import {
   FERRODESIGN_FIXED_MTIME,
   FERRODESIGN_FORMAT,
@@ -89,7 +89,7 @@ function stubTimezoneOffset(offsetMinutes: number): void {
 }
 
 function sampleAlert(id = 'pack-alert'): Design {
-  const base = newAlertDesign('Pack Alert')
+  const base = newAlertDesign('Pack Alert', baseLook())
   return { ...base, id }
 }
 

@@ -37,6 +37,7 @@ import { Particles } from './motion-fx'
 import { buildGraphic, graphicStyles } from './graphics'
 
 export type SwatchKind = 'in' | 'text' | 'loop' | 'out' | 'idle' | 'parts' | 'recipe'
+export type SwatchPriority = 'high' | 'normal'
 
 /**
  * How many swatches may play at once. The designer lists up to a dozen live tiles; each is a
@@ -46,29 +47,56 @@ export type SwatchKind = 'in' | 'text' | 'loop' | 'out' | 'idle' | 'parts' | 're
  * card, with Sparky still. With this many or fewer on screen nothing changes.
  */
 export const MAX_LIVE_SWATCHES = 4
-let liveNow = 0
-const turn: (() => void)[] = []
-function takeTurn(go: () => void): void {
-  if (liveNow < MAX_LIVE_SWATCHES) {
-    liveNow++
-    go()
-  } else turn.push(go)
+interface TurnEntry {
+  priority: SwatchPriority
+  go: () => void
 }
-function giveTurn(): void {
-  liveNow = Math.max(0, liveNow - 1)
-  const next = turn.shift()
-  if (next) {
-    liveNow++
-    next()
+interface PlayingEntry {
+  priority: SwatchPriority
+  preempt: () => void
+}
+const activePlaying: PlayingEntry[] = []
+const turn: TurnEntry[] = []
+function enqueue(entry: TurnEntry): void {
+  if (entry.priority === 'high') {
+    const firstNormal = turn.findIndex((t) => t.priority === 'normal')
+    if (firstNormal >= 0) turn.splice(firstNormal, 0, entry)
+    else turn.push(entry)
+    return
+  }
+  turn.push(entry)
+}
+function takeTurn(entry: TurnEntry): void {
+  if (activePlaying.length < MAX_LIVE_SWATCHES) {
+    entry.go()
+    return
+  }
+  if (entry.priority === 'high') {
+    const victimIdx = activePlaying.findIndex((p) => p.priority === 'normal')
+    if (victimIdx >= 0) {
+      const [victim] = activePlaying.splice(victimIdx, 1)
+      entry.go()
+      victim!.preempt()
+      return
+    }
+  }
+  enqueue(entry)
+}
+function giveTurn(entry: PlayingEntry): void {
+  const idx = activePlaying.indexOf(entry)
+  if (idx >= 0) activePlaying.splice(idx, 1)
+  while (activePlaying.length < MAX_LIVE_SWATCHES && turn.length > 0) {
+    const next = turn.shift()!
+    next.go()
   }
 }
-function leaveQueue(go: () => void): void {
-  const i = turn.indexOf(go)
+function leaveQueue(entry: TurnEntry): void {
+  const i = turn.indexOf(entry)
   if (i >= 0) turn.splice(i, 1)
 }
 /** For tests: how many swatches are playing, and how many wait. */
 export function swatchTurns(): { playing: number; waiting: number } {
-  return { playing: liveNow, waiting: turn.length }
+  return { playing: activePlaying.length, waiting: turn.length }
 }
 
 export interface MotionSwatch {
@@ -130,7 +158,7 @@ export function mountMotionSwatch(
   kind: SwatchKind,
   id: string,
   look: AlertLook,
-  opts: { name?: string; amount?: string } = {},
+  opts: { name?: string; amount?: string; priority?: SwatchPriority } = {},
 ): MotionSwatch {
   const host = el('div', 'fc-swatch')
   host.style.cssText = 'position:absolute;inset:0;border-radius:inherit;overflow:hidden'
@@ -322,27 +350,43 @@ export function mountMotionSwatch(
       // This round is over: rest on the finished card and let the next tile play.
       reset()
       sparky.classList.remove('on')
+      if (priority === 'high' && alive && turn[0]?.priority !== 'high') {
+        loop()
+        return
+      }
       giveBack()
       request()
     })
   }
 
   // The turn this tile holds (it plays one round), or is queued for.
+  const priority: SwatchPriority = opts.priority ?? 'normal'
   let holding = false
-  let queued: (() => void) | null = null
+  let queued: TurnEntry | null = null
+  let startTimer: ReturnType<typeof setTimeout> | null = null
+  const playingEntry: PlayingEntry = {
+    priority,
+    preempt() {
+      holding = false
+      reset()
+      sparky.classList.remove('on')
+      request()
+    },
+  }
   function request() {
     if (!alive || holding || queued) return
-    const go = () => {
-      queued = null
-      if (!alive) {
-        giveTurn()
-        return
-      }
-      holding = true
-      loop()
+    const entry: TurnEntry = {
+      priority,
+      go: () => {
+        queued = null
+        if (!alive) return
+        holding = true
+        activePlaying.push(playingEntry)
+        loop()
+      },
     }
-    queued = go
-    takeTurn(go)
+    queued = entry
+    takeTurn(entry)
   }
   function giveBack() {
     if (queued) {
@@ -351,7 +395,7 @@ export function mountMotionSwatch(
     }
     if (holding) {
       holding = false
-      giveTurn()
+      giveTurn(playingEntry)
     }
   }
 
@@ -359,16 +403,31 @@ export function mountMotionSwatch(
     start() {
       if (alive || reduced()) return
       alive = true
+      if (priority === 'high') {
+        request()
+        return
+      }
       // A small random start, so a column of swatches doesn't move in lockstep.
-      setTimeout(request, Math.random() * 400)
+      startTimer = setTimeout(() => {
+        startTimer = null
+        request()
+      }, Math.random() * 400)
     },
     stop() {
+      if (startTimer !== null) {
+        clearTimeout(startTimer)
+        startTimer = null
+      }
       alive = false
       giveBack()
       reset()
       sparky.classList.remove('on')
     },
     destroy() {
+      if (startTimer !== null) {
+        clearTimeout(startTimer)
+        startTimer = null
+      }
       alive = false
       giveBack()
       reset()

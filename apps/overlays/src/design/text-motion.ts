@@ -40,8 +40,9 @@ export function runQuickText(id: TextAnim, c: Ctx, d0: number): number {
   const ch = c.v.chars()
   const n = Math.max(1, ch.length)
   const frames: Step = [
-    { opacity: 0, transform: from },
-    { opacity: 1, transform: 'none' },
+    { opacity: 0, transform: from, offset: 0 },
+    { opacity: 1, offset: 0.2 },
+    { opacity: 1, transform: 'none', offset: 1 },
   ]
   const opts = { easing: EASE }
   if (id === 'word_rise') {

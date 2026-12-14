@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   FerroClient,
+  baseLook,
   isCatalogNotPublishedError,
   newAlertDesign,
   parseFerrocastStoreLink,
@@ -381,7 +382,7 @@ describe('cloud store contract fields (Slice 5)', () => {
   it('refuses installing core: true items and enforces pulled tombstone semantics', async () => {
     const { demo, store, client } = setup()
     const coreAlert: Design = {
-      ...newAlertDesign('Core Alert'),
+      ...newAlertDesign('Core Alert', baseLook()),
       id: 'builtin.core-test',
       built_in: true,
       branded: true,

@@ -673,7 +673,7 @@ export function motionPlan(
   let textAt: number
   if (opts.reduced) {
     // 1.0's low-motion entrance is always 200 ms (a fade, or nothing for None).
-    enter = isMotionIn(a.in) ? 240 : 200
+    enter = a.in === 'none' ? 0 : isMotionIn(a.in) ? 240 : 200
     hit = null
     textAt = enter * 0.35 + delayMs
   } else if (isMotionIn(a.in)) {
@@ -682,9 +682,9 @@ export function motionPlan(
     hit = t.hit / speed
     textAt = Math.max(0, t.hit - 40) / speed + delayMs
   } else {
-    enter = a.in_ms
+    enter = a.in === 'none' ? 0 : a.in_ms
     hit = null
-    textAt = a.in_ms * 0.35 + delayMs
+    textAt = enter * 0.35 + delayMs
   }
   const text = opts.reduced ? 0 : textLength(a.text, m, chars) / speed
   const exit = opts.reduced
@@ -695,7 +695,9 @@ export function motionPlan(
         : 200
     : isMotionOut(a.out)
       ? EXIT_MS[a.out] / speed
-      : a.out_ms
+      : a.out === 'none'
+        ? 0
+        : a.out_ms
   let delay = 0
   let beat: number | null = null
   // Only the motion designer's entrances have a hit to land on the beat; the simple ones
@@ -742,8 +744,18 @@ export const SIMPLE_OUT_MS = 450
  */
 export function withAnimChange(before: AlertLook, after: AlertLook): AlertLook {
   const anim = { ...after.anim }
-  if (isMotionIn(before.anim.in) && !isMotionIn(anim.in)) anim.in_ms = SIMPLE_IN_MS
-  if (isMotionOut(before.anim.out) && !isMotionOut(anim.out)) anim.out_ms = SIMPLE_OUT_MS
+  if (
+    !isMotionIn(anim.in) &&
+    anim.in !== 'none' &&
+    (isMotionIn(before.anim.in) || (before.anim.in === 'none' && anim.in_ms === 0))
+  )
+    anim.in_ms = SIMPLE_IN_MS
+  if (
+    !isMotionOut(anim.out) &&
+    anim.out !== 'none' &&
+    (isMotionOut(before.anim.out) || (before.anim.out === 'none' && anim.out_ms === 0))
+  )
+    anim.out_ms = SIMPLE_OUT_MS
   return withMotionTiming({ ...after, anim })
 }
 

@@ -48,6 +48,8 @@
   left: 0;
   top: 0;
   transform-origin: 0 0;
+  overflow: hidden;
+  contain: layout paint;
 }
 
 .fc-ov .fc-w {
@@ -150,6 +152,11 @@
  */
 .fc-ov .fc-w-alerts {
   contain: layout paint;
+}
+/* Alerts with no custom CSS/code may overflow the widget box (particles, hops, custom offsets),
+   clipped instead by .fc-ov-canvas; any custom CSS/code keeps paint containment on the box. */
+.fc-ov .fc-w-alerts.fc-alerts-unclipped {
+  contain: layout;
 }
 /* Page styles beat `:host` rules from inside the shadow root, so the host stays put. */
 .fc-ov .fc-alert-host {

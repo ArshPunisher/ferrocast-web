@@ -11,6 +11,14 @@ let host: HTMLDivElement
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   host = document.body.appendChild(document.createElement('div'))
+  // jsdom has no Web Animations; MotionPicker swatches call animate() from their start timers.
+  Element.prototype.animate ??= (() => ({
+    cancel: () => {},
+    finish: () => {},
+    pause: () => {},
+    play: () => {},
+    finished: Promise.resolve(),
+  })) as unknown as typeof Element.prototype.animate
 })
 afterEach(async () => {
   await act(async () => root?.unmount())

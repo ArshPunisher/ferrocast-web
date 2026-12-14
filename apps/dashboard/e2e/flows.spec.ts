@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { demo, open, pastSetupQuestions } from './helpers'
+import { demo, fault, open, pastSetupQuestions } from './helpers'
 
 test.describe('home', () => {
   test('shows connections, the queue, stats and recent events', async ({ page }) => {
@@ -209,18 +209,38 @@ test.describe('alerts', () => {
       .first()
       .click()
     await page.getByRole('tab', { name: 'Sound' }).click()
+    // If either client-rejected file reaches POST /api/v1/media, the 500 fault replaces its message.
+    await fault(page, {
+      path: '/api/v1/media',
+      method: 'POST',
+      status: 500,
+      message: 'Unexpected server upload attempt.',
+      times: 5,
+    })
     const input = page.locator('input[type=file]').first()
     await input.setInputFiles({
       name: 'long.mp3',
       mimeType: 'audio/mpeg',
       buffer: Buffer.alloc(5 * 1024 * 1024 + 10),
     })
+    await expect(page.getByText('Sounds can be up to 5 MB.')).toHaveCount(1)
     await expect(page.getByText('Sounds can be up to 5 MB.')).toBeVisible()
     await input.setInputFiles({
       name: 'tool.exe',
       mimeType: 'application/x-msdownload',
       buffer: Buffer.from('MZ'),
     })
+    await expect(page.getByText('Choose an MP3, OGG or WAV file instead.')).toHaveCount(1)
+    await expect(page.getByText('Choose an MP3, OGG or WAV file instead.')).toBeVisible()
+
+    // An unidentifiable file reaches the engine and surfaces its 415 message once.
+    await page.evaluate(() => window.__ferrocastDemo?.clearFaults())
+    await input.setInputFiles({
+      name: 'mystery.bin',
+      mimeType: '',
+      buffer: Buffer.from('MZ'),
+    })
+    await expect(page.getByText('That file type isn’t supported.')).toHaveCount(1)
     await expect(page.getByText('That file type isn’t supported.')).toBeVisible()
   })
 })

@@ -84,12 +84,24 @@ describe('CharacterGrid tile structure', () => {
     expect(group).toBeTruthy()
     const radios = [...group!.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
     expect(radios).toHaveLength(GRAPHIC_IDS.length)
+    expect(radios.map((r) => r.dataset.character)).toEqual([
+      'sparky-peeks',
+      'sparky-cheers',
+      'sparky-reacts',
+      'sparky-presents',
+      'spark-buddy',
+      'spark-burst',
+      'spark-glow',
+      'spark-snap',
+    ])
+    // All 8 character tiles render without an inner scroll container or clipped rows.
+    expect(host.querySelector('[data-character-scroll]')).toBeNull()
 
     for (const radio of radios) {
       const selected = radio.getAttribute('aria-checked') === 'true'
       const cardCls = tokens(radio)
       expect(cardCls).toContain('overflow-hidden')
-      expect(cardCls).toContain('rounded-[12px]')
+      expect(cardCls).toContain('rounded-[10px]')
       // The card itself uses ring-only edges (no border inset pushing the thumbnail inward).
       expect(cardCls.some((c) => c === 'border' || /^border-/.test(c))).toBe(false)
       if (selected) {
@@ -153,7 +165,9 @@ describe('CharacterGrid tile structure', () => {
 
     const first = host.querySelector<HTMLButtonElement>('[data-character="spark-buddy"]')!
     const thumbWrap = first.children[0] as HTMLElement
-    expect(thumbWrap.querySelector('figure')).toBeNull()
+    const fig = thumbWrap.querySelector('figure')
+    expect(fig).toBeTruthy()
+    expect(tokens(fig!)).toContain('border-0!')
     expect(
       tokens(thumbWrap).some((c) => /^border/.test(c) || /^ring/.test(c) || /^rounded/.test(c)),
     ).toBe(false)
@@ -161,7 +175,7 @@ describe('CharacterGrid tile structure', () => {
     await act(async () => {
       first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
     })
-    expect(onCharacter).toHaveBeenCalledWith(GRAPHIC_IDS[1])
+    expect(onCharacter).toHaveBeenCalledWith('spark-burst')
   })
 
   it('disables character radios and ignores clicks/arrows while builtinsLoading is true', async () => {
@@ -217,13 +231,22 @@ describe('CharacterGrid tile structure', () => {
       )
     })
 
+    const entranceTrigger = host.querySelector<HTMLButtonElement>(
+      '[data-testid="motion-in-trigger"]',
+    )!
+    expect(entranceTrigger).toBeTruthy()
+    await act(async () => {
+      entranceTrigger.click()
+    })
     const entranceRows = [
-      ...host.querySelectorAll<HTMLButtonElement>('#motion-sec-in > button[aria-pressed]'),
+      ...document.body.querySelectorAll<HTMLElement>(
+        '[data-testid="motion-in-listbox"] [role="option"]',
+      ),
     ]
-    expect(entranceRows).toHaveLength(MOTION_IN_PICK.length)
-    for (const btn of entranceRows) {
-      expect(btn.querySelector('figure')).toBeNull()
-      const swatch = btn.querySelector('span[aria-hidden="true"]')
+    expect(entranceRows.length).toBeGreaterThanOrEqual(MOTION_IN_PICK.length)
+    for (const row of entranceRows) {
+      expect(row.querySelector('figure')).toBeNull()
+      const swatch = row.querySelector('span[aria-hidden="true"]')
       expect(swatch).toBeTruthy()
       expect(tokens(swatch!).some((c) => /^ring/.test(c))).toBe(false)
     }

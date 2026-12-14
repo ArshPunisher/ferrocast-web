@@ -63,11 +63,16 @@ test.describe('alert editor layout', () => {
     await open(page, 'designer/builtin.sparky-peeks')
     const tabs = page.getByRole('tablist', { name: 'Inspector sections' }).getByRole('tab')
     await expect(tabs).toHaveText(['Look', 'Text', 'Motion', 'Sound', 'When', 'Advanced'])
-    // The colours that had a Style tab sit in Look; custom CSS sits in Advanced.
+    // The colours that had a Style tab sit in Look; custom CSS sits in Advanced; Text uses Font size (no S/M/L/XL).
     await tabs.nth(0).click()
-    await expect(page.getByText('Name and amount')).toBeVisible()
+    await expect(page.getByText('Name colour')).toBeVisible()
+    await expect(page.getByRole('switch', { name: 'Background plate' })).toHaveCount(0)
+    await tabs.nth(1).click()
+    await expect(page.getByRole('slider', { name: 'Font size' })).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'Font size value' })).toBeVisible()
+    await expect(page.getByRole('radiogroup', { name: 'Size' })).toHaveCount(0)
     await tabs.nth(5).click()
-    await expect(page.getByText('Custom CSS')).toBeVisible()
+    await expect(page.getByText('Custom CSS', { exact: true })).toBeVisible()
   })
 
   test('uses the whole page width, not a 1400px column', async ({ page }) => {

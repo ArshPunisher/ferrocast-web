@@ -638,7 +638,7 @@ describe('AlertDesigner: header Reset button and no built-in note', () => {
     })
     await flushTicks(80, () => !!host.querySelector('button[aria-label="Reset to default"]'))
 
-    expect(designsSpy).toHaveBeenCalledTimes(2)
+    expect(designsSpy.mock.calls.filter(([kind]) => kind === 'alert')).toHaveLength(2)
     expect(host.querySelector('[data-testid="alert-presets-retry"]')).toBeNull()
     expect(designName.isConnected).toBe(true)
     expect(host.querySelector<HTMLInputElement>('input[aria-label="Design name"]')!.value).toBe(
@@ -992,5 +992,327 @@ describe('AlertDesigner: save omission & key-order-independent dirty (regression
       args.some((a) => typeof a === 'string' && a.includes('unique "key" prop')),
     )
     expect(keyWarnings).toEqual([])
+  })
+})
+
+describe('AlertDesigner D4: Send to stream with a variation open', () => {
+  let root: Root | null = null
+  let engine: DemoEngine | null = null
+
+  beforeAll(() => {
+    if (!globalThis.ResizeObserver) {
+      globalThis.ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    }
+    if (typeof globalThis.matchMedia !== 'function') {
+      globalThis.matchMedia = (() => ({
+        matches: false,
+        media: '',
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      })) as unknown as typeof window.matchMedia
+    }
+  })
+
+  beforeEach(() => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0, setupDone: true, designs: BUILTINS })
+  })
+
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    engine?.dispose()
+    engine = null
+    document.body.innerHTML = ''
+    localStorage.clear()
+    useLive.setState({ conn: null, connectors: null, status: null, queue: null, resyncs: 0 })
+    vi.restoreAllMocks()
+  })
+
+  async function mountWithVariation(
+    eventKey: 'tip' | 'sub' | 'bits' | 'resub',
+    condition: NonNullable<
+      AlertDesign['content']['events']['tip']
+    >['variations'][number]['condition'],
+    variationName: string,
+  ) {
+    const client = new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
+    const base = newAlertDesign('Variation test', baseLook()) as AlertDesign
+    const evData = base.content.events[eventKey]!
+    const defVar = evData.variations[0]!
+    base.content.events[eventKey] = {
+      variations: [
+        {
+          ...defVar,
+          id: `${eventKey}-special`,
+          name: variationName,
+          condition,
+          priority: 10,
+        },
+        defVar,
+      ],
+    }
+    const created = (await client.createDesign(base)) as AlertDesign
+    useLive.setState({
+      conn: { mode: 'local', client, socket: () => null } as never,
+      status: await client.status(),
+      resyncs: 0,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <>
+          <AlertDesigner
+            design={created}
+            onSaved={() => {}}
+            onReload={async () => {}}
+            alerts={{
+              event: eventKey,
+              liveId: null,
+              adopt: async () => {},
+              apply: async () => {},
+              rules: await client.alertRules(),
+              onRules: () => {},
+              onRuleSaved: () => {},
+              media: [],
+            }}
+          />
+          <Toaster />
+        </>,
+      )
+    })
+    await flushTicks(60, () => !!button(host, 'Send to stream'))
+    // Select the special variation tab/button if not already selected.
+    const varBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes(variationName),
+    )
+    if (
+      varBtn &&
+      varBtn.getAttribute('aria-pressed') !== 'true' &&
+      varBtn.getAttribute('aria-selected') !== 'true'
+    ) {
+      await act(async () => varBtn.click())
+    }
+    return { client, host }
+  }
+
+  it('D4: sends matching amount when a matchable variation (Amount >= 1,000) is open without typing Test amount', async () => {
+    const { client, host } = await mountWithVariation(
+      'tip',
+      { type: 'amount_at_least', value: 1000, currency: null },
+      'Big tip',
+    )
+    const sendSpy = vi.spyOn(client, 'testAlert')
+    await flushTicks(20, () => button(host, 'Send to stream')?.disabled === false)
+    await act(async () => button(host, 'Send to stream')!.click())
+    await flushTicks(20, () => sendSpy.mock.calls.length > 0)
+
+    expect(sendSpy).toHaveBeenCalledTimes(1)
+    expect(sendSpy.mock.calls[0]![0]).toMatchObject({ kind: 'tip', amount: 1000 })
+  })
+
+  it('D4: tells the streamer plainly which look will play when the open variation condition cannot be met', async () => {
+    const { client, host } = await mountWithVariation(
+      'sub',
+      { type: 'tier_at_least', tier: 2 },
+      'Tier 2+ sub',
+    )
+    const sendSpy = vi.spyOn(client, 'testAlert')
+    await flushTicks(20, () => button(host, 'Send to stream')?.disabled === false)
+
+    // Plain notice naming the look that will actually play.
+    const notice = host.querySelector('[data-testid="stream-test-mismatch"]')
+    expect(notice?.textContent).toContain('Every sub')
+
+    await act(async () => button(host, 'Send to stream')!.click())
+    await flushTicks(20, () => sendSpy.mock.calls.length > 0)
+    await flushTicks(20, () => document.body.textContent?.includes('plays') ?? false)
+    const toastRegion = document.body.querySelector('[data-testid="toaster"], [role="status"], ol')
+    expect(document.body.textContent).toMatch(/plays .*Every sub/i)
+    void toastRegion
+  })
+
+  it('D4: preserves an explicitly entered Test amount and warns when it will play a different look', async () => {
+    const { client, host } = await mountWithVariation(
+      'tip',
+      { type: 'amount_at_least', value: 1000, currency: null },
+      'Big tip',
+    )
+    const amtInput = host.querySelector<HTMLInputElement>('input[aria-label="Test amount"]')!
+    await act(async () => typeInto(amtInput, '500'))
+
+    const notice = host.querySelector('[data-testid="stream-test-mismatch"]')
+    expect(notice?.textContent).toContain('Every tip')
+
+    const sendSpy = vi.spyOn(client, 'testAlert')
+    await flushTicks(20, () => button(host, 'Send to stream')?.disabled === false)
+    await act(async () => button(host, 'Send to stream')!.click())
+    await flushTicks(20, () => sendSpy.mock.calls.length > 0)
+
+    expect(sendSpy).toHaveBeenCalledTimes(1)
+    expect(sendSpy.mock.calls[0]![0]).toMatchObject({ kind: 'tip', amount: 500 })
+  })
+
+  it('D4: treats Test amount 0 as invalid (not empty), shows a field error, and refuses to send', async () => {
+    const { client, host } = await mountWithVariation(
+      'tip',
+      { type: 'amount_at_least', value: 1000, currency: null },
+      'Big tip',
+    )
+    const amtInput = host.querySelector<HTMLInputElement>('input[aria-label="Test amount"]')!
+    await act(async () => typeInto(amtInput, '0'))
+
+    expect(amtInput.getAttribute('aria-invalid')).toBe('true')
+    const err = host.querySelector('#test-amount-error')
+    expect(err?.getAttribute('role')).toBe('alert')
+    expect(err?.textContent).toMatch(/above 0/i)
+
+    const sendSpy = vi.spyOn(client, 'testAlert')
+    await flushTicks(20, () => button(host, 'Send to stream')?.disabled === false)
+    await act(async () => button(host, 'Send to stream')!.click())
+    await flushTicks(10)
+    expect(sendSpy).not.toHaveBeenCalled()
+
+    // Clearing back to empty restores auto-picking (null) and clears the error.
+    await act(async () => typeInto(amtInput, ''))
+    expect(amtInput.getAttribute('aria-invalid')).toBeNull()
+    expect(host.querySelector('#test-amount-error')).toBeNull()
+    await act(async () => button(host, 'Send to stream')!.click())
+    await flushTicks(20, () => sendSpy.mock.calls.length > 0)
+    expect(sendSpy).toHaveBeenCalledTimes(1)
+    expect(sendSpy.mock.calls[0]![0]).toMatchObject({ kind: 'tip', amount: 1000 })
+  })
+
+  it('D4: rejects unnormalisable bits (0.4) and resub (1) amounts with amountError and sends normalised whole bits on fallback', async () => {
+    // 0.4 bits rounds to 0 -> "Enter a whole number, 1 or more."
+    const { client: bitsClient, host: bitsHost } = await mountWithVariation(
+      'bits',
+      { type: 'amount_at_least', value: 500, currency: null },
+      'Big cheer',
+    )
+    const bitsInput = bitsHost.querySelector<HTMLInputElement>('input[aria-label="Test amount"]')!
+    await act(async () => typeInto(bitsInput, '0.4'))
+    expect(bitsInput.getAttribute('aria-invalid')).toBe('true')
+    expect(bitsHost.querySelector('#test-amount-error')?.textContent).toBe(
+      'Enter a whole number, 1 or more.',
+    )
+    const bitsSendSpy = vi.spyOn(bitsClient, 'testAlert')
+    await flushTicks(20, () => button(bitsHost, 'Send to stream')?.disabled === false)
+    await act(async () => button(bitsHost, 'Send to stream')!.click())
+    await flushTicks(10)
+    expect(bitsSendSpy).not.toHaveBeenCalled()
+
+    // 10.4 bits does not meet >= 500 (hits fallback path) and sends normalised 10, not 10.4.
+    await act(async () => typeInto(bitsInput, '10.4'))
+    expect(bitsHost.querySelector('#test-amount-error')).toBeNull()
+    await act(async () => button(bitsHost, 'Send to stream')!.click())
+    await flushTicks(20, () => bitsSendSpy.mock.calls.length > 0)
+    expect(bitsSendSpy).toHaveBeenCalledTimes(1)
+    expect(bitsSendSpy.mock.calls[0]![0]).toMatchObject({ kind: 'platform_gift', amount: 10 })
+
+    await act(async () => root?.unmount())
+    root = null
+    document.body.innerHTML = ''
+
+    // 1 month for resub -> "Enter 2 or more."
+    const { client: resubClient, host: resubHost } = await mountWithVariation(
+      'resub',
+      { type: 'months_at_least', months: 6 },
+      '6+ months',
+    )
+    const resubInput = resubHost.querySelector<HTMLInputElement>('input[aria-label="Test amount"]')!
+    await act(async () => typeInto(resubInput, '1'))
+    expect(resubInput.getAttribute('aria-invalid')).toBe('true')
+    expect(resubHost.querySelector('#test-amount-error')?.textContent).toBe('Enter 2 or more.')
+    const resubSendSpy = vi.spyOn(resubClient, 'testAlert')
+    await flushTicks(20, () => button(resubHost, 'Send to stream')?.disabled === false)
+    await act(async () => button(resubHost, 'Send to stream')!.click())
+    await flushTicks(10)
+    expect(resubSendSpy).not.toHaveBeenCalled()
+  })
+
+  it('D4: says "may play" instead of "will play" when matching looks share alerts by chance', async () => {
+    const client = new FerroClient({ base: engine!.base, token: DEMO_TOKEN, fetch: engine!.fetch })
+    const base = newAlertDesign('Weighted chance', baseLook()) as AlertDesign
+    const defVar = base.content.events.sub!.variations[0]!
+    base.content.events.sub = {
+      variations: [
+        {
+          ...defVar,
+          id: 'sub-tier2',
+          name: 'Tier 2+ sub',
+          condition: { type: 'tier_at_least', tier: 2 },
+          priority: 20,
+        },
+        {
+          ...defVar,
+          id: 'sub-chance-a',
+          name: 'Chance A',
+          condition: { type: 'platform_is', platform: 'twitch' },
+          priority: 10,
+          weight: 2,
+        },
+        {
+          ...defVar,
+          id: 'sub-chance-b',
+          name: 'Chance B',
+          condition: { type: 'platform_is', platform: 'twitch' },
+          priority: 10,
+          weight: 3,
+        },
+        defVar,
+      ],
+    }
+    const created = (await client.createDesign(base)) as AlertDesign
+    useLive.setState({
+      conn: { mode: 'local', client, socket: () => null } as never,
+      status: await client.status(),
+      resyncs: 0,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <>
+          <AlertDesigner
+            design={created}
+            onSaved={() => {}}
+            onReload={async () => {}}
+            alerts={{
+              event: 'sub',
+              liveId: null,
+              adopt: async () => {},
+              apply: async () => {},
+              rules: await client.alertRules(),
+              onRules: () => {},
+              onRuleSaved: () => {},
+              media: [],
+            }}
+          />
+          <Toaster />
+        </>,
+      )
+    })
+    await flushTicks(60, () => !!button(host, 'Send to stream'))
+    await flushTicks(20, () => button(host, 'Send to stream')?.disabled === false)
+
+    const notice = host.querySelector('[data-testid="stream-test-mismatch"]')
+    expect(notice?.textContent).toContain('may play')
+    expect(notice?.textContent).not.toContain('will play')
+    expect(notice?.textContent).toContain('Chance A')
+
+    const sendSpy = vi.spyOn(client, 'testAlert')
+    await act(async () => button(host, 'Send to stream')!.click())
+    await flushTicks(20, () => sendSpy.mock.calls.length > 0)
+    await flushTicks(20, () => document.body.textContent?.includes('may play') ?? false)
+    expect(document.body.textContent).toMatch(/may play .*Chance A/i)
   })
 })

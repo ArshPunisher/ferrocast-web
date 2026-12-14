@@ -3,7 +3,7 @@
 // mode with the real built-in catalogue.
 
 import { expect, test, type Page } from '@playwright/test'
-import { open } from './helpers'
+import { open, tabKey } from './helpers'
 
 /** Elements inside any open shadow root (the overlay renderer draws alerts there). */
 async function deepCount(page: Page, selector: string): Promise<number> {
@@ -190,7 +190,7 @@ test.describe('gallery', () => {
     // Sparky is still drawn on the stage (not the tip icon on a plain "Text only" alert).
     await expect.poll(() => deepCount(page, '.fa-graphic')).toBeGreaterThan(0)
     // The Look tab shows it as the picture, and it can be swapped for another character.
-    const picture = page.getByRole('radiogroup', { name: 'Picture' })
+    const picture = page.getByRole('radiogroup', { name: 'Image source' })
     await expect(picture.getByRole('radio', { name: 'Character' })).toBeChecked()
     // A grid of the eight characters, each a real thumbnail of the alert with it.
     const who = page.getByRole('radiogroup', { name: 'Character' })
@@ -203,8 +203,8 @@ test.describe('gallery', () => {
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
     await expect(picture.getByRole('radio', { name: 'Character' })).toBeChecked()
-    // Choosing the event art instead is allowed: the character goes.
-    await picture.getByText(/ art$/).click()
+    // Choosing the event icon instead is allowed: the character goes.
+    await picture.getByRole('radio', { name: 'Event icon' }).click()
     await expect.poll(() => deepCount(page, '.fa-graphic')).toBe(0)
     await expect(page.getByRole('radiogroup', { name: 'Character' })).toHaveCount(0)
   })
@@ -256,8 +256,12 @@ test.describe('designer', () => {
     await open(page, 'designer/builtin.sparky-peeks')
     // A motion pick is a change (the frame styles are gone: they were not worth a picker).
     await page.locator('#tab-motion').click()
-    const entrance = page.getByRole('button', { name: /^Entrance/ }).first()
-    await page.getByRole('button', { name: /^Bolt strike/ }).click()
+    const entrance = page.getByTestId('motion-in-trigger')
+    await entrance.click()
+    await page
+      .getByTestId('motion-in-listbox')
+      .getByRole('option', { name: /^Bolt strike/ })
+      .click()
     await expect(entrance).toContainText('Bolt strike')
     await page.keyboard.press('ControlOrMeta+z')
     await expect(entrance).not.toContainText('Bolt strike')
@@ -307,7 +311,11 @@ test.describe('designer', () => {
   test('leaving with unsaved changes asks first', async ({ page }) => {
     await open(page, 'designer/builtin.sparky-peeks')
     await page.locator('#tab-motion').click()
-    await page.getByRole('button', { name: /^Bolt strike/ }).click()
+    await page.getByTestId('motion-in-trigger').click()
+    await page
+      .getByTestId('motion-in-listbox')
+      .getByRole('option', { name: /^Bolt strike/ })
+      .click()
     await page.getByRole('link', { name: 'Designs', exact: true }).first().click()
     const ask = page.getByRole('dialog', { name: 'Save your design first?' })
     await expect(ask).toBeVisible()
@@ -503,10 +511,10 @@ test.describe('Designs cards, keyboard', () => {
       .first()
       .getByRole('button', { name: /^Customise/ })
     // The card's control covers the whole card; its ring is drawn inside it.
-    await page.keyboard.press('Tab')
+    await page.keyboard.press(tabKey(page))
     // Reach the card's button by keyboard (the Tab order is: filters, then each card).
     for (let i = 0; i < 60 && !(await button.evaluate((b) => b === document.activeElement)); i++)
-      await page.keyboard.press('Tab')
+      await page.keyboard.press(tabKey(page))
     await expect(button).toBeFocused()
     const shadow = await button.evaluate((b) => getComputedStyle(b).boxShadow)
     expect(shadow).not.toBe('none')

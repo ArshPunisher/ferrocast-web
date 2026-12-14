@@ -129,4 +129,32 @@ describe('motion swatches', () => {
     expect(root.querySelector('.fa-graphic')).toBeTruthy()
     sw.destroy()
   })
+
+  it('Finding 7: high-priority active swatches get a turn immediately ahead of normal background tiles and preempt when full', () => {
+    const bg = Array.from({ length: MAX_LIVE_SWATCHES + 2 }, () => mount('idle', 'breathe'))
+    for (const t of bg) t.sw.start()
+    vi.advanceTimersByTime(500)
+    expect(swatchTurns()).toEqual({ playing: MAX_LIVE_SWATCHES, waiting: 2 })
+
+    const activeBox = document.body.appendChild(document.createElement('div'))
+    const activeSw = mountMotionSwatch(activeBox, 'in', 'slam', looks(), { priority: 'high' })
+    const activeRoot = (activeBox.querySelector('.fc-swatch') as HTMLElement).shadowRoot!
+    activeSw.start()
+
+    // Starts immediately without waiting for the 400ms jitter or a 3.4s idle loop, keeping total playing at MAX_LIVE_SWATCHES.
+    expect(activeRoot.querySelector('.fa-graphic.on')).toBeTruthy()
+    expect(bg.filter((t) => t.root.querySelector('.fa-graphic.on')).length).toBe(
+      MAX_LIVE_SWATCHES - 1,
+    )
+    expect(swatchTurns().playing).toBe(MAX_LIVE_SWATCHES)
+
+    activeSw.stop()
+    expect(activeRoot.querySelector('.fa-graphic.on')).toBeNull()
+    expect(swatchTurns().playing).toBe(MAX_LIVE_SWATCHES)
+
+    activeSw.destroy()
+    activeBox.remove()
+    for (const t of bg) t.sw.destroy()
+    expect(swatchTurns()).toEqual({ playing: 0, waiting: 0 })
+  })
 })

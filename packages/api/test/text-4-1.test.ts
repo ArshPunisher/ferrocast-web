@@ -31,7 +31,7 @@ import {
 } from '../src'
 
 function alertWith(patch: { text?: string; text_loop?: TextLoop | undefined }): Design {
-  const d = newAlertDesign('Letters')
+  const d = newAlertDesign('Letters', baseLook())
   if (d.kind !== 'alert') throw new Error('not an alert')
   const anim = d.content.events.follow!.variations[0]!.look.anim
   if (patch.text) anim.text = patch.text as never
