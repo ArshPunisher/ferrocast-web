@@ -420,10 +420,8 @@ export function MediaPicker({
     }
   })
 
-  const showError = (message: string, toastHint?: string) => {
-    const combined = toastHint ? `${message} ${toastHint}` : message
-    setFeedback({ state: 'error', message: combined })
-    toast({ tone: 'error', message, ...(toastHint ? { hint: toastHint } : {}) })
+  const showError = (message: string, hint?: string) => {
+    setFeedback({ state: 'error', message: hint ? `${message} ${hint}` : message })
   }
 
   const handleSelectedFile = (f: File | undefined) => {
@@ -437,17 +435,14 @@ export function MediaPicker({
       )
       return
     }
+    const effectiveRaw = raw === 'application/octet-stream' ? '' : raw
     const fmt = formatForFile(f)
     const extFmt = formatByExt(ext)
-    const genericValidExt =
-      raw === 'application/octet-stream' &&
-      extFmt !== null &&
-      fieldFormats.some((x) => x.mime === extFmt.mime)
     const knownMismatch =
-      (raw !== '' &&
-        !genericValidExt &&
-        (fmt === null || !fieldFormats.some((x) => x.mime === fmt.mime))) ||
-      (raw === '' && extFmt !== null && !fieldFormats.some((x) => x.mime === extFmt.mime)) ||
+      (effectiveRaw !== '' && (fmt === null || !fieldFormats.some((x) => x.mime === fmt.mime))) ||
+      (effectiveRaw === '' &&
+        extFmt !== null &&
+        !fieldFormats.some((x) => x.mime === extFmt.mime)) ||
       (restricted && extFmt !== null && !allowedExts.has(ext))
     if (knownMismatch) {
       const mismatch = mismatchProblem(kind, fieldLabel, restricted, allowedExts, f)
@@ -483,6 +478,7 @@ export function MediaPicker({
       },
       {
         once: true,
+        quiet: true,
         success: (m) =>
           (!cancelOnUnmount || mountedRef.current) && latest.current?.matches(m)
             ? `${m.name} uploaded.`
@@ -497,7 +493,13 @@ export function MediaPicker({
       if (cancelOnUnmount && !mountedRef.current) return
       const now = latest.current
       if (!m || !now) {
-        if (!mountedRef.current) return
+        if (!mountedRef.current) {
+          if (uploadErr) {
+            const desc = describeError(uploadErr)
+            toast({ tone: 'error', message: desc.message, hint: desc.hint })
+          }
+          return
+        }
         if (uploadErr) {
           const desc = describeError(uploadErr)
           setFeedback({
@@ -516,8 +518,9 @@ export function MediaPicker({
         const mismatch = now.mismatch()
         if (mountedRef.current) {
           setFeedback({ state: 'error', message: `${mismatch.message} ${mismatch.hint}` })
+        } else {
+          toast({ tone: 'error', message: mismatch.message, hint: mismatch.hint })
         }
-        toast({ tone: 'error', message: mismatch.message, hint: mismatch.hint })
         return
       }
       if (mountedRef.current) {

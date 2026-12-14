@@ -404,7 +404,10 @@ describe('MediaPicker upload limits, kind guards, and format filtering', () => {
     })
 
     expect(upload).not.toHaveBeenCalled()
-    expect(currentToasts().some((t) => t.message === 'Videos can be up to 50 MB.')).toBe(true)
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      'Videos can be up to 50 MB.',
+    )
+    expect(currentToasts().filter((t) => t.tone === 'error')).toHaveLength(0)
   })
 
   it('rejects non-image selections before upload and mismatched Media.kind after upload on Poster, while allowing valid images', async () => {
@@ -462,9 +465,8 @@ describe('MediaPicker upload limits, kind guards, and format filtering', () => {
     }
     expect(upload).not.toHaveBeenCalled()
     expect(onChange).not.toHaveBeenCalled()
-    expect(currentToasts().some((t) => t.tone === 'error' && t.message.includes('image'))).toBe(
-      true,
-    )
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('image')
+    expect(currentToasts().filter((t) => t.tone === 'error')).toHaveLength(0)
 
     // Unknown file reaches the engine, but a returned video must not be assigned to poster.
     currentToasts().forEach((t) => dismissToast(t.id))
@@ -481,9 +483,8 @@ describe('MediaPicker upload limits, kind guards, and format filtering', () => {
       expect.objectContaining({ id: 'vid-disguised-1', kind: 'video' }),
     )
     expect(onChange).not.toHaveBeenCalled()
-    expect(currentToasts().some((t) => t.tone === 'error' && t.message.includes('image'))).toBe(
-      true,
-    )
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('image')
+    expect(currentToasts().filter((t) => t.tone === 'error')).toHaveLength(0)
     expect(currentToasts().some((t) => t.tone === 'ok')).toBe(false)
 
     // Valid image upload still updates library and assigns poster.
@@ -641,7 +642,8 @@ describe('an upload that finishes later reads what the picker is now', () => {
     expect(onChange).not.toHaveBeenCalled()
     const toasts = currentToasts()
     expect(toasts.some((t) => t.message === 'clip.webm uploaded.')).toBe(false)
-    expect(toasts.some((t) => t.tone === 'error' && /MP4/.test(t.message))).toBe(true)
+    expect(toasts.some((t) => t.tone === 'error')).toBe(false)
+    expect(host.querySelector('[role="alert"]')?.textContent).toMatch(/MP4/)
   })
 
   it('callbacks from a render that was thrown away are not the ones an upload calls', async () => {
@@ -904,7 +906,83 @@ describe('MediaPicker Option A drop box, upload feedback states, and real error 
       await Promise.resolve()
       await Promise.resolve()
     })
-    expect(upload).toHaveBeenCalledTimes(2)
+    // Unknown extension labeled application/octet-stream also falls through to the engine (415).
+    upload.mockRejectedValueOnce(
+      new ApiError(
+        415,
+        'unsupported_type',
+        'That file type isn’t supported.',
+        'Use MP3, OGG or WAV.',
+      ),
+    )
+    const octetBin = new File(['MZ'], 'mystery.bin', { type: 'application/octet-stream' })
+    Object.defineProperty(input, 'files', { value: [octetBin], configurable: true })
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+      await Promise.resolve()
+      await Promise.resolve()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    expect(upload).toHaveBeenCalledTimes(3)
+    expect(dropBox.querySelector('[role="alert"]')?.textContent).toContain(
+      'That file type isn’t supported.',
+    )
+    expect(currentToasts().filter((t) => t.tone === 'error')).toHaveLength(0)
+  })
+
+  it('shows one inline error without duplicate error toast on client/server errors, and falls back to toast if unmounted', async () => {
+    let rejectUnmounted!: (err: unknown) => void
+    const upload = vi.fn(
+      () =>
+        new Promise<Media>((_resolve, reject) => {
+          rejectUnmounted = reject
+        }),
+    )
+    useLive.setState({ conn: { client: { upload } } as never })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+
+    await act(async () => {
+      root!.render(
+        <MediaPicker
+          bare
+          builtins={false}
+          kind="sound"
+          value={null}
+          media={[]}
+          onChange={vi.fn()}
+          onUploaded={vi.fn()}
+        />,
+      )
+    })
+
+    const input = host.querySelector('input[type="file"]') as HTMLInputElement
+    const unknownFile = new File(['x'], 'mystery.bin', { type: '' })
+    Object.defineProperty(input, 'files', { value: [unknownFile], configurable: true })
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(upload).toHaveBeenCalledTimes(1)
+
+    // Unmount with cancelOnUnmount=false before the server rejects: falls back to a toast once.
+    await act(async () => root!.unmount())
+    root = null
+    await act(async () => {
+      rejectUnmounted(
+        new ApiError(
+          415,
+          'unsupported_type',
+          'That file type isn’t supported.',
+          'Use MP3, OGG or WAV.',
+        ),
+      )
+      await Promise.resolve()
+      await Promise.resolve()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    const errToasts = currentToasts().filter((t) => t.tone === 'error')
+    expect(errToasts).toHaveLength(1)
+    expect(errToasts[0]?.message).toBe('That file type isn’t supported.')
   })
 })
 
