@@ -36,6 +36,8 @@ export interface DialogProps {
   /** The Studio's compact look (owner's pick, design A, 10 Nov): a grey heading band, a
    *  smaller title, tighter padding, small corners. */
   compact?: boolean
+  /** Optional class overrides for the dialog panel container. */
+  panelClassName?: string | undefined
 }
 
 /** Open dialogs; the page under them doesn't scroll while any is open. */
@@ -135,6 +137,7 @@ export function Dialog({
   sheetOnMobile = true,
   compact = false,
   bare = false,
+  panelClassName,
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -216,6 +219,7 @@ export function Dialog({
                     ? 'rounded-t-[20px] sm:rounded-panel'
                     : 'mx-4 rounded-panel',
               width,
+              panelClassName,
             )}
           >
             {!bare && (
@@ -1023,6 +1027,9 @@ export function Toaster() {
   // bottom inputs/controls like the Studio chat box), and full-width bottom above nav on phones.
   // Kept in the top layer (manual popover) so dialog actions remain visible above backdrops.
   const ref = useRef<HTMLElement>(null)
+  const pointerPressedRef = useRef(false)
+  const pressedPointerIdRef = useRef<number | null>(null)
+  const scheduleRef = useRef<() => void>(() => {})
   useLayoutEffect(() => {
     const el = ref.current
     if (!el || typeof el.showPopover !== 'function') return
@@ -1049,6 +1056,46 @@ export function Toaster() {
     window.addEventListener(RAISE_TOASTS, raise)
     return () => window.removeEventListener(RAISE_TOASTS, raise)
   }, [])
+  useEffect(() => {
+    const releaseHold = () => {
+      if (!pointerPressedRef.current) return
+      pointerPressedRef.current = false
+      pressedPointerIdRef.current = null
+      scheduleRef.current()
+    }
+    const matchesPressedPointer = (e: PointerEvent) => {
+      const id = pressedPointerIdRef.current
+      return id === null ? typeof e.pointerId !== 'number' : e.pointerId === id
+    }
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0) return
+      pointerPressedRef.current = true
+      pressedPointerIdRef.current = typeof e.pointerId === 'number' ? e.pointerId : null
+    }
+    const onPointerRelease = (e: PointerEvent) => {
+      if (!pointerPressedRef.current || !matchesPressedPointer(e)) return
+      releaseHold()
+    }
+    const onPointerMove = (e: PointerEvent) => {
+      if (pointerPressedRef.current && matchesPressedPointer(e) && e.buttons === 0) releaseHold()
+    }
+    window.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('pointerup', onPointerRelease, true)
+    window.addEventListener('pointercancel', onPointerRelease, true)
+    window.addEventListener('pointermove', onPointerMove, true)
+    window.addEventListener('contextmenu', releaseHold, true)
+    window.addEventListener('dragstart', releaseHold, true)
+    window.addEventListener('blur', releaseHold)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('pointerup', onPointerRelease, true)
+      window.removeEventListener('pointercancel', onPointerRelease, true)
+      window.removeEventListener('pointermove', onPointerMove, true)
+      window.removeEventListener('contextmenu', releaseHold, true)
+      window.removeEventListener('dragstart', releaseHold, true)
+      window.removeEventListener('blur', releaseHold)
+    }
+  }, [])
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
@@ -1061,8 +1108,10 @@ export function Toaster() {
     }
     if (list.length === 0) {
       applyAvoid(0)
+      scheduleRef.current = () => {}
       return
     }
+
     const measure = () => {
       const rect = el.getBoundingClientRect()
       if (rect.width < 1 || rect.height < 1) {
@@ -1133,6 +1182,9 @@ export function Toaster() {
         minTop,
         obstacles,
       })
+      // If focus left a lifted control mid-click (pointerdown -> blur -> pointerup), do not drop
+      // the toast stack under the pointer until release completes.
+      if (pointerPressedRef.current && nextOffset < avoidCur) return
       applyAvoid(nextOffset)
     }
 
@@ -1164,6 +1216,7 @@ export function Toaster() {
 
     observeAll()
     measure()
+    scheduleRef.current = schedule
     toastAvoidListeners.add(onRegistryChange)
     window.addEventListener('resize', schedule)
     window.addEventListener('scroll', schedule, { capture: true, passive: true })
@@ -1176,6 +1229,7 @@ export function Toaster() {
     return () => {
       if (raf) cancelAnimationFrame(raf)
       ro?.disconnect()
+      scheduleRef.current = () => {}
       toastAvoidListeners.delete(onRegistryChange)
       window.removeEventListener('resize', schedule)
       window.removeEventListener('scroll', schedule, { capture: true })
