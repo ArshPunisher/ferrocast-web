@@ -201,10 +201,11 @@ export function textAnimation(
         A(
           c,
           [
-            { opacity: 0, transform: 'translateY(-38px)' },
+            { opacity: 0, transform: 'translateY(-38px)', offset: 0 },
+            { opacity: 1, offset: 0.18 },
             { opacity: 1, transform: 'none', offset: 0.55 },
             { transform: 'translateY(-8px)', offset: 0.75 },
-            { transform: 'none' },
+            { transform: 'none', offset: 1 },
           ],
           { duration: 560, delay: t0 + i * 32, fill: 'backwards', easing: 'ease-out' },
         ),
@@ -215,9 +216,10 @@ export function textAnimation(
         A(
           c,
           [
-            { opacity: 0, transform: 'scale(0)' },
+            { opacity: 0, transform: 'scale(0)', offset: 0 },
+            { opacity: 1, offset: 0.18 },
             { opacity: 1, transform: 'scale(1.25)', offset: 0.6 },
-            { transform: 'none' },
+            { transform: 'none', offset: 1 },
           ],
           {
             duration: 380,

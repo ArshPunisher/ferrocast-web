@@ -182,7 +182,7 @@ function d1(p: string, event: GraphicEvent): SVGSVGElement {
     }),
   )
   return svg(
-    { viewBox: '4 4 56 56' },
+    { viewBox: '-4 -28 72 92' },
     defs(p),
     s('ellipse', {
       class: 'gsh',
@@ -254,7 +254,7 @@ function d2(p: string): SVGSVGElement {
       'stroke-linecap': 'round',
     })
   return svg(
-    { viewBox: '-170 -170 340 340' },
+    { viewBox: '-220 -220 440 440' },
     defs(p),
     s(
       'defs',
@@ -308,7 +308,7 @@ function d3(p: string): SVGSVGElement {
       }),
     )
   return svg(
-    { viewBox: '-110 -110 220 220' },
+    { viewBox: '-120 -120 240 240' },
     defs(p),
     s(
       'defs',
@@ -335,7 +335,7 @@ function d4(p: string): SVGSVGElement {
   const clipped = (clip: string, ...kids: Kid[]) =>
     s('g', { 'clip-path': `url(#${p}${clip})` }, ...kids)
   return svg(
-    { viewBox: '4 4 56 56' },
+    { viewBox: '-10 -16 84 104' },
     defs(p),
     s(
       'defs',

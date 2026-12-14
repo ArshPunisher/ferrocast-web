@@ -151,7 +151,7 @@ function sparky(p: string, o: SparkyOpts = {}): SVGSVGElement {
       )
     : null
   return svg(
-    { viewBox: '0 0 220 240', class: 'sk' },
+    { viewBox: '-20 -280 260 530', class: 'sk' },
     shadow ? s('ellipse', { class: 'sk-shadow', cx: 110, cy: 226, rx: 46, ry: 7 }) : null,
     g(
       'sk-rise',
@@ -294,7 +294,7 @@ const hands = (p: string): SVGSVGElement => {
         }),
       ),
     )
-  return svg({ viewBox: '0 0 220 240', class: 'pk-hands' }, hand(10), hand(210))
+  return svg({ viewBox: '-20 -20 260 280', class: 'pk-hands' }, hand(10), hand(210))
 }
 
 export type SparkyGraphicId = 'sparky-cheers' | 'sparky-reacts' | 'sparky-peeks' | 'sparky-presents'

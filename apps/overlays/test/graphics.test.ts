@@ -74,30 +74,28 @@ describe('character alerts', () => {
       }
   })
 
-  it('keeps Montserrat, outline styling/classes, per-letter spans, and the full follow message', () => {
+  it('keeps Montserrat, 16-way text-shadow outline behind real letters, and the full follow message', () => {
     const gfxCss = readFileSync(`${process.cwd()}/src/styles/design-graphics.css`, 'utf8')
-    const outlineRule = gfxCss.match(
-      /\.fa\[data-g\]\s+\.fa-title,\s*\.fa\[data-g\]\s+\.fa-body\s*\{([^}]*)\}/,
-    )
-    expect(outlineRule, 'character title outline rule exists').not.toBeNull()
-    const ruleBody = outlineRule![1]!
-    const darkShadows = [
-      ...ruleBody.matchAll(
-        /drop-shadow\((?:var\(--hr\)|calc\(var\(--hr\)\s*\*\s*-1\)|0)\s+(?:0|var\(--hr\)|calc\(var\(--hr\)\s*\*\s*-1\))\s+0\s+rgb\(\s*(\d+)\s+(\d+)\s+(\d+)\s*\/\s*([\d.]+)\s*\)\)/g,
-      ),
-    ]
-    expect(darkShadows.length, 'four dark opaque directional drop-shadows').toBeGreaterThanOrEqual(
-      4,
-    )
-    for (const m of darkShadows) {
-      expect(Number(m[1]), 'red dark').toBeLessThan(40)
-      expect(Number(m[2]), 'green dark').toBeLessThan(40)
-      expect(Number(m[3]), 'blue dark').toBeLessThan(40)
-      expect(Number(m[4]), 'outline alpha opaque').toBeGreaterThanOrEqual(0.75)
-    }
+    const alertCss = readFileSync(`${process.cwd()}/src/styles/design-alert.css`, 'utf8')
     expect(gfxCss).toMatch(
-      /\.fa\[data-g\]\s+\.fa-title\s*\{\s*--hr:\s*calc\(var\(--tfs,\s*var\(--fs\)\)\s*\*\s*0\.03\)/,
+      /\.fa\[data-g\]\s+\.fa-title,\s*\.fa\[data-g\]\s+\.fa-body,\s*\.fa\[data-g\]\s+\.fa-title-ol,\s*\.fa\[data-g\]\s+\.fa-body-ol\s*\{[^}]*-webkit-text-stroke:\s*0/,
     )
+    const outlineRule = alertCss.match(
+      /\.fa\[data-ol-copy='1'\]\s+\.fa-title-ol,\s*\.fa\[data-ol-copy='1'\]\s+\.fa-body-ol,\s*\.fa\[data-g\]\[data-ol='1'\]:not\(\[data-ol-copy='1'\]\)\s+\.fa-title,\s*\.fa\[data-g\]\[data-ol='1'\]:not\(\[data-ol-copy='1'\]\)\s+\.fa-body\s*\{([^}]*)\}/,
+    )
+    expect(outlineRule, '16-way text-shadow outline rule exists').not.toBeNull()
+    const ruleBody = outlineRule![1]!
+    const olColors = [...ruleBody.matchAll(/var\(--olc\)/g)]
+    expect(olColors.length, '16 directional text-shadow copies driven by --olc').toBe(16)
+    expect(ruleBody).toMatch(/text-shadow:\s*var\(--g-ol\)/)
+    expect(gfxCss).not.toMatch(/filter:\s*var\(--g-ol\)/)
+    expect(alertCss).toMatch(
+      /\.fa\[data-ol-copy='1'\]\s+\.fa-title-ol,\s*\.fa\[data-g\]\[data-ol='1'\]:not\(\[data-ol-copy='1'\]\)\s+\.fa-title\s*\{\s*--r:\s*calc\([^}]*var\(--ol\)\s*\*\s*0\.5/,
+    )
+    expect(alertCss).toMatch(
+      /\.fa\[data-ol-copy='1'\]\s+\.fa-body-ol,\s*\.fa\[data-g\]\[data-ol='1'\]:not\(\[data-ol-copy='1'\]\)\s+\.fa-body\s*\{\s*--r:\s*calc\([^}]*var\(--ol\)\s*\*\s*0\.25/,
+    )
+    expect(gfxCss).toMatch(/\.fa\[data-g\]:not\(\.plate\)\s+\.fa-text/)
 
     for (const d of characters) {
       const a = previewAlert(d, 'follow') as RenderedAlert
@@ -106,11 +104,18 @@ describe('character alerts', () => {
       const root = built.host.shadowRoot!
       const card = root.querySelector<HTMLElement>('.fa')!
       const title = root.querySelector<HTMLElement>('.fa-title')!
+      const olLayer = root.querySelector<HTMLElement>('.fa-ol')!
       const words = Array.from(root.querySelectorAll<HTMLElement>('.fa-title .w'))
       const hlWords = Array.from(root.querySelectorAll<HTMLElement>('.fa-title .w.hl'))
       const chars = Array.from(root.querySelectorAll<HTMLElement>('.fa-title .ch'))
+      const olChars = Array.from(root.querySelectorAll<HTMLElement>('.fa-title-ol .ch-ol'))
 
       expect(card.dataset.g, d.id).toBe(d.id.replace('builtin.', ''))
+      expect(card.dataset.ol, d.id).toBe('1')
+      expect(olLayer?.getAttribute('aria-hidden'), d.id).toBe('true')
+      expect(root.querySelectorAll('.fa-title'), d.id).toHaveLength(1)
+      expect(root.querySelectorAll('.ch'), d.id).toHaveLength(chars.length)
+      expect(olChars, d.id).toHaveLength(chars.length)
       expect(card.style.getPropertyValue('--font'), d.id).toMatch(/Montserrat/)
       expect(parseFloat(card.style.getPropertyValue('--ol')), `${d.id} --ol > 0`).toBeGreaterThan(0)
       expect(card.style.getPropertyValue('--tfs'), d.id).toBe('')
@@ -129,10 +134,37 @@ describe('character alerts', () => {
       built.destroy()
     }
 
-    const alertCss = readFileSync(`${process.cwd()}/src/styles/design-alert.css`, 'utf8')
+    // Outline 0 removes data-ol and .fa-ol completely; shadow and plate flags reflect look options.
+    const base = previewAlert(characters[0]!, 'follow') as RenderedAlert
+    const look0 = structuredClone(base)
+    look0.design!.look.outline = 0
+    look0.design!.look.shadow = 'hard'
+    look0.design!.look.plate = true
+    const b0 = draw(look0)
+    const c0 = b0.host.shadowRoot!.querySelector<HTMLElement>('.fa')!
+    expect(c0.dataset.ol).toBeUndefined()
+    expect(c0.dataset.sh).toBe('hard')
+    expect(b0.host.shadowRoot!.querySelector('.fa-ol')).toBeNull()
+    expect(c0.classList.contains('plate')).toBe(true)
+    expect(c0.style.getPropertyValue('--ol')).toBe('0px')
+    expect(c0.style.getPropertyValue('--sh')).toContain('3px 3px 0')
+    b0.destroy()
+
     expect(alertCss).toMatch(
-      /\.fa-body\s*\{[^}]*-webkit-text-stroke:\s*calc\(var\(--ol\)\s*\*\s*0\.5\)\s+var\(--olc\)[^}]*paint-order:\s*stroke fill/,
+      /\.fa-body,\s*\.fa-body-ol\s*\{[^}]*-webkit-text-stroke:\s*calc\(var\(--ol\)\s*\*\s*0\.5\)\s+var\(--olc\)[^}]*paint-order:\s*stroke fill/,
     )
+
+    // Character alerts with custom CSS drop the .fa-ol copy and draw outline directly on the real words.
+    const customCssAlert = structuredClone(base)
+    customCssAlert.design!.look.css = '.fa-title{font-size:64px}'
+    customCssAlert.design!.look.anim.text = 'glow'
+    const bc = draw(customCssAlert)
+    const cCard = bc.host.shadowRoot!.querySelector<HTMLElement>('.fa')!
+    expect(cCard.style.getPropertyValue('--sh')).toBe('none')
+    expect(cCard.dataset.ol).toBe('1')
+    expect(cCard.dataset.olCopy).toBeUndefined()
+    expect(bc.host.shadowRoot!.querySelector('.fa-ol')).toBeNull()
+    bc.destroy()
   })
 
   it('Sparky reacts to the kind of event, not the platform’s word for it', () => {

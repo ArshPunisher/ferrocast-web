@@ -108,6 +108,53 @@ const num = (v: unknown, lo: number, hi: number, d: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(Math.max(v, lo), hi) : d
 const color = (v: unknown, d: string) => (isColor(v) ? (v as string) : d)
 
+function parseHexRgbAlpha(c: string): { r: number; g: number; b: number; a: number } | null {
+  if (c === 'transparent') return { r: 0, g: 0, b: 0, a: 0 }
+  const hex = c.slice(1)
+  if (hex.length === 3 || hex.length === 4) {
+    const r = parseInt(hex[0]! + hex[0]!, 16)
+    const g = parseInt(hex[1]! + hex[1]!, 16)
+    const b = parseInt(hex[2]! + hex[2]!, 16)
+    const a = hex.length === 4 ? parseInt(hex[3]! + hex[3]!, 16) / 255 : 1
+    return { r, g, b, a }
+  }
+  if (hex.length === 6 || hex.length === 8) {
+    const r = parseInt(hex.slice(0, 2), 16)
+    const g = parseInt(hex.slice(2, 4), 16)
+    const b = parseInt(hex.slice(4, 6), 16)
+    const a = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1
+    return { r, g, b, a }
+  }
+  return null
+}
+
+function round2(n: number): number {
+  const r = Math.round(n * 100) / 100
+  return Object.is(r, -0) ? 0 : r
+}
+
+function resolveShadow(look: AlertLook, shadowId: string): { css: string; roomPx: number } {
+  if (shadowId === 'none') return { css: 'none', roomPx: 0 }
+  const s = look.shadow_style
+  if (s && typeof s === 'object' && !Array.isArray(s)) {
+    const safeColor = color(s.color, '#000000')
+    const parsed = parseHexRgbAlpha(safeColor) ?? { r: 0, g: 0, b: 0, a: 1 }
+    const opacity = num(s.opacity, 0, 100, 55)
+    const blur = num(s.blur, 0, 40, 0)
+    const distance = num(s.distance, 0, 40, 0)
+    const angle = num(s.angle, 0, 359, 90)
+    const rad = (angle * Math.PI) / 180
+    const x = round2(Math.cos(rad) * distance)
+    const y = round2(Math.sin(rad) * distance)
+    const b = round2(blur)
+    const alpha = Math.round(parsed.a * (opacity / 100) * 1000) / 1000
+    const css = `${x}px ${y}px ${b}px rgb(${parsed.r} ${parsed.g} ${parsed.b} / ${alpha})`
+    const reach = Math.ceil(distance + blur)
+    return { css, roomPx: reach > 10 ? reach : 0 }
+  }
+  return { css: SHADOW[shadowId] ?? 'none', roomPx: 0 }
+}
+
 /** True for a light colour (`#rgb`, `#rrggbb`, `#rrggbbaa`): relative luminance over 0.5. */
 export function isLightColor(c: string): boolean {
   const h = c.replace('#', '')
@@ -129,6 +176,7 @@ function buildWordNode(
 ): HTMLElement {
   const cls = [hl ? 'w hl' : 'w', isEllipsis ? 'fa-ellipsis' : ''].filter(Boolean).join(' ')
   const w = el('span', cls)
+  w.dir = 'auto'
   if (isName) w.dataset.name = '1'
   const units = isComplexShapingWord(text) ? [text] : graphemes(text)
   for (const c of units) {
@@ -151,7 +199,84 @@ function appendClusterNodes(
   nodes.push(wc)
 }
 
-function renderTitleFromTokens(titleEl: HTMLElement, tokens: readonly TitleToken[]): void {
+const RTL_SCRIPT_RE =
+  /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Samaritan}\p{Script=Mandaic}\p{Script=Adlam}\p{Script=Hanifi_Rohingya}]/u
+const LETTER_RE = /\p{L}/gu
+
+function strongDirOf(text: string): 'ltr' | 'rtl' | null {
+  for (const m of text.matchAll(LETTER_RE)) {
+    return RTL_SCRIPT_RE.test(m[0]) ? 'rtl' : 'ltr'
+  }
+  return null
+}
+
+/**
+ * `.w` / `.ch` use `inline-block`, which isolates each word as an opaque box in the Unicode Bidi
+ * Algorithm and would reverse multi-word runs whose script opposes the headline's base direction.
+ * Grouping consecutive opposite-direction words into an inline `dir` span keeps them reading
+ * in their natural order while still allowing line wrapping at spaces.
+ */
+function groupOppositeBidiRuns(nodes: Node[], baseDir: 'ltr' | 'rtl' | 'auto'): Node[] {
+  if (baseDir === 'auto') return nodes
+  const opp: 'ltr' | 'rtl' = baseDir === 'rtl' ? 'ltr' : 'rtl'
+  const out: Node[] = []
+  let run: Node[] = []
+  let runWords = 0
+  let pendingSpace: Node | null = null
+  const flush = () => {
+    if (run.length === 0) return
+    if (runWords >= 2) {
+      const span = document.createElement('span')
+      span.dir = opp
+      span.append(...run)
+      out.push(span)
+    } else {
+      out.push(...run)
+    }
+    if (pendingSpace) {
+      out.push(pendingSpace)
+      pendingSpace = null
+    }
+    run = []
+    runWords = 0
+  }
+  for (const n of nodes) {
+    if (n instanceof HTMLBRElement) {
+      flush()
+      out.push(n)
+    } else if (n instanceof Text) {
+      if (run.length > 0 && !pendingSpace) pendingSpace = n
+      else {
+        flush()
+        out.push(n)
+      }
+    } else if (n instanceof Element) {
+      const d = strongDirOf(n.textContent ?? '')
+      if (d === opp) {
+        if (pendingSpace) {
+          run.push(pendingSpace)
+          pendingSpace = null
+        }
+        run.push(n)
+        runWords++
+      } else {
+        flush()
+        out.push(n)
+      }
+    } else {
+      flush()
+      out.push(n)
+    }
+  }
+  flush()
+  return out
+}
+
+function renderTitleFromTokens(
+  titleEl: HTMLElement,
+  tokens: readonly TitleToken[],
+  baseDir: 'ltr' | 'rtl' | 'auto' = 'auto',
+): void {
   const nodes: Node[] = []
   let lineStart = true
   const clusters = buildWrapClusters(tokens)
@@ -173,10 +298,14 @@ function renderTitleFromTokens(titleEl: HTMLElement, tokens: readonly TitleToken
     appendClusterNodes(nodes, item.tokens)
     lineStart = false
   }
-  titleEl.replaceChildren(...nodes)
+  titleEl.replaceChildren(...groupOppositeBidiRuns(nodes, baseDir))
 }
 
-function renderTitleFromLines(titleEl: HTMLElement, fitted: FitHeadlineResult): void {
+function renderTitleFromLines(
+  titleEl: HTMLElement,
+  fitted: FitHeadlineResult,
+  baseDir: 'ltr' | 'rtl' | 'auto' = 'auto',
+): void {
   const nodes: Node[] = []
   fitted.lines.forEach((line, lineIdx) => {
     if (lineIdx > 0) {
@@ -202,7 +331,7 @@ function renderTitleFromLines(titleEl: HTMLElement, fitted: FitHeadlineResult): 
       appendClusterNodes(nodes, item.tokens)
     }
   })
-  titleEl.replaceChildren(...nodes)
+  titleEl.replaceChildren(...groupOppositeBidiRuns(nodes, baseDir))
 }
 
 function countRenderedLines(titleEl: HTMLElement, fontPx: number, cssScale = 1): number {
@@ -211,14 +340,19 @@ function countRenderedLines(titleEl: HTMLElement, fontPx: number, cssScale = 1):
   const bandPx = Math.max(4, fontPx * 0.45) * cssScale
   const lh = parseFloat(getComputedStyle(titleEl).lineHeight || '')
   const lineH = (Number.isFinite(lh) && lh > 0 ? lh : fontPx * 1.15) * cssScale
+  const csCh = getComputedStyle(chars[0]!)
+  const padX = (parseFloat(csCh.paddingLeft) || 0) + (parseFloat(csCh.paddingRight) || 0)
+  const padY = (parseFloat(csCh.paddingTop) || 0) + (parseFloat(csCh.paddingBottom) || 0)
   const tops: number[] = []
   let extraWrap = 0
   for (const ch of chars) {
-    if (ch.offsetWidth === 0 && ch.offsetHeight === 0) continue
+    const cw = Math.max(0, ch.offsetWidth - padX)
+    const chH = Math.max(0, ch.offsetHeight - padY)
+    if (cw === 0 && chH === 0) continue
     const top = ch.offsetTop
     if (!tops.some((t) => Math.abs(t - top) < bandPx)) tops.push(top)
-    if (ch.offsetHeight > lineH * 1.65) {
-      extraWrap += Math.max(0, Math.round(ch.offsetHeight / lineH) - 1)
+    if (chH > lineH * 1.65) {
+      extraWrap += Math.max(0, Math.round(chH / lineH) - 1)
     }
   }
   let emptyLines = 0
@@ -288,6 +422,10 @@ function mediaNode(
     return m
   }
   const kind = look.media?.kind
+  if (kind === 'none') {
+    m.hidden = true
+    return m
+  }
   if (kind === 'image' || kind === 'video') {
     const ref = look.media.ref
     // A bundled `asset:` file, or a library id the engine sent as the alert's image.
@@ -372,6 +510,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
   const frame = FRAMES.has(look.frame) ? look.frame : 'plate'
   const layout = LAYOUTS.has(look.layout) ? look.layout : 'above'
   const card = el('div', `fa f-${frame} lay-${layout}`)
+  if (look.media?.kind === 'none' && !graphic) card.classList.add('no-media')
   if (look.plate !== false) card.classList.add('plate')
   if (look.font?.uppercase) card.classList.add('up')
   if (look.font?.italic) card.classList.add('it')
@@ -381,16 +520,40 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
   if (graphic) {
     card.dataset.g = graphic
     card.dataset.ge = graphicEvent(view.event_key)
+    if (look.anim?.text && look.anim.text !== 'none') card.dataset.gText = '1'
+    if (look.anim?.text_loop && look.anim.text_loop !== 'none' && isTextLoop(look.anim.text_loop))
+      card.dataset.gLoop = '1'
   }
+  let customCssText = ''
+  if (typeof look.css === 'string' && look.css.trim() !== '' && root !== host) {
+    const checked = checkAndCanonicalizeCss('css', look.css)
+    if (checked.error !== null) warnOnce('skipped unsafe custom CSS', checked.error)
+    else customCssText = checked.css
+  }
+  const hasCustomCode =
+    (typeof look.css === 'string' && look.css.trim() !== '') ||
+    (typeof a.css === 'string' && a.css.trim() !== '') ||
+    (a.custom !== null && typeof a.custom === 'object')
+  if (hasCustomCode) card.dataset.custom = '1'
   const st = card.style
   const motion = motionOf(look)
+  if (graphic) st.setProperty('--td', `${Math.round(motionPlan(look, { reduced: low }).textAt)}ms`)
   const colors = look.colors ?? ({} as AlertLook['colors'])
   const plate = color(colors.plate, '#101216')
   const baseFontSize = Math.round(num(look.font?.size, 10, 160, 42))
   const fontWeight = Math.round(num(look.font?.weight, 100, 900, 800))
   const letterSpacing = num(look.font?.letter_spacing, -0.2, 0.5, 0)
   const outlinePx = num(look.outline, 0, 12, 0)
-  const mediaSize = layout === 'over' ? 0 : num(look.media_size, 24, 480, 150)
+  if (outlinePx > 0) card.dataset.ol = '1'
+  const shadowId = SHADOW[look.shadow] ? look.shadow : 'none'
+  if (shadowId !== 'none') card.dataset.sh = shadowId
+  const useOlCopy = outlinePx > 0 && !hasCustomCode
+  const useTextShadowOl = outlinePx > 0 && (useOlCopy || graphic !== null)
+  if (useOlCopy) card.dataset.olCopy = '1'
+  const mediaSize =
+    layout === 'over' || (look.media?.kind === 'none' && !graphic)
+      ? 0
+      : num(look.media_size, 24, 480, 150)
   const cardMaxWidth = resolveCardMaxWidth(look.text_width, motion.position)
   const textMaxWidth = resolveTextMaxWidth({
     width: look.text_width,
@@ -413,7 +576,10 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
   st.setProperty('--accent', color(colors.accent, '#33d4ff'))
   st.setProperty('--olc', color(colors.outline, '#07080a'))
   st.setProperty('--ol', `${outlinePx}px`)
-  st.setProperty('--sh', SHADOW[look.shadow] ?? 'none')
+  const { css: shadowCss, roomPx } = resolveShadow(look, shadowId)
+  st.setProperty('--sh', useTextShadowOl ? 'none' : shadowCss)
+  if (useTextShadowOl && shadowId !== 'none') st.setProperty('--g-sh', shadowCss)
+  if (roomPx > 0) st.setProperty('--sh-room', `${roomPx}px`)
   st.setProperty('--ms', `${mediaSize}px`)
   st.setProperty('--ink', LIGHT_PLATES.has(frame) || /^#f/i.test(plate) ? '#0e1014' : '#eef0f4')
   // Frosted glass is mostly see-through: a light plate (a cream card's dark words) gets a
@@ -429,8 +595,21 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
   card.appendChild(media)
   const emblemShown = media.querySelector('.fa-emblem') !== null
   const text = el('div', 'fa-text')
+  const olLayer = useOlCopy ? el('div', 'fa-ol') : null
+  const titleOl = useOlCopy ? el('div', 'fa-title-ol') : null
+  const bodyOl = useOlCopy ? el('div', 'fa-body-ol') : null
+  if (olLayer && titleOl && bodyOl) {
+    olLayer.setAttribute('aria-hidden', 'true')
+    titleOl.dir = 'auto'
+    bodyOl.dir = 'auto'
+    olLayer.append(titleOl, bodyOl)
+    text.appendChild(olLayer)
+  }
   const title = el('div', 'fa-title')
   title.dir = 'auto'
+  const body = bodyNode(
+    Array.isArray(view.body_parts) ? view.body_parts : [{ text: a.body, hl: false }],
+  )
   const rawTitleParts: TextPart[] = Array.isArray(view.title_parts)
     ? view.title_parts
     : [{ text: a.title, hl: false }]
@@ -438,6 +617,18 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
     rawTitleParts,
     typeof look.title === 'string' ? look.title : undefined,
   )
+  // Resolve headline direction from the template's own words when present so an RTL viewer
+  // name inside an LTR headline (e.g. "{name} just followed!") never flips "just followed!" RTL.
+  const nonNameText = classifiedTitleParts
+    .filter((p) => !p.isName)
+    .map((p) => p.text)
+    .join(' ')
+  const titleDir: 'ltr' | 'rtl' | 'auto' =
+    strongDirOf(nonNameText) ??
+    strongDirOf(classifiedTitleParts.map((p) => p.text).join(' ')) ??
+    'auto'
+  title.dir = titleDir
+  if (titleOl) titleOl.dir = titleDir
   const baseTokens = tokenizeTitleParts(classifiedTitleParts)
   const fallbackPadH = graphic ? (graphic === 'sparky-presents' ? 0 : 17) : 52
   const maxLines = normalizedLines(look.text_lines)
@@ -447,15 +638,46 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
     italic: look.font?.italic === true,
     letterSpacingEm: letterSpacing,
   }
-  const updateGraphicLetterIndices = () => {
-    if (!graphic) return
-    // The character's own letter motion (design-graphics.css): each letter knows its place.
-    const letters = Array.from(title.querySelectorAll<HTMLElement>('.ch'))
-    card.style.setProperty('--ln', String(letters.length))
-    letters.forEach((c, i) => {
-      c.style.setProperty('--i', String(i))
-      c.style.setProperty('--c', Math.abs(i - (letters.length - 1) / 2).toFixed(1))
+  const cloneForOl = (src: Element, isTitle: boolean): Node[] =>
+    Array.from(src.childNodes).map((n) => {
+      const copy = n.cloneNode(true)
+      if (copy instanceof HTMLElement) {
+        const fix = (elNode: Element) => {
+          if (!(elNode instanceof HTMLElement)) return
+          if (isTitle) {
+            if (elNode.classList.contains('wc')) elNode.classList.replace('wc', 'wc-ol')
+            if (elNode.classList.contains('w')) elNode.classList.replace('w', 'w-ol')
+            if (elNode.classList.contains('ch')) elNode.classList.replace('ch', 'ch-ol')
+            if (elNode.dataset.name === '1') {
+              delete elNode.dataset.name
+              elNode.dataset.olName = '1'
+            }
+          }
+          if (elNode.classList.contains('hl')) elNode.classList.replace('hl', 'hl-ol')
+        }
+        fix(copy)
+        copy.querySelectorAll('*').forEach(fix)
+      }
+      return copy
     })
+  const syncOutlineCopy = () => {
+    if (!titleOl || !bodyOl) return
+    if (title.dataset.wrapName === '1') titleOl.dataset.wrapName = '1'
+    else titleOl.removeAttribute('data-wrap-name')
+    titleOl.replaceChildren(...cloneForOl(title, true))
+    bodyOl.replaceChildren(...cloneForOl(body, false))
+  }
+  const updateGraphicLetterIndices = () => {
+    if (graphic) {
+      // The character's own letter motion (design-graphics.css): each letter knows its place.
+      const letters = Array.from(title.querySelectorAll<HTMLElement>('.ch'))
+      card.style.setProperty('--ln', String(letters.length))
+      letters.forEach((c, i) => {
+        c.style.setProperty('--i', String(i))
+        c.style.setProperty('--c', Math.abs(i - (letters.length - 1) / 2).toFixed(1))
+      })
+    }
+    syncOutlineCopy()
   }
 
   const applyTitleFit = () => {
@@ -467,6 +689,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       setFontSize(baseFontSize)
       title.removeAttribute('data-wrap-name')
       title.replaceChildren()
+      syncOutlineCopy()
       return
     }
 
@@ -474,7 +697,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
     if (stage.isConnected && stageRect.width > 1) {
       setFontSize(baseFontSize)
       title.removeAttribute('data-wrap-name')
-      renderTitleFromTokens(title, baseTokens)
+      renderTitleFromTokens(title, baseTokens, titleDir)
       if (title.offsetHeight > 0) {
         const cssScale = stage.offsetWidth > 0 ? stage.offsetWidth / CANVAS_W : 1
         const csText = getComputedStyle(text)
@@ -488,8 +711,10 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
         const cssCardMaxW = parsePx(csCard.maxWidth, cardMaxWidth)
         let boxMaxW: number
         if (layout === 'left' || layout === 'right') {
-          const mediaW = media.offsetWidth / cssScale
-          const gapPx = parsePx(csCard.columnGap || csCard.gap, graphic ? 11 : 18)
+          const mediaW = media.hidden ? 0 : media.offsetWidth / cssScale
+          const gapPx = media.hidden
+            ? 0
+            : parsePx(csCard.columnGap || csCard.gap, graphic ? 11 : 18)
           boxMaxW = Math.min(cssTextMaxW, Math.max(60, cssCardMaxW - mediaW - gapPx))
         } else if (layout === 'over') {
           const ml = parseFloat(csText.marginLeft || '0') || 0
@@ -502,14 +727,35 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
           (parseFloat(csText.paddingLeft || '0') || 0) +
           (parseFloat(csText.paddingRight || '0') || 0)
         const sw = parseFloat(csTitle.webkitTextStrokeWidth || '0') || 0
-        const strokeReserve = Math.min(12, sw)
+        const strokeReserve = Math.min(12, Math.max(sw, useTextShadowOl ? outlinePx : 0))
         const contentMaxW = Math.max(40, boxMaxW - padH - strokeReserve - 1)
 
+        const boxWidthOf = (elNode: HTMLElement) => {
+          const chs = Array.from(elNode.querySelectorAll<HTMLElement>('.ch'))
+          if (chs.length > 0) {
+            // Re-read computed padding on each call because setFontSize() changes --ch-px during fit().
+            const csCh = getComputedStyle(chs[0]!)
+            const chPadL = parseFloat(csCh.paddingLeft) || 0
+            const chPadR = parseFloat(csCh.paddingRight) || 0
+            let minL = Infinity
+            let maxR = -Infinity
+            for (const ch of chs) {
+              const l = ch.offsetLeft + chPadL
+              const r = ch.offsetLeft + ch.offsetWidth - chPadR
+              if (l < minL) minL = l
+              if (r > maxR) maxR = r
+            }
+            if (Number.isFinite(minL) && Number.isFinite(maxR)) {
+              return Math.max(0, (maxR - minL) / cssScale)
+            }
+          }
+          return elNode.scrollWidth / cssScale
+        }
         const nameOverflowsInDom = (includeCluster = true) =>
           Array.from(title.querySelectorAll<HTMLElement>('[data-name="1"]')).some((w) => {
-            if (w.scrollWidth / cssScale > contentMaxW + 1) return true
+            if (boxWidthOf(w) > contentMaxW + 1) return true
             if (includeCluster && w.parentElement?.classList.contains('wc')) {
-              return w.parentElement.scrollWidth / cssScale > contentMaxW + 1
+              return boxWidthOf(w.parentElement) > contentMaxW + 1
             }
             return false
           })
@@ -541,12 +787,12 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
             if (wrapName) title.dataset.wrapName = '1'
             if (!fitsCurrentDom(MIN_FIT_FONT_PX, wrapName)) {
               const trimmed = trimNonNameTokens(baseTokens, (cand) => {
-                renderTitleFromTokens(title, cand)
+                renderTitleFromTokens(title, cand, titleDir)
                 if (wrapName) title.dataset.wrapName = '1'
                 else title.removeAttribute('data-wrap-name')
                 return fitsCurrentDom(MIN_FIT_FONT_PX, wrapName)
               })
-              renderTitleFromTokens(title, trimmed.tokens)
+              renderTitleFromTokens(title, trimmed.tokens, titleDir)
               if (wrapName) title.dataset.wrapName = '1'
             }
           }
@@ -567,7 +813,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
     setFontSize(fitted.fontSize)
     if (fitted.wrapName) title.dataset.wrapName = '1'
     else title.removeAttribute('data-wrap-name')
-    renderTitleFromLines(title, fitted)
+    renderTitleFromLines(title, fitted, titleDir)
     updateGraphicLetterIndices()
   }
 
@@ -624,10 +870,11 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
     const d = el('div', 'fa-divider')
     d.appendChild(sparkSvg('fa-spark', true))
     text.appendChild(d)
+    if (olLayer && bodyOl) {
+      olLayer.insertBefore(el('div', 'fa-divider-ol'), bodyOl)
+    }
   }
-  text.appendChild(
-    bodyNode(Array.isArray(view.body_parts) ? view.body_parts : [{ text: a.body, hl: false }]),
-  )
+  text.appendChild(body)
   if (spot && spot !== 'divider') text.appendChild(sparkSvg(`fa-spark spot-${spot}`, true))
   card.appendChild(text)
   applyTitleFit()
@@ -646,14 +893,10 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
   stage.appendChild(punch)
   root.appendChild(stage)
 
-  if (typeof look.css === 'string' && look.css.trim() !== '' && root !== host) {
-    const checked = checkAndCanonicalizeCss('css', look.css)
-    if (checked.error !== null) warnOnce('skipped unsafe custom CSS', checked.error)
-    else if (checked.css.trim() !== '') {
-      const custom = document.createElement('style')
-      custom.textContent = checked.css
-      root.appendChild(custom)
-    }
+  if (customCssText.trim() !== '' && root !== host) {
+    const custom = document.createElement('style')
+    custom.textContent = customCssText
+    root.appendChild(custom)
   }
 
   // Scale the 800×450 alert canvas into the widget box.
@@ -665,6 +908,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
     if (!r.width || !r.height) return
     const k = Math.min(r.width / CANVAS_W, r.height / CANVAS_H)
     stage.style.transform = `translate(${(r.width - CANVAS_W * k) / 2}px, ${(r.height - CANVAS_H * k) / 2}px) scale(${k})`
+    stage.style.setProperty('--fa-stage-scale', String(Math.max(0.05, k)))
     scale = k
     fx?.fit(k * (globalThis.devicePixelRatio || 1))
   }
@@ -735,6 +979,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       if (!kf.length || typeof (node as HTMLElement).animate !== 'function') return null
       try {
         const an = (node as HTMLElement).animate(kf, o)
+        an.finished?.catch?.(() => {})
         bucket.push(an)
         return an
       } catch {
@@ -780,11 +1025,128 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       }
     }
   }
+  const MOTION_PROPS = new Set([
+    'opacity',
+    'transform',
+    'translate',
+    'scale',
+    'rotate',
+    'clipPath',
+    'filter',
+  ])
+  const olKeyframes = (kfs: Keyframe[]): Keyframe[] => {
+    let hasProp = false
+    const out = kfs.map((kf) => {
+      const next: Keyframe = {}
+      for (const [k, v] of Object.entries(kf)) {
+        if (k === 'offset') {
+          if (typeof v === 'number') next.offset = v
+        } else if (k === 'easing') {
+          if (typeof v === 'string') next.easing = v
+        } else if (MOTION_PROPS.has(k) && v !== undefined) {
+          next[k] = v
+          hasProp = true
+        }
+      }
+      return next
+    })
+    if (!hasProp) return []
+
+    // Ensure the outline copy never shows through semi-opaque letter fill:
+    // whenever fill opacity < 1, outline opacity stays 0 and only fades in once fill reaches 1.
+    const parseOpacity = (v: unknown): number | undefined => {
+      if (typeof v === 'number') return Number.isFinite(v) ? v : undefined
+      if (typeof v === 'string' && v.trim() !== '') {
+        const n = Number(v)
+        return Number.isFinite(n) ? n : undefined
+      }
+      return undefined
+    }
+    const withOffsets = out.map((kf, idx) => ({
+      kf,
+      o: typeof kf.offset === 'number' ? kf.offset : idx / Math.max(1, out.length - 1),
+      op: parseOpacity(kf.opacity),
+    }))
+    const opEntries = withOffsets
+      .filter((x): x is typeof x & { op: number } => x.op !== undefined)
+      .map((x) => ({ o: x.o, op: x.op, easing: x.kf.easing }))
+    if (!opEntries.some((x) => x.op < 0.999)) return out
+
+    const allSubOneAreStepped = opEntries
+      .filter((x) => x.op < 0.999)
+      .every((x) => x.easing === 'steps(1, end)')
+    if (allSubOneAreStepped) {
+      for (const x of withOffsets) {
+        if (x.op !== undefined && x.op < 0.999) x.kf.opacity = 0
+      }
+      return out
+    }
+
+    let lastNonSolid = -1
+    for (let i = 0; i < opEntries.length; i++) {
+      if (opEntries[i]!.op < 0.999) lastNonSolid = i
+    }
+    const solidEntry = opEntries[lastNonSolid + 1]
+    if (!solidEntry || solidEntry.o >= 0.98) {
+      for (const x of withOffsets) {
+        if (x.op !== undefined && x.op < 0.999) x.kf.opacity = 0
+      }
+      return out
+    }
+
+    const solidO = solidEntry.o
+    const fadeEnd = Math.min(1, solidO + 0.18)
+    let hasSolidKf = false
+    let hasFadeEndKf = false
+    for (const item of withOffsets) {
+      item.kf.offset = item.o
+      if (item.o <= solidO + 1e-6) {
+        item.kf.opacity = 0
+        if (Math.abs(item.o - solidO) < 1e-6) hasSolidKf = true
+      } else if (item.o < fadeEnd - 1e-6) {
+        delete item.kf.opacity
+      } else {
+        item.kf.opacity = 1
+        if (Math.abs(item.o - fadeEnd) < 1e-6) hasFadeEndKf = true
+      }
+    }
+    if (!hasSolidKf) out.push({ offset: solidO, opacity: 0 })
+    if (!hasFadeEndKf) out.push({ offset: fadeEnd, opacity: 1 })
+    out.sort((a, b) => (a.offset ?? 0) - (b.offset ?? 0))
+    return out
+  }
+  const mirrorLetterAnim = (
+    node: Element,
+    kfs: Keyframe[],
+    timing: KeyframeAnimationOptions | EffectTiming,
+    bucket: Animation[],
+    shiftMs: number,
+  ) => {
+    if (!titleOl || !(node instanceof HTMLElement) || !node.classList.contains('ch')) return
+    const chars = Array.from(title.querySelectorAll<HTMLElement>('.ch'))
+    const idx = chars.indexOf(node)
+    if (idx === -1) return
+    const olChar = titleOl.querySelectorAll<HTMLElement>('.ch-ol')[idx]
+    if (!olChar || typeof olChar.animate !== 'function') return
+    if (node.style.transformOrigin) olChar.style.transformOrigin = node.style.transformOrigin
+    else if (olChar.style.transformOrigin) olChar.style.transformOrigin = ''
+    const stripped = olKeyframes(kfs)
+    if (!stripped.length) return
+    try {
+      const olAn = olChar.animate(stripped, timing as KeyframeAnimationOptions)
+      olAn.finished?.catch?.(() => {})
+      bucket.push(olAn)
+      if (shiftMs > 0) olAn.currentTime = shiftMs
+      if (paused) olAn.pause()
+    } catch {
+      /* ignore */
+    }
+  }
   const finishEntrance = () => {
     runTidyList(tidy)
     runTidyList(textTidy)
     // Letters still waiting to arrive land now, so the exit takes the whole name with it.
-    for (const ch of Array.from(title.querySelectorAll('.ch')))
+    for (const ch of Array.from(text.querySelectorAll('.ch, .ch-ol')))
       for (const an of ch.getAnimations?.() ?? []) {
         const it = an.effect?.getTiming().iterations
         if (typeof it === 'number' && Number.isFinite(it))
@@ -815,6 +1177,17 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
         }
       }
       if (paused) an.pause()
+      if (titleOl && bucket === textAnims) {
+        const eff = an.effect as KeyframeEffect | null
+        if (
+          eff &&
+          !eff.pseudoElement &&
+          typeof eff.getKeyframes === 'function' &&
+          eff.target instanceof Element
+        ) {
+          mirrorLetterAnim(eff.target, eff.getKeyframes(), eff.getTiming(), bucket, shift)
+        }
+      }
       return an
     },
     sound: allowSound && opts.impactSound === true && motion.impact_sounds,
@@ -869,7 +1242,37 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       intensity,
     )
     const fresher = isMotionText(textId) && !(textId === 'type' && look.motion === undefined)
+    const syncTitleToOl = () => {
+      if (!titleOl) return
+      const chs = Array.from(title.querySelectorAll<HTMLElement>('.ch'))
+      const olChs = Array.from(titleOl.querySelectorAll<HTMLElement>('.ch-ol'))
+      for (let i = 0; i < chs.length && i < olChs.length; i++) {
+        const src = chs[i]!
+        const dst = olChs[i]!
+        if (dst.textContent !== src.textContent) dst.textContent = src.textContent
+        if (dst.style.width !== src.style.width) dst.style.width = src.style.width
+        if (dst.style.textAlign !== src.style.textAlign) dst.style.textAlign = src.style.textAlign
+        if (dst.style.filter !== src.style.filter) dst.style.filter = src.style.filter
+      }
+    }
+    let mirrorObs: MutationObserver | null = null
+    if (
+      !low &&
+      titleOl &&
+      (textId === 'decode' || textId === 'liquid') &&
+      typeof MutationObserver === 'function'
+    ) {
+      mirrorObs = new MutationObserver(syncTitleToOl)
+      mirrorObs.observe(title, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ['style'],
+      })
+    }
     let arrived = t0 * textCtx.speed
+    if (!low && graphic && textId === 'none') arrived += 560 + Math.max(0, chars.length - 1) * 22
     if (!low && fresher) {
       textCtx.off = 0
       arrived += runText(textId, textCtx, t0 * textCtx.speed)
@@ -892,9 +1295,17 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
             }
             if (paused) an.pause()
           }
+          mirrorLetterAnim(node, kf, o, textAnims, elapsedMs)
           return an
         },
       )
+    }
+    if (mirrorObs) {
+      const obs = mirrorObs
+      textTidy.push(() => {
+        syncTitleToOl()
+        obs.disconnect()
+      })
     }
     const loop = look.anim?.text_loop
     if (!low && loop && loop !== 'none' && isTextLoop(loop)) {
@@ -910,7 +1321,10 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
         const end = an.effect?.getComputedTiming().endTime
         const finite = typeof end === 'number' && Number.isFinite(end)
         const target = (an.effect as KeyframeEffect | null)?.target
-        const letter = !!graphic && target instanceof Element && target.classList.contains('ch')
+        const letter =
+          !!graphic &&
+          target instanceof Element &&
+          (target.classList.contains('ch') || target.classList.contains('ch-ol'))
         an.currentTime = finite ? (letter ? end : Math.min(atMs, end)) : atMs
         if (alive && !finite && !paused) an.play()
       } catch {
@@ -949,7 +1363,12 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
     for (const an of all) {
       const target = (an.effect as KeyframeEffect | null)?.target
       // (A letter of the headline is finished whatever the moment: below.)
-      if (!(target instanceof Element) || !card.contains(target) || target.classList.contains('ch'))
+      if (
+        !(target instanceof Element) ||
+        !card.contains(target) ||
+        target.classList.contains('ch') ||
+        target.classList.contains('ch-ol')
+      )
         continue
       // A short repeat (the headline glow, three pulses) is decoration, not an arrival: it
       // must not drag the picture to the end of its run.
@@ -976,7 +1395,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
       runTidyList(textTidy)
       textClock.kill()
       const textOnly = new Set<Animation>(textAnims)
-      for (const ch of Array.from(title.querySelectorAll('.ch, .hl')))
+      for (const ch of Array.from(text.querySelectorAll('.ch, .ch-ol, .hl')))
         for (const an of ch.getAnimations?.() ?? []) textOnly.add(an)
       settleAnimations(textOnly, settledState.atMs, settledState.alive)
     } else {
@@ -1030,16 +1449,35 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
         if (!low && p !== 'auto' && p !== 'none') enterClock.at(wait + inMs, () => burst(ctx, p))
       }
       const t0 = plan.textAt
-      // The 1.1 entrances bring the words in with the card.
-      if (!fresh || low)
+      const textId = look.anim?.text ?? 'none'
+      // The 1.1 entrances bring the words in with the card (unless a text delay asks them to wait).
+      if (
+        (!fresh || low || (textId === 'none' && t0 > wait)) &&
+        !(id === 'none' && t0 === 0 && !graphic && textId === 'none')
+      )
         for (const c of Array.from(text.children))
-          if (!c.classList.contains('fa-spark'))
-            A(c, [{ opacity: 0 }, { opacity: 1 }], {
+          if (!c.classList.contains('fa-spark')) {
+            const kfs = low
+              ? [{ opacity: 0 }, { opacity: 1 }]
+              : c.classList.contains('fa-ol')
+                ? [
+                    { opacity: 0, offset: 0 },
+                    { opacity: 0, offset: 0.1 },
+                    { opacity: 1, offset: 0.3 },
+                    { opacity: 1, offset: 1 },
+                  ]
+                : [
+                    { opacity: 0, offset: 0 },
+                    { opacity: 1, offset: 0.1 },
+                    { opacity: 1, offset: 1 },
+                  ]
+            A(c, kfs, {
               duration: low ? 1 : 260,
               delay: t0,
               fill: 'both',
               easing: 'ease-out',
             })
+          }
       startTextMotion(0, false)
       if (!low && motion.idle !== 'none')
         enterClock.at(wait + plan.enter, () => (idle = runIdle(motion.idle, ctx)))
@@ -1056,7 +1494,7 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
               ],
           {
             duration: 520,
-            delay: wait + (fresh ? plan.enter : inMs) + 120,
+            delay: wait + plan.enter + 120,
             fill: 'both',
             easing: EASE_IN,
           },
@@ -1092,11 +1530,12 @@ export function buildDesignAlert(a: RenderedAlert, opts: DesignAlertOptions): De
         }
         return Math.max(1, Math.round(runExit(out, x)))
       }
-      const kf = low
-        ? look.anim?.out === 'none'
-          ? []
-          : OUT.fade
-        : (OUT[out as keyof typeof OUT] ?? OUT.fade)
+      if (out === 'none') {
+        card.style.opacity = '0'
+        stage.style.opacity = '0'
+        return 0
+      }
+      const kf = low ? OUT.fade : (OUT[out as keyof typeof OUT] ?? OUT.fade)
       A(card, kf.length ? kf : [{ opacity: 1 }, { opacity: 0 }], {
         duration: Math.max(outMs, 1),
         easing: EASE_OUT,

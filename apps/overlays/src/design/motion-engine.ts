@@ -1094,15 +1094,16 @@ export function runText(id: TextAnim, c: Ctx, d0: number): number {
         c.anim(
           e,
           [
-            { transform: 'scale(0.2)', opacity: 0, color: col.highlight },
+            { transform: 'scale(0.2)', opacity: 0, color: col.highlight, offset: 0 },
+            { opacity: 1, offset: 0.15 },
             {
               transform: 'scale(1.55)',
               opacity: 1,
               color: mix(col.highlight, '#ffffff', 0.45),
               offset: 0.35,
             },
-            { transform: 'scale(0.92)', color: own, offset: 0.65 },
-            { transform: 'scale(1)', opacity: 1, color: own },
+            { transform: 'scale(0.92)', opacity: 1, color: own, offset: 0.65 },
+            { transform: 'scale(1)', opacity: 1, color: own, offset: 1 },
           ],
           440,
           { delay: d0 + i * stg * 1.1, easing: EASE_OUT },
@@ -1203,14 +1204,17 @@ export function runText(id: TextAnim, c: Ctx, d0: number): number {
       const steps = 10
       // Every letter is whole again 300 ms after its turn, and the turns follow each other
       // closely: the words arrive in well under a second (a long, jittery arrival read as missing
-      // letters). A letter only dips to a flicker, never away.
+      // letters). A letter flickers by dimming brightness rather than going see-through.
       ch.forEach((e, i) => {
         const fr: Keyframe[] = []
         for (let j = 0; j <= steps; j++) {
           const p = j / steps
           const a = (1 - p) * 0.16
+          const dip = j > 0 && r() < 0.12 * (1 - p)
           fr.push({
-            opacity: j === 0 ? 0 : r() < 0.12 * (1 - p) ? 0.55 : 1,
+            offset: p,
+            opacity: j === 0 ? 0 : 1,
+            filter: dip ? 'brightness(0.6)' : 'brightness(1)',
             transform: `translate(${((r() * 2 - 1) * a).toFixed(3)}em, ${((r() * 2 - 1) * a * 0.6).toFixed(3)}em)`,
             textShadow:
               p < 1
@@ -1225,7 +1229,7 @@ export function runText(id: TextAnim, c: Ctx, d0: number): number {
     }
     case 'stretch':
       ch.forEach((e, i) => {
-        e.style.transformOrigin = '0% 70%'
+        e.style.transformOrigin = 'calc(var(--ch-px, 0px)) calc(70% - 0.4 * var(--ch-py, 0px))'
         c.bake(
           e,
           sp.dur,
@@ -1353,8 +1357,9 @@ export function runText(id: TextAnim, c: Ctx, d0: number): number {
         c.anim(
           e,
           [
-            { opacity: 0, transform: 'translateY(0.25em)' },
-            { opacity: 1, transform: 'none' },
+            { opacity: 0, transform: 'translateY(0.25em)', offset: 0 },
+            { opacity: 1, offset: 0.2 },
+            { opacity: 1, transform: 'none', offset: 1 },
           ],
           520,
           {
