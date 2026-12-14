@@ -1,8 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { DEFAULT_MOTION, GRAPHIC_IDS, baseLook, type AlertLook } from '@ferrocast/api'
-import { LookSection, Range, StyleSection, type SectionProps } from './inspector'
+import { DEFAULT_MOTION, GRAPHIC_IDS, baseLook, type AlertLook, type Media } from '@ferrocast/api'
+import { currentToasts, dismissToast } from '@ferrocast/ui'
+import {
+  CssSection,
+  LookSection,
+  Range,
+  SoundSection,
+  StyleSection,
+  TextSection,
+  WhenSection,
+  type SectionProps,
+} from './inspector'
+import { useLive } from '../../lib/store'
 
 let root: Root | null = null
 let host: HTMLDivElement
@@ -21,6 +32,9 @@ afterEach(async () => {
   await act(async () => root?.unmount())
   root = null
   document.body.innerHTML = ''
+  useLive.setState({ conn: null })
+  currentToasts().forEach((t) => dismissToast(t.id))
+  vi.restoreAllMocks()
 })
 
 const makeLook = (patch: Partial<AlertLook> = {}): AlertLook => ({
@@ -42,7 +56,7 @@ const propsFor = (look: AlertLook, overrides: Partial<SectionProps> = {}): Secti
 const tokens = (el: Element): string[] => el.className.split(/\s+/).filter(Boolean)
 
 describe('Look panel B1-B4 regressions (unit)', () => {
-  it('B1: renders a compact 3-column scrollable character picker with character-only art and no alert words', async () => {
+  it('B1: renders Sparky-first 3-column character picker without an inner scroll box, with character-only art and no alert words', async () => {
     root = createRoot(host)
     await act(async () => {
       root!.render(<LookSection {...propsFor(makeLook())} />)
@@ -52,15 +66,20 @@ describe('Look panel B1-B4 regressions (unit)', () => {
     expect(group).toBeTruthy()
     const groupCls = tokens(group!)
     expect(groupCls).toContain('grid-cols-3')
-
-    const scroller = group!.closest<HTMLElement>('[data-character-scroll]')
-    expect(scroller).toBeTruthy()
-    const scrollerCls = tokens(scroller!)
-    expect(scrollerCls).toContain('overflow-y-auto')
-    expect(scrollerCls).toContain('overscroll-contain')
+    expect(host.querySelector('[data-character-scroll]')).toBeNull()
 
     const radios = [...group!.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
     expect(radios).toHaveLength(GRAPHIC_IDS.length)
+    expect(radios.map((r) => r.dataset.character)).toEqual([
+      'sparky-peeks',
+      'sparky-cheers',
+      'sparky-reacts',
+      'sparky-presents',
+      'spark-buddy',
+      'spark-burst',
+      'spark-glow',
+      'spark-snap',
+    ])
 
     for (const r of radios) {
       const fig = r.querySelector('figure')
@@ -337,7 +356,7 @@ describe('Look panel D2/D3 regressions (unit)', () => {
     expect(btns).not.toContain('Remove plate')
   })
 
-  it('D2: keeps Character selectable after choosing Follow art / Your file / None and restores it without Undo', async () => {
+  it('D2: keeps Character selectable after choosing Event icon / Your file / None and restores it without Undo', async () => {
     const calls: Partial<AlertLook>[] = []
     let current = makeLook({ media: { kind: 'graphic', ref: null, graphic: 'sparky-peeks' } })
     const set: SectionProps['set'] = (patch) => {
@@ -350,21 +369,20 @@ describe('Look panel D2/D3 regressions (unit)', () => {
     })
 
     const clickPictureOption = async (label: string) => {
-      const group = host.querySelector('[role="radiogroup"][aria-label="Picture"]')!
-      const option = [...group.querySelectorAll<HTMLElement>('label')].find((l) =>
-        l.textContent?.includes(label),
+      const group = host.querySelector('[role="radiogroup"][aria-label="Image source"]')!
+      const option = [...group.querySelectorAll<HTMLButtonElement>('button[role="radio"]')].find(
+        (b) => b.textContent?.includes(label),
       )
-      const radio = option?.querySelector<HTMLInputElement>('input[type="radio"]')
-      expect(radio, `missing picture option ${label}`).toBeTruthy()
+      expect(option, `missing picture option ${label}`).toBeTruthy()
       await act(async () => {
-        radio!.click()
+        option!.click()
       })
       await act(async () => {
         root!.render(<LookSection {...propsFor(current, { set })} />)
       })
     }
 
-    await clickPictureOption('Follow art')
+    await clickPictureOption('Event icon')
     expect(current.media.kind).toBe('emblem')
     await clickPictureOption('None')
     expect(current.media.kind).toBe('none')
@@ -389,16 +407,157 @@ describe('Look panel D2/D3 regressions (unit)', () => {
         />,
       )
     })
-    const otherGroup = host.querySelector('[role="radiogroup"][aria-label="Picture"]')!
-    const charRadio = [...otherGroup.querySelectorAll<HTMLElement>('label')]
-      .find((l) => l.textContent?.includes('Character'))!
-      .querySelector<HTMLInputElement>('input[type="radio"]')!
+    const otherGroup = host.querySelector('[role="radiogroup"][aria-label="Image source"]')!
+    const charRadio = [
+      ...otherGroup.querySelectorAll<HTMLButtonElement>('button[role="radio"]'),
+    ].find((b) => b.textContent?.includes('Character'))!
     await act(async () => {
       charRadio.click()
     })
     expect(otherPatch).toEqual({
       media: { kind: 'graphic', ref: null, graphic: 'sparky-cheers' },
     })
+  })
+})
+
+describe('Option A Look cards, layout option cards, image-source tabs, and sound upload', () => {
+  it('renders Layout option cards with fc-layout-grid, active fc-picked check, and calls set({ layout }) on click', async () => {
+    let current = makeLook({ layout: 'above' })
+    const set = vi.fn((patch: Partial<AlertLook>) => {
+      current = { ...current, ...patch }
+    })
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(<LookSection {...propsFor(current, { set })} />)
+    })
+
+    const grid = host.querySelector('.fc-layout-grid')
+    expect(grid).toBeTruthy()
+    const above = [...host.querySelectorAll<HTMLButtonElement>('.fc-layout-card')].find((b) =>
+      b.textContent?.includes('Image above'),
+    )!
+    const left = [...host.querySelectorAll<HTMLButtonElement>('.fc-layout-card')].find((b) =>
+      b.textContent?.includes('Image left'),
+    )!
+    expect(above.getAttribute('aria-pressed')).toBe('true')
+    expect(tokens(above)).toContain('fc-picked')
+    expect(above.querySelector('.fc-layout-check svg')).toBeTruthy()
+    expect(left.getAttribute('aria-pressed')).toBe('false')
+    expect(left.querySelector('.fc-layout-check svg')).toBeNull()
+
+    await act(async () => {
+      left.click()
+    })
+    expect(set).toHaveBeenCalledWith({ layout: 'left' })
+    await act(async () => {
+      root!.render(<LookSection {...propsFor(current, { set })} />)
+    })
+    const leftAfter = [...host.querySelectorAll<HTMLButtonElement>('.fc-layout-card')].find((b) =>
+      b.textContent?.includes('Image left'),
+    )!
+    expect(leftAfter.getAttribute('aria-pressed')).toBe('true')
+    expect(leftAfter.querySelector('.fc-layout-check svg')).toBeTruthy()
+  })
+
+  it('renders Image source underline tabs with sliding indicator and keyboard arrow navigation', async () => {
+    useLive.setState({ conn: { client: { upload: vi.fn() } } as never })
+    let current = makeLook({ media: { kind: 'graphic', ref: null, graphic: 'sparky-peeks' } })
+    const set = vi.fn((patch: Partial<AlertLook>) => {
+      current = { ...current, ...patch }
+    })
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(<LookSection {...propsFor(current, { set })} />)
+    })
+
+    const group = host.querySelector<HTMLElement>('[role="radiogroup"][aria-label="Image source"]')!
+    const tabs = [...group.querySelectorAll<HTMLButtonElement>('button[role="radio"]')]
+    expect(tabs.map((t) => t.textContent?.trim())).toEqual([
+      'Character',
+      'Event icon',
+      'Your file',
+      'None',
+    ])
+    expect(group.querySelectorAll('button').length).toBe(tabs.length)
+    expect(group.querySelector('button[aria-label="About Event icon"]')).toBeNull()
+    const mediaGroup = group.closest<HTMLElement>('[role="group"]')!
+    const tipBtn = mediaGroup.querySelector<HTMLButtonElement>(
+      'button[aria-label="About Event icon"]',
+    )!
+    expect(tipBtn).toBeTruthy()
+    expect(tipBtn.closest('[role="radiogroup"]')).toBeNull()
+    expect(document.getElementById(tipBtn.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Event icon: the small built-in picture made for this event.',
+    )
+
+    // Event icon stays "Event icon" across every event (including Tip) and file dropdown empty label reads "Event icon".
+    await act(async () => {
+      root!.render(
+        <LookSection
+          {...propsFor(makeLook({ media: { kind: 'image', ref: null } }), { ev: 'tip' })}
+        />,
+      )
+    })
+    const tipTabs = [
+      ...host.querySelectorAll<HTMLButtonElement>(
+        '[role="radiogroup"][aria-label="Image source"] button[role="radio"]',
+      ),
+    ]
+    expect(tipTabs.map((t) => t.textContent?.trim())).toEqual([
+      'Character',
+      'Event icon',
+      'Your file',
+      'None',
+    ])
+    const fileSelect = host.querySelector<HTMLSelectElement>(
+      'select[aria-label="Picture or video from your library"]',
+    )!
+    expect(fileSelect.options[0]?.textContent?.trim()).toBe('Event icon')
+
+    await act(async () => {
+      root!.render(<LookSection {...propsFor(current, { set })} />)
+    })
+    const indicator = group.querySelector<HTMLElement>('.fc-media-indicator')!
+    expect(indicator.style.width).toBe('25%')
+    expect(indicator.style.transform).toBe('translateX(0%)')
+    expect(tabs[0]!.getAttribute('aria-checked')).toBe('true')
+
+    await act(async () => {
+      tabs[0]!.focus()
+      tabs[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    })
+    expect(set).toHaveBeenCalledWith({ media: { kind: 'emblem', ref: null } })
+    await act(async () => {
+      root!.render(<LookSection {...propsFor(current, { set })} />)
+    })
+    expect(indicator.style.transform).toBe('translateX(100%)')
+    expect(tabs[1]!.getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('places Name colour in Colours and plate card and uses unified drop zone on SoundSection', async () => {
+    useLive.setState({ conn: { client: { upload: vi.fn() } } as never })
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <>
+          <LookSection {...propsFor(makeLook())} />
+          <StyleSection {...propsFor(makeLook())} />
+          <SoundSection {...propsFor(makeLook())} />
+        </>,
+      )
+    })
+
+    const coloursCard = [...host.querySelectorAll('section.fc-look-card')].find((s) =>
+      s.textContent?.includes('Colours and plate'),
+    )
+    expect(coloursCard).toBeTruthy()
+    expect(coloursCard!.textContent).toContain('Name colour')
+
+    const soundUpload = host.querySelector('[data-media-upload]')
+    expect(soundUpload).toBeTruthy()
+    expect(soundUpload!.textContent).toContain('Upload')
+    expect(soundUpload!.textContent).toContain('MP3, OGG or WAV')
+    expect(soundUpload!.querySelector('button')?.className).toContain('bg-btn-primary')
   })
 })
 
@@ -719,5 +878,240 @@ describe('Range typeable numeric input', () => {
     const offsetsGrid = textAcross.closest('.grid.grid-cols-2')
     expect(offsetsGrid).toBeTruthy()
     expect(tokens(offsetsGrid!)).toContain('@max-[320px]:grid-cols-1')
+  })
+
+  it('uses .fc-layout-label on layout cards and sentence-case section titles', async () => {
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <>
+          <LookSection {...propsFor(makeLook())} />
+          <StyleSection {...propsFor(makeLook())} />
+        </>,
+      )
+    })
+
+    const layoutLabels = [...host.querySelectorAll('.fc-layout-card .fc-layout-label')].map((el) =>
+      el.textContent?.trim(),
+    )
+    expect(layoutLabels).toEqual([
+      'Image above',
+      'Image left',
+      'Image right',
+      'Text over',
+      'Text only',
+      'Custom',
+    ])
+    const coloursTitle = host.querySelector('.fc-look-card-title')
+    expect(coloursTitle?.textContent?.trim()).toBe('Colours and plate')
+  })
+
+  it('uses .fc-look-card and sentence-case .fc-look-card-title across Text, Sound, When, and Advanced sections', async () => {
+    useLive.setState({ conn: { client: { upload: vi.fn() } } as never })
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <div>
+          <TextSection {...propsFor(makeLook())} />
+          <SoundSection {...propsFor(makeLook())} />
+          <WhenSection
+            event="tip"
+            variations={[
+              {
+                id: 'v0',
+                name: 'Normal',
+                condition: null,
+                priority: 0,
+                look: makeLook(),
+              },
+            ]}
+            selected={0}
+            onSelect={vi.fn()}
+            onAdd={vi.fn()}
+            onRemove={vi.fn()}
+            onChange={vi.fn()}
+            platform="twitch"
+          />
+          <CssSection {...propsFor(makeLook())} />
+        </div>,
+      )
+    })
+
+    const titles = [...host.querySelectorAll('.fc-look-card .fc-look-card-title')].map((el) =>
+      el.textContent?.trim(),
+    )
+    expect(titles).toEqual([
+      'Words',
+      'Font',
+      'Text layout and colour',
+      'Alert sound',
+      'Read aloud',
+      'Variations',
+      'Design CSS',
+    ])
+  })
+
+  it('preserves video alt_ref when clicking the already-selected Your file tab', async () => {
+    useLive.setState({ conn: { client: { upload: vi.fn() } } as never })
+    const set = vi.fn()
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <LookSection
+          {...propsFor(makeLook({ media: { kind: 'video', ref: 'v1', alt_ref: 'fallback-mp4' } }), {
+            set,
+          })}
+        />,
+      )
+    })
+    const yourFile = host.querySelector<HTMLButtonElement>(
+      '[role="radiogroup"][aria-label="Image source"] button[aria-checked="true"]',
+    )!
+    expect(yourFile.textContent?.trim()).toBe('Your file')
+    await act(async () => yourFile.click())
+    expect(set).not.toHaveBeenCalled()
+  })
+})
+
+describe('Look panel CodeRabbit regressions (unit)', () => {
+  it('describes variation selection by priority rather than specificity in About variations tooltip', async () => {
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <WhenSection
+          event="tip"
+          variations={[
+            {
+              id: 'v0',
+              name: 'Normal',
+              condition: null,
+              priority: 0,
+              look: makeLook(),
+            },
+          ]}
+          selected={0}
+          onSelect={vi.fn()}
+          onAdd={vi.fn()}
+          onRemove={vi.fn()}
+          onChange={vi.fn()}
+          platform="twitch"
+        />,
+      )
+    })
+    const tipBtn = host.querySelector<HTMLButtonElement>('button[aria-label="About variations"]')!
+    expect(tipBtn).toBeTruthy()
+    const tipText = document.getElementById(tipBtn.getAttribute('aria-describedby')!)?.textContent
+    expect(tipText).toContain('highest-priority match wins')
+    expect(tipText).toContain('normal look plays when nothing else matches')
+    expect(tipText).not.toContain('most specific')
+  })
+
+  it('scopes Mac copy uploads to the selected primary video and still attaches when primary video is unchanged', async () => {
+    const resolves: Array<(m: Media) => void> = []
+    const upload = vi.fn(
+      () =>
+        new Promise<Media>((resolve) => {
+          resolves.push(resolve)
+        }),
+    )
+    useLive.setState({ conn: { client: { upload } } as never })
+
+    const library: Media[] = [
+      { id: 'vid-a', kind: 'video', name: 'alpha.webm', bytes: 100, url: '/m/vid-a' },
+      { id: 'vid-b', kind: 'video', name: 'beta.webm', bytes: 100, url: '/m/vid-b' },
+    ]
+    let current = makeLook({ media: { kind: 'video', ref: 'vid-a', alt_ref: null } })
+    let busyCount = 0
+    const onUploadBusyChange = vi.fn((busy: boolean) => {
+      busyCount = Math.max(0, busyCount + (busy ? 1 : -1))
+    })
+
+    function Harness() {
+      const [lookState, setLookState] = useState<AlertLook>(current)
+      const [mediaState, setMediaState] = useState<Media[]>(library)
+      current = lookState
+      return (
+        <LookSection
+          {...propsFor(lookState, {
+            media: mediaState,
+            mediaKey: 'design-1:0:follow:v0',
+            onUploaded: (m) => setMediaState((prev) => [...prev, m]),
+            onUploadBusyChange,
+            set: (patch) => {
+              const next = { ...lookState, ...patch }
+              current = next
+              setLookState(next)
+            },
+          })}
+        />
+      )
+    }
+
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(<Harness />)
+    })
+
+    // Start Mac copy upload while vid-a is selected.
+    const macInput = () => host.querySelector<HTMLInputElement>('input[accept="video/mp4,.mp4"]')!
+    const macA = new File(['mp4-a'], 'mac-a.mp4', { type: 'video/mp4' })
+    Object.defineProperty(macInput(), 'files', { value: [macA], configurable: true })
+    await act(async () => {
+      macInput().dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(upload).toHaveBeenCalledTimes(1)
+    expect(busyCount).toBe(1)
+
+    // Switch primary video to vid-b before the Mac copy upload resolves.
+    const visualSelect = host.querySelector<HTMLSelectElement>(
+      'select[aria-label="Picture or video from your library"]',
+    )!
+    const setSelect = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!
+    await act(async () => {
+      setSelect.call(visualSelect, 'vid-b')
+      visualSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(current.media).toEqual({ kind: 'video', ref: 'vid-b', alt_ref: null })
+    expect(busyCount).toBe(0)
+
+    // Completing vid-a's Mac copy upload must NOT attach it to vid-b.
+    await act(async () => {
+      resolves[0]!({
+        id: 'mac-mp4-a',
+        kind: 'video',
+        name: 'mac-a.mp4',
+        bytes: 5,
+        url: '/m/mac-mp4-a',
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    expect(current.media).toEqual({ kind: 'video', ref: 'vid-b', alt_ref: null })
+    expect(busyCount).toBe(0)
+
+    // Uploading a Mac copy while vid-b stays selected still attaches normally.
+    const macB = new File(['mp4-b'], 'mac-b.mp4', { type: 'video/mp4' })
+    Object.defineProperty(macInput(), 'files', { value: [macB], configurable: true })
+    await act(async () => {
+      macInput().dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(upload).toHaveBeenCalledTimes(2)
+    expect(busyCount).toBe(1)
+
+    await act(async () => {
+      resolves[1]!({
+        id: 'mac-mp4-b',
+        kind: 'video',
+        name: 'mac-b.mp4',
+        bytes: 5,
+        url: '/m/mac-mp4-b',
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    expect(current.media).toEqual({ kind: 'video', ref: 'vid-b', alt_ref: 'mac-mp4-b' })
+    expect(busyCount).toBe(0)
   })
 })

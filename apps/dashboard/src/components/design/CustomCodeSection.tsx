@@ -2,7 +2,7 @@
 // rule's look and is written through the rules API, as it always was: when it is on, it replaces
 // the design for that event. Shown in the editor's Advanced tab for every event and custom rule.
 
-import { useMemo, useState, type ReactNode } from 'react'
+import { useId, useMemo, useState, type ReactNode } from 'react'
 import {
   renderAlert,
   sample,
@@ -45,24 +45,35 @@ export function CustomCodeSection({
   designCss?: ReactNode | undefined
 }) {
   const [vid, setVid] = useState<string | null>(null)
+  const noteTitleId = useId()
   if (!rule)
     return (
-      <>
+      <div className="fc-look-cards">
         {designCss}
-        <p className="m-0 text-[14.5px] text-text-3">
-          Custom code is written on this event&apos;s alert rule. Turn the event&apos;s switch on
-          first, so it has one.
-        </p>
-      </>
+        <section aria-labelledby={noteTitleId} className="fc-look-card">
+          <h3 id={noteTitleId} className="fc-look-card-title">
+            Custom code
+          </h3>
+          <p className="m-0 text-[14.5px] text-text-3">
+            Custom code is written on this event&apos;s alert rule. Turn the event&apos;s switch on
+            first, so it has one.
+          </p>
+        </section>
+      </div>
     )
   const looks = rule.variations
   const shown = looks.find((x) => x.id === vid) ?? looks[0]
   if (!shown)
     return (
-      <>
+      <div className="fc-look-cards">
         {designCss}
-        <p className="m-0 text-[14.5px] text-text-3">This rule has no looks to add code to.</p>
-      </>
+        <section aria-labelledby={noteTitleId} className="fc-look-card">
+          <h3 id={noteTitleId} className="fc-look-card-title">
+            Custom code
+          </h3>
+          <p className="m-0 text-[14.5px] text-text-3">This rule has no looks to add code to.</p>
+        </section>
+      </div>
     )
   return (
     <Inner
@@ -150,14 +161,21 @@ function Inner({
         : null,
     [draft, problem, event, rule],
   )
+  const codeTitleId = useId()
   const customOn = draft.custom_enabled === true
   return (
-    <>
+    <div className="fc-look-cards">
       {!customOn && designCss}
-      <div className="flex flex-col gap-3" data-testid="custom-code-section">
+      <section
+        aria-labelledby={codeTitleId}
+        className="fc-look-card"
+        data-testid="custom-code-section"
+      >
         <div className="flex flex-col gap-1">
-          <h3 className="m-0 text-[15px] font-semibold text-text">Custom code</h3>
-          <p className="m-0 text-[14px] text-text-3">
+          <h3 id={codeTitleId} className="fc-look-card-title">
+            Custom code
+          </h3>
+          <p className="m-0 text-[13.5px] text-text-3">
             Custom code replaces the design for this event. It is saved on the alert rule, apart
             from the design.
           </p>
@@ -205,7 +223,7 @@ function Inner({
             Save custom code
           </Button>
         </div>
-      </div>
-    </>
+      </section>
+    </div>
   )
 }

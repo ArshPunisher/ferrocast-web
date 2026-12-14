@@ -227,10 +227,12 @@ test.describe('editing (alerts-a1, alerts-editor-v2, alerts-chance)', () => {
     // The first play ends (the alert is held) and the playhead goes. A loaded browser can be past
     // that point already by the time the Motion tab is open, so only its end is waited for.
     await expect(head).toHaveCount(0, { timeout: 20_000 })
-    const entrance = page.locator('section[data-sec="in"]')
-    const header = entrance.getByRole('button', { name: /^Entrance/ })
-    if ((await header.getAttribute('aria-expanded')) !== 'true') await header.click()
-    await entrance.getByRole('button', { name: /^Slam/ }).first().click()
+    await page.getByTestId('motion-in-trigger').click()
+    await page
+      .getByTestId('motion-in-listbox')
+      .getByRole('option', { name: /^Slam/ })
+      .first()
+      .click()
     // No Replay press: the change plays the alert in again.
     await expect(head.first()).toBeVisible({ timeout: 5000 })
   })

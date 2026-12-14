@@ -20,8 +20,9 @@ test.describe('Alerts page = the A2 editor', () => {
   test('opens the editor, with the design, switches and the page’s actions', async ({ page }) => {
     await open(page, 'alerts')
     await expect(page.getByRole('heading', { level: 1, name: 'Alerts' })).toBeVisible()
-    // No design dropdown on the Look tab (the gallery is where a design is picked).
+    // No link away to the gallery: Change design is an in-page modal button now.
     await expect(page.getByRole('link', { name: /Change design$/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Change design' })).toBeVisible()
     await expect(page.getByTestId('used-by')).toHaveCount(0)
     // The old page's layout and Classic editor link are gone.
     await expect(page.getByTestId('alerts-stage')).toHaveCount(0)
@@ -426,5 +427,328 @@ test.describe('what only the old rule editor had, now in the When tab', () => {
     const inspectorAfter = (await inspector.boundingBox())!.y
 
     expect(Math.abs(inspectorAfter - inspectorBefore)).toBeLessThanOrEqual(4)
+  })
+})
+
+test.describe('Alert design card & Change design dialog', () => {
+  test.use({ viewport: { width: 1280, height: 800 } })
+
+  test('Alert design card keeps thumbnail (16:9), name/origin, and Change design on one row on desktop, wrapping only at 375 px, with sentence-case headings', async ({
+    page,
+  }) => {
+    await open(page, 'alerts')
+    const card = page.getByTestId('alert-design-card')
+    await expect(card).toBeVisible()
+
+    const desktopMetrics = await page.evaluate(() => {
+      const cardEl = document.querySelector('[data-testid="alert-design-card"]')!
+      const thumb = cardEl.querySelector<HTMLElement>('.fc-design-thumb-mini')!
+      const btn = cardEl.querySelector<HTMLElement>('.fc-change-design-btn')!
+      const titles = [...document.querySelectorAll<HTMLElement>('.fc-look-card-title')]
+      const tr = thumb.getBoundingClientRect()
+      const br = btn.getBoundingClientRect()
+      return {
+        thumbW: tr.width,
+        thumbH: tr.height,
+        thumbRight: tr.right,
+        btnLeft: br.left,
+        centerDiffY: Math.abs(tr.top + tr.height / 2 - (br.top + br.height / 2)),
+        titles: titles.map((el) => ({
+          text: el.textContent?.trim(),
+          transform: getComputedStyle(el).textTransform,
+        })),
+      }
+    })
+
+    expect(desktopMetrics.thumbW).toBeGreaterThanOrEqual(80)
+    expect(desktopMetrics.thumbH).toBeGreaterThanOrEqual(45)
+    expect(Math.abs(desktopMetrics.thumbW / desktopMetrics.thumbH - 16 / 9)).toBeLessThan(0.1)
+    expect(desktopMetrics.btnLeft).toBeGreaterThan(desktopMetrics.thumbRight)
+    expect(desktopMetrics.centerDiffY).toBeLessThan(16)
+    expect(desktopMetrics.titles).toEqual([
+      { text: 'Alert design', transform: 'none' },
+      { text: 'Colours and plate', transform: 'none' },
+    ])
+
+    // At 375 px, Change design wraps cleanly under thumbnail + name/source with >= 40 px height.
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.getByRole('tab', { name: 'Look' }).click()
+    const phoneMetrics = await page.evaluate(() => {
+      const cardEl = document.querySelector('[data-testid="alert-design-card"]')!
+      const thumb = cardEl.querySelector<HTMLElement>('.fc-design-thumb-mini')!
+      const btn = cardEl.querySelector<HTMLElement>('.fc-change-design-btn')!
+      const tr = thumb.getBoundingClientRect()
+      const br = btn.getBoundingClientRect()
+      return {
+        btnTop: br.top,
+        thumbBottom: tr.bottom,
+        btnHeight: br.height,
+        noOverflow: document.documentElement.scrollWidth <= window.innerWidth,
+      }
+    })
+    expect(phoneMetrics.btnTop).toBeGreaterThanOrEqual(phoneMetrics.thumbBottom - 2)
+    expect(phoneMetrics.btnHeight).toBeGreaterThanOrEqual(40)
+    expect(phoneMetrics.noOverflow).toBe(true)
+  })
+
+  test('Finding 14: Alert design card wraps Change design cleanly on narrow desktop docks (350 px) so design name is not crushed', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.addInitScript(() => {
+      localStorage.setItem('fc-alerts-dock-right', '350')
+    })
+    await open(page, 'alerts')
+    await expect(page.getByTestId('alert-design-card')).toBeVisible()
+    const narrowMetrics = await page.evaluate(() => {
+      const cardEl = document.querySelector('[data-testid="alert-design-card"]')!
+      const thumb = cardEl.querySelector<HTMLElement>('.fc-design-thumb-mini')!
+      const btn = cardEl.querySelector<HTMLElement>('.fc-change-design-btn')!
+      const summary = cardEl.querySelector<HTMLElement>('.fc-design-summary')!
+      const nameBlock = summary.children[1] as HTMLElement
+      return {
+        nameWidth: nameBlock.getBoundingClientRect().width,
+        btnTop: btn.getBoundingClientRect().top,
+        thumbBottom: thumb.getBoundingClientRect().bottom,
+      }
+    })
+    expect(narrowMetrics.btnTop).toBeGreaterThanOrEqual(narrowMetrics.thumbBottom - 2)
+    expect(narrowMetrics.nameWidth).toBeGreaterThanOrEqual(120)
+  })
+
+  test('opens grouped design list (3/2/1 cols, <=140px thumbs), In use badge without Use button, outline-to-accent card click & keyboard Use, Escape focus restore, and unsaved guard', async ({
+    page,
+  }) => {
+    await open(page, 'alerts')
+    // Seed a custom design and install a store theme with content.alert_design so "Your designs" includes both.
+    await demo(
+      page,
+      `async (d) => {
+        const hdrs = { Authorization: 'Bearer demo-session', 'content-type': 'application/json' }
+        const r = await d.fetch(d.base + '/api/v1/designs/builtin.sparky-peeks/duplicate', { method: 'POST', headers: hdrs, body: '{}' })
+        const copy = await r.json()
+        copy.name = 'Custom Stream Alert'
+        copy.content.events.follow.variations[0].look.layout = 'right'
+        await d.fetch(d.base + '/api/v1/designs/' + copy.id, { method: 'PUT', headers: hdrs, body: JSON.stringify(copy) })
+        await d.fetch(d.base + '/api/v1/store/install', { method: 'POST', headers: hdrs, body: JSON.stringify({ id: 'aurora-pulse' }) })
+      }`,
+    )
+
+    const card = page.getByTestId('alert-design-card')
+    await expect(card).toContainText('Sparky peeks')
+    await expect(card).toContainText('Built-in')
+    const changeBtn = card.getByRole('button', { name: 'Change design' })
+
+    const miniStageMetrics = await card.evaluate((el) => {
+      const thumb = el.querySelector<HTMLElement>('.fc-design-thumb-mini')!
+      const fig = thumb.querySelector<HTMLElement>('figure')!
+      const tr = thumb.getBoundingClientRect()
+      const fr = fig.getBoundingClientRect()
+      return {
+        figRadius: getComputedStyle(fig).borderTopLeftRadius,
+        figBorder: getComputedStyle(fig).borderTopWidth,
+        gapLeft: Math.abs(fr.left - (tr.left + 1)),
+        gapTop: Math.abs(fr.top - (tr.top + 1)),
+        gapRight: Math.abs(tr.right - 1 - fr.right),
+        gapBottom: Math.abs(tr.bottom - 1 - fr.bottom),
+      }
+    })
+    expect(miniStageMetrics.figRadius).toBe('0px')
+    expect(miniStageMetrics.figBorder).toBe('0px')
+    expect(miniStageMetrics.gapLeft).toBeLessThanOrEqual(1.5)
+    expect(miniStageMetrics.gapTop).toBeLessThanOrEqual(1.5)
+    expect(miniStageMetrics.gapRight).toBeLessThanOrEqual(1.5)
+    expect(miniStageMetrics.gapBottom).toBeLessThanOrEqual(1.5)
+
+    // Opening Change design lists "Your designs" first (incl. theme alerts), then "Built-in", 3 per row on wide screens.
+    await changeBtn.focus()
+    await changeBtn.click()
+    const dlg = page.getByRole('dialog', { name: 'Change alert design' })
+    await expect(dlg).toBeVisible()
+    const list = dlg.getByTestId('change-design-list')
+    const headings = await list.locator('h3').allTextContents()
+    expect(headings).toEqual(['Your designs', 'Built-in'])
+
+    // Built-in group puts Sparky characters before Spark characters, and dialog thumbnails fill edge-to-edge without inner rounded corners.
+    const dialogMetrics = await list.evaluate((el) => {
+      const grids = [...el.querySelectorAll<HTMLElement>('.grid')]
+      const builtInNames = [
+        ...grids[1]!.querySelectorAll<HTMLElement>('article p.font-display'),
+      ].map((p) => p.textContent?.trim())
+      const figRadii = [...el.querySelectorAll<HTMLElement>('figure')].map(
+        (f) => getComputedStyle(f).borderTopLeftRadius,
+      )
+      return { builtInNames, figRadii }
+    })
+    expect(dialogMetrics.builtInNames.slice(0, 8)).toEqual([
+      'Sparky peeks',
+      'Sparky cheers',
+      'Sparky reacts',
+      'Sparky presents',
+      'Spark buddy',
+      'Spark burst',
+      'Spark glow',
+      'Spark snap',
+    ])
+    expect(dialogMetrics.figRadii.every((r) => r === '0px')).toBe(true)
+
+    const auroraCard = list.getByRole('article', { name: 'Aurora Pulse Alerts' })
+    await expect(auroraCard).toContainText('From Aurora Pulse theme')
+    await expect(list.getByRole('article', { name: 'Custom Stream Alert' })).toBeVisible()
+    await expect(list.getByRole('article', { name: 'Sparky peeks' })).toBeVisible()
+
+    // In-use card has "In use" tag and NO "Use" button.
+    const inUseCard = list.getByRole('article', { name: 'Sparky peeks' })
+    await expect(inUseCard).toContainText('In use')
+    await expect(inUseCard.getByRole('button', { name: 'Use' })).toHaveCount(0)
+
+    // Non-live card has outline Use button (neutral bg) that turns accent on hover, and <= 140px 16:9 thumbnail.
+    const customCard = list.getByRole('article', { name: 'Custom Stream Alert' })
+    const customUseBtn = customCard.getByRole('button', { name: 'Use' })
+    const idleBg = await customUseBtn.evaluate((el) => getComputedStyle(el).backgroundColor)
+    await customCard.hover()
+    await expect
+      .poll(() => customUseBtn.evaluate((el) => getComputedStyle(el).backgroundColor))
+      .not.toBe(idleBg)
+
+    const wideLayout = await list.evaluate((el) => {
+      const grids = [...el.querySelectorAll<HTMLElement>('.grid')]
+      const builtInCols = grids[1]!.style.gridTemplateColumns
+        ? grids[1]!.style.gridTemplateColumns.split(/\s+/).length
+        : getComputedStyle(grids[1]!).gridTemplateColumns.trim().split(/\s+/).length
+      const figs = [...el.querySelectorAll<HTMLElement>('figure')].map((f) =>
+        f.getBoundingClientRect(),
+      )
+      return {
+        builtInCols,
+        maxThumbH: Math.max(...figs.map((r) => r.height)),
+      }
+    })
+    expect(wideLayout.builtInCols).toBe(3)
+    expect(wideLayout.maxThumbH).toBeLessThanOrEqual(142)
+
+    // Escape closes dialog and restores focus to Change design button.
+    await page.keyboard.press('Escape')
+    await expect(dlg).toHaveCount(0)
+    await expect(changeBtn).toBeFocused()
+
+    // Medium (768px) -> 2 columns; Phone (375px) -> 1 column.
+    await changeBtn.click()
+    await expect(list).toBeVisible()
+    await page.setViewportSize({ width: 768, height: 800 })
+    await expect
+      .poll(() =>
+        list
+          .locator('.grid')
+          .nth(1)
+          .evaluate((el) => getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length),
+      )
+      .toBe(2)
+    await page.setViewportSize({ width: 375, height: 812 })
+    await expect
+      .poll(() =>
+        list
+          .locator('.grid')
+          .nth(1)
+          .evaluate((el) => getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length),
+      )
+      .toBe(1)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.keyboard.press('Escape')
+    await expect(dlg).toHaveCount(0)
+
+    // Edit without saving -> clicking anywhere on the whole card (top-left thumbnail area) prompts unsaved guard first.
+    await page.getByRole('button', { name: 'Image left', exact: true }).click()
+    await changeBtn.click()
+    await expect(list).toBeVisible()
+    await customCard.click({ position: { x: 40, y: 40 } })
+    const unsavedDlg = page.getByRole('dialog', { name: 'Save your design first?' })
+    await expect(unsavedDlg).toBeVisible()
+    await unsavedDlg.getByRole('button', { name: 'Discard' }).click()
+
+    // The picked design becomes live and loads into the editor.
+    await expect(page.getByRole('textbox', { name: 'Design name' })).toHaveValue(
+      'Custom Stream Alert',
+    )
+    await expect(card).toContainText('Your design')
+    await expect(page.getByRole('button', { name: 'Image right', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(await demo<string>(page, '(d) => d.designs.activeAlert()')).toMatch(/^d/)
+
+    // Clean switch via keyboard Enter on a card button switches without unsaved prompt.
+    await changeBtn.click()
+    const buddyBtn = list
+      .getByRole('article', { name: 'Spark buddy' })
+      .getByRole('button', { name: 'Use' })
+    await buddyBtn.focus()
+    await page.keyboard.press('Enter')
+    await expect(card).toContainText('Spark buddy')
+    await expect(card).toContainText('Built-in')
+  })
+
+  test('shows store theme origin on the Alert design card', async ({ page }) => {
+    await open(page, 'alerts')
+    await demo(
+      page,
+      `async (d) => {
+        const hdrs = { Authorization: 'Bearer demo-session', 'content-type': 'application/json' }
+        const all = await (await d.fetch(d.base + '/api/v1/designs/builtin.sparky-peeks', { headers: hdrs })).json()
+        all.name = 'Viper Sight Alerts'
+        all.built_in = false
+        all.branded = false
+        all.origin = { type: 'scratch', from: 'store:viper-sight' }
+        const r = await d.fetch(d.base + '/api/v1/designs', { method: 'POST', headers: hdrs, body: JSON.stringify(all) })
+        const copy = await r.json()
+        await d.fetch(d.base + '/api/v1/designs/' + copy.id + '/use', { method: 'POST', headers: hdrs, body: '{}' })
+      }`,
+    )
+    await page.evaluate(() => {
+      location.hash = '#/home'
+    })
+    await expect(page).toHaveURL(/#\/home$/)
+    await page.evaluate(() => {
+      location.hash = '#/alerts'
+    })
+    const card = page.getByTestId('alert-design-card')
+    await expect(card).toContainText('Viper Sight Alerts')
+    await expect(card).toContainText('From Viper Sight theme')
+  })
+
+  test('shows theme origin on the Alert design card when using a theme with content.alert_design', async ({
+    page,
+  }) => {
+    await open(page, 'alerts')
+    await demo(
+      page,
+      `async (d) => {
+        const hdrs = { Authorization: 'Bearer demo-session', 'content-type': 'application/json' }
+        const installed = await (await d.fetch(d.base + '/api/v1/store/install', {
+          method: 'POST',
+          headers: hdrs,
+          body: JSON.stringify({ id: 'aurora-pulse' }),
+        })).json()
+        const themeId = installed.installed.design_ids.find((id) =>
+          d.designs.all().some((x) => x.id === id && x.kind === 'theme'),
+        )
+        await d.fetch(d.base + '/api/v1/designs/' + themeId + '/use', {
+          method: 'POST',
+          headers: hdrs,
+          body: JSON.stringify({ alert_style: true }),
+        })
+      }`,
+    )
+    // Remount AlertsEditor without resetting DemoEngine's in-memory session state.
+    await page.evaluate(() => {
+      location.hash = '#/home'
+    })
+    await expect(page).toHaveURL(/#\/home$/)
+    await page.evaluate(() => {
+      location.hash = '#/alerts'
+    })
+    const card = page.getByTestId('alert-design-card')
+    await expect(card).toContainText('Aurora Pulse Alerts')
+    await expect(card).toContainText('From Aurora Pulse theme')
   })
 })

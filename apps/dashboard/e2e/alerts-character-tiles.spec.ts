@@ -242,9 +242,10 @@ test.describe('Character tile cards', () => {
       })
       .toBe(true)
 
-    // Motion option tiles do not nest a second framed card inside each swatch.
+    // Motion option rows do not nest a second framed card inside each swatch.
     await page.getByRole('tab', { name: 'Motion' }).click()
-    const motionRows = page.locator('#motion-sec-in > button[aria-pressed]')
+    await page.getByTestId('motion-in-trigger').click()
+    const motionRows = page.locator('[data-testid="motion-in-listbox"] [role="option"]')
     await expect(motionRows.first()).toBeVisible()
     const motionIssues = await motionRows.evaluateAll((btns) =>
       btns
@@ -271,6 +272,18 @@ test.describe('Character tile cards', () => {
     const group = page.getByRole('radiogroup', { name: 'Character' })
     const radios = group.getByRole('radio')
     await expect(radios).toHaveCount(8)
+    await expect(
+      radios.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label'))),
+    ).resolves.toEqual([
+      'Sparky peeks',
+      'Sparky cheers',
+      'Sparky reacts',
+      'Sparky presents',
+      'Spark buddy',
+      'Spark burst',
+      'Spark glow',
+      'Spark snap',
+    ])
     await expect.poll(() => group.locator('figure .fc-design-host').count()).toBe(8)
     const snapshot = await inspectCharacterAlerts(page)
 
@@ -341,10 +354,12 @@ test.describe('Character tile cards', () => {
     })
     expect(active.design_id).toBe('builtin.sparky-peeks')
 
-    await expect(page.getByRole('button', { name: 'Backdrop Bright snow' })).toHaveAttribute(
+    await page.getByRole('button', { name: 'More backdrops' }).click()
+    await expect(page.getByRole('button', { name: 'Bright snow', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
+    await page.getByRole('button', { name: 'More backdrops' }).click()
     await expect(group.getByRole('radio', { name: 'Sparky peeks' })).toHaveAttribute(
       'aria-checked',
       'true',

@@ -1,23 +1,24 @@
-// The alert designer's Motion area (the approved motion board, 20 Oct): recipes and the
-// entrance, text, exit, idle and particle lists as live swatches; feel, impact, placement and
-// sound under them; Surprise me and Copy motion from another alert on top. Every swatch runs the
-// overlay's own engine, so what plays here is what plays in OBS.
+// The alert designer's Motion tab: grouped Look-style cards with shared MotionPicker dropdowns
+// (trigger + grouped popover listbox with hover/focus swatches), feel, impacts, placement,
+// screenshot preview backdrop, sound beat sync, and duration. Every swatch runs the overlay's
+// own engine, so what plays here is what plays in OBS.
 
-import { useDeferredValue, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
-  CaretDown,
-  Check,
+  CheckCircle,
   Shuffle,
   UploadSimple,
+  WarningCircle,
   Waveform,
 } from '@phosphor-icons/react'
 import {
   COLORS_LABEL,
   EVENT_LABEL,
+  FEELS,
   IDLES_PICK,
   IDLE_INFO,
   IN_INFO,
@@ -43,7 +44,6 @@ import {
   applyRecipe,
   copyMotion,
   feelOf,
-  FEELS,
   isMotionIn,
   isMotionOut,
   motionOf,
@@ -57,16 +57,18 @@ import {
   type EventKey,
   type Motion,
   type MotionDirection,
-  type MotionInfo,
+  type MotionIdle,
+  type MotionParticles,
+  type MotionRecipe,
   type ParticleColors,
   type TextAnim,
   type TextLoop,
 } from '@ferrocast/api'
-import { mountMotionSwatch, type SwatchKind } from '@ferrocast/overlays'
-import { Button, Segmented, Select, Switch, cx, toast } from '@ferrocast/ui'
+import { Button, InfoTip, Segmented, Select, Switch, cx, toast } from '@ferrocast/ui'
 import { Range, type SectionProps } from './inspector'
 import type { Scene, StageTick } from './DesignStage'
 import { BackdropColour } from './BackdropColour'
+import { MotionPicker } from './MotionPicker'
 import { tempoOf } from '../../lib/tempo'
 import { normalizePreviewScene } from '../../lib/preview-prefs'
 
@@ -81,6 +83,9 @@ export interface MotionStage {
   onColour: (hex: string) => void
   /** A screenshot to preview over (an object URL), or null for the built-in backdrops. */
   onShot: (url: string | null) => void
+  /** File name of the active preview screenshot, lifted across tab switches. */
+  shotName?: string | null | undefined
+  onShotName?: ((name: string | null) => void) | undefined
   /** Other events in this design with their own look (Copy motion from…). */
   others: { key: EventKey; look: AlertLook }[]
   tick: StageTick | null
@@ -88,208 +93,22 @@ export interface MotionStage {
   soundUrl: (id: string) => string | null
 }
 
-/**
- * The ids a list offers, plus the look's own when it is a retired one (a 4.0 look that used a
- * light sweep keeps showing as picked, but nothing new can pick it).
- */
-function withCurrent<T extends string>(offered: readonly T[], current: T): readonly T[] {
-  return offered.includes(current) ? offered : [...offered, current]
+/** Appends `current` to `primary` only when it does not already appear in `primary` or `secondary`. */
+function withExtra<T extends string>(
+  primary: readonly T[],
+  secondary: readonly T[],
+  current: T,
+): readonly T[] {
+  return primary.includes(current) || secondary.includes(current) ? primary : [...primary, current]
 }
 
-type SecKey = 'recipe' | 'in' | 'text' | 'loop' | 'out' | 'idle' | 'parts'
-
+const CUSTOM_RECIPE = '__custom__' as const
 const MAX_SHOT = 10 * 1024 * 1024
 
-// ------------------------------------------------------------------ pieces
-
-/** A live loop of one option, mounted only while it's on screen. */
-function Swatch({ kind, id, look }: { kind: SwatchKind; id: string; look: AlertLook }) {
-  const ref = useRef<HTMLSpanElement>(null)
-  const m = motionOf(look)
-  const key = useDeferredValue(
-    JSON.stringify([
-      look.colors,
-      m.bounce,
-      m.speed,
-      m.stagger,
-      m.colors,
-      m.custom_color,
-      m.direction,
-    ]),
-  )
-  const latest = useRef(look)
-  latest.current = look
-  useEffect(() => {
-    const box = ref.current
-    if (!box) return
-    const sw = mountMotionSwatch(box, kind, id, latest.current)
-    if (typeof IntersectionObserver !== 'function') {
-      sw.start()
-      return () => sw.destroy()
-    }
-    const io = new IntersectionObserver((es) => {
-      for (const e of es) {
-        if (e.isIntersecting) sw.start()
-        else sw.stop()
-      }
-    })
-    io.observe(box)
-    return () => {
-      io.disconnect()
-      sw.destroy()
-    }
-  }, [kind, id, key])
-  return (
-    <span
-      ref={ref}
-      aria-hidden="true"
-      className="relative block aspect-[16/10] w-[80px] shrink-0 overflow-hidden rounded-[9px] border border-[rgb(255_255_255/0.06)] bg-[#0b0d12]"
-    />
-  )
-}
-
-function OptionRow({
-  on,
-  info,
-  onPick,
-  swatch,
-}: {
-  on: boolean
-  info: MotionInfo
-  onPick: () => void
-  swatch: ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onPick}
-      className={cx(
-        'fc-press grid w-full grid-cols-[80px_minmax(0,1fr)] items-center gap-3 rounded-[12px] p-1.5 text-left focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
-        on ? 'bg-accent-soft shadow-[inset_0_0_0_1px_var(--fc-accent-line)]' : 'hover:bg-surface-2',
-      )}
-    >
-      {swatch}
-      <span className="min-w-0">
-        <b className="flex items-center gap-1.5 text-[15px] font-semibold text-text">
-          {info.name}
-          {on && <Check size={13} weight="bold" className="text-accent-text" aria-hidden="true" />}
-        </b>
-        <span className="mt-0.5 block text-[13.5px] leading-snug text-text-3">{info.desc}</span>
-      </span>
-    </button>
-  )
-}
-
-/** The simple (1.0) choices, as chips under the motion designer's list. */
-function SimpleChips<T extends string>({
-  label,
-  ids,
-  value,
-  info,
-  onPick,
-}: {
-  label: string
-  ids: readonly T[]
-  value: string
-  info: Record<T, MotionInfo>
-  onPick: (v: T) => void
-}) {
-  const id = useId()
-  return (
-    <div role="group" aria-labelledby={id} className="mt-2 flex flex-col gap-1.5 px-1.5">
-      <span id={id} className="text-[13.5px] font-medium text-text-3">
-        {label}
-      </span>
-      <div className="flex flex-wrap gap-1.5">
-        {ids.map((v) => (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={v === value}
-            title={info[v].desc}
-            onClick={() => onPick(v)}
-            className={cx(
-              'fc-press inline-flex h-8 items-center rounded-full border px-3 text-[14px] font-medium focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
-              v === value
-                ? 'fc-picked border-transparent'
-                : 'border-line text-text-2 hover:border-line-strong',
-            )}
-          >
-            {info[v].name}
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function Section({
-  id,
-  label,
-  value,
-  open,
-  onToggle,
-  children,
-}: {
-  id: SecKey
-  label: string
-  value: string
-  open: boolean
-  onToggle: () => void
-  children: ReactNode
-}) {
-  const body = `motion-sec-${id}`
-  return (
-    <section data-sec={id} className="border-line not-first:border-t">
-      <h3 className="m-0">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={body}
-          onClick={onToggle}
-          className="grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-[10px] px-2.5 py-3 text-left hover:bg-surface-2 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
-        >
-          <span className="font-display text-[16px] font-bold tracking-tight text-text">
-            {label}
-          </span>
-          <span
-            className={cx(
-              'max-w-[130px] truncate font-mono text-[13.5px]',
-              open ? 'text-accent-text' : 'text-text-3',
-            )}
-            title={value}
-          >
-            {value}
-          </span>
-          <CaretDown
-            size={15}
-            aria-hidden="true"
-            className={cx(
-              'text-icon transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none',
-              open && 'rotate-180',
-            )}
-          />
-        </button>
-      </h3>
-      {open && (
-        <div id={body} className="flex flex-col gap-0.5 pb-2.5">
-          {children}
-        </div>
-      )}
-    </section>
-  )
-}
-
-function Fieldset({ legend, children }: { legend: string; children: ReactNode }) {
-  return (
-    <fieldset className="m-0 flex min-w-0 flex-col gap-3.5 border-0 border-t border-line p-0 pt-4">
-      <legend className="float-left mb-0.5 w-full p-0 font-display text-[17px] font-bold tracking-tight text-text">
-        {legend}
-      </legend>
-      {children}
-    </fieldset>
-  )
+function hasDraggedFiles(dt: DataTransfer | null | undefined): boolean {
+  if (!dt) return false
+  if (dt.files && dt.files.length > 0) return true
+  return Array.from(dt.types ?? []).includes('Files')
 }
 
 const DIR_ICON: Record<Exclude<MotionDirection, 'auto'>, typeof ArrowDown> = {
@@ -297,6 +116,14 @@ const DIR_ICON: Record<Exclude<MotionDirection, 'auto'>, typeof ArrowDown> = {
   left: ArrowRight,
   right: ArrowLeft,
   bottom: ArrowUp,
+}
+
+const DIR_LABEL: Record<MotionDirection, string> = {
+  auto: 'Auto',
+  top: 'Top',
+  left: 'Left',
+  right: 'Right',
+  bottom: 'Bottom',
 }
 
 const swatchOf = (c: ParticleColors, look: AlertLook, m: Motion): string => {
@@ -309,8 +136,6 @@ const swatchOf = (c: ParticleColors, look: AlertLook, m: Motion): string => {
   return `linear-gradient(135deg, ${p[0]}, ${p[1]})`
 }
 
-// ------------------------------------------------------------------ the area
-
 export function MotionSection({
   look,
   set,
@@ -321,6 +146,20 @@ export function MotionSection({
   /** Show the length sliders (when the page has no timeline). */
   timing?: boolean
 }) {
+  const animTitleId = useId()
+  const feelTitleId = useId()
+  const impactsTitleId = useId()
+  const placementTitleId = useId()
+  const previewTitleId = useId()
+  const previewOverId = useId()
+  const soundTitleId = useId()
+  const timingTitleId = useId()
+  const staysTitleId = useId()
+
+  const shotInputRef = useRef<HTMLInputElement>(null)
+  const dragDepthRef = useRef(0)
+  const shotLoadIdRef = useRef(0)
+
   const m = motionOf(look)
   // The tempo finder answers later: it patches the look as it is then, not as it was.
   const latest = useRef(look)
@@ -329,11 +168,18 @@ export function MotionSection({
   useEffect(
     () => () => {
       alive.current = false
+      shotLoadIdRef.current += 1
     },
     [],
   )
-  const [open, setOpen] = useState<SecKey | null>('in')
-  const [shotErr, setShotErr] = useState<string | null>(null)
+  const [shotDrag, setShotDrag] = useState(false)
+  const [localShotName, setLocalShotName] = useState<string | null>(null)
+  const appliedShotName = stage?.onShotName ? (stage.shotName ?? null) : localShotName
+  const setAppliedShotName = (name: string | null) => {
+    if (stage?.onShotName) stage.onShotName(name)
+    else setLocalShotName(name)
+  }
+  const [shotError, setShotError] = useState<string | null>(null)
   const [tempo, setTempo] = useState<{ busy: boolean; error: string | null }>({
     busy: false,
     error: null,
@@ -369,8 +215,6 @@ export function MotionSection({
   }
 
   const plan = motionPlan(look)
-  const recipeName = m.recipe ? RECIPES[m.recipe].name : 'Custom'
-  const toggle = (k: SecKey) => setOpen((o) => (o === k ? null : k))
   const feel = feelOf(m)
 
   // The beat lamp follows the playhead.
@@ -381,24 +225,33 @@ export function MotionSection({
     stage.tick.t % plan.beat < 110
 
   const pickShot = (f: File | undefined) => {
-    setShotErr(null)
     if (!f) return
+    const loadId = ++shotLoadIdRef.current
     if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) {
-      setShotErr(`“${f.name}” isn’t a supported image. Use a PNG, JPG, WebP or GIF screenshot.`)
+      setShotError(`“${f.name}” isn’t a supported image. Use a PNG, JPG, WebP or GIF screenshot.`)
       return
     }
     if (f.size > MAX_SHOT) {
-      setShotErr(
+      setShotError(
         `That screenshot is ${(f.size / 1048576).toFixed(1)} MB. Use one under 10 MB (a PNG or JPG export of your scene).`,
       )
       return
     }
     const url = URL.createObjectURL(f)
     const img = new Image()
-    img.onload = () => stage?.onShot(url)
+    img.onload = () => {
+      if (!alive.current || shotLoadIdRef.current !== loadId) {
+        URL.revokeObjectURL(url)
+        return
+      }
+      stage?.onShot(url)
+      setAppliedShotName(f.name)
+      setShotError(null)
+    }
     img.onerror = () => {
       URL.revokeObjectURL(url)
-      setShotErr(
+      if (!alive.current || shotLoadIdRef.current !== loadId) return
+      setShotError(
         `“${f.name}” couldn’t be opened. It may be damaged; try exporting the screenshot again.`,
       )
     }
@@ -423,10 +276,10 @@ export function MotionSection({
     }
   }
 
-  const sw = (kind: SwatchKind, id: string) => <Swatch kind={kind} id={id} look={look} />
+  const loopValue: TextLoop = look.anim.text_loop ?? 'none'
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="fc-look-cards">
       {stage && (
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -466,146 +319,107 @@ export function MotionSection({
         </div>
       )}
 
-      <div className="-mx-1.5 rounded-[14px] border border-line bg-surface-1 px-1.5">
-        <Section
-          id="recipe"
+      <section aria-labelledby={animTitleId} className="fc-look-card">
+        <h3 id={animTitleId} className="fc-look-card-title">
+          Animation
+        </h3>
+        <MotionPicker<MotionRecipe | typeof CUSTOM_RECIPE>
+          testId="motion-recipe"
           label="Recipes"
-          value={recipeName}
-          open={open === 'recipe'}
-          onToggle={() => toggle('recipe')}
-        >
-          {RECIPE_IDS.map((id) => (
-            <OptionRow
-              key={id}
-              on={m.recipe === id}
-              info={RECIPES[id]}
-              onPick={() => apply(applyRecipe(look, id))}
-              swatch={sw('recipe', id)}
-            />
-          ))}
-        </Section>
-        <Section
-          id="in"
-          label="Entrance"
-          value={IN_INFO[look.anim.in]?.name ?? String(look.anim.in)}
-          open={open === 'in'}
-          onToggle={() => toggle('in')}
-        >
-          {withCurrent(MOTION_IN_PICK, look.anim.in).map((id) => (
-            <OptionRow
-              key={id}
-              on={look.anim.in === id}
-              info={IN_INFO[id]}
-              onPick={() => setAnim({ in: id })}
-              swatch={sw('in', id)}
-            />
-          ))}
-          <SimpleChips<AlertIn>
-            label="Simple"
-            ids={SIMPLE_IN}
+          value={m.recipe ?? CUSTOM_RECIPE}
+          groups={[{ options: RECIPE_IDS }]}
+          info={{
+            ...RECIPES,
+            [CUSTOM_RECIPE]: { name: 'Custom', desc: 'Your own mix below' },
+          }}
+          kind="recipe"
+          triggerSwatch={m.recipe ? undefined : { kind: 'in', id: look.anim.in }}
+          look={look}
+          onChange={(id) => {
+            if (id !== CUSTOM_RECIPE) apply(applyRecipe(look, id))
+          }}
+        />
+        <div className="flex flex-col gap-3 border-t border-line pt-3">
+          <MotionPicker<AlertIn>
+            testId="motion-in"
+            label="Entrance"
             value={look.anim.in}
+            groups={[
+              { label: 'Motion', options: withExtra(MOTION_IN_PICK, SIMPLE_IN, look.anim.in) },
+              { label: 'Simple', options: SIMPLE_IN },
+            ]}
             info={IN_INFO}
-            onPick={(v) => setAnim({ in: v })}
+            kind="in"
+            look={look}
+            onChange={(v) => setAnim({ in: v })}
           />
-        </Section>
-        <Section
-          id="text"
-          label="Text"
-          value={TEXT_INFO[look.anim.text]?.name ?? String(look.anim.text)}
-          open={open === 'text'}
-          onToggle={() => toggle('text')}
-        >
-          {withCurrent(MOTION_TEXT_PICK, look.anim.text).map((id) => (
-            <OptionRow
-              key={id}
-              on={look.anim.text === id}
-              info={TEXT_INFO[id]}
-              onPick={() => setAnim({ text: id })}
-              swatch={sw('text', id)}
-            />
-          ))}
-          <SimpleChips<TextAnim>
-            label="Simple"
-            ids={SIMPLE_TEXT}
+          <MotionPicker<TextAnim>
+            testId="motion-text"
+            label="Text"
             value={look.anim.text}
+            groups={[
+              {
+                label: 'Motion',
+                options: withExtra(MOTION_TEXT_PICK, SIMPLE_TEXT, look.anim.text),
+              },
+              { label: 'Simple', options: SIMPLE_TEXT },
+            ]}
             info={TEXT_INFO}
-            onPick={(v) => setAnim({ text: v })}
+            kind="text"
+            look={look}
+            onChange={(v) => setAnim({ text: v })}
           />
-        </Section>
-        <Section
-          id="loop"
-          label="Letters while showing"
-          value={
-            TEXT_LOOP_INFO[look.anim.text_loop ?? 'none']?.name ??
-            String(look.anim.text_loop ?? 'none')
-          }
-          open={open === 'loop'}
-          onToggle={() => toggle('loop')}
-        >
-          {TEXT_LOOPS.map((id) => (
-            <OptionRow
-              key={id}
-              on={(look.anim.text_loop ?? 'none') === id}
-              info={TEXT_LOOP_INFO[id]}
-              onPick={() => setLoop(id)}
-              swatch={sw('loop', id)}
-            />
-          ))}
-        </Section>
-        <Section
-          id="out"
-          label="Exit"
-          value={OUT_INFO[look.anim.out]?.name ?? String(look.anim.out)}
-          open={open === 'out'}
-          onToggle={() => toggle('out')}
-        >
-          {MOTION_OUT.map((id) => (
-            <OptionRow
-              key={id}
-              on={look.anim.out === id}
-              info={OUT_INFO[id]}
-              onPick={() => setAnim({ out: id })}
-              swatch={sw('out', id)}
-            />
-          ))}
-          <SimpleChips<AlertOut>
-            label="Simple"
-            ids={SIMPLE_OUT}
+          <MotionPicker<TextLoop>
+            testId="motion-loop"
+            label="Letters while showing"
+            value={loopValue}
+            groups={[{ options: withExtra(TEXT_LOOPS, [], loopValue) }]}
+            info={TEXT_LOOP_INFO}
+            kind="loop"
+            look={look}
+            onChange={(v) => setLoop(v)}
+          />
+          <MotionPicker<AlertOut>
+            testId="motion-out"
+            label="Exit"
             value={look.anim.out}
+            groups={[
+              { label: 'Motion', options: withExtra(MOTION_OUT, SIMPLE_OUT, look.anim.out) },
+              { label: 'Simple', options: SIMPLE_OUT },
+            ]}
             info={OUT_INFO}
-            onPick={(v) => setAnim({ out: v })}
+            kind="out"
+            look={look}
+            onChange={(v) => setAnim({ out: v })}
           />
-        </Section>
-        <Section
-          id="idle"
-          label="While on screen"
-          value={IDLE_INFO[m.idle]?.name ?? String(m.idle)}
-          open={open === 'idle'}
-          onToggle={() => toggle('idle')}
-        >
-          {withCurrent(IDLES_PICK, m.idle).map((id) => (
-            <OptionRow
-              key={id}
-              on={m.idle === id}
-              info={IDLE_INFO[id]}
-              onPick={() => setM({ idle: id })}
-              swatch={sw('idle', id)}
-            />
-          ))}
-        </Section>
-        <Section
-          id="parts"
-          label="Particles"
-          value={PARTICLE_INFO[m.particles]?.name ?? String(m.particles)}
-          open={open === 'parts'}
-          onToggle={() => toggle('parts')}
-        >
+        </div>
+        <div className="flex flex-col gap-3 border-t border-line pt-3">
+          <MotionPicker<MotionIdle>
+            testId="motion-idle"
+            label="While on screen"
+            value={m.idle}
+            groups={[{ options: withExtra(IDLES_PICK, [], m.idle) }]}
+            info={IDLE_INFO}
+            kind="idle"
+            look={look}
+            onChange={(v) => setM({ idle: v })}
+          />
+          <MotionPicker<MotionParticles>
+            testId="motion-parts"
+            label="Particles"
+            value={m.particles}
+            groups={[{ options: withExtra(PARTICLES, [], m.particles) }]}
+            info={PARTICLE_INFO}
+            kind="parts"
+            look={look}
+            onChange={(v) => setM({ particles: v })}
+          />
           <div
             role="group"
             aria-label="Particle colour"
-            className="flex flex-wrap items-center gap-2 px-1.5 pt-1 pb-2.5"
+            className="flex flex-wrap items-center gap-2 pt-0.5"
           >
-            <span className="w-full text-[13.5px] font-medium text-text-3">Colour</span>
+            <span className="mr-1 text-[13.5px] font-medium text-text-2">Particle colour</span>
             {PARTICLE_COLORS.filter((c) => c !== 'custom').map((c) => (
               <button
                 key={c}
@@ -615,9 +429,9 @@ export function MotionSection({
                 aria-pressed={m.colors === c}
                 onClick={() => setM({ colors: c })}
                 className={cx(
-                  'size-[30px] rounded-full shadow-[inset_0_0_0_1px_rgb(255_255_255/0.18)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text',
+                  'fc-press size-[30px] rounded-full shadow-[inset_0_0_0_1px_rgb(255_255_255/0.18)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text',
                   m.colors === c &&
-                    'shadow-[0_0_0_2px_var(--fc-surface-1),0_0_0_4px_var(--fc-arc)]',
+                    'shadow-[0_0_0_2px_var(--fc-surface-2),0_0_0_4px_var(--fc-arc)]',
                 )}
                 style={{ background: swatchOf(c, look, m) }}
               />
@@ -627,7 +441,7 @@ export function MotionSection({
               className={cx(
                 'relative size-[30px] cursor-pointer rounded-full shadow-[inset_0_0_0_1px_rgb(255_255_255/0.18)] has-[:focus-visible]:shadow-[var(--fc-focus)]',
                 m.colors === 'custom' &&
-                  'shadow-[0_0_0_2px_var(--fc-surface-1),0_0_0_4px_var(--fc-arc)]',
+                  'shadow-[0_0_0_2px_var(--fc-surface-2),0_0_0_4px_var(--fc-arc)]',
               )}
               style={{ background: m.custom_color }}
             >
@@ -646,29 +460,23 @@ export function MotionSection({
               />
             </label>
           </div>
-          {PARTICLES.map((id) => (
-            <OptionRow
-              key={id}
-              on={m.particles === id}
-              info={PARTICLE_INFO[id]}
-              onPick={() => setM({ particles: id })}
-              swatch={sw('parts', id)}
-            />
-          ))}
-        </Section>
-      </div>
+        </div>
+      </section>
 
-      <Fieldset legend="Feel">
+      <section aria-labelledby={feelTitleId} className="fc-look-card">
+        <h3 id={feelTitleId} className="fc-look-card-title">
+          Feel
+        </h3>
         <Segmented
           label="Feel preset"
           size="sm"
+          even
           value={feel ?? ''}
           options={(['calm', 'lively', 'punchy'] as const).map((f) => ({
             value: f,
             label: f[0]?.toUpperCase() + f.slice(1),
           }))}
           onChange={(f) => setM({ ...FEELS[f as keyof typeof FEELS] }, { keepRecipe: true })}
-          className="self-start"
         />
         <Range
           label="Bounce"
@@ -696,174 +504,306 @@ export function MotionSection({
           format={(v) => (v === 0 ? 'All together' : `${v} ms apart`)}
           onChange={(v, merge) => setM({ stagger: v }, { merge, keepRecipe: true })}
         />
-      </Fieldset>
+      </section>
 
-      <Fieldset legend="Impact">
-        <Switch
-          checked={m.shake}
-          onChange={(shake) => setM({ shake })}
-          label="Screen shake"
-          description="Rattles the scene on landing"
-        />
-        <Switch
-          checked={m.flash}
-          onChange={(flash) => setM({ flash })}
-          label="Flash"
-          description="A bright frame on the hit"
-        />
-        <Switch
-          checked={m.zoom_punch}
-          onChange={(zoom_punch) => setM({ zoom_punch })}
-          label="Zoom punch"
-          description="The whole scene bumps forward"
-        />
-        <Switch
-          checked={m.by_amount}
-          onChange={(by_amount) => setM({ by_amount }, { keepRecipe: true })}
-          label="Bigger tips hit harder"
-          description="More shake, particles and volume as the amount grows"
-        />
-        <p className="text-[13.5px] leading-snug text-text-3">
-          Impacts come with the entrances and exits above; the simple ones have none.
-        </p>
-      </Fieldset>
+      <section aria-labelledby={impactsTitleId} className="fc-look-card">
+        <div className="flex items-center gap-1">
+          <h3 id={impactsTitleId} className="fc-look-card-title">
+            Impacts
+          </h3>
+          <InfoTip label="About impacts">
+            Impacts come with the Motion entrances and exits above; the Simple ones have none.
+          </InfoTip>
+        </div>
+        <div className="flex flex-col gap-3">
+          <Switch
+            checked={m.shake}
+            onChange={(shake) => setM({ shake })}
+            label="Screen shake"
+            description="Rattles the scene on landing"
+          />
+          <Switch
+            checked={m.flash}
+            onChange={(flash) => setM({ flash })}
+            label="Flash"
+            description="A bright frame on the hit"
+          />
+          <Switch
+            checked={m.zoom_punch}
+            onChange={(zoom_punch) => setM({ zoom_punch })}
+            label="Zoom punch"
+            description="The whole scene bumps forward"
+          />
+          <Switch
+            checked={m.by_amount}
+            onChange={(by_amount) => setM({ by_amount }, { keepRecipe: true })}
+            label="Bigger tips hit harder"
+            description="More shake, particles and volume as the amount grows"
+          />
+        </div>
+      </section>
 
-      <Fieldset legend="Placement">
-        <div className="flex flex-wrap items-start gap-5">
+      <section aria-labelledby={placementTitleId} className="fc-look-card">
+        <h3 id={placementTitleId} className="fc-look-card-title">
+          Placement
+        </h3>
+        <div className="flex flex-col gap-3">
           <div role="group" aria-label="Where it sits" className="flex flex-col gap-1.5">
             <span className="text-[14px] font-medium text-text-2" aria-hidden="true">
               Where it sits
             </span>
-            <div className="grid w-max grid-cols-[repeat(3,34px)] grid-rows-[repeat(3,24px)] gap-1 rounded-[10px] border border-line bg-inset p-1.5">
-              {SPOTS.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  aria-label={SPOT_LABEL[s]}
-                  title={SPOT_LABEL[s]}
-                  aria-pressed={m.position === s}
-                  onClick={() => setM({ position: s }, { keepRecipe: true })}
-                  className={cx(
-                    'rounded-[5px] border focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
-                    m.position === s
-                      ? 'border-arc bg-arc'
-                      : 'border-line-strong bg-surface-2 hover:bg-surface-3',
-                  )}
-                />
-              ))}
-            </div>
-          </div>
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-[14px] font-medium text-text-2" id="motion-dir">
-              Comes in from
-            </span>
-            <div role="group" aria-labelledby="motion-dir" className="flex flex-wrap gap-1">
-              {(['auto', 'top', 'left', 'right', 'bottom'] as const).map((d) => {
-                const I = d === 'auto' ? null : DIR_ICON[d]
-                const label = {
-                  auto: 'Auto',
-                  top: 'Top',
-                  left: 'Left',
-                  right: 'Right',
-                  bottom: 'Bottom',
-                }[d]
+            <div className="grid w-max grid-cols-3 gap-1.5 rounded-[12px] border border-line bg-inset p-1.5">
+              {SPOTS.map((s) => {
+                const active = m.position === s
                 return (
                   <button
-                    key={d}
+                    key={s}
                     type="button"
-                    aria-label={I ? label : undefined}
-                    title={label}
-                    aria-pressed={m.direction === d}
-                    onClick={() => setM({ direction: d }, { keepRecipe: true })}
+                    aria-label={SPOT_LABEL[s]}
+                    title={SPOT_LABEL[s]}
+                    aria-pressed={active}
+                    onClick={() => setM({ position: s }, { keepRecipe: true })}
                     className={cx(
-                      'fc-press inline-flex h-[34px] min-w-[38px] items-center justify-center rounded-[9px] border px-2.5 text-[14.5px] font-semibold focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
-                      m.direction === d
-                        ? 'fc-picked border-transparent'
-                        : 'border-line-strong bg-surface-2 text-text-2',
+                      'fc-press flex h-8 w-11 items-center justify-center rounded-[7px] border transition-[background-color,border-color,box-shadow] duration-150 focus-visible:relative focus-visible:z-10 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none max-[479px]:h-10 max-[479px]:w-12 motion-reduce:transition-none',
+                      active
+                        ? 'fc-picked border-transparent shadow-[var(--fc-shadow-1)]'
+                        : 'border-line-strong/80 bg-surface-1 text-text-3/60 hover:border-text-3 hover:bg-surface-2 hover:text-text-2',
                     )}
                   >
-                    {I ? <I size={15} aria-hidden="true" /> : label}
+                    <span
+                      aria-hidden="true"
+                      className={cx(
+                        'block rounded-full bg-current',
+                        active ? 'h-1.5 w-4' : 'size-1.5',
+                      )}
+                    />
                   </button>
                 )
               })}
             </div>
-            <p className="text-[13.5px] leading-snug text-text-3">
-              Used by Elastic drop, Dash in, Flip and shine, Slide and blur.
-            </p>
           </div>
+
+          <div className="flex flex-col gap-1.5 border-t border-line pt-3">
+            <div className="flex items-center gap-1">
+              <span className="text-[14px] font-medium text-text-2">Comes in from</span>
+              <InfoTip label="About Comes in from">
+                Used by Elastic drop, Dash in, Flip and shine, Slide and blur.
+              </InfoTip>
+            </div>
+            <Segmented<MotionDirection>
+              label="Comes in from"
+              size="sm"
+              even
+              value={m.direction}
+              options={(['auto', 'top', 'left', 'right', 'bottom'] as const).map((d) => {
+                const I = d === 'auto' ? null : DIR_ICON[d]
+                return {
+                  value: d,
+                  title: DIR_LABEL[d],
+                  label: I ? (
+                    <>
+                      <I
+                        size={15}
+                        weight="bold"
+                        aria-hidden="true"
+                        className="pointer-events-none"
+                      />
+                      <span className="sr-only">{DIR_LABEL[d]}</span>
+                    </>
+                  ) : (
+                    DIR_LABEL[d]
+                  ),
+                }
+              })}
+              onChange={(d) => setM({ direction: d }, { keepRecipe: true })}
+            />
+          </div>
+
+          {stage?.framing === 'zoom' && (
+            <p className="m-0 text-[13px] leading-snug text-text-3">
+              Zoomed preview centres it. Open the rainbow Backdrop dot for Real size (as on stream).
+            </p>
+          )}
         </div>
-        {stage?.framing === 'zoom' && (
-          <p className="text-[13.5px] leading-snug text-text-3">
-            Zoomed preview centres it. Open the rainbow Backdrop dot for Real size (as on stream).
-          </p>
-        )}
-        {stage && (
-          <div className="flex flex-col gap-1.5">
-            <span className="text-[14px] font-medium text-text-2">Preview over</span>
-            <div className="flex flex-wrap items-center gap-2">
-              <Segmented
-                label="Preview backdrop"
-                size="sm"
-                value={normalizePreviewScene(stage.scene)}
-                options={[
-                  { value: 'bright', label: 'Bright snow' },
-                  { value: 'mixed', label: 'Mixed arena' },
-                  { value: 'dark', label: 'Dark night' },
-                  { value: 'checker', label: 'Checker' },
-                  { value: 'colour', label: 'Colour' },
-                ]}
-                onChange={(s) => {
-                  stage.onShot(null)
-                  stage.onScene(s as Scene)
-                }}
-              />
-              <label className="fc-press inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border border-line-strong bg-surface-2 px-3 text-[14px] font-medium text-text has-[:focus-visible]:shadow-[var(--fc-focus)]">
-                <UploadSimple size={14} aria-hidden="true" />
-                Your screenshot
+      </section>
+
+      {stage && (
+        <section aria-labelledby={previewTitleId} className="fc-look-card">
+          <h3 id={previewTitleId} className="fc-look-card-title">
+            Preview
+          </h3>
+          <div role="group" aria-labelledby={previewOverId} className="flex flex-col gap-1.5">
+            <div className="flex min-h-6 items-center gap-1">
+              <span id={previewOverId} className="text-[14.5px] font-medium text-text-2">
+                Preview over
+              </span>
+              <InfoTip label="About preview screenshot">
+                Only for this preview; the screenshot never leaves this computer.
+              </InfoTip>
+            </div>
+            <div
+              data-shot-upload=""
+              data-dragover={shotDrag ? 'true' : undefined}
+              onDragEnter={(e) => {
+                if (!hasDraggedFiles(e.dataTransfer)) return
+                e.preventDefault()
+                dragDepthRef.current += 1
+                setShotDrag(true)
+              }}
+              onDragOver={(e) => {
+                if (!hasDraggedFiles(e.dataTransfer)) return
+                e.preventDefault()
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+                setShotDrag(true)
+              }}
+              onDragLeave={() => {
+                if (dragDepthRef.current > 0) dragDepthRef.current -= 1
+                if (dragDepthRef.current === 0) setShotDrag(false)
+              }}
+              onDrop={(e) => {
+                if (!hasDraggedFiles(e.dataTransfer)) return
+                e.preventDefault()
+                dragDepthRef.current = 0
+                setShotDrag(false)
+                pickShot(e.dataTransfer.files?.[0])
+              }}
+              className={cx('fc-drop-box', shotDrag && 'is-dragover')}
+            >
+              <div className="fc-upload-row flex flex-wrap items-center gap-2">
+                <Select
+                  aria-label="Preview backdrop"
+                  value={normalizePreviewScene(stage.scene)}
+                  onChange={(e) => {
+                    shotLoadIdRef.current += 1
+                    setAppliedShotName(null)
+                    setShotError(null)
+                    stage.onShot(null)
+                    stage.onScene(e.target.value as Scene)
+                  }}
+                  className="min-w-[120px] flex-1"
+                >
+                  <option value="bright">Bright snow</option>
+                  <option value="mixed">Mixed arena</option>
+                  <option value="dark">Dark night</option>
+                  <option value="checker">Checker</option>
+                  <option value="colour">Colour</option>
+                </Select>
                 <input
+                  ref={shotInputRef}
                   type="file"
                   accept="image/png,image/jpeg,image/webp,image/gif"
                   className="sr-only"
+                  tabIndex={-1}
+                  aria-hidden="true"
                   onChange={(e) => {
                     pickShot(e.target.files?.[0])
                     e.target.value = ''
                   }}
                 />
-              </label>
-            </div>
-            {stage.scene === 'colour' && (
-              <BackdropColour value={stage.colour} onChange={stage.onColour} />
-            )}
-            {shotErr && (
-              <p role="alert" className="text-[14px] text-danger">
-                {shotErr}
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  icon={<UploadSimple size={15} />}
+                  onClick={() => shotInputRef.current?.click()}
+                  className="h-10 shrink-0 px-3"
+                >
+                  Your screenshot
+                </Button>
+              </div>
+              {stage.scene === 'colour' && (
+                <BackdropColour value={stage.colour} onChange={stage.onColour} className="mt-2" />
+              )}
+              <p className="fc-spec-note m-0 mt-1.5 text-[13px] leading-[1.45] text-text-3">
+                {shotDrag
+                  ? 'Drop screenshot to preview over.'
+                  : 'Drop a screenshot or upload (PNG, JPG, WebP or GIF up to 10 MB).'}
               </p>
-            )}
-            <p className="text-[13.5px] leading-snug text-text-3">
-              Only for this preview; the screenshot never leaves this computer.
-            </p>
+              {appliedShotName !== null && (
+                <div
+                  role="status"
+                  className="fc-upload-feedback is-done mt-2 flex flex-wrap items-center justify-between gap-2"
+                >
+                  <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium text-text">
+                    <CheckCircle
+                      size={16}
+                      weight="fill"
+                      className="shrink-0 text-ok"
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 truncate">{appliedShotName}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      shotLoadIdRef.current += 1
+                      stage.onShot(null)
+                      setAppliedShotName(null)
+                      setShotError(null)
+                    }}
+                    className="fc-press shrink-0 rounded-[6px] px-2 py-1 text-[13px] font-semibold text-text-2 hover:bg-surface-3 hover:text-text max-[479px]:min-h-10"
+                  >
+                    Clear
+                  </button>
+                </div>
+              )}
+              {shotError !== null && (
+                <div
+                  role="alert"
+                  className="fc-upload-feedback is-error mt-2 flex flex-wrap items-center justify-between gap-2"
+                >
+                  <span className="flex min-w-0 items-start gap-1.5 text-[13px] leading-snug font-medium text-danger">
+                    <WarningCircle
+                      size={16}
+                      weight="fill"
+                      className="mt-0.5 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0">{shotError}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => shotInputRef.current?.click()}
+                    className="fc-press shrink-0 rounded-[6px] border border-line-strong bg-surface-1 px-2.5 py-1 text-[13px] font-semibold text-text hover:bg-surface-2 max-[479px]:min-h-10"
+                  >
+                    Pick another
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
-        )}
-      </Fieldset>
+        </section>
+      )}
 
-      <Fieldset legend="Sound">
-        <Switch
-          checked={m.impact_sounds}
-          onChange={(impact_sounds) => setM({ impact_sounds }, { keepRecipe: true })}
-          label="Impact sounds"
-          description="Simple hits on each landing, at this alert’s volume. They play with the alert’s own sound, never instead of it."
-        />
-        <Switch
-          checked={m.beat}
-          onChange={(beat) => setM({ beat }, { keepRecipe: true })}
-          label="Land on the beat"
-          description="Waits so the hit falls on a beat of your alert sound. Works with the entrances above, not the simple ones."
-        />
-        <div className="flex flex-col gap-1.5">
+      <section aria-labelledby={soundTitleId} className="fc-look-card">
+        <h3 id={soundTitleId} className="fc-look-card-title">
+          Sound
+        </h3>
+        <div className="flex flex-col gap-3">
+          <Switch
+            checked={m.impact_sounds}
+            onChange={(impact_sounds) => setM({ impact_sounds }, { keepRecipe: true })}
+            label="Impact sounds"
+            description="Simple hits on each landing, at this alert’s volume. They play with the alert’s own sound, never instead of it."
+          />
+          <Switch
+            checked={m.beat}
+            onChange={(beat) => setM({ beat }, { keepRecipe: true })}
+            label="Land on the beat"
+            description="Waits so the hit falls on a beat of your alert sound. Works with the entrances above, not the simple ones."
+          />
+        </div>
+        <div className="flex flex-col gap-2 border-t border-line pt-3">
           <div className="flex items-center gap-2">
             <div className="min-w-0 flex-1">
               <Range
                 label="Music tempo"
+                tip={
+                  <InfoTip label="About music tempo">
+                    Set this to your alert sound’s tempo. With your own sound picked, Ferrocast can
+                    find it for you.
+                  </InfoTip>
+                }
                 value={m.bpm}
                 min={70}
                 max={170}
@@ -879,7 +819,7 @@ export function MotionSection({
               )}
             />
           </div>
-          {look.sound.ref && stage ? (
+          {look.sound.ref && stage && (
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
@@ -891,22 +831,25 @@ export function MotionSection({
                 Find your sound’s tempo
               </Button>
             </div>
-          ) : (
-            <p className="text-[13.5px] leading-snug text-text-3">
-              Set this to your alert sound’s tempo. With your own sound picked, Ferrocast can find
-              it for you.
-            </p>
           )}
           {tempo.error && (
-            <p role="alert" className="text-[14px] text-danger">
+            <p role="alert" className="m-0 text-[14px] text-danger">
               {tempo.error}
             </p>
           )}
         </div>
-      </Fieldset>
+      </section>
 
       {timing && (
-        <Fieldset legend="Timing">
+        <section aria-labelledby={timingTitleId} className="fc-look-card">
+          <div className="flex items-center gap-1">
+            <h3 id={timingTitleId} className="fc-look-card-title">
+              Timing
+            </h3>
+            <InfoTip label="About timing">
+              The motion designer’s entrances and exits take their length from Feel.
+            </InfoTip>
+          </div>
           {!isMotionIn(look.anim.in) && (
             <Range
               label="Entrance length"
@@ -952,16 +895,17 @@ export function MotionSection({
               )
             }
           />
-          <p className="text-[13.5px] leading-snug text-text-3">
-            The motion designer’s entrances and exits take their length from Feel.
-          </p>
-        </Fieldset>
+        </section>
       )}
 
-      <Fieldset legend="How long it stays">
+      <section aria-labelledby={staysTitleId} className="fc-look-card">
+        <h3 id={staysTitleId} className="fc-look-card-title">
+          How long it stays
+        </h3>
         <Segmented
           label="How long it stays"
           size="sm"
+          even
           value={look.duration_ms <= 4500 ? '4' : look.duration_ms <= 7500 ? '6' : '9'}
           options={[
             { value: '4', label: 'Short' },
@@ -973,9 +917,8 @@ export function MotionSection({
               duration_ms: Math.max(Number(v) * 1000, look.anim.in_ms + look.anim.out_ms + 1000),
             })
           }
-          className="self-start"
         />
-      </Fieldset>
+      </section>
     </div>
   )
 }

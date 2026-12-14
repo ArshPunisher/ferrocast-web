@@ -110,8 +110,10 @@ for (const scheme of ['dark', 'light'] as const) {
         await page.getByRole('button', { name: 'Script', exact: true }).click()
         await expect(page.getByTestId('font-tiles')).toBeVisible()
       } else {
-        await page.getByRole('button', { name: /Letters while showing/ }).click()
-        await expect(page.getByRole('button', { name: /Jello/ })).toBeVisible()
+        await page.getByRole('combobox', { name: /^Letters while showing/ }).click()
+        await expect(
+          page.getByTestId('motion-loop-listbox').getByRole('option', { name: /^Jello/ }),
+        ).toBeVisible()
       }
       await noMotion(page)
       await layoutSettled(page)

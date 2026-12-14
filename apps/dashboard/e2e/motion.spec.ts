@@ -12,20 +12,21 @@ async function motionTab(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: 'Surprise me' })).toBeVisible()
 }
 
-const section = (page: Page, name: string) =>
-  page.getByRole('button', { name: new RegExp(`^${name}`) }).first()
+const trigger = (page: Page, testId: string) => page.getByTestId(`${testId}-trigger`)
+const pickOption = async (page: Page, testId: string, name: RegExp | string) => {
+  await trigger(page, testId).click()
+  const lb = page.getByTestId(`${testId}-listbox`)
+  await expect(lb).toBeVisible()
+  await lb.getByRole('option', { name }).first().click()
+}
 
 test.describe('Motion area', () => {
   test('a recipe sets the motion, the timeline shows the hit, and it plays in the real renderer', async ({
     page,
   }) => {
     await motionTab(page)
-    await section(page, 'Recipes').click()
-    await page.getByRole('button', { name: /^Heavy hitter/ }).click()
-    await expect(page.getByRole('button', { name: /^Heavy hitter/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    await pickOption(page, 'motion-recipe', /^Heavy hitter/)
+    await expect(trigger(page, 'motion-recipe')).toContainText('Heavy hitter')
     await expect(page.getByText(/hit lands at 170 ms/)).toBeVisible()
     await expect(page.getByLabel('Timeline').getByText('Breathe')).toBeVisible()
     // Playing lives in the preview bar (Play once), not on the Motion tab.
@@ -48,10 +49,9 @@ test.describe('Motion area', () => {
     page,
   }) => {
     await motionTab(page)
-    await page.getByRole('button', { name: /^Bolt strike/ }).click()
-    await expect(section(page, 'Entrance')).toContainText('Bolt strike')
-    await section(page, 'While on screen').click()
-    await page.getByRole('button', { name: /^Jelly/ }).click()
+    await pickOption(page, 'motion-in', /^Bolt strike/)
+    await expect(trigger(page, 'motion-in')).toContainText('Bolt strike')
+    await pickOption(page, 'motion-idle', /^Jelly/)
     await page.getByRole('button', { name: 'Bottom right' }).click()
     await expect(page.getByRole('button', { name: 'Bottom right' })).toHaveAttribute(
       'aria-pressed',
@@ -61,8 +61,8 @@ test.describe('Motion area', () => {
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText(/Saved as .* your own copy/)).toBeVisible()
     await page.locator('#tab-motion').click()
-    await expect(section(page, 'Entrance')).toContainText('Bolt strike')
-    await expect(section(page, 'While on screen')).toContainText('Jelly')
+    await expect(trigger(page, 'motion-in')).toContainText('Bolt strike')
+    await expect(trigger(page, 'motion-idle')).toContainText('Jelly')
     await expect(page.getByRole('button', { name: 'Bottom right' })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -73,20 +73,64 @@ test.describe('Motion area', () => {
     page,
   }) => {
     await motionTab(page)
-    await page.getByRole('button', { name: 'Fade', exact: true }).first().click()
-    await expect(section(page, 'Entrance')).toContainText('Fade')
+    await pickOption(page, 'motion-in', /^Fade/)
+    await expect(trigger(page, 'motion-in')).toContainText('Fade')
     await expect(page.getByRole('slider', { name: 'Entrance length' })).toBeVisible()
-    await page.getByRole('button', { name: /^Slam/ }).click()
+    await pickOption(page, 'motion-in', /^Slam/)
     // The motion designer's entrances take their length from Feel instead.
     await expect(page.getByRole('slider', { name: 'Entrance length' })).toHaveCount(0)
   })
 
   test('Surprise me picks a new combination and drops the recipe', async ({ page }) => {
     await motionTab(page)
-    await section(page, 'Recipes').click()
-    await page.getByRole('button', { name: /^Heavy hitter/ }).click()
+    await pickOption(page, 'motion-recipe', /^Heavy hitter/)
     await page.getByRole('button', { name: 'Surprise me' }).click()
-    await expect(section(page, 'Recipes')).toContainText('Custom')
+    await expect(trigger(page, 'motion-recipe')).toContainText('Custom')
+  })
+
+  test('motion dropdown supports keyboard, groups, ARIA selection, closes on pick, and card controls match Look', async ({
+    page,
+  }) => {
+    await motionTab(page)
+    const inTrigger = trigger(page, 'motion-in')
+    await inTrigger.focus()
+    await page.keyboard.press('ArrowDown')
+    const lb = page.getByTestId('motion-in-listbox')
+    await expect(lb).toBeVisible()
+    await expect(lb).toHaveAttribute('role', 'listbox')
+    await expect(lb.getByRole('group', { name: 'Motion' })).toBeVisible()
+    await expect(lb.getByRole('group', { name: 'Simple' })).toBeVisible()
+    await expect(lb.locator('[data-motion-option="none"]')).toHaveAttribute('aria-selected', 'true')
+
+    // Type-ahead + Enter picks Elastic drop, closes listbox back to trigger, and updates aria-selected.
+    await page.keyboard.type('el')
+    await page.keyboard.press('Enter')
+    await expect(lb).toBeHidden()
+    await expect(inTrigger).toContainText('Elastic drop')
+    await expect(inTrigger).toBeFocused()
+
+    await page.keyboard.press('ArrowDown')
+    await expect(lb.locator('[data-motion-option="elastic"]')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await page.keyboard.press('Escape')
+    await expect(lb).toBeHidden()
+    await expect(inTrigger).toBeFocused()
+
+    // Segmented Comes in from + 3x3 Where it sits + unified Preview over drop zone + card titles.
+    const dir = page.getByRole('radiogroup', { name: 'Comes in from' })
+    await expect(dir.getByRole('radio', { name: 'Auto' })).toBeChecked()
+    await dir.locator('label[title="Left"]').click()
+    await expect(dir.getByRole('radio', { name: 'Left' })).toBeChecked()
+    await expect(
+      page.locator('[data-shot-upload].fc-drop-box select[aria-label="Preview backdrop"]'),
+    ).toBeVisible()
+    await expect(
+      page
+        .locator('[data-shot-upload].fc-drop-box')
+        .getByRole('button', { name: 'Your screenshot' }),
+    ).toBeVisible()
   })
 
   test('copies the motion from another alert', async ({ page }) => {
@@ -106,7 +150,7 @@ test.describe('Motion area', () => {
     await page.getByRole('switch', { name: 'Land on the beat' }).click()
     // The beat moves only the motion designer's entrances; a simple one keeps its timing.
     await expect(page.getByText(/waits \d+ ms for the beat/)).toHaveCount(0)
-    await page.getByRole('button', { name: /^Slam/ }).click()
+    await pickOption(page, 'motion-in', /^Slam/)
     await expect(page.getByText(/waits \d+ ms for the beat/)).toBeVisible()
     await expect(page.getByRole('switch', { name: 'Impact sounds' })).toHaveAttribute(
       'aria-checked',
@@ -182,6 +226,13 @@ test.describe('Motion area', () => {
     await open(page, 'designer/builtin.sparky-peeks')
     await page.locator('#tab-motion').click()
     await expect(page.getByRole('button', { name: 'Surprise me' })).toBeVisible()
+    await trigger(page, 'motion-in').click()
+    const sheet = page.getByTestId('motion-in-listbox')
+    await expect(sheet).toBeVisible()
+    const box = await sheet.boundingBox()
+    expect(box!.y + box!.height).toBeGreaterThan(600)
+    await sheet.getByRole('option', { name: /^Bounce/ }).click()
+    await expect(trigger(page, 'motion-in')).toContainText('Bounce')
     await expect
       .poll(() =>
         page.evaluate(
@@ -189,5 +240,45 @@ test.describe('Motion area', () => {
         ),
       )
       .toBeLessThanOrEqual(0)
+  })
+
+  test('375 px touch tap on mobile MotionPicker backdrop does not leak click to controls behind it and passes axe', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 375, height: 812 },
+      hasTouch: true,
+    })
+    const page = await context.newPage()
+    try {
+      await open(page, 'designer/builtin.sparky-peeks')
+      await page.locator('#tab-motion').click()
+      await expect(page.getByRole('button', { name: 'Surprise me' })).toBeVisible()
+      await trigger(page, 'motion-in').click()
+      const sheet = page.getByTestId('motion-in-listbox')
+      await expect(sheet).toBeVisible()
+
+      // Accessibility scan while mobile bottom sheet listbox is open (checks sheet header ARIA inside listbox).
+      const r = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .include('[data-testid="motion-in-listbox"]')
+        .analyze()
+      expect(
+        r.violations
+          .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+          .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`),
+      ).toEqual([])
+
+      // Tap over the top bar link behind the z-[79] backdrop (above the bottom sheet).
+      const homeLink = page.getByRole('link', { name: 'Ferrocast home' })
+      const homeBox = (await homeLink.boundingBox())!
+      const sheetBox = (await sheet.boundingBox())!
+      expect(homeBox.y + homeBox.height).toBeLessThan(sheetBox.y)
+      await page.touchscreen.tap(homeBox.x + homeBox.width / 2, homeBox.y + homeBox.height / 2)
+      await expect(sheet).toBeHidden()
+      await expect(page).toHaveURL(/#\/designer\/builtin\.sparky-peeks$/)
+    } finally {
+      await context.close()
+    }
   })
 })

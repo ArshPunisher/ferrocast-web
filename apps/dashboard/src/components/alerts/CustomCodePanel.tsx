@@ -114,7 +114,7 @@ export function CustomCodePanel({
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-control border border-line bg-surface-2/50 p-3.5">
+    <div className="flex flex-col gap-4 rounded-control border border-line bg-surface-1 p-3.5">
       <Switch
         checked={customEnabled}
         onChange={toggleEnabled}

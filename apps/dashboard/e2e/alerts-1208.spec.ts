@@ -41,8 +41,11 @@ test.describe('Live preview', () => {
     await page.getByRole('button', { name: 'Live', exact: true }).click()
     // A look with a loop of its own (Jelly), which the redraw has to start again.
     await page.locator('#tab-motion').click()
-    await page.getByRole('button', { name: /^While on screen/ }).click()
-    await page.getByRole('button', { name: /^Jelly/ }).click()
+    await page.getByTestId('motion-idle-trigger').click()
+    await page
+      .getByTestId('motion-idle-listbox')
+      .getByRole('option', { name: /^Jelly/ })
+      .click()
     await page.waitForTimeout(3000)
     const before = (await inStage(page))?.loops ?? 0
     // The pick plays its loop on top of the character's own.
@@ -66,7 +69,11 @@ test.describe('Motion pick', () => {
     await open(page, 'designer/builtin.sparky-peeks')
     await page.locator('#tab-motion').click()
     await expect(page.getByRole('button', { name: 'Play alert' })).toHaveCount(0)
-    await page.getByRole('button', { name: /^Bolt strike/ }).click()
+    await page.getByTestId('motion-in-trigger').click()
+    await page
+      .getByTestId('motion-in-listbox')
+      .getByRole('option', { name: /^Bolt strike/ })
+      .click()
     await page.getByRole('button', { name: 'Play once', exact: true }).click()
     for (let i = 0; i < 8; i++) {
       await page.waitForTimeout(250)
@@ -208,7 +215,7 @@ test.describe('Motion tiles (58)', () => {
   test('no more than four tiles play at once, however many are on screen', async ({ page }) => {
     await open(page, 'designer/builtin.sparky-peeks')
     await page.locator('#tab-motion').click()
-    await expect(page.getByRole('button', { name: /^Slam/ }).first()).toBeVisible()
+    await expect(page.getByTestId('motion-in-trigger')).toBeVisible()
     const awake = () =>
       page.evaluate(
         () =>

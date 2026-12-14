@@ -136,6 +136,7 @@ export function useMediaQuery(q: string): boolean {
     typeof matchMedia === 'function' ? matchMedia(q).matches : false,
   )
   useEffect(() => {
+    if (typeof matchMedia !== 'function') return
     const mq = matchMedia(q)
     const on = () => setM(mq.matches)
     mq.addEventListener('change', on)

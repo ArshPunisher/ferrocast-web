@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Suspense, act, startTransition, use, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import type { Media } from '@ferrocast/api'
+import { ApiError, type Media } from '@ferrocast/api'
 import { currentToasts, dismissToast } from '@ferrocast/ui'
 import { useLive } from '../lib/store'
 import { MediaPicker, checkUpload } from './MediaPicker'
@@ -736,5 +736,467 @@ describe('MediaPicker onFile', () => {
       await new Promise((r) => setTimeout(r, 20))
     })
     expect(onFile).toHaveBeenCalledWith(file, stored)
+  })
+})
+
+describe('MediaPicker Option A drop box, upload feedback states, and real error messages', () => {
+  beforeEach(() => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  })
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    document.body.innerHTML = ''
+    useLive.setState({ conn: null })
+    currentToasts().forEach((t) => dismissToast(t.id))
+    vi.restoreAllMocks()
+  })
+
+  it('shows inline uploading progress bar, done banner with Dismiss, and drag-over state', async () => {
+    let finish!: (m: Media) => void
+    const upload = vi.fn(() => new Promise<Media>((r) => (finish = r)))
+    useLive.setState({ conn: { client: { upload } } as never })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <MediaPicker
+          bare
+          kind="image"
+          value={null}
+          media={[]}
+          onChange={vi.fn()}
+          onUploaded={vi.fn()}
+        />,
+      )
+    })
+
+    const dropBox = host.querySelector<HTMLElement>('[data-media-upload]')!
+    const row = dropBox.querySelector('.fc-upload-row')!
+    expect(row.querySelector('select')).toBeTruthy()
+    const uploadBtn = row.querySelector('button')!
+    expect(uploadBtn.textContent).toContain('Upload')
+    expect(uploadBtn.className).toContain('bg-btn-primary')
+    expect(dropBox.querySelector('.fc-spec-note')?.textContent).toContain('10 MB')
+
+    const dragEnter = new Event('dragenter', { bubbles: true, cancelable: true })
+    Object.defineProperty(dragEnter, 'dataTransfer', {
+      value: { types: ['Files'], files: [] },
+    })
+    await act(async () => {
+      dropBox.dispatchEvent(dragEnter)
+    })
+    expect(dropBox.dataset.dragover).toBe('true')
+
+    const dropFile = new File(['png-data'], 'badge.png', { type: 'image/png' })
+    const dropEvt = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(dropEvt, 'dataTransfer', {
+      value: { types: ['Files'], files: [dropFile] },
+    })
+    await act(async () => {
+      dropBox.dispatchEvent(dropEvt)
+    })
+    expect(dropBox.dataset.dragover).toBeUndefined()
+    expect(dropBox.dataset.uploadState).toBe('uploading')
+    expect(dropBox.querySelector('[role="status"]')?.textContent).toContain('Uploading badge.png')
+    expect(dropBox.querySelector('.fc-upload-bar')).toBeTruthy()
+
+    await act(async () => {
+      finish({
+        id: 'img-1',
+        kind: 'image',
+        name: 'badge.png',
+        bytes: 2048,
+        url: '/media/img-1',
+      })
+      await Promise.resolve()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+
+    expect(dropBox.dataset.uploadState).toBe('done')
+    expect(dropBox.querySelector('[role="status"]')?.textContent).toContain('badge.png uploaded')
+    const dismiss = [...dropBox.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Dismiss',
+    )!
+    await act(async () => {
+      dismiss.click()
+    })
+    expect(dropBox.dataset.uploadState).toBeUndefined()
+  })
+
+  it('displays real inline error reasons with limits, wrong file type, and engine failures', async () => {
+    const upload = vi
+      .fn()
+      .mockRejectedValue(
+        new ApiError(413, 'too_large', 'Audio must be 5 MB or less.', 'Trim the clip.'),
+      )
+    useLive.setState({ conn: { client: { upload } } as never })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <MediaPicker
+          bare
+          builtins={false}
+          kind="sound"
+          value={null}
+          media={[]}
+          onChange={vi.fn()}
+          onUploaded={vi.fn()}
+        />,
+      )
+    })
+
+    const dropBox = host.querySelector<HTMLElement>('[data-media-upload]')!
+    const input = host.querySelector('input[type="file"]') as HTMLInputElement
+
+    // Oversized sound shows limit in inline alert
+    const bigMp3 = new File(['x'], 'huge.mp3', { type: 'audio/mpeg' })
+    Object.defineProperty(bigMp3, 'size', { value: 7 * 1024 * 1024 })
+    Object.defineProperty(input, 'files', { value: [bigMp3], configurable: true })
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(upload).not.toHaveBeenCalled()
+    expect(dropBox.dataset.uploadState).toBe('error')
+    expect(dropBox.querySelector('[role="alert"]')?.textContent).toContain(
+      'Sounds can be up to 5 MB.',
+    )
+    expect(dropBox.querySelector('[role="alert"]')?.textContent).toContain('7.0 MB')
+    expect(dropBox.textContent).toContain('Pick another')
+
+    // Wrong file type shows real reason and does not hit upload
+    const textFile = new File(['hello'], 'notes.txt', { type: 'text/plain' })
+    Object.defineProperty(input, 'files', { value: [textFile], configurable: true })
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(upload).not.toHaveBeenCalled()
+    expect(dropBox.querySelector('[role="alert"]')?.textContent).toContain('Sound needs a sound.')
+    expect(dropBox.querySelector('[role="alert"]')?.textContent).toContain('Wrong file type (.txt)')
+
+    // Server error surfaces inside inline error feedback too
+    const unknownFile = new File(['x'], 'mystery.bin', { type: '' })
+    Object.defineProperty(input, 'files', { value: [unknownFile], configurable: true })
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+      await Promise.resolve()
+      await Promise.resolve()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    expect(upload).toHaveBeenCalledTimes(1)
+    expect(dropBox.querySelector('[role="alert"]')?.textContent).toContain(
+      'Audio must be 5 MB or less.',
+    )
+
+    // A valid .mp3 labeled application/octet-stream is allowed through to upload.
+    upload.mockResolvedValueOnce({
+      id: 'm-mp3',
+      name: 'chime.mp3',
+      kind: 'sound',
+      mime: 'audio/mpeg',
+      bytes: 1024,
+    })
+    const octetMp3 = new File(['id3'], 'chime.mp3', { type: 'application/octet-stream' })
+    Object.defineProperty(input, 'files', { value: [octetMp3], configurable: true })
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(upload).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('MediaPicker review fixes (Findings 1, 9, 15)', () => {
+  beforeEach(() => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  })
+
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    document.body.innerHTML = ''
+    useLive.setState({ conn: null })
+    currentToasts().forEach((t) => dismissToast(t.id))
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  function sizedFile(name: string, type: string, size: number): File {
+    const f = new File(['x'], name, { type })
+    Object.defineProperty(f, 'size', { value: size })
+    return f
+  }
+
+  it('Finding 1: clears done/error feedback when controlled value changes externally', async () => {
+    const upload = vi.fn(async () => ({
+      id: 'img-up-1',
+      kind: 'image' as const,
+      name: 'badge.png',
+      bytes: 2048,
+      url: '/media/img-up-1',
+    }))
+    useLive.setState({ conn: { client: { upload } } as never })
+    const media: Media[] = [
+      { id: 'img-up-1', kind: 'image', name: 'badge.png', bytes: 2048, url: '/media/img-up-1' },
+    ]
+
+    let setExternalValue!: (v: string | null) => void
+    function Harness() {
+      const [val, setVal] = useState<string | null>(null)
+      setExternalValue = setVal
+      return (
+        <MediaPicker
+          bare
+          kind="image"
+          value={val}
+          media={media}
+          onChange={setVal}
+          onUploaded={vi.fn()}
+        />
+      )
+    }
+
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(<Harness />)
+    })
+
+    const dropBox = host.querySelector<HTMLElement>('[data-media-upload]')!
+    const input = host.querySelector('input[type="file"]') as HTMLInputElement
+    const good = new File(['png'], 'badge.png', { type: 'image/png' })
+    Object.defineProperty(input, 'files', { value: [good], configurable: true })
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+      await Promise.resolve()
+      await Promise.resolve()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+
+    // Done banner stays visible immediately after the upload sets value to img-up-1.
+    expect(dropBox.dataset.uploadState).toBe('done')
+
+    // An external reset/undo changing value back to null clears the done banner.
+    await act(async () => {
+      setExternalValue(null)
+    })
+    expect(dropBox.dataset.uploadState).toBeUndefined()
+
+    // Same for an inline error followed by an external value change.
+    const bad = new File(['txt'], 'notes.txt', { type: 'text/plain' })
+    Object.defineProperty(input, 'files', { value: [bad], configurable: true })
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(dropBox.dataset.uploadState).toBe('error')
+
+    await act(async () => {
+      setExternalValue('img-up-1')
+    })
+    expect(dropBox.dataset.uploadState).toBeUndefined()
+  })
+
+  it('Finding 9: enforces extension size limit on application/octet-stream, rounds oversized MB up, checks wrong type before size, and guards double drop synchronously', async () => {
+    const MB = 1024 * 1024
+    expect(checkUpload(sizedFile('sting.mp3', 'application/octet-stream', 6 * MB))).toMatchObject({
+      message: 'Sounds can be up to 5 MB.',
+    })
+    expect(checkUpload(sizedFile('huge.png', 'image/png', 10 * MB + 1024))).toMatchObject({
+      message: 'Images can be up to 10 MB.',
+      hint: expect.stringContaining('10.1 MB'),
+    })
+
+    let resolveUpload!: (m: Media) => void
+    const upload = vi.fn(
+      () =>
+        new Promise<Media>((resolve) => {
+          resolveUpload = resolve
+        }),
+    )
+    useLive.setState({ conn: { client: { upload } } as never })
+
+    const onChange = vi.fn()
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <MediaPicker
+          bare
+          builtins={false}
+          kind="sound"
+          value={null}
+          media={[]}
+          onChange={onChange}
+          onUploaded={vi.fn()}
+        />,
+      )
+    })
+
+    const dropBox = host.querySelector<HTMLElement>('[data-media-upload]')!
+
+    // Oversized wrong-kind file (12 MB PNG dropped onto Sound) reports wrong type, not image size limit.
+    const bigPng = sizedFile('photo.png', 'image/png', 12 * MB)
+    const wrongDrop = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(wrongDrop, 'dataTransfer', {
+      value: { types: ['Files'], files: [bigPng] },
+    })
+    await act(async () => {
+      dropBox.dispatchEvent(wrongDrop)
+    })
+    expect(upload).not.toHaveBeenCalled()
+    expect(dropBox.querySelector('[role="alert"]')?.textContent).toContain('Sound needs a sound.')
+    expect(dropBox.querySelector('[role="alert"]')?.textContent).toContain('Wrong file type (.png)')
+
+    // Two synchronous drops before re-render: only the first runs, progress stays active, and onChange fires.
+    const mp3One = sizedFile('first.mp3', 'audio/mpeg', 1024)
+    const mp3Two = sizedFile('second.mp3', 'audio/mpeg', 1024)
+    const drop1 = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(drop1, 'dataTransfer', {
+      value: { types: ['Files'], files: [mp3One] },
+    })
+    const drop2 = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(drop2, 'dataTransfer', {
+      value: { types: ['Files'], files: [mp3Two] },
+    })
+    await act(async () => {
+      dropBox.dispatchEvent(drop1)
+      dropBox.dispatchEvent(drop2)
+    })
+    expect(upload).toHaveBeenCalledTimes(1)
+    expect(dropBox.dataset.uploadState).toBe('uploading')
+
+    await act(async () => {
+      resolveUpload({
+        id: 'snd-1',
+        kind: 'sound',
+        name: 'first.mp3',
+        bytes: 1024,
+        url: '/media/snd-1',
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    expect(dropBox.dataset.uploadState).toBe('done')
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledWith('snd-1')
+  })
+
+  it('Finding 15: keeps role="status" static while synthetic upload progress percentage ticks', async () => {
+    vi.useFakeTimers()
+    let resolveUpload!: (m: Media) => void
+    const upload = vi.fn(
+      () =>
+        new Promise<Media>((resolve) => {
+          resolveUpload = resolve
+        }),
+    )
+    useLive.setState({ conn: { client: { upload } } as never })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <MediaPicker
+          bare
+          kind="image"
+          value={null}
+          media={[]}
+          onChange={vi.fn()}
+          onUploaded={vi.fn()}
+        />,
+      )
+    })
+
+    const input = host.querySelector('input[type="file"]') as HTMLInputElement
+    const file = new File(['png'], 'badge.png', { type: 'image/png' })
+    Object.defineProperty(input, 'files', { value: [file], configurable: true })
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+
+    const status = host.querySelector('[role="status"]')!
+    expect(status).toBeTruthy()
+    const initialText = status.textContent
+    expect(initialText).toContain('Uploading badge.png')
+    expect(initialText).not.toMatch(/%/)
+
+    await act(async () => {
+      vi.advanceTimersByTime(360)
+    })
+    expect(host.querySelector('[role="status"]')?.textContent).toBe(initialText)
+
+    await act(async () => {
+      resolveUpload({
+        id: 'img-tick-1',
+        kind: 'image',
+        name: 'badge.png',
+        bytes: 512,
+        url: '/media/img-tick-1',
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+  })
+
+  it('keeps a selected custom sound visible when missing from library with builtins={false}, while preserving builtin options when builtins={true}', async () => {
+    useLive.setState({ conn: { client: { upload: vi.fn() } } as never })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+
+    await act(async () => {
+      root!.render(
+        <MediaPicker
+          bare
+          builtins={false}
+          kind="sound"
+          emptyLabel="A built-in sound"
+          value="snd-1"
+          media={[]}
+          onChange={vi.fn()}
+          onUploaded={vi.fn()}
+        />,
+      )
+    })
+
+    const select = host.querySelector('select') as HTMLSelectElement
+    expect([...select.options].map((o) => o.value)).toEqual(['', 'snd-1'])
+    expect(select.value).toBe('snd-1')
+
+    await act(async () => {
+      root!.render(
+        <MediaPicker
+          bare
+          builtins={false}
+          kind="sound"
+          emptyLabel="A built-in sound"
+          value="asset:chime.mp3"
+          media={[]}
+          onChange={vi.fn()}
+          onUploaded={vi.fn()}
+        />,
+      )
+    })
+    expect(select.value).toBe('asset:chime.mp3')
+    expect([...select.options].find((o) => o.value === 'asset:chime.mp3')?.textContent).toBe(
+      'Built-in file',
+    )
+
+    await act(async () => {
+      root!.render(
+        <MediaPicker
+          kind="sound"
+          value="builtin:glint"
+          media={[]}
+          onChange={vi.fn()}
+          onUploaded={vi.fn()}
+        />,
+      )
+    })
+    const builtinSelect = host.querySelector('select') as HTMLSelectElement
+    expect(builtinSelect.value).toBe('builtin:glint')
+    expect([...builtinSelect.options].filter((o) => o.value === 'builtin:glint')).toHaveLength(1)
+    expect(builtinSelect.querySelectorAll('optgroup').length).toBeGreaterThan(0)
   })
 })

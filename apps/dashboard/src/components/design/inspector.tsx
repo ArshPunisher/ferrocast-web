@@ -6,7 +6,6 @@ import {
   type CSSProperties,
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -16,6 +15,7 @@ import {
   ArrowsClockwise,
   CaretRight,
   ChatCircleText,
+  Check,
   Crown,
   Diamond,
   Gift,
@@ -28,7 +28,6 @@ import {
   Sparkle,
   Star,
   Trash,
-  UploadSimple,
   Warning,
 } from '@phosphor-icons/react'
 import {
@@ -67,6 +66,7 @@ import { FontPicker } from './FontPicker'
 import { ShadowControls } from './ShadowControls'
 import { SoundPicker } from './SoundPicker'
 import { MediaPicker } from '../MediaPicker'
+import { orderedCharacterIds } from '../../lib/alert-order'
 import { mp4Codec, type Mp4Codec } from '../../lib/mp4-codec'
 import {
   onlyOn,
@@ -87,10 +87,8 @@ import {
   Switch,
   Textarea,
   cx,
-  toast,
 } from '@ferrocast/ui'
-import { PLATFORM_LABEL, describeError } from '@ferrocast/api'
-import { useClient } from '../../lib/hooks'
+import { PLATFORM_LABEL } from '@ferrocast/api'
 import { insertTokenAt, scanTokens, tokensForEvent } from '../../lib/template-tokens'
 import { ConditionBuilder } from '../alerts/ConditionBuilder'
 import {
@@ -131,19 +129,30 @@ export const BUNDLED_FONTS = ['Bricolage Grotesque', 'Hanken Grotesk', 'JetBrain
 /** One labelled group of controls. */
 export function Group({
   label,
+  tip,
   children,
   hint,
 }: {
   label: string
+  tip?: ReactNode
   children: ReactNode
   hint?: ReactNode
 }) {
   const id = useId()
   return (
     <div role="group" aria-labelledby={id} className="flex flex-col gap-2">
-      <span id={id} className="text-[14.5px] font-medium text-text-2">
-        {label}
-      </span>
+      {tip ? (
+        <div className="inline-flex items-center gap-1">
+          <span id={id} className="text-[14.5px] font-medium text-text-2">
+            {label}
+          </span>
+          {tip}
+        </div>
+      ) : (
+        <span id={id} className="text-[14.5px] font-medium text-text-2">
+          {label}
+        </span>
+      )}
       {children}
       {hint && <p className="text-[14px] leading-snug text-text-3">{hint}</p>}
     </div>
@@ -379,6 +388,7 @@ export function Range({
   unit = '',
   onChange,
   format,
+  tip,
 }: {
   label: string
   value: number
@@ -388,18 +398,22 @@ export function Range({
   unit?: string
   onChange: (v: number, merge: boolean) => void
   format?: (v: number) => string
+  tip?: ReactNode
 }) {
   const id = useId()
   const pct = max > min ? Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100)) : 0
   return (
     <div className="@container">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5">
-        <label
-          htmlFor={id}
-          className="col-start-1 row-start-1 min-w-0 text-[14.5px] leading-snug font-medium text-text-2 @[210px]:col-span-2"
-        >
-          {label}
-        </label>
+        <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-1 @[210px]:col-span-2">
+          <label
+            htmlFor={id}
+            className="min-w-0 text-[14.5px] leading-snug font-medium text-text-2"
+          >
+            {label}
+          </label>
+          {tip}
+        </div>
         <input
           id={id}
           type="range"
@@ -566,16 +580,11 @@ export function Chips<T extends string>({
 }
 
 function LayoutArt({ layout }: { layout: AlertLook['layout'] }) {
-  const m = (
-    <span
-      key="m"
-      className="block size-2 rounded-[2px] bg-[var(--fc-accent)] [[aria-pressed=true]_&]:bg-current"
-    />
-  )
+  const m = <span key="m" className="block size-2 rounded-[2px] bg-[var(--fc-accent)]" />
   const t = (
     <span key="t" className="flex flex-col gap-[2px]">
-      <span className="block h-[3px] w-5 rounded bg-text-3 [[aria-pressed=true]_&]:bg-current" />
-      <span className="block h-[3px] w-3.5 rounded bg-text-3/60 [[aria-pressed=true]_&]:bg-current/60" />
+      <span className="block h-[3px] w-4.5 rounded bg-text-3 [[aria-pressed=true]_&]:bg-text" />
+      <span className="block h-[3px] w-3 rounded bg-text-3/60 [[aria-pressed=true]_&]:bg-text-2" />
     </span>
   )
   const row = (cls: string, first: ReactNode, second?: ReactNode) => (
@@ -595,9 +604,9 @@ function LayoutArt({ layout }: { layout: AlertLook['layout'] }) {
       return (
         <span
           aria-hidden="true"
-          className="relative flex h-4 w-7 items-end justify-center rounded-[3px] bg-[var(--fc-accent)]/60 pb-0.5 [[aria-pressed=true]_&]:bg-current/35"
+          className="relative flex h-4 w-6 items-end justify-center rounded-[3px] bg-[var(--fc-accent)]/55 pb-0.5 [[aria-pressed=true]_&]:bg-[var(--fc-accent)]/75"
         >
-          <span className="block h-[3px] w-4.5 rounded bg-text [[aria-pressed=true]_&]:bg-current" />
+          <span className="block h-[3px] w-4 rounded bg-text [[aria-pressed=true]_&]:bg-white" />
         </span>
       )
     case 'text':
@@ -607,7 +616,7 @@ function LayoutArt({ layout }: { layout: AlertLook['layout'] }) {
         '',
         <span
           key="m"
-          className="block size-2 translate-y-0.5 rounded-[2px] bg-[var(--fc-accent)] [[aria-pressed=true]_&]:bg-current"
+          className="block size-2 translate-y-0.5 rounded-[2px] bg-[var(--fc-accent)]"
         />,
         t,
       )
@@ -620,12 +629,15 @@ function MacCopy({
   set,
   media,
   onUploaded,
-}: Pick<SectionProps, 'look' | 'set' | 'media' | 'onUploaded'>) {
+  onUploadBusyChange,
+}: Pick<SectionProps, 'look' | 'set' | 'media' | 'onUploaded' | 'onUploadBusyChange'>) {
   const [codec, setCodec] = useState<Record<string, Mp4Codec>>({})
   const alt = look.media.alt_ref ?? null
   return (
     <>
       <MediaPicker
+        cancelOnUnmount
+        onUploadingChange={onUploadBusyChange}
         kind="video"
         label="Mac copy"
         hint="Safari and the Mac app need an HEVC MP4 with alpha for see-through video"
@@ -650,87 +662,58 @@ function MacCopy({
   )
 }
 
-/** Library media of one kind, or an upload. */
+/** Library media of one kind, or an upload — shares MediaPicker drop zone and status box. */
 function MediaChoice({
   kind,
   value,
   media,
   onPick,
   onUploaded,
+  onUploadBusyChange,
 }: {
   kind: 'visual' | 'sound'
   value: string | null
   media: Media[]
   onPick: (m: Media | null) => void
   onUploaded: (m: Media) => void
+  onUploadBusyChange?: ((busy: boolean) => void) | undefined
 }) {
-  const client = useClient()
-  const input = useRef<HTMLInputElement>(null)
-  const [busy, setBusy] = useState(false)
+  const lastUploadedRef = useRef<Media | null>(null)
   const list = media.filter((m) => (kind === 'sound' ? m.kind === 'sound' : m.kind !== 'sound'))
-  const accept =
-    kind === 'sound'
-      ? 'audio/mpeg,audio/ogg,audio/wav,.mp3,.ogg,.wav'
-      : 'image/png,image/jpeg,image/gif,image/webp,video/webm,video/mp4'
   return (
-    <div className="flex flex-col gap-2">
-      {list.length > 0 && (
-        <Select
-          aria-label={
-            kind === 'sound' ? 'Sound from your library' : 'Picture or video from your library'
-          }
-          value={value ?? ''}
-          onChange={(e) => onPick(list.find((m) => m.id === e.target.value) ?? null)}
-        >
-          <option value="">{kind === 'sound' ? 'A built-in sound' : 'Event art'}</option>
-          {list.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-        </Select>
-      )}
-      <input
-        ref={input}
-        type="file"
-        accept={accept}
-        className="sr-only"
-        tabIndex={-1}
-        aria-hidden="true"
-        onChange={(e) => {
-          const f = e.target.files?.[0]
-          e.target.value = ''
-          if (!f) return
-          setBusy(true)
-          client
-            .upload(f, f.name)
-            .then((m) => {
-              onUploaded(m)
-              onPick(m)
-            })
-            .catch((err: unknown) => {
-              const d = describeError(err)
-              toast({ tone: 'error', message: d.message, hint: d.hint })
-            })
-            .finally(() => setBusy(false))
-        }}
-      />
-      <Button
-        size="sm"
-        variant="secondary"
-        icon={<UploadSimple size={14} />}
-        busy={busy}
-        onClick={() => input.current?.click()}
-        className="self-start"
-      >
-        {kind === 'sound' ? 'Upload a sound' : 'Upload picture or video'}
-      </Button>
-      <p className="text-[13.5px] text-text-3">
-        {kind === 'sound'
-          ? 'MP3, OGG or WAV, up to 5 MB.'
-          : 'PNG, JPEG, GIF or WebP up to 10 MB. WebM or MP4 up to 50 MB.'}
-      </p>
-    </div>
+    <MediaPicker
+      bare
+      cancelOnUnmount
+      onUploadingChange={onUploadBusyChange}
+      builtins={false}
+      kind={kind === 'sound' ? 'sound' : 'image'}
+      label={kind === 'sound' ? 'Sound' : 'Image or video'}
+      selectAriaLabel={
+        kind === 'sound' ? 'Sound from your library' : 'Picture or video from your library'
+      }
+      emptyLabel={kind === 'sound' ? 'A built-in sound' : 'Event icon'}
+      accept={
+        kind === 'sound'
+          ? 'audio/mpeg,audio/ogg,audio/wav,.mp3,.ogg,.wav'
+          : 'image/png,image/jpeg,image/gif,image/webp,video/webm,video/mp4,.png,.jpg,.jpeg,.gif,.webp,.webm,.mp4'
+      }
+      value={value}
+      media={media}
+      onUploaded={(m) => {
+        lastUploadedRef.current = m
+        onUploaded(m)
+      }}
+      onChange={(id) => {
+        if (!id) {
+          onPick(null)
+          return
+        }
+        const picked =
+          list.find((m) => m.id === id) ??
+          (lastUploadedRef.current?.id === id ? lastUploadedRef.current : null)
+        onPick(picked)
+      }}
+    />
   )
 }
 
@@ -743,6 +726,10 @@ export interface SectionProps {
   ev: EventKey
   media: Media[]
   onUploaded: (m: Media) => void
+  /** Context key (design + switch epoch + event + variation) so MediaPicker remounts cleanly on switch. */
+  mediaKey?: string | undefined
+  /** Reports active media upload state up to AlertDesigner so Change design stays locked while busy. */
+  onUploadBusyChange?: ((busy: boolean) => void) | undefined
   /** The alert drawn with this character (its tile in the Character grid). */
   characterAlert?: ((g: GraphicId) => RenderedAlert | null) | undefined
   /**
@@ -878,18 +865,19 @@ function CharacterGrid({
   SectionProps,
   'look' | 'set' | 'ev' | 'characterAlert' | 'onCharacter' | 'builtinsLoading'
 >) {
+  const characters = useMemo(() => orderedCharacterIds(GRAPHIC_IDS), [])
   // Follow colour edits once they settle so dragging a colour picker does not rebuild 8 hosts per move.
   const settledColors = useSettled(
     useMemo(
       () =>
-        GRAPHIC_IDS.map((g) => {
+        characters.map((g) => {
           const colors =
             g === look.media.graphic
               ? look.colors
               : (liveAlert?.(g)?.design?.look.colors ?? look.colors)
           return [g, colors.highlight, colors.accent] as const
         }),
-      [liveAlert, look.media.graphic, look.colors],
+      [characters, liveAlert, look.media.graphic, look.colors],
     ),
     200,
   )
@@ -898,7 +886,6 @@ function CharacterGrid({
       new Map(settledColors.map(([g, highlight, accent]) => [g, { highlight, accent }] as const)),
     [settledColors],
   )
-  const scrollBoxRef = useRef<HTMLDivElement>(null)
   const pick = (g: GraphicId) => {
     if (builtinsLoading) return
     if (onCharacter) onCharacter(g)
@@ -909,24 +896,7 @@ function CharacterGrid({
         shadow_style: { ...DEFAULT_READABLE_SHADOW },
       })
   }
-  const current = GRAPHIC_IDS.find((g) => g === look.media.graphic) ?? GRAPHIC_IDS[0]!
-  // Keep the picked tile (plus its ring padding) inside the picker's scroll box on open, arrow moves and undo,
-  // without scrolling the inspector panel or window.
-  useLayoutEffect(() => {
-    const box = scrollBoxRef.current
-    if (!box) return
-    const tile = box.querySelector<HTMLElement>(`[data-character="${current}"]`)
-    if (!tile) return
-    const br = box.getBoundingClientRect()
-    const tr = tile.getBoundingClientRect()
-    if (br.height <= 0 || tr.height <= 0) return
-    const pad = 6
-    if (tr.top - pad < br.top) {
-      box.scrollTop -= br.top - (tr.top - pad)
-    } else if (tr.bottom + pad > br.bottom) {
-      box.scrollTop += tr.bottom + pad - br.bottom
-    }
-  }, [current])
+  const current = characters.find((g) => g === look.media.graphic) ?? characters[0]!
   // One tab stop for the group (the picked one); the arrow keys move and pick, as a radio group does.
   const onKey = (e: React.KeyboardEvent<HTMLElement>, i: number) => {
     if (builtinsLoading) return
@@ -938,7 +908,7 @@ function CharacterGrid({
           : 0
     if (!step) return
     e.preventDefault()
-    const to = GRAPHIC_IDS[(i + step + GRAPHIC_IDS.length) % GRAPHIC_IDS.length]!
+    const to = characters[(i + step + characters.length) % characters.length]!
     pick(to)
     const group = e.currentTarget.parentElement
     requestAnimationFrame(() =>
@@ -947,18 +917,14 @@ function CharacterGrid({
   }
   return (
     <Group label="Character">
-      <div
-        ref={scrollBoxRef}
-        data-character-scroll
-        className="@container fc-scroll max-h-[206px] overflow-y-auto overscroll-contain rounded-[12px] border border-line/70 bg-surface-2/40 p-1.5"
-      >
+      <div className="@container rounded-[12px] border border-line/70 bg-surface-2/40 p-1.5">
         <div
           role="radiogroup"
           aria-label="Character"
           aria-busy={builtinsLoading || undefined}
           className="grid grid-cols-3 gap-2 @max-[290px]:grid-cols-2"
         >
-          {GRAPHIC_IDS.map((g, i) => {
+          {characters.map((g, i) => {
             const on = look.media.graphic === g
             const colors = colorByGraphic.get(g) ?? look.colors
             return (
@@ -1016,6 +982,8 @@ export function LookSection({
   ev,
   media,
   onUploaded,
+  mediaKey,
+  onUploadBusyChange,
   characterAlert,
   onCharacter,
   lastGraphic,
@@ -1035,96 +1003,67 @@ export function LookSection({
   if (look.media.kind === 'graphic' && look.media.graphic) {
     lastGraphicRef.current = look.media.graphic
   }
+  const mediaTabGroupRef = useRef<HTMLDivElement>(null)
+  const layoutOptions = LAYOUTS.filter((l) =>
+    ruleMode ? l === 'above' || l === 'left' : advanced || l !== 'custom',
+  )
+  const mediaTabs: { value: 'graphic' | 'emblem' | 'image' | 'none'; label: string }[] = [
+    ...(!ruleMode ? [{ value: 'graphic' as const, label: 'Character' }] : []),
+    { value: 'emblem', label: 'Event icon' },
+    { value: 'image', label: 'Your file' },
+    { value: 'none', label: 'None' },
+  ]
+  const mediaValue: 'graphic' | 'emblem' | 'image' | 'none' =
+    look.media.kind === 'video' ? 'image' : look.media.kind
+  const activeTabIdx = Math.max(
+    0,
+    mediaTabs.findIndex((t) => t.value === mediaValue),
+  )
+  const pickMediaTab = (k: 'graphic' | 'emblem' | 'image' | 'none') => {
+    if (k === mediaValue) return
+    if (k === 'graphic') {
+      const remembered = lastGraphic !== undefined ? lastGraphic : lastGraphicRef.current
+      const g = remembered ?? orderedCharacterIds(GRAPHIC_IDS)[0]!
+      set({ media: { kind: 'graphic', ref: null, graphic: g } })
+      return
+    }
+    set({
+      media: { kind: k, ref: k === 'image' ? look.media.ref : null },
+    })
+  }
+  const showSize =
+    !ruleMode && look.layout !== 'text' && look.layout !== 'over' && look.media.kind !== 'none'
+  const showOffsets = advanced && !ruleMode && look.layout === 'custom'
+
   return (
-    <div className="flex flex-col gap-4">
-      {!ruleMode && look.media.kind === 'graphic' && (
-        <CharacterGrid
-          look={look}
-          set={set}
-          ev={ev}
-          characterAlert={characterAlert}
-          onCharacter={onCharacter}
-          builtinsLoading={builtinsLoading}
-        />
-      )}
-      <Tiles
-        label="Layout"
-        value={look.layout}
-        options={LAYOUTS.filter((l) =>
-          ruleMode ? l === 'above' || l === 'left' : advanced || l !== 'custom',
-        ).map((l) => ({
-          value: l,
-          label: LAYOUT_LABEL[l],
-          art: <LayoutArt layout={l} />,
-        }))}
-        onChange={(layout) => set({ layout })}
-      />
-      <Group label="Image, GIF or video">
-        <Segmented
-          label="Picture"
-          size="sm"
-          value={look.media.kind === 'video' ? 'image' : look.media.kind}
-          options={[
-            ...(!ruleMode ? [{ value: 'graphic' as const, label: 'Character' }] : []),
-            { value: 'emblem', label: `${EVENT_LABEL[ev]} art` },
-            { value: 'image', label: 'Your file' },
-            { value: 'none', label: 'None' },
-          ]}
-          onChange={(k) => {
-            if (k === 'graphic') {
-              if (look.media.kind === 'graphic') return
-              const remembered = lastGraphic !== undefined ? lastGraphic : lastGraphicRef.current
-              const g = remembered ?? GRAPHIC_IDS[0]!
-              set({ media: { kind: 'graphic', ref: null, graphic: g } })
-              return
-            }
-            set({
-              media: { kind: k, ref: k === 'image' ? look.media.ref : null },
-            })
-          }}
-        />
-        {(look.media.kind === 'image' || look.media.kind === 'video') && (
-          <MediaChoice
-            kind="visual"
-            value={look.media.ref}
-            media={media}
-            onUploaded={onUploaded}
-            onPick={(m) =>
-              set({
-                media: m
-                  ? { kind: m.kind === 'video' ? 'video' : 'image', ref: m.id, alt_ref: null }
-                  : { kind: 'emblem', ref: null },
-              })
-            }
-          />
-        )}
-        {look.media.kind === 'video' && (
-          <MacCopy look={look} set={set} media={media} onUploaded={onUploaded} />
-        )}
+    <section aria-label="Layout and image" className="fc-look-card">
+      <Group label="Layout">
+        <div className="fc-layout-grid">
+          {layoutOptions.map((l) => {
+            const picked = look.layout === l
+            return (
+              <button
+                key={l}
+                type="button"
+                aria-pressed={picked}
+                onClick={() => set({ layout: l })}
+                className={cx('fc-layout-card fc-press min-h-11', picked && 'fc-picked')}
+              >
+                <span className="fc-layout-dia" aria-hidden="true">
+                  <LayoutArt layout={l} />
+                </span>
+                <span className="fc-layout-label">{LAYOUT_LABEL[l]}</span>
+                <span className="fc-layout-check" aria-hidden="true">
+                  {picked && <Check size={12} weight="bold" />}
+                </span>
+              </button>
+            )
+          })}
+        </div>
       </Group>
-      {!ruleMode &&
-        look.layout !== 'text' &&
-        look.layout !== 'over' &&
-        look.media.kind !== 'none' && (
-          <Range
-            label="Size"
-            value={look.media_size}
-            min={40}
-            max={320}
-            unit="px"
-            onChange={(v, m) => set({ media_size: v }, { merge: m })}
-          />
-        )}
-      {!ruleMode && (
-        <ColorField
-          label="Name colour"
-          value={look.colors.highlight}
-          onChange={(highlight) => set({ colors: { ...look.colors, highlight } })}
-        />
-      )}
-      {advanced && !ruleMode && look.layout === 'custom' && (
-        <div className="@container">
-          <div className="grid grid-cols-2 gap-3 @max-[320px]:grid-cols-1">
+      {showOffsets && (
+        <div className="@container border-t border-line pt-3">
+          <div className="grid grid-cols-2 gap-3 max-[479px]:grid-cols-1 @max-[320px]:grid-cols-1">
             {(['text_x', 'text_y', 'media_x', 'media_y'] as const).map((k) => (
               <Range
                 key={k}
@@ -1146,7 +1085,124 @@ export function LookSection({
           </div>
         </div>
       )}
-    </div>
+      <div className="border-t border-line pt-3">
+        <Group
+          label="Image, GIF or video"
+          tip={
+            <InfoTip label="About Event icon">
+              Event icon: the small built-in picture made for this event.
+            </InfoTip>
+          }
+        >
+          <div
+            ref={mediaTabGroupRef}
+            role="radiogroup"
+            aria-label="Image source"
+            className="fc-media-tabs"
+            style={{ '--tab-count': String(mediaTabs.length) } as CSSProperties}
+          >
+            <span
+              className="fc-media-indicator"
+              aria-hidden="true"
+              style={{
+                width: `${100 / mediaTabs.length}%`,
+                transform: `translateX(${activeTabIdx * 100}%)`,
+              }}
+            />
+            {mediaTabs.map((t, i) => {
+              const selected = t.value === mediaValue
+              return (
+                <button
+                  key={t.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  tabIndex={selected ? 0 : -1}
+                  data-media-source={t.value}
+                  onClick={() => pickMediaTab(t.value)}
+                  onKeyDown={(e) => {
+                    let nextIdx: number | null = null
+                    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+                      nextIdx = (i + 1) % mediaTabs.length
+                    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                      nextIdx = (i - 1 + mediaTabs.length) % mediaTabs.length
+                    } else if (e.key === 'Home') {
+                      nextIdx = 0
+                    } else if (e.key === 'End') {
+                      nextIdx = mediaTabs.length - 1
+                    }
+                    if (nextIdx === null) return
+                    e.preventDefault()
+                    const targetTab = mediaTabs[nextIdx]
+                    if (!targetTab) return
+                    pickMediaTab(targetTab.value)
+                    requestAnimationFrame(() =>
+                      mediaTabGroupRef.current
+                        ?.querySelector<HTMLElement>(`[data-media-source="${targetTab.value}"]`)
+                        ?.focus({ preventScroll: true }),
+                    )
+                  }}
+                  className={cx('fc-media-tab fc-press', selected && 'is-active')}
+                >
+                  {t.label}
+                </button>
+              )
+            })}
+          </div>
+          {!ruleMode && look.media.kind === 'graphic' && (
+            <div className="pt-1">
+              <CharacterGrid
+                look={look}
+                set={set}
+                ev={ev}
+                characterAlert={characterAlert}
+                onCharacter={onCharacter}
+                builtinsLoading={builtinsLoading}
+              />
+            </div>
+          )}
+          {(look.media.kind === 'image' || look.media.kind === 'video') && (
+            <MediaChoice
+              key={`visual:${mediaKey ?? ev}`}
+              kind="visual"
+              value={look.media.ref}
+              media={media}
+              onUploaded={onUploaded}
+              onUploadBusyChange={onUploadBusyChange}
+              onPick={(m) =>
+                set({
+                  media: m
+                    ? { kind: m.kind === 'video' ? 'video' : 'image', ref: m.id, alt_ref: null }
+                    : { kind: 'emblem', ref: null },
+                })
+              }
+            />
+          )}
+          {look.media.kind === 'video' && (
+            <MacCopy
+              key={`mac:${mediaKey ?? ev}:${look.media.ref ?? ''}`}
+              look={look}
+              set={set}
+              media={media}
+              onUploaded={onUploaded}
+              onUploadBusyChange={onUploadBusyChange}
+            />
+          )}
+        </Group>
+      </div>
+      {showSize && (
+        <div className="border-t border-line pt-3">
+          <Range
+            label="Size"
+            value={look.media_size}
+            min={40}
+            max={320}
+            unit="px"
+            onChange={(v, m) => set({ media_size: v }, { merge: m })}
+          />
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -1252,6 +1308,7 @@ const SWATCHES: [string, string][] = [
 ]
 
 export function TextSection({ look, set, advanced, ev, ruleMode }: SectionProps) {
+  const wordsTitleId = useId()
   const font = (family: string) =>
     set({
       font: {
@@ -1265,21 +1322,26 @@ export function TextSection({ look, set, advanced, ev, ruleMode }: SectionProps)
       },
     })
   return (
-    <div className="flex flex-col gap-4">
-      <TemplateField
-        label="Headline"
-        value={look.title}
-        max={300}
-        ev={ev}
-        onChange={(title) => set({ title })}
-      />
-      <TemplateField
-        label="Message line"
-        value={look.body}
-        max={500}
-        ev={ev}
-        onChange={(body) => set({ body })}
-      />
+    <div className="fc-look-cards">
+      <section aria-labelledby={wordsTitleId} className="fc-look-card">
+        <h3 id={wordsTitleId} className="fc-look-card-title">
+          Words
+        </h3>
+        <TemplateField
+          label="Headline"
+          value={look.title}
+          max={300}
+          ev={ev}
+          onChange={(title) => set({ title })}
+        />
+        <TemplateField
+          label="Message line"
+          value={look.body}
+          max={500}
+          ev={ev}
+          onChange={(body) => set({ body })}
+        />
+      </section>
       {ruleMode ? null : <TextLook look={look} set={set} advanced={advanced} font={font} />}
     </div>
   )
@@ -1297,9 +1359,14 @@ function TextLook({
   advanced: boolean
   font: (family: string) => void
 }) {
+  const fontTitleId = useId()
+  const layoutTitleId = useId()
   return (
     <>
-      <Group label="Font">
+      <section aria-labelledby={fontTitleId} className="fc-look-card">
+        <h3 id={fontTitleId} className="fc-look-card-title">
+          Font
+        </h3>
         <div className="grid grid-cols-3 gap-1.5">
           {BUNDLED_FONTS.map((f) => (
             <button
@@ -1311,7 +1378,7 @@ function TextLook({
                 'fc-press flex flex-col items-start gap-0.5 rounded-[12px] border px-3 py-2 text-left',
                 look.font.family === f
                   ? 'fc-picked border-transparent'
-                  : 'border-line bg-surface-2 hover:border-line-strong',
+                  : 'border-line bg-surface-1 hover:border-line-strong',
               )}
             >
               <span
@@ -1364,66 +1431,81 @@ function TextLook({
             </optgroup>
           </Select>
         )}
-      </Group>
-      <Range
-        label="Font size"
-        value={look.font.size}
-        min={16}
-        max={120}
-        unit="px"
-        onChange={(v, m) => set({ font: { ...look.font, size: v } }, { merge: m })}
-      />
-      <TextBoxControls look={look} set={set} />
-      <Group label="Colour for the name and amount">
-        <div className="flex flex-wrap gap-2">
-          {SWATCHES.map(([c, name]) => (
-            <button
-              key={c}
-              type="button"
-              aria-pressed={look.colors.highlight.toLowerCase() === c}
-              aria-label={name}
-              title={name}
-              onClick={() => set({ colors: { ...look.colors, highlight: c } })}
-              className={cx(
-                'fc-press size-9 rounded-full border-2',
-                look.colors.highlight.toLowerCase() === c ? 'border-accent-text' : 'border-line',
-              )}
-              style={{ background: c }}
-            />
-          ))}
+        <div className="grid grid-cols-1 gap-3 border-t border-line pt-3">
+          <Range
+            label="Font size"
+            value={look.font.size}
+            min={16}
+            max={120}
+            unit="px"
+            onChange={(v, m) => set({ font: { ...look.font, size: v } }, { merge: m })}
+          />
+          {advanced && (
+            <>
+              <Range
+                label="Weight"
+                value={look.font.weight}
+                min={300}
+                max={900}
+                step={50}
+                onChange={(v, m) => set({ font: { ...look.font, weight: v } }, { merge: m })}
+              />
+              <Range
+                label="Letter spacing"
+                value={look.font.letter_spacing}
+                min={-0.1}
+                max={0.3}
+                step={0.005}
+                format={(v) => `${v.toFixed(3)} em`}
+                onChange={(v, m) =>
+                  set({ font: { ...look.font, letter_spacing: v } }, { merge: m })
+                }
+              />
+              <div className="flex flex-col gap-3 border-t border-line pt-3">
+                <Switch
+                  checked={look.font.uppercase}
+                  onChange={(uppercase) => set({ font: { ...look.font, uppercase } })}
+                  label="All caps"
+                />
+                <Switch
+                  checked={look.font.italic}
+                  onChange={(italic) => set({ font: { ...look.font, italic } })}
+                  label="Italic"
+                />
+              </div>
+            </>
+          )}
         </div>
-      </Group>
-      {advanced && (
-        <>
-          <Range
-            label="Weight"
-            value={look.font.weight}
-            min={300}
-            max={900}
-            step={50}
-            onChange={(v, m) => set({ font: { ...look.font, weight: v } }, { merge: m })}
-          />
-          <Range
-            label="Letter spacing"
-            value={look.font.letter_spacing}
-            min={-0.1}
-            max={0.3}
-            step={0.005}
-            format={(v) => `${v.toFixed(3)} em`}
-            onChange={(v, m) => set({ font: { ...look.font, letter_spacing: v } }, { merge: m })}
-          />
-          <Switch
-            checked={look.font.uppercase}
-            onChange={(uppercase) => set({ font: { ...look.font, uppercase } })}
-            label="All caps"
-          />
-          <Switch
-            checked={look.font.italic}
-            onChange={(italic) => set({ font: { ...look.font, italic } })}
-            label="Italic"
-          />
-        </>
-      )}
+      </section>
+      <section aria-labelledby={layoutTitleId} className="fc-look-card">
+        <h3 id={layoutTitleId} className="fc-look-card-title">
+          Text layout and colour
+        </h3>
+        <TextBoxControls look={look} set={set} />
+        <div className="border-t border-line pt-3">
+          <Group label="Colour for the name and amount">
+            <div className="flex flex-wrap gap-2">
+              {SWATCHES.map(([c, name]) => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-pressed={look.colors.highlight.toLowerCase() === c}
+                  aria-label={name}
+                  title={name}
+                  onClick={() => set({ colors: { ...look.colors, highlight: c } })}
+                  className={cx(
+                    'fc-press size-9 rounded-full border-2',
+                    look.colors.highlight.toLowerCase() === c
+                      ? 'border-accent-text'
+                      : 'border-line',
+                  )}
+                  style={{ background: c }}
+                />
+              ))}
+            </div>
+          </Group>
+        </div>
+      </section>
     </>
   )
 }
@@ -1514,6 +1596,7 @@ export function accentHasEffect(look: AlertLook): boolean {
 }
 
 export function StyleSection({ look, set }: SectionProps) {
+  const coloursTitleId = useId()
   const css = typeof look.css === 'string' ? look.css : ''
   const showPlate = look.plate || CSS_PLATE_VAR.test(css)
   const showOutlineColor = look.outline > 0 || CSS_OUTLINE_VAR.test(css)
@@ -1526,48 +1609,61 @@ export function StyleSection({ look, set }: SectionProps) {
     />
   )
   return (
-    <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-1 gap-3">
-        {color('text', 'Text')}
-        {showPlate &&
-          color(
-            'plate',
-            'Plate',
-            look.plate ? (
-              <Button size="sm" variant="outline" onClick={() => set({ plate: false })}>
-                Remove plate
-              </Button>
-            ) : undefined,
-          )}
-        {accentHasEffect(look) && color('accent', 'Accent')}
-      </div>
-      <ShadowControls look={look} set={set} />
-      <div className="grid grid-cols-1 gap-3">
-        <Range
-          label="Outline"
-          value={look.outline}
-          min={0}
-          max={8}
-          step={0.5}
-          unit="px"
-          onChange={(v, m) => {
-            if (look.outline > 0 && v === 0 && look.shadow === 'none') {
-              set(
-                {
-                  outline: 0,
-                  shadow: 'soft',
-                  shadow_style: { ...DEFAULT_READABLE_SHADOW },
-                },
-                { merge: m },
-              )
-              return
-            }
-            set({ outline: v }, { merge: m })
-          }}
-        />
-        {showOutlineColor && color('outline', 'Outline colour')}
-      </div>
-    </div>
+    <>
+      <section aria-labelledby={coloursTitleId} className="fc-look-card">
+        <h3 id={coloursTitleId} className="fc-look-card-title">
+          Colours and plate
+        </h3>
+        <div className="grid grid-cols-1 gap-3">
+          {color('highlight', 'Name colour')}
+          {color('text', 'Text')}
+          {showPlate &&
+            color(
+              'plate',
+              'Plate',
+              look.plate ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="max-[899px]:min-h-10"
+                  onClick={() => set({ plate: false })}
+                >
+                  Remove plate
+                </Button>
+              ) : undefined,
+            )}
+          {accentHasEffect(look) && color('accent', 'Accent')}
+        </div>
+        <div className="grid grid-cols-1 gap-3 border-t border-line pt-3">
+          <Range
+            label="Outline"
+            value={look.outline}
+            min={0}
+            max={8}
+            step={0.5}
+            unit="px"
+            onChange={(v, m) => {
+              if (look.outline > 0 && v === 0 && look.shadow === 'none') {
+                set(
+                  {
+                    outline: 0,
+                    shadow: 'soft',
+                    shadow_style: { ...DEFAULT_READABLE_SHADOW },
+                  },
+                  { merge: m },
+                )
+                return
+              }
+              set({ outline: v }, { merge: m })
+            }}
+          />
+          {showOutlineColor && color('outline', 'Outline colour')}
+        </div>
+      </section>
+      <section aria-label="Shadow" className="fc-look-card">
+        <ShadowControls look={look} set={set} />
+      </section>
+    </>
   )
 }
 
@@ -1578,81 +1674,103 @@ export function SoundSection({
   ev,
   media,
   onUploaded,
+  mediaKey,
+  onUploadBusyChange,
   onSuggestSounds,
 }: SectionProps) {
+  const soundTitleId = useId()
+  const ttsTitleId = useId()
   const paid =
     ev === 'tip' || ev === 'superchat' || ev === 'bits' || ev === 'kicks' || ev === 'jewels'
   const customSoundName = look.sound.ref
     ? (media.find((m) => m.id === look.sound.ref)?.name ?? 'Your sound')
     : null
   return (
-    <div className="flex flex-col gap-4">
-      <SoundPicker
-        label="Sound"
-        value={look.sound.ref ? null : look.sound.builtin}
-        customName={customSoundName}
-        volume={look.sound.volume}
-        onChange={(builtin) => set({ sound: { ...look.sound, ref: null, builtin } })}
-      />
-      {onSuggestSounds && (
-        // One plain row, like the others: a short label with its (i), and a small button.
-        <div className="flex items-center justify-between gap-3">
-          <span className="inline-flex min-w-0 items-center gap-1 text-[14.5px] font-medium text-text-2">
-            Suggested sounds
-            <InfoTip label="About suggested sounds">
-              Every event gets the sound picked for it: Glint for follows, Cascade for subs, Tally
-              for tips, Bloom for big ones, Lift for raids. Your own sound files stay.
-            </InfoTip>
-          </span>
-          <Button size="sm" variant="secondary" className="shrink-0" onClick={onSuggestSounds}>
-            Use for all events
-          </Button>
-        </div>
-      )}
-      {advanced && (
-        <Group label="Or your own sound">
-          <MediaChoice
-            kind="sound"
-            value={look.sound.ref}
-            media={media}
-            onUploaded={onUploaded}
-            onPick={(m) => set({ sound: { ...look.sound, ref: m?.id ?? null } })}
+    <div className="fc-look-cards">
+      <section aria-labelledby={soundTitleId} className="fc-look-card">
+        <h3 id={soundTitleId} className="fc-look-card-title">
+          Alert sound
+        </h3>
+        <SoundPicker
+          label="Sound"
+          value={look.sound.ref ? null : look.sound.builtin}
+          customName={customSoundName}
+          volume={look.sound.volume}
+          onChange={(builtin) => set({ sound: { ...look.sound, ref: null, builtin } })}
+        />
+        {onSuggestSounds && (
+          // One plain row, like the others: a short label with its (i), and a small button.
+          <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
+            <span className="inline-flex min-w-0 items-center gap-1 text-[14.5px] font-medium text-text-2">
+              Suggested sounds
+              <InfoTip label="About suggested sounds">
+                Every event gets the sound picked for it: Glint for follows, Cascade for subs, Tally
+                for tips, Bloom for big ones, Lift for raids. Your own sound files stay.
+              </InfoTip>
+            </span>
+            <Button size="sm" variant="secondary" className="shrink-0" onClick={onSuggestSounds}>
+              Use for all events
+            </Button>
+          </div>
+        )}
+        {advanced && (
+          <div className="border-t border-line pt-3">
+            <Group label="Or your own sound">
+              <MediaChoice
+                key={`sound:${mediaKey ?? ev}`}
+                kind="sound"
+                value={look.sound.ref}
+                media={media}
+                onUploaded={onUploaded}
+                onUploadBusyChange={onUploadBusyChange}
+                onPick={(m) => set({ sound: { ...look.sound, ref: m?.id ?? null } })}
+              />
+            </Group>
+          </div>
+        )}
+        <div className="border-t border-line pt-3">
+          <Range
+            label="Volume"
+            value={look.sound.volume}
+            min={0}
+            max={100}
+            unit="%"
+            onChange={(v, m) => set({ sound: { ...look.sound, volume: v } }, { merge: m })}
           />
-        </Group>
-      )}
-      <Range
-        label="Volume"
-        value={look.sound.volume}
-        min={0}
-        max={100}
-        unit="%"
-        onChange={(v, m) => set({ sound: { ...look.sound, volume: v } }, { merge: m })}
-      />
-      <Switch
-        checked={look.tts.enabled}
-        onChange={(enabled) => set({ tts: { ...look.tts, enabled } })}
-        label="Read the message aloud"
-        description="Uses your computer’s voices, after the sound. Your TTS settings (word filter, approval) still apply."
-      />
-      <div>
-        <TestVoiceButton />
-      </div>
-      {look.tts.enabled && paid && (
-        <Field label="Only for amounts of at least" hint="0 reads every message.">
-          {(p) => (
-            <Input
-              {...p}
-              type="number"
-              min={0}
-              inputMode="decimal"
-              value={look.tts.min_amount}
-              onChange={(e) =>
-                set({ tts: { ...look.tts, min_amount: Math.max(0, Number(e.target.value) || 0) } })
-              }
-            />
-          )}
-        </Field>
-      )}
+        </div>
+      </section>
+      <section aria-labelledby={ttsTitleId} className="fc-look-card">
+        <h3 id={ttsTitleId} className="fc-look-card-title">
+          Read aloud
+        </h3>
+        <Switch
+          checked={look.tts.enabled}
+          onChange={(enabled) => set({ tts: { ...look.tts, enabled } })}
+          label="Read the message aloud"
+          description="Uses your computer’s voices, after the sound. Your TTS settings (word filter, approval) still apply."
+        />
+        <div>
+          <TestVoiceButton />
+        </div>
+        {look.tts.enabled && paid && (
+          <Field label="Only for amounts of at least" hint="0 reads every message.">
+            {(p) => (
+              <Input
+                {...p}
+                type="number"
+                min={0}
+                inputMode="decimal"
+                value={look.tts.min_amount}
+                onChange={(e) =>
+                  set({
+                    tts: { ...look.tts, min_amount: Math.max(0, Number(e.target.value) || 0) },
+                  })
+                }
+              />
+            )}
+          </Field>
+        )}
+      </section>
     </div>
   )
 }
@@ -2219,6 +2337,9 @@ export function WhenSection({
       }
     | undefined
 }) {
+  const playsOnTitleId = useId()
+  const variationsTitleId = useId()
+  const queueTitleId = useId()
   const noteId = useId()
   const titles = lookTitles(variations)
   // One look is open at a time. Arriving with a look picked (the Change link on the Look tab)
@@ -2244,155 +2365,178 @@ export function WhenSection({
     seenSelected.current = selected
   }, [variations, selected])
   return (
-    <div className="flex flex-col gap-3">
+    <div className="fc-look-cards">
       {scope && scope.shown.length > 0 && (
-        <fieldset
-          aria-label="Plays on"
-          className="m-0 flex min-w-0 flex-col gap-0.5 rounded-[12px] border border-line bg-surface-2 p-3"
-        >
-          <legend className="sr-only">Plays on</legend>
-          <span className="text-[14.5px] font-semibold text-text">Plays on</span>
-          {scope.shown.map((p) => {
-            const on = scope.on.includes(p)
+        <section aria-labelledby={playsOnTitleId} className="fc-look-card">
+          <h3 id={playsOnTitleId} className="fc-look-card-title">
+            Plays on
+          </h3>
+          <fieldset
+            aria-label="Plays on"
+            className="m-0 flex min-w-0 flex-col gap-0.5 border-0 p-0"
+          >
+            <legend className="sr-only">Plays on</legend>
+            {scope.shown.map((p) => {
+              const on = scope.on.includes(p)
+              return (
+                <label
+                  key={p}
+                  className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-[8px] px-1.5 text-[14.5px] font-medium text-text hover:bg-surface-1 has-[:disabled]:cursor-default"
+                >
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    // At least one stays: an empty list would mean every platform.
+                    disabled={scope.busy || (on && scope.on.length === 1)}
+                    onChange={() => scope.toggle(p)}
+                    className="size-4 accent-[var(--fc-accent)]"
+                  />
+                  <PlatformMark platform={p} size={14} />
+                  {p === 'tips' ? 'Tip page' : PLATFORM_LABEL[p]}
+                </label>
+              )
+            })}
+            <p className="m-0 pt-1 text-[13px] text-text-3">Applies to every look of this rule.</p>
+          </fieldset>
+        </section>
+      )}
+      <section aria-labelledby={variationsTitleId} className="fc-look-card">
+        <div className="flex items-center gap-1">
+          <h3 id={variationsTitleId} className="fc-look-card-title">
+            Variations
+          </h3>
+          <InfoTip label="About variations">
+            Variations play a different look for some events, like a bigger alert for big tips. The
+            highest-priority match wins; the normal look plays when nothing else matches.
+          </InfoTip>
+        </div>
+        <p className="m-0 text-[13.5px] text-text-3">Choose when each look plays.</p>
+        <ul ref={listRef} className="m-0 flex list-none flex-col gap-2 p-0">
+          {variations.map((v, i) => {
+            const special = v.condition !== null
+            const open = special && openId === v.id
+            const never = impossibleReason(v.condition, event)
+            const name = titles[i] ?? v.name
+            const toggle = () => {
+              if (!special) return onSelect(i)
+              if (open) return setOpenId(null)
+              onSelect(i)
+              setOpenId(v.id)
+            }
             return (
-              <label
-                key={p}
-                className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-[8px] px-1.5 text-[14.5px] font-medium text-text hover:bg-surface-2 has-[:disabled]:cursor-default"
+              <li
+                key={v.id}
+                data-look-open={open ? 'true' : undefined}
+                className={cx(
+                  'overflow-hidden rounded-[12px] border bg-surface-1',
+                  open || (i === selected && !special) ? 'border-line-strong' : 'border-line',
+                )}
               >
-                <input
-                  type="checkbox"
-                  checked={on}
-                  // At least one stays: an empty list would mean every platform.
-                  disabled={scope.busy || (on && scope.on.length === 1)}
-                  onChange={() => scope.toggle(p)}
-                  className="size-4 accent-[var(--fc-accent)]"
-                />
-                <PlatformMark platform={p} size={14} />
-                {p === 'tips' ? 'Tip page' : PLATFORM_LABEL[p]}
-              </label>
+                <div className="flex items-center">
+                  <button
+                    type="button"
+                    onClick={toggle}
+                    {...(special ? { 'aria-expanded': open } : { 'aria-pressed': i === selected })}
+                    className={cx(
+                      'fc-press flex min-h-11 min-w-0 flex-1 items-center gap-2 px-3 text-left text-[14.5px]',
+                      'hover:bg-surface-3/60 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
+                    )}
+                  >
+                    {special ? (
+                      <CaretRight
+                        size={13}
+                        weight="bold"
+                        aria-hidden="true"
+                        className={cx(
+                          'shrink-0 text-text-3 transition-transform duration-150 ease-out motion-reduce:transition-none',
+                          open && 'rotate-90',
+                        )}
+                      />
+                    ) : (
+                      <span className="w-[13px] shrink-0" aria-hidden="true" />
+                    )}
+                    {special ? (
+                      <span className="min-w-0 flex-1 truncate">
+                        {hasOwnName(v) ? (
+                          <>
+                            <span className="font-semibold text-text">{v.name}</span>{' '}
+                            <span className="text-text-3">{lookSummary(v)}</span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="text-text-3">Plays when</span>{' '}
+                            <span className="font-semibold text-text">
+                              {lookSummary(v)}
+                              {/\s\(\d+\)$/.exec(name)?.[0] ?? ''}
+                            </span>
+                          </>
+                        )}
+                      </span>
+                    ) : (
+                      <span className="min-w-0 flex-1 truncate">
+                        <span className="font-semibold text-text">Normal look</span>{' '}
+                        <span className="text-text-3">plays when nothing else matches</span>
+                      </span>
+                    )}
+                    {never && (
+                      <span
+                        role="img"
+                        aria-label={`This look never plays: ${never}`}
+                        className="flex shrink-0 text-warn"
+                      >
+                        <Warning size={15} weight="fill" aria-hidden="true" />
+                      </span>
+                    )}
+                  </button>
+                  {special && (
+                    <IconButton
+                      size="sm"
+                      variant="danger-ghost"
+                      label={`Remove ${name}`}
+                      className="mr-1 shrink-0"
+                      onClick={() => onRemove(i)}
+                    >
+                      <Trash size={14} />
+                    </IconButton>
+                  )}
+                </div>
+                {open && (
+                  <VariationEditor
+                    v={v}
+                    event={event}
+                    platform={platform}
+                    onChange={(next) => onChange(i, next)}
+                    onDone={() => {
+                      // The Done button goes away with the fold: keep the keyboard on this row.
+                      listRef.current
+                        ?.querySelector<HTMLButtonElement>('[data-look-open] button[aria-expanded]')
+                        ?.focus()
+                      setOpenId(null)
+                    }}
+                    takeFocus={takeFocus}
+                  />
+                )}
+              </li>
             )
           })}
-          <p className="m-0 pt-1 text-[13px] text-text-3">Applies to every look of this rule.</p>
-        </fieldset>
-      )}
-      <p className="m-0 flex items-center gap-1 text-[14.5px] text-text-2">
-        Choose when each look plays.
-        <InfoTip label="About variations">
-          Variations play a different look for some events, like a bigger alert for big tips. The
-          most specific match wins; the normal look plays when nothing else matches.
-        </InfoTip>
-      </p>
-      <ul ref={listRef} className="m-0 flex list-none flex-col gap-2 p-0">
-        {variations.map((v, i) => {
-          const special = v.condition !== null
-          const open = special && openId === v.id
-          const never = impossibleReason(v.condition, event)
-          const name = titles[i] ?? v.name
-          const toggle = () => {
-            if (!special) return onSelect(i)
-            if (open) return setOpenId(null)
-            onSelect(i)
-            setOpenId(v.id)
-          }
-          return (
-            <li
-              key={v.id}
-              data-look-open={open ? 'true' : undefined}
-              className={cx(
-                'overflow-hidden rounded-[12px] border bg-surface-2',
-                open || (i === selected && !special) ? 'border-line-strong' : 'border-line',
-              )}
-            >
-              <div className="flex items-center">
-                <button
-                  type="button"
-                  onClick={toggle}
-                  {...(special ? { 'aria-expanded': open } : { 'aria-pressed': i === selected })}
-                  className={cx(
-                    'fc-press flex min-h-11 min-w-0 flex-1 items-center gap-2 px-3 text-left text-[14.5px]',
-                    'hover:bg-surface-3 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
-                  )}
-                >
-                  {special ? (
-                    <CaretRight
-                      size={13}
-                      weight="bold"
-                      aria-hidden="true"
-                      className={cx(
-                        'shrink-0 text-text-3 transition-transform duration-150 ease-out motion-reduce:transition-none',
-                        open && 'rotate-90',
-                      )}
-                    />
-                  ) : (
-                    <span className="w-[13px] shrink-0" aria-hidden="true" />
-                  )}
-                  {special ? (
-                    <span className="min-w-0 flex-1 truncate">
-                      {hasOwnName(v) ? (
-                        <>
-                          <span className="font-semibold text-text">{v.name}</span>{' '}
-                          <span className="text-text-3">{lookSummary(v)}</span>
-                        </>
-                      ) : (
-                        <>
-                          <span className="text-text-3">Plays when</span>{' '}
-                          <span className="font-semibold text-text">
-                            {lookSummary(v)}
-                            {/\s\(\d+\)$/.exec(name)?.[0] ?? ''}
-                          </span>
-                        </>
-                      )}
-                    </span>
-                  ) : (
-                    <span className="min-w-0 flex-1 truncate">
-                      <span className="font-semibold text-text">Normal look</span>{' '}
-                      <span className="text-text-3">plays when nothing else matches</span>
-                    </span>
-                  )}
-                  {never && (
-                    <span
-                      role="img"
-                      aria-label={`This look never plays: ${never}`}
-                      className="flex shrink-0 text-warn"
-                    >
-                      <Warning size={15} weight="fill" aria-hidden="true" />
-                    </span>
-                  )}
-                </button>
-                {special && (
-                  <IconButton
-                    size="sm"
-                    variant="danger-ghost"
-                    label={`Remove ${name}`}
-                    className="mr-1 shrink-0"
-                    onClick={() => onRemove(i)}
-                  >
-                    <Trash size={14} />
-                  </IconButton>
-                )}
-              </div>
-              {open && (
-                <VariationEditor
-                  v={v}
-                  event={event}
-                  platform={platform}
-                  onChange={(next) => onChange(i, next)}
-                  onDone={() => {
-                    // The Done button goes away with the fold: keep the keyboard on this row.
-                    listRef.current
-                      ?.querySelector<HTMLButtonElement>('[data-look-open] button[aria-expanded]')
-                      ?.focus()
-                    setOpenId(null)
-                  }}
-                  takeFocus={takeFocus}
-                />
-              )}
-            </li>
-          )
-        })}
-      </ul>
+        </ul>
+        {variations.length < 10 && (
+          <Button
+            size="sm"
+            variant="outline"
+            icon={<Plus size={14} />}
+            onClick={onAdd}
+            className="self-start"
+          >
+            Add a variation
+          </Button>
+        )}
+      </section>
       {interrupt && interrupt.state !== 'none' && (
-        <div className="flex flex-col gap-1 rounded-[12px] border border-line bg-surface-2 p-3">
+        <section aria-labelledby={queueTitleId} className="fc-look-card">
+          <h3 id={queueTitleId} className="fc-look-card-title">
+            Queueing
+          </h3>
           <Switch
             checked={interrupt.state === 'mixed' ? 'mixed' : interrupt.state === 'on'}
             disabled={interrupt.busy}
@@ -2406,27 +2550,20 @@ export function WhenSection({
               On for some platforms and off for others. Press the switch to turn it on for all.
             </p>
           )}
-        </div>
-      )}
-      {variations.length < 10 && (
-        <Button
-          size="sm"
-          variant="outline"
-          icon={<Plus size={14} />}
-          onClick={onAdd}
-          className="self-start"
-        >
-          Add a variation
-        </Button>
+        </section>
       )}
     </div>
   )
 }
 
 export function CssSection({ look, set }: SectionProps) {
+  const titleId = useId()
   const problem = checkCss('css', look.css)
   return (
-    <div className="flex flex-col gap-3">
+    <section aria-labelledby={titleId} className="fc-look-card">
+      <h3 id={titleId} className="fc-look-card-title">
+        Design CSS
+      </h3>
       <Field
         label="Custom CSS"
         error={problem ? problem.replace(/^css: /, '') : null}
@@ -2450,11 +2587,11 @@ export function CssSection({ look, set }: SectionProps) {
           />
         )}
       </Field>
-    </div>
+    </section>
   )
 }
 
-/** The small "Event art" stand-in for the layouts' picture. */
+/** The small "Event icon" stand-in for the layouts' picture. */
 export function MediaGlyph() {
   return <ImageIcon size={16} />
 }

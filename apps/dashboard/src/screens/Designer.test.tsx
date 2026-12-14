@@ -638,7 +638,7 @@ describe('AlertDesigner: header Reset button and no built-in note', () => {
     })
     await flushTicks(80, () => !!host.querySelector('button[aria-label="Reset to default"]'))
 
-    expect(designsSpy).toHaveBeenCalledTimes(2)
+    expect(designsSpy.mock.calls.filter(([kind]) => kind === 'alert')).toHaveLength(2)
     expect(host.querySelector('[data-testid="alert-presets-retry"]')).toBeNull()
     expect(designName.isConnected).toBe(true)
     expect(host.querySelector<HTMLInputElement>('input[aria-label="Design name"]')!.value).toBe(

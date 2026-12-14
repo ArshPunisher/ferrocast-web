@@ -669,10 +669,20 @@ export function DesignStage({
     }
   }, [sound, play])
 
+  const clsTokens = (className ?? '').trim().split(/\s+/).filter(Boolean)
+  const hasRadius = clsTokens.some((t) => /^rounded(?:-|$)/.test(t))
+  const hasBorder = clsTokens.some(
+    (t) => t === 'border-0' || t === 'border-none' || /^border-[0248]$/.test(t),
+  )
+  const hasBg = clsTokens.some((t) => /^bg-/.test(t))
+
   return (
     <figure
       className={cx(
-        'relative m-0 overflow-hidden rounded-panel border border-line bg-surface-2',
+        'relative m-0 overflow-hidden',
+        !hasRadius && 'rounded-panel',
+        !hasBorder && 'border border-line',
+        !hasBg && 'bg-surface-2',
         className,
       )}
       aria-label={label}

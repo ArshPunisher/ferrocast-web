@@ -2,7 +2,6 @@ import { expect, test, type Page } from '@playwright/test'
 import { demo, layoutSettled, open } from './helpers'
 
 const who = (page: Page) => page.getByRole('radiogroup', { name: 'Character' })
-const scrollerOf = (page: Page) => page.locator('[data-character-scroll]')
 const inspectorPane = (page: Page) => page.locator('#designer-pane')
 
 async function setTheme(page: Page, theme: 'daylight' | 'slate') {
@@ -16,26 +15,24 @@ async function setTheme(page: Page, theme: 'daylight' | 'slate') {
 test.describe('Alerts Look panel (B1-B4)', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
-  test('B1: compact 3-column scrollable character picker shows character-only art, short labels, and scrolls picked tile into view without moving panel or page', async ({
+  test('B1: Sparky-first 3-column character picker shows all tiles without inner scroll clipping and preserves keyboard + undo navigation', async ({
     page,
   }) => {
     await open(page, 'alerts/follow')
     await layoutSettled(page)
 
     const group = who(page)
-    const scroller = scrollerOf(page)
     await expect(group).toBeVisible()
-    await expect(scroller).toBeVisible()
+    await expect(page.locator('[data-character-scroll]')).toHaveCount(0)
     await expect.poll(() => group.locator('figure .fc-design-host').count()).toBe(8)
 
-    // Picked default (Sparky peeks, index 6 in row 3) scrolled into view inside the box on open,
-    // without scrolling the outer inspector panel or window.
+    // Sparky tiles come first (Sparky peeks, cheers, reacts, presents), then Spark tiles.
+    // Grid grows naturally without an inner half-cut scroll box, leaving pane and window unscrolled.
     const openState = await page.evaluate(() => {
-      const box = document.querySelector<HTMLElement>('[data-character-scroll]')!
+      const box = document.querySelector<HTMLElement>(
+        '[role="radiogroup"][aria-label="Character"]',
+      )!
       const pane = document.querySelector<HTMLElement>('#designer-pane')!
-      const picked = box.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')!
-      const br = box.getBoundingClientRect()
-      const pr = picked.getBoundingClientRect()
       const radios = Array.from(box.querySelectorAll<HTMLElement>('[role="radio"]'))
       const row1Lefts = new Set(
         radios.slice(0, 3).map((r) => Math.round(r.getBoundingClientRect().left)),
@@ -43,71 +40,68 @@ test.describe('Alerts Look panel (B1-B4)', () => {
       const row1Tops = new Set(
         radios.slice(0, 3).map((r) => Math.round(r.getBoundingClientRect().top)),
       )
+      const br = box.getBoundingClientRect()
       const cs = getComputedStyle(box)
       return {
         overflowY: cs.overflowY,
-        overscroll: cs.overscrollBehaviorY || cs.overscrollBehavior,
-        clientHeight: box.clientHeight,
-        scrollHeight: box.scrollHeight,
-        boxScrollTop: box.scrollTop,
+        names: radios.map((r) => r.getAttribute('aria-label')),
+        allFitInsideBox: radios.every((r) => {
+          const rr = r.getBoundingClientRect()
+          return rr.top >= br.top - 1 && rr.bottom <= br.bottom + 1
+        }),
         paneScrollTop: pane.scrollTop,
         winScrollY: window.scrollY,
-        pickedInsideBox: pr.top >= br.top + 2 && pr.bottom <= br.bottom - 2,
         row1Cols: row1Lefts.size,
         row1Rows: row1Tops.size,
       }
     })
 
-    expect(['auto', 'scroll']).toContain(openState.overflowY)
-    expect(openState.overscroll).toContain('contain')
+    expect(openState.overflowY).toBe('visible')
+    expect(openState.names).toEqual([
+      'Sparky peeks',
+      'Sparky cheers',
+      'Sparky reacts',
+      'Sparky presents',
+      'Spark buddy',
+      'Spark burst',
+      'Spark glow',
+      'Spark snap',
+    ])
+    expect(openState.allFitInsideBox).toBe(true)
     expect(openState.row1Cols).toBe(3)
     expect(openState.row1Rows).toBe(1)
-    expect(openState.scrollHeight).toBeGreaterThan(openState.clientHeight + 20)
-    expect(openState.clientHeight).toBeLessThanOrEqual(245)
-    expect(openState.clientHeight).toBeGreaterThanOrEqual(165)
-    expect(openState.boxScrollTop).toBeGreaterThan(0)
-    expect(openState.pickedInsideBox).toBe(true)
     expect(openState.paneScrollTop).toBe(0)
     expect(openState.winScrollY).toBe(0)
 
-    // Scroll back to top of picker box to check 2 full rows + peek of row 3, no alert words, and unclipped labels.
-    const topMetrics = await page.evaluate(() => {
-      const box = document.querySelector<HTMLElement>('[data-character-scroll]')!
-      box.scrollTop = 0
-      const br = box.getBoundingClientRect()
+    const tiles = await page.evaluate(() => {
+      const box = document.querySelector<HTMLElement>(
+        '[role="radiogroup"][aria-label="Character"]',
+      )!
       const radios = Array.from(box.querySelectorAll<HTMLElement>('[role="radio"]'))
-      return {
-        row2Visible: radios[3]!.getBoundingClientRect().bottom <= br.bottom + 1,
-        row3Peeks:
-          radios[6]!.getBoundingClientRect().top < br.bottom - 4 &&
-          radios[6]!.getBoundingClientRect().bottom > br.bottom,
-        tiles: radios.map((r) => {
-          const fig = r.querySelector('figure')!
-          const sr = fig.querySelector('.fc-design-host')?.shadowRoot
-          const title = sr?.querySelector<HTMLElement>('.fa-title')?.textContent?.trim() ?? ''
-          const body = sr?.querySelector<HTMLElement>('.fa-body')?.textContent?.trim() ?? ''
-          const graphic = sr?.querySelector<HTMLElement>('.fa-graphic')
-          const gr = graphic?.getBoundingClientRect()
-          const fr = fig.getBoundingClientRect()
-          const labelEl = r.children[1] as HTMLElement
-          return {
-            name: r.getAttribute('aria-label'),
-            title,
-            body,
-            hasGraphic: Boolean(graphic && gr && gr.width > 12 && gr.height > 12),
-            centeredH:
-              gr && fr.width > 0
-                ? Math.abs((gr.left + gr.right) / 2 - (fr.left + fr.right) / 2)
-                : 999,
-            labelClipped: labelEl.scrollWidth > labelEl.clientWidth + 1,
-          }
-        }),
-      }
+      return radios.map((r) => {
+        const fig = r.querySelector('figure')!
+        const sr = fig.querySelector('.fc-design-host')?.shadowRoot
+        const title = sr?.querySelector<HTMLElement>('.fa-title')?.textContent?.trim() ?? ''
+        const body = sr?.querySelector<HTMLElement>('.fa-body')?.textContent?.trim() ?? ''
+        const graphic = sr?.querySelector<HTMLElement>('.fa-graphic')
+        const gr = graphic?.getBoundingClientRect()
+        const fr = fig.getBoundingClientRect()
+        const labelEl = r.children[1] as HTMLElement
+        return {
+          name: r.getAttribute('aria-label'),
+          title,
+          body,
+          hasGraphic: Boolean(graphic && gr && gr.width > 12 && gr.height > 12),
+          centeredH:
+            gr && fr.width > 0
+              ? Math.abs((gr.left + gr.right) / 2 - (fr.left + fr.right) / 2)
+              : 999,
+          labelClipped: labelEl.scrollWidth > labelEl.clientWidth + 1,
+        }
+      })
     })
 
-    expect(topMetrics.row2Visible).toBe(true)
-    expect(topMetrics.row3Peeks).toBe(true)
-    for (const t of topMetrics.tiles) {
+    for (const t of tiles) {
       expect(t.title, `${t.name} has no alert title`).toBe('')
       expect(t.body, `${t.name} has no alert body`).toBe('')
       expect(t.hasGraphic, `${t.name} shows character graphic`).toBe(true)
@@ -115,61 +109,32 @@ test.describe('Alerts Look panel (B1-B4)', () => {
       expect(t.labelClipped, `${t.name} label not cut`).toBe(false)
     }
 
-    // Keyboard radiogroup moves + scroll-into-view inside box + focus ring not clipped + undo scroll-into-view.
+    // Keyboard radiogroup moves cleanly across Sparky tiles and undo returns to Sparky peeks.
     const pickedRadio = group.getByRole('radio', { checked: true })
     await pickedRadio.focus()
-    // Sparky peeks (index 6) -> ArrowRight -> Sparky presents (7) -> ArrowRight -> Spark buddy (0, row 1).
     await page.keyboard.press('ArrowRight')
     await page.keyboard.press('ArrowRight')
-    await expect(group.getByRole('radio', { name: 'Spark buddy' })).toHaveAttribute(
+    await expect(group.getByRole('radio', { name: 'Sparky reacts' })).toHaveAttribute(
       'aria-checked',
       'true',
     )
-    await expect(group.getByRole('radio', { name: 'Spark buddy' })).toBeFocused()
+    await expect(group.getByRole('radio', { name: 'Sparky reacts' })).toBeFocused()
 
-    const afterArrow = await page.evaluate(() => {
-      const box = document.querySelector<HTMLElement>('[data-character-scroll]')!
-      const pane = document.querySelector<HTMLElement>('#designer-pane')!
-      const buddy = box.querySelector<HTMLElement>('[data-character="spark-buddy"]')!
-      const br = box.getBoundingClientRect()
-      const r = buddy.getBoundingClientRect()
-      return {
-        paneScrollTop: pane.scrollTop,
-        winScrollY: window.scrollY,
-        insideTop: r.top - br.top,
-        insideLeft: r.left - br.left,
-      }
-    })
+    const afterArrow = await page.evaluate(() => ({
+      paneScrollTop: document.querySelector<HTMLElement>('#designer-pane')!.scrollTop,
+      winScrollY: window.scrollY,
+    }))
     expect(afterArrow.paneScrollTop).toBe(0)
     expect(afterArrow.winScrollY).toBe(0)
-    // At least 4px padding inside scroll box so focus/selected rings are not clipped.
-    expect(afterArrow.insideTop).toBeGreaterThanOrEqual(4)
-    expect(afterArrow.insideLeft).toBeGreaterThanOrEqual(4)
 
-    // Undo twice returns to Sparky peeks (row 3) and scrolls it into view inside the box.
     await page.getByRole('button', { name: 'Undo' }).click()
     await page.getByRole('button', { name: 'Undo' }).click()
     await expect(group.getByRole('radio', { name: 'Sparky peeks' })).toHaveAttribute(
       'aria-checked',
       'true',
     )
-    await expect
-      .poll(async () =>
-        page.evaluate(() => {
-          const box = document.querySelector<HTMLElement>('[data-character-scroll]')!
-          const peeks = box.querySelector<HTMLElement>('[data-character="sparky-peeks"]')!
-          const br = box.getBoundingClientRect()
-          const r = peeks.getBoundingClientRect()
-          return {
-            paneScrollTop: document.querySelector<HTMLElement>('#designer-pane')!.scrollTop,
-            winScrollY: window.scrollY,
-            visible: r.top >= br.top + 2 && r.bottom <= br.bottom - 2,
-          }
-        }),
-      )
-      .toEqual({ paneScrollTop: 0, winScrollY: 0, visible: true })
 
-    // Verify dark theme keeps panel clean and scroller functional too.
+    // Verify dark theme keeps panel and grid clean.
     await setTheme(page, 'slate')
     await expect(inspectorPane(page)).toBeVisible()
   })
@@ -311,7 +276,9 @@ test.describe('Alerts Look panel at 375px', () => {
     await expect.poll(() => group.locator('figure .fc-design-host').count()).toBe(8)
 
     const metrics = await page.evaluate(() => {
-      const box = document.querySelector<HTMLElement>('[data-character-scroll]')!
+      const box = document.querySelector<HTMLElement>(
+        '[role="radiogroup"][aria-label="Character"]',
+      )!
       const radios = Array.from(box.querySelectorAll<HTMLElement>('[role="radio"]'))
       const row1Lefts = new Set(
         radios.slice(0, 3).map((r) => Math.round(r.getBoundingClientRect().left)),
@@ -378,12 +345,26 @@ test.describe('Alerts Round 2 regressions (D1, D2, D4, D5)', () => {
     await expect(pane.getByText('Accent', { exact: true })).toBeVisible()
     await expect(pane.getByText('Outline colour', { exact: true })).toBeVisible()
 
-    // Choosing Follow art -> None still leaves Character selectable without Undo.
-    const picture = pane.getByRole('radiogroup', { name: 'Picture' })
-    await picture.getByText('Follow art').click()
+    // Choosing Event icon -> None still leaves Character selectable without Undo, and Event icon shows its tip across events.
+    const picture = pane.getByRole('radiogroup', { name: 'Image source' })
+    const eventIconTab = picture.getByRole('radio', { name: 'Event icon' })
+    await expect(eventIconTab).toBeVisible()
+    await expect(picture.getByRole('button', { name: 'About Event icon' })).toHaveCount(0)
+    await pane.getByRole('button', { name: 'About Event icon' }).click()
+    await expect(
+      page.getByText('Event icon: the small built-in picture made for this event.'),
+    ).toBeVisible()
+    await eventIconTab.click()
     await expect(who(page)).toHaveCount(0)
-    await picture.getByText('None').click()
-    await picture.getByText('Character').click()
+    await picture.getByRole('radio', { name: 'Your file' }).click()
+    await expect(
+      pane
+        .getByRole('combobox', { name: 'Picture or video from your library' })
+        .locator('option')
+        .first(),
+    ).toHaveText('Event icon')
+    await picture.getByRole('radio', { name: 'None' }).click()
+    await picture.getByRole('radio', { name: 'Character' }).click()
     await expect(who(page)).toBeVisible()
     await expect(who(page).getByRole('radio', { name: 'Spark buddy' })).toBeChecked()
 
@@ -643,5 +624,148 @@ test.describe('Alerts Round 2 regressions (D1, D2, D4, D5)', () => {
         () => (window as unknown as { __zeroTestBodies: unknown[] }).__zeroTestBodies.length,
       ),
     ).toBe(0)
+  })
+})
+
+test.describe('Option A Look panel, upload states, and 375px layout', () => {
+  test('renders grouped cards, 2-col layout option cards, underline image-source tabs, and unified upload with error reasons', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await open(page, 'alerts/follow')
+    await layoutSettled(page)
+
+    const pane = inspectorPane(page)
+    await expect(pane.getByTestId('alert-design-card')).toBeVisible()
+    await expect(pane.getByRole('region', { name: 'Layout and image' })).toBeVisible()
+    await expect(pane.getByRole('heading', { name: 'Colours and plate' })).toBeVisible()
+    await expect(pane.getByRole('radiogroup', { name: 'Shadow' })).toBeVisible()
+
+    // Layout cards sit in a 2-column grid with a check badge on the picked card.
+    const leftCard = pane.getByRole('button', { name: 'Image left', exact: true })
+    await leftCard.click()
+    await expect(leftCard).toHaveAttribute('aria-pressed', 'true')
+    await expect(leftCard.locator('.fc-layout-check svg')).toHaveCount(1)
+    const layoutCols = await pane.locator('.fc-layout-grid').evaluate((el) => {
+      return getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length
+    })
+    expect(layoutCols).toBe(2)
+
+    // Image source underline tabs switch cleanly with sliding indicator, stay single-line, and move with keyboard arrows.
+    const tabs = pane.getByRole('radiogroup', { name: 'Image source' })
+    const desktopTabCheck = await tabs.evaluate((el) => {
+      return [...el.querySelectorAll<HTMLElement>('[role="radio"]')].map((tab) => {
+        const range = document.createRange()
+        range.selectNodeContents(tab)
+        const fontSize = parseFloat(getComputedStyle(tab).fontSize)
+        return {
+          text: tab.textContent?.trim(),
+          lines: range.getClientRects().length,
+          fits: tab.scrollWidth <= tab.clientWidth + 1,
+          fontSize,
+        }
+      })
+    })
+    for (const t of desktopTabCheck) {
+      expect(t.lines, `${t.text} wrapped at 1280px`).toBe(1)
+      expect(t.fits, `${t.text} overflowed at 1280px`).toBe(true)
+      expect(t.fontSize).toBeGreaterThanOrEqual(13)
+    }
+    const yourFile = tabs.getByRole('radio', { name: 'Your file' })
+    await yourFile.click()
+    await expect(yourFile).toBeChecked()
+    await expect(tabs.locator('.fc-media-indicator')).toBeVisible()
+
+    // Upload control keeps dropdown + solid accent button in the same row, with size note below.
+    const uploadBox = pane.locator('[data-media-upload]').first()
+    await expect(uploadBox).toBeVisible()
+    const uploadBtn = uploadBox.getByRole('button', { name: /Upload/ })
+    const selectBox = uploadBox.locator('select')
+    const [selRect, btnRect] = await Promise.all([selectBox.boundingBox(), uploadBtn.boundingBox()])
+    expect(Math.abs(selRect!.y - btnRect!.y)).toBeLessThan(8)
+    await expect(uploadBox.locator('.fc-spec-note')).toContainText(
+      'PNG, JPEG, GIF or WebP up to 10 MB',
+    )
+
+    // Wrong file type displays clear inline error reason + Pick another action.
+    await uploadBox.locator('input[type="file"]').setInputFiles({
+      name: 'bad-file.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('not an image'),
+    })
+    const err = uploadBox.getByRole('alert')
+    await expect(err).toContainText('Wrong file type (.txt)')
+    await expect(uploadBox.getByRole('button', { name: 'Pick another' })).toBeVisible()
+
+    // Sound upload uses the exact same control style and error messages.
+    await page.getByRole('tab', { name: 'Sound' }).click()
+    const soundUpload = pane.locator('[data-media-upload]')
+    await expect(soundUpload.locator('.fc-spec-note')).toContainText('MP3, OGG or WAV')
+    await soundUpload.locator('input[type="file"]').setInputFiles({
+      name: 'not-audio.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('plain text'),
+    })
+    await expect(soundUpload.getByRole('alert')).toContainText('Wrong file type (.txt)')
+  })
+
+  test('keeps 2-column compact icon-over-label layout cards, stacks shadow/media cleanly, with >= 40px tap targets and zero overflow at 375px', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 })
+    await open(page, 'alerts/follow')
+    await layoutSettled(page)
+    await page.getByRole('tab', { name: 'Look' }).click()
+
+    const pane = inspectorPane(page)
+    await expect(pane.getByTestId('alert-design-card')).toBeVisible()
+
+    const metrics = await page.evaluate(() => {
+      const paneEl = document.querySelector('#designer-pane')!
+      const layoutGrid = paneEl.querySelector('.fc-layout-grid')!
+      const shadowGrid = paneEl.querySelector('.fc-shadow-grid')!
+      const mediaTabs = paneEl.querySelector('.fc-media-tabs')!
+      const cols = (el: Element) =>
+        getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length
+      const tapHeights = [
+        ...paneEl.querySelectorAll<HTMLElement>(
+          '.fc-layout-card, .fc-media-tab, .fc-shadow-chip, [data-testid="alert-design-card"] button',
+        ),
+      ].map((el) => el.getBoundingClientRect().height)
+      const layoutCardsIconOverLabel = [
+        ...paneEl.querySelectorAll<HTMLElement>('.fc-layout-card'),
+      ].every((card) => {
+        const dia = card.querySelector<HTMLElement>('.fc-layout-dia')!.getBoundingClientRect()
+        const lbl = card.querySelector<HTMLElement>('.fc-layout-label')!.getBoundingClientRect()
+        return dia.bottom <= lbl.top + 2
+      })
+      const mediaTabsSingleLine = [
+        ...mediaTabs.querySelectorAll<HTMLElement>('[role="radio"]'),
+      ].every((tab) => {
+        const range = document.createRange()
+        range.selectNodeContents(tab)
+        return (
+          range.getClientRects().length === 1 &&
+          tab.scrollWidth <= tab.clientWidth + 1 &&
+          parseFloat(getComputedStyle(tab).fontSize) >= 13
+        )
+      })
+      return {
+        noHorizontalOverflow: document.documentElement.scrollWidth <= window.innerWidth,
+        layoutCols: cols(layoutGrid),
+        layoutCardsIconOverLabel,
+        shadowCols: cols(shadowGrid),
+        mediaTabCols: cols(mediaTabs),
+        mediaTabsSingleLine,
+        minTapHeight: Math.min(...tapHeights),
+      }
+    })
+    expect(metrics.noHorizontalOverflow).toBe(true)
+    expect(metrics.layoutCols).toBe(2)
+    expect(metrics.layoutCardsIconOverLabel).toBe(true)
+    expect(metrics.shadowCols).toBe(1)
+    expect(metrics.mediaTabCols).toBe(1)
+    expect(metrics.mediaTabsSingleLine).toBe(true)
+    expect(metrics.minTapHeight).toBeGreaterThanOrEqual(40)
   })
 })

@@ -21,25 +21,49 @@ export function useUnsavedWarning(dirty: boolean): void {
  */
 export function useLeaveGuard(dirty: boolean): {
   pending: string | null
+  promptOpen: boolean
+  ask: (action: () => void) => boolean
   stay: () => void
   leave: () => void
 } {
   useUnsavedWarning(dirty)
   const [pending, setPending] = useState<string | null>(null)
+  const [actionPending, setActionPending] = useState(false)
   const pendingRef = useRef(pending)
   pendingRef.current = pending
+  const actionRef = useRef<(() => void) | null>(null)
   useEffect(() => {
     if (!dirty) return
     return setLeaveGuard((to) => {
+      actionRef.current = null
+      setActionPending(false)
       setPending(to)
       return true
     })
   }, [dirty])
-  const stay = useCallback(() => setPending(null), [])
+  const ask = useCallback(
+    (action: () => void) => {
+      if (!dirty) return false
+      actionRef.current = action
+      setPending(null)
+      setActionPending(true)
+      return true
+    },
+    [dirty],
+  )
+  const stay = useCallback(() => {
+    setPending(null)
+    setActionPending(false)
+    actionRef.current = null
+  }, [])
   const leave = useCallback(() => {
     const to = pendingRef.current
+    const fn = actionRef.current
     setPending(null)
-    if (to !== null) leaveTo(to)
+    setActionPending(false)
+    actionRef.current = null
+    if (fn) fn()
+    else if (to !== null) leaveTo(to)
   }, [])
-  return { pending, stay, leave }
+  return { pending, promptOpen: pending !== null || actionPending, ask, stay, leave }
 }

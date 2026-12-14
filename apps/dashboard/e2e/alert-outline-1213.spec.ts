@@ -698,10 +698,10 @@ test.describe('Alert character outline, clip, shadow, plate (1213)', () => {
     await page.getByRole('button', { name: 'Backdrop white' }).click()
     await waitForAlertSettled(page)
 
-    // Switch to normal (non-character) alert via Follow art and wait for the 120ms queued replay + 760ms text delay to land
+    // Switch to normal (non-character) alert via Event icon and wait for the 120ms queued replay + 760ms text delay to land
     await page
-      .locator('label')
-      .filter({ hasText: /^Follow art$/ })
+      .getByRole('radiogroup', { name: 'Image source' })
+      .getByRole('radio', { name: /^Event icon$/ })
       .click()
     await page.waitForTimeout(1100)
     await waitForAlertSettled(page)

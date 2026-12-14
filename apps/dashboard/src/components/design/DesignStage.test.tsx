@@ -670,4 +670,35 @@ describe('DesignStage: shared mountain scene backdrops', () => {
       vi.restoreAllMocks()
     }
   })
+
+  it('drops default rounded/border/bg frame classes when overridden by caller className', async () => {
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+
+    await act(async () => {
+      root!.render(<DesignStage alert={alert} still />)
+    })
+    const fig = document.body.querySelector('figure')!
+    expect(fig.className).toContain('rounded-panel')
+    expect(fig.className).toContain('border-line')
+    expect(fig.className).toContain('bg-surface-2')
+
+    await act(async () => {
+      root!.render(
+        <DesignStage
+          alert={alert}
+          still
+          fill
+          className="pointer-events-none h-full w-full rounded-none border-0 bg-transparent"
+        />,
+      )
+    })
+    const framelessFig = document.body.querySelector('figure')!
+    expect(framelessFig.className).toContain('rounded-none')
+    expect(framelessFig.className).toContain('border-0')
+    expect(framelessFig.className).toContain('bg-transparent')
+    expect(framelessFig.className).not.toContain('rounded-panel')
+    expect(framelessFig.className).not.toContain('border-line')
+    expect(framelessFig.className).not.toContain('bg-surface-2')
+  })
 })
