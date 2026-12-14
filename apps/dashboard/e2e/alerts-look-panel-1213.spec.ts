@@ -332,15 +332,21 @@ test.describe('Alerts Round 2 regressions (D1, D2, D4, D5)', () => {
     await open(page, 'alerts/follow')
     await layoutSettled(page)
     const pane = inspectorPane(page)
+    await expect(who(page)).toBeVisible()
+    await expect(pane.getByRole('slider', { name: 'Outline' })).toHaveValue('3')
 
     // Background plate switch is removed; nothing about plates shows when look.plate is false.
     await expect(pane.getByRole('switch', { name: 'Background plate' })).toHaveCount(0)
     await expect(pane.getByText('Plate', { exact: true })).toHaveCount(0)
     await expect(pane.getByRole('button', { name: 'Remove plate' })).toHaveCount(0)
-    await expect(pane.getByText('Outline colour', { exact: true })).toHaveCount(0)
     await expect(pane.getByText('Accent', { exact: true })).toHaveCount(0)
 
-    // Picking Spark buddy reveals Accent and Outline colour.
+    // Sparky peeks ships with outline 3 (Outline colour shown); setting Outline to 0 hides it.
+    await expect(pane.getByText('Outline colour', { exact: true })).toBeVisible()
+    await pane.getByRole('slider', { name: 'Outline' }).fill('0')
+    await expect(pane.getByText('Outline colour', { exact: true })).toHaveCount(0)
+
+    // Picking Spark buddy loads its settings (outline 3, accent on) and reveals Accent and Outline colour.
     await who(page).getByRole('radio', { name: 'Spark buddy' }).click()
     await expect(pane.getByText('Accent', { exact: true })).toBeVisible()
     await expect(pane.getByText('Outline colour', { exact: true })).toBeVisible()
@@ -399,9 +405,9 @@ test.describe('Alerts Round 2 regressions (D1, D2, D4, D5)', () => {
     await layoutSettled(page)
     const pane = inspectorPane(page)
 
+    await expect(pane.getByRole('slider', { name: 'Font size' })).toBeVisible()
     await expect(pane.getByRole('radiogroup', { name: 'Size' })).toHaveCount(0)
     await expect(pane.getByText('Exact size', { exact: true })).toHaveCount(0)
-    await expect(pane.getByRole('slider', { name: 'Font size' })).toBeVisible()
     await expect(pane.getByRole('textbox', { name: 'Font size value' })).toBeVisible()
     await expect(pane.getByRole('slider', { name: 'Weight' })).toBeVisible()
 
@@ -486,8 +492,8 @@ test.describe('Alerts Round 2 regressions (D1, D2, D4, D5)', () => {
     await page.getByRole('tab', { name: 'Motion' }).click()
     await layoutSettled(page)
     const pane = inspectorPane(page)
-    await expect(pane.getByText('Vignette pulse')).toHaveCount(0)
     await expect(pane.getByText(/Real size \(as on stream\)/i)).toBeVisible()
+    await expect(pane.getByText('Vignette pulse')).toHaveCount(0)
     await expect(pane.getByText(/rainbow Backdrop dot/i)).toBeVisible()
   })
 

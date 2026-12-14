@@ -863,6 +863,7 @@ test.describe('Alert character outline, clip, shadow, plate (1213)', () => {
         '[aria-label$="alert preview"] .fc-design-host',
       )!
       const sr = host.shadowRoot!
+      const stg = sr.querySelector<HTMLElement>('.fa-stage')!
       const title = sr.querySelector<HTMLElement>('.fa-title')!
       const body = sr.querySelector<HTMLElement>('.fa-body')!
       const ch0 = sr.querySelector<HTMLElement>('.fa-title .ch')!
@@ -887,13 +888,21 @@ test.describe('Alert character outline, clip, shadow, plate (1213)', () => {
         }
       }
 
-      const withPad = measureGlyphs()
       const resetStyle = document.createElement('style')
       resetStyle.textContent =
         '.ch,.ch-ol{padding:0!important;margin:0!important}.fa-body,.fa-body-ol{padding:0!important;margin:8px 0 0!important}'
-      sr.appendChild(resetStyle)
-      const noPad = measureGlyphs()
-      resetStyle.remove()
+      const wasLow = stg.classList.contains('low')
+      stg.classList.add('low')
+      let withPad: ReturnType<typeof measureGlyphs>
+      let noPad: ReturnType<typeof measureGlyphs>
+      try {
+        withPad = measureGlyphs()
+        sr.appendChild(resetStyle)
+        noPad = measureGlyphs()
+      } finally {
+        resetStyle.remove()
+        if (!wasLow) stg.classList.remove('low')
+      }
 
       return {
         chPad: {
@@ -952,6 +961,7 @@ test.describe('Alert character outline, clip, shadow, plate (1213)', () => {
       const sr = document.querySelector(
         '[aria-label$="alert preview"] .fc-design-host',
       )!.shadowRoot!
+      const stg = sr.querySelector<HTMLElement>('.fa-stage')!
       const title = sr.querySelector<HTMLElement>('.fa-title')!
       const ch0 = sr.querySelector<HTMLElement>('.fa-title .ch')!
       const ol0 = sr.querySelector<HTMLElement>('.fa-title-ol .ch-ol')!
@@ -964,12 +974,20 @@ test.describe('Alert character outline, clip, shadow, plate (1213)', () => {
           const gr = r.getBoundingClientRect()
           return { left: gr.left, top: gr.top }
         })
-      const withPad = measure()
       const st = document.createElement('style')
       st.textContent = '.ch,.ch-ol{padding:0!important;margin:0!important}'
-      sr.appendChild(st)
-      const noPad = measure()
-      st.remove()
+      const wasLow = stg.classList.contains('low')
+      stg.classList.add('low')
+      let withPad: ReturnType<typeof measure>
+      let noPad: ReturnType<typeof measure>
+      try {
+        withPad = measure()
+        sr.appendChild(st)
+        noPad = measure()
+      } finally {
+        st.remove()
+        if (!wasLow) stg.classList.remove('low')
+      }
       return {
         chPt: parseFloat(csCh.paddingTop),
         olPt: parseFloat(csOl.paddingTop),
@@ -998,41 +1016,69 @@ test.describe('Alert character outline, clip, shadow, plate (1213)', () => {
           const sr = document.querySelector(
             '[aria-label$="alert preview"] .fc-design-host',
           )?.shadowRoot
-          const ys = new Set(
-            Array.from(sr?.querySelectorAll<HTMLElement>('.fa-title .ch') ?? []).map((c) => {
+          const tops = Array.from(sr?.querySelectorAll<HTMLElement>('.fa-title .ch') ?? []).map(
+            (c) => {
               const rg = document.createRange()
               rg.selectNodeContents(c)
-              return Math.round(rg.getBoundingClientRect().top)
-            }),
+              return rg.getBoundingClientRect().top
+            },
           )
-          return ys.size
+          return tops.length > 0 ? Math.max(...tops) - Math.min(...tops) : 0
         }),
       )
-      .toBeGreaterThanOrEqual(2)
+      .toBeGreaterThan(12)
     const wrapCheck = await page.evaluate(() => {
       const sr = document.querySelector(
         '[aria-label$="alert preview"] .fc-design-host',
       )!.shadowRoot!
+      const stg = sr.querySelector<HTMLElement>('.fa-stage')!
       const title = sr.querySelector<HTMLElement>('.fa-title')!
       const snap = () => {
         const r = title.getBoundingClientRect()
-        const ys = Array.from(title.querySelectorAll<HTMLElement>('.ch')).map((c) => {
+        const glyphs = Array.from(title.querySelectorAll<HTMLElement>('.ch')).map((c) => {
           const rg = document.createRange()
           rg.selectNodeContents(c)
-          return Math.round(rg.getBoundingClientRect().top)
+          const gr = rg.getBoundingClientRect()
+          return { left: gr.left, top: gr.top }
         })
-        return { w: r.width, h: r.height, ys }
+        return { w: r.width, h: r.height, glyphs }
       }
-      const withPad = snap()
       const st = document.createElement('style')
       st.textContent = '.ch,.ch-ol{padding:0!important;margin:0!important}'
-      sr.appendChild(st)
-      const noPad = snap()
-      st.remove()
+      const wasLow = stg.classList.contains('low')
+      stg.classList.add('low')
+      let withPad: ReturnType<typeof snap>
+      let noPad: ReturnType<typeof snap>
+      try {
+        withPad = snap()
+        sr.appendChild(st)
+        noPad = snap()
+      } finally {
+        st.remove()
+        if (!wasLow) stg.classList.remove('low')
+      }
       return { withPad, noPad }
     })
+    const linesOf = (glyphs: readonly { top: number }[]) => {
+      const bands: number[] = []
+      return glyphs.map((g) => {
+        let idx = bands.findIndex((t) => Math.abs(g.top - t) < 8)
+        if (idx < 0) {
+          idx = bands.length
+          bands.push(g.top)
+        }
+        return idx
+      })
+    }
+    expect(Math.abs(wrapCheck.withPad.w - wrapCheck.noPad.w)).toBeLessThan(0.5)
     expect(Math.abs(wrapCheck.withPad.h - wrapCheck.noPad.h)).toBeLessThan(0.5)
-    expect(wrapCheck.withPad.ys).toEqual(wrapCheck.noPad.ys)
+    expect(linesOf(wrapCheck.withPad.glyphs)).toEqual(linesOf(wrapCheck.noPad.glyphs))
+    for (let i = 0; i < wrapCheck.withPad.glyphs.length; i++) {
+      const a = wrapCheck.withPad.glyphs[i]!
+      const b = wrapCheck.noPad.glyphs[i]!
+      expect(Math.abs(a.left - b.left), `${engine} wrapped glyph ${i} left`).toBeLessThan(0.5)
+      expect(Math.abs(a.top - b.top), `${engine} wrapped glyph ${i} top`).toBeLessThan(0.5)
+    }
 
     // Restore Normal width & default name, then check script italic tail room
     await toggleLongName(page)
