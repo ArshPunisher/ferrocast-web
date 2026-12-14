@@ -112,9 +112,22 @@ test.describe('Motion area', () => {
       'aria-checked',
       'false',
     )
+    // Typeable Range input in Motion tab updates Bounce label and tempo
+    const bounceBox = page.getByRole('textbox', { name: 'Bounce value' })
+    await bounceBox.click()
+    await page.keyboard.type('85')
+    await page.keyboard.press('Enter')
+    await expect(page.getByText('Wild')).toBeVisible()
+    const tempoBox = page.getByRole('textbox', { name: 'Music tempo value' })
+    await tempoBox.click()
+    await page.keyboard.type('135')
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('slider', { name: 'Music tempo' })).toHaveValue('135')
   })
 
-  test('tip-size test amounts change the preview amount', async ({ page }) => {
+  test('Test amount under the preview changes the preview amount (no preset row in Motion)', async ({
+    page,
+  }) => {
     await motionTab(page)
     // Tip is the event with an amount; the list on the left picks it.
     await page
@@ -123,9 +136,10 @@ test.describe('Motion area', () => {
       .first()
       .click()
     await page.locator('#tab-motion').click()
-    const group = page.getByRole('radiogroup', { name: 'Test amount' })
-    await group.getByText('₹50,000').click()
-    await expect(page.getByRole('spinbutton', { name: 'Test amount' })).toHaveValue('50000')
+    await expect(page.getByRole('radiogroup', { name: 'Test amount' })).toHaveCount(0)
+    const input = page.getByRole('spinbutton', { name: 'Test amount' })
+    await input.fill('50000')
+    await expect(input).toHaveValue('50000')
   })
 
   test('a screenshot backdrop refuses the wrong file and an oversized one, in words', async ({

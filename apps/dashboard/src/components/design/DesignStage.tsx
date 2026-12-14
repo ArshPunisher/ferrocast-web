@@ -9,7 +9,7 @@ import {
 } from 'react'
 import { useReducedMotion } from 'motion/react'
 import { buildDesignAlert, playBuiltin, type DesignAlert } from '@ferrocast/overlays'
-import type { RenderedAlert } from '@ferrocast/api'
+import { motionPlan, type RenderedAlert } from '@ferrocast/api'
 import { cx } from '@ferrocast/ui'
 import { CanvasBackdropLayer, type CanvasBackdropId } from '../stage/backdrop'
 import { DEFAULT_PREVIEW_SCENE, normalizePreviewScene } from '../../lib/preview-prefs'
@@ -261,6 +261,12 @@ export function DesignStage({
   }, [real, fill, framing, content])
   const reduce = useReducedMotion() ?? false
   const [playing, setPlaying] = useState(false)
+  const previewScale = String(Math.max(0.05, real ? fit.k : 1))
+  const previewScaleRef = useRef(previewScale)
+  previewScaleRef.current = previewScale
+  useLayoutEffect(() => {
+    current.current?.host.style.setProperty('--fc-preview-scale', previewScale)
+  }, [previewScale])
 
   const clear = useCallback(() => {
     sounding.current?.pause()
@@ -316,16 +322,30 @@ export function DesignStage({
       let minT = Infinity
       let maxR = -Infinity
       let maxB = -Infinity
+      const stageEl = shadowRoot?.querySelector<HTMLElement>('.fa-stage')
+      const stageScale = stageEl ? stageEl.getBoundingClientRect().width / 800 : 1
       for (const el of parts) {
         const r = el.getBoundingClientRect()
         if (r.width <= 0 && r.height <= 0) continue
-        if (r.left < minL) minL = r.left
-        if (r.top < minT) minT = r.top
-        if (r.right > maxR) maxR = r.right
-        if (r.bottom > maxB) maxB = r.bottom
+        let padL = 0
+        let padR = 0
+        let padT = 0
+        let padB = 0
+        if (el.classList.contains('fa-body')) {
+          const cs = getComputedStyle(el)
+          const ml = parseFloat(cs.marginLeft) || 0
+          const mr = parseFloat(cs.marginRight) || 0
+          const mb = parseFloat(cs.marginBottom) || 0
+          if (ml < 0) padL = Math.min(parseFloat(cs.paddingLeft) || 0, -ml) * stageScale
+          if (mr < 0) padR = Math.min(parseFloat(cs.paddingRight) || 0, -mr) * stageScale
+          if (mb < 0) padB = Math.min(parseFloat(cs.paddingBottom) || 0, -mb) * stageScale
+          padT = padB
+        }
+        if (r.left + padL < minL) minL = r.left + padL
+        if (r.top + padT < minT) minT = r.top + padT
+        if (r.right - padR > maxR) maxR = r.right - padR
+        if (r.bottom - padB > maxB) maxB = r.bottom - padB
       }
-      const stageEl = shadowRoot?.querySelector<HTMLElement>('.fa-stage')
-      const stageScale = stageEl ? stageEl.getBoundingClientRect().width / 800 : 1
       const look = a.design?.look
       const outlineBleed = Math.max(0, look?.outline ?? 0) * 0.5
       const graphicBleed =
@@ -422,6 +442,7 @@ export function DesignStage({
         return null
       }
       d.host.style.cssText = hostCss()
+      d.host.style.setProperty('--fc-preview-scale', previewScaleRef.current)
       el.appendChild(d.host)
       current.current = d
       const root = d.host.shadowRoot
@@ -492,7 +513,8 @@ export function DesignStage({
     if (!d || !a?.design) return
     const look = a.design.look
     const total = Math.min(Math.max(a.duration_ms, 1000), 60_000)
-    const outMs = reduce ? 200 : look.anim.out_ms
+    const plan = motionPlan(look, { reduced: reduce })
+    const outMs = look.anim.out === 'none' ? 0 : Math.min(3000, Math.max(0, Math.round(plan.exit)))
     d.start()
     setPlaying(true)
     if (latest.current.sound) {
@@ -526,10 +548,12 @@ export function DesignStage({
         ),
       )
     const start = performance.now()
-    const inMs = reduce ? 200 : look.anim.in_ms
+    const inMs =
+      look.anim.in === 'none' ? 0 : Math.min(3000, Math.max(0, Math.round(plan.delay + plan.enter)))
     const tick = () => {
       const t = performance.now() - start
-      const phase = t < inMs ? 'in' : latest.current.hold || t < total - outMs ? 'hold' : 'out'
+      const phase =
+        t < inMs ? 'in' : latest.current.hold || outMs <= 0 || t < total - outMs ? 'hold' : 'out'
       latest.current.onTick?.({ phase, t, total })
       if (t < total + 60) raf.current = requestAnimationFrame(tick)
       else latest.current.onTick?.({ phase: 'idle', t: 0, total })
@@ -659,22 +683,25 @@ export function DesignStage({
           ref={box}
           className={real ? 'absolute top-0 left-0 origin-top-left' : 'absolute inset-0'}
           style={
-            real
-              ? fit.zoom
-                ? {
-                    // Magnified: laid out at its final size, so the text is drawn large, not stretched.
-                    width: SCENE_W,
-                    height: SCENE_H,
-                    zoom: fit.k,
-                    left: fit.x / fit.k,
-                    top: fit.y / fit.k,
-                  }
-                : {
-                    width: SCENE_W,
-                    height: SCENE_H,
-                    transform: `translate(${fit.x}px, ${fit.y}px) scale(${fit.k})`,
-                  }
-              : undefined
+            {
+              ...(real
+                ? fit.zoom
+                  ? {
+                      // Magnified: laid out at its final size, so the text is drawn large, not stretched.
+                      width: SCENE_W,
+                      height: SCENE_H,
+                      zoom: fit.k,
+                      left: fit.x / fit.k,
+                      top: fit.y / fit.k,
+                    }
+                  : {
+                      width: SCENE_W,
+                      height: SCENE_H,
+                      transform: `translate(${fit.x}px, ${fit.y}px) scale(${fit.k})`,
+                    }
+                : undefined),
+              '--fc-preview-scale': previewScale,
+            } as React.CSSProperties & Record<'--fc-preview-scale', string>
           }
           data-playing={playing ? 'true' : undefined}
         />

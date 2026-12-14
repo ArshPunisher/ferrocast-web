@@ -1,7 +1,7 @@
 // The alert designer's Motion area (the approved motion board, 20 Oct): recipes and the
 // entrance, text, exit, idle and particle lists as live swatches; feel, impact, placement and
-// sound under them; Surprise me, Copy motion from another alert and tip-size test amounts
-// on top. Every swatch runs the overlay's own engine, so what plays here is what plays in OBS.
+// sound under them; Surprise me and Copy motion from another alert on top. Every swatch runs the
+// overlay's own engine, so what plays here is what plays in OBS.
 
 import { useDeferredValue, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
@@ -42,7 +42,6 @@ import {
   TEXT_LOOP_INFO,
   applyRecipe,
   copyMotion,
-  designSample,
   feelOf,
   FEELS,
   isMotionIn,
@@ -50,7 +49,6 @@ import {
   motionOf,
   motionPlan,
   surpriseMotion,
-  usualAmount,
   withAnimChange,
   withMotionTiming,
   type AlertIn,
@@ -76,13 +74,13 @@ import { normalizePreviewScene } from '../../lib/preview-prefs'
 export interface MotionStage {
   scene: Scene
   onScene: (s: Scene) => void
+  /** How the preview is framed (Zoomed / Fit / Real size). */
+  framing?: 'zoom' | 'fit' | 'scene' | undefined
   /** The flat colour behind the alert on the Colour backdrop. */
   colour: string
   onColour: (hex: string) => void
   /** A screenshot to preview over (an object URL), or null for the built-in backdrops. */
   onShot: (url: string | null) => void
-  amount: number | null
-  onAmount: (v: number) => void
   /** Other events in this design with their own look (Copy motion from…). */
   others: { key: EventKey; look: AlertLook }[]
   tick: StageTick | null
@@ -311,28 +309,11 @@ const swatchOf = (c: ParticleColors, look: AlertLook, m: Motion): string => {
   return `linear-gradient(135deg, ${p[0]}, ${p[1]})`
 }
 
-function formatPreset(amount: number, u: NonNullable<ReturnType<typeof usualAmount>>): string {
-  if (u.unit === 'money' && u.currency) {
-    try {
-      return new Intl.NumberFormat(undefined, {
-        style: 'currency',
-        currency: u.currency,
-        maximumFractionDigits: 0,
-      }).format(amount)
-    } catch {
-      return `${amount} ${u.currency}`
-    }
-  }
-  const unit = { bits: 'bits', kicks: 'KICKs', jewels: 'Jewels', gifts: 'gifts', money: '' }[u.unit]
-  return `${amount.toLocaleString()} ${unit}`
-}
-
 // ------------------------------------------------------------------ the area
 
 export function MotionSection({
   look,
   set,
-  ev,
   stage,
   timing = false,
 }: SectionProps & {
@@ -391,11 +372,6 @@ export function MotionSection({
   const recipeName = m.recipe ? RECIPES[m.recipe].name : 'Custom'
   const toggle = (k: SecKey) => setOpen((o) => (o === k ? null : k))
   const feel = feelOf(m)
-
-  // Test amounts: a tenth, one, ten and a hundred times a usual one for this event.
-  const sample = designSample(ev)
-  const usual = sample ? usualAmount(sample) : null
-  const presets = usual ? [0.1, 1, 10, 100].map((x) => Math.round(usual.amount * x)) : []
 
   // The beat lamp follows the playhead.
   const beatOn =
@@ -487,19 +463,6 @@ export function MotionSection({
               ))}
             </Select>
           </div>
-          {usual && (
-            <div className="flex basis-full flex-col gap-1.5">
-              <span className="text-[13.5px] font-medium text-text-3">Test with</span>
-              <Segmented
-                label="Test amount"
-                size="sm"
-                value={String(stage.amount ?? usual.amount)}
-                options={presets.map((p) => ({ value: String(p), label: formatPreset(p, usual) }))}
-                onChange={(v) => stage.onAmount(Number(v))}
-                className="fc-focus-inset max-w-full self-start overflow-x-auto"
-              />
-            </div>
-          )}
         </div>
       )}
 
@@ -749,12 +712,6 @@ export function MotionSection({
           description="A bright frame on the hit"
         />
         <Switch
-          checked={m.vignette}
-          onChange={(vignette) => setM({ vignette })}
-          label="Vignette pulse"
-          description="Edges darken for a beat"
-        />
-        <Switch
           checked={m.zoom_punch}
           onChange={(zoom_punch) => setM({ zoom_punch })}
           label="Zoom punch"
@@ -835,6 +792,11 @@ export function MotionSection({
             </p>
           </div>
         </div>
+        {stage?.framing === 'zoom' && (
+          <p className="text-[13.5px] leading-snug text-text-3">
+            Zoomed preview centres it. Open the rainbow Backdrop dot for Real size (as on stream).
+          </p>
+        )}
         {stage && (
           <div className="flex flex-col gap-1.5">
             <span className="text-[14px] font-medium text-text-2">Preview over</span>

@@ -3,8 +3,10 @@
 import { TestVoiceButton } from '../tts-voices'
 import {
   type ComponentProps,
+  type CSSProperties,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -30,16 +32,19 @@ import {
   Warning,
 } from '@phosphor-icons/react'
 import {
+  DEFAULT_READABLE_SHADOW,
   DEFAULT_TEXT_LINES,
   DEFAULT_TEXT_WIDTH,
   EVENT_LABEL,
   GRAPHIC_IDS,
   KNOWN_VARS,
+  baseLook,
   checkTemplate,
   LAYOUTS,
   LAYOUT_LABEL,
   checkCss,
   isColor,
+  motionOf,
   type AlertLook,
   type Condition,
   type DesignVariation,
@@ -51,9 +56,15 @@ import {
   type TextLines,
   type TextWidth,
 } from '@ferrocast/api'
-import { DESIGN_FONTS, GOOGLE_FONTS, SYSTEM_FONTS } from '@ferrocast/overlays'
-import { DesignStage } from './DesignStage'
+import {
+  DESIGN_FONTS,
+  GOOGLE_FONTS,
+  SYSTEM_FONTS,
+  buildDesignAlert,
+  type DesignAlert,
+} from '@ferrocast/overlays'
 import { FontPicker } from './FontPicker'
+import { ShadowControls } from './ShadowControls'
 import { SoundPicker } from './SoundPicker'
 import { MediaPicker } from '../MediaPicker'
 import { mp4Codec, type Mp4Codec } from '../../lib/mp4-codec'
@@ -139,7 +150,226 @@ export function Group({
   )
 }
 
-/** A number on a slider with its value shown, e.g. "Image size 150 px". */
+const NUM_AND_UNIT = /^(-?\d+(?:\.\d+)?)(?:\s*(.*))?$/
+
+function parseNumberInput(raw: string, max = 0): number | null {
+  const trimmed = raw.trim()
+  const normalized =
+    max >= 1000 && /^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d*)?$/.test(trimmed)
+      ? trimmed.replace(/,/g, '')
+      : trimmed.replace(/,/g, '.')
+  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(normalized)) return null
+  const n = Number(normalized)
+  return Number.isFinite(n) ? n : null
+}
+
+function decimalsOf(n: number): number {
+  const s = String(n)
+  const dot = s.indexOf('.')
+  if (dot >= 0) return s.length - dot - 1
+  const exp = /e-(\d+)$/i.exec(s)
+  return exp ? Number(exp[1]) : 0
+}
+
+function snapAndClamp(raw: number, min: number, max: number, step: number): number {
+  const clamped = Math.min(max, Math.max(min, raw))
+  const safeStep = step > 0 ? step : 1
+  const steps = Math.round((clamped - min) / safeStep)
+  let snapped = min + steps * safeStep
+  if (snapped > max) snapped = min + (steps - 1) * safeStep
+  if (snapped < min) snapped = min
+  const decimals = Math.max(decimalsOf(safeStep), decimalsOf(min))
+  const rounded = Number(snapped.toFixed(decimals))
+  return Object.is(rounded, -0) ? 0 : rounded
+}
+
+function describeRangeDisplay(
+  value: number,
+  min: number,
+  max: number,
+  step: number,
+  unit: string,
+  format?: (v: number) => string,
+) {
+  if (!format) {
+    return {
+      text: String(value),
+      suffix: unit,
+      scale: 1,
+      formatNum: (v: number) => String(v),
+    }
+  }
+  const formatted = format(value)
+  const m = NUM_AND_UNIT.exec(formatted)
+  const mMin = NUM_AND_UNIT.exec(format(min))
+  const a = mMin ? min : Math.min(max, min + (step > 0 ? step : 1))
+  const mA = mMin ?? NUM_AND_UNIT.exec(format(a))
+  const mB = NUM_AND_UNIT.exec(format(max))
+  let scale = 1
+  if (mA && mB && max !== a) {
+    const rawScale = (Number(mB[1]) - Number(mA[1])) / (max - a)
+    if (rawScale > 0 && Number.isFinite(rawScale)) scale = Number(rawScale.toPrecision(10))
+  }
+  return {
+    text: m ? m[1]! : String(value),
+    suffix: m ? (m[2] ?? '').trim() : formatted,
+    scale,
+    formatNum: (v: number) => {
+      const mm = NUM_AND_UNIT.exec(format(v))
+      return mm ? mm[1]! : String(v)
+    },
+  }
+}
+
+/** Typeable numeric input shared by Range and Timeline with commit/revert/arrow stepping. */
+export function NumberBox({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  unit = '',
+  onChange,
+  format,
+  compact = false,
+  ariaLabel,
+  id,
+}: {
+  label: string
+  value: number
+  min: number
+  max: number
+  step?: number | undefined
+  unit?: string | undefined
+  onChange: (v: number, merge: boolean) => void
+  format?: ((v: number) => string) | undefined
+  compact?: boolean | undefined
+  ariaLabel?: string | undefined
+  id?: string | undefined
+}) {
+  const display = describeRangeDisplay(value, min, max, step, unit, format)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(display.text)
+  const [synced, setSynced] = useState(value)
+  const dirtyRef = useRef(false)
+  const arrowMovedRef = useRef(false)
+  const justFocusedRef = useRef(false)
+  const focusValueRef = useRef(value)
+  const focusTextRef = useRef(display.text)
+
+  if (value !== synced) {
+    setSynced(value)
+    setDraft(display.text)
+    dirtyRef.current = false
+  }
+
+  const maxDisplay = Math.max(Math.abs(min * display.scale), Math.abs(max * display.scale))
+
+  const commitIfChanged = (finishEdit: boolean) => {
+    if (finishEdit) setEditing(false)
+    if (!dirtyRef.current && !arrowMovedRef.current) return
+    const parsed = parseNumberInput(draft, maxDisplay)
+    if (parsed === null) {
+      setDraft(display.text)
+      dirtyRef.current = false
+      if (arrowMovedRef.current) {
+        arrowMovedRef.current = false
+        focusValueRef.current = value
+        focusTextRef.current = display.text
+        onChange(value, false)
+      }
+      return
+    }
+    const next = snapAndClamp(parsed / display.scale, min, max, step)
+    const nextText = display.formatNum(next)
+    setDraft(nextText)
+    dirtyRef.current = false
+    arrowMovedRef.current = false
+    focusValueRef.current = next
+    focusTextRef.current = nextText
+    onChange(next, false)
+  }
+
+  return (
+    <div className="flex shrink-0 items-center gap-1">
+      <input
+        id={id}
+        type="text"
+        inputMode="decimal"
+        aria-label={ariaLabel ?? `${label} value`}
+        value={editing ? draft : display.text}
+        onMouseDown={(e) => {
+          if (document.activeElement !== e.currentTarget) justFocusedRef.current = true
+        }}
+        onFocus={(e) => {
+          setEditing(true)
+          setDraft(display.text)
+          dirtyRef.current = false
+          arrowMovedRef.current = false
+          focusValueRef.current = value
+          focusTextRef.current = display.text
+          e.currentTarget.select()
+        }}
+        onMouseUp={(e) => {
+          if (!justFocusedRef.current) return
+          justFocusedRef.current = false
+          e.preventDefault()
+          e.currentTarget.select()
+        }}
+        onChange={(e) => {
+          setDraft(e.target.value)
+          dirtyRef.current = true
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            commitIfChanged(false)
+            return
+          }
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            setDraft(focusTextRef.current)
+            dirtyRef.current = false
+            if (arrowMovedRef.current) {
+              arrowMovedRef.current = false
+              onChange(focusValueRef.current, false)
+            }
+            return
+          }
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault()
+            const curDisplay = parseNumberInput(draft, maxDisplay)
+            const curVal = curDisplay !== null ? curDisplay / display.scale : value
+            const safeStep = step > 0 ? step : 1
+            const delta = (e.key === 'ArrowUp' ? 1 : -1) * safeStep * (e.shiftKey ? 10 : 1)
+            const next = snapAndClamp(curVal + delta, min, max, safeStep)
+            setDraft(display.formatNum(next))
+            dirtyRef.current = false
+            arrowMovedRef.current = true
+            onChange(next, true)
+          }
+        }}
+        onBlur={() => {
+          justFocusedRef.current = false
+          commitIfChanged(true)
+        }}
+        className={cx(
+          'rounded-control border border-line bg-inset px-1.5 text-right font-mono text-text tabular-nums transition-[border-color,box-shadow] duration-150 hover:border-line-strong focus:border-accent-text focus:shadow-[0_0_0_3px_var(--fc-accent-soft)] focus:outline-none',
+          compact
+            ? 'h-6 w-[3.4rem] text-[13px] max-[899px]:h-8'
+            : 'h-8 w-[3.75rem] text-[13.5px] @[210px]:w-[4.25rem] max-[899px]:h-10',
+        )}
+      />
+      {display.suffix && (
+        <span className="font-mono text-[13px] text-text-3 tabular-nums select-none">
+          {display.suffix}
+        </span>
+      )}
+    </div>
+  )
+}
+
+/** A number on a slider with a typeable input beside it, e.g. "Outline [0.5] px". */
 export function Range({
   label,
   value,
@@ -160,26 +390,40 @@ export function Range({
   format?: (v: number) => string
 }) {
   const id = useId()
+  const pct = max > min ? Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100)) : 0
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-baseline justify-between gap-2">
-        <label htmlFor={id} className="text-[14.5px] font-medium text-text-2">
+    <div className="@container">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5">
+        <label
+          htmlFor={id}
+          className="col-start-1 row-start-1 min-w-0 text-[14.5px] leading-snug font-medium text-text-2 @[210px]:col-span-2"
+        >
           {label}
         </label>
-        <span className="font-mono text-[13.5px] text-text-3 tabular-nums">
-          {format ? format(value) : `${value}${unit ? ` ${unit}` : ''}`}
-        </span>
+        <input
+          id={id}
+          type="range"
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          style={{ '--fill': `${pct}%` } as CSSProperties}
+          onChange={(e) => onChange(Number(e.target.value), true)}
+          className="fc-range col-span-2 row-start-2 h-7 w-full min-w-0 @[210px]:col-span-1 @[210px]:col-start-1"
+        />
+        <div className="col-start-2 row-start-1 flex justify-end @[210px]:row-start-2">
+          <NumberBox
+            label={label}
+            value={value}
+            min={min}
+            max={max}
+            step={step}
+            unit={unit}
+            format={format}
+            onChange={onChange}
+          />
+        </div>
       </div>
-      <input
-        id={id}
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value), true)}
-        className="h-7 w-full"
-      />
     </div>
   )
 }
@@ -189,10 +433,12 @@ export function ColorField({
   label,
   value,
   onChange,
+  aside,
 }: {
   label: string
   value: string
   onChange: (v: string) => void
+  aside?: ReactNode
 }) {
   const id = useId()
   const [text, setText] = useState(value)
@@ -224,12 +470,13 @@ export function ColorField({
           value={text}
           maxLength={9}
           spellCheck={false}
-          className="font-mono"
+          className="min-w-0 flex-1 font-mono"
           onChange={(e) => {
             setText(e.target.value)
             if (isColor(e.target.value)) onChange(e.target.value)
           }}
         />
+        {aside}
       </div>
     </div>
   )
@@ -253,7 +500,7 @@ export function Tiles<T extends string>({
     <Group label={label}>
       <div
         className={cx(
-          'grid gap-2',
+          'grid gap-1.5',
           columns === 2 ? 'grid-cols-2' : columns === 4 ? 'grid-cols-4' : 'grid-cols-3',
         )}
       >
@@ -264,7 +511,7 @@ export function Tiles<T extends string>({
             aria-pressed={o.value === value}
             onClick={() => onChange(o.value)}
             className={cx(
-              'fc-press flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[12px] border px-2 py-2 text-center text-[14px] font-medium',
+              'fc-press flex min-h-11 flex-col items-center justify-center gap-1 rounded-[10px] border px-1.5 py-1 text-center text-[12.5px] leading-tight font-medium focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
               o.value === value
                 ? 'fc-picked border-transparent'
                 : 'border-line bg-surface-2 text-text-2 hover:border-line-strong',
@@ -319,22 +566,27 @@ export function Chips<T extends string>({
 }
 
 function LayoutArt({ layout }: { layout: AlertLook['layout'] }) {
-  const m = <span key="m" className="block size-3 rounded-[3px] bg-[var(--fc-accent)]" />
+  const m = (
+    <span
+      key="m"
+      className="block size-2 rounded-[2px] bg-[var(--fc-accent)] [[aria-pressed=true]_&]:bg-current"
+    />
+  )
   const t = (
-    <span key="t" className="flex flex-col gap-1">
-      <span className="block h-1 w-7 rounded bg-text-3" />
-      <span className="block h-1 w-5 rounded bg-text-3/60" />
+    <span key="t" className="flex flex-col gap-[2px]">
+      <span className="block h-[3px] w-5 rounded bg-text-3 [[aria-pressed=true]_&]:bg-current" />
+      <span className="block h-[3px] w-3.5 rounded bg-text-3/60 [[aria-pressed=true]_&]:bg-current/60" />
     </span>
   )
   const row = (cls: string, first: ReactNode, second?: ReactNode) => (
-    <span aria-hidden="true" className={cx('flex items-center gap-1.5', cls)}>
+    <span aria-hidden="true" className={cx('flex items-center gap-1', cls)}>
       {first}
       {second}
     </span>
   )
   switch (layout) {
     case 'above':
-      return row('flex-col', m, t)
+      return row('flex-col gap-[2px]', m, t)
     case 'left':
       return row('', m, t)
     case 'right':
@@ -343,9 +595,9 @@ function LayoutArt({ layout }: { layout: AlertLook['layout'] }) {
       return (
         <span
           aria-hidden="true"
-          className="relative flex h-5 w-9 items-end justify-center rounded-[4px] bg-[var(--fc-accent)]/60 pb-0.5"
+          className="relative flex h-4 w-7 items-end justify-center rounded-[3px] bg-[var(--fc-accent)]/60 pb-0.5 [[aria-pressed=true]_&]:bg-current/35"
         >
-          <span className="block h-1 w-6 rounded bg-text" />
+          <span className="block h-[3px] w-4.5 rounded bg-text [[aria-pressed=true]_&]:bg-current" />
         </span>
       )
     case 'text':
@@ -353,7 +605,10 @@ function LayoutArt({ layout }: { layout: AlertLook['layout'] }) {
     default:
       return row(
         '',
-        <span key="m" className="block size-3 translate-y-1 rounded-[3px] bg-[var(--fc-accent)]" />,
+        <span
+          key="m"
+          className="block size-2 translate-y-0.5 rounded-[2px] bg-[var(--fc-accent)] [[aria-pressed=true]_&]:bg-current"
+        />,
         t,
       )
   }
@@ -495,6 +750,8 @@ export interface SectionProps {
    * it only the picture changes (the look keeps everything else).
    */
   onCharacter?: ((g: GraphicId) => void) | undefined
+  /** Last character shown on this look, so switching back from Follow art / Your file / None restores it. */
+  lastGraphic?: GraphicId | null | undefined
   /**
    * A custom rule is being edited. A rule keeps its text, picture, sound, timing and layout; its
    * colours, font and motion come from the alert design, so those controls are left out
@@ -516,44 +773,161 @@ function useSettled<T>(value: T, ms: number): T {
   return settled
 }
 
+/** Draws only the character at rest via the overlay renderer (no alert words or stage measure). */
+function CharacterThumb({
+  graphic,
+  ev,
+  highlight,
+  accent,
+  defer = false,
+  label,
+}: {
+  graphic: GraphicId
+  ev: EventKey
+  highlight: string
+  accent: string
+  defer?: boolean
+  label: string
+}) {
+  const boxRef = useRef<HTMLElement>(null)
+  const thumbAlert = useMemo<RenderedAlert>(
+    () =>
+      ({
+        id: `char-tile-${graphic}`,
+        alert_id: `char-tile-${graphic}`,
+        event_id: `char-tile-${graphic}`,
+        title: '',
+        body: '',
+        duration_ms: 8000,
+        sound: null,
+        image: null,
+        design: {
+          id: `builtin.${graphic}`,
+          name: graphic,
+          event_key: ev,
+          branded: false,
+          look: {
+            ...baseLook(),
+            frame: 'none',
+            layout: 'above',
+            media: { kind: 'graphic', ref: null, graphic },
+            media_size:
+              graphic === 'sparky-peeks' ? 420 : graphic.startsWith('sparky-') ? 330 : 350,
+            plate: false,
+            shadow: 'none',
+            outline: 0,
+            css: '.fa-text{display:none}',
+            colors: {
+              text: '#ffffff',
+              highlight,
+              plate: '#0b0c0f',
+              accent,
+              outline: '#0b0c0f',
+            },
+            anim: {
+              in: 'none',
+              out: 'none',
+              text: 'none',
+              in_ms: 0,
+              out_ms: 0,
+              text_delay_ms: 0,
+              text_loop: 'none',
+            },
+          },
+        },
+      }) as unknown as RenderedAlert,
+    [graphic, ev, highlight, accent],
+  )
+
+  useEffect(() => {
+    const el = boxRef.current
+    if (!el || defer) return
+    let d: DesignAlert | null = null
+    try {
+      d = buildDesignAlert(thumbAlert, { lowMotion: false })
+      d.host.style.cssText =
+        'position:absolute;top:0;left:50%;height:100%;aspect-ratio:16/9;transform:translateX(-50%);pointer-events:none'
+      el.appendChild(d.host)
+      d.still()
+    } catch {
+      d?.destroy()
+      d = null
+    }
+    return () => {
+      d?.destroy()
+    }
+  }, [thumbAlert, defer])
+
+  return (
+    <figure
+      ref={boxRef}
+      aria-label={label}
+      className="pointer-events-none relative m-0 h-[56px] w-full overflow-hidden rounded-none! border-0! bg-inset shadow-none!"
+    />
+  )
+}
+
 function CharacterGrid({
   look,
   set,
+  ev,
   characterAlert: liveAlert,
   onCharacter,
   builtinsLoading = false,
-}: Pick<SectionProps, 'look' | 'set' | 'characterAlert' | 'onCharacter' | 'builtinsLoading'>) {
-  // Each tile is a shadow DOM and a measuring pass: they follow the look once it stops moving, not
-  // on every pointer move of the Size slider or the colour picker.
-  const characterAlert = useSettled(liveAlert, 200)
-  // Stagger mounting tile shadow DOMs one per painted frame so the main editor paints right away.
-  const [mountedTiles, setMountedTiles] = useState(0)
-  useEffect(() => {
-    if (builtinsLoading || !characterAlert || mountedTiles >= GRAPHIC_IDS.length) return
-    let alive = true
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const raf = requestAnimationFrame(() => {
-      timer = setTimeout(() => {
-        if (alive) setMountedTiles((n) => Math.min(GRAPHIC_IDS.length, n + 1))
-      }, 0)
-    })
-    return () => {
-      alive = false
-      cancelAnimationFrame(raf)
-      if (timer !== null) clearTimeout(timer)
-    }
-  }, [builtinsLoading, characterAlert, mountedTiles])
-  const alerts = useMemo(
-    () => new Map(GRAPHIC_IDS.map((g) => [g, characterAlert?.(g) ?? null] as const)),
-    [characterAlert],
+}: Pick<
+  SectionProps,
+  'look' | 'set' | 'ev' | 'characterAlert' | 'onCharacter' | 'builtinsLoading'
+>) {
+  // Follow colour edits once they settle so dragging a colour picker does not rebuild 8 hosts per move.
+  const settledColors = useSettled(
+    useMemo(
+      () =>
+        GRAPHIC_IDS.map((g) => {
+          const colors =
+            g === look.media.graphic
+              ? look.colors
+              : (liveAlert?.(g)?.design?.look.colors ?? look.colors)
+          return [g, colors.highlight, colors.accent] as const
+        }),
+      [liveAlert, look.media.graphic, look.colors],
+    ),
+    200,
   )
+  const colorByGraphic = useMemo(
+    () =>
+      new Map(settledColors.map(([g, highlight, accent]) => [g, { highlight, accent }] as const)),
+    [settledColors],
+  )
+  const scrollBoxRef = useRef<HTMLDivElement>(null)
   const pick = (g: GraphicId) => {
     if (builtinsLoading) return
     if (onCharacter) onCharacter(g)
-    else set({ media: { ...look.media, kind: 'graphic', graphic: g } })
+    else
+      set({
+        media: { ...look.media, kind: 'graphic', graphic: g },
+        shadow: 'soft',
+        shadow_style: { ...DEFAULT_READABLE_SHADOW },
+      })
   }
+  const current = GRAPHIC_IDS.find((g) => g === look.media.graphic) ?? GRAPHIC_IDS[0]!
+  // Keep the picked tile (plus its ring padding) inside the picker's scroll box on open, arrow moves and undo,
+  // without scrolling the inspector panel or window.
+  useLayoutEffect(() => {
+    const box = scrollBoxRef.current
+    if (!box) return
+    const tile = box.querySelector<HTMLElement>(`[data-character="${current}"]`)
+    if (!tile) return
+    const br = box.getBoundingClientRect()
+    const tr = tile.getBoundingClientRect()
+    if (br.height <= 0 || tr.height <= 0) return
+    const pad = 6
+    if (tr.top - pad < br.top) {
+      box.scrollTop -= br.top - (tr.top - pad)
+    } else if (tr.bottom + pad > br.bottom) {
+      box.scrollTop += tr.bottom + pad - br.bottom
+    }
+  }, [current])
   // One tab stop for the group (the picked one); the arrow keys move and pick, as a radio group does.
-  const current = GRAPHIC_IDS.find((g) => g === look.media.graphic) ?? GRAPHIC_IDS[0]
   const onKey = (e: React.KeyboardEvent<HTMLElement>, i: number) => {
     if (builtinsLoading) return
     const step =
@@ -568,66 +942,68 @@ function CharacterGrid({
     pick(to)
     const group = e.currentTarget.parentElement
     requestAnimationFrame(() =>
-      group?.querySelector<HTMLElement>(`[data-character="${to}"]`)?.focus(),
+      group?.querySelector<HTMLElement>(`[data-character="${to}"]`)?.focus({ preventScroll: true }),
     )
   }
   return (
     <Group label="Character">
       <div
-        role="radiogroup"
-        aria-label="Character"
-        aria-busy={builtinsLoading || undefined}
-        className="grid grid-cols-2 gap-2"
+        ref={scrollBoxRef}
+        data-character-scroll
+        className="@container fc-scroll max-h-[206px] overflow-y-auto overscroll-contain rounded-[12px] border border-line/70 bg-surface-2/40 p-1.5"
       >
-        {GRAPHIC_IDS.map((g, i) => {
-          const on = look.media.graphic === g
-          const alert = alerts.get(g) ?? null
-          return (
-            <button
-              key={g}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              aria-label={graphicLabel(g)}
-              data-character={g}
-              disabled={builtinsLoading}
-              tabIndex={g === current ? 0 : -1}
-              onKeyDown={(e) => onKey(e, i)}
-              onClick={() => pick(g)}
-              className={cx(
-                'fc-press flex flex-col overflow-hidden rounded-[12px] bg-surface-1 text-left transition-[box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none',
-                // One clean card: thumbnail fills the top edge-to-edge under the card's own
-                // radius; selected state uses only the card's own ring (no inner box or inset).
-                on
-                  ? 'ring-2 ring-[var(--fc-accent-text)]'
-                  : builtinsLoading
-                    ? 'ring-1 ring-line'
-                    : 'ring-1 ring-line hover:ring-line-strong',
-              )}
-            >
-              <span className="pointer-events-none relative block aspect-[16/10] w-full bg-white">
-                {/* Framed on the alert's own box (the character and the words), at rest. */}
-                {alert && (
-                  <DesignStage
-                    alert={alert}
-                    still
-                    real
-                    framing="fit"
-                    fill
-                    defer={builtinsLoading || i >= mountedTiles}
-                    className="h-full w-full rounded-none! border-0! bg-transparent! shadow-none!"
-                    scene="colour"
-                    colour="#ffffff"
+        <div
+          role="radiogroup"
+          aria-label="Character"
+          aria-busy={builtinsLoading || undefined}
+          className="grid grid-cols-3 gap-2 @max-[290px]:grid-cols-2"
+        >
+          {GRAPHIC_IDS.map((g, i) => {
+            const on = look.media.graphic === g
+            const colors = colorByGraphic.get(g) ?? look.colors
+            return (
+              <button
+                key={g}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                aria-label={graphicLabel(g)}
+                data-character={g}
+                disabled={builtinsLoading}
+                tabIndex={g === current ? 0 : -1}
+                onKeyDown={(e) => onKey(e, i)}
+                onClick={() => pick(g)}
+                className={cx(
+                  'fc-press flex flex-col overflow-hidden rounded-[10px] bg-surface-1 text-center transition-[box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none',
+                  on
+                    ? 'ring-2 ring-[var(--fc-accent-text)]'
+                    : builtinsLoading
+                      ? 'ring-1 ring-line'
+                      : 'ring-1 ring-line hover:ring-line-strong',
+                )}
+              >
+                <span className="pointer-events-none relative block w-full">
+                  <CharacterThumb
+                    graphic={g}
+                    ev={ev}
+                    highlight={colors.highlight}
+                    accent={colors.accent}
+                    defer={builtinsLoading}
                     label={`${graphicLabel(g)} thumbnail`}
                   />
-                )}
-              </span>
-              <span className="border-t border-line/60 px-2.5 py-1.5 text-[14px] font-medium text-text">
-                {graphicLabel(g)}
-              </span>
-            </button>
-          )
-        })}
+                </span>
+                <span
+                  className={cx(
+                    'block w-full border-t border-line/60 px-1.5 py-1 text-[12px] leading-[1.2] font-medium text-text',
+                    on && 'bg-accent-soft font-semibold',
+                  )}
+                >
+                  {graphicLabel(g)}
+                </span>
+              </button>
+            )
+          })}
+        </div>
       </div>
     </Group>
   )
@@ -642,15 +1018,30 @@ export function LookSection({
   onUploaded,
   characterAlert,
   onCharacter,
+  lastGraphic,
   ruleMode,
   builtinsLoading,
 }: SectionProps) {
+  const prevEvRef = useRef(ev)
+  const lastGraphicRef = useRef<GraphicId | null>(
+    look.media.kind === 'graphic' && look.media.graphic
+      ? look.media.graphic
+      : (lastGraphic ?? null),
+  )
+  if (prevEvRef.current !== ev) {
+    prevEvRef.current = ev
+    lastGraphicRef.current = lastGraphic ?? null
+  }
+  if (look.media.kind === 'graphic' && look.media.graphic) {
+    lastGraphicRef.current = look.media.graphic
+  }
   return (
     <div className="flex flex-col gap-4">
       {!ruleMode && look.media.kind === 'graphic' && (
         <CharacterGrid
           look={look}
           set={set}
+          ev={ev}
           characterAlert={characterAlert}
           onCharacter={onCharacter}
           builtinsLoading={builtinsLoading}
@@ -674,23 +1065,23 @@ export function LookSection({
           size="sm"
           value={look.media.kind === 'video' ? 'image' : look.media.kind}
           options={[
-            // A copy of one of Ferrocast's character alerts keeps its character (it can be
-            // swapped for another below, or replaced by any other picture).
-            ...(look.media.kind === 'graphic' && !ruleMode
-              ? [{ value: 'graphic' as const, label: 'Character' }]
-              : []),
+            ...(!ruleMode ? [{ value: 'graphic' as const, label: 'Character' }] : []),
             { value: 'emblem', label: `${EVENT_LABEL[ev]} art` },
             { value: 'image', label: 'Your file' },
             { value: 'none', label: 'None' },
           ]}
-          onChange={(k) =>
+          onChange={(k) => {
+            if (k === 'graphic') {
+              if (look.media.kind === 'graphic') return
+              const remembered = lastGraphic !== undefined ? lastGraphic : lastGraphicRef.current
+              const g = remembered ?? GRAPHIC_IDS[0]!
+              set({ media: { kind: 'graphic', ref: null, graphic: g } })
+              return
+            }
             set({
-              media:
-                k === 'graphic'
-                  ? look.media
-                  : { kind: k, ref: k === 'image' ? look.media.ref : null },
+              media: { kind: k, ref: k === 'image' ? look.media.ref : null },
             })
-          }
+          }}
         />
         {(look.media.kind === 'image' || look.media.kind === 'video') && (
           <MediaChoice
@@ -711,16 +1102,19 @@ export function LookSection({
           <MacCopy look={look} set={set} media={media} onUploaded={onUploaded} />
         )}
       </Group>
-      {!ruleMode && look.layout !== 'text' && look.media.kind !== 'none' && (
-        <Range
-          label="Size"
-          value={look.media_size}
-          min={40}
-          max={320}
-          unit="px"
-          onChange={(v, m) => set({ media_size: v }, { merge: m })}
-        />
-      )}
+      {!ruleMode &&
+        look.layout !== 'text' &&
+        look.layout !== 'over' &&
+        look.media.kind !== 'none' && (
+          <Range
+            label="Size"
+            value={look.media_size}
+            min={40}
+            max={320}
+            unit="px"
+            onChange={(v, m) => set({ media_size: v }, { merge: m })}
+          />
+        )}
       {!ruleMode && (
         <ColorField
           label="Name colour"
@@ -728,36 +1122,29 @@ export function LookSection({
           onChange={(highlight) => set({ colors: { ...look.colors, highlight } })}
         />
       )}
-      {advanced && !ruleMode && (
-        <>
-          <Switch
-            checked={look.plate}
-            onChange={(plate) => set({ plate })}
-            label="Background plate"
-          />
-          {look.layout === 'custom' && (
-            <div className="grid grid-cols-2 gap-3">
-              {(['text_x', 'text_y', 'media_x', 'media_y'] as const).map((k) => (
-                <Range
-                  key={k}
-                  label={
-                    {
-                      text_x: 'Text across',
-                      text_y: 'Text up and down',
-                      media_x: 'Image across',
-                      media_y: 'Image up and down',
-                    }[k]
-                  }
-                  value={look.offsets[k]}
-                  min={-300}
-                  max={300}
-                  unit="px"
-                  onChange={(v, m) => set({ offsets: { ...look.offsets, [k]: v } }, { merge: m })}
-                />
-              ))}
-            </div>
-          )}
-        </>
+      {advanced && !ruleMode && look.layout === 'custom' && (
+        <div className="@container">
+          <div className="grid grid-cols-2 gap-3 @max-[320px]:grid-cols-1">
+            {(['text_x', 'text_y', 'media_x', 'media_y'] as const).map((k) => (
+              <Range
+                key={k}
+                label={
+                  {
+                    text_x: 'Text across',
+                    text_y: 'Text up and down',
+                    media_x: 'Image across',
+                    media_y: 'Image up and down',
+                  }[k]
+                }
+                value={look.offsets[k]}
+                min={-300}
+                max={300}
+                unit="px"
+                onChange={(v, m) => set({ offsets: { ...look.offsets, [k]: v } }, { merge: m })}
+              />
+            ))}
+          </div>
+        </div>
       )}
     </div>
   )
@@ -978,19 +1365,13 @@ function TextLook({
           </Select>
         )}
       </Group>
-      <Segmented
-        label="Size"
-        size="sm"
-        value={String(
-          look.font.size <= 32 ? 30 : look.font.size <= 44 ? 40 : look.font.size <= 56 ? 52 : 64,
-        )}
-        options={[
-          { value: '30', label: 'S' },
-          { value: '40', label: 'M' },
-          { value: '52', label: 'L' },
-          { value: '64', label: 'XL' },
-        ]}
-        onChange={(v) => set({ font: { ...look.font, size: Number(v) } })}
+      <Range
+        label="Font size"
+        value={look.font.size}
+        min={16}
+        max={120}
+        unit="px"
+        onChange={(v, m) => set({ font: { ...look.font, size: v } }, { merge: m })}
       />
       <TextBoxControls look={look} set={set} />
       <Group label="Colour for the name and amount">
@@ -1014,24 +1395,14 @@ function TextLook({
       </Group>
       {advanced && (
         <>
-          <div className="grid grid-cols-2 gap-3">
-            <Range
-              label="Exact size"
-              value={look.font.size}
-              min={16}
-              max={120}
-              unit="px"
-              onChange={(v, m) => set({ font: { ...look.font, size: v } }, { merge: m })}
-            />
-            <Range
-              label="Weight"
-              value={look.font.weight}
-              min={300}
-              max={900}
-              step={50}
-              onChange={(v, m) => set({ font: { ...look.font, weight: v } }, { merge: m })}
-            />
-          </div>
+          <Range
+            label="Weight"
+            value={look.font.weight}
+            min={300}
+            max={900}
+            step={50}
+            onChange={(v, m) => set({ font: { ...look.font, weight: v } }, { merge: m })}
+          />
           <Range
             label="Letter spacing"
             value={look.font.letter_spacing}
@@ -1105,34 +1476,72 @@ function TextBoxControls({ look, set }: { look: AlertLook; set: SetLook }) {
   )
 }
 
+const ACCENT_PARTICLES = new Set(['confetti', 'sparks', 'petals', 'stars'])
+const ACCENT_IN_WITH_BRAND_AUTO = new Set([
+  'slam',
+  'elastic',
+  'bolt',
+  'shatter',
+  'flip_shine',
+  'confetti_pop',
+])
+
+const CSS_ACCENT_VAR = /--(?:accent|c2)(?![\w-])/
+const CSS_PLATE_VAR = /--plate(?![\w-])/
+const CSS_OUTLINE_VAR = /--olc(?![\w-])/
+
+/** Whether `look.colors.accent` (`--accent` / `--c2`) affects any rendered character, motion, or CSS. */
+export function accentHasEffect(look: AlertLook): boolean {
+  if (typeof look.css === 'string' && CSS_ACCENT_VAR.test(look.css)) return true
+  if (
+    look.layout !== 'text' &&
+    look.media.kind === 'graphic' &&
+    look.media.graphic?.startsWith('spark-')
+  ) {
+    return true
+  }
+  const { in: animIn, out: animOut, text: animText } = look.anim
+  if (animIn === 'slam' || animIn === 'portal' || animIn === 'neon') return true
+  if (animOut === 'dissolve' || animOut === 'black_hole') return true
+  if (animText === 'decode' || animText === 'neon' || animText === 'flow') return true
+  const m = motionOf(look)
+  if (m.colors !== 'brand') return false
+  if (ACCENT_PARTICLES.has(m.particles)) return true
+  if (m.particles === 'auto') {
+    return ACCENT_IN_WITH_BRAND_AUTO.has(animIn) || animOut === 'shatter'
+  }
+  return false
+}
+
 export function StyleSection({ look, set }: SectionProps) {
-  const color = (k: keyof AlertLook['colors'], label: string) => (
+  const css = typeof look.css === 'string' ? look.css : ''
+  const showPlate = look.plate || CSS_PLATE_VAR.test(css)
+  const showOutlineColor = look.outline > 0 || CSS_OUTLINE_VAR.test(css)
+  const color = (k: keyof AlertLook['colors'], label: string, aside?: ReactNode) => (
     <ColorField
       label={label}
       value={look.colors[k]}
       onChange={(v) => set({ colors: { ...look.colors, [k]: v } }, { merge: true })}
+      aside={aside}
     />
   )
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-1 gap-3">
         {color('text', 'Text')}
-        {color('highlight', 'Name and amount')}
-        {color('plate', 'Plate')}
-        {color('accent', 'Accent')}
+        {showPlate &&
+          color(
+            'plate',
+            'Plate',
+            look.plate ? (
+              <Button size="sm" variant="outline" onClick={() => set({ plate: false })}>
+                Remove plate
+              </Button>
+            ) : undefined,
+          )}
+        {accentHasEffect(look) && color('accent', 'Accent')}
       </div>
-      <Segmented
-        label="Shadow"
-        size="sm"
-        value={look.shadow}
-        options={[
-          { value: 'none', label: 'None' },
-          { value: 'soft', label: 'Soft' },
-          { value: 'hard', label: 'Hard' },
-          { value: 'glow', label: 'Glow' },
-        ]}
-        onChange={(shadow) => set({ shadow })}
-      />
+      <ShadowControls look={look} set={set} />
       <div className="grid grid-cols-1 gap-3">
         <Range
           label="Outline"
@@ -1141,9 +1550,22 @@ export function StyleSection({ look, set }: SectionProps) {
           max={8}
           step={0.5}
           unit="px"
-          onChange={(v, m) => set({ outline: v }, { merge: m })}
+          onChange={(v, m) => {
+            if (look.outline > 0 && v === 0 && look.shadow === 'none') {
+              set(
+                {
+                  outline: 0,
+                  shadow: 'soft',
+                  shadow_style: { ...DEFAULT_READABLE_SHADOW },
+                },
+                { merge: m },
+              )
+              return
+            }
+            set({ outline: v }, { merge: m })
+          }}
         />
-        {color('outline', 'Outline colour')}
+        {showOutlineColor && color('outline', 'Outline colour')}
       </div>
     </div>
   )
@@ -1160,11 +1582,15 @@ export function SoundSection({
 }: SectionProps) {
   const paid =
     ev === 'tip' || ev === 'superchat' || ev === 'bits' || ev === 'kicks' || ev === 'jewels'
+  const customSoundName = look.sound.ref
+    ? (media.find((m) => m.id === look.sound.ref)?.name ?? 'Your sound')
+    : null
   return (
     <div className="flex flex-col gap-4">
       <SoundPicker
         label="Sound"
         value={look.sound.ref ? null : look.sound.builtin}
+        customName={customSoundName}
         volume={look.sound.volume}
         onChange={(builtin) => set({ sound: { ...look.sound, ref: null, builtin } })}
       />

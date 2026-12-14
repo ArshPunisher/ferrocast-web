@@ -39,6 +39,7 @@ test('a picked sound starts on a running audio context', async ({ page }) => {
       }),
     )
     .toBe(true)
+  await page.getByTestId('sound-trigger').click()
   await page
     .getByTestId('sound-picker')
     .getByRole('option', { name: /Cascade/ })

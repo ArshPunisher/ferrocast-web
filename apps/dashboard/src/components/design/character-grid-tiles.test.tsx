@@ -89,7 +89,7 @@ describe('CharacterGrid tile structure', () => {
       const selected = radio.getAttribute('aria-checked') === 'true'
       const cardCls = tokens(radio)
       expect(cardCls).toContain('overflow-hidden')
-      expect(cardCls).toContain('rounded-[12px]')
+      expect(cardCls).toContain('rounded-[10px]')
       // The card itself uses ring-only edges (no border inset pushing the thumbnail inward).
       expect(cardCls.some((c) => c === 'border' || /^border-/.test(c))).toBe(false)
       if (selected) {
@@ -153,7 +153,9 @@ describe('CharacterGrid tile structure', () => {
 
     const first = host.querySelector<HTMLButtonElement>('[data-character="spark-buddy"]')!
     const thumbWrap = first.children[0] as HTMLElement
-    expect(thumbWrap.querySelector('figure')).toBeNull()
+    const fig = thumbWrap.querySelector('figure')
+    expect(fig).toBeTruthy()
+    expect(tokens(fig!)).toContain('border-0!')
     expect(
       tokens(thumbWrap).some((c) => /^border/.test(c) || /^ring/.test(c) || /^rounded/.test(c)),
     ).toBe(false)

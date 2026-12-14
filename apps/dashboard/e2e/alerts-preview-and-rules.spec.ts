@@ -20,11 +20,15 @@ test.describe('Preview as (the platform picked in Show alerts for)', () => {
     page,
   }) => {
     await open(page, 'alerts/follow')
+    await page.getByRole('button', { name: /^More test options/ }).click()
     await expect(page.getByTestId('sample-caption')).toHaveText('Simulated Twitch sample')
+    await page.keyboard.press('Escape')
     await expect(page.locator('[data-platform-test]')).toHaveCount(0)
     await expect(page.getByRole('group', { name: 'Preview as' })).toHaveCount(0)
     await pickPlatform(page, /^Kick/)
+    await page.getByRole('button', { name: /^More test options/ }).click()
     await expect(page.getByTestId('sample-caption')).toHaveText('Simulated Kick sample')
+    await page.keyboard.press('Escape')
   })
 
   test('previewing a platform the event is off on says so', async ({ page }) => {
@@ -76,7 +80,10 @@ test.describe('The platform in the list decides where Send goes', () => {
     )
     await page.evaluate(() => (location.hash = '#/alerts/follow'))
     await pickPlatform(page, /^Twitch/)
-    await expect(page.getByRole('button', { name: 'Send to stream' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Send to stream' })).toHaveCount(0)
+    const connectLink = page.getByRole('link', { name: 'Connect to send' })
+    await expect(connectLink).toBeVisible()
+    await expect(connectLink).toHaveAccessibleDescription(/Twitch is not connected/)
     await pickPlatform(page, /^Kick/)
     await expect(page.getByRole('button', { name: 'Send to stream' })).toBeEnabled()
   })
@@ -100,7 +107,8 @@ test.describe('The platform in the list decides where Send goes', () => {
       'aria-pressed',
       'true',
     )
-    await expect(page.getByRole('button', { name: 'Send to stream' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Send to stream' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Connect to send' })).toBeVisible()
   })
 
   test('a custom rule that listens on several platforms sends as the one picked in the list', async ({

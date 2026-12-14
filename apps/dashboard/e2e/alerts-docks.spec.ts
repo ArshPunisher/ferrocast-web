@@ -122,13 +122,13 @@ test.describe('the inspector opens wide enough for the Character tiles', () => {
     })
     expect(Math.abs(m.inspector - 440)).toBeLessThanOrEqual(4)
     expect(m.stage / (m.editor - m.left)).toBeGreaterThanOrEqual(0.54)
-    // The Character tiles are not cramped: each is at least 150 px wide.
+    // The 3-column Character tiles are not cramped: each is at least 115 px wide at 440 px panel width.
     const tile = await page
       .getByRole('radiogroup', { name: 'Character' })
       .getByRole('radio')
       .first()
       .boundingBox()
-    expect(tile?.width ?? 0).toBeGreaterThanOrEqual(150)
+    expect(tile?.width ?? 0).toBeGreaterThanOrEqual(115)
   })
 
   test('at 1280 it gives some back, so the preview still keeps its share', async ({ page }) => {

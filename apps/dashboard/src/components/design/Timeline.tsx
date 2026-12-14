@@ -15,19 +15,9 @@ import {
   type AlertLook,
 } from '@ferrocast/api'
 import { cx } from '@ferrocast/ui'
-import type { SetLook } from './inspector'
+import { builtinSoundMs } from '@ferrocast/overlays'
+import { NumberBox, type SetLook } from './inspector'
 import type { StageTick } from './DesignStage'
-
-/** How long each built-in sound rings, for the sound lane. */
-const SOUND_MS: Record<string, number> = {
-  none: 0,
-  chime: 820,
-  coin: 450,
-  whoosh: 600,
-  boing: 520,
-  bass: 650,
-  sparkle: 700,
-}
 
 type Handle = 'in' | 'out' | 'end' | 'delay'
 const LIMITS: Record<Handle, [number, number, number]> = {
@@ -63,13 +53,13 @@ export function Timeline({
   const total = look.duration_ms
   const span = Math.max(total + 600, 4000)
   const pct = (ms: number) => `${Math.min(100, Math.max(0, (ms / span) * 100))}%`
-  const inMs = look.anim.in_ms
-  const outMs = look.anim.out_ms
+  const plan = motionPlan(look)
+  const m = motionOf(look)
+  const inMs = look.anim.in === 'none' ? 0 : Math.min(3000, Math.round(plan.delay + plan.enter))
+  const outMs = look.anim.out === 'none' ? 0 : Math.min(3000, Math.round(plan.exit))
   const hold = Math.max(200, total - inMs - outMs)
   // The motion designer's entrances and exits take their length from Feel (speed and
   // bounce), so only the simple ones have draggable edges.
-  const plan = motionPlan(look)
-  const m = motionOf(look)
   const freshIn = isMotionIn(look.anim.in)
   const freshOut = isMotionOut(look.anim.out)
   const wait = plan.delay
@@ -160,31 +150,37 @@ export function Timeline({
       {label}
     </div>
   )
-  const sound = look.sound.ref ? 1200 : (SOUND_MS[look.sound.builtin] ?? 0)
+  const sound = look.sound.ref ? 1200 : builtinSoundMs(look.sound.builtin)
   const rows: [string, React.ReactNode][] = [
     [
       'Alert',
       <>
-        {seg(
-          'bg-accent-soft text-accent-text shadow-[inset_0_0_0_1px_var(--fc-accent-line)]',
-          wait,
-          Math.max(0, inMs - wait),
-          IN_INFO[look.anim.in]?.name ?? String(look.anim.in),
-        )}
+        {look.anim.in !== 'none' &&
+          seg(
+            'bg-accent-soft text-accent-text shadow-[inset_0_0_0_1px_var(--fc-accent-line)]',
+            wait,
+            Math.max(0, inMs - wait),
+            IN_INFO[look.anim.in]?.name ?? String(look.anim.in),
+          )}
         {seg(
           'bg-surface-3 text-text-2 shadow-[inset_0_0_0_1px_var(--fc-line-strong)]',
           inMs,
           hold,
           m.idle === 'none' ? 'Hold' : (IDLE_INFO[m.idle]?.name ?? String(m.idle)),
         )}
-        {seg(
-          'bg-accent-soft text-accent-text shadow-[inset_0_0_0_1px_var(--fc-accent-line)]',
-          inMs + hold,
-          outMs,
-          OUT_INFO[look.anim.out]?.name ?? String(look.anim.out),
-        )}
-        {!freshIn && handle('in', inMs, 'Entrance length', inMs, `${inMs} ms`)}
-        {!freshOut && handle('out', inMs + hold, 'Exit length', outMs, `${outMs} ms`)}
+        {look.anim.out !== 'none' &&
+          seg(
+            'bg-accent-soft text-accent-text shadow-[inset_0_0_0_1px_var(--fc-accent-line)]',
+            inMs + hold,
+            outMs,
+            OUT_INFO[look.anim.out]?.name ?? String(look.anim.out),
+          )}
+        {!freshIn &&
+          look.anim.in !== 'none' &&
+          handle('in', inMs, 'Entrance length', inMs, `${inMs} ms`)}
+        {!freshOut &&
+          look.anim.out !== 'none' &&
+          handle('out', inMs + hold, 'Exit length', outMs, `${outMs} ms`)}
         {handle('end', total, 'Alert length', total, `${(total / 1000).toFixed(1)} seconds`)}
         {plan.hit !== null && (
           <span
@@ -238,12 +234,24 @@ export function Timeline({
       seg(
         'bg-surface-3 text-text-2 shadow-[inset_0_0_0_1px_var(--fc-line-strong)]',
         sound + 150,
-        2600,
+        Math.max(0, Math.min(2600, span - (sound + 150))),
         'Reads the message',
       ),
     ])
   const ruler: number[] = []
   for (let s = 0; s * 1000 <= span; s += span > 12_000 ? 2 : 1) ruler.push(s)
+  const inMax = Math.min(
+    LIMITS.in[1],
+    Math.max(LIMITS.in[0], Math.floor((total - outMs - 300) / LIMITS.in[2]) * LIMITS.in[2]),
+  )
+  const outMax = Math.min(
+    LIMITS.out[1],
+    Math.max(LIMITS.out[0], Math.floor((total - inMs - 300) / LIMITS.out[2]) * LIMITS.out[2]),
+  )
+  const endMin = Math.max(
+    LIMITS.end[0],
+    Math.ceil((inMs + outMs + 300) / LIMITS.end[2]) * LIMITS.end[2],
+  )
   return (
     <section
       aria-label="Timeline"
@@ -255,19 +263,88 @@ export function Timeline({
       onPointerUp={onUp}
       onPointerCancel={onUp}
     >
-      <div className="mb-1.5 flex items-center gap-3 text-[14px] text-text-3">
-        <b className="font-semibold text-text">Timeline</b>
-        <span>
+      <div className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13.5px] text-text-3">
+        <b className="text-[14px] font-semibold text-text">Timeline</b>
+        <span aria-hidden="true" className="sr-only">
           {(total / 1000).toFixed(1)} s total
-          {plan.beat !== null
-            ? `, waits ${Math.round(wait)} ms for the beat`
-            : plan.hit !== null
-              ? `, hit lands at ${Math.round(plan.hit)} ms`
-              : `, text after ${(look.anim.text_delay_ms / 1000).toFixed(1)} s`}
         </span>
-        <span className="ml-auto hidden lg:inline">
-          Drag an edge, or focus it and use the arrow keys
-        </span>
+        {(plan.beat !== null || plan.hit !== null) && (
+          <span>
+            {plan.beat !== null
+              ? `waits ${Math.round(wait)} ms for the beat`
+              : `hit lands at ${Math.round(plan.hit!)} ms`}
+          </span>
+        )}
+        <div className="ml-auto flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          {!freshIn && look.anim.in !== 'none' && (
+            <label className="inline-flex items-center gap-1 text-[13px] font-medium text-text-3">
+              <span>In</span>
+              <NumberBox
+                compact
+                label="Entrance length"
+                value={inMs}
+                min={LIMITS.in[0]}
+                max={inMax}
+                step={LIMITS.in[2]}
+                unit="ms"
+                onChange={(v, merge) => {
+                  set({ anim: { ...look.anim, in_ms: v } }, { merge })
+                  if (!merge) onCommit()
+                }}
+              />
+            </label>
+          )}
+          {!freshOut && look.anim.out !== 'none' && (
+            <label className="inline-flex items-center gap-1 text-[13px] font-medium text-text-3">
+              <span>Out</span>
+              <NumberBox
+                compact
+                label="Exit length"
+                value={outMs}
+                min={LIMITS.out[0]}
+                max={outMax}
+                step={LIMITS.out[2]}
+                unit="ms"
+                onChange={(v, merge) => {
+                  set({ anim: { ...look.anim, out_ms: v } }, { merge })
+                  if (!merge) onCommit()
+                }}
+              />
+            </label>
+          )}
+          <label className="inline-flex items-center gap-1 text-[13px] font-medium text-text-3">
+            <span>Text</span>
+            <NumberBox
+              compact
+              label="Text delay"
+              value={look.anim.text_delay_ms}
+              min={LIMITS.delay[0]}
+              max={LIMITS.delay[1]}
+              step={LIMITS.delay[2]}
+              format={(v) => `${(v / 1000).toFixed(1)} s`}
+              onChange={(v, merge) => {
+                set({ anim: { ...look.anim, text_delay_ms: v } }, { merge })
+                if (!merge) onCommit()
+              }}
+            />
+          </label>
+          <label className="inline-flex items-center gap-1 text-[13px] font-medium text-text-3">
+            <span>Total</span>
+            <NumberBox
+              compact
+              label="Alert length"
+              value={total}
+              min={endMin}
+              max={LIMITS.end[1]}
+              step={LIMITS.end[2]}
+              format={(v) => `${(v / 1000).toFixed(1)} s`}
+              onChange={(v, merge) => {
+                set({ duration_ms: v }, { merge })
+                if (!merge) onCommit()
+              }}
+            />
+          </label>
+        </div>
       </div>
       <div className="grid grid-cols-[52px_minmax(0,1fr)] gap-x-2.5 gap-y-1.5 sm:grid-cols-[64px_minmax(0,1fr)]">
         <span />

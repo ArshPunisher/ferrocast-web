@@ -20,7 +20,6 @@ import {
   Code,
   Copy,
   Image as ImageIcon,
-  PaperPlaneTilt,
   PencilSimple,
   Play,
   Plus,
@@ -45,6 +44,7 @@ import {
   looksFor,
   newAlertDesign,
   omitDefaultTextBox,
+  pickLook,
   previewAlert,
   stripBrand,
   stripDefaultTextBox,
@@ -57,6 +57,7 @@ import {
   type DesignVariation,
   type Variation,
   type EventKey,
+  type GraphicId,
   type Media,
   type Platform,
   withSuggestedSounds,
@@ -95,7 +96,7 @@ import { ruleToDesign } from '../lib/rule-design'
 import { reorderLooks, reorderLooksAt } from '../lib/look-weight'
 import {
   characterDesign,
-  defaultLook,
+  defaultLookFor,
   defaultSource,
   lookForCharacter,
   sameLook,
@@ -174,6 +175,216 @@ const STAGE_PILL = {
   color: '#ffffff',
   borderColor: 'rgb(255 255 255 / 0.35)',
 } as const
+
+type StreamPlatform = 'twitch' | 'youtube' | 'kick'
+
+function conditionPlatforms(c: Condition | null): StreamPlatform[] {
+  if (!c) return []
+  switch (c.type) {
+    case 'platform_is':
+      return c.platform === 'twitch' || c.platform === 'youtube' || c.platform === 'kick'
+        ? [c.platform]
+        : []
+    case 'all':
+    case 'any':
+      return c.of.flatMap(conditionPlatforms)
+    default:
+      return []
+  }
+}
+
+function conditionAmounts(c: Condition | null, allowFraction: boolean): number[] {
+  if (!c) return []
+  switch (c.type) {
+    case 'amount_at_least':
+      return [c.value, Math.ceil(c.value), Math.ceil(c.value) + 1]
+    case 'amount_below': {
+      const out = [
+        Math.max(1, Math.floor(c.value) - 1),
+        Math.max(1, Math.floor(c.value / 2)),
+        c.value,
+        Math.ceil(c.value) + 1,
+      ]
+      if (allowFraction && c.value > 0 && c.value <= 1) {
+        out.unshift(Number((c.value / 2).toFixed(2)))
+      }
+      return out
+    }
+    case 'months_at_least':
+      return [c.months]
+    case 'all':
+    case 'any':
+      return c.of.flatMap((x) => conditionAmounts(x, allowFraction))
+    default:
+      return []
+  }
+}
+
+function displayLookName(d: Design, key: EventKey, variation: DesignVariation): string {
+  const vs = looksFor(d, key)
+  const idx = vs.findIndex((v) => v.id === variation.id)
+  return idx >= 0 ? (lookTitles(vs)[idx] ?? variation.name) : variation.name
+}
+
+/**
+ * Picks `{ platform, amount }` within the `/api/v1/test` contract so the engine selects
+ * `openVariation` when possible, and reports which variation will actually play on stream.
+ */
+function planStreamTest(
+  targetDesign: Design,
+  ev: EventKey,
+  openVariation: DesignVariation | undefined,
+  opts: {
+    sendFrom: PlatformChoice
+    connected: readonly string[]
+    uiAmount: number | null
+  },
+): {
+  platform?: StreamPlatform
+  amount?: number
+  matched: boolean
+  playsName: string | null
+  byChance?: boolean
+  amountError?: string
+} {
+  const allowFraction = ev === 'tip' || ev === 'superchat'
+  const normalizeAmt = (a: number): number | undefined => {
+    if (!Number.isFinite(a) || a <= 0 || a > 1_000_000_000) return undefined
+    const v = allowFraction ? a : Math.round(a)
+    if (v <= 0) return undefined
+    if (ev === 'resub' && v < 2) return undefined
+    return v
+  }
+  let normalizedUiAmount: number | undefined
+  if (hasAmount(ev) && opts.uiAmount !== null) {
+    if (!Number.isFinite(opts.uiAmount) || opts.uiAmount <= 0) {
+      return {
+        matched: false,
+        playsName: null,
+        amountError: 'Enter an amount above 0.',
+      }
+    }
+    if (opts.uiAmount > 1_000_000_000) {
+      return {
+        matched: false,
+        playsName: null,
+        amountError: 'Enter 1,000,000,000 or less.',
+      }
+    }
+    normalizedUiAmount = normalizeAmt(opts.uiAmount)
+    if (normalizedUiAmount === undefined) {
+      return {
+        matched: false,
+        playsName: null,
+        amountError: ev === 'resub' ? 'Enter 2 or more.' : 'Enter a whole number, 1 or more.',
+      }
+    }
+  }
+  const s = EVENT_SAMPLE[ev]
+  const chosen = onlyOn(openVariation?.condition ?? null)
+  const targets = ruleTargets(ev)
+  const live = targets.find(
+    (t) =>
+      (opts.sendFrom === 'all' || t.platform === opts.sendFrom) &&
+      opts.connected.includes(t.platform),
+  )?.platform
+  const defaultFrom: StreamPlatform | undefined =
+    chosen === 'twitch' || chosen === 'youtube' || chosen === 'kick'
+      ? chosen
+      : live && live !== 'tips'
+        ? (live as StreamPlatform)
+        : s.platform
+
+  const platforms: (StreamPlatform | undefined)[] = []
+  const pushPlat = (p: StreamPlatform | undefined) => {
+    if (!platforms.includes(p)) platforms.push(p)
+  }
+  if (chosen === 'twitch' || chosen === 'youtube' || chosen === 'kick') {
+    pushPlat(chosen)
+  } else if (opts.sendFrom !== 'all' && opts.sendFrom !== 'tips') {
+    pushPlat(defaultFrom)
+  } else {
+    pushPlat(defaultFrom)
+    for (const p of conditionPlatforms(openVariation?.condition ?? null)) {
+      if (opts.connected.includes(p) && targets.some((t) => t.platform === p)) pushPlat(p)
+    }
+    for (const t of targets) {
+      if (t.platform !== 'tips' && opts.connected.includes(t.platform)) {
+        pushPlat(t.platform as StreamPlatform)
+      }
+    }
+  }
+
+  const amounts: (number | undefined)[] = []
+  const pushAmt = (a: number | undefined) => {
+    if (!amounts.includes(a)) amounts.push(a)
+  }
+
+  if (ev === 'follow' || ev === 'redeem') {
+    pushAmt(undefined)
+  } else if (ev === 'sub') {
+    pushAmt(s.months ?? 1)
+  } else if (normalizedUiAmount !== undefined) {
+    // Preserve an explicitly entered Test amount instead of silently replacing it.
+    pushAmt(normalizedUiAmount)
+  } else {
+    pushAmt(undefined)
+    for (const raw of conditionAmounts(openVariation?.condition ?? null, allowFraction)) {
+      const n = normalizeAmt(raw)
+      if (n !== undefined) pushAmt(n)
+    }
+    for (const v of looksFor(targetDesign, ev)) {
+      if (v.id === openVariation?.id) continue
+      for (const raw of conditionAmounts(v.condition, allowFraction)) {
+        const n = normalizeAmt(raw)
+        if (n !== undefined) pushAmt(n)
+      }
+    }
+  }
+
+  if (openVariation) {
+    for (const plat of platforms) {
+      for (const amt of amounts) {
+        const sampleAmt = amt ?? (s.months !== undefined ? s.months : null)
+        const e = designSample(ev, {
+          ...(plat ? { platform: plat } : {}),
+          ...(sampleAmt !== null ? { amount: sampleAmt } : {}),
+        })
+        if (!e) continue
+        const picked = pickLook(targetDesign, e, () => 0)
+        if (picked?.variation.id === openVariation.id) {
+          return {
+            ...(plat ? { platform: plat } : {}),
+            ...(amt !== undefined ? { amount: amt } : {}),
+            matched: true,
+            playsName: displayLookName(targetDesign, picked.key, picked.variation),
+          }
+        }
+      }
+    }
+  }
+
+  const fallbackAmt =
+    normalizedUiAmount !== undefined
+      ? normalizedUiAmount
+      : s.months !== undefined
+        ? s.months
+        : undefined
+  const fallbackEvent = designSample(ev, {
+    ...(defaultFrom ? { platform: defaultFrom } : {}),
+    ...(fallbackAmt !== undefined ? { amount: fallbackAmt } : {}),
+  })
+  const actual = fallbackEvent ? pickLook(targetDesign, fallbackEvent, () => 0) : null
+  const alt = fallbackEvent ? pickLook(targetDesign, fallbackEvent, () => 0.999999) : null
+  const byChance = Boolean(actual && alt && actual.variation.id !== alt.variation.id)
+  return {
+    ...(defaultFrom ? { platform: defaultFrom } : {}),
+    ...(fallbackAmt !== undefined ? { amount: fallbackAmt } : {}),
+    matched: !openVariation,
+    playsName: actual ? displayLookName(targetDesign, actual.key, actual.variation) : null,
+    ...(byChance ? { byChance: true } : {}),
+  }
+}
 
 export function Designer({ id }: { id: string }) {
   const client = useClient()
@@ -603,6 +814,17 @@ export function AlertDesigner({
   const index = Math.min(vi, Math.max(0, variations.length - 1))
   const variation = variations[index]
   const look = useMemo(() => variation?.look ?? baseLook(), [variation])
+  const lastGraphicByLook = useRef(new Map<string, GraphicId>())
+  const lookGraphicKey = `${design?.id ?? ''}:${ev}:${variation?.id ?? index}`
+  if (look.media.kind === 'graphic' && look.media.graphic) {
+    lastGraphicByLook.current.set(lookGraphicKey, look.media.graphic)
+  }
+  const sourceGraphic =
+    !design || rm
+      ? null
+      : (defaultSource(design, look, builtinAlerts)?.content.events[ev]?.variations[0]?.look.media
+          .graphic ?? null)
+  const lastGraphic = lastGraphicByLook.current.get(lookGraphicKey) ?? sourceGraphic
   // Preview as: the platforms this event comes from (a custom rule: the ones it can play for).
   const sourcePlatforms: AlertPlatform[] = rm
     ? rm.platforms
@@ -770,6 +992,7 @@ export function AlertDesigner({
     onUploaded,
     ruleMode: rm !== null,
     builtinsLoading,
+    lastGraphic,
     // Each tile draws the alert as picking it would leave it: that character's own settings, not
     // this look's colours and size carried over. The picked one shows the look as it is now.
     characterAlert,
@@ -780,7 +1003,7 @@ export function AlertDesigner({
       const next = lookForCharacter(g, look, ev, builtinAlerts)
       if (!next) return setLook({ media: { ...look.media, kind: 'graphic', graphic: g } })
       const prev = defaultSource(design, look, builtinAlerts)
-      const was = prev && defaultLook(prev, ev)
+      const was = prev && defaultLookFor(prev, ev, look)
       const edited =
         !was || !sameLook({ ...look, title: was.title, body: was.body, tts: was.tts }, was)
       editVariations((vs) => vs.map((v, i) => (i === index ? { ...v, look: next } : v)))
@@ -795,6 +1018,7 @@ export function AlertDesigner({
 
   const sendTest = async () => {
     if (!design) return
+    if (!rm && streamTestPlan?.amountError) return
     // A built-in tests as it is; your own design tests with what's on screen (saved first).
     let target: Design | undefined = design
     if (!design.built_in && dirty && !rm) {
@@ -824,39 +1048,31 @@ export function AlertDesigner({
       void client.queue().then(setQueue, () => undefined)
       return
     }
-    // A look limited to a platform is tested as coming from it (else it would never match).
-    const chosen = onlyOn(variations[index]?.condition ?? null)
-    // On the Alerts page it goes out as a platform that is connected (it is not sent otherwise).
-    const live = ruleTargets(ev).find(
-      (t) => (sendFrom === 'all' || t.platform === sendFrom) && connected.includes(t.platform),
-    )?.platform
-    const from =
-      chosen === 'twitch' || chosen === 'youtube' || chosen === 'kick'
-        ? chosen
-        : live && live !== 'tips'
-          ? live
-          : (s.platform ?? undefined)
+    const plan = planStreamTest(target, ev, variation, {
+      sendFrom,
+      connected,
+      uiAmount: amount,
+    })
+    if (plan.amountError) return
+    const openName = chipTitles[index] ?? variation?.name ?? 'this look'
+    const success =
+      design.built_in && dirty
+        ? !plan.matched && plan.playsName
+          ? `Test alert sent with “${plan.playsName}” (the built-in look). Save your copy to test your changes.`
+          : 'Test alert sent with the built-in look. Save your copy to test your changes.'
+        : !plan.matched && plan.playsName
+          ? `Sent to stream — ${plan.byChance ? 'may play' : 'plays'} “${plan.playsName}” instead of “${openName}”.`
+          : 'Alert sent to stream.'
     await run(
       'test',
       () =>
         client.testAlert({
           kind: s.kind,
-          ...(from ? { platform: from } : {}),
+          ...(plan.platform ? { platform: plan.platform } : {}),
           design_id: target.id,
-          // A Sub test needs a first month, or the engine's sample plays the Resub look.
-          ...(amount && hasAmount(ev)
-            ? { amount }
-            : s.months !== undefined
-              ? { amount: s.months }
-              : {}),
+          ...(plan.amount !== undefined ? { amount: plan.amount } : {}),
         }),
-      {
-        once: true,
-        success:
-          design.built_in && dirty
-            ? 'Test alert sent with the built-in look. Save your copy to test your changes.'
-            : 'Alert sent to stream.',
-      },
+      { once: true, success },
     )
     void client.queue().then(setQueue, () => undefined)
   }
@@ -882,6 +1098,29 @@ export function AlertDesigner({
       ruleTargets(ev).some(
         (t) => (sendFrom === 'all' || t.platform === sendFrom) && connected.includes(t.platform),
       )
+  const chipTitles = lookTitles(variations)
+  const streamTestPlan = useMemo(() => {
+    if (!design || rm || !variation) return null
+    const target = design.built_in ? design : draft
+    return planStreamTest(target, ev, variation, {
+      sendFrom: platform,
+      connected,
+      uiAmount: amount,
+    })
+  }, [design, rm, variation, draft, ev, platform, connected, amount])
+  const streamTestMismatch =
+    !rm &&
+    !(design?.built_in && dirty) &&
+    streamTestPlan &&
+    !streamTestPlan.matched &&
+    streamTestPlan.playsName &&
+    variation
+      ? {
+          playsName: streamTestPlan.playsName,
+          openName: chipTitles[index] ?? variation.name,
+          byChance: Boolean(streamTestPlan.byChance),
+        }
+      : null
   // Apply: save what is on screen (a built-in becomes my copy first), then make it the design the
   // alerts use. A custom rule has no design to switch to: saving it is applying it.
   const apply = async () => {
@@ -913,7 +1152,7 @@ export function AlertDesigner({
   // The design's name (a copy can be renamed here) and what Reset puts back. Which design this is
   // is the gallery's to change, not this editor's.
   const resetSource = !design || rm ? null : defaultSource(design, look, builtinAlerts)
-  const resetLook = resetSource ? defaultLook(resetSource, ev) : null
+  const resetLook = resetSource ? defaultLookFor(resetSource, ev, look) : null
   const atDefault = !resetLook || sameLook(look, resetLook)
   // One undo step: the look on screen takes the source's settings (words included), Undo puts it back.
   const resetToDefault = () => {
@@ -1148,6 +1387,7 @@ export function AlertDesigner({
       busy={switches.busyAction?.startsWith('code:') ?? false}
       drafts={codeDrafts}
       onDraft={setCodeDraft}
+      designCss={<CssSection {...props} />}
       onSave={(ruleId, lookId, patch) =>
         // Under "All platforms" the shared rule is what is edited; under one platform, that
         // platform gets its own copy first.
@@ -1275,103 +1515,46 @@ export function AlertDesigner({
         </Button>
       </p>
     ) : null
-  const testBar = (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
-      <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-        {sampleFrom && sourcePlatforms.length > 1 && (
-          <span data-testid="sample-caption" className="text-[14px] font-medium text-text-3">
-            Simulated {PLATFORM_LABEL[sampleFrom]} sample
-          </span>
-        )}
-        {hasAmount(ev) && (
-          <label className="flex items-center gap-1.5 text-[14.5px] text-text-3">
-            Amount
-            <div className="w-24">
-              <Input
-                type="number"
-                min={0}
-                step={50}
-                inputMode="decimal"
-                value={amount ?? ''}
-                placeholder="750"
-                onChange={(e) =>
-                  setAmount(e.target.value ? Math.max(0, Number(e.target.value)) : null)
-                }
-                className="h-8"
-                aria-label="Test amount"
-              />
-            </div>
-          </label>
-        )}
-        <button
-          type="button"
-          aria-pressed={longName}
-          onClick={() => setLongName((v) => !v)}
-          className={cx(
-            'fc-press inline-flex h-8 items-center rounded-full border px-3 text-[14px] font-semibold focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none max-[899px]:min-h-10',
-            longName
-              ? 'fc-picked border-transparent'
-              : 'border-line text-text-2 hover:border-line-strong hover:text-text',
-          )}
-        >
-          Long name
-        </button>
-      </div>
-      <div className="ml-auto flex items-center gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
-        <Button
-          size="sm"
-          variant="outline"
-          className="min-h-9 max-[899px]:min-h-10"
-          icon={<Trash size={14} />}
-          busy={busy === 'clear-queue'}
-          onClick={clearQueue}
-        >
-          {waiting > 0 ? `Clear queue (${waiting})` : 'Clear queue'}
-        </Button>
-        <Button
-          size="sm"
-          variant="primary"
-          icon={<PaperPlaneTilt size={15} />}
-          busy={busy === 'test'}
-          disabled={!design || saving === 'save' || !canSend}
-          aria-describedby={canSend ? undefined : 'alerts-not-connected'}
-          onClick={() => void sendTest()}
-          className="min-h-9 max-[899px]:min-h-10"
-        >
-          Send to stream
-        </Button>
-      </div>
-      {asOff && sampleFrom && (
-        <p role="status" className="m-0 basis-full text-[14px] font-medium text-warn">
-          {rm
-            ? `This rule does not listen on ${PLATFORM_LABEL[sampleFrom]}, so it will not play there.`
-            : `${EVENT_LABEL[ev]} is off on ${PLATFORM_LABEL[sampleFrom]}, so it will not play there.`}
-        </p>
-      )}
-      {!canSend && (
-        <p
-          id="alerts-not-connected"
-          data-testid="alerts-not-connected"
-          className="m-0 basis-full text-[14px] font-medium text-text-2"
-        >
-          {sendFrom === 'tips'
-            ? 'Tips is not set up, so Test and Send to stream are off.'
-            : sendFrom === 'all'
-              ? 'No platform that sends this alert is connected, so Test and Send to stream are off.'
-              : `${FILTER_LABEL[sendFrom]} is not connected, so Test and Send to stream are off.`}{' '}
-          <a
-            href={href(
-              sendFrom === 'tips' ? { name: 'tips' } : { name: 'settings', section: 'accounts' },
-            )}
-            className="font-semibold text-text underline underline-offset-2"
+  const notConnectedReason =
+    sendFrom === 'tips'
+      ? 'Tips is not set up, so Test and Send to stream are off. Your alerts for it stay and can still be edited.'
+      : sendFrom === 'all'
+        ? 'No platform that sends this alert is connected, so Test and Send to stream are off. Your alerts for it stay and can still be edited.'
+        : `${FILTER_LABEL[sendFrom]} is not connected, so Test and Send to stream are off. Your alerts for it stay and can still be edited.`
+  const amountError = !rm ? (streamTestPlan?.amountError ?? null) : null
+  const testWarnings =
+    amountError || (asOff && sampleFrom) || (streamTestMismatch && canSend) ? (
+      <div className="mt-2 flex flex-col gap-1">
+        {amountError && (
+          <p
+            id="test-amount-error"
+            role="alert"
+            className="m-0 text-[14px] font-medium text-danger"
           >
-            {sendFrom === 'tips' ? 'Set up tips' : 'Connect it'}
-          </a>
-          . Your alerts for it stay and can still be edited.
-        </p>
-      )}
-    </div>
-  )
+            {amountError}
+          </p>
+        )}
+        {asOff && sampleFrom && (
+          <p role="status" className="m-0 text-[14px] font-medium text-warn">
+            {rm
+              ? `This rule does not listen on ${PLATFORM_LABEL[sampleFrom]}, so it will not play there.`
+              : `${EVENT_LABEL[ev]} is off on ${PLATFORM_LABEL[sampleFrom]}, so it will not play there.`}
+          </p>
+        )}
+        {streamTestMismatch && canSend && (
+          <p
+            role="status"
+            data-testid="stream-test-mismatch"
+            className="m-0 text-[14px] font-medium text-text-2"
+          >
+            Send to stream {streamTestMismatch.byChance ? 'may' : 'will'} play &ldquo;
+            {streamTestMismatch.playsName}&rdquo; instead of &ldquo;
+            {streamTestMismatch.openName}&rdquo; &mdash; stream tests can only set platform and
+            amount.
+          </p>
+        )}
+      </div>
+    ) : null
   // Live: the alert stays on screen and follows every edit. The badge says so, over the picture;
   // Replay plays it in again whichever mode it is in.
   const stageTools = (
@@ -1433,6 +1616,31 @@ export function AlertDesigner({
         unlockAudio()
         unlockImpactAudio()
         stage.current?.play()
+      }}
+      test={{
+        hasAmount: hasAmount(ev),
+        amount,
+        onAmount: setAmount,
+        amountError,
+        longName,
+        onLongName: () => setLongName((v) => !v),
+        waiting,
+        clearingQueue: busy === 'clear-queue',
+        onClearQueue: clearQueue,
+        sampleCaption:
+          sampleFrom && sourcePlatforms.length > 1
+            ? `Simulated ${PLATFORM_LABEL[sampleFrom]} sample`
+            : null,
+        canSend,
+        sending: busy === 'test',
+        sendDisabled: !design || saving === 'save',
+        onSend: () => void sendTest(),
+        connectLabel: sendFrom === 'tips' ? 'Set up tips' : 'Connect to send',
+        connectHref: href(
+          sendFrom === 'tips' ? { name: 'tips' } : { name: 'settings', section: 'accounts' },
+        ),
+        notConnectedReason,
+        warnings: testWarnings,
       }}
     />
   )
@@ -1544,7 +1752,6 @@ export function AlertDesigner({
       }
     />
   )
-  const chipTitles = lookTitles(variations)
   const variationTabs =
     design === null ? (
       designLoading ? (
@@ -1699,11 +1906,10 @@ export function AlertDesigner({
   const motionStage: MotionStage = {
     scene,
     onScene: setScene,
+    framing,
     colour,
     onColour: setColour,
     onShot: setShot,
-    amount,
-    onAmount: setAmount,
     others: EVENT_KEYS.filter((k) => k !== ev && draft.content.events[k]).flatMap((k) => {
       const v = draft.content.events[k]?.variations[0]
       return v ? [{ key: k, look: v.look }] : []
@@ -1725,7 +1931,6 @@ export function AlertDesigner({
         eventSelect={eventSelect}
         eventList={eventList}
         variationTabs={variationTabs}
-        testBar={testBar}
         previewBar={previewBar}
         preview={preview}
         props={props}
@@ -2247,7 +2452,6 @@ function StageView({
   eventSelect,
   eventList,
   variationTabs,
-  testBar,
   previewBar,
   preview,
   props,
@@ -2268,7 +2472,6 @@ function StageView({
   /** Wide screens: every event with its looks, in place of the dropdown. */
   eventList: React.ReactNode
   variationTabs: React.ReactNode
-  testBar: React.ReactNode
   previewBar: React.ReactNode
   preview: React.ReactNode
   props: SectionProps
@@ -2350,8 +2553,7 @@ function StageView({
       )}
       {tab === 'sound' && <SoundSection {...props} />}
       {tab === 'when' && when}
-      {tab === 'advanced' && <CssSection {...props} />}
-      {tab === 'advanced' && customCode}
+      {tab === 'advanced' && (customCode ?? <CssSection {...props} />)}
     </div>
   )
   // A container query, not the window's: the panel can be dragged narrower than a phone's width
@@ -2414,10 +2616,7 @@ function StageView({
         >
           {preview}
         </div>
-        {previewBar}
-        <div ref={testBarRef} className="border-t border-line pt-3">
-          {testBar}
-        </div>
+        <div ref={testBarRef}>{previewBar}</div>
       </section>
       {timeline !== undefined ? (
         timeline

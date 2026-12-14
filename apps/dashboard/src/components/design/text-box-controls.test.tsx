@@ -25,14 +25,19 @@ afterEach(async () => {
   document.body.innerHTML = ''
 })
 
-async function renderTextSection(look: AlertLook, set = vi.fn(), ruleMode = false) {
+async function renderTextSection(
+  look: AlertLook,
+  set = vi.fn(),
+  ruleMode = false,
+  advanced = false,
+) {
   root = createRoot(host)
   await act(async () =>
     root!.render(
       <TextSection
         look={look}
         set={set}
-        advanced={false}
+        advanced={advanced}
         ev="follow"
         media={[]}
         onUploaded={vi.fn()}
@@ -153,5 +158,33 @@ describe('Alert Text section: Text width & Lines controls', () => {
     expect(groupLabels.some((name) => /lines/i.test(name))).toBe(false)
     expect(host.querySelector('[role="radiogroup"][aria-label="Text width"]')).toBeTruthy()
     expect(host.querySelector('[role="radiogroup"][aria-label="Lines"]')).toBeTruthy()
+  })
+
+  it('replaces S/M/L/XL and Exact size with always-shown Font size (16-120 px) and keeps Weight in advanced', async () => {
+    const def = baseLook()
+    await renderTextSection(def, vi.fn(), false, false)
+
+    // S/M/L/XL segmented control and Exact size label are gone
+    expect(host.querySelector('[role="radiogroup"][aria-label="Size"]')).toBeNull()
+    const labelsNoAdv = [...host.querySelectorAll('label')].map((el) => el.textContent?.trim())
+    expect(labelsNoAdv).toContain('Font size')
+    expect(labelsNoAdv).not.toContain('Exact size')
+    expect(labelsNoAdv).not.toContain('Weight')
+
+    const sizeSlider = host.querySelector<HTMLInputElement>('input[type="range"]')!
+    expect(sizeSlider.min).toBe('16')
+    expect(sizeSlider.max).toBe('120')
+    const sizeBox = host.querySelector<HTMLInputElement>('input[aria-label="Font size value"]')!
+    expect(sizeBox).toBeTruthy()
+    expect(sizeBox.value).toBe(String(def.font.size))
+    expect(sizeBox.nextElementSibling?.textContent?.trim()).toBe('px')
+
+    // Weight stays in advanced
+    await act(async () => root!.unmount())
+    await renderTextSection(def, vi.fn(), false, true)
+    const labelsAdv = [...host.querySelectorAll('label')].map((el) => el.textContent?.trim())
+    expect(labelsAdv).toContain('Font size')
+    expect(labelsAdv).toContain('Weight')
+    expect(labelsAdv).not.toContain('Exact size')
   })
 })

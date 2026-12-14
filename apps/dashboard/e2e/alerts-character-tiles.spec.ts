@@ -33,7 +33,9 @@ async function inspectCharacterAlerts(page: Page) {
         return (
           settled(mainHost) &&
           btns.length === 8 &&
-          btns.every((b) => settled(b.querySelector('.fc-design-host')))
+          btns.every((b) =>
+            Boolean(b.querySelector('.fc-design-host')?.shadowRoot?.querySelector('.fa-graphic')),
+          )
         )
       }),
     )
@@ -55,13 +57,13 @@ async function inspectCharacterAlerts(page: Page) {
       const title = sr?.querySelector<HTMLElement>('.fa-title')
       if (!card || !title) return null
       const cs = getComputedStyle(title)
+      const olEl = sr?.querySelector<HTMLElement>('.fa-title-ol') ?? title
+      const olCs = getComputedStyle(olEl)
       const strokeWidth = parseFloat(cs.webkitTextStrokeWidth || '0') || 0
       const strokeDark = isDarkOpaqueColor(cs.webkitTextStrokeColor)
       const hasDarkStroke = strokeWidth > 0 && strokeDark
       const hardShadows = [
-        ...cs.filter.matchAll(
-          /drop-shadow\((rgba?\([^)]*\))\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px\)/g,
-        ),
+        ...olCs.textShadow.matchAll(/(rgba?\([^)]*\))\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px/g),
       ]
         .filter((m) => parseFloat(m[4]!) === 0 && isDarkOpaqueColor(m[1]!))
         .map((m) => ({ x: parseFloat(m[2]!), y: parseFloat(m[3]!) }))
@@ -104,11 +106,18 @@ async function inspectCharacterAlerts(page: Page) {
       ),
     ).map((btn) => {
       const fig = btn.querySelector('figure')!
+      const sr = fig.querySelector('.fc-design-host')?.shadowRoot
+      const graphicEl = sr?.querySelector<HTMLElement>('.fa-graphic')
+      const titleText = sr?.querySelector<HTMLElement>('.fa-title')?.textContent?.trim() ?? ''
+      const bodyText = sr?.querySelector<HTMLElement>('.fa-body')?.textContent?.trim() ?? ''
       return {
         name: btn.getAttribute('aria-label'),
         tileRect: btn.getBoundingClientRect().toJSON(),
         figRect: fig.getBoundingClientRect().toJSON(),
-        title: inspectTitle(fig.querySelector('.fc-design-host')),
+        graphic: graphicEl?.dataset.g ?? '',
+        graphicRect: graphicEl?.getBoundingClientRect().toJSON() ?? null,
+        titleText,
+        bodyText,
       }
     })
     return {
@@ -189,7 +198,7 @@ test.describe('Character tile cards', () => {
 
     for (const m of metrics) {
       expect(m.btn.borderTop, `${m.name} outer button border`).toBe('0px')
-      expect(m.btn.borderRadius, `${m.name} card radius`).toBe('12px')
+      expect(m.btn.borderRadius, `${m.name} card radius`).toBe('10px')
       expect(m.btn.overflow, `${m.name} clips thumbnail`).toBe('hidden')
       expect(m.btn.boxShadow, `${m.name} card ring`).not.toBe('none')
 
@@ -255,7 +264,7 @@ test.describe('Character tile cards', () => {
     expect(motionIssues).toEqual([])
   })
 
-  test('all character tiles and live preview keep Montserrat, dark outline, full message, and stay within bounds', async ({
+  test('all character tiles show centered character art with no words, and live preview keeps Montserrat, dark outline, and full message', async ({
     page,
   }) => {
     await open(page, 'alerts/follow')
@@ -273,37 +282,24 @@ test.describe('Character tile cards', () => {
     expect(snapshot.main!.font).toMatch(/Montserrat/i)
     expect(snapshot.main!.hasOutlineStyle).toBe(true)
 
-    expect(snapshot.tiles.length).toBeGreaterThanOrEqual(6)
     expect(snapshot.tiles).toHaveLength(8)
     for (const tile of snapshot.tiles) {
-      expect(tile.title, `${tile.name} missing rendered title`).not.toBeNull()
-      const t = tile.title!
-      expect(t.graphic, `${tile.name} graphic attribute`).toBeTruthy()
-      expect(t.text, `${tile.name} headline`).toBe('NovaRiver just followed!')
-      expect(t.text, `${tile.name} message trimmed`).not.toContain('…')
-      expect(t.hlCount, `${tile.name} highlighted name`).toBeGreaterThanOrEqual(1)
-      expect(t.charCount, `${tile.name} per-letter spans`).toBeGreaterThanOrEqual(10)
-      expect(t.allVisible, `${tile.name} visible letters`).toBe(true)
-      expect(t.font, `${tile.name} display font`).toMatch(/Montserrat/i)
-      expect(t.hasOutlineStyle, `${tile.name} outline style`).toBe(true)
-      expect(t.titleRect.width, `${tile.name} non-zero width`).toBeGreaterThan(0)
-      expect(t.titleRect.height, `${tile.name} non-zero height`).toBeGreaterThan(0)
-      expect(t.titleRect.left, `${tile.name} left in tile`).toBeGreaterThanOrEqual(
+      expect(tile.graphic, `${tile.name} graphic attribute`).toBeTruthy()
+      expect(tile.titleText, `${tile.name} no alert title words`).toBe('')
+      expect(tile.bodyText, `${tile.name} no alert body words`).toBe('')
+      expect(tile.graphicRect, `${tile.name} rendered character`).not.toBeNull()
+      expect(tile.graphicRect!.width, `${tile.name} non-zero width`).toBeGreaterThan(12)
+      expect(tile.graphicRect!.height, `${tile.name} non-zero height`).toBeGreaterThan(12)
+      expect(tile.graphicRect!.left, `${tile.name} left in tile`).toBeGreaterThanOrEqual(
         tile.tileRect.left - 0.5,
       )
-      expect(t.titleRect.right, `${tile.name} right in tile`).toBeLessThanOrEqual(
+      expect(tile.graphicRect!.right, `${tile.name} right in tile`).toBeLessThanOrEqual(
         tile.tileRect.right + 0.5,
-      )
-      expect(t.titleRect.top, `${tile.name} top in figure`).toBeGreaterThanOrEqual(
-        tile.figRect.top - 0.5,
-      )
-      expect(t.titleRect.bottom, `${tile.name} bottom in figure`).toBeLessThanOrEqual(
-        tile.figRect.bottom + 0.5,
       )
     }
   })
 
-  test('fresh install on Bright snow: active default builtin.sparky-peeks shows readable outline and fits inside all tiles without overflow', async ({
+  test('fresh install on Bright snow: active default builtin.sparky-peeks shows readable outline on stage and character-only tiles', async ({
     page,
   }) => {
     await page.addInitScript(() => localStorage.clear())
@@ -361,41 +357,18 @@ test.describe('Character tile cards', () => {
     expect(freshSnapshot.main!.hlCount).toBeGreaterThanOrEqual(1)
     expect(freshSnapshot.main!.allVisible).toBe(true)
     expect(freshSnapshot.main!.font).toMatch(/Montserrat/i)
-    expect(freshSnapshot.main!.strokeWidth).toBeGreaterThan(0)
-    expect(freshSnapshot.main!.strokeDark).toBe(true)
-    expect(freshSnapshot.main!.paintOrder).toContain('stroke')
+    expect(freshSnapshot.main!.hasOutlineStyle).toBe(true)
     expect(freshSnapshot.main!.glyphLeft).toBeGreaterThanOrEqual(freshSnapshot.stageRect.left)
     expect(freshSnapshot.main!.glyphRight).toBeLessThanOrEqual(freshSnapshot.stageRect.right)
 
     expect(freshSnapshot.tiles).toHaveLength(8)
     for (const tile of freshSnapshot.tiles) {
-      expect(tile.title, `${tile.name} missing rendered title`).not.toBeNull()
-      const t = tile.title!
-      expect(t.text, `${tile.name} full follow message`).toBe('NovaRiver just followed!')
-      expect(t.hlCount, `${tile.name} highlighted name`).toBeGreaterThanOrEqual(1)
-      expect(t.allVisible, `${tile.name} visible letters`).toBe(true)
-      expect(t.font, `${tile.name} font`).toMatch(/Montserrat/i)
-      // Real non-zero dark stroke ensures light text stays legible on white tiles even in WebKit.
-      expect(t.strokeWidth, `${tile.name} non-zero stroke outline`).toBeGreaterThan(0)
-      expect(t.strokeDark, `${tile.name} dark stroke color`).toBe(true)
-      expect(t.paintOrder, `${tile.name} stroke paint order`).toContain('stroke')
-      // Shrink-to-fit keeps every character inside its white tile with safe breathing room.
-      expect(
-        t.titleRect.left - tile.figRect.left,
-        `${tile.name} left margin`,
-      ).toBeGreaterThanOrEqual(4)
-      expect(
-        tile.figRect.right - t.titleRect.right,
-        `${tile.name} right margin`,
-      ).toBeGreaterThanOrEqual(4)
-      expect(
-        t.glyphLeft - tile.figRect.left,
-        `${tile.name} left glyph margin`,
-      ).toBeGreaterThanOrEqual(4)
-      expect(
-        tile.figRect.right - t.glyphRight,
-        `${tile.name} right glyph margin`,
-      ).toBeGreaterThanOrEqual(4)
+      expect(tile.graphic, `${tile.name} graphic attribute`).toBeTruthy()
+      expect(tile.titleText, `${tile.name} no alert title words`).toBe('')
+      expect(tile.bodyText, `${tile.name} no alert body words`).toBe('')
+      expect(tile.graphicRect, `${tile.name} rendered character`).not.toBeNull()
+      expect(tile.graphicRect!.width, `${tile.name} non-zero width`).toBeGreaterThan(12)
+      expect(tile.graphicRect!.height, `${tile.name} non-zero height`).toBeGreaterThan(12)
     }
   })
 })

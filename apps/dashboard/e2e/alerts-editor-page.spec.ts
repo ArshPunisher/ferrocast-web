@@ -33,9 +33,41 @@ test.describe('Alerts page = the A2 editor', () => {
       await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
     await expect(page.getByRole('group', { name: 'Preview mode' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Send to stream' })).toBeVisible()
-    await expect(page.getByRole('button', { name: /^Clear queue/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^More test options/ })).toBeVisible()
+    await page.getByRole('button', { name: /^More test options/ }).click()
+    await expect(page.getByRole('menuitem', { name: /^Clear queue/ })).toBeVisible()
+    await page.keyboard.press('Escape')
     // Every listed event has a switch.
     await expect(events(page).getByRole('switch')).toHaveCount(12)
+  })
+
+  test('Advanced tab shows only one Custom CSS box at a time without losing either CSS', async ({
+    page,
+  }) => {
+    await open(page, 'alerts')
+    await page.getByRole('tab', { name: 'Advanced' }).click()
+    const pane = page.getByRole('tabpanel')
+    const designCss = pane.getByLabel('Custom CSS', { exact: true })
+    await expect(designCss).toHaveCount(1)
+    await designCss.fill('.fa-title { color: gold; }')
+    // Turning custom code on hides design Custom CSS and shows the custom code CSS box.
+    await pane.getByRole('switch', { name: 'Use custom HTML & CSS' }).click()
+    const customCss = pane.getByLabel('Custom CSS', { exact: true })
+    await expect(customCss).toHaveCount(1)
+    await expect(customCss).not.toHaveValue('.fa-title { color: gold; }')
+    await customCss.fill('.custom-title { color: cyan; }')
+    // Turning custom code back off restores design Custom CSS with its text intact.
+    await pane.getByRole('switch', { name: 'Use custom HTML & CSS' }).click()
+    await expect(pane.getByLabel('Custom CSS', { exact: true })).toHaveCount(1)
+    await expect(pane.getByLabel('Custom CSS', { exact: true })).toHaveValue(
+      '.fa-title { color: gold; }',
+    )
+    // Turning custom code back on restores the custom-code CSS with its text intact.
+    await pane.getByRole('switch', { name: 'Use custom HTML & CSS' }).click()
+    await expect(pane.getByLabel('Custom CSS', { exact: true })).toHaveCount(1)
+    await expect(pane.getByLabel('Custom CSS', { exact: true })).toHaveValue(
+      '.custom-title { color: cyan; }',
+    )
   })
 
   test('a switch under one platform sets that platform only; All platforms shows the mix', async ({
@@ -92,7 +124,8 @@ test.describe('Alerts page = the A2 editor', () => {
     await open(page, 'alerts')
     await page.getByRole('button', { name: 'Send to stream' }).click()
     await expect(page.getByText('Alert sent to stream.')).toBeVisible()
-    await page.getByRole('button', { name: /^Clear queue/ }).click()
+    await page.getByRole('button', { name: /^More test options/ }).click()
+    await page.getByRole('menuitem', { name: /^Clear queue/ }).click()
     await expect(page.getByText('Alert queue cleared.')).toBeVisible()
   })
 

@@ -2,7 +2,7 @@
 // rule's look and is written through the rules API, as it always was: when it is on, it replaces
 // the design for that event. Shown in the editor's Advanced tab for every event and custom rule.
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import {
   renderAlert,
   sample,
@@ -27,6 +27,7 @@ export function CustomCodeSection({
   onSave,
   drafts,
   onDraft,
+  designCss,
 }: {
   /** The rule that answers this event (none until its switch has been turned on once). */
   rule: AlertRule | null
@@ -40,19 +41,29 @@ export function CustomCodeSection({
    */
   drafts: ReadonlyMap<string, Variation>
   onDraft: (key: string, draft: Variation | null) => void
+  /** The normal design's Custom CSS section, shown only while custom code is off. */
+  designCss?: ReactNode | undefined
 }) {
   const [vid, setVid] = useState<string | null>(null)
   if (!rule)
     return (
-      <p className="m-0 text-[14.5px] text-text-3">
-        Custom code is written on this event&apos;s alert rule. Turn the event&apos;s switch on
-        first, so it has one.
-      </p>
+      <>
+        {designCss}
+        <p className="m-0 text-[14.5px] text-text-3">
+          Custom code is written on this event&apos;s alert rule. Turn the event&apos;s switch on
+          first, so it has one.
+        </p>
+      </>
     )
   const looks = rule.variations
   const shown = looks.find((x) => x.id === vid) ?? looks[0]
   if (!shown)
-    return <p className="m-0 text-[14.5px] text-text-3">This rule has no looks to add code to.</p>
+    return (
+      <>
+        {designCss}
+        <p className="m-0 text-[14.5px] text-text-3">This rule has no looks to add code to.</p>
+      </>
+    )
   return (
     <Inner
       // Another look or rule is another panel.
@@ -65,6 +76,7 @@ export function CustomCodeSection({
       platform={platform}
       busy={busy}
       onSave={onSave}
+      designCss={designCss}
       picker={
         looks.length > 1 ? (
           <label className="flex flex-col gap-1.5 text-[14.5px] font-semibold text-text">
@@ -92,6 +104,7 @@ function Inner({
   platform,
   busy,
   onSave,
+  designCss,
   picker,
 }: {
   rule: AlertRule
@@ -102,6 +115,7 @@ function Inner({
   platform: Platform
   busy: boolean
   onSave: (ruleId: string, variationId: string, patch: Partial<Variation>) => Promise<unknown>
+  designCss?: ReactNode | undefined
   picker: React.ReactNode
 }) {
   const draft = kept ?? saved
@@ -136,56 +150,62 @@ function Inner({
         : null,
     [draft, problem, event, rule],
   )
+  const customOn = draft.custom_enabled === true
   return (
-    <div className="flex flex-col gap-3" data-testid="custom-code-section">
-      <div className="flex flex-col gap-1">
-        <h3 className="m-0 text-[15px] font-semibold text-text">Custom code</h3>
-        <p className="m-0 text-[14px] text-text-3">
-          Custom code replaces the design for this event. It is saved on the alert rule, apart from
-          the design.
-        </p>
+    <>
+      {!customOn && designCss}
+      <div className="flex flex-col gap-3" data-testid="custom-code-section">
+        <div className="flex flex-col gap-1">
+          <h3 className="m-0 text-[15px] font-semibold text-text">Custom code</h3>
+          <p className="m-0 text-[14px] text-text-3">
+            Custom code replaces the design for this event. It is saved on the alert rule, apart
+            from the design.
+          </p>
+        </div>
+        {picker}
+        <CustomCodePanel v={draft} onChange={setDraft} />
+        {customOn && (
+          <div className="relative">
+            <AlertStage
+              alert={preview}
+              theme="molten"
+              label="Custom code preview"
+              controls={false}
+              emptyMessage={
+                problem ? `Preview paused: ${problem}` : 'Turn custom code on to preview it here.'
+              }
+            />
+          </div>
+        )}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={!dirty || busy}
+            onClick={() => onDraft(draftKey, null)}
+          >
+            Discard code changes
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            busy={busy}
+            disabled={!dirty || problem !== null}
+            onClick={() =>
+              void onSave(
+                rule.id,
+                saved.id,
+                Object.fromEntries(CODE_FIELDS.map((k) => [k, draft[k]])),
+              ).then((done) => {
+                // Saved: the draft is the saved code now. A refused save keeps it for another try.
+                if (done) onDraft(draftKey, null)
+              })
+            }
+          >
+            Save custom code
+          </Button>
+        </div>
       </div>
-      {picker}
-      <CustomCodePanel v={draft} onChange={setDraft} />
-      <div className="relative">
-        <AlertStage
-          alert={preview}
-          theme="molten"
-          label="Custom code preview"
-          controls={false}
-          emptyMessage={
-            problem ? `Preview paused: ${problem}` : 'Turn custom code on to preview it here.'
-          }
-        />
-      </div>
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={!dirty || busy}
-          onClick={() => onDraft(draftKey, null)}
-        >
-          Discard code changes
-        </Button>
-        <Button
-          size="sm"
-          variant="primary"
-          busy={busy}
-          disabled={!dirty || problem !== null}
-          onClick={() =>
-            void onSave(
-              rule.id,
-              saved.id,
-              Object.fromEntries(CODE_FIELDS.map((k) => [k, draft[k]])),
-            ).then((done) => {
-              // Saved: the draft is the saved code now. A refused save keeps it for another try.
-              if (done) onDraft(draftKey, null)
-            })
-          }
-        >
-          Save custom code
-        </Button>
-      </div>
-    </div>
+    </>
   )
 }

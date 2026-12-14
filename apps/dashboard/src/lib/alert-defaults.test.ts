@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { GRAPHIC_IDS, looksFor, type AlertDesign } from '@ferrocast/api'
+import { DEFAULT_READABLE_SHADOW, GRAPHIC_IDS, looksFor, type AlertDesign } from '@ferrocast/api'
 import { BUILTINS } from '@ferrocast/designs'
 import {
   characterDesign,
   defaultLook,
+  defaultLookFor,
   defaultSource,
   lookForCharacter,
   sameLook,
@@ -107,9 +108,22 @@ describe('alert defaults', () => {
     expect(next.colors.highlight).toBe('#12abcd')
     expect(next.media_size).toBe(burst.media_size)
     expect(next.outline).toBe(burst.outline)
+    expect(next.shadow).toBe('soft')
+    expect(next.shadow_style).toEqual(DEFAULT_READABLE_SHADOW)
     expect(next.colors).toEqual(burst.colors)
     expect(next.font).toEqual(burst.font)
-    expect(sameLook({ ...next, title: burst.title, body: burst.body }, burst)).toBe(true)
+    expect(
+      sameLook(
+        {
+          ...next,
+          title: burst.title,
+          body: burst.body,
+          shadow: burst.shadow,
+          shadow_style: burst.shadow_style,
+        },
+        burst,
+      ),
+    ).toBe(true)
   })
 
   it('returns null when only Sparky peeks is available offline for another character', () => {
@@ -123,5 +137,38 @@ describe('alert defaults', () => {
       '#000000'
     defaultLook(peeks, 'tip')!.colors.highlight = '#000000'
     expect(JSON.stringify(peeks)).toBe(before)
+  })
+
+  it('defaultLookFor matches raw built-ins without shadow_style and readable-shadow character picks with shadow_style', () => {
+    const burst = builtinAlerts.find((d) => d.id === 'builtin.spark-burst')!
+    const rawBurst = defaultLook(burst, 'follow')!
+    expect(rawBurst.shadow_style).toBeUndefined()
+
+    // Untouched legacy/raw look (no shadow_style) stays at default against raw target.
+    expect(defaultLookFor(burst, 'follow', rawBurst)).toEqual(rawBurst)
+    expect(sameLook(rawBurst, defaultLookFor(burst, 'follow', rawBurst)!)).toBe(true)
+
+    // Edited legacy look (no shadow_style) resets to raw built-in without adding shadow_style.
+    const editedLegacy = { ...rawBurst, outline: 7 }
+    const legacyReset = defaultLookFor(burst, 'follow', editedLegacy)!
+    expect(legacyReset).toEqual(rawBurst)
+    expect(legacyReset.shadow_style).toBeUndefined()
+    expect(sameLook(editedLegacy, legacyReset)).toBe(false)
+
+    // Untouched character pick (with DEFAULT_READABLE_SHADOW) is at default against readable target.
+    const picked = lookForCharacter('spark-burst', rawBurst, 'follow', builtinAlerts)!
+    const pickedTarget = defaultLookFor(burst, 'follow', picked)!
+    expect(pickedTarget.shadow).toBe('soft')
+    expect(pickedTarget.shadow_style).toEqual(DEFAULT_READABLE_SHADOW)
+    expect(sameLook(picked, pickedTarget)).toBe(true)
+
+    // Edited character pick (e.g. custom shadow_style or outline) is not at default and resets to readable target.
+    const editedShadow = {
+      ...picked,
+      shadow_style: { ...DEFAULT_READABLE_SHADOW, blur: 20 },
+    }
+    const editedTarget = defaultLookFor(burst, 'follow', editedShadow)!
+    expect(editedTarget.shadow_style).toEqual(DEFAULT_READABLE_SHADOW)
+    expect(sameLook(editedShadow, editedTarget)).toBe(false)
   })
 })

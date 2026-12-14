@@ -238,6 +238,10 @@ test.describe('editing (alerts-a1, alerts-editor-v2, alerts-chance)', () => {
   test('v2: the timeline sliders work from the keyboard', async ({ page }) => {
     await open(page, 'alerts')
     await pickEvent(page, /^Follow/)
+    await page
+      .getByTestId('motion-picks')
+      .getByRole('combobox', { name: 'Entrance' })
+      .selectOption('fade')
     for (const name of ['Entrance length', 'Exit length', 'Alert length']) {
       const slider = page.getByRole('slider', { name })
       const before = Number(await slider.getAttribute('aria-valuenow'))
@@ -351,7 +355,7 @@ test.describe('layout (alerts-a1, alerts-editor-2, alerts-layout-u4)', () => {
       await open(page, 'alerts')
       await pickEvent(page, /^Follow/)
       await settled(page)
-      for (const name of ['Send to stream', 'Clear queue']) {
+      for (const name of ['Send to stream', 'More test options']) {
         await expect(page.getByRole('button', { name: new RegExp(`^${name}`) })).toBeInViewport({
           ratio: 1,
         })
@@ -400,10 +404,10 @@ test.describe('layout (alerts-a1, alerts-editor-2, alerts-layout-u4)', () => {
       await expect(b).toBeInViewport({ ratio: 1 })
       expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(36)
     }
-    for (const name of ['Send to stream', 'Clear queue']) {
+    for (const name of ['Send to stream', 'More test options']) {
       const b = page.getByRole('button', { name: new RegExp(`^${name}`) })
       await b.scrollIntoViewIfNeeded()
-      expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(36)
+      expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(40)
     }
     for (const name of ['Backdrop white', 'More backdrops', 'Mute preview', 'Replay']) {
       const b = page.getByRole('button', { name: new RegExp(`^${name}`) })
@@ -464,7 +468,8 @@ test.describe('platforms, queue and empty rules (alerts-per-platform, alerts-a1)
     page,
   }) => {
     await open(page, 'alerts')
-    await page.getByRole('button', { name: /^Clear queue/ }).click()
+    await page.getByRole('button', { name: /^More test options/ }).click()
+    await page.getByRole('menuitem', { name: /^Clear queue/ }).click()
     const readQueue = async () =>
       demo<{ playing: unknown; waiting: unknown[] }>(
         page,
@@ -488,7 +493,16 @@ test.describe('platforms, queue and empty rules (alerts-per-platform, alerts-a1)
     await expect.poll(async () => (await readQueue()).playing).not.toEqual(before.playing)
     await page.getByRole('button', { name: 'Send to stream' }).click()
     await expect.poll(async () => (await readQueue()).waiting.length).toBeGreaterThanOrEqual(1)
-    await page.getByRole('button', { name: /^Clear queue/ }).click()
+    const waitingCount = (await readQueue()).waiting.length
+    const moreBtn = page.getByRole('button', {
+      name: `More test options (${waitingCount} in queue)`,
+    })
+    await expect(moreBtn).toBeVisible()
+    await expect(moreBtn).toHaveText(String(waitingCount))
+    await moreBtn.click()
+    const clearItem = page.getByRole('menuitem', { name: `Clear queue (${waitingCount})` })
+    await expect(clearItem).toBeVisible()
+    await clearItem.click()
     await expect.poll(async () => (await readQueue()).waiting.length).toBe(0)
   })
 

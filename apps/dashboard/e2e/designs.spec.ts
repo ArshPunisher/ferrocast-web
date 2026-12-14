@@ -3,7 +3,7 @@
 // mode with the real built-in catalogue.
 
 import { expect, test, type Page } from '@playwright/test'
-import { open } from './helpers'
+import { open, tabKey } from './helpers'
 
 /** Elements inside any open shadow root (the overlay renderer draws alerts there). */
 async function deepCount(page: Page, selector: string): Promise<number> {
@@ -503,10 +503,10 @@ test.describe('Designs cards, keyboard', () => {
       .first()
       .getByRole('button', { name: /^Customise/ })
     // The card's control covers the whole card; its ring is drawn inside it.
-    await page.keyboard.press('Tab')
+    await page.keyboard.press(tabKey(page))
     // Reach the card's button by keyboard (the Tab order is: filters, then each card).
     for (let i = 0; i < 60 && !(await button.evaluate((b) => b === document.activeElement)); i++)
-      await page.keyboard.press('Tab')
+      await page.keyboard.press(tabKey(page))
     await expect(button).toBeFocused()
     const shadow = await button.evaluate((b) => getComputedStyle(b).boxShadow)
     expect(shadow).not.toBe('none')

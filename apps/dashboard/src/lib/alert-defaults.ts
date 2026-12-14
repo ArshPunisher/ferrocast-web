@@ -4,7 +4,12 @@
 // a character are that built-in's look for the event on screen.
 
 import type { AlertDesign, AlertLook, Design, EventKey, GraphicId } from '@ferrocast/api'
-import { DEFAULT_TEXT_LINES, DEFAULT_TEXT_WIDTH, looksFor } from '@ferrocast/api'
+import {
+  DEFAULT_READABLE_SHADOW,
+  DEFAULT_TEXT_LINES,
+  DEFAULT_TEXT_WIDTH,
+  looksFor,
+} from '@ferrocast/api'
 import { sameJson } from './json-equal'
 
 /** The built-in alert that draws this character, if there is one in `builtinAlerts`. */
@@ -50,6 +55,26 @@ export function defaultLook(source: AlertDesign, ev: EventKey): AlertLook | null
   return look ? structuredClone(look) : null
 }
 
+/**
+ * The default look of `source` for `ev`, matching whether `current` carries `shadow_style`
+ * (character picks add the readable shadow; alerts saved before this version have none and
+ * stay on the raw built-in look).
+ */
+export function defaultLookFor(
+  source: AlertDesign,
+  ev: EventKey,
+  current: Pick<AlertLook, 'shadow_style'>,
+): AlertLook | null {
+  const raw = defaultLook(source, ev)
+  if (!raw) return null
+  if (!current.shadow_style || raw.shadow_style) return raw
+  return {
+    ...raw,
+    shadow: 'soft',
+    shadow_style: { ...DEFAULT_READABLE_SHADOW },
+  }
+}
+
 /** Whether two looks are the same, apart from the brand spot and omitted default text-box values. */
 export function sameLook(a: AlertLook, b: AlertLook): boolean {
   const canon = (l: AlertLook) => {
@@ -83,5 +108,7 @@ export function lookForCharacter(
     body: current.body,
     tts: current.tts,
     brand: current.brand,
+    shadow: 'soft',
+    shadow_style: { ...DEFAULT_READABLE_SHADOW },
   }
 }

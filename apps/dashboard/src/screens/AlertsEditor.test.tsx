@@ -490,6 +490,42 @@ describe('Alerts page: the event switches write the rules', () => {
     const resetBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Reset to default"]')!
     expect(resetBtn.title).toContain('Spark burst')
     expect(resetBtn.disabled).toBe(true)
+
+    // Picking another character from an untouched pick must not show the "has its own settings" toast.
+    const glow = host.querySelector<HTMLButtonElement>('button[data-character="spark-glow"]')!
+    await act(async () => glow.click())
+    expect(glow.getAttribute('aria-checked')).toBe('true')
+    expect(resetBtn.disabled).toBe(true)
+    expect(document.body.textContent).not.toContain('has its own settings')
+
+    // Editing outline enables Reset; resetting restores readable shadow (not raw shadow) on a character pick.
+    const outlineBox = host.querySelector<HTMLInputElement>('input[aria-label="Outline value"]')!
+    await act(async () => {
+      outlineBox.focus()
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      setter.call(outlineBox, '7')
+      outlineBox.dispatchEvent(new Event('input', { bubbles: true }))
+      outlineBox.blur()
+    })
+    expect(resetBtn.disabled).toBe(false)
+    await act(async () => resetBtn.click())
+    expect(resetBtn.disabled).toBe(true)
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="Blur value"]')).not.toBeNull()
+
+    // Editing a legacy design (saved without shadow_style) resets back to the raw look without shadow_style.
+    await act(async () => discardBtn().click())
+    expect(resetBtn.disabled).toBe(true)
+    await act(async () => {
+      outlineBox.focus()
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      setter.call(outlineBox, '7')
+      outlineBox.dispatchEvent(new Event('input', { bubbles: true }))
+      outlineBox.blur()
+    })
+    expect(resetBtn.disabled).toBe(false)
+    await act(async () => resetBtn.click())
+    expect(resetBtn.disabled).toBe(true)
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="Blur value"]')).toBeNull()
   })
 
   it('waits for activeAlertDesign in designId mode so live designs start with Live badge and Applied', async () => {
