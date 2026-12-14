@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  DEFAULT_READABLE_SHADOW,
   FERRODESIGN_FORMAT,
   FERRODESIGN_VERSION,
   FerroClient,
@@ -490,6 +491,14 @@ describe('built-in designs cloud store export', () => {
       const v5Exported = exportBuiltinPack(v5Alert)
       expect(v5Exported.item.schema_version).toBe(5)
       expect(v5Exported.item.abilities).toEqual(['design.v5', 'character.builtin.v1'])
+
+      v5Alert.content.events.follow!.variations[0]!.look.shadow_style = {
+        ...DEFAULT_READABLE_SHADOW,
+      }
+      expect(minAppVersionForBuiltin(v5Alert)).toBe('4.3.0')
+      const v6Exported = exportBuiltinPack(v5Alert)
+      expect(v6Exported.item.schema_version).toBe(6)
+      expect(v6Exported.item.abilities).toEqual(['design.v6', 'character.builtin.v1'])
     }
     expect(abilitiesForBuiltin(sample, 1)).toEqual(['design.v1'])
 

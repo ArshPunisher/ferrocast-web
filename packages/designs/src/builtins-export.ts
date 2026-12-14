@@ -50,13 +50,15 @@ const DEFAULT_PALETTE: readonly [string, string, string] = ['#101216', '#ffa424'
  * - `3`: `4.1.0` (`MAX_SCHEMA = 3`, 4.1 text entrances & `text_loop`)
  * - `4`: `4.1.2` (`MAX_SCHEMA = 4`, streamer alerts keeping built-in characters)
  * - `5`: `4.2.0` (`MAX_SCHEMA = 5`, alert `text_width` & `text_lines`)
+ * - `6`: `4.3.0` (`MAX_SCHEMA = 6`, alert `shadow_style`)
  */
-const SCHEMA_MIN_APP_VERSION: Readonly<Record<1 | 2 | 3 | 4 | 5, string>> = {
+const SCHEMA_MIN_APP_VERSION: Readonly<Record<DesignSchema, string>> = {
   1: '1.0.0',
   2: '4.0.0',
   3: '4.1.0',
   4: '4.1.2',
   5: '4.2.0',
+  6: '4.3.0',
 }
 
 export const OFFICIAL_CREATOR: StoreCreator = {

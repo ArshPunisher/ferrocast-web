@@ -330,6 +330,18 @@ describe('review fixes', () => {
     expect(back.anim.out_ms).toBe(450)
   })
 
+  it('switching from a zero-ms none entrance/exit to a simple animated one restores simple duration', () => {
+    const idlePreset = baseLook({
+      anim: { ...baseLook().anim, in: 'none', out: 'none', in_ms: 0, out_ms: 0 },
+    })
+    const next = withAnimChange(idlePreset, {
+      ...idlePreset,
+      anim: { ...idlePreset.anim, in: 'slide_left', out: 'fade' },
+    })
+    expect(next.anim.in_ms).toBe(650)
+    expect(next.anim.out_ms).toBe(450)
+  })
+
   it('refuses unknown names and a null motion block, like the engine', () => {
     const bad = [
       { ...DEFAULT_MOTION, idle: 'spin' },
@@ -394,5 +406,20 @@ describe('light sweeps are retired (owner rule)', () => {
   it('their names say what they now do', () => {
     expect(IN_INFO.flip_shine.desc).toMatch(/old looks only/i)
     expect(TEXT_INFO.shine.desc).toMatch(/old looks only/i)
+  })
+
+  it('F4: anim.in none always plans enter=0 and textAt=text_delay_ms even with stale in_ms or reduced motion', () => {
+    const l = baseLook({
+      anim: { in: 'none', out: 'none', text: 'none', in_ms: 650, out_ms: 450, text_delay_ms: 500 },
+    })
+    const p = motionPlan(l)
+    expect(p.enter).toBe(0)
+    expect(p.exit).toBe(0)
+    expect(p.textAt).toBe(500)
+
+    const pLow = motionPlan(l, { reduced: true })
+    expect(pLow.enter).toBe(0)
+    expect(pLow.exit).toBe(0)
+    expect(pLow.textAt).toBe(500)
   })
 })

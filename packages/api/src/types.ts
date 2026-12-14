@@ -1153,7 +1153,14 @@ export type BuiltinSound = 'none' | PlayableSound | LegacySound
 export type BrandSpot = 'corner' | 'divider' | 'watermark' | 'notch' | 'badge' | 'edge'
 export type TextWidth = 'narrow' | 'normal' | 'wide'
 export type TextLines = 1 | 2 | 3
-export type DesignSchema = 1 | 2 | 3 | 4 | 5
+export type DesignSchema = 1 | 2 | 3 | 4 | 5 | 6
+export interface ShadowStyle {
+  color: string
+  opacity: number
+  blur: number
+  distance: number
+  angle: number
+}
 /** Ferrocast's own drawn characters an alert look may show (`media.graphic`). */
 export type GraphicId =
   | 'spark-buddy'
@@ -1210,6 +1217,8 @@ export interface AlertLook {
   colors: { text: string; highlight: string; plate: string; accent: string; outline: string }
   plate: boolean
   shadow: ShadowKind
+  /** 4.3 (schema 6): custom shadow parameters (absent = use the preset in `shadow`). */
+  shadow_style?: ShadowStyle | undefined
   outline: number
   anim: {
     in: AlertIn
