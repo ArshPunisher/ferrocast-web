@@ -29,8 +29,10 @@ async function relay(page: Page, body: unknown | number | 'drop') {
 
 const usd = (page: Page) => page.locator('[data-region="usd"]')
 const inr = (page: Page) => page.locator('[data-region="inr"]')
-const toggle = (page: Page, name: string) =>
-  page.getByRole('group', { name: 'Billing region and currency' }).getByRole('button', { name })
+const toInr = (page: Page) => page.getByRole('button', { name: 'In India? Show rupee prices' })
+const toUsd = (page: Page) =>
+  page.getByRole('button', { name: 'Outside India? Show US dollar prices' })
+const yearly = (page: Page) => page.getByRole('button', { name: 'Yearly' })
 
 test('the built HTML has both prices, both gateways, the refund window and no old price', () => {
   const html = readFileSync(join(process.cwd(), 'dist-intl', 'pricing', 'index.html'), 'utf8')
@@ -61,7 +63,10 @@ test('without JavaScript both regions show, one under the other, and the buttons
   await page.goto('/pricing/')
   await expect(usd(page)).toBeVisible()
   await expect(inr(page)).toBeVisible()
-  await expect(page.getByRole('group', { name: 'Billing region and currency' })).toBeHidden()
+  for (const k of ['usd-monthly', 'usd-yearly', 'inr-monthly', 'inr-yearly'])
+    await expect(page.locator(`[data-live-price="${k}"]`)).toBeVisible()
+  await expect(page.locator('[data-region-switch]')).toBeHidden()
+  await expect(page.getByRole('group', { name: 'Billing period' })).toBeHidden()
   await expect(usd(page)).toContainText('US$13')
   await expect(inr(page)).toContainText('₹3,999')
   await ctx.close()
@@ -72,28 +77,28 @@ test('relay down: US dollars first, Paddle named, the switch still works, a plai
 }) => {
   await relay(page, 503)
   await page.goto('/pricing/')
-  await expect(toggle(page, 'Outside India (US$)')).toHaveAttribute('aria-pressed', 'true')
-  await expect(toggle(page, 'India (₹)')).toHaveAttribute('aria-pressed', 'false')
+  await expect(toInr(page)).toBeVisible()
   await expect(usd(page)).toBeVisible()
   await expect(inr(page)).toBeHidden()
   await expect(page.locator('[data-live-price="usd-monthly"]')).toHaveText('US$13')
   await expect(page.locator('[data-live-price="usd-yearly"]')).toHaveText('US$129')
-  await expect(usd(page)).toContainText('Paddle.com')
-  await expect(usd(page)).toContainText('Local VAT, GST or sales tax is added before you pay')
+  await expect(page.locator('.paying')).toContainText('Paddle.com')
+  await expect(page.locator('.paying')).toContainText(
+    'Local VAT, GST or sales tax is added before you pay',
+  )
   await expect(page.getByText('Showing standard prices.')).toBeVisible()
 
-  await toggle(page, 'India (₹)').click()
-  await expect(toggle(page, 'India (₹)')).toHaveAttribute('aria-pressed', 'true')
+  await toInr(page).click()
   await expect(inr(page)).toBeVisible()
   await expect(usd(page)).toBeHidden()
   await expect(page.locator('[data-live-price="inr-monthly"]')).toHaveText('₹399')
   await expect(page.locator('[data-live-price="inr-yearly"]')).toHaveText('₹3,999')
-  await expect(inr(page)).toContainText('Razorpay')
-  await expect(inr(page)).toContainText('TransformX')
+  await expect(page.locator('.paying')).toContainText('Razorpay')
+  await expect(page.locator('.paying')).toContainText('TransformX')
   await expect(page.locator('[data-region-status]')).toHaveText(
     'Showing India pricing in rupees, billed through Razorpay.',
   )
-  await toggle(page, 'Outside India (US$)').click()
+  await toUsd(page).click()
   await expect(page.locator('[data-region-status]')).toHaveText(
     'Showing international pricing in US dollars, billed through Paddle.com.',
   )
@@ -114,10 +119,9 @@ test('the relay suggests India: rupees open first, from the relay’s own number
     gateways: { razorpay: gw({ prices: { monthly: 39900, yearly: 399900 } }), paddle: gw() },
   })
   await page.goto('/pricing/')
-  await expect(toggle(page, 'India (₹)')).toHaveAttribute('aria-pressed', 'true')
   await expect(inr(page)).toBeVisible()
   await expect(usd(page)).toBeHidden()
-  await toggle(page, 'Outside India (US$)').click()
+  await toUsd(page).click()
   await expect(usd(page)).toBeVisible()
 })
 
@@ -142,10 +146,12 @@ test('a sale on one gateway shows the old price struck out, and only on that reg
   await expect(was).toContainText('Usually')
   await expect(was).toContainText('US$13')
   await expect(page.locator('[data-live-chip]')).toBeVisible()
+  await yearly(page).click()
+  await expect(page.locator('[data-live-price="usd-yearly"]')).toBeVisible()
   await expect(page.locator('[data-live-sale]')).toContainText('Launch week')
   // The savings line is for the usual price only.
   await expect(usd(page).locator('[data-static-only]')).toBeHidden()
-  await toggle(page, 'India (₹)').click()
+  await toInr(page).click()
   await expect(page.locator('[data-live-chip]')).toBeHidden()
   await expect(page.locator('[data-live-price="inr-monthly"]')).toHaveText('₹399')
   expect(
@@ -169,8 +175,8 @@ test('a visitor’s own choice is not undone when the relay answers late', async
     })
   })
   await page.goto('/pricing/')
-  await toggle(page, 'India (₹)').click()
-  await toggle(page, 'Outside India (US$)').click()
+  await toInr(page).click()
+  await toUsd(page).click()
   const answered = page.waitForResponse(`${RELAY_ORIGIN}/v1/pro/prices`)
   release()
   await answered
@@ -180,7 +186,6 @@ test('a visitor’s own choice is not undone when the relay answers late', async
   )
   await expect(page.locator('[data-live-failed]')).toBeHidden()
   await expect(usd(page)).toBeVisible()
-  await expect(toggle(page, 'Outside India (US$)')).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('keyboard: the switch is reachable and Space or Enter changes the region', async ({
@@ -188,24 +193,34 @@ test('keyboard: the switch is reachable and Space or Enter changes the region', 
 }) => {
   await relay(page, 503)
   await page.goto('/pricing/')
-  await toggle(page, 'India (₹)').focus()
+  await toInr(page).focus()
   await page.keyboard.press('Enter')
   await expect(inr(page)).toBeVisible()
-  await toggle(page, 'Outside India (US$)').focus()
+  // The same button turns into the way back, so the keyboard keeps its place.
+  await expect(toUsd(page)).toBeFocused()
   await page.keyboard.press('Space')
   await expect(usd(page)).toBeVisible()
+  await yearly(page).focus()
+  await page.keyboard.press('Enter')
+  await expect(yearly(page)).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('[data-live-price="usd-yearly"]')).toBeVisible()
+  await expect(page.locator('[data-live-price="usd-monthly"]')).toBeHidden()
+  await expect(usd(page)).toContainText('Saves US$27')
 })
 
 test('Pro says where to buy, and keeps its promise about tips', async ({ page }) => {
   await relay(page, 503)
   await page.goto('/pricing/')
-  await expect(page.locator('.plan-pro')).toContainText(
-    'Buy Pro in the Ferrocast app: Settings › Pro',
+  await expect(usd(page).getByRole('link', { name: 'Get Pro' })).toHaveAttribute(
+    'href',
+    '/login/?next=%2Fapp%2F%23%2Fplans',
   )
-  await expect(page.locator('.plan-pro')).toContainText(
-    'Tips themselves never pass through Ferrocast or our billing provider',
-  )
-  await expect(page.getByRole('link', { name: 'Paddle.com' }).first()).toHaveAttribute(
+  await expect(
+    page.getByText('Viewer tips go straight to the streamer, never through us'),
+  ).toBeVisible()
+  await page.getByText('Limits and details').click()
+  await expect(page.locator('.paying')).toContainText('in the Ferrocast app under Settings › Pro')
+  await expect(page.locator('.paying').getByRole('link', { name: 'Paddle.com' })).toHaveAttribute(
     'href',
     'https://www.paddle.com/legal/checkout-buyer-terms',
   )
@@ -217,11 +232,14 @@ test('at 375 px nothing scrolls sideways in either region and text stays 12 px o
   await relay(page, 503)
   await page.setViewportSize({ width: 375, height: 812 })
   await page.goto('/pricing/')
-  for (const name of ['Outside India (US$)', 'India (₹)']) {
-    await toggle(page, name).click()
+  await page.getByText('Limits and details').click()
+  for (const [name, next] of [
+    ['dollars', toInr],
+    ['rupees', toUsd],
+  ] as const) {
     const m = await page.evaluate(() => {
       const small: string[] = []
-      for (const el of document.querySelectorAll<HTMLElement>('.plan *')) {
+      for (const el of document.querySelectorAll<HTMLElement>('.plans *')) {
         const r = el.getBoundingClientRect()
         if (!r.width || !r.height || el.closest('.sr-only')) continue
         const own = [...el.childNodes].some((c) => c.nodeType === 3 && c.textContent?.trim())
@@ -232,8 +250,9 @@ test('at 375 px nothing scrolls sideways in either region and text stays 12 px o
     })
     expect(m.over, name).toBeLessThanOrEqual(0)
     expect(m.small, name).toEqual([])
-    const box = await toggle(page, name).boundingBox()
+    const box = await next(page).boundingBox()
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
+    await next(page).click()
   }
 })
 

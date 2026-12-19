@@ -15,9 +15,10 @@ const text = (path: string) =>
     .replace(/&#39;|&#x27;/g, "'")
     .replace(/\s+/g, ' ')
 
-/** The Pro column of the pricing page, and the Free one. */
+/** The Pro details of the pricing page, and what comes before them (the table and Free). */
 const columns = (html: string) => {
-  const i = html.indexOf('class="plan plan-pro')
+  const i = html.indexOf('class="plan-pro')
+  expect(i).toBeGreaterThan(0)
   return { free: html.slice(0, i), pro: html.slice(i) }
 }
 

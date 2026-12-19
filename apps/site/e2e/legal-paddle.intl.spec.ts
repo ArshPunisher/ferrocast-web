@@ -42,7 +42,7 @@ test('terms: Paddle is the Merchant of Record, with Paddle’s buyer terms linke
     COMPANY.address.postalCode,
   ])
     expect(t, f).toContain(f)
-  expect(t).toContain('6 December 2026')
+  expect(t).toContain('20 December 2026')
 })
 
 test('refunds: 14 days for both gateways, and nothing says 7 days any more', () => {

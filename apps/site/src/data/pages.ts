@@ -2,7 +2,7 @@
 // Open Graph image endpoint can render a card per page. Titles ≤ 60 characters,
 // descriptions 120 to 160 (checked by e2e/seo.spec.ts).
 
-import { INTERNATIONAL } from './flags'
+import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from './flags'
 
 export interface PageMeta {
   path: string
@@ -184,7 +184,7 @@ export const PAGES = {
   terms: p({
     path: '/terms/',
     title: 'Terms of service | Ferrocast',
-    description: INTERNATIONAL
+    description: INTL_CHECKOUT_OPEN
       ? 'Terms for the Ferrocast app, website and optional Pro plan from ClearCraft Labs: Razorpay in India, Paddle.com as Merchant of Record elsewhere.'
       : 'Terms for the Ferrocast app, website and optional Pro plan from ClearCraft Labs: what is free, what Pro adds, billing through Razorpay, and fair use.',
     ogTitle: 'Terms of service',
@@ -203,7 +203,7 @@ export const PAGES = {
   refunds: p({
     path: '/refunds/',
     title: 'Refund and cancellation policy | Ferrocast',
-    description: INTERNATIONAL
+    description: INTL_CHECKOUT_OPEN
       ? 'A 14-day refund on your first Ferrocast Pro payment, how to cancel, how refunds are paid through Razorpay or Paddle.com, and what happens to your data.'
       : 'A 14-day refund on your first Ferrocast Pro payment, how to cancel, how refunds are paid back through Razorpay, and what happens to your data.',
     ogTitle: 'Refunds and cancellation',

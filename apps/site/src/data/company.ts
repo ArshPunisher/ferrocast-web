@@ -52,8 +52,8 @@ export const COMPANY = {
   github: 'https://github.com/ArshPunisher/ferrocast',
   githubWeb: 'https://github.com/ArshPunisher/ferrocast-web',
   /** Date the legal pages were last changed. */
-  legalUpdated: '6 December 2026',
-  legalUpdatedIso: '2026-12-06',
+  legalUpdated: '20 December 2026',
+  legalUpdatedIso: '2026-12-20',
 } as const
 
 export type CompanyField = keyof typeof COMPANY
@@ -96,7 +96,7 @@ export const inr = (n: number): string =>
 
 /**
  * Pro pricing. India pays in rupees through Razorpay; everywhere else pays in US dollars
- * through Paddle.com, which adds local tax at checkout. The owner decided the dollar prices on
+ * plus local tax, once paying from abroad is on (src/data/flags.ts). The owner decided the dollar prices on
  * 28 November 2026. The live relay (`GET /v1/pro/prices`) can show a sale on top of these.
  */
 export const PRO = {
@@ -115,7 +115,10 @@ export const SAVES = {
   usd: PRO.monthlyUsd * 12 - PRO.yearlyUsd,
 } as const
 
-/** Paddle.com: online reseller and Merchant of Record for orders outside India. */
+/**
+ * Paddle.com: online reseller and Merchant of Record for orders outside India. Named on the site
+ * only while INTL_CHECKOUT_OPEN is on: until then nobody sells Pro abroad, so nobody is named.
+ */
 export const PADDLE = {
   name: 'Paddle.com',
   buyerTerms: 'https://www.paddle.com/legal/checkout-buyer-terms',

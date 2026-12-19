@@ -1,5 +1,17 @@
 # Status
 
+## 20 Dec 2026 (simpler pricing page, no seller named abroad, Razorpay Payment Pages)
+
+- **Pricing page rebuilt as one Free / Pro table** (owner's pick, design C): a Monthly / Yearly
+  switch, one line to swap rupees and US dollars, and everything else in a closed "Limits and
+  details". The limits still come from `e2e/promises.spec.ts`. Get Pro goes to
+  `/login/?next=/app/#/plans`, so sign-in ends on the plans page.
+- **No seller is named outside India while `INTL_CHECKOUT_OPEN` is off.** Paddle rejected the site
+  on 7 Dec, so pricing, FAQ, terms, refunds, privacy, checkout and the structured data say paying
+  from abroad is not on yet. The Paddle wording is still in the code behind that flag.
+- **Tips guide:** the Razorpay button opens Payment Pages. A Payment Link takes one customer only.
+- Not tried: Get Pro with a real sign-in and payment.
+
 ## 7 Dec 2026 (alerts round after the 4.1.2 hands-on, branch fix/alerts-1207)
 
 - **Words unreadable on white (owner 42):** the built-in character alerts have no box behind

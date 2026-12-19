@@ -3,7 +3,7 @@ import Legal from '../layouts/Legal.astro'
 import Address from '../components/Address.astro'
 import { PAGES } from '../data/pages'
 import { COMPANY, PADDLE, PRO, REFUND_DAYS, inr, taxNote, usd } from '../data/company'
-import { INTERNATIONAL } from '../data/flags'
+import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
 
 const monthly = inr(PRO.monthlyInr)
 const yearly = inr(PRO.yearlyInr)
@@ -72,9 +72,15 @@ const yearlyUsd = usd(PRO.yearlyUsd)
         {INTERNATIONAL ? (
           <li>
             <strong>Outside India:</strong> {monthlyUsd} a month or {yearlyUsd} a year, in US
-            dollars, plus VAT, GST or sales tax where it applies, worked out before you pay. These
-            orders are processed by {PADDLE.name}. See
-            <a href="#merchant-of-record">Merchant of Record</a>.
+            dollars, plus VAT, GST or sales tax where it applies, worked out before you pay.{' '}
+            {INTL_CHECKOUT_OPEN ? (
+              <>
+                These orders are processed by {PADDLE.name}. See{' '}
+                <a href="#merchant-of-record">Merchant of Record</a>.
+              </>
+            ) : (
+              'Paying from outside India is not on yet. Before it is, we will name the company that takes the payment here.'
+            )}
           </li>
         ) : (
           <li>Paying from outside India is not open yet. This page will say so here when it is.</li>
@@ -104,7 +110,7 @@ const yearlyUsd = usd(PRO.yearlyUsd)
     </li>
   </ul>
 
-  {INTERNATIONAL && (
+  {INTL_CHECKOUT_OPEN && (
     <>
       <h2 id="merchant-of-record">Merchant of Record (orders outside India)</h2>
       <p>
@@ -127,7 +133,7 @@ const yearlyUsd = usd(PRO.yearlyUsd)
   <h2 id="renewal">Automatic renewal and cancelling</h2>
   <ul>
     <li>Pro renews automatically every month or every year until you cancel.</li>
-    {INTERNATIONAL && (
+    {INTL_CHECKOUT_OPEN && (
       <li>
         <strong>Outside India:</strong> in the Ferrocast app on your PC, open Account and choose
         Manage billing (it opens Paddle’s customer portal), or use the link in your Paddle receipt
@@ -273,8 +279,8 @@ const yearlyUsd = usd(PRO.yearlyUsd)
   <p>
     Pro is a digital service, provided from India. It is activated on your Ferrocast account soon
     after a successful payment (if Pro does not show at once, refresh your account), and you get a
-    receipt by email from {INTERNATIONAL ? `Razorpay or ${PADDLE.name}` : 'Razorpay'}. Nothing is
-    shipped.
+    receipt by email from {INTL_CHECKOUT_OPEN ? `Razorpay or ${PADDLE.name}` : 'Razorpay'}. Nothing
+    is shipped.
   </p>
 
   <h2 id="closing">If we close a cloud service</h2>

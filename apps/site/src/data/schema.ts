@@ -1,7 +1,7 @@
 // JSON-LD builders shared by pages. Company facts the owner has not confirmed yet are
 // left out: search engines keep what they read, so only final values go in.
 import { COMPANY, PRO, SITE, confirmed } from './company'
-import { INTERNATIONAL } from './flags'
+import { INTL_CHECKOUT_OPEN } from './flags'
 
 const a = COMPANY.address
 
@@ -49,10 +49,10 @@ export const softwareApplication = {
   image: `${SITE.url}/og/home.png`,
   downloadUrl: `${SITE.url}/download/`,
   // The app is free; Pro adds the optional server-side extras: rupees in India, and US dollars
-  // elsewhere once selling outside India is on (src/data/flags.ts).
+  // elsewhere once international checkout is open (src/data/flags.ts).
   offers: [
     { '@type': 'Offer', name: 'Ferrocast', price: '0', priceCurrency: 'INR' },
-    ...(INTERNATIONAL
+    ...(INTL_CHECKOUT_OPEN
       ? [{ '@type': 'Offer', name: 'Ferrocast', price: '0', priceCurrency: 'USD' }]
       : []),
     {
@@ -69,8 +69,8 @@ export const softwareApplication = {
       priceCurrency: 'INR',
       url: `${SITE.url}/pricing/`,
     },
-    // Outside India: US dollars, plus tax, through Paddle.com. Only once that is on sale.
-    ...(INTERNATIONAL
+    // Outside India: US dollars, plus tax. Only once people there can really buy it.
+    ...(INTL_CHECKOUT_OPEN
       ? [
           {
             '@type': 'Offer',

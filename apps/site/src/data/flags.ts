@@ -3,13 +3,13 @@
  * live here in code, so a deploy never depends on a hosting dashboard setting.
  *
  * `INTERNATIONAL` is ON unless `PUBLIC_FC_INTERNATIONAL` is `0` or `false`. On: the US dollar
- * prices, Paddle.com as the Merchant of Record in the legal pages, the 14-day refund wording and
- * the /checkout/ page. Off: the India-only site (rupees through Razorpay), kept as a build the
+ * prices, the 14-day refund wording and the /checkout/ page. Off: the India-only site (rupees through Razorpay), kept as a build the
  * tests check so selling abroad can be switched off again.
  *
  * `INTL_CHECKOUT_OPEN` is OFF unless `PUBLIC_FC_INTL_CHECKOUT` is `1` or `true`. Until Paddle is
  * approved, the relay serves it and a live client token exists, an overseas buyer cannot pay, so
- * the pricing page, the FAQ and /checkout/ say "opens soon" and /checkout/ loads no Paddle.js.
+ * every page says paying from outside India is not on yet, no page names a seller abroad, and
+ * /checkout/ loads no Paddle.js. On: Paddle.com is named as the Merchant of Record.
  * Turning it on (one line here, or the env var) is the step that opens US$ buying.
  */
 function read(name: 'PUBLIC_FC_INTERNATIONAL' | 'PUBLIC_FC_INTL_CHECKOUT'): string | undefined {

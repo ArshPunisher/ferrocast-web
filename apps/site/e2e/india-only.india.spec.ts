@@ -69,9 +69,9 @@ test('pricing: a visitor sees one region, in rupees, with no switch', async ({ p
   await expect(page.locator('[data-region="inr"]')).toBeVisible()
   await expect(page.locator('[data-live-price="inr-monthly"]')).toHaveText('₹399')
   await expect(page.locator('[data-live-price="inr-yearly"]')).toHaveText('₹3,999')
-  await expect(page.getByRole('group', { name: 'Billing region and currency' })).toHaveCount(0)
+  await expect(page.locator('[data-region-switch]')).toHaveCount(0)
   // Free is shown in rupees too, not in dollars.
-  await expect(page.locator('.plan-free .price')).toContainText('₹0')
+  await expect(page.locator('.col-free .price')).toContainText('₹0')
 })
 
 test('pricing: the relay naming Paddle or a dollar price changes nothing on the page', async ({

@@ -3,11 +3,13 @@ import Legal from '../layouts/Legal.astro'
 import Address from '../components/Address.astro'
 import { PAGES } from '../data/pages'
 import { COMPANY, PADDLE, PRO, REFUND_DAYS, inr, taxNote, usd } from '../data/company'
-import { INTERNATIONAL } from '../data/flags'
+import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
 
-const intro = INTERNATIONAL
+const intro = INTL_CHECKOUT_OPEN
   ? 'The Ferrocast app is free, so this policy only applies to Ferrocast Pro subscriptions. In India they are billed in rupees through Razorpay. Everywhere else they are billed in US dollars through Paddle.com.'
-  : 'The Ferrocast app is free, so this policy only applies to Ferrocast Pro subscriptions. They are billed in rupees through Razorpay.'
+  : INTERNATIONAL
+    ? 'The Ferrocast app is free, so this policy only applies to Ferrocast Pro subscriptions. In India they are billed in rupees through Razorpay. Paying from outside India is not on yet; the same refund rules will apply there.'
+    : 'The Ferrocast app is free, so this policy only applies to Ferrocast Pro subscriptions. They are billed in rupees through Razorpay.'
 ---
 
 <Legal page={PAGES.refunds} h1="Refund and cancellation policy" intro={intro}>
@@ -15,8 +17,8 @@ const intro = INTERNATIONAL
   <p>
     Pro is a digital service, provided from India. It is activated on your Ferrocast account soon
     after a successful payment (if Pro does not show at once, refresh your account).{' '}
-    {INTERNATIONAL ? `Razorpay or ${PADDLE.name}` : 'Razorpay'} emails you a receipt. Nothing is
-    shipped.
+    {INTL_CHECKOUT_OPEN ? `Razorpay or ${PADDLE.name}` : 'Razorpay'} emails you a receipt. Nothing
+    is shipped.
   </p>
 
   <h2>Price</h2>
@@ -37,7 +39,7 @@ const intro = INTERNATIONAL
   <ul>
     <li>
       Pro renews automatically, every month or every year, until you cancel.{' '}
-      {INTERNATIONAL
+      {INTL_CHECKOUT_OPEN
         ? `In India you set up a recurring payment (an e-mandate) on your card or UPI through Razorpay. Outside India you pay by card or another method shown at checkout, and ${PADDLE.name} charges it again at each renewal.`
         : 'You set up a recurring payment (an e-mandate) on your card or UPI through Razorpay.'}
     </li>
@@ -50,7 +52,7 @@ const intro = INTERNATIONAL
 
   <h2 id="cancel">Cancelling</h2>
   <ul>
-    {INTERNATIONAL && (
+    {INTL_CHECKOUT_OPEN && (
       <li>
         <strong>Outside India:</strong> in the Ferrocast app on your PC, open Account and choose
         Manage billing, which opens Paddle’s customer portal. You can also use the link in your
@@ -63,7 +65,7 @@ const intro = INTERNATIONAL
       issuer.
     </li>
     <li>
-      {INTERNATIONAL ? 'In both cases you' : 'You'} can email
+      {INTL_CHECKOUT_OPEN ? 'In both cases you' : 'You'} can email
       <a href={`mailto:${COMPANY.billingEmail}`}>{COMPANY.billingEmail}</a> and we will cancel it
       for you.
     </li>
@@ -99,7 +101,7 @@ const intro = INTERNATIONAL
   <p>
     Monthly renewals after the first {REFUND_DAYS} days are not refunded, but you can cancel so they
     don’t renew. Nothing here limits rights you have under consumer law
-    {INTERNATIONAL ? (
+    {INTL_CHECKOUT_OPEN ? (
       <>
         , or under the{' '}
         <a href={PADDLE.buyerTerms} rel="noopener">
@@ -136,7 +138,7 @@ const intro = INTERNATIONAL
 
   <h2>How refunds are paid</h2>
   <ul>
-    {INTERNATIONAL && (
+    {INTL_CHECKOUT_OPEN && (
       <li>
         <strong>Outside India:</strong> {PADDLE.name} is the Merchant of Record, so it makes the
         refund, to the payment method you used. Banks and card issuers decide how fast it shows up,
@@ -159,7 +161,7 @@ const intro = INTERNATIONAL
 
   <h2>How to ask</h2>
   <ul>
-    {INTERNATIONAL && (
+    {INTL_CHECKOUT_OPEN && (
       <li>
         <strong>Outside India:</strong> email
         <a href={`mailto:${COMPANY.billingEmail}`}>{COMPANY.billingEmail}</a> with the email on your
