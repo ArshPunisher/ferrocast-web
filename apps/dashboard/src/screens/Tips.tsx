@@ -105,8 +105,8 @@ const GUIDES: Record<TipProviderKey, Guide> = {
     pageLabel: 'Your Razorpay page link',
     pageHint: 'A page where viewers pick the amount, on razorpay.me, pages.razorpay.com or rzp.io.',
     pagePlaceholder: 'https://razorpay.me/@yourname',
-    createUrl: 'https://dashboard.razorpay.com/app/paymentlinks',
-    createLabel: 'Open Payment Links',
+    createUrl: 'https://dashboard.razorpay.com/app/paymentpages',
+    createLabel: 'Open Payment Pages',
     fields:
       'Add a Name field and a Message field to your page, so alerts show who tipped and what they wrote.',
     fieldsTip:
