@@ -24,7 +24,7 @@ test('the mobile menu opens, traps nothing, and closes with Escape', async ({ pa
   await btn.click()
   await menu.getByRole('link', { name: 'Pricing' }).click()
   await expect(page).toHaveURL(/\/pricing\/$/)
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Free forever')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Free or Pro?')
 })
 
 test('form controls and tap targets are big enough', async ({ page }) => {
