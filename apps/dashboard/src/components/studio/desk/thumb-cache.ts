@@ -118,7 +118,14 @@ const CAMERA_KEYS = new Set(['device', 'video_device_id', 'device_id'])
 const SCREEN_KINDS = new Set(['screen_capture', 'monitor_capture', 'window_capture', 'xshm_input'])
 
 /** True when this option represents a screen, window, camera or capture card that can show a still. */
-export function isStillCapable(kind: string, optionKey: string): boolean {
+/** Linux on Wayland: the desktop's picker chooses, so there's nothing to show before. */
+const PICKER_CHOICES = new Set(['Pick a screen', 'Pick a window'])
+
+/** A choice the desktop's own picker makes (Linux on Wayland): it names no screen or window. */
+export const isPickerChoice = (label: string): boolean => PICKER_CHOICES.has(label)
+
+export function isStillCapable(kind: string, optionKey: string, label = ''): boolean {
+  if (isPickerChoice(label)) return false
   if (SCREEN_KINDS.has(kind) && CAPTURE_KEYS.has(optionKey)) return true
   if (CAMERA_KINDS.has(kind) && CAMERA_KEYS.has(optionKey)) return true
   return false

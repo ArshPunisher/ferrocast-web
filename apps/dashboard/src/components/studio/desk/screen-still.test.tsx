@@ -3,8 +3,14 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { ApiError, FerroClient, studioEngineApi, type FetchLike } from '@ferrocast/api'
 import { useLive } from '../../../lib/store'
+import { deviceTitle } from './add-source'
 import { ScreenStill, type StillState } from './screen-still'
-import { clearStillCache, fetchSourceStill, invalidateKindStills } from './thumb-cache'
+import {
+  clearStillCache,
+  fetchSourceStill,
+  invalidateKindStills,
+  isStillCapable,
+} from './thumb-cache'
 
 let roots: Root[] = []
 const activeObservers: MockObserver[] = []
@@ -100,6 +106,20 @@ const okJson = (image: string | null) =>
     status: 200,
     headers: { 'Content-Type': 'application/json' },
   })
+
+describe('picker choices (Linux on Wayland)', () => {
+  it('shows no still for a choice the desktop picker makes', () => {
+    expect(isStillCapable('xshm_input', 'screen', 'Pick a screen')).toBe(false)
+    expect(isStillCapable('window_capture', 'window', 'Pick a window')).toBe(false)
+    expect(isStillCapable('xshm_input', 'screen', 'Display 1 (1920x1080)')).toBe(true)
+  })
+
+  it('names the source after its kind, not the picker choice', () => {
+    expect(deviceTitle('Pick a screen')).toBeNull()
+    expect(deviceTitle('Pick a window')).toBeNull()
+    expect(deviceTitle('BenQ EW270Q: 2560x1440 @ 2560,0')).toBe('BenQ EW270Q')
+  })
+})
 
 describe('thumb-cache scheduler & caching', () => {
   it('caps concurrent still requests at 3 and drops aborted queued tasks before fetching', async () => {

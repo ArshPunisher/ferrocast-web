@@ -129,7 +129,7 @@ const SCREEN: Layout = {
       title: 'What to show',
       icon: Monitor,
       tone: ARC,
-      keys: ['monitor', 'screen', 'window', 'capture_cursor', 'cursor', 'show_cursor'],
+      keys: ['monitor', 'screen', 'window', 'capture_cursor', 'cursor', 'show_cursor', '@pick'],
     },
   ],
   words: {
@@ -483,6 +483,7 @@ function Special({
   if (what === '@sound') return <ItsSound name={name} opts={opts} values={values} />
   if (what === '@read') return <LastRead name={name} values={values} />
   if (what === '@page') return <PageCheck name={name} values={values} />
+  if (what === '@pick') return <PickAgain opts={opts} values={values} onChange={onChange} />
   return null
 }
 
@@ -679,6 +680,37 @@ function PageCheck({ name, values }: { name: string; values: EngineSettings }) {
         The page didn’t load{page.error ? ` (${page.error})` : ''}. Check the address.
       </span>
     </div>
+  )
+}
+
+/** A share number never used before (the time in seconds, above the last): one reused after an
+ *  undo would bring back the share picked under it instead of opening the picker. */
+export const nextShare = (last: number, now = Date.now()) =>
+  Math.max(last + 1, Math.floor(now / 1000))
+
+/** Linux on Wayland: the desktop's picker chose the screen once and it's kept; this asks it
+ *  again (the engine offers `ferrocast_share` only there, and counts it up into a new share). */
+export function PickAgain({
+  opts,
+  values,
+  onChange,
+}: {
+  opts: EngineOption[]
+  values: EngineSettings
+  onChange: (key: string, value: unknown) => void
+}) {
+  const share = opts.find((o) => o.key === 'ferrocast_share')
+  if (!share) return null
+  return (
+    <Prop label="Share">
+      <button
+        type="button"
+        onClick={() => onChange('ferrocast_share', nextShare(Number(valueOf(share, values)) || 0))}
+        className="fc-press inline-flex h-[26px] w-fit items-center gap-1.5 rounded-[5px] border border-line-strong px-2 text-[12px] font-semibold outline-none hover:bg-surface-3 focus-visible:shadow-[var(--fc-focus)]"
+      >
+        <Swap size={13} weight="bold" aria-hidden /> Pick again
+      </button>
+    </Prop>
   )
 }
 

@@ -9,6 +9,10 @@ export type Kind = 'mac' | 'windows' | 'appimage' | 'deb' | 'rpm'
 export const OS_NAME: Record<BetaOs, string> = { mac: 'macOS', windows: 'Windows', linux: 'Linux' }
 
 /** The file's own name, from its download URL. */
+/** The one-line Linux install: the AppImage in the home folder, with an apps menu entry. */
+export const LINUX_INSTALL =
+  'curl -fsSL https://raw.githubusercontent.com/ArshPunisher/ferrocast/main/packaging/linux/install.sh | sh'
+
 export const fileName = (url: string) => decodeURIComponent(url.split('/').pop() ?? '')
 
 export function kindOf(url: string): Kind | null {

@@ -8,7 +8,7 @@ import { PAGES } from '../data/pages'
 import { COMPANY, MS_STORE_URL, SITE } from '../data/company'
 import { webPage } from '../data/schema'
 import { betaAhead, latestStable } from '../data/releases'
-import { kindOf, thanksPath } from '../data/downloads'
+import { LINUX_INSTALL, kindOf, thanksPath } from '../data/downloads'
 
 const stable = await latestStable()
 const ahead = await betaAhead()
@@ -233,6 +233,14 @@ const filesFor = (os: string) => beta?.assets.filter((a) => a.os === os) ?? []
                     ))}
                   </p>
                 )}
+                {p.os === 'linux' && (
+                  <p class="more">
+                    Or in a terminal, with an apps menu entry:
+                    <code class="cmd" translate="no">
+                      {LINUX_INSTALL}
+                    </code>
+                  </p>
+                )}
               </>
             ) : (
               <span class="soon">
@@ -429,6 +437,19 @@ const filesFor = (os: string) => beta?.assets.filter((a) => a.os === os) ?? []
   }
   .more a {
     font-weight: 600;
+  }
+  .more .cmd {
+    display: block;
+    margin-top: 6px;
+    padding: 6px 10px;
+    font-family: var(--fc-font-mono);
+    font-size: 0.8125rem;
+    color: var(--fc-text);
+    background: var(--fc-surface-2);
+    border: 1px solid var(--fc-line);
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+    user-select: all;
   }
   .after {
     margin-top: 14px;

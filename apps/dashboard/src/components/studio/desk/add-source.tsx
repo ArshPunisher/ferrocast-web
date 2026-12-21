@@ -55,7 +55,7 @@ import { GuestInvites } from './guests'
 import { readAhead, useKindForm } from './kind-cache'
 import { OptionsForm } from './options'
 import { ScreenStill, type StillState } from './screen-still'
-import { invalidateKindStills, isStillCapable } from './thumb-cache'
+import { invalidateKindStills, isPickerChoice, isStillCapable } from './thumb-cache'
 
 export interface Choice {
   entry: KindEntry
@@ -139,6 +139,14 @@ export function pairedSound(video: string, sounds: readonly string[]): string | 
 const VIDEO_DEVICE = 'camera'
 
 /** A device named like a capture card brings its sound with it by default; a webcam does not. */
+/** A device choice as people know it ("BenQ EW270Q", not "BenQ EW270Q: 2560x1440 @ 2560,0"), or
+ * null for a choice the desktop's picker makes ("Pick a screen"), so the source keeps its kind's
+ * name. */
+export function deviceTitle(label: string | undefined): string | null {
+  if (label === undefined || isPickerChoice(label)) return null
+  return label.replace(/:\s*\d+x\d+(\s*@.*)?$/, '').trim()
+}
+
 export function looksLikeCaptureCard(deviceName: string | null): boolean {
   if (!deviceName) return false
   // Elgato also makes webcams (Facecam) and microphones (Wave) that have no card's sound.
@@ -1005,10 +1013,7 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
     !!c.entry.device && !c.entry.overlays && (!dev || dev.choices.every((l) => !l.trim()))
   // A screen is named as people know it ("BenQ EW270Q"), not with its size and place
   // ("BenQ EW270Q: 2560x1440 @ 2560,0").
-  const devName =
-    dev && device !== null
-      ? (dev.choices[device]?.replace(/:\s*\d+x\d+(\s*@.*)?$/, '').trim() ?? null)
-      : null
+  const devName = dev && device !== null ? deviceTitle(dev.choices[device]) : null
   const shownName =
     name ??
     freeName(
@@ -1475,7 +1480,7 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
             {dev.choices.map((label, i) => {
               if (!label.trim()) return null
               const on = device === i
-              const capable = isStillCapable(c.kind, dev.key)
+              const capable = isStillCapable(c.kind, dev.key, label)
               return (
                 <DeviceTile
                   key={`${i}-${String(dev.values[i])}-${label}`}
