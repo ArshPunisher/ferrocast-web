@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type EngineOption } from '@ferrocast/api'
 import { useLive } from '../../../lib/store'
 import { DeskProvider, type Desk } from './common'
-import { KindSettings, layoutOf } from './kind-settings'
+import { KindSettings, layoutOf, nextShare, PickAgain } from './kind-settings'
 import { RowLook } from './options'
 
 const opt = (
@@ -112,6 +112,45 @@ describe('settings laid out per kind (design A)', () => {
     const html = drawn('some_plugin_source', [opt('speed', 'Speed', 'int')], {})
     expect(html).toContain('>Settings<')
     expect(html).toContain('>Speed<')
+  })
+})
+
+describe('Pick again (Linux on Wayland)', () => {
+  const screen = [opt('screen', 'Screen', 'list'), opt('show_cursor', 'Show cursor', 'bool')]
+  const share = opt('ferrocast_share', 'Pick again', 'int', { visible: false })
+
+  it('never reuses a share number, even after an undo', () => {
+    expect(nextShare(0, 1_766_000_000_000)).toBe(1_766_000_000)
+    expect(nextShare(1_766_000_000, 1_766_000_000_000)).toBe(1_766_000_001)
+  })
+
+  it('shows only when the engine offers it', () => {
+    const draw = (opts: EngineOption[]) =>
+      renderToStaticMarkup(createElement(PickAgain, { opts, values: {}, onChange: () => {} }))
+    expect(draw(screen)).toBe('')
+    expect(draw([...screen, share])).toContain('Pick again')
+  })
+
+  it('counts the share up, so the picker opens again', async () => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const onChange = vi.fn()
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    await act(async () =>
+      root.render(
+        createElement(PickAgain, {
+          opts: [...screen, share],
+          values: { ferrocast_share: 2 },
+          onChange,
+        }),
+      ),
+    )
+    await act(async () => host.querySelector('button')?.click())
+    expect(onChange).toHaveBeenCalledWith('ferrocast_share', expect.any(Number))
+    expect(onChange.mock.calls[0]?.[1]).toBeGreaterThan(2)
+    await act(async () => root.unmount())
+    host.remove()
   })
 })
 
