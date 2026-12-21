@@ -34,6 +34,7 @@ export const LINUX: DocPage = {
         '**.rpm** for Fedora and similar: `sudo dnf install ./Ferrocast-<version>-1.x86_64.rpm`. On openSUSE use `zypper install`.',
       ],
       after: [
+        'Or install from a terminal, with an apps menu entry: `curl -fsSL https://raw.githubusercontent.com/ArshPunisher/ferrocast/main/packaging/linux/install.sh | sh`. To remove it, end the line with `sh -s -- --uninstall` instead of `sh`.',
         'Get the files from the [download page](/download/). Its release notes name Ubuntu 22.04 and Debian 12, and say it starts without a system tray. There is no Flatpak or Snap in the release files.',
       ],
     },
