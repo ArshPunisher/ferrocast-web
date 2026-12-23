@@ -1,9 +1,8 @@
-// The site as it ships: `pnpm build` with no environment variable. Selling outside India is on
-// in code (src/data/flags.ts), so the dollar prices and the 14-day refund are on the live pages a
-// payment provider's website review reads, and the India price through
-// Razorpay is still there. Nobody can pay from abroad yet, so the pages say that, name no seller, and
-// /checkout/ loads no Paddle.js and asks no server. The state after it opens is tested by the
-// *.intl.spec.ts files; the India-only site by india-only.india.spec.ts.
+// The site as it ships: `pnpm build` with no environment variable. Selling outside India via
+// Dodo Payments is on by default in src/data/flags.ts (`INTERNATIONAL` and `INTL_CHECKOUT_OPEN`),
+// so both US dollar prices and India rupee prices (Razorpay) are live, Dodo Payments is named as
+// the Merchant of Record across pricing/FAQ/legal pages, and the India-only site is tested by
+// india-only.india.spec.ts.
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './test'
@@ -18,10 +17,10 @@ const text = (path: string) =>
     .replace(/&#39;|&#x27;/g, "'")
     .replace(/\s+/g, ' ')
 
-test('the shipped defaults: selling abroad on, international checkout not open', () => {
+test('the shipped defaults: selling abroad and international checkout are both on', () => {
   // Fails if a build environment variable (or an edit to flags.ts) changes what ships.
   expect(INTERNATIONAL).toBe(true)
-  expect(INTL_CHECKOUT_OPEN).toBe(false)
+  expect(INTL_CHECKOUT_OPEN).toBe(true)
 })
 
 test('pricing: US$13 and US$129 plus tax, and the India rupee prices, in the HTML', () => {
@@ -43,22 +42,26 @@ test('pricing: US$13 and US$129 plus tax, and the India rupee prices, in the HTM
   expect(t).not.toMatch(/₹\s?199\b|₹1,999/)
 })
 
-test('pricing, FAQ, terms and refunds say paying from abroad is not on yet, and who to write to', () => {
+test('pricing, FAQ, terms, refunds and privacy name Dodo Payments and no page says not on yet', () => {
   const p = text('pricing')
-  expect(p).toContain('Paying from outside India is not on yet')
+  expect(p).toContain('Dodo Payments')
+  expect(p).toContain('Merchant of Record')
   expect(p).toContain('hello@clearcraftlabs.com')
   const f = text('faq')
-  expect(f).toContain('Paying from outside India is not on yet')
-  expect(text('terms')).toContain('Paying from outside India is not on yet')
-  expect(text('refunds')).toContain('Paying from outside India is not on yet')
-  expect(text('refunds')).toContain('Within 14 days of your first payment')
+  expect(f).toContain('Dodo Payments')
+  expect(f).toContain('Merchant of Record')
   expect(f).toContain('Outside India it is US$13 a month or US$129 a year')
+  expect(text('terms')).toContain('Dodo Payments')
+  expect(text('terms')).toContain('Merchant of Record')
+  expect(text('refunds')).toContain('Dodo Payments')
+  expect(text('refunds')).toContain('Within 14 days of your first payment')
+  expect(text('privacy')).toContain('Dodo Payments')
 })
 
-test('no page a visitor reads names a seller abroad, or says a checkout opens soon', () => {
+test('no visitor page names Paddle, or says checkout is not on yet / opens soon', () => {
   const root = join(process.cwd(), 'dist')
   const pages = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(
-    (f) => f.endsWith('.html') && !/^app[\\/]/.test(f),
+    (f) => f.endsWith('.html') && !/^(app|checkout)[\\/]/.test(f),
   )
   expect(pages.length).toBeGreaterThan(10)
   const bad = pages.filter((f) => {
@@ -68,7 +71,7 @@ test('no page a visitor reads names a seller abroad, or says a checkout opens so
       /<script(?![^>]*ld\+json)[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g,
       ' ',
     )
-    return /paddle|merchant of record|opens soon/i.test(seen)
+    return /paddle|opens soon|not on yet|not open yet/i.test(seen)
   })
   expect(bad).toEqual([])
 })
@@ -83,35 +86,16 @@ test('Get Pro: sign-in sends the buyer on to the plans page, not just the dashbo
   expect(safeNext('/app/#/plans')).toBe('/app/#/plans')
 })
 
-test('the structured data offers Pro only where it can be bought: rupees, not US dollars yet', () => {
+test('the structured data offers Pro in both rupees and US dollars', () => {
   const all = [...html('').matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
     .map((m) => m[1] ?? '')
     .join('\n')
-  expect(all).not.toContain('"USD"')
+  expect(all).toContain('"USD"')
   expect(all).toContain('"INR"')
 })
 
-test('/checkout/ says it is not on yet: no Paddle.js, no relay call, an id in the address is left alone', async ({
-  page,
-}) => {
-  const asked: string[] = []
-  page.on('request', (r) => {
-    if (!/^https?:\/\/localhost[:/]/.test(r.url())) asked.push(r.url())
-  })
-  const ptxn = 'txn_01hxxxxxxxxxxxxxxxxxxxxxxx'
-  await page.goto(`/checkout/?_ptxn=${ptxn}`)
-  await expect(
-    page.getByRole('heading', { name: 'Paying from outside India is not on yet' }),
-  ).toBeVisible()
-  await expect(
-    page.locator('#main').getByRole('link', { name: 'hello@clearcraftlabs.com' }),
-  ).toBeVisible()
-  await expect(page.locator('#main').getByRole('link', { name: 'View Pro pricing' })).toBeVisible()
-  // Only the "soon" block is shown, never an error block.
-  await expect(page.locator('[data-state]:not([hidden])')).toHaveCount(1)
-  await expect(page.locator('[role="alert"]:visible')).toHaveCount(0)
-  expect(html('checkout')).not.toMatch(/cdn\.paddle\.com|sandbox-cdn/)
-  expect(asked).toEqual([])
+test('/checkout/ fallback page is armed when international checkout is on', () => {
+  expect(html('checkout')).toContain('data-open="1"')
 })
 
 test('pricing: a visitor outside India starts on US dollars, one in India on rupees', async ({
@@ -131,12 +115,8 @@ test('pricing: a visitor outside India starts on US dollars, one in India on rup
     const other =
       region === 'usd' ? 'In India? Show rupee prices' : 'Outside India? Show US dollar prices'
     const buy = page.locator(`[data-region="${region}"] a`)
-    // Nobody can pay from abroad yet, so that button writes to us instead of opening a checkout.
-    await expect(buy).toHaveText(region === 'usd' ? 'Tell me when' : 'Get Pro')
-    await expect(buy).toHaveAttribute(
-      'href',
-      region === 'usd' ? /^mailto:/ : '/login/?next=%2Fapp%2F%23%2Fplans',
-    )
+    await expect(buy).toHaveText('Get Pro')
+    await expect(buy).toHaveAttribute('href', '/login/?next=%2Fapp%2F%23%2Fplans')
     // A tick sits under its price, in the middle of its column.
     const off = await page.locator('.compare tbody td svg').evaluateAll((all) =>
       all.map((el) => {
