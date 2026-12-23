@@ -16,6 +16,26 @@ import { DesignStage } from './DesignStage'
 
 const STORE_ORIGIN_PREFIX = 'store:'
 
+/** True once the element has come near the screen: each thumbnail draws a full alert, and
+ * drawing them all when the dialog opens kept Safari (and the Mac app) busy for seconds. */
+function useNearView<T extends Element>() {
+  const ref = useRef<T>(null)
+  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined')
+  useEffect(() => {
+    const el = ref.current
+    if (near || !el) return
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setNear(true)
+      },
+      { rootMargin: '200px 0px' },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [near])
+  return [ref, near] as const
+}
+
 function titleFromSlug(slug: string): string {
   return slug
     .split(/[-_.]+/)
@@ -145,7 +165,8 @@ function DesignChoiceCard({
   onUse: (d: AlertDesign) => void
 }) {
   const titleId = useId()
-  const thumb = useMemo(() => previewAlert(design, ev), [design, ev])
+  const [thumbRef, near] = useNearView<HTMLDivElement>()
+  const thumb = useMemo(() => (near ? previewAlert(design, ev) : null), [near, design, ev])
   const origin = useMemo(() => alertDesignOrigin(design, themes), [design, themes])
 
   return (
@@ -159,7 +180,10 @@ function DesignChoiceCard({
           : 'border border-line hover:-translate-y-0.5 hover:border-line-strong hover:shadow-2 focus-within:-translate-y-0.5 focus-within:border-accent-text focus-within:shadow-2 active:scale-[0.99] motion-reduce:hover:translate-y-0 motion-reduce:focus-within:translate-y-0 motion-reduce:active:scale-100',
       )}
     >
-      <div className="aspect-video max-h-[140px] w-full overflow-hidden rounded-[9px] border border-line bg-surface-3">
+      <div
+        ref={thumbRef}
+        className="aspect-video max-h-[140px] w-full overflow-hidden rounded-[9px] border border-line bg-surface-3"
+      >
         {thumb ? (
           <DesignStage
             alert={thumb}
