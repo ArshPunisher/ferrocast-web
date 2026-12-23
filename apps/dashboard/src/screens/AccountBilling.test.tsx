@@ -38,6 +38,23 @@ const ready = () =>
   )
 
 describe('Account billing in the app', () => {
+  it('Dodo: opens the portal, names no Razorpay or Paddle, and shows Dodo receipts line', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    m = await mountDemo(<Account />, {
+      account: 'signed_in',
+      pro: { active: true, gateway: 'dodo' },
+    })
+    await ready()
+    expect(billing().textContent).toContain(
+      'Dodo Payments emails each receipt. Update your card or cancel in the billing portal.',
+    )
+    expect(billing().textContent).not.toMatch(/Razorpay|Paddle/)
+    await click(button(billing(), 'Manage billing'))
+    await waitFor(() => open.mock.calls.length === 1, 'portal opened')
+    expect(open.mock.calls[0]![0]).toBe('https://test.customer.dodopayments.com/demo-portal')
+    await waitFor(() => !!button(billing(), 'Open the billing page'), 'fallback link')
+  })
+
   it('Paddle: opens the portal overview, names no Razorpay, and shows a link if nothing opened', async () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
     m = await mountDemo(<Account />, {
@@ -96,7 +113,7 @@ describe('Account billing in the app', () => {
     })
     await ready()
     expect(billing().textContent).toContain('Each receipt is emailed to you.')
-    expect(billing().textContent).not.toMatch(/Razorpay|Paddle/)
+    expect(billing().textContent).not.toMatch(/Razorpay|Paddle|Dodo/)
   })
 
   it('past due: warns with the end date and opens the card page from Update payment method', async () => {
@@ -184,7 +201,7 @@ describe('Account billing in the app', () => {
     expect(billing().textContent).toContain('has no billing to manage')
     expect(button(billing(), 'Manage billing')).toBeNull()
     expect(button(billing(), 'Cancel renewal')).toBeNull()
-    expect(billing().textContent).not.toMatch(/Razorpay|Paddle/)
+    expect(billing().textContent).not.toMatch(/Razorpay|Paddle|Dodo/)
   })
 
   it('app past_due prefers access_until over expired current_end and never says Renews, and paused still exposes Manage billing', async () => {
@@ -1183,6 +1200,49 @@ describe('Account billing on the web', () => {
   const json = (status: number, b: unknown) =>
     new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } })
   beforeEach(() => resetAccount())
+
+  it('Manage billing calls the relay with the session and opens the Dodo portal', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    stub(account({ gateway: 'dodo', subscription_id: 'sub_01webdodo' }), {
+      '/r/v1/pro/manage-link': () =>
+        json(201, {
+          gateway: 'dodo',
+          url: 'https://customer.dodopayments.com/x',
+          urls: null,
+          expires_at: null,
+        }),
+    })
+    m = await mountDemo(<Account />, { account: 'signed_in' })
+    await ready()
+    expect(billing().textContent).toContain(
+      'Dodo Payments emails each receipt. Update your card or cancel in the billing portal.',
+    )
+    expect(billing().textContent).not.toContain('Manage billing from the Ferrocast app')
+    await click(button(billing(), 'Manage billing'))
+    await waitFor(() => open.mock.calls.length === 1, 'opened')
+    expect(open.mock.calls[0]![0]).toBe('https://customer.dodopayments.com/x')
+    const call = calls.find((c) => c.url.endsWith('/r/v1/pro/manage-link'))!
+    expect(call.method).toBe('POST')
+  })
+
+  it('Manage billing says the link was emailed when Dodo sent it to the buyer instead', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    stub(account({ gateway: 'dodo', subscription_id: 'sub_01webdodo' }), {
+      '/r/v1/pro/manage-link': () =>
+        json(202, { gateway: 'dodo', url: null, emailed: true, expires_at: null }),
+    })
+    m = await mountDemo(<Account />, { account: 'signed_in' })
+    await ready()
+    await click(button(billing(), 'Manage billing'))
+    await waitFor(
+      () =>
+        !!billing().textContent?.includes(
+          'We emailed a billing link to the address you paid with.',
+        ),
+      'emailed notice',
+    )
+    expect(open).not.toHaveBeenCalled()
+  })
 
   it('Manage billing calls the relay with the session and opens the Paddle portal', async () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null)

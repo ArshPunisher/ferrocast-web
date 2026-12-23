@@ -3,9 +3,9 @@
 // until Pro is restored, and Restore works with the demo's own subscription id.
 // Honest by default: no Pro feature exists yet, so `features` are all off. `DemoProSetup`
 // (`?pro=open|active&pro_features=on` in the dashboard) switches each part on for tests.
-// Two ways to pay, like the relay: Razorpay in ₹ (India) and Paddle in US$ (everywhere else).
-// By default the visitor is in India with both on; `country`, `legacy` and `paddle: false`
-// show the other cases.
+// Two ways to pay, like the relay: Razorpay in ₹ (India) and Dodo Payments in US$ (everywhere
+// else, with Paddle kept as fallback). By default the visitor is in India with Razorpay and Dodo
+// on; `country`, `legacy`, `dodo: false` and `paddle: true` show the other cases.
 
 import {
   NO_PRO_FEATURES,
@@ -22,6 +22,8 @@ import { NOT_MINE, clone, requireObj, type Routed } from './host'
 export const DEMO_PRO_SUBSCRIPTION = 'sub_DemoPro00001'
 /** The same, for a Paddle subscription (its ids look like `sub_01…`). */
 export const DEMO_PADDLE_SUBSCRIPTION = 'sub_01demopaddle00000001'
+/** The same, for a Dodo Payments subscription (its ids look like `sub_01…`). */
+export const DEMO_DODO_SUBSCRIPTION = 'sub_01demododo00000001'
 const USD_PRICES = { currency: 'USD' as const, monthly: 1_300, yearly: 12_900 }
 /** Redeem these in the demo: 14 days of free Pro, or 20% off the monthly plan. */
 export const DEMO_GRANT_CODE = 'DEMO-FREE'
@@ -48,11 +50,15 @@ export interface DemoProSetup {
   country?: string | null
   /** An older relay: no `gateways`, INR only, and Razorpay for every checkout. */
   legacy?: boolean
-  /** Paddle set up on the "relay" (default on). Off: US$ is not offered. */
+  /** Dodo Payments set up on the "relay" (default on). Off: US$ falls back to Paddle or off. */
+  dodo?: boolean
+  /** Dodo Payments refuses checkouts and portal links (502 `dodo_unavailable`). */
+  dodoDown?: boolean
+  /** Paddle set up on the "relay" (default off). */
   paddle?: boolean
   /** Paddle refuses checkouts and portal links (502 `paddle_unavailable`). */
   paddleDown?: boolean
-  /** Who bills the active subscription (`?pro=active&pro_gateway=paddle`). Default Razorpay. */
+  /** Who bills the active subscription (`?pro=active&pro_gateway=dodo|paddle`). Default Razorpay. */
   gateway?: ProGateway | 'none'
   /** The active subscription's renewal payment failed (Paddle retries; grace until `access_until`). */
   pastDue?: boolean
@@ -89,7 +95,9 @@ export class DemoPro {
   }
 
   private legacy = false
-  private paddleOn = true
+  private dodoOn = true
+  private dodoDown = false
+  private paddleOn = false
   private paddleDown = false
   private activeGateway: CheckoutGateway = 'razorpay'
 
@@ -97,7 +105,7 @@ export class DemoPro {
     this.setup(setup)
   }
 
-  /** The two ways to pay as the relay lists them (null for an older relay). */
+  /** The gateways as the relay lists them (null for an older relay). */
   private gateways(): ProGateways | null {
     if (this.legacy) return null
     return {
@@ -107,6 +115,14 @@ export class DemoPro {
         prices: this.state.prices,
         list_prices: this.state.list_prices ?? this.state.prices,
         sale: this.state.sale ?? null,
+      },
+      dodo: {
+        available: this.dodoOn,
+        currency: 'USD',
+        env: 'test',
+        prices: this.dodoOn ? { ...USD_PRICES } : null,
+        list_prices: this.dodoOn ? { ...USD_PRICES } : null,
+        sale: null,
       },
       paddle: {
         available: this.paddleOn,
@@ -120,15 +136,24 @@ export class DemoPro {
     }
   }
 
+  private recommendedForCountry(country: string | null): CheckoutGateway {
+    if (country === 'IN') return 'razorpay'
+    if (this.dodoOn) return 'dodo'
+    if (this.paddleOn) return 'paddle'
+    return 'razorpay'
+  }
+
   /** Switches the demo's Pro state (tests, `?pro=` in the dashboard). */
   setup(s: DemoProSetup): void {
     if (s.salesOpen !== undefined) this.state.sales_open = s.salesOpen
     if (s.legacy !== undefined) this.legacy = s.legacy
+    if (s.dodo !== undefined) this.dodoOn = s.dodo
+    if (s.dodoDown !== undefined) this.dodoDown = s.dodoDown
     if (s.paddle !== undefined) this.paddleOn = s.paddle
     if (s.paddleDown !== undefined) this.paddleDown = s.paddleDown
-    if (s.country !== undefined) {
-      this.state.country = s.country
-      this.state.recommended_gateway = s.country === 'IN' ? 'razorpay' : 'paddle'
+    if (s.country !== undefined) this.state.country = s.country
+    if (s.country !== undefined || s.dodo !== undefined || s.paddle !== undefined) {
+      this.state.recommended_gateway = this.recommendedForCountry(this.state.country ?? 'IN')
     }
     if (s.gateway && s.gateway !== 'none' && s.gateway !== 'comp') this.activeGateway = s.gateway
     if (s.sale) {
@@ -174,7 +199,11 @@ export class DemoPro {
     }
     if (s.active)
       this.activate(
-        this.activeGateway === 'paddle' ? DEMO_PADDLE_SUBSCRIPTION : DEMO_PRO_SUBSCRIPTION,
+        this.activeGateway === 'dodo'
+          ? DEMO_DODO_SUBSCRIPTION
+          : this.activeGateway === 'paddle'
+            ? DEMO_PADDLE_SUBSCRIPTION
+            : DEMO_PRO_SUBSCRIPTION,
         'monthly',
         this.activeGateway,
       )
@@ -226,7 +255,7 @@ export class DemoPro {
       plan,
       subscription_id: id,
       gateway,
-      currency: gateway === 'paddle' ? 'USD' : 'INR',
+      currency: gateway === 'dodo' || gateway === 'paddle' ? 'USD' : 'INR',
       cancel_at_period_end: false,
       current_end: end,
       access_until: end + 3 * 86_400_000,
@@ -346,13 +375,41 @@ export class DemoPro {
           'Use the address where you want your receipts.',
         )
       const gw = b.gateway ?? 'razorpay'
-      if (gw !== 'razorpay' && gw !== 'paddle')
+      if (gw !== 'razorpay' && gw !== 'paddle' && gw !== 'dodo')
         throw new HttpError(
           422,
           'invalid_gateway',
           'That way of paying isn’t available.',
           'Pick one of the options shown.',
         )
+      if (gw === 'dodo') {
+        if (!this.dodoOn || this.dodoDown || this.legacy)
+          throw new HttpError(
+            502,
+            'dodo_unavailable',
+            'US$ checkout isn’t reachable right now.',
+            'Wait a moment and try again.',
+          )
+        const code = typeof b.code === 'string' ? b.code.trim().toUpperCase() : ''
+        if (code)
+          throw new HttpError(
+            422,
+            'code_not_supported',
+            'Discount codes aren’t supported with Dodo Payments.',
+          )
+        const id = `sub_01demododo${plan === 'yearly' ? 'y' : 'm'}0000001`
+        this.pendingCheckout = { id, plan, gateway: 'dodo' }
+        return {
+          gateway: 'dodo',
+          checkout_url: 'https://test.checkout.dodopayments.com/demo-checkout-01',
+          subscription_id: null,
+          transaction_id: null,
+          plan,
+          amount: USD_PRICES[plan],
+          list_amount: USD_PRICES[plan],
+          currency: 'USD',
+        }
+      }
       if (gw === 'paddle') {
         if (!this.paddleOn || this.paddleDown || this.legacy)
           throw new HttpError(
@@ -411,6 +468,21 @@ export class DemoPro {
           'This install has no Pro subscription to manage.',
           'Buy Pro, or restore it with your subscription id, in Settings › Pro.',
         )
+      if (this.state.gateway === 'dodo') {
+        if (this.dodoDown)
+          throw new HttpError(
+            502,
+            'dodo_unavailable',
+            'The billing portal isn’t reachable right now.',
+            'Wait a moment and try again.',
+          )
+        return {
+          gateway: 'dodo',
+          url: 'https://test.customer.dodopayments.com/demo-portal',
+          urls: null,
+          expires_at: null,
+        }
+      }
       if (this.state.gateway === 'paddle') {
         if (this.paddleDown)
           throw new HttpError(
@@ -461,14 +533,26 @@ export class DemoPro {
         )
       if (!EMAIL.test(email))
         throw new HttpError(422, 'invalid_email', 'That email address doesn’t look right.')
-      if (id !== DEMO_PRO_SUBSCRIPTION && id !== DEMO_PADDLE_SUBSCRIPTION)
+      if (
+        id !== DEMO_PRO_SUBSCRIPTION &&
+        id !== DEMO_PADDLE_SUBSCRIPTION &&
+        id !== DEMO_DODO_SUBSCRIPTION
+      )
         throw new HttpError(
           404,
           'not_found',
           'We couldn’t find Ferrocast Pro with that subscription id and email.',
           'Check the id (sub_…) in the payment email, and use the email you gave at checkout.',
         )
-      this.activate(id, 'monthly', id === DEMO_PADDLE_SUBSCRIPTION ? 'paddle' : 'razorpay')
+      this.activate(
+        id,
+        'monthly',
+        id === DEMO_DODO_SUBSCRIPTION
+          ? 'dodo'
+          : id === DEMO_PADDLE_SUBSCRIPTION
+            ? 'paddle'
+            : 'razorpay',
+      )
       return this.view()
     }
     return NOT_MINE

@@ -2,12 +2,12 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { open, settled } from './helpers'
 
-// What the buying screens keep between visits (a waiting checkout, the ₹/US$ pick), and the
-// switch that keeps US$ selling off in a normal build. The demo stands in for the relay.
+// What the buying screens keep between visits (a waiting checkout, the ₹/US$ pick), and that
+// US$ selling via Dodo Payments is on in the production build. The demo stands in for the relay.
 
 const BASE = 'autoplay=0&latency=0&pro=open&pro_features=on&account=signed_in'
 const ON = `${BASE}&international=1&pro_country=US`
-const OFF = `${BASE}&pro_country=US`
+const DEFAULT_BUILD = `${BASE}&pro_country=US`
 const panel = (page: Page) => page.locator('#settings-pro')
 const aside = (page: Page) => page.locator('aside[aria-labelledby="plans-choose"]')
 
@@ -39,7 +39,7 @@ test.describe('A waiting checkout survives a reload', () => {
     await expect(pro.getByRole('heading', { name: 'Waiting for payment' })).toBeVisible()
     await expect(pro.getByRole('link', { name: 'Open checkout again' })).toHaveAttribute(
       'href',
-      /^https:\/\/ferrocast\.clearcraftlabs\.com\/checkout\//,
+      /^https:\/\/test\.checkout\.dodopayments\.com\//,
     )
     await settled(page)
     const a11y = await new AxeBuilder({ page }).include('#settings-pro').analyze()
@@ -74,9 +74,9 @@ test.describe('A waiting checkout survives a reload', () => {
       localStorage.setItem(
         'fc.pendingCheckout',
         JSON.stringify({
-          checkout_url: 'https://ferrocast.clearcraftlabs.com/checkout/?_ptxn=old',
+          checkout_url: 'https://test.checkout.dodopayments.com/old',
           plan: 'yearly',
-          gateway: 'paddle',
+          gateway: 'dodo',
           at: Date.now() - 3 * 60 * 60 * 1000,
         }),
       )
@@ -101,28 +101,36 @@ test.describe('The ₹/US$ pick is remembered', () => {
   })
 })
 
-test.describe('US$ selling is off in a normal build', () => {
-  test('a visitor abroad sees the ₹ plans of before, with no switch and no Paddle', async ({
+test.describe('US$ selling is on in a production build', () => {
+  test('a visitor abroad sees Dodo US$ plans without needing an override flag', async ({
     page,
   }) => {
-    await open(page, 'plans', OFF)
-    await expect(aside(page)).toContainText('₹3,999')
-    await expect(aside(page)).not.toContainText(/US\$|Paddle|PayPal/)
-    await expect(aside(page).getByTestId('gateway-switch')).toHaveCount(0)
-    await open(page, 'settings/pro', OFF)
+    await open(page, 'plans', DEFAULT_BUILD)
+    await expect(aside(page)).toContainText('US$129')
+    await expect(aside(page)).toContainText('Dodo Payments')
+    await expect(aside(page).getByTestId('gateway-switch')).toHaveCount(1)
+    await open(page, 'settings/pro', DEFAULT_BUILD)
     const pro = panel(page)
-    await expect(pro.getByRole('radio', { name: /Yearly/ })).toContainText('₹3,999')
-    await expect(pro).not.toContainText(/US\$|Paddle|PayPal/)
-    await expect(pro.getByTestId('gateway-switch')).toHaveCount(0)
+    await expect(pro.getByRole('radio', { name: /Yearly/ })).toContainText('US$129')
+    await expect(pro.getByTestId('gateway-switch')).toHaveCount(1)
   })
 
-  test('someone who already pays through Paddle still manages billing', async ({ page }) => {
+  test('someone who pays through Dodo or legacy Paddle both manage billing', async ({ page }) => {
+    await open(
+      page,
+      'account',
+      'autoplay=0&latency=0&pro=active&pro_features=on&pro_gateway=dodo&account=signed_in&unlock=1',
+    )
+    const b = page.locator('section[aria-labelledby="acct-billing"]')
+    await expect(b).toContainText('Dodo Payments emails each receipt.')
+    await expect(b.getByRole('button', { name: 'Manage billing' })).toBeVisible()
+    await expect(b.getByRole('button', { name: 'Cancel renewal' })).toBeVisible()
+
     await open(
       page,
       'account',
       'autoplay=0&latency=0&pro=active&pro_features=on&pro_gateway=paddle&account=signed_in&unlock=1',
     )
-    const b = page.locator('section[aria-labelledby="acct-billing"]')
     await expect(b).toContainText('Paddle emails each invoice.')
     await expect(b.getByRole('button', { name: 'Manage billing' })).toBeVisible()
     await expect(b.getByRole('button', { name: 'Cancel renewal' })).toBeVisible()

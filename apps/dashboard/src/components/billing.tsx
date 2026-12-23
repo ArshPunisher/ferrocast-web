@@ -1,7 +1,7 @@
 // The small shared parts of paying for Pro, used by Settings › Pro, the Plans page and the
 // Account page: the one calm switch between ₹ and US$, the gateway's footer line, an inline
-// error with what to do, and the "Waiting for payment" screen. They name Razorpay or Paddle
-// only for the way that is in use, never both.
+// error with what to do, and the "Waiting for payment" screen. They name Razorpay, Dodo Payments
+// or Paddle only for the way that is in use, never more than one.
 
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { ArrowSquareOut, Warning } from '@phosphor-icons/react'
@@ -23,6 +23,7 @@ export function openBillingPage(
 export const GATEWAY_NAME: Record<CheckoutGateway, string> = {
   razorpay: 'Razorpay',
   paddle: 'Paddle',
+  dodo: 'Dodo Payments',
 }
 
 /**
@@ -46,9 +47,9 @@ export function GatewaySwitch({
         data-testid="gateway-switch"
         onClick={() => {
           setSaid(
-            alternate === 'paddle'
-              ? 'Prices are now in US dollars.'
-              : 'Prices are now in Indian rupees.',
+            alternate === 'razorpay'
+              ? 'Prices are now in Indian rupees.'
+              : 'Prices are now in US dollars.',
           )
           onSwitch(alternate)
         }}
@@ -56,7 +57,9 @@ export function GatewaySwitch({
       >
         {alternate === 'razorpay'
           ? 'In India? Pay in ₹ (UPI & cards)'
-          : 'Outside India? Pay in US$ (cards & PayPal)'}
+          : alternate === 'dodo'
+            ? 'Outside India? Pay in US$ (cards & wallets)'
+            : 'Outside India? Pay in US$ (cards & PayPal)'}
       </button>
       <span role="status" className="sr-only">
         {said}
@@ -67,15 +70,15 @@ export function GatewaySwitch({
 
 /** Where the money goes and who adds tax, in the words of the gateway in use. */
 export function billedNote(gateway: CheckoutGateway | null): string {
-  return gateway === 'paddle'
-    ? 'Billed in US$ through Paddle, which adds any tax at checkout. Your price stays the same for at least 12 months. Cancel any time and keep Pro until the period ends.'
+  return gateway === 'dodo' || gateway === 'paddle'
+    ? `Billed in US$ through ${GATEWAY_NAME[gateway]}, which adds any tax at checkout. Your price stays the same for at least 12 months. Cancel any time and keep Pro until the period ends.`
     : 'Billed in INR through Razorpay. Your price stays the same for at least 12 months. Cancel any time and keep Pro until the period ends.'
 }
 
 /** The short form of the same, for the Plans page. */
 export function billedLine(gateway: CheckoutGateway | null): string {
-  return gateway === 'paddle'
-    ? 'Billed in US$ through Paddle, which adds any tax at checkout.'
+  return gateway === 'dodo' || gateway === 'paddle'
+    ? `Billed in US$ through ${GATEWAY_NAME[gateway]}, which adds any tax at checkout.`
     : 'Billed in INR through Razorpay.'
 }
 
@@ -93,7 +96,8 @@ export function BillingError({
 }) {
   const d = describeProError(error, { alternate: alternate ?? null })
   const code = (error as { code?: string } | null)?.code
-  const down = code === 'paddle_unavailable' || code === 'razorpay_unavailable'
+  const down =
+    code === 'dodo_unavailable' || code === 'paddle_unavailable' || code === 'razorpay_unavailable'
   return (
     <div
       role="alert"
@@ -114,7 +118,7 @@ export function BillingError({
           )}
           {down && alternate && onSwitch && (
             <Button size="sm" onClick={() => onSwitch(alternate)}>
-              {alternate === 'paddle' ? 'Pay in US$ instead' : 'Pay in ₹ instead'}
+              {alternate === 'razorpay' ? 'Pay in ₹ instead' : 'Pay in US$ instead'}
             </Button>
           )}
         </div>
@@ -132,7 +136,7 @@ const MIN_GAP_MS = 3_000
  * After Pay: the gateway's page is open in the browser. Ask again every few seconds and when
  * this window comes back, so Pro turns on here without a click. `check` says whether it is
  * paid (and does whatever the screen needs when it is). It does not read the subscription's
- * status: Paddle makes no subscription until the payment is made.
+ * status: Dodo and Paddle make no subscription until the payment is made.
  */
 export function WaitingForPayment({
   checkoutUrl,

@@ -14,10 +14,11 @@ const PRICES = {
   sales_open: true,
   prices: INR,
   country: 'US',
-  recommended_gateway: 'paddle',
+  recommended_gateway: 'dodo',
   gateways: {
     razorpay: { available: true, currency: 'INR', prices: INR },
-    paddle: { available: true, currency: 'USD', prices: USD },
+    dodo: { available: true, currency: 'USD', prices: USD },
+    paddle: { available: false, currency: 'USD', prices: USD },
   },
 }
 const ACCOUNT = {
@@ -44,13 +45,21 @@ const PAID = {
     source: 'subscription',
     plan: 'yearly',
     status: 'active',
-    subscription_id: 'sub_01webpaddle',
+    subscription_id: 'sub_01webdodo',
     current_end: Date.now() + 100 * 86_400_000,
     access_until: Date.now() + 103 * 86_400_000,
     renews: true,
     cancel_at_period_end: false,
-    gateway: 'paddle',
+    gateway: 'dodo',
     currency: 'USD',
+  },
+}
+const PAID_PADDLE = {
+  ...PAID,
+  pro: {
+    ...PAID.pro,
+    subscription_id: 'sub_01webpaddle',
+    gateway: 'paddle',
   },
 }
 
@@ -94,27 +103,43 @@ async function relay(
     if (path === '/v1/account') return json(state.account)
     if (path === '/v1/account/sessions') return json({ sessions: [] })
     if (path === '/v1/pro/prices') return json(state.prices ?? PRICES)
-    if (path === '/r/v1/pro/checkout')
+    if (path === '/r/v1/pro/checkout') {
+      const gw = (req.postDataJSON() as { gateway?: string }).gateway ?? 'razorpay'
       return json({
-        gateway: (req.postDataJSON() as { gateway?: string }).gateway ?? 'razorpay',
-        checkout_url: 'https://ferrocast.clearcraftlabs.com/checkout/?_ptxn=txn_web_1',
+        gateway: gw,
+        checkout_url:
+          gw === 'dodo'
+            ? 'https://checkout.dodopayments.com/session_web_1'
+            : gw === 'paddle'
+              ? 'https://ferrocast.clearcraftlabs.com/checkout/?_ptxn=txn_web_1'
+              : 'https://rzp.io/l/web_1',
         subscription_id: null,
-        transaction_id: 'txn_web_1',
+        transaction_id: gw === 'paddle' ? 'txn_web_1' : null,
         plan: 'yearly',
-        amount: 12_900,
-        currency: 'USD',
+        amount: gw === 'razorpay' ? 399_900 : 12_900,
+        currency: gw === 'razorpay' ? 'INR' : 'USD',
       })
-    if (path === '/r/v1/pro/manage-link')
+    }
+    if (path === '/r/v1/pro/manage-link') {
+      const proGw = (state.account as { pro?: { gateway?: string } }).pro?.gateway
+      if (proGw === 'paddle')
+        return json({
+          gateway: 'paddle',
+          url: 'https://customer-portal.paddle.com/x/overview',
+          urls: {
+            overview: 'https://customer-portal.paddle.com/x/overview',
+            cancel: null,
+            update_payment_method: 'https://customer-portal.paddle.com/x/payment-method',
+          },
+          expires_at: null,
+        })
       return json({
-        gateway: 'paddle',
-        url: 'https://customer-portal.paddle.com/x/overview',
-        urls: {
-          overview: 'https://customer-portal.paddle.com/x/overview',
-          cancel: null,
-          update_payment_method: 'https://customer-portal.paddle.com/x/payment-method',
-        },
+        gateway: 'dodo',
+        url: 'https://customer.dodopayments.com/x/overview',
+        urls: null,
         expires_at: null,
       })
+    }
     if (path === '/r/v1/pro/cancel') {
       const pro = { ...(PAID.pro as object), cancel_at_period_end: true, renews: false }
       state.account = { ...PAID, pro }
@@ -158,20 +183,22 @@ test.describe('Plans on the web host', () => {
     context,
   }) => {
     await popups(page)
-    await page.addInitScript(() => localStorage.setItem('fc.international', '1'))
     const { calls } = await relay(page, { account: FREE })
-    await page.goto('./?international=1#/plans')
+    await page.goto('./#/plans')
     const aside = page.locator('aside[aria-labelledby="plans-choose"]')
     await expect(aside).toContainText('US$129')
-    await expect(aside).toContainText('Billed in US$ through Paddle')
-    await expect(aside).not.toContainText(/Razorpay|₹\d/)
+    await expect(aside).toContainText('Billed in US$ through Dodo Payments')
+    await expect(aside.getByText('Have a code?')).toHaveCount(0)
+    await expect(aside).not.toContainText(/Razorpay|Paddle|₹\d/)
     const popup = context.waitForEvent('page')
     await aside.getByTestId('plans-continue').click()
-    await (await popup).close()
+    const opened = await popup
+    expect(opened.url()).toBe('https://checkout.dodopayments.com/session_web_1')
+    await opened.close()
     await expect(aside.getByRole('heading', { name: 'Waiting for payment' })).toBeVisible()
     const checkout = calls.find((c) => c.path === '/r/v1/pro/checkout')!
     expect(checkout.method).toBe('POST')
-    expect(checkout.body).toMatchObject({ plan: 'yearly', gateway: 'paddle' })
+    expect(checkout.body).toMatchObject({ plan: 'yearly', gateway: 'dodo' })
     expect(checkout.csrf).toBe('csrf1')
     // The real web page keeps the waiting screen through a reload.
     await page.reload()
@@ -218,7 +245,6 @@ test.describe('Plans on the web host', () => {
 
 test.describe('Plans on the web host: the switch and what is remembered', () => {
   test('the ₹/US$ pick stays after a reload', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('fc.international', '1'))
     await relay(page, { account: FREE })
     await page.goto('./#/plans')
     const aside = page.locator('aside[aria-labelledby="plans-choose"]')
@@ -229,46 +255,58 @@ test.describe('Plans on the web host: the switch and what is remembered', () => 
     await expect(aside).toContainText('₹3,999')
     await expect(aside).toContainText('Billed in INR through Razorpay')
     await expect(aside.getByTestId('gateway-switch')).toHaveText(
-      'Outside India? Pay in US$ (cards & PayPal)',
+      'Outside India? Pay in US$ (cards & wallets)',
     )
   })
 
-  test('with US$ switched off: ₹ only, no switch, and no gateway sent', async ({
+  test('when no US$ gateway is set up on the relay: ₹ only and no switch', async ({
     page,
     context,
   }) => {
     await popups(page)
-    const { calls } = await relay(page, { account: FREE })
+    const { calls } = await relay(page, {
+      account: FREE,
+      prices: {
+        sales_open: true,
+        prices: INR,
+        country: 'US',
+        recommended_gateway: 'razorpay',
+        gateways: {
+          razorpay: { available: true, currency: 'INR', prices: INR },
+          dodo: { available: false, currency: 'USD', prices: USD },
+          paddle: { available: false, currency: 'USD', prices: USD },
+        },
+      },
+    })
     await page.goto('./#/plans')
     const aside = page.locator('aside[aria-labelledby="plans-choose"]')
     await expect(aside).toContainText('₹3,999')
-    await expect(aside).not.toContainText(/US\$|Paddle|Razorpay|PayPal/)
+    await expect(aside).not.toContainText(/US\$|Dodo|Paddle/)
     await expect(aside.getByTestId('gateway-switch')).toHaveCount(0)
     const popup = context.waitForEvent('page')
     await aside.getByTestId('plans-continue').click()
     await (await popup).close()
     await expect(aside.getByRole('heading', { name: 'Waiting for payment' })).toBeVisible()
     const checkout = calls.find((c) => c.path === '/r/v1/pro/checkout')!
-    expect(checkout.body).toEqual({ plan: 'yearly' })
+    expect(checkout.body).toEqual({ plan: 'yearly', gateway: 'razorpay' })
   })
 })
 
 test.describe('Account billing on the web host', () => {
   const bill = (page: Page) => page.locator('section[aria-labelledby="acct-billing"]')
 
-  test('a Paddle customer can manage and cancel even with US$ selling off', async ({
-    page,
-    context,
-  }) => {
+  test('a Dodo customer can manage and cancel renewal', async ({ page, context }) => {
     await popups(page)
     const { calls } = await relay(page, { account: PAID })
     await page.goto('./#/account')
     const b = bill(page)
-    await expect(b).toContainText('Paddle emails each invoice.')
+    await expect(b).toContainText(
+      'Dodo Payments emails each receipt. Update your card or cancel in the billing portal.',
+    )
     const popup = context.waitForEvent('page')
     await b.getByRole('button', { name: 'Manage billing' }).click()
     const p = await popup
-    expect(p.url()).toBe('https://customer-portal.paddle.com/x/overview')
+    expect(p.url()).toBe('https://customer.dodopayments.com/x/overview')
     await p.close()
     const manage = calls.find((c) => c.path === '/r/v1/pro/manage-link')!
     expect(manage.method).toBe('POST')
@@ -286,6 +324,22 @@ test.describe('Account billing on the web host', () => {
       .include('section[aria-labelledby="acct-billing"]')
       .analyze()
     expect(a11y.violations).toEqual([])
+  })
+
+  test('a legacy Paddle customer still manages billing with Paddle wording', async ({
+    page,
+    context,
+  }) => {
+    await popups(page)
+    await relay(page, { account: PAID_PADDLE })
+    await page.goto('./#/account')
+    const b = bill(page)
+    await expect(b).toContainText('Paddle emails each invoice.')
+    const popup = context.waitForEvent('page')
+    await b.getByRole('button', { name: 'Manage billing' }).click()
+    const p = await popup
+    expect(p.url()).toBe('https://customer-portal.paddle.com/x/overview')
+    await p.close()
   })
 
   test('a session that has ended says how to sign back in', async ({ page }) => {

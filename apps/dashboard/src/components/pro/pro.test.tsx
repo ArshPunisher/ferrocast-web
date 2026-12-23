@@ -243,6 +243,11 @@ const bothWays = {
   razorpay: { available: true, currency: 'INR' as const, prices: INR },
   paddle: { available: true, currency: 'USD' as const, prices: USD },
 }
+const withDodo = {
+  razorpay: { available: true, currency: 'INR' as const, prices: INR },
+  dodo: { available: true, currency: 'USD' as const, prices: USD },
+  paddle: { available: false, currency: 'USD' as const, prices: null },
+}
 
 describe('two ways to pay: prices and copy', () => {
   // US$ selling ships switched off; these are about it switched on.
@@ -265,7 +270,15 @@ describe('two ways to pay: prices and copy', () => {
     expect(JSON.stringify(planCopy(USD, 'yearly'))).not.toContain('₹')
   })
 
-  it('follows the relay’s advice, and the switch changes currency', () => {
+  it('follows the relay’s advice, and the switch changes currency (Dodo default abroad)', () => {
+    const dodoView = view({ prices: INR, gateways: withDodo, recommended_gateway: 'dodo' })
+    const dodoAbroad = offer(dodoView, null)
+    expect(dodoAbroad).toMatchObject({ currency: 'USD', gateway: 'dodo', alternate: 'razorpay' })
+    expect(dodoAbroad.prices).toEqual(USD)
+    const dodoFlipped = offer(dodoView, null, 'razorpay')
+    expect(dodoFlipped).toMatchObject({ currency: 'INR', gateway: 'razorpay', alternate: 'dodo' })
+    expect(dodoFlipped.prices).toEqual(INR)
+
     const p = view({ prices: INR, gateways: bothWays, recommended_gateway: 'paddle' })
     const abroad = offer(p, null)
     expect(abroad).toMatchObject({ currency: 'USD', gateway: 'paddle', alternate: 'razorpay' })
@@ -321,6 +334,16 @@ describe('two ways to pay: prices and copy', () => {
     expect(usd.was).toEqual({ monthly: 1_300 })
     expect(usd.code).toBe('SAVE20')
     expect(formatProPrice(usd.prices.monthly, usd.currency)).toBe('US$10.40')
+  })
+
+  it('ignores discount codes when the chosen gateway is dodo, with no extra note', () => {
+    const p = view({ prices: INR, gateways: withDodo, recommended_gateway: 'dodo' })
+    const o = offer(p, discount)
+    expect(o.gateway).toBe('dodo')
+    expect(o.prices).toEqual(USD)
+    expect(o.was).toEqual({})
+    expect(o.code).toBeNull()
+    expect(o.note).toBeNull()
   })
 
   it('never shows ₹ discount prices as dollars when the relay has no US$ prices for the code', () => {
@@ -399,10 +422,11 @@ describe('Pro status words', () => {
     for (const p of [
       proSummary({ ...active, status: 'pending' }),
       proSummary(active),
+      proSummary({ ...active, gateway: 'dodo' }),
       proSummary({ ...active, gateway: 'paddle' }),
       proSummary({ ...active, status: 'paused', active: false }),
     ])
-      expect(p.text).not.toMatch(/Razorpay|Paddle/)
+      expect(p.text).not.toMatch(/Razorpay|Paddle|Dodo/)
   })
 
   it('a complimentary grant has nothing to manage, by gateway or by id', () => {
@@ -517,13 +541,13 @@ describe('ProSettings interactions', () => {
         <ProSettings />
         <Toaster />
       </>,
-      { pro: { active: true, gateway: 'paddle' } },
+      { pro: { active: true, gateway: 'dodo' } },
       (_c, e) => {
         e.addFault({
           path: '/api/v1/pro/manage',
           method: 'POST',
           status: 502,
-          code: 'paddle_unavailable',
+          code: 'dodo_unavailable',
           message: 'Down.',
         })
         e.addFault({
@@ -548,7 +572,36 @@ describe('ProSettings interactions', () => {
     )
   })
 
-  it('CodeField rejects a US$-only discount during an INR sale when US$ selling is off, and accepts it when on', async () => {
+  it('CodeField hides when paying with Dodo, and restores when switched to Razorpay', async () => {
+    setInternational(true)
+    m = await mountDemo(
+      <>
+        <ProSettings />
+        <Toaster />
+      </>,
+      { pro: { salesOpen: true, country: 'US' } },
+    )
+    await waitFor(() => !!button(m!.host, 'Continue'), 'Continue')
+    expect(button(m.host, 'Have a code?')).toBeNull()
+    await click(m.host.querySelector('[data-testid="gateway-switch"]'))
+    await waitFor(() => !!button(m!.host, 'Have a code?'), 'code toggle in India')
+    await click(button(m.host, 'Have a code?'))
+    await type(field(m.host, 'Code'), 'DEMO-SAVE20')
+    await click(button(m.host, 'Apply code'))
+    await waitFor(() => /₹319/.test(m!.host.textContent ?? ''), 'INR discount')
+    await click(m.host.querySelector('[data-testid="gateway-switch"]'))
+    await waitFor(() => /US\$13/.test(m!.host.textContent ?? ''), 'back to Dodo')
+    expect(button(m.host, 'Have a code?')).toBeNull()
+    const panelText = m.host.querySelector('section[aria-labelledby="pro-get"]')?.textContent ?? ''
+    expect(panelText).toContain('US$129')
+    expect(panelText).not.toContain('US$10.40')
+    expect(panelText).not.toContain('DEMO-SAVE20')
+    await click(m.host.querySelector('[data-testid="gateway-switch"]'))
+    await waitFor(() => /₹319/.test(m!.host.textContent ?? ''), 'discount preserved on Razorpay')
+    expect(button(m.host, 'Have a code?')).not.toBeNull()
+  })
+
+  it('CodeField rejects a US$-only discount during an INR sale when US$ selling is off, and accepts it when on (Paddle)', async () => {
     setInternational(false)
     m = await mountDemo(
       <>
@@ -576,7 +629,7 @@ describe('ProSettings interactions', () => {
         <ProSettings />
         <Toaster />
       </>,
-      { pro: { salesOpen: true, sale: true, country: 'US' } },
+      { pro: { salesOpen: true, sale: true, country: 'US', dodo: false, paddle: true } },
     )
     await waitFor(() => !!button(m!.host, 'Have a code?'), 'code toggle 2')
     await click(button(m.host, 'Have a code?'))

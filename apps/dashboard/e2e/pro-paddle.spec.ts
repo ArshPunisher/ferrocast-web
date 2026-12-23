@@ -2,15 +2,15 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { demo, open, settled } from './helpers'
 
-// Pro in two currencies: Razorpay (₹, India) and Paddle (US$, everywhere else). The demo
-// stands in for the relay; `pro_country`, `pro_legacy`, `pro_paddle` and `pro_state` pick
-// the visitor and the state. The waiting screen never depends on a subscription status.
+// Pro in two currencies: Razorpay (₹, India) and Dodo Payments (US$, everywhere else). The demo
+// stands in for the relay; `pro_country`, `pro_legacy`, `pro_dodo`, `pro_paddle` and `pro_state`
+// pick the visitor and the state. The waiting screen never depends on a subscription status.
 
 const panel = (page: Page) => page.locator('#settings-pro')
 const BASE = 'autoplay=0&latency=0&pro=open&pro_features=on&international=1'
 const US = `${BASE}&pro_country=US`
 const IN = `${BASE}&pro_country=IN`
-const ACTIVE = 'autoplay=0&latency=0&pro=active&pro_features=on&pro_gateway=paddle&unlock=1'
+const ACTIVE = 'autoplay=0&latency=0&pro=active&pro_features=on&pro_gateway=dodo&unlock=1'
 const PAY = /^Pay (US\$|₹)\d/
 
 /** Closes the checkout page the demo "opens" (no network). */
@@ -28,7 +28,7 @@ async function toReview(page: Page, plan: 'Monthly' | 'Yearly' = 'Yearly') {
 }
 
 test.describe('Settings › Pro: paying in US$ or ₹', () => {
-  test('abroad: US$ prices, a Paddle footer, no Razorpay anywhere, and Paddle checkout to Pro', async ({
+  test('abroad: US$ prices, a Dodo footer, no Razorpay anywhere, and Dodo checkout to Pro', async ({
     page,
     context,
   }) => {
@@ -41,18 +41,19 @@ test.describe('Settings › Pro: paying in US$ or ₹', () => {
     await expect(yearly).toContainText('Save US$27')
     await expect(yearly).toContainText('About US$10.75 a month')
     await expect(pro.getByRole('radio', { name: /Monthly/ })).toContainText('US$13')
-    await expect(pro).not.toContainText(/Razorpay/)
+    await expect(pro.getByText('Have a code?')).toHaveCount(0)
+    await expect(pro).not.toContainText(/Razorpay|Paddle/)
     await expect(pro.getByTestId('gateway-switch')).toHaveText('In India? Pay in ₹ (UPI & cards)')
 
     await toReview(page)
     await expect(pro.getByTestId('pro-receipt')).toContainText('US$129')
-    await expect(pro.getByTestId('pro-billed')).toContainText('Billed in US$ through Paddle')
-    await expect(pro).not.toContainText(/Razorpay|₹\d/)
+    await expect(pro.getByTestId('pro-billed')).toContainText('Billed in US$ through Dodo Payments')
+    await expect(pro).not.toContainText(/Razorpay|Paddle|₹\d/)
     const popup = context.waitForEvent('page')
-    await pro.getByRole('button', { name: 'Pay US$129 on Paddle' }).click()
+    await pro.getByRole('button', { name: 'Pay US$129 on Dodo Payments' }).click()
     await (await popup).close()
 
-    // Paddle has made no subscription yet (status "none"), and the screen still waits.
+    // Dodo has made no subscription yet (status "none"), and the screen still waits.
     await expect(pro.getByRole('heading', { name: 'Waiting for payment' })).toBeVisible()
     await expect(pro.getByText('Waiting for payment').first()).toBeVisible()
     await pro.getByRole('button', { name: 'Check payment status' }).click()
@@ -60,7 +61,7 @@ test.describe('Settings › Pro: paying in US$ or ₹', () => {
     await expect(pro.getByRole('heading', { name: 'Waiting for payment' })).toBeVisible()
     await expect(pro.getByRole('link', { name: 'Open checkout again' })).toHaveAttribute(
       'href',
-      'https://ferrocast.clearcraftlabs.com/checkout/?_ptxn=txn_demo_01',
+      'https://test.checkout.dodopayments.com/demo-checkout-01',
     )
     await demo(page, '(d) => d.setPro({ paid: true })')
     const unlock = page.getByTestId('pro-unlock')
@@ -69,14 +70,16 @@ test.describe('Settings › Pro: paying in US$ or ₹', () => {
     })
     await unlock.getByRole('button', { name: 'Later' }).click()
     await expect(pro.getByRole('heading', { name: 'Pro is on' })).toBeVisible()
-    // Bought in US$: Manage is Paddle's portal, and says what to do there.
+    // Bought in US$: Manage is Dodo's portal, and says what to do there.
     const manage = context.waitForEvent('page')
     await pro.getByRole('button', { name: 'Manage' }).click()
-    await (await manage).close()
+    const portal = await manage
+    expect(portal.url()).toBe('https://test.customer.dodopayments.com/demo-portal')
+    await portal.close()
     await expect(pro.getByTestId('manage-note')).toHaveText(
       'Update your card or download invoices in the billing portal.',
     )
-    await expect(pro).not.toContainText(/Razorpay/)
+    await expect(pro).not.toContainText(/Razorpay|Paddle/)
   })
 
   test('in India: ₹ prices and Razorpay; the switch changes every price and back', async ({
@@ -86,9 +89,9 @@ test.describe('Settings › Pro: paying in US$ or ₹', () => {
     const pro = panel(page)
     await expect(pro.getByRole('radio', { name: /Yearly/ })).toContainText('₹3,999')
     await expect(pro.getByRole('radio', { name: /Monthly/ })).toContainText('₹399')
-    await expect(pro).not.toContainText(/Paddle|US\$13/)
+    await expect(pro).not.toContainText(/Dodo|Paddle|US\$13/)
     const sw = pro.getByTestId('gateway-switch')
-    await expect(sw).toHaveText('Outside India? Pay in US$ (cards & PayPal)')
+    await expect(sw).toHaveText('Outside India? Pay in US$ (cards & wallets)')
     await pro.getByRole('radio', { name: /Monthly/ }).click()
     await sw.click()
     await expect(pro.getByRole('radio', { name: /Monthly/ })).toContainText('US$13')
@@ -103,9 +106,33 @@ test.describe('Settings › Pro: paying in US$ or ₹', () => {
     await expect(pro.getByRole('radio', { name: /Yearly/ })).toContainText('₹3,999')
   })
 
-  test('a discount code stays on across the switch, in the new currency', async ({ page }) => {
+  test('a discount code hides on Dodo without error, and returns when switching back to ₹', async ({
+    page,
+  }) => {
     await open(page, 'settings/pro', IN)
     const pro = panel(page)
+    await pro.getByText('Have a code?').click()
+    await pro.getByLabel('Code').fill('DEMO-SAVE20')
+    await pro.getByRole('button', { name: 'Apply code' }).click()
+    const monthly = pro.getByRole('radio', { name: /Monthly/ })
+    await expect(monthly).toContainText('₹319')
+    await pro.getByTestId('gateway-switch').click()
+    await expect(pro.getByText('Have a code?')).toHaveCount(0)
+    await expect(monthly).toContainText('US$13')
+    await expect(monthly).not.toContainText(/₹|10\.40/)
+    await pro.getByTestId('gateway-switch').click()
+    await expect(pro.getByText('Have a code?')).toBeVisible()
+    await expect(monthly).toContainText('₹319')
+  })
+
+  test('Paddle fallback: discount stays on across the switch, in the new currency', async ({
+    page,
+  }) => {
+    await open(page, 'settings/pro', `${IN}&pro_dodo=off&pro_paddle=on`)
+    const pro = panel(page)
+    await expect(pro.getByTestId('gateway-switch')).toHaveText(
+      'Outside India? Pay in US$ (cards & PayPal)',
+    )
     await pro.getByText('Have a code?').click()
     await pro.getByLabel('Code').fill('DEMO-SAVE20')
     await pro.getByRole('button', { name: 'Apply code' }).click()
@@ -134,28 +161,28 @@ test.describe('Settings › Pro: paying in US$ or ₹', () => {
   })
 
   test('only one way set up: no switch', async ({ page }) => {
-    await open(page, 'settings/pro', `${US}&pro_paddle=off`)
+    await open(page, 'settings/pro', `${US}&pro_dodo=off`)
     const pro = panel(page)
     await expect(pro.getByRole('radio', { name: /Yearly/ })).toContainText('₹3,999')
     await expect(pro.getByTestId('gateway-switch')).toHaveCount(0)
   })
 
-  test('Paddle down: plain words, what to do, and ₹ instead in one click', async ({ page }) => {
-    await open(page, 'settings/pro', `${US}&pro_paddle=down`)
+  test('Dodo down: plain words, what to do, and ₹ instead in one click', async ({ page }) => {
+    await open(page, 'settings/pro', `${US}&pro_dodo=down`)
     const pro = panel(page)
     await toReview(page)
     await pro.getByRole('button', { name: PAY }).click()
     const err = pro.getByRole('alert')
     await expect(err).toContainText('US$ checkout isn’t reachable right now.')
     await expect(err).toContainText('Wait a moment and try again.')
-    await expect(err).not.toContainText(/50\d|paddle_unavailable/)
+    await expect(err).not.toContainText(/50\d|dodo_unavailable/)
     await expect(pro.getByTestId('pro-receipt')).toBeVisible()
     await err.getByRole('button', { name: 'Pay in ₹ instead' }).click()
     await expect(pro.getByTestId('pro-receipt')).toContainText('₹3,999')
     await expect(pro.getByRole('alert')).toHaveCount(0)
   })
 
-  test('past due: says what happened and until when, and Update payment method opens the card page', async ({
+  test('past due: says what happened and until when, and Update payment method opens the portal', async ({
     page,
     context,
   }) => {
@@ -172,12 +199,12 @@ test.describe('Settings › Pro: paying in US$ or ₹', () => {
     const popup = context.waitForEvent('page')
     await pro.getByRole('button', { name: 'Update payment method' }).click()
     const p = await popup
-    expect(p.url()).toBe('https://customer-portal.paddle.com/cpl_demo/payment-method')
+    expect(p.url()).toBe('https://test.customer.dodopayments.com/demo-portal')
     await p.close()
     await expect(pro.getByRole('link', { name: 'Open the manage page' })).toBeVisible()
   })
 
-  test('restore takes a Paddle id, and a bad id says what to paste', async ({ page }) => {
+  test('restore takes a Dodo id, and a bad id says what to paste', async ({ page }) => {
     await open(page, 'settings/pro', BASE)
     const pro = panel(page)
     await pro.getByText('Already have Pro? Move it to this PC').click()
@@ -188,7 +215,7 @@ test.describe('Settings › Pro: paying in US$ or ₹', () => {
     await pro.getByLabel('Email you used at checkout').fill('noor@example.com')
     await pro.getByRole('button', { name: 'Move Pro here' }).click()
     await expect(pro.getByText(/Paste the whole id that starts with sub_/)).toBeVisible()
-    await pro.getByLabel('Subscription id').fill('sub_01demopaddle00000001')
+    await pro.getByLabel('Subscription id').fill('sub_01demododo00000001')
     await pro.getByRole('button', { name: 'Move Pro here' }).click()
     await expect(page.getByTestId('pro-unlock')).toBeVisible()
     await page.keyboard.press('Escape')
@@ -300,7 +327,7 @@ test.describe('Settings › Pro at 375 px', () => {
     })
 
   test('a failed payment and a past-due plan fit too', async ({ page }) => {
-    await open(page, 'settings/pro', `${US}&pro_paddle=down`)
+    await open(page, 'settings/pro', `${US}&pro_dodo=down`)
     await toReview(page)
     await panel(page).getByRole('button', { name: PAY }).click()
     await expect(panel(page).getByRole('alert')).toBeVisible()

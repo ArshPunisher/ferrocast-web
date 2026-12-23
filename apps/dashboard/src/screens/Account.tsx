@@ -428,6 +428,8 @@ interface Sub {
 
 /** Where a gateway's invoices are and who sends them, without naming one we don't know. */
 function receiptsLine(g: ProGateway | null): string {
+  if (g === 'dodo')
+    return 'Dodo Payments emails each receipt. Update your card or cancel in the billing portal.'
   if (g === 'paddle')
     return 'Paddle emails each invoice. Update your card or download invoices in the billing portal.'
   if (g === 'razorpay') return 'Razorpay emails each one. All of them are on the billing page.'
@@ -491,7 +493,13 @@ function Billing({
     setError(null)
     try {
       const r: ProManageLink = await api().manage()
-      // Paddle: its portal (the card page for a late payment); Razorpay: the relay's page.
+      if (r.emailed) {
+        const sent = 'We emailed a billing link to the address you paid with.'
+        setNotice(sent)
+        toast({ tone: 'ok', message: sent })
+        return
+      }
+      // Dodo/Paddle: its portal (the card page for a late payment); Razorpay: the relay's page.
       const target =
         want === 'update' ? (r.urls?.update_payment_method ?? r.url) : (r.urls?.overview ?? r.url)
       const url = openBillingPage(target)

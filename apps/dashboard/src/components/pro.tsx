@@ -1,8 +1,8 @@
 // Settings › Pro: what this install's Ferrocast Pro is, and the few things to do about it.
-// The engine asks the relay; Razorpay (₹) or Paddle (US$) takes payment on its own page,
-// opened in the browser. Pro is marked calmly (never an upsell). Buying is three short steps
-// (plan, where receipts go, a receipt to check) and then the app waits for the payment by
-// itself. The way to pay follows the relay's advice and can be switched in one line.
+// The engine asks the relay; Razorpay (₹), Dodo Payments (US$) or Paddle (US$) takes payment
+// on its own page, opened in the browser. Pro is marked calmly (never an upsell). Buying is
+// three short steps (plan, where receipts go, a receipt to check) and then the app waits for
+// the payment by itself. The way to pay follows the relay's advice and can be switched in one line.
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
@@ -339,7 +339,7 @@ export function resumedCheckout(): ProCheckout | null {
     subscription_id: null,
     plan: p.plan,
     amount: 0,
-    currency: p.gateway === 'paddle' ? 'USD' : 'INR',
+    currency: p.gateway === 'dodo' || p.gateway === 'paddle' ? 'USD' : 'INR',
     ...(p.gateway ? { gateway: p.gateway } : {}),
   }
 }
@@ -408,7 +408,7 @@ export function ProSettings() {
           onWaiting={setWaiting}
         />
       )}
-      {!p.active && (
+      {!p.active && !(buy && o.gateway === 'dodo') && (
         <CodeField
           discount={discount}
           onDiscount={setDiscount}
@@ -445,6 +445,11 @@ function StatusCard({
   const manage = (want: 'update' | 'overview') =>
     void run('manage', () => pro.manage(), { describe: describeProError }).then((r) => {
       if (!r) return
+      if (r.emailed)
+        return toast({
+          tone: 'ok',
+          message: 'We emailed a billing link to the address you paid with.',
+        })
       const url = open(r, want)
       if (!url)
         return toast({
@@ -530,7 +535,7 @@ function StatusCard({
         <div className="flex flex-col gap-2">
           <ExternalLink href={link.url}>Open the manage page</ExternalLink>
           <p className="text-[14.5px] text-text-2" data-testid="manage-note">
-            {link.gateway === 'paddle'
+            {link.gateway === 'dodo' || link.gateway === 'paddle'
               ? 'Update your card or download invoices in the billing portal.'
               : link.expires_at
                 ? 'See your plan or stop renewing. The link works for 30 minutes.'
@@ -625,7 +630,7 @@ function Checkout({
   }
 
   // Paid? Razorpay shows a started subscription (authenticated, pending) before Pro is
-  // active; Paddle makes none until it is paid. Both end as `active`.
+  // active; Dodo and Paddle make none until it is paid. Both end as `active`.
   const check = async () => {
     const v = await pro.refresh()
     const paid = v.active || ['authenticated', 'active', 'pending'].includes(v.status)
@@ -997,7 +1002,7 @@ export function offer(
     gateway: r.gateway,
     alternate: r.alternate,
   }
-  if (!d) return base
+  if (!d || r.gateway === 'dodo') return base
   // The relay's per-currency prices; INR is also the top level of the answer.
   const codePrices =
     d.by_currency?.[r.currency]?.prices ?? (r.currency === 'INR' ? d.prices : undefined)

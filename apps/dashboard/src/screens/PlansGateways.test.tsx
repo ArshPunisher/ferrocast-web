@@ -36,7 +36,7 @@ const posts = (path: string) =>
     .map((c) => c[2] as Record<string, unknown>)
 
 describe('Plans: two ways to pay', () => {
-  it('abroad: US$ prices and a Paddle footer, with no mention of Razorpay or ₹', async () => {
+  it('abroad: US$ prices and a Dodo Payments footer, with no mention of Razorpay, Paddle or ₹', async () => {
     m = await mountDemo(<Plans />, {
       pro: { salesOpen: true, country: 'US' },
       account: 'signed_in',
@@ -46,13 +46,13 @@ describe('Plans: two ways to pay', () => {
     expect(t).toContain('US$129')
     expect(t).toContain('US$13')
     expect(t).toContain('Save US$27')
-    expect(t).toContain('Billed in US$ through Paddle')
-    expect(t).not.toMatch(/Razorpay|₹\d/)
+    expect(t).toContain('Billed in US$ through Dodo Payments')
+    expect(t).not.toMatch(/Razorpay|Paddle|₹\d/)
     expect(button(aside(), 'Outside India?')).toBeNull()
     expect(button(aside(), 'In India? Pay in ₹ (UPI & cards)')).not.toBeNull()
   })
 
-  it('in India: ₹ prices and a Razorpay footer, with no mention of Paddle', async () => {
+  it('in India: ₹ prices and a Razorpay footer, with no mention of Dodo or Paddle', async () => {
     m = await mountDemo(<Plans />, {
       pro: { salesOpen: true, country: 'IN' },
       account: 'signed_in',
@@ -61,8 +61,8 @@ describe('Plans: two ways to pay', () => {
     const t = aside().textContent ?? ''
     expect(t).toContain('₹3,999')
     expect(t).toContain('Billed in INR through Razorpay')
-    expect(t).not.toMatch(/Paddle|US\$13|US\$129/)
-    expect(button(aside(), 'Outside India? Pay in US$ (cards & PayPal)')).not.toBeNull()
+    expect(t).not.toMatch(/Dodo|Paddle|US\$13|US\$129/)
+    expect(button(aside(), 'Outside India? Pay in US$ (cards & wallets)')).not.toBeNull()
   })
 
   it('the switch changes every price and the footer, keeps the plan, and says so aloud', async () => {
@@ -75,8 +75,8 @@ describe('Plans: two ways to pay', () => {
     await click(button(aside(), 'Outside India?'))
     const t = aside().textContent ?? ''
     expect(t).toContain('US$13')
-    expect(t).toContain('Billed in US$ through Paddle')
-    expect(t).not.toMatch(/Razorpay|₹\d/)
+    expect(t).toContain('Billed in US$ through Dodo Payments')
+    expect(t).not.toMatch(/Razorpay|Paddle|₹\d/)
     expect(
       document.querySelector<HTMLInputElement>('input[name="plan"][value="monthly"]')!.checked,
     ).toBe(true)
@@ -105,7 +105,7 @@ describe('Plans: two ways to pay', () => {
     expect(posts('/pro/checkout')[0]).not.toHaveProperty('gateway')
   })
 
-  it('Paddle: sends the gateway, then waits for payment without needing a subscription status', async () => {
+  it('Dodo: sends the gateway, opens *.dodopayments.com, and waits without needing a subscription status', async () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
     m = await mountDemo(<Plans />, {
       pro: { salesOpen: true, country: 'US' },
@@ -115,13 +115,13 @@ describe('Plans: two ways to pay', () => {
     await ready()
     await click(document.querySelector('[data-testid="plans-continue"]'))
     await waitFor(() => /Waiting for payment/.test(aside().textContent ?? ''), 'waiting')
-    expect(posts('/pro/checkout')[0]).toMatchObject({ plan: 'yearly', gateway: 'paddle' })
+    expect(posts('/pro/checkout')[0]).toMatchObject({ plan: 'yearly', gateway: 'dodo' })
     expect(open).toHaveBeenCalledWith(
-      'https://ferrocast.clearcraftlabs.com/checkout/?_ptxn=txn_demo_01',
+      'https://test.checkout.dodopayments.com/demo-checkout-01',
       '_blank',
       'noopener,noreferrer',
     )
-    // The status is still "none" (Paddle makes no subscription before payment): still waiting.
+    // The status is still "none" (Dodo makes no subscription before payment): still waiting.
     expect((await m.client.request<{ status: string }>('GET', '/api/v1/pro')).status).toBe('none')
     await click(button(aside(), 'Check payment status'))
     await waitFor(
@@ -138,6 +138,25 @@ describe('Plans: two ways to pay', () => {
     expect(document.body.textContent).toContain('Ferrocast Pro is active.')
   }, 15_000)
 
+  it('Paddle fallback: sends paddle when dodo is off and paddle is ready', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    m = await mountDemo(<Plans />, {
+      pro: { salesOpen: true, country: 'US', dodo: false, paddle: true },
+      account: 'signed_in',
+    })
+    vi.spyOn(m.client, 'request')
+    await ready()
+    expect(aside().textContent).toContain('Billed in US$ through Paddle')
+    await click(document.querySelector('[data-testid="plans-continue"]'))
+    await waitFor(() => /Waiting for payment/.test(aside().textContent ?? ''), 'waiting')
+    expect(posts('/pro/checkout')[0]).toMatchObject({ plan: 'yearly', gateway: 'paddle' })
+    expect(open).toHaveBeenCalledWith(
+      'https://ferrocast.clearcraftlabs.com/checkout/?_ptxn=txn_demo_01',
+      '_blank',
+      'noopener,noreferrer',
+    )
+  })
+
   it('Choose a different plan leaves the waiting screen', async () => {
     vi.spyOn(window, 'open').mockReturnValue(null)
     m = await mountDemo(<Plans />, {
@@ -151,10 +170,10 @@ describe('Plans: two ways to pay', () => {
     await waitFor(() => !!document.querySelector('[data-testid="plans-continue"]'), 'plans again')
   })
 
-  it('Paddle down: says so plainly and offers ₹ instead, one click away', async () => {
+  it('Dodo down: says so plainly and offers ₹ instead, one click away', async () => {
     vi.spyOn(window, 'open').mockReturnValue(null)
     m = await mountDemo(<Plans />, {
-      pro: { salesOpen: true, country: 'US', paddleDown: true },
+      pro: { salesOpen: true, country: 'US', dodoDown: true },
       account: 'signed_in',
     })
     await ready()
@@ -163,7 +182,7 @@ describe('Plans: two ways to pay', () => {
     const err = aside().querySelector('[role="alert"]')!.textContent ?? ''
     expect(err).toContain('US$ checkout isn’t reachable right now.')
     expect(err).toContain('Wait a moment and try again.')
-    expect(err).not.toMatch(/50\d|paddle_unavailable/)
+    expect(err).not.toMatch(/50\d|dodo_unavailable/)
     await click(button(aside(), 'Pay in ₹ instead'))
     expect(aside().textContent).toContain('₹3,999')
     expect(aside().querySelector('[role="alert"]')).toBeNull()
@@ -266,9 +285,27 @@ describe('Plans: two ways to pay', () => {
     expect(document.activeElement?.id).toBe('plans-choose')
   })
 
-  it('CodeInline accepts a US$-only discount during an INR sale when US$ selling is on, and rejects it when off', async () => {
+  it('CodeInline hides when paying with Dodo, and appears when switched to Razorpay', async () => {
     m = await mountDemo(<Plans />, {
-      pro: { salesOpen: true, sale: true, country: 'US' },
+      pro: { salesOpen: true, country: 'US' },
+      account: 'signed_in',
+    })
+    await ready()
+    expect(aside().textContent).not.toContain('Have a code?')
+    await click(button(aside(), 'In India?'))
+    await waitFor(() => !!field(aside(), 'Have a code?'), 'code box on Razorpay')
+    await type(field(aside(), 'Have a code?'), 'DEMO-SAVE20')
+    await click(button(aside(), 'Redeem'))
+    await waitFor(() => /₹319/.test(aside().textContent ?? ''), 'INR discount')
+    await click(button(aside(), 'Outside India?'))
+    await waitFor(() => !/Have a code\?/.test(aside().textContent ?? ''), 'code box hidden on Dodo')
+    expect(aside().textContent).not.toContain('US$10.40')
+    expect(aside().textContent).not.toContain('DEMO-SAVE20')
+  })
+
+  it('CodeInline accepts a US$-only discount during an INR sale when US$ selling is on (Paddle), and rejects it when off', async () => {
+    m = await mountDemo(<Plans />, {
+      pro: { salesOpen: true, sale: true, country: 'US', dodo: false, paddle: true },
       account: 'signed_in',
     })
     await ready()
@@ -279,7 +316,7 @@ describe('Plans: two ways to pay', () => {
     await m.unmount()
     setInternational(false)
     m = await mountDemo(<Plans />, {
-      pro: { salesOpen: true, sale: true, country: 'US' },
+      pro: { salesOpen: true, sale: true, country: 'US', dodo: false, paddle: true },
       account: 'signed_in',
     })
     await ready()
@@ -293,7 +330,7 @@ describe('Plans: two ways to pay', () => {
 })
 
 describe('Plans: US$ is switched off', () => {
-  it('shows the ₹ plans of before Paddle to a visitor abroad: no switch, no gateway sent', async () => {
+  it('shows the ₹ plans of before to a visitor abroad: no switch, no gateway sent', async () => {
     setInternational(false)
     vi.spyOn(window, 'open').mockReturnValue(null)
     m = await mountDemo(<Plans />, {
@@ -304,7 +341,7 @@ describe('Plans: US$ is switched off', () => {
     await ready()
     const t = aside().textContent ?? ''
     expect(t).toContain('₹3,999')
-    expect(t).not.toMatch(/US\$|Paddle|Razorpay|PayPal/)
+    expect(t).not.toMatch(/US\$|Dodo|Paddle|Razorpay|PayPal/)
     expect(button(aside(), 'Outside India?')).toBeNull()
     expect(button(aside(), 'In India?')).toBeNull()
     await click(document.querySelector('[data-testid="plans-continue"]'))
@@ -355,7 +392,7 @@ describe('Plans: what is remembered', () => {
     await click(document.querySelector('[data-testid="plans-continue"]'))
     await waitFor(() => /Waiting for payment/.test(aside().textContent ?? ''), 'waiting')
     const saved = JSON.parse(localStorage.getItem('fc.pendingCheckout')!)
-    expect(saved).toMatchObject({ plan: 'yearly', gateway: 'paddle' })
+    expect(saved).toMatchObject({ plan: 'yearly', gateway: 'dodo' })
     expect(JSON.stringify(saved)).not.toMatch(/@/)
 
     // Reload: still waiting, with the same link.
@@ -414,10 +451,11 @@ describe('Plans on the web', () => {
     sales_open: true,
     prices: INR,
     country: 'US',
-    recommended_gateway: 'paddle',
+    recommended_gateway: 'dodo',
     gateways: {
       razorpay: { available: true, currency: 'INR', prices: INR },
-      paddle: { available: true, currency: 'USD', prices: USD },
+      dodo: { available: true, currency: 'USD', prices: USD },
+      paddle: { available: false, currency: 'USD', prices: null },
     },
     ...over,
   })
@@ -478,14 +516,13 @@ describe('Plans on the web', () => {
     delete (window as { __FERROCAST__?: unknown }).__FERROCAST__
   })
 
-  it('shows US$ first for a visitor abroad and posts the Paddle checkout with the session token', async () => {
+  it('shows US$ first for a visitor abroad and posts the Dodo checkout with the session token', async () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
     stub(pricesBody(), () =>
       json(201, {
-        gateway: 'paddle',
-        checkout_url: 'https://relay.test/checkout/?_ptxn=txn_1',
+        gateway: 'dodo',
+        checkout_url: 'https://checkout.dodopayments.com/session_1',
         subscription_id: null,
-        transaction_id: 'txn_1',
         plan: 'yearly',
         amount: 12_900,
         currency: 'USD',
@@ -494,13 +531,13 @@ describe('Plans on the web', () => {
     m = await mountDemo(<Plans />, { account: 'signed_in' })
     await ready()
     expect(aside().textContent).toContain('US$129')
-    expect(aside().textContent).toContain('Billed in US$ through Paddle')
+    expect(aside().textContent).toContain('Billed in US$ through Dodo Payments')
     await click(document.querySelector('[data-testid="plans-continue"]'))
     await waitFor(() => /Waiting for payment/.test(aside().textContent ?? ''), 'waiting')
     const post = calls.find((c) => c.path === '/r/v1/pro/checkout')!
-    expect(post.body).toEqual({ plan: 'yearly', gateway: 'paddle' })
+    expect(post.body).toEqual({ plan: 'yearly', gateway: 'dodo' })
     expect(post.csrf).toBe('csrf9')
-    expect(open.mock.calls[0]![0]).toBe('https://relay.test/checkout/?_ptxn=txn_1')
+    expect(open.mock.calls[0]![0]).toBe('https://checkout.dodopayments.com/session_1')
     // Back on the page after paying: the account now has Pro.
     paid = true
     await new Promise((r) => setTimeout(r, 3100))
@@ -601,10 +638,9 @@ describe('Plans on the web', () => {
         }
         if (path === '/r/v1/pro/checkout')
           return json(201, {
-            gateway: 'paddle',
-            checkout_url: 'https://relay.test/checkout/?_ptxn=txn_1',
+            gateway: 'dodo',
+            checkout_url: 'https://checkout.dodopayments.com/session_1',
             subscription_id: null,
-            transaction_id: 'txn_1',
             plan: 'yearly',
             amount: 12_900,
             currency: 'USD',
@@ -687,8 +723,8 @@ describe('Plans on the web', () => {
           })
         if (path === '/r/v1/pro/checkout')
           return json(201, {
-            gateway: 'paddle',
-            checkout_url: 'https://relay.test/checkout/?_ptxn=txn_1',
+            gateway: 'dodo',
+            checkout_url: 'https://checkout.dodopayments.com/session_1',
             subscription_id: null,
             plan: 'yearly',
             amount: 12_900,

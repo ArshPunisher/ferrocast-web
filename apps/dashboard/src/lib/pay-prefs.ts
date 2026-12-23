@@ -23,10 +23,14 @@ function store(): Storage | null {
   }
 }
 
+function isCheckoutGateway(v: unknown): v is CheckoutGateway {
+  return v === 'razorpay' || v === 'paddle' || v === 'dodo'
+}
+
 export function loadGateway(): CheckoutGateway | null {
   try {
     const v = store()?.getItem(GATEWAY_KEY)
-    return v === 'razorpay' || v === 'paddle' ? v : null
+    return isCheckoutGateway(v) ? v : null
   } catch {
     return null
   }
@@ -77,7 +81,7 @@ export function loadPending(now = Date.now(), relayBase = relayOrigin()): Pendin
       clearPending()
       return null
     }
-    const gateway = v.gateway === 'razorpay' || v.gateway === 'paddle' ? v.gateway : null
+    const gateway = isCheckoutGateway(v.gateway) ? v.gateway : null
     return { checkout_url: url, plan: v.plan, gateway, at: v.at! }
   } catch {
     clearPending()

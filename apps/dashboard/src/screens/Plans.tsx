@@ -1,7 +1,7 @@
 // Ferrocast Pro's plans inside the app (design board 2026-10-21-accounts, option B): what
 // Pro adds on the left, a sticky "Choose a plan" panel on the right. Paying happens in the
-// browser (₹ through Razorpay, US$ through Paddle, picked by the relay and switchable in one
-// line); signed out, Continue signs in first so Pro belongs to the account.
+// browser (₹ through Razorpay, US$ through Dodo Payments or Paddle, picked by the relay and
+// switchable in one line); signed out, Continue signs in first so Pro belongs to the account.
 
 import { useEffect, useRef, useState } from 'react'
 import { ArrowSquareOut, Browser, CheckCircle } from '@phosphor-icons/react'
@@ -209,10 +209,15 @@ function AppChoose({ p }: { p: ProView }) {
         <CodeInline canBuy={false} source={p} />
       </Closed>
     )
+  const o = offer(p, discount, selected)
   return (
-    <Choose o={offer(p, discount, selected)} onSwitch={setSelected}>
-      <hr className="my-1 border-line" />
-      <CodeInline onDiscount={setDiscount} source={p} />
+    <Choose o={o} onSwitch={setSelected}>
+      {o.gateway !== 'dodo' && (
+        <>
+          <hr className="my-1 border-line" />
+          <CodeInline onDiscount={setDiscount} source={p} />
+        </>
+      )}
     </Choose>
   )
 }
@@ -313,7 +318,7 @@ function Choose({
   }, [afterSignIn, signedIn, account?.state])
 
   // Paid? The app asks the engine (Razorpay shows a started subscription before Pro is
-  // active; Paddle makes none until it is paid). The web asks the account.
+  // active; Dodo and Paddle make none until it is paid). The web asks the account.
   const refreshPro = async (): Promise<boolean> => {
     if (webApi()) {
       const paid = accountIsPro(await refreshAccount())
