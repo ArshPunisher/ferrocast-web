@@ -2,11 +2,11 @@
 import Legal from '../layouts/Legal.astro'
 import Address from '../components/Address.astro'
 import { PAGES } from '../data/pages'
-import { COMPANY, PADDLE, PRO, REFUND_DAYS, inr, taxNote, usd } from '../data/company'
+import { COMPANY, DODO, PRO, REFUND_DAYS, inr, taxNote, usd } from '../data/company'
 import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
 
 const intro = INTL_CHECKOUT_OPEN
-  ? 'The Ferrocast app is free, so this policy only applies to Ferrocast Pro subscriptions. In India they are billed in rupees through Razorpay. Everywhere else they are billed in US dollars through Paddle.com.'
+  ? 'The Ferrocast app is free, so this policy only applies to Ferrocast Pro subscriptions. In India they are billed in rupees through Razorpay. Everywhere else they are billed in US dollars through Dodo Payments.'
   : INTERNATIONAL
     ? 'The Ferrocast app is free, so this policy only applies to Ferrocast Pro subscriptions. In India they are billed in rupees through Razorpay. Paying from outside India is not on yet; the same refund rules will apply there.'
     : 'The Ferrocast app is free, so this policy only applies to Ferrocast Pro subscriptions. They are billed in rupees through Razorpay.'
@@ -17,8 +17,8 @@ const intro = INTL_CHECKOUT_OPEN
   <p>
     Pro is a digital service, provided from India. It is activated on your Ferrocast account soon
     after a successful payment (if Pro does not show at once, refresh your account).{' '}
-    {INTL_CHECKOUT_OPEN ? `Razorpay or ${PADDLE.name}` : 'Razorpay'} emails you a receipt. Nothing
-    is shipped.
+    {INTL_CHECKOUT_OPEN ? `Razorpay or ${DODO.name}` : 'Razorpay'} emails you a receipt. Nothing is
+    shipped.
   </p>
 
   <h2>Price</h2>
@@ -40,7 +40,7 @@ const intro = INTL_CHECKOUT_OPEN
     <li>
       Pro renews automatically, every month or every year, until you cancel.{' '}
       {INTL_CHECKOUT_OPEN
-        ? `In India you set up a recurring payment (an e-mandate) on your card or UPI through Razorpay. Outside India you pay by card or another method shown at checkout, and ${PADDLE.name} charges it again at each renewal.`
+        ? `In India you set up a recurring payment (an e-mandate) on your card or UPI through Razorpay. Outside India you pay by card or another method shown at checkout, and ${DODO.name} charges it again at each renewal.`
         : 'You set up a recurring payment (an e-mandate) on your card or UPI through Razorpay.'}
     </li>
     <li>
@@ -55,8 +55,8 @@ const intro = INTL_CHECKOUT_OPEN
     {INTL_CHECKOUT_OPEN && (
       <li>
         <strong>Outside India:</strong> in the Ferrocast app on your PC, open Account and choose
-        Manage billing, which opens Paddle’s customer portal. You can also use the link in your
-        Paddle receipt email.
+        Manage billing, which opens the {DODO.name} billing portal. You can also use the link in
+        your {DODO.name} receipt email.
       </li>
     )}
     <li>
@@ -104,8 +104,8 @@ const intro = INTL_CHECKOUT_OPEN
     {INTL_CHECKOUT_OPEN ? (
       <>
         , or under the{' '}
-        <a href={PADDLE.buyerTerms} rel="noopener">
-          Paddle Buyer Terms
+        <a href={DODO.buyerTerms} rel="noopener">
+          Dodo Payments Buyer Terms
         </a>{' '}
         for orders outside India
       </>
@@ -140,9 +140,9 @@ const intro = INTL_CHECKOUT_OPEN
   <ul>
     {INTL_CHECKOUT_OPEN && (
       <li>
-        <strong>Outside India:</strong> {PADDLE.name} is the Merchant of Record, so it makes the
+        <strong>Outside India:</strong> {DODO.name} is the Merchant of Record, so it makes the
         refund, to the payment method you used. Banks and card issuers decide how fast it shows up,
-        usually within 3 to 5 working days after {PADDLE.name} processes it.
+        usually within 3 to 5 working days after {DODO.name} processes it.
       </li>
     )}
     <li>
@@ -163,14 +163,11 @@ const intro = INTL_CHECKOUT_OPEN
   <ul>
     {INTL_CHECKOUT_OPEN && (
       <li>
-        <strong>Outside India:</strong> email
+        <strong>Outside India:</strong> email{' '}
         <a href={`mailto:${COMPANY.billingEmail}`}>{COMPANY.billingEmail}</a> with the email on your
-        account and the order or receipt number from your {PADDLE.name} receipt. You can also ask
-        {PADDLE.name} directly, through your receipt email or
-        <a href={PADDLE.support} rel="noopener">
-          Paddle’s buyer support
-        </a>
-        .
+        account and the order or receipt number from your {DODO.name} receipt. You can also ask{' '}
+        {DODO.name} directly at <a href={`mailto:${DODO.supportEmail}`}>{DODO.supportEmail}</a> or
+        through your receipt email.
       </li>
     )}
     <li>

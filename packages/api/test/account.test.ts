@@ -108,28 +108,31 @@ describe('webAccountApi billing', () => {
     calls.length = 0
     const api = make({
       prices: { currency: 'INR', monthly: 39900, yearly: 399900 },
-      recommended_gateway: 'paddle',
-      gateways: { paddle: { available: true, currency: 'USD', prices: null } },
+      recommended_gateway: 'dodo',
+      gateways: {
+        dodo: { available: true, currency: 'USD', prices: null },
+        paddle: { available: false, currency: 'USD', prices: null },
+      },
     })
     const r = await api.prices()
     expect(calls[0]?.url).toBe('https://relay.example/v1/pro/prices')
     expect(calls[0]?.init?.method).toBe('GET')
-    expect(r.recommended_gateway).toBe('paddle')
-    expect(r.gateways?.paddle?.available).toBe(true)
+    expect(r.recommended_gateway).toBe('dodo')
+    expect(r.gateways?.dodo?.available).toBe(true)
+    expect(r.gateways?.paddle?.available).toBe(false)
   })
 
   it('checkout sends the plan, and the code and gateway only when given, with the CSRF token', async () => {
     calls.length = 0
     const api = make({ checkout_url: 'https://x.test/c', subscription_id: null })
     await api.status()
-    await api.checkout('yearly', 'SAVE', 'paddle')
+    await api.checkout('yearly', undefined, 'dodo')
     await api.checkout('monthly')
     const [, a, b] = calls
     expect(a?.url).toBe('https://relay.example/r/v1/pro/checkout')
     expect(JSON.parse(String(a?.init?.body))).toEqual({
       plan: 'yearly',
-      code: 'SAVE',
-      gateway: 'paddle',
+      gateway: 'dodo',
     })
     expect((a?.init?.headers as Record<string, string>)['X-CSRF-Token']).toBe('tok')
     expect(JSON.parse(String(b?.init?.body))).toEqual({ plan: 'monthly' })
@@ -144,7 +147,17 @@ describe('webAccountApi billing', () => {
     expect(r.url).toBe('https://relay.example/pro/manage/abc')
   })
 
-  it('manage() keeps Paddle portal pages and drops any that are not https', async () => {
+  it('manage() keeps Dodo and Paddle portal pages and drops any that are not https', async () => {
+    const dodoApi = make({
+      gateway: 'dodo',
+      url: 'https://customer.dodopayments.com/portal/123',
+      expires_at: null,
+      urls: null,
+    })
+    const dodo = await dodoApi.manage()
+    expect(dodo.url).toBe('https://customer.dodopayments.com/portal/123')
+    expect(dodo.urls).toBeNull()
+
     const api = make({
       gateway: 'paddle',
       url: 'https://customer-portal.paddle.com/a',

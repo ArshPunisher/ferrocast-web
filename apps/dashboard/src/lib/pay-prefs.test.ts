@@ -17,10 +17,13 @@ afterEach(() => {
 })
 
 const url = 'https://ferrocast.clearcraftlabs.com/checkout/?_ptxn=txn_1'
+const dodoUrl = 'https://test.checkout.dodopayments.com/demo-checkout-01'
 
 describe('the remembered way to pay', () => {
-  it('keeps razorpay or paddle and nothing else', () => {
+  it('keeps razorpay, dodo or paddle and nothing else', () => {
     expect(loadGateway()).toBeNull()
+    saveGateway('dodo')
+    expect(loadGateway()).toBe('dodo')
     saveGateway('paddle')
     expect(loadGateway()).toBe('paddle')
     localStorage.setItem('fc.payGateway', 'stripe')
@@ -45,6 +48,8 @@ describe('the remembered way to pay', () => {
 
 describe('the unpaid checkout', () => {
   it('comes back while fresh, and stores no email', () => {
+    savePending({ checkout_url: dodoUrl, plan: 'yearly', gateway: 'dodo' })
+    expect(loadPending()).toMatchObject({ checkout_url: dodoUrl, plan: 'yearly', gateway: 'dodo' })
     savePending({ checkout_url: url, plan: 'monthly', gateway: 'paddle' })
     expect(loadPending()).toMatchObject({ checkout_url: url, plan: 'monthly', gateway: 'paddle' })
     expect(localStorage.getItem('fc.pendingCheckout')).not.toMatch(/@/)

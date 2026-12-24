@@ -88,13 +88,13 @@ export const FAQ: FaqGroup[] = [
       {
         q: 'Can I buy Pro now?',
         a: INTERNATIONAL
-          ? `Yes${INTL_CHECKOUT_OPEN ? '' : ' in India'}. Buy it in the app under Settings › Pro. In India it is ₹399 a month or ₹3,999 a year, paid in rupees through Razorpay. Outside India it is US$13 a month or US$129 a year, plus tax, paid in US dollars${INTL_CHECKOUT_OPEN ? ' through Paddle.com.' : '. Paying from outside India is not on yet; write to hello@clearcraftlabs.com and we will tell you the day it is.'} Everything in the free app works without it.`
+          ? `Yes${INTL_CHECKOUT_OPEN ? '' : ' in India'}. Buy it in the app under Settings › Pro. In India it is ₹399 a month or ₹3,999 a year, paid in rupees through Razorpay. Outside India it is US$13 a month or US$129 a year, plus tax, paid in US dollars${INTL_CHECKOUT_OPEN ? ' through Dodo Payments.' : '. Paying from outside India is not on yet; write to hello@clearcraftlabs.com and we will tell you the day it is.'} Everything in the free app works without it.`
           : 'Yes. Buy it in the app under Settings › Pro. It is ₹399 a month or ₹3,999 a year, paid in rupees through Razorpay with UPI and Indian cards. Paying from outside India is not open yet. Everything in the free app works without it.',
       },
       {
         q: 'Can I get a refund on Pro?',
         a: INTERNATIONAL
-          ? `Yes. Your first Pro payment has a 14-day full refund, in India and abroad. You can cancel any time and keep Pro until the end of the period you paid for.${INTL_CHECKOUT_OPEN ? ' Outside India, Paddle.com is the Merchant of Record and makes the refund.' : ''} The refund policy page has the steps.`
+          ? `Yes. Your first Pro payment has a 14-day full refund, in India and abroad. You can cancel any time and keep Pro until the end of the period you paid for.${INTL_CHECKOUT_OPEN ? ' Outside India, Dodo Payments is the Merchant of Record and makes the refund.' : ''} The refund policy page has the steps.`
           : 'Yes. Your first Pro payment has a 14-day full refund. You can cancel any time and keep Pro until the end of the period you paid for. The refund policy page has the steps.',
       },
       {

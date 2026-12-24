@@ -483,6 +483,9 @@ test.describe('Alert character outline, clip, shadow, plate (1213)', () => {
   test('A3b: All 8 characters keep animated parts inside their SVG bounds through their loop, and Sparky peeks keeps its bottom clip', async ({
     page,
   }, testInfo) => {
+    // Eight characters, each played and sampled twice: about 20 s of fixed waits alone, so the
+    // default limit left WebKit no room (it timed out on CI and locally).
+    test.setTimeout(90_000)
     const engine = testInfo.project.name
     await open(page, 'alerts/follow')
     await page.getByRole('button', { name: 'Backdrop white' }).click()

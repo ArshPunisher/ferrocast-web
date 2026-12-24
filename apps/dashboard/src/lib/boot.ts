@@ -457,7 +457,13 @@ export async function demo(opts: { setupDone?: boolean } = {}): Promise<Connecti
           ? 'sleeping'
           : null
   const [
-    { DemoEngine, DEMO_TOKEN, DEMO_PRO_SUBSCRIPTION, DEMO_PADDLE_SUBSCRIPTION },
+    {
+      DemoEngine,
+      DEMO_TOKEN,
+      DEMO_PRO_SUBSCRIPTION,
+      DEMO_PADDLE_SUBSCRIPTION,
+      DEMO_DODO_SUBSCRIPTION,
+    },
     { BUILTINS },
   ] = await Promise.all([import('@ferrocast/api/demo'), import('@ferrocast/designs')])
   const params = new URLSearchParams(location.search)
@@ -533,14 +539,26 @@ export async function demo(opts: { setupDone?: boolean } = {}): Promise<Connecti
       active: params.get('pro') === 'active',
       features: params.get('pro_features') === 'on',
       // `?pro_country=US`: where the visitor is (IN, the default, is offered ₹ first; anywhere
-      // else US$). `?pro_legacy=1`: a relay from before Paddle (₹ only). `?pro_paddle=off`: US$
-      // is not set up. `?pro_paddle=down`: US$ checkout fails. `?pro_gateway=paddle` with
-      // `?pro=active`: Pro bought in US$. `?pro_state=past_due|paused` for the status.
+      // else US$). `?pro_legacy=1`: a relay from before US$ gateways (₹ only). `?pro_dodo=off`:
+      // Dodo is not set up. `?pro_dodo=down`: Dodo checkout fails. `?pro_paddle=on|off|down`.
+      // `?pro_gateway=dodo|paddle` with `?pro=active`: Pro bought in US$.
       ...(params.has('pro_country') ? { country: params.get('pro_country') } : {}),
       legacy: params.get('pro_legacy') === '1',
-      paddle: params.get('pro_paddle') !== 'off',
-      paddleDown: params.get('pro_paddle') === 'down',
-      ...(params.get('pro_gateway') === 'paddle' ? { gateway: 'paddle' as const } : {}),
+      ...(params.has('pro_dodo')
+        ? {
+            dodo: params.get('pro_dodo') !== 'off',
+            dodoDown: params.get('pro_dodo') === 'down',
+          }
+        : {}),
+      ...(params.has('pro_paddle')
+        ? {
+            paddle: params.get('pro_paddle') !== 'off',
+            paddleDown: params.get('pro_paddle') === 'down',
+          }
+        : {}),
+      ...(params.get('pro_gateway') === 'paddle' || params.get('pro_gateway') === 'dodo'
+        ? { gateway: params.get('pro_gateway') as 'paddle' | 'dodo' }
+        : {}),
       pastDue: params.get('pro_state') === 'past_due',
       paused: params.get('pro_state') === 'paused',
     },
@@ -571,7 +589,11 @@ export async function demo(opts: { setupDone?: boolean } = {}): Promise<Connecti
   if (params.get('pro') === 'active' && params.get('unlock') !== '1')
     markUnlockShown({
       subscription_id:
-        params.get('pro_gateway') === 'paddle' ? DEMO_PADDLE_SUBSCRIPTION : DEMO_PRO_SUBSCRIPTION,
+        params.get('pro_gateway') === 'dodo'
+          ? DEMO_DODO_SUBSCRIPTION
+          : params.get('pro_gateway') === 'paddle'
+            ? DEMO_PADDLE_SUBSCRIPTION
+            : DEMO_PRO_SUBSCRIPTION,
     })
   const role = params.get('remote')
   const remote: RemoteState | undefined =

@@ -185,7 +185,7 @@ export const PAGES = {
     path: '/terms/',
     title: 'Terms of service | Ferrocast',
     description: INTL_CHECKOUT_OPEN
-      ? 'Terms for the Ferrocast app, website and optional Pro plan from ClearCraft Labs: Razorpay in India, Paddle.com as Merchant of Record elsewhere.'
+      ? 'Terms for the Ferrocast app, website and optional Pro plan from ClearCraft Labs: Razorpay in India, Dodo Payments as Merchant of Record elsewhere.'
       : 'Terms for the Ferrocast app, website and optional Pro plan from ClearCraft Labs: what is free, what Pro adds, billing through Razorpay, and fair use.',
     ogTitle: 'Terms of service',
     ogKicker: 'Legal',
@@ -204,7 +204,7 @@ export const PAGES = {
     path: '/refunds/',
     title: 'Refund and cancellation policy | Ferrocast',
     description: INTL_CHECKOUT_OPEN
-      ? 'A 14-day refund on your first Ferrocast Pro payment, how to cancel, how refunds are paid through Razorpay or Paddle.com, and what happens to your data.'
+      ? 'A 14-day refund on your first Ferrocast Pro payment, how to cancel, how refunds are paid through Razorpay or Dodo Payments, and what happens to your data.'
       : 'A 14-day refund on your first Ferrocast Pro payment, how to cancel, how refunds are paid back through Razorpay, and what happens to your data.',
     ogTitle: 'Refunds and cancellation',
     ogKicker: 'Legal',

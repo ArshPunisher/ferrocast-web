@@ -104,20 +104,27 @@ describe('demo Pro: two ways to pay', () => {
   const api = (e: DemoEngine) =>
     proApi(new FerroClient({ base: e.base, token: DEMO_TOKEN, fetch: e.fetch }))
 
-  it('offers ₹ first in India and US$ elsewhere, with the INR top level unchanged', async () => {
+  it('offers ₹ first in India and US$ elsewhere (Dodo default, Paddle unavailable), with the INR top level unchanged', async () => {
     engine = new DemoEngine({ autoplay: false, latencyMs: 0, pro: { salesOpen: true } })
     const india = await api(engine).status()
     expect(india.prices).toEqual({ currency: 'INR', monthly: 39_900, yearly: 399_900 })
     expect(india.recommended_gateway).toBe('razorpay')
-    expect(india.gateways?.paddle?.prices).toEqual({
+    expect(india.gateways?.dodo?.prices).toEqual({
       currency: 'USD',
       monthly: 1_300,
       yearly: 12_900,
     })
+    expect(india.gateways?.paddle?.available).toBe(false)
     engine.setPro({ country: 'US' })
     const abroad = await api(engine).status()
-    expect(abroad.recommended_gateway).toBe('paddle')
+    expect(abroad.recommended_gateway).toBe('dodo')
     expect(abroad.prices?.currency, 'older apps still read ₹').toBe('INR')
+
+    // Falls back to Paddle when Dodo is off and Paddle is on, then Razorpay when neither is on.
+    engine.setPro({ dodo: false, paddle: true })
+    expect((await api(engine).status()).recommended_gateway).toBe('paddle')
+    engine.setPro({ paddle: false })
+    expect((await api(engine).status()).recommended_gateway).toBe('razorpay')
   })
 
   it('an older relay has no gateways and no new fields', async () => {
@@ -132,8 +139,32 @@ describe('demo Pro: two ways to pay', () => {
     expect(p.gateway).toBeUndefined()
   })
 
-  it('a Paddle checkout has no subscription yet and leaves the status alone until paid', async () => {
+  it('a Dodo checkout has no subscription yet, uses *.dodopayments.com, and rejects discount codes with code_not_supported', async () => {
     engine = new DemoEngine({ autoplay: false, latencyMs: 0, pro: { salesOpen: true } })
+    const a = api(engine)
+    await expect(
+      a.checkout('monthly', 'me@example.com', 'DEMO-SAVE20', 'dodo'),
+    ).rejects.toMatchObject({ status: 422, code: 'code_not_supported' })
+    const r = await a.checkout('yearly', 'me@example.com', undefined, 'dodo')
+    expect(r).toMatchObject({
+      gateway: 'dodo',
+      subscription_id: null,
+      currency: 'USD',
+      amount: 12_900,
+    })
+    expect(new URL(r.checkout_url).hostname).toMatch(/\.dodopayments\.com$/)
+    expect((await a.status()).status).toBe('none')
+    engine.setPro({ paid: true })
+    const p = await a.status()
+    expect(p).toMatchObject({ active: true, gateway: 'dodo', currency: 'USD' })
+  })
+
+  it('a Paddle checkout has no subscription yet and leaves the status alone until paid', async () => {
+    engine = new DemoEngine({
+      autoplay: false,
+      latencyMs: 0,
+      pro: { salesOpen: true, dodo: false, paddle: true },
+    })
     const a = api(engine)
     const r = await a.checkout('yearly', 'me@example.com', undefined, 'paddle')
     expect(r).toMatchObject({
@@ -150,7 +181,11 @@ describe('demo Pro: two ways to pay', () => {
   })
 
   it('a Paddle checkout with the demo code charges the discounted US$ price it quoted', async () => {
-    engine = new DemoEngine({ autoplay: false, latencyMs: 0, pro: { salesOpen: true } })
+    engine = new DemoEngine({
+      autoplay: false,
+      latencyMs: 0,
+      pro: { salesOpen: true, dodo: false, paddle: true },
+    })
     const a = api(engine)
     const quote = await a.redeem('demo-save20')
     if (quote.kind !== 'discount') throw new Error('expected a discount')
@@ -173,24 +208,35 @@ describe('demo Pro: two ways to pay', () => {
     expect((await a.status()).status).toBe('created')
   })
 
-  it('refuses an unknown gateway, and Paddle when it is down or off', async () => {
+  it('refuses an unknown gateway, and Dodo or Paddle when down or off', async () => {
     engine = new DemoEngine({ autoplay: false, latencyMs: 0, pro: { salesOpen: true } })
     const a = api(engine)
     await expect(
       a.checkout('yearly', 'me@example.com', undefined, 'stripe' as never),
     ).rejects.toMatchObject({ status: 422, code: 'invalid_gateway' })
-    engine.setPro({ paddleDown: true })
+    engine.setPro({ dodoDown: true })
+    await expect(a.checkout('yearly', 'me@example.com', undefined, 'dodo')).rejects.toMatchObject({
+      status: 502,
+      code: 'dodo_unavailable',
+    })
+    engine.setPro({ paddle: true, paddleDown: true })
     await expect(a.checkout('yearly', 'me@example.com', undefined, 'paddle')).rejects.toMatchObject(
       { status: 502, code: 'paddle_unavailable' },
     )
   })
 
-  it('manage gives the Paddle portal pages, or Razorpay’s own page with an expiry', async () => {
+  it('manage gives Dodo or Paddle portal URLs, or Razorpay’s own page with an expiry', async () => {
     engine = new DemoEngine({
       autoplay: false,
       latencyMs: 0,
-      pro: { salesOpen: true, active: true, gateway: 'paddle' },
+      pro: { salesOpen: true, active: true, gateway: 'dodo' },
     })
+    const dodo = await api(engine).manage()
+    expect(dodo.gateway).toBe('dodo')
+    expect(dodo.expires_at).toBeNull()
+    expect(new URL(dodo.url).hostname).toMatch(/\.dodopayments\.com$/)
+    engine.setPro({ active: false })
+    engine.setPro({ active: true, gateway: 'paddle' })
     const paddle = await api(engine).manage()
     expect(paddle.gateway).toBe('paddle')
     expect(paddle.expires_at).toBeNull()
@@ -202,11 +248,11 @@ describe('demo Pro: two ways to pay', () => {
     expect(rzp.expires_at).toBeGreaterThan(Date.now())
   })
 
-  it('past due can still be stopped, and restore takes either kind of id', async () => {
+  it('past due can still be stopped, and restore takes any gateway sub_ id', async () => {
     engine = new DemoEngine({
       autoplay: false,
       latencyMs: 0,
-      pro: { active: true, gateway: 'paddle' },
+      pro: { active: true, gateway: 'dodo' },
     })
     engine.setPro({ pastDue: true })
     const a = api(engine)
@@ -219,11 +265,15 @@ describe('demo Pro: two ways to pay', () => {
     engine.setPro({ pastDue: false })
     const cleared = await a.status()
     expect(cleared.status).toBe('active')
-    expect(cleared.gateway).toBe('paddle')
+    expect(cleared.gateway).toBe('dodo')
     expect(cleared.plan).toBe('monthly')
     expect(cleared.cancel_at_period_end).toBe(true)
     expect(cleared.current_end!).toBeGreaterThan(Date.now())
     expect(cleared.access_until!).toBeGreaterThan(Date.now())
+
+    engine.setPro({ active: false })
+    const vDodo = await a.restore('sub_01demododo00000001', 'me@example.com')
+    expect(vDodo).toMatchObject({ active: true, gateway: 'dodo' })
 
     engine.setPro({ active: false })
     const v = await a.restore('sub_01demopaddle00000001', 'me@example.com')

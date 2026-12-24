@@ -20,7 +20,12 @@ const usd: GatewayOffer = {
   currency: 'USD',
   prices: { currency: 'USD', monthly: 1300, yearly: 12900 },
 }
-const both: ProGateways = { razorpay: inr, paddle: usd }
+const both: ProGateways = {
+  razorpay: inr,
+  dodo: usd,
+  paddle: { ...usd, available: false, prices: null },
+}
+const bothPaddle: ProGateways = { razorpay: inr, paddle: usd }
 
 describe('formatProPrice', () => {
   it('writes dollars as US$ and rupees as ₹', () => {
@@ -42,44 +47,86 @@ describe('resolveGatewayOffer', () => {
     expect(r.canSwitch).toBe(false)
   })
 
-  it('follows the recommended gateway', () => {
+  it('follows the recommended gateway (dodo abroad)', () => {
     const r = resolveGatewayOffer({ gateways: both, recommended_gateway: 'razorpay' })
     expect(r.gateway).toBe('razorpay')
     expect(r.currency).toBe('INR')
     expect(r.canSwitch).toBe(true)
-    expect(r.alternate).toBe('paddle')
+    expect(r.alternate).toBe('dodo')
   })
 
-  it('lets the streamer switch to the other one', () => {
-    const r = resolveGatewayOffer({ gateways: both, recommended_gateway: 'razorpay' }, 'paddle')
-    expect(r.gateway).toBe('paddle')
+  it('lets the streamer switch to the other one (dodo or paddle)', () => {
+    const r = resolveGatewayOffer({ gateways: both, recommended_gateway: 'razorpay' }, 'dodo')
+    expect(r.gateway).toBe('dodo')
     expect(r.currency).toBe('USD')
     expect(r.prices?.yearly).toBe(12900)
     expect(r.alternate).toBe('razorpay')
+
+    const rp = resolveGatewayOffer(
+      { gateways: bothPaddle, recommended_gateway: 'razorpay' },
+      'paddle',
+    )
+    expect(rp.gateway).toBe('paddle')
+    expect(rp.currency).toBe('USD')
+    expect(rp.alternate).toBe('razorpay')
   })
 
-  it('offers no switch when only one is set up, and ignores a selection that is off', () => {
+  it('falls back to paddle when dodo is unavailable, and offers no switch when neither US$ gateway is set up', () => {
+    const fallback = resolveGatewayOffer({
+      gateways: { razorpay: inr, dodo: { ...usd, available: false }, paddle: usd },
+      recommended_gateway: 'dodo',
+    })
+    expect(fallback.gateway).toBe('paddle')
+    expect(fallback.currency).toBe('USD')
+    expect(fallback.canSwitch).toBe(true)
+    expect(fallback.alternate).toBe('razorpay')
+
     const r = resolveGatewayOffer(
       {
-        gateways: { razorpay: inr, paddle: { ...usd, available: false } },
-        recommended_gateway: 'paddle',
+        gateways: {
+          razorpay: inr,
+          dodo: { ...usd, available: false },
+          paddle: { ...usd, available: false },
+        },
+        recommended_gateway: 'dodo',
       },
-      'paddle',
+      'dodo',
     )
     expect(r.gateway).toBe('razorpay')
     expect(r.canSwitch).toBe(false)
     expect(r.alternate).toBeNull()
   })
 
-  it('returns nothing to buy when neither is available', () => {
-    const r = resolveGatewayOffer({ gateways: { razorpay: null, paddle: null } })
+  it('returns nothing to buy when none is available', () => {
+    const r = resolveGatewayOffer({ gateways: { razorpay: null, dodo: null, paddle: null } })
     expect(r.gateway).toBeNull()
     expect(r.prices).toBeNull()
     expect(r.legacy).toBe(false)
   })
 
-  it('defaults to Paddle outside India when nothing is recommended', () => {
-    expect(resolveGatewayOffer({ gateways: both }).gateway).toBe('paddle')
+  it('defaults to dodo, then paddle, then razorpay when nothing is recommended', () => {
+    expect(resolveGatewayOffer({ gateways: both }).gateway).toBe('dodo')
+    expect(
+      resolveGatewayOffer({ gateways: { razorpay: inr, dodo: usd, paddle: usd } }).gateway,
+    ).toBe('dodo')
+    expect(resolveGatewayOffer({ gateways: bothPaddle }).gateway).toBe('paddle')
+    expect(resolveGatewayOffer({ gateways: { razorpay: inr } }).gateway).toBe('razorpay')
+  })
+
+  it('switches between razorpay and whichever US$ gateway is ready (dodo first)', () => {
+    const r = resolveGatewayOffer({
+      gateways: { razorpay: inr, dodo: usd, paddle: usd },
+      recommended_gateway: 'razorpay',
+    })
+    expect(r.canSwitch).toBe(true)
+    expect(r.alternate).toBe('dodo')
+
+    const noRzp = resolveGatewayOffer({
+      gateways: { razorpay: null, dodo: usd, paddle: usd },
+      recommended_gateway: 'dodo',
+    })
+    expect(noRzp.canSwitch).toBe(false)
+    expect(noRzp.alternate).toBeNull()
   })
 })
 
@@ -87,6 +134,9 @@ describe('sanitizeBillingUrl', () => {
   const relay = 'https://relay.example.com'
   it('keeps allowlisted https addresses and the relay base origin', () => {
     for (const ok of [
+      'https://checkout.dodopayments.com/session/123',
+      'https://test.checkout.dodopayments.com/x?a=1',
+      'https://customer.dodopayments.com/portal/1',
       'https://pay.paddle.com/x?a=1',
       'https://customer-portal.paddle.com/cpl_1/overview',
       'https://ferrocast.clearcraftlabs.com/checkout/?_ptxn=txn_1',
@@ -111,6 +161,11 @@ describe('sanitizeBillingUrl', () => {
       'https://evil.example.com/x',
       'https://notpaddle.com/x',
       'https://paddle.com.evil.com/x',
+      'https://notdodopayments.com/x',
+      'https://dodopayments.com.evil.com/x',
+      'https://checkout.dodopayments.com:8443/x',
+      'https://user:pw@checkout.dodopayments.com/x',
+      'http://checkout.dodopayments.com/x',
       'https://evilrazorpay.com/x',
       'https://rzp.io.evil.com/x',
       'https://ferrocast.clearcraftlabs.com:8443/x',
@@ -159,8 +214,11 @@ describe('describeProError', () => {
     [422, 'invalid_email'],
     [422, 'invalid_subscription'],
     [422, 'invalid_gateway'],
+    [422, 'code_not_supported'],
     [429, 'rate_limited'],
     [502, 'razorpay_unavailable'],
+    [502, 'dodo_unavailable'],
+    [503, 'dodo_unavailable'],
     [502, 'paddle_unavailable'],
     [503, 'paddle_unavailable'],
     [503, 'billing_unavailable'],
@@ -187,13 +245,16 @@ describe('describeProError', () => {
   })
 
   it('suggests the other way to pay only when it is available', () => {
-    const down = new ApiError(502, 'paddle_unavailable', 'x')
+    const down = new ApiError(502, 'dodo_unavailable', 'x')
     expect(describeProError(down).hint).not.toMatch(/₹/)
     expect(describeProError(down, { alternate: 'razorpay' }).hint).toMatch(/pay in ₹/)
+    const paddleDown = new ApiError(502, 'paddle_unavailable', 'x')
+    expect(describeProError(paddleDown, { alternate: 'razorpay' }).hint).toMatch(/pay in ₹/)
     const inrDown = new ApiError(502, 'razorpay_unavailable', 'x')
+    expect(describeProError(inrDown, { alternate: 'dodo' }).hint).toMatch(/pay in US\$/)
     expect(describeProError(inrDown, { alternate: 'paddle' }).hint).toMatch(/pay in US\$/)
     expect(describeProError(inrDown).hint).not.toMatch(/US\$/)
-    const withHint = new ApiError(502, 'paddle_unavailable', 'Down.', 'Wait a moment.')
+    const withHint = new ApiError(502, 'dodo_unavailable', 'Down.', 'Wait a moment.')
     expect(describeProError(withHint, { alternate: 'razorpay' }).hint).toBe(
       'Wait a moment. Or pay in ₹ instead.',
     )

@@ -260,6 +260,8 @@ export function webAccountApi(
       }),
     manage: async () => {
       const r = await call<ProManageLink>('POST', '/r/v1/pro/manage-link')
+      // Dodo emailed the link to the buyer: there is no page to open here.
+      if (r.emailed) return { ...r, url: '', urls: null }
       // Only https pages are passed on; Razorpay's `/pro/manage/<token>` is on the relay.
       const url = sanitizeBillingUrl(r.url, base)
       if (!url) throw unsafeBillingLink()

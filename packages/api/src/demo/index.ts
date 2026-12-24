@@ -10,6 +10,7 @@ export { chimeDataUrl } from './chime'
 export { DEMO_SE_TOKEN } from './features/importers'
 export {
   DEMO_DISCOUNT_CODE,
+  DEMO_DODO_SUBSCRIPTION,
   DEMO_GRANT_CODE,
   DEMO_PADDLE_SUBSCRIPTION,
   DEMO_PRO_SUBSCRIPTION,

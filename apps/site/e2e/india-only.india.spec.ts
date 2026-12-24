@@ -28,7 +28,7 @@ test('no page of the site names Paddle, our dollar prices or a checkout', () => 
       .replace(/Paying from outside India is not open yet/g, ' ')
       .replace(/Restream[^.]*\./g, ' ')
       .replace(/Streamlabs[^.]*US\$[^.]*\./g, ' ')
-    if (/paddle/i.test(seen)) bad.push(`${f}: Paddle`)
+    if (/dodo|paddle/i.test(seen)) bad.push(`${f}: US$ gateway`)
     if (/US\$\s?(13|129)\b/.test(seen)) bad.push(`${f}: our US$ price`)
     if (/outside india|abroad|international/i.test(seen)) bad.push(`${f}: sells abroad`)
     if (/cdn\.paddle\.com|\/checkout\//.test(h)) bad.push(`${f}: checkout or Paddle.js`)
@@ -74,7 +74,7 @@ test('pricing: a visitor sees one region, in rupees, with no switch', async ({ p
   await expect(page.locator('.col-free .price')).toContainText('₹0')
 })
 
-test('pricing: the relay naming Paddle or a dollar price changes nothing on the page', async ({
+test('pricing: the relay naming Dodo or Paddle or a dollar price changes nothing on the page', async ({
   page,
 }) => {
   await page.route(/\/v1\/pro\/prices/, (route) =>
@@ -83,10 +83,11 @@ test('pricing: the relay naming Paddle or a dollar price changes nothing on the 
       contentType: 'application/json',
       headers: { 'access-control-allow-origin': '*' },
       body: JSON.stringify({
-        recommended_gateway: 'paddle',
+        recommended_gateway: 'dodo',
         gateways: {
           razorpay: { available: true, prices: { monthly: 39900, yearly: 399900 }, sale: null },
-          paddle: { available: true, prices: { monthly: 1300, yearly: 12900 }, sale: null },
+          dodo: { available: true, prices: { monthly: 1300, yearly: 12900 }, sale: null },
+          paddle: { available: false, prices: { monthly: 1300, yearly: 12900 }, sale: null },
         },
       }),
     }),
@@ -101,7 +102,7 @@ test('the legal pages and the FAQ say Razorpay and India only, with the refund p
   for (const p of ['terms', 'refunds', 'privacy']) {
     const t = text(p)
     expect(t, p).toContain('Razorpay')
-    expect(t, p).not.toMatch(/Paddle|Merchant of Record|US dollars/)
+    expect(t, p).not.toMatch(/Dodo|Paddle|Merchant of Record|US dollars/)
   }
   expect(text('terms')).toContain('Paying from outside India is not open yet')
   expect(text('refunds')).toContain('14 days')

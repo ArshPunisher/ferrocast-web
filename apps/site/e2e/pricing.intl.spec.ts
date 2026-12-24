@@ -1,4 +1,4 @@
-// Pricing: US dollars outside India (Paddle.com), rupees in India (Razorpay). Both are in the
+// Pricing: US dollars outside India (Dodo Payments), rupees in India (Razorpay). Both are in the
 // page's HTML, so a reviewer, a crawler or a visitor without JavaScript sees them all; the
 // switch only hides one, and the relay (`GET /v1/pro/prices`) can pick the region and show a sale.
 import { readFileSync } from 'node:fs'
@@ -42,7 +42,7 @@ test('the built HTML has both prices, both gateways, the refund window and no ol
     'US$129',
     '₹399',
     '₹3,999',
-    'Paddle.com',
+    'Dodo Payments',
     'Razorpay',
     'Merchant of Record',
     '14-day',
@@ -72,7 +72,7 @@ test('without JavaScript both regions show, one under the other, and the buttons
   await ctx.close()
 })
 
-test('relay down: US dollars first, Paddle named, the switch still works, a plain note', async ({
+test('relay down: US dollars first, Dodo Payments named, the switch still works, a plain note', async ({
   page,
 }) => {
   await relay(page, 503)
@@ -82,7 +82,7 @@ test('relay down: US dollars first, Paddle named, the switch still works, a plai
   await expect(inr(page)).toBeHidden()
   await expect(page.locator('[data-live-price="usd-monthly"]')).toHaveText('US$13')
   await expect(page.locator('[data-live-price="usd-yearly"]')).toHaveText('US$129')
-  await expect(page.locator('.paying')).toContainText('Paddle.com')
+  await expect(page.locator('.paying')).toContainText('Dodo Payments')
   await expect(page.locator('.paying')).toContainText(
     'Local VAT, GST or sales tax is added before you pay',
   )
@@ -100,7 +100,7 @@ test('relay down: US dollars first, Paddle named, the switch still works, a plai
   )
   await toUsd(page).click()
   await expect(page.locator('[data-region-status]')).toHaveText(
-    'Showing international pricing in US dollars, billed through Paddle.com.',
+    'Showing international pricing in US dollars, billed through Dodo Payments.',
   )
 })
 
@@ -116,7 +116,11 @@ test('the relay suggests India: rupees open first, from the relay’s own number
 }) => {
   await relay(page, {
     recommended_gateway: 'razorpay',
-    gateways: { razorpay: gw({ prices: { monthly: 39900, yearly: 399900 } }), paddle: gw() },
+    gateways: {
+      razorpay: gw({ prices: { monthly: 39900, yearly: 399900 } }),
+      dodo: gw(),
+      paddle: gw({ available: false }),
+    },
   })
   await page.goto('/pricing/')
   await expect(inr(page)).toBeVisible()
@@ -129,12 +133,13 @@ test('a sale on one gateway shows the old price struck out, and only on that reg
   page,
 }) => {
   await relay(page, {
-    recommended_gateway: 'paddle',
+    recommended_gateway: 'dodo',
     gateways: {
-      paddle: gw({
+      dodo: gw({
         prices: { monthly: 1000, yearly: 9900 },
         sale: { headline: 'Launch week', ends_at: null, was: { monthly: 1300, yearly: 12900 } },
       }),
+      paddle: gw({ available: false }),
       razorpay: gw({ prices: { monthly: 39900, yearly: 399900 } }),
     },
   })
@@ -159,6 +164,23 @@ test('a sale on one gateway shows the old price struck out, and only on that reg
   ).toBeLessThanOrEqual(0)
 })
 
+test('US$ prices fall back to gateways.paddle when gateways.dodo is unavailable', async ({
+  page,
+}) => {
+  await relay(page, {
+    recommended_gateway: 'paddle',
+    gateways: {
+      dodo: gw({ available: false }),
+      paddle: gw({ prices: { monthly: 1400, yearly: 13900 } }),
+      razorpay: gw({ prices: { monthly: 39900, yearly: 399900 } }),
+    },
+  })
+  await page.goto('/pricing/')
+  await expect(usd(page)).toBeVisible()
+  await expect(page.locator('[data-live-price="usd-monthly"]')).toHaveText('US$14')
+  await expect(page.locator('[data-live-price="usd-yearly"]')).toHaveText('US$139')
+})
+
 test('a visitor’s own choice is not undone when the relay answers late', async ({ page }) => {
   let release: () => void = () => {}
   const gate = new Promise<void>((r) => (release = r))
@@ -170,7 +192,7 @@ test('a visitor’s own choice is not undone when the relay answers late', async
       headers: { 'access-control-allow-origin': '*' },
       body: JSON.stringify({
         recommended_gateway: 'razorpay',
-        gateways: { razorpay: gw(), paddle: gw() },
+        gateways: { razorpay: gw(), dodo: gw(), paddle: gw({ available: false }) },
       }),
     })
   })
@@ -220,10 +242,9 @@ test('Pro says where to buy, and keeps its promise about tips', async ({ page })
   ).toBeVisible()
   await page.getByText('Limits and details').click()
   await expect(page.locator('.paying')).toContainText('in the Ferrocast app under Settings › Pro')
-  await expect(page.locator('.paying').getByRole('link', { name: 'Paddle.com' })).toHaveAttribute(
-    'href',
-    'https://www.paddle.com/legal/checkout-buyer-terms',
-  )
+  await expect(
+    page.locator('.paying').getByRole('link', { name: 'Dodo Payments' }),
+  ).toHaveAttribute('href', 'https://dodopayments.com/legal/buyer-terms')
 })
 
 test('at 375 px nothing scrolls sideways in either region and text stays 12 px or more', async ({

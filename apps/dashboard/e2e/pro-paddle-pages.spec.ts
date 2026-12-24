@@ -57,7 +57,7 @@ async function fits(page: Page, scope: string) {
 }
 
 test.describe('Plans: US$ or ₹', () => {
-  test('abroad: US$ prices, one switch, Paddle checkout, waiting, then Pro', async ({
+  test('abroad: US$ prices, one switch, Dodo checkout, waiting, then Pro', async ({
     page,
     context,
   }) => {
@@ -66,12 +66,14 @@ test.describe('Plans: US$ or ₹', () => {
     const a = aside(page)
     await expect(a.getByRole('radio', { name: /Yearly/ })).toBeChecked()
     await expect(a).toContainText('US$129')
-    await expect(a).toContainText('Billed in US$ through Paddle')
-    await expect(a).not.toContainText(/Razorpay/)
+    await expect(a).toContainText('Billed in US$ through Dodo Payments')
+    await expect(a.getByText('Have a code?')).toHaveCount(0)
+    await expect(a).not.toContainText(/Razorpay|Paddle/)
     await a.getByTestId('gateway-switch').click()
     await expect(a).toContainText('₹3,999')
     await expect(a).toContainText('Billed in INR through Razorpay')
-    await expect(a).not.toContainText(/Paddle/)
+    await expect(a.getByText('Have a code?')).toBeVisible()
+    await expect(a).not.toContainText(/Dodo|Paddle/)
     await a.getByTestId('gateway-switch').click()
     const popup = context.waitForEvent('page')
     await a.getByTestId('plans-continue').click()
@@ -92,7 +94,7 @@ test.describe('Plans: US$ or ₹', () => {
     await open(page, 'plans', IN)
     const a = aside(page)
     await expect(a).toContainText('₹3,999')
-    await expect(a).not.toContainText(/Paddle/)
+    await expect(a).not.toContainText(/Dodo|Paddle/)
     await fault(page, {
       path: '/api/v1/pro/checkout',
       method: 'POST',
@@ -109,7 +111,7 @@ test.describe('Plans: US$ or ₹', () => {
   })
 
   test('a failed checkout is an alert with what to do', async ({ page }) => {
-    await open(page, 'plans', `${US}&pro_paddle=down`)
+    await open(page, 'plans', `${US}&pro_dodo=down`)
     const a = aside(page)
     await a.getByTestId('plans-continue').click()
     await expect(a.getByRole('alert')).toContainText('US$ checkout isn’t reachable right now.')
@@ -165,7 +167,7 @@ test.describe('Plans: US$ or ₹', () => {
       await fits(page, 'aside[aria-labelledby="plans-choose"]')
       // A reload would bring the waiting screen back, so leave it first.
       await aside(page).getByRole('button', { name: 'Choose a different plan' }).click()
-      await open(page, 'plans', `${US}&pro_paddle=down`)
+      await open(page, 'plans', `${US}&pro_dodo=down`)
       await aside(page).getByTestId('plans-continue').click()
       await expect(aside(page).getByRole('alert')).toBeVisible()
       await fits(page, 'aside[aria-labelledby="plans-choose"]')
@@ -174,20 +176,22 @@ test.describe('Plans: US$ or ₹', () => {
 })
 
 test.describe('Account: billing', () => {
-  test('Paddle: invoices line, portal link, cancel asks first and says until when', async ({
+  test('Dodo Payments: receipts line, portal link, cancel asks first and says until when', async ({
     page,
     context,
   }) => {
     await popups(page)
-    await open(page, 'account', `${ACTIVE}&pro_gateway=paddle`)
+    await open(page, 'account', `${ACTIVE}&pro_gateway=dodo`)
     await noUnlock(page)
     const b = bill(page)
-    await expect(b).toContainText('Paddle emails each invoice.')
-    await expect(b).not.toContainText(/Razorpay/)
+    await expect(b).toContainText(
+      'Dodo Payments emails each receipt. Update your card or cancel in the billing portal.',
+    )
+    await expect(b).not.toContainText(/Razorpay|Paddle/)
     const popup = context.waitForEvent('page')
     await b.getByRole('button', { name: 'Manage billing' }).click()
     const p = await popup
-    expect(p.url()).toBe('https://customer-portal.paddle.com/cpl_demo/overview')
+    expect(p.url()).toBe('https://test.customer.dodopayments.com/demo-portal')
     await p.close()
     await expect(b.getByRole('link', { name: 'Open the billing page' })).toBeVisible()
     const cancel = b.getByRole('button', { name: 'Cancel renewal' })
@@ -215,13 +219,27 @@ test.describe('Account: billing', () => {
     await expect(b.getByRole('button', { name: 'Manage billing' })).toBeVisible()
   })
 
+  test('Paddle: legacy invoices line and portal link kept', async ({ page, context }) => {
+    await popups(page)
+    await open(page, 'account', `${ACTIVE}&pro_gateway=paddle`)
+    await noUnlock(page)
+    const b = bill(page)
+    await expect(b).toContainText('Paddle emails each invoice.')
+    await expect(b).not.toContainText(/Razorpay|Dodo/)
+    const popup = context.waitForEvent('page')
+    await b.getByRole('button', { name: 'Manage billing' }).click()
+    const p = await popup
+    expect(p.url()).toBe('https://customer-portal.paddle.com/cpl_demo/overview')
+    await p.close()
+  })
+
   test('Razorpay: its own words, and a stop works the same', async ({ page, context }) => {
     await popups(page)
     await open(page, 'account', ACTIVE)
     await noUnlock(page)
     const b = bill(page)
     await expect(b).toContainText('Razorpay emails each one.')
-    await expect(b).not.toContainText(/Paddle/)
+    await expect(b).not.toContainText(/Dodo|Paddle/)
     const popup = context.waitForEvent('page')
     await b.getByRole('button', { name: 'Manage billing' }).click()
     await (await popup).close()
@@ -241,7 +259,7 @@ test.describe('Account: billing', () => {
     context,
   }) => {
     await popups(page)
-    await open(page, 'account', `${ACTIVE}&pro_gateway=paddle&pro_state=past_due`)
+    await open(page, 'account', `${ACTIVE}&pro_gateway=dodo&pro_state=past_due`)
     await noUnlock(page)
     const banner = page.getByTestId('past-due')
     await expect(banner).toHaveAttribute('role', 'status')
@@ -275,7 +293,7 @@ test.describe('Account: billing', () => {
     const popup = context.waitForEvent('page')
     await banner.getByRole('button', { name: 'Update payment method' }).click()
     const p = await popup
-    expect(p.url()).toBe('https://customer-portal.paddle.com/cpl_demo/payment-method')
+    expect(p.url()).toBe('https://test.customer.dodopayments.com/demo-portal')
     await p.close()
     await banner.getByRole('button', { name: 'Refresh status' }).click()
     await expect(page.getByRole('status').filter({ hasText: 'Status refreshed.' })).toHaveCount(1)
@@ -294,7 +312,7 @@ test.describe('Account: billing', () => {
     await expect(b).toContainText('has no billing to manage')
     await expect(b.getByRole('button', { name: 'Manage billing' })).toHaveCount(0)
     await expect(b.getByRole('button', { name: 'Cancel renewal' })).toHaveCount(0)
-    await expect(b).not.toContainText(/Razorpay|Paddle/)
+    await expect(b).not.toContainText(/Razorpay|Paddle|Dodo/)
   })
 
   test('a failed cancel says why inside the question', async ({ page }) => {
@@ -320,7 +338,7 @@ test.describe('Account: billing', () => {
     browserName,
   }) => {
     test.skip(browserName !== 'chromium')
-    await open(page, 'account', `${ACTIVE}&pro_gateway=paddle&pro_state=past_due`)
+    await open(page, 'account', `${ACTIVE}&pro_gateway=dodo&pro_state=past_due`)
     await noUnlock(page)
     const axe = async () => {
       await settled(page)
@@ -341,7 +359,7 @@ test.describe('Account: billing', () => {
   test.describe('at 375 px', () => {
     test.use({ viewport: { width: 375, height: 812 } })
     test('paid, past due and the cancel question fit', async ({ page }) => {
-      await open(page, 'account', `${ACTIVE}&pro_gateway=paddle&pro_state=past_due`)
+      await open(page, 'account', `${ACTIVE}&pro_gateway=dodo&pro_state=past_due`)
       await noUnlock(page)
       await expect(page.getByTestId('past-due')).toBeVisible()
       await fits(page, 'section[aria-labelledby="acct-billing"]')

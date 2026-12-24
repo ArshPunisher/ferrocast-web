@@ -1,4 +1,5 @@
-import { defineConfig, type Connect, type Plugin } from 'vite'
+import { fileURLToPath } from 'node:url'
+import { defineConfig, loadEnv, type Connect, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwind from '@tailwindcss/vite'
 
@@ -31,21 +32,33 @@ function demoStatus(): Plugin {
 // The engine serves the build at /app/ (SPA fallback for extensionless paths, API.md §6
 // build notes); the desktop window loads that URL. `pnpm dev` serves the same path against
 // the in-browser demo engine: http://localhost:5280/app/
-export default defineConfig({
-  base: '/app/',
-  plugins: [react(), tailwind(), demoStatus()],
-  clearScreen: false,
-  server: { port: 5280, strictPort: true, open: false },
-  preview: { port: 5281, strictPort: true },
-  build: {
-    outDir: '../../dist/dashboard',
-    emptyOutDir: true,
-    target: ['safari15', 'chrome103', 'firefox115'],
-    sourcemap: false,
-    chunkSizeWarningLimit: 900,
-    // The dashboard, and a guest's page (guest.html: a camera into a streamer's Studio).
-    rollupOptions: { input: { main: 'index.html', guest: 'guest.html' } },
-    // Sounds stay files: the engine's CSP (connect-src 'self') refuses fetching a data: URL.
-    assetsInlineLimit: (file: string) => (file.endsWith('.mp3') ? false : undefined),
-  },
+export default defineConfig(({ command, mode }) => {
+  const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'VITE_')
+  return {
+    base: '/app/',
+    plugins: [react(), tailwind(), demoStatus()],
+    ...(command === 'build'
+      ? {
+          define: {
+            'import.meta.env.VITE_FC_INTERNATIONAL': JSON.stringify(
+              env.VITE_FC_INTERNATIONAL ?? '1',
+            ),
+          },
+        }
+      : {}),
+    clearScreen: false,
+    server: { port: 5280, strictPort: true, open: false },
+    preview: { port: 5281, strictPort: true },
+    build: {
+      outDir: '../../dist/dashboard',
+      emptyOutDir: true,
+      target: ['safari15', 'chrome103', 'firefox115'],
+      sourcemap: false,
+      chunkSizeWarningLimit: 900,
+      // The dashboard, and a guest's page (guest.html: a camera into a streamer's Studio).
+      rollupOptions: { input: { main: 'index.html', guest: 'guest.html' } },
+      // Sounds stay files: the engine's CSP (connect-src 'self') refuses fetching a data: URL.
+      assetsInlineLimit: (file: string) => (file.endsWith('.mp3') ? false : undefined),
+    },
+  }
 })

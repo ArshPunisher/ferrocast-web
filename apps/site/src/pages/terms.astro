@@ -2,7 +2,7 @@
 import Legal from '../layouts/Legal.astro'
 import Address from '../components/Address.astro'
 import { PAGES } from '../data/pages'
-import { COMPANY, PADDLE, PRO, REFUND_DAYS, inr, taxNote, usd } from '../data/company'
+import { COMPANY, DODO, PRO, REFUND_DAYS, inr, taxNote, usd } from '../data/company'
 import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
 
 const monthly = inr(PRO.monthlyInr)
@@ -75,7 +75,7 @@ const yearlyUsd = usd(PRO.yearlyUsd)
             dollars, plus VAT, GST or sales tax where it applies, worked out before you pay.{' '}
             {INTL_CHECKOUT_OPEN ? (
               <>
-                These orders are processed by {PADDLE.name}. See{' '}
+                These orders are sold and processed by {DODO.name}. See{' '}
                 <a href="#merchant-of-record">Merchant of Record</a>.
               </>
             ) : (
@@ -114,17 +114,18 @@ const yearlyUsd = usd(PRO.yearlyUsd)
     <>
       <h2 id="merchant-of-record">Merchant of Record (orders outside India)</h2>
       <p>
-        For orders outside India, our order process is conducted by our online reseller{' '}
-        {PADDLE.name}. {PADDLE.name} is the Merchant of Record for all international orders.{' '}
-        {PADDLE.name} handles customer service inquiries about payment and billing, collects the tax
-        that applies, issues invoices, and handles returns.
+        For orders outside India, our order process is conducted by our online reseller {DODO.name}.{' '}
+        {DODO.name} is the seller of record and Merchant of Record for all international orders.{' '}
+        {DODO.name} charges your card, handles sales tax, issues receipts and invoices, handles
+        customer service inquiries about payment and billing, and handles returns. Your card
+        statement shows DODOPAY and our name.
       </p>
       <!-- prettier-ignore -->
       <p>
-    International orders are also subject to the <a href={PADDLE.buyerTerms} rel="noopener">Paddle Buyer Terms</a>. For a payment or invoice question, you can use the link in your Paddle receipt email or go to <a href={PADDLE.support} rel="noopener">Paddle’s buyer support</a>. For anything else about Ferrocast, write to <a href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a>.
+    International orders are also subject to the <a href={DODO.buyerTerms} rel="noopener">Dodo Payments Buyer Terms</a>. For a payment or receipt question, you can use the link in your {DODO.name} receipt email, or write to <a href={`mailto:${DODO.supportEmail}`}>{DODO.supportEmail}</a>. For anything else about Ferrocast, write to <a href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a>.
   </p>
       <p>
-        Orders in India are not sold through {PADDLE.name}. They are paid to {COMPANY.name} through
+        Orders in India are not sold through {DODO.name}. They are paid to {COMPANY.name} through
         Razorpay.
       </p>
     </>
@@ -136,8 +137,8 @@ const yearlyUsd = usd(PRO.yearlyUsd)
     {INTL_CHECKOUT_OPEN && (
       <li>
         <strong>Outside India:</strong> in the Ferrocast app on your PC, open Account and choose
-        Manage billing (it opens Paddle’s customer portal), or use the link in your Paddle receipt
-        email.
+        Manage billing (it opens the {DODO.name} billing portal), or use the link in your{' '}
+        {DODO.name} receipt email.
       </li>
     )}
     <li>
@@ -279,8 +280,8 @@ const yearlyUsd = usd(PRO.yearlyUsd)
   <p>
     Pro is a digital service, provided from India. It is activated on your Ferrocast account soon
     after a successful payment (if Pro does not show at once, refresh your account), and you get a
-    receipt by email from {INTL_CHECKOUT_OPEN ? `Razorpay or ${PADDLE.name}` : 'Razorpay'}. Nothing
-    is shipped.
+    receipt by email from {INTL_CHECKOUT_OPEN ? `Razorpay or ${DODO.name}` : 'Razorpay'}. Nothing is
+    shipped.
   </p>
 
   <h2 id="closing">If we close a cloud service</h2>

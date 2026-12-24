@@ -116,8 +116,19 @@ export const SAVES = {
 } as const
 
 /**
- * Paddle.com: online reseller and Merchant of Record for orders outside India. Named on the site
- * only while INTL_CHECKOUT_OPEN is on: until then nobody sells Pro abroad, so nobody is named.
+ * Dodo Payments: online reseller and Merchant of Record for orders outside India. Named on the
+ * site only while INTL_CHECKOUT_OPEN is on: until then nobody sells Pro abroad, so nobody is named.
+ */
+export const DODO = {
+  name: 'Dodo Payments',
+  buyerTerms: 'https://dodopayments.com/legal/buyer-terms',
+  privacy: 'https://dodopayments.com/legal/privacy-policy',
+  /** Dodo Payments' support, for payment and receipt questions (dodopayments.com/contact). */
+  supportEmail: 'support@dodopayments.com',
+} as const
+
+/**
+ * Paddle.com: legacy international reseller kept for the /checkout/ fallback page.
  */
 export const PADDLE = {
   name: 'Paddle.com',

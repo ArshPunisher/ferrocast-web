@@ -3,7 +3,7 @@ import Base from '../layouts/Base.astro'
 import Breadcrumbs from '../components/Breadcrumbs.astro'
 import Icon from '../components/Icon.astro'
 import { PAGES } from '../data/pages'
-import { COMPANY, PADDLE, PRO, REFUND_DAYS, SAVES, inr, taxNote, usd } from '../data/company'
+import { COMPANY, DODO, PRO, REFUND_DAYS, SAVES, inr, taxNote, usd } from '../data/company'
 import { RELAY_ORIGIN } from '../data/api'
 import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
 
@@ -253,7 +253,7 @@ const regions = [
             data-to-inr="In India? Show rupee prices"
             data-status-usd={
               INTL_CHECKOUT_OPEN
-                ? `Showing international pricing in US dollars, billed through ${PADDLE.name}.`
+                ? `Showing international pricing in US dollars, billed through ${DODO.name}.`
                 : 'Showing international pricing in US dollars.'
             }
           >
@@ -303,8 +303,8 @@ const regions = [
               before you pay.{' '}
               {INTL_CHECKOUT_OPEN ? (
                 <>
-                  <a href={PADDLE.buyerTerms} rel="noopener">
-                    {PADDLE.name}
+                  <a href={DODO.buyerTerms} rel="noopener">
+                    {DODO.name}
                   </a>{' '}
                   is our reseller and Merchant of Record.
                 </>
@@ -352,7 +352,7 @@ const regions = [
                 Everywhere else the price is {usd(PRO.monthlyUsd)} a month or {usd(PRO.yearlyUsd)} a
                 year in US dollars, plus tax
                 {INTL_CHECKOUT_OPEN
-                  ? `, through ${PADDLE.name}. The two gateways are separate, so a subscription stays on the one you chose.`
+                  ? `, through ${DODO.name}. The two gateways are separate, so a subscription stays on the one you chose.`
                   : '. Paying from outside India is not on yet.'}
               </p>
             </details>
@@ -360,9 +360,9 @@ const regions = [
               <details>
                 <summary>Who sells Pro outside India?</summary>
                 <p>
-                  {PADDLE.name} is our reseller and the Merchant of Record for those orders. It
-                  takes the payment, adds the right tax, sends the invoice and handles payment
-                  questions. See the
+                  {DODO.name} is our reseller and the Merchant of Record for those orders. It is the
+                  seller of record, charges your card, handles sales tax, sends the receipt and
+                  handles payment questions. Your card statement shows DODOPAY and our name. See the{' '}
                   <a href="/terms/#merchant-of-record">terms</a>.
                 </p>
               </details>
@@ -397,7 +397,7 @@ const regions = [
   // page works without any of this: both regions are in the HTML, and the switch only hides one.
   const REGIONS = {
     usd: {
-      gateway: 'paddle',
+      gateway: 'dodo',
       format: (cents) => `${USD}${cents % 100 === 0 ? cents / 100 : (cents / 100).toFixed(2)}`,
       // The words come from the page (data-status on its switch), which exists only when selling
       // outside India is on.
@@ -505,11 +505,13 @@ const regions = [
       const gws = v.gateways || {}
       // Older relays only know rupees, at the top level.
       apply('inr', gws.razorpay || { prices: v.prices, sale: v.sale })
-      if (INTL) apply('usd', gws.paddle)
+      const usdGw =
+        gws.dodo && gws.dodo.available !== false && gws.dodo.prices ? gws.dodo : gws.paddle
+      if (INTL) apply('usd', usdGw)
       const want =
         v.recommended_gateway === 'razorpay'
           ? 'inr'
-          : v.recommended_gateway === 'paddle'
+          : v.recommended_gateway === 'dodo' || v.recommended_gateway === 'paddle'
             ? 'usd'
             : null
       if (INTL && want && !chosenByVisitor && want !== current) setRegion(want, false)

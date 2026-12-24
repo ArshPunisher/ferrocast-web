@@ -2,7 +2,7 @@
 import Legal from '../layouts/Legal.astro'
 import Address from '../components/Address.astro'
 import { PAGES } from '../data/pages'
-import { COMPANY, PADDLE } from '../data/company'
+import { COMPANY, DODO } from '../data/company'
 import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
 ---
 
@@ -40,17 +40,7 @@ import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
       Everything we keep is encrypted in transit and at rest.{' '}
       <a href="#protection">How we protect your data</a>.
     </li>
-    <li>
-      {INTL_CHECKOUT_OPEN ? (
-        <>
-          This website has no analytics, no tracking cookies and no third-party scripts. The one
-          exception is the checkout page (<code>/checkout/</code>), which loads Paddle’s payment
-          form for orders outside India. No other page loads it.
-        </>
-      ) : (
-        <>This website has no analytics, no tracking cookies and no third-party scripts.</>
-      )}
-    </li>
+    <li>This website has no analytics, no tracking cookies and no third-party scripts.</li>
   </ul>
 
   <h2>Who is responsible</h2>
@@ -207,15 +197,15 @@ import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
   <ul>
     {INTL_CHECKOUT_OPEN && (
       <li>
-        <strong>Outside India: {PADDLE.name}.</strong> It is the Merchant of Record for these
-        orders, and it decides for itself how it uses the data it collects for payment, invoicing,
-        tax, fraud checks and billing support. That makes it an independent data controller. To make
-        your checkout, our relay gives Paddle your email address and a Ferrocast reference for your
-        account or install. On Paddle’s payment form you give Paddle your name, country and payment
-        details (card, PayPal or a wallet), and Paddle may collect device and IP data to prevent
-        fraud. Read the{' '}
-        <a href={PADDLE.privacy} rel="noopener">
-          Paddle privacy policy
+        <strong>Outside India: {DODO.name}.</strong> It is the seller of record and Merchant of
+        Record for these orders, and it decides for itself how it uses the data it collects for
+        payment, invoicing, tax, fraud checks and billing support. That makes it an independent data
+        controller. To make your checkout, our relay gives {DODO.name} your email address and a
+        Ferrocast reference for your account or install. On the {DODO.name} payment page you give{' '}
+        {DODO.name} your name, country and payment details (card or a wallet), and {DODO.name} may
+        collect device and IP data to prevent fraud. Read the{' '}
+        <a href={DODO.privacy} rel="noopener">
+          Dodo Payments privacy policy
         </a>
         .
       </li>
@@ -231,12 +221,12 @@ import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
     <strong>Billing records are kept for 8 years.</strong> For India these are your Razorpay
     subscription id, payment ids, amounts and dates.
     {INTL_CHECKOUT_OPEN
-      ? ' For orders outside India they are your Paddle customer, subscription and transaction ids, with the plan, amount, currency and dates.'
+      ? ` For orders outside India they are your ${DODO.name} customer, subscription and payment ids, with the plan, amount, currency and dates.`
       : ''}{' '}
-    We never receive or keep your card or UPI details, your PayPal login or your full billing
-    address. Indian tax and accounting rules require us to keep these records that long.{' '}
+    We never receive or keep your card or UPI details or your full billing address. Indian tax and
+    accounting rules require us to keep these records that long.{' '}
     {INTL_CHECKOUT_OPEN
-      ? 'Paddle and Razorpay also keep their own records of the payments they process.'
+      ? `${DODO.name} and Razorpay also keep their own records of the payments they process.`
       : 'Razorpay also keeps its own records of the payments it processes.'}{' '}
     Everything else about Pro follows the deletion rules below.
   </p>
@@ -272,8 +262,8 @@ import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
     <strong>Deleting your account.</strong> Write to
     <a href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a> and we will delete your account, its
     sign-in details and its sessions. Payment records stay with{' '}
-    {INTL_CHECKOUT_OPEN ? `Razorpay or ${PADDLE.name}` : 'Razorpay'} and in our billing records for
-    as long as the law requires.
+    {INTL_CHECKOUT_OPEN ? `Razorpay or ${DODO.name}` : 'Razorpay'} and in our billing records for as
+    long as the law requires.
   </p>
 
   <h2 id="pro-data">What each Pro feature stores</h2>
@@ -495,11 +485,10 @@ import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
 
   <h2>This website</h2>
   <p>
-    ferrocast.clearcraftlabs.com is a static site. It sets no cookies and, apart from the checkout
-    page below, loads nothing from other companies: fonts and images are served from the same
-    address. It stores one setting in your browser, your light or dark theme choice, which never
-    leaves your device. Our hosting provider may keep standard server logs (IP address, page, time)
-    for security, for a short period.
+    ferrocast.clearcraftlabs.com is a static site. It sets no cookies and loads nothing from other
+    companies: fonts and images are served from the same address. It stores one setting in your
+    browser, your light or dark theme choice, which never leaves your device. Our hosting provider
+    may keep standard server logs (IP address, page, time) for security, for a short period.
   </p>
   {INTERNATIONAL ? (
     <p>
@@ -514,15 +503,6 @@ import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
       asks our relay, with no cookie and no account. Cloudflare adds a country code to that request.
       The relay may read it in memory to answer that one request. It does not save it to an account
       or use it for analytics.
-    </p>
-  )}
-  {INTL_CHECKOUT_OPEN && (
-    <p>
-      <strong>The checkout page.</strong> <code>/checkout/</code> is the only page that loads a
-      script from another company: Paddle’s payment form (from <code>cdn.paddle.com</code>), and
-      only when the link holds a valid checkout reference, which our relay makes when you start
-      checkout in the app. No other page loads it, and the web dashboard (<code>/app/</code>) loads
-      no third-party scripts.
     </p>
   )}
 
@@ -587,8 +567,8 @@ import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
   <p>
     We do not sell or rent personal data, and we do not use it for advertising. We share data only
     with the services needed to run what you ask for (hosting for the relay,{' '}
-    {INTL_CHECKOUT_OPEN ? `Razorpay or ${PADDLE.name}` : 'Razorpay'} for Pro payments) or when the
-    law requires it.
+    {INTL_CHECKOUT_OPEN ? `Razorpay or ${DODO.name}` : 'Razorpay'} for Pro payments) or when the law
+    requires it.
   </p>
   <p>
     For Pro, these companies process data for us, each only for a feature you turned on, and each
@@ -600,9 +580,9 @@ import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
     </li>
     {INTL_CHECKOUT_OPEN && (
       <li>
-        <strong>{PADDLE.name}</strong>: Pro payments and subscriptions outside India, in US dollars,
+        <strong>{DODO.name}</strong>: Pro payments and subscriptions outside India, in US dollars,
         as Merchant of Record. See{' '}
-        <a href={PADDLE.privacy} rel="noopener">
+        <a href={DODO.privacy} rel="noopener">
           its privacy policy
         </a>
         .

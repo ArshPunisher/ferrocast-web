@@ -124,9 +124,9 @@ export interface ProSale {
 }
 
 /** Who bills a subscription (`comp` is a test grant: nothing to pay or manage). */
-export type ProGateway = 'razorpay' | 'paddle' | 'comp'
+export type ProGateway = 'razorpay' | 'paddle' | 'dodo' | 'comp'
 /** A way to pay a new subscription. */
-export type CheckoutGateway = 'razorpay' | 'paddle'
+export type CheckoutGateway = 'razorpay' | 'paddle' | 'dodo'
 export type ProCurrency = 'INR' | 'USD'
 
 /** Minor units: paise for INR, cents for USD (USD before tax). */
@@ -142,13 +142,14 @@ export interface GatewayOffer {
   prices: ProPrices | null
   list_prices?: ProPrices | null
   sale?: ProSale | null
-  /** Paddle only. */
-  env?: 'sandbox' | 'live' | null
+  /** Paddle or Dodo environment. */
+  env?: 'sandbox' | 'live' | 'test' | 'test_mode' | 'live_mode' | null
   client_token?: string | null
 }
 export interface ProGateways {
   razorpay?: GatewayOffer | null
   paddle?: GatewayOffer | null
+  dodo?: GatewayOffer | null
 }
 
 /** `GET /v1/pro/prices` (no sign-in): the INR top level every older app reads, and the rest. */
@@ -164,9 +165,9 @@ export interface ProPricesResponse {
 
 export interface ProCheckout {
   checkout_url: string
-  /** Null for Paddle until the payment is made. */
+  /** Null for Dodo and Paddle until the payment is made. */
   subscription_id: string | null
-  /** Paddle's `txn_…`; null for Razorpay. */
+  /** Paddle's `txn_…`; null for Razorpay and Dodo. */
   transaction_id?: string | null
   plan: ProPlan
   /** What is charged each period (paise or cents). */
@@ -188,8 +189,11 @@ export interface ProManageLink {
     cancel?: string | null
     update_payment_method?: string | null
   } | null
-  /** When the link stops working (ms); null for Paddle's. */
+  /** When the link stops working (ms); null for Dodo and Paddle. */
   expires_at: number | null
+  /** Dodo emailed the link to the buyer instead (`url` is null): the caller isn't signed in
+   *  with the email that paid. */
+  emailed?: boolean
 }
 
 export interface DiscountPrice {
@@ -285,7 +289,7 @@ export interface ProPricingSource {
 
 /**
  * Which way to pay and which prices to show. `selected` (the streamer's switch) wins when it
- * is available, then the relay's `recommended_gateway`, then Paddle, then Razorpay.
+ * is available, then the relay's `recommended_gateway`, then Dodo, then Paddle, then Razorpay.
  */
 export function resolveGatewayOffer(
   src: ProPricingSource,
@@ -307,20 +311,26 @@ export function resolveGatewayOffer(
   const order: (CheckoutGateway | null | undefined)[] = [
     selected,
     src.recommended_gateway,
+    'dodo',
     'paddle',
     'razorpay',
   ]
   const pick = order.find((k): k is CheckoutGateway => !!k && ready(k)) ?? null
-  const canSwitch = ready('razorpay') && ready('paddle')
+  const usdGateway: CheckoutGateway | null = ready('dodo')
+    ? 'dodo'
+    : ready('paddle')
+      ? 'paddle'
+      : null
+  const canSwitch = ready('razorpay') && usdGateway !== null
   const offer = pick ? g[pick] : null
   return {
     gateway: pick,
-    currency: offer?.currency ?? (pick === 'paddle' ? 'USD' : 'INR'),
+    currency: offer?.currency ?? (pick === 'dodo' || pick === 'paddle' ? 'USD' : 'INR'),
     prices: offer?.prices ?? null,
     list_prices: offer?.list_prices ?? null,
     sale: offer?.sale ?? null,
     canSwitch,
-    alternate: canSwitch && pick ? (pick === 'paddle' ? 'razorpay' : 'paddle') : null,
+    alternate: canSwitch && pick ? (pick === 'razorpay' ? usdGateway : 'razorpay') : null,
     legacy: false,
   }
 }
@@ -336,13 +346,18 @@ function allowedBillingHost(u: URL, base: URL | null): boolean {
   if (base && u.origin === base.origin) return true
   if (u.port) return false
   const h = u.hostname.toLowerCase()
-  return BILLING_HOSTS.has(h) || h.endsWith('.razorpay.com') || h.endsWith('.paddle.com')
+  return (
+    BILLING_HOSTS.has(h) ||
+    h.endsWith('.razorpay.com') ||
+    h.endsWith('.paddle.com') ||
+    h.endsWith('.dodopayments.com')
+  )
 }
 
 /**
  * A billing page address that is safe to open: `https:` only, no password in it, pinned to
- * Ferrocast, Razorpay or Paddle hosts (or `relayBase` origin), and a relative path like
- * `/pro/manage/<token>` made whole against `relayBase`. Anything else is null.
+ * Ferrocast, Razorpay, Dodo Payments or Paddle hosts (or `relayBase` origin), and a relative path
+ * like `/pro/manage/<token>` made whole against `relayBase`. Anything else is null.
  */
 export function sanitizeBillingUrl(
   raw: string | null | undefined,
@@ -387,7 +402,7 @@ export function describeProError(
   ctx: { alternate?: CheckoutGateway | null; restore?: boolean } = {},
 ): { message: string; hint: string } {
   const alt =
-    ctx.alternate === 'paddle'
+    ctx.alternate === 'dodo' || ctx.alternate === 'paddle'
       ? ' Or pay in US$ instead.'
       : ctx.alternate === 'razorpay'
         ? ' Or pay in ₹ instead.'
@@ -397,7 +412,10 @@ export function describeProError(
     return { message: d.message, hint: d.hint ?? 'Try again in a moment.' }
   }
   const T = (message: string, hint: string) => ({ message, hint })
-  const unavailable = err.code === 'razorpay_unavailable' || err.code === 'paddle_unavailable'
+  const unavailable =
+    err.code === 'razorpay_unavailable' ||
+    err.code === 'paddle_unavailable' ||
+    err.code === 'dodo_unavailable'
   const skipServerHint =
     err.code === 'invalid_subscription' || (!!ctx.restore && err.code === 'not_found')
   if (hasServerHint(err) && err.hint && !skipServerHint) {
@@ -454,10 +472,16 @@ export function describeProError(
         'That way of paying isn’t available here.',
         'Reload this page and pick one of the options shown.',
       )
+    case 'code_not_supported':
+      return T(
+        'Discount codes aren’t available for this payment method.',
+        'Pay without a code, or pay in ₹ to use a code.',
+      )
     case 'rate_limited':
       return T('Too many tries in a short time.', 'Wait a few minutes, then try again.')
     case 'razorpay_unavailable':
       return T('Paying in ₹ isn’t reachable right now.', `Wait a moment and try again.${alt}`)
+    case 'dodo_unavailable':
     case 'paddle_unavailable':
       return T('Paying in US$ isn’t reachable right now.', `Wait a moment and try again.${alt}`)
     case 'billing_unavailable':
