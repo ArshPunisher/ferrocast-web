@@ -128,6 +128,80 @@ test('no checkout in the link: a plain error, and nothing is loaded from Paddle 
   expect(seen).toEqual([])
 })
 
+for (const status of ['active', 'succeeded']) {
+  test(`back from Dodo (${status}): "Payment received", the address is cleaned, nothing loaded`, async ({
+    page,
+  }) => {
+    const seen = await setup(page)
+    await page.goto(
+      `/checkout/?subscription_id=sub_0NunCoy7mk9ZK75JYGPa8&payment_id=pay_0NunCnVZsXQ4K5MLEhPct&status=${status}&email=buyer%40example.com`,
+    )
+    const box = state(page, 'paid')
+    await expect(box).toBeVisible()
+    await expect(box).toContainText('Payment received')
+    await expect(box).toContainText('Dodo Payments')
+    await expect(box.locator('h2')).toBeFocused()
+    await expect(state(page, 'missing')).toBeHidden()
+    expect(new URL(page.url()).search).toBe('')
+    expect(seen).toEqual([])
+  })
+}
+
+for (const status of ['failed', 'cancelled', 'expired']) {
+  test(`back from Dodo (status "${status}"): "did not go through", address cleaned`, async ({
+    page,
+  }) => {
+    const seen = await setup(page)
+    await page.goto(
+      `/checkout/?subscription_id=sub_0Nun9N9JinVeuOBG7jj0D&status=${status}&email=a%40b.co`,
+    )
+    const box = state(page, 'declined')
+    await expect(box).toBeVisible()
+    await expect(box).toHaveAttribute('role', 'alert')
+    await expect(box).toContainText('You have not been charged')
+    expect(new URL(page.url()).search).toBe('')
+    expect(seen).toEqual([])
+  })
+}
+
+for (const status of ['processing', 'requires_customer_action', '']) {
+  test(`back from Dodo (status "${status}"): "being confirmed", address cleaned`, async ({
+    page,
+  }) => {
+    const seen = await setup(page)
+    await page.goto(`/checkout/?payment_id=pay_0NunCnVZsXQ4K5MLEhPct&status=${status}`)
+    const box = state(page, 'pending')
+    await expect(box).toBeVisible()
+    await expect(box).toContainText("Don't pay again")
+    expect(new URL(page.url()).search).toBe('')
+    expect(seen).toEqual([])
+  })
+}
+
+test('a reload after a Dodo return does not reopen an older Paddle checkout', async ({ page }) => {
+  await setup(page)
+  await page.goto(`/checkout/?_ptxn=${TXN}`)
+  await expect.poll(() => calls(page)).toContainEqual(['open', TXN])
+  await page.goto('/checkout/?subscription_id=sub_0NunCoy7mk9ZK75JYGPa8&status=active')
+  await expect(state(page, 'paid')).toBeVisible()
+  await page.reload()
+  await expect(state(page, 'missing')).toBeVisible()
+  expect(await calls(page)).not.toContainEqual(['open', TXN])
+})
+
+test('a Paddle link with Dodo-looking extras still opens Paddle', async ({ page }) => {
+  await setup(page)
+  await page.goto(`/checkout/?_ptxn=${TXN}&subscription_id=sub_0NunCoy7mk9ZK75JYGPa8&status=active`)
+  await expect.poll(() => calls(page)).toContainEqual(['open', TXN])
+  await expect(state(page, 'paid')).toBeHidden()
+})
+
+test('an odd subscription id is not taken for a Dodo return', async ({ page }) => {
+  await setup(page)
+  await page.goto('/checkout/?subscription_id=%3Cscript%3E&status=active')
+  await expect(state(page, 'missing')).toBeVisible()
+})
+
 for (const bad of [
   'zzbadzz',
   'sub_01hv6x2k9m3p4q5r7s8t',
@@ -380,6 +454,9 @@ const STATES = [
   'closed',
   'done',
   'failed',
+  'paid',
+  'pending',
+  'declined',
 ] as const
 
 async function showOnly(page: Page, name: string) {
