@@ -5,7 +5,7 @@
 // allow it (public/_headers). The logic is in src/scripts/checkout.ts; every word the visitor
 // can see is in this file, one block per state, and the script only shows and hides them.
 import Checkout from '../../layouts/Checkout.astro'
-import { COMPANY, PADDLE } from '../../data/company'
+import { COMPANY, DODO, PADDLE } from '../../data/company'
 import { RELAY_ORIGIN } from '../../data/api'
 import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../../data/flags'
 
@@ -22,7 +22,7 @@ const mail = `mailto:${COMPANY.billingEmail}`
   title="Checkout for Ferrocast Pro"
   description={
     INTL_CHECKOUT_OPEN
-      ? 'Pay for Ferrocast Pro outside India. Paddle.com, our Merchant of Record, takes the payment and adds the tax that applies.'
+      ? 'Pay for Ferrocast Pro outside India, in US dollars.'
       : 'Paying for Ferrocast Pro from outside India is not on yet.'
   }
 >
@@ -195,6 +195,53 @@ const mail = `mailto:${COMPANY.billingEmail}`
               </a>
               <a class="btn btn-secondary" href="/refunds/">
                 Refund policy
+              </a>
+            </p>
+          </section>
+
+          <section class="state" data-state="paid" role="status" hidden>
+            <h2 tabindex="-1">Payment received</h2>
+            <p>
+              Thank you. Ferrocast Pro turns on within a minute. Go back to the Ferrocast app, or
+              open your account. {DODO.name} emails you the receipt.
+            </p>
+            <p class="actions">
+              <a class="btn btn-primary" href="/app/#/account">
+                Open your Ferrocast account
+              </a>
+              <a class="btn btn-secondary" href="/refunds/">
+                Refund policy
+              </a>
+            </p>
+          </section>
+
+          <section class="state" data-state="pending" role="status" hidden>
+            <h2 tabindex="-1">Your payment is being confirmed</h2>
+            <p>
+              {DODO.name} is still confirming your payment. Ferrocast Pro turns on as soon as it is,
+              usually within a few minutes. Don't pay again. If Pro is not on within an hour, write
+              to <a href={mail}>{COMPANY.billingEmail}</a>.
+            </p>
+            <p class="actions">
+              <a class="btn btn-primary" href="/app/#/account">
+                Open your Ferrocast account
+              </a>
+            </p>
+          </section>
+
+          <section class="state" data-state="declined" role="alert" hidden>
+            <h2 tabindex="-1">The payment did not go through</h2>
+            <p>
+              You have not been charged. Start Pro checkout again from the Ferrocast app or your
+              account, with another card if you can, or write to
+              <a href={mail}>{COMPANY.billingEmail}</a>.
+            </p>
+            <p class="actions">
+              <a class="btn btn-primary" href="/app/#/account">
+                Open your Ferrocast account
+              </a>
+              <a class="btn btn-secondary" href="/pricing/">
+                View Pro pricing
               </a>
             </p>
           </section>

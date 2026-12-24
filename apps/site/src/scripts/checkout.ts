@@ -32,6 +32,9 @@ type State =
   | 'closed'
   | 'done'
   | 'failed'
+  | 'paid'
+  | 'pending'
+  | 'declined'
 
 interface PaddleEvent {
   name?: string
@@ -60,6 +63,24 @@ export function tokenFits(env: unknown, token: unknown): env is Env {
   if (env === 'sandbox') return /^test_[A-Za-z0-9]{8,}$/.test(token)
   if (env === 'live') return /^live_[A-Za-z0-9]{8,}$/.test(token)
   return false
+}
+
+/**
+ * Dodo Payments sends the buyer back here after paying, with `?subscription_id=sub_...` (or
+ * `payment_id=pay_...`), `status` and the buyer's email in the address. `paid` for a payment that
+ * went through, `declined` for one that failed, `pending` while Dodo is still confirming it (or
+ * says something else), `null` when the address is not a Dodo return. The relay learns the result from Dodo's webhook, not from here.
+ */
+export function readDodoReturn(search: string): 'paid' | 'pending' | 'declined' | null {
+  const q = new URLSearchParams(search)
+  if (q.has('_ptxn')) return null
+  const sub = q.get('subscription_id') ?? ''
+  const pay = q.get('payment_id') ?? ''
+  if (!/^sub_[A-Za-z0-9]{8,64}$/.test(sub) && !/^pay_[A-Za-z0-9]{8,64}$/.test(pay)) return null
+  const status = (q.get('status') ?? '').toLowerCase()
+  if (status === 'active' || status === 'succeeded') return 'paid'
+  if (['failed', 'cancelled', 'expired', 'declined'].includes(status)) return 'declined'
+  return 'pending'
 }
 
 const KEPT = 'fc-ptxn'
@@ -218,6 +239,19 @@ function run(root: HTMLElement): void {
   // 0. While international checkout is not open (the page says so with data-open="0"), nothing
   // is asked of the relay, no Paddle.js is loaded and any `_ptxn` in the address is left alone.
   if (root.dataset.open !== '1') return show('soon')
+
+  // A buyer back from Dodo's checkout: say how it went and take the ids and email out of the
+  // address, so they don't stay in the history or a shared link. Nothing is loaded from Paddle.
+  const dodo = readDodoReturn(location.search)
+  if (dodo) {
+    try {
+      sessionStorage.removeItem(KEPT)
+    } catch {
+      // Storage can be off.
+    }
+    history.replaceState(null, '', location.pathname + location.hash)
+    return show(dodo)
+  }
 
   // 1. The id. It is taken out of the address before Paddle.js loads: Paddle.js would open any
   // `_ptxn` it finds there by itself, and the id stays in memory for "try again" instead.
