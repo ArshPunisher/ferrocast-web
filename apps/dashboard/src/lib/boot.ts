@@ -347,6 +347,8 @@ export async function pairRemote(api: string, code: string): Promise<void> {
   const web = accountApi() as WebAccountApi | null
   const paired = await phoneApi(api).pair(code, web?.csrfToken?.() ?? null)
   saveRemote(api, paired.token)
+  // Pairing a PC means "show me my PC": an earlier cloud mode pick would hide it.
+  chooseWeb('pc')
   history.replaceState(null, '', location.pathname + location.search + '#/')
 }
 

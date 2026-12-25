@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { connect } from './boot'
+import { connect, pairRemote } from './boot'
 
 const repoRoot = resolve(process.cwd(), '../..')
 
@@ -106,6 +106,50 @@ describe('hosted web dashboard sandbox (/app/alert-sandbox)', () => {
     const cloudConn = await connect()
     expect(cloudConn).toMatchObject({ mode: 'cloud' })
     expect(document.documentElement.dataset.fcSandbox).toBe('/app/alert-sandbox')
+  })
+
+  it('opens the PC after pairing even when cloud mode was picked before', async () => {
+    // Seen 26 Dec 2026: a phone that once chose cloud mode paired a PC and still landed in cloud mode.
+    const api = 'https://api.clearcraftlabs.com/r'
+    window.__FERROCAST__ = { api, remote: true }
+    localStorage.setItem('fc-web-choice', 'cloud')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        const json = (body: unknown) =>
+          new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        if (url.endsWith('/r/v1/pair'))
+          return json({
+            token: 'fcr_dv1.s',
+            device_id: 'dv1',
+            role: 'owner',
+            name: 'Phone',
+            expires_at: 1,
+          })
+        if (url.endsWith('/v1/account')) return json({ state: 'signed_in', account: { id: 'a1' } })
+        if (url.endsWith('/c/v1/cloud'))
+          return json({ enabled: true, state: 'online', channels: [], limits: {} })
+        if (url.endsWith('/r/v1/me'))
+          return json({
+            role: 'owner',
+            name: 'Phone',
+            pc_online: true,
+            cloud: false,
+            cloud_paused: false,
+            cloud_moderation: {},
+            history: true,
+          })
+        if (url.endsWith('/r/v1/ticket')) return json({ ticket: 't1', expires_in: 300 })
+        return json({})
+      }),
+    )
+
+    await pairRemote(api, 'ABCD1234')
+    expect(await connect()).toMatchObject({ mode: 'remote' })
   })
 
   it('configures _headers and embed-dashboard.mjs for a strict static /app/alert-sandbox', async () => {
