@@ -422,15 +422,14 @@ describe('sorting', () => {
   })
   const names = (s: Parameters<typeof sortEntries>[1]) => sortEntries(lib, s).map((e) => e.name)
 
-  it('Featured: featured built-ins, featured packs, yours, other packs, other built-ins', () => {
+  it('Featured: built-ins (featured first), featured packs, yours, other packs', () => {
     const order = names('featured')
-    expect(order.slice(0, 3)).toEqual(['Lava Forge', 'Midnight manor', 'Mochi pop'])
-    const lastPick = order.indexOf('Clean studio')
-    expect(order.slice(lastPick + 1, lastPick + 3)).toEqual(['Gamma', 'Alpha'])
-    expect(order.indexOf('Lo-fi loft')).toBeLessThan(order.indexOf('Arcade night'))
+    expect(order[0]).toBe('Lo-fi loft')
+    expect(order.indexOf('Forge')).toBeLessThan(order.indexOf('Arcade night'))
+    const lastBuiltin = Math.max(...themes.map((t) => order.indexOf(t.name)))
+    expect(order.slice(lastBuiltin + 1, lastBuiltin + 3)).toEqual(['Gamma', 'Alpha'])
     expect(order.indexOf('Mine one')).toBeGreaterThan(order.indexOf('Alpha'))
     expect(order.indexOf('Beta')).toBeGreaterThan(order.indexOf('Mine one'))
-    expect(order.indexOf('Forge')).toBeLessThan(order.indexOf('Arcade night'))
   })
   it('Newest: dated packs and yours first, then built-ins from the last added', () => {
     const order = names('newest')

@@ -76,19 +76,8 @@ export interface LibraryEntry {
   tags: string[]
 }
 
-/** Featured built-ins, in this order, when they ship. They sit at the very top of Featured
- *  (owner's pick, 26 Dec 2026). */
+/** Featured built-ins, in this order, when they ship. */
 export const FEATURED_BUILTINS = [
-  'builtin.lava-forge',
-  'builtin.midnight-manor',
-  'builtin.mochi-pop',
-  'builtin.neon-tunnel',
-  'builtin.night-drive',
-  'builtin.ocean-depths',
-  'builtin.orbit',
-  'builtin.overclock',
-  'builtin.phosphor-terminal',
-  'builtin.pit-wall',
   'builtin.lofi-loft',
   'builtin.floodlight',
   'builtin.sakura-bloom',
@@ -97,16 +86,6 @@ export const FEATURED_BUILTINS = [
   'builtin.synthwave-drive',
   'builtin.pixel-quest',
   'builtin.diwali-lights',
-  'builtin.arcade-night',
-  'builtin.arena-lights',
-  'builtin.bold-streamer',
-  'builtin.brutal-mono',
-  'builtin.cafe-corner',
-  'builtin.chai-rain',
-  'builtin.chrome-bubble',
-  'builtin.circuit',
-  'builtin.clean-glass',
-  'builtin.clean-studio',
 ]
 
 /** The genres of the built-in themes (their style and motion tags add Cozy, Minimal, Animated). */
@@ -422,13 +401,14 @@ export function canSortByUse(entries: readonly LibraryEntry[]): boolean {
 const byName = (a: LibraryEntry, b: LibraryEntry) =>
   a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.key.localeCompare(b.key)
 
-/** The tier a card sits in for Featured: pulled warnings first so they are noticed, then featured
- *  built-ins, featured store packs, your own, the rest of the store, the other built-ins. */
+/** The tier a card sits in for Featured: pulled warnings first so they are noticed, then the
+ *  built-ins (featured ones first; the owner wants them above the Store, 26 Dec 2026), featured
+ *  store packs, your own, the rest of the store. */
 function tier(e: LibraryEntry): number {
   if (e.state === 'pulled') return -1
-  if (e.source === 'builtin') return e.featured ? 0 : 4
-  if (e.source === 'store') return e.featured ? 1 : 3
-  return 2
+  if (e.source === 'builtin') return e.featured ? 0 : 1
+  if (e.source === 'store') return e.featured ? 2 : 4
+  return 3
 }
 
 export function sortEntries(entries: readonly LibraryEntry[], sort: SortId): LibraryEntry[] {
