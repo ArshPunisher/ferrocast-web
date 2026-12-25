@@ -46,18 +46,22 @@ test.describe('Themes library', () => {
     // pack in the demo (no pictures to serve) the same from its preview design. Nothing plays.
     await expect(grid(page).locator('[data-testid="theme-poster"]')).toHaveCount(0)
     await expect(card(page, 'Forge').locator('[data-overlay-preview]')).toHaveCount(1)
+    // Built-ins come first, so the Store card starts below the fold; its picture loads lazily.
+    await card(page, 'Tracer Grid').scrollIntoViewIfNeeded()
     await expect(card(page, 'Tracer Grid').locator('[data-overlay-preview]')).toHaveCount(1)
     await expect(grid(page).locator('[data-live="true"]')).toHaveCount(0)
   })
 
-  test('only the card under the pointer plays its scene', async ({ page }) => {
+  test('only the installed card under the pointer plays its scene', async ({ page }) => {
     await open(page, 'designs')
     const playing = grid(page).locator('[data-live="true"]')
     await card(page, 'Forge').hover()
     await expect(playing).toHaveCount(1)
     await expect(card(page, 'Forge').locator('[data-live="true"]')).toHaveCount(1)
+    // A Store pack that isn't installed shows its picture and doesn't play.
     await card(page, 'Tracer Grid').hover()
-    await expect(card(page, 'Tracer Grid').locator('[data-live="true"]')).toHaveCount(1)
+    await expect(playing).toHaveCount(0)
+    await card(page, 'Forge').hover()
     await expect(playing).toHaveCount(1)
     await page.mouse.move(2, 2)
     await expect(playing).toHaveCount(0)
