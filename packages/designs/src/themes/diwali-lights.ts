@@ -139,19 +139,19 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
           },
           'Here we go',
         )
-      : widget('events', 'events', [140, 550, 620, 220], live.events(festEvents)),
+      : widget('events', 'events', [140, 583, 527, 187], live.events(festEvents)),
     ...diya('d1', 180, 900),
     ...diya('d2', 560, 920, 0.8),
     ...diya('d3', 1300, 920, 0.8),
     ...diya('d4', 1660, 900),
     rotator(
       'socials',
-      [700, 790, 800, 44],
+      [700, 797, 680, 37],
       SOCIALS,
-      { font: 'Baloo 2', size: 32, weight: 700, color: CREAM, align: 'left' },
+      { font: 'Baloo 2', size: 27, weight: 700, color: CREAM, align: 'left' },
       5,
     ),
-    widget('goal', 'goal', [760, 880, 440, 96], live.goal(festGoal)),
+    widget('goal', 'goal', [826, 894, 374, 82], live.goal(festGoal)),
   ])
 
 export default themeDesign(
@@ -166,7 +166,7 @@ export default themeDesign(
   [
     scene('in_game', 'In game', [
       pattern('lights', [0, 0, 1920, 120], 'lights', GOLD, { moving: true, scale: 1.4 }),
-      cam('cam', [40, 680, 480, 330], 'bulbs', {
+      cam('cam', [40, 774, 343, 236], 'bulbs', {
         color: MARIGOLD,
         accent: GOLD,
         thickness: 4,
@@ -174,48 +174,48 @@ export default themeDesign(
         label: 'Happy Diwali',
         ...enter('fade', 0, 'pulse'),
       }),
-      ...diya('d1', 540, 1000, 0.6),
-      cut('knot', [252, 1016, 56, 56], 'burst', { fill: MAGENTA }),
-      brand([266, 1030, 28, 28], 'mark', CREAM),
+      ...diya('d1', 403, 1000, 0.6),
+      cut('knot', [184, 1016, 56, 56], 'burst', { fill: MAGENTA }),
+      brand([198, 1030, 28, 28], 'mark', CREAM),
       widget(
         'latest',
         'label',
-        [40, 140, 460, 60],
+        [40, 140, 391, 51],
         live.label('latest_follower', 'Welcome {value}', festLabel),
       ),
-      widget('alerts', 'alerts', [560, 120, 800, 420], live.alerts),
-      widget('goal', 'goal', [1420, 140, 460, 96], live.goal(festGoal)),
-      widget('events', 'events', [1500, 760, 380, 270], live.events(festEvents)),
+      widget('alerts', 'alerts', [620, 120, 680, 357], live.alerts),
+      widget('goal', 'goal', [1489, 140, 391, 82], live.goal(festGoal)),
+      widget('events', 'events', [1557, 801, 323, 230], live.events(festEvents)),
     ]),
     scene('just_chatting', 'Just chatting', [
-      ...surround('bg', [56, 156, 1208, 768], { fill: NIGHT }),
+      ...surround('bg', [56, 156, 1100, 699], { fill: NIGHT }),
       pattern('lights', [0, 0, 1920, 140], 'lights', GOLD, { moving: true, scale: 1.3 }),
-      mat('cam-mat', [56, 156, 1208, 768], '#0c0620', 16, 30),
-      cam('cam', [56, 156, 1208, 768], 'bulbs', {
+      mat('cam-mat', [56, 156, 1100, 699], '#0c0620', 16, 30),
+      cam('cam', [56, 156, 1100, 699], 'bulbs', {
         color: MARIGOLD,
         accent: GOLD,
         thickness: 4,
         radius: 24,
         ...enter('fade', 0, 'pulse'),
       }),
-      box('chat-back', [1320, 140, 560, 800], {
+      box('chat-back', [1404, 140, 476, 680], {
         shape: 'rect',
         fill: '#24104de6',
         radius: 30,
         stroke: '#ff9f1c66',
         stroke_width: 2,
       }),
-      text('chat-head', [1350, 156, 500, 50], {
+      text('chat-head', [1430, 154, 425, 43], {
         text: 'Mehfil chat',
         font: 'Baloo 2',
-        size: 36,
+        size: 31,
         weight: 800,
         color: GOLD,
       }),
       widget(
         'chat',
         'chat',
-        [1340, 210, 520, 710],
+        [1421, 204, 442, 604],
         live.chat({
           variant: 'plates',
           accent: MARIGOLD,
@@ -225,15 +225,15 @@ export default themeDesign(
           font: 'Baloo 2',
         }),
       ),
-      widget('alerts', 'alerts', [260, 200, 800, 420], live.alerts),
+      widget('alerts', 'alerts', [266, 200, 680, 357], live.alerts),
       garland(948),
       cut('knot', [932, 934, 56, 56], 'burst', { fill: MAGENTA }),
       brand([946, 948, 28, 28], 'mark', CREAM),
-      widget('goal', 'goal', [40, 980, 520, 90], live.goal(festGoal)),
+      widget('goal', 'goal', [40, 993, 442, 77], live.goal(festGoal)),
       widget(
         'latest',
         'label',
-        [1340, 990, 520, 60],
+        [1418, 999, 442, 51],
         live.label('latest_sub', 'New sub {value}', festLabel),
       ),
     ]),
@@ -266,18 +266,18 @@ export default themeDesign(
         color: GOLD,
         align: 'center',
       }),
-      widget('events', 'events', [120, 760, 560, 270], live.events(festEvents)),
+      widget('events', 'events', [120, 801, 476, 230], live.events(festEvents)),
       widget(
         'top',
         'label',
-        [740, 800, 440, 60],
+        [773, 809, 374, 51],
         live.label('top_tip_session', 'Top tip {value}', festLabel),
       ),
       rotator(
         'socials',
-        [700, 900, 520, 44],
+        [739, 907, 442, 37],
         SOCIALS,
-        { font: 'Baloo 2', size: 30, weight: 700, color: CREAM, align: 'center' },
+        { font: 'Baloo 2', size: 26, weight: 700, color: CREAM, align: 'center' },
         5,
       ),
       ...diya('d4', 1640, 920),

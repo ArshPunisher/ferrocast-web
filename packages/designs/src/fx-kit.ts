@@ -185,7 +185,7 @@ export function fxTheme(t: FxThemeSpec) {
       'Live now',
     )
   /** The music piece; `panel` gives it a dark panel that comes and goes with the music. */
-  const beat = (b: Box, size = 26, panel = false) =>
+  const beat = (b: Box, size = 22, panel = false) =>
     musicPiece('music', b, {
       look: t.music,
       color: t.a,
@@ -198,9 +198,9 @@ export function fxTheme(t: FxThemeSpec) {
       only_playing: true,
     })
   const socials = (y: number, align: 'left' | 'center' | 'right' = 'center', b?: Box) =>
-    rotator('socials', b ?? [560, y, 800, 44], SOCIALS, {
+    rotator('socials', b ?? [620, y, 680, 37], SOCIALS, {
       font: body,
-      size: 26,
+      size: 22,
       weight: 600,
       color: t.ink,
       align,
@@ -221,7 +221,7 @@ export function fxTheme(t: FxThemeSpec) {
       volume: 0.6,
       duck: true,
     })
-    const corner = [goal([40, 990, 460, 56]), latest([1420, 990, 460, 56])]
+    const corner = [goal([40, 998, 391, 48]), latest([1489, 998, 391, 48])]
     switch (t.layout) {
       case 'band':
         // A: the screen, the timer, and a dark band with the heartbeat and the song.
@@ -231,7 +231,7 @@ export function fxTheme(t: FxThemeSpec) {
           title('Starting soon', [160, 250, 1600, 170]),
           timer(450),
           // The band is the music piece's own panel: without music the screen stays plain.
-          beat([80, 760, 1760, 200], 28, true),
+          beat([80, 790, 1760, 170], 24, true),
           ...corner,
           tm,
           mark(),
@@ -243,8 +243,8 @@ export function fxTheme(t: FxThemeSpec) {
           shade,
           title('Starting soon', [160, 200, 1600, 170]),
           timer(390),
-          beat([384, 610, 1152, 200], 28, true),
-          socials(870),
+          beat([471, 640, 979, 170], 24, true),
+          socials(877),
           ...corner,
           tm,
           mark(),
@@ -261,8 +261,8 @@ export function fxTheme(t: FxThemeSpec) {
           }),
           title('Starting soon', [160, 120, 1600, 170]),
           timer(300),
-          beat([560, 300 + timerH + 20, 800, 110], 26),
-          socials(910),
+          beat([620, 300 + timerH + 20, 680, 94], 22),
+          socials(917),
           ...corner,
           tm,
           mark(),
@@ -274,7 +274,7 @@ export function fxTheme(t: FxThemeSpec) {
           shade,
           title('Starting soon', [160, 300, 1600, 170]),
           timer(490),
-          beat([420, 780, 1080, 150], 26),
+          beat([501, 802, 918, 128], 22),
           ...corner,
           tm,
           mark(),
@@ -288,7 +288,7 @@ export function fxTheme(t: FxThemeSpec) {
           title('Starting soon', [160, y0, 1600, 170]),
           sub('Grab a drink. We go live in a moment.', y0 + 180),
           timer(y0 + 266),
-          beat([560, y0 + 266 + timerH + 40, 800, 150], 26),
+          beat([620, y0 + 266 + timerH + 40 + 22, 680, 128], 22),
           ...corner,
           tm,
           mark(),
@@ -310,14 +310,14 @@ export function fxTheme(t: FxThemeSpec) {
     shade,
     title(words, [160, 300, 1600, 170]),
     sub(line, 480),
-    beat([510, 580, 900, 150], 26),
+    beat([578, 602, 765, 128], 22),
     ...extras,
     ...(sounds ? [sound('sound', { volume: 0.55, duck: true, ...sounds })] : []),
     mark(),
   ]
 
   const inGame = [
-    cam('cam', [40, 690, 480, 300], t.camFrame.variant ?? null, {
+    cam('cam', [40, 754, 378, 236], t.camFrame.variant ?? null, {
       style: t.camFrame.style,
       color: t.a,
       accent: t.b,
@@ -325,7 +325,7 @@ export function fxTheme(t: FxThemeSpec) {
       radius: t.camFrame.radius ?? 14,
       label: t.camFrame.label ?? 'Live',
     }),
-    brand([478, 996, 28, 28], 'mark', t.ink),
+    brand([376, 996, 28, 28], 'mark', t.ink),
     // The world, as a slim live bar along the bottom.
     fx('bar', [0, 1022, 1920, 58], {
       preset: t.preset,
@@ -343,14 +343,14 @@ export function fxTheme(t: FxThemeSpec) {
       angle: 90,
       shadow: 'glow',
     }),
-    widget('alerts', 'alerts', [560, 60, 800, 420], live.alerts),
-    goal([660, 1029, 600, 44]),
-    latest([40, 40, 440, 56]),
-    widget('events', 'events', [1500, 40, 380, 300], live.events(cards)),
-    socials(0, 'right', [1400, 1030, 480, 40]),
+    widget('alerts', 'alerts', [620, 60, 680, 357], live.alerts),
+    goal([705, 1036, 510, 37]),
+    latest([40, 40, 374, 48]),
+    widget('events', 'events', [1557, 40, 323, 255], live.events(cards)),
+    socials(0, 'right', [1472, 1036, 408, 34]),
   ]
 
-  const hole: Box = [40, 60, 1240, 860]
+  const hole: Box = [40, 60, 1100, 763]
   const chatting = [
     ...surround('bg', hole, { fill: t.bg }),
     fx('side', [1320, 0, 600, 1080], {
@@ -370,13 +370,13 @@ export function fxTheme(t: FxThemeSpec) {
       thickness: 3,
       radius: t.camFrame.radius ?? 18,
     }),
-    widget('chat', 'chat', [1340, 60, 560, 800], live.chat(plates)),
-    socials(0, 'center', [1340, 876, 560, 44]),
-    beat([1340, 930, 560, 120], 22),
-    widget('alerts', 'alerts', [240, 120, 800, 420], live.alerts),
-    latest([40, 950, 460, 56], 'latest_sub', 'Latest sub: {value}'),
-    goal([560, 950, 720, 56]),
-    brand([1240, 26, 28, 28], 'mark', t.ink),
+    widget('chat', 'chat', [1424, 60, 476, 680], live.chat(plates)),
+    socials(0, 'center', [1424, 883, 476, 37]),
+    beat([1424, 948, 476, 102], 19),
+    widget('alerts', 'alerts', [250, 120, 680, 357], live.alerts),
+    latest([40, 958, 391, 48], 'latest_sub', 'Latest sub: {value}'),
+    goal([560, 958, 612, 48]),
+    brand([1100, 26, 28, 28], 'mark', t.ink),
   ]
 
   return themeDesign(
@@ -391,7 +391,7 @@ export function fxTheme(t: FxThemeSpec) {
         breakScreen(
           'Getting ready',
           'Setting things up. Music on.',
-          [goal([40, 990, 460, 56]), latest([1420, 990, 460, 56])],
+          [goal([40, 998, 391, 48]), latest([1489, 998, 391, 48])],
           { loop: t.sounds.loop },
         ),
       ),
@@ -402,8 +402,8 @@ export function fxTheme(t: FxThemeSpec) {
           'Be right back',
           'Stretching, refilling, back in a minute.',
           [
-            widget('events', 'events', [660, 760, 600, 200], live.events(cards)),
-            latest([1420, 990, 460, 56]),
+            widget('events', 'events', [705, 790, 510, 170], live.events(cards)),
+            latest([1489, 998, 391, 48]),
           ],
           { on_show: 'whoosh', loop: t.sounds.loop },
         ),
@@ -414,7 +414,7 @@ export function fxTheme(t: FxThemeSpec) {
         breakScreen(
           'Paused',
           'Back in a moment.',
-          [goal([660, 780, 600, 56]), latest([1420, 990, 460, 56])],
+          [goal([705, 788, 510, 48]), latest([1489, 998, 391, 48])],
           { on_show: 'glitch', loop: t.sounds.loop },
           (t.speed ?? 1) * 0.4,
         ),
@@ -424,8 +424,8 @@ export function fxTheme(t: FxThemeSpec) {
         shade,
         title('Offline', [160, 300, 1600, 170], 150),
         sub('Next stream: {next_stream}', 480),
-        socials(580),
-        latest([730, 680, 460, 56]),
+        socials(587),
+        latest([765, 688, 391, 48]),
         mark(),
       ]),
       scene('ending', 'Ending', [
@@ -433,14 +433,14 @@ export function fxTheme(t: FxThemeSpec) {
         shade,
         title('Thanks for watching', [160, 220, 1600, 170], 120),
         sub('See you next stream.', 400),
-        widget('events', 'events', [660, 490, 600, 240], live.events(cards)),
+        widget('events', 'events', [705, 526, 510, 204], live.events(cards)),
         widget(
           'top',
           'label',
-          [660, 760, 600, 60],
+          [705, 769, 510, 51],
           live.label('top_tip_session', 'Top tip tonight: {value}', tag),
         ),
-        socials(860),
+        socials(867),
         sound('sound', { on_show: 'chime', volume: 0.55, duck: true }),
         mark(),
       ]),

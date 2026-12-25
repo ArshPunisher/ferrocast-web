@@ -95,9 +95,9 @@ const panel = (y = 200, h = 620) => [
 
 const footer = (labelSource: string, template: string) => [
   box('rule-bot', [96, 880, 1728, 1], { shape: 'rect', fill: RULE }),
-  widget('goal', 'goal', [96, 916, 560, 96], live.goal(rulerGoal)),
-  widget('latest', 'label', [720, 932, 460, 60], live.label(labelSource, template, lineLabel)),
-  rotator('socials', [1220, 948, 604, 30], SOCIALS, { ...caption(20, GRAPHITE), align: 'right' }),
+  widget('goal', 'goal', [96, 930, 476, 82], live.goal(rulerGoal)),
+  widget('latest', 'label', [720, 941, 391, 51], live.label(labelSource, template, lineLabel)),
+  rotator('socials', [1311, 952, 513, 26], SOCIALS, { ...caption(17, GRAPHITE), align: 'right' }),
 ]
 
 const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub: string) =>
@@ -158,7 +158,7 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
         ]
       : [
           text('t-label', [1370, 250, 404, 30], { text: 'While you wait', ...caption(20) }),
-          widget('events', 'events', [1356, 300, 432, 480], live.events(quietEvents)),
+          widget('events', 'events', [1388, 372, 367, 408], live.events(quietEvents)),
         ]),
     ...footer('latest_follower', 'Latest follower  {value}'),
   ])
@@ -174,46 +174,46 @@ export default themeDesign(
   },
   [
     scene('in_game', 'In game', [
-      box('tag', [40, 40, 460, 120], { shape: 'rect', fill: '#fffffff2', radius: 20 }),
+      box('tag', [40, 40, 391, 102], { shape: 'rect', fill: '#fffffff2', radius: 17 }),
       widget(
         'latest',
         'label',
-        [56, 48, 428, 52],
+        [54, 47, 364, 44],
         live.label('latest_follower', 'Follower  {value}', lineLabel),
       ),
       widget(
         'sub',
         'label',
-        [56, 100, 428, 52],
+        [54, 91, 364, 44],
         live.label('latest_sub', 'Sub  {value}', { ...lineLabel, accent: GRAPHITE }),
       ),
-      widget('alerts', 'alerts', [560, 40, 800, 420], live.alerts),
-      box('goal-plate', [1372, 36, 516, 104], { shape: 'rect', fill: '#fffffff2', radius: 20 }),
-      widget('goal', 'goal', [1380, 40, 500, 96], live.goal(rulerGoal)),
-      mat('cam-mat', [44, 680, 480, 300], WHITE, 6, 22),
-      cam('cam', [44, 680, 480, 300], null, {
+      widget('alerts', 'alerts', [620, 40, 680, 357], live.alerts),
+      box('goal-plate', [1441, 36, 439, 88], { shape: 'rect', fill: '#fffffff2', radius: 17 }),
+      widget('goal', 'goal', [1448, 40, 425, 82], live.goal(rulerGoal)),
+      mat('cam-mat', [44, 744, 378, 236], WHITE, 6, 22),
+      cam('cam', [44, 744, 378, 236], null, {
         style: 'line',
         color: WHITE,
         accent: RED,
         thickness: 1,
         radius: 18,
       }),
-      box('live-pill', [44, 632, 110, 34], { shape: 'rect', fill: '#fffffff2', radius: 17 }),
-      box('live-dot', [58, 644, 10, 10], { shape: 'ellipse', fill: RED }),
-      text('live-t', [76, 637, 74, 26], { text: 'Live', ...caption(16, GRAPHITE) }),
-      brand([496, 996, 22, 22], 'mark', GRAPHITE),
-      widget('events', 'events', [1500, 680, 380, 300], {
+      box('live-pill', [44, 696, 110, 34], { shape: 'rect', fill: '#fffffff2', radius: 17 }),
+      box('live-dot', [58, 708, 10, 10], { shape: 'ellipse', fill: RED }),
+      text('live-t', [76, 701, 74, 26], { text: 'Live', ...caption(16, GRAPHITE) }),
+      brand([394, 996, 22, 22], 'mark', GRAPHITE),
+      widget('events', 'events', [1557, 725, 323, 255], {
         ...live.events({ ...quietEvents, variant: 'cards', background: '#fffffff2', radius: 14 }),
         max_items: 4,
       }),
-      box('soc', [1500, 996, 380, 44], { shape: 'rect', fill: '#fffffff2', radius: 22 }),
-      rotator('socials', [1500, 1004, 380, 30], SOCIALS, {
-        ...caption(16, GRAPHITE),
+      box('soc', [1557, 1003, 323, 37], { shape: 'rect', fill: '#fffffff2', radius: 19 }),
+      rotator('socials', [1557, 1009, 323, 26], SOCIALS, {
+        ...caption(14, GRAPHITE),
         align: 'center',
       }),
     ]),
     scene('just_chatting', 'Just chatting', [
-      ...surround('bg', [60, 80, 1220, 760], { fill: PAPER }),
+      ...surround('bg', [60, 80, 1100, 685], { fill: PAPER }),
       text('ep', [60, 30, 800, 30], {
         text: 'Episode 042  ·  In conversation',
         ...caption(18, GRAPHITE),
@@ -224,28 +224,28 @@ export default themeDesign(
         ...enter('fade', 300, 'pulse'),
       }),
       text('status', [1606, 30, 274, 30], { text: 'On air', ...caption(18, GRAPHITE) }),
-      mat('cam-mat', [60, 80, 1220, 760], WHITE, 8, 24),
-      cam('cam', [60, 80, 1220, 760], null, {
+      mat('cam-mat', [60, 80, 1100, 685], WHITE, 8, 24),
+      cam('cam', [60, 80, 1100, 685], null, {
         style: 'line',
         color: RULE,
         accent: RED,
         thickness: 1,
         radius: 20,
       }),
-      box('chat-panel', [1320, 80, 560, 760], {
+      box('chat-panel', [1404, 80, 476, 646], {
         shape: 'rect',
         fill: WHITE,
         radius: 24,
         stroke: RULE,
         stroke_width: 1,
       }),
-      text('chat-head', [1352, 104, 400, 30], { text: 'Chat', ...caption(18, GRAPHITE) }),
-      brand([1834, 104, 22, 22], 'mark', GRAPHITE),
-      box('chat-rule', [1352, 146, 496, 1], { shape: 'rect', fill: RULE }),
+      text('chat-head', [1431, 100, 340, 26], { text: 'Chat', ...caption(15, GRAPHITE) }),
+      brand([1838, 100, 22, 22], 'mark', GRAPHITE),
+      box('chat-rule', [1431, 136, 422, 1], { shape: 'rect', fill: RULE }),
       widget(
         'chat',
         'chat',
-        [1340, 160, 520, 664],
+        [1421, 150, 442, 564],
         live.chat({
           variant: 'lines',
           accent: RED,
@@ -254,17 +254,17 @@ export default themeDesign(
           font: 'Hanken Grotesk',
         }),
       ),
-      widget('alerts', 'alerts', [270, 140, 800, 420], live.alerts),
+      widget('alerts', 'alerts', [270, 140, 680, 357], live.alerts),
       box('rule-bot', [60, 880, 1820, 1], { shape: 'rect', fill: RULE }),
-      widget('goal', 'goal', [60, 920, 560, 96], live.goal(rulerGoal)),
+      widget('goal', 'goal', [60, 934, 476, 82], live.goal(rulerGoal)),
       widget(
         'latest',
         'label',
-        [680, 936, 460, 60],
+        [680, 945, 391, 51],
         live.label('latest_sub', 'Latest sub  {value}', lineLabel),
       ),
-      rotator('socials', [1220, 952, 660, 30], SOCIALS, {
-        ...caption(18, GRAPHITE),
+      rotator('socials', [1319, 956, 561, 26], SOCIALS, {
+        ...caption(15, GRAPHITE),
         align: 'right',
       }),
     ]),
@@ -301,16 +301,16 @@ export default themeDesign(
       widget(
         'top',
         'label',
-        [1356, 296, 432, 58],
+        [1388, 296, 367, 49],
         live.label('top_tip_session', 'Top tip  {value}', lineLabel),
       ),
       widget(
         'subs',
         'label',
-        [1356, 362, 432, 58],
+        [1388, 371, 367, 49],
         live.label('session_subs', 'New subs  {value}', { ...lineLabel, accent: GRAPHITE }),
       ),
-      widget('events', 'events', [1356, 446, 432, 340], {
+      widget('events', 'events', [1388, 497, 367, 289], {
         ...live.events(quietEvents),
         max_items: 4,
       }),

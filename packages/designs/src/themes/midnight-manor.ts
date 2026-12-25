@@ -34,7 +34,7 @@ const spookLabel = {
   background: '#1c1029f0',
   radius: 8,
   font: 'Creepster',
-  font_size: 28,
+  font_size: 24,
 }
 const slimeGoal = {
   variant: 'liquid',
@@ -174,17 +174,17 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
           { font: 'Creepster', size: 64, color: PUMPKIN, ...enter('fade', 900) },
           'Enter if you dare',
         )
-      : widget('events', 'events', [130, 520, 600, 260], live.events(spookEvents)),
+      : widget('events', 'events', [130, 559, 510, 221], live.events(spookEvents)),
     ...pumpkin('p1', 140, 860, 170, true),
     ...pumpkin('p2', 360, 900, 120),
     rotator(
       'socials',
-      [620, 940, 640, 44],
+      [620, 947, 544, 37],
       SOCIALS,
-      { font: 'Creepster', size: 34, color: BONE },
+      { font: 'Creepster', size: 29, color: BONE },
       5,
     ),
-    widget('goal', 'goal', [1360, 960, 500, 96], live.goal(slimeGoal)),
+    widget('goal', 'goal', [1435, 974, 425, 82], live.goal(slimeGoal)),
   ])
 
 export default themeDesign(
@@ -199,52 +199,52 @@ export default themeDesign(
   [
     scene('in_game', 'In game', [
       ...web(0, 0, 220),
-      cam('cam', [40, 680, 480, 330], 'brush', {
+      cam('cam', [40, 774, 343, 236], 'brush', {
         color: PURPLE,
         accent: PUMPKIN,
         thickness: 6,
         radius: 0,
         label: 'Live from the manor',
       }),
-      ...pumpkin('p1', 460, 930, 120, true),
-      bat('bat1', 520, 640, 80, -8),
+      ...pumpkin('p1', 363, 930, 120, true),
+      bat('bat1', 383, 734, 80, -8),
       widget(
         'latest',
         'label',
-        [240, 40, 420, 60],
+        [240, 40, 357, 51],
         live.label('latest_follower', 'New ghoul {value}', spookLabel),
       ),
-      widget('alerts', 'alerts', [560, 120, 800, 420], live.alerts),
-      widget('goal', 'goal', [1400, 40, 480, 96], live.goal(slimeGoal)),
-      widget('events', 'events', [1500, 760, 380, 270], live.events(spookEvents)),
+      widget('alerts', 'alerts', [620, 120, 680, 357], live.alerts),
+      widget('goal', 'goal', [1472, 40, 408, 82], live.goal(slimeGoal)),
+      widget('events', 'events', [1557, 801, 323, 230], live.events(spookEvents)),
     ]),
     scene('just_chatting', 'Just chatting', [
-      ...surround('bg', [56, 96, 1188, 788], { fill: NIGHT }),
-      mat('cam-mat', [56, 96, 1188, 788], '#140b20', 16, 12),
-      cam('cam', [56, 96, 1188, 788], 'brush', {
+      ...surround('bg', [56, 96, 1100, 730], { fill: NIGHT }),
+      mat('cam-mat', [56, 96, 1100, 730], '#140b20', 16, 12),
+      cam('cam', [56, 96, 1100, 730], 'brush', {
         color: PURPLE,
         accent: PUMPKIN,
         thickness: 6,
         radius: 0,
       }),
-      box('chat-back', [1300, 80, 580, 820], {
+      box('chat-back', [1387, 80, 493, 697], {
         shape: 'rect',
         fill: '#140b20e6',
         radius: 120,
         stroke: PURPLE,
         stroke_width: 3,
       }),
-      text('chat-head', [1300, 110, 580, 60], {
+      text('chat-head', [1387, 106, 493, 51], {
         text: 'The séance',
         font: 'Creepster',
-        size: 48,
+        size: 41,
         color: SLIME,
         align: 'center',
       }),
       widget(
         'chat',
         'chat',
-        [1330, 180, 520, 700],
+        [1413, 168, 442, 595],
         live.chat({
           variant: 'plates',
           accent: PUMPKIN,
@@ -253,14 +253,14 @@ export default themeDesign(
           radius: 10,
         }),
       ),
-      widget('alerts', 'alerts', [260, 140, 800, 420], live.alerts),
+      widget('alerts', 'alerts', [266, 140, 680, 357], live.alerts),
       ...pumpkin('p1', 1120, 860, 150, true),
       bat('bat1', 1180, 30, 90, 8),
-      widget('goal', 'goal', [40, 950, 520, 96], live.goal(slimeGoal)),
+      widget('goal', 'goal', [40, 964, 442, 82], live.goal(slimeGoal)),
       widget(
         'latest',
         'label',
-        [600, 968, 440, 60],
+        [600, 977, 374, 51],
         live.label('latest_sub', 'New ghoul {value}', spookLabel),
       ),
     ]),
@@ -289,19 +289,19 @@ export default themeDesign(
         weight: 600,
         color: '#d8c9ea',
       }),
-      widget('events', 'events', [130, 500, 600, 280], live.events(spookEvents)),
+      widget('events', 'events', [130, 542, 510, 238], live.events(spookEvents)),
       widget(
         'top',
         'label',
-        [130, 800, 520, 60],
+        [130, 809, 442, 51],
         live.label('top_tip_session', 'Bravest tip {value}', spookLabel),
       ),
       ...pumpkin('p1', 760, 860, 170, true),
       rotator(
         'socials',
-        [980, 990, 640, 44],
+        [1076, 997, 544, 37],
         SOCIALS,
-        { font: 'Creepster', size: 34, color: BONE },
+        { font: 'Creepster', size: 29, color: BONE },
         5,
       ),
     ]),

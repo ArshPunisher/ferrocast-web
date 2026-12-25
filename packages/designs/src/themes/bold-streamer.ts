@@ -33,19 +33,19 @@ const mainScenePerimeterWidgets = () => [
   widget(
     'label',
     'label',
-    [40, 40, 440, 58],
+    [40, 40, 374, 49],
     live.label('latest_follower', 'Follower: {value}', BOLD_STREAMER_WIDGET_STYLES.label),
   ),
-  widget('goal', 'goal', [40, 114, 480, 112], live.goal(BOLD_STREAMER_WIDGET_STYLES.goal)),
+  widget('goal', 'goal', [40, 114, 408, 95], live.goal(BOLD_STREAMER_WIDGET_STYLES.goal)),
   widget(
     'viewers',
     'viewers',
-    [1610, 40, 270, 54],
+    [1650, 40, 230, 46],
     live.viewers(BOLD_STREAMER_WIDGET_STYLES.viewers),
   ),
-  widget('alerts', 'alerts', [560, 40, 800, 340], live.alerts),
-  widget('chat', 'chat', [1480, 120, 400, 420], live.chat(BOLD_STREAMER_WIDGET_STYLES.chat)),
-  widget('events', 'events', [1480, 720, 400, 280], {
+  widget('alerts', 'alerts', [620, 40, 680, 289], live.alerts),
+  widget('chat', 'chat', [1540, 120, 340, 357], live.chat(BOLD_STREAMER_WIDGET_STYLES.chat)),
+  widget('events', 'events', [1540, 762, 340, 238], {
     ...live.events(BOLD_STREAMER_WIDGET_STYLES.events),
     max_items: 4,
   }),
@@ -86,14 +86,14 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
       : widget(
           'events',
           'events',
-          [640, 610, 640, 260],
+          [688, 649, 544, 221],
           live.events(BOLD_STREAMER_WIDGET_STYLES.events),
         ),
-    widget('goal', 'goal', [60, 936, 520, 102], live.goal(BOLD_STREAMER_WIDGET_STYLES.goal)),
+    widget('goal', 'goal', [60, 951, 442, 87], live.goal(BOLD_STREAMER_WIDGET_STYLES.goal)),
     widget(
       'latest',
       'label',
-      [620, 958, 440, 58],
+      [620, 971, 374, 49],
       live.label('latest_follower', 'Follower: {value}', BOLD_STREAMER_WIDGET_STYLES.label),
     ),
     brand([1848, 996, 28, 28], 'mark', ACCENT),
@@ -112,31 +112,31 @@ export default themeDesign(
     waiting('starting_soon', 'Starting soon', 'Starting soon', 'Hype starts right here'),
     scene('in_game', 'In game', [
       ...mainScenePerimeterWidgets(),
-      cam('cam', [40, 760, 420, 250], 'hud', {
+      cam('cam', [40, 774, 396, 236], 'hud', {
         style: 'corners',
         color: ACCENT,
         accent: '#33d4ff',
         radius: 10,
       }),
-      box('soc-bg', [540, 998, 840, 44], {
+      box('soc-bg', [603, 1005, 714, 37], {
         shape: 'rect',
         fill: CARD,
         stroke: '#ffffff14',
         stroke_width: 1,
         radius: 10,
       }),
-      rotator('socials', [584, 1002, 752, 36], SOCIALS, {
+      rotator('socials', [641, 1008, 639, 31], SOCIALS, {
         font: BODY,
-        size: 20,
+        size: 17,
         weight: 700,
         color: INK,
         align: 'center',
       }),
-      brand([1342, 1007, 26, 26], 'mark', ACCENT),
+      brand([1285, 1011, 26, 26], 'mark', ACCENT),
     ]),
     scene('just_chatting', 'Just chatting', [
-      ...surround('bg', [64, 140, 1200, 675], { shape: 'rect', fill: BG }),
-      cam('cam', [64, 140, 1200, 675], 'hud', {
+      ...surround('bg', [64, 140, 1100, 619], { shape: 'rect', fill: BG }),
+      cam('cam', [64, 140, 1100, 619], 'hud', {
         style: 'corners',
         color: ACCENT,
         accent: '#33d4ff',
@@ -145,27 +145,27 @@ export default themeDesign(
       widget(
         'viewers',
         'viewers',
-        [1610, 44, 250, 52],
+        [1647, 44, 213, 44],
         live.viewers(BOLD_STREAMER_WIDGET_STYLES.viewers),
       ),
-      widget('alerts', 'alerts', [264, 150, 800, 340], live.alerts),
-      widget('chat', 'chat', [1320, 140, 540, 560], live.chat(BOLD_STREAMER_WIDGET_STYLES.chat)),
+      widget('alerts', 'alerts', [274, 150, 680, 289], live.alerts),
+      widget('chat', 'chat', [1401, 140, 459, 476], live.chat(BOLD_STREAMER_WIDGET_STYLES.chat)),
       widget(
         'events',
         'events',
-        [1320, 720, 540, 260],
+        [1401, 759, 459, 221],
         live.events(BOLD_STREAMER_WIDGET_STYLES.events),
       ),
-      widget('goal', 'goal', [64, 896, 560, 108], live.goal(BOLD_STREAMER_WIDGET_STYLES.goal)),
+      widget('goal', 'goal', [64, 912, 476, 92], live.goal(BOLD_STREAMER_WIDGET_STYLES.goal)),
       widget(
         'latest',
         'label',
-        [664, 920, 460, 58],
+        [664, 929, 391, 49],
         live.label('latest_sub', 'Latest sub: {value}', BOLD_STREAMER_WIDGET_STYLES.label),
       ),
-      rotator('socials', [1320, 1004, 480, 32], SOCIALS, {
+      rotator('socials', [1392, 1009, 408, 27], SOCIALS, {
         font: BODY,
-        size: 18,
+        size: 15,
         weight: 700,
         color: INK,
         align: 'right',
@@ -186,14 +186,14 @@ export default themeDesign(
         letter_spacing: -0.02,
         ...enter('rise', 120),
       }),
-      widget('events', 'events', [640, 440, 640, 320], {
+      widget('events', 'events', [688, 488, 544, 272], {
         ...live.events(BOLD_STREAMER_WIDGET_STYLES.events),
         max_items: 5,
       }),
       widget(
         'top',
         'label',
-        [680, 810, 560, 58],
+        [722, 817, 476, 49],
         live.label('top_tip_session', 'Top tip: {value}', BOLD_STREAMER_WIDGET_STYLES.label),
       ),
       brand([1848, 996, 28, 28], 'mark', ACCENT),

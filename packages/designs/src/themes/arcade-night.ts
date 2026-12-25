@@ -132,11 +132,11 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
           shadow: 'glow',
           ...enter('fade', 700, 'pulse'),
         }),
-    widget('goal', 'goal', [660, 860, 600, 72], live.goal(goalStyle)),
-    widget('latest', 'label', [60, 60, 460, 64], live.label('latest_follower', 'P1: {value}', tag)),
-    rotator('socials', [560, 960, 800, 40], SOCIALS, {
+    widget('goal', 'goal', [705, 871, 510, 61], live.goal(goalStyle)),
+    widget('latest', 'label', [60, 60, 391, 54], live.label('latest_follower', 'P1: {value}', tag)),
+    rotator('socials', [620, 966, 680, 34], SOCIALS, {
       ...px,
-      size: 18,
+      size: 15,
       color: CREAM,
       align: 'center',
     }),
@@ -153,7 +153,7 @@ export default themeDesign(
   },
   [
     scene('in_game', 'In game', [
-      cam('cam', [40, 640, 480, 360], 'bulbs', {
+      cam('cam', [40, 764, 315, 236], 'bulbs', {
         style: 'corners',
         color: GOLD,
         accent: PINK,
@@ -162,25 +162,25 @@ export default themeDesign(
         label: 'Player 1',
         ...enter('fade', 0, 'pulse'),
       }),
-      brand([500, 980, 40, 40], 'badge', PINK),
-      widget('alerts', 'alerts', [560, 60, 800, 400], live.alerts),
-      widget('goal', 'goal', [600, 1000, 720, 64], live.goal(goalStyle)),
+      brand([335, 980, 40, 40], 'badge', PINK),
+      widget('alerts', 'alerts', [620, 60, 680, 340], live.alerts),
+      widget('goal', 'goal', [654, 1010, 612, 54], live.goal(goalStyle)),
       widget(
         'latest',
         'label',
-        [40, 40, 460, 60],
+        [40, 40, 391, 51],
         live.label('latest_follower', 'Last player: {value}', tag),
       ),
-      widget('events', 'events', [1500, 40, 380, 320], live.events(cards)),
-      rotator('socials', [1380, 1020, 500, 36], SOCIALS, {
+      widget('events', 'events', [1557, 40, 323, 272], live.events(cards)),
+      rotator('socials', [1455, 1025, 425, 31], SOCIALS, {
         ...px,
-        size: 14,
+        size: 12,
         color: CREAM,
         align: 'right',
       }),
     ]),
     scene('just_chatting', 'Just chatting', [
-      ...surround('bg', [40, 100, 1240, 820], { fill: NIGHT }),
+      ...surround('bg', [40, 100, 1100, 727], { fill: NIGHT }),
       pattern(
         'pixels',
         [1300, 0, 620, 1080],
@@ -189,8 +189,8 @@ export default themeDesign(
         { moving: true, scale: 0.5 },
         { opacity: 0.6 },
       ),
-      mat('cam-mat', [40, 100, 1240, 820], '#1a0b2e', 10),
-      cam('cam', [40, 100, 1240, 820], 'bulbs', {
+      mat('cam-mat', [40, 100, 1100, 727], '#1a0b2e', 10),
+      cam('cam', [40, 100, 1100, 727], 'bulbs', {
         style: 'corners',
         color: PINK,
         accent: GOLD,
@@ -198,7 +198,7 @@ export default themeDesign(
         radius: 0,
         ...enter('fade', 0, 'pulse'),
       }),
-      text('chat-head', [1320, 100, 560, 40], {
+      text('chat-head', [1404, 100, 476, 40], {
         ...px,
         text: 'HIGH SCORES',
         size: 22,
@@ -207,7 +207,7 @@ export default themeDesign(
       widget(
         'chat',
         'chat',
-        [1320, 160, 560, 760],
+        [1404, 160, 476, 646],
         live.chat({
           variant: 'lines',
           accent: PINK,
@@ -218,15 +218,15 @@ export default themeDesign(
         }),
       ),
       brand([1842, 960, 38, 38], 'badge', PINK),
-      widget('alerts', 'alerts', [260, 140, 800, 400], live.alerts),
+      widget('alerts', 'alerts', [250, 140, 680, 340], live.alerts),
       widget(
         'latest',
         'label',
-        [40, 30, 460, 56],
+        [40, 30, 391, 48],
         live.label('latest_sub', 'New sub: {value}', tag),
       ),
-      widget('goal', 'goal', [40, 960, 640, 72], live.goal(goalStyle)),
-      rotator('socials', [720, 980, 560, 36], SOCIALS, { ...px, size: 14, color: CREAM }),
+      widget('goal', 'goal', [40, 971, 544, 61], live.goal(goalStyle)),
+      rotator('socials', [804, 985, 476, 31], SOCIALS, { ...px, size: 12, color: CREAM }),
     ]),
     waiting('starting_soon', 'Starting soon', 'STARTING SOON', 'GAME STARTS IN A MOMENT'),
     waiting('brb', 'Be right back', 'PAUSED', 'PLAYER 1 WILL BE RIGHT BACK'),
@@ -240,16 +240,16 @@ export default themeDesign(
         color: CREAM,
         align: 'center',
       }),
-      widget('events', 'events', [660, 440, 600, 300], live.events(cards)),
+      widget('events', 'events', [705, 485, 510, 255], live.events(cards)),
       widget(
         'top',
         'label',
-        [660, 800, 600, 64],
+        [705, 810, 510, 54],
         live.label('top_tip_session', 'High score: {value}', tag),
       ),
-      rotator('socials', [560, 920, 800, 40], SOCIALS, {
+      rotator('socials', [620, 926, 680, 34], SOCIALS, {
         ...px,
-        size: 18,
+        size: 15,
         color: CREAM,
         align: 'center',
       }),

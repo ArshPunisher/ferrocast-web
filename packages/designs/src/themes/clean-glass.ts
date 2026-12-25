@@ -29,24 +29,24 @@ const SOCIALS = ['{socials}'] as const
 export { CLEAN_GLASS_WIDGET_STYLES }
 
 const mainScenePerimeterWidgets = () => [
-  widget('label', 'label', [40, 40, 420, 56], {
+  widget('label', 'label', [40, 40, 357, 48], {
     ...live.label('latest_follower', 'Latest follower: {value}', CLEAN_GLASS_WIDGET_STYLES.label),
     theme: 'daylight',
   }),
-  widget('goal', 'goal', [40, 112, 460, 108], {
+  widget('goal', 'goal', [40, 112, 391, 92], {
     ...live.goal(CLEAN_GLASS_WIDGET_STYLES.goal),
     theme: 'daylight',
   }),
-  widget('viewers', 'viewers', [1620, 40, 260, 56], {
+  widget('viewers', 'viewers', [1659, 40, 221, 48], {
     ...live.viewers(CLEAN_GLASS_WIDGET_STYLES.viewers),
     theme: 'daylight',
   }),
-  widget('alerts', 'alerts', [560, 40, 800, 340], { ...live.alerts, theme: 'daylight' }),
-  widget('chat', 'chat', [1480, 120, 400, 420], {
+  widget('alerts', 'alerts', [620, 40, 680, 289], { ...live.alerts, theme: 'daylight' }),
+  widget('chat', 'chat', [1540, 120, 340, 357], {
     ...live.chat(CLEAN_GLASS_WIDGET_STYLES.chat),
     theme: 'daylight',
   }),
-  widget('events', 'events', [1480, 720, 400, 280], {
+  widget('events', 'events', [1540, 762, 340, 238], {
     ...live.events(CLEAN_GLASS_WIDGET_STYLES.events),
     max_items: 4,
     theme: 'daylight',
@@ -84,15 +84,15 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
           color: ACCENT,
           align: 'center',
         })
-      : widget('events', 'events', [640, 610, 640, 260], {
+      : widget('events', 'events', [688, 649, 544, 221], {
           ...live.events(CLEAN_GLASS_WIDGET_STYLES.events),
           theme: 'daylight',
         }),
-    widget('goal', 'goal', [60, 940, 500, 98], {
+    widget('goal', 'goal', [60, 955, 425, 83], {
       ...live.goal(CLEAN_GLASS_WIDGET_STYLES.goal),
       theme: 'daylight',
     }),
-    widget('latest', 'label', [600, 960, 440, 56], {
+    widget('latest', 'label', [600, 972, 374, 48], {
       ...live.label('latest_follower', 'Latest follower: {value}', CLEAN_GLASS_WIDGET_STYLES.label),
       theme: 'daylight',
     }),
@@ -117,60 +117,60 @@ export default themeDesign(
     ),
     scene('in_game', 'In game', [
       ...mainScenePerimeterWidgets(),
-      cam('cam', [40, 760, 420, 250], null, {
+      cam('cam', [40, 774, 396, 236], null, {
         style: 'line',
         color: '#ffffffd9',
         accent: '#0284c7',
         radius: 16,
       }),
-      box('soc-bg', [540, 996, 840, 48], {
+      box('soc-bg', [603, 1003, 714, 41], {
         shape: 'rect',
         fill: GLASS,
         stroke: '#ffffffb8',
         stroke_width: 1,
-        radius: 24,
+        radius: 21,
       }),
-      rotator('socials', [584, 1002, 752, 36], SOCIALS, {
+      rotator('socials', [641, 1008, 639, 31], SOCIALS, {
         font: FONT,
-        size: 20,
+        size: 17,
         weight: 600,
         color: INK,
         align: 'center',
       }),
-      brand([1342, 1007, 26, 26], 'mark', ACCENT),
+      brand([1285, 1011, 26, 26], 'mark', ACCENT),
     ]),
     scene('just_chatting', 'Just chatting', [
-      ...surround('bg', [64, 140, 1200, 675], { shape: 'rect', fill: BG }),
-      cam('cam', [64, 140, 1200, 675], null, {
+      ...surround('bg', [64, 140, 1100, 619], { shape: 'rect', fill: BG }),
+      cam('cam', [64, 140, 1100, 619], null, {
         style: 'line',
         color: '#ffffffd9',
         accent: '#0284c7',
         radius: 18,
       }),
-      widget('viewers', 'viewers', [1620, 44, 240, 56], {
+      widget('viewers', 'viewers', [1656, 44, 204, 48], {
         ...live.viewers(CLEAN_GLASS_WIDGET_STYLES.viewers),
         theme: 'daylight',
       }),
-      widget('alerts', 'alerts', [264, 150, 800, 340], { ...live.alerts, theme: 'daylight' }),
-      widget('chat', 'chat', [1320, 140, 540, 560], {
+      widget('alerts', 'alerts', [274, 150, 680, 289], { ...live.alerts, theme: 'daylight' }),
+      widget('chat', 'chat', [1401, 140, 459, 476], {
         ...live.chat(CLEAN_GLASS_WIDGET_STYLES.chat),
         theme: 'daylight',
       }),
-      widget('events', 'events', [1320, 720, 540, 260], {
+      widget('events', 'events', [1401, 759, 459, 221], {
         ...live.events(CLEAN_GLASS_WIDGET_STYLES.events),
         theme: 'daylight',
       }),
-      widget('goal', 'goal', [64, 896, 560, 104], {
+      widget('goal', 'goal', [64, 912, 476, 88], {
         ...live.goal(CLEAN_GLASS_WIDGET_STYLES.goal),
         theme: 'daylight',
       }),
-      widget('latest', 'label', [664, 920, 460, 56], {
+      widget('latest', 'label', [664, 928, 391, 48], {
         ...live.label('latest_sub', 'Latest sub: {value}', CLEAN_GLASS_WIDGET_STYLES.label),
         theme: 'daylight',
       }),
-      rotator('socials', [1320, 1004, 480, 32], SOCIALS, {
+      rotator('socials', [1392, 1009, 408, 27], SOCIALS, {
         font: FONT,
-        size: 18,
+        size: 15,
         weight: 600,
         color: MUTED,
         align: 'right',
@@ -190,12 +190,12 @@ export default themeDesign(
         letter_spacing: -0.025,
         ...enter('rise', 120),
       }),
-      widget('events', 'events', [640, 440, 640, 320], {
+      widget('events', 'events', [688, 488, 544, 272], {
         ...live.events(CLEAN_GLASS_WIDGET_STYLES.events),
         max_items: 5,
         theme: 'daylight',
       }),
-      widget('top', 'label', [680, 810, 560, 56], {
+      widget('top', 'label', [722, 818, 476, 48], {
         ...live.label('top_tip_session', 'Top tip: {value}', CLEAN_GLASS_WIDGET_STYLES.label),
         theme: 'daylight',
       }),

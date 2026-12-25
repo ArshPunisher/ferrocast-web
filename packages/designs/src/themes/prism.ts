@@ -147,16 +147,16 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
     }),
     rotator(
       'socials',
-      [560, 700, 800, 44],
+      [620, 707, 680, 37],
       SOCIALS,
-      { font: 'Space Grotesk', size: 28, weight: 500, color: WHITE, align: 'center' },
+      { font: 'Space Grotesk', size: 24, weight: 500, color: WHITE, align: 'center' },
       5,
     ),
-    widget('goal', 'goal', [360, 880, 420, 90], live.goal(ringGoal)),
+    widget('goal', 'goal', [360, 893, 357, 77], live.goal(ringGoal)),
     widget(
       'latest',
       'label',
-      [1140, 900, 420, 56],
+      [1203, 908, 357, 48],
       live.label('latest_follower', 'Latest  {value}', glassLabel),
     ),
   ])
@@ -171,36 +171,36 @@ export default themeDesign(
   },
   [
     scene('in_game', 'In game', [
-      fancyFrame('cam-ring', [40, 660, 480, 340], 'tube', {
+      fancyFrame('cam-ring', [40, 764, 333, 236], 'tube', {
         color: ICE,
         accent: ROSE,
         thickness: 5,
         radius: 28,
         ...enter('fade', 0, 'float'),
       }),
-      cam('cam', [40, 660, 480, 340], null, {
+      cam('cam', [40, 764, 333, 236], null, {
         color: '#ffffff00',
         accent: '#ffffff00',
         thickness: 1,
         radius: 28,
       }),
-      brand([480, 960, 26, 26], 'watermark', WHITE),
+      brand([333, 960, 26, 26], 'watermark', WHITE),
       widget(
         'latest',
         'label',
-        [40, 40, 400, 56],
+        [40, 40, 340, 48],
         live.label('latest_follower', 'Latest  {value}', glassLabel),
       ),
-      widget('alerts', 'alerts', [560, 40, 800, 420], live.alerts),
-      widget('goal', 'goal', [1460, 40, 420, 90], live.goal(ringGoal)),
-      widget('events', 'events', [1520, 800, 360, 240], live.events(glassEvents)),
+      widget('alerts', 'alerts', [620, 40, 680, 357], live.alerts),
+      widget('goal', 'goal', [1523, 40, 357, 77], live.goal(ringGoal)),
+      widget('events', 'events', [1574, 836, 306, 204], live.events(glassEvents)),
       rotator(
         'socials',
-        [560, 1020, 800, 40],
+        [620, 1026, 680, 34],
         SOCIALS,
         {
           font: 'Space Grotesk',
-          size: 24,
+          size: 20,
           weight: 500,
           color: WHITE,
           align: 'center',
@@ -210,7 +210,7 @@ export default themeDesign(
       ),
     ]),
     scene('just_chatting', 'Just chatting', [
-      ...surround('bg', [40, 60, 1240, 860], { fill: DUSK }),
+      ...surround('bg', [40, 60, 1100, 763], { fill: DUSK }),
       cut(
         'blob-b',
         [1300, 380, 600, 600],
@@ -219,24 +219,24 @@ export default themeDesign(
         { opacity: 0.35 },
       ),
       pattern('sparkles', [1290, 0, 630, 1080], 'sparkles', WHITE, { moving: true, scale: 0.5 }),
-      fancyFrame('cam-ring', [40, 60, 1240, 860], 'tube', {
+      fancyFrame('cam-ring', [40, 60, 1100, 763], 'tube', {
         color: ICE,
         accent: ROSE,
         thickness: 6,
         radius: 36,
         ...enter('fade', 0, 'float'),
       }),
-      cam('cam', [40, 60, 1240, 860], null, {
+      cam('cam', [40, 60, 1100, 763], null, {
         color: '#ffffff00',
         accent: '#ffffff00',
         thickness: 1,
         radius: 36,
       }),
-      glass('chat-glass', 1320, 60, 560, 860, 36),
-      text('chat-head', [1360, 86, 480, 40], {
+      glass('chat-glass', 1404, 60, 476, 731, 36),
+      text('chat-head', [1438, 82, 360, 34], {
         text: 'Chat',
         font: 'Space Grotesk',
-        size: 26,
+        size: 22,
         weight: 500,
         color: ICE,
         uppercase: true,
@@ -245,7 +245,7 @@ export default themeDesign(
       widget(
         'chat',
         'chat',
-        [1340, 140, 520, 760],
+        [1421, 128, 442, 646],
         live.chat({
           variant: 'glass',
           accent: ICE,
@@ -255,22 +255,22 @@ export default themeDesign(
           font: 'Space Grotesk',
         }),
       ),
-      widget('alerts', 'alerts', [260, 140, 800, 420], live.alerts),
-      widget('goal', 'goal', [40, 960, 420, 90], live.goal(ringGoal)),
+      widget('alerts', 'alerts', [250, 140, 680, 357], live.alerts),
+      widget('goal', 'goal', [40, 973, 357, 77], live.goal(ringGoal)),
       widget(
         'latest',
         'label',
-        [500, 977, 400, 56],
+        [500, 985, 340, 48],
         live.label('latest_sub', 'Latest sub  {value}', glassLabel),
       ),
       rotator(
         'socials',
-        [1320, 984, 560, 40],
+        [1404, 990, 476, 34],
         SOCIALS,
-        { font: 'Space Grotesk', size: 24, weight: 500, color: WHITE, align: 'right' },
+        { font: 'Space Grotesk', size: 20, weight: 500, color: WHITE, align: 'right' },
         5,
       ),
-      brand([1838, 880, 28, 28], 'watermark', WHITE),
+      brand([1826, 85, 28, 28], 'watermark', WHITE),
     ]),
     waiting(
       'starting_soon',
@@ -302,18 +302,18 @@ export default themeDesign(
         color: '#e6e8ff',
         align: 'center',
       }),
-      widget('events', 'events', [560, 470, 800, 260], live.events(glassEvents)),
+      widget('events', 'events', [620, 509, 680, 221], live.events(glassEvents)),
       widget(
         'top',
         'label',
-        [660, 760, 600, 56],
+        [705, 768, 510, 48],
         live.label('top_tip_session', 'Top tip  {value}', glassLabel),
       ),
       rotator(
         'socials',
-        [560, 840, 800, 44],
+        [620, 847, 680, 37],
         SOCIALS,
-        { font: 'Space Grotesk', size: 28, weight: 500, color: WHITE, align: 'center' },
+        { font: 'Space Grotesk', size: 24, weight: 500, color: WHITE, align: 'center' },
         5,
       ),
       brand([1508, 868, 30, 30], 'watermark', WHITE),

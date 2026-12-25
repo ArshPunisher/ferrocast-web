@@ -185,19 +185,19 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
             'irasshai!',
           ),
         ]
-      : [widget('events', 'events', [140, 560, 560, 260], live.events(roseEvents))]),
-    rotator('socials', [140, 860, 700, 44], SOCIALS, {
+      : [widget('events', 'events', [140, 599, 476, 221], live.events(roseEvents))]),
+    rotator('socials', [140, 867, 595, 37], SOCIALS, {
       font: 'Hanken Grotesk',
-      size: 28,
+      size: 24,
       weight: 700,
       color: PLUM,
       letter_spacing: 0.04,
     }),
-    widget('goal', 'goal', [140, 940, 600, 100], live.goal(blossomGoal)),
+    widget('goal', 'goal', [140, 955, 510, 85], live.goal(blossomGoal)),
     widget(
       'latest',
       'label',
-      [800, 964, 460, 56],
+      [869, 972, 391, 48],
       live.label('latest_follower', 'New friend: {value}', ribbonLabel),
     ),
   ])
@@ -214,34 +214,34 @@ export default themeDesign(
   [
     scene('in_game', 'In game', [
       pattern('petals', [1380, 160, 540, 420], 'petals', SAKURA, { moving: true, scale: 0.4 }),
-      mat('cam-mat', [44, 664, 480, 324], WHITE, 10, 28),
-      cam('cam', [44, 664, 480, 324], null, {
+      mat('cam-mat', [44, 752, 350, 236], WHITE, 10, 28),
+      cam('cam', [44, 752, 350, 236], null, {
         style: 'double',
         color: SAKURA,
         accent: ROSE,
         thickness: 3,
         radius: 22,
       }),
-      cut('cam-flower', [480, 630, 76, 76], 'sparkle', { fill: SAKURA, shadow: 'soft' }),
-      brand([504, 654, 28, 28], 'mark', WHITE),
+      cut('cam-flower', [350, 718, 76, 76], 'sparkle', { fill: SAKURA, shadow: 'soft' }),
+      brand([374, 742, 28, 28], 'mark', WHITE),
       widget(
         'latest',
         'label',
-        [40, 40, 440, 56],
+        [40, 40, 374, 48],
         live.label('latest_follower', 'New friend: {value}', ribbonLabel),
       ),
       widget(
         'sub',
         'label',
-        [40, 106, 440, 56],
+        [40, 106, 374, 48],
         live.label('latest_sub', 'Sub: {value}', ribbonLabel),
       ),
-      widget('alerts', 'alerts', [560, 40, 800, 420], live.alerts),
-      widget('goal', 'goal', [1380, 40, 500, 100], live.goal(blossomGoal)),
+      widget('alerts', 'alerts', [620, 40, 680, 357], live.alerts),
+      widget('goal', 'goal', [1455, 40, 425, 85], live.goal(blossomGoal)),
       cut('flower-b', [1830, 150, 46, 46], 'sparkle', { fill: SAKURA }),
-      rotator('socials', [1320, 1010, 560, 40], SOCIALS, {
+      rotator('socials', [1404, 1016, 476, 34], SOCIALS, {
         font: 'Hanken Grotesk',
-        size: 24,
+        size: 20,
         weight: 700,
         color: WHITE,
         align: 'right',
@@ -249,17 +249,17 @@ export default themeDesign(
       }),
     ]),
     scene('just_chatting', 'Just chatting', [
-      ...surround('bg', [60, 70, 1200, 800], { fill: BLUSH, fill2: CREAM, angle: 180 }),
+      ...surround('bg', [60, 70, 1100, 733], { fill: BLUSH, fill2: CREAM, angle: 180 }),
       pattern('petals', [1270, 0, 650, 1080], 'petals', SAKURA, { moving: true, scale: 0.6 }),
-      mat('cam-mat', [60, 70, 1200, 800], WHITE, 12, 32),
-      cam('cam', [60, 70, 1200, 800], null, {
+      mat('cam-mat', [60, 70, 1100, 733], WHITE, 12, 32),
+      cam('cam', [60, 70, 1100, 733], null, {
         style: 'double',
         color: SAKURA,
         accent: ROSE,
         thickness: 3,
         radius: 24,
       }),
-      box('chat-card', [1300, 70, 580, 800], {
+      box('chat-card', [1387, 70, 493, 680], {
         shape: 'rect',
         fill: '#fffaf7e6',
         radius: 32,
@@ -267,11 +267,11 @@ export default themeDesign(
         stroke_width: 4,
         shadow: 'soft',
       }),
-      text('chat-head', [1334, 84, 500, 80], { text: 'chat', ...script(52) }),
+      text('chat-head', [1416, 82, 425, 68], { text: 'chat', ...script(44) }),
       widget(
         'chat',
         'chat',
-        [1320, 170, 540, 680],
+        [1404, 155, 459, 578],
         live.chat({
           variant: 'speech',
           accent: ROSE,
@@ -281,19 +281,19 @@ export default themeDesign(
           font: 'Hanken Grotesk',
         }),
       ),
-      widget('alerts', 'alerts', [260, 140, 800, 420], live.alerts),
+      widget('alerts', 'alerts', [270, 140, 680, 357], live.alerts),
       ...torii(1620, 880, 160).map((l) => ({ ...l, id: `jc-${l.id}` })),
       brand([1688, 882, 24, 24], 'mark', WHITE),
-      widget('goal', 'goal', [60, 940, 600, 100], live.goal(blossomGoal)),
+      widget('goal', 'goal', [60, 955, 510, 85], live.goal(blossomGoal)),
       widget(
         'latest',
         'label',
-        [700, 962, 460, 56],
+        [700, 970, 391, 48],
         live.label('latest_sub', 'Latest sub: {value}', ribbonLabel),
       ),
-      rotator('socials', [1180, 974, 420, 40], SOCIALS, {
+      rotator('socials', [1243, 980, 357, 34], SOCIALS, {
         font: 'Hanken Grotesk',
-        size: 24,
+        size: 20,
         weight: 700,
         color: PLUM,
       }),
@@ -323,16 +323,16 @@ export default themeDesign(
         weight: 600,
         color: PLUM,
       }),
-      widget('events', 'events', [140, 490, 560, 300], live.events(roseEvents)),
+      widget('events', 'events', [140, 535, 476, 255], live.events(roseEvents)),
       widget(
         'top',
         'label',
-        [140, 830, 520, 56],
+        [140, 838, 442, 48],
         live.label('top_tip_session', 'Top tip: {value}', ribbonLabel),
       ),
-      rotator('socials', [140, 940, 700, 44], SOCIALS, {
+      rotator('socials', [140, 947, 595, 37], SOCIALS, {
         font: 'Hanken Grotesk',
-        size: 28,
+        size: 24,
         weight: 700,
         color: PLUM,
       }),

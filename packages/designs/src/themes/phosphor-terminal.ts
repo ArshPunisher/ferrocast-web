@@ -34,7 +34,7 @@ const bracketLabel = {
   background: '#04140ae6',
   radius: 0,
   font: 'VT323',
-  font_size: 30,
+  font_size: 26,
   uppercase: true,
 }
 const barGoal = {
@@ -45,7 +45,7 @@ const barGoal = {
   background: '#04140ae6',
   radius: 0,
   font: 'VT323',
-  font_size: 28,
+  font_size: 24,
   uppercase: true,
 }
 const hudEvents = {
@@ -54,7 +54,7 @@ const hudEvents = {
   text: GREEN,
   background: '#04140acc',
   font: 'VT323',
-  font_size: 28,
+  font_size: 24,
   uppercase: true,
 }
 const vt = (size: number, color = GREEN) => ({
@@ -144,17 +144,17 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
             'online',
           ),
         ]
-      : [widget('events', 'events', [146, 600, 640, 280], live.events(hudEvents))]),
-    box('side-rule', [1300, 600, 2, 300], { shape: 'rect', fill: DIM }),
-    text('side-head', [1330, 600, 460, 40], { text: 'sys.status', ...vt(36, AMBER) }),
+      : [widget('events', 'events', [146, 642, 544, 238], live.events(hudEvents))]),
+    box('side-rule', [1370, 600, 2, 300], { shape: 'rect', fill: DIM }),
+    text('side-head', [1400, 600, 400, 40], { text: 'sys.status', ...vt(36, AMBER) }),
     widget(
       'latest',
       'label',
-      [1330, 660, 470, 56],
+      [1400, 668, 400, 48],
       live.label('latest_follower', 'Last follow: {value}', bracketLabel),
     ),
-    widget('goal', 'goal', [1330, 740, 470, 96], live.goal(barGoal)),
-    rotator('socials', [146, 920, 1200, 50], SOCIALS, { ...vt(40), shadow: 'glow' }),
+    widget('goal', 'goal', [1400, 754, 400, 82], live.goal(barGoal)),
+    rotator('socials', [146, 927, 1020, 43], SOCIALS, { ...vt(34), shadow: 'glow' }),
   ])
 
 export default themeDesign(
@@ -168,37 +168,37 @@ export default themeDesign(
   },
   [
     scene('in_game', 'In game', [
-      box('cam-shade', [30, 640, 540, 44], { shape: 'rect', fill: '#04140ae6' }),
-      text('cam-path', [44, 644, 520, 36], { text: '> cam://feed_01  [rec]', ...vt(30) }),
-      mat('cam-mat', [44, 690, 512, 340], '#04140ae6', 8),
-      cam('cam', [44, 690, 512, 340], null, {
+      box('cam-shade', [30, 744, 383, 44], { shape: 'rect', fill: '#04140ae6' }),
+      text('cam-path', [44, 748, 330, 36], { text: '> cam://feed_01  [rec]', ...vt(30) }),
+      mat('cam-mat', [44, 794, 355, 236], '#04140ae6', 8),
+      cam('cam', [44, 794, 355, 236], null, {
         style: 'corners',
         color: GREEN,
         accent: AMBER,
         thickness: 3,
       }),
-      brand([536, 650, 24, 24], 'mark', GREEN),
+      brand([379, 754, 24, 24], 'mark', GREEN),
       widget(
         'latest',
         'label',
-        [40, 40, 460, 56],
+        [40, 40, 391, 48],
         live.label('latest_follower', 'Follow: {value}', bracketLabel),
       ),
       widget(
         'sub',
         'label',
-        [40, 106, 460, 56],
+        [40, 106, 391, 48],
         live.label('latest_sub', 'Sub: {value}', bracketLabel),
       ),
-      widget('alerts', 'alerts', [560, 40, 800, 420], live.alerts),
-      widget('goal', 'goal', [1400, 40, 480, 96], live.goal(barGoal)),
-      box('soc-shade', [1340, 1010, 560, 50], { shape: 'rect', fill: '#04140ae6' }),
-      rotator('socials', [1356, 1014, 530, 40], SOCIALS, { ...vt(32), align: 'right' }),
+      widget('alerts', 'alerts', [620, 40, 680, 357], live.alerts),
+      widget('goal', 'goal', [1472, 40, 408, 82], live.goal(barGoal)),
+      box('soc-shade', [1424, 1017, 476, 43], { shape: 'rect', fill: '#04140ae6' }),
+      rotator('socials', [1435, 1020, 451, 34], SOCIALS, { ...vt(27), align: 'right' }),
     ]),
     scene('just_chatting', 'Just chatting', [
-      ...surround('bg', [60, 60, 1220, 790], { fill: CASE }),
-      mat('cam-bezel', [60, 60, 1220, 790], '#000000', 8, 40),
-      cam('cam', [60, 60, 1220, 790], null, {
+      ...surround('bg', [60, 60, 1100, 712], { fill: CASE }),
+      mat('cam-bezel', [60, 60, 1100, 712], '#000000', 8, 40),
+      cam('cam', [60, 60, 1100, 712], null, {
         style: 'corners',
         color: GREEN,
         accent: AMBER,
@@ -206,7 +206,7 @@ export default themeDesign(
         radius: 34,
         label: 'feed_01',
       }),
-      box('term', [1310, 60, 570, 790], {
+      box('term', [1395, 60, 485, 672], {
         shape: 'rect',
         fill: '#073017',
         fill2: GLASS,
@@ -215,12 +215,12 @@ export default themeDesign(
         stroke: '#000000',
         stroke_width: 6,
       }),
-      pattern('term-scan', [1310, 60, 570, 790], 'scanlines', '#00000066', { radius: 34 }),
-      text('term-head', [1344, 80, 500, 44], { text: 'tail -f chat.log', ...vt(36, AMBER) }),
+      pattern('term-scan', [1395, 60, 485, 672], 'scanlines', '#00000066', { radius: 34 }),
+      text('term-head', [1424, 77, 425, 37], { text: 'tail -f chat.log', ...vt(31, AMBER) }),
       widget(
         'chat',
         'chat',
-        [1334, 130, 522, 700],
+        [1415, 120, 444, 595],
         live.chat({
           variant: 'terminal',
           accent: GREEN,
@@ -229,17 +229,17 @@ export default themeDesign(
           font: 'VT323',
         }),
       ),
-      widget('alerts', 'alerts', [260, 120, 800, 420], live.alerts),
+      widget('alerts', 'alerts', [270, 120, 680, 357], live.alerts),
       box('led', [1840, 900, 14, 14], { shape: 'ellipse', fill: GREEN, shadow: 'glow' }),
       brand([1806, 894, 26, 26], 'mark', '#7a837a'),
-      widget('goal', 'goal', [60, 920, 560, 96], live.goal(barGoal)),
+      widget('goal', 'goal', [60, 934, 476, 82], live.goal(barGoal)),
       widget(
         'latest',
         'label',
-        [660, 940, 460, 56],
+        [660, 948, 391, 48],
         live.label('latest_sub', 'Last sub: {value}', bracketLabel),
       ),
-      rotator('socials', [1160, 946, 640, 50], SOCIALS, { ...vt(36), align: 'right' }),
+      rotator('socials', [1256, 953, 544, 43], SOCIALS, { ...vt(31), align: 'right' }),
     ]),
     waiting(
       'starting_soon',
@@ -264,22 +264,22 @@ export default themeDesign(
         text: 'Same channel, next time. Over and out.',
         ...vt(44, '#b8ffcb'),
       }),
-      widget('events', 'events', [146, 590, 680, 300], live.events(hudEvents)),
-      box('side-rule', [1300, 600, 2, 300], { shape: 'rect', fill: DIM }),
-      text('side-head', [1330, 600, 460, 40], { text: 'session.top', ...vt(36, AMBER) }),
+      widget('events', 'events', [146, 635, 578, 255], live.events(hudEvents)),
+      box('side-rule', [1370, 600, 2, 300], { shape: 'rect', fill: DIM }),
+      text('side-head', [1400, 600, 400, 40], { text: 'session.top', ...vt(36, AMBER) }),
       widget(
         'top',
         'label',
-        [1330, 660, 470, 56],
+        [1400, 668, 400, 48],
         live.label('top_tip_session', 'Top tip: {value}', bracketLabel),
       ),
       widget(
         'subs',
         'label',
-        [1330, 730, 470, 56],
+        [1400, 738, 400, 48],
         live.label('session_subs', 'Subs: {value}', bracketLabel),
       ),
-      rotator('socials', [146, 920, 1200, 50], SOCIALS, { ...vt(40), shadow: 'glow' }),
+      rotator('socials', [146, 927, 1020, 43], SOCIALS, { ...vt(34), shadow: 'glow' }),
     ]),
   ],
   'builtin.sparky-peeks',

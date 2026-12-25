@@ -36,7 +36,7 @@ const softLabel = {
   background: '#173039e6',
   radius: 20,
   font: 'Caveat',
-  font_size: 26,
+  font_size: 22,
 }
 const softGoal = {
   variant: 'liquid',
@@ -118,29 +118,29 @@ const plant = (x: number) => [
 
 /** Now playing: a rounded card with music bars. */
 const nowPlaying = (x: number, y: number) => [
-  box('np-card', [x, y, 460, 96], {
+  box('np-card', [x, y, 391, 82], {
     shape: 'rect',
     fill: '#173039',
     fill2: '#10242b',
     angle: 90,
-    radius: 24,
+    radius: 20,
     stroke: '#ffffff1a',
     stroke_width: 1,
   }),
-  pattern('np-eq', [x + 22, y + 26, 56, 44], 'eq', LAMP, { moving: true, scale: 0.6 }),
-  text('np-cap', [x + 100, y + 16, 340, 26], {
+  pattern('np-eq', [x + 19, y + 22, 48, 37], 'eq', LAMP, { moving: true, scale: 0.5 }),
+  text('np-cap', [x + 85, y + 14, 289, 22], {
     text: 'Now playing',
     font: 'Hanken Grotesk',
-    size: 18,
+    size: 15,
     weight: 600,
     color: '#9fc4b8',
     uppercase: true,
     letter_spacing: 0.12,
   }),
-  text('np-song', [x + 100, y + 42, 340, 40], {
+  text('np-song', [x + 85, y + 36, 289, 34], {
     text: 'rain on the window, slowed',
     font: 'Caveat',
-    size: 34,
+    size: 29,
     weight: 700,
     color: CREAM,
   }),
@@ -195,20 +195,20 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
           { font: 'Caveat', size: 72, weight: 700, color: LAMP, ...enter('fade', 700) },
           'pouring now',
         )
-      : widget('events', 'events', [126, 480, 620, 260], live.events(softEvents)),
-    ...nowPlaying(120, 760),
+      : widget('events', 'events', [126, 519, 527, 221], live.events(softEvents)),
+    ...nowPlaying(120, 774),
     rotator(
       'socials',
-      [640, 790, 520, 40],
+      [640, 796, 442, 34],
       SOCIALS,
-      { font: 'Caveat', size: 32, weight: 600, color: CREAM, align: 'left' },
+      { font: 'Caveat', size: 27, weight: 600, color: CREAM, align: 'left' },
       6,
     ),
-    widget('goal', 'goal', [120, 900, 520, 96], live.goal(softGoal)),
+    widget('goal', 'goal', [120, 914, 442, 82], live.goal(softGoal)),
     widget(
       'latest',
       'label',
-      [680, 930, 440, 56],
+      [680, 938, 374, 48],
       live.label('latest_follower', 'last in: {value}', softLabel),
     ),
   ])
@@ -224,59 +224,59 @@ export default themeDesign(
   },
   [
     scene('in_game', 'In game', [
-      cam('cam', [40, 670, 480, 340], 'polaroid', {
+      cam('cam', [40, 774, 333, 236], 'polaroid', {
         color: '#f6efe4',
         accent: '#4b3a2c',
         thickness: 12,
         radius: 6,
         label: 'cosy corner',
       }),
-      box('coaster', [536, 956, 60, 60], {
+      box('coaster', [389, 956, 60, 60], {
         shape: 'ellipse',
         fill: '#c96f4a',
         stroke: '#9c4f33',
         stroke_width: 3,
       }),
-      brand([552, 972, 28, 28], 'mark', '#fff3e0'),
+      brand([405, 972, 28, 28], 'mark', '#fff3e0'),
       widget(
         'latest',
         'label',
-        [40, 40, 420, 56],
+        [40, 40, 357, 48],
         live.label('latest_follower', 'last in: {value}', softLabel),
       ),
-      widget('alerts', 'alerts', [560, 40, 800, 420], live.alerts),
-      widget('goal', 'goal', [1420, 40, 460, 96], live.goal(softGoal)),
-      ...nowPlaying(1420, 950),
+      widget('alerts', 'alerts', [620, 40, 680, 357], live.alerts),
+      widget('goal', 'goal', [1489, 40, 391, 82], live.goal(softGoal)),
+      ...nowPlaying(1489, 964),
       rotator(
         'socials',
-        [600, 1020, 720, 40],
+        [654, 1026, 612, 34],
         SOCIALS,
-        { font: 'Caveat', size: 30, weight: 600, color: CREAM, align: 'center', shadow: 'soft' },
+        { font: 'Caveat', size: 26, weight: 600, color: CREAM, align: 'center', shadow: 'soft' },
         6,
       ),
     ]),
     scene('just_chatting', 'Just chatting', [
-      ...surround('wall', [56, 76, 1188, 788], { fill: NIGHT }),
+      ...surround('wall', [56, 76, 1100, 730], { fill: NIGHT }),
       ...plant(1720),
-      mat('cam-mat', [56, 76, 1188, 788], '#173039', 16, 30),
-      cam('cam', [56, 76, 1188, 788], null, {
+      mat('cam-mat', [56, 76, 1100, 730], '#173039', 16, 30),
+      cam('cam', [56, 76, 1100, 730], null, {
         color: '#ffb35c66',
         accent: LAMP,
         thickness: 2,
         radius: 22,
       }),
-      box('chat-back', [1300, 60, 380, 820], { shape: 'rect', fill: '#173039e6', radius: 30 }),
-      text('chat-head', [1330, 80, 320, 50], {
+      box('chat-back', [1357, 60, 323, 697], { shape: 'rect', fill: '#173039e6', radius: 30 }),
+      text('chat-head', [1382, 76, 272, 42], {
         text: 'chatting with you',
         font: 'Caveat',
-        size: 36,
+        size: 31,
         weight: 700,
         color: LAMP,
       }),
       widget(
         'chat',
         'chat',
-        [1316, 140, 350, 720],
+        [1371, 130, 298, 612],
         live.chat({
           variant: 'speech',
           accent: LAMP,
@@ -285,10 +285,10 @@ export default themeDesign(
           radius: 18,
         }),
       ),
-      widget('alerts', 'alerts', [250, 120, 800, 420], live.alerts),
+      widget('alerts', 'alerts', [266, 120, 680, 357], live.alerts),
       ...mug(1720, 910),
-      widget('goal', 'goal', [40, 930, 520, 96], live.goal(softGoal)),
-      ...nowPlaying(600, 930),
+      widget('goal', 'goal', [40, 944, 442, 82], live.goal(softGoal)),
+      ...nowPlaying(600, 944),
     ]),
     waiting(
       'starting_soon',
@@ -316,18 +316,18 @@ export default themeDesign(
         weight: 500,
         color: '#cfe3dc',
       }),
-      widget('events', 'events', [126, 460, 640, 280], live.events(softEvents)),
+      widget('events', 'events', [126, 502, 544, 238], live.events(softEvents)),
       widget(
         'top',
         'label',
-        [126, 780, 520, 56],
+        [126, 788, 442, 48],
         live.label('top_tip_session', 'kindest tip: {value}', softLabel),
       ),
       rotator(
         'socials',
-        [126, 880, 700, 44],
+        [126, 887, 595, 37],
         SOCIALS,
-        { font: 'Caveat', size: 34, weight: 600, color: CREAM },
+        { font: 'Caveat', size: 29, weight: 600, color: CREAM },
         6,
       ),
     ]),

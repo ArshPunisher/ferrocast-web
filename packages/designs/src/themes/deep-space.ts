@@ -34,7 +34,7 @@ const orbitLabel = {
   background: '#0a1028e6',
   radius: 30,
   font: 'Bebas Neue',
-  font_size: 28,
+  font_size: 24,
 }
 const ringGoal = {
   variant: 'ring',
@@ -135,9 +135,9 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
           { font: 'Bebas Neue', size: 130, color: TEAL, shadow: 'glow', ...enter('fade', 800) },
           'Liftoff',
         )
-      : widget('events', 'events', [120, 600, 620, 260], live.events(spaceEvents)),
-    rotator('socials', [120, 900, 700, 44], SOCIALS, { ...detail, size: 26, color: WHITE }, 5),
-    widget('goal', 'goal', [1340, 900, 480, 100], live.goal(ringGoal)),
+      : widget('events', 'events', [120, 639, 527, 221], live.events(spaceEvents)),
+    rotator('socials', [120, 907, 595, 37], SOCIALS, { ...detail, size: 22, color: WHITE }, 5),
+    widget('goal', 'goal', [1412, 915, 408, 85], live.goal(ringGoal)),
   ])
 
 export default themeDesign(
@@ -151,63 +151,63 @@ export default themeDesign(
   },
   [
     scene('in_game', 'In game', [
-      box('porthole-back', [30, 690, 380, 380], {
+      box('porthole-back', [30, 794, 276, 276], {
         shape: 'ellipse',
         stroke: '#0a1028e6',
         stroke_width: 22,
       }),
-      cam('cam', [50, 710, 340, 340], 'circle', {
+      cam('cam', [50, 814, 236, 236], 'circle', {
         color: '#c9d6ea',
         accent: TEAL,
         thickness: 8,
         radius: 200,
         label: 'Commander',
       }),
-      box('porthole-orbit', [10, 670, 420, 420 - 10], {
+      box('porthole-orbit', [10, 774, 316, 306], {
         shape: 'ellipse',
         stroke: '#1fd1c144',
         stroke_width: 2,
       }),
-      brand([382, 712, 28, 28], 'badge', TEAL),
+      brand([278, 816, 28, 28], 'badge', TEAL),
       widget(
         'latest',
         'label',
-        [40, 40, 420, 56],
+        [40, 40, 357, 48],
         live.label('latest_follower', 'New crew  {value}', orbitLabel),
       ),
-      widget('alerts', 'alerts', [560, 40, 800, 420], live.alerts),
-      widget('goal', 'goal', [1420, 40, 460, 100], live.goal(ringGoal)),
-      widget('events', 'events', [1520, 780, 360, 250], live.events(spaceEvents)),
+      widget('alerts', 'alerts', [620, 40, 680, 357], live.alerts),
+      widget('goal', 'goal', [1489, 40, 391, 85], live.goal(ringGoal)),
+      widget('events', 'events', [1574, 817, 306, 213], live.events(spaceEvents)),
       rotator(
         'socials',
-        [560, 1024, 800, 40],
+        [620, 1030, 680, 34],
         SOCIALS,
-        { ...detail, size: 22, color: WHITE, align: 'center' },
+        { ...detail, size: 19, color: WHITE, align: 'center' },
         5,
       ),
     ]),
     scene('just_chatting', 'Just chatting', [
-      ...surround('bg', [60, 80, 1200, 820], { fill: VOID }),
+      ...surround('bg', [60, 80, 1100, 752], { fill: VOID }),
       pattern('stars', [1270, 0, 650, 1080], 'stars', '#ffffff', { moving: true, scale: 0.5 }),
-      cam('cam', [60, 80, 1200, 820], 'hud', {
+      cam('cam', [60, 80, 1100, 752], 'hud', {
         color: '#c9d6ea',
         accent: TEAL,
         thickness: 3,
         radius: 0,
         label: 'Bridge cam',
       }),
-      box('chat-back', [1300, 80, 560, 820], {
+      box('chat-back', [1384, 80, 476, 697], {
         shape: 'rect',
         fill: '#0a1028cc',
         radius: 24,
         stroke: '#1fd1c144',
         stroke_width: 1,
       }),
-      text('chat-head', [1330, 100, 500, 40], { ...detail, text: 'Comms channel', color: TEAL }),
+      text('chat-head', [1410, 97, 390, 34], { ...detail, text: 'Comms channel', color: TEAL }),
       widget(
         'chat',
         'chat',
-        [1320, 150, 520, 730],
+        [1401, 145, 442, 621],
         live.chat({
           variant: 'neon',
           accent: TEAL,
@@ -217,18 +217,18 @@ export default themeDesign(
           font: 'Space Grotesk',
         }),
       ),
-      widget('alerts', 'alerts', [260, 140, 800, 420], live.alerts),
+      widget('alerts', 'alerts', [270, 140, 680, 357], live.alerts),
       ...planet(1680, 930, 120).map((l) =>
         l.id === 'planet-glow' ? { ...l, w: 130, h: 130, x: 1675, y: 925 } : l,
       ),
-      widget('goal', 'goal', [60, 950, 480, 100], live.goal(ringGoal)),
+      widget('goal', 'goal', [60, 965, 408, 85], live.goal(ringGoal)),
       widget(
         'latest',
         'label',
-        [580, 972, 440, 56],
+        [580, 980, 374, 48],
         live.label('latest_sub', 'New crew  {value}', orbitLabel),
       ),
-      brand([1820, 860, 28, 28], 'badge', TEAL),
+      brand([1814, 100, 28, 28], 'badge', TEAL),
     ]),
     waiting(
       'starting_soon',
@@ -261,14 +261,14 @@ export default themeDesign(
         weight: 400,
         color: MUTED,
       }),
-      widget('events', 'events', [120, 560, 620, 280], live.events(spaceEvents)),
+      widget('events', 'events', [120, 602, 527, 238], live.events(spaceEvents)),
       widget(
         'top',
         'label',
-        [120, 870, 560, 56],
+        [120, 878, 476, 48],
         live.label('top_tip_session', 'Top tip  {value}', orbitLabel),
       ),
-      rotator('socials', [120, 960, 700, 44], SOCIALS, { ...detail, size: 26, color: WHITE }, 5),
+      rotator('socials', [120, 967, 595, 37], SOCIALS, { ...detail, size: 22, color: WHITE }, 5),
     ]),
   ],
   'builtin.sparky-peeks',

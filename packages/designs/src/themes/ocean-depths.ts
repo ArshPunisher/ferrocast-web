@@ -238,25 +238,25 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
           brand([1176, 560, 24, 24], 'mark', AQUA),
         ]
       : [
-          box('ev-glass', [660, 420, 600, 330], {
+          box('ev-glass', [705, 445, 510, 281], {
             shape: 'rect',
             fill: '#04263a99',
             stroke: '#5ef2e055',
             stroke_width: 1,
             radius: 24,
           }),
-          widget('events', 'events', [690, 440, 540, 290], {
+          widget('events', 'events', [722, 462, 459, 247], {
             ...live.events(glowEvents),
             max_items: 5,
           }),
-          brand([1222, 432, 24, 24], 'mark', AQUA),
+          brand([1185, 458, 24, 24], 'mark', AQUA),
         ]),
-    rotator('socials', [560, 800, 800, 36], SOCIALS, { ...gauge(22, FOAM), align: 'center' }),
-    widget('goal', 'goal', [400, 940, 560, 96], live.goal(tankGoal)),
+    rotator('socials', [620, 805, 680, 31], SOCIALS, { ...gauge(19, FOAM), align: 'center' }),
+    widget('goal', 'goal', [400, 954, 476, 82], live.goal(tankGoal)),
     widget(
       'latest',
       'label',
-      [1000, 958, 460, 60],
+      [1069, 967, 391, 51],
       live.label('latest_follower', 'New diver: {value}', glassLabel),
     ),
   ])
@@ -275,69 +275,69 @@ export default themeDesign(
       widget(
         'latest',
         'label',
-        [40, 40, 440, 58],
+        [40, 40, 374, 49],
         live.label('latest_follower', 'New diver: {value}', glassLabel),
       ),
       widget(
         'sub',
         'label',
-        [40, 108, 440, 58],
+        [40, 108, 374, 49],
         live.label('latest_sub', 'Latest sub: {value}', glassLabel),
       ),
-      widget('alerts', 'alerts', [560, 40, 800, 420], live.alerts),
-      widget('goal', 'goal', [1380, 46, 500, 96], live.goal(tankGoal)),
+      widget('alerts', 'alerts', [620, 40, 680, 357], live.alerts),
+      widget('goal', 'goal', [1455, 46, 425, 82], live.goal(tankGoal)),
       bubbles('bubbles-l', [0, 200, 120, 460]),
-      mat('cam-mat', [44, 680, 480, 300], '#04263acc', 8, 22),
-      cam('cam', [44, 680, 480, 300], null, {
+      mat('cam-mat', [44, 744, 378, 236], '#04263acc', 8, 22),
+      cam('cam', [44, 744, 378, 236], null, {
         style: 'glow',
         color: AQUA,
         accent: JELLY,
         thickness: 2,
         radius: 20,
       }),
-      brand([494, 996, 24, 24], 'mark', AQUA),
-      box('ev-glass', [1520, 690, 360, 290], {
+      brand([394, 996, 24, 24], 'mark', AQUA),
+      box('ev-glass', [1574, 733, 306, 247], {
         shape: 'rect',
         fill: '#04263ab3',
         stroke: '#5ef2e055',
         stroke_width: 1,
         radius: 22,
       }),
-      widget('events', 'events', [1540, 708, 320, 256], {
+      widget('events', 'events', [1591, 749, 272, 218], {
         ...live.events(glowEvents),
         max_items: 4,
       }),
-      rotator('socials', [1500, 1004, 380, 30], SOCIALS, {
-        ...gauge(16, FOAM),
+      rotator('socials', [1557, 1008, 323, 26], SOCIALS, {
+        ...gauge(14, FOAM),
         align: 'center',
         shadow: 'soft',
       }),
     ]),
     scene('just_chatting', 'Just chatting', [
-      ...surround('bg', [60, 80, 1220, 760], { fill: DEEP, fill2: ABYSS, angle: 180 }),
+      ...surround('bg', [60, 80, 1100, 685], { fill: DEEP, fill2: ABYSS, angle: 180 }),
       pattern('caustics', [0, 0, 1920, 80], 'waves', '#e8fbff14', { scale: 2.2 }),
       bubbles('bubbles', [1290, 0, 630, 1080]),
-      mat('cam-mat', [60, 80, 1220, 760], '#04263a', 10, 26),
-      cam('cam', [60, 80, 1220, 760], null, {
+      mat('cam-mat', [60, 80, 1100, 685], '#04263a', 10, 26),
+      cam('cam', [60, 80, 1100, 685], null, {
         style: 'glow',
         color: AQUA,
         accent: JELLY,
         thickness: 2,
         radius: 24,
       }),
-      box('chat-glass', [1320, 80, 560, 760], {
+      box('chat-glass', [1404, 80, 476, 646], {
         shape: 'rect',
         fill: '#04263ab3',
         stroke: '#5ef2e055',
         stroke_width: 1,
         radius: 26,
       }),
-      text('chat-head', [1350, 102, 500, 40], { text: 'Sonar chat', ...gauge(20) }),
-      box('chat-rule', [1350, 146, 500, 1], { shape: 'rect', fill: '#5ef2e055' }),
+      text('chat-head', [1430, 99, 425, 34], { text: 'Sonar chat', ...gauge(17) }),
+      box('chat-rule', [1430, 138, 425, 1], { shape: 'rect', fill: '#5ef2e055' }),
       widget(
         'chat',
         'chat',
-        [1336, 160, 528, 664],
+        [1418, 152, 449, 564],
         live.chat({
           variant: 'glass',
           accent: AQUA,
@@ -347,18 +347,18 @@ export default themeDesign(
           font: 'Hanken Grotesk',
         }),
       ),
-      widget('alerts', 'alerts', [270, 140, 800, 420], live.alerts),
-      brand([1840, 106, 24, 24], 'mark', AQUA),
+      widget('alerts', 'alerts', [270, 140, 680, 357], live.alerts),
+      brand([1840, 102, 24, 24], 'mark', AQUA),
       cut('rock-a', [0, 900, 620, 180], 'blob', { fill: ROCK }),
       box('seabed', [0, 1010, 1920, 70], { shape: 'rect', fill: ROCK }),
-      widget('goal', 'goal', [60, 952, 560, 96], live.goal(tankGoal)),
+      widget('goal', 'goal', [60, 966, 476, 82], live.goal(tankGoal)),
       widget(
         'latest',
         'label',
-        [660, 970, 440, 60],
+        [660, 979, 374, 51],
         live.label('latest_sub', 'Latest sub: {value}', glassLabel),
       ),
-      rotator('socials', [1140, 984, 520, 32], SOCIALS, { ...gauge(18, FOAM) }),
+      rotator('socials', [1218, 989, 442, 27], SOCIALS, { ...gauge(15, FOAM) }),
     ]),
     waiting(
       'starting_soon',
@@ -391,31 +391,31 @@ export default themeDesign(
         color: '#b9e6ee',
         align: 'center',
       }),
-      box('log-glass', [600, 390, 720, 380], {
+      box('log-glass', [654, 419, 612, 323], {
         shape: 'rect',
         fill: '#04263a99',
         stroke: '#5ef2e055',
         stroke_width: 1,
         radius: 26,
       }),
-      brand([1282, 402, 24, 24], 'mark', AQUA),
+      brand([1234, 431, 24, 24], 'mark', AQUA),
       widget(
         'top',
         'label',
-        [640, 420, 640, 60],
+        [688, 445, 544, 51],
         live.label('top_tip_session', 'Top tip: {value}', glassLabel),
       ),
       widget(
         'subs',
         'label',
-        [640, 492, 640, 60],
+        [688, 506, 544, 51],
         live.label('session_subs', 'Subs this dive: {value}', glassLabel),
       ),
-      widget('events', 'events', [650, 570, 620, 180], {
+      widget('events', 'events', [697, 572, 527, 153], {
         ...live.events(glowEvents),
         max_items: 3,
       }),
-      rotator('socials', [560, 820, 800, 36], SOCIALS, { ...gauge(22, FOAM), align: 'center' }),
+      rotator('socials', [620, 825, 680, 31], SOCIALS, { ...gauge(19, FOAM), align: 'center' }),
     ]),
   ],
   'builtin.sparky-peeks',

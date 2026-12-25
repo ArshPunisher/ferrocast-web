@@ -37,7 +37,7 @@ const boardLabel = {
   background: '#0b0c0ee6',
   radius: 4,
   font: 'Bebas Neue',
-  font_size: 30,
+  font_size: 26,
   uppercase: true,
 }
 const ledGoal = {
@@ -48,7 +48,7 @@ const ledGoal = {
   background: '#0b0c0ee6',
   radius: 4,
   font: 'Bebas Neue',
-  font_size: 30,
+  font_size: 26,
   uppercase: true,
 }
 const tickerEvents = {
@@ -57,7 +57,7 @@ const tickerEvents = {
   text: WHITE,
   background: '#0b0c0ee6',
   font: 'Bebas Neue',
-  font_size: 30,
+  font_size: 26,
   uppercase: true,
 }
 const bebas = (size: number, color = WHITE) => ({
@@ -198,7 +198,7 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
             'Play!',
           ),
         ]
-      : [widget('events', 'events', [500, 520, 920, 70], live.events(tickerEvents))]),
+      : [widget('events', 'events', [569, 530, 782, 60], live.events(tickerEvents))]),
     ...(key === 'brb'
       ? [
           text('brb-note', [480, 610, 960, 50], {
@@ -209,17 +209,17 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
           }),
         ]
       : []),
-    rotator('socials', [560, 780, 800, 50], SOCIALS, {
-      ...bebas(40),
+    rotator('socials', [620, 788, 680, 43], SOCIALS, {
+      ...bebas(34),
       align: 'center',
       letter_spacing: 0.12,
       shadow: 'soft',
     }),
-    widget('goal', 'goal', [300, 930, 620, 100], live.goal(ledGoal)),
+    widget('goal', 'goal', [300, 945, 527, 85], live.goal(ledGoal)),
     widget(
       'latest',
       'label',
-      [1000, 950, 520, 60],
+      [1078, 959, 442, 51],
       live.label('latest_follower', 'New fan: {value}', boardLabel),
     ),
   ])
@@ -235,13 +235,13 @@ export default themeDesign(
   },
   [
     scene('in_game', 'In game', [
-      box('bug', [40, 40, 560, 64], { shape: 'rect', fill: '#0b0c0ee6', radius: 6 }),
-      box('bug-live', [40, 40, 110, 64], { shape: 'rect', fill: LED, radius: 6 }),
-      text('bug-live-t', [40, 46, 110, 52], { text: 'Live', ...bebas(44, BOARD), align: 'center' }),
+      box('bug', [40, 40, 476, 54], { shape: 'rect', fill: '#0b0c0ee6', radius: 6 }),
+      box('bug-live', [40, 40, 94, 54], { shape: 'rect', fill: LED, radius: 6 }),
+      text('bug-live-t', [40, 45, 94, 44], { text: 'Live', ...bebas(37, BOARD), align: 'center' }),
       widget(
         'latest',
         'label',
-        [160, 44, 436, 56],
+        [140, 43, 371, 48],
         live.label('latest_follower', 'New fan: {value}', {
           ...boardLabel,
           background: '#0b0c0e00',
@@ -250,24 +250,24 @@ export default themeDesign(
       widget(
         'sub',
         'label',
-        [40, 114, 560, 56],
+        [40, 104, 476, 48],
         live.label('latest_sub', 'Sub: {value}', boardLabel),
       ),
-      widget('alerts', 'alerts', [560, 120, 800, 420], live.alerts),
-      widget('goal', 'goal', [1380, 40, 500, 100], live.goal(ledGoal)),
-      mat('cam-mat', [44, 680, 480, 300], BOARD, 8, 6),
-      cam('cam', [44, 680, 480, 300], null, {
+      widget('alerts', 'alerts', [620, 120, 680, 357], live.alerts),
+      widget('goal', 'goal', [1455, 40, 425, 85], live.goal(ledGoal)),
+      mat('cam-mat', [44, 744, 378, 236], BOARD, 8, 6),
+      cam('cam', [44, 744, 378, 236], null, {
         style: 'notch',
         color: LED,
         accent: WHITE,
         thickness: 3,
         radius: 6,
       }),
-      brand([496, 994, 22, 22], 'mark', LED),
-      widget('events', 'events', [560, 1004, 1320, 60], live.events(tickerEvents)),
+      brand([394, 994, 22, 22], 'mark', LED),
+      widget('events', 'events', [758, 1013, 1122, 51], live.events(tickerEvents)),
     ]),
     scene('just_chatting', 'Just chatting', [
-      ...surround('bg', [60, 80, 1220, 760], { fill: NIGHT }),
+      ...surround('bg', [60, 80, 1100, 685], { fill: NIGHT }),
       pattern('crowd', [1300, 0, 620, 1080], 'bokeh', '#ffffff', { moving: true, scale: 0.6 }),
       box('pitch', [0, 880, 1920, 200], {
         shape: 'rect',
@@ -277,31 +277,31 @@ export default themeDesign(
       }),
       pattern('mow', [0, 880, 1920, 200], 'stripes', '#ffffff0f', { scale: 4 }),
       box('rope', [0, 876, 1920, 6], { shape: 'rect', fill: WHITE }),
-      mat('cam-mat', [60, 80, 1220, 760], BOARD, 10, 10),
-      cam('cam', [60, 80, 1220, 760], null, {
+      mat('cam-mat', [60, 80, 1100, 685], BOARD, 10, 10),
+      cam('cam', [60, 80, 1100, 685], null, {
         style: 'notch',
         color: LED,
         accent: WHITE,
         thickness: 3,
         radius: 8,
       }),
-      box('chat-board', [1320, 80, 560, 760], {
+      box('chat-board', [1404, 80, 476, 646], {
         shape: 'rect',
         fill: '#0b0c0ef2',
         radius: 10,
         stroke: '#2b2f36',
         stroke_width: 6,
       }),
-      box('chat-head-bg', [1320, 80, 560, 56], { shape: 'rect', fill: LED, radius: 10 }),
-      text('chat-head', [1350, 88, 500, 44], {
+      box('chat-head-bg', [1404, 80, 476, 48], { shape: 'rect', fill: LED, radius: 10 }),
+      text('chat-head', [1430, 86, 425, 37], {
         text: 'Fan zone',
-        ...bebas(40, BOARD),
+        ...bebas(34, BOARD),
         letter_spacing: 0.2,
       }),
       widget(
         'chat',
         'chat',
-        [1336, 150, 528, 670],
+        [1418, 140, 449, 570],
         live.chat({
           variant: 'lines',
           accent: LED,
@@ -310,17 +310,17 @@ export default themeDesign(
           font: 'Hanken Grotesk',
         }),
       ),
-      widget('alerts', 'alerts', [270, 140, 800, 420], live.alerts),
-      brand([1848, 96, 22, 22], 'mark', BOARD),
-      widget('goal', 'goal', [60, 940, 600, 100], live.goal(ledGoal)),
+      widget('alerts', 'alerts', [270, 140, 680, 357], live.alerts),
+      brand([1848, 93, 22, 22], 'mark', BOARD),
+      widget('goal', 'goal', [60, 955, 510, 85], live.goal(ledGoal)),
       widget(
         'latest',
         'label',
-        [700, 960, 500, 60],
+        [700, 969, 425, 51],
         live.label('latest_sub', 'Latest sub: {value}', boardLabel),
       ),
-      rotator('socials', [1240, 966, 640, 50], SOCIALS, {
-        ...bebas(38),
+      rotator('socials', [1336, 973, 544, 43], SOCIALS, {
+        ...bebas(32),
         align: 'right',
         letter_spacing: 0.12,
         shadow: 'soft',
@@ -360,28 +360,28 @@ export default themeDesign(
       widget(
         'top',
         'label',
-        [660, 470, 600, 64],
+        [705, 470, 510, 54],
         live.label('top_tip_session', 'Top tip: {value}', boardLabel),
       ),
       widget(
         'subs',
         'label',
-        [660, 550, 600, 64],
+        [705, 560, 510, 54],
         live.label('session_subs', 'Subs tonight: {value}', boardLabel),
       ),
       widget(
         'follows',
         'label',
-        [660, 630, 600, 64],
+        [705, 640, 510, 54],
         live.label('session_follows', 'New fans: {value}', boardLabel),
       ),
-      rotator('socials', [560, 780, 800, 50], SOCIALS, {
-        ...bebas(40),
+      rotator('socials', [620, 788, 680, 43], SOCIALS, {
+        ...bebas(34),
         align: 'center',
         letter_spacing: 0.12,
         shadow: 'soft',
       }),
-      widget('events', 'events', [160, 950, 1600, 70], live.events(tickerEvents)),
+      widget('events', 'events', [160, 960, 1600, 60], live.events(tickerEvents)),
     ]),
   ],
   'builtin.sparky-peeks',

@@ -35,7 +35,7 @@ const towerLabel = {
   background: '#15161be6',
   radius: 2,
   font: 'Oswald',
-  font_size: 26,
+  font_size: 22,
   uppercase: true,
 }
 const chevronGoal = {
@@ -94,27 +94,35 @@ const lights = (x: number, y: number) =>
   ])
 
 /** The timing tower: a header and live labels stacked like positions. */
-const tower = (x: number, y: number, w: number) => [
-  box('tower-head', [x, y, w, 52], { shape: 'rect', fill: RED }),
-  text('tower-head-t', [x + 20, y + 6, w - 40, 42], {
-    text: 'Timing',
-    ...oswald(32),
-    letter_spacing: 0.1,
-  }),
-  widget(
-    'p1',
-    'label',
-    [x, y + 64, w, 56],
-    live.label('latest_follower', 'P1  {value}', towerLabel),
-  ),
-  widget('p2', 'label', [x, y + 128, w, 56], live.label('latest_sub', 'P2  {value}', towerLabel)),
-  widget(
-    'p3',
-    'label',
-    [x, y + 192, w, 56],
-    live.label('latest_tip', 'P3  {value}', { ...towerLabel, accent: PURPLE }),
-  ),
-]
+const tower = (x: number, y: number, w: number) => {
+  const nw = Math.round(w * 0.85)
+  return [
+    box('tower-head', [x, y, nw, 44], { shape: 'rect', fill: RED }),
+    text('tower-head-t', [x + 17, y + 5, nw - 34, 36], {
+      text: 'Timing',
+      ...oswald(27),
+      letter_spacing: 0.1,
+    }),
+    widget(
+      'p1',
+      'label',
+      [x, y + 54, nw, 48],
+      live.label('latest_follower', 'P1  {value}', towerLabel),
+    ),
+    widget(
+      'p2',
+      'label',
+      [x, y + 109, nw, 48],
+      live.label('latest_sub', 'P2  {value}', towerLabel),
+    ),
+    widget(
+      'p3',
+      'label',
+      [x, y + 163, nw, 48],
+      live.label('latest_tip', 'P3  {value}', { ...towerLabel, accent: PURPLE }),
+    ),
+  ]
+}
 
 const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub: string) =>
   scene(key, name, [
@@ -163,10 +171,10 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
             'Go go go',
           ),
         ]
-      : [widget('events', 'events', [340, 480, 640, 340], live.events(radioEvents))]),
-    ...tower(1400, 480, 440),
-    widget('goal', 'goal', [1400, 790, 440, 100], live.goal(chevronGoal)),
-    rotator('socials', [340, 950, 900, 50], SOCIALS, { ...mono, size: 30, color: WHITE }),
+      : [widget('events', 'events', [340, 531, 544, 289], live.events(radioEvents))]),
+    ...tower(1466, 517, 440),
+    widget('goal', 'goal', [1466, 805, 374, 85], live.goal(chevronGoal)),
+    rotator('socials', [340, 957, 765, 43], SOCIALS, { ...mono, size: 26, color: WHITE }),
     chequer('flag-b', 0, 1040, 1920, 40),
   ])
 
@@ -182,48 +190,48 @@ export default themeDesign(
   [
     scene('in_game', 'In game', [
       ...tower(40, 40, 420),
-      widget('alerts', 'alerts', [560, 40, 800, 420], live.alerts),
-      widget('goal', 'goal', [1400, 40, 480, 100], live.goal(chevronGoal)),
-      chequer('cam-flag', 44, 1000, 480, 24),
-      mat('cam-mat', [44, 680, 480, 300], RED, 5),
-      cam('cam', [44, 680, 480, 300], null, {
+      widget('alerts', 'alerts', [620, 40, 680, 357], live.alerts),
+      widget('goal', 'goal', [1472, 40, 408, 85], live.goal(chevronGoal)),
+      chequer('cam-flag', 44, 1000, 378, 24),
+      mat('cam-mat', [44, 744, 378, 236], RED, 5),
+      cam('cam', [44, 744, 378, 236], null, {
         style: 'line',
         color: RED,
         accent: WHITE,
         thickness: 2,
       }),
-      cut('cam-tag', [44, 640, 260, 40], 'parallelogram', { fill: RED }),
-      text('cam-tag-t', [64, 642, 230, 36], { text: 'Onboard', ...oswald(28) }),
-      brand([494, 1024, 24, 24], 'mark', '#ffd400'),
-      cut('soc-bar', [1300, 1000, 600, 56], 'parallelogram', { fill: '#15161be6' }),
-      rotator('socials', [1330, 1008, 540, 42], SOCIALS, {
+      cut('cam-tag', [44, 704, 260, 40], 'parallelogram', { fill: RED }),
+      text('cam-tag-t', [64, 706, 230, 36], { text: 'Onboard', ...oswald(28) }),
+      brand([392, 1024, 24, 24], 'mark', '#ffd400'),
+      cut('soc-bar', [1390, 1008, 510, 48], 'parallelogram', { fill: '#15161be6' }),
+      rotator('socials', [1411, 1014, 459, 36], SOCIALS, {
         ...mono,
-        size: 24,
+        size: 20,
         color: WHITE,
         align: 'right',
       }),
     ]),
     scene('just_chatting', 'Just chatting', [
-      ...surround('bg', [60, 80, 1220, 760], { fill: CARBON }),
+      ...surround('bg', [60, 80, 1100, 685], { fill: CARBON }),
       pattern('speed', [1300, 0, 620, 1080], 'lines', '#ffffff08', { scale: 1.6 }),
       chequer('flag', 0, 0, 1920, 32),
-      mat('cam-mat', [60, 80, 1220, 760], RED, 5),
-      cam('cam', [60, 80, 1220, 760], null, {
+      mat('cam-mat', [60, 80, 1100, 685], RED, 5),
+      cam('cam', [60, 80, 1100, 685], null, {
         style: 'line',
         color: RED,
         accent: WHITE,
         thickness: 2,
       }),
-      cut('cam-tag', [60, 846, 340, 48], 'parallelogram', { fill: RED }),
-      text('cam-tag-t', [84, 850, 300, 42], { text: 'Driver cam', ...oswald(32) }),
-      box('radio', [1320, 80, 560, 760], { shape: 'rect', fill: '#15161bf2', radius: 4 }),
-      box('radio-head', [1320, 80, 560, 56], { shape: 'rect', fill: WHITE }),
-      text('radio-head-t', [1344, 86, 400, 44], { text: 'Team radio', ...oswald(34, CARBON) }),
-      pattern('radio-eq', [1780, 94, 80, 28], 'eq', RED, { moving: true, scale: 0.5 }),
+      cut('cam-tag', [60, 771, 340, 48], 'parallelogram', { fill: RED }),
+      text('cam-tag-t', [84, 775, 300, 42], { text: 'Driver cam', ...oswald(32) }),
+      box('radio', [1404, 80, 476, 646], { shape: 'rect', fill: '#15161bf2', radius: 4 }),
+      box('radio-head', [1404, 80, 476, 48], { shape: 'rect', fill: WHITE }),
+      text('radio-head-t', [1424, 85, 340, 37], { text: 'Team radio', ...oswald(29, CARBON) }),
+      pattern('radio-eq', [1795, 92, 68, 24], 'eq', RED, { moving: true, scale: 0.5 }),
       widget(
         'chat',
         'chat',
-        [1336, 150, 528, 670],
+        [1418, 140, 449, 570],
         live.chat({
           variant: 'lines',
           accent: TEAL,
@@ -232,19 +240,19 @@ export default themeDesign(
           font: 'Hanken Grotesk',
         }),
       ),
-      widget('alerts', 'alerts', [270, 140, 800, 420], live.alerts),
+      widget('alerts', 'alerts', [270, 140, 680, 357], live.alerts),
       box('flag-end', [1840, 0, 80, 32], { shape: 'rect', fill: CARBON }),
       brand([1866, 2, 28, 28], 'mark', '#ffd400'),
-      widget('goal', 'goal', [60, 940, 580, 100], live.goal(chevronGoal)),
+      widget('goal', 'goal', [60, 955, 493, 85], live.goal(chevronGoal)),
       widget(
         'latest',
         'label',
-        [680, 964, 460, 56],
+        [680, 972, 391, 48],
         live.label('latest_sub', 'P1  {value}', towerLabel),
       ),
-      rotator('socials', [1180, 970, 700, 44], SOCIALS, {
+      rotator('socials', [1285, 977, 595, 37], SOCIALS, {
         ...mono,
-        size: 26,
+        size: 22,
         color: WHITE,
         align: 'right',
       }),
@@ -274,32 +282,32 @@ export default themeDesign(
         weight: 600,
         color: '#c7c9d1',
       }),
-      widget('events', 'events', [340, 500, 640, 360], live.events(radioEvents)),
-      box('tower-head', [1400, 500, 440, 52], { shape: 'rect', fill: PURPLE }),
-      text('tower-head-t', [1420, 506, 400, 42], {
+      widget('events', 'events', [340, 554, 544, 306], live.events(radioEvents)),
+      box('tower-head', [1466, 537, 374, 44], { shape: 'rect', fill: PURPLE }),
+      text('tower-head-t', [1483, 542, 340, 36], {
         text: 'Podium',
-        ...oswald(32),
+        ...oswald(27),
         letter_spacing: 0.1,
       }),
       widget(
         'p1',
         'label',
-        [1400, 564, 440, 56],
+        [1466, 591, 374, 48],
         live.label('top_tip_session', 'P1  {value}', towerLabel),
       ),
       widget(
         'p2',
         'label',
-        [1400, 628, 440, 56],
+        [1466, 646, 374, 48],
         live.label('session_subs', 'Subs  {value}', towerLabel),
       ),
       widget(
         'p3',
         'label',
-        [1400, 692, 440, 56],
+        [1466, 700, 374, 48],
         live.label('session_follows', 'Follows  {value}', towerLabel),
       ),
-      rotator('socials', [340, 950, 900, 50], SOCIALS, { ...mono, size: 30, color: WHITE }),
+      rotator('socials', [340, 957, 765, 43], SOCIALS, { ...mono, size: 26, color: WHITE }),
       chequer('flag-b', 0, 1040, 1920, 40),
       box('flag-end', [1840, 1044, 80, 32], { shape: 'rect', fill: CARBON }),
       brand([1866, 1046, 28, 28], 'mark', '#ffd400'),

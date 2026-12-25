@@ -154,11 +154,11 @@ const waiting = (
         }),
     rotator(
       'socials',
-      [560, 760, 800, 44],
+      [620, 767, 680, 37],
       SOCIALS,
       {
         font: 'Cinzel',
-        size: 26,
+        size: 22,
         weight: 600,
         color: GOLD,
         align: 'center',
@@ -167,7 +167,7 @@ const waiting = (
       },
       5,
     ),
-    widget('goal', 'goal', [660, 860, 600, 92], live.goal(goldGoal)),
+    widget('goal', 'goal', [705, 874, 510, 78], live.goal(goldGoal)),
   ])
 
 export default themeDesign(
@@ -181,7 +181,7 @@ export default themeDesign(
   },
   [
     scene('in_game', 'In game', [
-      cam('cam', [40, 660, 480, 340], 'deco', {
+      cam('cam', [40, 764, 333, 236], 'deco', {
         color: GOLD,
         accent: '#d9b45a88',
         thickness: 3,
@@ -191,19 +191,19 @@ export default themeDesign(
       widget(
         'latest',
         'label',
-        [40, 40, 440, 56],
+        [40, 40, 374, 48],
         live.label('latest_follower', 'Welcome {value}', goldLabel),
       ),
-      widget('alerts', 'alerts', [560, 40, 800, 420], live.alerts),
-      widget('goal', 'goal', [1400, 40, 480, 92], live.goal(goldGoal)),
-      widget('events', 'events', [1520, 780, 360, 250], live.events(goldEvents)),
+      widget('alerts', 'alerts', [620, 40, 680, 357], live.alerts),
+      widget('goal', 'goal', [1472, 40, 408, 78], live.goal(goldGoal)),
+      widget('events', 'events', [1574, 817, 306, 213], live.events(goldEvents)),
       rotator(
         'socials',
-        [600, 1024, 720, 40],
+        [654, 1030, 612, 34],
         SOCIALS,
         {
           font: 'Cinzel',
-          size: 22,
+          size: 19,
           weight: 600,
           color: GOLD2,
           align: 'center',
@@ -215,23 +215,23 @@ export default themeDesign(
       ),
     ]),
     scene('just_chatting', 'Just chatting', [
-      ...surround('bg', [80, 80, 1180, 800], { fill: EMERALD }),
-      cam('cam', [80, 80, 1180, 800], 'deco', {
+      ...surround('bg', [80, 80, 1100, 746], { fill: EMERALD }),
+      cam('cam', [80, 80, 1100, 746], 'deco', {
         color: GOLD,
         accent: '#d9b45a88',
         thickness: 3,
         radius: 0,
       }),
-      box('chat-back', [1310, 80, 530, 800], {
+      box('chat-back', [1390, 80, 451, 680], {
         shape: 'rect',
         fill: '#071a14e6',
         stroke: '#d9b45a88',
         stroke_width: 1,
       }),
-      text('chat-head', [1310, 100, 530, 40], {
+      text('chat-head', [1390, 97, 451, 34], {
         text: 'The salon',
         font: 'Cinzel',
-        size: 26,
+        size: 22,
         weight: 700,
         color: GOLD,
         align: 'center',
@@ -241,7 +241,7 @@ export default themeDesign(
       widget(
         'chat',
         'chat',
-        [1330, 150, 490, 710],
+        [1407, 145, 417, 604],
         live.chat({
           variant: 'lines',
           accent: GOLD,
@@ -251,22 +251,22 @@ export default themeDesign(
           font: 'Playfair Display',
         }),
       ),
-      widget('alerts', 'alerts', [270, 140, 800, 420], live.alerts),
+      widget('alerts', 'alerts', [290, 140, 680, 357], live.alerts),
       ...ornament(670, 920),
-      widget('goal', 'goal', [80, 960, 560, 92], live.goal(goldGoal)),
+      widget('goal', 'goal', [80, 974, 476, 78], live.goal(goldGoal)),
       widget(
         'latest',
         'label',
-        [700, 975, 500, 56],
+        [700, 983, 425, 48],
         live.label('latest_sub', 'New patron {value}', goldLabel),
       ),
       rotator(
         'socials',
-        [1310, 990, 530, 40],
+        [1390, 996, 451, 34],
         SOCIALS,
         {
           font: 'Cinzel',
-          size: 22,
+          size: 19,
           weight: 600,
           color: GOLD2,
           align: 'center',
@@ -319,20 +319,20 @@ export default themeDesign(
         color: IVORY,
         align: 'center',
       }),
-      widget('events', 'events', [660, 560, 600, 280], live.events(goldEvents)),
+      widget('events', 'events', [705, 602, 510, 238], live.events(goldEvents)),
       widget(
         'top',
         'label',
-        [660, 860, 600, 56],
+        [705, 868, 510, 48],
         live.label('top_tip_session', 'Patron of the night {value}', goldLabel),
       ),
       rotator(
         'socials',
-        [560, 950, 800, 44],
+        [620, 957, 680, 37],
         SOCIALS,
         {
           font: 'Cinzel',
-          size: 24,
+          size: 20,
           weight: 600,
           color: GOLD,
           align: 'center',

@@ -186,24 +186,24 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
           ),
         ]
       : [
-          widget('events', 'events', [660, 560, 600, 260], {
+          widget('events', 'events', [705, 599, 510, 221], {
             ...live.events(bubbleEvents),
             max_items: 4,
           }),
         ]),
-    rotator('socials', [560, 850, 800, 44], SOCIALS, {
+    rotator('socials', [620, 857, 680, 37], SOCIALS, {
       font: 'Righteous',
-      size: 30,
+      size: 26,
       weight: 400,
       color: INK,
       align: 'center',
       letter_spacing: 0.06,
     }),
-    widget('goal', 'goal', [400, 940, 600, 100], live.goal(bubbleGoal)),
+    widget('goal', 'goal', [400, 955, 510, 85], live.goal(bubbleGoal)),
     widget(
       'latest',
       'label',
-      [1040, 960, 480, 60],
+      [1112, 969, 408, 51],
       live.label('latest_follower', 'Latest: {value}', pillLabel),
     ),
   ])
@@ -219,52 +219,52 @@ export default themeDesign(
   },
   [
     scene('in_game', 'In game', [
-      mat('cam-rim', [44, 664, 480, 330], WHITE, 8, 46),
-      cam('cam', [44, 664, 480, 330], null, {
+      mat('cam-rim', [44, 758, 343, 236], WHITE, 8, 46),
+      cam('cam', [44, 758, 343, 236], null, {
         style: 'double',
         color: MAGENTA,
         accent: BLUE,
         thickness: 3,
         radius: 40,
       }),
-      ...orb('orb-a', 470, 604, 96, MAGENTA),
-      brand([502, 636, 32, 32], 'mark', WHITE),
-      sparkle('sp1', 24, 620, 40),
+      ...orb('orb-a', 333, 698, 96, MAGENTA),
+      brand([365, 730, 32, 32], 'mark', WHITE),
+      sparkle('sp1', 24, 714, 40),
       widget(
         'latest',
         'label',
-        [40, 40, 440, 60],
+        [40, 40, 374, 51],
         live.label('latest_follower', 'Latest: {value}', pillLabel),
       ),
       widget(
         'sub',
         'label',
-        [40, 110, 440, 60],
+        [40, 110, 374, 51],
         live.label('latest_sub', 'Sub: {value}', pillLabel),
       ),
-      widget('alerts', 'alerts', [560, 40, 800, 420], live.alerts),
-      widget('goal', 'goal', [1380, 40, 500, 100], live.goal(bubbleGoal)),
+      widget('alerts', 'alerts', [620, 40, 680, 357], live.alerts),
+      widget('goal', 'goal', [1455, 40, 425, 85], live.goal(bubbleGoal)),
       sparkle('sp2', 1846, 150, 34, MAGENTA),
-      widget('events', 'events', [1520, 760, 360, 280], {
+      widget('events', 'events', [1574, 802, 306, 238], {
         ...live.events(bubbleEvents),
         max_items: 4,
       }),
     ]),
     scene('just_chatting', 'Just chatting', [
-      ...surround('bg', [60, 80, 1200, 800], { fill: SKY, fill2: LILAC, angle: 135 }),
+      ...surround('bg', [60, 80, 1100, 733], { fill: SKY, fill2: LILAC, angle: 135 }),
       pattern('bubbles', [1290, 0, 630, 1080], 'bubbles', '#ffffffcc', {
         moving: true,
         scale: 0.7,
       }),
-      mat('cam-rim', [60, 80, 1200, 800], WHITE, 10, 52),
-      cam('cam', [60, 80, 1200, 800], null, {
+      mat('cam-rim', [60, 80, 1100, 733], WHITE, 10, 52),
+      cam('cam', [60, 80, 1100, 733], null, {
         style: 'double',
         color: MAGENTA,
         accent: BLUE,
         thickness: 3,
         radius: 44,
       }),
-      box('chat-card', [1300, 80, 580, 800], {
+      box('chat-card', [1387, 80, 493, 680], {
         shape: 'rect',
         fill: '#ffffffb3',
         fill2: '#ffffff80',
@@ -274,10 +274,10 @@ export default themeDesign(
         stroke_width: 3,
         shadow: 'soft',
       }),
-      text('chat-head', [1336, 100, 500, 60], {
+      text('chat-head', [1417, 97, 425, 51], {
         text: 'chat room',
         font: 'Righteous',
-        size: 44,
+        size: 37,
         weight: 400,
         color: BLUE,
         color2: MAGENTA,
@@ -287,7 +287,7 @@ export default themeDesign(
       widget(
         'chat',
         'chat',
-        [1320, 170, 540, 690],
+        [1404, 160, 459, 587],
         live.chat({
           variant: 'speech',
           accent: MAGENTA,
@@ -297,19 +297,19 @@ export default themeDesign(
           font: 'Hanken Grotesk',
         }),
       ),
-      widget('alerts', 'alerts', [260, 140, 800, 420], live.alerts),
+      widget('alerts', 'alerts', [270, 140, 680, 357], live.alerts),
       ...orb('orb-a', 1180, 830, 120, MAGENTA),
       brand([1222, 870, 34, 34], 'mark', WHITE),
-      widget('goal', 'goal', [60, 940, 600, 100], live.goal(bubbleGoal)),
+      widget('goal', 'goal', [60, 955, 510, 85], live.goal(bubbleGoal)),
       widget(
         'latest',
         'label',
-        [700, 960, 440, 60],
+        [700, 969, 374, 51],
         live.label('latest_sub', 'Latest sub: {value}', pillLabel),
       ),
-      rotator('socials', [1320, 970, 560, 44], SOCIALS, {
+      rotator('socials', [1404, 977, 476, 37], SOCIALS, {
         font: 'Righteous',
-        size: 28,
+        size: 24,
         weight: 400,
         color: INK,
         align: 'right',
@@ -345,19 +345,19 @@ export default themeDesign(
         color: INK,
         align: 'center',
       }),
-      widget('events', 'events', [660, 460, 600, 300], {
+      widget('events', 'events', [705, 505, 510, 255], {
         ...live.events(bubbleEvents),
         max_items: 4,
       }),
       widget(
         'top',
         'label',
-        [700, 790, 520, 60],
+        [739, 799, 442, 51],
         live.label('top_tip_session', 'Top tip: {value}', pillLabel),
       ),
-      rotator('socials', [560, 900, 800, 44], SOCIALS, {
+      rotator('socials', [620, 907, 680, 37], SOCIALS, {
         font: 'Righteous',
-        size: 30,
+        size: 26,
         weight: 400,
         color: INK,
         align: 'center',

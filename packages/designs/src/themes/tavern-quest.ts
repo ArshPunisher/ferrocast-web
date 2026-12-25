@@ -39,7 +39,7 @@ const noticeLabel = {
   background: PARCH,
   radius: 4,
   font: 'Cinzel',
-  font_size: 24,
+  font_size: 20,
 }
 const goldGoal = {
   variant: 'gold',
@@ -208,7 +208,7 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
           ),
         ]
       : [
-          widget('events', 'events', [620, 440, 680, 320], {
+          widget('events', 'events', [671, 488, 578, 272], {
             ...live.events(logEvents),
             max_items: 4,
           }),
@@ -217,16 +217,16 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
     ...table(880),
     ...candle('c1', 230, 900),
     ...candle('c2', 1630, 900, 150),
-    rotator('socials', [460, 836, 1000, 40], SOCIALS, {
-      ...kicker(22, PARCH),
+    rotator('socials', [535, 842, 850, 34], SOCIALS, {
+      ...kicker(19, PARCH),
       align: 'center',
       letter_spacing: 0.16,
     }),
-    widget('goal', 'goal', [400, 950, 560, 96], live.goal(goldGoal)),
+    widget('goal', 'goal', [400, 964, 476, 82], live.goal(goldGoal)),
     widget(
       'latest',
       'label',
-      [1000, 966, 520, 62],
+      [1078, 975, 442, 53],
       live.label('latest_follower', 'New recruit: {value}', noticeLabel),
     ),
   ])
@@ -242,7 +242,7 @@ export default themeDesign(
   },
   [
     scene('in_game', 'In game', [
-      box('log', [40, 40, 480, 176], {
+      box('log', [40, 40, 408, 150], {
         shape: 'rect',
         fill: PARCH,
         fill2: PARCH2,
@@ -250,17 +250,17 @@ export default themeDesign(
         radius: 4,
         shadow: 'soft',
       }),
-      fancyFrame('log-frame', [34, 34, 492, 188], 'stitch', {
+      fancyFrame('log-frame', [34, 34, 420, 162], 'stitch', {
         color: GOLD,
         accent: '#8f6a22',
         thickness: 4,
         radius: 6,
       }),
-      text('log-head', [64, 54, 432, 30], { text: 'Quest log', ...kicker(20) }),
+      text('log-head', [60, 52, 367, 26], { text: 'Quest log', ...kicker(17) }),
       widget(
         'latest',
         'label',
-        [56, 90, 448, 54],
+        [54, 83, 381, 46],
         live.label('latest_follower', 'New recruit: {value}', {
           ...noticeLabel,
           variant: 'underline',
@@ -271,7 +271,7 @@ export default themeDesign(
       widget(
         'sub',
         'label',
-        [56, 148, 448, 54],
+        [54, 132, 381, 46],
         live.label('latest_sub', 'Sworn in: {value}', {
           ...noticeLabel,
           variant: 'underline',
@@ -279,49 +279,49 @@ export default themeDesign(
           font: 'Hanken Grotesk',
         }),
       ),
-      widget('alerts', 'alerts', [560, 40, 800, 420], live.alerts),
-      widget('goal', 'goal', [1380, 50, 500, 96], live.goal(goldGoal)),
-      mat('cam-mat', [44, 680, 480, 300], OAK2, 10, 6),
-      cam('cam', [44, 680, 480, 300], 'stitch', {
+      widget('alerts', 'alerts', [620, 40, 680, 357], live.alerts),
+      widget('goal', 'goal', [1455, 50, 425, 82], live.goal(goldGoal)),
+      mat('cam-mat', [44, 744, 378, 236], OAK2, 10, 6),
+      cam('cam', [44, 744, 378, 236], 'stitch', {
         color: GOLD,
         accent: '#8f6a22',
         thickness: 4,
         radius: 6,
       }),
-      brand([496, 994, 24, 24], 'mark', GOLD),
-      box('ev-plate', [1500, 620, 380, 340], { shape: 'rect', fill: '#120b06d9', radius: 6 }),
-      text('ev-head', [1524, 636, 332, 30], { text: 'Deeds of the day', ...kicker(18, GOLD) }),
-      widget('events', 'events', [1516, 674, 348, 270], {
+      brand([394, 994, 24, 24], 'mark', GOLD),
+      box('ev-plate', [1557, 671, 323, 289], { shape: 'rect', fill: '#120b06d9', radius: 6 }),
+      text('ev-head', [1577, 685, 282, 26], { text: 'Deeds of the day', ...kicker(15, GOLD) }),
+      widget('events', 'events', [1571, 717, 296, 230], {
         ...live.events({ ...logEvents, text: PARCH, accent: GOLD }),
         max_items: 4,
       }),
-      rotator('socials', [1500, 990, 380, 36], SOCIALS, {
-        ...kicker(18, PARCH),
+      rotator('socials', [1557, 995, 323, 31], SOCIALS, {
+        ...kicker(15, PARCH),
         letter_spacing: 0.12,
         align: 'center',
         shadow: 'soft',
       }),
     ]),
     scene('just_chatting', 'Just chatting', [
-      ...surround('bg', [60, 80, 1220, 760], { fill: OAK, fill2: OAK2, angle: 180 }),
-      mat('cam-mat', [60, 80, 1220, 760], OAK2, 12, 6),
-      cam('cam', [60, 80, 1220, 760], 'stitch', {
+      ...surround('bg', [60, 80, 1100, 685], { fill: OAK, fill2: OAK2, angle: 180 }),
+      mat('cam-mat', [60, 80, 1100, 685], OAK2, 12, 6),
+      cam('cam', [60, 80, 1100, 685], 'stitch', {
         color: GOLD,
         accent: '#8f6a22',
         thickness: 5,
         radius: 6,
       }),
-      ...notice(1330, 90, 540, 740),
-      text('chat-head', [1350, 112, 500, 44], {
+      ...notice(1411, 90, 459, 629),
+      text('chat-head', [1428, 109, 425, 37], {
         text: 'Tavern talk',
-        ...cinzel(36),
+        ...cinzel(31),
         align: 'center',
       }),
-      box('chat-rule', [1500, 162, 200, 2], { shape: 'rect', fill: '#7a1f1a80' }),
+      box('chat-rule', [1555, 151, 170, 2], { shape: 'rect', fill: '#7a1f1a80' }),
       widget(
         'chat',
         'chat',
-        [1346, 178, 508, 636],
+        [1425, 165, 432, 541],
         live.chat({
           variant: 'plates',
           accent: GOLD,
@@ -331,18 +331,18 @@ export default themeDesign(
           font: 'Hanken Grotesk',
         }),
       ),
-      widget('alerts', 'alerts', [270, 140, 800, 420], live.alerts),
+      widget('alerts', 'alerts', [270, 140, 680, 357], live.alerts),
       ...table(880),
       brand([1838, 104, 24, 24], 'mark', WINE),
-      widget('goal', 'goal', [60, 950, 560, 96], live.goal(goldGoal)),
+      widget('goal', 'goal', [60, 964, 476, 82], live.goal(goldGoal)),
       widget(
         'latest',
         'label',
-        [660, 966, 480, 62],
+        [660, 975, 408, 53],
         live.label('latest_sub', 'Sworn in: {value}', noticeLabel),
       ),
-      rotator('socials', [1180, 980, 500, 36], SOCIALS, {
-        ...kicker(18, PARCH),
+      rotator('socials', [1255, 985, 425, 31], SOCIALS, {
+        ...kicker(15, PARCH),
         letter_spacing: 0.12,
       }),
     ]),
@@ -378,22 +378,22 @@ export default themeDesign(
       widget(
         'top',
         'label',
-        [660, 440, 600, 62],
+        [705, 440, 510, 53],
         live.label('top_tip_session', 'Top tribute: {value}', noticeLabel),
       ),
       widget(
         'subs',
         'label',
-        [660, 512, 600, 62],
+        [705, 521, 510, 53],
         live.label('session_subs', 'Sworn in tonight: {value}', noticeLabel),
       ),
-      widget('events', 'events', [660, 590, 600, 190], { ...live.events(logEvents), max_items: 3 }),
+      widget('events', 'events', [705, 618, 510, 162], { ...live.events(logEvents), max_items: 3 }),
       ...seal(1360, 720),
       ...table(880),
       ...candle('c1', 230, 900),
       ...candle('c2', 1630, 900, 150),
-      rotator('socials', [460, 836, 1000, 40], SOCIALS, {
-        ...kicker(22, PARCH),
+      rotator('socials', [535, 842, 850, 34], SOCIALS, {
+        ...kicker(19, PARCH),
         align: 'center',
         letter_spacing: 0.16,
       }),

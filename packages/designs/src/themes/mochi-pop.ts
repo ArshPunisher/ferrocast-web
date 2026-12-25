@@ -158,15 +158,15 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
           },
           'yay!',
         )
-      : widget('events', 'events', [660, 510, 600, 280], live.events(bubbleEvents)),
+      : widget('events', 'events', [705, 552, 510, 238], live.events(bubbleEvents)),
     rotator(
       'socials',
-      [560, 820, 800, 50],
+      [620, 828, 680, 43],
       SOCIALS,
-      { font: 'Fredoka', size: 34, weight: 600, color: INK, align: 'center' },
+      { font: 'Fredoka', size: 29, weight: 600, color: INK, align: 'center' },
       5,
     ),
-    widget('goal', 'goal', [610, 900, 700, 100], live.goal(candyGoal)),
+    widget('goal', 'goal', [663, 915, 595, 85], live.goal(candyGoal)),
   ])
 
 export default themeDesign(
@@ -180,52 +180,52 @@ export default themeDesign(
   },
   [
     scene('in_game', 'In game', [
-      mat('cam-sticker', [44, 664, 472, 332], WHITE, 16, 44),
-      cam('cam', [44, 664, 472, 332], 'stitch', {
+      mat('cam-sticker', [44, 760, 336, 236], WHITE, 16, 44),
+      cam('cam', [44, 760, 336, 236], 'stitch', {
         color: '#ffc4e1',
         accent: HOT,
         thickness: 4,
         radius: 34,
       }),
-      ...mochi('m1', 430, 590, 120, PINK, 10),
-      brand([476, 976, 30, 30], 'badge', MINT),
+      ...mochi('m1', 294, 686, 120, PINK, 10),
+      brand([340, 976, 30, 30], 'badge', MINT),
       widget(
         'latest',
         'label',
-        [40, 40, 420, 60],
+        [40, 40, 357, 51],
         live.label('latest_follower', 'new friend: {value}', stickerLabel),
       ),
-      widget('alerts', 'alerts', [560, 40, 800, 420], live.alerts),
-      widget('goal', 'goal', [1420, 40, 460, 100], live.goal(candyGoal)),
+      widget('alerts', 'alerts', [620, 40, 680, 357], live.alerts),
+      widget('goal', 'goal', [1489, 40, 391, 85], live.goal(candyGoal)),
       heart('h1', 1840, 150, 40, HOT),
-      widget('events', 'events', [1500, 720, 380, 320], live.events(bubbleEvents)),
+      widget('events', 'events', [1557, 768, 323, 272], live.events(bubbleEvents)),
     ]),
     scene('just_chatting', 'Just chatting', [
-      ...surround('bg', [62, 82, 1196, 816], { fill: '#ffe3f0' }),
-      mat('cam-sticker', [62, 82, 1196, 816], WHITE, 22, 56),
-      cam('cam', [62, 82, 1196, 816], 'stitch', {
+      ...surround('bg', [62, 82, 1100, 751], { fill: '#ffe3f0' }),
+      mat('cam-sticker', [62, 82, 1100, 751], WHITE, 22, 56),
+      cam('cam', [62, 82, 1100, 751], 'stitch', {
         color: '#ffc4e1',
         accent: HOT,
         thickness: 4,
         radius: 42,
       }),
-      box('chat-sticker', [1320, 60, 560, 860], {
+      box('chat-sticker', [1404, 60, 476, 731], {
         shape: 'rect',
         fill: WHITE,
         radius: 44,
         shadow: 'soft',
       }),
-      text('chat-head', [1350, 80, 500, 56], {
+      text('chat-head', [1430, 77, 425, 48], {
         text: 'chit chat',
         font: 'Fredoka',
-        size: 44,
+        size: 37,
         weight: 700,
         color: HOT,
       }),
       widget(
         'chat',
         'chat',
-        [1340, 150, 520, 750],
+        [1421, 140, 442, 638],
         live.chat({
           variant: 'speech',
           accent: HOT,
@@ -235,14 +235,14 @@ export default themeDesign(
           font: 'Fredoka',
         }),
       ),
-      widget('alerts', 'alerts', [260, 140, 800, 420], live.alerts),
+      widget('alerts', 'alerts', [272, 140, 680, 357], live.alerts),
       ...mochi('m1', 1150, 860, 180, MINT, -8),
-      brand([1840, 84, 30, 30], 'badge', MINT),
-      widget('goal', 'goal', [40, 960, 560, 100], live.goal(candyGoal)),
+      brand([1840, 81, 30, 30], 'badge', MINT),
+      widget('goal', 'goal', [40, 975, 476, 85], live.goal(candyGoal)),
       widget(
         'latest',
         'label',
-        [640, 975, 440, 60],
+        [640, 984, 374, 51],
         live.label('latest_sub', 'new sub: {value}', stickerLabel),
       ),
       star('s1', 1400, 980, 50, BUTTER),
@@ -281,18 +281,18 @@ export default themeDesign(
         color: INK,
         align: 'center',
       }),
-      widget('events', 'events', [660, 470, 600, 300], live.events(bubbleEvents)),
+      widget('events', 'events', [705, 515, 510, 255], live.events(bubbleEvents)),
       widget(
         'top',
         'label',
-        [660, 800, 600, 60],
+        [705, 809, 510, 51],
         live.label('top_tip_session', 'top tip: {value}', stickerLabel),
       ),
       rotator(
         'socials',
-        [560, 900, 800, 50],
+        [620, 908, 680, 43],
         SOCIALS,
-        { font: 'Fredoka', size: 34, weight: 600, color: INK, align: 'center' },
+        { font: 'Fredoka', size: 29, weight: 600, color: INK, align: 'center' },
         5,
       ),
     ]),

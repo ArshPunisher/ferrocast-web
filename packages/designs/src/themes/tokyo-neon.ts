@@ -38,7 +38,7 @@ const neonLabel = {
   background: '#0d0a1ae6',
   radius: 10,
   font: 'Teko',
-  font_size: 30,
+  font_size: 26,
   uppercase: true,
 }
 const tubeGoal = {
@@ -178,7 +178,7 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
           ),
         ]
       : [
-          widget('events', 'events', [640, 392, 640, 170], {
+          widget('events', 'events', [688, 392, 544, 145], {
             ...live.events(cardEvents),
             max_items: 3,
           }),
@@ -193,17 +193,17 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
       shadow: 'soft',
       ...enter('fade', 500),
     }),
-    rotator('socials', [560, 680, 800, 44], SOCIALS, {
-      ...teko(36),
+    rotator('socials', [620, 687, 680, 37], SOCIALS, {
+      ...teko(31),
       align: 'center',
       letter_spacing: 0.14,
       shadow: 'soft',
     }),
-    widget('goal', 'goal', [420, 950, 560, 96], live.goal(tubeGoal)),
+    widget('goal', 'goal', [420, 964, 476, 82], live.goal(tubeGoal)),
     widget(
       'latest',
       'label',
-      [1020, 966, 480, 62],
+      [1092, 975, 408, 53],
       live.label('latest_follower', 'New regular: {value}', neonLabel),
     ),
   ])
@@ -222,17 +222,17 @@ export default themeDesign(
       widget(
         'latest',
         'label',
-        [40, 40, 440, 62],
+        [40, 40, 374, 53],
         live.label('latest_follower', 'New regular: {value}', neonLabel),
       ),
       widget(
         'sub',
         'label',
-        [40, 114, 440, 62],
+        [40, 114, 374, 53],
         live.label('latest_sub', 'Sub: {value}', { ...neonLabel, accent: CYAN }),
       ),
-      widget('alerts', 'alerts', [560, 40, 800, 420], live.alerts),
-      widget('goal', 'goal', [1380, 44, 500, 96], live.goal(tubeGoal)),
+      widget('alerts', 'alerts', [620, 40, 680, 357], live.alerts),
+      widget('goal', 'goal', [1455, 44, 425, 82], live.goal(tubeGoal)),
       box('s-board', [1820, 180, 60, 300], {
         shape: 'rect',
         fill: '#120a1fd9',
@@ -245,27 +245,27 @@ export default themeDesign(
         ...neon(62, MAGENTA),
         align: 'center',
       }),
-      mat('cam-mat', [44, 680, 480, 300], '#0d0a1a', 8, 12),
-      cam('cam', [44, 680, 480, 300], 'tube', {
+      mat('cam-mat', [44, 744, 378, 236], '#0d0a1a', 8, 12),
+      cam('cam', [44, 744, 378, 236], 'tube', {
         color: CYAN,
         accent: MAGENTA,
         thickness: 3,
         radius: 12,
       }),
-      brand([494, 996, 24, 24], 'mark', CYAN),
-      widget('events', 'events', [1500, 600, 380, 360], {
+      brand([394, 996, 24, 24], 'mark', CYAN),
+      widget('events', 'events', [1557, 654, 323, 306], {
         ...live.events(cardEvents),
         max_items: 4,
       }),
-      box('soc', [1500, 990, 380, 50], { shape: 'rect', fill: '#0d0a1ad9', radius: 8 }),
-      rotator('socials', [1500, 994, 380, 42], SOCIALS, {
-        ...teko(28),
+      box('soc', [1557, 997, 323, 43], { shape: 'rect', fill: '#0d0a1ad9', radius: 8 }),
+      rotator('socials', [1557, 1000, 323, 36], SOCIALS, {
+        ...teko(24),
         align: 'center',
         letter_spacing: 0.12,
       }),
     ]),
     scene('just_chatting', 'Just chatting', [
-      ...surround('bg', [60, 80, 1220, 760], { fill: NIGHT, fill2: DUSK, angle: 180 }),
+      ...surround('bg', [60, 80, 1100, 685], { fill: NIGHT, fill2: DUSK, angle: 180 }),
       pattern('rain', [1290, 0, 630, 1080], 'rain', '#c9d6ff', { moving: true, scale: 0.6 }),
       box('road', [0, 880, 1920, 200], {
         shape: 'rect',
@@ -273,14 +273,14 @@ export default themeDesign(
         fill2: '#05040a',
         angle: 180,
       }),
-      mat('cam-mat', [60, 80, 1220, 760], '#0d0a1a', 10, 16),
-      cam('cam', [60, 80, 1220, 760], 'tube', {
+      mat('cam-mat', [60, 80, 1100, 685], '#0d0a1a', 10, 16),
+      cam('cam', [60, 80, 1100, 685], 'tube', {
         color: CYAN,
         accent: MAGENTA,
         thickness: 4,
         radius: 16,
       }),
-      box('chat-panel', [1320, 80, 560, 760], {
+      box('chat-panel', [1404, 80, 476, 646], {
         shape: 'rect',
         fill: '#0d0a1ae6',
         stroke: MAGENTA,
@@ -288,11 +288,11 @@ export default themeDesign(
         radius: 16,
         shadow: 'glow',
       }),
-      text('chat-head', [1350, 92, 500, 60], { text: 'Street talk', ...neon(56, MAGENTA) }),
+      text('chat-head', [1430, 90, 425, 51], { text: 'Street talk', ...neon(48, MAGENTA) }),
       widget(
         'chat',
         'chat',
-        [1336, 160, 528, 664],
+        [1418, 148, 449, 564],
         live.chat({
           variant: 'neon',
           accent: CYAN,
@@ -302,17 +302,17 @@ export default themeDesign(
           font: 'Hanken Grotesk',
         }),
       ),
-      widget('alerts', 'alerts', [270, 140, 800, 420], live.alerts),
+      widget('alerts', 'alerts', [270, 140, 680, 357], live.alerts),
       ...lantern('l1', 1700, 940),
       brand([1842, 100, 24, 24], 'mark', MAGENTA),
-      widget('goal', 'goal', [60, 952, 560, 96], live.goal(tubeGoal)),
+      widget('goal', 'goal', [60, 966, 476, 82], live.goal(tubeGoal)),
       widget(
         'latest',
         'label',
-        [660, 968, 480, 62],
+        [660, 977, 408, 53],
         live.label('latest_sub', 'Latest sub: {value}', neonLabel),
       ),
-      rotator('socials', [1180, 976, 480, 44], SOCIALS, { ...teko(32), letter_spacing: 0.12 }),
+      rotator('socials', [1252, 983, 408, 37], SOCIALS, { ...teko(27), letter_spacing: 0.12 }),
     ]),
     waiting(
       'starting_soon',
@@ -348,21 +348,21 @@ export default themeDesign(
       widget(
         'top',
         'label',
-        [640, 400, 640, 62],
+        [688, 400, 544, 53],
         live.label('top_tip_session', 'Top tip: {value}', neonLabel),
       ),
       widget(
         'subs',
         'label',
-        [640, 474, 640, 62],
+        [688, 474, 544, 53],
         live.label('session_subs', 'Subs tonight: {value}', { ...neonLabel, accent: CYAN }),
       ),
-      widget('events', 'events', [640, 552, 640, 116], {
+      widget('events', 'events', [688, 569, 544, 99], {
         ...live.events(cardEvents),
         max_items: 2,
       }),
-      rotator('socials', [560, 720, 800, 44], SOCIALS, {
-        ...teko(36),
+      rotator('socials', [620, 727, 680, 37], SOCIALS, {
+        ...teko(31),
         align: 'center',
         letter_spacing: 0.14,
         shadow: 'soft',

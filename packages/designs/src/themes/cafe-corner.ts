@@ -242,19 +242,19 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
           ),
         ]
       : [
-          widget('events', 'events', [420, 490, 660, 290], {
+          widget('events', 'events', [470, 533, 561, 247], {
             ...live.events(chalkEvents),
             max_items: 5,
           }),
         ]),
     ...counter(860),
     ...cup(1500, 744),
-    rotator('socials', [300, 1000, 900, 40], SOCIALS, { ...hand(34, CHALK), align: 'center' }),
-    widget('goal', 'goal', [60, 880, 560, 96], live.goal(cupGoal)),
+    rotator('socials', [368, 1006, 765, 34], SOCIALS, { ...hand(29, CHALK), align: 'center' }),
+    widget('goal', 'goal', [60, 894, 476, 82], live.goal(cupGoal)),
     widget(
       'latest',
       'label',
-      [680, 900, 480, 60],
+      [680, 909, 408, 51],
       live.label('latest_follower', 'New regular: {value}', kraftLabel),
     ),
   ])
@@ -273,26 +273,26 @@ export default themeDesign(
       widget(
         'latest',
         'label',
-        [40, 40, 440, 60],
+        [40, 40, 374, 51],
         live.label('latest_follower', 'New regular: {value}', kraftLabel),
       ),
       widget(
         'sub',
         'label',
-        [40, 110, 440, 60],
+        [40, 110, 374, 51],
         live.label('latest_sub', 'On the house: {value}', { ...kraftLabel, accent: '#b8693a' }),
       ),
-      widget('alerts', 'alerts', [560, 40, 800, 420], live.alerts),
-      widget('goal', 'goal', [1380, 40, 500, 96], live.goal(cupGoal)),
-      mat('cam-mat', [44, 680, 480, 300], '#fbf7f0', 10, 8),
-      cam('cam', [44, 680, 480, 300], 'polaroid', {
+      widget('alerts', 'alerts', [620, 40, 680, 357], live.alerts),
+      widget('goal', 'goal', [1455, 40, 425, 82], live.goal(cupGoal)),
+      mat('cam-mat', [44, 744, 378, 236], '#fbf7f0', 10, 8),
+      cam('cam', [44, 744, 378, 236], 'polaroid', {
         color: '#fbf7f0',
         accent: SAGE,
         thickness: 3,
         radius: 6,
       }),
-      brand([496, 996, 24, 24], 'mark', ESPRESSO),
-      widget('events', 'events', [1500, 640, 380, 330], {
+      brand([394, 996, 24, 24], 'mark', ESPRESSO),
+      widget('events', 'events', [1557, 690, 323, 281], {
         ...live.events({
           variant: 'stickers',
           accent: '#b8693a',
@@ -303,30 +303,30 @@ export default themeDesign(
         }),
         max_items: 4,
       }),
-      box('soc', [1500, 992, 380, 50], { shape: 'rect', fill: '#2f3b35e6', radius: 25 }),
-      rotator('socials', [1500, 994, 380, 44], SOCIALS, { ...hand(30), align: 'center' }),
+      box('soc', [1557, 999, 323, 43], { shape: 'rect', fill: '#2f3b35e6', radius: 22 }),
+      rotator('socials', [1557, 1001, 323, 37], SOCIALS, { ...hand(26), align: 'center' }),
     ]),
     scene('just_chatting', 'Just chatting', [
-      ...surround('bg', [60, 80, 1220, 760], { fill: LATTE, fill2: LATTE2, angle: 180 }),
-      mat('cam-mat', [60, 80, 1220, 760], '#fbf7f0', 14, 12),
-      cam('cam', [60, 80, 1220, 760], null, {
+      ...surround('bg', [60, 80, 1100, 685], { fill: LATTE, fill2: LATTE2, angle: 180 }),
+      mat('cam-mat', [60, 80, 1100, 685], '#fbf7f0', 14, 12),
+      cam('cam', [60, 80, 1100, 685], null, {
         style: 'line',
         color: '#d8c3a4',
         accent: SAGE,
         thickness: 2,
         radius: 10,
       }),
-      ...board(1320, 80, 560, 760),
-      text('chat-head', [1350, 102, 500, 56], {
+      ...board(1404, 80, 476, 646),
+      text('chat-head', [1429, 98, 425, 48], {
         text: 'Overheard at the counter',
-        ...hand(40, FOAM),
+        ...hand(34, FOAM),
         align: 'center',
       }),
-      brand([1830, 104, 24, 24], 'mark', CHALK),
+      brand([1838, 102, 24, 24], 'mark', CHALK),
       widget(
         'chat',
         'chat',
-        [1346, 170, 508, 650],
+        [1426, 160, 432, 553],
         live.chat({
           variant: 'speech',
           accent: '#b8693a',
@@ -336,17 +336,17 @@ export default themeDesign(
           font: 'Hanken Grotesk',
         }),
       ),
-      widget('alerts', 'alerts', [270, 140, 800, 420], live.alerts),
+      widget('alerts', 'alerts', [270, 140, 680, 357], live.alerts),
       ...counter(880),
       ...cup(1720, 850),
-      widget('goal', 'goal', [60, 930, 560, 96], live.goal(cupGoal)),
+      widget('goal', 'goal', [60, 944, 476, 82], live.goal(cupGoal)),
       widget(
         'latest',
         'label',
-        [660, 948, 460, 60],
+        [660, 957, 391, 51],
         live.label('latest_sub', 'Latest sub: {value}', kraftLabel),
       ),
-      rotator('socials', [1160, 956, 460, 44], SOCIALS, { ...hand(32, CHALK) }),
+      rotator('socials', [1160, 963, 391, 37], SOCIALS, { ...hand(27, CHALK) }),
     ]),
     waiting('starting_soon', 'Starting soon', 'Starting soon', 'Pull up a stool by the window.'),
     waiting('brb', 'Be right back', 'Be right back', 'Steaming more milk. Back in a sip.'),
@@ -376,22 +376,22 @@ export default themeDesign(
       widget(
         'top',
         'label',
-        [480, 460, 540, 60],
+        [521, 460, 459, 51],
         live.label('top_tip_session', 'Best tip: {value}', kraftLabel),
       ),
       widget(
         'subs',
         'label',
-        [480, 530, 540, 60],
+        [521, 539, 459, 51],
         live.label('session_subs', 'Subs today: {value}', kraftLabel),
       ),
-      widget('events', 'events', [440, 610, 620, 180], {
+      widget('events', 'events', [487, 637, 527, 153], {
         ...live.events(chalkEvents),
         max_items: 3,
       }),
       ...counter(860),
       ...cup(1500, 744),
-      rotator('socials', [300, 960, 900, 40], SOCIALS, { ...hand(34, CHALK), align: 'center' }),
+      rotator('socials', [368, 966, 765, 34], SOCIALS, { ...hand(29, CHALK), align: 'center' }),
     ]),
   ],
   'builtin.sparky-peeks',

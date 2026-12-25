@@ -170,22 +170,27 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
       key === 'starting_soon' ? 'T-MINUS TO LAUNCH' : 'OPERATOR AWAY',
       CYAN,
     ),
-    widget('goal', 'goal', [80, 930, 560, 92], live.goal(hudGoal)),
-    widget('events', 'events', [1460, 760, 400, 260], live.events(hudEvents)),
-    rotator('socials', [700, 960, 520, 40], SOCIALS, {
+    widget('goal', 'goal', [80, 944, 476, 78], live.goal(hudGoal)),
+    widget('events', 'events', [1520, 799, 340, 221], live.events(hudEvents)),
+    rotator('socials', [739, 966, 442, 34], SOCIALS, {
       ...mono,
-      size: 22,
+      size: 19,
       color: INK,
       align: 'center',
     }),
-    fancyFrame('id-chip', [1460, 708, 400, 40], 'hud', {
+    fancyFrame('id-chip', [1520, 747, 340, 40], 'hud', {
       color: ACID,
       accent: CYAN,
       thickness: 2,
       radius: 0,
     }),
-    readout('id-text', 1500, 715, 300, 'ID // RECENT ACTIVITY', ACID),
-    brand([1818, 712, 32, 32], 'badge', ACID),
+    text('id-text', [1537, 756, 270, 22], {
+      ...mono,
+      size: 15,
+      text: 'ID // RECENT ACTIVITY',
+      color: ACID,
+    }),
+    brand([1818, 751, 32, 32], 'badge', ACID),
   ])
 
 export default themeDesign(
@@ -199,40 +204,40 @@ export default themeDesign(
   },
   [
     scene('in_game', 'In game', [
-      cam('cam', [40, 650, 480, 330], 'hud', {
+      cam('cam', [40, 744, 343, 236], 'hud', {
         color: ACID,
         accent: CYAN,
         thickness: 4,
         radius: 0,
         label: 'Cam 01',
       }),
-      readout('cam-read', 40, 994, 360, 'FEED // OPERATOR', CYAN),
-      brand([488, 994, 30, 30], 'badge', ACID),
+      readout('cam-read', 40, 994, 310, 'FEED // OPERATOR', CYAN),
+      brand([351, 994, 30, 30], 'badge', ACID),
       widget(
         'latest',
         'label',
-        [40, 40, 460, 52],
+        [40, 40, 391, 44],
         live.label('latest_follower', 'New follower {value}', hudLabel),
       ),
       widget(
         'sub',
         'label',
-        [40, 102, 460, 52],
+        [40, 102, 391, 44],
         live.label('latest_sub', 'New sub {value}', hudLabel),
       ),
-      widget('alerts', 'alerts', [560, 40, 800, 420], live.alerts),
-      widget('goal', 'goal', [1400, 40, 480, 92], live.goal(hudGoal)),
-      widget('events', 'events', [1480, 760, 400, 270], live.events(hudEvents)),
-      cut('rail', [1400, 140, 480, 4], 'parallelogram', { fill: CYAN }),
-      rotator('socials', [560, 1030, 800, 34], SOCIALS, {
+      widget('alerts', 'alerts', [620, 40, 680, 357], live.alerts),
+      widget('goal', 'goal', [1472, 40, 408, 78], live.goal(hudGoal)),
+      widget('events', 'events', [1540, 800, 340, 230], live.events(hudEvents)),
+      cut('rail', [1472, 126, 408, 4], 'parallelogram', { fill: CYAN }),
+      rotator('socials', [620, 1035, 680, 29], SOCIALS, {
         ...mono,
-        size: 20,
+        size: 17,
         color: INK,
         align: 'center',
       }),
     ]),
     scene('just_chatting', 'Just chatting', [
-      cam('cam', [40, 100, 1220, 800], 'hud', {
+      cam('cam', [40, 100, 1100, 721], 'hud', {
         color: ACID,
         accent: CYAN,
         thickness: 5,
@@ -240,7 +245,7 @@ export default themeDesign(
         label: 'Live feed',
       }),
       readout('cam-top', 60, 60, 700, 'FEED 01 // 1080P60 // OPERATOR ONLINE', CYAN),
-      fancyFrame('chat-frame', [1300, 100, 580, 800], 'hud', {
+      fancyFrame('chat-frame', [1387, 100, 493, 680], 'hud', {
         color: CYAN,
         accent: ACID,
         thickness: 3,
@@ -250,7 +255,7 @@ export default themeDesign(
       widget(
         'chat',
         'chat',
-        [1320, 130, 540, 750],
+        [1404, 126, 459, 638],
         live.chat({
           variant: 'terminal',
           accent: ACID,
@@ -259,21 +264,21 @@ export default themeDesign(
           radius: 0,
         }),
       ),
-      widget('alerts', 'alerts', [250, 140, 800, 420], live.alerts),
-      widget('goal', 'goal', [40, 940, 560, 92], live.goal(hudGoal)),
+      widget('alerts', 'alerts', [250, 140, 680, 357], live.alerts),
+      widget('goal', 'goal', [40, 954, 476, 78], live.goal(hudGoal)),
       widget(
         'latest',
         'label',
-        [640, 960, 460, 52],
+        [640, 968, 391, 44],
         live.label('latest_sub', 'New sub {value}', hudLabel),
       ),
-      rotator('socials', [1300, 970, 580, 40], SOCIALS, {
+      rotator('socials', [1387, 976, 493, 34], SOCIALS, {
         ...mono,
-        size: 22,
+        size: 19,
         color: INK,
         align: 'right',
       }),
-      brand([1840, 914, 30, 30], 'badge', ACID),
+      brand([1840, 794, 30, 30], 'badge', ACID),
     ]),
     waiting(
       'starting_soon',
@@ -298,28 +303,28 @@ export default themeDesign(
         ...enter('fade', 150),
       }),
       readout('sub', 560, 320, 800, 'LOGGING OFF  ::  THANKS FOR RUNNING WITH US', ACID),
-      fancyFrame('log', [560, 400, 800, 420], 'hud', {
+      fancyFrame('log', [620, 432, 680, 357], 'hud', {
         color: ACID,
         accent: CYAN,
         thickness: 4,
         radius: 0,
         label: 'Session log',
       }),
-      widget('events', 'events', [590, 430, 740, 300], live.events(hudEvents)),
+      widget('events', 'events', [646, 458, 629, 255], live.events(hudEvents)),
       widget(
         'top',
         'label',
-        [590, 748, 740, 52],
+        [646, 728, 629, 44],
         live.label('top_tip_session', 'Top tip {value}', hudLabel),
       ),
-      rotator('socials', [560, 880, 800, 40], SOCIALS, {
+      rotator('socials', [620, 886, 680, 34], SOCIALS, {
         ...mono,
-        size: 24,
+        size: 20,
         color: INK,
         align: 'center',
       }),
       cut('end-hex', [940, 950, 40, 36], 'hexagon', { fill: '#d4ff2a33' }),
-      brand([1300, 834, 30, 30], 'badge', ACID),
+      brand([1264, 803, 30, 30], 'badge', ACID),
     ]),
   ],
   'builtin.sparky-peeks',

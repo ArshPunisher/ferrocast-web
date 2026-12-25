@@ -35,7 +35,7 @@ const noteLabel = {
   background: '#ffffff',
   radius: 10,
   font: 'Caveat Brush',
-  font_size: 26,
+  font_size: 22,
 }
 const sketchGoal = {
   variant: 'sketch',
@@ -126,7 +126,7 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
           },
           'go go go',
         )
-      : widget('events', 'events', [480, 450, 560, 300], live.events(stickerEvents)),
+      : widget('events', 'events', [480, 495, 476, 255], live.events(stickerEvents)),
     ...note('n1', 1380, 140, 300, 220, 'snacks: check\nwater: check', -6),
     tape('t1', 1470, 124, 120, 4),
     ...note('n2', 1440, 430, 300, 220, 'say hi in chat!', 5, '#ffc1dc'),
@@ -142,16 +142,16 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
     }),
     rotator(
       'socials',
-      [1370, 800, 420, 60],
+      [1402, 805, 357, 51],
       SOCIALS,
-      { font: 'Caveat Brush', size: 40, color: INK, align: 'center' },
+      { font: 'Caveat Brush', size: 34, color: INK, align: 'center' },
       5,
     ),
-    widget('goal', 'goal', [230, 860, 560, 100], live.goal(sketchGoal)),
+    widget('goal', 'goal', [230, 875, 476, 85], live.goal(sketchGoal)),
     widget(
       'latest',
       'label',
-      [840, 880, 420, 60],
+      [840, 889, 357, 51],
       live.label('latest_follower', 'newest pal: {value}', noteLabel),
     ),
   ])
@@ -167,15 +167,15 @@ export default themeDesign(
   },
   [
     scene('in_game', 'In game', [
-      cam('cam', [40, 660, 480, 340], 'sketch', {
+      cam('cam', [40, 764, 333, 236], 'sketch', {
         color: INK,
         accent: PINK,
         thickness: 5,
         radius: 0,
       }),
-      tape('cam-tape-a', 0, 650, 130, -30),
-      tape('cam-tape-b', 430, 650, 130, 30, '#ffc1dccc'),
-      text('cam-cap', [60, 1010, 300, 50], {
+      tape('cam-tape-a', 0, 754, 130, -30),
+      tape('cam-tape-b', 283, 754, 130, 30, '#ffc1dccc'),
+      text('cam-cap', [48, 1010, 200, 50], {
         text: 'that’s me!',
         font: 'Caveat Brush',
         size: 40,
@@ -183,17 +183,17 @@ export default themeDesign(
         outline: 6,
         outline_color: INK,
       }),
-      cut('cam-arrow', [330, 1004, 120, 56], 'arrow', { fill: PINK }, { rotation: -150 }),
-      brand([480, 1018, 30, 30], 'mark', '#ffffff'),
+      cut('cam-arrow', [220, 1004, 100, 56], 'arrow', { fill: PINK }, { rotation: -150 }),
+      brand([343, 1018, 30, 30], 'mark', '#ffffff'),
       widget(
         'latest',
         'label',
-        [40, 40, 420, 60],
+        [40, 40, 357, 51],
         live.label('latest_follower', 'newest pal: {value}', noteLabel),
       ),
-      widget('alerts', 'alerts', [560, 40, 800, 420], live.alerts),
-      widget('goal', 'goal', [1400, 40, 480, 100], live.goal(sketchGoal)),
-      widget('events', 'events', [1500, 700, 380, 340], live.events(stickerEvents)),
+      widget('alerts', 'alerts', [620, 40, 680, 357], live.alerts),
+      widget('goal', 'goal', [1472, 40, 408, 85], live.goal(sketchGoal)),
+      widget('events', 'events', [1557, 751, 323, 289], live.events(stickerEvents)),
       star('s1', 480, 40, 40, YELLOW),
     ]),
     scene('just_chatting', 'Just chatting', [
@@ -211,14 +211,14 @@ export default themeDesign(
       tape('tape-b', 1170, 70, 160, 32, '#ffc1dccc'),
       box(
         'chat-sheet',
-        [1320, 80, 560, 790],
+        [1404, 80, 476, 672],
         { shape: 'rect', fill: '#ffffff', radius: 6, shadow: 'soft' },
         { rotation: 1.2 },
       ),
-      text('chat-head', [1350, 96, 500, 60], {
+      text('chat-head', [1430, 94, 425, 51], {
         text: 'chat says…',
         font: 'Caveat Brush',
-        size: 48,
+        size: 41,
         color: INK,
         effect: 'marker',
         color2: '#7be0c3cc',
@@ -226,7 +226,7 @@ export default themeDesign(
       widget(
         'chat',
         'chat',
-        [1340, 170, 520, 680],
+        [1421, 160, 442, 578],
         live.chat({
           variant: 'paper',
           accent: YELLOW,
@@ -236,21 +236,21 @@ export default themeDesign(
           font: 'Caveat',
         }),
       ),
-      widget('alerts', 'alerts', [320, 130, 800, 420], live.alerts),
-      widget('goal', 'goal', [180, 900, 560, 100], live.goal(sketchGoal)),
+      widget('alerts', 'alerts', [380, 130, 680, 357], live.alerts),
+      widget('goal', 'goal', [180, 915, 476, 85], live.goal(sketchGoal)),
       widget(
         'latest',
         'label',
-        [790, 920, 420, 60],
+        [790, 929, 357, 51],
         live.label('latest_sub', 'new sub: {value}', noteLabel),
       ),
       star('s1', 1250, 900, 60, YELLOW),
       star('s2', 1320, 960, 36, PINK),
       rotator(
         'socials',
-        [1400, 940, 460, 56],
+        [1469, 948, 391, 48],
         SOCIALS,
-        { font: 'Caveat Brush', size: 38, color: INK, align: 'center' },
+        { font: 'Caveat Brush', size: 32, color: INK, align: 'center' },
         5,
       ),
     ]),
@@ -282,21 +282,21 @@ export default themeDesign(
         color: INK,
         align: 'center',
       }),
-      widget('events', 'events', [300, 440, 620, 380], live.events(stickerEvents)),
+      widget('events', 'events', [300, 497, 527, 323], live.events(stickerEvents)),
       ...note('n1', 1080, 450, 340, 240, 'top tip tonight\nyou rock', -4, '#ffc1dc'),
       widget(
         'top',
         'label',
-        [1060, 730, 520, 60],
+        [1138, 739, 442, 51],
         live.label('top_tip_session', 'top tip: {value}', noteLabel),
       ),
       star('s1', 1500, 420, 80, YELLOW),
       star('s2', 1620, 520, 44, MINT),
       rotator(
         'socials',
-        [700, 900, 520, 60],
+        [739, 909, 442, 51],
         SOCIALS,
-        { font: 'Caveat Brush', size: 42, color: INK, align: 'center' },
+        { font: 'Caveat Brush', size: 36, color: INK, align: 'center' },
         5,
       ),
     ]),

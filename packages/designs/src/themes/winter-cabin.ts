@@ -220,18 +220,18 @@ const waiting = (key: 'starting_soon' | 'brb', name: string, title: string, sub:
             'Come in',
           ),
         ]
-      : [widget('events', 'events', [230, 516, 680, 250], live.events(cardEvents))]),
+      : [widget('events', 'events', [281, 553, 578, 213], live.events(cardEvents))]),
     snowfall(),
-    rotator('socials', [120, 880, 900, 44], SOCIALS, {
-      ...caps(24, INK),
+    rotator('socials', [188, 887, 765, 37], SOCIALS, {
+      ...caps(20, INK),
       align: 'center',
       letter_spacing: 0.16,
     }),
-    widget('goal', 'goal', [140, 950, 560, 96], live.goal(caneGoal)),
+    widget('goal', 'goal', [140, 964, 476, 82], live.goal(caneGoal)),
     widget(
       'latest',
       'label',
-      [740, 966, 440, 60],
+      [773, 975, 374, 51],
       live.label('latest_follower', 'Welcome in, {value}', ribbonLabel),
     ),
   ])
@@ -248,12 +248,12 @@ export default themeDesign(
   [
     scene('in_game', 'In game', [
       pattern('lights-top', [0, 0, 1920, 36], 'lights', GOLD, { moving: true, scale: 1.4 }),
-      box('tag', [40, 56, 460, 132], { shape: 'rect', fill: '#f7eedff2', radius: 16 }),
-      box('tag-band', [40, 56, 460, 12], { shape: 'rect', fill: RED, radius: 16 }),
+      box('tag', [40, 56, 391, 112], { shape: 'rect', fill: '#f7eedff2', radius: 16 }),
+      box('tag-band', [40, 56, 391, 10], { shape: 'rect', fill: RED, radius: 16 }),
       widget(
         'latest',
         'label',
-        [56, 80, 428, 48],
+        [54, 76, 364, 41],
         live.label('latest_follower', 'Welcome in, {value}', {
           ...ribbonLabel,
           variant: 'underline',
@@ -265,7 +265,7 @@ export default themeDesign(
       widget(
         'sub',
         'label',
-        [56, 132, 428, 48],
+        [54, 121, 364, 41],
         live.label('latest_sub', 'Latest sub: {value}', {
           ...ribbonLabel,
           variant: 'underline',
@@ -274,54 +274,54 @@ export default themeDesign(
           background: '#00000000',
         }),
       ),
-      widget('alerts', 'alerts', [560, 50, 800, 420], live.alerts),
-      widget('goal', 'goal', [1380, 60, 500, 96], live.goal(caneGoal)),
-      mat('cam-mat', [44, 680, 480, 300], CREAM, 10, 16),
-      cam('cam', [44, 680, 480, 300], 'stitch', {
+      widget('alerts', 'alerts', [620, 50, 680, 357], live.alerts),
+      widget('goal', 'goal', [1455, 60, 425, 82], live.goal(caneGoal)),
+      mat('cam-mat', [44, 744, 378, 236], CREAM, 10, 16),
+      cam('cam', [44, 744, 378, 236], 'stitch', {
         color: RED,
         accent: CREAM,
         thickness: 3,
         radius: 12,
       }),
-      brand([494, 1000, 24, 24], 'mark', CREAM),
+      brand([394, 1000, 24, 24], 'mark', CREAM),
       pattern('snow-r', [1500, 700, 420, 380], 'snow', '#ffffff', { moving: true, scale: 0.4 }),
-      box('soc', [1440, 1000, 440, 48], { shape: 'rect', fill: '#0d1a2ed9', radius: 24 }),
-      rotator('socials', [1460, 1010, 400, 30], SOCIALS, {
-        ...caps(18),
+      box('soc', [1506, 1007, 374, 41], { shape: 'rect', fill: '#0d1a2ed9', radius: 24 }),
+      rotator('socials', [1523, 1015, 340, 26], SOCIALS, {
+        ...caps(15),
         letter_spacing: 0.12,
         align: 'center',
       }),
-      widget('events', 'events', [1520, 560, 360, 420], live.events(cardEvents)),
+      widget('events', 'events', [1574, 623, 306, 357], live.events(cardEvents)),
     ]),
     scene('just_chatting', 'Just chatting', [
-      ...surround('bg', [60, 80, 1220, 760], { fill: NIGHT, fill2: DUSK, angle: 180 }),
+      ...surround('bg', [60, 80, 1100, 685], { fill: NIGHT, fill2: DUSK, angle: 180 }),
       pattern('stars', [1300, 0, 620, 300], 'stars', '#ffffff', { scale: 0.5 }),
       pattern('lights-top', [0, 0, 1920, 40], 'lights', GOLD, { moving: true, scale: 1.4 }),
-      mat('cam-mat', [60, 80, 1220, 760], CREAM, 12, 18),
-      cam('cam', [60, 80, 1220, 760], 'stitch', {
+      mat('cam-mat', [60, 80, 1100, 685], CREAM, 12, 18),
+      cam('cam', [60, 80, 1100, 685], 'stitch', {
         color: RED,
         accent: CREAM,
         thickness: 3,
         radius: 14,
       }),
-      box('chat-card', [1320, 80, 560, 760], {
+      box('chat-card', [1404, 80, 476, 646], {
         shape: 'rect',
         fill: CREAM,
         fill2: '#efe2cc',
         angle: 180,
         radius: 20,
       }),
-      box('chat-band', [1320, 108, 560, 64], { shape: 'rect', fill: RED }),
-      pattern('chat-knit', [1320, 108, 560, 12], 'zigzag', CREAM, { scale: 0.5 }),
-      text('chat-head', [1350, 124, 500, 40], {
+      box('chat-band', [1404, 104, 476, 54], { shape: 'rect', fill: RED }),
+      pattern('chat-knit', [1404, 104, 476, 10], 'zigzag', CREAM, { scale: 0.5 }),
+      text('chat-head', [1430, 118, 425, 34], {
         text: 'Fireside chat',
-        ...caps(24),
+        ...caps(20),
         align: 'center',
       }),
       widget(
         'chat',
         'chat',
-        [1336, 190, 528, 636],
+        [1418, 174, 449, 541],
         live.chat({
           variant: 'plates',
           accent: RED,
@@ -331,7 +331,7 @@ export default themeDesign(
           font: 'Hanken Grotesk',
         }),
       ),
-      widget('alerts', 'alerts', [270, 140, 800, 420], live.alerts),
+      widget('alerts', 'alerts', [270, 140, 680, 357], live.alerts),
       brand([1846, 88, 24, 24], 'mark', RED),
       box('ground', [0, 870, 1920, 210], {
         shape: 'rect',
@@ -341,15 +341,15 @@ export default themeDesign(
       }),
       ...pine('p1', 1700, 1080, 0.55),
       ...pine('p2', 1790, 1080, 0.45),
-      widget('goal', 'goal', [60, 948, 560, 96], live.goal(caneGoal)),
+      widget('goal', 'goal', [60, 962, 476, 82], live.goal(caneGoal)),
       widget(
         'latest',
         'label',
-        [660, 966, 440, 60],
+        [660, 975, 374, 51],
         live.label('latest_sub', 'Latest sub: {value}', ribbonLabel),
       ),
-      rotator('socials', [1130, 978, 520, 36], SOCIALS, {
-        ...caps(20, INK),
+      rotator('socials', [1208, 983, 442, 31], SOCIALS, {
+        ...caps(17, INK),
         letter_spacing: 0.12,
       }),
     ]),
@@ -381,22 +381,22 @@ export default themeDesign(
       widget(
         'top',
         'label',
-        [250, 470, 640, 62],
+        [298, 470, 544, 53],
         live.label('top_tip_session', 'Top tip: {value}', ribbonLabel),
       ),
       widget(
         'subs',
         'label',
-        [250, 546, 640, 62],
+        [298, 555, 544, 53],
         live.label('session_subs', 'Subs tonight: {value}', ribbonLabel),
       ),
-      widget('events', 'events', [250, 624, 640, 170], {
+      widget('events', 'events', [298, 649, 544, 145], {
         ...live.events({ ...cardEvents, variant: 'stack' }),
         max_items: 3,
       }),
       snowfall(),
-      rotator('socials', [120, 880, 900, 44], SOCIALS, {
-        ...caps(24, INK),
+      rotator('socials', [188, 887, 765, 37], SOCIALS, {
+        ...caps(20, INK),
         align: 'center',
         letter_spacing: 0.16,
       }),

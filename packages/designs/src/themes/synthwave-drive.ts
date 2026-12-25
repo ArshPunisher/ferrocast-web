@@ -149,7 +149,7 @@ const waiting = (
           widget(
             'events',
             'events',
-            [146, 580, 900, 60],
+            [146, 589, 765, 51],
             live.events({
               variant: 'ticker',
               accent: PINK,
@@ -160,20 +160,20 @@ const waiting = (
             }),
           ),
         ]),
-    rotator('socials', [560, 950, 800, 50], SOCIALS, {
+    rotator('socials', [620, 957, 680, 43], SOCIALS, {
       font: 'Audiowide',
-      size: 28,
+      size: 24,
       weight: 400,
       color: INK,
       align: 'center',
       letter_spacing: 0.06,
       shadow: 'glow',
     }),
-    widget('goal', 'goal', [1380, 900, 480, 96], live.goal(tubeGoal)),
+    widget('goal', 'goal', [1452, 914, 408, 82], live.goal(tubeGoal)),
     widget(
       'latest',
       'label',
-      [60, 920, 480, 60],
+      [60, 929, 408, 51],
       live.label('latest_follower', 'Latest: {value}', neonLabel),
     ),
     brand([1834, 674, 30, 30], 'badge', CYAN),
@@ -205,31 +205,31 @@ export default themeDesign(
         shadow: 'glow',
       }),
       ...sun(1730, 40, 140, 'mini-sun'),
-      cam('cam', [40, 640, 500, 340], 'tube', {
+      cam('cam', [40, 744, 347, 236], 'tube', {
         color: PINK,
         accent: CYAN,
         thickness: 3,
         radius: 10,
         label: 'Live',
       }),
-      brand([276, 966, 28, 28], 'badge', CYAN),
-      widget('alerts', 'alerts', [560, 40, 800, 420], live.alerts),
+      brand([200, 966, 28, 28], 'badge', CYAN),
+      widget('alerts', 'alerts', [620, 40, 680, 357], live.alerts),
       widget(
         'latest',
         'label',
-        [40, 40, 440, 56],
+        [40, 40, 374, 48],
         live.label('latest_follower', 'Latest: {value}', neonLabel),
       ),
       widget(
         'sub',
         'label',
-        [40, 108, 440, 56],
+        [40, 108, 374, 48],
         live.label('latest_sub', 'Sub: {value}', neonLabel),
       ),
-      widget('goal', 'goal', [1420, 210, 460, 92], live.goal(tubeGoal)),
-      rotator('socials', [1300, 1024, 580, 44], SOCIALS, {
+      widget('goal', 'goal', [1489, 210, 391, 78], live.goal(tubeGoal)),
+      rotator('socials', [1387, 1031, 493, 37], SOCIALS, {
         font: 'Audiowide',
-        size: 24,
+        size: 20,
         weight: 400,
         color: INK,
         align: 'right',
@@ -246,7 +246,7 @@ export default themeDesign(
       }),
       pattern('bg-grid', [0, 900, 1920, 180], 'perspective', PINK, { moving: true, scale: 0.9 }),
       ...sun(1500, 30, 220, 'chat-sun'),
-      cam('cam', [40, 90, 1240, 780], 'tube', {
+      cam('cam', [40, 90, 1100, 692], 'tube', {
         color: PINK,
         accent: CYAN,
         thickness: 3,
@@ -256,20 +256,20 @@ export default themeDesign(
       widget(
         'chat',
         'chat',
-        [1320, 150, 560, 720],
+        [1404, 150, 476, 612],
         live.chat({ variant: 'neon', accent: CYAN, text: INK, background: '#0b0221d9', radius: 6 }),
       ),
-      widget('alerts', 'alerts', [260, 140, 800, 420], live.alerts),
-      widget('goal', 'goal', [40, 920, 560, 96], live.goal(tubeGoal)),
+      widget('alerts', 'alerts', [250, 140, 680, 357], live.alerts),
+      widget('goal', 'goal', [40, 934, 476, 82], live.goal(tubeGoal)),
       widget(
         'latest',
         'label',
-        [640, 940, 440, 56],
+        [640, 948, 374, 48],
         live.label('latest_sub', 'Latest sub: {value}', neonLabel),
       ),
-      rotator('socials', [1320, 948, 560, 44], SOCIALS, {
+      rotator('socials', [1404, 955, 476, 37], SOCIALS, {
         font: 'Audiowide',
-        size: 24,
+        size: 20,
         weight: 400,
         color: INK,
         align: 'right',
@@ -317,7 +317,7 @@ export default themeDesign(
       widget(
         'events',
         'events',
-        [660, 740, 600, 230],
+        [705, 774, 510, 196],
         live.events({
           variant: 'timeline',
           accent: CYAN,
@@ -329,12 +329,12 @@ export default themeDesign(
       widget(
         'top',
         'label',
-        [660, 990, 600, 56],
+        [705, 998, 510, 48],
         live.label('top_tip_session', 'Top tip: {value}', neonLabel),
       ),
-      rotator('socials', [80, 1000, 520, 44], SOCIALS, {
+      rotator('socials', [80, 1007, 442, 37], SOCIALS, {
         font: 'Audiowide',
-        size: 24,
+        size: 20,
         weight: 400,
         color: INK,
         letter_spacing: 0.06,
