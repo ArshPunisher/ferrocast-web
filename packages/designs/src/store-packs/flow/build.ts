@@ -115,7 +115,8 @@ export function minAppFor(spec: FlowAlertOnlySpec): string {
 function laterVersion(a: string, b: string): string {
   const n = (v: string) => v.split('.').map(Number)
   const [x, y] = [n(a), n(b)]
-  for (let k = 0; k < 3; k++) if ((x[k] ?? 0) !== (y[k] ?? 0)) return (x[k] ?? 0) > (y[k] ?? 0) ? a : b
+  for (let k = 0; k < 3; k++)
+    if ((x[k] ?? 0) !== (y[k] ?? 0)) return (x[k] ?? 0) > (y[k] ?? 0) ? a : b
   return a
 }
 
@@ -715,12 +716,12 @@ export function buildFlowAlert(spec: FlowAlertOnlySpec, withCharacter = false): 
     media: bare
       ? { kind: 'graphic', ref: null, graphic: packCharacter(spec.id) }
       : spec.media.alert
-      ? {
-          kind: 'video',
-          ref: spec.media.alert.webm.sha256,
-          ...(spec.media.alert.mac ? { alt_ref: spec.media.alert.mac.sha256 } : {}),
-        }
-      : { kind: 'none', ref: null },
+        ? {
+            kind: 'video',
+            ref: spec.media.alert.webm.sha256,
+            ...(spec.media.alert.mac ? { alt_ref: spec.media.alert.mac.sha256 } : {}),
+          }
+        : { kind: 'none', ref: null },
     media_size: a.mediaSize ?? 220,
     font: alertFont(spec.fonts.display, a.fontSize, a.weight, {
       uppercase: a.uppercase ?? false,

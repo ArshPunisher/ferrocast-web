@@ -1081,7 +1081,7 @@ describe('UseDialog with a landscape and a vertical layout', () => {
 })
 
 describe('ThemeSheet pictures', () => {
-  it('shows a Store pack\'s own picture for each scene it has one for, and draws the rest', async () => {
+  it("shows a Store pack's own picture for each scene it has one for, and draws the rest", async () => {
     const { host } = await mountNode(
       <ThemeSheet
         theme={lofi}
@@ -1091,7 +1091,9 @@ describe('ThemeSheet pictures', () => {
         pictures={{ starting_soon: 'https://example.test/start.webp' }}
       />,
     )
-    const main = document.querySelector('img[data-testid="theme-sheet-picture"]') as HTMLImageElement
+    const main = document.querySelector(
+      'img[data-testid="theme-sheet-picture"]',
+    ) as HTMLImageElement
     expect(main?.getAttribute('src')).toBe('https://example.test/start.webp')
     await act(async () => {
       byText(host, 'button', 'Ending').click()
@@ -1109,7 +1111,9 @@ describe('ThemeSheet pictures', () => {
         pictures={{ starting_soon: 'https://example.test/broken.webp' }}
       />,
     )
-    const main = document.querySelector('img[data-testid="theme-sheet-picture"]') as HTMLImageElement
+    const main = document.querySelector(
+      'img[data-testid="theme-sheet-picture"]',
+    ) as HTMLImageElement
     expect(main).not.toBeNull()
     await act(async () => {
       main.dispatchEvent(new Event('error'))

@@ -100,13 +100,7 @@ function SceneStill({ entry, live }: { entry: LibraryEntry; live: boolean }) {
 }
 
 /** A Store pack's own preview picture; if it can't load, the drawn thumbnail stands in. */
-function StoreShot({
-  item,
-  fallback,
-}: {
-  item: StoreItem
-  fallback: ReactNode
-}) {
+function StoreShot({ item, fallback }: { item: StoreItem; fallback: ReactNode }) {
   const pictures = useStorePictures(item)
   const [bad, setBad] = useState(false)
   const shots = shotsFor(pictures, 'landscape')
@@ -202,10 +196,7 @@ function Card({
         aria-hidden="true"
       >
         {entry.store && !(hovered && entry.design && entry.local) ? (
-          <StoreShot
-            item={entry.store}
-            fallback={<SceneStill entry={entry} live={false} />}
-          />
+          <StoreShot item={entry.store} fallback={<SceneStill entry={entry} live={false} />} />
         ) : (
           // The one card that plays is the one the pointer is on; the rest are stills.
           <SceneStill entry={entry} live={hovered && !!entry.design && entry.local} />
