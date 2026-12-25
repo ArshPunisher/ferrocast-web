@@ -519,7 +519,7 @@ function RestoreDialog({
       onClose={close}
       size="sm"
       title="Restore this backup?"
-      description="Your current setup is backed up on this PC first, then this one replaces it."
+      description="Your current setup is backed up on this PC first. Everything in this backup comes back; anything you added since stays."
       footer={
         <>
           <Button variant="ghost" onClick={close}>
