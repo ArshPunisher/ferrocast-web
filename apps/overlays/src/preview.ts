@@ -23,7 +23,7 @@ import {
 } from '@ferrocast/api'
 import { BUILTINS } from '@ferrocast/designs'
 import { ALL_PACKS_FOR_PREVIEW } from './preview-packs'
-import { ownBackdrop, withoutCamera, barsOnly } from './preview-backdrop'
+import { ownBackdrop, ownBackdropLayers, withoutCamera, barsOnly } from './preview-backdrop'
 import { createOverlay } from './runtime'
 import { buildDesignAlert } from './design/alert'
 import { registerDesignFonts } from './design/font-files'
@@ -421,7 +421,13 @@ function render(): void {
           main.appendChild(
             drawScene(shown, shown.width, `${theme.name} · ${shown.name}`, true, behind),
           )
-        else if (key.startsWith('alert@') && alertDesign) {
+        else if (key === 'alert@art' && alertDesign && start) {
+          // The store's alert picture: the alert over the pack's own art, with no title behind it.
+          const art = { ...start, layers: ownBackdropLayers(start, id) }
+          main.appendChild(
+            drawAlertOverScene(art, alertDesign, (q.get('event') ?? 'follow') as EventKey, 'alert'),
+          )
+        } else if (key.startsWith('alert@') && alertDesign) {
           // `alert@in_game`: the pack's alert on top of that scene.
           const over = theme.content.scenes.find((x) => x.key === key.slice(6))
           if (over)
