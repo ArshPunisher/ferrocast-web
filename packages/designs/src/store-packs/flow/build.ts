@@ -3,6 +3,7 @@ import {
   requiredDesignSchema,
   type AlertDesign,
   type AlertLook,
+  type GraphicId,
   type Scene,
   type ThemeDesign,
   type Widget,
@@ -79,6 +80,8 @@ export const SEE_THROUGH_ALERT_CSS =
 export const FLOW_PACK_MIN_APP = '4.0.0'
 /** The first app with fonts bundled per pack and the alert Mac copy. */
 export const FLOW_PACK_FONT_MIN_APP = '4.1.0'
+/** Alert characters arrived in 4.2. */
+export const FLOW_PACK_CHARACTER_MIN_APP = '4.2.0'
 
 const SOCIALS = ['{socials}'] as const
 /** What a scene is drawn on: the canvas, its grid, and (for 1080x1920) the vertical spec. */
@@ -108,9 +111,18 @@ export function minAppFor(spec: FlowAlertOnlySpec): string {
   return needsFont || needsAltRef ? FLOW_PACK_FONT_MIN_APP : FLOW_PACK_MIN_APP
 }
 
+/** The later of two x.y.z versions. */
+function laterVersion(a: string, b: string): string {
+  const n = (v: string) => v.split('.').map(Number)
+  const [x, y] = [n(a), n(b)]
+  for (let k = 0; k < 3; k++) if ((x[k] ?? 0) !== (y[k] ?? 0)) return (x[k] ?? 0) > (y[k] ?? 0) ? a : b
+  return a
+}
+
 /** Every file the pack bundles, once each. */
 export function packMedia(
   spec: FlowAlertOnlySpec & { media: { scenes?: FlowPackSpec['media']['scenes'] } },
+  withCharacter = false,
 ): MediaFile[] {
   const out = new Map<string, MediaFile>()
   const add = (v: MediaVideo | undefined): void => {
@@ -119,7 +131,9 @@ export function packMedia(
   }
   add(spec.media.loop)
   for (const v of Object.values(spec.media.scenes ?? {})) add(v)
-  for (const f of [spec.media.alert?.webm, spec.media.alert?.mac]) if (f) out.set(f.sha256, f)
+  // A theme pack whose alert shows a character no longer ships its alert clip.
+  if (!withCharacter || spec.alert.keepPlate)
+    for (const f of [spec.media.alert?.webm, spec.media.alert?.mac]) if (f) out.set(f.sha256, f)
   return [...out.values()]
 }
 
@@ -678,12 +692,29 @@ export function buildFlowVerticalTheme(spec: FlowPackSpec, v: FlowVerticalSpec):
   )
 }
 
-export function buildFlowAlert(spec: FlowAlertOnlySpec): AlertDesign {
+/** The Ferrocast characters a theme pack's alert can show: the bot, in three moods. */
+const PACK_CHARACTERS: readonly GraphicId[] = ['sparky-reacts', 'sparky-cheers', 'sparky-presents']
+
+/** One character per pack, picked from its id so it never changes between exports. */
+export function packCharacter(id: string): GraphicId {
+  let h = 0
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+  return PACK_CHARACTERS[h % PACK_CHARACTERS.length] as GraphicId
+}
+
+/**
+ * A pack's alert. A theme pack (`withCharacter`) shows a Ferrocast character beside bare text with
+ * no plate, unless its spec keeps the plate; an alert-only pack keeps its own clip.
+ */
+export function buildFlowAlert(spec: FlowAlertOnlySpec, withCharacter = false): AlertDesign {
   const a = spec.alert
+  const bare = withCharacter && !a.keepPlate
   const look: Partial<AlertLook> = {
-    frame: a.frame,
+    frame: bare ? 'none' : a.frame,
     layout: a.layout,
-    media: spec.media.alert
+    media: bare
+      ? { kind: 'graphic', ref: null, graphic: packCharacter(spec.id) }
+      : spec.media.alert
       ? {
           kind: 'video',
           ref: spec.media.alert.webm.sha256,
@@ -702,12 +733,14 @@ export function buildFlowAlert(spec: FlowAlertOnlySpec): AlertDesign {
       spec.palette.accent2,
       spec.palette.bg,
     ),
-    plate: true,
-    shadow: a.shadow ?? 'soft',
+    plate: !bare,
+    // Bare text sits right on the art, so it always gets a shadow to read on any picture.
+    shadow: bare ? (a.shadow && a.shadow !== 'none' ? a.shadow : 'soft') : (a.shadow ?? 'soft'),
     anim: a.anim,
     sound: { ref: null, builtin: a.sound ?? 'chime', volume: 65 },
     duration_ms: 6500,
-    css: a.css ?? '',
+    // A pack's CSS styles its clip on the plate; with a character it has nothing to style.
+    css: bare ? '' : (a.css ?? ''),
   }
   const built = alertDesign(
     {
@@ -746,7 +779,7 @@ function verticalMedia(v: FlowVerticalSpec): MediaFile[] {
 export function flowPack(spec: FlowPackSpec, vertical: FlowVerticalSpec = needVertical(spec.id)) {
   const landscape = buildFlowTheme(spec)
   const portrait = buildFlowVerticalTheme(spec, vertical)
-  const alert = buildFlowAlert(spec)
+  const alert = buildFlowAlert(spec, true)
   const { bg, accent, accent2 } = spec.palette
   return {
     id: spec.id,
@@ -761,10 +794,12 @@ export function flowPack(spec: FlowPackSpec, vertical: FlowVerticalSpec = needVe
     designs: [landscape, portrait, alert] as const,
     media: [
       ...new Map(
-        [...packMedia(spec), ...verticalMedia(vertical)].map((m) => [m.sha256, m] as const),
+        [...packMedia(spec, true), ...verticalMedia(vertical)].map((m) => [m.sha256, m] as const),
       ).values(),
     ],
-    minAppVersion: minAppFor(spec),
+    minAppVersion: spec.alert.keepPlate
+      ? minAppFor(spec)
+      : laterVersion(minAppFor(spec), FLOW_PACK_CHARACTER_MIN_APP),
   }
 }
 

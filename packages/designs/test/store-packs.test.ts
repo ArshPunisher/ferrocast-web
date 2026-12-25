@@ -874,8 +874,10 @@ describe('store-packs', () => {
           }
         }
 
-        // Packs stay on design schema 1 so 3.x apps can import them: no 4.0-only 'jewels' key.
-        expect(design.schema).toBe(1)
+        // No 4.0-only 'jewels' key; schema 4 only for a pack whose alert draws a Ferrocast
+        // character (store catalog re-keyed 26 Dec 2026, see store-pack-copy.test.ts).
+        const usesCharacter = JSON.stringify(design).includes('"kind":"graphic"')
+        expect(design.schema).toBe(usesCharacter ? 4 : 1)
         expect(design.content.events.jewels).toBeUndefined()
 
         const bitsVariations = design.content.events.bits?.variations ?? []

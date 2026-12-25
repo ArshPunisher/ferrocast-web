@@ -6,6 +6,7 @@ import type { FlowPackSpec } from '../types'
 /** Pixel Pier: Retro 8-bit arcade. */
 export const PIXEL_PIER: FlowPackSpec = {
   id: 'pixel-pier',
+  version: '1.0.1',
   name: 'Pixel Pier',
   description:
     'A pixel-art rocket parked on a night pier, with chunky 8-bit type and a coin-slot start screen. Moving scenes and alerts.',

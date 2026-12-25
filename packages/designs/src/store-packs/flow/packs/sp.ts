@@ -6,6 +6,7 @@ import type { FlowPackSpec } from '../types'
 /** Still Pond: Nature / zen. */
 export const STILL_POND: FlowPackSpec = {
   id: 'still-pond',
+  version: '1.0.1',
   name: 'Still Pond',
   description:
     'Five balanced stones and a single red maple leaf in a misty ink-wash pond, in soft green and grey. Moving scenes and alerts.',

@@ -125,14 +125,17 @@ describe('store pack labels fit their box', () => {
 })
 
 describe('store pack compatibility', () => {
-  // The store catalog is shared with Ferrocast 3.8.x, which refuses a design with a newer
-  // schema (and drops the catalog entry whose embedded preview design it refuses).
-  it('exports only design schema 1, which 3.8.x can read', () => {
+  // Until 26 Dec 2026 the catalog was shared with Ferrocast 3.8.x, so packs stayed on schema 1.
+  // The catalog is now signed with new keys that only the release carrying them reads (4.2+
+  // features are fine), so a pack may use design format 4: alert characters. Never newer.
+  it('exports design schema 4 at most, and only packs with a character use 4', () => {
     const exports = buildAllStorePackExports()
     expect(exports.length).toBe(5)
     for (const item of exports) {
       for (const design of item.sourceDesigns) {
-        expect(design.schema, `${item.id}/${design.id}`).toBe(1)
+        expect(design.schema, `${item.id}/${design.id}`).toBeLessThanOrEqual(4)
+        const usesCharacter = JSON.stringify(design).includes('"kind":"graphic"')
+        expect(design.schema, `${item.id}/${design.id}`).toBe(usesCharacter ? 4 : 1)
       }
     }
   })

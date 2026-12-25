@@ -40,10 +40,11 @@ const neonCss = css(
 )
 
 const neonBaseLook = baseLook({
-  frame: 'neon',
+  // Bare neon text with the Ferrocast bot beside it: no plate, no box round the character.
+  frame: 'none',
   layout: 'left',
-  media: { kind: 'emblem', ref: null },
-  media_size: 118,
+  media: { kind: 'graphic', ref: null, graphic: 'sparky-cheers' },
+  media_size: 150,
   font: font(NEON_FONTS.display, 38, 800, { uppercase: true, letter_spacing: 0.03 }),
   colors: colors(
     NEON_NIGHT.text,
@@ -52,7 +53,7 @@ const neonBaseLook = baseLook({
     NEON_NIGHT.cyan,
     NEON_NIGHT.bgDeep,
   ),
-  plate: true,
+  plate: false,
   shadow: 'glow',
   anim: motion('neon', 'tv_off', 'neon', 700, 450, 260),
   motion: {
@@ -249,7 +250,7 @@ function buildEvents(): AlertDesign['content']['events'] {
 }
 
 export const neonGridNightAlert: AlertDesign = {
-  schema: 1,
+  schema: 4, // draws a Ferrocast character (design format 4, app 4.2)
   id: NEON_DESIGN_IDS.alert,
   name: 'Neon Grid Night Alerts',
   description:

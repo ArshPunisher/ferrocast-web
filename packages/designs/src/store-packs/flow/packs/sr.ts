@@ -6,6 +6,7 @@ import type { FlowPackSpec } from '../types'
 /** Spraycan Row: Street graffiti. */
 export const SPRAYCAN_ROW: FlowPackSpec = {
   id: 'spraycan-row',
+  version: '1.0.1',
   name: 'Spraycan Row',
   description:
     'A crowned spray-can mascot with a toothy grin in front of a graffiti brick wall. Moving scenes and alerts.',

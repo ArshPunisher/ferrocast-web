@@ -6,6 +6,7 @@ import type { FlowPackSpec } from '../types'
 /** Sunset Plaza: Vaporwave. */
 export const SUNSET_PLAZA: FlowPackSpec = {
   id: 'sunset-plaza',
+  version: '1.0.1',
   name: 'Sunset Plaza',
   description:
     'A chrome dolphin leaping over a vaporwave sunset, palms and a pink and cyan grid. Moving scenes and alerts.',

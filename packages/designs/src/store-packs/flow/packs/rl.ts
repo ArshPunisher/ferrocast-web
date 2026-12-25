@@ -6,6 +6,7 @@ import type { FlowPackSpec } from '../types'
 /** Rookline: Gamer / esports. */
 export const ROOKLINE: FlowPackSpec = {
   id: 'rookline',
+  version: '1.0.1',
   name: 'Rookline',
   description:
     'A steel rook shield cracked by lime lightning, in a dark esports arena. Moving scenes and alerts.',

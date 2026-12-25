@@ -6,6 +6,7 @@ import type { FlowPackSpec } from '../types'
 /** Hollow Hour: Thrill / horror. */
 export const HOLLOW_HOUR: FlowPackSpec = {
   id: 'hollow-hour',
+  version: '1.0.1',
   name: 'Hollow Hour',
   description:
     'A cracked moon with a slit-pupil eye over a dark forest, in bone white and blood red. Moving scenes and alerts.',

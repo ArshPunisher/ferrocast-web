@@ -59,6 +59,7 @@ export const CHROME_ALLEY: FlowPackSpec = {
     letterSpacing: 0.06,
     shadow: 'glow',
     plate: '#07060e',
+    keepPlate: true,
     mediaSize: 240,
     sound: 'cascade',
     css: SEE_THROUGH_ALERT_CSS,

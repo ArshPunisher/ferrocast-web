@@ -52,6 +52,9 @@ export interface FlowAlertSpec {
   readonly css?: string
   readonly followTitle: string
   readonly followBody: string
+  /** Keeps the plate and the pack's own clip (the owner kept these as they are, 26 Dec 2026).
+   * Every other theme pack shows a Ferrocast character beside bare text instead. */
+  readonly keepPlate?: boolean
 }
 
 export interface FlowPackSpec {

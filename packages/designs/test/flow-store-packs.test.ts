@@ -399,7 +399,9 @@ describe('Flow store packs', () => {
         const min = buildStorePackExport(pack).metadata.min_app_version
         // The alert's Mac copy (`alt_ref`) needs 4.1 too: older apps would show a black box.
         const needsNew = missing.length > 0 || pack.designs.some((d) => hasAltRef(d))
-        expect(min).toBe(needsNew ? '4.1.0' : '4.0.0')
+        // A pack whose alert draws a Ferrocast character needs 4.2, the first app that has them.
+        const character = pack.alert.content.events.follow?.variations[0]?.look.media.kind === 'graphic'
+        expect(min).toBe(character ? '4.2.0' : needsNew ? '4.1.0' : '4.0.0')
       })
     })
   }

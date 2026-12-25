@@ -17,9 +17,9 @@ describe('store pack versions', () => {
   it('ships the five alert-emblem packs one patch up after dropping their icon tiles (6 Dec)', () => {
     const want: Record<string, string> = {
       'liquid-chrome': '1.0.2',
-      'minimal-ink': '1.0.2',
+      'minimal-ink': '1.0.3',
       'pixel-pop': '1.0.1',
-      'neon-grid-night': '1.0.1',
+      'neon-grid-night': '1.0.2',
       'paper-cut-spring': '1.0.1',
     }
     const exports = buildAllStorePackExports()
@@ -30,7 +30,8 @@ describe('store pack versions', () => {
       expect(item.metadata.package.url).toBe(`packages/${item.id}-${want[item.id]}.ferrodesign`)
     }
     expect(liquidChrome.version).toBe('1.0.2')
-    expect(minimalInk.version).toBe('1.0.2')
+    // 26 Dec: Minimal Ink and Neon Grid Night show the Ferrocast bot instead of the boxed mark.
+    expect(minimalInk.version).toBe('1.0.3')
   })
 })
 

@@ -59,6 +59,7 @@ export const MOCHI_MEADOW: FlowPackSpec = {
     letterSpacing: 0.01,
     shadow: 'soft',
     plate: '#ffe3f1',
+    keepPlate: true,
     mediaSize: 240,
     sound: 'wink',
     css: SEE_THROUGH_ALERT_CSS,

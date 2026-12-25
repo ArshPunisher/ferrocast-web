@@ -6,6 +6,7 @@ import type { FlowPackSpec } from '../types'
 /** Obsidian Gilt: Minimal luxury / gold. */
 export const OBSIDIAN_GILT: FlowPackSpec = {
   id: 'obsidian-gilt',
+  version: '1.0.1',
   name: 'Obsidian Gilt',
   description:
     'Two interlocking gold rings on black marble with a fine gold frame, in brushed gold. Moving scenes and alerts.',

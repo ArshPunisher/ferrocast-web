@@ -6,6 +6,7 @@ import type { FlowPackSpec } from '../types'
 /** Kitsune Dawn: Anime. */
 export const KITSUNE_DAWN: FlowPackSpec = {
   id: 'kitsune-dawn',
+  version: '1.0.1',
   name: 'Kitsune Dawn',
   description:
     'A paper-lantern fox with nine petal tails under falling cherry blossoms at dawn. Moving scenes and alerts.',

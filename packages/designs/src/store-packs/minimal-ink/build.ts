@@ -96,9 +96,10 @@ function buildInkCss(form: PackFormFactor, indexTag: string, polarity: InkPolari
       margin-top: 6px;
     }
     .f-none .fa-media {
-      border: 2px solid var(--c);
-      border-radius: 2px;
+      border: none;
+      background: none;
       box-shadow: none;
+      overflow: visible;
     }
     .fa-emblem {
       ${emblem}
@@ -162,7 +163,9 @@ function makeLook(
     ...base,
     layout: isVertical ? 'above' : 'left',
     frame: FRAME,
-    media_size: isVertical ? 96 : 104,
+    // The Ferrocast bot stands beside the card (no box round it).
+    media: { kind: 'graphic', ref: null, graphic: 'sparky-reacts' },
+    media_size: isVertical ? 132 : 140,
     title: options?.title ?? preset.title,
     body: options?.body ?? preset.body,
     font: font(MINIMAL_INK_TOKENS.fonts.display, isVertical ? 32 : 34, 700, {
@@ -233,7 +236,7 @@ export function buildMinimalInkDesign(form: PackFormFactor): AlertDesign {
   }
 
   return {
-    schema: 1,
+    schema: 4, // draws a Ferrocast character (design format 4, app 4.2)
     id: isVertical ? 'minimal-ink-vertical' : 'minimal-ink',
     name: isVertical ? 'Minimal Ink (Vertical)' : 'Minimal Ink',
     description: isVertical

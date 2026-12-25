@@ -6,6 +6,7 @@ import type { FlowPackSpec } from '../types'
 /** Viper Sight: a coiled viper in a crosshair over a dusty desert compound. */
 export const VIPER_SIGHT: FlowPackSpec = {
   id: 'viper-sight',
+  version: '1.0.1',
   name: 'Viper Sight',
   description:
     'A coiled viper in an orange crosshair over a dusty desert compound. Moving scenes and alerts.',

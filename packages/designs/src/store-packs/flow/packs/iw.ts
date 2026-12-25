@@ -6,6 +6,7 @@ import type { FlowPackSpec } from '../types'
 /** Iron Wolf: an armoured wolf head in steel blue and red over a snowy hangar yard. */
 export const IRON_WOLF: FlowPackSpec = {
   id: 'iron-wolf',
+  version: '1.0.1',
   name: 'Iron Wolf',
   description:
     'An armoured wolf in steel blue and red over a snowy hangar yard with searchlights. Moving scenes and alerts.',

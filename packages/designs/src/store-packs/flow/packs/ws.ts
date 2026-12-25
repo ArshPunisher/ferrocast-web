@@ -6,6 +6,7 @@ import type { FlowPackSpec } from '../types'
 /** Window Seat: Lo-fi cozy. */
 export const WINDOW_SEAT: FlowPackSpec = {
   id: 'window-seat',
+  version: '1.0.1',
   name: 'Window Seat',
   description:
     'A sleepy tabby on a rainy windowsill with a fern and a steaming mug, in warm lo-fi light. Moving scenes and alerts.',

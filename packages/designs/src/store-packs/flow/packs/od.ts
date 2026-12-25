@@ -6,6 +6,7 @@ import type { FlowPackSpec } from '../types'
 /** Orbit Drift: Sci-fi space. */
 export const ORBIT_DRIFT: FlowPackSpec = {
   id: 'orbit-drift',
+  version: '1.0.1',
   name: 'Orbit Drift',
   description:
     'A violet and teal ringed planet with a tiny moon and a probe, drifting through a nebula. Moving scenes and alerts.',

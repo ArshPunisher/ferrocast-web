@@ -6,6 +6,7 @@ import type { FlowPackSpec } from '../types'
 /** Redline Run: Racing / speed. */
 export const REDLINE_RUN: FlowPackSpec = {
   id: 'redline-run',
+  version: '1.0.1',
   name: 'Redline Run',
   description:
     'A flaming racing wheel and speed gauge on a night road, in orange and hot yellow. Moving scenes and alerts.',

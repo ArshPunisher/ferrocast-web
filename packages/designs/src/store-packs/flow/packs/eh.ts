@@ -6,6 +6,7 @@ import type { FlowPackSpec } from '../types'
 /** Emberhold: Fantasy RPG. */
 export const EMBERHOLD: FlowPackSpec = {
   id: 'emberhold',
+  version: '1.0.1',
   name: 'Emberhold',
   description:
     'A cracked dragon egg glowing in a candle-lit stone niche, in ember and old gold. Moving scenes and alerts.',

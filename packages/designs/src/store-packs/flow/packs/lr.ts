@@ -6,6 +6,7 @@ import type { FlowPackSpec } from '../types'
 /** Lantern Reef: Underwater. */
 export const LANTERN_REEF: FlowPackSpec = {
   id: 'lantern-reef',
+  version: '1.0.1',
   name: 'Lantern Reef',
   description:
     'A glowing jellyfish lantern over a coral reef, in deep teal and coral. Moving scenes and alerts.',
