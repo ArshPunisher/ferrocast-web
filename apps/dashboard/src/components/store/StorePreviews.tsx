@@ -81,13 +81,24 @@ function buildCustomAlertSample(item: StoreItem): RenderedAlert | null {
   }
 }
 
+/** Which preview picture a card prefers: lower is better. */
+function cardRank(name: string): number {
+  if (name.includes('landscape-starting_soon')) return 0
+  if (name.includes('-alert')) return 3
+  if (name.includes('landscape')) return 1
+  return 2
+}
+
 /** Compact live swatch/mini-preview for catalog cards (renders fast, GPU-friendly). */
 export function StoreCardPreview({ item }: { item: StoreItem }) {
   const [c0, c1, c2] = item.preview.palette
   const d = item.preview.design
   const pictures = useStorePictures(item)
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set())
-  const picture = pictures.find((p) => !failed.has(p.url))
+  // The card shows one clean scene: Starting soon first, never the alert or a vertical shot.
+  const picture = [...pictures]
+    .sort((a, b) => cardRank(a.name) - cardRank(b.name))
+    .find((p) => !failed.has(p.url))
   if (picture) {
     return (
       <div className="relative aspect-video w-full overflow-hidden rounded-[12px] border border-line bg-surface-2">

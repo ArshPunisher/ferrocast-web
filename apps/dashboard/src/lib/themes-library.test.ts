@@ -422,11 +422,13 @@ describe('sorting', () => {
   })
   const names = (s: Parameters<typeof sortEntries>[1]) => sortEntries(lib, s).map((e) => e.name)
 
-  it('Featured: featured packs, featured built-ins, yours, other packs, other built-ins', () => {
+  it('Featured: featured built-ins, featured packs, yours, other packs, other built-ins', () => {
     const order = names('featured')
-    expect(order.slice(0, 2)).toEqual(['Gamma', 'Alpha'])
-    expect(order[2]).toBe('Lo-fi loft')
-    expect(order.indexOf('Mine one')).toBeGreaterThan(order.indexOf('Diwali lights'))
+    expect(order.slice(0, 3)).toEqual(['Lava Forge', 'Midnight manor', 'Mochi pop'])
+    const lastPick = order.indexOf('Clean studio')
+    expect(order.slice(lastPick + 1, lastPick + 3)).toEqual(['Gamma', 'Alpha'])
+    expect(order.indexOf('Lo-fi loft')).toBeLessThan(order.indexOf('Arcade night'))
+    expect(order.indexOf('Mine one')).toBeGreaterThan(order.indexOf('Alpha'))
     expect(order.indexOf('Beta')).toBeGreaterThan(order.indexOf('Mine one'))
     expect(order.indexOf('Forge')).toBeLessThan(order.indexOf('Arcade night'))
   })

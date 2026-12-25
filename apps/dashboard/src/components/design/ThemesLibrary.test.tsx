@@ -218,7 +218,10 @@ describe('the grid', () => {
         ?.parentElement?.getAttribute('data-live'),
     ).toBe('true')
     await hover(b, 'pointerover')
-    expect(el.querySelectorAll('[data-live="true"]')).toHaveLength(1)
+    // A Store pack not installed keeps its own picture: its artwork only comes with the
+    // install, so playing it would show the scene without its background.
+    expect(el.querySelectorAll('[data-live="true"]')).toHaveLength(0)
+    expect(b.querySelector('img[data-testid="theme-picture"]')).toBeTruthy()
     await hover(b, 'pointerout')
     expect(el.querySelectorAll('[data-live="true"]')).toHaveLength(0)
   })

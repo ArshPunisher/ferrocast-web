@@ -1079,3 +1079,42 @@ describe('UseDialog with a landscape and a vertical layout', () => {
     expect(host.textContent).not.toContain('Vertical')
   })
 })
+
+describe('ThemeSheet pictures', () => {
+  it('shows a Store pack\'s own picture for each scene it has one for, and draws the rest', async () => {
+    const { host } = await mountNode(
+      <ThemeSheet
+        theme={lofi}
+        alertDesign={null}
+        onClose={vi.fn()}
+        onUse={vi.fn()}
+        pictures={{ starting_soon: 'https://example.test/start.webp' }}
+      />,
+    )
+    const main = document.querySelector('img[data-testid="theme-sheet-picture"]') as HTMLImageElement
+    expect(main?.getAttribute('src')).toBe('https://example.test/start.webp')
+    await act(async () => {
+      byText(host, 'button', 'Ending').click()
+    })
+    expect(document.querySelector('img[data-testid="theme-sheet-picture"]')).toBeNull()
+  })
+
+  it('draws the scene instead when its picture fails to load', async () => {
+    await mountNode(
+      <ThemeSheet
+        theme={lofi}
+        alertDesign={null}
+        onClose={vi.fn()}
+        onUse={vi.fn()}
+        pictures={{ starting_soon: 'https://example.test/broken.webp' }}
+      />,
+    )
+    const main = document.querySelector('img[data-testid="theme-sheet-picture"]') as HTMLImageElement
+    expect(main).not.toBeNull()
+    await act(async () => {
+      main.dispatchEvent(new Event('error'))
+    })
+    expect(document.querySelector('img[data-testid="theme-sheet-picture"]')).toBeNull()
+    expect(document.querySelector('img[src="https://example.test/broken.webp"]')).toBeNull()
+  })
+})

@@ -312,6 +312,7 @@ export function ThemeSheet({
   primary,
   onUninstall,
   warning,
+  pictures,
 }: {
   theme: Theme | null
   alertDesign: Design | null
@@ -335,8 +336,18 @@ export function ThemeSheet({
   onUninstall?: () => void
   /** Notice shown above the preview (for example, why a Store pack was removed). */
   warning?: string | null
+  /** A Store pack not on this PC yet: its own pictures per scene key. Its artwork only
+      arrives with the install, so drawing the scene would show it without its background. */
+  pictures?: Readonly<Record<string, string>> | undefined
 }) {
   const [view, setView] = useState<string>('')
+  // A picture that fails to load falls back to drawing the scene.
+  const [failedPics, setFailedPics] = useState<ReadonlySet<string>>(() => new Set())
+  const pictureFor = (key: string) => {
+    const url = pictures?.[key]
+    return url && !failedPics.has(url) ? url : null
+  }
+  const dropPicture = (url: string) => setFailedPics((s) => new Set(s).add(url))
   // The big preview first; then, once the dialog has opened, one thumbnail per frame so
   // no single frame has to draw five scenes.
   const [thumbs, setThumbs] = useState(0)
@@ -443,6 +454,16 @@ export function ThemeSheet({
         <div className="overflow-hidden rounded-[12px] border border-line">
           {current === '__alert' ? (
             <DesignStage alert={alert} loop autoplay label={`${theme.name} alert preview`} />
+          ) : pictureFor(current) ? (
+            <img
+              key={current}
+              data-testid="theme-sheet-picture"
+              src={pictureFor(current)!}
+              onError={() => dropPicture(pictureFor(current)!)}
+              alt={`${theme.name}, ${views.find((v) => v.key === current)?.label ?? current}`}
+              draggable={false}
+              className="block aspect-video w-full object-cover"
+            />
           ) : (
             <ScenePreview key={current} design={theme} sceneKey={current} live />
           )}
@@ -513,6 +534,15 @@ export function ThemeSheet({
                   <span className="grid aspect-video place-items-center bg-[radial-gradient(circle_at_50%_40%,var(--color-accent-soft),var(--color-surface-3))] text-accent-text">
                     <Lightning size={22} weight="fill" />
                   </span>
+                ) : pictureFor(v.key) ? (
+                  <img
+                    src={pictureFor(v.key)!}
+                    onError={() => dropPicture(pictureFor(v.key)!)}
+                    alt=""
+                    loading="lazy"
+                    draggable={false}
+                    className="block aspect-video w-full object-cover"
+                  />
                 ) : i < thumbs ? (
                   <ScenePreview design={theme} sceneKey={v.key} />
                 ) : null}

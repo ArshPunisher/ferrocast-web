@@ -8,10 +8,8 @@ import { useEffect, useMemo, useState, type FocusEvent, type ReactNode } from 'r
 import {
   ArrowClockwise,
   ArrowCounterClockwise,
-  DeviceMobile,
   DownloadSimple,
   MagnifyingGlass,
-  Sparkle,
   Storefront,
   Trash,
   Warning,
@@ -62,36 +60,6 @@ function bundleText(e: LibraryEntry): string {
   return `${e.scenes} scene${e.scenes === 1 ? '' : 's'}${e.alerts ? ' + alerts' : ''}`
 }
 
-/** The chips on a thumbnail: Animated and Vertical. */
-function Chips({ entry }: { entry: LibraryEntry }) {
-  const animated = entry.pills.includes('animated')
-  return (
-    <>
-      {/* Small and in the corner: the scenes count is on the line under the title. */}
-      <span className="absolute top-2.5 right-2.5 flex gap-1.5">
-        {animated && (
-          <span
-            className="inline-flex h-6 items-center gap-1 rounded-full px-2 text-[12.5px] font-semibold"
-            style={{ background: 'rgb(0 0 0 / 0.55)', color: '#f5f7fa' }}
-          >
-            <Sparkle size={12} weight="fill" />
-            Animated
-          </span>
-        )}
-        {entry.vertical && (
-          <span
-            className="inline-flex h-6 items-center gap-1 rounded-full px-2 text-[12.5px] font-semibold"
-            style={{ background: 'rgb(0 0 0 / 0.55)', color: '#f5f7fa' }}
-          >
-            <DeviceMobile size={12} />
-            Vertical
-          </span>
-        )}
-      </span>
-    </>
-  )
-}
-
 /**
  * Last resort, for a theme with neither a design nor a picture to draw (a Store pack the Store
  * has not described yet): its own colours and its name.
@@ -114,7 +82,6 @@ function Poster({ entry }: { entry: LibraryEntry }) {
       >
         {entry.name}
       </span>
-      <Chips entry={entry} />
     </div>
   )
 }
@@ -128,18 +95,15 @@ function SceneStill({ entry, live }: { entry: LibraryEntry; live: boolean }) {
       className="relative aspect-video w-full overflow-hidden bg-surface-2"
     >
       <ScenePreview design={entry.design} live={live} lazy className="absolute inset-0" />
-      <Chips entry={entry} />
     </div>
   )
 }
 
 /** A Store pack's own preview picture; if it can't load, the drawn thumbnail stands in. */
 function StoreShot({
-  entry,
   item,
   fallback,
 }: {
-  entry: LibraryEntry
   item: StoreItem
   fallback: ReactNode
 }) {
@@ -160,9 +124,28 @@ function StoreShot({
         onError={() => setBad(true)}
         className="absolute inset-0 h-full w-full object-cover"
       />
-      <Chips entry={entry} />
     </div>
   )
+}
+
+/** The theme sheet; a Store pack not installed yet shows its own pictures, with its artwork. */
+function SheetWithPictures({
+  item,
+  ...props
+}: { item: StoreItem | null } & Omit<Parameters<typeof ThemeSheet>[0], 'pictures'>) {
+  return item ? <PicturedSheet item={item} {...props} /> : <ThemeSheet {...props} />
+}
+
+function PicturedSheet({
+  item,
+  ...props
+}: { item: StoreItem } & Omit<Parameters<typeof ThemeSheet>[0], 'pictures'>) {
+  const pictures = useStorePictures(item)
+  const byKey = useMemo(
+    () => Object.fromEntries(shotsFor(pictures, 'landscape').map((s) => [s.key, s.url])),
+    [pictures],
+  )
+  return <ThemeSheet {...props} pictures={byKey} />
 }
 
 function Card({
@@ -193,7 +176,16 @@ function Card({
   const undo = undoOf(entry, lastUndo)
   const badges = badgeOf(entry)
   const genre = entry.pills.find((p) => p !== 'animated' && p !== 'vertical')
-  const meta = [genre ? PILL_LABEL[genre] : null, bundleText(entry)].filter(Boolean).join(' · ')
+  // Animated and Vertical are words in this line, not chips on the artwork: chips covered
+  // the theme's own title text.
+  const meta = [
+    genre ? PILL_LABEL[genre] : null,
+    entry.pills.includes('animated') ? 'Animated' : null,
+    entry.vertical ? 'Vertical' : null,
+    bundleText(entry),
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <article
       aria-labelledby={titleId}
@@ -209,15 +201,14 @@ function Card({
         tabIndex={-1}
         aria-hidden="true"
       >
-        {entry.store && !(hovered && entry.design) ? (
+        {entry.store && !(hovered && entry.design && entry.local) ? (
           <StoreShot
-            entry={entry}
             item={entry.store}
             fallback={<SceneStill entry={entry} live={false} />}
           />
         ) : (
           // The one card that plays is the one the pointer is on; the rest are stills.
-          <SceneStill entry={entry} live={hovered && !!entry.design} />
+          <SceneStill entry={entry} live={hovered && !!entry.design && entry.local} />
         )}
       </button>
       <div className="flex flex-col gap-1.5 px-3.5 pt-3">
@@ -772,7 +763,8 @@ export function ThemesLibrary({
           onClose={() => setOpenKey(null)}
         />
       ) : (
-        <ThemeSheet
+        <SheetWithPictures
+          item={sheetEntry?.store && !sheetEntry.local ? sheetEntry.store : null}
           key={`sheet-${sheetEntry?.key ?? 'none'}`}
           theme={sheetEntry?.design ?? null}
           alertDesign={

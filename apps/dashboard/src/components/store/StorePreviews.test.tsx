@@ -76,6 +76,19 @@ describe('Store card and detail pictures', () => {
     expect(host.querySelectorAll('img')).toHaveLength(1)
   })
 
+  it('the card shows Starting soon even when the alert picture is listed first', async () => {
+    const item = await catalogItem('aurora-pulse', [
+      asset('aurora-pulse-landscape-alert.webp'),
+      asset('aurora-pulse-vertical-starting_soon.webp'),
+      asset('aurora-pulse-landscape-brb.webp'),
+      asset('aurora-pulse-landscape-starting_soon.webp'),
+    ])
+    const host = await render(<StoreCardPreview item={item} />)
+    expect(host.querySelector('img')!.getAttribute('src')).toContain(
+      '/aurora-pulse-landscape-starting_soon.webp?',
+    )
+  })
+
   it('demo mode requests no picture: the in-browser engine has no HTTP asset route', async () => {
     const item = await catalogItem('aurora-pulse', [asset('landscape-starting_soon.webp')])
     useLive.setState({ conn: { client, mode: 'demo' } as never })
