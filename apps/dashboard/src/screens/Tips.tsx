@@ -589,10 +589,11 @@ export function Tips() {
         if (avail > 0 && avail < 620) {
           const targetW = 780
           const s = avail / targetW
-          inner.style.width = `${targetW}px`
-          inner.style.transform = `scale(${s})`
+          const height = `${Math.ceil(inner.scrollHeight * s)}px`
+          if (inner.style.width !== `${targetW}px`) inner.style.width = `${targetW}px`
+          if (inner.style.transform !== `scale(${s})`) inner.style.transform = `scale(${s})`
           inner.style.transformOrigin = 'top left'
-          box.style.height = `${Math.ceil(inner.scrollHeight * s)}px`
+          if (box.style.height !== height) box.style.height = height
           return
         }
       }
@@ -603,10 +604,22 @@ export function Tips() {
     }
     apply()
     if (typeof ResizeObserver !== 'function') return
-    const ro = new ResizeObserver(apply)
+    // A frame later: resizing what is observed inside the callback is a "ResizeObserver loop"
+    // in WebKit, which slower machines report as an error.
+    let raf = 0
+    const ro = new ResizeObserver(() => {
+      if (raf) return
+      raf = requestAnimationFrame(() => {
+        raf = 0
+        apply()
+      })
+    })
     ro.observe(box)
     ro.observe(inner)
-    return () => ro.disconnect()
+    return () => {
+      if (raf) cancelAnimationFrame(raf)
+      ro.disconnect()
+    }
   }, [previewMode, page, saved, brand, draft, goal, inspectorOpen])
 
   // Bottom sheet swipe-to-dismiss on <= 900px.
