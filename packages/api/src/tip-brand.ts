@@ -63,8 +63,8 @@ export interface TipGoalInput {
 }
 
 export const TIP_BRAND_LIMITS = {
-  avatarBytes: 1_000_000,
-  bannerBytes: 3_000_000,
+  avatarBytes: 10_000_000,
+  bannerBytes: 10_000_000,
   avatarSize: [512, 512],
   bannerSize: [1500, 500],
   imagesPerDay: 30,
@@ -79,8 +79,8 @@ export const TIP_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as cons
 /** The free tip page's look (what the page shows without branding). */
 export const DEFAULT_TIP_COLOURS: TipColours = {
   accent: '#3461f5',
-  background: '#0c0e12',
-  text: '#eef0f4',
+  background: '#f3f4f7',
+  text: '#151821',
 }
 
 // ── Colours (mirrors the relay) ──────────────────────────────────────────────────────
@@ -184,14 +184,14 @@ export function tipPalette(c: TipColours | null): {
 } {
   if (!c)
     return {
-      bg: '#0c0e12',
-      glow: '#1b2a5c',
-      fg: '#eef0f4',
-      muted: '#9aa3b2',
+      bg: '#f3f4f7',
+      glow: '#eaf0ff',
+      fg: '#151821',
+      muted: '#5f6775',
       accent: '#3461f5',
       onAccent: '#ffffff',
-      surface: '#151a24',
-      line: '#263047',
+      surface: '#ffffff',
+      line: '#e4e6eb',
     }
   const { colours } = fixTipColours(c)
   const bg = rgb(colours.background)

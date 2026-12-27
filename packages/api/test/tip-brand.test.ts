@@ -82,13 +82,14 @@ describe('goal and image checks', () => {
     expect(tipImageProblem('avatar', { type: 'image/gif', size: 10 })).toContain(
       'PNG, JPEG or WebP',
     )
-    expect(tipImageProblem('avatar', { type: 'image/png', size: 1_000_001 })).toBe(
-      'Avatars can be up to 1 MB.',
+    expect(tipImageProblem('avatar', { type: 'image/png', size: 10_000_001 })).toBe(
+      'Avatars can be up to 10 MB.',
     )
-    expect(tipImageProblem('banner', { type: 'image/jpeg', size: 3_000_001 })).toBe(
-      'Banners can be up to 3 MB.',
+    expect(tipImageProblem('banner', { type: 'image/jpeg', size: 10_000_001 })).toBe(
+      'Banners can be up to 10 MB.',
     )
     expect(tipImageProblem('banner', { type: 'image/webp', size: 2_000 })).toBeNull()
+    expect(tipImageProblem('avatar', { type: 'image/jpeg', size: 10_000_000 })).toBeNull()
   })
 })
 
@@ -144,9 +145,9 @@ describe('the demo engine', () => {
     const { api } = setup(true)
     const gif = new Blob(['GIF89a'], { type: 'image/gif' })
     expect((await fails(api.uploadImage('avatar', gif))).status).toBe(415)
-    const big = new Blob([new Uint8Array(1_000_001)], { type: 'image/png' })
+    const big = new Blob([new Uint8Array(10_000_001)], { type: 'image/png' })
     const e = await fails(api.uploadImage('avatar', big))
-    expect([e.status, e.message]).toEqual([413, 'Avatars can be up to 1 MB.'])
+    expect([e.status, e.message]).toEqual([413, 'Avatars can be up to 10 MB.'])
     const lie = new Blob(['not an image at all'], { type: 'image/png' })
     expect((await fails(api.uploadImage('banner', lie))).status).toBe(415)
     const ok = await api.uploadImage('avatar', new Blob([PNG], { type: 'image/png' }))
