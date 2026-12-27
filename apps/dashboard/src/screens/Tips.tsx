@@ -751,7 +751,9 @@ export function Tips() {
       // is in place, bring the field into view inside it if needed.
       requestAnimationFrame(() => {
         target.focus({ preventScroll: true })
-        window.setTimeout(() => target.scrollIntoView({ block: 'nearest' }), 320)
+        window.setTimeout(() => {
+          if (target.isConnected) target.scrollIntoView?.({ block: 'nearest' })
+        }, 320)
       })
     }
   }
