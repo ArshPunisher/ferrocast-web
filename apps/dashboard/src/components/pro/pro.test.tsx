@@ -931,5 +931,14 @@ describe('ProSettings interactions', () => {
       },
     })
     await waitFor(() => !!m!.host.querySelector('[data-testid="pro-welcome"]'), 'welcome shown')
+    const card = m!.host.querySelector('[data-testid="pro-welcome"]')!
+    expect(card.className).toContain('bg-surface-1')
+    expect(card.querySelector('button[aria-label="Hide this"]')?.className).toContain('size-11')
+    const links = [...card.querySelectorAll('ul a')]
+    expect(links).toHaveLength(3)
+    for (const link of links) {
+      expect(link.className).toContain('w-full')
+      expect(link.className).toContain('min-h-[44px]')
+    }
   })
 })

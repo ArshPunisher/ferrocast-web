@@ -230,4 +230,63 @@ describe('Home live viewer and monotonic peak cards', () => {
     expect(statValue(host, 'Peak')).toBe('0')
     await waitFor(() => statsSpy.mock.calls.length >= 2)
   })
+
+  it('uses neutral surfaces and narrow-only 44px touch targets on Home controls and stats', async () => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0, setupDone: true })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    vi.spyOn(client, 'sessionStats').mockResolvedValue({
+      live: false,
+      started_at: null,
+      messages: 0,
+      follows: 4,
+      subs: 2,
+      tips: [],
+      bits: 500,
+      peak_viewers: 0,
+      viewers: {},
+    })
+    const status = await client.status()
+    useLive.setState({
+      conn: { mode: 'local', client, socket: () => null } as never,
+      connectors: status.connectors,
+      status: { ...status, live: { twitch: false, youtube: false, kick: false } },
+      viewers: {},
+      resyncs: 0,
+      peakViewers: 0,
+      streamStartedAt: null,
+    })
+
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(<Home />)
+    })
+    await waitFor(() => statValue(host, 'Follows') === '4')
+
+    const findButton = (name: string) =>
+      [...host.querySelectorAll('button')].find(
+        (b) => b.textContent?.includes(name) || b.getAttribute('aria-label') === name,
+      )
+
+    expect(findButton('Start show')?.className).toMatch(/max-md:w-full!/)
+    expect(findButton('Start show')?.className).toMatch(/max-md:h-11!/)
+    expect(findButton('Test alert')?.className).toMatch(/max-md:h-11!/)
+    expect(findButton('Pause alerts')?.className).toMatch(/max-md:h-11!/)
+    expect(findButton('Copy overlay URL')?.className).toMatch(/max-md:size-11!/)
+
+    const recapLink = host.querySelector('a[aria-label="Stream recap"]')
+    expect(recapLink?.className).toMatch(/max-md:size-11/)
+    const allEventsLink = host.querySelector('a[href="#/chat?tab=events"]')
+    expect(allEventsLink?.className).toMatch(/max-md:min-h-11/)
+
+    const tiles = [...host.querySelectorAll('dl > div')]
+    expect(tiles).toHaveLength(6)
+    for (const tile of tiles) {
+      expect(tile.className).toContain('bg-surface-2')
+      expect((tile as HTMLElement).style.background).toBe('')
+      const icon = tile.querySelector('dt svg')
+      expect(icon?.getAttribute('class')).toContain('text-text-3')
+    }
+  })
 })

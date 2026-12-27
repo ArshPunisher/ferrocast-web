@@ -89,4 +89,24 @@ describe('QueuePanel empty/playing transition (Problem 6)', () => {
     expect(host.textContent).toContain('Playing now')
     expect(host.textContent).not.toContain('Nothing playing')
   })
+
+  it('reserves height and hides large empty-state artwork on narrow screens', async () => {
+    useLive.setState({
+      conn: { client: { request: vi.fn(async () => undefined) } } as never,
+      queue: { paused: false, muted: false, playing: null, waiting: [] },
+    })
+
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => root!.render(<QueuePanel />))
+
+    const slot = host.querySelector('.max-md\\:h-\\[108px\\]')
+    expect(slot).not.toBeNull()
+    const heading = host.querySelector('h3')
+    expect(heading?.textContent).toBe('Nothing playing')
+    expect(host.querySelector('h3 + div')?.className).toContain('max-md:hidden')
+    const headerButtons = [...host.querySelectorAll('header button')]
+    expect(headerButtons.some((b) => b.className.includes('max-md:h-11!'))).toBe(true)
+    expect(headerButtons.some((b) => b.className.includes('max-md:size-11!'))).toBe(true)
+  })
 })

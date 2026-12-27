@@ -15,6 +15,7 @@ test.describe('Problem 6: Home Alert queue empty state never overlaps Playing no
       const queueRegion = page.locator('section[aria-labelledby="queue-title"]')
       await expect(queueRegion).toBeVisible()
       await expect(queueRegion.getByText('Nothing playing')).toBeVisible()
+      const idleBox = (await queueRegion.boundingBox())!
 
       // Watch mutations inside Alert queue to catch simultaneous Nothing playing + Playing now overlap.
       await page.evaluate(() => {
@@ -36,6 +37,10 @@ test.describe('Problem 6: Home Alert queue empty state never overlaps Playing no
 
       await expect(queueRegion.getByText('Playing now')).toBeVisible({ timeout: 5000 })
       await expect(queueRegion.getByText('Nothing playing')).toBeHidden()
+      if (vp.width <= 760) {
+        const playingBox = (await queueRegion.boundingBox())!
+        expect(Math.abs(playingBox.height - idleBox.height)).toBeLessThanOrEqual(1)
+      }
 
       const overlapped = await page.evaluate(() => {
         ;(window as unknown as { __queueObserver?: MutationObserver }).__queueObserver?.disconnect()

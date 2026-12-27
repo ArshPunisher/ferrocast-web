@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { CaretDown, Lightning, Pause, Play, SkipForward, Trash, X } from '@phosphor-icons/react'
+import { useContext, useEffect, useState } from 'react'
+import { AnimatePresence, MotionConfigContext, motion, useReducedMotion } from 'motion/react'
+import { Bell, CaretDown, Lightning, Pause, Play, SkipForward, Trash, X } from '@phosphor-icons/react'
 import {
   KIND_LABEL,
   PLATFORM_LABEL,
@@ -10,28 +10,45 @@ import {
   type RenderedAlert,
   type TtsPending,
 } from '@ferrocast/api'
-import { Button, Dialog, EmptyState, IconButton, PlatformMark, cx } from '@ferrocast/ui'
+import { Button, Dialog, IconButton, PlatformMark, SparkMark, cx } from '@ferrocast/ui'
 import { useAction, useClient } from '../lib/hooks'
 import { useLive } from '../lib/store'
 import { Menu } from './Menu'
+
+function useMotionReduced(): boolean {
+  const osReduce = useReducedMotion()
+  const config = useContext(MotionConfigContext)
+  return config.reducedMotion === 'always' || Boolean(osReduce)
+}
 
 /** "Test alert" with every kind, two clicks from anywhere it appears. */
 export function TestAlertMenu({
   size = 'md',
   variant = 'secondary',
+  className,
+  buttonClassName,
 }: {
   size?: 'sm' | 'md'
   variant?: 'secondary' | 'primary'
+  className?: string | undefined
+  buttonClassName?: string | undefined
 }) {
   const client = useClient()
   const { run } = useAction()
   return (
     <Menu
       label="Test an alert"
+      {...(className ? { className } : {})}
       trigger={(p) => (
-        <Button {...p} size={size} variant={variant} icon={<Lightning size={16} weight="fill" />}>
+        <Button
+          {...p}
+          size={size}
+          variant={variant}
+          {...(buttonClassName ? { className: buttonClassName } : {})}
+          icon={<Lightning size={16} weight="fill" />}
+        >
           Test alert
-          <CaretDown size={13} className="-mr-1 opacity-70" />
+          <CaretDown size={13} className="-mr-1 opacity-70 max-md:mr-0" />
         </Button>
       )}
       items={TESTABLE.map((k) => {
@@ -57,7 +74,7 @@ export function TestAlertMenu({
 }
 
 function Progress({ alert, startedAt }: { alert: RenderedAlert; startedAt: number }) {
-  const reduce = useReducedMotion()
+  const reduce = useMotionReduced()
   const elapsed = Math.min(Math.max(Date.now() - startedAt, 0), alert.duration_ms)
   const left = alert.duration_ms - elapsed
   const [go, setGo] = useState(false)
@@ -83,7 +100,7 @@ export function QueuePanel({ className }: { className?: string }) {
   const queue = useLive((s) => s.queue)
   const setQueue = useLive((s) => s.setQueue)
   const { run, busy } = useAction()
-  const reduce = useReducedMotion()
+  const reduce = useMotionReduced()
   const act = (key: string, fn: () => Promise<import('@ferrocast/api').Queue>, success?: string) =>
     void run(
       key,
@@ -107,22 +124,27 @@ export function QueuePanel({ className }: { className?: string }) {
         className,
       )}
     >
-      <header className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3 sm:px-5">
-        <h2 id="queue-title" className="font-display text-[18px] font-extrabold tracking-tight">
+      <header className="flex items-center justify-between gap-2 px-4 pt-3 max-md:min-h-12 max-md:flex-nowrap max-md:pt-2.5 sm:px-5 md:flex-wrap">
+        <h2
+          id="queue-title"
+          className="min-w-0 truncate font-display text-[17px] font-extrabold tracking-tight md:text-[18px]"
+        >
           Alert queue
           {waiting.length > 0 && (
             <span className="ml-2 font-mono text-[13px] font-medium text-text-3 tabular-nums">
-              {waiting.length} waiting
+              {waiting.length}
+              <span className="max-md:sr-only"> waiting</span>
             </span>
           )}
         </h2>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           {paused ? (
             <Button
               size="sm"
               variant="primary"
               icon={<Play size={14} weight="fill" />}
               busy={busy === 'resume'}
+              className="max-md:h-11! max-md:gap-1! max-md:px-2!"
               onClick={() => act('resume', client.queueResume, 'Alerts resumed.')}
             >
               Resume
@@ -133,6 +155,7 @@ export function QueuePanel({ className }: { className?: string }) {
               variant="ghost"
               icon={<Pause size={14} weight="fill" />}
               busy={busy === 'pause'}
+              className="max-md:h-11! max-md:gap-1! max-md:px-2!"
               onClick={() =>
                 act('pause', client.queuePause, 'Alerts paused. New ones wait in line.')
               }
@@ -146,6 +169,7 @@ export function QueuePanel({ className }: { className?: string }) {
             icon={<SkipForward size={14} weight="fill" />}
             disabled={!playing}
             busy={busy === 'skip'}
+            className="max-md:h-11! max-md:gap-1! max-md:px-2!"
             onClick={() => act('skip', client.queueSkip)}
           >
             Skip
@@ -154,13 +178,14 @@ export function QueuePanel({ className }: { className?: string }) {
             size="sm"
             label="Clear waiting alerts"
             disabled={waiting.length === 0}
+            className="max-md:size-11!"
             onClick={() => setConfirmClear(true)}
           >
             <Trash size={15} />
           </IconButton>
         </div>
       </header>
-      <div className="flex flex-1 flex-col gap-3 px-4 pt-3 pb-4 sm:px-5">
+      <div className="flex flex-1 flex-col gap-3 px-4 pt-3 pb-4 max-md:pt-2 sm:px-5">
         {paused && (
           <p
             role="status"
@@ -179,64 +204,82 @@ export function QueuePanel({ className }: { className?: string }) {
               size="sm"
               variant="ghost"
               busy={busy === 'unmute'}
+              className="max-md:h-11! max-md:px-3!"
               onClick={() => act('unmute', client.queueUnmute, 'Alert sounds on.')}
             >
               Unmute
             </Button>
           </p>
         )}
-        <AnimatePresence mode="wait" initial={false}>
-          {playing ? (
-            <motion.div
-              key={playing.alert.alert_id}
-              initial={reduce ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6, transition: { duration: 0.15 } }}
-              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="rounded-[12px] border border-accent-line bg-accent-soft p-3.5"
-              aria-live="polite"
-            >
-              <div className="flex items-center gap-2 text-[13px] font-semibold text-accent-text">
-                <span>Playing now</span>
-                <PlatformMark platform={playing.alert.platform} size={12} />
-                {playing.alert.test && <span className="text-text-3">test</span>}
-              </div>
-              <p
-                className="mt-1.5 line-clamp-2 font-display text-[18px] font-semibold tracking-tight break-words text-text"
-                title={playing.alert.title}
+        <div className="max-md:h-[108px]">
+          <AnimatePresence mode="wait" initial={false}>
+            {playing ? (
+              <motion.div
+                key={playing.alert.alert_id}
+                initial={reduce ? false : { opacity: 0, y: 10, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={
+                  reduce
+                    ? { opacity: 0, transition: { duration: 0 } }
+                    : { opacity: 0, y: -6, transition: { duration: 0.15 } }
+                }
+                transition={{ duration: reduce ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] }}
+                className="rounded-[12px] border border-accent-line bg-accent-soft p-3.5 max-md:flex max-md:h-full max-md:flex-col max-md:border-line-strong max-md:bg-surface-2 max-md:p-3"
+                aria-live="polite"
               >
-                {playing.alert.title}
-              </p>
-              {playing.alert.body && (
+                <div className="flex items-center gap-2 text-[13px] font-semibold text-accent-text max-md:text-molten-text">
+                  <span>Playing now</span>
+                  <PlatformMark platform={playing.alert.platform} size={12} />
+                  {playing.alert.test && <span className="text-text-3">test</span>}
+                </div>
                 <p
-                  className="mt-0.5 line-clamp-2 text-[14px] break-words text-text-2"
-                  title={playing.alert.body}
+                  className={cx(
+                    'mt-1.5 line-clamp-2 font-display text-[18px] font-semibold tracking-tight break-words text-text max-md:mt-1 max-md:text-[16px] max-md:leading-snug',
+                    playing.alert.body && 'max-md:line-clamp-1',
+                  )}
+                  title={playing.alert.title}
                 >
-                  {playing.alert.body}
+                  {playing.alert.title}
                 </p>
-              )}
-              <div className="mt-3">
-                <Progress
-                  key={playing.alert.alert_id}
-                  alert={playing.alert}
-                  startedAt={playing.started_at}
-                />
-              </div>
-            </motion.div>
-          ) : (
-            <motion.div
-              key="idle"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0, transition: { duration: 0.12 } }}
-              transition={{ duration: 0.16 }}
-            >
-              <EmptyState compact title="Nothing playing">
-                Alerts show up here while they play on your overlays.
-              </EmptyState>
-            </motion.div>
-          )}
-        </AnimatePresence>
+                {playing.alert.body && (
+                  <p
+                    className="mt-0.5 line-clamp-2 text-[14px] break-words text-text-2 max-md:line-clamp-1 max-md:text-[13.5px] max-md:leading-snug"
+                    title={playing.alert.body}
+                  >
+                    {playing.alert.body}
+                  </p>
+                )}
+                <div className="mt-3 max-md:mt-auto max-md:pt-2">
+                  <Progress
+                    key={playing.alert.alert_id}
+                    alert={playing.alert}
+                    startedAt={playing.started_at}
+                  />
+                </div>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="idle"
+                initial={reduce ? false : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.12 } }}
+                transition={{ duration: reduce ? 0 : 0.16 }}
+                className="max-md:flex max-md:h-full max-md:items-center max-md:justify-center max-md:rounded-[12px] max-md:border max-md:border-line max-md:bg-inset max-md:px-4"
+              >
+                <div className="flex flex-col items-center gap-2 py-6 text-center max-md:flex-row max-md:gap-2 max-md:py-0">
+                  <SparkMark size={52} className="max-md:hidden" />
+                  <Bell size={18} className="shrink-0 text-text-3 md:hidden" aria-hidden="true" />
+                  <h3 className="font-display text-base font-semibold tracking-tight text-text max-md:font-sans max-md:text-sm max-md:font-medium max-md:text-text-3">
+                    Nothing playing
+                  </h3>
+                  <div className="max-w-[42ch] text-sm leading-relaxed text-text-3 max-md:hidden">
+                    Alerts show up here while they play on your overlays.
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
         {waiting.length > 0 && (
           <ol aria-label="Waiting alerts" className="flex flex-col gap-1">
             <AnimatePresence initial={false}>
@@ -244,9 +287,9 @@ export function QueuePanel({ className }: { className?: string }) {
                 <motion.li
                   key={w.alert.alert_id}
                   layout={!reduce}
-                  initial={reduce ? { opacity: 0 } : { opacity: 0, x: -6 }}
+                  initial={reduce ? false : { opacity: 0, x: -6 }}
                   animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, transition: { duration: 0.12 } }}
+                  exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.12 } }}
                   className="group flex items-center gap-2.5 rounded-control px-2 py-1.5 hover:bg-surface-2"
                 >
                   <PlatformMark platform={w.alert.platform} size={13} />
@@ -262,7 +305,7 @@ export function QueuePanel({ className }: { className?: string }) {
                   <IconButton
                     size="sm"
                     label={`Remove “${w.alert.title}” from the queue`}
-                    className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+                    className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-md:size-11! max-md:opacity-100 [@media(hover:none)]:opacity-100"
                     onClick={() =>
                       act(`rm-${w.alert.alert_id}`, () => client.queueRemove(w.alert.alert_id))
                     }
@@ -310,7 +353,7 @@ export function TtsApprovals() {
   const tts = useLive((s) => s.tts)
   const setTts = useLive((s) => s.setTts)
   const { run } = useAction()
-  const reduce = useReducedMotion()
+  const reduce = useMotionReduced()
   if (tts.length === 0) return null
   const decide = (t: TtsPending, ok: boolean) => {
     setTts(useLive.getState().tts.filter((x) => x.id !== t.id))
@@ -334,7 +377,7 @@ export function TtsApprovals() {
             <motion.li
               key={t.id}
               layout={!reduce}
-              exit={{ opacity: 0, transition: { duration: 0.12 } }}
+              exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.12 } }}
               className="flex flex-col gap-2 rounded-[12px] border border-line bg-surface-2 p-3 sm:flex-row sm:items-center"
             >
               <div className="min-w-0 flex-1">
@@ -347,10 +390,20 @@ export function TtsApprovals() {
                 </p>
               </div>
               <div className="flex shrink-0 gap-2">
-                <Button size="sm" variant="ghost" onClick={() => decide(t, false)}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="max-md:h-11! max-md:flex-1"
+                  onClick={() => decide(t, false)}
+                >
                   Skip
                 </Button>
-                <Button size="sm" variant="primary" onClick={() => decide(t, true)}>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  className="max-md:h-11! max-md:flex-1"
+                  onClick={() => decide(t, true)}
+                >
                   Read it
                 </Button>
               </div>

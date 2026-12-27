@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   ChartLineUp,
   CopySimple,
@@ -13,7 +13,7 @@ import {
   type Icon,
 } from '@phosphor-icons/react'
 import { formatCount, formatMoney, type Actor, type SessionStats } from '@ferrocast/api'
-import { Button, EmptyState, IconButton, Skeleton, copyText, toast } from '@ferrocast/ui'
+import { Button, EmptyState, IconButton, Skeleton, copyText, cx, toast } from '@ferrocast/ui'
 import { LoadError, Panel } from '../components/Panel'
 import { EventRow } from '../components/EventRow'
 import { QueuePanel, TestAlertMenu, TtsApprovals } from '../components/alerts-live'
@@ -75,7 +75,7 @@ function Stats({ stats, now }: { stats: SessionStats | null; now: number }) {
       {!stats ? (
         <div className="grid grid-cols-2 gap-2" aria-busy="true">
           {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-16" />
+            <Skeleton key={i} className="h-[74px] md:h-16" />
           ))}
         </div>
       ) : (
@@ -83,11 +83,19 @@ function Stats({ stats, now }: { stats: SessionStats | null; now: number }) {
           {tiles.map(([k, v, TileIcon, tone]) => (
             <div
               key={k}
-              className="rounded-[12px] px-3 py-2.5"
-              style={{ background: `color-mix(in srgb, ${tone} 9%, var(--fc-surface-2))` }}
+              style={{ '--tile-tone': tone } as CSSProperties}
+              className="rounded-[12px] bg-surface-2 px-3 py-2.5 max-md:border max-md:border-line md:bg-[color-mix(in_srgb,var(--tile-tone)_9%,var(--fc-surface-2))]"
             >
-              <dt className="flex items-center gap-1.5 text-[14px] font-semibold text-text-2">
-                <TileIcon size={16} weight="fill" style={{ color: tone }} aria-hidden />
+              <dt className="flex items-center gap-1.5 text-[13.5px] font-semibold text-text-2 md:text-[14px]">
+                <TileIcon
+                  size={16}
+                  weight="fill"
+                  className={cx(
+                    'shrink-0 md:text-[var(--tile-tone)]',
+                    k === 'Watching now' && stats.live ? 'text-molten-text' : 'text-text-3',
+                  )}
+                  aria-hidden
+                />
                 {k}
               </dt>
               <dd
@@ -180,50 +188,59 @@ export function Home() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="flex flex-col gap-3 md:gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="font-display text-[26px] font-extrabold tracking-[-0.03em] text-text sm:text-3xl">
             {stats.data?.live ? 'You’re live' : 'Ready when you are'}
           </h1>
         </div>
-        {/* Wraps (a phone gets two short rows): a row that scrolled sideways cut "Pause alerts" at the edge (S18 B7). */}
-        <div className="flex flex-wrap gap-2">
-          <StartShowButton />
-          <TestAlertMenu variant="primary" />
-          <Button
-            icon={paused ? <Play size={16} weight="fill" /> : <Pause size={16} weight="fill" />}
-            busy={busy === 'pause'}
-            onClick={() =>
-              void run(
-                'pause',
-                async () => {
-                  const q = paused ? await client.queueResume() : await client.queuePause()
-                  setQueue(q)
-                  return q
-                },
-                { success: paused ? 'Alerts resumed.' : 'Alerts paused.' },
-              )
-            }
-          >
-            {paused ? 'Resume alerts' : 'Pause alerts'}
-          </Button>
-          {/* Less used: icons, named on hover (Skip lives in the alert queue). */}
-          <IconButton
-            variant="secondary"
-            label="Copy overlay URL"
-            disabled={!main}
-            onClick={() => void copyUrl()}
-          >
-            <CopySimple size={18} />
-          </IconButton>
-          <a
-            href={href({ name: 'recap' })}
-            aria-label="Stream recap"
-            title="Stream recap"
-            className="fc-press inline-flex size-10 shrink-0 items-center justify-center rounded-control border border-line-strong bg-surface-3 text-text hover:border-text-3 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
-          >
-            <ChartLineUp size={18} />
-          </a>
+        <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
+          <div className="max-md:w-full md:contents">
+            <StartShowButton />
+          </div>
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_44px_44px] items-center gap-1.5 max-md:w-full md:contents">
+            <TestAlertMenu
+              variant="primary"
+              className="max-md:w-full max-md:min-w-0"
+              buttonClassName="max-md:h-11! max-md:w-full! max-md:gap-1! max-md:px-1.5! max-md:text-[13.5px]! max-md:border! max-md:border-line-strong! max-md:bg-surface-1! max-md:text-text! max-md:shadow-none! max-md:hover:bg-surface-2!"
+            />
+            <Button
+              icon={paused ? <Play size={15} weight="fill" /> : <Pause size={15} weight="fill" />}
+              busy={busy === 'pause'}
+              className="max-md:h-11! max-md:w-full! max-md:min-w-0 max-md:gap-1! max-md:px-1.5! max-md:text-[13.5px]! max-md:border! max-md:border-line-strong! max-md:bg-surface-1! max-md:text-text! max-md:hover:bg-surface-2!"
+              onClick={() =>
+                void run(
+                  'pause',
+                  async () => {
+                    const q = paused ? await client.queueResume() : await client.queuePause()
+                    setQueue(q)
+                    return q
+                  },
+                  { success: paused ? 'Alerts resumed.' : 'Alerts paused.' },
+                )
+              }
+            >
+              {paused ? 'Resume alerts' : 'Pause alerts'}
+            </Button>
+            {/* Less used: icons, named on hover (Skip lives in the alert queue). */}
+            <IconButton
+              variant="secondary"
+              label="Copy overlay URL"
+              disabled={!main}
+              className="max-md:size-11! max-md:border! max-md:border-line-strong! max-md:bg-surface-1! max-md:text-icon! max-md:hover:bg-surface-2! max-md:hover:text-text!"
+              onClick={() => void copyUrl()}
+            >
+              <CopySimple size={18} />
+            </IconButton>
+            <a
+              href={href({ name: 'recap' })}
+              aria-label="Stream recap"
+              title="Stream recap"
+              className="fc-press inline-flex size-10 shrink-0 items-center justify-center rounded-control border border-line-strong bg-surface-3 text-text hover:border-text-3 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none max-md:size-11 max-md:bg-surface-1 max-md:text-icon max-md:hover:bg-surface-2 max-md:hover:text-text"
+            >
+              <ChartLineUp size={18} />
+            </a>
+          </div>
         </div>
       </div>
 
@@ -252,14 +269,14 @@ export function Home() {
           actions={
             <a
               href={href({ name: 'chat', tab: 'events' })}
-              className="rounded-control px-2 py-1 text-[14.5px] font-semibold text-accent-text hover:bg-surface-2"
+              className="rounded-control px-2 py-1 text-[14.5px] font-semibold text-accent-text hover:bg-surface-2 max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-2.5 max-md:text-molten-text"
             >
               All events
             </a>
           }
         >
           {feed.length === 0 ? (
-            <EmptyState compact title="No events yet">
+            <EmptyState compact title="No events yet" className="max-md:[&>div]:hidden">
               Follows, subs, tips and raids land here. Hover one to replay it or see why it didn’t
               alert.
             </EmptyState>
@@ -279,7 +296,7 @@ export function Home() {
           actions={
             <a
               href={href({ name: 'chat' })}
-              className="rounded-control px-2 py-1 text-[14.5px] font-semibold text-accent-text hover:bg-surface-2"
+              className="rounded-control px-2 py-1 text-[14.5px] font-semibold text-accent-text hover:bg-surface-2 max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-2.5 max-md:text-molten-text"
             >
               Open chat
             </a>
@@ -293,7 +310,7 @@ export function Home() {
               label="Latest chat"
             >
               {peek.length === 0 ? (
-                <EmptyState compact title="Chat is quiet">
+                <EmptyState compact title="Chat is quiet" className="max-md:[&>div]:hidden">
                   Messages from Twitch, YouTube and Kick appear here together.
                 </EmptyState>
               ) : (

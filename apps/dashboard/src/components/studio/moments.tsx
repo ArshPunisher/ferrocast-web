@@ -82,7 +82,7 @@ export function DontMissLane() {
         {lane.map((i) => (
           <li
             key={i.id}
-            className="relative flex w-64 max-w-full shrink-0 flex-col gap-1 rounded-control border border-accent-line bg-accent-soft px-3 py-2.5 pr-9"
+            className="relative flex w-full shrink-0 flex-col gap-1 rounded-control sm:w-64 sm:max-w-full border border-accent-line bg-accent-soft px-3 py-2.5 pr-9"
           >
             <span className="text-[13.5px] font-semibold text-accent-text">
               {KIND[i.kind] ?? 'Moment'} · {relativeTime(i.at, now)}
