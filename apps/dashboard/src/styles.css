@@ -346,6 +346,12 @@ input[type='range'] {
 .fc-unlock::backdrop {
   background: var(--fc-backdrop);
 }
+@media (prefers-reduced-motion: no-preference) {
+  /* Fades in with the card instead of popping on. */
+  .fc-unlock[open]::backdrop {
+    animation: fc-fade 200ms ease-out;
+  }
+}
 
 /* The sound picker's little level meter while a preview plays. */
 .fc-eq i {
@@ -996,6 +1002,11 @@ body[data-scene-drag] iframe {
 @media (prefers-reduced-motion: no-preference) {
   .fc-golive-modal[open] {
     animation: fc-golive-modal-in 190ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* The dim fades in with the dialog instead of popping on. */
+  .fc-golive-modal[open]::backdrop {
+    animation: fc-fade 190ms ease-out;
   }
 }
 

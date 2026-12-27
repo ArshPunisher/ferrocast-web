@@ -439,6 +439,8 @@ export function PlatformsQualityModal({
               : '.fc-om-pane-r [role="radio"][aria-checked="true"], .fc-om-pane-r button:not([disabled]), .fc-om-pane-l [data-select-platform], button:not([disabled])',
           ) ?? dialog
         preferred.focus({ preventScroll: true })
+        // WebKit may still scroll the sliding dialog to the focused control.
+        dialog.scrollTop = 0
       })
     } else if (!open && wasOpenRef.current) {
       wasOpenRef.current = false

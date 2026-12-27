@@ -53,6 +53,39 @@ const RAISE_TOASTS = 'fc:raise-toasts'
  * - the notifications are put above the new backdrop, so a toast already showing is not left
  *   dimmed and unclickable behind it.
  */
+/**
+ * Runs a focus move, then tries again on the next frames while focus is still
+ * nowhere (on the page body). WebKit ignores focus() while a new stylesheet
+ * loads (a screen's code fetched in the background), which lost keyboard
+ * focus when a dialog opened or closed at that moment.
+ */
+function focusWithRetry(move: () => void, tries = 10) {
+  move()
+  if (tries <= 0 || typeof requestAnimationFrame !== 'function') return
+  if (document.activeElement && document.activeElement !== document.body) return
+  requestAnimationFrame(() => {
+    if (document.activeElement && document.activeElement !== document.body) return
+    focusWithRetry(move, tries - 1)
+  })
+}
+
+/**
+ * The last element that had focus. A field with React's autoFocus inside a
+ * dialog that is about to open can knock focus to the page body first (WebKit,
+ * while a stylesheet loads); the dialog then returns focus here instead.
+ */
+let lastFocused: HTMLElement | null = null
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'focusin',
+    (e) => {
+      if (e.target instanceof HTMLElement && !e.target.closest('dialog[open]'))
+        lastFocused = e.target
+    },
+    true,
+  )
+}
+
 function useModalLifecycle(
   ref: RefObject<HTMLDialogElement | null>,
   open: boolean,
@@ -64,18 +97,28 @@ function useModalLifecycle(
     const o = opener.current
     opener.current = null
     shown.current = false
-    if (o && o.isConnected) o.focus({ preventScroll: true })
+    if (o && o.isConnected)
+      focusWithRetry(() => {
+        if (o.isConnected) o.focus({ preventScroll: true })
+      })
   }
   useEffect(() => {
     const d = ref.current
     if (!d) return
     if (open && !d.open) {
       const a = document.activeElement
-      opener.current = a instanceof HTMLElement && a !== document.body ? a : null
+      opener.current =
+        a instanceof HTMLElement && a !== document.body
+          ? a
+          : lastFocused?.isConnected
+            ? lastFocused
+            : null
       shown.current = true
       d.showModal()
       window.dispatchEvent(new Event(RAISE_TOASTS))
-      focusInside(d)
+      focusWithRetry(() => {
+        if (d.open) focusInside(d)
+      })
     }
     if (!open && d.open) {
       d.close()
@@ -149,7 +192,7 @@ export function Dialog({
   // nothing is ringed.
   useModalLifecycle(ref, open, (d) => {
     const field = d.querySelector<HTMLElement>('[data-autofocus]')
-    if (field) field.focus()
+    if (field) field.focus({ preventScroll: true })
     else panel.current?.focus({ preventScroll: true })
   })
   useEffect(() => (open ? lockPageScroll() : undefined), [open])
@@ -336,7 +379,9 @@ export function ConfirmDialog({
   const titleId = useId()
   usePreviewHole(panel, open)
   // The safe button first: Enter keeps it, as a slip shouldn't remove anything.
-  useModalLifecycle(ref, open, (d) => d.querySelector<HTMLButtonElement>('[data-cancel]')?.focus())
+  useModalLifecycle(ref, open, (d) =>
+    d.querySelector<HTMLButtonElement>('[data-cancel]')?.focus({ preventScroll: true }),
+  )
   useEffect(() => (open ? lockPageScroll() : undefined), [open])
   useEffect(() => {
     const d = ref.current
@@ -435,7 +480,7 @@ export function Sheet({ open, onClose, title, tools, children, footer }: SheetPr
   // As Dialog: a marked field, else the panel (no ring on its first button).
   useModalLifecycle(ref, open, (d) => {
     const field = d.querySelector<HTMLElement>('[data-autofocus]')
-    if (field) field.focus()
+    if (field) field.focus({ preventScroll: true })
     else panel.current?.focus({ preventScroll: true })
   })
   useEffect(() => {
@@ -1034,12 +1079,24 @@ export function Toaster() {
     const el = ref.current
     if (!el || typeof el.showPopover !== 'function') return
     try {
+      // With none left, stay open until the last one has faded out (see
+      // onExitComplete); hiding now would cut its exit short.
+      if (!list.length) return
       if (el.matches(':popover-open')) el.hidePopover()
-      if (list.length) el.showPopover()
+      el.showPopover()
     } catch {
       // Not supported here: it stays a fixed layer under dialogs, as before.
     }
   }, [list])
+  const hideWhenEmpty = () => {
+    const el = ref.current
+    if (!el || typeof el.hidePopover !== 'function' || currentToasts().length) return
+    try {
+      if (el.matches(':popover-open')) el.hidePopover()
+    } catch {
+      // Not supported here.
+    }
+  }
   // A dialog opened while a toast shows would sit above it: bring the toasts back on top.
   useEffect(() => {
     const raise = () => {
@@ -1248,7 +1305,7 @@ export function Toaster() {
       aria-label="Notifications"
       className="pointer-events-none fixed inset-x-0 top-auto bottom-[calc(0.75rem+max(env(safe-area-inset-bottom,0px),var(--fc-bottomnav,0px))+var(--fc-statusbar,0px)+var(--fc-toast-offset,0px)+var(--fc-toast-avoid,0px))] z-[70] m-0 flex h-fit w-full flex-col items-stretch gap-2 overflow-visible border-0 bg-transparent px-3 py-0 text-inherit sm:top-auto sm:right-[calc(max(1rem,env(safe-area-inset-right,0px))+min(var(--fc-drawer,0px),max(0px,100vw-25rem)))] sm:bottom-[calc(1rem+max(env(safe-area-inset-bottom,0px),var(--fc-bottomnav,0px))+var(--fc-statusbar,0px)+var(--fc-toast-offset,0px)+var(--fc-toast-avoid,0px))] sm:left-auto sm:w-[min(24rem,calc(100vw-2rem-min(var(--fc-drawer,0px),max(0px,100vw-25rem))))] sm:items-end sm:px-0"
     >
-      <AnimatePresence initial={false}>
+      <AnimatePresence initial={false} onExitComplete={hideWhenEmpty}>
         {ordered.map((t, index) => (
           <ToastCard
             key={t.key ?? t.id}

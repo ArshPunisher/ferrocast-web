@@ -292,7 +292,7 @@ function BanList() {
               <motion.li
                 key={`${b.platform}-${b.user_id}`}
                 layout={!reduce}
-                exit={{ opacity: 0, transition: { duration: 0.12 } }}
+                exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.12 } }}
                 className="flex items-center gap-3 rounded-control px-2 py-2.5 hover:bg-surface-2"
               >
                 <PlatformMark platform={b.platform} size={15} />

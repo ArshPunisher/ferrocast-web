@@ -40,6 +40,8 @@ import {
   notifyPreviewOverlays,
   toast,
   usePreviewHole,
+  currentToasts,
+  dismissToast,
 } from '@ferrocast/ui'
 import {
   accountIsPro,
@@ -1107,6 +1109,12 @@ function MoreSheet({
 
   usePreviewHole(panelRef, { active: open, deps: [open] })
   useEffect(() => (open ? lockPageScroll() : undefined), [open])
+  // A short "saved" note would sit over the sheet's last row: clear the
+  // routine ones when the menu opens (warnings and errors stay).
+  useEffect(() => {
+    if (!open) return
+    for (const t of currentToasts()) if (t.tone === 'ok' || t.tone === 'info') dismissToast(t.id)
+  }, [open])
 
   const clearPendingAnim = useCallback(() => {
     if (rafRef.current) {
@@ -1152,9 +1160,11 @@ function MoreSheet({
       if (e.target === panel && e.propertyName === 'transform') complete()
     }
     panel.addEventListener('transitionend', onEnd)
-    panel.style.transition = 'transform 180ms cubic-bezier(0.32, 0.72, 0, 1)'
+    // Same exit as the Tips sheet: it speeds up as it leaves, and the dim
+    // fades over the same time so it never lingers after the sheet is gone.
+    panel.style.transition = 'transform 180ms cubic-bezier(0.4, 0, 1, 1)'
     panel.style.transform = 'translateY(100%)'
-    backdrop.style.transition = 'opacity 180ms ease-out'
+    backdrop.style.transition = 'opacity 180ms cubic-bezier(0.4, 0, 1, 1)'
     backdrop.style.opacity = '0'
     timerRef.current = setTimeout(complete, 220)
   }, [clearPendingAnim, finishClose])
@@ -1173,6 +1183,11 @@ function MoreSheet({
         window.dispatchEvent(new Event('fc:raise-toasts'))
       }
       panel?.focus({ preventScroll: true })
+      // WebKit scrolls the dialog to the focused panel even with preventScroll,
+      // while the panel still sits below the screen: the sheet then flew up
+      // past the top and snapped back. The dialog never scrolls (overflow
+      // clip); put it back at the top in case the engine already moved it.
+      d.scrollTop = 0
       notifyPreviewOverlays()
 
       if (panel && backdrop) {
@@ -1386,7 +1401,7 @@ function MoreSheet({
       onClick={(e) => {
         if (e.target === dialogRef.current) animateClose()
       }}
-      className="fc-dialog m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-transparent p-0 text-text backdrop:bg-transparent"
+      className="fc-dialog m-0 h-dvh max-h-none w-screen max-w-none overflow-clip bg-transparent p-0 text-text backdrop:bg-transparent"
     >
       {open && (
         <div className="relative flex h-full w-full items-end justify-center">
