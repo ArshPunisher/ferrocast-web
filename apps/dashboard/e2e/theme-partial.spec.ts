@@ -246,7 +246,8 @@ test.describe('partial theme import (Group D)', () => {
     await useDialog.getByRole('button', { name: 'Next' }).click()
     await useDialog.getByRole('button', { name: 'Make 1 overlay' }).click()
     await expect(page).toHaveURL(/#\/overlays\//)
-    await expect(page.getByText('Ending (Forge)')).toBeVisible()
+    // The heading, not the "now shows" toast, which can still be up.
+    await expect(page.getByRole('heading', { name: 'Ending (Forge)' })).toBeVisible()
 
     // Switch back to Designs and test "One part" mode adding a widget into an existing overlay.
     await page.evaluate(() => (location.hash = '#/designs/themes'))
