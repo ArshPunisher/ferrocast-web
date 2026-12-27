@@ -23,6 +23,17 @@ vi.mock('motion/react', async () => {
       }) => createElement('div', { role, className }, children as never),
       span: ({ children, className }: { children?: unknown; className?: string }) =>
         createElement('span', { className }, children as never),
+      button: ({
+        children,
+        className,
+        onClick,
+        type,
+      }: {
+        children?: unknown
+        className?: string
+        onClick?: () => void
+        type?: 'button'
+      }) => createElement('button', { className, onClick, type }, children as never),
     },
   }
 })
@@ -287,5 +298,232 @@ describe('Shell --fc-top and --fc-banners measurement', () => {
     expect(col().className).toContain('transition-[padding]')
 
     window.location.hash = ''
+  })
+})
+
+describe('Shell mobile More bottom sheet', () => {
+  const origShowModal = HTMLDialogElement.prototype.showModal
+  const origClose = HTMLDialogElement.prototype.close
+  const origMatchMedia = window.matchMedia
+  const origScrollTo = window.scrollTo
+
+  beforeEach(() => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    document.documentElement.dataset.reduceMotion = 'true'
+    window.scrollTo = (() => {}) as typeof window.scrollTo
+    window.matchMedia = ((q: string) => ({
+      matches: q.includes('max-width') && !q.includes('min-width') ? true : false,
+      media: q,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+      onchange: null,
+    })) as typeof window.matchMedia
+    ;(globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+      this.open = true
+    }
+    HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+      this.open = false
+    }
+    window.location.hash = '#/chat'
+  })
+
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    document.body.innerHTML = ''
+    delete document.documentElement.dataset.reduceMotion
+    window.location.hash = ''
+    window.matchMedia = origMatchMedia
+    window.scrollTo = origScrollTo
+    HTMLDialogElement.prototype.showModal = origShowModal
+    HTMLDialogElement.prototype.close = origClose
+    useLive.setState({ conn: null, notices: [], status: null, remote: null })
+    vi.restoreAllMocks()
+  })
+
+  function setupDemoShell(opts?: { updateReady?: boolean }) {
+    const client = {
+      request: vi.fn(async () => null),
+      may: vi.fn(() => true),
+      settings: vi.fn(async () => ({ theme: 'dark' })),
+      account: vi.fn(async () => ({
+        state: 'signed_in',
+        account: { name: 'Ari Test', handle: '@ari', avatar_url: null },
+        pro: { active: true, tier: 'pro' },
+      })),
+      proStatus: vi.fn(async () => ({ active: true, features: { history: true } })),
+      updates: vi.fn(async () => ({
+        current: '2.0.0',
+        latest: opts?.updateReady ? '2.1.0' : '2.0.0',
+        channel: 'stable',
+        blocked_while_live: false,
+        notes_url: null,
+        notes: opts?.updateReady ? 'New features' : null,
+        can_install: true,
+        checked_at: 1,
+      })),
+    }
+    useLive.setState({
+      conn: { client, mode: 'local' } as never,
+      notices: [],
+      // The Update item reads the store, not client.updates().
+      update: opts?.updateReady
+        ? {
+            current: '2.0.0',
+            latest: '2.1.0',
+            channel: 'stable',
+            blocked_while_live: false,
+            notes_url: null,
+            can_install: true,
+          }
+        : null,
+    })
+    return client
+  }
+
+  it('opens a slim bottom sheet with 3-column tiles, divided utility rows, no close X, and restores focus', async () => {
+    setupDemoShell()
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <Shell demo={false}>
+          <div>Child</div>
+        </Shell>,
+      )
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    const moreBtn = host.querySelector<HTMLButtonElement>('nav[aria-label="Main"] button')!
+    expect(moreBtn).not.toBeNull()
+    expect(moreBtn.textContent).toContain('More')
+
+    await act(async () => {
+      moreBtn.click()
+    })
+
+    const dialog = host.querySelector<HTMLDialogElement>('dialog[aria-label="More"]')!
+    expect(dialog.open).toBe(true)
+    expect(dialog.querySelector('[data-sheet-handle]')).not.toBeNull()
+    expect(dialog.querySelector('h2')?.textContent).toBe('More')
+    expect(dialog.querySelector('button[aria-label="Close"]')).toBeNull()
+
+    const grid = dialog.querySelector('nav[aria-label="More"] > div.grid')!
+    expect(grid.className).toContain('grid-cols-3')
+    const tiles = [...grid.querySelectorAll('a')]
+    expect(tiles.length).toBeGreaterThan(2)
+    expect(tiles[0]!.className).toContain('h-[76px]')
+    expect(tiles[0]!.className).toContain('rounded-[14px]')
+
+    // Visit an item that lives in More (Settings) so the active tile highlights without a left border.
+    await act(async () => {
+      window.location.hash = '#/settings'
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    await act(async () => {
+      moreBtn.click()
+    })
+    const activeTile = dialog.querySelector<HTMLAnchorElement>('a[aria-current="page"]')!
+    expect(activeTile).not.toBeNull()
+    expect(activeTile.className).not.toContain('border-l')
+
+    const group = dialog.querySelector('div.divide-y')!
+    expect(group).not.toBeNull()
+    const themeSwitch = group.querySelector<HTMLButtonElement>('button[role="switch"]')!
+    expect(themeSwitch.textContent).toContain('Dark theme')
+    expect(themeSwitch.className).toContain('min-h-12')
+
+    const panel = dialog.querySelector<HTMLDivElement>('[tabindex="-1"]')!
+    expect(document.activeElement).toBe(panel)
+
+    // Cancel (Escape) closes and restores focus to More button.
+    const focusSpy = vi.spyOn(moreBtn, 'focus')
+    await act(async () => {
+      dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+    })
+    expect(dialog.open).toBe(false)
+    expect(focusSpy).toHaveBeenCalled()
+  })
+
+  it('traps Tab inside the More sheet and closes More before opening Update', async () => {
+    setupDemoShell({ updateReady: true })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <Shell demo={false}>
+          <div>Child</div>
+        </Shell>,
+      )
+    })
+
+    const moreBtn = host.querySelector<HTMLButtonElement>('nav[aria-label="Main"] button')!
+    await act(async () => {
+      moreBtn.click()
+    })
+    // The app's own update fetch goes through the stubbed request (null): set the store after it.
+    await act(async () => {
+      await Promise.resolve()
+      useLive.setState({
+        update: {
+          current: '2.0.0',
+          latest: '2.1.0',
+          channel: 'stable',
+          blocked_while_live: false,
+          notes_url: null,
+          can_install: true,
+        },
+      })
+    })
+
+    const dialog = host.querySelector<HTMLDialogElement>('dialog[aria-label="More"]')!
+    const focusables = [
+      ...dialog.querySelectorAll<HTMLElement>(
+        'a[href], button:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      ),
+    ].filter((el) => el.getAttribute('tabindex') !== '-1')
+    expect(focusables.length).toBeGreaterThan(1)
+
+    const first = focusables[0]!
+    const last = focusables[focusables.length - 1]!
+    last.focus()
+    expect(document.activeElement).toBe(last)
+
+    await act(async () => {
+      dialog.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }),
+      )
+    })
+    expect(document.activeElement).toBe(first)
+
+    await act(async () => {
+      dialog.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Tab',
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+    })
+    expect(document.activeElement).toBe(last)
+
+    const updateBtn = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      /update/i.test(b.textContent ?? ''),
+    )
+    expect(updateBtn).toBeDefined()
+    await act(async () => {
+      updateBtn!.click()
+    })
+    expect(dialog.open).toBe(false)
   })
 })

@@ -1,5 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { motion, useReducedMotion } from 'motion/react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
+import { MotionConfigContext, motion, useReducedMotion } from 'motion/react'
 import {
   ArrowSquareOut,
   Bell,
@@ -23,9 +32,19 @@ import {
   Sun,
   UsersThree,
 } from '@phosphor-icons/react'
-import { Dialog, LogoMark, Wordmark, cx, toast } from '@ferrocast/ui'
+import {
+  LogoMark,
+  Wordmark,
+  cx,
+  lockPageScroll,
+  notifyPreviewOverlays,
+  toast,
+  usePreviewHole,
+} from '@ferrocast/ui'
 import {
   accountIsPro,
+  accountName,
+  accountPlanLine,
   describeError,
   cloudScreenAllowed,
   proPanelState,
@@ -471,6 +490,12 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
   const flush = useIsFlush()
   const { theme, pref: themePref, setPref: setThemePref, toggle: toggleTheme } = useTheme()
   const [more, setMore] = useState(false)
+  const moreBtnRef = useRef<HTMLButtonElement>(null)
+  const moreInstantRef = useRef(false)
+  const closeMoreInstant = useCallback((restoreFocus = false) => {
+    moreInstantRef.current = restoreFocus
+    setMore(false)
+  }, [])
   const alerts = route.name === 'alerts'
   const [folded, flipNav] = useNavFold(alerts)
   const studio = route.name === 'studio'
@@ -482,7 +507,7 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
 
   const firstRoute = useRef(true)
   useEffect(() => {
-    setMore(false)
+    closeMoreInstant(false)
     if (firstRoute.current) {
       firstRoute.current = false
       return
@@ -490,7 +515,7 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
     // Move focus to the new screen so keyboard and screen-reader users land in it.
     document.getElementById('main')?.focus({ preventScroll: true })
     window.scrollTo({ top: 0 })
-  }, [route.name])
+  }, [route.name, closeMoreInstant])
 
   const isActive = (i: NavItem) => i.match.includes(route.name)
   // Pro entries show only when their panel would (no nagging): a failed check hides them.
@@ -805,9 +830,11 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
           })}
           <li>
             <button
+              ref={moreBtnRef}
               type="button"
               onClick={() => setMore(true)}
               aria-haspopup="dialog"
+              aria-expanded={more}
               className={cx(
                 'flex h-full w-full flex-col items-center justify-center gap-1 text-[13px] font-medium',
                 [
@@ -853,41 +880,555 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
       {!remote && <ProUnlock pro={proView} />}
       <UpdateDialogHost />
 
-      <Dialog open={more} onClose={() => setMore(false)} title="More" size="sm">
-        <nav aria-label="More" className="flex flex-col gap-1 pb-2">
-          {nav
-            .filter((i) => !main.includes(i.route.name))
-            .map((i) => (
-              <NavLink
-                key={i.label}
-                item={i}
-                active={isActive(i)}
-                onNavigate={() => setMore(false)}
-              />
-            ))}
-          {isPro && proView && (
-            <div className="mt-1">
-              <AccountChip pro={proView} />
-            </div>
-          )}
-          <UpdateNavItem roomy onOpen={() => setMore(false)} />
-          <OpenInBrowser />
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="flex h-10 items-center gap-3 rounded-control px-3 text-sm font-medium text-text-3 hover:bg-surface-2 hover:text-text"
-          >
-            <ThemeIcon size={19} className="shrink-0 text-icon" />
-            {theme === 'dark' ? 'Light theme' : 'Dark theme'}
-          </button>
-          {demo && (
-            <div className="mt-2">
-              <DemoNote />
-            </div>
-          )}
+      <MoreSheet
+        open={more}
+        onClose={() => {
+          moreInstantRef.current = false
+          setMore(false)
+        }}
+        returnFocusRef={moreBtnRef}
+        restoreOnExternalCloseRef={moreInstantRef}
+      >
+        <nav aria-label="More" className="flex flex-col gap-3">
+          <div className="grid grid-cols-3 gap-2">
+            {nav
+              .filter((i) => !main.includes(i.route.name))
+              .map((i) => {
+                const Icon = i.icon
+                const active = isActive(i)
+                return (
+                  <a
+                    key={i.label}
+                    href={href(i.route)}
+                    draggable={false}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => closeMoreInstant(active)}
+                    className={cx(
+                      'fc-press flex h-[76px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-[14px] px-2 text-center transition-colors duration-150',
+                      'focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none',
+                      active
+                        ? 'bg-[color-mix(in_srgb,var(--fc-accent)_16%,transparent)] font-bold text-[var(--fc-molten-text)]'
+                        : 'bg-surface-2 font-semibold text-text-2 hover:bg-surface-3 hover:text-text',
+                    )}
+                  >
+                    <Icon
+                      size={22}
+                      weight={active ? 'fill' : 'regular'}
+                      aria-hidden="true"
+                      className={cx(
+                        'shrink-0',
+                        active ? 'text-[var(--fc-molten-text)]' : 'text-icon',
+                      )}
+                    />
+                    <span className="max-w-full truncate text-[12.5px] leading-tight">
+                      {i.label}
+                    </span>
+                  </a>
+                )
+              })}
+          </div>
+
+          <UpdateNavItem roomy onOpen={() => closeMoreInstant(false)} />
+
+          <div className="overflow-hidden rounded-[14px] border border-line bg-surface-2 divide-y divide-line">
+            {browser.open && (
+              <button
+                type="button"
+                disabled={browser.busy}
+                onClick={() => {
+                  closeMoreInstant(true)
+                  browser.open?.()
+                }}
+                className="fc-press flex min-h-12 w-full items-center gap-3 px-3.5 text-left text-[14.5px] font-medium text-text-2 transition-colors hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none disabled:opacity-60"
+              >
+                <ArrowSquareOut size={19} aria-hidden="true" className="shrink-0 text-icon" />
+                <span className="min-w-0 flex-1 truncate">Open in browser</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={theme === 'dark'}
+              onClick={toggleTheme}
+              className="fc-press flex min-h-12 w-full items-center justify-between gap-3 px-3.5 text-left text-[14.5px] font-medium text-text-2 transition-colors hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none"
+            >
+              <span className="flex min-w-0 items-center gap-3">
+                <ThemeIcon size={19} aria-hidden="true" className="shrink-0 text-icon" />
+                <span className="truncate">Dark theme</span>
+              </span>
+              <span
+                aria-hidden="true"
+                className={cx(
+                  'relative h-6 w-10 shrink-0 rounded-full border transition-colors duration-200',
+                  theme === 'dark' ? 'border-arc bg-arc' : 'border-transparent bg-line-strong',
+                )}
+              >
+                <span
+                  className={cx(
+                    'absolute top-[3px] left-[3px] size-4 rounded-full bg-white shadow-sm transition-transform duration-200 ease-[var(--fc-ease-out)]',
+                    theme === 'dark' ? 'translate-x-4' : 'translate-x-0',
+                  )}
+                />
+              </span>
+            </button>
+            {showAccount && account?.state === 'signed_in' ? (
+              <a
+                href={href({ name: 'account' })}
+                draggable={false}
+                data-testid={isPro ? 'pro-account' : undefined}
+                onClick={() => closeMoreInstant(route.name === 'account')}
+                className="fc-press flex min-h-12 w-full items-center gap-3 px-3.5 py-2 text-left transition-colors hover:bg-surface-3 focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none"
+              >
+                <AccountAvatar
+                  view={account}
+                  pro={isPro}
+                  size={32}
+                  gap={isPro ? 'var(--fc-surface-2)' : undefined}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14.5px] leading-tight font-semibold text-text">
+                    {accountName(account.account)}
+                  </span>
+                  <span className="mt-0.5 flex items-center gap-1 text-[12.5px] leading-tight text-text-3">
+                    {isPro && (
+                      <SealCheck
+                        size={13}
+                        weight="fill"
+                        className="shrink-0 text-accent-text"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="truncate">
+                      {isPro
+                        ? proView?.active
+                          ? proPlanLine(proView)
+                          : account.pro?.active
+                            ? accountPlanLine(account)
+                            : 'Pro'
+                        : 'Free plan'}
+                    </span>
+                  </span>
+                </span>
+              </a>
+            ) : (
+              isPro &&
+              proView && (
+                <MoreProAccountRow pro={proView} onNavigate={() => closeMoreInstant(false)} />
+              )
+            )}
+          </div>
+
+          {demo && <DemoNote />}
         </nav>
-      </Dialog>
+      </MoreSheet>
     </div>
+  )
+}
+
+function MoreProAccountRow({ pro, onNavigate }: { pro: ProView; onNavigate: () => void }) {
+  const connectors = useLive((s) => s.connectors)
+  const name =
+    connectors?.twitch.account?.name ??
+    connectors?.youtube.account?.name ??
+    connectors?.kick.account?.name ??
+    'Your channel'
+  const initials = accountInitials(name)
+  return (
+    <a
+      href={href({ name: 'settings', section: 'pro' })}
+      draggable={false}
+      onClick={onNavigate}
+      data-testid="pro-account"
+      className="fc-press flex min-h-12 w-full items-center gap-3 px-3.5 py-2 text-left transition-colors hover:bg-surface-3 focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none"
+    >
+      <span
+        aria-hidden="true"
+        className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-3 font-display text-[13px] font-bold text-text"
+      >
+        {initials}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[14.5px] leading-tight font-semibold text-text">
+          {name}
+        </span>
+        <span className="mt-0.5 flex items-center gap-1 text-[12.5px] leading-tight text-text-3">
+          <SealCheck
+            size={13}
+            weight="fill"
+            className="shrink-0 text-accent-text"
+            aria-hidden="true"
+          />
+          <span className="truncate">{proPlanLine(pro)}</span>
+        </span>
+      </span>
+    </a>
+  )
+}
+
+const MORE_SWIPE_PX = 70
+const MORE_FLICK_VELOCITY = 0.45
+
+function useSheetReducedMotion(): boolean {
+  const osReduce = useReducedMotion()
+  const config = useContext(MotionConfigContext)
+  if (config.reducedMotion === 'always') return true
+  if (typeof document !== 'undefined' && document.documentElement.dataset.reduceMotion === 'true') {
+    return true
+  }
+  return Boolean(osReduce)
+}
+
+function MoreSheet({
+  open,
+  onClose,
+  returnFocusRef,
+  restoreOnExternalCloseRef,
+  children,
+}: {
+  open: boolean
+  onClose: () => void
+  returnFocusRef: RefObject<HTMLButtonElement | null>
+  restoreOnExternalCloseRef: RefObject<boolean>
+  children: ReactNode
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const backdropRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const reduce = useSheetReducedMotion()
+  const reduceRef = useRef(reduce)
+  reduceRef.current = reduce
+
+  const closingRef = useRef(false)
+  const suppressClickRef = useRef(false)
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const rafRef = useRef(0)
+
+  usePreviewHole(panelRef, { active: open, deps: [open] })
+  useEffect(() => (open ? lockPageScroll() : undefined), [open])
+
+  const clearPendingAnim = useCallback(() => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current)
+      rafRef.current = 0
+    }
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+  }, [])
+
+  const finishClose = useCallback(
+    (restoreFocus: boolean) => {
+      clearPendingAnim()
+      closingRef.current = false
+      const d = dialogRef.current
+      if (d?.open) d.close()
+      onClose()
+      if (restoreFocus) returnFocusRef.current?.focus({ preventScroll: true })
+    },
+    [clearPendingAnim, onClose, returnFocusRef],
+  )
+
+  const animateClose = useCallback(() => {
+    if (closingRef.current) return
+    closingRef.current = true
+    clearPendingAnim()
+    const panel = panelRef.current
+    const backdrop = backdropRef.current
+    if (reduceRef.current || !panel || !backdrop) {
+      finishClose(true)
+      return
+    }
+    let done = false
+    const complete = () => {
+      if (done) return
+      done = true
+      panel.removeEventListener('transitionend', onEnd)
+      finishClose(true)
+    }
+    const onEnd = (e: TransitionEvent) => {
+      if (e.target === panel && e.propertyName === 'transform') complete()
+    }
+    panel.addEventListener('transitionend', onEnd)
+    panel.style.transition = 'transform 180ms cubic-bezier(0.32, 0.72, 0, 1)'
+    panel.style.transform = 'translateY(100%)'
+    backdrop.style.transition = 'opacity 180ms ease-out'
+    backdrop.style.opacity = '0'
+    timerRef.current = setTimeout(complete, 220)
+  }, [clearPendingAnim, finishClose])
+
+  useLayoutEffect(() => {
+    const d = dialogRef.current
+    const panel = panelRef.current
+    const backdrop = backdropRef.current
+    if (!d) return
+
+    if (open) {
+      clearPendingAnim()
+      closingRef.current = false
+      if (!d.open) {
+        d.showModal()
+        window.dispatchEvent(new Event('fc:raise-toasts'))
+      }
+      panel?.focus({ preventScroll: true })
+      notifyPreviewOverlays()
+
+      if (panel && backdrop) {
+        if (reduceRef.current || typeof requestAnimationFrame !== 'function') {
+          panel.style.transition = ''
+          panel.style.transform = 'translateY(0px)'
+          backdrop.style.transition = ''
+          backdrop.style.opacity = '1'
+        } else {
+          panel.style.transition = 'none'
+          panel.style.transform = 'translateY(100%)'
+          backdrop.style.transition = 'none'
+          backdrop.style.opacity = '0'
+          void panel.offsetHeight
+          rafRef.current = requestAnimationFrame(() => {
+            rafRef.current = 0
+            panel.style.transition = 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)'
+            panel.style.transform = 'translateY(0px)'
+            backdrop.style.transition = 'opacity 280ms ease-out'
+            backdrop.style.opacity = '1'
+            timerRef.current = setTimeout(() => {
+              timerRef.current = null
+              notifyPreviewOverlays()
+            }, 300)
+          })
+        }
+      }
+    } else {
+      clearPendingAnim()
+      closingRef.current = false
+      if (d.open) {
+        d.close()
+        if (restoreOnExternalCloseRef.current) {
+          returnFocusRef.current?.focus({ preventScroll: true })
+        }
+      }
+    }
+  }, [open, clearPendingAnim, returnFocusRef, restoreOnExternalCloseRef])
+
+  useEffect(() => clearPendingAnim, [clearPendingAnim])
+
+  useEffect(() => {
+    const d = dialogRef.current
+    if (!d) return
+    const onCancel = (e: Event) => {
+      e.preventDefault()
+      animateClose()
+    }
+    d.addEventListener('cancel', onCancel)
+    return () => d.removeEventListener('cancel', onCancel)
+  }, [animateClose])
+
+  const dragCleanupRef = useRef<(() => void) | null>(null)
+  useEffect(() => () => dragCleanupRef.current?.(), [])
+
+  const onPanelPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    if (closingRef.current) return
+    const panel = panelRef.current
+    const backdrop = backdropRef.current
+    if (!panel || !backdrop) return
+
+    const fromHandle = Boolean((e.target as HTMLElement).closest('[data-sheet-handle]'))
+    if (!fromHandle && bodyRef.current && bodyRef.current.scrollTop > 0) return
+
+    dragCleanupRef.current?.()
+    const st = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      lastY: e.clientY,
+      lastTime: performance.now(),
+      vy: 0,
+      offset: 0,
+      active: false,
+      fromHandle,
+    }
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancelDrag)
+      dragCleanupRef.current = null
+    }
+
+    const springBack = () => {
+      if (reduceRef.current) {
+        panel.style.transition = ''
+        panel.style.transform = 'translateY(0px)'
+        backdrop.style.transition = ''
+        backdrop.style.opacity = '1'
+        return
+      }
+      panel.style.transition = 'transform 280ms cubic-bezier(0.34, 1.24, 0.64, 1)'
+      panel.style.transform = 'translateY(0px)'
+      backdrop.style.transition = 'opacity 240ms ease-out'
+      backdrop.style.opacity = '1'
+    }
+
+    const onMove = (m: PointerEvent) => {
+      if (m.pointerId !== st.pointerId || closingRef.current) return
+      const dx = m.clientX - st.startX
+      const dy = m.clientY - st.startY
+      if (!st.active) {
+        if (!st.fromHandle && bodyRef.current && bodyRef.current.scrollTop > 0) {
+          cleanup()
+          return
+        }
+        if (dy < -6 || Math.abs(dx) > Math.abs(dy) + 6) {
+          cleanup()
+          return
+        }
+        if (dy <= 6 || dy <= Math.abs(dx)) return
+        st.active = true
+        panel.style.transition = 'none'
+        backdrop.style.transition = 'none'
+        try {
+          panel.setPointerCapture?.(m.pointerId)
+        } catch {
+          // Synthetic pointer events in tests may have no active pointer id.
+        }
+      }
+      if (m.cancelable) m.preventDefault()
+      const now = performance.now()
+      const dt = now - st.lastTime
+      if (dt > 0) {
+        const instVy = (m.clientY - st.lastY) / dt
+        st.vy = st.vy * 0.4 + instVy * 0.6
+        st.lastY = m.clientY
+        st.lastTime = now
+      }
+      const offset = Math.max(0, m.clientY - st.startY - 6)
+      st.offset = offset
+      panel.style.transform = `translateY(${offset}px)`
+      const h = panel.offsetHeight || 400
+      backdrop.style.opacity = String(Math.max(0, 1 - offset / h))
+    }
+
+    const onUp = (u: PointerEvent) => {
+      if (u.pointerId !== st.pointerId) return
+      cleanup()
+      try {
+        if (panel.hasPointerCapture?.(u.pointerId)) panel.releasePointerCapture(u.pointerId)
+      } catch {
+        // ignore
+      }
+      if (!st.active) return
+      suppressClickRef.current = true
+      setTimeout(() => {
+        suppressClickRef.current = false
+      }, 0)
+      const effectiveVy = performance.now() - st.lastTime > 100 ? 0 : st.vy
+      if (st.offset > MORE_SWIPE_PX || effectiveVy > MORE_FLICK_VELOCITY) {
+        animateClose()
+      } else {
+        springBack()
+      }
+    }
+
+    const onCancelDrag = (c: PointerEvent) => {
+      if (c.pointerId !== st.pointerId) return
+      cleanup()
+      try {
+        if (panel.hasPointerCapture?.(c.pointerId)) panel.releasePointerCapture(c.pointerId)
+      } catch {
+        // ignore
+      }
+      if (st.active) springBack()
+    }
+
+    dragCleanupRef.current = cleanup
+    window.addEventListener('pointermove', onMove, { passive: false })
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onCancelDrag)
+  }
+
+  const onDialogKeyDown = (e: React.KeyboardEvent<HTMLDialogElement>) => {
+    if (e.key !== 'Tab') return
+    const panel = panelRef.current
+    if (!panel) return
+    const hasBoxModel = document.body.getClientRects().length > 0
+    const focusables = [
+      ...panel.querySelectorAll<HTMLElement>(
+        'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      ),
+    ].filter((el) => !hasBoxModel || el.offsetParent !== null || el.getClientRects().length > 0)
+    if (focusables.length === 0) {
+      e.preventDefault()
+      panel.focus()
+      return
+    }
+    const first = focusables[0]!
+    const last = focusables[focusables.length - 1]!
+    const active = document.activeElement
+    if (e.shiftKey) {
+      if (active === first || active === panel || !panel.contains(active)) {
+        e.preventDefault()
+        last.focus()
+      }
+    } else if (active === last || active === panel || !panel.contains(active)) {
+      e.preventDefault()
+      first.focus()
+    }
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-label="More"
+      onKeyDown={onDialogKeyDown}
+      onClick={(e) => {
+        if (e.target === dialogRef.current) animateClose()
+      }}
+      className="fc-dialog m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-transparent p-0 text-text backdrop:bg-transparent"
+    >
+      {open && (
+        <div className="relative flex h-full w-full items-end justify-center">
+          <div
+            ref={backdropRef}
+            aria-hidden="true"
+            onClick={animateClose}
+            className="fixed inset-0 bg-[var(--fc-backdrop,rgb(4_5_8/0.62))]"
+          />
+          <div
+            ref={panelRef}
+            tabIndex={-1}
+            data-over-preview
+            onPointerDown={onPanelPointerDown}
+            onClickCapture={(e) => {
+              if (suppressClickRef.current) {
+                e.preventDefault()
+                e.stopPropagation()
+              }
+            }}
+            className="relative z-10 flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-[20px] border-x border-t border-line-strong bg-surface-1 shadow-pop outline-none after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-8 after:bg-surface-1"
+          >
+            <div data-sheet-handle className="shrink-0 touch-none select-none">
+              <div className="flex justify-center pt-2.5 pb-1">
+                <span aria-hidden="true" className="h-1 w-9 rounded-full bg-line-strong" />
+              </div>
+              <div className="px-4 pt-1 pb-2.5">
+                <h2 className="font-display text-[16px] leading-tight font-bold tracking-tight text-text">
+                  More
+                </h2>
+              </div>
+            </div>
+            <div
+              ref={bodyRef}
+              className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-0.5 pb-[max(16px,env(safe-area-inset-bottom))]"
+            >
+              {children}
+            </div>
+          </div>
+        </div>
+      )}
+    </dialog>
   )
 }
 
