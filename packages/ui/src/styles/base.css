@@ -78,6 +78,17 @@ html:has(.fc-dialog[open]) {
 html[data-scroll-gutter='stable'] {
   scrollbar-gutter: stable;
 }
+/* Narrow windows: bottom sheets reach the edge, and a kept scrollbar strip would sit on top of them. */
+@media (max-width: 900px) {
+  html[data-scroll-gutter='stable'],
+  html[data-scroll-lock='true'] {
+    scrollbar-gutter: auto;
+    scrollbar-width: none;
+  }
+  html[data-scroll-lock='true']::-webkit-scrollbar {
+    display: none;
+  }
+}
 .fc-dialog {
   overscroll-behavior: contain;
 }
