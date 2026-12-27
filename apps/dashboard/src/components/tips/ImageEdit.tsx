@@ -167,14 +167,40 @@ export function ImageEditButton({
     }
   }, [])
 
+  // The picture's shape, read before the crop window opens so the window
+  // appears at its final size instead of opening tall and then shrinking.
+  // `false` = not known (it opens anyway after a short wait or on an error).
+  const [cropAspect, setCropAspect] = useState<number | false | null>(null)
+
   useEffect(() => {
+    setCropAspect(null)
     if (!cropFile) {
       setObjectUrl(null)
       return
     }
     const nextUrl = URL.createObjectURL(cropFile)
     setObjectUrl(nextUrl)
+    let settled = false
+    const settle = (a: number | false) => {
+      if (settled) return
+      settled = true
+      setCropAspect(a)
+    }
+    const probe = new Image()
+    probe.onload = () =>
+      settle(
+        probe.naturalWidth > 0 && probe.naturalHeight > 0
+          ? probe.naturalWidth / probe.naturalHeight
+          : false,
+      )
+    probe.onerror = () => settle(false)
+    probe.src = nextUrl
+    const fallback = window.setTimeout(() => settle(false), 400)
     return () => {
+      settled = true
+      window.clearTimeout(fallback)
+      probe.onload = null
+      probe.onerror = null
       URL.revokeObjectURL(nextUrl)
     }
   }, [cropFile])
@@ -311,10 +337,11 @@ export function ImageEditButton({
         />
 
         <CropDialog
-          open={cropFile !== null}
+          open={cropFile !== null && cropAspect !== null}
           kind={kind}
           sourceFile={cropFile}
           objectUrl={objectUrl}
+          initialAspect={cropAspect || null}
           reduce={reduce}
           onClose={closeCrop}
           onSaved={(nextBrand) => {
@@ -519,6 +546,7 @@ function CropDialog({
   kind,
   sourceFile,
   objectUrl,
+  initialAspect,
   reduce,
   onClose,
   onSaved,
@@ -527,6 +555,7 @@ function CropDialog({
   kind: TipImageKind
   sourceFile: File | null
   objectUrl: string | null
+  initialAspect: number | null
   reduce: boolean
   onClose: () => void
   onSaved: (b: TipBrand) => void
@@ -560,6 +589,9 @@ function CropDialog({
   })
 
   const imgSizeRef = useRef<Size | null>(null)
+  // The stage takes the picture's shape, so a wide banner isn't a thin strip
+  // in a tall empty box on narrow windows.
+  const [imgAspect, setImgAspect] = useState<number | null>(null)
   const canvasSizeRef = useRef<Size>({ width: 0, height: 0 })
   const canvasRectRef = useRef<DOMRect | null>(null)
   const stageMetricsRef = useRef<StageMetrics>({ width: 0, height: 0, padLeft: 0, padTop: 0 })
@@ -714,6 +746,7 @@ function CropDialog({
     dragRef.current = { mode: 'idle' }
     gestureLastScaleRef.current = 1
     imgSizeRef.current = null
+    setImgAspect(null)
     canvasSizeRef.current = { width: 0, height: 0 }
     canvasRectRef.current = null
     stageMetricsRef.current = { width: 0, height: 0, padLeft: 0, padTop: 0 }
@@ -741,6 +774,7 @@ function CropDialog({
     const imgEl = imgElRef.current
     if (imgEl && imgEl.complete && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
       imgSizeRef.current = { width: imgEl.naturalWidth, height: imgEl.naturalHeight }
+      setImgAspect(imgEl.naturalWidth / imgEl.naturalHeight)
     }
 
     syncStageMetrics()
@@ -811,6 +845,7 @@ function CropDialog({
       return
     }
     imgSizeRef.current = { width: imgEl.naturalWidth, height: imgEl.naturalHeight }
+    setImgAspect(imgEl.naturalWidth / imgEl.naturalHeight)
     syncStageMetrics()
   }
 
@@ -853,8 +888,7 @@ function CropDialog({
 
     const target = e.target as HTMLElement | null
     const handleAttr = target?.closest<HTMLElement>('[data-handle]')?.dataset.handle as
-      | Corner
-      | undefined
+      Corner | undefined
     if (handleAttr) {
       const c = cornerPoint(boxRef.current, handleAttr)
       dragRef.current = {
@@ -1094,7 +1128,7 @@ function CropDialog({
         <div className="flex min-h-0 flex-1 flex-col">
           <div
             className={cx(
-              'flex min-h-0 shrink flex-col px-0 pt-1 sm:px-6',
+              'flex min-h-0 shrink flex-col px-0 pt-1 [container-type:inline-size] sm:px-6',
               saveError ? 'pb-0 sm:pb-3' : 'pb-0 sm:pb-5',
             )}
           >
@@ -1105,7 +1139,14 @@ function CropDialog({
               onPointerUp={handlePointerEnd}
               onPointerCancel={handlePointerEnd}
               onLostPointerCapture={handlePointerEnd}
-              className="group/stage relative h-[min(68dvh,620px)] min-h-[200px] w-full shrink touch-none overflow-hidden bg-[#24272e] p-4 select-none sm:rounded-[12px] sm:p-5"
+              style={
+                (imgAspect ?? initialAspect)
+                  ? {
+                      height: `min(68dvh, 620px, max(240px, calc(100cqw / ${imgAspect ?? initialAspect})))`,
+                    }
+                  : undefined
+              }
+              className="group/stage relative h-[min(68dvh,620px)] w-full shrink touch-none overflow-hidden bg-[#24272e] p-4 select-none sm:rounded-[12px] sm:p-5"
             >
               {!ready && <Skeleton className="absolute inset-0 rounded-none" />}
               {ready && (
@@ -1247,12 +1288,8 @@ function CropDialog({
                         )}
                       >
                         <span className="pointer-events-none absolute inset-0 drop-shadow-[0_1px_2px_rgb(0_0_0/0.85)]">
-                          <span
-                            className={cx('absolute rounded-[1px] bg-white', spec.hBar)}
-                          />
-                          <span
-                            className={cx('absolute rounded-[1px] bg-white', spec.vBar)}
-                          />
+                          <span className={cx('absolute rounded-[1px] bg-white', spec.hBar)} />
+                          <span className={cx('absolute rounded-[1px] bg-white', spec.vBar)} />
                         </span>
                       </div>
                     ))}

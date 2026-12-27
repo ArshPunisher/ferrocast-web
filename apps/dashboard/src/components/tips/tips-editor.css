@@ -53,10 +53,10 @@
   height: 120px;
 }
 
+/* Exactly the crop tool's shape (3:1) at every width, so the picture shows as it was cropped.
+   A min or max height here would change the shape and cut the crop again. */
 .fc-tip-banner-filled {
   aspect-ratio: 3 / 1;
-  min-height: 144px;
-  max-height: 232px;
 }
 
 .fc-tip-profile {
@@ -120,10 +120,6 @@
 
   .fc-tip-banner-empty {
     height: 108px;
-  }
-
-  .fc-tip-banner-filled {
-    min-height: 112px;
   }
 
   .fc-tip-profile {
@@ -273,6 +269,12 @@
     transition:
       transform 180ms cubic-bezier(0.4, 0, 1, 1),
       visibility 0s linear 180ms;
+  }
+
+  /* Ways to pay opens its long setup steps inside the sheet: start it at full
+     height so opening a provider never makes the sheet jump. */
+  .fc-tips-inspector[data-tall='true'] {
+    height: 85dvh;
   }
 
   .fc-tips-workspace[data-inspector-open='true'] .fc-tips-inspector {

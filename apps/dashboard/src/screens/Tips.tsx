@@ -652,7 +652,9 @@ export function Tips() {
       return
     }
     // Carry on down from where the finger let go, then hand back to the closed CSS state.
-    el.style.transition = 'transform 180ms cubic-bezier(0.4, 0, 1, 1)'
+    // Keep it visible until the slide ends: an inline transition replaces the
+    // CSS one, so it must carry the delayed visibility change too.
+    el.style.transition = 'transform 180ms cubic-bezier(0.4, 0, 1, 1), visibility 0s linear 180ms'
     el.style.transform = 'translateY(calc(100% + 24px))'
     closeInspector()
     window.setTimeout(() => {
@@ -745,7 +747,12 @@ export function Tips() {
     setInspectorOpen(true)
     const target = focusEl ?? (isDesktopLayout ? null : panelHeadingRef.current)
     if (target) {
-      requestAnimationFrame(() => target.focus())
+      // No scroll while the sheet slides in (WebKit would scroll the moving sheet); once it
+      // is in place, bring the field into view inside it if needed.
+      requestAnimationFrame(() => {
+        target.focus({ preventScroll: true })
+        window.setTimeout(() => target.scrollIntoView({ block: 'nearest' }), 320)
+      })
     }
   }
 
@@ -768,6 +775,7 @@ export function Tips() {
     setPageError(null)
     const first = (['handle', 'display_name', 'message'] as const).find((f) => problems[f])
     if (first) {
+      // The sheet is already open here, so focus may scroll to the field.
       ;({ handle: handleRef, display_name: nameRef, message: messageRef })[first].current?.focus()
       return
     }
@@ -1130,6 +1138,7 @@ export function Tips() {
           ref={inspectorRef}
           aria-label={panelTitle}
           inert={!inspectorOpen}
+          data-tall={activePanel === 'pay' ? 'true' : undefined}
           className="fc-tips-inspector flex min-w-0 flex-col overflow-hidden border-l border-line bg-surface-1"
         >
           {/* Sheet top (handle + title) is the swipe-down area on <= 900px; the side panel keeps its close button. */}
@@ -1704,7 +1713,9 @@ function ProviderRow({
             id={bodyId}
             initial={reduce ? { opacity: 0 } : { opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.12 } }}
+            // Closing removes the steps at once: a fade-out would leave an
+            // empty gap for a moment and then snap the rows below up.
+            exit={{ opacity: 0, transition: { duration: 0 } }}
             transition={{ duration: reduce ? 0 : 0.24, ease: EASE }}
           >
             <ProviderSetup
