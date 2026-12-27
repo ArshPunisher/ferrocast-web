@@ -1,14 +1,26 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
   ArrowSquareOut,
   CaretDown,
   Check,
   CopySimple,
+  Desktop,
+  DeviceMobile,
   EyeSlash,
   Lock,
   ShieldCheck,
   Warning,
+  X,
 } from '@phosphor-icons/react'
 import {
   ApiError,
@@ -47,28 +59,36 @@ import {
   Button,
   Dialog,
   Field,
+  IconButton,
   InfoTip,
   Input,
   Skeleton,
   Switch,
-  Textarea,
   copyText,
   cx,
+  lockPageScroll,
   toast,
   useFlash,
 } from '@ferrocast/ui'
-import { LoadError, PageHeader, Panel } from '../components/Panel'
-import { ProPanelView } from '../components/pro/ProPanel'
-import { Branding, savedColours } from '../components/tips/Branding'
+import { LoadError, PageHeader } from '../components/Panel'
+import { ProChip } from '../components/pro/ProChip'
+import { PRO_LINE } from '../components/pro/ProPanel'
+import { savedColours } from '../components/tips/Branding'
 import { GoalPage, goalPct } from '../components/tips/GoalPage'
+import { LookDock } from '../components/tips/LookDock'
 import { OwnAddress } from '../components/tips/OwnAddress'
-import { TipPreview } from '../components/tips/TipPreview'
-import { useClient, useResource } from '../lib/hooks'
+import {
+  TipPreview,
+  type TipColourHighlight,
+  type TipEditorZone,
+} from '../components/tips/TipPreview'
+import { useClient, useMediaQuery, useResource } from '../lib/hooks'
 import { useUnsavedWarning } from '../lib/unsaved'
 import { isCloud } from '../lib/boot'
 import { useLive } from '../lib/store'
 import { externalLink } from '../lib/external'
 import { href } from '../lib/router'
+import { useFlushPage, useWidePage } from '../lib/wide'
 
 // How tips work: the streamer makes their own payment page with each provider, pastes its
 // link here, points the provider's webhook at the address Ferrocast shows, and pastes that
@@ -77,8 +97,9 @@ import { href } from '../lib/router'
 
 interface Guide {
   blurb: string
-  /** What the viewer's button says on the tip page (mirrors the relay's page). */
-  button: string
+  /** What the viewer's button says on the public tip page (mirrors relay `mod.rs`). */
+  previewLabel: string
+  previewHint: string
   pageLabel: string
   pageHint: string
   pagePlaceholder: string
@@ -101,7 +122,8 @@ interface Guide {
 const GUIDES: Record<TipProviderKey, Guide> = {
   razorpay: {
     blurb: 'UPI, cards and netbanking for viewers in India.',
-    button: 'Tip with UPI or card',
+    previewLabel: 'UPI or card',
+    previewHint: 'Razorpay',
     pageLabel: 'Your Razorpay page link',
     pageHint: 'A page where viewers pick the amount, on razorpay.me, pages.razorpay.com or rzp.io.',
     pagePlaceholder: 'https://razorpay.me/@yourname',
@@ -128,7 +150,8 @@ const GUIDES: Record<TipProviderKey, Guide> = {
   },
   kofi: {
     blurb: 'Your Ko-fi page. Ko-fi takes no cut of tips.',
-    button: 'Tip on Ko-fi',
+    previewLabel: 'Ko-fi',
+    previewHint: 'Card or PayPal',
     pageLabel: 'Your Ko-fi page link',
     pageHint: 'Like ko-fi.com/yourname.',
     pagePlaceholder: 'https://ko-fi.com/yourname',
@@ -147,7 +170,8 @@ const GUIDES: Record<TipProviderKey, Guide> = {
   },
   stripe: {
     blurb: 'Cards and wallets worldwide, paid out to your bank.',
-    button: 'Tip with card',
+    previewLabel: 'Card',
+    previewHint: 'Stripe',
     pageLabel: 'Your Stripe Payment Link',
     pageHint: 'A buy.stripe.com link set to “Customers choose what to pay”.',
     pagePlaceholder: 'https://buy.stripe.com/…',
@@ -180,6 +204,8 @@ type PageDraft = { handle: string; display_name: string; message: string }
 type Problem = { message: string; hint: string | null }
 type PageField = keyof PageDraft
 type ProviderField = 'page_url' | 'secret' | 'page_id'
+type InspectorPanel = 'profile' | 'pay' | 'goal' | 'address'
+type PreviewMode = 'phone' | 'desktop'
 
 interface ProviderDraft {
   page_url: string
@@ -290,29 +316,110 @@ function providerFieldOf(message: string): ProviderField | null {
 
 const joined = (p: Problem) => (p.hint ? `${p.message} ${p.hint}` : p.message)
 
+/** Smooth crossfade+blur swap between two 16-18px icons (disabled under reduced motion). */
+function IconSwap({
+  swapped,
+  a,
+  b,
+  reduce,
+}: {
+  swapped: boolean
+  a: ReactNode
+  b: ReactNode
+  reduce: boolean | null
+}) {
+  return (
+    <span className="relative inline-grid size-[18px] shrink-0 place-items-center">
+      <span
+        aria-hidden="true"
+        className={cx(
+          'col-start-1 row-start-1 grid place-items-center',
+          !reduce && 'transition-[opacity,transform,filter] duration-200 ease-[var(--fc-ease-out)]',
+          swapped
+            ? reduce
+              ? 'opacity-0'
+              : 'scale-75 opacity-0 blur-[4px]'
+            : 'scale-100 opacity-100 blur-0',
+        )}
+      >
+        {a}
+      </span>
+      <span
+        aria-hidden="true"
+        className={cx(
+          'col-start-1 row-start-1 grid place-items-center',
+          !reduce && 'transition-[opacity,transform,filter] duration-200 ease-[var(--fc-ease-out)]',
+          swapped
+            ? 'scale-100 opacity-100 blur-0'
+            : reduce
+              ? 'opacity-0'
+              : 'scale-110 opacity-0 blur-[4px]',
+        )}
+      >
+        {b}
+      </span>
+    </span>
+  )
+}
+
 export function Tips() {
+  useWidePage()
+  useFlushPage()
+
   const client = useClient()
   const res = useResource((c) => c.tips())
   const reduce = useReducedMotion()
+  const isDesktopLayout = useMediaQuery('(min-width: 901px)')
+  const isNarrowPhone = useMediaQuery('(max-width: 760px)')
   const saved = res.data
+
   const [page, setPage] = useState<PageDraft | null>(null)
   const [pageTried, setPageTried] = useState(false)
   const [pageError, setPageError] = useState<Problem | null>(null)
   const [savingPage, setSavingPage] = useState(false)
+  const [savedPageFlash, flashSavedPage] = useFlash(1400)
+  const [copiedTopLink, flashCopiedTopLink] = useFlash(1400)
+
   const [open, setOpen] = useState<TipProviderKey | null>(null)
   // What is typed in each provider's setup lives here, so closing a row or opening another
   // keeps it (the row itself unmounts).
   const [drafts, setDrafts] = useState<Partial<Record<TipProviderKey, ProviderDraft>>>({})
   const [takingDown, setTakingDown] = useState(false)
   const [busyDown, setBusyDown] = useState(false)
+
+  // Editor shell state: desktop starts open on Profile; <= 900px opens the sheet on tap (or when !live).
+  // Same query as isDesktopLayout, so the first render and the layout agree.
+  const [inspectorOpen, setInspectorOpen] = useState<boolean>(wideAtStart)
+  const [activePanel, setActivePanel] = useState<InspectorPanel>('profile')
+  const [selectedZone, setSelectedZone] = useState<TipEditorZone | null>(() =>
+    wideAtStart() ? 'profile' : null,
+  )
+  const [highlightColour, setHighlightColour] = useState<TipColourHighlight | null>(null)
+  const [dockCloseSignal, setDockCloseSignal] = useState(0)
+
+  // Preview width mode: Phone (390px) vs Desktop (full).
+  const [previewMode, setPreviewMode] = useState<PreviewMode>(() =>
+    typeof window !== 'undefined' && window.innerWidth <= 760 ? 'phone' : 'desktop',
+  )
+  const [userPickedMode, setUserPickedMode] = useState(false)
+
   const handleRef = useRef<HTMLInputElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
   const messageRef = useRef<HTMLTextAreaElement>(null)
+  const inspectorRef = useRef<HTMLElement>(null)
+  const previewWrapRef = useRef<HTMLDivElement>(null)
+  const previewBoxRef = useRef<HTMLDivElement>(null)
+  const previewPageRef = useRef<HTMLDivElement>(null)
+  const initLiveDone = useRef(false)
+  const prevDesktopLayout = useRef(isDesktopLayout)
+
   // Cloud mode (no PC): the page and its providers only. Pro's extras stay with a PC's Pro.
   const cloud = isCloud(useLive((s) => s.conn))
   // Pro: branding and the goal page (shown only when the relay has them and Pro is open).
   const pro = useResource((c) => (cloud ? Promise.resolve(null) : proApi(c).status()))
-  const proOpen = proPanelState(pro.error ? null : pro.data, 'tip_brand') === 'open'
+  const proData = pro.error ? null : pro.data
+  const brandState = cloud ? 'hidden' : proPanelState(proData, 'tip_brand')
+  const proOpen = brandState === 'open'
   const [brand, setBrand] = useState<TipBrand | null>(null)
   const [draft, setDraft] = useState<TipColours | null>(null)
   const [goal, setGoal] = useState<TipGoal | null>(null)
@@ -322,6 +429,7 @@ export function Tips() {
   const [brandError, setBrandError] = useState<unknown>(null)
   const [goalError, setGoalError] = useState<unknown>(null)
   const [brandTry, setBrandTry] = useState(0)
+
   useEffect(() => {
     if (!proOpen) return
     let alive = true
@@ -360,11 +468,13 @@ export function Tips() {
   }, [proOpen, client, brandTry])
 
   // Pro: the tip page on the streamer's own address (its own feature switch on the relay).
-  const domainOpen = proPanelState(pro.error ? null : pro.data, 'tip_domain') === 'open'
+  const domainState = cloud ? 'hidden' : proPanelState(proData, 'tip_domain')
+  const domainOpen = domainState === 'open'
   const [domain, setDomain] = useState<TipDomain | null>(null)
   const [domainLoaded, setDomainLoaded] = useState(false)
   const [domainError, setDomainError] = useState<unknown>(null)
   const [domainTry, setDomainTry] = useState(0)
+
   useEffect(() => {
     if (!domainOpen) return
     let alive = true
@@ -399,6 +509,158 @@ export function Tips() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saved])
 
+  // Open Profile by default when page isn't live yet (on all viewports), or on desktop load.
+  useEffect(() => {
+    if (!saved || initLiveDone.current) return
+    initLiveDone.current = true
+    if (saved.page_url === null) {
+      setActivePanel('profile')
+      setSelectedZone('profile')
+      setInspectorOpen(true)
+    }
+  }, [saved])
+
+  // Follow narrow/wide default preview mode unless user explicitly toggled Phone/Desktop.
+  useEffect(() => {
+    if (!userPickedMode) {
+      setPreviewMode(isNarrowPhone ? 'phone' : 'desktop')
+    }
+  }, [isNarrowPhone, userPickedMode])
+
+  // Crossing the 1080px breakpoint closes the sheet cleanly on narrow viewports (when live)
+  // and restores the desktop panel state when widening.
+  useEffect(() => {
+    if (prevDesktopLayout.current === isDesktopLayout) return
+    prevDesktopLayout.current = isDesktopLayout
+    if (isDesktopLayout) {
+      setInspectorOpen(true)
+      setSelectedZone((z) => z ?? (activePanel === 'address' ? null : 'profile'))
+    } else if (saved?.page_url !== null) {
+      setInspectorOpen(false)
+      setSelectedZone(null)
+    }
+  }, [isDesktopLayout, activePanel, saved?.page_url])
+
+  const sheetTriggerRef = useRef<HTMLElement | null>(null)
+  const panelHeadingRef = useRef<HTMLHeadingElement>(null)
+  const closeInspector = useCallback(() => {
+    setInspectorOpen(false)
+    setSelectedZone(null)
+    // Focus goes back once the stage is no longer inert (after the commit, below).
+    restoreFocusRef.current = sheetTriggerRef.current
+    sheetTriggerRef.current = null
+  }, [])
+  const restoreFocusRef = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    if (inspectorOpen) return
+    const back = restoreFocusRef.current
+    restoreFocusRef.current = null
+    if (back?.isConnected) back.focus({ preventScroll: true })
+  }, [inspectorOpen])
+
+  // The open sheet is modal on <= 900px: the page under it stays put (same lock as dialogs).
+  // Counted with the dialogs' lock, so closing a confirm inside the sheet keeps the page locked.
+  useEffect(
+    () => (!isDesktopLayout && inspectorOpen ? lockPageScroll() : undefined),
+    [isDesktopLayout, inspectorOpen],
+  )
+
+  // Escape closes the bottom sheet on <= 900px (when no modal dialog or popover is open).
+  useEffect(() => {
+    if (isDesktopLayout || !inspectorOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      if (document.querySelector('dialog[open], [data-popover-surface]')) return
+      e.preventDefault()
+      closeInspector()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [isDesktopLayout, inspectorOpen, closeInspector])
+
+  // Proportionally scale Desktop preview when viewing Desktop mode in a very narrow container.
+  useLayoutEffect(() => {
+    const box = previewBoxRef.current
+    const inner = previewPageRef.current
+    if (!box || !inner) return
+    const apply = () => {
+      if (previewMode === 'desktop') {
+        const avail = box.clientWidth
+        if (avail > 0 && avail < 620) {
+          const targetW = 780
+          const s = avail / targetW
+          inner.style.width = `${targetW}px`
+          inner.style.transform = `scale(${s})`
+          inner.style.transformOrigin = 'top left'
+          box.style.height = `${Math.ceil(inner.scrollHeight * s)}px`
+          return
+        }
+      }
+      inner.style.width = ''
+      inner.style.transform = ''
+      inner.style.transformOrigin = ''
+      box.style.height = ''
+    }
+    apply()
+    if (typeof ResizeObserver !== 'function') return
+    const ro = new ResizeObserver(apply)
+    ro.observe(box)
+    ro.observe(inner)
+    return () => ro.disconnect()
+  }, [previewMode, page, saved, brand, draft, goal, inspectorOpen])
+
+  // Bottom sheet swipe-to-dismiss on <= 900px.
+  const dragState = useRef<{ active: boolean; startY: number; startTime: number; dy: number }>({
+    active: false,
+    startY: 0,
+    startTime: 0,
+    dy: 0,
+  })
+
+  const onGrabDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (isDesktopLayout) return
+    // Buttons inside the swipe area keep their own clicks: capturing the
+    // pointer here would retarget the click to this div.
+    if ((e.target as HTMLElement).closest('button, a, input, [role="button"]')) return
+    dragState.current = { active: true, startY: e.clientY, startTime: Date.now(), dy: 0 }
+    if (inspectorRef.current) inspectorRef.current.style.transition = 'none'
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+
+  const onGrabMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const st = dragState.current
+    if (!st.active || !inspectorRef.current) return
+    const raw = e.clientY - st.startY
+    st.dy = raw < 0 ? raw * 0.18 : raw
+    inspectorRef.current.style.transform = `translateY(${st.dy}px)`
+  }
+
+  const onGrabEnd = () => {
+    const st = dragState.current
+    if (!st.active) return
+    st.active = false
+    const el = inspectorRef.current
+    const velocity = st.dy / Math.max(1, Date.now() - st.startTime)
+    const close = st.dy > 70 || velocity > 0.35
+    if (!el) {
+      if (close) closeInspector()
+      return
+    }
+    if (!close) {
+      el.style.transition = ''
+      el.style.transform = ''
+      return
+    }
+    // Carry on down from where the finger let go, then hand back to the closed CSS state.
+    el.style.transition = 'transform 180ms cubic-bezier(0.4, 0, 1, 1)'
+    el.style.transform = 'translateY(calc(100% + 24px))'
+    closeInspector()
+    window.setTimeout(() => {
+      el.style.transition = ''
+      el.style.transform = ''
+    }, 200)
+  }
+
   // Before the page exists too: a half-filled form is work.
   useUnsavedWarning(
     (!!saved &&
@@ -411,18 +673,32 @@ export function Tips() {
 
   if (res.error)
     return (
-      <div>
+      <div className="p-4 sm:p-6">
         <PageHeader title="Tips" />
         <LoadError error={res.error} onRetry={res.reload} />
       </div>
     )
+
   if (!saved || !page)
     return (
-      <div className="flex flex-col gap-4">
-        <Skeleton className="h-10 w-40" />
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-          <Skeleton className="h-72" />
-          <Skeleton className="h-72" />
+      <div className="flex flex-col" aria-busy="true" aria-label="Loading tips editor">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-surface-1 px-4 py-3 sm:px-6">
+          <Skeleton className="h-8 w-20" />
+          <Skeleton className="h-10 w-52 rounded-full" />
+          <Skeleton className="h-10 w-64 rounded-full" />
+        </div>
+        <div className="grid grid-cols-1 gap-6 p-4 sm:p-6 min-[901px]:grid-cols-[minmax(0,1fr)_clamp(380px,34vw,560px)]">
+          <div className="flex flex-col items-center gap-4">
+            <Skeleton className="h-[460px] w-full max-w-[820px] rounded-[24px]" />
+            <Skeleton className="h-14 w-full max-w-[460px] rounded-[22px]" />
+          </div>
+          <div className="hidden flex-col gap-4 min-[901px]:flex">
+            <Skeleton className="h-8 w-32" />
+            <Skeleton className="h-11 w-full" />
+            <Skeleton className="h-11 w-full" />
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="ml-auto h-10 w-28" />
+          </div>
         </div>
       </div>
     )
@@ -441,10 +717,50 @@ export function Tips() {
   const handle = normaliseTipHandle(page.handle)
   // The link minus its name: the relay says where pages live once there is one.
   const linkBase = (saved.page_url ?? `https://${TIP_HOST}/`).replace(/[^/]*$/, '')
+  const activeUrl =
+    live && domain?.status === 'live' && domain.page_url ? domain.page_url : saved.page_url
+  const pillText = (activeUrl ?? `${linkBase}${handle || 'yourname'}`).replace(/^https?:\/\//, '')
 
   const edit = (patch: Partial<PageDraft>) => {
     setPage({ ...page, ...patch })
     setPageError(null)
+  }
+
+  const openPanel = (
+    panel: InspectorPanel,
+    zone: TipEditorZone | null,
+    focusEl?: HTMLElement | null,
+  ) => {
+    // The phone sheet is modal: remember what opened it, move focus in, give it back on close.
+    if (
+      !isDesktopLayout &&
+      document.activeElement instanceof HTMLElement &&
+      !inspectorRef.current?.contains(document.activeElement)
+    ) {
+      sheetTriggerRef.current = document.activeElement
+    }
+    setDockCloseSignal((n) => n + 1)
+    setActivePanel(panel)
+    setSelectedZone(zone)
+    setInspectorOpen(true)
+    const target = focusEl ?? (isDesktopLayout ? null : panelHeadingRef.current)
+    if (target) {
+      requestAnimationFrame(() => target.focus())
+    }
+  }
+
+  const handleZoneSelect = (zone: TipEditorZone) => {
+    if (zone === 'profile') {
+      openPanel('profile', 'profile', nameRef.current)
+    } else if (zone === 'about') {
+      openPanel('profile', 'about', messageRef.current)
+    } else if (zone === 'pay') {
+      if (!live) return
+      openPanel('pay', 'pay')
+    } else if (zone === 'goal') {
+      if (!live) return
+      openPanel('goal', 'goal')
+    }
   }
 
   const savePage = async () => {
@@ -461,16 +777,26 @@ export function Tips() {
       res.set(r)
       setPage(pageDraftOf(r))
       setPageTried(false)
+      flashSavedPage()
       toast({
         tone: 'ok',
         message: live ? 'Tip page saved.' : 'Your tip page is up. Now add a way to pay.',
       })
-      if (!live) setOpen(TIP_PROVIDER_KEYS.find((k) => !r[k]) ?? null)
+      if (!live) {
+        setOpen(TIP_PROVIDER_KEYS.find((k) => !r[k]) ?? null)
+        openPanel('pay', 'pay')
+      }
     } catch (e) {
       const d = describeError(e)
       setPageError(d)
       const f = pageFieldOf(d.message)
-      if (f) ({ handle: handleRef, display_name: nameRef, message: messageRef })[f].current?.focus()
+      openPanel(
+        'profile',
+        f === 'message' ? 'about' : 'profile',
+        f
+          ? { handle: handleRef, display_name: nameRef, message: messageRef }[f].current
+          : undefined,
+      )
     } finally {
       setSavingPage(false)
     }
@@ -491,6 +817,7 @@ export function Tips() {
         kofi: null,
         stripe: null,
       })
+      openPanel('profile', 'profile')
       toast({
         tone: 'ok',
         message: 'Your tip page is down.',
@@ -508,89 +835,362 @@ export function Tips() {
   const testProviders = TIP_PROVIDER_KEYS.filter((k) => saved[k]?.test_mode).map(
     (k) => TIP_PROVIDER_NAMES[k],
   )
-  const enter = reduce ? { opacity: 0 } : { opacity: 0, y: 6 }
+  const previewButtons = TIP_PROVIDER_KEYS.filter((k) => saved[k]).map((k) => ({
+    key: k,
+    label: GUIDES[k].previewLabel,
+    hint: GUIDES[k].previewHint,
+  }))
+
+  const panelTitle =
+    activePanel === 'profile'
+      ? live
+        ? 'Profile'
+        : 'Create your tip page'
+      : activePanel === 'pay'
+        ? 'Ways to pay'
+        : activePanel === 'goal'
+          ? 'Goal'
+          : 'Your own address'
+
+  const panelIsPro = activePanel === 'goal' || activePanel === 'address'
+  const canOpenAddress = !cloud && domainState !== 'hidden'
 
   return (
-    <div>
-      <PageHeader
-        title="Tips"
-        description="Tips go straight to you via Razorpay, Ko-fi or Stripe. Ferrocast takes no cut (your provider’s fees apply)."
-      />
-      {testProviders.length > 0 && (
-        <p
-          data-testid="test-mode-banner"
-          role="status"
-          className="sticky top-[calc(var(--fc-top,56px)+8px)] z-10 mb-5 flex items-start gap-2.5 rounded-control border border-warn/50 bg-warn-soft px-3.5 py-2.5 text-[14.5px] leading-snug text-text shadow-1"
+    <div className="flex min-h-[calc(100dvh-var(--fc-top,56px)-var(--fc-banners,0px))] flex-col">
+      {/* Top Bar: Title, Phone/Desktop toggle, Page link pill */}
+      <header
+        inert={!isDesktopLayout && inspectorOpen}
+        className="sticky top-[var(--fc-top,56px)] z-10 grid grid-cols-[1fr_auto] items-center gap-2.5 border-b border-line bg-surface-1 px-3 py-2.5 sm:px-6 md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-4"
+      >
+        <div className="flex min-w-0 items-center gap-1.5">
+          <h1 className="font-display text-[21px] font-extrabold tracking-[-0.025em] text-text sm:text-[24px]">
+            Tips
+          </h1>
+          <InfoTip label="About tips">
+            Tips go straight to you via Razorpay, Ko-fi or Stripe. Ferrocast takes no cut (your
+            provider’s fees apply).
+          </InfoTip>
+        </div>
+
+        {/* Phone / Desktop preview toggle */}
+        <div
+          role="group"
+          aria-label="Preview size"
+          className="relative grid grid-cols-2 justify-self-end rounded-full bg-surface-3 p-1 md:justify-self-center"
         >
-          <Warning size={16} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
-          <span>
-            Test mode is on for {testProviders.join(' and ')}. Test payments alert like real tips.
-            Turn it off in each provider before you go live.
-          </span>
-        </p>
-      )}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-5">
-          <Panel
-            id="tip-page"
-            title={live ? 'Your tip page' : 'Create your tip page'}
-            description={live ? undefined : 'Pick a name. Add ways to pay next.'}
+          {(
+            [
+              { mode: 'phone' as const, label: 'Phone', Icon: DeviceMobile },
+              { mode: 'desktop' as const, label: 'Desktop', Icon: Desktop },
+            ] as const
+          ).map(({ mode, label, Icon }) => {
+            const active = previewMode === mode
+            return (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setUserPickedMode(true)
+                  setPreviewMode(mode)
+                }}
+                className={cx(
+                  'fc-press relative z-[1] inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-3 text-[13.5px] font-semibold whitespace-nowrap transition-colors duration-150 md:min-h-9 md:px-3.5',
+                  'focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none',
+                  active ? 'text-text' : 'text-text-2 hover:text-text',
+                )}
+              >
+                {active && (
+                  <motion.span
+                    {...(reduce ? {} : { layoutId: 'tips-preview-pill' })}
+                    transition={{ duration: reduce ? 0 : 0.22, ease: EASE }}
+                    aria-hidden="true"
+                    className="absolute inset-0 -z-[1] rounded-full bg-surface-1 shadow-1"
+                  />
+                )}
+                <IconSwap
+                  swapped={active}
+                  reduce={reduce}
+                  a={<Icon size={16} weight="regular" />}
+                  b={<Icon size={16} weight="fill" />}
+                />
+                <span>{label}</span>
+              </button>
+            )
+          })}
+        </div>
+
+        {/* Page link pill */}
+        <div className="col-span-full flex min-w-0 justify-stretch md:col-span-1 md:justify-end">
+          <div
+            data-testid="page-link-pill"
+            aria-label={live ? 'Your tip page is live' : 'Your tip page is not live yet'}
+            className="flex min-h-[44px] w-full min-w-0 items-center gap-1 rounded-full border border-line bg-surface-2 py-0.5 pr-1 pl-3.5 md:min-h-10 md:w-auto md:max-w-[360px]"
           >
-            <AnimatePresence initial={false}>
-              {live && saved.page_url && (
-                <motion.div
-                  key="link"
-                  initial={enter}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.28, ease: EASE }}
-                  className="mb-5"
-                >
-                  <PageLink url={saved.page_url} name={saved.display_name} canAddCommand={!cloud} />
-                </motion.div>
+            <span
+              aria-hidden="true"
+              className={cx(
+                'size-2 shrink-0 rounded-full transition-colors',
+                live
+                  ? 'bg-ok shadow-[0_0_0_3px_var(--fc-ok-soft)]'
+                  : 'bg-text-3 shadow-[0_0_0_3px_rgb(150_166_182/0.18)]',
               )}
-            </AnimatePresence>
-            <form
-              noValidate
-              className="flex flex-col gap-4"
-              onSubmit={(e) => {
-                e.preventDefault()
-                void savePage()
-              }}
-            >
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Field
-                  label="Page name"
-                  error={fieldError('handle')}
-                  hint={
-                    <>
-                      3 to 30 of a-z, 0-9, - and _. Your link:{' '}
-                      <span className="font-mono text-text-2">
-                        {linkBase.replace(/^https?:\/\//, '')}
-                        {handle || 'yourname'}
-                      </span>
-                    </>
-                  }
-                >
-                  {(p) => (
-                    <Input
-                      {...p}
-                      ref={handleRef}
-                      name="handle"
-                      value={page.handle}
-                      maxLength={40}
-                      autoCapitalize="none"
-                      spellCheck={false}
-                      placeholder="yourname"
-                      onChange={(e) => edit({ handle: e.target.value })}
+            />
+            {canOpenAddress ? (
+              <button
+                type="button"
+                onClick={() => openPanel('address', null)}
+                title="Your own address"
+                aria-label={`Page link ${pillText}. Open your own address settings`}
+                className="fc-press min-h-[44px] min-w-0 flex-1 truncate rounded-full px-2 text-left font-mono text-[13px] font-medium text-text-2 transition-colors hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none md:min-h-9"
+              >
+                <span translate="no">{pillText}</span>
+              </button>
+            ) : (
+              <span
+                translate="no"
+                title={pillText}
+                className="min-w-0 flex-1 truncate px-2 font-mono text-[13px] font-medium text-text-2"
+              >
+                {pillText}
+              </span>
+            )}
+            {live && activeUrl && (
+              <>
+                <span className="relative inline-flex shrink-0">
+                  {copiedTopLink && !reduce && (
+                    <span
+                      aria-hidden="true"
+                      className="fc-tip-save-pulse pointer-events-none absolute -inset-[2px] rounded-full border-2 border-[var(--fc-btn-primary)]"
                     />
                   )}
-                </Field>
-                <Field
-                  label="Name viewers see"
-                  error={fieldError('display_name')}
-                  hint={`Shown on your page and alerts. ${tipTextLength(page.display_name)}/${TIP_LIMITS.displayNameMax}`}
+                  <button
+                    type="button"
+                    aria-label={copiedTopLink ? 'Link copied' : 'Copy tip page link'}
+                    onClick={() =>
+                      void copyText(activeUrl).then((ok) =>
+                        ok
+                          ? flashCopiedTopLink()
+                          : toast({
+                              tone: 'error',
+                              message: 'Couldn’t copy the link.',
+                              hint: 'Select it and copy it by hand.',
+                            }),
+                      )
+                    }
+                    className="fc-press grid size-11 shrink-0 place-items-center rounded-full text-icon transition-colors hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none md:size-9"
+                  >
+                    <IconSwap
+                      swapped={copiedTopLink}
+                      reduce={reduce}
+                      a={<CopySimple size={17} />}
+                      b={<Check size={17} weight="bold" className="text-ok" />}
+                    />
+                  </button>
+                </span>
+                <a
+                  {...externalLink(activeUrl)}
+                  aria-label="Open tip page"
+                  className="fc-press grid size-11 shrink-0 place-items-center rounded-full text-icon transition-colors hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none md:size-9"
                 >
+                  <ArrowSquareOut size={17} aria-hidden="true" />
+                  <span className="sr-only">(opens in a new tab)</span>
+                </a>
+              </>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Main Workbench: Center Stage + Right Contextual Inspector / Bottom Sheet */}
+      <div
+        className="fc-tips-workspace relative flex-1"
+        data-inspector-open={inspectorOpen ? 'true' : 'false'}
+      >
+        <div
+          inert={!isDesktopLayout && inspectorOpen}
+          className="fc-tips-stage flex min-w-0 flex-col items-center px-3 py-4 sm:px-7 sm:py-5"
+          onClick={(e) => {
+            if (e.target === e.currentTarget || e.target === previewWrapRef.current) {
+              setSelectedZone(null)
+            }
+          }}
+        >
+          {testProviders.length > 0 && (
+            <p
+              data-testid="test-mode-banner"
+              role="status"
+              className="mb-4 flex w-full max-w-[920px] items-start gap-2.5 rounded-control border border-warn/50 bg-warn-soft px-3.5 py-2.5 text-[14.5px] leading-snug text-text shadow-1"
+            >
+              <Warning size={16} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
+              <span>
+                Test mode is on for {testProviders.join(' and ')}. Test payments alert like real
+                tips. Turn it off in each provider before you go live.
+              </span>
+            </p>
+          )}
+
+          {/* Live tip page preview frame */}
+          <div ref={previewWrapRef} className="flex w-full flex-col items-center">
+            <figure
+              className={cx(
+                'm-0 w-full transition-[max-width] duration-200 ease-[var(--fc-ease-out)]',
+                previewMode === 'phone' ? 'max-w-[390px]' : 'max-w-[920px]',
+              )}
+            >
+              <figcaption className="sr-only">
+                {previewCaption(proOpen ? brand : null, proOpen && draft !== null)}
+              </figcaption>
+              <div
+                ref={previewBoxRef}
+                className={cx(
+                  'w-full overflow-hidden shadow-2',
+                  previewMode === 'phone'
+                    ? 'rounded-[28px] border border-line-strong'
+                    : 'rounded-[18px] border border-line',
+                )}
+              >
+                <div ref={previewPageRef}>
+                  <TipPreview
+                    name={page.display_name.trim() || 'Your name'}
+                    message={page.message.trim()}
+                    buttons={previewButtons}
+                    palette={tipPalette(proOpen ? (draft ?? savedColours(brand)) : null)}
+                    avatarUrl={proOpen ? (brand?.avatar_url ?? null) : null}
+                    bannerUrl={proOpen ? (brand?.banner_url ?? null) : null}
+                    goal={
+                      proOpen && goal
+                        ? {
+                            title: goal.title,
+                            raised: formatMoney({ minor: goal.raised, currency: goal.currency }),
+                            target: formatMoney({ minor: goal.target, currency: goal.currency }),
+                            pct: goalPct(goal),
+                          }
+                        : null
+                    }
+                    showGoalSlot={live && proOpen && !goal}
+                    live={live}
+                    selectedZone={selectedZone}
+                    onSelectZone={handleZoneSelect}
+                    highlightColour={highlightColour}
+                    brand={proOpen ? brand : null}
+                    onBrandSaved={(b) => setBrand(b)}
+                    brandLocked={brandState === 'locked'}
+                    showImageButtons={!cloud && brandState !== 'hidden' && !brandError}
+                    onLockedImageClick={() =>
+                      toast({
+                        tone: 'info',
+                        message: PRO_LINE,
+                        action: {
+                          label: 'Settings › Pro',
+                          href: href({ name: 'settings', section: 'pro' }),
+                        },
+                      })
+                    }
+                  />
+                </div>
+              </div>
+            </figure>
+          </div>
+
+          {/* Pro load error or floating bottom Look dock */}
+          {!cloud && !!pro.error && (
+            <div id="tip-pro" className="mt-4 w-full max-w-[540px]">
+              <LoadError error={pro.error} onRetry={pro.reload} />
+            </div>
+          )}
+
+          {!cloud && !pro.error && brandState !== 'hidden' && (
+            <LookDock
+              brand={brand}
+              brandError={brandError}
+              onRetry={() => setBrandTry((n) => n + 1)}
+              draft={draft}
+              onDraft={setDraft}
+              onSaved={(b) => setBrand(b)}
+              onHighlight={setHighlightColour}
+              locked={brandState === 'locked'}
+              closeSignal={dockCloseSignal}
+            />
+          )}
+        </div>
+
+        {/* Scrim for <= 900px bottom sheet */}
+        {!isDesktopLayout && (
+          <div
+            aria-hidden="true"
+            onClick={closeInspector}
+            data-open={inspectorOpen ? 'true' : 'false'}
+            className="fc-tips-scrim fixed inset-0 z-40 bg-[var(--fc-backdrop)]"
+          />
+        )}
+
+        {/* Contextual Inspector (right side panel > 900px, bottom sheet <= 900px) */}
+        <aside
+          ref={inspectorRef}
+          aria-label={panelTitle}
+          inert={!inspectorOpen}
+          className="fc-tips-inspector flex min-w-0 flex-col overflow-hidden border-l border-line bg-surface-1"
+        >
+          {/* Sheet top (handle + title) is the swipe-down area on <= 900px; the side panel keeps its close button. */}
+          <div
+            onPointerDown={onGrabDown}
+            onPointerMove={onGrabMove}
+            onPointerUp={onGrabEnd}
+            onPointerCancel={onGrabEnd}
+            className="shrink-0 touch-none max-[900px]:cursor-grab min-[901px]:touch-auto"
+          >
+            <div aria-hidden="true" className="flex justify-center pt-2 pb-0.5 min-[901px]:hidden">
+              <span className="h-1 w-9 rounded-full bg-line-strong" />
+            </div>
+            <div className="flex items-center gap-2.5 border-b border-line px-5 pt-1 pb-2.5 min-[901px]:py-3.5">
+              <h2
+                ref={panelHeadingRef}
+                tabIndex={-1}
+                className="min-w-0 truncate font-display text-[16px] font-extrabold tracking-tight text-text focus-visible:outline-none min-[901px]:text-[18px]"
+              >
+                {panelTitle}
+              </h2>
+              {panelIsPro && <ProChip />}
+              {isDesktopLayout ? (
+                <IconButton
+                  label="Close panel"
+                  onClick={closeInspector}
+                  className="ml-auto size-11 min-h-[44px] min-w-[44px] rounded-full"
+                >
+                  <X size={18} />
+                </IconButton>
+              ) : (
+                // No visible X on the sheet (swipe or tap outside); screen readers still get a close.
+                <button
+                  type="button"
+                  onClick={closeInspector}
+                  className="sr-only focus:not-sr-only focus:ml-auto focus:text-[14px] focus:font-semibold focus:text-accent-text"
+                >
+                  Close panel
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="fc-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 pb-[max(24px,env(safe-area-inset-bottom))]">
+            {/* Profile panel */}
+            <section
+              id="tip-page"
+              aria-label="Profile"
+              className={cx(
+                activePanel === 'profile' ? 'fc-tip-panel-active flex flex-col gap-5' : 'hidden',
+              )}
+            >
+              <form
+                noValidate
+                className="flex flex-col gap-4"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void savePage()
+                }}
+              >
+                <Field label="Name viewers see" error={fieldError('display_name')}>
                   {(p) => (
                     <Input
                       {...p}
@@ -598,180 +1198,260 @@ export function Tips() {
                       name="display_name"
                       value={page.display_name}
                       placeholder="Your stream name…"
+                      className="h-11"
                       onChange={(e) => edit({ display_name: e.target.value })}
                     />
                   )}
                 </Field>
-              </div>
-              <Field
-                label="Message on your page"
-                optional
-                error={fieldError('message')}
-                hintVisible
-                hint={`${tipTextLength(page.message)}/${TIP_LIMITS.messageMax}`}
-              >
-                {(p) => (
-                  <Textarea
-                    {...p}
-                    ref={messageRef}
-                    name="message"
-                    rows={2}
-                    value={page.message}
-                    placeholder="Thanks for hanging out!"
-                    onChange={(e) => edit({ message: e.target.value })}
-                  />
-                )}
-              </Field>
-              {pageError && !serverField && <ErrorNote problem={pageError} />}
-              <div className="flex flex-wrap items-center justify-between gap-3">
+
+                <Field label="Page link" error={fieldError('handle')}>
+                  {(p) => (
+                    <div
+                      className={cx(
+                        'flex h-11 min-w-0 items-center overflow-hidden rounded-control border bg-inset transition-[border-color,box-shadow] duration-150',
+                        'focus-within:border-accent-text focus-within:shadow-[0_0_0_3px_var(--fc-accent-soft)]',
+                        fieldError('handle')
+                          ? 'border-danger'
+                          : 'border-line-strong hover:border-text-3',
+                      )}
+                    >
+                      <span
+                        translate="no"
+                        className="shrink-0 pl-3 font-mono text-[13.5px] whitespace-nowrap text-text-3 select-none"
+                      >
+                        {linkBase.replace(/^https?:\/\//, '')}
+                      </span>
+                      <input
+                        {...p}
+                        ref={handleRef}
+                        name="handle"
+                        aria-label="Page name"
+                        value={page.handle}
+                        maxLength={40}
+                        autoCapitalize="none"
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder="yourname"
+                        className="h-full min-w-0 flex-1 bg-transparent pr-3 pl-0.5 font-mono text-[15px] text-text outline-none"
+                        onChange={(e) => edit({ handle: e.target.value })}
+                      />
+                    </div>
+                  )}
+                </Field>
+
+                <Field label="About you" optional error={fieldError('message')}>
+                  {(p) => (
+                    <div
+                      className={cx(
+                        'flex flex-col overflow-hidden rounded-control border bg-inset transition-[border-color,box-shadow] duration-150',
+                        'focus-within:border-accent-text focus-within:shadow-[0_0_0_3px_var(--fc-accent-soft)]',
+                        fieldError('message')
+                          ? 'border-danger'
+                          : 'border-line-strong hover:border-text-3',
+                      )}
+                    >
+                      <textarea
+                        {...p}
+                        ref={messageRef}
+                        name="message"
+                        rows={3}
+                        value={page.message}
+                        placeholder="Say what tips go towards"
+                        className="min-h-[84px] w-full resize-y bg-transparent px-3 pt-2.5 pb-1 text-[15.5px] leading-relaxed text-text outline-none"
+                        onChange={(e) => edit({ message: e.target.value })}
+                      />
+                      <div className="flex justify-end px-3 pb-2">
+                        <span className="font-mono text-[12px] text-text-3 tabular-nums">
+                          {tipTextLength(page.message)}/{TIP_LIMITS.messageMax}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </Field>
+
+                {pageError && !serverField && <ErrorNote problem={pageError} />}
+
                 {/* Said once when the link starts to change, not on every key typed into it. */}
                 <span role="status" className="sr-only">
                   {live && handle !== saved.handle && !problems.handle
                     ? 'The link will change when you save.'
                     : ''}
                 </span>
-                <p className="text-[14.5px] text-text-2">
-                  {live && handle !== saved.handle && !problems.handle
-                    ? `New link: ${linkBase}${handle}. The old link stops working, and your goal page and OBS goal link change too.`
-                    : live
-                      ? `New name, new link. Up to ${TIP_LIMITS.handleChangesPerDay} changes a day.`
-                      : `You can change it later (${TIP_LIMITS.handleChangesPerDay} times a day).`}
-                </p>
-                <Button type="submit" variant="primary" busy={savingPage} disabled={!dirty}>
-                  {live ? 'Save changes' : 'Create tip page'}
-                </Button>
-              </div>
-            </form>
-            {live && (
-              <div className="mt-5 border-t border-line pt-3">
-                <Button variant="danger-ghost" size="sm" onClick={() => setTakingDown(true)}>
-                  Take the tip page down
-                </Button>
-              </div>
-            )}
-          </Panel>
-
-          <Panel
-            id="tip-providers"
-            title="Ways to pay"
-            description={
-              live ? 'Add one or more. Three short steps each.' : 'Create your tip page first.'
-            }
-          >
-            {live && providersOn.length === 0 && (
-              <p
-                role="status"
-                className="mb-3 rounded-control border border-warn/50 bg-warn-soft px-3 py-2 text-[14.5px] leading-snug text-text-2"
-              >
-                No way to pay is on yet. Your tip page has no pay button until you turn one on.
-              </p>
-            )}
-            <ul className="flex flex-col gap-3">
-              {TIP_PROVIDER_KEYS.map((key) => (
-                <ProviderRow
-                  key={key}
-                  k={key}
-                  saved={saved}
-                  live={live}
-                  open={open === key}
-                  draft={drafts[key]}
-                  onDraft={(d) => setDrafts((all) => ({ ...all, [key]: d }))}
-                  onClearDraft={(sent) =>
-                    setDrafts((all) => {
-                      // Only what was sent: a newer draft typed during the save stays.
-                      const now = all[key]
-                      if (now && !sameDraft(now, sent)) return all
-                      const { [key]: _gone, ...rest } = all
-                      return rest
-                    })
-                  }
-                  onToggle={() => setOpen(open === key ? null : key)}
-                  onSaved={(r) => {
-                    res.set(r)
-                    setOpen(null)
-                  }}
-                />
-              ))}
-            </ul>
-          </Panel>
-
-          {!cloud && !!pro.error && (
-            <Panel id="tip-pro" title="Pro extras">
-              <LoadError error={pro.error} onRetry={pro.reload} />
-            </Panel>
-          )}
-
-          {!cloud && (
-            <>
-              <ProPanelView
-                pro={pro.error ? null : pro.data}
-                feature="tip_brand"
-                id="tip-brand"
-                title="Branding"
-              >
-                {brand ? (
-                  <Branding
-                    brand={brand}
-                    draft={draft}
-                    onDraft={setDraft}
-                    onSaved={(b) => setBrand(b)}
-                  />
-                ) : brandError ? (
-                  <LoadError error={brandError} onRetry={() => setBrandTry((n) => n + 1)} />
-                ) : (
-                  <Skeleton className="h-48" />
+                {live && handle !== saved.handle && !problems.handle && (
+                  <p className="rounded-control border border-warn/40 bg-warn-soft px-3 py-2 text-[14px] leading-snug text-text-2">
+                    New link: {linkBase}
+                    {handle}. The old link stops working, and your goal page and OBS goal link
+                    change too.
+                  </p>
                 )}
-              </ProPanelView>
 
-              <ProPanelView
-                pro={pro.error ? null : pro.data}
-                feature="tip_brand"
+                <div className="flex justify-end pt-1">
+                  <span className="relative inline-flex">
+                    {savedPageFlash && !dirty && !reduce && (
+                      <span
+                        aria-hidden="true"
+                        className="fc-tip-save-pulse pointer-events-none absolute -inset-[3px] rounded-control border-2 border-[var(--fc-btn-primary)]"
+                      />
+                    )}
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      busy={savingPage}
+                      disabled={!dirty}
+                      className="min-h-[44px]"
+                      icon={
+                        savedPageFlash && !dirty ? (
+                          <Check size={16} weight="bold" aria-hidden="true" />
+                        ) : undefined
+                      }
+                    >
+                      {live
+                        ? savedPageFlash && !dirty
+                          ? 'Saved'
+                          : 'Save changes'
+                        : 'Create tip page'}
+                    </Button>
+                  </span>
+                </div>
+              </form>
+
+              {live && saved.page_url && !cloud && (
+                <div className="flex flex-col gap-2 border-t border-line pt-4">
+                  <span className="text-[13.5px] font-semibold text-text-2">Chat command</span>
+                  <div className="flex flex-wrap items-center gap-3 text-[14.5px] text-text-2">
+                    <TipCommand url={saved.page_url} name={saved.display_name} />
+                    <a
+                      href={href({ name: 'alerts' })}
+                      className="inline-flex min-h-[44px] items-center font-semibold text-accent-text hover:underline sm:min-h-8"
+                    >
+                      Style your tip alerts
+                    </a>
+                  </div>
+                </div>
+              )}
+
+              {live && (
+                <div className="border-t border-line pt-4">
+                  <Button
+                    variant="danger-ghost"
+                    size="sm"
+                    className="-ml-3 min-h-[44px]"
+                    onClick={() => setTakingDown(true)}
+                  >
+                    Take the tip page down
+                  </Button>
+                </div>
+              )}
+            </section>
+
+            {/* Ways to pay panel */}
+            <section
+              id="tip-providers"
+              aria-label="Ways to pay"
+              className={cx(
+                activePanel === 'pay' ? 'fc-tip-panel-active flex flex-col gap-4' : 'hidden',
+              )}
+            >
+              {!live && <p className="text-[14.5px] text-text-2">Create your tip page first.</p>}
+              {live && providersOn.length === 0 && (
+                <p role="status" className="text-[14.5px] leading-snug text-text-2">
+                  No way to pay is on yet. Turn one on to show the pay button.
+                </p>
+              )}
+              <ul className="divide-y divide-line overflow-hidden rounded-[14px] border border-line bg-surface-1">
+                {TIP_PROVIDER_KEYS.map((key) => (
+                  <ProviderRow
+                    key={key}
+                    k={key}
+                    saved={saved}
+                    live={live}
+                    open={open === key}
+                    draft={drafts[key]}
+                    onDraft={(d) => setDrafts((all) => ({ ...all, [key]: d }))}
+                    onClearDraft={(sent) =>
+                      setDrafts((all) => {
+                        // Only what was sent: a newer draft typed during the save stays.
+                        const now = all[key]
+                        if (now && !sameDraft(now, sent)) return all
+                        const { [key]: _gone, ...rest } = all
+                        return rest
+                      })
+                    }
+                    onToggle={() => setOpen(open === key ? null : key)}
+                    onSaved={(r) => {
+                      res.set(r)
+                      setOpen(null)
+                    }}
+                  />
+                ))}
+              </ul>
+              <Safety />
+            </section>
+
+            {/* Goal panel (Pro, !cloud only) */}
+            {!cloud && brandState !== 'hidden' && (
+              <section
                 id="tip-goal"
-                title="Goal page"
+                aria-label="Goal"
+                className={cx(
+                  activePanel === 'goal' ? 'fc-tip-panel-active flex flex-col gap-4' : 'hidden',
+                )}
               >
-                {goalLoaded && (settings.data || settings.error) ? (
+                {brandState === 'locked' ? (
+                  <p className="text-sm text-text-2" data-testid="pro-line">
+                    {PRO_LINE}{' '}
+                    <a
+                      href={href({ name: 'settings', section: 'pro' })}
+                      className="inline-flex min-h-[44px] items-center font-semibold text-accent-text underline-offset-2 hover:underline sm:min-h-0"
+                    >
+                      Settings › Pro
+                    </a>
+                  </p>
+                ) : goalError ? (
+                  <LoadError error={goalError} onRetry={() => setBrandTry((n) => n + 1)} />
+                ) : goalLoaded && (settings.data || settings.error) ? (
                   <GoalPage
                     goal={goal}
                     hasPage={live}
                     defaultCurrency={settings.data?.currency || 'INR'}
                     onSaved={setGoal}
                   />
-                ) : goalError ? (
-                  <LoadError error={goalError} onRetry={() => setBrandTry((n) => n + 1)} />
                 ) : (
-                  <Skeleton className="h-40" />
+                  <Skeleton className="h-44" />
                 )}
-              </ProPanelView>
+              </section>
+            )}
 
-              <ProPanelView
-                pro={pro.error ? null : pro.data}
-                feature="tip_domain"
+            {/* Address panel (Pro, !cloud only) */}
+            {!cloud && domainState !== 'hidden' && (
+              <section
                 id="tip-domain"
-                title="Your own address"
+                aria-label="Your own address"
+                className={cx(
+                  activePanel === 'address' ? 'fc-tip-panel-active flex flex-col gap-4' : 'hidden',
+                )}
               >
-                {domainLoaded ? (
-                  <OwnAddress domain={domain} hasPage={live} onChange={setDomain} />
+                {domainState === 'locked' ? (
+                  <p className="text-sm text-text-2" data-testid="pro-line">
+                    {PRO_LINE}{' '}
+                    <a
+                      href={href({ name: 'settings', section: 'pro' })}
+                      className="inline-flex min-h-[44px] items-center font-semibold text-accent-text underline-offset-2 hover:underline sm:min-h-0"
+                    >
+                      Settings › Pro
+                    </a>
+                  </p>
                 ) : domainError ? (
                   <LoadError error={domainError} onRetry={() => setDomainTry((n) => n + 1)} />
+                ) : domainLoaded ? (
+                  <OwnAddress domain={domain} hasPage={live} onChange={setDomain} />
                 ) : (
-                  <Skeleton className="h-40" />
+                  <Skeleton className="h-44" />
                 )}
-              </ProPanelView>
-            </>
-          )}
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-5">
-          <Preview
-            saved={saved}
-            page={page}
-            brand={proOpen ? brand : null}
-            colours={proOpen ? (draft ?? savedColours(brand)) : null}
-            unsavedColours={proOpen && draft !== null}
-            goal={proOpen ? goal : null}
-          />
-          <Safety />
-        </div>
+              </section>
+            )}
+          </div>
+        </aside>
       </div>
 
       <Dialog
@@ -822,11 +1502,20 @@ function ErrorNote({ problem }: { problem: Problem }) {
 
 function CopyButton({ text, label, what }: { text: string; label: string; what: string }) {
   const [copied, flash] = useFlash()
+  const reduce = useReducedMotion()
   return (
     <Button
       size="sm"
+      className="min-h-[44px] sm:min-h-8"
       aria-label={copied ? `${what} copied` : label}
-      icon={copied ? <Check size={15} weight="bold" /> : <CopySimple size={15} />}
+      icon={
+        <IconSwap
+          swapped={copied}
+          reduce={reduce}
+          a={<CopySimple size={15} />}
+          b={<Check size={15} weight="bold" />}
+        />
+      }
       onClick={() =>
         void copyText(text).then((ok) =>
           ok
@@ -845,52 +1534,7 @@ function CopyButton({ text, label, what }: { text: string; label: string; what: 
 }
 
 const linkButton =
-  'fc-press inline-flex h-8 shrink-0 items-center gap-1.5 rounded-control border border-line-strong bg-surface-3 px-3 text-[14px] font-semibold whitespace-nowrap text-text transition-[border-color,transform] duration-150 hover:border-text-3 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none'
-
-function PageLink({
-  url,
-  name,
-  canAddCommand,
-}: {
-  url: string
-  name: string
-  canAddCommand: boolean
-}) {
-  return (
-    <div className="rounded-[12px] border border-accent-line bg-accent-soft p-3.5">
-      <p className="flex items-center gap-2 text-[14.5px] font-semibold text-text">
-        <Check size={14} weight="bold" className="text-ok" aria-hidden="true" />
-        Your tip page is up
-      </p>
-      <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
-        <code
-          translate="no"
-          className="min-w-0 flex-1 font-mono text-[14.5px] break-all text-text-2 sm:truncate"
-          title={url}
-        >
-          {url}
-        </code>
-        <div className="flex gap-2">
-          <CopyButton text={url} label="Copy tip page link" what="Link" />
-          <a {...externalLink(url)} className={linkButton}>
-            Open <ArrowSquareOut size={14} aria-hidden="true" />
-            <span className="sr-only">(opens in a new tab)</span>
-          </a>
-        </div>
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[14.5px] text-text-2">
-        <span>Put it in your panels and chat.</span>
-        {canAddCommand && <TipCommand url={url} name={name} />}
-        <a
-          href={href({ name: 'alerts' })}
-          className="inline-flex min-h-8 items-center font-semibold text-accent-text hover:underline"
-        >
-          Style your tip alerts
-        </a>
-      </div>
-    </div>
-  )
-}
+  'fc-press inline-flex min-h-[44px] sm:min-h-8 sm:h-8 shrink-0 items-center gap-1.5 rounded-control border border-line-strong bg-surface-3 px-3 text-[14px] font-semibold whitespace-nowrap text-text transition-[border-color,transform] duration-150 hover:border-text-3 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none'
 
 /** What the `!tip` command says. */
 export function tipCommandReply(name: string, url: string): string {
@@ -923,7 +1567,7 @@ function TipCommand({ url, name }: { url: string; name: string }) {
         !tip command is off.
         <a
           href={href({ name: 'bot' })}
-          className="inline-flex min-h-8 items-center text-accent-text hover:underline"
+          className="inline-flex min-h-[44px] items-center text-accent-text hover:underline sm:min-h-8"
         >
           Turn it on in Bot
         </a>
@@ -959,7 +1603,7 @@ function TipCommand({ url, name }: { url: string; name: string }) {
     }
   }
   return (
-    <Button size="sm" busy={busy} onClick={() => void add()}>
+    <Button size="sm" className="min-h-[44px] sm:min-h-8" busy={busy} onClick={() => void add()}>
       Add !tip command
     </Button>
   )
@@ -1001,20 +1645,16 @@ function ProviderRow({
   }, [open, reduce])
   const head = (
     <>
-      <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-surface-3 text-text">
-        <BrandIcon name={k} size={20} />
+      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-surface-2 text-text">
+        <BrandIcon name={k} size={18} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-text">
           {name}
-          {on && (
-            <Badge tone="ok">
-              <Check size={11} weight="bold" aria-hidden="true" /> On
-            </Badge>
-          )}
+          {on && <span className="text-[13px] font-medium text-ok">On</span>}
           {state?.test_mode && <Badge tone="warn">Test mode</Badge>}
         </span>
-        <span className="mt-0.5 block text-[14.5px] text-text-2">{g.blurb}</span>
+        <span className="mt-0.5 block text-[13.5px] leading-snug text-text-2">{g.blurb}</span>
       </span>
     </>
   )
@@ -1022,8 +1662,8 @@ function ProviderRow({
     <li
       ref={rowRef}
       className={cx(
-        'scroll-mt-20 rounded-[12px] border transition-colors duration-200',
-        open ? 'border-line-strong bg-surface-2' : on ? 'border-ok/30' : 'border-line',
+        'scroll-mt-20 transition-colors duration-200',
+        open && 'bg-surface-2',
         !live && 'opacity-60',
       )}
     >
@@ -1033,10 +1673,15 @@ function ProviderRow({
           aria-expanded={open}
           aria-controls={bodyId}
           onClick={onToggle}
-          className="fc-press flex w-full items-center gap-3 rounded-[12px] p-3.5 text-left focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+          className="flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2 focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none"
         >
           {head}
-          <span className="inline-flex shrink-0 items-center gap-1 text-[14.5px] font-semibold text-accent-text">
+          <span
+            className={cx(
+              'inline-flex shrink-0 items-center gap-1 text-[14.5px] font-semibold',
+              on && !open ? 'text-text-2' : 'text-accent-text',
+            )}
+          >
             <span className="hidden sm:inline">{open ? 'Close' : on ? 'Edit' : 'Set up'}</span>
             <span className="sr-only sm:hidden">{open ? 'Close' : on ? 'Edit' : 'Set up'}</span>
             <CaretDown
@@ -1050,7 +1695,7 @@ function ProviderRow({
           </span>
         </button>
       ) : (
-        <div className="flex items-center gap-3 p-3.5">{head}</div>
+        <div className="flex items-center gap-3 px-4 py-3">{head}</div>
       )}
       <AnimatePresence initial={false}>
         {open && saved.webhooks && (
@@ -1059,8 +1704,8 @@ function ProviderRow({
             id={bodyId}
             initial={reduce ? { opacity: 0 } : { opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, transition: { duration: 0.12 } }}
-            transition={{ duration: 0.24, ease: EASE }}
+            exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.12 } }}
+            transition={{ duration: reduce ? 0 : 0.24, ease: EASE }}
           >
             <ProviderSetup
               k={k}
@@ -1256,7 +1901,7 @@ function ProviderSetup({
           </Field>
           <a
             {...externalLink(g.createUrl)}
-            className="mt-2 inline-flex items-center gap-1 text-[14.5px] font-semibold text-accent-text hover:underline"
+            className="mt-2 inline-flex min-h-[44px] items-center gap-1 text-[14.5px] font-semibold text-accent-text hover:underline sm:min-h-0"
           >
             No page yet? {g.createLabel} <ArrowSquareOut size={13} aria-hidden="true" />
             <span className="sr-only">(opens in a new tab)</span>
@@ -1333,6 +1978,7 @@ function ProviderSetup({
                 <Button
                   size="sm"
                   variant="ghost"
+                  className="min-h-[44px] sm:min-h-8"
                   onClick={() => {
                     set({ replacing: true })
                     requestAnimationFrame(() => secretRef.current?.focus())
@@ -1371,7 +2017,7 @@ function ProviderSetup({
 
       {supportsId && (
         <details ref={advancedRef} className="group mt-4 rounded-control border border-line">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-control px-3 py-2.5 text-[14.5px] font-semibold text-text-2 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 rounded-control px-3 py-2.5 text-[14.5px] font-semibold text-text-2 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none [&::-webkit-details-marker]:hidden">
             More options
             <CaretDown
               size={14}
@@ -1411,13 +2057,24 @@ function ProviderSetup({
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
         {state ? (
-          <Button variant="danger-ghost" size="sm" onClick={() => setConfirmOff(true)}>
+          <Button
+            variant="danger-ghost"
+            size="sm"
+            className="min-h-[44px] sm:min-h-8"
+            onClick={() => setConfirmOff(true)}
+          >
             Turn off {name}
           </Button>
         ) : (
           <span />
         )}
-        <Button type="submit" variant="primary" busy={busy === 'save'} disabled={!dirty}>
+        <Button
+          type="submit"
+          variant="primary"
+          busy={busy === 'save'}
+          disabled={!dirty}
+          className="min-h-[44px] sm:min-h-10"
+        >
           {state ? 'Save changes' : `Turn on ${name}`}
         </Button>
       </div>
@@ -1443,57 +2100,6 @@ function ProviderSetup({
   )
 }
 
-/** The relay's public page, updating as the streamer types (and with Pro, their branding). */
-function Preview({
-  saved,
-  page,
-  brand,
-  colours,
-  unsavedColours,
-  goal,
-}: {
-  saved: TipSettings
-  page: PageDraft
-  brand: TipBrand | null
-  colours: TipColours | null
-  /** Colours were changed in Branding and not saved yet. */
-  unsavedColours: boolean
-  goal: TipGoal | null
-}) {
-  const buttons = TIP_PROVIDER_KEYS.filter((k) => saved[k]).map((k) => ({
-    label: GUIDES[k].button,
-    hint: TIP_PROVIDER_NAMES[k],
-  }))
-  return (
-    <Panel title="What viewers see" as="div">
-      <figure className="m-0">
-        <TipPreview
-          name={page.display_name.trim() || 'Your name'}
-          message={page.message.trim()}
-          buttons={buttons}
-          palette={tipPalette(colours)}
-          avatarUrl={brand?.avatar_url ?? null}
-          bannerUrl={brand?.banner_url ?? null}
-          goal={
-            goal
-              ? {
-                  title: goal.title,
-                  raised: formatMoney({ minor: goal.raised, currency: goal.currency }),
-                  target: formatMoney({ minor: goal.target, currency: goal.currency }),
-                  pct: goalPct(goal),
-                }
-              : null
-          }
-        />
-        <figcaption className="mt-2 text-[14.5px] text-text-2">
-          {previewCaption(brand, unsavedColours)}
-        </figcaption>
-      </figure>
-    </Panel>
-  )
-}
-
-/** What the caption under the preview may claim: only what the saved branding really does. */
 function previewCaption(brand: TipBrand | null, unsavedColours: boolean): string {
   const saved = brand?.applied === true
   const hasColours = saved && !!(brand.accent || brand.background || brand.text)
@@ -1505,35 +2111,25 @@ function previewCaption(brand: TipBrand | null, unsavedColours: boolean): string
   return 'Your public page. No ads, trackers or branding.'
 }
 
+function wideAtStart(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true
+  return window.matchMedia('(min-width: 901px)').matches
+}
+
 function Safety() {
   const items = [
-    [
-      EyeSlash,
-      'Your legal name stays off the page',
-      'A provider’s checkout may show its account name.',
-    ],
-    [Lock, 'No card or bank details', 'Ferrocast never sees them and holds no money.'],
-    [
-      ShieldCheck,
-      'Every payment is verified',
-      'Only name, amount and message are kept. Only refunds and disputes undo a tip.',
-    ],
+    [EyeSlash, 'Your legal name stays off the page.'],
+    [Lock, 'Ferrocast never sees card or bank details.'],
+    [ShieldCheck, 'Every payment is checked before it shows.'],
   ] as const
   return (
-    <Panel title="Why it’s safe" as="div">
-      <ul className="flex flex-col gap-3">
-        {items.map(([Icon, title, text]) => (
-          <li key={title} className="flex gap-3">
-            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-text">
-              <Icon size={18} aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-text">{title}</p>
-              <p className="mt-0.5 text-[14.5px] leading-snug text-text-2">{text}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </Panel>
+    <ul className="mt-1 flex flex-col gap-2 px-1">
+      {items.map(([Icon, text]) => (
+        <li key={text} className="flex items-center gap-2 text-[13px] text-text-2">
+          <Icon size={15} aria-hidden="true" className="shrink-0 text-icon" />
+          {text}
+        </li>
+      ))}
+    </ul>
   )
 }

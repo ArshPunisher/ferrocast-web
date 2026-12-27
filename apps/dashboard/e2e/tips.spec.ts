@@ -4,6 +4,23 @@ import { fault, open } from './helpers'
 
 const EMPTY = 'autoplay=0&latency=0&tips=empty'
 
+type Panel = 'profile' | 'about' | 'pay' | 'goal' | 'address'
+
+async function openPanel(page: Page, panel: Panel): Promise<void> {
+  if (panel === 'address') {
+    await page
+      .getByTestId('page-link-pill')
+      .getByRole('button', { name: /Open your own address settings/ })
+      .click()
+    await expect(page.locator('#tip-domain')).toBeVisible()
+    return
+  }
+  await page.getByTestId('tip-preview').locator(`[data-edit="${panel}"]`).click()
+  const target =
+    panel === 'pay' ? '#tip-providers' : panel === 'goal' ? '#tip-goal' : '#tip-page'
+  await expect(page.locator(target)).toBeVisible()
+}
+
 /** Presses Tab until `target` has focus (keyboard-only flows). */
 async function tabTo(page: Page, target: Locator, max = 80): Promise<void> {
   for (let i = 0; i < max; i++) {
@@ -15,12 +32,13 @@ async function tabTo(page: Page, target: Locator, max = 80): Promise<void> {
 
 const pagePanel = (page: Page) => page.locator('#tip-page')
 const providers = (page: Page) => page.locator('#tip-providers')
+const pill = (page: Page) => page.getByTestId('page-link-pill')
 
 async function createPage(page: Page, handle = 'nova', name = 'Nova'): Promise<void> {
   await page.getByLabel('Page name').fill(handle)
   await page.getByLabel('Name viewers see').fill(name)
   await page.getByRole('button', { name: 'Create tip page' }).click()
-  await expect(page.getByText('Your tip page is up', { exact: true })).toBeVisible()
+  await expect(pill(page)).toHaveAttribute('aria-label', 'Your tip page is live')
 }
 
 test.describe('tips: first-time setup', () => {
@@ -34,18 +52,16 @@ test.describe('tips: first-time setup', () => {
 
     await page.getByLabel('Page name').fill('  NoVa ')
     await page.getByLabel('Name viewers see').fill('Nova')
-    await expect(pagePanel(page)).toContainText('tip.clearcraftlabs.com/nova')
+    await expect(pill(page)).toContainText('tip.clearcraftlabs.com/nova')
     await page.getByRole('button', { name: 'Create tip page' }).click()
     await expect(page.getByText('Your tip page is up. Now add a way to pay.')).toBeVisible()
-    // The server's normalised name comes back into the field.
-    await expect(page.getByLabel('Page name')).toHaveValue('nova')
-    await expect(pagePanel(page).locator('code')).toHaveText(/tip\.clearcraftlabs\.com\/nova$/)
-    await expect(pagePanel(page).getByRole('link', { name: /Open/ })).toHaveAttribute(
+    await expect(pill(page).locator('[translate="no"]')).toHaveText(/tip\.clearcraftlabs\.com\/nova$/)
+    await expect(pill(page).getByRole('link', { name: /Open/ })).toHaveAttribute(
       'href',
       /tip\.clearcraftlabs\.com\/nova$/,
     )
 
-    // Razorpay opens by itself, with its webhook address and events.
+    // Razorpay opens by itself in Ways to pay, with its webhook address and events.
     const setup = page.getByRole('form', { name: 'Razorpay setup' })
     await expect(setup).toBeVisible()
     await expect(setup).toContainText(/\/v1\/tips\/razorpay\//)
@@ -68,12 +84,17 @@ test.describe('tips: first-time setup', () => {
     await setup.getByRole('button', { name: 'Turn on Razorpay' }).click()
     await expect(page.getByText('Razorpay is on. Its button is on your tip page.')).toBeVisible()
     await expect(providers(page).getByRole('button', { name: /^Razorpay/ })).toContainText('On')
-    await expect(page.getByText('Tip with UPI or card')).toBeVisible()
+    await expect(page.getByTestId('tip-preview').getByText('UPI or card')).toBeVisible()
     // The secret is never echoed back anywhere on the page.
     await expect(setup).toBeHidden()
     expect(await page.content()).not.toContain('my-rzp-secret-9')
 
+    // The server's normalised name came back into the Profile field.
+    await openPanel(page, 'profile')
+    await expect(page.getByLabel('Page name')).toHaveValue('nova')
+
     // Editing later shows "saved" with Replace, never the secret itself.
+    await openPanel(page, 'pay')
     await providers(page)
       .getByRole('button', { name: /^Razorpay/ })
       .click()
@@ -96,7 +117,7 @@ test.describe('tips: first-time setup', () => {
     }
     await page.getByLabel('Page name').fill('nova plays')
     await expect(page.getByText(/must be 3 to 30 lowercase letters/)).toBeVisible()
-    await page.getByLabel('Message on your page').fill('x'.repeat(281))
+    await page.getByLabel(/About you/).fill('x'.repeat(281))
     await expect(page.getByText('The tip page message can be up to 280 characters.')).toBeVisible()
   })
 })
@@ -120,7 +141,7 @@ test.describe('tips: every error the server can send', () => {
       await page.getByLabel('Page name').fill(h)
       await expect(pagePanel(page)).toContainText(`New link:`)
       await save.click()
-      await expect(pagePanel(page).locator('code')).toHaveText(
+      await expect(pill(page).locator('[translate="no"]')).toHaveText(
         new RegExp(`tip\\.clearcraftlabs\\.com/${h}$`),
       )
     }
@@ -128,7 +149,7 @@ test.describe('tips: every error the server can send', () => {
     await save.click()
     await expect(page.getByText(/You changed your tip page name too often today\./)).toBeVisible()
     await expect(page.getByText(/Try again tomorrow/)).toBeVisible()
-    await expect(pagePanel(page).locator('code')).toHaveText(
+    await expect(pill(page).locator('[translate="no"]')).toHaveText(
       /tip\.clearcraftlabs\.com\/nova-three$/,
     )
   })
@@ -160,7 +181,8 @@ test.describe('tips: every error the server can send', () => {
     // Typing clears it, and the next save goes through.
     await page.getByLabel('Name viewers see').fill('Nova!')
     await page.getByRole('button', { name: 'Create tip page' }).click()
-    await expect(page.getByText('Your tip page is up', { exact: true })).toBeVisible()
+    await expect(page.getByText('Your tip page is up. Now add a way to pay.')).toBeVisible()
+    await expect(pill(page)).toHaveAttribute('aria-label', 'Your tip page is live')
   })
 
   for (const c of [
@@ -195,6 +217,7 @@ test.describe('tips: every error the server can send', () => {
 
   test('provider: a Stripe API key is refused before it leaves the browser', async ({ page }) => {
     await open(page, 'tips')
+    await openPanel(page, 'pay')
     await providers(page)
       .getByRole('button', { name: /^Stripe/ })
       .click()
@@ -225,6 +248,7 @@ test.describe('tips: every error the server can send', () => {
 
   test('provider: a server refusal shows next to the field it is about', async ({ page }) => {
     await open(page, 'tips')
+    await openPanel(page, 'pay')
     await providers(page)
       .getByRole('button', { name: /^Ko-fi/ })
       .click()
@@ -270,7 +294,8 @@ test.describe('tips: every error the server can send', () => {
     await expect(
       page.getByText('This build of Ferrocast has no relay set up.').first(),
     ).toBeVisible()
-    await expect(page.getByText('Your tip page is up', { exact: true })).toBeVisible()
+    await expect(pill(page)).toHaveAttribute('aria-label', 'Your tip page is live')
+    await expect(page.getByRole('button', { name: 'Take the tip page down' })).toBeVisible()
   })
 })
 
@@ -279,11 +304,12 @@ test.describe('tips: the rest', () => {
     test.skip(browserName !== 'chromium', 'clipboard permissions are Chromium-only')
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await open(page, 'tips')
-    await pagePanel(page).getByRole('button', { name: 'Copy tip page link' }).click()
-    await expect(pagePanel(page).getByRole('button', { name: 'Link copied' })).toBeVisible()
+    await pill(page).getByRole('button', { name: 'Copy tip page link' }).click()
+    await expect(pill(page).getByRole('button', { name: 'Link copied' })).toBeVisible()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
       /tip\.clearcraftlabs\.com\/novaplays$/,
     )
+    await openPanel(page, 'pay')
     await providers(page)
       .getByRole('button', { name: /^Ko-fi/ })
       .click()
@@ -293,6 +319,7 @@ test.describe('tips: the rest', () => {
 
   test('turn a provider off, with a confirm', async ({ page }) => {
     await open(page, 'tips')
+    await openPanel(page, 'pay')
     await providers(page)
       .getByRole('button', { name: /^Razorpay/ })
       .click()
@@ -318,12 +345,13 @@ test.describe('tips: the rest', () => {
     await expect(page.getByRole('heading', { name: 'Create your tip page' })).toBeVisible()
     await expect(page.getByLabel('Page name')).toHaveValue('novaplays')
     await page.getByRole('button', { name: 'Create tip page' }).click()
-    await expect(pagePanel(page).locator('code')).toHaveText(/tip\.clearcraftlabs\.com\/novaplays$/)
+    await expect(pill(page).locator('[translate="no"]')).toHaveText(/tip\.clearcraftlabs\.com\/novaplays$/)
   })
 
   test('saving a provider keeps unsaved page edits', async ({ page }) => {
     await open(page, 'tips')
-    await page.getByLabel('Message on your page').fill('Not saved yet')
+    await page.getByLabel(/About you/).fill('Not saved yet')
+    await openPanel(page, 'pay')
     await providers(page)
       .getByRole('button', { name: /^Ko-fi/ })
       .click()
@@ -332,18 +360,19 @@ test.describe('tips: the rest', () => {
     await setup.getByLabel('Verification token').fill('kofi-token-1')
     await setup.getByRole('button', { name: 'Turn on Ko-fi' }).click()
     await expect(page.getByText('Ko-fi is on. Its button is on your tip page.')).toBeVisible()
-    await expect(page.getByLabel('Message on your page')).toHaveValue('Not saved yet')
+    await openPanel(page, 'about')
+    await expect(page.getByLabel(/About you/)).toHaveValue('Not saved yet')
     await expect(page.getByRole('button', { name: 'Save changes' })).toBeEnabled()
   })
 
   test('the preview follows what is typed', async ({ page }) => {
     await open(page, 'tips')
     await page.getByLabel('Name viewers see').fill('Nova Live')
-    await page.getByLabel('Message on your page').fill('Chai fund, thank you!')
+    await page.getByLabel(/About you/).fill('Chai fund, thank you!')
     const preview = page.getByRole('figure')
     await expect(preview).toContainText('Nova Live')
     await expect(preview).toContainText('Chai fund, thank you!')
-    await expect(preview).toContainText('Tip with UPI or card')
+    await expect(preview).toContainText('UPI or card')
   })
 
   test('keyboard only: make the page and turn on Ko-fi', async ({ page, browserName }) => {
@@ -358,7 +387,8 @@ test.describe('tips: the rest', () => {
     await expect(page.getByLabel('Name viewers see')).toBeFocused()
     await page.keyboard.type('Nova')
     await page.keyboard.press('Enter')
-    await expect(page.getByText('Your tip page is up', { exact: true })).toBeVisible()
+    await expect(page.getByText('Your tip page is up. Now add a way to pay.')).toBeVisible()
+    await expect(pill(page)).toHaveAttribute('aria-label', 'Your tip page is live')
     // Close Razorpay (opened for us) and open Ko-fi, all from the keyboard.
     await tabTo(page, providers(page).getByRole('button', { name: /^Razorpay/ }))
     await page.keyboard.press('Enter')

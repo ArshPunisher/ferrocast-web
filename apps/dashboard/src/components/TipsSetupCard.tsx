@@ -32,7 +32,7 @@ export function TipsSetupCard() {
       data-testid="tips-setup-card"
       className="relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3.5 rounded-panel border border-line bg-surface-1 py-3.5 pr-2 pl-4"
     >
-      <HandCoins size={28} className="text-accent-text" aria-hidden="true" />
+      <HandCoins size={28} className="text-accent-text max-md:text-text-2" aria-hidden="true" />
       <div className="min-w-0">
         <h2 id="tips-card-title" className="text-[15.5px] font-semibold text-text">
           Let viewers tip you
@@ -41,7 +41,7 @@ export function TipsSetupCard() {
           Make a tip page. Money goes straight to your own Razorpay, Ko-fi or Stripe.{' '}
           <a
             href={href({ name: 'tips' })}
-            className="inline-flex min-h-8 items-center rounded-[6px] font-semibold text-accent-text hover:underline focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+            className="inline-flex min-h-8 items-center rounded-[6px] font-semibold text-accent-text hover:underline focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none max-md:min-h-11 max-md:text-molten-text"
           >
             Set up tips
           </a>

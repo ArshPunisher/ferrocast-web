@@ -142,7 +142,7 @@ describe('Tips: unsaved work is not lost silently', () => {
       release()
       await new Promise((r) => setTimeout(r, 30))
     })
-    await waitFor(() => /Stripe On/.test(pageText()), 'Stripe saved')
+    await waitFor(() => /Stripe\s*On/.test(pageText()), 'Stripe saved')
     const again = await openProvider('Stripe')
     expect(field(again, 'page_url').value).toBe('https://buy.stripe.com/newer')
   })
@@ -155,7 +155,7 @@ describe('Tips: unsaved work is not lost silently', () => {
     await type(field(s, 'page_url'), 'https://buy.stripe.com/test_123')
     await type(field(s, 'secret'), 'whsec_abcdef123')
     await click(button(s, 'Turn on Stripe'))
-    await waitFor(() => /Stripe On/.test(pageText()), 'Stripe saved')
+    await waitFor(() => /Stripe\s*On/.test(pageText()), 'Stripe saved')
     expect(field(m.host, 'message').value).toBe('Not saved yet')
   })
 })
@@ -209,7 +209,9 @@ describe('Tips: honest copy', () => {
       })
     })
     await waitFor(() => /in your colours/.test(pageText()), 'caption')
-    await type(field(m.host, 'Accent'), '#00AA55')
+    // The colour fields sit in the Look dock's popover: open the Accent swatch first.
+    await click(button(m.host, 'Accent')!)
+    await type(field(document.body, 'Accent'), '#00AA55')
     await waitFor(() => /not saved yet/.test(pageText()), 'unsaved caption')
     expect(pageText()).not.toMatch(/in your colours/)
   })
@@ -379,7 +381,7 @@ describe('Tips: the !tip command with odd existing commands', () => {
         message: 'The engine had a problem.',
       }),
     )
-    await waitFor(() => /Put it in your panels/.test(pageText()), 'panel')
+    await waitFor(() => /Chat command/.test(pageText()), 'panel')
     await new Promise((r) => setTimeout(r, 50))
     expect(button(m.host, 'Add !tip command')).toBeNull()
   })

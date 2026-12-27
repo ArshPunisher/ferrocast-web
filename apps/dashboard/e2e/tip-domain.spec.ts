@@ -8,6 +8,16 @@ import { fault, open, settled } from './helpers'
 const PRO = 'autoplay=0&latency=0&pro=active&pro_features=on'
 const panel = (page: Page) => page.locator('#tip-domain')
 
+async function openPanel(page: Page, target: 'address'): Promise<void> {
+  if (target === 'address') {
+    await page
+      .getByTestId('page-link-pill')
+      .getByRole('button', { name: /Open your own address settings/ })
+      .click()
+    await expect(panel(page)).toBeVisible()
+  }
+}
+
 async function setDomain(page: Page, s: Record<string, unknown>) {
   await page.evaluate((x) => window.__ferrocastDemo?.setTipDomain(x as never), s)
 }
@@ -15,9 +25,11 @@ async function setDomain(page: Page, s: Record<string, unknown>) {
 test.describe('tips: your own address', () => {
   test('hidden without Pro, one calm line while on sale', async ({ page }) => {
     await open(page, 'tips')
-    await expect(page.locator('#tip-page')).toBeVisible()
+    // The editor panel starts closed on phones; the page preview is always there.
+    await expect(page.getByTestId('tip-preview')).toBeVisible()
     await expect(panel(page)).toHaveCount(0)
     await open(page, 'tips', 'autoplay=0&latency=0&pro=open&pro_features=on')
+    await openPanel(page, 'address')
     await expect(panel(page).getByTestId('pro-line')).toContainText(
       'Runs on Ferrocast’s servers, part of Pro.',
     )
@@ -29,6 +41,7 @@ test.describe('tips: your own address', () => {
     // relay does): the page's clock is driven here so that second passes when told to.
     await page.clock.install()
     await open(page, 'tips', PRO)
+    await openPanel(page, 'address')
     const p = panel(page)
     await p.getByRole('button', { name: 'Add address' }).click()
     await expect(p.getByText('Type the address, like tips.yourchannel.com.')).toBeVisible()
@@ -80,6 +93,7 @@ test.describe('tips: your own address', () => {
 
   test('errors show with what to do', async ({ page }) => {
     await open(page, 'tips', PRO)
+    await openPanel(page, 'address')
     const p = panel(page)
     await p.getByLabel('Your address').fill('taken.mychannel.com')
     await p.getByRole('button', { name: 'Add address' }).click()
@@ -105,6 +119,7 @@ test.describe('tips: your own address', () => {
     page,
   }) => {
     await open(page, 'tips', PRO)
+    await openPanel(page, 'address')
     const p = panel(page)
     await p.getByLabel('Your address').fill('elsewhere.mychannel.com')
     await p.getByRole('button', { name: 'Add address' }).click()
@@ -123,6 +138,7 @@ test.describe('tips: your own address', () => {
 
   test('402 and the relay offline reach the streamer as plain messages', async ({ page }) => {
     await open(page, 'tips', PRO)
+    await openPanel(page, 'address')
     const p = panel(page)
     await fault(page, {
       path: '/api/v1/pro/tips/domain',
@@ -156,6 +172,7 @@ test.describe('tips: your own address', () => {
   test('while pending it checks again every 15 s by itself', async ({ page }) => {
     await page.clock.install()
     await open(page, 'tips', PRO)
+    await openPanel(page, 'address')
     const p = panel(page)
     await p.getByLabel('Your address').fill('tips.mychannel.com')
     await p.getByRole('button', { name: 'Add address' }).click()
@@ -168,6 +185,7 @@ test.describe('tips: your own address', () => {
 
   test('an international address shows in its own letters', async ({ page }) => {
     await open(page, 'tips', PRO)
+    await openPanel(page, 'address')
     const p = panel(page)
     await p.getByLabel('Your address').fill('tips.bücher.de')
     await p.getByRole('button', { name: 'Add address' }).click()
@@ -177,6 +195,7 @@ test.describe('tips: your own address', () => {
 
   test('a removed TXT record says so and shows it again', async ({ page }) => {
     await open(page, 'tips', PRO)
+    await openPanel(page, 'address')
     const p = panel(page)
     await p.getByLabel('Your address').fill('tips.mychannel.com')
     await p.getByRole('button', { name: 'Add address' }).click()
@@ -189,6 +208,7 @@ test.describe('tips: your own address', () => {
 
   test('a lapsed address says when it stops', async ({ page }) => {
     await open(page, 'tips', PRO)
+    await openPanel(page, 'address')
     await panel(page).getByLabel('Your address').fill('tips.mychannel.com')
     await panel(page).getByRole('button', { name: 'Add address' }).click()
     await setDomain(page, { status: 'live', lapsed: true })
@@ -200,12 +220,15 @@ test.describe('tips: your own address', () => {
   test('has no accessibility violations', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium')
     await open(page, 'tips', PRO)
+    await openPanel(page, 'address')
     await expect(panel(page).getByLabel('Your address')).toBeVisible()
+    await settled(page)
     let r = await new AxeBuilder({ page }).include('#tip-domain').analyze()
     expect(r.violations).toEqual([])
     await panel(page).getByLabel('Your address').fill('tips.mychannel.com')
     await panel(page).getByRole('button', { name: 'Add address' }).click()
     await expect(panel(page).getByText('CNAME', { exact: true })).toBeVisible()
+    await settled(page)
     r = await new AxeBuilder({ page }).include('#tip-domain').analyze()
     expect(r.violations).toEqual([])
     await page.emulateMedia({ colorScheme: 'dark' })
@@ -225,6 +248,8 @@ test.describe('tips: your own address at 375 px', () => {
     }) => {
       await page.emulateMedia({ colorScheme: scheme })
       await open(page, 'tips', PRO)
+      await openPanel(page, 'address')
+      await settled(page)
       const p = panel(page)
       await p.getByLabel('Your address').fill('live.tips.averyveryverylongchannelname.co.uk')
       await p.getByRole('button', { name: 'Add address' }).click()

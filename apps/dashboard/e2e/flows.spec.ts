@@ -562,7 +562,10 @@ test.describe('moderation and bot', () => {
 test.describe('tips and settings', () => {
   test('tip page promises the legal name stays private', async ({ page }) => {
     await open(page, 'tips')
+    // The promise sits with the ways to pay; the name field is in Profile.
+    await page.getByRole('button', { name: 'Edit ways to pay' }).click()
     await expect(page.getByText(/legal name stays off the page/)).toBeVisible()
+    await page.getByRole('button', { name: 'Edit profile' }).click()
     await page.getByLabel('Name viewers see').fill('')
     await page.getByRole('button', { name: 'Save changes' }).first().click()
     await expect(page.getByText('The display name must be 1 to 40 characters.')).toBeVisible()
