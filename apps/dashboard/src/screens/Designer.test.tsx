@@ -1316,3 +1316,136 @@ describe('AlertDesigner D4: Send to stream with a variation open', () => {
     expect(document.body.textContent).toMatch(/may play .*Chance A/i)
   })
 })
+
+describe('AlertDesigner: mobile header and Follow alerts row', () => {
+  let root: Root | null = null
+  let engine: DemoEngine | null = null
+  const origMatchMedia = window.matchMedia
+
+  afterEach(async () => {
+    window.matchMedia = origMatchMedia
+    if (root) {
+      await act(async () => root!.unmount())
+      root = null
+    }
+    engine?.dispose()
+    engine = null
+    document.body.innerHTML = ''
+    localStorage.clear()
+    useLive.setState({ conn: null, connectors: null, status: null, queue: null, resyncs: 0 })
+    vi.restoreAllMocks()
+  })
+
+  it('shows compact title+badge, one short grey status line, 40px tools, Applied/Save/Apply swap and full-row clickable switch', async () => {
+    window.matchMedia = ((q: string) => ({
+      matches: q === '(max-width: 767px)',
+      media: q,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+      onchange: null,
+    })) as typeof window.matchMedia
+
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0, setupDone: true, designs: BUILTINS })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    const base = newAlertDesign('Mobile Test', baseLook()) as AlertDesign
+    const liveDesign = (await client.createDesign(base)) as AlertDesign
+    useLive.setState({
+      conn: { mode: 'local', client, socket: () => null } as never,
+      status: await client.status(),
+      resyncs: 0,
+    })
+
+    const rules = await client.alertRules()
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+
+    const renderDesigner = async (liveId: string | null) => {
+      await act(async () => {
+        root!.render(
+          <>
+            <AlertDesigner
+              design={liveDesign}
+              onSaved={() => {}}
+              onReload={async () => {}}
+              alerts={{
+                event: 'follow',
+                liveId,
+                adopt: async () => {},
+                apply: async () => {},
+                rules,
+                onRules: () => {},
+                onRuleSaved: () => {},
+                media: [],
+              }}
+            />
+            <Toaster />
+          </>,
+        )
+      })
+    }
+
+    await renderDesigner(liveDesign.id)
+    await flushTicks(60, () => !!host.querySelector('[data-testid="event-state"]'))
+
+    expect(host.querySelector('h1')?.textContent).toBe('Alerts')
+    expect(host.querySelector('[data-testid="event-state"]')?.textContent).toBe('On')
+    expect(host.querySelector('[data-testid="live-note"]')?.textContent).toBe('Live · ')
+    expect(host.querySelector('[data-testid="crumb"]')?.textContent).toBe('All platforms · Follow')
+    expect(host.textContent).not.toContain('Live: your alerts use this design')
+
+    const actions = host.querySelector<HTMLElement>('[data-testid="alerts-header-actions"]')!
+    const undoBtn = actions.querySelector<HTMLButtonElement>('button[aria-label="Undo"]')!
+    const redoBtn = actions.querySelector<HTMLButtonElement>('button[aria-label="Redo"]')!
+    expect(undoBtn.className).toContain('size-10')
+    expect(redoBtn.className).toContain('size-10')
+    expect(button(actions, 'Discard')).toBeDefined()
+    expect(actions.querySelector('button[aria-label="Reset to default"]')).toBeNull()
+    expect(button(actions, 'Save')).toBeUndefined()
+
+    const appliedStatus = actions.querySelector('[data-testid="alerts-applied-status"]')!
+    expect(appliedStatus.textContent).toContain('Applied')
+    expect(appliedStatus.className).toContain('ml-auto')
+    expect(appliedStatus.className).toContain('min-w-[92px]')
+    expect(appliedStatus.className).not.toContain('border')
+
+    // Toggling the Follow alerts row anywhere outside the switch toggles its state.
+    const switchRow = host.querySelector<HTMLElement>('[data-testid="event-switch-row"]')!
+    expect(switchRow.className).toContain('w-full')
+    expect(switchRow.className).toContain('min-h-11')
+    const switchBtn = switchRow.querySelector<HTMLButtonElement>('[role="switch"]')!
+    const beforeChecked = switchBtn.getAttribute('aria-checked')
+    await act(async () => {
+      switchRow.click()
+    })
+    await flushTicks(20, () => switchBtn.getAttribute('aria-checked') !== beforeChecked)
+    expect(switchBtn.getAttribute('aria-checked')).not.toBe(beforeChecked)
+
+    // Making an edit swaps "Applied" for the primary Save button in place.
+    const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+    const look = tabs.find((t) => /Look/.test(t.textContent ?? ''))
+    await act(async () => look?.click())
+    const leftLayout = button(host, 'Image left')
+    expect(leftLayout).not.toBeNull()
+    await act(async () => leftLayout!.click())
+
+    expect(actions.querySelector('[data-testid="alerts-applied-status"]')).toBeNull()
+    const saveBtn = button(actions, 'Save')!
+    expect(saveBtn).not.toBeNull()
+    expect(saveBtn.disabled).toBe(false)
+    expect(saveBtn.className).toContain('ml-auto')
+    expect(saveBtn.className).toContain('min-w-[92px]')
+
+    // Discarding restores clean Applied state.
+    await act(async () => button(actions, 'Discard')!.click())
+    expect(actions.querySelector('[data-testid="alerts-applied-status"]')).not.toBeNull()
+
+    // Non-live saved design shows Apply without "Live · " prefix.
+    await renderDesigner(null)
+    expect(host.querySelector('[data-testid="live-note"]')).toBeNull()
+    expect(host.querySelector('[data-testid="crumb"]')?.textContent).toBe('All platforms · Follow')
+    expect(button(actions, 'Apply')).toBeDefined()
+  })
+})

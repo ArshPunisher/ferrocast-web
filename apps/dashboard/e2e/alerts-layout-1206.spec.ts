@@ -637,7 +637,10 @@ test.describe('the editor layout on a phone', () => {
     await expect(page.getByTestId('motion-picks')).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     const actions = page.getByTestId('alerts-header-actions')
-    await expect(actions.getByRole('button', { name: 'Reset to default' })).toBeVisible()
+    await expect(actions.getByRole('button', { name: 'Undo' })).toBeVisible()
+    await expect(actions.getByRole('button', { name: 'Redo' })).toBeVisible()
+    await expect(actions.getByRole('button', { name: 'Discard' })).toBeVisible()
+    await expect(actions.getByRole('button', { name: 'Save' })).toBeVisible()
     const actionsBox = (await actions.boundingBox())!
     expect(actionsBox.height).toBeLessThanOrEqual(44)
     expect(actionsBox.x + actionsBox.width).toBeLessThanOrEqual(375)

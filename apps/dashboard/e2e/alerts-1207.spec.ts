@@ -126,28 +126,48 @@ test.describe('Reset to default', () => {
     await expect(layout(page, 'Image left')).toHaveAttribute('aria-pressed', 'true')
   })
 
-  test('at 375px shows icon-only in the header without overflow and resets when tapped', async ({
+  test('at 375px shows the compact header without overflow and discards in place', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 375, height: 812 })
     await open(page, 'alerts/follow')
+    await expect(page.getByText('Live: your alerts use this design')).toHaveCount(0)
+    await expect(page.getByTestId('crumb')).toHaveText('All platforms · Follow')
+
     const actions = page.getByTestId('alerts-header-actions')
-    const reset = actions.getByRole('button', { name: 'Reset to default' })
-    await expect(reset).toBeVisible()
-    await expect(reset).toBeDisabled()
-    // Icon-only on 375px: the "Reset" label is hidden so the action row stays on one line.
-    await expect(reset.locator('span')).toBeHidden()
+    const undoBtn = actions.getByRole('button', { name: 'Undo' })
+    const redoBtn = actions.getByRole('button', { name: 'Redo' })
+    const discard = actions.getByRole('button', { name: 'Discard' })
+    const save = actions.getByRole('button', { name: 'Save' })
+    await expect(undoBtn).toBeVisible()
+    await expect(redoBtn).toBeVisible()
+    await expect(discard).toBeDisabled()
+    await expect(save).toBeVisible()
+    await expect(actions.getByRole('button', { name: 'Reset to default' })).toHaveCount(0)
+
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const undoBox = (await undoBtn.boundingBox())!
+    const redoBox = (await redoBtn.boundingBox())!
+    const saveBox = (await save.boundingBox())!
+    expect(Math.round(undoBox.width)).toBe(40)
+    expect(Math.round(undoBox.height)).toBe(40)
+    expect(Math.round(redoBox.width)).toBe(40)
+    expect(Math.round(redoBox.height)).toBe(40)
+    expect(Math.round(saveBox.height)).toBe(40)
     const rowBox = (await actions.boundingBox())!
     expect(rowBox.height).toBeLessThanOrEqual(44)
     expect(rowBox.x + rowBox.width).toBeLessThanOrEqual(375)
 
     await page.getByRole('tab', { name: 'Look' }).click()
     await layout(page, 'Image left').click()
-    await expect(reset).toBeEnabled()
-    await reset.click()
+    await expect(discard).toBeEnabled()
+    const dirtySaveBox = (await save.boundingBox())!
+    expect(Math.abs(dirtySaveBox.y - saveBox.y)).toBeLessThanOrEqual(1)
+
+    await discard.click()
     await expect(layout(page, 'Image above')).toHaveAttribute('aria-pressed', 'true')
-    await expect(reset).toBeDisabled()
+    await expect(discard).toBeDisabled()
+    await expect(save).toBeVisible()
   })
 })
 

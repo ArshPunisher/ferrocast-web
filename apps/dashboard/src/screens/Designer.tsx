@@ -1423,10 +1423,7 @@ export function AlertDesigner({
   const evSwitch = switches.loaded && !rm ? switches.stateOf(ev) : null
   const ruleSwitchRow =
     rm && switches.loaded && !wide ? (
-      <div
-        data-testid="event-switch-row"
-        className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-control border border-line bg-surface-1 px-3 py-2"
-      >
+      <EventSwitchRow disabled={busy_custom === rm.rule.id}>
         <Switch
           checked={switches.rules.find((r) => r.id === rm.rule.id)?.enabled ?? rm.rule.enabled}
           disabled={busy_custom === rm.rule.id}
@@ -1439,7 +1436,7 @@ export function AlertDesigner({
             )
           }
         />
-      </div>
+      </EventSwitchRow>
     ) : null
   // A custom rule open: its Rename and Delete (the rules themselves, and New rule, are in the
   // Event list above).
@@ -1474,10 +1471,7 @@ export function AlertDesigner({
     ) : null
   const switchRow =
     evSwitch && evSwitch.state !== 'none' && !wide ? (
-      <div
-        data-testid="event-switch-row"
-        className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-control border border-line bg-surface-1 px-3 py-2"
-      >
+      <EventSwitchRow disabled={switches.busy === ev}>
         <Switch
           checked={evSwitch.state === 'mixed' ? 'mixed' : evSwitch.state === 'on'}
           disabled={switches.busy === ev}
@@ -1490,7 +1484,7 @@ export function AlertDesigner({
             {evSwitch.hint ?? evSwitch.note}
           </span>
         )}
-      </div>
+      </EventSwitchRow>
     ) : null
   const interrupt = switches.loaded
     ? liveRule
@@ -2423,6 +2417,25 @@ export function DesignerHeader({
   )
 }
 
+/** Full-width clickable switch row used on phones and narrow windows. */
+function EventSwitchRow({ disabled, children }: { disabled?: boolean; children: ReactNode }) {
+  return (
+    <div
+      data-testid="event-switch-row"
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest('button, label, a')) return
+        e.currentTarget.querySelector<HTMLButtonElement>('[role="switch"]')?.click()
+      }}
+      className={cx(
+        'flex min-h-11 w-full flex-wrap items-center gap-x-4 gap-y-1 rounded-control border border-line bg-surface-1 px-3 py-2 max-md:[&>div:first-child]:w-full',
+        !disabled && 'cursor-pointer [&>div:first-child_label]:cursor-pointer',
+      )}
+    >
+      {children}
+    </div>
+  )
+}
+
 /**
  * The Alerts page's header, in the top row like the Studio's (owner mock-up, 6 Dec): where I am
  * (platform and event, or the custom rule), whether that event is on, and the action row.
@@ -2473,6 +2486,7 @@ function AlertsHeader({
   onDiscard: () => void
   notice?: ReactNode
 }) {
+  const isPhone = useMediaQuery('(max-width: 767px)')
   const pill =
     state === 'on'
       ? { text: 'On', cls: 'bg-ok-soft text-ok' }
@@ -2481,6 +2495,96 @@ function AlertsHeader({
         : state === 'mixed'
           ? { text: 'Some on', cls: 'bg-warn-soft text-warn' }
           : null
+
+  if (isPhone) {
+    const showApply = !applied && !dirty && saveDisabled && !applyDisabled
+    const metaText = rule !== null ? `${rule} · Custom rule` : crumb
+    return (
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1">
+          <div className="flex min-h-8 items-center gap-2.5">
+            <h1 className="font-display text-2xl font-extrabold tracking-tight">Alerts</h1>
+            {pill && (
+              <span
+                data-testid="event-state"
+                className={cx(
+                  'inline-flex h-6 items-center rounded-full px-2.5 text-[13px] font-bold',
+                  pill.cls,
+                )}
+              >
+                {pill.text}
+              </span>
+            )}
+          </div>
+          <p className="m-0 flex min-h-5 items-center text-[13.5px] leading-5 text-text-3">
+            <span className="min-w-0 truncate">
+              {live && (
+                <span role="status" data-testid="live-note">
+                  Live ·{' '}
+                </span>
+              )}
+              {rule !== null ? (
+                <span data-testid="custom-rule-name">{metaText}</span>
+              ) : (
+                <span data-testid="crumb">{metaText}</span>
+              )}
+            </span>
+          </p>
+        </div>
+        <div data-testid="alerts-header-actions" className="flex h-10 items-center gap-1.5">
+          <IconButton size="md" label="Undo" disabled={!history.canUndo} onClick={history.undo}>
+            <ArrowArcLeft size={16} />
+          </IconButton>
+          <IconButton size="md" label="Redo" disabled={!history.canRedo} onClick={history.redo}>
+            <ArrowArcRight size={16} />
+          </IconButton>
+          <Button
+            size="md"
+            variant="ghost"
+            className="px-2.5"
+            disabled={!dirty || saving || applying}
+            onClick={onDiscard}
+          >
+            Discard
+          </Button>
+          {applied ? (
+            <span
+              role="status"
+              data-testid="alerts-applied-status"
+              className="ml-auto inline-flex h-10 min-w-[92px] shrink-0 items-center justify-end gap-1.5 text-[14px] font-semibold text-text-2"
+            >
+              <Check size={15} weight="bold" aria-hidden="true" />
+              Applied
+            </span>
+          ) : showApply ? (
+            <Button
+              size="md"
+              variant="primary"
+              className="ml-auto min-w-[92px]"
+              busy={applying}
+              disabled={saving}
+              onClick={onApply}
+            >
+              Apply
+            </Button>
+          ) : (
+            <Button
+              size="md"
+              variant="primary"
+              className="ml-auto min-w-[92px]"
+              busy={saving}
+              disabled={saveDisabled || applying}
+              onClick={onSave}
+            >
+              Save
+            </Button>
+          )}
+        </div>
+        {notice}
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
