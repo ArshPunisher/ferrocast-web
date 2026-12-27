@@ -98,16 +98,34 @@ describe('Home: All events goes to the events tab', () => {
   })
 })
 
-describe('Chat: phone filters are big enough to tap', () => {
-  it('Held, Hide bots and the platform pills carry the 44px phone sizing', async () => {
+describe('Chat: phone header and filters share compact 36px single-row segmented sizing', () => {
+  it('View toggle, platform filters, Held and Hide bots share 36px mobile sizing and sideways scroll', async () => {
     m = await mountDemo(<Chat />)
     await waitFor(() => !!button(m!.host, 'Held'), 'Held')
-    expect(button(m.host, 'Held')!.className).toMatch(/max-lg:h-11/)
+    const header = m.host.querySelector('[data-testid="chat-pane-header"]')!
+    expect(header.className).toMatch(/max-md:flex-nowrap/)
+    expect(header.className).toMatch(/max-md:overflow-x-auto/)
+    expect(header.className).toMatch(/max-md:\[scrollbar-width:none\]/)
+
+    const viewGroup = m.host.querySelector('[role=radiogroup][aria-label="View"]')!
+    expect(viewGroup.className).toMatch(/max-md:h-9/)
+    expect(viewGroup.className).toMatch(/max-md:\[&_label\]:h-full/)
+    expect(viewGroup.className).toMatch(/max-md:\[&_label\]:text-\[14px\]/)
+
+    const filterGroup = m.host.querySelector('[role=radiogroup][aria-label="Show chat from"]')!
+    expect(filterGroup.className).toMatch(/max-md:h-9/)
+    expect(filterGroup.className).toMatch(/max-md:flex-nowrap/)
+    expect(filterGroup.className).toMatch(/max-md:w-max/)
+    expect(filterGroup.className).toMatch(/max-md:max-w-none/)
+    expect(filterGroup.className).toMatch(/max-md:\[&_label\]:h-full/)
+    expect(filterGroup.className).toMatch(/max-md:\[&_label\]:text-\[14px\]/)
+
+    expect(button(m.host, 'Held')!.className).toMatch(/max-md:h-9/)
+    expect(button(m.host, 'Held')!.className).toMatch(/md:max-lg:h-11/)
     const hide = [...m.host.querySelectorAll('label')].find((l) =>
       /Hide bots/.test(l.textContent ?? ''),
     )!
-    expect(hide.className).toMatch(/max-lg:min-h-11/)
-    const group = m.host.querySelector('[role=radiogroup][aria-label="Show chat from"]')
-    expect(group?.className ?? '').toMatch(/max-lg:\[&_label\]:min-h-11/)
+    expect(hide.className).toMatch(/max-md:h-9/)
+    expect(hide.className).toMatch(/md:max-lg:min-h-11/)
   })
 })

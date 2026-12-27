@@ -271,18 +271,29 @@ export function Chat() {
     >
       <header
         data-testid="chat-pane-header"
-        className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-line px-3 py-1.5 @[520px]:min-h-11 @[520px]:flex-nowrap @[520px]:py-0"
+        className={cx(
+          'flex shrink-0 items-center border-b border-line',
+          'max-md:flex-nowrap max-md:gap-1 max-md:overflow-x-auto max-md:overflow-y-hidden max-md:px-1.5 max-md:py-1.5 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden fc-focus-inset',
+          'md:min-h-11 md:flex-wrap md:gap-2 md:px-3 md:py-1.5 md:@[520px]:min-h-11 md:@[520px]:flex-nowrap md:@[520px]:py-0',
+        )}
       >
         <h1
           id="chat-title"
-          className="mr-auto font-display text-[17px] font-extrabold tracking-tight text-text"
+          className={cx(
+            'mr-auto font-display text-[17px] font-extrabold tracking-tight text-text',
+            showFeed ? 'max-md:sr-only' : 'max-md:shrink-0 max-md:text-[15px]',
+          )}
         >
           Chat
         </h1>
         {/* min-w-0: with four platforms it wraps inside its pill and the bar grows, instead of pushing Hide bots out of sight. */}
         <Segmented
           label="Show chat from"
-          className="min-w-0 max-lg:[&_label]:flex max-lg:[&_label]:min-h-11 max-lg:[&_label]:items-center"
+          className={cx(
+            'md:min-w-0 md:max-lg:[&_label]:flex md:max-lg:[&_label]:min-h-11 md:max-lg:[&_label]:items-center',
+            'max-md:inline-flex max-md:h-9 max-md:w-max max-md:max-w-none max-md:shrink-0 max-md:flex-nowrap max-md:items-stretch max-md:gap-0.5 max-md:rounded-[10px] max-md:p-0.5',
+            'max-md:[&_label]:flex max-md:[&_label]:h-full max-md:[&_label]:shrink-0 max-md:[&_label]:items-center max-md:[&_label]:justify-center max-md:[&_label]:rounded-[7px] max-md:[&_label]:px-2 max-md:[&_label]:py-0 max-md:[&_label]:text-[14px] max-md:[&_label]:font-semibold! max-md:[&_label]:leading-none',
+          )}
           size="sm"
           value={filter}
           onChange={setFilter}
@@ -290,9 +301,9 @@ export function Chat() {
             {
               value: 'all',
               label: (
-                <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1.5 max-md:gap-1">
                   <span>All</span>
-                  <span className="hidden font-mono text-[12px] tabular-nums opacity-85 @[580px]:inline">
+                  <span className="hidden font-mono text-[12px] tabular-nums opacity-85 max-md:inline max-md:font-sans max-md:text-[13px] max-md:font-normal max-md:opacity-80 md:@[580px]:inline">
                     {counts.total}
                   </span>
                 </span>
@@ -304,9 +315,13 @@ export function Chat() {
                 value: p as Filter,
                 title: `Only ${PLATFORM_LABEL[p]}`,
                 label: (
-                  <span className="inline-flex items-center gap-1.5">
-                    <PlatformMark platform={p} size={12} />
-                    <span className="hidden font-mono text-[12.5px] tabular-nums @[420px]:inline">
+                  <span className="inline-flex items-center gap-1.5 max-md:gap-1">
+                    <PlatformMark
+                      platform={p}
+                      size={13}
+                      className="max-md:[.fc-picked_&]:text-current md:size-3"
+                    />
+                    <span className="hidden font-mono text-[12.5px] tabular-nums max-md:inline max-md:font-sans max-md:text-[13px] max-md:font-normal max-md:opacity-80 md:@[420px]:inline">
                       {counts.byPlatform[p] ?? 0}
                     </span>
                   </span>
@@ -321,7 +336,8 @@ export function Chat() {
             onClick={() => setOnlyHeld((v) => !v)}
             title="Messages waiting for a mod"
             className={cx(
-              'fc-press inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[13px] font-semibold max-lg:h-11 max-lg:px-3.5',
+              'fc-press inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[13px] font-semibold md:max-lg:h-11 md:max-lg:px-3.5',
+              'max-md:h-9 max-md:rounded-control max-md:px-2 max-md:text-[14px]',
               'focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
               onlyHeld
                 ? 'border-warn bg-warn-soft text-text'
@@ -331,13 +347,15 @@ export function Chat() {
             )}
           >
             Held
-            <span className="font-mono tabular-nums">{heldItems.length}</span>
+            <span className="font-mono tabular-nums max-md:font-sans max-md:text-[13px] max-md:font-normal max-md:opacity-80">
+              {heldItems.length}
+            </span>
             <span className="sr-only">
               {heldItems.length === 1 ? 'message' : 'messages'} waiting
             </span>
           </button>
         )}
-        <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[13.5px] font-semibold whitespace-nowrap text-text-2 max-lg:min-h-11">
+        <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[13.5px] font-semibold whitespace-nowrap text-text-2 max-md:h-9 max-md:gap-1 max-md:rounded-control max-md:border max-md:border-line max-md:bg-inset max-md:px-2 max-md:text-[14px] md:max-lg:min-h-11">
           <input
             type="checkbox"
             checked={hideBots}
@@ -515,7 +533,11 @@ export function Chat() {
             { value: 'chat', label: 'Chat' },
             { value: 'events', label: 'Events' },
           ]}
-          className="self-start lg:hidden"
+          className={cx(
+            'self-start lg:hidden',
+            'max-md:grid max-md:h-9 max-md:w-full max-md:grid-cols-2 max-md:items-stretch max-md:gap-1 max-md:rounded-[10px] max-md:p-0.5',
+            'max-md:[&_label]:flex max-md:[&_label]:h-full max-md:[&_label]:items-center max-md:[&_label]:justify-center max-md:[&_label]:rounded-[7px] max-md:[&_label]:px-3 max-md:[&_label]:py-0 max-md:[&_label]:text-[14px] max-md:[&_label]:font-semibold! max-md:[&_label]:leading-none',
+          )}
         />
       )}
       <div
