@@ -118,7 +118,7 @@ export function ViewersChart({
           preserveAspectRatio="none"
           role="img"
           aria-labelledby={`${id}-t ${id}-d`}
-          className="block h-44 w-full overflow-visible sm:h-56"
+          className="block h-44 w-full overflow-visible select-none sm:h-56"
         >
           <title id={`${id}-t`}>Average viewers per stream day</title>
           <desc id={`${id}-d`}>

@@ -6,6 +6,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type ComponentType,
   type ErrorInfo,
   type ReactNode,
 } from 'react'
@@ -53,35 +54,59 @@ import { RemoteGate } from './components/remote'
 import { SafeModeScreen } from './components/safe-mode'
 import { CrashReportPrompt } from './components/crash-report-prompt'
 
-// Home is in the first bundle; other screens load when first opened.
-const Chat = lazy(() => import('./screens/Chat').then((m) => ({ default: m.Chat })))
-const AlertsEditor = lazy(() =>
-  import('./screens/AlertsEditor').then((m) => ({ default: m.AlertsEditor })),
-)
-const Overlays = lazy(() => import('./screens/Overlays').then((m) => ({ default: m.Overlays })))
-const OverlayEditor = lazy(() =>
-  import('./screens/OverlayEditor').then((m) => ({ default: m.OverlayEditor })),
-)
-const Moderation = lazy(() =>
-  import('./screens/Moderation').then((m) => ({ default: m.Moderation })),
-)
-const Bot = lazy(() => import('./screens/Bot').then((m) => ({ default: m.Bot })))
-const Community = lazy(() => import('./screens/Community').then((m) => ({ default: m.Community })))
-const Recap = lazy(() => import('./screens/Recap').then((m) => ({ default: m.Recap })))
-const Tips = lazy(() => import('./screens/Tips').then((m) => ({ default: m.Tips })))
-const Designs = lazy(() => import('./screens/Designs').then((m) => ({ default: m.Designs })))
-const Designer = lazy(() => import('./screens/Designer').then((m) => ({ default: m.Designer })))
-const Store = lazy(() => import('./screens/Store').then((m) => ({ default: m.Store })))
-const Import = lazy(() => import('./screens/Import').then((m) => ({ default: m.Import })))
-const Studio = lazy(() => import('./screens/Studio').then((m) => ({ default: m.Studio })))
-const Settings = lazy(() => import('./screens/Settings').then((m) => ({ default: m.Settings })))
-const History = lazy(() => import('./screens/History').then((m) => ({ default: m.History })))
-const Plans = lazy(() => import('./screens/Plans').then((m) => ({ default: m.Plans })))
-const Account = lazy(() => import('./screens/Account').then((m) => ({ default: m.Account })))
-const Cloud = lazy(() => import('./screens/Cloud').then((m) => ({ default: m.Cloud })))
-const Onboarding = lazy(() =>
-  import('./screens/Onboarding').then((m) => ({ default: m.Onboarding })),
-)
+// Home is in the first bundle; other screens load when first opened, and
+// every screen is fetched in the background once the dashboard is idle so
+// switching pages never flashes the loading placeholder.
+type Loaded<T> = { default: T }
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- any screen props
+function screen<T extends ComponentType<any>>(load: () => Promise<T>) {
+  let done: T | null = null
+  let pending: Promise<T> | null = null
+  const preload = () =>
+    (pending ??= load().then(
+      (c) => (done = c),
+      (e: unknown) => {
+        pending = null // let the first real open try again
+        throw e
+      },
+    ))
+  const C = lazy<T>(() => {
+    // A screen already fetched resolves at once (a sync thenable), so React
+    // renders it in the same pass instead of showing the fallback.
+    if (done) {
+      const mod = done
+      return { then: (ok: (v: Loaded<T>) => void) => ok({ default: mod }) } as Promise<Loaded<T>>
+    }
+    return preload().then((c) => ({ default: c }))
+  })
+  screens.push(preload)
+  return C
+}
+const screens: Array<() => Promise<unknown>> = []
+/** Fetch every screen's code in the background (errors retry on first open). */
+function preloadScreens() {
+  for (const p of screens) p().catch(() => undefined)
+}
+const Chat = screen(() => import('./screens/Chat').then((m) => m.Chat))
+const AlertsEditor = screen(() => import('./screens/AlertsEditor').then((m) => m.AlertsEditor))
+const Overlays = screen(() => import('./screens/Overlays').then((m) => m.Overlays))
+const OverlayEditor = screen(() => import('./screens/OverlayEditor').then((m) => m.OverlayEditor))
+const Moderation = screen(() => import('./screens/Moderation').then((m) => m.Moderation))
+const Bot = screen(() => import('./screens/Bot').then((m) => m.Bot))
+const Community = screen(() => import('./screens/Community').then((m) => m.Community))
+const Recap = screen(() => import('./screens/Recap').then((m) => m.Recap))
+const Tips = screen(() => import('./screens/Tips').then((m) => m.Tips))
+const Designs = screen(() => import('./screens/Designs').then((m) => m.Designs))
+const Designer = screen(() => import('./screens/Designer').then((m) => m.Designer))
+const Store = screen(() => import('./screens/Store').then((m) => m.Store))
+const Import = screen(() => import('./screens/Import').then((m) => m.Import))
+const Studio = screen(() => import('./screens/Studio').then((m) => m.Studio))
+const Settings = screen(() => import('./screens/Settings').then((m) => m.Settings))
+const History = screen(() => import('./screens/History').then((m) => m.History))
+const Plans = screen(() => import('./screens/Plans').then((m) => m.Plans))
+const Account = screen(() => import('./screens/Account').then((m) => m.Account))
+const Cloud = screen(() => import('./screens/Cloud').then((m) => m.Cloud))
+const Onboarding = screen(() => import('./screens/Onboarding').then((m) => m.Onboarding))
 
 type Phase =
   | { kind: 'booting' }
@@ -234,6 +259,16 @@ export function App() {
     void boot()
     return () => stopLive()
   }, [boot])
+
+  // Once the dashboard is up, fetch the other screens while nothing else runs.
+  const ready = phase.kind === 'ready'
+  useEffect(() => {
+    if (!ready) return
+    const idle = window.requestIdleCallback ?? ((fn: () => void) => window.setTimeout(fn, 400))
+    const cancel = window.cancelIdleCallback ?? window.clearTimeout
+    const id = idle(preloadScreens)
+    return () => cancel(id)
+  }, [ready])
 
   // The Mac menu bar (the desktop app) hands the page what an item means.
   const menuClient = conn?.client
@@ -508,8 +543,22 @@ export function reloadForNewBuild(): boolean {
 }
 
 // Vite reports a screen's preloaded files that fail to load; the same recovery applies.
+// Leaving the page cancels downloads still running (screens fetched in the
+// background), which fail like a stale build; reloading then would cancel the
+// page the reader is going to. The flag clears if they stay (a leave warning).
+let leaving = false
 if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', () => {
+    leaving = true
+    window.setTimeout(() => (leaving = false), 3000)
+  })
+  window.addEventListener('pagehide', () => (leaving = true))
+  window.addEventListener('pageshow', () => (leaving = false))
   window.addEventListener('vite:preloadError', (event) => {
+    if (leaving) {
+      event.preventDefault()
+      return
+    }
     if (reloadForNewBuild()) event.preventDefault()
   })
 }
