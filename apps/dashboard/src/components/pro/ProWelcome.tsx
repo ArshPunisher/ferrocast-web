@@ -60,7 +60,11 @@ export function ProWelcome() {
       data-testid="pro-welcome"
       initial={arrive ? (reduce ? { opacity: 0 } : { opacity: 0, y: -6 }) : false}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: reduce ? 0 : 0.32, delay: reduce ? 0 : 0.16, ease: [0.22, 1, 0.36, 1] }}
+      transition={{
+        duration: reduce ? 0 : 0.32,
+        delay: reduce ? 0 : 0.16,
+        ease: [0.22, 1, 0.36, 1],
+      }}
       className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center overflow-hidden rounded-panel border border-line bg-surface-1 shadow-1 md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-x-3.5 md:overflow-visible md:bg-transparent md:bg-[linear-gradient(90deg,color-mix(in_srgb,var(--fc-brand-molten)_12%,transparent),var(--fc-accent-soft))] md:py-3.5 md:pr-2 md:pl-4 md:shadow-none"
     >
       <SparkMark size={34} className="max-md:hidden md:col-start-1 md:row-span-2 md:self-center" />
@@ -89,7 +93,11 @@ export function ProWelcome() {
               href={href(s.route)}
               className="flex min-h-[44px] w-full items-center gap-3 px-4 py-2.5 text-[15px] font-medium text-text hover:bg-surface-2 focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none md:inline-flex md:min-h-0 md:w-auto md:gap-1.5 md:rounded-[6px] md:px-0 md:py-0 md:text-[14.5px] md:text-text-2 md:hover:bg-transparent md:hover:text-text md:focus-visible:shadow-[var(--fc-focus)]"
             >
-              <s.icon size={18} className="shrink-0 text-text-2 md:size-4 md:text-accent-text" aria-hidden />
+              <s.icon
+                size={18}
+                className="shrink-0 text-text-2 md:size-4 md:text-accent-text"
+                aria-hidden
+              />
               <span className="min-w-0 flex-1">{s.label}</span>
               <CaretRight size={16} className="shrink-0 text-text-3 md:hidden" aria-hidden />
             </a>

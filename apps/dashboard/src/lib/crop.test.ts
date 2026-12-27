@@ -170,11 +170,7 @@ describe('clampCropBox and moveCropBox', () => {
   it('recovers gracefully from non-finite values', () => {
     const bounds = { x: 50, y: 20, width: 400, height: 400 }
     expect(
-      clampCropBox(
-        { x: Number.NaN, y: Infinity, width: -10, height: Number.NaN },
-        bounds,
-        1,
-      ),
+      clampCropBox({ x: Number.NaN, y: Infinity, width: -10, height: Number.NaN }, bounds, 1),
     ).toEqual(initialCropBox(bounds, 1))
   })
 

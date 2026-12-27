@@ -16,8 +16,7 @@ async function openPanel(page: Page, panel: Panel): Promise<void> {
     return
   }
   await page.getByTestId('tip-preview').locator(`[data-edit="${panel}"]`).click()
-  const target =
-    panel === 'pay' ? '#tip-providers' : panel === 'goal' ? '#tip-goal' : '#tip-page'
+  const target = panel === 'pay' ? '#tip-providers' : panel === 'goal' ? '#tip-goal' : '#tip-page'
   await expect(page.locator(target)).toBeVisible()
 }
 
@@ -55,7 +54,9 @@ test.describe('tips: first-time setup', () => {
     await expect(pill(page)).toContainText('tip.clearcraftlabs.com/nova')
     await page.getByRole('button', { name: 'Create tip page' }).click()
     await expect(page.getByText('Your tip page is up. Now add a way to pay.')).toBeVisible()
-    await expect(pill(page).locator('[translate="no"]')).toHaveText(/tip\.clearcraftlabs\.com\/nova$/)
+    await expect(pill(page).locator('[translate="no"]')).toHaveText(
+      /tip\.clearcraftlabs\.com\/nova$/,
+    )
     await expect(pill(page).getByRole('link', { name: /Open/ })).toHaveAttribute(
       'href',
       /tip\.clearcraftlabs\.com\/nova$/,
@@ -345,7 +346,9 @@ test.describe('tips: the rest', () => {
     await expect(page.getByRole('heading', { name: 'Create your tip page' })).toBeVisible()
     await expect(page.getByLabel('Page name')).toHaveValue('novaplays')
     await page.getByRole('button', { name: 'Create tip page' }).click()
-    await expect(pill(page).locator('[translate="no"]')).toHaveText(/tip\.clearcraftlabs\.com\/novaplays$/)
+    await expect(pill(page).locator('[translate="no"]')).toHaveText(
+      /tip\.clearcraftlabs\.com\/novaplays$/,
+    )
   })
 
   test('saving a provider keeps unsaved page edits', async ({ page }) => {

@@ -10,7 +10,10 @@ test.describe('Home narrow redesign', () => {
       page,
     }) => {
       await page.setViewportSize({ width: 375, height: 812 })
-      await page.addInitScript((t) => localStorage.setItem('fc-theme', t === 'dark' ? 'slate' : 'daylight'), theme)
+      await page.addInitScript(
+        (t) => localStorage.setItem('fc-theme', t === 'dark' ? 'slate' : 'daylight'),
+        theme,
+      )
       await open(page, 'home', PRO_QUERY)
       await layoutSettled(page)
 
@@ -78,7 +81,9 @@ test.describe('Home narrow redesign', () => {
       const queue = page.locator('section[aria-labelledby="queue-title"]')
       const qPause = (await queue.getByRole('button', { name: 'Pause' }).boundingBox())!
       const qSkip = (await queue.getByRole('button', { name: 'Skip' }).boundingBox())!
-      const qClear = (await queue.getByRole('button', { name: 'Clear waiting alerts' }).boundingBox())!
+      const qClear = (await queue
+        .getByRole('button', { name: 'Clear waiting alerts' })
+        .boundingBox())!
       expect(Math.round(qPause.height)).toBeGreaterThanOrEqual(44)
       expect(Math.round(qSkip.height)).toBeGreaterThanOrEqual(44)
       expect(Math.round(qClear.height)).toBeGreaterThanOrEqual(44)
@@ -86,7 +91,9 @@ test.describe('Home narrow redesign', () => {
       expect(Math.abs(qPause.y - qClear.y)).toBeLessThanOrEqual(2)
 
       await expect(queue.getByText('Nothing playing')).toBeVisible()
-      await expect(queue.getByText('Alerts show up here while they play on your overlays.')).toBeHidden()
+      await expect(
+        queue.getByText('Alerts show up here while they play on your overlays.'),
+      ).toBeHidden()
       const queueIdleBox = (await queue.boundingBox())!
 
       await testBtn.click()
@@ -97,7 +104,9 @@ test.describe('Home narrow redesign', () => {
       expect(Math.abs(queuePlayBox.height - queueIdleBox.height)).toBeLessThanOrEqual(1)
 
       // 4) This stream: 2 columns, uniform neutral background across all 6 tiles.
-      const streamTiles = page.locator('section', { has: page.getByRole('heading', { name: 'This stream' }) }).locator('dl > div')
+      const streamTiles = page
+        .locator('section', { has: page.getByRole('heading', { name: 'This stream' }) })
+        .locator('dl > div')
       await expect(streamTiles).toHaveCount(6)
       const tileMetrics = await streamTiles.evaluateAll((els) =>
         els.map((el) => {

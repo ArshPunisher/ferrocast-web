@@ -24,7 +24,11 @@ export function StartShowButton({ className }: { className?: string | undefined 
           className,
         )}
       >
-        <Broadcast size={16} className="text-accent-text max-md:text-molten-text" aria-hidden="true" />
+        <Broadcast
+          size={16}
+          className="text-accent-text max-md:text-molten-text"
+          aria-hidden="true"
+        />
         {show.phase === 'countdown' && show.countdown_ends_at
           ? `Live in ${clock((show.countdown_ends_at - now) / 1000)}`
           : 'Show running'}

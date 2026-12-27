@@ -129,9 +129,7 @@ test('Chat header controls share 36px height and stay on a single row at 375px',
 }) => {
   await open(page, 'chat')
   const viewBox = (await page.getByRole('radiogroup', { name: 'View' }).boundingBox())!
-  const filterBox = (await page
-    .getByRole('radiogroup', { name: 'Show chat from' })
-    .boundingBox())!
+  const filterBox = (await page.getByRole('radiogroup', { name: 'Show chat from' }).boundingBox())!
   const heldBox = (await page.getByRole('button', { name: /^Held/ }).boundingBox())!
   const hideBotsBox = (await page.locator('label', { hasText: 'Hide bots' }).boundingBox())!
 

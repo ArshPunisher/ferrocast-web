@@ -42,7 +42,11 @@ function cleanZero(v: number): number {
 
 function clamp(v: number, lo: number, hi: number): number {
   const safeHi = hi < lo ? lo : hi
-  const out = !Number.isFinite(v) ? (lo <= 0 && safeHi >= 0 ? 0 : lo) : Math.min(safeHi, Math.max(lo, v))
+  const out = !Number.isFinite(v)
+    ? lo <= 0 && safeHi >= 0
+      ? 0
+      : lo
+    : Math.min(safeHi, Math.max(lo, v))
   return cleanZero(out)
 }
 
@@ -112,12 +116,7 @@ export function initialCropBox(bounds: Rect, aspect: number): Rect {
 }
 
 /** Clamps `box` to locked `aspect`, size bounds, and inside `bounds`. */
-export function clampCropBox(
-  box: Rect,
-  bounds: Rect,
-  aspect: number,
-  minSize = MIN_CROP_PX,
-): Rect {
+export function clampCropBox(box: Rect, bounds: Rect, aspect: number, minSize = MIN_CROP_PX): Rect {
   if (!validRect(bounds) || !validAspect(aspect)) return { ...ZERO_RECT }
   if (
     !Number.isFinite(box.x) ||
@@ -193,9 +192,7 @@ export function resizeCropBoxFromCorner(
   const width = clamp((dx + dy * aspect) / 2, minW, cornerMaxW)
   const height = cleanZero(width / aspect)
 
-  const x = isWest
-    ? Math.max(bounds.x, ax - width)
-    : Math.min(bounds.x + bounds.width - width, ax)
+  const x = isWest ? Math.max(bounds.x, ax - width) : Math.min(bounds.x + bounds.width - width, ax)
   const y = isNorth
     ? Math.max(bounds.y, ay - height)
     : Math.min(bounds.y + bounds.height - height, ay)

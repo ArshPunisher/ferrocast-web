@@ -1,6 +1,15 @@
 import { useContext, useEffect, useState } from 'react'
 import { AnimatePresence, MotionConfigContext, motion, useReducedMotion } from 'motion/react'
-import { Bell, CaretDown, Lightning, Pause, Play, SkipForward, Trash, X } from '@phosphor-icons/react'
+import {
+  Bell,
+  CaretDown,
+  Lightning,
+  Pause,
+  Play,
+  SkipForward,
+  Trash,
+  X,
+} from '@phosphor-icons/react'
 import {
   KIND_LABEL,
   PLATFORM_LABEL,
