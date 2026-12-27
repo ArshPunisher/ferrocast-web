@@ -52,8 +52,8 @@ export const COMPANY = {
   github: 'https://github.com/ArshPunisher/ferrocast',
   githubWeb: 'https://github.com/ArshPunisher/ferrocast-web',
   /** Date the legal pages were last changed. */
-  legalUpdated: '20 December 2026',
-  legalUpdatedIso: '2026-12-20',
+  legalUpdated: '28 December 2026',
+  legalUpdatedIso: '2026-12-28',
 } as const
 
 export type CompanyField = keyof typeof COMPANY

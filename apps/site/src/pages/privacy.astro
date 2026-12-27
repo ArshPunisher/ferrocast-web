@@ -74,7 +74,7 @@ import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
   <h2>YouTube</h2>
   <!-- prettier-ignore -->
   <p>
-    Ferrocast uses YouTube API Services. When you connect YouTube, the app reads your live chat and stream events and carries out the moderation actions you choose, all from your computer. By connecting YouTube you also agree to the <a href="https://policies.google.com/privacy" rel="noopener">Google Privacy Policy</a>. You can disconnect in Settings → Accounts, or revoke Ferrocast’s access at any time on your <a href="https://myaccount.google.com/permissions" rel="noopener">Google account permissions page</a>. By using these features you also agree to the <a href="https://www.youtube.com/t/terms" rel="noopener">YouTube Terms of Service</a>.
+    Ferrocast uses YouTube API Services. When you connect YouTube, the app reads your live chat and stream events and carries out the moderation actions you choose, all from your computer. When you press Upload on a clip, the app sends that video with the title, description, tags and visibility you chose straight from your computer to your YouTube channel. It does not pass through us. By connecting YouTube you also agree to the <a href="https://policies.google.com/privacy" rel="noopener">Google Privacy Policy</a>. You can disconnect in Settings → Accounts, or revoke Ferrocast’s access at any time on your <a href="https://myaccount.google.com/permissions" rel="noopener">Google account permissions page</a>. By using these features you also agree to the <a href="https://www.youtube.com/t/terms" rel="noopener">YouTube Terms of Service</a>.
   </p>
   <!-- prettier-ignore -->
   <p>
@@ -180,6 +180,11 @@ import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
     tip notice is forwarded to your app and deleted from the relay once delivered, or after 7 days
     if your app stays offline. The payer’s email address and phone number are never forwarded to you
     and are deleted with the notice.
+  </p>
+  <p>
+    If the streamer has Pro, their tip page also shows their last 5 tips to anyone who opens it: the
+    name the viewer chose to show, their message and the amount. The relay keeps those for up to 30
+    days, as described under <a href="#recent-tips">Recent tips</a>.
   </p>
 
   <h2>Ferrocast Pro</h2>
@@ -463,6 +468,27 @@ import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
       <strong>How long:</strong> the last 30 days with a free account; with Pro, the last year, and
       everything is deleted 30 days after Pro ends. Your email address goes as soon as you stop the
       emails or unsubscribe, a week after an unconfirmed link expires, or 30 days after Pro ends.
+    </li>
+  </ul>
+
+  <h3 id="recent-tips">Recent tips</h3>
+  <ul>
+    <li>
+      <strong>What:</strong> for the last 5 tips on your tip page, the name the viewer chose to
+      show, their message, the amount, the currency and the time, with a one-way fingerprint of the
+      payment. Never the payer’s email address, phone number or payment id.
+    </li>
+    <li>
+      <strong>Why:</strong> to show recent tips on your public tip page.
+    </li>
+    <li>
+      <strong>How long:</strong> up to 30 days, or sooner: when a newer tip takes its place, when
+      the tip is fully refunded or disputed, or when you take your tip page down. If your Pro ends,
+      the page stops showing them at once and they are deleted within the same 30 days.
+    </li>
+    <li>
+      <strong>If you sent a tip</strong> and want it removed from a page, write to us and we will
+      delete it (see <a href="#rights">Your rights</a>).
     </li>
   </ul>
 
