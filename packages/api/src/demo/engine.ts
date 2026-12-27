@@ -19,6 +19,7 @@ import { DemoObsTheme } from './features/obs-theme'
 import { DemoMusic } from './features/music'
 import { DemoStore, type StoreFault } from './features/store'
 import { DemoClips } from './features/clips'
+import { DemoReels } from './features/reels'
 import { actorOf, formatMoney, isAlertable, majorUnits } from '../format'
 import { THEME_IDS } from '../types'
 import { DEFAULT_CHAT_TTS, validateChatTts } from '../tts-voices'
@@ -450,6 +451,7 @@ export class DemoEngine {
   readonly obsTheme: DemoObsTheme
   readonly music: DemoMusic
   readonly clips: DemoClips
+  readonly reels: DemoReels
   private obs: ObsState = {
     state: 'connected',
     version: '31.1.2',
@@ -938,6 +940,11 @@ export class DemoEngine {
       },
       opts.clipStepMs,
     )
+    this.reels = new DemoReels({
+      now: () => Date.now(),
+      clips: this.clips,
+      pro: () => (this.pro.route('GET', ['pro'], undefined) as ProView).active,
+    })
     this.obsTheme = new DemoObsTheme({
       studio: this.studio,
       designs: this.designs,
@@ -2144,6 +2151,7 @@ export class DemoEngine {
       this.obsTheme,
       this.music,
       this.clips,
+      this.reels,
       this.designs,
       this.storeCatalog,
       this.studio,
