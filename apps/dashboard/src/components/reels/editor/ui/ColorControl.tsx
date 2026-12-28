@@ -73,7 +73,15 @@ export function ColorControl({
   useEffect(() => {
     settleRef.current = settleWheel
   })
-  useEffect(() => () => settleRef.current(), [])
+  useEffect(() => {
+    // The next press anywhere ends the wheel's step first, so it never closes another drag's.
+    const settle = () => settleRef.current()
+    window.addEventListener('pointerdown', settle, true)
+    return () => {
+      window.removeEventListener('pointerdown', settle, true)
+      settle()
+    }
+  }, [])
   const onWheelPick = (hex: Hex) => {
     if (wheelRef.current) clearTimeout(wheelRef.current.timer)
     else store.getState().beginDrag(label)

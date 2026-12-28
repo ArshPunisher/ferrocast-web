@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react'
 import { layoutMain, type ReelDoc, type ReelsApi } from '@ferrocast/api'
+import { groupCaptionLines } from '../core/time'
 import { ReelPlayer, type ReelClock, type ReelPlayerProps } from '../player'
 import { useLive } from '../../../lib/store'
 
@@ -56,7 +57,12 @@ function Still({
   const at = ms
   const next = words.findIndex((x) => at < x.end)
   const said = next < 0 ? words.length - 1 : next
-  const from = caps ? Math.floor(said / caps.max_words) * caps.max_words : 0
+  // The same lines as in the editor and the export.
+  const line = caps
+    ? groupCaptionLines(words, caps.max_words).find(
+        (l) => said >= l.startIndex && said < l.startIndex + l.words.length,
+      )
+    : undefined
   return (
     <div className={className} data-player="" data-layout={doc.main[0]?.layout.kind}>
       {doc.main[0]?.layout.panes.map((p, i) => (
@@ -86,8 +92,11 @@ function Still({
             textTransform: caps.style.upper ? 'uppercase' : 'none',
           }}
         >
-          {words.slice(from, from + caps.max_words).map((x, i) => (
-            <span key={x.at} style={from + i === said ? { color: caps.active } : undefined}>
+          {line?.words.map((x, i) => (
+            <span
+              key={x.at}
+              style={line.startIndex + i === said ? { color: caps.active } : undefined}
+            >
               {x.text}{' '}
             </span>
           ))}

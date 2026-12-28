@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 export interface SplitHandleProps {
   side: 'left' | 'right'
@@ -24,6 +24,7 @@ export function SplitHandle({
 }: SplitHandleProps) {
   const [dragging, setDragging] = useState(false)
   const cleanupRef = useRef<(() => void) | null>(null)
+  useEffect(() => () => cleanupRef.current?.(), [])
 
   const clampVal = (v: number) => Math.min(max, Math.max(min, Math.round(v)))
 

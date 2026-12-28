@@ -38,7 +38,7 @@ import type { Fonts } from './fonts'
 
 const fixturePath = resolve(
   __dirname,
-  '../../../../../../../ferrocast/docs/plan/reels-fixtures/full.json',
+  '../../../../../../packages/api/test/reels-fixtures/full.json',
 )
 const hasFixture = existsSync(fixturePath)
 const doc = (hasFixture ? JSON.parse(readFileSync(fixturePath, 'utf8')) : null) as ReelDoc
