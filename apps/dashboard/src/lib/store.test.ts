@@ -549,6 +549,44 @@ describe('a phone whose PC is off (M10)', () => {
     await vi.waitFor(() => expect(calls).toContain('events'))
     expect(calls).not.toContain('tts')
   })
+
+  it('reads Sponsor Desk again after missed frames, only on the PC and only once in use', async () => {
+    const asked: string[] = []
+    const fresh = { sponsors: [], showing: null, waiting: null, due: null }
+    const client = {
+      status: async () => ({ setup_done: true, connectors: {} }),
+      chat: async () => [],
+      events: async () => ({ events: [], next_before: null }),
+      queue: async () => null,
+      request: async (_m: string, path: string) => {
+        asked.push(path)
+        return path === '/api/v1/sponsors' ? fresh : { open_count: 0, requests: [] }
+      },
+    }
+    const missed = async (over: object) => {
+      asked.length = 0
+      useLive.setState({
+        conn: { mode: 'local', client, socket: () => null } as unknown as Connection,
+        remote: null,
+        ...over,
+      })
+      useLive.getState().apply([{ v: 1, type: 'resync', data: { missed: 3 } } as LiveFrame])
+      await vi.waitFor(() => expect(asked.length).toBeGreaterThan(0))
+      await new Promise((r) => setTimeout(r, 0))
+      return asked.includes('/api/v1/sponsors')
+    }
+    expect(await missed({ sponsors: null })).toBe(false)
+    const stale = { ...fresh, waiting: 'brb' } as never
+    expect(await missed({ sponsors: stale })).toBe(true)
+    await vi.waitFor(() => expect(useLive.getState().sponsors).toEqual(fresh))
+    const phone = {
+      mode: 'remote',
+      client,
+      socket: () => null,
+      remote: { role: 'owner', name: 'P', pcOnline: true },
+    } as unknown as Connection
+    expect(await missed({ sponsors: stale, conn: phone })).toBe(false)
+  })
 })
 
 describe('what a chat line offers', () => {

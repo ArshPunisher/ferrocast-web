@@ -1,0 +1,85 @@
+/* The preview is the stream in small: the same numbers as `compose_card` and `placement` in the
+   app's `ferrocore/src/sponsor.rs`, in pixels of a 1920 x 1080 picture. */
+.fc-sponsor-stage {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+.fc-sponsor-card {
+  --fc-stream-px: calc(100cqw / 1920);
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(6 * var(--fc-stream-px));
+  padding: calc(8 * var(--fc-stream-px));
+  border-radius: calc(10 * var(--fc-stream-px));
+  background: rgb(14 17 24 / 83%);
+}
+
+.fc-sponsor-card[data-corner^='top'] {
+  top: calc(27 * var(--fc-stream-px));
+}
+.fc-sponsor-card[data-corner^='bottom'] {
+  bottom: calc(27 * var(--fc-stream-px));
+}
+.fc-sponsor-card[data-corner$='left'] {
+  left: calc(27 * var(--fc-stream-px));
+}
+.fc-sponsor-card[data-corner$='right'] {
+  right: calc(27 * var(--fc-stream-px));
+}
+
+.fc-sponsor-card > img {
+  max-width: none;
+}
+
+.fc-sponsor-card > span {
+  align-self: flex-start;
+  min-width: calc(40 * var(--fc-stream-px));
+  padding: calc(4 * var(--fc-stream-px)) calc(10 * var(--fc-stream-px));
+  border-radius: calc(6 * var(--fc-stream-px));
+  background: rgb(8 10 14 / 97%);
+  color: #fff;
+  font-size: calc(18 * var(--fc-stream-px));
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Sponsor Desk motion: 200 ms transform and opacity transitions; reduced motion stops them. */
+
+@keyframes fc-sponsor-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fc-sponsor-enter {
+  animation: fc-sponsor-enter var(--fc-dur-2) var(--fc-ease-out);
+}
+
+.fc-sponsor-fade {
+  transition:
+    opacity var(--fc-dur-2) var(--fc-ease-out),
+    transform var(--fc-dur-2) var(--fc-ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fc-sponsor-enter {
+    animation: none;
+  }
+}
+
+:root[data-reduce-motion='true'] .fc-sponsor-enter {
+  animation: none;
+}

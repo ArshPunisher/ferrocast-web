@@ -139,6 +139,7 @@ import { DemoAutoReplies } from './features/autoreplies'
 import { DemoApiKeys } from './features/api-keys'
 import { DemoRemote } from './features/remote'
 import { DemoProducerSeat } from './features/producer-seat'
+import { DemoSponsorDesk, type DemoSponsorDeskState } from './features/sponsors'
 import { DemoCreatorPage } from './features/creator-page'
 import type { CreatorPage } from '../creator-page'
 import {
@@ -586,6 +587,14 @@ export class DemoEngine {
       broadcastLive: (frame) => this.broadcastLive(frame),
       later: (fn, ms) => this.host.later(fn, ms),
     },
+  )
+  /** Sponsor Desk: free PC-only sponsor overlays, timer, and HTML reports. */
+  readonly sponsorDesk = new DemoSponsorDesk(
+    {
+      broadcastLive: (frame) => this.broadcastLive(frame),
+      later: (fn, ms) => this.host.later(fn, ms),
+    },
+    () => this.studio !== undefined,
   )
   /** Pro Creator Page: live, next stream, work with me, and platform links. */
   readonly creatorPage = new DemoCreatorPage(
@@ -1053,6 +1062,11 @@ export class DemoEngine {
     this.tipDomain.setState(state)
   }
 
+  /** Sponsor Desk: sponsors, waiting reason, showing/due state, and reports (tests). */
+  setSponsorsState(state: DemoSponsorDeskState): void {
+    this.sponsorDesk.setState(state)
+  }
+
   /** Creator Page parts on the tip page (tests). */
   setCreatorPageState(state: CreatorPage): void {
     this.creatorPage.setState(state)
@@ -1264,6 +1278,7 @@ export class DemoEngine {
     this.autoplayOn = false
     this.golive.dispose()
     this.music.dispose()
+    this.sponsorDesk.dispose()
     for (const t of this.timers) clearTimeout(t)
     this.timers.clear()
     if (this.queueTimer) clearTimeout(this.queueTimer)
@@ -2203,6 +2218,7 @@ export class DemoEngine {
       this.ttsVoices,
       this.remoteDevices,
       this.producerSeat,
+      this.sponsorDesk,
       this.creatorPage,
       this.apiKeys,
       this.weeklyEmail,

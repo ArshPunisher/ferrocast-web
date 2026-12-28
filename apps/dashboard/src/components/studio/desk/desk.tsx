@@ -111,6 +111,7 @@ import { useCountdownLeft, useEndingLeft } from './ending'
 import { OnAirButton } from './onair'
 import { OopsButton } from './oops'
 import { ProducerSeat } from './producer-seat'
+import { SponsorDesk } from './sponsors'
 import { LibraryBar } from './library'
 import { useContextMenu } from './menu'
 import { clock, streamTime } from './stats-panel'
@@ -1378,6 +1379,7 @@ export function ControlBar({
               <GearSix size={16} />
             </button>
             <LayoutMenu onStatus={onStatus} />
+            <SponsorDesk className={TOOL} />
             <ProducerSeat className={TOOL} />
             <button
               type="button"

@@ -8,10 +8,12 @@ import {
   isAlertable,
   producerCueText,
   tameText,
+  sponsorsApi,
   tipMenuApi,
   tipMenuRequestTitle,
   type CloudModeration,
   type ProducerSeatView,
+  type SponsorsView,
   type ChatHighlight,
   type ConnectionState,
   type Connectors,
@@ -142,6 +144,11 @@ interface LiveStore {
   /** Changes to it so far: a GET that started before a newer one is dropped. */
   producerSeatFrames: number
   setProducerSeat: (v: ProducerSeatView | null, framesAtStart?: number) => void
+  /** Sponsor Desk: sponsors, showing state, waiting reason, next due; null until read. */
+  sponsors: SponsorsView | null
+  /** `sponsors` live updates seen so far (guards initial HTTP read from racing newer frames). */
+  sponsorsFrames: number
+  setSponsors: (v: SponsorsView | null, framesAtStart?: number) => void
   /** `stream_reports` live frames seen: each says to look whether the question is due. */
   streamReportsFrames: number
   /** Open Paid Menu request count (live via `tip_requests`; seeded at connect with `limit=1`). */
@@ -391,6 +398,12 @@ export const useLive = create<LiveStore>((set, get) => ({
     // Counts like a message: a read that started before this one is older than it.
     set((s) => ({ producerSeat, producerSeatFrames: s.producerSeatFrames + 1 }))
   },
+  sponsors: null,
+  sponsorsFrames: 0,
+  setSponsors: (sponsors, framesAtStart) => {
+    if (framesAtStart !== undefined && get().sponsorsFrames !== framesAtStart) return
+    set((s) => ({ sponsors, sponsorsFrames: s.sponsorsFrames + 1 }))
+  },
   streamReportsFrames: 0,
   tipRequests: 0,
   tipRequestsFrames: 0,
@@ -422,6 +435,8 @@ export const useLive = create<LiveStore>((set, get) => ({
         ? {
             producerSeat: null,
             producerSeatFrames: s.producerSeatFrames + 1,
+            sponsors: null,
+            sponsorsFrames: s.sponsorsFrames + 1,
             streamReportsFrames: s.streamReportsFrames + 1,
           }
         : null),
@@ -509,6 +524,8 @@ export const useLive = create<LiveStore>((set, get) => ({
     let producerSeat = s.producerSeat
     let producerSeatFrames = s.producerSeatFrames
     let producerCue: string | null = null
+    let sponsors = s.sponsors
+    let sponsorsFrames = s.sponsorsFrames
     let streamReportsFrames = s.streamReportsFrames
     let tipRequests = s.tipRequests
     let tipRequestsFrames = s.tipRequestsFrames
@@ -703,6 +720,10 @@ export const useLive = create<LiveStore>((set, get) => ({
         case 'producer_cue':
           producerCue = producerCueText(f.data.cue) ?? producerCue
           break
+        case 'sponsors':
+          sponsors = f.data
+          sponsorsFrames += 1
+          break
         case 'tip_requests':
           if (f.data.open_count > tipRequests) tipRequestsIncreased = true
           tipRequests = f.data.open_count
@@ -769,6 +790,8 @@ export const useLive = create<LiveStore>((set, get) => ({
       updateFrames,
       producerSeat,
       producerSeatFrames,
+      sponsors,
+      sponsorsFrames,
       streamReportsFrames,
       tipRequests,
       tipRequestsFrames,
@@ -952,7 +975,10 @@ async function resync(): Promise<void> {
     }
     const trFrames = useLive.getState().tipRequestsFrames
     const canTipReq = !isCloud(conn) && typeof conn.client.request === 'function'
-    const [status, queue, chat, page, stats, tipReqRes] = await Promise.all([
+    // Sponsor Desk is read only once it is in use here, and never by a phone (PC only).
+    const spFrames = useLive.getState().sponsorsFrames
+    const canSponsors = canTipReq && !conn.remote && useLive.getState().sponsors !== null
+    const [status, queue, chat, page, stats, tipReqRes, sponsors] = await Promise.all([
       conn.client.status(),
       conn.client.queue(),
       conn.client.chat(200),
@@ -965,6 +991,11 @@ async function resync(): Promise<void> {
             .requests({ limit: 1 })
             .catch(() => null)
         : null,
+      canSponsors
+        ? sponsorsApi(conn.client)
+            .list()
+            .catch(() => null)
+        : null,
     ])
     const st = useLive.getState()
     st.setStatus(status)
@@ -972,6 +1003,7 @@ async function resync(): Promise<void> {
     st.seed({ chat, events: page.events })
     if (stats) st.syncSessionStats(stats, { hydrateViewers: true })
     if (tipReqRes) st.setTipRequests(tipReqRes.open_count, trFrames)
+    if (sponsors) st.setSponsors(sponsors, spFrames)
   } catch {
     useLive.getState().pushNotice({
       level: 'warn',

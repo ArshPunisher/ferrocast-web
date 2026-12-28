@@ -241,7 +241,9 @@ export const OWNER_DENIED: readonly Rule[] = [
   // The producer seat is given, taken back and used by nobody's phone.
   ['*', '/producer'],
   ['*', '/producer/**'],
-  // Creator Page belongs to the PC owner only.
+  // Sponsor Desk and Creator Page belong to the PC owner only.
+  ['*', '/sponsors'],
+  ['*', '/sponsors/**'],
   ['*', '/tips/creator'],
   ['*', '/discord'],
   ['*', '/discord/**'],
