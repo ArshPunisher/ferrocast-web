@@ -877,6 +877,7 @@ function defaultDemoStudioSettings(): Record<string, unknown> {
     reconnect_every_s: 10,
     reconnect_tries: 25,
     delay_s: 0,
+    oops: false,
     delay_max_mb: 256,
     twitch_vod_track: 0,
     sample_rate: 48000,
@@ -1030,6 +1031,7 @@ export class DemoStudioEngine {
   private sourceRecords = new Map<string, string>()
   private replayActive = false
   private replayLast: string | null = null
+  private oopsBackAt = 0
   private virtualcam: { active: boolean; source: string | null } = { active: false, source: null }
   private filters = new Map<string, EngineFilter[]>()
   private audioVolumeDb = new Map<string, number>()
@@ -3731,6 +3733,9 @@ export class DemoStudioEngine {
           undo: this.undoStack[0]?.label ?? null,
           redo: this.redoStack[0]?.label ?? null,
         },
+        ...(this.studioSettingsData.oops && this.currentStreamStats()
+          ? { oops: { ready: true, back_ms: Math.max(0, this.oopsBackAt - Date.now()) } }
+          : {}),
         replay: this.replayActive ? { active: true, last: this.replayLast, error: null } : null,
         virtualcam: this.virtualcam.active
           ? { active: true, every_app: false, source: this.virtualcam.source }
@@ -3790,6 +3795,19 @@ export class DemoStudioEngine {
       const b = requireObj(body)
       if (typeof b.on !== 'boolean') throw new HttpError(400, 'invalid', 'on: true or false.')
       return this.setStreaming(b.on)
+    }
+    if (is('POST', 'studio/engine/oops')) {
+      if (!this.currentStreamStats())
+        throw new HttpError(409, 'not_live', 'Nothing is streaming right now.')
+      if (!this.studioSettingsData.oops)
+        throw new HttpError(
+          409,
+          'not_armed',
+          'Switch Oops on in Studio settings, then go live again.',
+        )
+      const cut = Number(this.studioSettingsData.delay_s ?? 0) * 1000
+      this.oopsBackAt = Date.now() + cut + 1500
+      return { cut_ms: cut, back_ms: cut + 1500 }
     }
     if (is('GET', 'studio/engine/virtualcam/setup')) return { active: false, every_app: false }
     if (is('POST', 'studio/engine/virtualcam')) {

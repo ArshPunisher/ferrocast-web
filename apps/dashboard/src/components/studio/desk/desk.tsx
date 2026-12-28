@@ -109,6 +109,7 @@ import { takePendingSettings } from '../../../lib/menu'
 import { SourcePanel } from './source-panel'
 import { useCountdownLeft, useEndingLeft } from './ending'
 import { OnAirButton } from './onair'
+import { OopsButton } from './oops'
 import { LibraryBar } from './library'
 import { useContextMenu } from './menu'
 import { clock, streamTime } from './stats-panel'
@@ -1061,6 +1062,8 @@ export function ControlBar({
   // A press that's still being answered takes no second one: a double click on Go live started
   // the show or the stream twice (the button now says so, this is what holds it).
   const pressed = useRef(new Set<'stream' | 'record'>())
+  const statsRef = useRef(stats)
+  statsRef.current = stats
   const once = async (key: 'stream' | 'record', f: () => Promise<void>) => {
     if (pressed.current.has(key)) return
     pressed.current.add(key)
@@ -1326,6 +1329,11 @@ export function ControlBar({
           }),
       },
     ])
+  const pressOops = async () => {
+    const r = await run('oops', () => api.oops())
+    const now = statsRef.current
+    if (r && now) setStats({ ...now, oops: { ready: true, back_ms: r.back_ms } })
+  }
   const saveReplay = () =>
     void run('save-replay', () => api.saveReplay(), {
       success: 'Replay saved with your recordings.',
@@ -1399,6 +1407,13 @@ export function ControlBar({
                 {paused ? <Play size={15} weight="fill" /> : <Pause size={15} weight="fill" />}
                 <span className="hidden 2xl:inline">{paused ? 'Resume' : 'Pause'}</span>
               </Button>
+            )}
+            {stats?.oops && on && (
+              <OopsButton
+                oops={stats.oops}
+                busy={busy === 'oops'}
+                onPress={() => void pressOops()}
+              />
             )}
             {replayOn && (
               <Button
