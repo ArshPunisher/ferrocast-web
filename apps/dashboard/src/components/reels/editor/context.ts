@@ -20,6 +20,8 @@ export interface EditorContext {
   copies: number
   /** Waveforms by media id, 0 to 1; missing while they load. */
   peaks: Readonly<Record<string, MediaPeaks>>
+  /** What the streamer's own files are called, by file id. */
+  names: Readonly<Record<string, string>>
   /** Says a plain sentence, for an edit that couldn't be done. */
   say: (message: string) => void
 }

@@ -210,6 +210,7 @@ function mountTimeline(
     clock,
     sizes: { rec: { w: 1280, h: 720 } },
     copies: 0,
+    names: {},
     peaks: opts.peaks ?? {
       rec: { rate: 20, peaks: Array.from({ length: 300 }, (_, i) => ((i % 10) + 1) / 10) },
       boom: { rate: 20, peaks: Array.from({ length: 60 }, (_, i) => ((i % 5) + 1) / 5) },

@@ -145,7 +145,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 /** Interactive multi-track timeline reading state from `useEditor()`. */
 export function Timeline({ className }: TimelineProps) {
-  const { api, reelId, store, clock, copies, peaks, say } = useEditor()
+  const { api, reelId, store, clock, copies, peaks, names, say } = useEditor()
 
   // Narrow selectors so unrelated store fields or playhead moves never re-render Timeline.
   const main = useStore(store, (s) => s.doc.main)
@@ -2337,7 +2337,7 @@ export function Timeline({ className }: TimelineProps) {
                             data-kind="overlay"
                             data-tl-kind="overlay"
                             data-tl-id={o.id}
-                            aria-label={overlayAriaLabel(docSnapshot, o)}
+                            aria-label={overlayAriaLabel(docSnapshot, o, names)}
                             aria-pressed={selected}
                             onClick={(e) => {
                               if (suppressClickRef.current) {
@@ -2362,7 +2362,7 @@ export function Timeline({ className }: TimelineProps) {
                           >
                             <ImageIcon size={14} aria-hidden="true" />
                             <span className="tl-item-text">
-                              {mediaShortName(docSnapshot, o.media)}
+                              {mediaShortName(docSnapshot, o.media, names)}
                             </span>
                           </button>
                           <div
@@ -2648,7 +2648,7 @@ export function Timeline({ className }: TimelineProps) {
                     const isVisible = selected || (end >= winStartMs && start <= winEndMs)
                     const visLocalLeft = Math.max(0, winStartPx - leftPx)
                     const visLocalRight = Math.min(widthPx, winEndPx - leftPx)
-                    const segTitle = mediaShortName(docSnapshot, seg.media)
+                    const segTitle = mediaShortName(docSnapshot, seg.media, names)
 
                     return (
                       <div
@@ -2662,7 +2662,7 @@ export function Timeline({ className }: TimelineProps) {
                           className="tl-seg"
                           data-tl-kind="segment"
                           data-tl-id={seg.id}
-                          aria-label={segmentAriaLabel(docSnapshot, seg, i, start)}
+                          aria-label={segmentAriaLabel(docSnapshot, seg, i, start, names)}
                           aria-pressed={selected}
                           onClick={(e) => {
                             if (suppressClickRef.current) {
@@ -2863,7 +2863,7 @@ export function Timeline({ className }: TimelineProps) {
                             data-kind="audio"
                             data-tl-kind="audio"
                             data-tl-id={a.id}
-                            aria-label={audioAriaLabel(docSnapshot, a)}
+                            aria-label={audioAriaLabel(docSnapshot, a, names)}
                             aria-pressed={selected}
                             onClick={(e) => {
                               if (suppressClickRef.current) {
@@ -2903,7 +2903,7 @@ export function Timeline({ className }: TimelineProps) {
                             />
                             <span className="tl-audio-label">
                               <MusicNotes size={13} aria-hidden="true" />
-                              <span>{mediaShortName(docSnapshot, a.media)}</span>
+                              <span>{mediaShortName(docSnapshot, a.media, names)}</span>
                             </span>
                           </button>
                           <div

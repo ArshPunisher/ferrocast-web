@@ -794,6 +794,70 @@ describe('Reel Editor', () => {
     expect(q('dialog[open]')).not.toBeNull()
   })
 
+  it('draws the waveform of an added sound, once the reel that holds it is saved', async () => {
+    const calls: string[] = []
+    let doc: ReelDoc = {
+      ...makeStubDoc(),
+      audio: [
+        {
+          id: 'a1',
+          media: 'song',
+          lane: 0,
+          at: 0,
+          in: 0,
+          dur: 1000,
+          volume: 100,
+          fade_in: 0,
+          fade_out: 0,
+          loop: false,
+          duck: false,
+        },
+      ],
+    }
+    doc.media = { ...doc.media, song: { kind: 'import', ref: 'song-file.wav' } }
+    let rev = 1
+    await mountEditor('r_wave', (client) => {
+      const orig = client.request.bind(client)
+      client.request = (async (method: string, path: string, body?: unknown, extra?: unknown) => {
+        const base = '/api/v1/reels/r_wave'
+        if (method === 'GET' && path === base) return makeStubReel('r_wave', doc, rev)
+        if (method === 'GET' && path === '/api/v1/reels/media') {
+          return {
+            media: [
+              { id: 'win-file.wav', name: 'जीत', kind: 'sound', dur: 900 },
+              { id: 'sad-file.wav', name: 'हार', kind: 'sound', dur: 900 },
+            ],
+          }
+        }
+        if (method === 'PUT' && path === base) {
+          calls.push('save')
+          rev++
+          doc = (body as { doc: ReelDoc }).doc
+          return makeStubReel('r_wave', doc, rev)
+        }
+        if (method === 'GET' && path.startsWith(`${base}/peaks/`)) {
+          const ref = doc.media[decodeURIComponent(path.split('/').pop()!)]?.ref
+          calls.push(`peaks ${ref}`)
+          return { from: 0, rate: 10, peaks: [50, 80] }
+        }
+        return orig(method, path, body, extra as never)
+      }) as typeof client.request
+    })
+    await waitFor(() => calls.includes('peaks song-file.wav'), 'the first sound is asked for')
+
+    await click(q('[data-tool="yours"]'))
+    await waitFor(() => !!button(document.body, 'Use जीत'), 'the added file is listed')
+    await click(button(document.body, 'Use जीत'))
+    await waitFor(() => calls.includes('peaks win-file.wav'), 'the new sound is asked for')
+    expect(calls.indexOf('save')).toBeLessThan(calls.indexOf('peaks win-file.wav'))
+    expect(calls.filter((c) => c === 'peaks song-file.wav')).toHaveLength(1)
+
+    // Undone and swapped for another sound, which gets the same key in the reel.
+    await click(q('button[aria-label^="Undo"]'))
+    await click(button(document.body, 'Use हार'))
+    await waitFor(() => calls.includes('peaks sad-file.wav'), 'the sound that took its key too')
+  })
+
   it('announces refused edits via say, rejects invalid uploads with plain errors, and supports Stage menus', async () => {
     let currentDoc = makeStubDoc()
     let docRev = 1

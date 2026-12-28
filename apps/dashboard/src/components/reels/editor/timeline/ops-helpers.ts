@@ -46,10 +46,15 @@ export function formatSecondsLabel(ms: Ms): string {
   return (safe / 1000).toFixed(1)
 }
 
+/** What the streamer's own files are called, by the id a reel keeps for them. */
+export type FileNames = Readonly<Record<string, string>>
+
 /** Extracts a concise human name for a media entry in `doc.media`. */
-export function mediaShortName(doc: ReelDoc, mediaId: string): string {
-  const ref = doc.media[mediaId]?.ref
-  if (!ref) return mediaId
+export function mediaShortName(doc: ReelDoc, mediaId: string, names: FileNames): string {
+  const media = doc.media[mediaId]
+  if (!media) return mediaId
+  if (media.kind === 'import') return names[media.ref] ?? 'Your file'
+  const ref = media.ref
   const tail = ref.split('/').pop() ?? ref
   const stem = tail.replace(/\.[a-z0-9]+$/i, '')
   const m = /(\d{4})-(\d{2})-(\d{2})/.exec(stem)
@@ -61,14 +66,20 @@ export function mediaShortName(doc: ReelDoc, mediaId: string): string {
 }
 
 /** Accessible label for a main track part button. */
-export function segmentAriaLabel(doc: ReelDoc, seg: Segment, idx: number, start: Ms): string {
+export function segmentAriaLabel(
+  doc: ReelDoc,
+  seg: Segment,
+  idx: number,
+  start: Ms,
+  names: FileNames,
+): string {
   const end = start + segmentLen(seg)
-  return `Part ${idx + 1}, ${mediaShortName(doc, seg.media)}, ${formatSecondsLabel(start)} to ${formatSecondsLabel(end)} seconds`
+  return `Part ${idx + 1}, ${mediaShortName(doc, seg.media, names)}, ${formatSecondsLabel(start)} to ${formatSecondsLabel(end)} seconds`
 }
 
 /** Accessible label for an overlay button. */
-export function overlayAriaLabel(doc: ReelDoc, item: ReelOverlay): string {
-  return `Overlay, ${mediaShortName(doc, item.media)}, ${formatSecondsLabel(item.at)} to ${formatSecondsLabel(item.at + item.dur)} seconds`
+export function overlayAriaLabel(doc: ReelDoc, item: ReelOverlay, names: FileNames): string {
+  return `Overlay, ${mediaShortName(doc, item.media, names)}, ${formatSecondsLabel(item.at)} to ${formatSecondsLabel(item.at + item.dur)} seconds`
 }
 
 /** Accessible label for a title/text button. */
@@ -194,8 +205,8 @@ export function addStickerAtPlayhead(
 }
 
 /** Accessible label for an audio item button. */
-export function audioAriaLabel(doc: ReelDoc, item: AudioItem): string {
-  return `Audio, ${mediaShortName(doc, item.media)}, ${formatSecondsLabel(item.at)} to ${formatSecondsLabel(item.at + item.dur)} seconds`
+export function audioAriaLabel(doc: ReelDoc, item: AudioItem, names: FileNames): string {
+  return `Audio, ${mediaShortName(doc, item.media, names)}, ${formatSecondsLabel(item.at)} to ${formatSecondsLabel(item.at + item.dur)} seconds`
 }
 
 /** Accessible label for a transition handle between parts. */

@@ -50,6 +50,7 @@ export function useReelEditor(reelId: string) {
   const [sizes, setSizes] = useState<Record<string, SourceSize>>({})
   const [peaks, setPeaks] = useState<Record<string, MediaPeaks>>({})
   const [imported, setImported] = useState<ImportedMedia[]>([])
+  const names = useMemo(() => Object.fromEntries(imported.map((m) => [m.id, m.name])), [imported])
   const [mediaError, setMediaError] = useState<string | null>(null)
   const [uploading, setUploading] = useState<{ done: number; total: number } | null>(null)
   const [speechReady, setSpeechReady] = useState<boolean>(true)
@@ -98,6 +99,26 @@ export function useReelEditor(reelId: string) {
     }
   }, [api])
 
+  const loadPeaks = useCallback(
+    async (mediaId: string, mounted: { alive: boolean }) => {
+      try {
+        const res = await api.peaks(reelId, mediaId)
+        if (!mounted.alive) return
+        setPeaks((prev) => ({
+          ...prev,
+          [mediaId]: {
+            rate: res.rate,
+            startMs: res.from,
+            peaks: res.peaks.map((v) => Math.max(0, Math.min(1, v / 100))),
+          },
+        }))
+      } catch {
+        // Peaks may not exist yet or in demo mode
+      }
+    },
+    [api, reelId],
+  )
+
   const loadMediaSizesAndPeaks = useCallback(
     async (doc: ReelDoc, mountedRef: { alive: boolean }) => {
       try {
@@ -136,27 +157,33 @@ export function useReelEditor(reelId: string) {
         }
       }
 
-      await Promise.all(
-        [...mediaIds].map(async (mId) => {
-          try {
-            const res = await api.peaks(reelId, mId)
-            if (!mountedRef.alive) return
-            setPeaks((prev) => ({
-              ...prev,
-              [mId]: {
-                rate: res.rate,
-                startMs: res.from,
-                peaks: res.peaks.map((v) => Math.max(0, Math.min(1, v / 100))),
-              },
-            }))
-          } catch {
-            // Peaks may not exist yet or in demo mode
-          }
-        }),
-      )
+      await Promise.all([...mediaIds].map((mId) => loadPeaks(mId, mountedRef)))
     },
-    [api, clips, reelId],
+    [api, clips, reelId, loadPeaks],
   )
+
+  // The app only knows the sounds of the saved reel, so a new one is asked for after its save.
+  useEffect(() => {
+    if (!store) return
+    const mounted = { alive: true }
+    // By key and file: after an undo, another file can get the same key.
+    const asked = new Map<string, string | undefined>()
+    const sync = (st: ReturnType<typeof store.getState>) => {
+      if (st.dirty || st.saveState !== 'saved') return
+      for (const { media } of st.doc.audio) {
+        const file = st.doc.media[media]?.ref
+        if (asked.has(media) && asked.get(media) === file) continue
+        asked.set(media, file)
+        void loadPeaks(media, mounted)
+      }
+    }
+    sync(store.getState())
+    const off = store.subscribe(sync)
+    return () => {
+      mounted.alive = false
+      off()
+    }
+  }, [store, loadPeaks])
 
   // `proxies` is a new object on every render; its functions are not.
   const ensureProxy = proxies.ensure
@@ -583,10 +610,11 @@ export function useReelEditor(reelId: string) {
       clock,
       sizes,
       copies,
+      names,
       peaks,
       say,
     }
-  }, [api, reelId, store, clock, sizes, copies, peaks, say])
+  }, [api, reelId, store, clock, sizes, copies, names, peaks, say])
 
   return {
     api,

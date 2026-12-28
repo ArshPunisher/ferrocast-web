@@ -27,7 +27,7 @@ import {
   zoomFromSlider,
 } from './math'
 import { sampleAudioBars, sampleSegmentBars } from './waveform'
-import { deleteSelected } from './ops-helpers'
+import { deleteSelected, mediaShortName } from './ops-helpers'
 
 describe('timeline math: time to pixel, zoom, ruler, and virtual window', () => {
   it('maps time to pixels and back cleanly at any zoom', () => {
@@ -538,5 +538,21 @@ describe('deleteSelected mixed selection ordering (#17)', () => {
     if (!res.ok) return
     expect(res.doc.captions!.words.map((w) => w.text)).toEqual(['C'])
     expect(res.doc.overlays).toEqual([])
+  })
+})
+
+describe('names of files the streamer added', () => {
+  const doc = {
+    media: {
+      a: { kind: 'import', ref: '01mayfq5gay3sfjpj1b7vm06fc.wav' },
+      b: { kind: 'clip', ref: 'Boss fight.mp4' },
+    },
+  } as unknown as ReelDoc
+
+  it('shows the name they gave it, never the file id', () => {
+    const names = { '01mayfq5gay3sfjpj1b7vm06fc.wav': 'Victory song' }
+    expect(mediaShortName(doc, 'a', names)).toBe('Victory song')
+    expect(mediaShortName(doc, 'a', {})).toBe('Your file')
+    expect(mediaShortName(doc, 'b', names)).toBe('Boss fight')
   })
 })
