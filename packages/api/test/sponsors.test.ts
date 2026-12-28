@@ -303,4 +303,75 @@ describe('Sponsor Desk API & DemoEngine', () => {
       code: 'not_allowed_for_role',
     })
   })
+
+  it('validates and persists Sponsor.place and stays compatible when omitted', async () => {
+    expect(sponsorProblem(makeInput({ place: null }))).toBeNull()
+    expect(sponsorProblem(makeInput({ place: { x: 0.1, y: 0.2, w: 0.25 } }))).toBeNull()
+    expect(sponsorProblem(makeInput({ place: { x: 0.1, y: 0.2, w: 0.65 } }))?.field).toBe('place')
+    expect(sponsorProblem(makeInput({ place: { x: -0.05, y: 0.2, w: 0.2 } }))?.field).toBe('place')
+    expect(sponsorProblem(makeInput({ place: { x: 0.85, y: 0.2, w: 0.25 } }))?.field).toBe('place')
+
+    const { api } = setup()
+    const created = await api.create(makeInput({ place: { x: 0.2, y: 0.3, w: 0.3 } }))
+    expect(created.place).toEqual({ x: 0.2, y: 0.3, w: 0.3 })
+    const cleared = await api.update(created.id, makeInput({ place: null }))
+    expect(cleared.place).toBeNull()
+
+    const legacyFrame = parseLiveFrame(
+      JSON.stringify({
+        v: 1,
+        type: 'sponsors',
+        data: {
+          sponsors: [
+            {
+              id: 'sp-legacy',
+              name: 'Legacy',
+              label: 'ad',
+              language: 'en',
+              position: 'bottom_right',
+              size: 'medium',
+              every_min: 30,
+              show_s: 15,
+              enabled: true,
+              has_image: false,
+              image_version: 0,
+            },
+          ],
+          showing: null,
+          waiting: null,
+          due: null,
+        },
+      }),
+    )
+    expect(legacyFrame?.type).toBe('sponsors')
+
+    const badPlaceFrame = parseLiveFrame(
+      JSON.stringify({
+        v: 1,
+        type: 'sponsors',
+        data: {
+          sponsors: [
+            {
+              id: 'sp-bad',
+              name: 'Bad',
+              label: 'ad',
+              language: 'en',
+              position: 'bottom_right',
+              size: 'medium',
+              place: { x: 0, y: 0, w: 0.9 },
+              every_min: 30,
+              show_s: 15,
+              enabled: true,
+              has_image: false,
+              image_version: 0,
+            },
+          ],
+          showing: null,
+          waiting: null,
+          due: null,
+        },
+      }),
+    )
+    expect(badPlaceFrame).toBeNull()
+  })
 })

@@ -96,9 +96,17 @@ export const SPONSOR_LIMITS = {
   showSMin: 5,
   showSMax: 120,
   imageBytes: 10_000_000,
+  placeWMax: 0.6,
 } as const
 
 export const SPONSOR_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const
+
+/** Fraction placement on the 16:9 program picture (top-left corner + width; null uses corner/size). */
+export interface SponsorPlace {
+  x: number
+  y: number
+  w: number
+}
 
 export interface Sponsor {
   id: string
@@ -107,6 +115,7 @@ export interface Sponsor {
   language: SponsorLanguage
   position: SponsorPosition
   size: SponsorSize
+  place?: SponsorPlace | null
   every_min: number | null
   show_s: number
   enabled: boolean
@@ -120,6 +129,7 @@ export interface SponsorInput {
   language: SponsorLanguage
   position: SponsorPosition
   size: SponsorSize
+  place?: SponsorPlace | null
   every_min: number | null
   show_s: number
   enabled: boolean
@@ -199,8 +209,37 @@ export function formatSponsorReportSeconds(seconds: Record<string, number>): str
 }
 
 export interface SponsorProblem {
-  field: 'name' | 'label' | 'language' | 'position' | 'size' | 'every_min' | 'show_s' | 'enabled'
+  field:
+    | 'name'
+    | 'label'
+    | 'language'
+    | 'position'
+    | 'size'
+    | 'place'
+    | 'every_min'
+    | 'show_s'
+    | 'enabled'
   message: string
+}
+
+function isValidSponsorPlace(v: unknown): v is SponsorPlace {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const p = v as Record<string, unknown>
+  return (
+    typeof p.x === 'number' &&
+    Number.isFinite(p.x) &&
+    p.x >= 0 &&
+    p.x <= 1 &&
+    typeof p.y === 'number' &&
+    Number.isFinite(p.y) &&
+    p.y >= 0 &&
+    p.y <= 1 &&
+    typeof p.w === 'number' &&
+    Number.isFinite(p.w) &&
+    p.w > 0 &&
+    p.w <= SPONSOR_LIMITS.placeWMax &&
+    p.x + p.w <= 1.0001
+  )
 }
 
 const BAD_CHARS =
@@ -233,6 +272,9 @@ export function sponsorProblem(input: SponsorInput): SponsorProblem | null {
   }
   if (!SPONSOR_SIZES.includes(input.size)) {
     return { field: 'size', message: 'Pick Small, Medium, or Large.' }
+  }
+  if (input.place !== undefined && input.place !== null && !isValidSponsorPlace(input.place)) {
+    return { field: 'place', message: 'Keep the sponsor inside the picture.' }
   }
   if (
     input.every_min !== null &&
@@ -283,6 +325,7 @@ function isSponsor(v: unknown): v is Sponsor {
     SPONSOR_LANGUAGES.includes(s.language as SponsorLanguage) &&
     SPONSOR_POSITIONS.includes(s.position as SponsorPosition) &&
     SPONSOR_SIZES.includes(s.size as SponsorSize) &&
+    (s.place === undefined || s.place === null || isValidSponsorPlace(s.place)) &&
     (s.every_min === null || (typeof s.every_min === 'number' && Number.isInteger(s.every_min))) &&
     typeof s.show_s === 'number' &&
     Number.isInteger(s.show_s) &&

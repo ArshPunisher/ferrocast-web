@@ -12,6 +12,7 @@ import {
   type SponsorInput,
   type SponsorLabel,
   type SponsorLanguage,
+  type SponsorPlace,
   type SponsorPosition,
   type SponsorReport,
   type SponsorShowing,
@@ -118,12 +119,26 @@ function parseSponsorInput(raw: unknown): SponsorInput {
   if (o.every_min !== null && typeof o.every_min !== 'number') throw missing('every_min')
   if (typeof o.show_s !== 'number') throw missing('show_s')
   if (typeof o.enabled !== 'boolean') throw missing('enabled')
+  let place: SponsorPlace | null | undefined = undefined
+  if (o.place !== undefined) {
+    if (o.place === null) place = null
+    else if (typeof o.place === 'object' && !Array.isArray(o.place)) {
+      const p = o.place as Record<string, unknown>
+      if (typeof p.x !== 'number' || typeof p.y !== 'number' || typeof p.w !== 'number') {
+        throw missing('place')
+      }
+      place = { x: p.x, y: p.y, w: p.w }
+    } else {
+      throw missing('place')
+    }
+  }
   const input: SponsorInput = {
     name: o.name,
     label: o.label as SponsorLabel,
     language: o.language as SponsorLanguage,
     position: o.position as SponsorPosition,
     size: o.size as SponsorSize,
+    ...(place !== undefined ? { place } : {}),
     every_min: o.every_min,
     show_s: o.show_s,
     enabled: o.enabled,
@@ -166,6 +181,7 @@ export class DemoSponsorDesk implements DemoFeature {
         language: 'en',
         position: 'bottom_right',
         size: 'medium',
+        place: null,
         every_min: 30,
         show_s: 15,
         enabled: true,
@@ -179,6 +195,7 @@ export class DemoSponsorDesk implements DemoFeature {
         language: 'en',
         position: 'bottom_left',
         size: 'small',
+        place: null,
         every_min: null,
         show_s: 15,
         enabled: true,
@@ -459,6 +476,7 @@ export class DemoSponsorDesk implements DemoFeature {
         language: input.language,
         position: input.position,
         size: input.size,
+        place: input.place ?? null,
         every_min: input.every_min,
         show_s: input.show_s,
         enabled: input.enabled,
@@ -524,6 +542,7 @@ export class DemoSponsorDesk implements DemoFeature {
       sp.language = input.language
       sp.position = input.position
       sp.size = input.size
+      sp.place = input.place === undefined ? null : input.place
       if (sp.every_min !== input.every_min && this.due?.id === sp.id) this.due = null
       sp.every_min = input.every_min
       sp.show_s = input.show_s

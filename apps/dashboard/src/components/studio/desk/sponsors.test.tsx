@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
+import type { SponsorInput } from '@ferrocast/api'
+import { cardBoxFromSponsor } from './sponsor-place'
+import { SponsorSaver } from './sponsor-saver'
 import { SponsorDesk } from './sponsors'
 import { useLive } from '../../../lib/store'
 import { mountDemo, type Mounted } from '../../../lib/test-harness'
@@ -513,10 +516,454 @@ describe('SponsorDesk Studio button & dialog', () => {
     await pick('new.png')
     await flushClock()
     expect(uploads).toHaveLength(2)
-    await act(async () => {
-      buttonByText(dialog, 'Save').click()
-    })
-    await flushClock()
+    expect(dialog.querySelector('[data-testid="sponsors-saved-state"]')?.textContent).toBe('Saved')
+    await flushClock(500)
     expect(uploads).toHaveLength(2)
   })
+
+  it('Design A: header switch, real program picture, drag/resize/arrow placement with S6 bounds, 9-place picker, older server fallback, Show now countdown, and auto-save retry', async () => {
+    // First check calm neutral stage when Studio is not running (default DemoEngine without studioEngine).
+    mounted = await mountDemo(<SponsorDesk />)
+    await act(async () => {
+      buttonByText(mounted!.host, /Sponsors/).click()
+    })
+    for (let i = 0; i < 4; i++) await flushClock(10)
+    const noStudioDialog = document.querySelector('dialog[open]')!
+    expect(noStudioDialog.querySelector('[data-testid="sponsor-program-bg"]')).toBeNull()
+    expect(noStudioDialog.querySelector('.fc-sponsor-stage-neutral')).not.toBeNull()
+    await mounted.unmount()
+    mounted = null
+
+    const putPayloads: Array<Record<string, unknown>> = []
+    const dialog = await (async () => {
+      mounted = await mountDemo(<SponsorDesk />, { studioEngine: true }, (client, engine) => {
+        const orig = client.request.bind(client)
+        vi.spyOn(client, 'request').mockImplementation((method, path, body, blob) => {
+          if (
+            method === 'PUT' &&
+            /^\/api\/v1\/sponsors\/sp-/.test(path) &&
+            !path.endsWith('/image')
+          ) {
+            putPayloads.push(body as Record<string, unknown>)
+          }
+          return orig(method, path, body, blob)
+        })
+        void engine
+      })
+      await act(async () => {
+        buttonByText(mounted!.host, /Sponsors/).click()
+      })
+      for (let i = 0; i < 6; i++) await flushClock(10)
+      return document.querySelector('dialog[open]')!
+    })()
+
+    // 1. Sponsors | Reports switch sits in the header row alongside Saved status.
+    const header = dialog.querySelector('[data-testid="sponsors-header"]')!
+    expect(header.textContent).toContain('Sponsors')
+    expect(header.textContent).toContain('Reports')
+    expect(dialog.querySelector('[data-testid="sponsors-saved-state"]')?.textContent).toBe('Saved')
+
+    // 2. Real Studio program thumbnail loads behind the card when Studio runs.
+    const bg = dialog.querySelector<HTMLImageElement>('[data-testid="sponsor-program-bg"]')
+    expect(bg?.src).toMatch(/^data:image\//)
+
+    // 3. 9-place picker: picking Center sets non-null `place`; picking Top left corner (untouched size) sets `position: top_left` and `place: null`.
+    await act(async () => {
+      dialog.querySelector<HTMLButtonElement>('button[aria-label="Place middle center"]')!.click()
+    })
+    await flushClock(200)
+    expect(putPayloads.at(-1)?.place).toMatchObject({
+      x: expect.any(Number),
+      y: expect.any(Number),
+      w: expect.any(Number),
+    })
+
+    await act(async () => {
+      dialog.querySelector<HTMLButtonElement>('button[aria-label="Place top left"]')!.click()
+    })
+    await flushClock(200)
+    expect(putPayloads.at(-1)?.position).toBe('top_left')
+    expect(putPayloads.at(-1)?.place).toBeNull()
+
+    // 4. Arrow keys move, Shift+Arrow moves further, and writes `place`.
+    const card = dialog.querySelector<HTMLElement>('.fc-sponsor-card')!
+    const before = Number(card.style.left.replace('%', ''))
+    card.focus()
+    await act(async () => {
+      card.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    })
+    const afterOne = Number(card.style.left.replace('%', ''))
+    await act(async () => {
+      card.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }),
+      )
+    })
+    const afterShift = Number(card.style.left.replace('%', ''))
+    expect(afterOne - before).toBeGreaterThan(0)
+    expect(afterShift - afterOne).toBeGreaterThan(afterOne - before)
+    await flushClock(450)
+    expect(putPayloads.at(-1)?.place).toMatchObject({
+      x: expect.any(Number),
+      y: expect.any(Number),
+      w: expect.any(Number),
+    })
+
+    // 5. Corner resize respects max width 0.6 and S6 minimum width, and stays inside picture.
+    const stage = dialog.querySelector<HTMLElement>('.fc-sponsor-stage')!
+    vi.spyOn(stage, 'getBoundingClientRect').mockReturnValue({
+      width: 640,
+      height: 360,
+      left: 0,
+      top: 0,
+      right: 640,
+      bottom: 360,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect)
+    const seHandle = dialog.querySelector<HTMLElement>('[data-sponsor-handle="se"]')!
+    await act(async () => {
+      seHandle.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          clientX: 200,
+          clientY: 200,
+          pointerId: 1,
+        }),
+      )
+      window.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          clientX: 700,
+          clientY: 500,
+          pointerId: 1,
+        }),
+      )
+      window.dispatchEvent(
+        new PointerEvent('pointerup', {
+          bubbles: true,
+          clientX: 700,
+          clientY: 500,
+          pointerId: 1,
+        }),
+      )
+    })
+    await flushClock(100)
+    const widened = putPayloads.at(-1)?.place as { x: number; y: number; w: number }
+    expect(widened.w).toBeLessThanOrEqual(0.6)
+    expect(widened.x + widened.w).toBeLessThanOrEqual(1)
+
+    // Shrink sharply toward nw corner — must stay >= S6 minimum width.
+    const nwHandle = dialog.querySelector<HTMLElement>('[data-sponsor-handle="se"]')!
+    await act(async () => {
+      nwHandle.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          clientX: 400,
+          clientY: 300,
+          pointerId: 2,
+        }),
+      )
+      window.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          clientX: 10,
+          clientY: 10,
+          pointerId: 2,
+        }),
+      )
+      window.dispatchEvent(
+        new PointerEvent('pointerup', {
+          bubbles: true,
+          clientX: 10,
+          clientY: 10,
+          pointerId: 2,
+        }),
+      )
+    })
+    await flushClock(100)
+    const shrunk = putPayloads.at(-1)?.place as { x: number; y: number; w: number }
+    expect(shrunk.w).toBeGreaterThanOrEqual(0.05)
+
+    // Picking a corner after a custom resize keeps custom width in `place` rather than writing null.
+    await act(async () => {
+      dialog.querySelector<HTMLButtonElement>('button[aria-label="Place bottom right"]')!.click()
+    })
+    await flushClock(150)
+    const cornerAfterCustom = putPayloads.at(-1)?.place as {
+      x: number
+      y: number
+      w: number
+    } | null
+    expect(cornerAfterCustom).toMatchObject({
+      x: expect.any(Number),
+      y: expect.any(Number),
+      w: expect.closeTo(shrunk.w, 2),
+    })
+
+    // Switching to French Paid partnership enforces a wider S6 minimum card width cleanly.
+    await act(async () => {
+      setInputValue(inputByLabel(dialog, 'Label') as HTMLSelectElement, 'paid_partnership')
+      setInputValue(inputByLabel(dialog, 'Language') as HTMLSelectElement, 'fr')
+    })
+    await flushClock(150)
+    const widerS6 = putPayloads.at(-1)?.place as { x: number; y: number; w: number } | null
+    expect(widerS6!.w).toBeGreaterThan(shrunk.w)
+
+    // 6. Failed auto-save preserves edit and offers inline Try again button.
+    mounted!.engine.addFault({
+      method: 'PUT',
+      path: /^\/api\/v1\/sponsors\/sp-northbeam$/,
+      status: 500,
+      code: 'save_failed',
+      message: 'Could not save sponsor.',
+      times: 1,
+    })
+    const nameInput = inputByLabel(dialog, 'Name') as HTMLInputElement
+    await act(async () => {
+      setInputValue(nameInput, 'Saved After Retry')
+    })
+    await flushClock(450)
+    expect(nameInput.value).toBe('Saved After Retry')
+    expect(dialog.querySelector('[data-testid="sponsors-save-error"]')?.textContent).toContain(
+      'Could not save sponsor.',
+    )
+    await act(async () => {
+      buttonByText(dialog, 'Try again').click()
+    })
+    await flushClock()
+    expect(dialog.querySelector('[data-testid="sponsors-save-error"]')).toBeNull()
+    expect(dialog.querySelector('[data-testid="sponsors-saved-state"]')?.textContent).toBe('Saved')
+
+    // 7. Show now displays live countdown immediately in the preview window + Hide.
+    await act(async () => {
+      buttonByText(dialog, 'Show now').click()
+    })
+    await flushClock()
+    expect(dialog.querySelector('[data-testid="sponsor-countdown"]')?.textContent).toMatch(
+      /\d+:\d{2}/,
+    )
+    expect(buttonByText(dialog, 'Hide')).toBeTruthy()
+    await act(async () => {
+      buttonByText(dialog, 'Hide').click()
+    })
+    await flushClock()
+  })
+
+  it('falls back cleanly to four corners and three sizes when an older server omits Sponsor.place', async () => {
+    mounted = await mountDemo(<SponsorDesk />, {}, (client) => {
+      const orig = client.request.bind(client)
+      vi.spyOn(client, 'request').mockImplementation(async (method, path, body, blob) => {
+        const res = await orig(method, path, body, blob)
+        if (path === '/api/v1/sponsors' && method === 'GET') {
+          const view = res as { sponsors: Array<Record<string, unknown>> }
+          return {
+            ...view,
+            sponsors: view.sponsors.map(({ place: _ignored, ...rest }) => rest),
+          } as never
+        }
+        if (/^\/api\/v1\/sponsors\/sp-/.test(path) && method === 'PUT') {
+          const { place: _ignored, ...rest } = res as Record<string, unknown>
+          return rest as never
+        }
+        return res as never
+      })
+    })
+    await act(async () => {
+      buttonByText(mounted!.host, /Sponsors/).click()
+    })
+    await flushClock()
+    const dialog = document.querySelector('dialog[open]')!
+    // Dragging on an older server must not crash or show errors: falls back to legacy corner + size.
+    const stage = dialog.querySelector<HTMLElement>('.fc-sponsor-stage')!
+    vi.spyOn(stage, 'getBoundingClientRect').mockReturnValue({
+      width: 640,
+      height: 360,
+      left: 0,
+      top: 0,
+      right: 640,
+      bottom: 360,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect)
+    const card = dialog.querySelector<HTMLElement>('.fc-sponsor-card')!
+    await act(async () => {
+      card.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          clientX: 500,
+          clientY: 300,
+          pointerId: 3,
+        }),
+      )
+      window.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          clientX: 40,
+          clientY: 40,
+          pointerId: 3,
+        }),
+      )
+      window.dispatchEvent(
+        new PointerEvent('pointerup', {
+          bubbles: true,
+          clientX: 40,
+          clientY: 40,
+          pointerId: 3,
+        }),
+      )
+    })
+    await flushClock(200)
+    expect(dialog.querySelector('[role="alert"]')).toBeNull()
+    expect(dialog.querySelector('.fc-sponsor-card')?.getAttribute('data-corner')).toBe('top_left')
+  })
+
+  describe('saving by itself', () => {
+    const openDesk = async (latencyMs = 0) => {
+      mounted = await mountDemo(<SponsorDesk />, { latencyMs })
+      await act(async () => buttonByText(mounted!.host, /Sponsors/).click())
+      await flushClock(latencyMs)
+      return document.querySelector('dialog[open]')!
+    }
+    const names = async () => {
+      await flushClock(2000)
+      return useLive.getState().sponsors!.sponsors.map((sp) => sp.name)
+    }
+    const type = (dialog: Element, label: string, value: string) =>
+      act(async () => setInputValue(inputByLabel(dialog, label) as HTMLInputElement, value))
+
+    it('keeps an edit when the window is closed right after it', async () => {
+      const dialog = await openDesk()
+      await type(dialog, 'Name', 'Late Night Audio')
+      await act(async () => (dialog.querySelector('[aria-label="Close"]') as HTMLElement).click())
+      expect((await names())[0]).toBe('Late Night Audio')
+    })
+
+    it('keeps an edit when another sponsor is opened or switched off right after it', async () => {
+      const dialog = await openDesk(100)
+      await type(dialog, 'Name', 'Late Night Audio')
+      const off = dialog.querySelectorAll<HTMLElement>('[role="switch"], input[type="checkbox"]')
+      await act(async () => off[1]!.click())
+      await act(async () => buttonByText(dialog, /Keycap Guild/).click())
+      await flushClock(1000)
+      const list = useLive.getState().sponsors!.sponsors
+      expect(list.map((sp) => [sp.name, sp.enabled])).toEqual([
+        ['Late Night Audio', true],
+        ['Keycap Guild', false],
+      ])
+      expect(dialog.querySelector('[data-testid="sponsors-saved-state"]')?.textContent).toBe(
+        'Saved',
+      )
+    })
+
+    it('Cancel after Add sponsor leaves the first sponsor as it was', async () => {
+      const dialog = await openDesk()
+      const before = useLive.getState().sponsors!.sponsors[0]!
+      await act(async () => buttonByText(dialog, 'Add sponsor').click())
+      await type(dialog, 'Name', 'Half typed')
+      await act(async () => buttonByText(dialog, 'Cancel').click())
+      expect((inputByLabel(dialog, 'Name') as HTMLInputElement).value).toBe(before.name)
+      await type(dialog, 'For (s)', '20')
+      await flushClock(1000)
+      expect(useLive.getState().sponsors!.sponsors[0]).toEqual({ ...before, show_s: 20 })
+    })
+
+    it('leaves a space alone while the name is being typed', async () => {
+      const dialog = await openDesk()
+      await type(dialog, 'Name', 'Acme ')
+      await flushClock(1000)
+      expect((inputByLabel(dialog, 'Name') as HTMLInputElement).value).toBe('Acme ')
+    })
+
+    it('waits for a whole number and brings it inside the limits', async () => {
+      const dialog = await openDesk()
+      const field = () => inputByLabel(dialog, 'For (s)') as HTMLInputElement
+      for (const v of ['', '1']) {
+        await type(dialog, 'For (s)', v)
+        await flushClock(1000)
+        expect(field().value).toBe(v)
+        expect(dialog.querySelector('[role="alert"]')).toBeNull()
+      }
+      await type(dialog, 'For (s)', '999')
+      await act(async () => field().dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
+      await flushClock(1000)
+      expect(field().value).toBe('120')
+      expect(useLive.getState().sponsors!.sponsors[0]!.show_s).toBe(120)
+    })
+
+    it('a bigger size at the right edge stays inside the picture', async () => {
+      const dialog = await openDesk()
+      const size = () => dialog.querySelector('[aria-label="Size"]') as HTMLSelectElement
+      const card = dialog.querySelector('.fc-sponsor-card')!
+      await act(async () =>
+        (dialog.querySelector('[aria-label="Place middle right"]') as HTMLElement).click(),
+      )
+      for (let i = 0; i < 4; i++) {
+        await act(async () => {
+          card.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }),
+          )
+        })
+      }
+      await act(async () => setInputValue(size(), 'large'))
+      await flushClock(1000)
+      expect(dialog.querySelector('[role="alert"]')).toBeNull()
+      const sp = useLive.getState().sponsors!.sponsors[0]!
+      expect(sp.size).toBe('large')
+      expect(sp.place!.x + sp.place!.w).toBeLessThanOrEqual(1.0001)
+      expect(size().value).toBe('large')
+    })
+  })
+})
+
+describe('SponsorSaver', () => {
+  const input = (name: string) => ({ name }) as SponsorInput
+
+  it('sends one at a time and ends with the newest', async () => {
+    const sent: string[] = []
+    let running = 0
+    const saver = new SponsorSaver(
+      async (_id, i) => {
+        expect(++running).toBe(1)
+        await new Promise((r) => setTimeout(r, 5))
+        sent.push(i.name)
+        running--
+      },
+      () => {},
+    )
+    void saver.save('a', input('1'))
+    void saver.save('a', input('2'))
+    expect(await saver.save('a', input('3'))).toBe(true)
+    expect(sent).toEqual(['1', '3'])
+    expect(saver.latest('a')).toBeNull()
+  })
+
+  it('keeps an edit that failed, and sends nothing after a removal', async () => {
+    let fail = true
+    const sent: string[] = []
+    const states: string[] = []
+    const saver = new SponsorSaver(
+      async (_id, i) => {
+        if (fail) throw new Error('no')
+        sent.push(i.name)
+      },
+      (_id, st) => states.push(st),
+    )
+    expect(await saver.save('a', input('1'))).toBe(false)
+    expect(saver.latest('a')?.name).toBe('1')
+    fail = false
+    expect(await saver.flush('a')).toBe(true)
+    expect(states).toEqual(['saving', 'error', 'saving', 'saved'])
+    void saver.save('a', input('2'), 5)
+    await saver.drop('a')
+    await new Promise((r) => setTimeout(r, 10))
+    expect(sent).toEqual(['1'])
+  })
+})
+
+it('a wide word mark keeps its shape in the preview', () => {
+  const sponsor = { position: 'top_left', size: 'medium', language: 'en', label: 'ad' } as const
+  // 800 x 80 as medium: 460 wide, 46 high, and the card's own edges and label.
+  expect(cardBoxFromSponsor({ ...sponsor, place: null }, 10)).toMatchObject({ w: 476, h: 96 })
 })
