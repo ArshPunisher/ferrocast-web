@@ -16,8 +16,11 @@ type Cell = boolean | string
 const rows: { t: string; free: Cell; pro: Cell }[] = [
   { t: 'Streaming, alerts and overlays', free: true, pro: true },
   { t: 'Chat for every platform', free: true, pro: true },
+  { t: 'Reels, the video editor and the Oops button', free: true, pro: true },
   { t: 'Tip page with no cut', free: true, pro: true },
   { t: 'Stream stats', free: '30 days', pro: '1 year' },
+  { t: 'Paid Menu and Creator Page', free: false, pro: true },
+  { t: 'A friend runs the show from their browser', free: false, pro: true },
   { t: 'Bot on Twitch and Kick with your PC off', free: false, pro: true },
   { t: 'YouTube chat from the cloud', free: false, pro: true },
   { t: 'Natural voices in Hindi and English', free: false, pro: true },
@@ -29,6 +32,7 @@ const rows: { t: string; free: Cell; pro: Cell }[] = [
 // page (e2e/promises.spec.ts holds them to what the code does).
 const free = [
   'Stream to Twitch, YouTube and Kick from your PC, wide and vertical. No OBS needed.',
+  'Reels from your recordings, the video editor with every pack, clips, the Oops button and sponsors with reports.',
   'Every widget, every theme in the box, and the free themes in the store.',
   'Chatbot, ban everywhere, panic mode, filters and viewer notes.',
   'Text-to-speech with offline voices.',
@@ -38,6 +42,14 @@ const free = [
   'Cloud mode keeps up to 200 MB of your media (20 MB a file). An account nobody uses for 30 days sleeps until you sign in again.',
 ]
 const pro = [
+  {
+    t: 'Paid Menu and Creator Page',
+    d: 'Viewers buy a request or a sound on your tip page, paid straight into your own account. Ferrocast takes no cut. The page can also show that you are live, your next stream, your links and how sponsors can reach you.',
+  },
+  {
+    t: 'A friend runs the show',
+    d: 'One friend at a time joins from a browser with your link and switches scenes, sound and alerts. The picture goes straight from your PC to them. You can remove them at any time.',
+  },
   {
     t: 'YouTube from the cloud',
     d: 'YouTube lets us read only so much chat a day for all Pro users together, about 5 live hours in total. On a busy day your share can be about 20 minutes of live chat. The cloud bot then rests on YouTube until midnight Pacific time. The bot on your PC is not affected.',
@@ -52,7 +64,7 @@ const pro = [
   },
   {
     t: 'Smart replies and stream recaps',
-    d: 'Replies only from facts you approve (up to 20 a day) and a short recap after a stream (up to 3 a day). If the shared free service behind them is used up, they rest until midnight UTC.',
+    d: 'Replies only from facts you approve (up to 20 a day) a short recap after a stream (up to 3 a day), and title ideas for a reel (up to 15 a day). If the shared free service behind them is used up, they rest until midnight UTC.',
   },
   {
     t: 'Ferrocast voices',

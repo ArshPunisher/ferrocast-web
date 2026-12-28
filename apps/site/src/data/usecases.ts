@@ -59,9 +59,9 @@ export const USE_CASES: UseCase[] = [
       },
       {
         icon: 'scissors',
-        title: 'Clips',
-        body: 'Keep your best moments, right from the app.',
-        href: '/features/#clips',
+        title: 'Reels',
+        body: 'It finds your best moments and you edit them.',
+        href: '/features/#reels',
       },
     ],
   },

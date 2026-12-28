@@ -49,7 +49,7 @@ export const FAQ: FaqGroup[] = [
       },
       {
         q: 'Will it run on Mac and Linux?',
-        a: 'Yes. Ferrocast is built for macOS (Apple Silicon and Intel), Windows and Linux, with 64-bit x86 Linux builds (AppImage, .deb and .rpm). Screen capture on Linux uses X11, so on Wayland it sees apps that run through XWayland. There is no ARM Linux build yet.',
+        a: 'Yes. Ferrocast is built for macOS (Apple Silicon and Intel), Windows and Linux, with 64-bit x86 Linux builds (AppImage, .deb and .rpm). It works on X11, and on Wayland through your desktop’s own picker. There is no ARM Linux build yet.',
       },
       {
         q: 'How do I add Ferrocast to OBS?',
@@ -83,7 +83,7 @@ export const FAQ: FaqGroup[] = [
     items: [
       {
         q: 'What is in Ferrocast Pro?',
-        a: 'Things that run on our servers. YouTube from the cloud: your YouTube chat and bot keep running with your PC off, within a shared daily limit from YouTube (the pricing page says how much). Smart moderation, a second look at doubtful chat in English, Hindi and Hinglish, where you decide and can undo. Smart replies from facts you approve, and a written recap after each stream. A year of stream insights (free accounts keep 30 days). A cloud bot, for the setup in your desktop app or on cloud mode’s Bot page, Ferrocast voices, a Discord bot, cloud backups, an optional weekly email, and tip branding with a goal. Your dashboard on your phone is free with a free account.',
+        a: 'Things that run on our servers. A Paid Menu and a Creator Page on your tip page. A link for a friend who runs the show from their browser. YouTube from the cloud: your YouTube chat and bot keep running with your PC off, within a shared daily limit from YouTube (the pricing page says how much). Smart moderation, a second look at doubtful chat in English, Hindi and Hinglish, where you decide and can undo. Smart replies from facts you approve, a written recap after each stream, and title ideas for your reels. A year of stream insights (free accounts keep 30 days). A cloud bot, for the setup in your desktop app or on cloud mode’s Bot page, Ferrocast voices, a Discord bot, cloud backups, an optional weekly email, and tip branding with a goal. Your dashboard on your phone is free with a free account.',
       },
       {
         q: 'Can I buy Pro now?',
