@@ -1,0 +1,17 @@
+---
+// One template for the documentation pages; the texts are in src/data/docs.
+import Doc from '../../components/Doc.astro'
+import { PAGES } from '../../data/pages'
+import { DOCS } from '../../data/docs'
+import type { DocArea } from '../../data/docs/types'
+
+export function getStaticPaths() {
+  return DOCS.map((d) => ({ params: { slug: d.slug }, props: { area: d } }))
+}
+interface Props {
+  area: DocArea
+}
+const { area } = Astro.props
+---
+
+<Doc page={PAGES[area.page]} doc={area.doc} />

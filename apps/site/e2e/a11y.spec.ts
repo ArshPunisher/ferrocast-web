@@ -22,6 +22,8 @@ const pages = [
   '/guides/vertical-and-horizontal-stream/',
   '/linux-streaming-software/',
   '/download/',
+  '/docs/',
+  '/docs/clips-and-reels/',
   '/docs/getting-started/',
   '/privacy/',
 ]
