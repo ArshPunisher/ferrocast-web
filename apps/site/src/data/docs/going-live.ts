@@ -79,7 +79,7 @@ export const goingLive: DocArea = {
         ],
         bullets: [
           '**Send the Studio vertical canvas.** Build a 1080x1920 layout in [Vertical canvas](/docs/studio/#vertical-canvas), or connect Aitum Vertical when using OBS. Then switch on vertical destinations under **Vertical** in Go live.',
-          '**Cut automatically from your wide stream.** Set the vertical source to **Cut from stream**. Pick **Camera on top**, **Small camera**, **Half and half**, or **Game only**. Ferrocast downloads and verifies FFmpeg to crop and stack your wide feed live.',
+          '**Cut automatically from your wide stream.** Ferrocast can cut the upright picture from your wide stream. Pick **Camera on top**, **Small camera**, **Half and half**, or **Game only**. Ferrocast downloads and verifies FFmpeg to crop and stack your wide feed live.',
         ],
         note: 'On YouTube, Ferrocast creates and reuses a separate vertical broadcast automatically rather than overwriting your main wide stream.',
       },
@@ -171,7 +171,7 @@ export const goingLive: DocArea = {
           '**What it hides.** Every buffered frame still inside the delay window on delayed destinations (up to the next keyframe). It counts down **Back in** seconds while live video catches up.',
           '**What it does not hide.** Anything older than your delay window that already reached viewers. Your local recording and Replay buffer on disk also keep the unedited footage.',
         ],
-        note: 'The Oops button works in Ferrocast Studio only and is hidden when streaming with **Picture from: OBS**.',
+        note: 'The Oops button works in Ferrocast Studio only and is hidden when streaming with **Picture from** set to **OBS**.',
       },
       {
         id: 'recording-and-replay-buffer',
@@ -214,7 +214,7 @@ export const goingLive: DocArea = {
         id: 'going-live-with-obs',
         title: 'Going live with OBS',
         paras: [
-          'Keep your OBS scenes while using Ferrocast to multistream, protect uploads, manage titles, and send vertical streams. Turn this on under **Settings › Picture from: OBS**.',
+          'Keep your OBS scenes while using Ferrocast to multistream, protect uploads, manage titles, and send vertical streams. On the **Studio** page, set **Picture from** to **OBS**.',
         ],
         steps: [
           {
@@ -251,7 +251,7 @@ export const goingLive: DocArea = {
       },
       {
         q: 'Why is the Oops button greyed out or missing?',
-        a: 'Oops requires Ferrocast Studio mode (not **Picture from: OBS**). Turn it on in **Studio settings › Advanced › Stream delay** before going live, with at least 5 seconds of delay. It starts working on your next stream.',
+        a: 'Oops requires Ferrocast Studio mode (not with **Picture from** set to **OBS**). Turn it on in **Studio settings › Advanced › Stream delay** before going live, with at least 5 seconds of delay. It starts working on your next stream.',
       },
       {
         q: 'Does Oops delete anything from my local recording?',

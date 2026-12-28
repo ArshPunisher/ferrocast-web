@@ -260,7 +260,7 @@ export const settingsAndHelp: DocArea = {
         bullets: [
           '**Upload dropping frames.** Click **Lower bitrate** in the status bar warning (lowers bitrate by 25% in 250 kbps steps, down to 2500 kbps). You can also use wired Ethernet, **Go live › Optimize**, or **Upload protection**.',
           '**Encoder overloaded (skipped frames).** Click **Use the graphics card** in the status bar (switches Software x264 to hardware encoding), click **Send 720p**, or click **Lower bitrate**.',
-          '**Drawing lag on screen.** Click **Use 30 fps** in the status bar, lower game graphics settings, or remove heavy animated browser or filter sources.',
+          '**Drawing lag on screen.** Set the Studio to 30 fps, lower your game’s graphics settings, or remove heavy animated browser or filter sources.',
           '**Save computer power.** Pause the Studio preview with **Performance mode**, or turn on **Light overlays** in **Settings › Going live** if OBS stutters.',
         ],
       },

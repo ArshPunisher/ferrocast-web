@@ -248,7 +248,7 @@ export const studio: DocArea = {
           },
         ],
         after: [
-          'Send the upright canvas live, or use **Cut from stream** layouts from [Vertical destinations](/docs/going-live/#vertical-destinations).',
+          'Send the upright canvas live, or use the layouts that cut it from your wide stream, in [Vertical destinations](/docs/going-live/#vertical-destinations).',
         ],
       },
       {

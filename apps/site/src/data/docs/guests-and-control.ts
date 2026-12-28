@@ -119,7 +119,7 @@ export const guestsAndControl: DocArea = {
         title: 'Keyboard shortcuts',
         paras: [
           'Set global shortcuts in **Studio settings › Shortcuts**. Scenes, mutes, push-to-talk, recordings, filters, and media controls still work even while a game is active on screen.',
-          'Click **Set** (or **+**), then press `Ctrl`, `Cmd`, `Alt`, or `Shift` plus a key, or press `F1` to `F12`. Each action holds up to 4 keys. **Find by key** filters actions when you press a key combo. Two app shortcuts also work outside Studio: **Show Ferrocast window** and **Panic mode**.',
+          'Click **Set** (or **+**), then press `Ctrl`, `Cmd`, `Alt`, or `Shift` plus a key, or press `F1` to `F12`. Each action holds up to 4 keys. **Find by key** filters actions when you press a key combo. Two app shortcuts also work outside Studio: Show the Ferrocast window and **Panic mode**.',
         ],
         table: {
           caption: 'Every Studio and app-level keyboard shortcut action',
@@ -155,7 +155,7 @@ export const guestsAndControl: DocArea = {
             ],
             [
               'App window and panic',
-              '**Show Ferrocast window** (`Cmd+Alt+Shift+F` on Mac, `Ctrl+Alt+Shift+F` on Windows and Linux), **Panic mode** (`Ctrl+Alt+Shift+P` default, customizable)',
+              'Show the Ferrocast window (`Cmd+Alt+Shift+F` on Mac, `Ctrl+Alt+Shift+F` on Windows and Linux), **Panic mode** (`Ctrl+Alt+Shift+P` default, customizable)',
             ],
           ],
         },
@@ -176,7 +176,7 @@ export const guestsAndControl: DocArea = {
           '**OBS WebSocket password.** Copy the **24-character password** right away, because it is shown once. Click **New password** to replace it. Five wrong passwords in 60 seconds lock out an address for 60 seconds.',
           '**OBS WebSocket limits.** Supports 91 OBS WebSocket v5 commands and up to 8 connected apps.',
           '**Local API keys.** Open **Settings › Advanced › Local API keys** to create up to 32 active keys (120 requests per minute). Pick an expiry of Never, 7 days, 30 days, 90 days, or 1 year.',
-          '**API key scopes.** Choose from 6 scopes: **Read status and stats**, **Send chat and moderate**, and **Pause, skip, and test alerts**. You can also allow **Switch Studio scenes and audio**, **Start and stop your stream**, and **Change app settings**. Read the [local API docs](/docs/api/).',
+          '**API key scopes.** Pick what a key may do: **Read only**, **Chat**, **Alerts**, **Studio control**, **Go live**, or **Settings**. Read the [local API docs](/docs/api/).',
         ],
         note: 'API keys never access stream keys, platform login tokens, passwords, or other API keys. They also cannot restore backups, export or import data, run support reports, manage plugins, or change account and Pro settings.',
       },

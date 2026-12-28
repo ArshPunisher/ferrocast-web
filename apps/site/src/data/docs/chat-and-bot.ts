@@ -88,7 +88,7 @@ export const chatAndBot: DocArea = {
         ],
         bullets: [
           '**Custom commands and starters.** Click **New command** or **Add starter commands** (`!socials`, `!lurk`, `!uptime`, `!so`). `!socials` stays off until you replace its placeholder text with real links, and replies cap at 500 characters (YouTube splits past 200).',
-          '**Permissions, aliases, and cooldowns.** Set **Who can use it** (**Everyone**, **Subscribers & VIPs**, **VIPs**, or **Moderators**). Add comma-separated **Also answers to** aliases and global or per-user cooldowns (mods skip cooldowns).',
+          '**Permissions, aliases, and cooldowns.** Set **Who can use it** (**Everyone**, subscribers and VIPs, **VIPs**, or **Moderators**). Add comma-separated **Also answers to** aliases and global or per-user cooldowns (mods skip cooldowns).',
           '**Placeholders.** Replies can use `{user}`, `{target}`, `{uptime}`, `{uptime_text}`, `{target_game}`, `{target_game_note}`, and `{count:<name>}`.',
           '**Chat modules.** Toggle **Chat modules** for `!8ball`, `!roll 2d6` (Dice), `!roulette`, `!duel @name`, `!followage`, `!watchtime`, `!uptime`, `!game`, `!title`, `!so @name`, and `!quote`. Custom commands override modules with the same name.',
         ],
