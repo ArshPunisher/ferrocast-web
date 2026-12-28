@@ -12,6 +12,11 @@ export function osOf(ua: string): Os {
 
 export const os: Os = typeof navigator === 'undefined' ? 'linux' : osOf(navigator.userAgent)
 
+/** Whether this page is open on the engine's own computer, so `os` is the engine's too. */
+export function onEngineComputer(inApp: boolean, host = globalThis.location?.hostname): boolean {
+  return inApp || host === '127.0.0.1' || host === 'localhost' || host === '[::1]'
+}
+
 /** The hardware encoder's name here. */
 export function hardwareEncoderName(o: Os = os): string {
   return o === 'mac' ? 'Mac hardware' : 'Graphics card'

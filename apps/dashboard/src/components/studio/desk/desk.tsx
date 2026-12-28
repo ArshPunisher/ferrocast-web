@@ -60,7 +60,7 @@ import {
 } from '@ferrocast/ui'
 import { LoadError } from '../../Panel'
 import { inDesktopApp } from '../../../lib/external'
-import { os } from '../../../lib/os'
+import { onEngineComputer, os } from '../../../lib/os'
 import { done, useAction, useMediaQuery, useResource, type Resource } from '../../../lib/hooks'
 import { useLive } from '../../../lib/store'
 import { useWidePage } from '../../../lib/wide'
@@ -1290,7 +1290,7 @@ export function ControlBar({
           }),
       },
       // A Mac app can't add a camera without Apple's signed extension, which Ferrocast doesn't have.
-      ...(inDesktopApp() && os === 'mac'
+      ...(onEngineComputer(inDesktopApp()) && os === 'mac'
         ? []
         : [
             {
