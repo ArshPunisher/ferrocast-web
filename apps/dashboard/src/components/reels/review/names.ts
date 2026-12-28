@@ -26,14 +26,58 @@ export function clipPath(folder: string, clip: string): string {
   return folder.endsWith(sep) ? `${folder}${clip}` : `${folder}${sep}${clip}`
 }
 
-/** The recordings to look for moments in, newest first (the engine lists finished reels as edits). */
+/** The recordings to look for moments in, newest first: the stream just finished comes before an
+ *  older one with moments. Finished reels (edits or noted as `exported`) are excluded. */
 export function recordingIds(
   clips: readonly { id: string; kind: string; modified: number }[],
-  reels: readonly { source: { clip: string } | null }[],
+  reels: readonly {
+    source: { clip: string } | null
+    exported?: string | null
+    updated?: number
+  }[],
 ): string[] {
-  const files = clips
-    .filter((c) => c.kind === 'recording')
-    .sort((a, b) => b.modified - a.modified)
-    .map((c) => c.id)
-  return [...new Set([...files, ...reels.flatMap((r) => (r.source ? [r.source.clip] : []))])]
+  const exported = new Set(reels.flatMap((r) => (r.exported ? [r.exported] : [])))
+  const byId = new Map(clips.map((c) => [c.id, c]))
+  const latestReel = new Map<string, number>()
+  const candidates = new Set<string>()
+
+  for (const c of clips) {
+    if (c.kind === 'recording' && !exported.has(c.id)) {
+      candidates.add(c.id)
+    }
+  }
+  for (const r of reels) {
+    const clip = r.source?.clip
+    if (!clip || exported.has(clip)) continue
+    const known = byId.get(clip)
+    if (known && known.kind !== 'recording') continue
+    candidates.add(clip)
+    if (r.updated !== undefined) {
+      latestReel.set(clip, Math.max(latestReel.get(clip) ?? -Infinity, r.updated))
+    }
+  }
+
+  return [...candidates].sort((a, b) => {
+    const ca = byId.get(a)
+    const cb = byId.get(b)
+    if (ca && cb) return cb.modified - ca.modified || a.localeCompare(b)
+    if (ca || cb) return ca ? -1 : 1
+    return (latestReel.get(b) ?? 0) - (latestReel.get(a) ?? 0)
+  })
+}
+
+/** A reel id carried in the hash address (`#/reels/<id>` or `#/reels?reel=<id>`), or null. */
+export function addressReelId(hash: string): string | null {
+  const [path = '', query = ''] = hash.replace(/^#\/?/, '').split('?')
+  const params = new URLSearchParams(query)
+  const fromQuery = params.get('reel') ?? params.get('id')
+  if (fromQuery) return fromQuery
+  let parts: string[]
+  try {
+    parts = path.split('/').filter(Boolean).map(decodeURIComponent)
+  } catch {
+    return null // A broken address ("%E0%") names no reel.
+  }
+  if (parts[0] === 'reels' && parts[1] && parts[1] !== 'resources') return parts[1]
+  return null
 }

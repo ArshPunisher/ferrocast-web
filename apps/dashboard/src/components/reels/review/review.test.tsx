@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import fs from 'node:fs'
+import path from 'node:path'
 import { act } from 'react'
 import { MotionGlobalConfig } from 'motion/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,7 +22,7 @@ import { Reels } from '../../../screens/Reels'
 import { Studio } from '../../../screens/Studio'
 import { validateReelDoc } from '../core/validate'
 import { captionLook, withCaptionLook, withLayout } from './looks'
-import { fileName, recordingIds, recordingName } from './names'
+import { addressReelId, fileName, recordingIds, recordingName } from './names'
 import { forgetPlace } from './review'
 
 let m: Mounted | null = null
@@ -524,11 +526,33 @@ describe('Reels: routes', () => {
       { id: 'Stream 2.mkv', modified: 2, kind: 'recording' },
     ]
     const reels = [
-      { source: { clip: 'Stream 1.mkv' } },
-      { source: { clip: 'gone.mkv' } },
-      { source: null },
+      { source: { clip: 'Stream 1.mkv' }, exported: null },
+      { source: { clip: 'gone.mkv' }, exported: null },
+      { source: null, exported: null },
     ]
     expect(recordingIds(files, reels)).toEqual(['Stream 2.mkv', 'Stream 1.mkv', 'gone.mkv'])
+  })
+
+  it('takes a reel from the address, and nothing from a broken one', () => {
+    expect(addressReelId('#/reels/a%20b')).toBe('a b')
+    expect(addressReelId('#/reels?reel=r1')).toBe('r1')
+    expect(addressReelId('#/reels/%E0%')).toBeNull()
+  })
+
+  it('excludes exported reels even when marked as recording and puts the newest first', () => {
+    const files = [
+      { id: 'Stream 1.mkv', modified: 10, kind: 'recording' },
+      { id: 'Stream 2.mkv', modified: 20, kind: 'recording' },
+      { id: 'Stream 3.mkv', modified: 30, kind: 'recording' },
+      { id: 'Finished A.mp4', modified: 40, kind: 'recording' },
+      { id: 'Finished B.mp4', modified: 50, kind: 'edit' },
+    ]
+    const reels = [
+      { source: { clip: 'Stream 1.mkv' }, exported: 'Finished A.mp4' },
+      { source: { clip: 'Stream 2.mkv' }, exported: null },
+      { source: { clip: 'Finished B.mp4' }, exported: null },
+    ]
+    expect(recordingIds(files, reels)).toEqual(['Stream 3.mkv', 'Stream 2.mkv', 'Stream 1.mkv'])
   })
 })
 
@@ -1453,5 +1477,246 @@ describe('Reels: bug regressions', () => {
     expect(exportCalls).toBe(0)
     expect(q('[aria-label="Exported reels"]')).toBeNull()
     expect(q('.rv-qi[data-reel="reel-1"]')?.getAttribute('data-keep')).not.toBe('true')
+  })
+
+  it('#40: opens the newest recording, never an exported reel, and honours reel id in address', async () => {
+    const baseClips = [
+      {
+        id: 'Stream 2026-11-20 20-00.mkv',
+        name: 'Stream 2026-11-20 20-00',
+        kind: 'recording',
+        ext: 'mkv',
+        size: 1000,
+        modified: 1000,
+        has_captions: false,
+      },
+      {
+        id: 'Stream 2026-11-24 20-00.mkv',
+        name: 'Stream 2026-11-24 20-00',
+        kind: 'recording',
+        ext: 'mkv',
+        size: 1000,
+        modified: 2000,
+        has_captions: false,
+      },
+      {
+        id: 'Stream 2026-11-27 20-00.mkv',
+        name: 'Stream 2026-11-27 20-00',
+        kind: 'recording',
+        ext: 'mkv',
+        size: 1000,
+        modified: 3000,
+        has_captions: false,
+      },
+      {
+        id: 'Finished Reel.mp4',
+        name: 'Finished Reel',
+        kind: 'recording',
+        ext: 'mp4',
+        size: 500,
+        modified: 4000,
+        has_captions: false,
+      },
+      {
+        id: 'Edited Export.mp4',
+        name: 'Edited Export',
+        kind: 'edit',
+        ext: 'mp4',
+        size: 500,
+        modified: 5000,
+        has_captions: false,
+      },
+    ]
+    const baseReels: ReelSummary[] = [
+      {
+        id: 'reel-old',
+        rev: 1,
+        title: 'Old stream moment',
+        dur: 15_000,
+        keep: null,
+        why: [{ kind: 'loud', label: 'You got loud' }],
+        score: 80,
+        source: { clip: 'Stream 2026-11-20 20-00.mkv', at: 10_000 },
+        exported: null,
+        updated: 1500,
+      },
+      {
+        id: 'reel-mid',
+        rev: 1,
+        title: 'Mid stream moment',
+        dur: 20_000,
+        keep: null,
+        why: [{ kind: 'chat_spike', label: 'Chat spiked' }],
+        score: 90,
+        source: { clip: 'Stream 2026-11-24 20-00.mkv', at: 20_000 },
+        exported: 'Finished Reel.mp4',
+        updated: 2500,
+      },
+    ]
+    const docFor = (summary: ReelSummary): Reel => ({
+      ...summary,
+      doc: {
+        v: 1,
+        title: summary.title,
+        hashtags: [],
+        canvas: { w: 1080, h: 1920, fps: 60 },
+        style: null,
+        media: { rec: { kind: 'clip', ref: summary.source!.clip } },
+        main: [
+          {
+            id: 's1',
+            media: 'rec',
+            cam: null,
+            in: 0,
+            out: summary.dur,
+            speed: 1,
+            volume: 100,
+            layout: {
+              kind: 'full',
+              back: { kind: 'blur' },
+              panes: [
+                {
+                  from: 'main',
+                  crop: { x: 0, y: 0, w: 1, h: 1 },
+                  dst: { x: 0, y: 656, w: 1080, h: 608 },
+                  radius: 24,
+                },
+              ],
+            },
+            zooms: [],
+            colour: null,
+            transition: null,
+          },
+        ],
+        overlays: [],
+        texts: [],
+        captions: null,
+        audio: [],
+        loudness: true,
+      },
+    })
+    const installHandlers = (client: FerroClient) => {
+      const request = client.request.bind(client)
+      client.request = (async (...args: Parameters<typeof request>) => {
+        const [method, path] = args
+        if (method === 'GET' && path === '/api/v1/clips') {
+          return {
+            folder: '/Users/demo/Movies/Ferrocast',
+            ffmpeg_ready: true,
+            youtube_connected: false,
+            clips: baseClips,
+          }
+        }
+        if (method === 'GET' && path === '/api/v1/reels') {
+          return {
+            ffmpeg_ready: true,
+            speech_ready: true,
+            essentials_ready: true,
+            reels: baseReels,
+          }
+        }
+        if (method === 'GET' && /^\/api\/v1\/reels\/(reel-old|reel-mid)$/.test(path)) {
+          const id = path.split('/').pop()!
+          return docFor(baseReels.find((r) => r.id === id)!)
+        }
+        if (method === 'GET' && /^\/api\/v1\/reels\/[^/]+\/proxy$/.test(path)) {
+          return { media: { rec: { from: 0, to: 60_000, w: 1920, h: 1080 } } }
+        }
+        if (method === 'GET' && /^\/api\/v1\/reels\/[^/]+\/thumbnail$/.test(path)) {
+          return { image: 'data:image/svg+xml;utf8,thumb' }
+        }
+        if (method === 'GET' && /^\/api\/v1\/clips\/[^/]+$/.test(path)) {
+          return {
+            duration_ms: 120_000,
+            width: 1920,
+            height: 1080,
+            has_audio: true,
+            has_video: true,
+          }
+        }
+        return request(...args)
+      }) as typeof client.request
+    }
+
+    await mount({}, installHandlers)
+    // The stream just finished has no moments yet: it still opens first, ready to look through.
+    await waitFor(() => !!button(document.body, 'Find moments'))
+    const otherNames = all('[aria-label="Other recordings"] button').map((b) => b.textContent)
+    expect(otherNames).toHaveLength(2)
+    expect(otherNames).not.toContain('Finished Reel')
+    expect(otherNames).not.toContain('Edited Export')
+
+    // An older one with moments opens straight on them, with Edit in view.
+    await click(q<HTMLButtonElement>('[aria-label="Other recordings"] button')!)
+    await waitFor(() => !!q('.rv-edit'))
+    const select = q<HTMLSelectElement>('select[aria-label="Recording"]')!
+    expect(select.value).toBe('Stream 2026-11-24 20-00.mkv')
+    expect(current()).toBe('reel-mid')
+    expect([...select.options].map((o) => o.value)).toEqual([
+      'Stream 2026-11-27 20-00.mkv',
+      'Stream 2026-11-24 20-00.mkv',
+      'Stream 2026-11-20 20-00.mkv',
+    ])
+
+    await m!.unmount()
+    m = null
+    forgetPlace()
+
+    // Address with a reel id opens that reel's recording even when another recording won default
+    location.hash = '#/reels?reel=reel-old'
+    await mount({}, installHandlers)
+    await waitFor(() => current() === 'reel-old', 'reel-old selected from address')
+    expect(q<HTMLSelectElement>('select[aria-label="Recording"]')!.value).toBe(
+      'Stream 2026-11-20 20-00.mkv',
+    )
+
+    await m!.unmount()
+    m = null
+    forgetPlace()
+
+    // Route #/reels/<id> still opens that reel in the editor
+    location.hash = '#/reels/reel-old'
+    function RouteHost() {
+      const r = useRoute()
+      return (
+        <Reels
+          id={r.name === 'reels' ? r.id : undefined}
+          {...(r.name === 'reels' && r.resources ? { resources: true } : {})}
+        />
+      )
+    }
+    await mount({}, installHandlers, <RouteHost />)
+    await waitFor(() => !!q('[data-editor-shell]'), 'editor opened for reel-old')
+    expect(q<HTMLInputElement>('input[aria-label="Reel title"]')?.value).toBe('Old stream moment')
+  })
+
+  it('#41: pins the Edit button in a non-scrolling footer below the scrolling right panel', async () => {
+    await mount()
+    await findMoments()
+
+    const aside = q('aside.rv-info')!
+    const scroll = aside.querySelector('.rv-info-scroll')
+    const foot = aside.querySelector('.rv-info-foot')
+    const editBtn = aside.querySelector('.rv-edit')
+    const lookBtn = aside.querySelector('.rv-lookbtn')
+    expect(scroll).not.toBeNull()
+    expect(foot).not.toBeNull()
+    expect(editBtn).not.toBeNull()
+    expect(lookBtn).not.toBeNull()
+    expect(scroll!.contains(q('input[aria-label="Title"]'))).toBe(true)
+    expect(scroll!.contains(q('.rv-grid'))).toBe(true)
+    expect(scroll!.contains(editBtn!)).toBe(false)
+    expect(foot!.contains(editBtn!)).toBe(true)
+    expect(foot!.contains(lookBtn!)).toBe(true)
+
+    const css = fs.readFileSync(path.join(__dirname, 'review.css'), 'utf8')
+    expect(css).toMatch(/\.rv-info-scroll\s*\{[^}]*overflow:\s*auto/)
+    expect(css).toMatch(/\.rv-info-foot\s*\{[^}]*flex:\s*none/)
+    expect(css).toMatch(
+      /@container rv \(min-width: 600px\)[\s\S]*\.rv-info\s*\{[^}]*overflow:\s*hidden/,
+    )
+    expect(css).toMatch(
+      /@container rv \(min-width: 600px\)[\s\S]*\.rv-info-scroll\s*\{[^}]*flex:\s*1 1 0%/,
+    )
   })
 })

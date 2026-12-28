@@ -47,7 +47,7 @@ import { ExportView, type Export } from './export-view'
 import { FindScreen } from './find-screen'
 import { InfoPanel, InfoSkeleton, noFocus, type CaptionsState } from './info-panel'
 import { withCaptionLook, withLayout, type CaptionLook } from './looks'
-import { fileName, recordingIds, recordingName } from './names'
+import { addressReelId, fileName, recordingIds, recordingName } from './names'
 import {
   applyWordsToDoc,
   clearPendingWords,
@@ -131,12 +131,40 @@ export function Review() {
   const docs = useDocs(reels, onSaved)
 
   // ------------------------------------------------ which recording, which moment
-  const [picked, setPicked] = useState(memory.recording)
+  const [addressedReel, setAddressedReel] = useState<string | null>(() =>
+    typeof location === 'undefined' ? null : addressReelId(location.hash),
+  )
+  const [picked, setPicked] = useState<string | null>(() =>
+    addressedReel ? null : memory.recording,
+  )
+  const [chosen, setChosen] = useState<string | null | undefined>(
+    () => addressedReel ?? memory.reel ?? undefined,
+  )
+  useEffect(() => {
+    const onHash = () => {
+      const next = addressReelId(location.hash)
+      if (!next) return
+      setAddressedReel(next)
+      setPicked(null)
+      setChosen(next)
+      // Another recording may open: its undo steps and export results start fresh, as in `pick`.
+      setUndo([])
+      setShowExports(false)
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
   const recordings = useMemo(
     () => recordingIds(library.data?.clips ?? [], data?.reels ?? []),
     [library.data, data],
   )
-  const recording = picked && recordings.includes(picked) ? picked : (recordings[0] ?? null)
+  const addressedClip = useMemo(() => {
+    if (!addressedReel || !data?.reels) return null
+    const target = data.reels.find((r) => r.id === addressedReel)
+    return target?.source && recordings.includes(target.source.clip) ? target.source.clip : null
+  }, [addressedReel, data, recordings])
+  const recording =
+    picked && recordings.includes(picked) ? picked : (addressedClip ?? recordings[0] ?? null)
   const list = useMemo(
     () =>
       (data?.reels ?? [])
@@ -144,7 +172,6 @@ export function Review() {
         .sort((a, b) => b.score - a.score),
     [data, recording, recordings],
   )
-  const [chosen, setChosen] = useState<string | null | undefined>(memory.reel ?? undefined)
   // `null` is "all done"; unknown or unset is the first one still to decide.
   const current =
     chosen === null
@@ -789,6 +816,7 @@ export function Review() {
   const pick = (clip: string) => {
     if (finding || starting) return
     seenFindId.current = null
+    setAddressedReel(null)
     setPicked(clip)
     setChosen(undefined)
     setUndo([])

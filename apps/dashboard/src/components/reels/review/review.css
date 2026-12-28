@@ -353,8 +353,25 @@
   background: var(--fc-surface-1);
   border-top: 1px solid var(--fc-line);
 }
+.rv-info-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.rv-info-scroll > * {
+  flex: none;
+}
+.rv-info-foot {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
 .rv-info h3,
-.rv-info > .rv-grid,
+.rv-info-scroll > .rv-grid,
 .rv-info .rv-why,
 .rv-info .rv-model,
 .rv-info .rv-note {
@@ -829,22 +846,30 @@
   .rv-info {
     container: info / inline-size;
     position: relative;
-    overflow: auto;
-    padding: 18px 16px;
+    min-height: 0;
+    overflow: hidden;
+    gap: 0;
+    padding: 0;
     border-top: 0;
     border-left: 1px solid var(--fc-line);
+  }
+  .rv-info-scroll {
+    flex: 1 1 0%;
+    padding: 18px 16px;
+  }
+  .rv-info-foot {
+    display: block;
+    padding: 12px 16px 18px;
+    border-top: 1px solid var(--fc-line);
   }
   .rv-info h3,
   .rv-info .rv-model,
   .rv-info .rv-note {
     display: block;
   }
-  .rv-info > .rv-grid,
+  .rv-info-scroll > .rv-grid,
   .rv-info .rv-why {
     display: grid;
-  }
-  .rv-info > * {
-    flex: none;
   }
 }
 @container rv (min-width: 900px) {
@@ -887,22 +912,11 @@
 }
 @container rv (max-width: 599px) {
   /* The choices move into the Look sheet, which leaves the preview its height. */
-  .rv-info {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-  .rv-titlerow {
-    flex: 1 0 100%;
-  }
   .rv-info .rv-lookbtn,
   .rv-info .rv-edit {
     display: inline-flex;
     flex: 1;
     width: auto;
-  }
-  .rv-ideas {
-    flex-basis: 100%;
   }
   .rv-info:empty {
     display: none;

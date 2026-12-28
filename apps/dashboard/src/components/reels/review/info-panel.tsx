@@ -180,71 +180,75 @@ export function InfoPanel({
   return (
     <>
       <aside className="rv-info" aria-label="This moment">
-        <div className="rv-titlerow">
-          <input
-            className="rv-title"
-            aria-label="Title"
-            value={draft}
-            maxLength={100}
-            disabled={!doc}
-            autoComplete="off"
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={commit}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-                e.currentTarget.blur()
-              }
-            }}
-          />
-          <button
-            type="button"
-            className="rv-smart"
-            disabled={busy === 'smart'}
-            aria-busy={busy === 'smart'}
-            onClick={() => void smart()}
-          >
-            <Sparkle size={18} aria-hidden="true" />
-            <span>Smart</span>
-            {!pro && <ProChip />}
+        <div className="rv-info-scroll">
+          <div className="rv-titlerow">
+            <input
+              className="rv-title"
+              aria-label="Title"
+              value={draft}
+              maxLength={100}
+              disabled={!doc}
+              autoComplete="off"
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={commit}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                  e.currentTarget.blur()
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="rv-smart"
+              disabled={busy === 'smart'}
+              aria-busy={busy === 'smart'}
+              onClick={() => void smart()}
+            >
+              <Sparkle size={18} aria-hidden="true" />
+              <span>Smart</span>
+              {!pro && <ProChip />}
+            </button>
+          </div>
+          {ideas.length > 0 && (
+            <ul className="rv-ideas" aria-label="Title ideas">
+              {ideas.map((t) => (
+                <li key={t}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onTitle(t)
+                      setIdeas([])
+                    }}
+                  >
+                    {t}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <ul className="rv-why" aria-label="Why it was picked">
+            {reel.why.map((w, i) => {
+              const I = WHY[w.kind] ?? Star
+              return (
+                <li key={i}>
+                  <I size={18} aria-hidden="true" />
+                  {w.label}
+                </li>
+              )
+            })}
+          </ul>
+          {choices('rv')}
+        </div>
+        <div className="rv-info-foot">
+          <button type="button" className="rv-soft rv-lookbtn" onClick={() => setLooking(true)}>
+            <Swatches size={20} aria-hidden="true" />
+            Look
+          </button>
+          <button type="button" className="rv-soft rv-wide rv-edit" onClick={onEdit}>
+            <SlidersHorizontal size={20} aria-hidden="true" />
+            Edit
           </button>
         </div>
-        {ideas.length > 0 && (
-          <ul className="rv-ideas" aria-label="Title ideas">
-            {ideas.map((t) => (
-              <li key={t}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onTitle(t)
-                    setIdeas([])
-                  }}
-                >
-                  {t}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <ul className="rv-why" aria-label="Why it was picked">
-          {reel.why.map((w, i) => {
-            const I = WHY[w.kind] ?? Star
-            return (
-              <li key={i}>
-                <I size={18} aria-hidden="true" />
-                {w.label}
-              </li>
-            )
-          })}
-        </ul>
-        {choices('rv')}
-        <button type="button" className="rv-soft rv-lookbtn" onClick={() => setLooking(true)}>
-          <Swatches size={20} aria-hidden="true" />
-          Look
-        </button>
-        <button type="button" className="rv-soft rv-wide rv-edit" onClick={onEdit}>
-          <SlidersHorizontal size={20} aria-hidden="true" />
-          Edit
-        </button>
       </aside>
       <Dialog open={looking} onClose={() => setLooking(false)} title="Look">
         <div className="rv-look">{choices('rv-sheet')}</div>
@@ -256,15 +260,20 @@ export function InfoPanel({
 export function InfoSkeleton() {
   return (
     <div className="rv-info" aria-hidden="true">
-      <Skeleton className="h-10 w-full" />
-      <div className="rv-why">
-        <Skeleton className="h-4 w-3/4" />
-        <Skeleton className="h-4 w-1/2" />
+      <div className="rv-info-scroll">
+        <Skeleton className="h-10 w-full" />
+        <div className="rv-why">
+          <Skeleton className="h-4 w-3/4" />
+          <Skeleton className="h-4 w-1/2" />
+        </div>
+        <div className="rv-grid rv-skel">
+          {Array.from({ length: 4 }, (_, i) => (
+            <Skeleton key={i} className="h-[142px]" />
+          ))}
+        </div>
       </div>
-      <div className="rv-grid rv-skel">
-        {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="h-[142px]" />
-        ))}
+      <div className="rv-info-foot">
+        <Skeleton className="h-10 w-full" />
       </div>
     </div>
   )
