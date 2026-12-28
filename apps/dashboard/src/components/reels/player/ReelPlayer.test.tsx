@@ -7,7 +7,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReelDoc, ReelsApi } from '@ferrocast/api'
-import { createClock } from './clock'
+import { createClock, showClockDraft } from './clock'
 import { ReelPlayer } from './ReelPlayer'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -91,6 +91,32 @@ afterEach(() => {
 })
 
 describe.skipIf(!hasFixture)('ReelPlayer', () => {
+  it('draws a reel that is being dragged, and the saved one again after', async () => {
+    const clock = createClock()
+    const text = doc.texts[0]!
+    clock.seek(text.at + Math.floor(text.dur / 2))
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    await act(async () =>
+      root.render(
+        <ReelPlayer doc={doc} clock={clock} api={api(covered)} reelId="r1" onProblem={() => {}} />,
+      ),
+    )
+    await flush()
+    const before = draws
+    const place = { ...text.place, x: text.place.x + 200 }
+    showClockDraft(clock, { ...doc, texts: [{ ...text, place }, ...doc.texts.slice(1)] })
+    await flush()
+    const drawnOnce = draws
+    expect(drawnOnce).toBeGreaterThan(before)
+    showClockDraft(clock, null)
+    await flush()
+    expect(draws).toBeGreaterThan(drawnOnce)
+    await act(async () => root.unmount())
+    // Nobody listens any more.
+    showClockDraft(clock, doc)
+  })
+
   it('mounts, draws, sits still, and leaves nothing behind', async () => {
     const clock = createClock()
     const subscribe = clock.subscribe

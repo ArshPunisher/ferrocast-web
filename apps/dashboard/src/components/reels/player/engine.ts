@@ -7,6 +7,7 @@ import { visibleItemsAt } from '../core/time'
 import { create2dRenderer } from './canvas2d'
 import {
   getClockSoloTracks,
+  setClockDraftViewer,
   setClockMeterReader,
   subscribeClockSolo,
   type ReelClock,
@@ -54,6 +55,8 @@ export class PlayerEngine {
   private readonly unsubscribe: () => void
   private readonly unsubscribeSolo: () => void
   private doc: ReelDoc | null = null
+  /** A reel in the middle of a drag: drawn, but neither played nor asked files for. */
+  private draft: ReelDoc | null = null
   private proxy: ProxyView | null = null
   private proxyAsked: string | null = null
   private proxyRun = 0
@@ -120,6 +123,11 @@ export class PlayerEngine {
       released: (el) => this.mixer.release(el),
     })
     setClockMeterReader(options.clock, () => this.mixer.readMeters())
+    setClockDraftViewer(options.clock, (doc) => {
+      if (doc === this.draft) return
+      this.draft = doc
+      this.draw()
+    })
     this.unsubscribeSolo = subscribeClockSolo(options.clock, (solo) => {
       if (this.doc) this.mixer.setMix(this.doc, solo)
     })
@@ -356,7 +364,7 @@ export class PlayerEngine {
   }
 
   private render() {
-    const doc = this.doc
+    const doc = this.draft ?? this.doc
     if (!doc || this.gone) return
     const { clock } = this.options
     const total = layoutMain(doc.main).total
@@ -397,6 +405,7 @@ export class PlayerEngine {
     this.unsubscribe()
     this.unsubscribeSolo()
     setClockMeterReader(this.options.clock, null)
+    setClockDraftViewer(this.options.clock, null)
     // Nothing else stops the clock at the reel's end.
     this.options.clock.pause()
     this.off.abort()

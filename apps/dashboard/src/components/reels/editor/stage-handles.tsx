@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowsClockwise, Crop as CropIcon, PencilSimple } from '@phosphor-icons/react'
-import { layoutMain, type Crop, type ReelDoc, type TextItem } from '@ferrocast/api'
-import { moveOverlay, moveText } from '../core/ops'
+import { layoutMain, type Crop, type Place, type ReelDoc, type TextItem } from '@ferrocast/api'
+import { moveOverlay, moveText, type EditResult } from '../core/ops'
 import type { SelectionItem } from '../core/store'
 import { visibleItemsAt, wordLitAt } from '../core/time'
+import { showClockDraft } from '../player/clock'
 import { drawnFonts } from '../player/fonts'
 import { useEditor } from './context'
 import { setCaptionsProps, setPaneCrop, setPaneDst } from './ops'
@@ -16,6 +17,7 @@ import {
   snapBoxMove,
   type CanvasBox,
 } from './stage-geometry'
+import { touchesLockedTrack } from './panel-ops'
 import { useApply, useDocSelector, useReelSelector } from './use-store'
 
 export type StageFocus =
@@ -40,6 +42,84 @@ type DragMode =
   | { kind: 'rotate' }
   | { kind: 'crop' }
   | { kind: 'pinch' }
+
+interface Drag {
+  active: boolean
+  mode: DragMode
+  target: ActiveBox['target']
+  startBox: CanvasBox
+  startClientX: number
+  startClientY: number
+  latestClientX: number
+  latestClientY: number
+  pinchStartDist: number
+  pinchStartAngle: number
+  pinchStartMidX: number
+  pinchStartMidY: number
+  latestScale: number
+  latestRot: number
+  latestDx: number
+  latestDy: number
+  latestRect: CanvasBox
+  latestCrop: Crop | null
+  raf: number
+}
+
+const scaled = (scale: number, by: number) =>
+  Math.min(20, Math.max(0.05, Number((scale * by).toFixed(4))))
+
+/** What letting go now would change, or `null` when the pointer has hardly moved. */
+export function dragEdit(d: Drag): ((cur: ReelDoc) => EditResult) | null {
+  const { target, mode, startBox, latestDx, latestDy, latestScale, latestRot } = d
+  const { latestRect, latestCrop } = d
+  const moved =
+    (mode.kind === 'move' || mode.kind === 'crop'
+      ? Math.hypot(d.latestClientX - d.startClientX, d.latestClientY - d.startClientY) >= 4
+      : Math.abs(latestScale - 1) > 0.005 ||
+        Math.abs(latestRot - startBox.rotation) > 0.2 ||
+        Math.abs(latestRect.w - startBox.w) > 0.5 ||
+        Math.abs(latestRect.h - startBox.h) > 0.5) || latestCrop !== null
+  if (!moved) return null
+
+  const placed = (place: Place): Place => ({
+    x: Math.round(place.x + latestDx),
+    y: Math.round(place.y + latestDy),
+    scale: scaled(place.scale, latestScale),
+    rotation: Number(latestRot.toFixed(1)),
+  })
+  const gone: EditResult = { ok: false, reason: "That isn't in this reel any more." }
+
+  if (target.kind === 'overlay')
+    return (cur) => {
+      const item = cur.overlays.find((o) => o.id === target.id)
+      return item ? moveOverlay(cur, target.id, { place: placed(item.place) }) : gone
+    }
+  if (target.kind === 'text')
+    return (cur) => {
+      const item = cur.texts.find((t) => t.id === target.id)
+      return item ? moveText(cur, target.id, { place: placed(item.place) }) : gone
+    }
+  if (target.kind === 'captions')
+    return (cur) => {
+      const caps = cur.captions
+      if (!caps) return gone
+      return setCaptionsProps(cur, {
+        x: Math.min(cur.canvas.w, Math.max(0, Math.round(caps.x + latestDx))),
+        y: Math.min(cur.canvas.h, Math.max(0, Math.round(caps.y + latestDy))),
+        style: { size: Math.min(800, Math.max(8, Math.round(caps.style.size * latestScale))) },
+      })
+    }
+  const { segmentId, paneIndex } = target
+  if (mode.kind === 'crop')
+    return latestCrop && ((cur) => setPaneCrop(cur, segmentId, paneIndex, latestCrop))
+  return (cur) =>
+    setPaneDst(cur, segmentId, paneIndex, {
+      x: Math.round(latestRect.x),
+      y: Math.round(latestRect.y),
+      w: Math.max(20, Math.round(latestRect.w)),
+      h: Math.max(20, Math.round(latestRect.h)),
+    })
+}
 
 export function StageHandles({
   stageFocus,
@@ -195,27 +275,7 @@ export function StageHandles({
   // Drag / resize / rotate / pinch state kept entirely outside React state.
   const backdropDownRef = useRef(false)
   const pointersRef = useRef(new Map<number, { x: number; y: number }>())
-  const dragRef = useRef<{
-    active: boolean
-    mode: DragMode
-    target: ActiveBox['target']
-    startBox: CanvasBox
-    startClientX: number
-    startClientY: number
-    latestClientX: number
-    latestClientY: number
-    pinchStartDist: number
-    pinchStartAngle: number
-    pinchStartMidX: number
-    pinchStartMidY: number
-    latestScale: number
-    latestRot: number
-    latestDx: number
-    latestDy: number
-    latestRect: CanvasBox
-    latestCrop: Crop | null
-    raf: number
-  } | null>(null)
+  const dragRef = useRef<Drag | null>(null)
 
   const clearGuides = useCallback(() => {
     if (guideXRef.current) {
@@ -298,82 +358,13 @@ export function StageHandles({
     if (!d) return
     if (d.raf) cancelAnimationFrame(d.raf)
 
-    const {
-      target,
-      mode,
-      startBox,
-      latestDx,
-      latestDy,
-      latestScale,
-      latestRot,
-      latestRect,
-      latestCrop,
-    } = d
-    const moved =
-      (mode.kind === 'move' || mode.kind === 'crop'
-        ? Math.hypot(d.latestClientX - d.startClientX, d.latestClientY - d.startClientY) >= 4
-        : Math.abs(latestScale - 1) > 0.005 ||
-          Math.abs(latestRot - startBox.rotation) > 0.2 ||
-          Math.abs(latestRect.w - startBox.w) > 0.5 ||
-          Math.abs(latestRect.h - startBox.h) > 0.5) || latestCrop !== null
+    const edit = dragEdit(d)
+    if (edit) apply(edit)
+    // The saved reel is in the player by the next frame, so nothing jumps back in between.
+    showClockDraft(clock, null)
+  }, [apply, clearGuides, clock, doc.canvas.h, doc.canvas.w, selectedBox])
 
-    if (!moved) return
-
-    if (mode.kind === 'crop' && target.kind === 'pane' && latestCrop) {
-      apply((cur) => setPaneCrop(cur, target.segmentId, target.paneIndex, latestCrop))
-      return
-    }
-
-    if (target.kind === 'overlay') {
-      const ov = store.getState().doc.overlays.find((o) => o.id === target.id)
-      if (!ov) return
-      apply((cur) =>
-        moveOverlay(cur, target.id, {
-          place: {
-            x: Math.round(ov.place.x + latestDx),
-            y: Math.round(ov.place.y + latestDy),
-            scale: Math.min(20, Math.max(0.05, Number((ov.place.scale * latestScale).toFixed(4)))),
-            rotation: Number(latestRot.toFixed(1)),
-          },
-        }),
-      )
-    } else if (target.kind === 'text') {
-      const tx = store.getState().doc.texts.find((t) => t.id === target.id)
-      if (!tx) return
-      apply((cur) =>
-        moveText(cur, target.id, {
-          place: {
-            x: Math.round(tx.place.x + latestDx),
-            y: Math.round(tx.place.y + latestDy),
-            scale: Math.min(20, Math.max(0.05, Number((tx.place.scale * latestScale).toFixed(4)))),
-            rotation: Number(latestRot.toFixed(1)),
-          },
-        }),
-      )
-    } else if (target.kind === 'captions') {
-      const caps = store.getState().doc.captions
-      if (!caps) return
-      const nextSize = Math.min(800, Math.max(8, Math.round(caps.style.size * latestScale)))
-      apply((cur) =>
-        setCaptionsProps(cur, {
-          x: Math.min(cur.canvas.w, Math.max(0, Math.round(caps.x + latestDx))),
-          y: Math.min(cur.canvas.h, Math.max(0, Math.round(caps.y + latestDy))),
-          style: { size: nextSize },
-        }),
-      )
-    } else if (target.kind === 'pane') {
-      apply((cur) =>
-        setPaneDst(cur, target.segmentId, target.paneIndex, {
-          x: Math.round(latestRect.x),
-          y: Math.round(latestRect.y),
-          w: Math.max(20, Math.round(latestRect.w)),
-          h: Math.max(20, Math.round(latestRect.h)),
-        }),
-      )
-    }
-  }, [apply, clearGuides, doc.canvas.h, doc.canvas.w, selectedBox, store])
-
-  const updateDragFrame = useCallback(() => {
+  const moveBox = useCallback(() => {
     const d = dragRef.current
     const host = hostRef.current
     if (!d || !host) return
@@ -439,9 +430,6 @@ export function StageHandles({
       const dCropY = (-dy / Math.max(1, d.startBox.h)) * crop.h
       const nextCrop = clampPaneCropPan(crop, dCropX, dCropY)
       d.latestCrop = nextCrop
-      const visDx = ((crop.x - nextCrop.x) / crop.w) * d.startBox.w
-      const visDy = ((crop.y - nextCrop.y) / crop.h) * d.startBox.h
-      applyBoxTransform(visDx * 0.25, visDy * 0.25, 1, 0, [], [])
       return
     }
 
@@ -530,6 +518,15 @@ export function StageHandles({
       applyBoxTransform(0, 0, 1, d.latestRot, [], [])
     }
   }, [applyBoxTransform, displaySize.h, displaySize.w, doc.canvas, hitBoxes])
+
+  /** The box follows the pointer, and the picture is drawn as it would be when let go now. */
+  const updateDragFrame = useCallback(() => {
+    moveBox()
+    const edit = dragRef.current && dragEdit(dragRef.current)
+    const saved = store.getState().doc
+    const res = edit?.(saved)
+    showClockDraft(clock, res?.ok && !touchesLockedTrack(saved, res.doc) ? res.doc : null)
+  }, [clock, moveBox, store])
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {

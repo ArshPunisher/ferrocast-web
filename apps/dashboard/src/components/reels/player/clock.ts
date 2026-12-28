@@ -1,6 +1,6 @@
 // The player's time, kept outside React so a frame never re-renders a component.
 
-import type { TrackId } from '@ferrocast/api'
+import type { ReelDoc, TrackId } from '@ferrocast/api'
 
 export interface ReelClock {
   readonly ms: number
@@ -20,6 +20,7 @@ interface ClockMixBridge {
   solo: ReadonlySet<TrackId>
   listeners: Set<(solo: ReadonlySet<TrackId>) => void>
   readMeters: (() => Record<string, number>) | null
+  showDraft: ((doc: ReelDoc | null) => void) | null
 }
 
 const EMPTY_SOLO: ReadonlySet<TrackId> = new Set()
@@ -28,7 +29,7 @@ const mixBridges = new WeakMap<ReelClock, ClockMixBridge>()
 function getBridge(clock: ReelClock): ClockMixBridge {
   let b = mixBridges.get(clock)
   if (!b) {
-    b = { solo: EMPTY_SOLO, listeners: new Set(), readMeters: null }
+    b = { solo: EMPTY_SOLO, listeners: new Set(), readMeters: null, showDraft: null }
     mixBridges.set(clock, b)
   }
   return b
@@ -60,6 +61,19 @@ export function setClockMeterReader(
   reader: (() => Record<string, number>) | null,
 ): void {
   getBridge(clock).readMeters = reader
+}
+
+/** The player listens here for a reel that is only being tried out, as in the middle of a drag. */
+export function setClockDraftViewer(
+  clock: ReelClock,
+  viewer: ((doc: ReelDoc | null) => void) | null,
+): void {
+  getBridge(clock).showDraft = viewer
+}
+
+/** Draws `doc` in the picture without saving it; `null` goes back to the saved reel. */
+export function showClockDraft(clock: ReelClock, doc: ReelDoc | null): void {
+  mixBridges.get(clock)?.showDraft?.(doc)
 }
 
 export function readClockMeters(clock: ReelClock): Record<string, number> {
