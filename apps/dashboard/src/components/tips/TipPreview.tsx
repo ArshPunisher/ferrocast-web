@@ -3,14 +3,44 @@
 
 import type { MouseEvent, ReactNode } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
-import { ArrowRight, EyeSlash, Plus } from '@phosphor-icons/react'
-import { contrastRatio, type TipBrand, type TipProviderKey, type tipPalette } from '@ferrocast/api'
-import { BrandIcon, cx } from '@ferrocast/ui'
+import { ArrowRight, EyeSlash, LinkSimple, Plus } from '@phosphor-icons/react'
+import {
+  CREATOR_LINK_PLATFORM_NAMES,
+  checkedCreatorLinkUrl,
+  contrastRatio,
+  creatorNextStillShows,
+  creatorPageContactHref,
+  formatCreatorNextTime,
+  type CreatorLinkPlatform,
+  type CreatorPage,
+  type TipBrand,
+  type TipProviderKey,
+  type tipPalette,
+} from '@ferrocast/api'
+import { BrandIcon, cx, type IconName } from '@ferrocast/ui'
 import { ImageEditButton } from './ImageEdit'
 import './tips-editor.css'
 
 export type TipPalette = ReturnType<typeof tipPalette>
-export type TipEditorZone = 'profile' | 'about' | 'pay' | 'goal' | 'menu'
+export type TipEditorZone =
+  | 'profile'
+  | 'about'
+  | 'pay'
+  | 'goal'
+  | 'menu'
+  | 'creator'
+  | 'creator_live'
+  | 'creator_next'
+  | 'creator_work'
+  | 'creator_links'
+
+const BRAND_ICON_PLATFORMS = new Set<CreatorLinkPlatform>([
+  'twitch',
+  'youtube',
+  'kick',
+  'discord',
+  'facebook',
+])
 
 export interface PreviewMenuItem {
   code?: string
@@ -132,6 +162,10 @@ export function TipPreview({
   showGoalSlot = false,
   menu = [],
   showMenuSlot = false,
+  creator = null,
+  showCreatorSlot = false,
+  pcLive = false,
+  now,
   live = true,
   selectedZone = null,
   onSelectZone,
@@ -152,6 +186,10 @@ export function TipPreview({
   showGoalSlot?: boolean
   menu?: PreviewMenuItem[]
   showMenuSlot?: boolean
+  creator?: CreatorPage | null
+  showCreatorSlot?: boolean
+  pcLive?: boolean
+  now?: number
   live?: boolean
   selectedZone?: TipEditorZone | null
   onSelectZone?: (z: TipEditorZone) => void
@@ -187,6 +225,26 @@ export function TipPreview({
 
   const imageBrand = brand ?? EMPTY_BRAND
   const canEditImages = showImageButtons && (brandLocked || brand !== null)
+  const nowMs = now ?? Date.now()
+  const hasCreatorLive = Boolean(creator?.live && pcLive)
+  const liveLinks =
+    hasCreatorLive && creator?.links.on
+      ? creator.links.items.flatMap((item) => {
+          const url = checkedCreatorLinkUrl(item.platform, item.url)
+          return url ? [{ platform: item.platform, url }] : []
+        })
+      : []
+  const hasCreatorNext = Boolean(
+    creator?.next.on && (creator.next.at === null || creatorNextStillShows(creator.next.at, nowMs)),
+  )
+  const hasCreatorWork = Boolean(creator?.work.on)
+  const hasCreatorLinks = Boolean(creator?.links.on && creator.links.items.length > 0)
+  const hasAnyCreatorSection = hasCreatorLive || hasCreatorNext || hasCreatorWork || hasCreatorLinks
+  const nextTime =
+    hasCreatorNext && creator?.next.at !== null && creator?.next.at !== undefined
+      ? formatCreatorNextTime(creator.next.at)
+      : null
+  const workContactHref = hasCreatorWork ? creatorPageContactHref(creator?.work.contact) : null
 
   return (
     <article
@@ -318,9 +376,117 @@ export function TipPreview({
           </div>
         </section>
 
+        {hasCreatorLive && (
+          <ZoneShell
+            zone="creator_live"
+            label="live now"
+            interactive={live}
+            selected={selectedZone === 'creator_live' || selectedZone === 'creator'}
+            onSelect={onSelectZone}
+            className="mt-5 rounded-[20px]"
+          >
+            <div
+              className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border px-[18px] py-[14px]"
+              data-testid="creator-preview-live"
+              style={{
+                background: p.surface,
+                borderColor: p.line,
+              }}
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className="size-2.5 shrink-0 rounded-full"
+                  style={{ background: p.accent }}
+                />
+                <h2
+                  className="m-0 text-[15px] leading-[1.2] font-extrabold tracking-[-0.015em]"
+                  style={{
+                    fontFamily: 'ui-rounded, system-ui, -apple-system, "Segoe UI", sans-serif',
+                    ...textHlStyle,
+                  }}
+                >
+                  Live now
+                </h2>
+              </div>
+              {liveLinks.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {liveLinks.map((item, idx) => (
+                    <a
+                      key={`${item.platform}-${idx}`}
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-bold"
+                      style={{
+                        background: p.accent,
+                        color: p.onAccent,
+                        ...accentHlStyle,
+                      }}
+                    >
+                      {BRAND_ICON_PLATFORMS.has(item.platform) ? (
+                        <BrandIcon name={item.platform as IconName} size={14} />
+                      ) : (
+                        <LinkSimple size={14} aria-hidden="true" />
+                      )}
+                      <span>{CREATOR_LINK_PLATFORM_NAMES[item.platform]}</span>
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+          </ZoneShell>
+        )}
+
         {/* Two-column body: About + Goal on left, Support card on right (or Support first on phone) */}
         <div className="fc-tip-cols">
           <div className="grid min-w-0 gap-4 sm:gap-5">
+            {/* The same order as the page itself (relay `tips/mod.rs`). */}
+            {hasCreatorNext && creator && (
+              <ZoneShell
+                zone="creator_next"
+                label="next stream"
+                interactive={live}
+                selected={selectedZone === 'creator_next' || selectedZone === 'creator'}
+                onSelect={onSelectZone}
+                className="rounded-[22px]"
+              >
+                <div
+                  className="fc-tip-card border"
+                  data-testid="creator-preview-next"
+                  style={{
+                    background: p.surface,
+                    borderColor: p.line,
+                  }}
+                >
+                  <h2
+                    className="m-0 mb-1 text-[17px] leading-[1.2] font-extrabold tracking-[-0.02em]"
+                    style={{
+                      fontFamily: 'ui-rounded, system-ui, -apple-system, "Segoe UI", sans-serif',
+                      ...textHlStyle,
+                    }}
+                  >
+                    Next stream
+                  </h2>
+                  {creator.next.title && (
+                    <p
+                      className="m-0 text-[14.5px] font-semibold [overflow-wrap:anywhere]"
+                      style={textHlStyle}
+                    >
+                      {creator.next.title}
+                    </p>
+                  )}
+                  <p className="m-0 mt-1 text-[13px] tabular-nums" style={{ color: p.muted }}>
+                    {nextTime
+                      ? nextTime.sameZone
+                        ? nextTime.local
+                        : `${nextTime.local} (${nextTime.utc})`
+                      : 'Time not set'}
+                  </p>
+                </div>
+              </ZoneShell>
+            )}
+
             <ZoneShell
               zone="about"
               label="about"
@@ -528,6 +694,141 @@ export function TipPreview({
                   </div>
                 </ZoneShell>
               )
+            )}
+
+            {hasCreatorWork && creator && (
+              <ZoneShell
+                zone="creator_work"
+                label="work with me"
+                interactive={live}
+                selected={selectedZone === 'creator_work' || selectedZone === 'creator'}
+                onSelect={onSelectZone}
+                className="rounded-[22px]"
+              >
+                <div
+                  className="fc-tip-card border"
+                  data-testid="creator-preview-work"
+                  style={{
+                    background: p.surface,
+                    borderColor: p.line,
+                  }}
+                >
+                  <h2
+                    className="m-0 mb-1.5 text-[17px] leading-[1.2] font-extrabold tracking-[-0.02em]"
+                    style={{
+                      fontFamily: 'ui-rounded, system-ui, -apple-system, "Segoe UI", sans-serif',
+                      ...textHlStyle,
+                    }}
+                  >
+                    Work with me
+                  </h2>
+                  {creator.work.text && (
+                    <p
+                      className="m-0 text-[14px] leading-[1.5] whitespace-pre-wrap [overflow-wrap:anywhere]"
+                      style={{ color: p.muted }}
+                    >
+                      {creator.work.text}
+                    </p>
+                  )}
+                  {workContactHref && (
+                    <a
+                      href={workContactHref}
+                      target={workContactHref.startsWith('https://') ? '_blank' : undefined}
+                      rel={
+                        workContactHref.startsWith('https://') ? 'noopener noreferrer' : undefined
+                      }
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-semibold"
+                      style={{
+                        background: p.accent,
+                        color: p.onAccent,
+                        ...accentHlStyle,
+                      }}
+                    >
+                      <span>Contact</span>
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
+              </ZoneShell>
+            )}
+
+            {hasCreatorLinks && creator && (
+              <ZoneShell
+                zone="creator_links"
+                label="links"
+                interactive={live}
+                selected={selectedZone === 'creator_links' || selectedZone === 'creator'}
+                onSelect={onSelectZone}
+                className="rounded-[22px]"
+              >
+                <div
+                  className="fc-tip-card border"
+                  data-testid="creator-preview-links"
+                  style={{
+                    background: p.surface,
+                    borderColor: p.line,
+                  }}
+                >
+                  <h2
+                    className="m-0 mb-2.5 text-[17px] leading-[1.2] font-extrabold tracking-[-0.02em]"
+                    style={{
+                      fontFamily: 'ui-rounded, system-ui, -apple-system, "Segoe UI", sans-serif',
+                      ...textHlStyle,
+                    }}
+                  >
+                    Links
+                  </h2>
+                  <div className="flex flex-wrap gap-2">
+                    {creator.links.items.map((item, idx) => {
+                      const safeHref = checkedCreatorLinkUrl(item.platform, item.url) ?? undefined
+                      return (
+                        <a
+                          key={`${item.platform}-${idx}`}
+                          href={safeHref}
+                          target={safeHref ? '_blank' : undefined}
+                          rel={safeHref ? 'noopener noreferrer' : undefined}
+                          className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[13px] font-medium"
+                          style={{
+                            background: p.surface,
+                            borderColor: p.line,
+                            color: p.fg,
+                          }}
+                        >
+                          {BRAND_ICON_PLATFORMS.has(item.platform) ? (
+                            <BrandIcon name={item.platform as IconName} size={14} />
+                          ) : (
+                            <LinkSimple size={14} aria-hidden="true" />
+                          )}
+                          <span>{CREATOR_LINK_PLATFORM_NAMES[item.platform]}</span>
+                        </a>
+                      )
+                    })}
+                  </div>
+                </div>
+              </ZoneShell>
+            )}
+
+            {!hasAnyCreatorSection && showCreatorSlot && (
+              <ZoneShell
+                zone="creator"
+                label="creator page"
+                interactive={live}
+                selected={selectedZone === 'creator'}
+                onSelect={onSelectZone}
+                className="rounded-[22px]"
+              >
+                <div
+                  className="fc-tip-card flex min-h-[76px] items-center justify-center gap-2 border-[1.5px] border-dashed text-[14.5px] font-semibold"
+                  style={{
+                    borderColor: p.line,
+                    color: p.muted,
+                    background: 'transparent',
+                  }}
+                >
+                  <Plus size={16} weight="bold" aria-hidden="true" />
+                  <span>Add creator page</span>
+                </div>
+              </ZoneShell>
             )}
           </div>
 

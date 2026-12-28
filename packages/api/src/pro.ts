@@ -22,6 +22,8 @@ export interface ProFeatures {
   tip_menu: boolean
   /** A friend runs the show from a browser (producer-seat.ts). */
   producer_seat: boolean
+  /** The Creator Page sections on the tip link. */
+  creator_page: boolean
   /** Smart moderation, smart replies and the written recap (a free-tier model is set up). */
   smart: boolean
 }
@@ -39,6 +41,7 @@ export const NO_PRO_FEATURES: ProFeatures = {
   tip_domain: false,
   tip_menu: false,
   producer_seat: false,
+  creator_page: false,
   smart: false,
 }
 

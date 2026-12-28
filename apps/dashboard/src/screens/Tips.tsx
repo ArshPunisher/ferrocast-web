@@ -47,6 +47,11 @@ import {
   tipSecretProblem,
   tipTextLength,
   remoteAllowed,
+  CREATOR_NEXT_GRACE_MS,
+  creatorNextStillShows,
+  creatorPageApi,
+  parseCreatorNextAt,
+  type CreatorPage,
   type TipProviderInput,
   type TipProviderKey,
   type TipSettings,
@@ -83,6 +88,7 @@ import { LookDock } from '../components/tips/LookDock'
 import { MenuPage } from '../components/tips/MenuPage'
 import { OwnAddress } from '../components/tips/OwnAddress'
 import { RequestsPage } from '../components/tips/RequestsPage'
+import { CreatorPageEditor } from '../components/tips/CreatorPage'
 import {
   TipPreview,
   type PreviewMenuItem,
@@ -211,7 +217,7 @@ type PageDraft = { handle: string; display_name: string; message: string }
 type Problem = { message: string; hint: string | null }
 type PageField = keyof PageDraft
 type ProviderField = 'page_url' | 'secret' | 'page_id'
-type InspectorPanel = 'profile' | 'pay' | 'goal' | 'address' | 'menu' | 'requests'
+type InspectorPanel = 'profile' | 'pay' | 'goal' | 'address' | 'menu' | 'requests' | 'creator'
 type PreviewMode = 'phone' | 'desktop'
 
 interface ProviderDraft {
@@ -417,18 +423,25 @@ export function Tips() {
   const previewWrapRef = useRef<HTMLDivElement>(null)
   const previewBoxRef = useRef<HTMLDivElement>(null)
   const previewPageRef = useRef<HTMLDivElement>(null)
+  const tipsRootRef = useRef<HTMLDivElement>(null)
+  const tipsHeaderRef = useRef<HTMLElement>(null)
   const initLiveDone = useRef(false)
   const prevDesktopLayout = useRef(isDesktopLayout)
 
   // Cloud mode (no PC): the page and its providers only. Pro's extras stay with a PC's Pro.
   const conn = useLive((s) => s.conn)
   const remote = useLive((s) => s.remote)
+  const storeStatus = useLive((s) => s.status)
   const tipRequests = useLive((s) => s.tipRequests)
   const tipRequestsPendingOpen = useLive((s) => s.tipRequestsPendingOpen)
   const cloud = isCloud(conn)
   const isMod = remote?.role === 'mod'
   const limited = isLimited(remote)
   const menuReadOnly = remote !== null && !remoteAllowed(remote.role, 'PUT', '/tips/menu')
+  const statusRes = useResource((c) =>
+    cloud || remote !== null || storeStatus ? Promise.resolve(null) : c.status(),
+  )
+  const liveStatus = storeStatus ?? (statusRes.error ? null : statusRes.data)
   // Pro: branding and the goal page (shown only when the relay has them and Pro is open).
   const pro = useResource((c) => (cloud ? Promise.resolve(null) : proApi(c).status()))
   const proData = pro.error ? null : pro.data
@@ -561,6 +574,88 @@ export function Tips() {
       alive = false
     }
   }, [menuOpen, isMod, client, menuTry, reloadPro])
+
+  // Pro Creator Page (PC-only, Pro `creator_page`).
+  const [creatorProLocked, setCreatorProLocked] = useState(false)
+  const creatorState =
+    cloud || remote !== null
+      ? 'hidden'
+      : creatorProLocked
+        ? 'locked'
+        : proPanelState(proData, 'creator_page')
+  const creatorOpen = creatorState === 'open'
+  const [creator, setCreator] = useState<CreatorPage | null>(null)
+  const [previewCreator, setPreviewCreator] = useState<CreatorPage | null>(null)
+  const [creatorLoaded, setCreatorLoaded] = useState(false)
+  const [creatorLoadVersion, setCreatorLoadVersion] = useState(0)
+  const [creatorError, setCreatorError] = useState<unknown>(null)
+  const [creatorTry, setCreatorTry] = useState(0)
+
+  useEffect(() => {
+    setCreatorProLocked(false)
+  }, [client, cloud])
+
+  useEffect(() => {
+    setCreatorLoaded(false)
+    setCreator(null)
+    setPreviewCreator(null)
+    setCreatorError(null)
+    if (!creatorOpen || remote !== null) return
+    let alive = true
+    creatorPageApi(client)
+      .get()
+      .then((cp) => {
+        if (!alive) return
+        setCreator(cp)
+        setPreviewCreator(cp)
+        setCreatorLoaded(true)
+        setCreatorLoadVersion((v) => v + 1)
+      })
+      .catch((e) => {
+        if (!alive) return
+        if (e instanceof ApiError && e.status === 402) {
+          setCreatorProLocked(true)
+          reloadPro()
+          return
+        }
+        setCreatorError(e)
+      })
+    return () => {
+      alive = false
+    }
+  }, [creatorOpen, remote, client, creatorTry, reloadPro])
+
+  const [, setCreatorExpiryTick] = useState(0)
+  const effectivePreviewCreator = previewCreator ?? creator
+  const previewNextAt =
+    creatorOpen && effectivePreviewCreator?.next.on ? effectivePreviewCreator.next.at : null
+
+  useEffect(() => {
+    if (!previewNextAt) return undefined
+    const parsed = parseCreatorNextAt(previewNextAt)
+    if (!parsed) return undefined
+    const deadline = parsed.ms + CREATOR_NEXT_GRACE_MS + 1
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const arm = () => {
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) return
+      // Cap delay below 2^31-1 ms so distant stream dates don't clamp setTimeout to 1ms.
+      timer = setTimeout(
+        () => {
+          if (Date.now() < deadline) {
+            arm()
+            return
+          }
+          setCreatorExpiryTick((n) => n + 1)
+        },
+        Math.min(remaining, 2_147_000_000),
+      )
+    }
+    arm()
+    return () => {
+      if (timer !== undefined) clearTimeout(timer)
+    }
+  }, [previewNextAt])
 
   // Presence of any Viewer Request (shows "Requests" in the header even when Pro or menu is off).
   const [hasAnyRequest, setHasAnyRequest] = useState(false)
@@ -725,6 +820,33 @@ export function Tips() {
     }
   }, [previewMode, page, saved, brand, draft, goal, inspectorOpen])
 
+  const tipsReady = Boolean(saved && page)
+  useLayoutEffect(() => {
+    const root = tipsRootRef.current
+    const header = tipsHeaderRef.current
+    if (!tipsReady || !root || !header) return
+    const apply = () => {
+      const h = Math.ceil(header.getBoundingClientRect().height)
+      if (h > 0) root.style.setProperty('--fc-tips-head', `${h}px`)
+    }
+    apply()
+    if (typeof ResizeObserver !== 'function') return
+    let raf = 0
+    const ro = new ResizeObserver(() => {
+      if (raf) return
+      raf = requestAnimationFrame(() => {
+        raf = 0
+        apply()
+      })
+    })
+    ro.observe(header)
+    return () => {
+      if (raf) cancelAnimationFrame(raf)
+      ro.disconnect()
+      root.style.removeProperty('--fc-tips-head')
+    }
+  }, [tipsReady])
+
   // Bottom sheet swipe-to-dismiss on <= 900px.
   const dragState = useRef<{ active: boolean; startY: number; startTime: number; dy: number }>({
     active: false,
@@ -888,6 +1010,15 @@ export function Tips() {
     } else if (zone === 'menu') {
       if (!live) return
       openPanel('menu', 'menu')
+    } else if (
+      zone === 'creator' ||
+      zone === 'creator_live' ||
+      zone === 'creator_next' ||
+      zone === 'creator_work' ||
+      zone === 'creator_links'
+    ) {
+      if (!live) return
+      openPanel('creator', zone)
     }
   }
 
@@ -981,11 +1112,17 @@ export function Tips() {
           ? 'Goal'
           : activePanel === 'menu'
             ? 'Menu'
-            : activePanel === 'requests'
-              ? 'Requests'
-              : 'Your own address'
+            : activePanel === 'creator'
+              ? 'Creator page'
+              : activePanel === 'requests'
+                ? 'Requests'
+                : 'Your own address'
 
-  const panelIsPro = activePanel === 'goal' || activePanel === 'address' || activePanel === 'menu'
+  const panelIsPro =
+    activePanel === 'goal' ||
+    activePanel === 'address' ||
+    activePanel === 'menu' ||
+    activePanel === 'creator'
   const canOpenAddress = !cloud && domainState !== 'hidden'
   const showRequestsBtn =
     !cloud &&
@@ -1009,172 +1146,196 @@ export function Tips() {
           }))
       : []
 
+  const pcLive = Boolean(
+    !cloud &&
+    remote === null &&
+    liveStatus &&
+    (liveStatus.live.twitch || liveStatus.live.youtube || liveStatus.live.kick),
+  )
+
   return (
-    <div className="flex min-h-[calc(100dvh-var(--fc-top,56px)-var(--fc-banners,0px))] flex-col">
+    <div
+      ref={tipsRootRef}
+      className="flex min-h-[calc(100dvh-var(--fc-top,56px)-var(--fc-banners,0px))] flex-col"
+    >
       {/* Top Bar: Title, Phone/Desktop toggle, Page link pill */}
       <header
+        ref={tipsHeaderRef}
         inert={!isDesktopLayout && inspectorOpen}
-        className="sticky top-[var(--fc-top,56px)] z-10 grid grid-cols-[1fr_auto] items-center gap-2.5 border-b border-line bg-surface-1 px-3 py-2.5 sm:px-6 md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-4"
+        className="fc-tips-header-shell sticky top-[var(--fc-top,56px)] z-10 border-b border-line bg-surface-1"
       >
-        <div className="flex min-w-0 items-center gap-1.5">
-          <h1 className="font-display text-[21px] font-extrabold tracking-[-0.025em] text-text sm:text-[24px]">
-            Tips
-          </h1>
-          <InfoTip label="About tips">
-            Tips go straight to you via Razorpay, Ko-fi or Stripe. Ferrocast takes no cut (your
-            provider’s fees apply).
-          </InfoTip>
-        </div>
+        <div className="fc-tips-header px-3 py-2.5 sm:px-6">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h1 className="font-display text-[21px] font-extrabold tracking-[-0.025em] text-text sm:text-[24px]">
+              Tips
+            </h1>
+            <InfoTip label="About tips">
+              Tips go straight to you via Razorpay, Ko-fi or Stripe. Ferrocast takes no cut (your
+              provider’s fees apply).
+            </InfoTip>
+          </div>
 
-        {/* Phone / Desktop preview toggle */}
-        <div
-          role="group"
-          aria-label="Preview size"
-          className="relative grid grid-cols-2 justify-self-end rounded-full bg-surface-3 p-1 md:justify-self-center"
-        >
-          {(
-            [
-              { mode: 'phone' as const, label: 'Phone', Icon: DeviceMobile },
-              { mode: 'desktop' as const, label: 'Desktop', Icon: Desktop },
-            ] as const
-          ).map(({ mode, label, Icon }) => {
-            const active = previewMode === mode
-            return (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={active}
-                onClick={() => {
-                  setUserPickedMode(true)
-                  setPreviewMode(mode)
-                }}
-                className={cx(
-                  'fc-press relative z-[1] inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-3 text-[13.5px] font-semibold whitespace-nowrap transition-colors duration-150 md:min-h-9 md:px-3.5',
-                  'focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none',
-                  active ? 'text-text' : 'text-text-2 hover:text-text',
-                )}
-              >
-                {active && (
-                  <motion.span
-                    {...(reduce ? {} : { layoutId: 'tips-preview-pill' })}
-                    transition={{ duration: reduce ? 0 : 0.22, ease: EASE }}
-                    aria-hidden="true"
-                    className="absolute inset-0 -z-[1] rounded-full bg-surface-1 shadow-1"
-                  />
-                )}
-                <IconSwap
-                  swapped={active}
-                  reduce={reduce}
-                  a={<Icon size={16} weight="regular" />}
-                  b={<Icon size={16} weight="fill" />}
-                />
-                <span>{label}</span>
-              </button>
-            )
-          })}
-        </div>
-
-        {/* Page link pill */}
-        <div className="col-span-full flex min-w-0 items-center justify-stretch gap-2 md:col-span-1 md:justify-end">
-          {showRequestsBtn && (
-            <Button
-              variant={activePanel === 'requests' && inspectorOpen ? 'primary' : 'secondary'}
-              size="sm"
-              aria-pressed={activePanel === 'requests' && inspectorOpen}
-              onClick={() => openPanel('requests', null)}
-              className="min-h-[44px] shrink-0 md:min-h-10"
-            >
-              <span>Requests</span>
-              {tipRequests > 0 && (
-                <>
-                  <span
-                    aria-hidden="true"
-                    data-testid="tips-requests-count"
-                    className="ml-1.5 font-mono text-[12px] font-semibold tabular-nums"
-                  >
-                    {tipRequests}
-                  </span>
-                  <span className="sr-only"> ({tipRequests} open requests)</span>
-                </>
-              )}
-            </Button>
-          )}
+          {/* Phone / Desktop preview toggle */}
           <div
-            data-testid="page-link-pill"
-            aria-label={live ? 'Your tip page is live' : 'Your tip page is not live yet'}
-            className="flex min-h-[44px] min-w-0 flex-1 items-center gap-1 rounded-full border border-line bg-surface-2 py-0.5 pr-1 pl-3.5 md:min-h-10 md:flex-initial md:max-w-[340px]"
+            role="group"
+            aria-label="Preview size"
+            className="fc-tips-preview-switch relative grid shrink-0 grid-cols-2 rounded-full bg-surface-3 p-1"
           >
-            <span
-              aria-hidden="true"
-              className={cx(
-                'size-2 shrink-0 rounded-full transition-colors',
-                live
-                  ? 'bg-ok shadow-[0_0_0_3px_var(--fc-ok-soft)]'
-                  : 'bg-text-3 shadow-[0_0_0_3px_rgb(150_166_182/0.18)]',
-              )}
-            />
-            {canOpenAddress ? (
-              <button
-                type="button"
-                onClick={() => openPanel('address', null)}
-                title="Your own address"
-                aria-label={`Page link ${pillText}. Open your own address settings`}
-                className="fc-press min-h-[44px] min-w-0 flex-1 truncate rounded-full px-2 text-left font-mono text-[13px] font-medium text-text-2 transition-colors hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none md:min-h-9"
-              >
-                <span translate="no">{pillText}</span>
-              </button>
-            ) : (
-              <span
-                translate="no"
-                title={pillText}
-                className="min-w-0 flex-1 truncate px-2 font-mono text-[13px] font-medium text-text-2"
-              >
-                {pillText}
-              </span>
-            )}
-            {live && activeUrl && (
-              <>
-                <span className="relative inline-flex shrink-0">
-                  {copiedTopLink && !reduce && (
-                    <span
+            {(
+              [
+                { mode: 'phone' as const, label: 'Phone', Icon: DeviceMobile },
+                { mode: 'desktop' as const, label: 'Desktop', Icon: Desktop },
+              ] as const
+            ).map(({ mode, label, Icon }) => {
+              const active = previewMode === mode
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setUserPickedMode(true)
+                    setPreviewMode(mode)
+                  }}
+                  className={cx(
+                    'fc-press relative z-[1] inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-3 text-[13.5px] font-semibold whitespace-nowrap transition-colors duration-150 md:min-h-9 md:px-3.5',
+                    'focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none',
+                    active ? 'text-text' : 'text-text-2 hover:text-text',
+                  )}
+                >
+                  {active && (
+                    <motion.span
+                      {...(reduce ? {} : { layoutId: 'tips-preview-pill' })}
+                      transition={{ duration: reduce ? 0 : 0.22, ease: EASE }}
                       aria-hidden="true"
-                      className="fc-tip-save-pulse pointer-events-none absolute -inset-[2px] rounded-full border-2 border-[var(--fc-btn-primary)]"
+                      className="absolute inset-0 -z-[1] rounded-full bg-surface-1 shadow-1"
                     />
                   )}
-                  <button
-                    type="button"
-                    aria-label={copiedTopLink ? 'Link copied' : 'Copy tip page link'}
-                    onClick={() =>
-                      void copyText(activeUrl).then((ok) =>
-                        ok
-                          ? flashCopiedTopLink()
-                          : toast({
-                              tone: 'error',
-                              message: 'Couldn’t copy the link.',
-                              hint: 'Select it and copy it by hand.',
-                            }),
-                      )
-                    }
+                  <IconSwap
+                    swapped={active}
+                    reduce={reduce}
+                    a={<Icon size={16} weight="regular" />}
+                    b={<Icon size={16} weight="fill" />}
+                  />
+                  <span>{label}</span>
+                </button>
+              )
+            })}
+          </div>
+
+          {/* Page link pill */}
+          <div data-testid="tips-header-actions" className="fc-tips-header-actions flex-wrap">
+            {!cloud && remote === null && live && creatorState !== 'hidden' && (
+              <Button
+                variant={activePanel === 'creator' && inspectorOpen ? 'primary' : 'secondary'}
+                size="sm"
+                aria-pressed={activePanel === 'creator' && inspectorOpen}
+                onClick={() => openPanel('creator', 'creator')}
+                className="min-h-[44px] shrink-0 md:min-h-10"
+              >
+                Creator page
+              </Button>
+            )}
+            {showRequestsBtn && (
+              <Button
+                variant={activePanel === 'requests' && inspectorOpen ? 'primary' : 'secondary'}
+                size="sm"
+                aria-pressed={activePanel === 'requests' && inspectorOpen}
+                onClick={() => openPanel('requests', null)}
+                className="min-h-[44px] shrink-0 md:min-h-10"
+              >
+                <span>Requests</span>
+                {tipRequests > 0 && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      data-testid="tips-requests-count"
+                      className="ml-1.5 font-mono text-[12px] font-semibold tabular-nums"
+                    >
+                      {tipRequests}
+                    </span>
+                    <span className="sr-only"> ({tipRequests} open requests)</span>
+                  </>
+                )}
+              </Button>
+            )}
+            <div
+              data-testid="page-link-pill"
+              aria-label={live ? 'Your tip page is live' : 'Your tip page is not live yet'}
+              className="flex min-h-[44px] min-w-[min(100%,210px)] flex-1 items-center gap-1 rounded-full border border-line bg-surface-2 py-0.5 pr-1 pl-3.5 sm:min-w-0 sm:flex-initial sm:max-w-[340px] md:min-h-10"
+            >
+              <span
+                aria-hidden="true"
+                className={cx(
+                  'size-2 shrink-0 rounded-full transition-colors',
+                  live
+                    ? 'bg-ok shadow-[0_0_0_3px_var(--fc-ok-soft)]'
+                    : 'bg-text-3 shadow-[0_0_0_3px_rgb(150_166_182/0.18)]',
+                )}
+              />
+              {canOpenAddress ? (
+                <button
+                  type="button"
+                  onClick={() => openPanel('address', null)}
+                  title="Your own address"
+                  aria-label={`Page link ${pillText}. Open your own address settings`}
+                  className="fc-press min-h-[44px] min-w-0 flex-1 truncate rounded-full px-2 text-left font-mono text-[13px] font-medium text-text-2 transition-colors hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none md:min-h-9"
+                >
+                  <span translate="no">{pillText}</span>
+                </button>
+              ) : (
+                <span
+                  translate="no"
+                  title={pillText}
+                  className="min-w-0 flex-1 truncate px-2 font-mono text-[13px] font-medium text-text-2"
+                >
+                  {pillText}
+                </span>
+              )}
+              {live && activeUrl && (
+                <>
+                  <span className="relative inline-flex shrink-0">
+                    {copiedTopLink && !reduce && (
+                      <span
+                        aria-hidden="true"
+                        className="fc-tip-save-pulse pointer-events-none absolute -inset-[2px] rounded-full border-2 border-[var(--fc-btn-primary)]"
+                      />
+                    )}
+                    <button
+                      type="button"
+                      aria-label={copiedTopLink ? 'Link copied' : 'Copy tip page link'}
+                      onClick={() =>
+                        void copyText(activeUrl).then((ok) =>
+                          ok
+                            ? flashCopiedTopLink()
+                            : toast({
+                                tone: 'error',
+                                message: 'Couldn’t copy the link.',
+                                hint: 'Select it and copy it by hand.',
+                              }),
+                        )
+                      }
+                      className="fc-press grid size-11 shrink-0 place-items-center rounded-full text-icon transition-colors hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none md:size-9"
+                    >
+                      <IconSwap
+                        swapped={copiedTopLink}
+                        reduce={reduce}
+                        a={<CopySimple size={17} />}
+                        b={<Check size={17} weight="bold" className="text-ok" />}
+                      />
+                    </button>
+                  </span>
+                  <a
+                    {...externalLink(activeUrl)}
+                    aria-label="Open tip page"
                     className="fc-press grid size-11 shrink-0 place-items-center rounded-full text-icon transition-colors hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none md:size-9"
                   >
-                    <IconSwap
-                      swapped={copiedTopLink}
-                      reduce={reduce}
-                      a={<CopySimple size={17} />}
-                      b={<Check size={17} weight="bold" className="text-ok" />}
-                    />
-                  </button>
-                </span>
-                <a
-                  {...externalLink(activeUrl)}
-                  aria-label="Open tip page"
-                  className="fc-press grid size-11 shrink-0 place-items-center rounded-full text-icon transition-colors hover:bg-surface-3 hover:text-text focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none md:size-9"
-                >
-                  <ArrowSquareOut size={17} aria-hidden="true" />
-                  <span className="sr-only">(opens in a new tab)</span>
-                </a>
-              </>
-            )}
+                    <ArrowSquareOut size={17} aria-hidden="true" />
+                    <span className="sr-only">(opens in a new tab)</span>
+                  </a>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </header>
@@ -1255,6 +1416,23 @@ export function Tips() {
                       !menuReadOnly &&
                       previewMenuItems.length === 0
                     }
+                    creator={live && creatorOpen ? effectivePreviewCreator : null}
+                    showCreatorSlot={
+                      live &&
+                      creatorOpen &&
+                      creatorLoaded &&
+                      !creatorError &&
+                      !(
+                        (effectivePreviewCreator?.next.on &&
+                          (effectivePreviewCreator.next.at === null ||
+                            creatorNextStillShows(effectivePreviewCreator.next.at))) ||
+                        effectivePreviewCreator?.work.on ||
+                        (effectivePreviewCreator?.links.on &&
+                          effectivePreviewCreator.links.items.length > 0) ||
+                        (effectivePreviewCreator?.live && pcLive)
+                      )
+                    }
+                    pcLive={pcLive}
                     live={live}
                     selectedZone={selectedZone}
                     onSelectZone={handleZoneSelect}
@@ -1700,6 +1878,51 @@ export function Tips() {
                     if (any) setHasAnyRequest(true)
                   }}
                 />
+              </section>
+            )}
+
+            {/* Creator Page panel (Pro `creator_page`, PC-only) */}
+            {!cloud && remote === null && creatorState !== 'hidden' && (
+              <section
+                id="tip-creator"
+                aria-label="Creator page"
+                className={cx(
+                  activePanel === 'creator' ? 'fc-tip-panel-active flex flex-col gap-4' : 'hidden',
+                )}
+              >
+                {creatorState === 'locked' ? (
+                  <p className="text-sm text-text-2" data-testid="pro-line">
+                    {PRO_LINE}{' '}
+                    <a
+                      href={href({ name: 'settings', section: 'pro' })}
+                      className="inline-flex min-h-[44px] items-center font-semibold text-accent-text underline-offset-2 hover:underline sm:min-h-0"
+                    >
+                      Settings › Pro
+                    </a>
+                  </p>
+                ) : (
+                  <CreatorPageEditor
+                    page={creator}
+                    loadVersion={creatorLoadVersion}
+                    loaded={creatorLoaded}
+                    error={creatorError}
+                    hasPage={live}
+                    onRetry={() => setCreatorTry((n) => n + 1)}
+                    onChange={(next) => {
+                      setCreator(next)
+                      setPreviewCreator(next)
+                    }}
+                    onPreviewChange={setPreviewCreator}
+                    onProRequired={() => {
+                      setCreatorProLocked(true)
+                      setCreatorLoaded(false)
+                      setCreator(null)
+                      setPreviewCreator(null)
+                      setCreatorError(null)
+                      reloadPro()
+                    }}
+                  />
+                )}
               </section>
             )}
           </div>

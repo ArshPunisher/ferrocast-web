@@ -139,6 +139,8 @@ import { DemoAutoReplies } from './features/autoreplies'
 import { DemoApiKeys } from './features/api-keys'
 import { DemoRemote } from './features/remote'
 import { DemoProducerSeat } from './features/producer-seat'
+import { DemoCreatorPage } from './features/creator-page'
+import type { CreatorPage } from '../creator-page'
 import {
   pcOfflineError,
   remoteAllowed,
@@ -584,6 +586,11 @@ export class DemoEngine {
       broadcastLive: (frame) => this.broadcastLive(frame),
       later: (fn, ms) => this.host.later(fn, ms),
     },
+  )
+  /** Pro Creator Page: live, next stream, work with me, and platform links. */
+  readonly creatorPage = new DemoCreatorPage(
+    () => this.pro.route('GET', ['pro'], undefined) as ProView,
+    () => this.tips,
   )
   /** Scoped local API keys & audit log (Settings › Advanced). */
   readonly apiKeys = new DemoApiKeys()
@@ -1044,6 +1051,11 @@ export class DemoEngine {
   /** Pro's own tip address: one added already, its status, today's changes. */
   setTipDomain(state: DemoTipDomainState): void {
     this.tipDomain.setState(state)
+  }
+
+  /** Creator Page parts on the tip page (tests). */
+  setCreatorPageState(state: CreatorPage): void {
+    this.creatorPage.setState(state)
   }
 
   /** Simulates Community Store catalog signature/tamper/oversize/stale/offline faults (tests). */
@@ -2191,6 +2203,7 @@ export class DemoEngine {
       this.ttsVoices,
       this.remoteDevices,
       this.producerSeat,
+      this.creatorPage,
       this.apiKeys,
       this.weeklyEmail,
       this.tipDomain,
