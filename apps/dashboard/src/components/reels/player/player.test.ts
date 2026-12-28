@@ -261,6 +261,8 @@ describe('sound', () => {
     expect(cueOffset(item, 1000, 2)).toBe(1.5)
     expect(cueOffset(item, 2000, 2)).toBeNull()
     expect(cueOffset({ ...item, loop: true }, 2000, 2)).toBe(1)
+    expect(cueOffset({ ...item, loop: true, loop_offset: 1000 }, 0, 2)).toBe(1.5)
+    expect(cueOffset({ ...item, loop: true, loop_offset: 1000 }, 600, 2)).toBeCloseTo(0.6)
   })
 })
 

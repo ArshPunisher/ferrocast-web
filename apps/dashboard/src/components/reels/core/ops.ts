@@ -23,7 +23,7 @@ import {
   type Word,
   type Zoom,
 } from '@ferrocast/api'
-import { MIN_TRANSITION_MS, validateReelDoc } from './validate'
+import { MAX_SOURCE_MS, MIN_TRANSITION_MS, validateReelDoc } from './validate'
 
 export type EditResult = { ok: true; doc: ReelDoc } | { ok: false; reason: string }
 
@@ -352,7 +352,12 @@ function remapDocTimeline(
     const m = mapTimelineSpan(regions, a.at, a.at + a.dur, oldTotal, newTotal)
     if (!m) return []
     const dur = Math.min(MAX_REEL, m.end - m.at)
-    return [{ ...clampAudioToDur(a, dur), at: m.at, in: a.loop ? a.in : a.in + m.head }]
+    const { loop_offset: prevOffset, ...clamped } = clampAudioToDur(a, dur)
+    if (a.loop) {
+      const nextOffset = Math.min(MAX_SOURCE_MS, (prevOffset ?? 0) + m.head)
+      return [{ ...clamped, at: m.at, ...(nextOffset !== 0 ? { loop_offset: nextOffset } : {}) }]
+    }
+    return [{ ...clamped, at: m.at, in: a.in + m.head }]
   })
 
   if (next.captions) {
@@ -972,9 +977,17 @@ export function trimAudio(
     boundaryMs,
     "That sound isn't in this reel.",
     (cur, dur, at, delta) => {
-      const nextIn = cur.loop ? cur.in : cur.in + delta
+      const { loop_offset: prevOffset, ...clamped } = clampAudioToDur(cur, dur)
+      if (cur.loop) {
+        // Below 0: the start was pulled earlier, and what plays after it stays where it was.
+        const nextOffset = (prevOffset ?? 0) + delta
+        if (Math.abs(nextOffset) > MAX_SOURCE_MS)
+          return err("Can't trim past the end of the sound.")
+        return { ...clamped, at, ...(nextOffset !== 0 ? { loop_offset: nextOffset } : {}) }
+      }
+      const nextIn = cur.in + delta
       if (nextIn < 0) return err("Can't trim before the start of the sound.")
-      return { ...clampAudioToDur(cur, dur), at, in: nextIn }
+      return { ...clamped, at, in: nextIn }
     },
   )
 }

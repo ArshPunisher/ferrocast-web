@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { layoutMain, type ReelDoc, type ReelsApi } from '@ferrocast/api'
 import { createReelStore } from '../../core/store'
 import { createClock } from '../../player/clock'
+import { cueOffset } from '../../player/sound'
 import { EditorProvider, type EditorContext } from '../context'
 import { Timeline } from './index'
 import { ThumbStrip } from './ThumbStrip'
@@ -891,5 +892,90 @@ describe('Timeline component', () => {
     })
     expect(segMove.defaultPrevented).toBe(true)
     pointer(window, 'pointerup', { clientX: 100, clientY: 120, pointerType: 'touch' })
+  })
+
+  it('keeps looped audio phase continuous across splits, second split, start trim, source offset, and undo/redo', async () => {
+    const doc = makeDoc({
+      audio: [
+        {
+          id: 'a1',
+          media: 'boom',
+          lane: 0,
+          at: 0,
+          in: 500,
+          dur: 4000,
+          volume: 100,
+          fade_in: 0,
+          fade_out: 0,
+          loop: true,
+          duck: false,
+        },
+      ],
+    })
+    mounted = mountTimeline({ doc })
+    const { host, store, clock } = mounted
+
+    // Source buffer length = 2.0s; loop region is [0.5s .. 2.0s] (1500ms period).
+    // Split 1 at 1200ms: left [0..1200] plays [0.5s..1.7s], right [1200..4000] must continue at 1.7s.
+    const a1Btn = host.querySelector<HTMLButtonElement>('[data-tl-kind="audio"][data-tl-id="a1"]')!
+    act(() => {
+      a1Btn.click()
+      clock.seek(1200)
+      store.getState().setPlayhead(1200)
+    })
+    await key('s')
+
+    expect(store.getState().doc.audio).toHaveLength(2)
+    const [first1, second1] = store.getState().doc.audio
+    expect(first1!.in).toBe(500)
+    expect(second1!.in).toBe(500)
+    expect(second1!.loop).toBe(true)
+    expect(cueOffset(first1!, 1199, 2)).toBeCloseTo(1.699, 3)
+    expect(cueOffset(second1!, 0, 2)).toBeCloseTo(1.7, 3)
+    expect(cueOffset(second1!, 300, 2)).toBeCloseTo(0.5, 3)
+
+    // Split 2 at 2000ms (800ms into second1 -> phase 1200+800=2000 -> 500ms into [0.5..2.0]).
+    const a2Btn = host.querySelector<HTMLButtonElement>(
+      `[data-tl-kind="audio"][data-tl-id="${second1!.id}"]`,
+    )!
+    act(() => {
+      a2Btn.click()
+      clock.seek(2000)
+      store.getState().setPlayhead(2000)
+    })
+    await key('s')
+
+    expect(store.getState().doc.audio).toHaveLength(3)
+    const third1 = store.getState().doc.audio[2]!
+    expect(third1.in).toBe(500)
+    expect(cueOffset(third1, 0, 2)).toBeCloseTo(1.0, 3)
+    expect(cueOffset(third1, 1000, 2)).toBeCloseTo(0.5, 3)
+
+    // Trim start of third1 to 2200ms (`[`): phase advances +200ms -> 1.2s, wraps back to 0.5s at +800ms.
+    const a3Btn = host.querySelector<HTMLButtonElement>(
+      `[data-tl-kind="audio"][data-tl-id="${third1.id}"]`,
+    )!
+    act(() => {
+      a3Btn.click()
+      clock.seek(2200)
+      store.getState().setPlayhead(2200)
+    })
+    await key('[', {}, a3Btn)
+    const trimmed = store.getState().doc.audio[2]!
+    expect(trimmed.at).toBe(2200)
+    expect(trimmed.in).toBe(500)
+    expect(cueOffset(trimmed, 0, 2)).toBeCloseTo(1.2, 3)
+    expect(cueOffset(trimmed, 800, 2)).toBeCloseTo(0.5, 3)
+
+    // Undo restores prior state and redo restores trimmed split state with phase intact.
+    act(() => store.getState().undo())
+    expect(cueOffset(store.getState().doc.audio[2]!, 0, 2)).toBeCloseTo(1.0, 3)
+    act(() => store.getState().undo())
+    expect(store.getState().doc.audio).toHaveLength(2)
+    expect(cueOffset(store.getState().doc.audio[1]!, 0, 2)).toBeCloseTo(1.7, 3)
+    act(() => store.getState().redo())
+    act(() => store.getState().redo())
+    expect(store.getState().doc.audio).toHaveLength(3)
+    expect(cueOffset(store.getState().doc.audio[2]!, 0, 2)).toBeCloseTo(1.2, 3)
   })
 })

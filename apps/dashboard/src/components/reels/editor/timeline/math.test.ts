@@ -411,6 +411,35 @@ describe('waveform sampling at segment source time and speed', () => {
     expect(bars).toHaveLength(2)
     expect(bars[0]).toBeCloseTo(0.2)
     expect(bars[1]).toBeCloseTo(0.5)
+
+    const splitRightBars = sampleAudioBars({
+      peaks: { rate: 10, peaks: [0.1, 0.3, 0.7] }, // 300ms total; in=100 -> [0.3, 0.7] loopSpan=200ms
+      inMs: 100,
+      durMs: 200,
+      loop: true,
+      loopOffsetMs: 100,
+      volume: 100,
+      sliceStartPx: 0,
+      sliceWidthPx: 8,
+      pxPerMs: 0.05, // 4px = 80ms -> local 0ms wraps to 200ms (0.7), local 80ms -> 180ms wrapping back to 100ms
+      barStepPx: 4,
+    })
+    expect(splitRightBars).toHaveLength(2)
+    expect(splitRightBars[0]).toBeCloseTo(0.7)
+    // A start pulled 100 ms earlier: the same place in a 200 ms loop.
+    const earlier = sampleAudioBars({
+      peaks: { rate: 10, peaks: [0.1, 0.3, 0.7] },
+      inMs: 100,
+      durMs: 200,
+      loop: true,
+      loopOffsetMs: -100,
+      volume: 100,
+      sliceStartPx: 0,
+      sliceWidthPx: 8,
+      pxPerMs: 0.05,
+      barStepPx: 4,
+    })
+    expect(earlier).toEqual(splitRightBars)
   })
 })
 

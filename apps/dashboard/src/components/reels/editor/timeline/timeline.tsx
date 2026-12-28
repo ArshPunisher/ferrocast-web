@@ -2898,6 +2898,7 @@ export function Timeline({ className }: TimelineProps) {
                               inMs={a.in}
                               durMs={a.dur}
                               loop={a.loop}
+                              loopOffsetMs={a.loop_offset}
                               volume={a.volume}
                             />
                             <span className="tl-audio-label">

@@ -217,6 +217,8 @@ export interface AudioItem {
   fade_out: Ms
   /** Starts again from `in` until `dur` is filled. */
   loop: boolean
+  /** Where in the loop a looping sound begins, in ms from `in`; below 0 when its start was pulled earlier. */
+  loop_offset?: Ms
   /** Goes quiet under speech. */
   duck: boolean
 }

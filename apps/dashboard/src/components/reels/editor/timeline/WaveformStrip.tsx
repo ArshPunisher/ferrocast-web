@@ -24,6 +24,7 @@ export interface WaveformStripProps {
   speed?: number | undefined
   durMs?: Ms | undefined
   loop?: boolean | undefined
+  loopOffsetMs?: Ms | undefined
   volume?: number | undefined
 }
 
@@ -39,6 +40,7 @@ function WaveformSliceCanvas({
   speed,
   durMs,
   loop,
+  loopOffsetMs,
   volume,
   boxRef,
 }: {
@@ -53,6 +55,7 @@ function WaveformSliceCanvas({
   speed: number
   durMs: Ms
   loop: boolean
+  loopOffsetMs: Ms
   volume: number
   boxRef: React.RefObject<HTMLDivElement | null>
 }) {
@@ -82,6 +85,7 @@ function WaveformSliceCanvas({
             inMs,
             durMs,
             loop,
+            loopOffsetMs,
             volume,
             sliceStartPx,
             sliceWidthPx,
@@ -107,6 +111,7 @@ function WaveformSliceCanvas({
     speed,
     durMs,
     loop,
+    loopOffsetMs,
     volume,
     boxRef,
   ])
@@ -140,6 +145,7 @@ export const WaveformStrip = memo(function WaveformStrip({
   speed = 1,
   durMs = 0,
   loop = false,
+  loopOffsetMs = 0,
   volume = 100,
 }: WaveformStripProps) {
   const boxRef = useRef<HTMLDivElement>(null)
@@ -169,6 +175,7 @@ export const WaveformStrip = memo(function WaveformStrip({
           speed={speed}
           durMs={durMs}
           loop={loop}
+          loopOffsetMs={loopOffsetMs}
           volume={volume}
           boxRef={boxRef}
         />

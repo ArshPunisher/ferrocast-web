@@ -40,6 +40,7 @@ import {
 } from './ops'
 import { activeSegmentsAt, timelineToSource, type ActiveSegment } from './time'
 import { validateReelDoc } from './validate'
+import { cueOffset } from '../player/sound'
 
 const fixturePath = resolve(
   __dirname,
@@ -1194,5 +1195,70 @@ describe.skipIf(!existsSync(fixturePath))('ops on shared fixture', () => {
       }
     }
     expect(succeededOps).toBeGreaterThan(200)
+  })
+
+  it('preserves looped audio phase on start trim and ripple cut', () => {
+    const base = loadFixture()
+    const doc: ReelDoc = {
+      ...base,
+      audio: [
+        {
+          id: 'loop1',
+          media: base.audio[0]?.media ?? 'bgm',
+          lane: 0,
+          at: 0,
+          in: 500,
+          dur: 4000,
+          volume: 80,
+          fade_in: 0,
+          fade_out: 0,
+          loop: true,
+          duck: false,
+        },
+      ],
+    }
+
+    // Trimming start forward by 400ms keeps loop anchor `in: 500` and advances phase by 400ms.
+    const trimmed = trimAudio(doc, 'loop1', 'start', 400)
+    expect(trimmed.ok).toBe(true)
+    if (!trimmed.ok) return
+    const tItem = trimmed.doc.audio[0]!
+    expect(tItem.in).toBe(500)
+    expect(cueOffset(tItem, 0, 2)).toBeCloseTo(0.9, 3)
+    expect(cueOffset(tItem, 1100, 2)).toBeCloseTo(0.5, 3)
+
+    // Trimming start back to 200ms unwinds phase cleanly.
+    const unwound = trimAudio(trimmed.doc, 'loop1', 'start', 200)
+    expect(unwound.ok).toBe(true)
+    if (!unwound.ok) return
+    expect(cueOffset(unwound.doc.audio[0]!, 0, 2)).toBeCloseTo(0.7, 3)
+
+    // Cutting out [0, 300] from the timeline trims the head of loop1 while preserving loop anchor `in`.
+    const cut = cutTimelineRanges(doc, [{ at: 0, end: 300 }])
+    expect(cut.ok).toBe(true)
+    if (!cut.ok) return
+    expect(cut.doc.audio[0]!.in).toBe(500)
+    expect(cueOffset(cut.doc.audio[0]!, 0, 2)).toBeCloseTo(0.8, 3)
+
+    // Pulling the start earlier keeps what plays where it was; putting it back changes nothing.
+    const later = moveAudio(doc, 'loop1', { at: 1000 })
+    expect(later.ok).toBe(true)
+    if (!later.ok) return
+    const earlier = trimAudio(later.doc, 'loop1', 'start', 800)
+    expect(earlier.ok).toBe(true)
+    if (!earlier.ok) return
+    expect(validateReelDoc(earlier.doc)).toBeNull()
+    expect(cueOffset(earlier.doc.audio[0]!, 0, 2)).toBeCloseTo(1.8, 3)
+    expect(cueOffset(earlier.doc.audio[0]!, 200, 2)).toBeCloseTo(0.5, 3)
+    const back = trimAudio(earlier.doc, 'loop1', 'start', 1000)
+    expect(back.ok && back.doc.audio[0]).toEqual(later.doc.audio[0])
+
+    // Invalid loop_offset fails validation cleanly.
+    expect(
+      validateReelDoc({
+        ...trimmed.doc,
+        audio: [{ ...trimmed.doc.audio[0]!, loop_offset: 0.5 }],
+      }),
+    ).toBe('A sound starts past the end of its file.')
   })
 })

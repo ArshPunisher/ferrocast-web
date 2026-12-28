@@ -107,6 +107,7 @@ export function sampleAudioBars(opts: {
   inMs: Ms
   durMs: Ms
   loop: boolean
+  loopOffsetMs?: Ms
   volume: number
   sliceStartPx: number
   sliceWidthPx: number
@@ -118,6 +119,7 @@ export function sampleAudioBars(opts: {
     inMs,
     durMs,
     loop,
+    loopOffsetMs = 0,
     volume,
     sliceStartPx,
     sliceWidthPx,
@@ -147,7 +149,8 @@ export function sampleAudioBars(opts: {
       let src0 = inMs + localMs0
       let src1 = inMs + localMs1
       if (loop && totalSrcEnd > inMs) {
-        src0 = inMs + ((src0 - inMs) % loopSpan)
+        const into = (src0 - inMs + loopOffsetMs) % loopSpan
+        src0 = inMs + (into < 0 ? into + loopSpan : into)
         src1 = src0 + (localMs1 - localMs0)
         if (src1 > totalSrcEnd) src1 = totalSrcEnd
       }

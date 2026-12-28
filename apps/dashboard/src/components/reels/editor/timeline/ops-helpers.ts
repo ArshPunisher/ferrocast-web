@@ -294,11 +294,13 @@ function splitAudioAt(doc: ReelDoc, id: string, playheadMs: Ms): EditResult {
   if (!leftRes.ok) return leftRes
   const rightFadeOut = Math.min(item.fade_out, rightDur)
   const rightFadeIn = Math.min(item.fade_in, Math.max(0, rightDur - rightFadeOut))
-  const { id: _ignored, ...rest } = item
+  const { id: _ignored, loop_offset: prevOffset, ...rest } = item
+  const nextOffset = item.loop ? (prevOffset ?? 0) + offset : 0
   return addAudio(leftRes.doc, {
     ...rest,
     at: t,
     in: item.loop ? item.in : item.in + offset,
+    ...(item.loop && nextOffset !== 0 ? { loop_offset: nextOffset } : {}),
     dur: rightDur,
     fade_in: rightFadeIn,
     fade_out: rightFadeOut,

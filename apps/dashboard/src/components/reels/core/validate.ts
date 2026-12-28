@@ -430,6 +430,12 @@ export function validateReelDoc(doc: ReelDoc): string | null {
     const vErr = within(a.volume, 0, 200, 'Volume')
     if (vErr) return vErr
     if (a.in > MAX_SOURCE_MS) return 'A sound starts past the end of its file.'
+    if (
+      a.loop_offset !== undefined &&
+      (!Number.isInteger(a.loop_offset) || Math.abs(a.loop_offset) > MAX_SOURCE_MS)
+    ) {
+      return 'A sound starts past the end of its file.'
+    }
     if (!isMs(a.in) || !isMs(a.fade_in) || !isMs(a.fade_out) || a.fade_in + a.fade_out > a.dur) {
       return 'The fades are longer than the sound.'
     }

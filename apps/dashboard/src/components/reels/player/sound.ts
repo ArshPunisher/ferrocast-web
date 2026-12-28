@@ -82,8 +82,11 @@ export function cueOffset(item: AudioItem, local: Ms, length: number): number | 
   const start = item.in / 1000
   const span = length - start
   if (span <= 0) return null
+  if (item.loop) {
+    const into = (((item.loop_offset ?? 0) + local) / 1000) % span
+    return start + (into < 0 ? into + span : into)
+  }
   const into = local / 1000
-  if (item.loop) return start + (into % span)
   return into < span ? start + into : null
 }
 

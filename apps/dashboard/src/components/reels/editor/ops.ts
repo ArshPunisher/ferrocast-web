@@ -456,7 +456,10 @@ export function setAudioProps(
   const next = cloneDoc(doc)
   const a = next.audio[idx]!
   if (patch.volume !== undefined) a.volume = Math.min(200, Math.max(0, Math.round(patch.volume)))
-  if (patch.loop !== undefined) a.loop = patch.loop
+  if (patch.loop !== undefined) {
+    a.loop = patch.loop
+    if (!patch.loop) delete a.loop_offset
+  }
   if (patch.duck !== undefined) a.duck = patch.duck
   if (patch.fade_in !== undefined) {
     a.fade_in = Math.min(a.dur, Math.max(0, Math.round(patch.fade_in)))
