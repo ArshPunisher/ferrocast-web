@@ -2,6 +2,7 @@
 // batches every ~80 ms so a hype moment doesn't re-render the app hundreds of times (R-54).
 
 import type { LiveFrame } from './types'
+import { isStreamReportsFrameData } from './stream-reports'
 import {
   ReconnectingSocket,
   type ConnectionState,
@@ -47,6 +48,8 @@ const LIVE_TYPES = new Set([
   // Producer Seat: who is in it, and what they want the streamer to know.
   'producer_seat',
   'producer_cue',
+  // Stream reports: prompt becomes due after a first stream ends.
+  'stream_reports',
 ])
 
 const UPDATE_PHASES = new Set(['idle', 'downloading', 'installing', 'ready', 'failed'])
@@ -165,6 +168,7 @@ export function parseLiveFrame(raw: unknown): LiveFrame | null {
   }
   if (f.type === 'producer_cue' && (typeof d.cue !== 'string' || typeof d.at !== 'number'))
     return null
+  if (f.type === 'stream_reports' && !isStreamReportsFrameData(d)) return null
   return f as LiveFrame
 }
 

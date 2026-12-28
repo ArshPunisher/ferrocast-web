@@ -264,6 +264,9 @@ export const OWNER_DENIED: readonly Rule[] = [
   ['*', '/golive/destinations/*/quality'],
   ['*', '/diagnostics'],
   ['*', '/diagnostics/**'],
+  // Stream reports are about the PC's own app; a phone never sees or changes them.
+  ['*', '/stream-reports'],
+  ['*', '/stream-reports/**'],
   ['*', '/store'],
   ['*', '/store/**'],
   // Clips are files on the PC.

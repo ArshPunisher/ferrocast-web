@@ -142,6 +142,8 @@ interface LiveStore {
   /** Changes to it so far: a GET that started before a newer one is dropped. */
   producerSeatFrames: number
   setProducerSeat: (v: ProducerSeatView | null, framesAtStart?: number) => void
+  /** `stream_reports` live frames seen: each says to look whether the question is due. */
+  streamReportsFrames: number
   /** Open Paid Menu request count (live via `tip_requests`; seeded at connect with `limit=1`). */
   tipRequests: number
   /** `tip_requests` frames seen so far (guards initial HTTP read from racing newer frames). */
@@ -389,6 +391,7 @@ export const useLive = create<LiveStore>((set, get) => ({
     // Counts like a message: a read that started before this one is older than it.
     set((s) => ({ producerSeat, producerSeatFrames: s.producerSeatFrames + 1 }))
   },
+  streamReportsFrames: 0,
   tipRequests: 0,
   tipRequestsFrames: 0,
   tipRequestsPendingOpen: false,
@@ -416,7 +419,11 @@ export const useLive = create<LiveStore>((set, get) => ({
       remote: conn.remote ?? null,
       // Another engine's seat (its link, its hidden scenes) is never shown or saved to this one.
       ...(s.conn && s.conn.client !== conn.client
-        ? { producerSeat: null, producerSeatFrames: s.producerSeatFrames + 1 }
+        ? {
+            producerSeat: null,
+            producerSeatFrames: s.producerSeatFrames + 1,
+            streamReportsFrames: s.streamReportsFrames + 1,
+          }
         : null),
     })),
   setStatus: (status) =>
@@ -502,6 +509,7 @@ export const useLive = create<LiveStore>((set, get) => ({
     let producerSeat = s.producerSeat
     let producerSeatFrames = s.producerSeatFrames
     let producerCue: string | null = null
+    let streamReportsFrames = s.streamReportsFrames
     let tipRequests = s.tipRequests
     let tipRequestsFrames = s.tipRequestsFrames
     let tipRequestsIncreased = false
@@ -517,6 +525,11 @@ export const useLive = create<LiveStore>((set, get) => ({
       if (isStudioFrame(f)) {
         studio = reduceStudio(studio, f)
         if (f.type === 'golive') goliveFrameAt = Date.now()
+        continue
+      }
+      if (f.type === 'stream_reports') {
+        // Only a nudge: what to ask is read from the engine.
+        streamReportsFrames += 1
         continue
       }
       switch (f.type) {
@@ -756,6 +769,7 @@ export const useLive = create<LiveStore>((set, get) => ({
       updateFrames,
       producerSeat,
       producerSeatFrames,
+      streamReportsFrames,
       tipRequests,
       tipRequestsFrames,
       chatters,

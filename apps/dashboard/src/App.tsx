@@ -53,6 +53,7 @@ import { LiveAlertToasts } from './components/studio/live-alerts'
 import { RemoteGate } from './components/remote'
 import { SafeModeScreen } from './components/safe-mode'
 import { CrashReportPrompt } from './components/crash-report-prompt'
+import { StreamReportPrompt } from './components/stream-report-prompt'
 
 // Home is in the first bundle; other screens load when first opened, and
 // every screen is fetched in the background once the dashboard is idle so
@@ -512,6 +513,7 @@ export function App() {
       <StudioGlobal />
       <LiveAlertToasts />
       <CrashReportPrompt />
+      <StreamReportPrompt />
       <Toaster />
     </>
   )

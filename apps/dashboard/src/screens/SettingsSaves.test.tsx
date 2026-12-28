@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
+import { currentToasts, dismissToast } from '@ferrocast/ui'
+import { useLive } from '../lib/store'
 import { button, click, field, mountDemo, type, waitFor, type Mounted } from '../lib/test-harness'
 import { Settings } from './Settings'
 
 let m: Mounted | null = null
 afterEach(async () => {
+  currentToasts().forEach((t) => dismissToast(t.id))
   vi.restoreAllMocks()
   await m?.unmount()
+  useLive.setState({ remote: null })
   m = null
 })
 
@@ -221,5 +225,156 @@ describe('Settings OBS: errors sit on their own field', () => {
     await click(button(m.host, 'Connect OBS'))
     expect(field(m.host, 'Address').getAttribute('aria-invalid')).toBe('true')
     expect(field(m.host, 'Password').getAttribute('aria-invalid')).not.toBe('true')
+  })
+})
+
+describe('Settings > Privacy: stream reports', () => {
+  const streamSwitch = (host: HTMLElement) => {
+    const label = [...host.querySelectorAll('label')].find(
+      (x) => x.textContent?.trim() === 'Share how streams run',
+    )
+    return label ? (document.getElementById(label.getAttribute('for')!) as HTMLButtonElement) : null
+  }
+
+  it('shows exact label, InfoTip details, skeleton while loading, and toggles on and off with forgetting notice', async () => {
+    m = await mountDemo(
+      <Settings section="privacy" />,
+      { latencyMs: 50, latencyPath: '/stream-reports' },
+      (_c, e) => e.setStreamReports({ report: true, forgetPending: true }),
+    )
+
+    // While loading: a skeleton where the switch will be, and no switch to press yet
+    await waitFor(
+      () => m!.host.textContent?.includes('Stream reports') ?? false,
+      'stream reports loading group',
+    )
+    expect(m.host.querySelector('.fc-skeleton')).not.toBeNull()
+    expect(m.host.querySelector('[aria-label="Share how streams run"]')).toBeNull()
+
+    // Loaded: exact label, InfoTip contents, switch unchecked
+    await waitFor(
+      () => !!streamSwitch(m!.host) && !streamSwitch(m!.host)!.disabled,
+      'loaded switch',
+    )
+    const sw = streamSwitch(m.host)!
+    expect(sw.getAttribute('aria-checked')).toBe('false')
+
+    const tip = m.host.querySelector<HTMLButtonElement>(
+      'button[aria-label="About stream reports"]',
+    )!
+    expect(tip).not.toBeNull()
+    const tipText =
+      document.getElementById(tip.getAttribute('aria-describedby')!)?.textContent ?? ''
+    expect(tipText).toContain('90 days')
+    expect(tipText).toContain('Never your name, channel, title, chat or stream keys')
+    expect(tipText).toContain('deletes the ones you sent')
+
+    // "See what’s sent" opens inline inside the row (no second dialog)
+    const seeBtn = button(m.host, 'See what’s sent')!
+    expect(seeBtn).not.toBeNull()
+    expect(seeBtn.getAttribute('aria-expanded')).toBe('false')
+    await click(seeBtn)
+    expect(seeBtn.getAttribute('aria-expanded')).toBe('true')
+    expect(document.querySelector('dialog[open]')).toBeNull()
+    const pre = m.host.querySelector('[data-testid="stream-report-settings-text"]')!
+    expect(pre.tagName).toBe('PRE')
+    expect(pre.textContent).toContain('"schema": 1')
+
+    // Turn ON: sends report_id: null so only later streams are sent
+    await click(sw)
+    await waitFor(() => streamSwitch(m!.host)?.getAttribute('aria-checked') === 'true', 'switch on')
+    expect(m.engine.streamReports.lastChoice).toBe('on')
+    expect(m.engine.streamReports.lastReportId).toBeNull()
+
+    // Turn OFF: clears report and shows "Deleting sent reports" while forgetting is true
+    await click(streamSwitch(m.host)!)
+    await waitFor(
+      () => streamSwitch(m!.host)?.getAttribute('aria-checked') === 'false',
+      'switch off',
+    )
+    expect(m.host.textContent).toContain('Deleting sent reports')
+    expect(button(m.host, 'See what’s sent')).toBeNull()
+  })
+
+  it('hides "See what’s sent" when no report exists', async () => {
+    m = await mountDemo(<Settings section="privacy" />)
+    await waitFor(() => !!streamSwitch(m!.host) && !streamSwitch(m!.host)!.disabled, 'loaded')
+    expect(button(m.host, 'See what’s sent')).toBeNull()
+  })
+
+  it('rolls back and shows error with Try again when switch save fails, never claiming it is on', async () => {
+    m = await mountDemo(<Settings section="privacy" />)
+    await waitFor(() => !!streamSwitch(m!.host) && !streamSwitch(m!.host)!.disabled, 'loaded')
+
+    m.engine.addFault({
+      method: 'PUT',
+      path: '/api/v1/stream-reports/choice',
+      status: 500,
+      code: 'internal',
+      message: 'Disk is full.',
+    })
+    await click(streamSwitch(m.host)!)
+    await waitFor(() => !!button(m!.host, 'Try again'), 'save error')
+    expect(streamSwitch(m.host)!.getAttribute('aria-checked')).toBe('false')
+    expect(m.host.textContent).toContain('Couldn’t save your choice')
+
+    // Retry succeeds
+    await click(button(m.host, 'Try again'))
+    await waitFor(
+      () => streamSwitch(m!.host)?.getAttribute('aria-checked') === 'true',
+      'retried on',
+    )
+    expect(m.host.textContent).not.toContain('Couldn’t save your choice')
+  })
+
+  it('shows LoadError with Try again when initial GET fails, and hides completely on 404 or on phones', async () => {
+    // 500 initial load error -> Try again recovers
+    m = await mountDemo(<Settings section="privacy" />, {}, (_c, e) =>
+      e.addFault({
+        method: 'GET',
+        path: '/api/v1/stream-reports',
+        status: 500,
+        code: 'internal',
+        message: 'Could not read stream reports.',
+      }),
+    )
+    await waitFor(() => !!button(m!.host, 'Try again'), 'load error retry')
+    expect(m.host.textContent).toContain('Stream reports')
+    await click(button(m.host, 'Try again'))
+    await waitFor(() => !!streamSwitch(m!.host) && !streamSwitch(m!.host)!.disabled, 'recovered')
+    await m.unmount()
+    m = null
+
+    // 404 engine without the routes -> completely hidden
+    m = await mountDemo(<Settings section="privacy" />, {}, (_c, e) =>
+      e.addFault({
+        method: 'GET',
+        path: '/api/v1/stream-reports',
+        status: 404,
+        code: 'not_found',
+        message: 'Not found.',
+      }),
+    )
+    await waitFor(
+      () => m!.host.textContent?.includes('Crash reports') ?? false,
+      'crash reports loaded',
+    )
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 40))
+    })
+    expect(m.host.textContent).not.toContain('Stream reports')
+    expect(m.host.textContent).not.toContain('Share how streams run')
+    await m.unmount()
+    m = null
+
+    // Phone remote session -> Privacy (including Stream reports) hidden completely
+    m = await mountDemo(<Settings section="privacy" />, { remote: { role: 'owner' } }, () => {
+      useLive.setState({ remote: { role: 'owner', name: 'Phone', pcOnline: true } })
+    })
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 40))
+    })
+    expect(m.host.textContent).not.toContain('Stream reports')
+    expect(m.host.textContent).not.toContain('Share how streams run')
   })
 })

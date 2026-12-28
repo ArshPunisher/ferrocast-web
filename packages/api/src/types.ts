@@ -1992,6 +1992,8 @@ export type LiveFrame =
   /** Producer Seat, on the streamer's own dashboard. */
   | { v: 1; type: 'producer_seat'; data: import('./producer-seat').ProducerSeatView }
   | { v: 1; type: 'producer_cue'; data: { cue: string; at: number } }
+  /** Stream reports: look whether the question is due. */
+  | import('./stream-reports').StreamReportsFrame
   /** Studio: the "Don't miss" lane, markers, counters, the show, OBS health, BRB. */
   | import('./studio').StudioFrame
 

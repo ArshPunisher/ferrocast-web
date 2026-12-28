@@ -727,7 +727,7 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
     <div className="space-y-6" data-testid="store-screen">
       <PageHeader
         title="Community Store"
-        description="Signed themes, alerts, widgets, overlays, and sandboxed plugins. Zero telemetry sent."
+        description="Signed themes, alerts, widgets, overlays, and sandboxed plugins."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-64">

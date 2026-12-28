@@ -133,6 +133,7 @@ import { DemoTipMenu } from './features/tip-menu'
 import { DemoTtsVoices } from './features/tts-voices'
 import { DemoTipDomain, type DemoTipDomainState } from './features/tip-domain'
 import { DemoCrashReports, type DemoCrashReportState } from './features/crash-reports'
+import { DemoStreamReports, type DemoStreamReportsState } from './features/stream-reports'
 import { DemoWeeklyEmail, type DemoWeeklyEmailState } from './features/weekly-email'
 import { DemoAutoReplies } from './features/autoreplies'
 import { DemoApiKeys } from './features/api-keys'
@@ -566,6 +567,8 @@ export class DemoEngine {
   )
   /** The one crash report that may be waiting to be sent (Settings › Privacy, the prompt). */
   readonly crashReports = new DemoCrashReports()
+  /** Opt-in stream health reports (Settings › Privacy, first-stream prompt). */
+  readonly streamReports = new DemoStreamReports((frame) => this.broadcastLive(frame))
   /** Pro's weekly email: the double opt-in, the address only as a hint. */
   readonly weeklyEmail = new DemoWeeklyEmail(
     () => this.pro.route('GET', ['pro'], undefined) as ProView,
@@ -1026,6 +1029,11 @@ export class DemoEngine {
   /** A crash report waiting to be sent (or none), and what Send does. */
   setCrashReport(state: DemoCrashReportState): void {
     this.crashReports.setState(state)
+  }
+
+  /** Opt-in stream reports state and live prompt trigger (tests and demo). */
+  setStreamReports(state: DemoStreamReportsState): void {
+    this.streamReports.setState(state)
   }
 
   /** Starts with the crash-report setting on this value (the dashboard's `?crash_setting=`). */
@@ -2187,6 +2195,7 @@ export class DemoEngine {
       this.weeklyEmail,
       this.tipDomain,
       this.crashReports,
+      this.streamReports,
     ]
   }
 
