@@ -1915,4 +1915,271 @@ describe('Reels: bug regressions', () => {
     await settle()
     expect(decisionsAfterSwitch).toEqual([])
   })
+
+  it('#43: Back from editor goes to the reel recording, or start page when gone, without breaking list history', async () => {
+    let clipsList = [
+      {
+        id: 'Stream 2026-11-20 20-00.mkv',
+        name: 'Stream 2026-11-20 20-00',
+        kind: 'recording',
+        ext: 'mkv',
+        size: 1000,
+        modified: 1000,
+        has_captions: false,
+      },
+      {
+        id: 'Stream 2026-11-24 20-00.mkv',
+        name: 'Stream 2026-11-24 20-00',
+        kind: 'recording',
+        ext: 'mkv',
+        size: 1000,
+        modified: 2000,
+        has_captions: false,
+      },
+      {
+        id: 'Finished Old.mp4',
+        name: 'Finished Old',
+        kind: 'edit',
+        ext: 'mp4',
+        size: 500,
+        modified: 1500,
+        has_captions: false,
+      },
+    ]
+    let reelsList: ReelSummary[] = [
+      {
+        id: 'reel-new-1',
+        rev: 1,
+        title: 'New stream moment 1',
+        dur: 15_000,
+        keep: null,
+        why: [{ kind: 'loud', label: 'You got loud' }],
+        score: 90,
+        source: { clip: 'Stream 2026-11-24 20-00.mkv', at: 10_000 },
+        exported: null,
+        updated: 2500,
+      },
+      {
+        id: 'reel-other-1',
+        rev: 1,
+        title: 'Other stream moment',
+        dur: 20_000,
+        keep: null,
+        why: [{ kind: 'chat_spike', label: 'Chat spiked' }],
+        score: 85,
+        source: { clip: 'Stream 2026-11-20 20-00.mkv', at: 20_000 },
+        exported: 'Finished Old.mp4',
+        updated: 1500,
+      },
+      {
+        id: 'reel-orphan',
+        rev: 1,
+        title: 'Standalone edit reel',
+        dur: 10_000,
+        keep: null,
+        why: [{ kind: 'manual', label: 'Cut' }],
+        score: 50,
+        source: null,
+        exported: null,
+        updated: 1000,
+      },
+    ]
+
+    const docFor = (summary: ReelSummary): Reel => ({
+      ...summary,
+      doc: {
+        v: 1,
+        title: summary.title,
+        hashtags: [],
+        canvas: { w: 1080, h: 1920, fps: 60 },
+        style: null,
+        media: { rec: { kind: 'clip', ref: summary.source?.clip ?? 'Finished Old.mp4' } },
+        main: [
+          {
+            id: 's1',
+            media: 'rec',
+            cam: null,
+            in: 0,
+            out: summary.dur,
+            speed: 1,
+            volume: 100,
+            layout: {
+              kind: 'full',
+              back: { kind: 'blur' },
+              panes: [
+                {
+                  from: 'main',
+                  crop: { x: 0, y: 0, w: 1, h: 1 },
+                  dst: { x: 0, y: 656, w: 1080, h: 608 },
+                  radius: 24,
+                },
+              ],
+            },
+            zooms: [],
+            colour: null,
+            transition: null,
+          },
+        ],
+        overlays: [],
+        texts: [],
+        captions: null,
+        audio: [],
+        loudness: true,
+      },
+    })
+
+    const installHandlers = (client: FerroClient) => {
+      const request = client.request.bind(client)
+      client.request = (async (...args: Parameters<typeof request>) => {
+        const [method, reqPath] = args
+        if (method === 'GET' && reqPath === '/api/v1/clips') {
+          return {
+            folder: '/Users/demo/Movies/Ferrocast',
+            ffmpeg_ready: true,
+            youtube_connected: false,
+            clips: clipsList,
+          }
+        }
+        if (method === 'GET' && reqPath === '/api/v1/reels') {
+          return {
+            ffmpeg_ready: true,
+            speech_ready: true,
+            essentials_ready: true,
+            reels: reelsList,
+          }
+        }
+        if (
+          method === 'GET' &&
+          /^\/api\/v1\/reels\/(reel-new-1|reel-other-1|reel-orphan)$/.test(reqPath)
+        ) {
+          const id = reqPath.split('/').pop()!
+          const found = reelsList.find((r) => r.id === id)
+          if (found) return docFor(found)
+          throw new ApiError(404, 'not_found', "That reel isn't there any more.", null)
+        }
+        if (method === 'GET' && /^\/api\/v1\/reels\/[^/]+\/proxy$/.test(reqPath)) {
+          return { media: { rec: { from: 0, to: 60_000, w: 1920, h: 1080 } } }
+        }
+        if (method === 'GET' && /^\/api\/v1\/reels\/[^/]+\/thumbnail$/.test(reqPath)) {
+          return { image: 'data:image/svg+xml;utf8,thumb' }
+        }
+        if (method === 'GET' && /^\/api\/v1\/clips\/[^/]+$/.test(reqPath)) {
+          return {
+            duration_ms: 120_000,
+            width: 1920,
+            height: 1080,
+            has_audio: true,
+            has_video: true,
+          }
+        }
+        if (method === 'GET' && /^\/api\/v1\/clips\/[^/]+\/captions$/.test(reqPath)) {
+          return { cues: [] }
+        }
+        return request(...args)
+      }) as typeof client.request
+    }
+
+    function RouteHost() {
+      const r = useRoute()
+      if (r.name === 'studio') return <Studio section={r.section} />
+      if (r.name === 'reels') {
+        return <Reels id={r.id} {...(r.resources ? { resources: true } : {})} />
+      }
+      return null
+    }
+
+    // 1. Direct address `#/reels/reel-other-1` -> Back goes to `Stream 2026-11-20 20-00.mkv`, not default `Stream 2026-11-24 20-00.mkv`.
+    location.hash = '#/reels/reel-other-1'
+    await mount({}, installHandlers, <RouteHost />)
+    await waitFor(() => !!q('[data-editor-shell]'), 'editor opens for reel-other-1')
+    await click(button(document.body, 'Back to reels'))
+    await waitFor(() => current() === 'reel-other-1', 'back lands on reel-other-1')
+    expect(location.hash).toBe('#/reels')
+    expect(q<HTMLSelectElement>('select[aria-label="Recording"]')!.value).toBe(
+      'Stream 2026-11-20 20-00.mkv',
+    )
+
+    // 2. Previously viewed default recording + Clip window "Open in editor" -> Back still goes to reel's own recording,
+    //    while normal browser Back from `#/studio/clips` still returns to Clips.
+    await act(async () => {
+      const sel = q<HTMLSelectElement>('select[aria-label="Recording"]')!
+      sel.value = 'Stream 2026-11-24 20-00.mkv'
+      sel.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await waitFor(() => current() === 'reel-new-1', 'default recording selected')
+
+    await act(async () => {
+      location.hash = '#/studio/clips'
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    await waitFor(() => !!button(document.body, /Finished Old/), 'clips list renders')
+    await click(button(document.body, /Finished Old/))
+    await waitFor(() => !!button(document.body, 'Open in editor'), 'clip dialog opens')
+    await click(button(document.body, 'Open in editor'))
+    await waitFor(() => !!q('[data-editor-shell]'), 'editor opens from clip window')
+    expect(location.hash).toBe('#/reels/reel-other-1')
+
+    // Browser Back returns cleanly to `#/studio/clips`.
+    await act(async () => {
+      location.hash = '#/studio/clips'
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    await waitFor(
+      () => !!button(document.body, /Finished Old/),
+      'browser back returns to clips list',
+    )
+
+    // Opening from clip window again and clicking editor Back lands on reel-other-1's recording, not Stream 2026-11-24.
+    await click(button(document.body, /Finished Old/))
+    await waitFor(() => !!button(document.body, 'Open in editor'), 'clip dialog opens again')
+    await click(button(document.body, 'Open in editor'))
+    await waitFor(() => !!q('[data-editor-shell]'), 'editor opens again')
+    await click(button(document.body, 'Back to reels'))
+    await waitFor(() => current() === 'reel-other-1', 'editor Back lands on reel-other-1')
+    expect(q<HTMLSelectElement>('select[aria-label="Recording"]')!.value).toBe(
+      'Stream 2026-11-20 20-00.mkv',
+    )
+
+    // 3. When that recording is gone (reel deleted / source missing), Back goes to the Reels start page (default recording).
+    await act(async () => {
+      location.hash = '#/reels/reel-other-1'
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    await waitFor(() => !!q('[data-editor-shell]'), 'editor opens before deletion')
+    clipsList = clipsList.filter((c) => c.id !== 'Stream 2026-11-20 20-00.mkv')
+    reelsList = reelsList.filter((r) => r.id !== 'reel-other-1')
+    await click(button(document.body, 'Back to reels'))
+    await waitFor(
+      () => current() === 'reel-new-1',
+      'falls back to Reels start page when recording is gone',
+    )
+    expect(q<HTMLSelectElement>('select[aria-label="Recording"]')!.value).toBe(
+      'Stream 2026-11-24 20-00.mkv',
+    )
+
+    // Also when opening a standalone/no-source reel (or missing reel), Back clears any prior place and goes to Reels start page.
+    await act(async () => {
+      location.hash = '#/reels/reel-orphan'
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    await waitFor(() => !!q('[data-editor-shell]'), 'editor opens orphan reel')
+    await click(button(document.body, 'Back to reels'))
+    await waitFor(() => current() === 'reel-new-1', 'orphan reel Back goes to Reels start page')
+    expect(q<HTMLSelectElement>('select[aria-label="Recording"]')!.value).toBe(
+      'Stream 2026-11-24 20-00.mkv',
+    )
+
+    // Missing (404) reel -> Reels button clears place and lands on Reels start page.
+    await act(async () => {
+      location.hash = '#/reels/reel-missing'
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    await waitFor(() => !!q('[data-editor-error]'), 'editor error shows for missing reel')
+    await click(button(q('[data-editor-error]')!, 'Reels'))
+    await waitFor(() => current() === 'reel-new-1', 'missing reel Back goes to Reels start page')
+    expect(location.hash).toBe('#/reels')
+    expect(q<HTMLSelectElement>('select[aria-label="Recording"]')!.value).toBe(
+      'Stream 2026-11-24 20-00.mkv',
+    )
+  })
 })

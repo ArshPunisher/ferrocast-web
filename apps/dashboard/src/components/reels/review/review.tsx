@@ -60,6 +60,7 @@ import {
   type PendingWordEntry,
 } from './pending-words'
 import { Preview, createClock, type ReelClock } from './player-slot'
+import { rememberPlace, reviewPlace } from './place'
 import { Queue, QueueSkeleton, cachedThumb, loadThumb } from './queue'
 import { useDocs } from './use-docs'
 import { useJobs } from './use-jobs'
@@ -68,13 +69,7 @@ import './review.css'
 
 const FULL_HD: SourceSize = { w: 1920, h: 1080 }
 
-/** Kept while the editor is open, so coming back lands on the same moment. */
-const memory: { recording: string | null; reel: string | null } = { recording: null, reel: null }
-
-export function forgetPlace() {
-  memory.recording = null
-  memory.reel = null
-}
+export { forgetPlace } from './place'
 
 interface Step {
   id: string
@@ -135,10 +130,10 @@ export function Review() {
     typeof location === 'undefined' ? null : addressReelId(location.hash),
   )
   const [picked, setPicked] = useState<string | null>(() =>
-    addressedReel ? null : memory.recording,
+    addressedReel ? null : reviewPlace.recording,
   )
   const [chosen, setChosen] = useState<string | null | undefined>(
-    () => addressedReel ?? memory.reel ?? undefined,
+    () => addressedReel ?? reviewPlace.reel ?? undefined,
   )
   useEffect(() => {
     const onHash = () => {
@@ -181,8 +176,7 @@ export function Review() {
   const loading = (!data && !overview.error) || (!library.data && !library.error)
   useEffect(() => {
     if (loading) return
-    memory.recording = recording
-    memory.reel = currentId
+    rememberPlace(recording, currentId)
   }, [loading, recording, currentId])
 
   const openDoc = docs.open

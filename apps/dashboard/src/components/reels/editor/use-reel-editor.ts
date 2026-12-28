@@ -31,6 +31,7 @@ import {
   subscribePendingWords,
 } from '../review/pending-words'
 import { covered, useProxies } from '../review/use-proxies'
+import { forgetPlace, rememberPlace } from '../review/place'
 import type { EditorContext } from './context'
 import { setCaptionsProps } from './ops'
 import { usePacks } from './use-packs'
@@ -63,6 +64,7 @@ export function useReelEditor(reelId: string) {
 
   const storeRef = useRef<ReelStore | null>(null)
   storeRef.current = store
+  const reelMetaRef = useRef<{ id: string; clip: string | null } | null>(null)
   const openTokenRef = useRef<{ alive: boolean } | null>(null)
   const [wordsJobId, setWordsJobId] = useState<string | null>(null)
   const [wordsError, setWordsError] = useState<string | null>(null)
@@ -164,12 +166,14 @@ export function useReelEditor(reelId: string) {
     if (openTokenRef.current) openTokenRef.current.alive = false
     const token = { alive: true }
     openTokenRef.current = token
+    reelMetaRef.current = null
     setLoading(true)
     setLoadError(null)
     api
       .open(reelId)
       .then((reel: Reel) => {
         if (!token.alive) return
+        reelMetaRef.current = { id: reel.id, clip: reel.source?.clip ?? null }
         const created = createReelStore({
           id: reelId,
           doc: reel.doc,
@@ -194,7 +198,10 @@ export function useReelEditor(reelId: string) {
           .catch(() => {})
       })
       .catch((e: unknown) => {
-        if (token.alive) setLoadError(e)
+        if (token.alive) {
+          reelMetaRef.current = null
+          setLoadError(e)
+        }
       })
       .finally(() => {
         if (token.alive) setLoading(false)
@@ -284,6 +291,9 @@ export function useReelEditor(reelId: string) {
         return
       }
     }
+    const meta = reelMetaRef.current
+    if (meta?.clip) rememberPlace(meta.clip, meta.id)
+    else forgetPlace()
     go({ name: 'reels' })
   }, [clock, say])
 
