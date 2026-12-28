@@ -1989,6 +1989,9 @@ export type LiveFrame =
     }
   /** Paid menu open request count, sent on every status/refund change. */
   | { v: 1; type: 'tip_requests'; data: { open_count: number } }
+  /** Producer Seat, on the streamer's own dashboard. */
+  | { v: 1; type: 'producer_seat'; data: import('./producer-seat').ProducerSeatView }
+  | { v: 1; type: 'producer_cue'; data: { cue: string; at: number } }
   /** Studio: the "Don't miss" lane, markers, counters, the show, OBS health, BRB. */
   | import('./studio').StudioFrame
 

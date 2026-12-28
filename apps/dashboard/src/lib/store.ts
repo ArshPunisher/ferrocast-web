@@ -6,10 +6,12 @@ import {
   LiveConnection,
   REMOTE_CLOSE,
   isAlertable,
+  producerCueText,
   tameText,
   tipMenuApi,
   tipMenuRequestTitle,
   type CloudModeration,
+  type ProducerSeatView,
   type ChatHighlight,
   type ConnectionState,
   type Connectors,
@@ -135,6 +137,11 @@ interface LiveStore {
   /** A GET's answer; ignored when an `update` frame arrived after `framesAtStart`. */
   setUpdate: (u: UpdateInfo, framesAtStart?: number) => void
   setUpdateLoadError: (e: unknown) => void
+  /** Producer Seat: the link, who is in and what's hidden from them; null until it's read. */
+  producerSeat: ProducerSeatView | null
+  /** Changes to it so far: a GET that started before a newer one is dropped. */
+  producerSeatFrames: number
+  setProducerSeat: (v: ProducerSeatView | null, framesAtStart?: number) => void
   /** Open Paid Menu request count (live via `tip_requests`; seeded at connect with `limit=1`). */
   tipRequests: number
   /** `tip_requests` frames seen so far (guards initial HTTP read from racing newer frames). */
@@ -375,6 +382,13 @@ export const useLive = create<LiveStore>((set, get) => ({
     set({ update, updateLoadError: null })
   },
   setUpdateLoadError: (updateLoadError) => set({ updateLoadError }),
+  producerSeat: null,
+  producerSeatFrames: 0,
+  setProducerSeat: (producerSeat, framesAtStart) => {
+    if (framesAtStart !== undefined && get().producerSeatFrames !== framesAtStart) return
+    // Counts like a message: a read that started before this one is older than it.
+    set((s) => ({ producerSeat, producerSeatFrames: s.producerSeatFrames + 1 }))
+  },
   tipRequests: 0,
   tipRequestsFrames: 0,
   tipRequestsPendingOpen: false,
@@ -396,7 +410,15 @@ export const useLive = create<LiveStore>((set, get) => ({
       if (askedAt !== undefined && askedAt < s.goliveFrameAt) return s
       return { goliveView: view, goliveViewAt: Date.now() }
     }),
-  setConn: (conn) => set({ conn, remote: conn.remote ?? null }),
+  setConn: (conn) =>
+    set((s) => ({
+      conn,
+      remote: conn.remote ?? null,
+      // Another engine's seat (its link, its hidden scenes) is never shown or saved to this one.
+      ...(s.conn && s.conn.client !== conn.client
+        ? { producerSeat: null, producerSeatFrames: s.producerSeatFrames + 1 }
+        : null),
+    })),
   setStatus: (status) =>
     set((s) => ({
       status,
@@ -477,6 +499,9 @@ export const useLive = create<LiveStore>((set, get) => ({
     let chatHighlight = s.chatHighlight
     let update = s.update
     let updateFrames = s.updateFrames
+    let producerSeat = s.producerSeat
+    let producerSeatFrames = s.producerSeatFrames
+    let producerCue: string | null = null
     let tipRequests = s.tipRequests
     let tipRequestsFrames = s.tipRequestsFrames
     let tipRequestsIncreased = false
@@ -658,6 +683,13 @@ export const useLive = create<LiveStore>((set, get) => ({
           update = f.data
           updateFrames += 1
           break
+        case 'producer_seat':
+          producerSeat = f.data
+          producerSeatFrames += 1
+          break
+        case 'producer_cue':
+          producerCue = producerCueText(f.data.cue) ?? producerCue
+          break
         case 'tip_requests':
           if (f.data.open_count > tipRequests) tipRequestsIncreased = true
           tipRequests = f.data.open_count
@@ -722,6 +754,8 @@ export const useLive = create<LiveStore>((set, get) => ({
       chatHighlight,
       update,
       updateFrames,
+      producerSeat,
+      producerSeatFrames,
       tipRequests,
       tipRequestsFrames,
       chatters,
@@ -729,6 +763,27 @@ export const useLive = create<LiveStore>((set, get) => ({
       goliveFrameAt,
       remote,
     })
+    // Said wherever the streamer is in the dashboard: who came in, and what they want known.
+    const seated = producerSeat?.person ?? null
+    const producer = seated ? tameText(seated.name) || 'Producer' : null
+    // Before the seat was ever read, only someone who came in just now is news.
+    const news = s.producerSeat
+      ? seated?.joined_at !== s.producerSeat.person?.joined_at
+      : seated !== null && Date.now() - seated.joined_at < 60_000
+    if (producer && news && producerSeat !== s.producerSeat)
+      toast({
+        tone: 'ok',
+        message:
+          producer === 'Producer' ? 'Your producer joined.' : `${producer} joined as producer.`,
+        key: 'producer-in',
+      })
+    if (producerCue)
+      toast({
+        tone: 'info',
+        message: `${producer ?? 'Producer'}: ${producerCue}`,
+        key: 'producer-cue',
+        duration: 12_000,
+      })
     const clientRef = s.conn?.client
     if (
       tipRequestsIncreased &&

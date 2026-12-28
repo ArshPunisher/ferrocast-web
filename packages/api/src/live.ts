@@ -44,6 +44,9 @@ const LIVE_TYPES = new Set([
   'links',
   // Paid menu open request count.
   'tip_requests',
+  // Producer Seat: who is in it, and what they want the streamer to know.
+  'producer_seat',
+  'producer_cue',
 ])
 
 const UPDATE_PHASES = new Set(['idle', 'downloading', 'installing', 'ready', 'failed'])
@@ -143,6 +146,25 @@ export function parseLiveFrame(raw: unknown): LiveFrame | null {
     if (typeof d.open_count !== 'number' || !Number.isInteger(d.open_count) || d.open_count < 0)
       return null
   }
+  if (f.type === 'producer_seat') {
+    const p = d.private as Record<string, unknown> | null | undefined
+    if (typeof p !== 'object' || p === null) return null
+    const names = (v: unknown) => Array.isArray(v) && v.every((n) => typeof n === 'string')
+    if (!names(p.scenes) || !names(p.sounds)) return null
+    const person = d.person as Record<string, unknown> | null
+    if (
+      person !== null &&
+      (typeof person?.name !== 'string' ||
+        typeof person.joined_at !== 'number' ||
+        typeof person.watching !== 'boolean')
+    )
+      return null
+    const link = d.link as Record<string, unknown> | null
+    if (link !== null && (typeof link?.url !== 'string' || typeof link.expires_at !== 'number'))
+      return null
+  }
+  if (f.type === 'producer_cue' && (typeof d.cue !== 'string' || typeof d.at !== 'number'))
+    return null
   return f as LiveFrame
 }
 

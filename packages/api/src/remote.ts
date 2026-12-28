@@ -238,6 +238,9 @@ export const OWNER_DENIED: readonly Rule[] = [
   ['PUT', '/tips'],
   ['DELETE', '/tips'],
   ['PUT', '/tips/menu'],
+  // The producer seat is given, taken back and used by nobody's phone.
+  ['*', '/producer'],
+  ['*', '/producer/**'],
   ['*', '/discord'],
   ['*', '/discord/**'],
   ['PUT', '/obs'],

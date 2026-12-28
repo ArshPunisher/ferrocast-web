@@ -137,6 +137,7 @@ import { DemoWeeklyEmail, type DemoWeeklyEmailState } from './features/weekly-em
 import { DemoAutoReplies } from './features/autoreplies'
 import { DemoApiKeys } from './features/api-keys'
 import { DemoRemote } from './features/remote'
+import { DemoProducerSeat } from './features/producer-seat'
 import {
   pcOfflineError,
   remoteAllowed,
@@ -572,6 +573,14 @@ export class DemoEngine {
   /** Pro "Dashboard anywhere": devices, links, the audit (Settings on the PC). */
   readonly remoteDevices = new DemoRemote(
     () => this.pro.route('GET', ['pro'], undefined) as ProView,
+  )
+  /** Pro Producer Seat: the link, who is in, and what they never see. */
+  readonly producerSeat = new DemoProducerSeat(
+    () => this.pro.route('GET', ['pro'], undefined) as ProView,
+    {
+      broadcastLive: (frame) => this.broadcastLive(frame),
+      later: (fn, ms) => this.host.later(fn, ms),
+    },
   )
   /** Scoped local API keys & audit log (Settings › Advanced). */
   readonly apiKeys = new DemoApiKeys()
@@ -2173,6 +2182,7 @@ export class DemoEngine {
       this.autoReplies,
       this.ttsVoices,
       this.remoteDevices,
+      this.producerSeat,
       this.apiKeys,
       this.weeklyEmail,
       this.tipDomain,

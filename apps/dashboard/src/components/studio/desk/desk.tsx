@@ -110,6 +110,7 @@ import { SourcePanel } from './source-panel'
 import { useCountdownLeft, useEndingLeft } from './ending'
 import { OnAirButton } from './onair'
 import { OopsButton } from './oops'
+import { ProducerSeat } from './producer-seat'
 import { LibraryBar } from './library'
 import { useContextMenu } from './menu'
 import { clock, streamTime } from './stats-panel'
@@ -1377,6 +1378,7 @@ export function ControlBar({
               <GearSix size={16} />
             </button>
             <LayoutMenu onStatus={onStatus} />
+            <ProducerSeat className={TOOL} />
             <button
               type="button"
               aria-label="Replay buffer, virtual camera and NDI"
