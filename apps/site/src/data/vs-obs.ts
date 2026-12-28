@@ -75,7 +75,7 @@ export const VS_OBS: DocPage = {
           [
             'Screen capture on Linux',
             'PipeWire capture, which suits Wayland.',
-            'X11 capture. On Wayland it sees only apps that run through XWayland.',
+            'X11 capture of displays. On Wayland, a screen or window through PipeWire.',
           ],
         ],
       },
@@ -98,7 +98,7 @@ export const VS_OBS: DocPage = {
       bullets: [
         '**Plugins.** OBS describes its API as enabling plugins and scripts, and a large catalogue has grown around it. Ferrocast has its own plugin kinds and does not load OBS plugins, on purpose, because OBS plugins have full access to the computer.',
         '**Track record.** OBS Studio has more than 80,000 stars on GitHub and years of use by streamers of every size. Ferrocast is much newer.',
-        '**Linux screen capture.** OBS has a PipeWire capture plugin, which is the better route on Wayland today. Ferrocast captures displays through X11.',
+        '**Linux screen capture.** OBS has captured Linux screens for years, also single windows on X11. Ferrocast does both X11 and Wayland, but its Wayland capture is new and single windows need Wayland.',
         '**Help from other people.** Most tutorials, forum answers and community help for streaming software are written for OBS.',
       ],
     },
