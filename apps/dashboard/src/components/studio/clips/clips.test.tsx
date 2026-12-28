@@ -568,6 +568,150 @@ describe('the Clips tab', () => {
     expect(byLabel<HTMLTextAreaElement>('Caption 1 words')?.value).toBe('my own words')
   })
 
+  it('captions Design A: stable scrollbar gutter, speaking highlight + scrollIntoView, click seek, Enter split, Backspace join, find, undo', async () => {
+    const css = fs.readFileSync(path.join(__dirname, 'clip-dialog.css'), 'utf8')
+    expect(css).toMatch(/\.cw-pn\s*\{[\s\S]*scrollbar-gutter:\s*stable;/)
+    expect(css).toMatch(
+      /\.cw-cap-item:hover\s+\.cw-cap-del[\s\S]*\.cw-cap-item:focus-within\s+\.cw-cap-del/,
+    )
+
+    const cues = [
+      { start_ms: 0, end_ms: 2500, text: 'Hello world' },
+      { start_ms: 2500, end_ms: 5000, text: 'Second line here' },
+      { start_ms: 5000, end_ms: 8000, text: 'Final line' },
+    ]
+    const overview: ClipsOverview = {
+      folder: '/Movies/Ferrocast',
+      ffmpeg_ready: true,
+      youtube_connected: true,
+      clips: [
+        {
+          id: 'A.mp4',
+          name: 'A',
+          kind: 'replay',
+          ext: 'mp4',
+          size: 2048,
+          modified: Date.now() - 60_000,
+          has_captions: true,
+        },
+      ],
+    }
+    const client = {
+      request: vi.fn(async (m: string, p: string) => {
+        if (p.includes('/jobs')) return { jobs: [] }
+        if (p.endsWith('/thumbnail')) return { image: 'data:image/svg+xml;utf8,x' }
+        if (p.endsWith('/captions') && m === 'GET') return { cues }
+        if (p.endsWith('/probe')) {
+          return { duration_ms: 10000, width: 640, height: 360, has_audio: true, has_video: true }
+        }
+        return overview
+      }),
+      clipFileUrl: () => '/api/v1/clips/A.mp4/file',
+    }
+    await mountWith(client)
+    await settle()
+    await click(openBtn('A'))
+    await settle()
+    await choose('Captions')
+    await settle()
+
+    // Scroll into view + mark speaking row when video time updates into cue 2.
+    const origScroll = Element.prototype.scrollIntoView
+    const scrollSpy = vi.fn()
+    Element.prototype.scrollIntoView = scrollSpy
+    try {
+      const video = q<HTMLVideoElement>('video')!
+      Object.defineProperty(video, 'duration', { value: 10, configurable: true })
+      Object.defineProperty(video, 'currentTime', {
+        value: 3.2,
+        writable: true,
+        configurable: true,
+      })
+      await act(async () => {
+        video.dispatchEvent(new Event('loadedmetadata'))
+        video.dispatchEvent(new Event('timeupdate'))
+      })
+      const rows = () => [
+        ...document.querySelectorAll<HTMLLIElement>('ol[aria-label="Captions"] li'),
+      ]
+      expect(rows()[1]!.getAttribute('aria-current')).toBe('time')
+      expect(rows()[1]!.className).toContain('is-speaking')
+      expect(scrollSpy).toHaveBeenCalled()
+
+      // Click on row 3 seeks video there.
+      await click(rows()[2]!)
+      expect(video.currentTime).toBeCloseTo(5.0, 1)
+    } finally {
+      Element.prototype.scrollIntoView = origScroll
+    }
+
+    // Enter splits line 1 at cursor position 5 ("Hello" | " world").
+    const ta1 = byLabel<HTMLTextAreaElement>('Caption 1 words')!
+    ta1.focus()
+    ta1.setSelectionRange(5, 5)
+    // Not the Enter that ends a word on a Hindi or Japanese keyboard.
+    await act(async () => {
+      ta1.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }),
+      )
+    })
+    expect(document.querySelectorAll('ol[aria-label="Captions"] li').length).toBe(3)
+    await act(async () => {
+      ta1.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      )
+    })
+    await settle()
+    expect(document.querySelectorAll('ol[aria-label="Captions"] li').length).toBe(4)
+    expect(byLabel<HTMLTextAreaElement>('Caption 1 words')?.value).toBe('Hello')
+    expect(byLabel<HTMLTextAreaElement>('Caption 2 words')?.value).toBe('world')
+
+    // Undo restores the split back to 3 lines.
+    const undoBtn = byLabel<HTMLButtonElement>('Undo captions')!
+    expect(undoBtn.disabled).toBe(false)
+    await click(undoBtn)
+    await settle()
+    expect(document.querySelectorAll('ol[aria-label="Captions"] li').length).toBe(3)
+    expect(byLabel<HTMLTextAreaElement>('Caption 1 words')?.value).toBe('Hello world')
+
+    // Enter at the end of a line adds one that doesn't run over the next.
+    const end = byLabel<HTMLTextAreaElement>('Caption 1 words')!
+    end.setSelectionRange(end.value.length, end.value.length)
+    await act(async () => {
+      end.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      )
+    })
+    await settle()
+    expect(byLabel<HTMLInputElement>('Caption 2 starts')?.value).toBe('0:01.500')
+    expect(byLabel<HTMLInputElement>('Caption 2 ends')?.value).toBe('0:02.500')
+    await click(byLabel<HTMLButtonElement>('Undo captions')!)
+    await settle()
+
+    // Backspace at start of line 2 joins it onto line 1.
+    const ta2 = byLabel<HTMLTextAreaElement>('Caption 2 words')!
+    ta2.focus()
+    ta2.setSelectionRange(0, 0)
+    await act(async () => {
+      ta2.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }),
+      )
+    })
+    await settle()
+    expect(document.querySelectorAll('ol[aria-label="Captions"] li').length).toBe(2)
+    expect(byLabel<HTMLTextAreaElement>('Caption 1 words')?.value).toBe(
+      'Hello world Second line here',
+    )
+
+    // Find filters visible lines, reports match count, and Clear find restores all lines.
+    const find = byLabel<HTMLInputElement>('Find captions')!
+    await type(find, 'Final')
+    expect(document.querySelectorAll('ol[aria-label="Captions"] li').length).toBe(1)
+    expect(q('[data-testid="captions-match-count"]')?.textContent).toBe('1')
+    await click(byLabel('Clear find'))
+    expect(document.querySelectorAll('ol[aria-label="Captions"] li').length).toBe(2)
+  })
+
   it('header rename validates, Escape reverts without closing, and Details handles Show in folder and Trash in place', async () => {
     await mountDemo()
     await settle()

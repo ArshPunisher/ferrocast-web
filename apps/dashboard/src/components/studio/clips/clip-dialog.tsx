@@ -3,6 +3,7 @@
 // and always-visible bottom trim strip with filmstrip frames, range sliders, and Save trimmed.
 
 import {
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -173,6 +174,17 @@ export function ClipDialog({
   const openingEditorRef = useRef(false)
   const [editorErr, setEditorErr] = useState<string | null>(null)
 
+  const timeListeners = useRef(new Set<(ms: number) => void>())
+  const subscribeTime = useCallback((fn: (ms: number) => void) => {
+    timeListeners.current.add(fn)
+    return () => {
+      timeListeners.current.delete(fn)
+    }
+  }, [])
+  const emitTime = (ms: number) => {
+    for (const fn of timeListeners.current) fn(ms)
+  }
+
   const playhead = () => {
     const v = video.current
     return v && playable && ready && Number.isFinite(v.currentTime) ? v.currentTime * 1000 : null
@@ -189,6 +201,7 @@ export function ClipDialog({
     }
     placeRef.current = Math.max(0, ms / 1000)
     trimRef.current?.setPlayheadMs(ms)
+    emitTime(ms)
   }
 
   const loopBoundsSec = () => {
@@ -231,6 +244,7 @@ export function ClipDialog({
           }
         }
         trimRef.current?.setPlayheadMs(v.currentTime * 1000)
+        emitTime(v.currentTime * 1000)
       }
       raf = requestAnimationFrame(tick)
     }
@@ -508,6 +522,7 @@ export function ClipDialog({
                       setReady(true)
                       if (v) {
                         if (placeRef.current > 0) v.currentTime = placeRef.current
+                        emitTime(v.currentTime * 1000)
                         setVideoMeta({
                           durationMs:
                             Number.isFinite(v.duration) && v.duration > 0
@@ -535,6 +550,7 @@ export function ClipDialog({
                         }
                       }
                       trimRef.current?.setPlayheadMs(v.currentTime * 1000)
+                      emitTime(v.currentTime * 1000)
                     }}
                     onEnded={() => {
                       const v = video.current
@@ -637,6 +653,7 @@ export function ClipDialog({
                 clip={clip}
                 jobs={jobs}
                 playhead={playhead}
+                subscribeTime={subscribeTime}
                 ffmpegReady={ffmpegReady}
                 onStarted={onJobStarted}
                 onChanged={onChanged}
