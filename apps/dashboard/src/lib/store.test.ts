@@ -863,6 +863,13 @@ describe('tipRequests in live store', () => {
     ).resolves.toBe(true)
     expect(useLive.getState().tipRequests).toBe(0)
 
+    // So is an answer without the list.
+    const oddClient = { ...baseClient, request: vi.fn().mockResolvedValue({}) }
+    await expect(
+      loadFull({ mode: 'local', socket: () => null, client: oddClient } as never),
+    ).resolves.toBe(true)
+    expect(useLive.getState().tipRequests).toBe(0)
+
     // Never asks in cloud mode or on mod role.
     reqUrls.length = 0
     await loadFull({

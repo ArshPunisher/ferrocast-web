@@ -886,6 +886,17 @@ export const useLive = create<LiveStore>((set, get) => ({
 }))
 
 let live: LiveConnection | null = null
+/**
+ * The open Paid Menu requests' count and the newest one, or null when they can't be read:
+ * this small extra must never keep the dashboard from opening.
+ */
+async function newestTipRequests(client: Connection['client']) {
+  const page = await tipMenuApi(client)
+    .requests({ limit: 1 })
+    .catch(() => null)
+  return Array.isArray(page?.requests) ? page : null
+}
+
 /** Set when a phone's PC comes back while it showed the limited dashboard (see `resync`). */
 let fullReload = false
 
@@ -918,11 +929,7 @@ export async function loadFull(conn: Connection): Promise<boolean> {
     conn.client.sessionStats().catch(() => null),
     canLinksLabels ? (conn.client.links?.().catch(() => null) ?? Promise.resolve(null)) : null,
     canLinksLabels ? (conn.client.labels?.().catch(() => null) ?? Promise.resolve(null)) : null,
-    canTipRequests
-      ? tipMenuApi(conn.client)
-          .requests({ limit: 1 })
-          .catch(() => null)
-      : null,
+    canTipRequests ? newestTipRequests(conn.client) : null,
   ])
   live.seed({ chat, events: page.events })
   if (queue) live.setQueue(queue)
@@ -986,11 +993,7 @@ async function resync(): Promise<void> {
       typeof conn.client.sessionStats === 'function'
         ? conn.client.sessionStats().catch(() => null)
         : Promise.resolve(null),
-      canTipReq
-        ? tipMenuApi(conn.client)
-            .requests({ limit: 1 })
-            .catch(() => null)
-        : null,
+      canTipReq ? newestTipRequests(conn.client) : null,
       canSponsors
         ? sponsorsApi(conn.client)
             .list()
