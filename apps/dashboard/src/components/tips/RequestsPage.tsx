@@ -10,6 +10,7 @@ import {
   tipMenuRequestTitle,
   type TipRequest,
   type TipRequestRefundState,
+  type TipRequestsPage,
 } from '@ferrocast/api'
 import { Badge, Button, Skeleton, toast } from '@ferrocast/ui'
 import { LoadError } from '../Panel'
@@ -52,6 +53,19 @@ function mergeRequests(prev: TipRequest[], next: TipRequest[]): TipRequest[] {
   return out
 }
 
+/** A list answer with the changes still on their way laid over it, the open count too. */
+function withChanges(page: TipRequestsPage, changing: Map<string, TipRequest>): TipRequestsPage {
+  if (changing.size === 0) return page
+  let open_count = page.open_count
+  const requests = page.requests.map((r) => {
+    const to = changing.get(requestKey(r))
+    if (!to || to.state === r.state) return r
+    open_count += to.state === 'open' ? 1 : -1
+    return to
+  })
+  return { ...page, requests, open_count: Math.max(0, open_count) }
+}
+
 function mergeFreshOverLater(fresh: TipRequest[], existing: TipRequest[]): TipRequest[] {
   const freshKeys = new Set(fresh.map(requestKey))
   const tail = existing.filter((r) => !freshKeys.has(requestKey(r)))
@@ -87,7 +101,12 @@ export function RequestsPage({ onHasAny }: { onHasAny?: (hasAny: boolean) => voi
   const sentinelRef = useRef<HTMLDivElement>(null)
   const loadedCountRef = useRef(0)
   const openCountRef = useRef(0)
-  const loadingMoreRef = useRef(false)
+  /** The "Load more" under way: only the one that set it may clear it. */
+  const loadingMoreRef = useRef<object | null>(null)
+  /** Rows on their way to Done or back: laid over whatever a list answer says meanwhile. */
+  const changingRef = useRef(new Map<string, TipRequest>())
+  /** List calls under way. */
+  const listReadsRef = useRef(0)
   const reqSeqRef = useRef(0)
   const listGenRef = useRef(0)
   const loadMoreVersionRef = useRef(0)
@@ -132,9 +151,11 @@ export function RequestsPage({ onHasAny }: { onHasAny?: (hasAny: boolean) => voi
         ? Math.min(Math.max(loadedCountRef.current, PAGE_LIMIT), MAX_FETCH_LIMIT)
         : PAGE_LIMIT
 
+      listReadsRef.current += 1
       try {
-        const page = await tipMenuApi(client).requests({ limit })
+        const answer = await tipMenuApi(client).requests({ limit })
         if (!mountedRef.current || seq !== reqSeqRef.current) return
+        const page = withChanges(answer, changingRef.current)
         if (silent && loadMoreVersionRef.current !== startLoadMoreVer) {
           // A loadMore page finished while this refresh was in flight with a smaller limit; re-sync with full count.
           void fetchInitial(true)
@@ -161,6 +182,8 @@ export function RequestsPage({ onHasAny }: { onHasAny?: (hasAny: boolean) => voi
           setError(err)
           setLoaded(false)
         }
+      } finally {
+        listReadsRef.current -= 1
       }
     },
     [client],
@@ -169,7 +192,8 @@ export function RequestsPage({ onHasAny }: { onHasAny?: (hasAny: boolean) => voi
   useEffect(() => {
     const seq = ++reqSeqRef.current
     listGenRef.current += 1
-    loadingMoreRef.current = false
+    loadingMoreRef.current = null
+    changingRef.current.clear()
     setLoadingMore(false)
     setLoadMoreFailed(false)
     setLoaded(false)
@@ -221,12 +245,15 @@ export function RequestsPage({ onHasAny }: { onHasAny?: (hasAny: boolean) => voi
     if (!nextCursor || loadingMoreRef.current) return
     const gen = listGenRef.current
     const trFrames = useLive.getState().tipRequestsFrames
-    loadingMoreRef.current = true
+    const mine = {}
+    loadingMoreRef.current = mine
+    listReadsRef.current += 1
     setLoadingMore(true)
     setLoadMoreFailed(false)
     try {
-      const page = await tipMenuApi(client).requests({ limit: PAGE_LIMIT, cursor: nextCursor })
+      const answer = await tipMenuApi(client).requests({ limit: PAGE_LIMIT, cursor: nextCursor })
       if (!mountedRef.current || gen !== listGenRef.current) return
+      const page = withChanges(answer, changingRef.current)
       loadMoreVersionRef.current += 1
       setListState((prev) => ({
         rows: mergeRequests(prev.rows, page.requests),
@@ -242,8 +269,11 @@ export function RequestsPage({ onHasAny }: { onHasAny?: (hasAny: boolean) => voi
         message: describeError(err).message,
       })
     } finally {
-      loadingMoreRef.current = false
-      if (mountedRef.current) setLoadingMore(false)
+      listReadsRef.current -= 1
+      if (loadingMoreRef.current === mine) {
+        loadingMoreRef.current = null
+        if (mountedRef.current) setLoadingMore(false)
+      }
     }
   }, [client, nextCursor])
 
@@ -267,6 +297,64 @@ export function RequestsPage({ onHasAny }: { onHasAny?: (hasAny: boolean) => voi
     return () => obs.disconnect()
   }, [loadMore, observeSentinel])
 
+  /** Puts one row and the open count to what was just asked for, or back. */
+  const show = (row: TipRequest, count: 1 | -1) => {
+    // Another PC's list since then: its count is not this row's.
+    if (useLive.getState().conn?.client !== client) return
+    const open = Math.max(0, useLive.getState().tipRequests + count)
+    useLive.getState().setTipRequests(open)
+    if (!mountedRef.current) return
+    openCountRef.current = open
+    const key = requestKey(row)
+    setListState((prev) => ({
+      ...prev,
+      rows: prev.rows.map((r) => (requestKey(r) === key ? row : r)),
+    }))
+  }
+
+  /** Marks a row done or open again: at once here, then on the PC. Answers with the saved row. */
+  const change = async (from: TipRequest, to: TipRequest): Promise<TipRequest> => {
+    const key = requestKey(from)
+    const count = to.state === 'open' ? 1 : -1
+    changingRef.current.set(key, to)
+    show(to, count)
+    const api = tipMenuApi(client)
+    try {
+      const saved =
+        to.state === 'open'
+          ? await api.openRequest(from.provider, from.payment_id)
+          : await api.doneRequest(from.provider, from.payment_id)
+      if (mountedRef.current && useLive.getState().conn?.client === client)
+        setListState((prev) => ({
+          ...prev,
+          rows: prev.rows.map((r) => (requestKey(r) === key ? saved : r)),
+        }))
+      return saved
+    } catch (err) {
+      if (changingRef.current.get(key) === to) show(from, count === 1 ? -1 : 1)
+      throw err
+    } finally {
+      if (changingRef.current.get(key) === to) {
+        changingRef.current.delete(key)
+        // A list asked for before this finished may still say the old thing: a new one replaces it.
+        if (listReadsRef.current > 0 && mountedRef.current) void fetchInitial(true)
+      }
+    }
+  }
+
+  const undoDone = (saved: TipRequest) => {
+    if (useLive.getState().conn?.client !== client) return
+    const key = requestKey(saved)
+    if (mountedRef.current && document.activeElement === doneToggleRef.current)
+      pendingFocusRef.current = { kind: 'doneBtn', key }
+    suppressTipRequestToast(saved.provider, saved.payment_id)
+    change(saved, { ...saved, state: 'open', done_at: null }).catch((err) => {
+      if (mountedRef.current && document.activeElement === doneBtnRefs.current.get(key))
+        pendingFocusRef.current = { kind: 'doneToggle' }
+      toast({ tone: 'error', message: describeError(err).message })
+    })
+  }
+
   const handleMarkDone = async (row: TipRequest, openIdx: number) => {
     const key = requestKey(row)
     const remainingOpen = openRows.filter((r) => requestKey(r) !== key)
@@ -276,101 +364,23 @@ export function RequestsPage({ onHasAny }: { onHasAny?: (hasAny: boolean) => voi
       : ({ kind: 'doneToggle' } as const)
     pendingFocusRef.current = autoFocusTarget
 
-    const nextOpenCount = Math.max(0, openCountRef.current - 1)
-    openCountRef.current = nextOpenCount
-    const optimisticDone: TipRequest = { ...row, state: 'done', done_at: Date.now() }
-    setListState((prev) => ({
-      ...prev,
-      rows: prev.rows.map((r) => (requestKey(r) === key ? optimisticDone : r)),
-    }))
-    useLive.getState().setTipRequests(nextOpenCount)
-
     try {
-      const saved = await tipMenuApi(client).doneRequest(row.provider, row.payment_id)
+      const saved = await change(row, { ...row, state: 'done', done_at: Date.now() })
       if (!mountedRef.current) return
-      setListState((prev) => ({
-        ...prev,
-        rows: prev.rows.map((r) => (requestKey(r) === key ? saved : r)),
-      }))
       toast({
         tone: 'ok',
         message: `Done: ${tameText(tipMenuRequestTitle(saved))}`,
         key: `tip-req-done:${key}`,
-        action: {
-          label: 'Undo',
-          run: () => {
-            const curKey = requestKey(saved)
-            const nextCount = useLive.getState().tipRequests + 1
-            useLive.getState().setTipRequests(nextCount)
-            if (mountedRef.current) {
-              openCountRef.current = nextCount
-              if (document.activeElement === doneToggleRef.current) {
-                pendingFocusRef.current = { kind: 'doneBtn', key: curKey }
-              }
-              setListState((prev) => ({
-                ...prev,
-                rows: prev.rows.map((r) =>
-                  requestKey(r) === curKey ? { ...r, state: 'open', done_at: null } : r,
-                ),
-              }))
-            }
-            suppressTipRequestToast(saved.provider, saved.payment_id)
-            void tipMenuApi(client)
-              .openRequest(saved.provider, saved.payment_id)
-              .then((reopened) => {
-                if (!mountedRef.current) return
-                setListState((prev) => ({
-                  ...prev,
-                  rows: prev.rows.map((r) => (requestKey(r) === curKey ? reopened : r)),
-                }))
-              })
-              .catch((err) => {
-                const reverted = Math.max(0, useLive.getState().tipRequests - 1)
-                useLive.getState().setTipRequests(reverted)
-                if (mountedRef.current) {
-                  openCountRef.current = reverted
-                  if (document.activeElement === doneBtnRefs.current.get(curKey)) {
-                    pendingFocusRef.current = { kind: 'doneToggle' }
-                  }
-                  setListState((prev) => ({
-                    ...prev,
-                    rows: prev.rows.map((r) => (requestKey(r) === curKey ? saved : r)),
-                  }))
-                }
-                toast({
-                  tone: 'error',
-                  message: describeError(err).message,
-                })
-              })
-          },
-        },
+        action: { label: 'Undo', run: () => undoDone(saved) },
       })
     } catch (err) {
-      if (!mountedRef.current) {
-        useLive.getState().setTipRequests(useLive.getState().tipRequests + 1)
-        toast({
-          tone: 'error',
-          message: describeError(err).message,
-        })
-        return
-      }
-      openCountRef.current = openCountRef.current + 1
-      useLive.getState().setTipRequests(openCountRef.current)
       const movedFocusEl =
         autoFocusTarget.kind === 'doneToggle'
           ? doneToggleRef.current
           : doneBtnRefs.current.get(autoFocusTarget.key)
-      if (movedFocusEl && document.activeElement === movedFocusEl) {
+      if (mountedRef.current && movedFocusEl && document.activeElement === movedFocusEl)
         pendingFocusRef.current = { kind: 'doneBtn', key }
-      }
-      setListState((prev) => ({
-        ...prev,
-        rows: prev.rows.map((r) => (requestKey(r) === key ? row : r)),
-      }))
-      toast({
-        tone: 'error',
-        message: describeError(err).message,
-      })
+      toast({ tone: 'error', message: describeError(err).message })
     }
   }
 

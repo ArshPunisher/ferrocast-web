@@ -198,6 +198,7 @@ export function createMenuQueue(
     onProRequired: () => {
       if (!disposed) page.onProRequired?.()
     },
+    onLateError: (err) => page.onLateError?.(err),
     onDismissToasts: (keys) => page.onDismissToasts?.(keys),
   }
   let keySeq = 1
@@ -231,6 +232,8 @@ export function createMenuQueue(
   let confirmed: MenuSnapshot = rowsFromView(initialView)
   let optimistic: MenuSnapshot = confirmed
   let inFlight = false
+  /** What the running save carries: until it answers, that is what the server will have. */
+  let sending: MenuSnapshot | null = null
   let pending = false
   let dragging = false
   let disposed = false
@@ -258,6 +261,7 @@ export function createMenuQueue(
         if (dragging) break
         pending = false
         const sent = cloneSnapshot(optimistic)
+        sending = sent
         const sentSeq = mutationSeq
         const body = buildSavePayload(sent, confirmed)
 
@@ -326,7 +330,8 @@ export function createMenuQueue(
             callbacks.onChange(optimistic)
             callbacks.onCommit?.(snapshotToView(confirmed))
             if (dismissKeys.length > 0) callbacks.onDismissToasts?.(dismissKeys)
-            callbacks.onProRequired?.()
+            if (disposed) callbacks.onLateError?.(err)
+            else callbacks.onProRequired?.()
             break
           }
           if (pending) {
@@ -349,6 +354,7 @@ export function createMenuQueue(
             }
             const dismissToastKeys = collectRollbackToastKeys(confirmed, activeDeletes)
             callbacks.onChange(optimistic)
+            callbacks.onCommit?.(snapshotToView(optimistic))
             callbacks.onRollback?.({
               confirmed,
               confirmedSeq,
@@ -374,6 +380,7 @@ export function createMenuQueue(
     } finally {
       if (myClientGen === clientGen) {
         inFlight = false
+        sending = null
       }
     }
   }
@@ -406,6 +413,7 @@ export function createMenuQueue(
     load: (view) => {
       if (disposed) return
       epoch += 1
+      sending = null
       pending = false
       dragging = false
       clearAllDeleteToasts()
@@ -418,6 +426,7 @@ export function createMenuQueue(
       clientGen += 1
       epoch += 1
       inFlight = false
+      sending = null
       pending = false
       dragging = false
       saveFn = nextSave
@@ -429,7 +438,7 @@ export function createMenuQueue(
     dispose: () => {
       if (disposed) return
       clearAllDeleteToasts()
-      const dropped = dragging && !snapshotsEqual(optimistic, confirmed)
+      const dropped = dragging && !snapshotsEqual(optimistic, sending ?? confirmed)
       dragging = false
       disposed = true
       if (inFlight) pending = pending || dropped
@@ -536,7 +545,7 @@ export function createMenuQueue(
     endDrag: () => {
       if (disposed) return
       dragging = false
-      if (pending || !snapshotsEqual(optimistic, confirmed)) {
+      if (pending || !snapshotsEqual(optimistic, sending ?? confirmed)) {
         mutationSeq += 1
         callbacks.onCommit?.(snapshotToView(optimistic))
         scheduleFlush()

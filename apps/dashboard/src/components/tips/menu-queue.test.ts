@@ -583,4 +583,55 @@ describe('menu-queue', () => {
     expect(latestSnap.rows[0]!.item.on).toBe(true)
     expect(latestSnap.pages.stripe).toBeNull()
   })
+
+  it('says so when a save after closing is refused because Pro ended', async () => {
+    const p1 = deferred<TipMenuView>()
+    const onLateError = vi.fn()
+    const onProRequired = vi.fn()
+    const q = createMenuQueue(
+      { save: () => p1.promise, onChange: vi.fn(), onProRequired, onLateError },
+      makeView([makeItem()]),
+    )
+    q.toggle(q.snapshot().rows[0]!.key, false)
+    await flushMicrotasks()
+    q.dispose()
+    const refused = { status: 402 }
+    p1.reject(refused)
+    await flushMicrotasks()
+    expect(onLateError).toHaveBeenCalledWith(refused)
+    expect(onProRequired).not.toHaveBeenCalled()
+  })
+
+  it.each(['drop', 'close'] as const)(
+    'keeps an order dragged back while the move before it is still saving (%s)',
+    async (end) => {
+      const calls: string[][] = []
+      const answers = [deferred<TipMenuView>(), deferred<TipMenuView>()]
+      const a = makeItem({ code: 'A', title: 'A' })
+      const b = makeItem({ code: 'B', title: 'B' })
+      const q = createMenuQueue(
+        {
+          save: (body) => {
+            calls.push(body.items.map((i) => i.title))
+            return answers[calls.length - 1]!.promise
+          },
+          onChange: vi.fn(),
+        },
+        makeView([a, b]),
+      )
+      const [first, second] = q.snapshot().rows
+      q.moveRow(0, 1)
+      await flushMicrotasks()
+      q.beginDrag()
+      q.stageReorder([first!, second!])
+      if (end === 'drop') q.endDrag()
+      else q.dispose()
+      answers[0]!.resolve(makeView([b, a]))
+      await flushMicrotasks(8)
+      expect(calls).toEqual([
+        ['B', 'A'],
+        ['A', 'B'],
+      ])
+    },
+  )
 })

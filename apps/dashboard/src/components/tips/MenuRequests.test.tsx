@@ -1754,4 +1754,68 @@ describe('Requests live refresh, pagination, focus, SR, Pro 402, limited mode, a
       useLive.setState({ conn: null })
     }
   })
+
+  it('keeps a request done and the count right whatever a list answer says meanwhile', async () => {
+    const { createRoot } = await import('react-dom/client')
+    const lists: Array<ReturnType<typeof deferred<unknown>>> = []
+    let done = deferred<unknown>()
+    const client = {
+      request: vi.fn((_m: string, path: string) => {
+        if (path.includes('/done')) return done.promise
+        const d = deferred<unknown>()
+        lists.push(d)
+        return d.promise
+      }),
+    }
+    const list = { requests: [makeReq(1), makeReq(2)], next_cursor: null, open_count: 2 }
+    useLive.setState({ conn: { client } as never })
+    const box = document.createElement('div')
+    document.body.append(box)
+    const root = createRoot(box)
+    const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 20)))
+    await act(async () => root.render(<RequestsPage />))
+    lists[0]!.resolve(list)
+    await settle()
+    const press = async () => {
+      const b = [...box.querySelectorAll('button')].find((x) =>
+        /^Done|Mark .* done/.test(x.getAttribute('aria-label') ?? x.textContent ?? ''),
+      )
+      await act(async () => b!.click())
+    }
+    const refresh = () =>
+      act(async () => useLive.setState((s) => ({ tipRequestsFrames: s.tipRequestsFrames + 1 })))
+
+    // A refresh answers while Done is on its way, then Done fails: back to two, not three.
+    await press()
+    expect(useLive.getState().tipRequests).toBe(1)
+    await refresh()
+    lists.at(-1)!.resolve(list)
+    await settle()
+    expect(useLive.getState().tipRequests).toBe(1)
+    await act(async () => done.reject(new Error('no')))
+    await settle()
+    expect(useLive.getState().tipRequests).toBe(2)
+
+    // A refresh asked before Done was saved answers after it: a newer one takes its place.
+    done = deferred()
+    await press()
+    await refresh()
+    const old = lists.at(-1)!
+    await act(async () => done.resolve(makeReq(1, { state: 'done', done_at: 5 })))
+    await settle()
+    expect(lists.at(-1)).not.toBe(old)
+    old.resolve(list)
+    await settle()
+    expect(useLive.getState().tipRequests).toBe(1)
+
+    // Another connection meanwhile: Undo leaves its count alone and calls nobody.
+    const undo = currentToasts().find((t) => t.action?.label === 'Undo')!
+    const calls = client.request.mock.calls.length
+    useLive.setState({ conn: { client: { request: vi.fn() } } as never, tipRequests: 7 })
+    void undo.action!.run!()
+    expect(useLive.getState().tipRequests).toBe(7)
+    expect(client.request.mock.calls.length).toBe(calls)
+    await act(async () => root.unmount())
+    box.remove()
+  })
 })
