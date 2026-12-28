@@ -41,6 +41,7 @@ export function JobRow({
   onDismiss,
   onShow,
   compact = false,
+  plainKind = false,
 }: {
   job: ClipJob
   onCancel?: (id: string) => void
@@ -48,6 +49,8 @@ export function JobRow({
   /** Opens the clip a job made. */
   onShow?: (id: string) => void
   compact?: boolean
+  /** Plain label instead of a rounded pill badge (inside Design A clip window). */
+  plainKind?: boolean
 }) {
   const pct = Math.round(job.progress * 100)
   const active = jobActive(job)
@@ -61,9 +64,13 @@ export function JobRow({
       )}
     >
       <div className="flex min-w-0 items-center gap-2">
-        <Badge tone={job.state === 'failed' ? 'danger' : job.state === 'done' ? 'ok' : 'neutral'}>
-          {KIND[job.kind]}
-        </Badge>
+        {plainKind ? (
+          <span className="shrink-0 text-[12.5px] font-semibold text-text-2">{KIND[job.kind]}</span>
+        ) : (
+          <Badge tone={job.state === 'failed' ? 'danger' : job.state === 'done' ? 'ok' : 'neutral'}>
+            {KIND[job.kind]}
+          </Badge>
+        )}
         <span
           className="min-w-0 flex-1 truncate text-[15px] font-semibold text-text"
           title={job.label}

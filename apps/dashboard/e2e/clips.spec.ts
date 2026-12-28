@@ -102,10 +102,15 @@ for (const vp of [
       const dialog = page.getByRole('dialog', { name: 'Boss fight' })
       await expect(dialog).toBeVisible()
       await settled(page)
+      // The video is whole: the trim strip starts below it, never over it.
+      const video = await dialog.locator('.cw-vid, .cw-unplayable').first().boundingBox()
+      const strip = await dialog.getByRole('slider', { name: 'Start' }).boundingBox()
+      expect(video!.height).toBeGreaterThan(100)
+      expect(strip!.y).toBeGreaterThanOrEqual(video!.y + video!.height)
       await shot(page, `${vp.name}-07-clip-trim`)
       await noOverflowOrSeriousA11y(page, 'dialog[open]')
 
-      await dialog.getByText('Captions', { exact: true }).click()
+      await dialog.getByRole('tab', { name: 'Captions' }).click()
       await expect(
         dialog.getByRole('list', { name: 'Captions' }).getByRole('listitem'),
       ).toHaveCount(3)
@@ -116,7 +121,7 @@ for (const vp of [
       await expect(dialog.getByRole('button', { name: 'Save captions' })).toBeDisabled()
       await noOverflowOrSeriousA11y(page, 'dialog[open]')
 
-      await dialog.getByText('YouTube', { exact: true }).click()
+      await dialog.getByRole('tab', { name: 'YouTube' }).click()
       await expect(dialog.getByLabel('Who can watch')).toHaveValue('private')
       await dialog.getByLabel('Title').fill('Boss quota test')
       await shot(page, `${vp.name}-09-youtube`)
@@ -131,8 +136,8 @@ for (const vp of [
       ).toBeVisible()
       await shot(page, `${vp.name}-10-youtube-failed`)
 
-      await dialog.getByText('Details', { exact: true }).click()
-      await dialog.locator('[data-section="details"]').getByLabel('Name').fill('a/b')
+      await dialog.getByRole('tab', { name: 'Details' }).click()
+      await dialog.getByRole('textbox', { name: 'Name' }).fill('a/b')
       await expect(dialog.getByText(/No \//)).toBeVisible()
       await dialog.getByRole('button', { name: 'Move to Trash' }).click()
       await expect(
@@ -148,8 +153,8 @@ for (const vp of [
       await open(page, 'studio/clips')
       await page.getByRole('button', { name: /^Open Replay 2026-11-22 20-31-55/ }).click()
       const dialog = page.getByRole('dialog', { name: 'Replay 2026-11-22 20-31-55' })
-      await dialog.getByText('Captions', { exact: true }).click()
-      await expect(dialog.getByText('No captions yet.')).toBeVisible()
+      await dialog.getByRole('tab', { name: 'Captions' }).click()
+      await expect(dialog.getByText('No captions yet')).toBeVisible()
       await shot(page, `${vp.name}-12-captions-none`)
       await dialog.getByRole('button', { name: 'Make captions' }).click()
       await expect(

@@ -278,6 +278,8 @@ export function ClipsTab() {
   const ffmpegMissing = overview.data ? !overview.data.ffmpeg_ready : false
   // A clip to open as soon as the list has it (just made, or just renamed).
   const [want, setWant] = useState<string | null>(null)
+  /** Renamed clips: the id each has now → the one its window was opened with. */
+  const [sameClip, setSameClip] = useState<Record<string, string>>({})
   useEffect(() => {
     if (want !== null && ids.has(want)) {
       setOpen(want)
@@ -529,10 +531,12 @@ export function ClipsTab() {
       </section>
       {openId !== null && (
         <ClipDialog
-          key={openId}
+          // The same window through a rename (its id changes): a trim or captions being made stay.
+          key={sameClip[openId] ?? openId}
           api={api}
           clip={clips.find((c) => c.id === openId) ?? null}
           id={openId}
+          folder={overview.data?.folder}
           ffmpegReady={overview.data?.ffmpeg_ready ?? true}
           youtubeConnected={overview.data?.youtube_connected ?? false}
           jobs={jobs}
@@ -543,6 +547,7 @@ export function ClipsTab() {
             // renamed clip is in the list when the dialog looks.
             data.setQuery('')
             overview.reload()
+            setSameClip((m) => ({ ...m, [id]: m[openId] ?? openId }))
             setWant(id)
           }}
           initialSection={openSection}

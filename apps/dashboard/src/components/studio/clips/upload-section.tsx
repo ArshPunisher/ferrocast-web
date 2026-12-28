@@ -1,7 +1,7 @@
 // Send the clip to your own YouTube channel, as a video or a Short, through the YouTube
 // connection you already made. Private unless you pick otherwise.
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { YoutubeLogo } from '@phosphor-icons/react'
 import {
   DAILY_UPLOADS,
@@ -21,10 +21,10 @@ import { useAction } from '../../../lib/hooks'
 import { go } from '../../../lib/router'
 import { JobRow } from './jobs-panel'
 
-const PRIVACY: [YoutubePrivacy, string, string][] = [
-  ['private', 'Private', 'Only you can watch it.'],
-  ['unlisted', 'Unlisted', 'Anyone with the link can watch it.'],
-  ['public', 'Public', 'Anyone can find and watch it.'],
+const PRIVACY: [YoutubePrivacy, string][] = [
+  ['private', 'Private'],
+  ['unlisted', 'Unlisted'],
+  ['public', 'Public'],
 ]
 
 const num = (n: number) => new Intl.NumberFormat().format(n)
@@ -45,6 +45,7 @@ export function UploadSection({
   connected,
   onStarted,
   defaultShort = false,
+  pinnedLayout = false,
 }: {
   api: ClipsApi
   clip: Clip
@@ -54,9 +55,16 @@ export function UploadSection({
   onStarted: () => void
   /** A reel starts as a Short; a clip doesn't. */
   defaultShort?: boolean
+  /** Splits scrollable fields (`.cw-pn`) and pinned bottom actions (`.cw-sd-act`) for Design A clip window. */
+  pinnedLayout?: boolean
 }) {
   const { busy, run } = useAction()
   const [title, setTitle] = useState(clip.name.slice(0, UPLOAD_MAX_TITLE))
+  // A rename changes the title with it, until the title was typed over.
+  const titleTyped = useRef(false)
+  useEffect(() => {
+    if (!titleTyped.current) setTitle(clip.name.slice(0, UPLOAD_MAX_TITLE))
+  }, [clip.name])
   const [description, setDescription] = useState('')
   const [tags, setTags] = useState('')
   const [privacy, setPrivacy] = useState<YoutubePrivacy>('private')
@@ -84,34 +92,49 @@ export function UploadSection({
       onStarted()
     }
   }
+
   if (!connected) {
-    return (
+    const message = (
       <div className="flex flex-col items-start gap-3 py-2">
         <YoutubeLogo size={30} className="text-text-3" aria-hidden="true" />
-        <p className="text-[16px] font-bold text-text">YouTube isn't connected.</p>
-        <p className="max-w-[52ch] text-[14.5px] text-text-3">
-          Connect your channel once in Settings, then you can send clips here. Nothing is sent
-          without you pressing the button.
-        </p>
-        <Button variant="outline" onClick={() => go({ name: 'settings', section: 'accounts' })}>
-          Open Accounts
-        </Button>
+        <p className="text-[16px] font-bold text-text">YouTube isn&apos;t connected</p>
+        {!pinnedLayout && (
+          <Button variant="outline" onClick={() => go({ name: 'settings', section: 'accounts' })}>
+            Open Accounts
+          </Button>
+        )}
       </div>
     )
+    if (!pinnedLayout) return message
+    return (
+      <>
+        <div className="cw-pn">{message}</div>
+        <div className="cw-sd-act">
+          <Button
+            variant="outline"
+            className="cw-btn-q"
+            onClick={() => go({ name: 'settings', section: 'accounts' })}
+          >
+            Open Accounts
+          </Button>
+        </div>
+      </>
+    )
   }
-  return (
-    <div className="flex flex-col gap-4">
-      <Field
-        label="Title"
-        error={title.trim() && problem && /title/i.test(problem) ? problem : null}
-      >
+
+  const fields = (
+    <div className="flex flex-col gap-3.5">
+      <Field label="Title" error={problem && /title/i.test(problem) ? problem : null}>
         {(p) => (
           <Input
             {...p}
             value={title}
             maxLength={UPLOAD_MAX_TITLE}
             autoComplete="off"
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              titleTyped.current = true
+              setTitle(e.target.value)
+            }}
           />
         )}
       </Field>
@@ -126,23 +149,33 @@ export function UploadSection({
           />
         )}
       </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Who can watch" hint="Starts private, so nothing goes public by accident.">
+      <div
+        className={
+          pinnedLayout
+            ? 'grid grid-cols-1 gap-3 min-[320px]:grid-cols-2'
+            : 'grid gap-4 sm:grid-cols-2'
+        }
+      >
+        <Field
+          label="Who can watch"
+          hint="Private: only you. Unlisted: anyone with the link. Public: everyone. It starts private."
+          className="min-w-0"
+        >
           {(p) => (
             <Select
               {...p}
               value={privacy}
               onChange={(e) => setPrivacy(e.target.value as YoutubePrivacy)}
             >
-              {PRIVACY.map(([v, l, d]) => (
+              {PRIVACY.map(([v, l]) => (
                 <option key={v} value={v}>
-                  {l}: {d}
+                  {l}
                 </option>
               ))}
             </Select>
           )}
         </Field>
-        <Field label="Tags" optional hint="Separate with commas.">
+        <Field label="Tags" optional hint="Separate with commas." className="min-w-0">
           {(p) => (
             <Input
               {...p}
@@ -170,36 +203,60 @@ export function UploadSection({
         label="Made for kids"
         description="YouTube asks this of every video. Turn it on only if the video is made for children."
       />
-      <div className="flex flex-wrap items-center gap-3">
-        <Button
-          variant="primary"
-          icon={<YoutubeLogo size={17} weight="fill" aria-hidden="true" />}
-          busy={busy === 'upload' || sending}
-          disabled={problem !== null}
-          onClick={() => void go2()}
-        >
-          Send to YouTube
-        </Button>
-        <span className="flex items-center gap-1 text-[14px] text-text-3">
-          One of {num(DAILY_UPLOADS)} uploads a day
-          <InfoTip label="About YouTube's daily upload limit">
-            YouTube lets an app send about {num(DAILY_UPLOADS)} videos a day by default, apart from
-            the allowance other requests share. It resets after midnight Pacific time.
-          </InfoTip>
-        </span>
-      </div>
-      <p
-        aria-live="polite"
-        role={problem && !/title/i.test(problem) ? 'alert' : undefined}
-        className="min-h-5 text-[14.5px] font-semibold text-danger"
-      >
-        {problem && !/title/i.test(problem) ? problem : null}
-      </p>
+      {problem && !/title/i.test(problem) && (
+        <p aria-live="polite" role="alert" className="text-[14px] font-semibold text-danger">
+          {problem}
+        </p>
+      )}
       {job && (
         <ul aria-label="This upload">
-          <JobRow job={job} onCancel={(id) => void api.cancelJob(id).then(onStarted)} />
+          <JobRow
+            job={job}
+            plainKind={pinnedLayout}
+            onCancel={(id) => void api.cancelJob(id).then(onStarted)}
+          />
         </ul>
       )}
     </div>
+  )
+
+  const actionRow = (
+    <div className={pinnedLayout ? 'cw-act-row' : 'flex flex-wrap items-center gap-3'}>
+      <Button
+        variant={pinnedLayout ? 'outline' : 'primary'}
+        className={pinnedLayout ? 'cw-btn-q' : undefined}
+        icon={
+          <YoutubeLogo size={17} weight={pinnedLayout ? 'regular' : 'fill'} aria-hidden="true" />
+        }
+        busy={busy === 'upload' || sending}
+        disabled={problem !== null}
+        onClick={() => void go2()}
+      >
+        Send to YouTube
+      </Button>
+      <span className="flex items-center gap-1 text-[13.5px] text-text-3">
+        One of {num(DAILY_UPLOADS)} uploads a day
+        <InfoTip label="About YouTube's daily upload limit" above={pinnedLayout}>
+          YouTube lets an app send about {num(DAILY_UPLOADS)} videos a day by default, apart from
+          the allowance other requests share. It resets after midnight Pacific time.
+        </InfoTip>
+      </span>
+    </div>
+  )
+
+  if (!pinnedLayout) {
+    return (
+      <div className="flex flex-col gap-4">
+        {fields}
+        {actionRow}
+      </div>
+    )
+  }
+
+  return (
+    <>
+      <div className="cw-pn">{fields}</div>
+      <div className="cw-sd-act">{actionRow}</div>
+    </>
   )
 }

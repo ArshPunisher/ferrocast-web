@@ -1719,4 +1719,200 @@ describe('Reels: bug regressions', () => {
       /@container rv \(min-width: 600px\)[\s\S]*\.rv-info-scroll\s*\{[^}]*flex:\s*1 1 0%/,
     )
   })
+
+  it('#42: clears Undo and closes open export results when address changes to another recording', async () => {
+    const baseClips = [
+      {
+        id: 'Stream 2026-11-20 20-00.mkv',
+        name: 'Stream 2026-11-20 20-00',
+        kind: 'recording',
+        ext: 'mkv',
+        size: 1000,
+        modified: 1000,
+        has_captions: false,
+      },
+      {
+        id: 'Stream 2026-11-24 20-00.mkv',
+        name: 'Stream 2026-11-24 20-00',
+        kind: 'recording',
+        ext: 'mkv',
+        size: 1000,
+        modified: 2000,
+        has_captions: false,
+      },
+    ]
+    const baseReels: ReelSummary[] = [
+      {
+        id: 'reel-new-1',
+        rev: 1,
+        title: 'New stream moment 1',
+        dur: 15_000,
+        keep: null,
+        why: [{ kind: 'loud', label: 'You got loud' }],
+        score: 90,
+        source: { clip: 'Stream 2026-11-24 20-00.mkv', at: 10_000 },
+        exported: null,
+        updated: 2500,
+      },
+      {
+        id: 'reel-new-2',
+        rev: 1,
+        title: 'New stream moment 2',
+        dur: 18_000,
+        keep: null,
+        why: [{ kind: 'chat_spike', label: 'Chat spiked' }],
+        score: 80,
+        source: { clip: 'Stream 2026-11-24 20-00.mkv', at: 30_000 },
+        exported: null,
+        updated: 2400,
+      },
+      {
+        id: 'reel-other-1',
+        rev: 1,
+        title: 'Other stream moment',
+        dur: 20_000,
+        keep: null,
+        why: [{ kind: 'chat_spike', label: 'Chat spiked' }],
+        score: 85,
+        source: { clip: 'Stream 2026-11-20 20-00.mkv', at: 20_000 },
+        exported: null,
+        updated: 1500,
+      },
+    ]
+    const docFor = (summary: ReelSummary): Reel => ({
+      ...summary,
+      doc: {
+        v: 1,
+        title: summary.title,
+        hashtags: [],
+        canvas: { w: 1080, h: 1920, fps: 60 },
+        style: null,
+        media: { rec: { kind: 'clip', ref: summary.source!.clip } },
+        main: [
+          {
+            id: 's1',
+            media: 'rec',
+            cam: null,
+            in: 0,
+            out: summary.dur,
+            speed: 1,
+            volume: 100,
+            layout: {
+              kind: 'full',
+              back: { kind: 'blur' },
+              panes: [
+                {
+                  from: 'main',
+                  crop: { x: 0, y: 0, w: 1, h: 1 },
+                  dst: { x: 0, y: 656, w: 1080, h: 608 },
+                  radius: 24,
+                },
+              ],
+            },
+            zooms: [],
+            colour: null,
+            transition: null,
+          },
+        ],
+        overlays: [],
+        texts: [],
+        captions: null,
+        audio: [],
+        loudness: true,
+      },
+    })
+    const decisionsAfterSwitch: string[] = []
+    let trackDecisions = false
+    await mount({}, (client) => {
+      const request = client.request.bind(client)
+      client.request = (async (...args: Parameters<typeof request>) => {
+        const [method, reqPath] = args
+        if (method === 'GET' && reqPath === '/api/v1/clips') {
+          return {
+            folder: '/Users/demo/Movies/Ferrocast',
+            ffmpeg_ready: true,
+            youtube_connected: false,
+            clips: baseClips,
+          }
+        }
+        if (method === 'GET' && reqPath === '/api/v1/reels') {
+          return {
+            ffmpeg_ready: true,
+            speech_ready: true,
+            essentials_ready: true,
+            reels: baseReels,
+          }
+        }
+        if (
+          method === 'GET' &&
+          /^\/api\/v1\/reels\/(reel-new-1|reel-new-2|reel-other-1)$/.test(reqPath)
+        ) {
+          const id = reqPath.split('/').pop()!
+          return docFor(baseReels.find((r) => r.id === id)!)
+        }
+        if (method === 'GET' && /^\/api\/v1\/reels\/[^/]+\/proxy$/.test(reqPath)) {
+          return { media: { rec: { from: 0, to: 60_000, w: 1920, h: 1080 } } }
+        }
+        if (method === 'GET' && /^\/api\/v1\/reels\/[^/]+\/thumbnail$/.test(reqPath)) {
+          return { image: 'data:image/svg+xml;utf8,thumb' }
+        }
+        if (method === 'GET' && /^\/api\/v1\/clips\/[^/]+$/.test(reqPath)) {
+          return {
+            duration_ms: 120_000,
+            width: 1920,
+            height: 1080,
+            has_audio: true,
+            has_video: true,
+          }
+        }
+        if (method === 'POST' && reqPath.endsWith('/decision')) {
+          if (trackDecisions) decisionsAfterSwitch.push(reqPath)
+          const id = reqPath.split('/')[4]!
+          const target = baseReels.find((r) => r.id === id)
+          if (target) {
+            target.keep = (args[2] as { keep: boolean | null }).keep
+            return { ...target }
+          }
+        }
+        if (method === 'POST' && reqPath.endsWith('/export')) {
+          return {
+            id: 'job_exp_42',
+            kind: 'export',
+            state: 'running',
+            progress: 0.2,
+            label: 'Export',
+            error: null,
+          }
+        }
+        return request(...args)
+      }) as typeof client.request
+    })
+
+    await waitFor(() => current() === 'reel-new-1', 'first recording opens')
+    await click(exact('Keep'))
+    await waitFor(() => current() === 'reel-new-2')
+    expect(q<HTMLButtonElement>('[aria-label="Undo"]')!.disabled).toBe(false)
+
+    await click(exact('Export 1'))
+    await waitFor(() => !!q('[aria-label="Exported reels"]'), 'export screen opens')
+
+    trackDecisions = true
+    await act(async () => {
+      location.hash = '#/reels?reel=reel-other-1'
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+
+    await waitFor(
+      () => !q('[aria-label="Exported reels"]') && current() === 'reel-other-1',
+      'export screen closes and other recording opens',
+    )
+    expect(q<HTMLSelectElement>('select[aria-label="Recording"]')!.value).toBe(
+      'Stream 2026-11-20 20-00.mkv',
+    )
+    expect(q<HTMLButtonElement>('[aria-label="Undo"]')!.disabled).toBe(true)
+
+    await key('u')
+    await settle()
+    expect(decisionsAfterSwitch).toEqual([])
+  })
 })
