@@ -789,6 +789,97 @@ describe('the open clip', () => {
     expect(text()).toContain('Give the video a title.')
   })
 
+  it('asks in the window before unsaved captions are lost', async () => {
+    const sent: string[] = []
+    await mountWith(
+      stub(async (m, p) => {
+        if (m !== 'GET') sent.push(`${m} ${p}`)
+        if (p.endsWith('/captions')) return { cues }
+        return { duration_ms: 9000, width: 640, height: 360, has_audio: true, has_video: true }
+      }),
+    )
+    await settle()
+    const reopen = async () => {
+      await click(openBtn('A'))
+      await settle()
+      await type(byLabel<HTMLTextAreaElement>('Caption 1 words'), 'My fixed words')
+      await click(byLabel('Close'))
+    }
+    await reopen()
+    // Still open, one window, and the words are there.
+    expect(document.querySelectorAll('dialog[open]')).toHaveLength(1)
+    expect(q('[role="alertdialog"]')).not.toBeNull()
+    await click(buttonByText('Save'))
+    await settle(50)
+    expect(sent).toEqual(['PUT /api/v1/clips/A.mp4/captions'])
+    expect(q('dialog[open]')).toBeNull()
+
+    await reopen()
+    await click(buttonByText("Don't save"))
+    await settle(50)
+    expect(sent).toHaveLength(1)
+    expect(q('dialog[open]')).toBeNull()
+
+    // A caption with a mistake can't be saved: the window stays and says why.
+    await click(openBtn('A'))
+    await settle()
+    await type(byLabel<HTMLTextAreaElement>('Caption 1 words'), ' ')
+    await click(byLabel('Close'))
+    await click(buttonByText('Save'))
+    await settle(50)
+    expect(q('dialog[open]')).not.toBeNull()
+    expect(text()).toContain('Caption 1 needs')
+  })
+
+  it('stays when the answer changes while the captions are being saved', async () => {
+    let finish: Array<() => void> = []
+    await mountWith(
+      stub(async (m, p) => {
+        if (m === 'PUT') await new Promise<void>((r) => finish.push(r))
+        if (p.endsWith('/captions')) return { cues }
+        return { duration_ms: 9000, width: 640, height: 360, has_audio: true, has_video: true }
+      }),
+    )
+    await settle()
+    const words = () => byLabel<HTMLTextAreaElement>('Caption 1 words')
+    const cancel = async () => {
+      await act(async () => {
+        q('dialog[open]')!.dispatchEvent(new Event('cancel', { cancelable: true }))
+      })
+    }
+    await click(openBtn('A'))
+    await settle()
+    await type(words(), 'First words')
+
+    // Backing out gives the focus back to the button that asked.
+    byLabel('Close')!.focus()
+    await click(byLabel('Close'))
+    await cancel()
+    await settle(50)
+    expect(q('[role="alertdialog"]')).toBeNull()
+    expect(document.activeElement).toBe(byLabel('Close'))
+
+    // Escape while it saves: the save goes on, the window stays.
+    await click(byLabel('Close'))
+    await click(buttonByText('Save'))
+    await cancel()
+    finish.forEach((f) => f())
+    finish = []
+    await settle(50)
+    expect(q('dialog[open]')).not.toBeNull()
+
+    // Words typed while it saves are newer than what was saved: the window stays with them.
+    await type(words(), 'Second words')
+    await click(byLabel('Close'))
+    await click(buttonByText('Save'))
+    await type(words(), 'Third words')
+    finish.forEach((f) => f())
+    await settle(50)
+    expect(q('dialog[open]')).not.toBeNull()
+    expect(words()!.value).toBe('Third words')
+    expect(q('dialog[open]')!.contains(document.activeElement)).toBe(true)
+  })
+
   it('keeps a caption edit and YouTube draft when another tab is looked at and comes back', async () => {
     await mountWith(
       stub(async (m, p) =>

@@ -1,7 +1,7 @@
 // Captions: made by the speech model already on this computer (nothing is sent anywhere), read
 // back as a list to fix, saved beside the clip as .srt, exported, or burned into a copy.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { ClosedCaptioning, DownloadSimple, Plus, Trash } from '@phosphor-icons/react'
 import {
   cuesProblem,
@@ -21,6 +21,9 @@ import { TimeInput } from './time-input'
 
 const same = (a: Cue[], b: Cue[]) => JSON.stringify(a) === JSON.stringify(b)
 
+/** Captions typed and not saved: `save` → whether it worked (null: they have a mistake). */
+export type UnsavedCaptions = { save: (() => Promise<boolean>) | null }
+
 export function CaptionsSection({
   api,
   clip,
@@ -30,6 +33,7 @@ export function CaptionsSection({
   onStarted,
   onChanged,
   onSeek,
+  unsavedRef,
 }: {
   api: ClipsApi
   clip: Clip
@@ -42,6 +46,8 @@ export function CaptionsSection({
   onChanged: () => void
   /** Seeks the preview video when clicking or editing a caption row. */
   onSeek?: (ms: number) => void
+  /** Filled while there are unsaved captions, so the window can ask before it closes. */
+  unsavedRef?: RefObject<UnsavedCaptions | null>
 }) {
   const { busy, run } = useAction()
   const [saved, setSaved] = useState<Cue[] | null>(null)
@@ -122,7 +128,10 @@ export function CaptionsSection({
       setDraft((now) => (same(now, sent) ? r.cues : now))
       onChanged()
     }
+    // Whether everything typed is saved now, the words typed meanwhile included.
+    return Boolean(r) && same(draftNow.current, sent)
   }
+  if (unsavedRef) unsavedRef.current = dirty ? { save: problem === null ? save : null } : null
   const make = async () => {
     const job = await run('make', () => api.makeCaptions(clip.id))
     if (job) {

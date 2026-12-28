@@ -27,7 +27,7 @@ import { Button, Dialog, IconButton, InfoTip, cx, toast } from '@ferrocast/ui'
 import { useAction, useClient, useResource } from '../../../lib/hooks'
 import { go } from '../../../lib/router'
 import { clipPath } from '../../reels/review/names'
-import { CaptionsSection } from './captions-section'
+import { CaptionsSection, type UnsavedCaptions } from './captions-section'
 import { useFilmstrip } from './filmstrip'
 import { KIND_LABEL } from './labels'
 import { Thumb, useThumb, type ThumbState } from './thumb'
@@ -238,9 +238,46 @@ export function ClipDialog({
     return () => cancelAnimationFrame(raf)
   }, [playing])
 
+  // Captions typed and not saved: leaving asks first, in the window itself.
+  const unsaved = useRef<UnsavedCaptions | null>(null)
+  const [leaving, setLeaving] = useState<{ then: () => void } | null>(null)
+  const [savingToLeave, setSavingToLeave] = useState(false)
+  // What it asks about now: a save that ends after the person backed out must not leave.
+  const leavingNow = useRef(leaving)
+  leavingNow.current = leaving
+  const askedFrom = useRef<HTMLElement | null>(null)
+  const leave = (then: () => void) => {
+    if (!unsaved.current) return then()
+    if (!leaving) askedFrom.current = document.activeElement as HTMLElement | null
+    setLeaving({ then })
+  }
+  // Staying: the question goes, and the focus with it goes to `to`.
+  const stay = (to: HTMLElement | null) => {
+    setLeaving(null)
+    requestAnimationFrame(() => to?.focus())
+  }
+  const saveAndLeave = async () => {
+    const asked = leaving
+    const save = unsaved.current?.save
+    if (!asked || savingToLeave) return
+    setSavingToLeave(true)
+    const saved = save ? await save() : false
+    if (!alive.current) return
+    setSavingToLeave(false)
+    if (leavingNow.current !== asked) return
+    if (saved) {
+      setLeaving(null)
+      asked.then()
+      return
+    }
+    // Not saved: the captions say what is wrong.
+    setTab('captions')
+    stay(document.getElementById('cw-tab-captions'))
+  }
+
   const started = () => {
     onJobStarted()
-    onClose()
+    leave(onClose)
   }
 
   if (!clip) {
@@ -375,7 +412,9 @@ export function ClipDialog({
       open
       onClose={() => {
         if (Date.now() < suppressCancelUntilRef.current) return
-        onClose()
+        // Closing again while it asks: back to the clip.
+        if (leaving) stay(askedFrom.current)
+        else leave(onClose)
       }}
       title={clip.name}
       size="wide"
@@ -414,11 +453,16 @@ export function ClipDialog({
             busy={openingEditor}
             disabled={!ffmpegReady}
             title={!ffmpegReady ? "Editing needs FFmpeg, which isn't installed." : 'Open in editor'}
-            onClick={() => void openInEditor()}
+            onClick={() => leave(() => void openInEditor())}
           >
             <span className="cw-ed-lbl">Open in editor</span>
           </Button>
-          <IconButton label="Close" variant="ghost" className="cw-close-btn" onClick={onClose}>
+          <IconButton
+            label="Close"
+            variant="ghost"
+            className="cw-close-btn"
+            onClick={() => leave(onClose)}
+          >
             <X size={18} aria-hidden="true" />
           </IconButton>
         </header>
@@ -427,6 +471,26 @@ export function ClipDialog({
           <p role="alert" className="cw-hd-err">
             {editorErr}
           </p>
+        )}
+        {leaving && (
+          <div role="alertdialog" aria-label="Unsaved captions" className="cw-leave">
+            <span className="cw-leave-text">Unsaved captions</span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={savingToLeave}
+              onClick={() => {
+                const { then } = leaving
+                setLeaving(null)
+                then()
+              }}
+            >
+              Don&apos;t save
+            </Button>
+            <Button size="sm" autoFocus busy={savingToLeave} onClick={() => void saveAndLeave()}>
+              Save
+            </Button>
+          </div>
         )}
 
         <div className="cw-main">
@@ -568,6 +632,7 @@ export function ClipDialog({
               className="cw-tab-panel"
             >
               <CaptionsSection
+                unsavedRef={unsaved}
                 api={api}
                 clip={clip}
                 jobs={jobs}
