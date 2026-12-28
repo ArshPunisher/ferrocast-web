@@ -37,7 +37,7 @@ export function videoNeeds(doc: ReelDoc, t: Ms): Need[] {
       time: source,
       active,
       speed: s.speed,
-      volume: active ? (s.volume / 100) * gain : 0,
+      volume: s.detached ? 0 : active ? (s.volume / 100) * gain : 0,
     })
     if (s.cam && shows('cam') && source - s.cam.offset >= 0)
       needs.push({
@@ -216,6 +216,10 @@ export class VideoPool {
     const el = document.createElement('video')
     el.playsInline = true
     el.preload = 'auto'
+    if ('preservesPitch' in el) el.preservesPitch = true
+    if ('webkitPreservesPitch' in el) {
+      ;(el as HTMLVideoElement & { webkitPreservesPitch: boolean }).webkitPreservesPitch = true
+    }
     el.style.cssText = 'position:absolute;width:1px;height:1px;opacity:0;pointer-events:none'
     el.setAttribute('aria-hidden', 'true')
     el.tabIndex = -1

@@ -17,6 +17,7 @@ export function computeVirtualSlices(
   widthPx: number,
   visLeftPx: number,
   visRightPx: number,
+  stepPx = WAVE_BAR_STEP_PX,
 ): CanvasSlice[] {
   const safeW = Math.max(0, Math.ceil(widthPx))
   if (safeW === 0) return []
@@ -24,11 +25,12 @@ export function computeVirtualSlices(
   const clampedR = Math.min(safeW, Math.ceil(visRightPx))
   if (clampedR <= clampedL) return []
 
+  const step = Math.max(1, stepPx)
   const bucketStart = Math.max(
     0,
     Math.floor((clampedL - SLICE_BLOCK_PX) / SLICE_BLOCK_PX) * SLICE_BLOCK_PX,
   )
-  const firstStartPx = Math.floor(bucketStart / WAVE_BAR_STEP_PX) * WAVE_BAR_STEP_PX
+  const firstStartPx = Math.floor(bucketStart / step) * step
   const wantedEnd = Math.min(
     safeW,
     Math.ceil((clampedR + SLICE_BLOCK_PX) / SLICE_BLOCK_PX) * SLICE_BLOCK_PX,

@@ -1,5 +1,7 @@
 // The player's time, kept outside React so a frame never re-renders a component.
 
+import type { TrackId } from '@ferrocast/api'
+
 export interface ReelClock {
   readonly ms: number
   readonly playing: boolean
@@ -12,6 +14,57 @@ export interface ReelClock {
   rate(speed: number): void
   /** Called at once on play, pause, seek and rate (still inside the click), then every frame. */
   subscribe(cb: (ms: number) => void): () => void
+}
+
+interface ClockMixBridge {
+  solo: ReadonlySet<TrackId>
+  listeners: Set<(solo: ReadonlySet<TrackId>) => void>
+  readMeters: (() => Record<string, number>) | null
+}
+
+const EMPTY_SOLO: ReadonlySet<TrackId> = new Set()
+const mixBridges = new WeakMap<ReelClock, ClockMixBridge>()
+
+function getBridge(clock: ReelClock): ClockMixBridge {
+  let b = mixBridges.get(clock)
+  if (!b) {
+    b = { solo: EMPTY_SOLO, listeners: new Set(), readMeters: null }
+    mixBridges.set(clock, b)
+  }
+  return b
+}
+
+export function setClockSoloTracks(clock: ReelClock, ids: readonly TrackId[]): void {
+  const b = getBridge(clock)
+  b.solo = new Set(ids)
+  for (const fn of [...b.listeners]) fn(b.solo)
+}
+
+export function getClockSoloTracks(clock: ReelClock): ReadonlySet<TrackId> {
+  return mixBridges.get(clock)?.solo ?? EMPTY_SOLO
+}
+
+export function subscribeClockSolo(
+  clock: ReelClock,
+  cb: (solo: ReadonlySet<TrackId>) => void,
+): () => void {
+  const b = getBridge(clock)
+  b.listeners.add(cb)
+  return () => {
+    b.listeners.delete(cb)
+  }
+}
+
+export function setClockMeterReader(
+  clock: ReelClock,
+  reader: (() => Record<string, number>) | null,
+): void {
+  getBridge(clock).readMeters = reader
+}
+
+export function readClockMeters(clock: ReelClock): Record<string, number> {
+  if (!clock.playing) return {}
+  return mixBridges.get(clock)?.readMeters?.() ?? {}
 }
 
 export function createClock(): ReelClock {

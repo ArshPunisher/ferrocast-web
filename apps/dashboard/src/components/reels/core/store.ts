@@ -1,4 +1,11 @@
-import { ApiError, describeError, layoutMain, type Ms, type ReelDoc } from '@ferrocast/api'
+import {
+  ApiError,
+  describeError,
+  layoutMain,
+  type Ms,
+  type ReelDoc,
+  type TrackId,
+} from '@ferrocast/api'
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import { sameJson } from '../../../lib/json-equal'
 import {
@@ -14,7 +21,7 @@ import {
   type HistoryState,
   type PushHistoryOptions,
 } from './history'
-import type { EditResult } from './ops'
+import type { EditResult, TimelineClipboard } from './ops'
 
 export const DEFAULT_SAVE_DEBOUNCE_MS = 800
 
@@ -55,6 +62,9 @@ export interface ReelStoreState {
   saveError: string | null
   lastEditError: string | null
   ripple: boolean
+  chain: boolean
+  soloTracks: readonly TrackId[]
+  clipboard: TimelineClipboard | null
 
   apply: (fn: (doc: ReelDoc) => EditResult, opts?: PushHistoryOptions) => EditResult
   beginDrag: (group?: string) => string
@@ -62,6 +72,10 @@ export interface ReelStoreState {
   undo: () => void
   redo: () => void
   setRipple: (on: boolean) => void
+  setChain: (on: boolean) => void
+  toggleSoloTrack: (id: TrackId) => void
+  clearSoloTracks: () => void
+  setClipboard: (payload: TimelineClipboard | null) => void
   select: (items: SelectionItem | SelectionItem[] | null) => void
   toggleSelection: (item: SelectionItem) => void
   clearSelection: () => void
@@ -328,6 +342,9 @@ export function createReelStore(opts: ReelStoreOptions): ReelStore {
     saveError: null,
     lastEditError: null,
     ripple: true,
+    chain: true,
+    soloTracks: [],
+    clipboard: null,
 
     apply: (fn, pushOpts) => {
       const st = get()
@@ -375,6 +392,20 @@ export function createReelStore(opts: ReelStoreOptions): ReelStore {
     },
 
     setRipple: (on) => set({ ripple: on }),
+
+    setChain: (on) => set({ chain: on }),
+
+    toggleSoloTrack: (id) =>
+      set((st) => {
+        const exists = st.soloTracks.includes(id)
+        return {
+          soloTracks: exists ? st.soloTracks.filter((x) => x !== id) : [...st.soloTracks, id],
+        }
+      }),
+
+    clearSoloTracks: () => set({ soloTracks: [] }),
+
+    setClipboard: (clipboard) => set({ clipboard }),
 
     select: (items) => {
       const doc = get().doc

@@ -1,7 +1,7 @@
 import type { Ms, ProxyView, ReelsApi } from '@ferrocast/api'
 
 export const THUMB_BUCKET_MS = 2000
-const THUMB_W = 128
+const THUMB_W = 220
 const MAX_CACHED_THUMBS = 240
 const SEEK_TIMEOUT_MS = 2000
 const LOAD_TIMEOUT_MS = 6000

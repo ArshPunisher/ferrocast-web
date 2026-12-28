@@ -111,6 +111,8 @@ export interface Segment {
   speed: number
   /** 0 to 200, percent. */
   volume: number
+  /** Its sound was taken out into a `voice` item (D24): the segment itself is silent. */
+  detached?: boolean
   layout: Layout
   zooms: Zoom[]
   colour: Colour | null
@@ -221,6 +223,38 @@ export interface AudioItem {
   loop_offset?: Ms
   /** Goes quiet under speech. */
   duck: boolean
+  /** 0.25 to 4, 1 when left out. `dur * speed` of the source is used, pitch kept. Not with `loop`. */
+  speed?: number
+  /** The stream's own sound (D28): on the track "Stream sound", and music goes quiet under it. */
+  voice?: boolean
+  /** The segment it belongs to (D25). It follows that segment when it moves. */
+  link?: string
+}
+
+/** `video`, `sound` (the stream's sound), `captions`, or `overlay`, `text`, `audio` with a lane. */
+export type TrackId =
+  'video' | 'sound' | 'captions' | `overlay:${number}` | `text:${number}` | `audio:${number}`
+/** What is set for a whole track (D29). A track with nothing set isn't listed. */
+export interface Track {
+  id: TrackId
+  /** Up to 40 characters. */
+  name?: string
+  /** Sound tracks. */
+  mute?: boolean
+  /** Picture tracks: not drawn. */
+  hidden?: boolean
+  /** Only stops editing. */
+  locked?: boolean
+  /** Sound tracks: 0 to 200, percent, on top of each item's own. */
+  volume?: number
+}
+export type MarkerColour = 'orange' | 'grey' | 'navy'
+export interface ReelMarker {
+  id: string
+  at: Ms
+  colour: MarkerColour
+  /** Up to 60 characters. */
+  label: string
 }
 
 export interface ReelDoc {
@@ -238,6 +272,8 @@ export interface ReelDoc {
   audio: AudioItem[]
   /** Evens out the loudness of the whole (-14 LUFS). */
   loudness: boolean
+  tracks?: Track[]
+  markers?: ReelMarker[]
 }
 
 export type WhyKind =

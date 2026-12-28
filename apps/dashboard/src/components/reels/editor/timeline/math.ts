@@ -1,10 +1,16 @@
 import { layoutMain, segmentLen, type Ms, type ReelDoc, type Word } from '@ferrocast/api'
 
 export const MIN_PX_PER_MS = 0.005
-export const MAX_PX_PER_MS = 1.2
+export const MAX_PX_PER_MS = 2.8
 export const DEFAULT_PX_PER_MS = 0.048
 export const DESKTOP_PAD_LEFT = 24
 export const DEFAULT_OVERSCAN_PX = 240
+
+/** Maximum zoom ensuring at least 44 px per single frame at `fps`. */
+export function maxPxPerMsForFps(fps: number): number {
+  const safeFps = fps > 0 && Number.isFinite(fps) ? fps : 30
+  return Math.max(MAX_PX_PER_MS, (44 * safeFps) / 1000)
+}
 
 export interface RulerTick {
   ms: Ms
@@ -116,13 +122,52 @@ export function formatRulerLabel(ms: Ms, stepMs: Ms): string {
   return `${min}:${String(sec).padStart(2, '0')}`
 }
 
+/** Formats a ruler tick label in frame mode (`0:01+00` on seconds, `+05f` between seconds). */
+export function formatFrameLabel(frameIndex: number, fps: number): string {
+  const safeFps = Math.max(1, Math.round(fps))
+  const totalSec = Math.floor(frameIndex / safeFps)
+  const frameInSec = frameIndex % safeFps
+  const min = Math.floor(totalSec / 60)
+  const sec = totalSec % 60
+  if (frameInSec === 0) return `${min}:${String(sec).padStart(2, '0')}+00`
+  return `+${String(frameInSec).padStart(2, '0')}f`
+}
+
 const MAJOR_STEPS_MS: readonly Ms[] = [
   100, 200, 500, 1000, 2000, 5000, 10_000, 15_000, 30_000, 60_000,
 ]
 
-/** Computes visible major and minor ruler ticks for `[startMs, endMs]`. */
-export function computeRulerTicks(startMs: Ms, endMs: Ms, pxPerMs: number): RulerTick[] {
+const FRAME_MAJOR_STEPS = [1, 2, 5, 10, 15, 30, 60] as const
+
+/** Computes visible major and minor ruler ticks for `[startMs, endMs]` (switches to frames at high zoom). */
+export function computeRulerTicks(startMs: Ms, endMs: Ms, pxPerMs: number, fps = 30): RulerTick[] {
   if (!Number.isFinite(pxPerMs) || pxPerMs <= 0 || endMs < startMs) return []
+
+  const safeFps = fps > 0 && Number.isFinite(fps) ? fps : 30
+  const frameDurMs = 1000 / safeFps
+  const framePx = frameDurMs * pxPerMs
+
+  // Switch ruler to single-frame mode once each frame spans at least 24 px.
+  if (framePx >= 24) {
+    const majorFrames =
+      FRAME_MAJOR_STEPS.find((n) => n * framePx >= (framePx >= 36 ? 36 : 56)) ??
+      FRAME_MAJOR_STEPS[FRAME_MAJOR_STEPS.length - 1]!
+    const firstFrame = Math.max(0, Math.floor(startMs / frameDurMs))
+    const lastFrame = Math.ceil(endMs / frameDurMs)
+    const ticks: RulerTick[] = []
+    for (let f = firstFrame; f <= lastFrame; f++) {
+      const ms = Math.round(f * frameDurMs)
+      const major = f % majorFrames === 0
+      ticks.push({
+        ms,
+        x: f * frameDurMs * pxPerMs,
+        major,
+        label: major ? formatFrameLabel(f, safeFps) : null,
+      })
+    }
+    return ticks
+  }
+
   const majorStep =
     MAJOR_STEPS_MS.find((step) => step * pxPerMs >= 72) ??
     MAJOR_STEPS_MS[MAJOR_STEPS_MS.length - 1]!
@@ -302,4 +347,54 @@ export function adjacentCut(
     if (cuts[i]! > cur) return cuts[i]!
   }
   return cuts[cuts.length - 1] ?? cur
+}
+
+/** Converts `[0..200]` percentage volume into decibels (`100` -> `0.0`, `200` -> `+6.0`, `0` -> `-Infinity`). */
+export function volToDb(volume: number): number {
+  if (!Number.isFinite(volume) || volume <= 0) return -Infinity
+  return 20 * Math.log10(volume / 100)
+}
+
+/** Converts decibels (`-48..+6`) back to clamped integer volume percent `0..200`. */
+export function dbToVol(db: number): number {
+  if (!Number.isFinite(db) || db <= -42) return 0
+  return Math.min(200, Math.max(0, Math.round(100 * 10 ** (db / 20))))
+}
+
+/** Formats volume percent `0..200` cleanly in dB for UI readouts. */
+export function formatVolDb(volume: number): string {
+  if (!Number.isFinite(volume) || volume <= 0) return '-∞ dB'
+  const db = volToDb(volume)
+  if (Math.abs(db) < 0.05) return '0.0 dB'
+  return `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`
+}
+
+/** Maps volume percent `[0..200]` to vertical pixel coordinate inside a sound clip body of height `h`. */
+export function volToLineY(volume: number, h: number): number {
+  const safeH = Math.max(12, h)
+  const topY = 3
+  const botY = safeH - 3
+  const zeroDbY = Math.round(topY + (botY - topY) * 0.34)
+  const v = Math.min(200, Math.max(0, Number.isFinite(volume) ? volume : 100))
+  if (v >= 100) {
+    const t = (v - 100) / 100
+    return Math.round(zeroDbY - t * (zeroDbY - topY))
+  }
+  const t = Math.sqrt(v / 100)
+  return Math.round(botY - t * (botY - zeroDbY))
+}
+
+/** Inverse of `volToLineY`: maps pointer Y coordinate inside clip body to integer volume `[0..200]`. */
+export function lineYToVol(y: number, h: number): number {
+  const safeH = Math.max(12, h)
+  const topY = 3
+  const botY = safeH - 3
+  const zeroDbY = Math.round(topY + (botY - topY) * 0.34)
+  const cy = Math.min(botY, Math.max(topY, y))
+  if (cy <= zeroDbY) {
+    const t = (zeroDbY - cy) / Math.max(1, zeroDbY - topY)
+    return Math.min(200, Math.max(100, Math.round(100 + t * 100)))
+  }
+  const t = (botY - cy) / Math.max(1, botY - zeroDbY)
+  return Math.min(100, Math.max(0, Math.round(t * t * 100)))
 }

@@ -1,9 +1,11 @@
 import { useState, type CSSProperties } from 'react'
 import {
+  ArrowsClockwise,
   ArrowsInLineHorizontal,
   Check,
   Copy,
   Gauge,
+  LinkBreak,
   MagnifyingGlassPlus,
   PencilSimple,
   Scissors,
@@ -16,10 +18,13 @@ import { layoutMain, segmentLen, type ReelDoc } from '@ferrocast/api'
 import {
   addZoom,
   deleteCaptionWords,
+  detachSegmentSound,
+  getAudioSyncOffset,
   mergeCaptionWords,
   moveAudio,
   setSegmentSpeed,
   setSegmentVolume,
+  syncLinkedAudio,
 } from '../../core/ops'
 import type { ReelStore, ReelStoreState, SelectionItem } from '../../core/store'
 import { deleteSelected, duplicateSelected, splitSelectedAtPlayhead } from './ops-helpers'
@@ -73,6 +78,11 @@ export function SelectionBar({
     single?.kind === 'segment' ? (doc.main.find((s) => s.id === single.id) ?? null) : null
   const selectedAudio =
     single?.kind === 'audio' ? (doc.audio.find((a) => a.id === single.id) ?? null) : null
+  const linkedVoice = selectedSeg
+    ? (doc.audio.find((a) => a.voice && a.link === selectedSeg.id) ?? null)
+    : selectedAudio
+  const syncStatus = linkedVoice ? getAudioSyncOffset(doc, linkedVoice) : null
+  const chain = store.getState().chain
   const selectedTransition =
     single?.kind === 'transition' ? (doc.main.find((s) => s.id === single.segmentId) ?? null) : null
   const selectedZoom =
@@ -236,9 +246,37 @@ export function SelectionBar({
           className="tl-sel-btn"
           aria-label="Split"
           title="Split"
-          onClick={() => applyOp((d) => splitSelectedAtPlayhead(d, selection, getPlayheadMs()))}
+          onClick={() =>
+            applyOp((d) => splitSelectedAtPlayhead(d, selection, getPlayheadMs(), { chain }))
+          }
         >
           <SplitHorizontal size={15} aria-hidden="true" />
+        </button>
+      )}
+
+      {syncStatus?.outOfSync && linkedVoice && (
+        <button
+          type="button"
+          className="tl-sel-btn"
+          data-tone="primary"
+          aria-label="Put back in sync"
+          title="Put back in sync"
+          onClick={() => applyOp((d) => syncLinkedAudio(d, linkedVoice.id))}
+        >
+          <ArrowsClockwise size={15} aria-hidden="true" />
+          <span>Put back in sync</span>
+        </button>
+      )}
+
+      {selectedSeg && !selectedSeg.detached && (
+        <button
+          type="button"
+          className="tl-sel-btn"
+          aria-label="Take sound out"
+          title="Take sound out"
+          onClick={() => applyOp((d) => detachSegmentSound(d, selectedSeg.id))}
+        >
+          <LinkBreak size={15} aria-hidden="true" />
         </button>
       )}
 
@@ -267,7 +305,7 @@ export function SelectionBar({
           onClick={() => {
             let nextSel: SelectionItem[] = []
             const res = applyOp((d) => {
-              const dup = duplicateSelected(d, selection, ripple)
+              const dup = duplicateSelected(d, selection, ripple, { chain })
               nextSel = dup.created
               return dup.res
             })
@@ -365,7 +403,7 @@ export function SelectionBar({
         data-tone="danger"
         aria-label="Delete"
         title="Delete"
-        onClick={() => applyOp((d) => deleteSelected(d, selection, ripple))}
+        onClick={() => applyOp((d) => deleteSelected(d, selection, ripple, { chain }))}
       >
         <Trash size={15} aria-hidden="true" />
       </button>

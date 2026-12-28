@@ -555,4 +555,21 @@ describe('names of files the streamer added', () => {
     expect(mediaShortName(doc, 'a', {})).toBe('Your file')
     expect(mediaShortName(doc, 'b', names)).toBe('Boss fight')
   })
+
+  it('zooms down to >= 40 px per frame, switches ruler to frame ticks, and converts dB cleanly', async () => {
+    const math = await import('./math')
+    const maxZoom60 = math.maxPxPerMsForFps(60)
+    expect(maxZoom60 * (1000 / 60)).toBeGreaterThanOrEqual(40)
+
+    const frameTicks = math.computeRulerTicks(0, 300, maxZoom60, 60)
+    expect(frameTicks.some((t) => t.label?.includes('+') && t.label.includes('f'))).toBe(true)
+
+    expect(math.volToDb(100)).toBeCloseTo(0)
+    expect(math.formatVolDb(100)).toBe('0.0 dB')
+    expect(math.formatVolDb(200)).toBe('+6.0 dB')
+    expect(math.formatVolDb(0)).toBe('-∞ dB')
+    expect(math.lineYToVol(math.volToLineY(100, 60), 60)).toBe(100)
+    expect(math.lineYToVol(math.volToLineY(0, 60), 60)).toBe(0)
+    expect(math.lineYToVol(math.volToLineY(200, 60), 60)).toBe(200)
+  })
 })

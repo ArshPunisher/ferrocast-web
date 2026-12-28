@@ -1,1 +1,2 @@
-export { Timeline, type TimelineProps } from './timeline'
+export { Timeline, TimelinePanel, type TimelineProps } from './timeline'
+export type { TrackTool } from './types'

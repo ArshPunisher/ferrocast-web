@@ -1,6 +1,6 @@
 // What one frame is made of, worked out from the document and the time. Both renderers draw this.
 
-import type { ReelDoc, Rect, Segment, TransitionKind } from '@ferrocast/api'
+import type { ReelDoc, Rect, Segment, TrackId, TransitionKind } from '@ferrocast/api'
 import { visibleItemsAt, type VisibleItems } from '../core/time'
 import { paneSource, spriteRect, zoomRect } from './geometry'
 
@@ -62,30 +62,41 @@ export interface Pictures {
 export function buildFrame(doc: ReelDoc, visible: VisibleItems, pictures: Pictures): Frame {
   const { w, h } = doc.canvas
   const full: Rect = { x: 0, y: 0, w, h }
+  const hidden = new Set((doc.tracks ?? []).filter((t) => t.hidden).map((t) => t.id))
+  const videoHidden = hidden.has('video')
   const layers = visible.main.map((active): LayerDraw => {
     const { segment, zoom } = active
-    const main = pictures.segment(segment, 'main')
+    const main = videoHidden ? null : pictures.segment(segment, 'main')
     const { back, panes } = segment.layout
     return {
       back:
         back.kind === 'color'
           ? { color: back.color }
-          : main
-            ? { blur: main, src: paneSource({ x: 0, y: 0, w: 1, h: 1 }, full, main.w, main.h) }
-            : null,
-      panes: panes.flatMap((pane) => {
-        // A camera that is only a part of the main picture (D21).
-        const area = pane.from === 'cam' && !segment.cam ? segment.cam_area : null
-        const picture = pane.from === 'main' || area ? main : pictures.segment(segment, 'cam')
-        if (!picture) return []
-        const c = pane.crop
-        const crop = area
-          ? { x: area.x + c.x * area.w, y: area.y + c.y * area.h, w: c.w * area.w, h: c.h * area.h }
-          : c
-        const src = paneSource(crop, pane.dst, picture.w, picture.h)
-        return [{ picture, src, dst: pane.dst, radius: pane.radius }]
-      }),
-      lut: pictures.lut(segment),
+          : videoHidden
+            ? { color: '#0c1218' }
+            : main
+              ? { blur: main, src: paneSource({ x: 0, y: 0, w: 1, h: 1 }, full, main.w, main.h) }
+              : null,
+      panes: videoHidden
+        ? []
+        : panes.flatMap((pane) => {
+            // A camera that is only a part of the main picture (D21).
+            const area = pane.from === 'cam' && !segment.cam ? segment.cam_area : null
+            const picture = pane.from === 'main' || area ? main : pictures.segment(segment, 'cam')
+            if (!picture) return []
+            const c = pane.crop
+            const crop = area
+              ? {
+                  x: area.x + c.x * area.w,
+                  y: area.y + c.y * area.h,
+                  w: c.w * area.w,
+                  h: c.h * area.h,
+                }
+              : c
+            const src = paneSource(crop, pane.dst, picture.w, picture.h)
+            return [{ picture, src, dst: pane.dst, radius: pane.radius }]
+          }),
+      lut: videoHidden ? null : pictures.lut(segment),
       zoom: zoomRect(zoom.scale, zoom.cx, zoom.cy, w, h),
     }
   })
@@ -93,6 +104,7 @@ export function buildFrame(doc: ReelDoc, visible: VisibleItems, pictures: Pictur
   const overlays = [...visible.overlays]
     .sort((a, b) => a.item.lane - b.item.lane)
     .flatMap(({ item, place, opacity, spriteFrame }): OverlayDraw[] => {
+      if (hidden.has(`overlay:${item.lane}` as TrackId)) return []
       const picture = pictures.overlay(item.media)
       if (!picture || opacity <= 0) return []
       return [

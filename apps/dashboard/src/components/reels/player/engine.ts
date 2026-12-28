@@ -5,7 +5,12 @@ import type { Colour, ProxyView, ReelDoc, ReelsApi, Segment } from '@ferrocast/a
 import { layoutMain } from '@ferrocast/api'
 import { visibleItemsAt } from '../core/time'
 import { create2dRenderer } from './canvas2d'
-import type { ReelClock } from './clock'
+import {
+  getClockSoloTracks,
+  setClockMeterReader,
+  subscribeClockSolo,
+  type ReelClock,
+} from './clock'
 import { Fonts, packFile } from './fonts'
 import { createGlRenderer, type Renderer } from './gl'
 import { bakeLut, isNeutral, parseCube, type Cube } from './lut'
@@ -47,6 +52,7 @@ export class PlayerEngine {
   private readonly told = new Set<string>()
   private readonly off = new AbortController()
   private readonly unsubscribe: () => void
+  private readonly unsubscribeSolo: () => void
   private doc: ReelDoc | null = null
   private proxy: ProxyView | null = null
   private proxyAsked: string | null = null
@@ -110,8 +116,12 @@ export class PlayerEngine {
     this.pool = new VideoPool(this.videos, {
       changed: () => this.draw(),
       problem,
-      volume: (el, volume) => this.mixer.volume(el, volume),
+      volume: (el, volume) => this.mixer.volume(el, volume, 'sound'),
       released: (el) => this.mixer.release(el),
+    })
+    setClockMeterReader(options.clock, () => this.mixer.readMeters())
+    this.unsubscribeSolo = subscribeClockSolo(options.clock, (solo) => {
+      if (this.doc) this.mixer.setMix(this.doc, solo)
     })
     this.fonts = new Fonts(options.api, () => this.draw(), problem)
     this.text = new TextLayer(this.svg, this.fonts)
@@ -129,6 +139,7 @@ export class PlayerEngine {
     if (doc === this.doc) return
     const same = !!this.doc && soundsSame(this.doc, doc)
     this.doc = doc
+    this.mixer.setMix(doc, getClockSoloTracks(this.options.clock))
     this.host.style.aspectRatio = `${doc.canvas.w} / ${doc.canvas.h}`
     this.askProxy(doc)
     this.retryFailed()
@@ -152,24 +163,33 @@ export class PlayerEngine {
     this.options.onProblem(message)
   }
 
-  /** The segment parts no preview copy holds yet. */
+  /** The segment and voice parts no preview copy holds yet. */
   private missing(doc: ReelDoc): string {
     const held = this.proxy?.media ?? {}
-    return doc.main
-      .flatMap((s) => {
-        const parts = [{ media: s.media, from: s.in, to: s.out }]
-        if (s.cam)
-          parts.push({
-            media: s.cam.media,
-            from: Math.max(0, s.in - s.cam.offset),
-            to: s.out - s.cam.offset,
-          })
-        return parts.filter((p) => {
-          if (doc.media[p.media]?.kind !== 'clip' || p.to <= 0) return false
-          const copy = held[p.media]
-          // A keyframe's worth of slack at each end.
-          return !copy || p.from < copy.from - 500 || p.to > copy.to + 500
+    const parts: { media: string; from: number; to: number }[] = doc.main.flatMap((s) => {
+      const list = [{ media: s.media, from: s.in, to: s.out }]
+      if (s.cam)
+        list.push({
+          media: s.cam.media,
+          from: Math.max(0, s.in - s.cam.offset),
+          to: s.out - s.cam.offset,
         })
+      return list
+    })
+    for (const a of doc.audio) {
+      if (!a.voice) continue
+      parts.push({
+        media: a.media,
+        from: a.in,
+        to: a.in + Math.round(a.dur * (a.speed ?? 1)),
+      })
+    }
+    return parts
+      .filter((p) => {
+        if (doc.media[p.media]?.kind !== 'clip' || p.to <= 0) return false
+        const copy = held[p.media]
+        // A keyframe's worth of slack at each end.
+        return !copy || p.from < copy.from - 500 || p.to > copy.to + 500
       })
       .map((p) => `${p.media}:${p.from}-${p.to}`)
       .join()
@@ -315,7 +335,7 @@ export class PlayerEngine {
       if (clock.playing) {
         this.mixer.unlock()
         this.pool.unlock()
-        this.mixer.start(doc, () => clock.ms, clock.speed, this.fileUrl)
+        this.mixer.start(doc, () => clock.ms, clock.speed, this.fileUrl, getClockSoloTracks(clock))
       } else {
         this.mixer.stop()
         this.pool.pause()
@@ -342,7 +362,9 @@ export class PlayerEngine {
     const total = layoutMain(doc.main).total
     const t = Math.max(0, Math.min(clock.ms, total - 1))
     const visible = visibleItemsAt(doc, t)
+    const solo = getClockSoloTracks(clock)
     const videos = this.pool.sync(videoNeeds(doc, t), this.source, clock.playing, clock.speed)
+    this.mixer.syncVoices(doc, t, this.source, clock.playing, clock.speed, solo)
     const picture = (handle: VideoHandle | undefined): Picture | null => {
       if (!handle || handle.failed || !(handle.ready || handle.seen)) return null
       const { el, id, ready } = handle
@@ -373,6 +395,8 @@ export class PlayerEngine {
   destroy() {
     this.gone = true
     this.unsubscribe()
+    this.unsubscribeSolo()
+    setClockMeterReader(this.options.clock, null)
     // Nothing else stops the clock at the reel's end.
     this.options.clock.pause()
     this.off.abort()

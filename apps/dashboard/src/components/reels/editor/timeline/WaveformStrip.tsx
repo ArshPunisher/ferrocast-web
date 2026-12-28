@@ -61,6 +61,8 @@ function WaveformSliceCanvas({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const { sliceStartPx, sliceWidthPx } = slice
+  const barStepPx = pxPerMs >= 0.6 ? 2 : pxPerMs >= 0.25 || heightPx >= 56 ? 3 : 4
+  const barWidthPx = barStepPx === 2 ? 1.5 : 2
 
   useEffect(() => {
     if (!peaks || !canvasRef.current || !boxRef.current) return
@@ -79,6 +81,7 @@ function WaveformSliceCanvas({
             sliceStartPx,
             sliceWidthPx,
             pxPerMs,
+            barStepPx,
           })
         : sampleAudioBars({
             peaks,
@@ -90,6 +93,7 @@ function WaveformSliceCanvas({
             sliceStartPx,
             sliceWidthPx,
             pxPerMs,
+            barStepPx,
           })
 
     drawWaveformCanvas(canvas, bars, {
@@ -97,6 +101,8 @@ function WaveformSliceCanvas({
       widthPx: sliceWidthPx,
       heightPx,
       color,
+      barWidthPx,
+      barStepPx,
     })
   }, [
     peaks,
@@ -104,6 +110,8 @@ function WaveformSliceCanvas({
     sliceWidthPx,
     heightPx,
     pxPerMs,
+    barStepPx,
+    barWidthPx,
     selected,
     kind,
     inMs,
@@ -149,7 +157,8 @@ export const WaveformStrip = memo(function WaveformStrip({
   volume = 100,
 }: WaveformStripProps) {
   const boxRef = useRef<HTMLDivElement>(null)
-  const slices = computeVirtualSlices(widthPx, visLeftPx, visRightPx)
+  const barStepPx = pxPerMs >= 0.6 ? 2 : pxPerMs >= 0.25 || heightPx >= 56 ? 3 : 4
+  const slices = computeVirtualSlices(widthPx, visLeftPx, visRightPx, barStepPx)
 
   if (!peaks) {
     return (

@@ -108,9 +108,17 @@ export function collectSnapTargets(doc: ReelDoc, opts: CollectSnapOptions = {}):
     }
   }
 
-  if (want('marker') && opts.markers) {
-    for (const m of opts.markers) {
-      if (Number.isFinite(m)) targets.push({ time: Math.max(0, Math.round(m)), kind: 'marker' })
+  if (want('marker')) {
+    if (doc.markers) {
+      for (const m of doc.markers) {
+        if (excluded?.has(m.id)) continue
+        targets.push({ time: m.at, kind: 'marker', id: m.id })
+      }
+    }
+    if (opts.markers) {
+      for (const m of opts.markers) {
+        if (Number.isFinite(m)) targets.push({ time: Math.max(0, Math.round(m)), kind: 'marker' })
+      }
     }
   }
 

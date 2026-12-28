@@ -4,6 +4,7 @@ import { layoutMain, segmentLen, type ReelDoc } from '@ferrocast/api'
 import { describe, expect, it } from 'vitest'
 import {
   addAudio,
+  addMarker,
   addOverlay,
   addText,
   addZoom,
@@ -12,16 +13,23 @@ import {
   cutTimelineRanges,
   deleteAudio,
   deleteCaptionWords,
+  deleteMarker,
   deleteOverlay,
   deleteSegment,
   deleteText,
+  detachSegmentSound,
   duplicateSegment,
+  duplicateSelection,
   editCaptionWordText,
+  getAudioSyncOffset,
+  isTrackLocked,
+  linkAudioToSegment,
   mergeCaptionWords,
   moveAudio,
   moveOverlay,
   moveSegment,
   moveText,
+  pasteClipboardItems,
   removeZoom,
   setCameraCrop,
   setCaptionWordTime,
@@ -29,12 +37,17 @@ import {
   setSegmentSpeed,
   setSegmentVolume,
   setTransition,
+  splitAudio,
   splitCaptionWord,
   splitSegment,
+  syncLinkedAudio,
   trimAudio,
   trimOverlay,
   trimSegment,
   trimText,
+  unlinkAudio,
+  updateMarker,
+  updateTrackProps,
   updateZoom,
   type StylePatch,
 } from './ops'
@@ -1260,5 +1273,226 @@ describe.skipIf(!existsSync(fixturePath))('ops on shared fixture', () => {
         audio: [{ ...trimmed.doc.audio[0]!, loop_offset: 0.5 }],
       }),
     ).toBe('A sound starts past the end of its file.')
+  })
+
+  it('chain off: moving or trimming sound never changes linked video by even 1ms, and vice versa', () => {
+    const base = loadFixture()
+    // Ensure clean 2-segment reel where both s1 and s2 can have detached stream sounds
+    const detached = detachSegmentSound(base, 's1')
+    expect(detached.ok).toBe(true)
+    if (!detached.ok) return
+    const voice = detached.doc.audio.find((a) => a.voice && a.link === 's1')!
+    expect(voice).toBeDefined()
+    expect(detached.doc.main[0]!.detached).toBe(true)
+
+    const videoSnapshot = structuredClone(detached.doc.main)
+
+    // Owner bug check 1: chain OFF -> move sound -> video unchanged
+    const movedSound = moveAudio(detached.doc, voice.id, { at: voice.at + 450 }, { chain: false })
+    expect(movedSound.ok).toBe(true)
+    if (!movedSound.ok) return
+    expect(movedSound.doc.main).toEqual(videoSnapshot)
+    expect(movedSound.doc.audio.find((a) => a.id === voice.id)!.at).toBe(voice.at + 450)
+
+    // Owner bug check 2: chain OFF -> trim BOTH ends of sound -> video unchanged
+    const trimmedStart = trimAudio(movedSound.doc, voice.id, 'start', voice.at + 750, {
+      chain: false,
+    })
+    expect(trimmedStart.ok).toBe(true)
+    if (!trimmedStart.ok) return
+    expect(trimmedStart.doc.main).toEqual(videoSnapshot)
+
+    const vAfterStart = trimmedStart.doc.audio.find((a) => a.id === voice.id)!
+    const trimmedEnd = trimAudio(
+      trimmedStart.doc,
+      voice.id,
+      'end',
+      vAfterStart.at + vAfterStart.dur - 400,
+      { chain: false },
+    )
+    expect(trimmedEnd.ok).toBe(true)
+    if (!trimmedEnd.ok) return
+    expect(trimmedEnd.doc.main).toEqual(videoSnapshot)
+
+    // Reverse: chain OFF -> move & trim both ends of video segment -> sound unchanged
+    const voiceBeforeVideoEdit = structuredClone(
+      trimmedEnd.doc.audio.find((a) => a.id === voice.id)!,
+    )
+    const trimVidIn = trimSegment(trimmedEnd.doc, 's1', 'in', detached.doc.main[0]!.in + 300, {
+      chain: false,
+    })
+    expect(trimVidIn.ok).toBe(true)
+    if (!trimVidIn.ok) return
+    expect(trimVidIn.doc.audio.find((a) => a.id === voice.id)).toEqual(voiceBeforeVideoEdit)
+
+    const trimVidOut = trimSegment(trimVidIn.doc, 's1', 'out', detached.doc.main[0]!.out - 300, {
+      chain: false,
+    })
+    expect(trimVidOut.ok).toBe(true)
+    if (!trimVidOut.ok) return
+    expect(trimVidOut.doc.audio.find((a) => a.id === voice.id)).toEqual(voiceBeforeVideoEdit)
+
+    const movedVid = moveSegment(trimVidOut.doc, 's1', 1, { chain: false })
+    expect(movedVid.ok).toBe(true)
+    if (!movedVid.ok) return
+    expect(movedVid.doc.audio.find((a) => a.id === voice.id)).toEqual(voiceBeforeVideoEdit)
+
+    // Delete video with chain OFF keeps sound alive cleanly
+    const deletedVid = deleteSegment(trimmedEnd.doc, 's1', { chain: false })
+    expect(deletedVid.ok).toBe(true)
+    if (!deletedVid.ok) return
+    expect(deletedVid.doc.audio.some((a) => a.id === voice.id)).toBe(true)
+  })
+
+  it('D24-D26/D32: detaches with transition fades, syncs ms/frames, ripples linked items, splits, and honors chain ON', () => {
+    const base = loadFixture()
+    // s2 has entering transition in full.json (`fade` dur 400ms), detach s2 checks fade_in = 400ms (D32)
+    const det2 = detachSegmentSound(base, 's2')
+    expect(det2.ok).toBe(true)
+    if (!det2.ok) return
+    const v2 = det2.doc.audio.find((a) => a.voice && a.link === 's2')!
+    expect(v2.fade_in).toBe(400)
+    expect(det2.doc.main[1]!.detached).toBe(true)
+    expect(getAudioSyncOffset(det2.doc, v2)!.outOfSync).toBe(false)
+    expect(getAudioSyncOffset(det2.doc, v2)!.frames).toBe(0)
+
+    // Chain OFF move creates sync offset in ms & frames; Put back in sync restores 0f
+    const slipped = moveAudio(det2.doc, v2.id, { at: v2.at + 200 }, { chain: false })
+    expect(slipped.ok).toBe(true)
+    if (!slipped.ok) return
+    const off = getAudioSyncOffset(slipped.doc, v2.id)!
+    expect(off.outOfSync).toBe(true)
+    expect(off.offsetMs).toBe(200)
+    expect(off.frames).toBe(Math.round((200 * slipped.doc.canvas.fps) / 1000))
+
+    const resynced = syncLinkedAudio(slipped.doc, v2.id)
+    expect(resynced.ok).toBe(true)
+    if (!resynced.ok) return
+    expect(getAudioSyncOffset(resynced.doc, v2.id)!.outOfSync).toBe(false)
+
+    // L-cut trim on start of v2 (with chain OFF) keeps sync 0f!
+    const lcutStart = trimAudio(det2.doc, v2.id, 'start', v2.at + 300, { chain: false })
+    expect(lcutStart.ok).toBe(true)
+    if (!lcutStart.ok) return
+    expect(getAudioSyncOffset(lcutStart.doc, v2.id)!.outOfSync).toBe(false)
+
+    // Now ripple of earlier segment s1 moves linked v2 (including L-cut!) by same delta
+    const oldS2Start = layoutMain(lcutStart.doc.main).starts[1]!
+    const oldV2At = lcutStart.doc.audio.find((a) => a.id === v2.id)!.at
+    const trimEarlier = trimSegment(lcutStart.doc, 's1', 'out', lcutStart.doc.main[0]!.out - 500, {
+      ripple: true,
+    })
+    expect(trimEarlier.ok).toBe(true)
+    if (!trimEarlier.ok) return
+    const newS2Start = layoutMain(trimEarlier.doc.main).starts[1]!
+    const newV2At = trimEarlier.doc.audio.find((a) => a.id === v2.id)!.at
+    expect(newV2At - oldV2At).toBe(newS2Start - oldS2Start)
+    expect(getAudioSyncOffset(trimEarlier.doc, v2.id)!.outOfSync).toBe(false)
+
+    // Chain ON: moving s2 to index 0 moves linked v2 with it
+    const movedBoth = moveSegment(det2.doc, 's2', 0, { chain: true })
+    expect(movedBoth.ok).toBe(true)
+    if (!movedBoth.ok) return
+    expect(movedBoth.doc.audio.find((a) => a.id === v2.id)!.at).toBe(0)
+    expect(getAudioSyncOffset(movedBoth.doc, v2.id)!.outOfSync).toBe(false)
+
+    // Chain ON: trimming s2 out trims linked v2 dur cleanly
+    const s2BeforeTrim = det2.doc.main[1]!
+    const v2BeforeTrim = det2.doc.audio.find((a) => a.id === v2.id)!
+    const trimmedBoth = trimSegment(det2.doc, 's2', 'out', s2BeforeTrim.out - 400, { chain: true })
+    expect(trimmedBoth.ok).toBe(true)
+    if (!trimmedBoth.ok) return
+    expect(trimmedBoth.doc.audio.find((a) => a.id === v2.id)!.dur).toBe(
+      v2BeforeTrim.dur - Math.round(400 / s2BeforeTrim.speed),
+    )
+    expect(getAudioSyncOffset(trimmedBoth.doc, v2.id)!.outOfSync).toBe(false)
+
+    // Split detached segment keeps `detached` on both halves; Chain ON splits voice too
+    const det1 = detachSegmentSound(base, 's1')
+    expect(det1.ok).toBe(true)
+    if (!det1.ok) return
+    const splitBoth = splitSegment(det1.doc, 2500, { chain: true })
+    expect(splitBoth.ok).toBe(true)
+    if (!splitBoth.ok) return
+    expect(splitBoth.doc.main[0]!.detached).toBe(true)
+    expect(splitBoth.doc.main[1]!.detached).toBe(true)
+    const splitVoices = splitBoth.doc.audio.filter((a) => a.voice)
+    expect(splitVoices).toHaveLength(2)
+    expect(splitVoices[1]!.link).toBe(splitBoth.doc.main[1]!.id)
+
+    // Split voice item with chain OFF leaves s1 whole; unlink & relink work
+    const splitVoiceOnly = splitAudio(det1.doc, splitVoices[0]!.id, 2000, { chain: false })
+    expect(splitVoiceOnly.ok).toBe(true)
+    if (!splitVoiceOnly.ok) return
+    expect(splitVoiceOnly.doc.main).toHaveLength(base.main.length)
+    const rightVoice = splitVoiceOnly.doc.audio.find((a) => a.voice && a.at === 2000)!
+    expect(rightVoice).toBeDefined()
+    const unlinked = unlinkAudio(splitVoiceOnly.doc, rightVoice.id)
+    expect(unlinked.ok).toBe(true)
+    if (!unlinked.ok) return
+    expect(unlinked.doc.audio.find((a) => a.id === rightVoice.id)!.link).toBeUndefined()
+    const relinked = linkAudioToSegment(unlinked.doc, rightVoice.id, 's2')
+    expect(relinked.ok).toBe(true)
+    if (!relinked.ok) return
+    expect(relinked.doc.audio.find((a) => a.id === rightVoice.id)!.link).toBe('s2')
+
+    // Chain ON: deleting s2 removes linked voice too
+    const deletedBoth = deleteSegment(det2.doc, 's2', { chain: true })
+    expect(deletedBoth.ok).toBe(true)
+    if (!deletedBoth.ok) return
+    expect(deletedBoth.doc.audio.some((a) => a.id === v2.id)).toBe(false)
+  })
+
+  it('D29-D31 + duplicate/paste: track props, lock check, markers, duplicate & copy/paste', () => {
+    const base = loadFixture()
+    // Track rename, volume, mute, lock; default props omitted cleanly
+    const t1 = updateTrackProps(base, 'sound', { name: 'Stream Mic', volume: 120, locked: true })
+    expect(t1.ok).toBe(true)
+    if (!t1.ok) return
+    expect(isTrackLocked(t1.doc, 'sound')).toBe(true)
+    expect(t1.doc.tracks).toEqual([{ id: 'sound', name: 'Stream Mic', volume: 120, locked: true }])
+
+    const tReset = updateTrackProps(t1.doc, 'sound', { name: '', volume: 100, locked: false })
+    expect(tReset.ok).toBe(true)
+    if (!tReset.ok) return
+    expect(tReset.doc.tracks).toBeUndefined()
+
+    // Markers CRUD
+    const mkAdd = addMarker(base, { at: 1500, colour: 'navy', label: 'Drop' })
+    expect(mkAdd.ok).toBe(true)
+    if (!mkAdd.ok) return
+    const mk = mkAdd.doc.markers![0]!
+    expect(mk.colour).toBe('navy')
+    const mkUpd = updateMarker(mkAdd.doc, mk.id, { at: 2100, label: 'Hook' })
+    expect(mkUpd.ok).toBe(true)
+    if (!mkUpd.ok) return
+    expect(mkUpd.doc.markers![0]!.at).toBe(2100)
+    const mkDel = deleteMarker(mkUpd.doc, mk.id)
+    expect(mkDel.ok).toBe(true)
+    if (!mkDel.ok) return
+    expect(mkDel.doc.markers).toBeUndefined()
+
+    // Duplicate selection and paste at playhead
+    const dup = duplicateSelection(base, [{ kind: 'overlay', id: 'o1' }], { chain: true })
+    expect(dup.ok).toBe(true)
+    if (!dup.ok) return
+    expect(dup.doc.overlays).toHaveLength(base.overlays.length + 1)
+
+    const pasted = pasteClipboardItems(
+      base,
+      {
+        segments: [],
+        overlays: [base.overlays[0]!],
+        texts: [base.texts[0]!],
+        audio: [base.audio[0]!],
+      },
+      1000,
+      { chain: false },
+    )
+    expect(pasted.ok).toBe(true)
+    if (!pasted.ok) return
+    expect(pasted.doc.overlays).toHaveLength(base.overlays.length + 1)
+    expect(pasted.doc.texts).toHaveLength(base.texts.length + 1)
+    expect(pasted.doc.audio).toHaveLength(base.audio.length + 1)
   })
 })

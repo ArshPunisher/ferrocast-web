@@ -75,6 +75,17 @@ describe.skipIf(!existsSync(fixturePath))('snapping to edges, playhead, words, a
       playheadMs: 4200,
       excludeIds: new Set(['o1']),
     })
+    // Snap right near doc.markers as well as opts.markers
+    const docWithMarkers: ReelDoc = {
+      ...doc,
+      markers: [{ id: 'mk1', at: 1850, colour: 'orange', label: 'Hit' }],
+    }
+    const markerTargets = collectSnapTargets(docWithMarkers)
+    const nearDocMarker = snapTime(1856, markerTargets, { pxPerMs: 0.5, thresholdPx: 8 })
+    expect(nearDocMarker.snapped).toBe(true)
+    expect(nearDocMarker.time).toBe(1850)
+    expect(nearDocMarker.target?.kind).toBe('marker')
+
     // Dragging a 1500 ms overlay near at=2692 -> end=4192 is 8 ms away from playhead 4200
     const res = snapSpan(2692, 1500, targets, { pxPerMs: 0.5, thresholdPx: 8, fps: 60 })
     expect(res.snapped).toBe(true)

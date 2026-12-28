@@ -7,7 +7,17 @@ import { paneSource, quad, spriteRect, zoomRect } from './geometry'
 import { bakeLut, isNeutral, LUT_SIZE, parseCube, sampleCube } from './lut'
 import { assignSlots, videoNeeds, type Need } from './media'
 import { frameAt, type Picture } from './scene'
-import { soundsSame, audioPlan, cueOffset, gainAt, speech } from './sound'
+import {
+  audioPlan,
+  cueOffset,
+  duckGain,
+  followPower,
+  gainAt,
+  Mixer,
+  soundsSame,
+  trackMixGain,
+  voiceNeeds,
+} from './sound'
 import {
   baseline,
   cssSize,
@@ -236,13 +246,40 @@ describe('sound', () => {
     loop: false,
     duck: false,
   }
-  it('fades and ducks', () => {
-    expect(gainAt(item, 500, [])).toBeCloseTo(0.5)
-    expect(gainAt(item, 3500, [])).toBeCloseTo(0.5)
-    expect(gainAt({ ...item, duck: true }, 2000, [[2900, 3100]])).toBeCloseTo(0.3)
+  it('fades', () => {
+    expect(gainAt(item, 500)).toBeCloseTo(0.5)
+    expect(gainAt(item, 3500)).toBeCloseTo(0.5)
   })
-  it.skipIf(!hasFixture)('finds speech intervals from the fixture', () => {
-    expect(speech(doc)).toEqual([[200, 1900]])
+  // Measured on ffmpeg 6.0's own sidechaincompress: a 200 Hz tone of this RMS from 0 to 1 s.
+  it.each([
+    [0.01, 0.997],
+    [0.02, 0.781],
+    [0.03, 0.572],
+    [0.05, 0.374],
+    [0.1, 0.21],
+    [0.3, 0.084],
+  ])('lowers music under a voice of %s as the export does', (rms, want) => {
+    const tone = Float32Array.from(
+      { length: 38_400 },
+      (_, i) => rms * Math.SQRT2 * Math.sin((2 * Math.PI * 200 * i) / 48_000),
+    )
+    expect(Math.abs(duckGain(followPower(0, tone, 48_000)) - want)).toBeLessThan(0.02)
+  })
+  it('lets the music back up as fast as the export does', () => {
+    const tone = Float32Array.from(
+      { length: 48_000 },
+      (_, i) => 0.1 * Math.SQRT2 * Math.sin((2 * Math.PI * 200 * i) / 48_000),
+    )
+    const power = followPower(0, tone, 48_000)
+    for (const [ms, want] of [
+      [50, 0.28],
+      [100, 0.37],
+      [200, 0.64],
+      [300, 0.94],
+    ] as const) {
+      const quiet = new Float32Array((ms * 48_000) / 1000)
+      expect(Math.abs(duckGain(followPower(power, quiet, 48_000)) - want)).toBeLessThan(0.03)
+    }
   })
   it.skipIf(!hasFixture)('plans what is still to play, at the playing speed', () => {
     const d = { ...doc, audio: [item] }
@@ -307,5 +344,180 @@ describe('clock', () => {
     clock.play()
     off()
     expect(queued).toBeNull()
+  })
+})
+
+describe.skipIf(!hasFixture)('D24-D30 preview sound, solo, meters, and track visibility', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('mutes detached segments, and keeps voice clips and other speeds out of AudioBuffer plans', () => {
+    const d: ReelDoc = {
+      ...doc,
+      main: [{ ...doc.main[0]!, detached: true }, ...doc.main.slice(1)],
+      audio: [
+        {
+          id: 'v1',
+          media: doc.main[0]!.media,
+          lane: 0,
+          at: 0,
+          in: 0,
+          dur: 3000,
+          speed: 1.5,
+          volume: 100,
+          fade_in: 0,
+          fade_out: 0,
+          loop: false,
+          duck: false,
+          voice: true,
+          link: doc.main[0]!.id,
+        },
+        {
+          id: 'bgm',
+          media: doc.audio[0]!.media,
+          lane: 0,
+          at: 0,
+          in: 0,
+          dur: 4000,
+          volume: 100,
+          fade_in: 0,
+          fade_out: 0,
+          loop: false,
+          duck: true,
+        },
+      ],
+    }
+
+    // Detached main segment is silent in videoNeeds
+    const vNeeds = videoNeeds(d, 500)
+    expect(vNeeds.find((n) => n.key === `${doc.main[0]!.id}:main`)!.volume).toBe(0)
+
+    // Voice item maps time * speed in voiceNeeds and never enters audioPlan (no decodeAudioData on recordings)
+    const voices = voiceNeeds(d, 1000)
+    expect(voices).toEqual([
+      expect.objectContaining({ id: 'v1', active: true, speed: 1.5, time: 1500 }),
+    ])
+    const cues = audioPlan(d, 500, 1)
+    expect(cues.map((c) => c.item.id)).toEqual(['bgm'])
+
+    // Another speed keeps the pitch, so it plays in an element too, on its own track.
+    const fast: ReelDoc = { ...d, audio: [{ ...d.audio[1]!, speed: 1.5 }] }
+    expect(audioPlan(fast, 500, 1)).toEqual([])
+    expect(voiceNeeds(fast, 1000)[0]).toMatchObject({ track: 'audio:0', duck: true, speed: 1.5 })
+  })
+
+  it('calls createMediaElementSource at most once per element, updates track gains live, and reads AnalyserNode meters', () => {
+    const createSourceSpy = vi.fn(() => ({
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+    }))
+    const decodeSpy = vi.fn()
+    const createdGains: {
+      gain: { value: number }
+      connect: (t: unknown) => unknown
+      disconnect: () => void
+    }[] = []
+    class FakeAudioContext {
+      state: AudioContextState = 'running'
+      currentTime = 0
+      destination = {}
+      resume = vi.fn(async () => {})
+      close = vi.fn(async () => {})
+      createGain = vi.fn(() => {
+        const g = {
+          gain: { value: 1 },
+          connect: vi.fn((next: unknown) => next),
+          disconnect: vi.fn(),
+        }
+        createdGains.push(g)
+        return g
+      })
+      createAnalyser = vi.fn(() => ({
+        fftSize: 256,
+        connect: vi.fn((next: unknown) => next),
+        disconnect: vi.fn(),
+        getFloatTimeDomainData: vi.fn((buf: Float32Array) => {
+          buf[0] = 0.42
+        }),
+      }))
+      createMediaElementSource = createSourceSpy
+      decodeAudioData = decodeSpy
+    }
+    vi.stubGlobal('AudioContext', FakeAudioContext)
+
+    const mixer = new Mixer(() => {})
+    mixer.unlock()
+    const videoEl = document.createElement('video')
+    mixer.volume(videoEl, 1, 'sound')
+    mixer.release(videoEl)
+    mixer.volume(videoEl, 1.5, 'sound')
+    expect(createSourceSpy).toHaveBeenCalledTimes(1)
+
+    // Voice sync uses pooled <audio> element with preservesPitch and never calls decodeAudioData
+    const voiceDoc: ReelDoc = {
+      ...doc,
+      tracks: [{ id: 'sound', volume: 120 }],
+      audio: [
+        {
+          id: 'v1',
+          media: doc.main[0]!.media,
+          lane: 0,
+          at: 0,
+          in: 1000,
+          dur: 2000,
+          speed: 1.25,
+          volume: 100,
+          fade_in: 0,
+          fade_out: 0,
+          loop: false,
+          duck: false,
+          voice: true,
+        },
+      ],
+    }
+    mixer.syncVoices(
+      voiceDoc,
+      500,
+      () => ({ url: 'https://example.test/proxy.mp4', from: 0, to: 10_000 }),
+      true,
+      1,
+    )
+    expect(decodeSpy).not.toHaveBeenCalled()
+    expect(trackMixGain(voiceDoc, 'sound', new Set())).toBeCloseTo(1.2)
+    expect(trackMixGain(voiceDoc, 'sound', new Set(['audio:0']))).toBe(0)
+
+    const meters = mixer.readMeters()
+    expect(meters.sound).toBeCloseTo(0.42)
+    expect(meters.master).toBeCloseTo(0.42)
+    mixer.dispose()
+  })
+
+  it('hides video, overlay lanes, text lanes, and captions when track hidden is true', () => {
+    const d: ReelDoc = {
+      ...doc,
+      tracks: [
+        { id: 'video', hidden: true },
+        { id: 'overlay:0', hidden: true },
+      ],
+    }
+    const frame = frameAt(d, 2500, {
+      segment: () => ({ key: 's', el: {} as HTMLImageElement, w: 100, h: 100, live: false }),
+      overlay: () => ({ key: 'o', el: {} as HTMLImageElement, w: 50, h: 50, live: false }),
+      lut: () => null,
+    })
+    expect(frame.layers[0]!.panes).toEqual([])
+    // overlay:0 (o1, 220x220) is hidden while overlay:1 (o2, 160x90) remains visible
+    expect(frame.overlays).toHaveLength(1)
+    expect(frame.overlays[0]!.w).toBe(160)
+
+    const dBoth = {
+      ...d,
+      tracks: [...d.tracks!, { id: 'overlay:1' as const, hidden: true }],
+    }
+    const frameBoth = frameAt(dBoth, 2500, {
+      segment: () => ({ key: 's', el: {} as HTMLImageElement, w: 100, h: 100, live: false }),
+      overlay: () => ({ key: 'o', el: {} as HTMLImageElement, w: 50, h: 50, live: false }),
+      lut: () => null,
+    })
+    expect(frameBoth.overlays).toEqual([])
   })
 })

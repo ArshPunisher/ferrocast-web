@@ -1,662 +1,441 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
-} from 'react'
+  layoutMain,
+  segmentLen,
+  type AudioItem,
+  type Ms,
+  type PackAsset,
+  type ReelDoc,
+  type Segment,
+  type TrackId,
+} from '@ferrocast/api'
+import { cx } from '@ferrocast/ui'
 import { useStore } from 'zustand'
 import {
-  ArrowsOutLineHorizontal,
-  CaretDoubleRight,
-  Image as ImageIcon,
-  MagnifyingGlassMinus,
-  MagnifyingGlassPlus,
-  MusicNotes,
-  Pause,
-  Play,
-  Plus,
-  SplitHorizontal,
-  Sticker as StickerIcon,
-  TextT,
-} from '@phosphor-icons/react'
-import { layoutMain, segmentLen, type Ms, type PackAsset, type ReelDoc } from '@ferrocast/api'
-import { cx } from '@ferrocast/ui'
-import {
+  addAudio,
+  addMarker,
+  addOverlay,
+  addText,
+  deleteMarker,
+  detachSegmentSound,
+  editCaptionWordText,
+  getAudioSyncOffset,
+  isTrackLocked,
+  linkAudioToSegment,
   moveAudio,
   moveOverlay,
   moveSegment,
   moveText,
+  pasteClipboardItems,
   setCaptionWordTime,
+  setSegmentVolume,
   setTransition,
+  splitAudio,
+  splitOverlay,
+  splitSegment,
+  slipClip,
+  splitText,
+  syncLinkedAudio,
   trimAudio,
   trimOverlay,
   trimSegment,
   trimText,
+  unlinkAudio,
+  updateMarker,
+  updateTrackProps,
+  buildClipboardFromSelection,
+  duplicateSelection,
   type EditResult,
 } from '../../core/ops'
+import { isSoundTrackId } from '../../core/validate'
 import {
   collectSnapTargets,
-  frameAt,
-  msAtFrame,
+  DEFAULT_SNAP_THRESHOLD_PX,
   roundToFrame,
   snapSpan,
   snapTime,
 } from '../../core/snap'
 import type { SelectionItem } from '../../core/store'
-import { MIN_TRANSITION_MS } from '../../core/validate'
+import { readClockMeters } from '../../player'
 import { useEditor } from '../context'
+import { AudioEnvelope } from './AudioEnvelope'
+import { ContextMenu } from './ContextMenu'
 import {
   buildCaptionChunks,
-  CAPTION_WORD_MIN_PX,
-  laneAtOffsetY,
+  layoutTimeSpansToBoxes,
   layoutTrackLanes,
-  medianWordDurationMs,
-  type CaptionChunk,
-  type LaneBand,
+  laneAtOffsetY,
 } from './layout'
 import {
-  adjacentCut,
-  clampZoom,
-  computeCutPoints,
-  computeRulerTicks,
   DEFAULT_PX_PER_MS,
   DESKTOP_PAD_LEFT,
-  findSpanUnderPlayhead,
-  fitPxPerMs,
-  formatDuration,
-  formatTimecode,
-  MAX_PX_PER_MS,
   MIN_PX_PER_MS,
+  clampZoom,
+  fitPxPerMs,
+  formatTimecode,
+  maxPxPerMsForFps,
+  msToPx,
   pxToMs,
-  sliderFromZoom,
   visibleSpanIndices,
   visibleTimeWindow,
-  zoomAroundPoint,
-  zoomFromSlider,
-  type VirtualWindow,
 } from './math'
+import { MixerPanel } from './MixerPanel'
 import {
   addStickerAtPlayhead,
   addTextAtPlayhead,
   audioAriaLabel,
   deleteSelected,
-  duplicateSelected,
-  isSameSelectionItem,
   mediaShortName,
-  moveItemByFrames,
   overlayAriaLabel,
   phraseAriaLabel,
-  segmentAriaLabel,
   selectionKey,
   splitSelectedAtPlayhead,
+  segmentAriaLabel,
+  streamSoundAriaLabel,
   textAriaLabel,
   transitionAriaLabel,
-  trimItemToPlayhead,
   wordAriaLabel,
   zoomAriaLabel,
 } from './ops-helpers'
+import {
+  clampTimelineHeight,
+  clampTrackRowHeight,
+  defaultRowHeightForTrack,
+  defaultTrackCodeAndName,
+  readLastTransition,
+  readSavedTimelineHeight,
+  readSavedTrackHeights,
+  saveLastTransition,
+  saveTimelineHeight,
+  saveTrackHeights,
+} from './prefs'
+import { Ruler } from './Ruler'
 import { SelectionBar } from './SelectionBar'
-import { createThumbCache } from './thumbs'
+import { createThumbCache, type ThumbCache } from './thumbs'
 import { ThumbStrip } from './ThumbStrip'
+import { Toolbar } from './Toolbar'
+import { TrackHeader } from './TrackHeader'
+import type { ContextTarget, MarkerDraft, TrackTool } from './types'
+import { useTimelineKeyboard } from './useTimelineKeyboard'
 import { WaveformStrip } from './WaveformStrip'
 import './timeline.css'
 
-const ROW_H = 28
-const ROW_GAP = 4
-const RULER_H = 28
-const TRACK_GAP = 6
-const MAIN_H = 74
+const PHONE_BREAKPOINT = 700
 const LONG_PRESS_MS = 350
-const OVERSCAN_MAX_PX = 360
-
-function computeOverscan(viewportW: number): number {
-  return Math.max(180, Math.min(OVERSCAN_MAX_PX, Math.round(viewportW * 0.35)))
+const STICKER_DEFAULT: PackAsset = {
+  kind: 'sticker',
+  path: 'packs/stickers/pop.png',
+  title: 'Sticker',
+  tags: [],
+  w: 240,
+  h: 240,
 }
 
 export interface TimelineProps {
-  className?: string | undefined
+  /** Notifies host workspace of user-dragged panel height (`null` = CSS default). */
+  onHeightChange?: (heightPx: number | null) => void
 }
 
-interface MarqueeBox {
-  items: SelectionItem[]
-  leftPx: number
-  rightPx: number
-  topY: number
-  bottomY: number
+function measureMeterPercent(level: number): number {
+  if (!Number.isFinite(level) || level <= 0.002) return 0
+  const db = 20 * Math.log10(Math.min(1, level))
+  return Math.max(0, Math.min(100, ((db + 48) / 48) * 100))
 }
 
-const COMPACT_CHIP_LABEL_PX = 22
-const WHEEL_SETTLE_MS = 85
-
-function clamp(v: number, lo: number, hi: number): number {
-  return Math.min(hi, Math.max(lo, v))
-}
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false
-  if (document.querySelector('dialog[open]')) return true
-  return !!target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')
-}
-
-/** Interactive multi-track timeline reading state from `useEditor()`. */
-export function Timeline({ className }: TimelineProps) {
+export function Timeline({ onHeightChange }: TimelineProps = {}) {
   const { api, reelId, store, clock, copies, peaks, names, say } = useEditor()
 
-  // Narrow selectors so unrelated store fields or playhead moves never re-render Timeline.
-  const main = useStore(store, (s) => s.doc.main)
-  const overlays = useStore(store, (s) => s.doc.overlays)
-  const texts = useStore(store, (s) => s.doc.texts)
-  const captions = useStore(store, (s) => s.doc.captions)
-  const audio = useStore(store, (s) => s.doc.audio)
-  const media = useStore(store, (s) => s.doc.media)
-  const fps = useStore(store, (s) => s.doc.canvas.fps)
+  const doc = useStore(store, (s) => s.doc)
   const selection = useStore(store, (s) => s.selection)
   const ripple = useStore(store, (s) => s.ripple)
-
-  const docSnapshot = useMemo<ReelDoc>(
-    () => ({
-      v: 1,
-      title: '',
-      hashtags: [],
-      canvas: { w: 1080, h: 1920, fps },
-      style: null,
-      media,
-      main,
-      overlays,
-      texts,
-      captions,
-      audio,
-      loudness: false,
-    }),
-    [fps, media, main, overlays, texts, captions, audio],
-  )
-
-  const mainLayout = useMemo(() => layoutMain(main), [main])
-  const totalMs = mainLayout.total
-  const cuts = useMemo(() => computeCutPoints(docSnapshot), [docSnapshot])
-
-  const overlayLayout = useMemo(() => layoutTrackLanes(overlays), [overlays])
-  const textLayout = useMemo(() => layoutTrackLanes(texts), [texts])
-  const audioLayout = useMemo(() => layoutTrackLanes(audio), [audio])
-  const hasOverlays = overlays.length > 0
-  const hasTexts = texts.length > 0
+  const chain = useStore(store, (s) => s.chain)
+  const soloTracks = useStore(store, (s) => s.soloTracks)
+  const clipboard = useStore(store, (s) => s.clipboard)
 
   const rootRef = useRef<HTMLDivElement>(null)
-  const addWrapRef = useRef<HTMLDivElement>(null)
-  const addMenuRef = useRef<HTMLDivElement>(null)
-  const viewportRef = useRef<HTMLDivElement>(null)
+  // What the timeline already shows is only spoken: a message box would lie on top of it.
+  const statusRef = useRef<HTMLParagraphElement>(null)
+  const tell = useCallback((text: string) => {
+    if (statusRef.current) statusRef.current.textContent = text
+  }, [])
+  const hdrColRef = useRef<HTMLDivElement>(null)
   const scrollerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
-  const rulerRef = useRef<HTMLDivElement>(null)
   const playheadRef = useRef<HTMLDivElement>(null)
+  const tcRef = useRef<HTMLSpanElement>(null)
   const snapGuideRef = useRef<HTMLDivElement>(null)
-  const dropGuideRef = useRef<HTMLDivElement>(null)
   const marqueeRef = useRef<HTMLDivElement>(null)
-  const timecodeRef = useRef<HTMLTimeElement>(null)
-  const overlayDropRef = useRef<HTMLDivElement>(null)
-  const textDropRef = useRef<HTMLDivElement>(null)
-  const audioDropRef = useRef<HTMLDivElement>(null)
+  const zoomSliderRef = useRef<HTMLInputElement>(null)
 
-  const chipRefs = useRef(new Map<number, HTMLButtonElement>())
-  const litChipIndexRef = useRef<number>(-1)
-  const suppressClickRef = useRef(false)
+  const wrapRefs = useRef<Map<string, HTMLElement>>(new Map())
+  const chipRefs = useRef<Map<number, HTMLButtonElement>>(new Map())
+  const litChipIndexRef = useRef(-1)
+  const hdrMeterRefs = useRef<Map<TrackId, HTMLSpanElement>>(new Map())
 
-  const [viewportSize, setViewportSize] = useState<{ w: number; h: number }>(() => ({
-    w: typeof window !== 'undefined' && window.innerWidth > 0 ? window.innerWidth : 1000,
-    h: 240,
-  }))
-  const isPhone = viewportSize.w < 700
-  const padLeft = isPhone ? Math.round(viewportSize.w / 2) : DESKTOP_PAD_LEFT
-  const padRight = isPhone ? Math.round(viewportSize.w / 2) : 48
-
-  const [pxPerMs, setPxPerMs] = useState<number>(DEFAULT_PX_PER_MS)
-  const minZoom = useMemo(
-    () => Math.min(MIN_PX_PER_MS, fitPxPerMs(totalMs, viewportSize.w, padLeft + padRight)),
-    [totalMs, viewportSize.w, padLeft, padRight],
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window !== 'undefined' && window.innerWidth > 0 ? window.innerWidth : 1000,
   )
-  const sliderVal = useMemo(
-    () => sliderFromZoom(pxPerMs, minZoom, MAX_PX_PER_MS),
-    [pxPerMs, minZoom],
+  const [windowWidth, setWindowWidth] = useState(() =>
+    typeof window !== 'undefined' && window.innerWidth > 0 ? window.innerWidth : 1000,
   )
-
-  const captionData = useMemo(
-    () =>
-      captions
-        ? buildCaptionChunks(captions.words, captions.max_words, pxPerMs)
-        : { mode: 'words' as const, chunks: [] as CaptionChunk[], boxes: [] },
-    [captions, pxPerMs],
-  )
-
-  const [isPlaying, setIsPlaying] = useState(() => clock.playing)
-  const isPlayingRef = useRef(clock.playing)
-
-  const thumbCache = useMemo(
-    () => createThumbCache(api, reelId, () => clock.playing),
-    [api, reelId, clock],
-  )
-  useEffect(() => () => thumbCache.dispose(), [thumbCache])
-  useEffect(() => {
-    if (copies > 0) thumbCache.renew()
-  }, [thumbCache, copies])
-
-  const [addOpen, setAddOpen] = useState(false)
-  const addOpenRef = useRef(false)
-  addOpenRef.current = addOpen
-  const [packStickers, setPackStickers] = useState<{ packId: string; asset: PackAsset }[]>([])
-  const packsFetchedRef = useRef(false)
-
-  useEffect(() => {
-    if (!addOpen) return
-    const onDown = (ev: PointerEvent) => {
-      const target = ev.target as Node
-      if (
-        (!addWrapRef.current || !addWrapRef.current.contains(target)) &&
-        (!addMenuRef.current || !addMenuRef.current.contains(target))
-      ) {
-        setAddOpen(false)
-      }
-    }
-    window.addEventListener('pointerdown', onDown)
-    if (!packsFetchedRef.current && typeof api?.packs === 'function') {
-      packsFetchedRef.current = true
-      let alive = true
-      api
-        .packs()
-        .then((res) => {
-          if (!alive) return
-          const collected: { packId: string; asset: PackAsset }[] = []
-          for (const p of res.packs) {
-            if (p.state === 'none') continue
-            for (const a of p.assets) {
-              if (a.kind === 'sticker') collected.push({ packId: p.id, asset: a })
-              if (collected.length >= 24) break
-            }
-            if (collected.length >= 24) break
-          }
-          setPackStickers(collected)
-        })
-        .catch(() => {})
-      return () => {
-        alive = false
-        window.removeEventListener('pointerdown', onDown)
-      }
-    }
-    return () => window.removeEventListener('pointerdown', onDown)
-  }, [addOpen, api])
-
+  const [pxPerMs, setPxPerMs] = useState(DEFAULT_PX_PER_MS)
+  const [scrollLeft, setScrollLeft] = useState(0)
+  const [tool, setTool] = useState<TrackTool>('select')
+  const [snapEnabled, setSnapEnabled] = useState(true)
+  const [mixerOpen, setMixerOpen] = useState(false)
+  const [playing, setPlaying] = useState(clock.playing)
+  const [shuttleRate, setShuttleRate] = useState(0)
+  const [contextTarget, setContextTarget] = useState<ContextTarget | null>(null)
+  const [markerDraft, setMarkerDraft] = useState<MarkerDraft | null>(null)
   const [editingWordIdx, setEditingWordIdx] = useState<number | null>(null)
-  const [editingText, setEditingText] = useState('')
-  const editCancelledRef = useRef(false)
-  const editInputRef = useRef<HTMLInputElement>(null)
-
-  // Virtual window kept with generous overscan so scrolling stays render-free inside the buffer.
-  const scrollLeftRef = useRef(0)
-  const programmaticScrollRef = useRef(false)
-  const userTouchingRef = useRef(false)
-  const [renderWindow, setRenderWindow] = useState<VirtualWindow>(() =>
-    visibleTimeWindow({
-      scrollLeft: 0,
-      viewportWidth: viewportSize.w,
-      pxPerMs: DEFAULT_PX_PER_MS,
-      padLeft,
-      totalMs,
-      overscanPx: computeOverscan(viewportSize.w),
-    }),
+  const [wordDraft, setWordDraft] = useState('')
+  const [panelHeight, setPanelHeight] = useState<number | null>(() => readSavedTimelineHeight())
+  const [trackHeights, setTrackHeights] = useState<Partial<Record<TrackId, number>>>(() =>
+    readSavedTrackHeights(),
   )
-  const renderWindowRef = useRef(renderWindow)
-  renderWindowRef.current = renderWindow
 
-  const scrollRafRef = useRef(0)
-  const dragRafRef = useRef(0)
-  const pinchRafRef = useRef(0)
-  const shuttleRafRef = useRef(0)
-  const shuttleSpeedRef = useRef(0)
-  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const wheelSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const liveZoomRef = useRef(DEFAULT_PX_PER_MS)
-  const pinchStateRef = useRef<{
-    baseZ: number
-    anchorMs: number
-    pointerX: number
-  } | null>(null)
-  const pendingCommitScrollRef = useRef<number | null>(null)
+  // The window decides, not the timeline: beside two full-height panels it is narrow on a big screen too.
+  const isPhone = windowWidth < PHONE_BREAKPOINT
+  const padLeft = isPhone ? Math.round(viewportWidth / 2) : DESKTOP_PAD_LEFT
+  const fps = doc.canvas.fps || 30
+  const maxPx = maxPxPerMsForFps(fps)
 
-  const latestRef = useRef({
-    doc: docSnapshot,
-    main,
-    mainLayout,
-    cuts,
-    captions,
-    captionData,
-    selection,
-    ripple,
-    fps,
-    totalMs,
-    pxPerMs,
-    minZoom,
-    isPhone,
-    padLeft,
-    padRight,
-    hasOverlays,
-    hasTexts,
-    viewportW: viewportSize.w,
-    editingWordIdx,
-    overlayLayout,
-    textLayout,
-    audioLayout,
-  })
-  latestRef.current = {
-    doc: docSnapshot,
-    main,
-    mainLayout,
-    cuts,
-    captions,
-    captionData,
-    selection,
-    ripple,
-    fps,
-    totalMs,
-    pxPerMs,
-    minZoom,
-    isPhone,
-    padLeft,
-    padRight,
-    hasOverlays,
-    hasTexts,
-    viewportW: viewportSize.w,
-    editingWordIdx,
-    overlayLayout,
-    textLayout,
-    audioLayout,
+  // Notify host workspace of saved height once on mount and on subsequent drags.
+  useEffect(() => {
+    onHeightChange?.(panelHeight)
+  }, [onHeightChange, panelHeight])
+
+  const handlePanelHeightChange = useCallback(
+    (nextH: number | null) => {
+      const normalized = nextH === null ? null : clampTimelineHeight(nextH)
+      setPanelHeight(normalized)
+      saveTimelineHeight(normalized)
+      onHeightChange?.(normalized)
+    },
+    [onHeightChange],
+  )
+
+  const rowHeightOf = useCallback(
+    (id: TrackId, rowCount = 1): number => {
+      const perRow = trackHeights[id] ?? defaultRowHeightForTrack(id)
+      return perRow * Math.max(1, rowCount)
+    },
+    [trackHeights],
+  )
+
+  const setSingleOrGroupTrackHeight = useCallback(
+    (id: TrackId, nextPx: number, groupSameKind: boolean) => {
+      const clamped = clampTrackRowHeight(nextPx)
+      setTrackHeights((prev) => {
+        const next: Partial<Record<TrackId, number>> = { ...prev, [id]: clamped }
+        if (groupSameKind) {
+          const sound = isSoundTrackId(id)
+          const targets: TrackId[] = sound
+            ? ['sound', 'audio:0', 'audio:1', 'audio:2', 'audio:3']
+            : ['captions', 'overlay:0', 'text:0', 'video']
+          for (const t of targets) next[t] = clamped
+        }
+        saveTrackHeights(next)
+        return next
+      })
+    },
+    [],
+  )
+
+  // Shift + scroll: all picture tracks or all sound tracks together, as in DaVinci Resolve.
+  const wheelRestRef = useRef(0)
+  const growTracks = useCallback((over: TrackId, delta: number) => {
+    wheelRestRef.current += delta / 6
+    const step = Math.trunc(wheelRestRef.current)
+    if (step === 0) return
+    wheelRestRef.current -= step
+    const { doc: d } = latestRef.current
+    const ids: TrackId[] = isSoundTrackId(over)
+      ? ['sound', 'audio:0', ...d.audio.map((a) => `audio:${a.lane}` as TrackId)]
+      : ['captions', 'overlay:0', 'text:0', 'video']
+    setTrackHeights((prev) => {
+      const next = { ...prev }
+      for (const id of new Set(ids)) {
+        next[id] = clampTrackRowHeight((prev[id] ?? defaultRowHeightForTrack(id)) + step)
+      }
+      saveTrackHeights(next)
+      return next
+    })
+  }, [])
+
+  const resetTrackHeight = useCallback((id: TrackId) => {
+    setTrackHeights((prev) => {
+      const next = { ...prev }
+      delete next[id]
+      saveTrackHeights(next)
+      return next
+    })
+  }, [])
+
+  // Thumbnail cache cleanly tied to current API & reel proxy epoch.
+  const thumbCacheRef = useRef<ThumbCache | null>(null)
+  if (!thumbCacheRef.current) {
+    thumbCacheRef.current = createThumbCache(api, reelId, () => clock.playing)
   }
-
-  // Track vertical heights.
-  const overlayTrackH = Math.max(ROW_H, overlayLayout.rowCount * (ROW_H + ROW_GAP) - ROW_GAP)
-  const textTrackH = Math.max(ROW_H, textLayout.rowCount * (ROW_H + ROW_GAP) - ROW_GAP)
-  const capsTrackH = ROW_H
-  const audioTrackH = Math.max(ROW_H, audioLayout.rowCount * (ROW_H + ROW_GAP) - ROW_GAP)
-
-  // Observe viewport width/height (with window resize fallback for jsdom tests).
   useEffect(() => {
-    const el = viewportRef.current
-    if (!el) return
-    const measure = () => {
-      const w = el.clientWidth > 0 ? el.clientWidth : window.innerWidth
-      const h = el.clientHeight > 0 ? el.clientHeight : 240
-      if (w > 0) {
-        setViewportSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }))
-      }
-    }
-    measure()
-    window.addEventListener('resize', measure)
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
-    ro?.observe(el)
+    thumbCacheRef.current?.renew()
+  }, [copies, reelId])
+  useEffect(() => {
     return () => {
-      window.removeEventListener('resize', measure)
-      ro?.disconnect()
+      thumbCacheRef.current?.dispose()
+      thumbCacheRef.current = null
     }
   }, [])
-
-  // Recompute virtual window when zoom, viewport, or total duration changes.
-  const refreshWindow = useCallback((immediate = false) => {
-    const scroller = scrollerRef.current
-    const sl = scroller ? scroller.scrollLeft : scrollLeftRef.current
-    const { viewportW, pxPerMs: z, padLeft: pL, totalMs: tot } = latestRef.current
-    const overscan = computeOverscan(viewportW)
-    const next = visibleTimeWindow({
-      scrollLeft: sl,
-      viewportWidth: viewportW,
-      pxPerMs: z,
-      padLeft: pL,
-      totalMs: tot,
-      overscanPx: overscan,
-    })
-    if (immediate) {
-      setRenderWindow((cur) =>
-        cur.startMs === next.startMs &&
-        cur.endMs === next.endMs &&
-        cur.startPx === next.startPx &&
-        cur.endPx === next.endPx
-          ? cur
-          : next,
-      )
-      return
-    }
-    const cur = renderWindowRef.current
-    const visStartPx = sl - pL
-    const visEndPx = visStartPx + viewportW
-    const margin = Math.max(60, Math.round(overscan * 0.4))
-    const needUpdate =
-      (cur.startMs > 0 && visStartPx < cur.startPx + margin) ||
-      (cur.endMs < tot && visEndPx > cur.endPx - margin)
-    if (needUpdate) {
-      setRenderWindow((prev) =>
-        prev.startMs === next.startMs &&
-        prev.endMs === next.endMs &&
-        prev.startPx === next.startPx &&
-        prev.endPx === next.endPx
-          ? prev
-          : next,
-      )
-    }
-  }, [])
-
   useEffect(() => {
-    refreshWindow(true)
-  }, [viewportSize.w, padLeft, totalMs, refreshWindow])
+    thumbCacheRef.current?.setPlaying(playing)
+  }, [playing])
 
-  // Updates playhead transform, timecode text, and active caption chip directly on DOM refs.
-  const syncPlayheadDom = useCallback(
-    (rawMs: number) => {
-      const { totalMs: tot, pxPerMs: z, padLeft: pL, isPhone: phone, viewportW } = latestRef.current
-      const ms = clamp(rawMs, 0, Math.max(0, tot))
-
-      if (timecodeRef.current) {
-        const formatted = formatTimecode(ms)
-        if (timecodeRef.current.textContent !== formatted) {
-          timecodeRef.current.textContent = formatted
-        }
-      }
-
-      if (rulerRef.current) {
-        const rounded = String(Math.round(ms))
-        if (rulerRef.current.getAttribute('aria-valuenow') !== rounded) {
-          rulerRef.current.setAttribute('aria-valuenow', rounded)
-        }
-      }
-
-      if (playheadRef.current && !phone) {
-        const x = pL + ms * z
-        playheadRef.current.style.transform = `translate3d(${x}px, 0, 0)`
-      }
-
-      const scroller = scrollerRef.current
-      if (scroller) {
-        if (phone) {
-          if (!userTouchingRef.current) {
-            const targetScroll = Math.max(0, ms * z)
-            if (Math.abs(scroller.scrollLeft - targetScroll) > 0.5) {
-              programmaticScrollRef.current = true
-              scroller.scrollLeft = targetScroll
-              scrollLeftRef.current = targetScroll
-              requestAnimationFrame(() => {
-                programmaticScrollRef.current = false
-              })
-            }
-          }
-        } else if (clock.playing) {
-          const x = pL + ms * z
-          const leftBound = scroller.scrollLeft + 16
-          const rightBound = scroller.scrollLeft + viewportW - 36
-          if (x > rightBound || x < leftBound) {
-            programmaticScrollRef.current = true
-            const targetScroll = Math.max(0, x - viewportW * 0.25)
-            scroller.scrollLeft = targetScroll
-            scrollLeftRef.current = targetScroll
-            requestAnimationFrame(() => {
-              programmaticScrollRef.current = false
-            })
-            refreshWindow(false)
-          }
-        }
-      }
-
-      // Highlight only the active caption chunk/word physically under the playhead (size stays fixed).
-      const activeChunks = latestRef.current.captionData.chunks
-      const nextLit = activeChunks.length > 0 ? findSpanUnderPlayhead(activeChunks, ms) : -1
-      const prevLit = litChipIndexRef.current
-      if (prevLit !== nextLit) {
-        if (prevLit >= 0) {
-          chipRefs.current.get(prevLit)?.removeAttribute('data-lit')
-        }
-        if (nextLit >= 0) {
-          chipRefs.current.get(nextLit)?.setAttribute('data-lit', 'true')
-        }
-        litChipIndexRef.current = nextLit
-      }
-    },
-    [clock, refreshWindow],
+  // Main layout & visible window computation.
+  const mainLayout = useMemo(() => layoutMain(doc.main), [doc.main])
+  const totalMs = mainLayout.total
+  const visWindow = useMemo(
+    () =>
+      visibleTimeWindow({
+        scrollLeft,
+        viewportWidth,
+        pxPerMs,
+        padLeft,
+        totalMs,
+      }),
+    [scrollLeft, viewportWidth, pxPerMs, padLeft, totalMs],
   )
 
-  // Subscribe to ReelClock without triggering React re-renders per frame.
-  useEffect(() => {
-    syncPlayheadDom(clock.ms)
-    const unsub = clock.subscribe((ms) => {
-      if (clock.playing !== isPlayingRef.current) {
-        isPlayingRef.current = clock.playing
-        thumbCache.setPlaying(clock.playing)
-        setIsPlaying(clock.playing)
+  const selectedWordIndices = useMemo(() => {
+    const s = new Set<number>()
+    for (const item of selection) {
+      if (item.kind === 'word') s.add(item.index)
+    }
+    return s
+  }, [selection])
+
+  const words = useMemo(() => doc.captions?.words ?? [], [doc.captions])
+  const captionData = useMemo(
+    () => buildCaptionChunks(words, doc.captions?.max_words ?? 4, pxPerMs),
+    [words, doc.captions?.max_words, pxPerMs],
+  )
+
+  const visibleChunkIndices = useMemo(
+    () =>
+      visibleSpanIndices(
+        captionData.chunks,
+        visWindow.startMs,
+        visWindow.endMs,
+        captionData.mode === 'words' ? selectedWordIndices : undefined,
+      ),
+    [captionData, visWindow.startMs, visWindow.endMs, selectedWordIndices],
+  )
+
+  const overlayLayout = useMemo(() => layoutTrackLanes(doc.overlays), [doc.overlays])
+  const textLayout = useMemo(() => layoutTrackLanes(doc.texts), [doc.texts])
+  const voiceItems = useMemo(() => doc.audio.filter((a) => Boolean(a.voice)), [doc.audio])
+  const musicItems = useMemo(() => doc.audio.filter((a) => !a.voice), [doc.audio])
+  const voiceLaneLayout = useMemo(() => {
+    if (voiceItems.length === 0) return { items: [], laneBands: [], rowCount: 1 }
+    const mapped = voiceItems.map((a) => ({ ...a, lane: 0 }))
+    return layoutTrackLanes(mapped)
+  }, [voiceItems])
+
+  const soundLanes = useMemo(() => {
+    const lanes = new Set<number>([0])
+    for (const a of musicItems) lanes.add(a.lane)
+    for (const tr of doc.tracks ?? []) {
+      if (tr.id.startsWith('audio:')) {
+        const n = Number(tr.id.slice(6))
+        if (Number.isInteger(n) && n >= 0) lanes.add(n)
       }
-      if (clock.playing && ms >= latestRef.current.totalMs && latestRef.current.totalMs > 0) {
+    }
+    return [...lanes].sort((a, b) => a - b)
+  }, [musicItems, doc.tracks])
+
+  const soundTrackIds = useMemo<TrackId[]>(
+    () => ['sound', ...soundLanes.map((l) => `audio:${l}` as TrackId)],
+    [soundLanes],
+  )
+
+  // Map sync offsets for linked voice items and their segments.
+  const syncBySegId = useMemo(() => {
+    const segMap = new Map<string, number>()
+    const audioMap = new Map<string, number>()
+    for (const a of voiceItems) {
+      const off = getAudioSyncOffset(doc, a)
+      if (off?.outOfSync) {
+        audioMap.set(a.id, off.frames)
+        if (!segMap.has(off.segmentId)) segMap.set(off.segmentId, -off.frames)
+      }
+    }
+    return { segMap, audioMap }
+  }, [doc, voiceItems])
+
+  const selectionSet = useMemo(() => new Set(selection.map(selectionKey)), [selection])
+
+  // Track active reverse shuttle rAF loop cleanly outside React state.
+  const reverseDirRef = useRef(0)
+  const shuttleSpeedRef = useRef(1)
+  const shuttleRafRef = useRef(0)
+  const shuttleLastTsRef = useRef(0)
+
+  const stopReverseLoop = useCallback(() => {
+    if (shuttleRafRef.current) cancelAnimationFrame(shuttleRafRef.current)
+    shuttleRafRef.current = 0
+    reverseDirRef.current = 0
+  }, [])
+
+  const startShuttle = useCallback(
+    (dir: -1 | 1) => {
+      if (dir === 1) {
+        stopReverseLoop()
+        const nextSpeed =
+          clock.playing && shuttleSpeedRef.current >= 1
+            ? Math.min(8, shuttleSpeedRef.current * 2)
+            : 1
+        shuttleSpeedRef.current = nextSpeed
+        clock.rate(nextSpeed)
+        clock.play()
+        setShuttleRate(nextSpeed)
+      } else {
         clock.pause()
-        clock.seek(latestRef.current.totalMs)
-        return
-      }
-      syncPlayheadDom(ms)
-    })
-    return () => {
-      unsub()
-    }
-  }, [clock, syncPlayheadDom, thumbCache])
-
-  // Clear temporary pinch scale transform and align scrollLeft cleanly after zoom commits.
-  useLayoutEffect(() => {
-    const canvas = canvasRef.current
-    if (canvas) {
-      canvas.style.transform = ''
-      canvas.style.transformOrigin = ''
-    }
-    const scroller = scrollerRef.current
-    if (scroller && pendingCommitScrollRef.current !== null) {
-      const target = pendingCommitScrollRef.current
-      pendingCommitScrollRef.current = null
-      programmaticScrollRef.current = true
-      scroller.scrollLeft = target
-      scrollLeftRef.current = target
-      requestAnimationFrame(() => {
-        programmaticScrollRef.current = false
-      })
-    }
-    litChipIndexRef.current = -1
-    syncPlayheadDom(clock.ms)
-  }, [pxPerMs, padLeft, captions, captionData.mode, main, syncPlayheadDom, clock])
-
-  // Reverse shuttle (`J`) helper using rAF while paused, cleanly stopped on K/L/Space/unmount.
-  const stopShuttle = useCallback(() => {
-    shuttleSpeedRef.current = 0
-    if (shuttleRafRef.current) {
-      cancelAnimationFrame(shuttleRafRef.current)
-      shuttleRafRef.current = 0
-    }
-  }, [])
-
-  const startReverseShuttle = useCallback(
-    (speed: number) => {
-      stopShuttle()
-      clock.pause()
-      shuttleSpeedRef.current = speed
-      let last = performance.now()
-      const step = (now: number) => {
-        if (shuttleSpeedRef.current <= 0) return
-        const dt = Math.min(100, Math.max(0, now - last))
-        last = now
-        const nextMs = Math.max(0, clock.ms - dt * shuttleSpeedRef.current)
-        clock.seek(nextMs)
-        if (nextMs <= 0) {
-          shuttleSpeedRef.current = 0
-          shuttleRafRef.current = 0
-          return
+        const nextRev = reverseDirRef.current < 0 ? Math.max(-8, reverseDirRef.current * 2) : -1
+        reverseDirRef.current = nextRev
+        shuttleSpeedRef.current = 1
+        setShuttleRate(nextRev)
+        shuttleLastTsRef.current = performance.now()
+        const stepRev = (ts: number) => {
+          if (reverseDirRef.current >= 0) return
+          const dt = Math.max(0, Math.min(100, ts - shuttleLastTsRef.current))
+          shuttleLastTsRef.current = ts
+          const cur = clock.ms
+          const next = Math.max(0, cur - dt * Math.abs(reverseDirRef.current))
+          clock.seek(next)
+          if (next <= 0) {
+            stopReverseLoop()
+            setShuttleRate(0)
+            return
+          }
+          shuttleRafRef.current = requestAnimationFrame(stepRev)
         }
-        shuttleRafRef.current = requestAnimationFrame(step)
+        if (!shuttleRafRef.current) {
+          shuttleRafRef.current = requestAnimationFrame(stepRev)
+        }
       }
-      shuttleRafRef.current = requestAnimationFrame(step)
     },
-    [clock, stopShuttle],
+    [clock, stopReverseLoop],
   )
 
-  useEffect(() => {
-    return () => {
-      stopShuttle()
-      if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current)
-      if (dragRafRef.current) cancelAnimationFrame(dragRafRef.current)
-      if (pinchRafRef.current) cancelAnimationFrame(pinchRafRef.current)
-      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current)
-      if (wheelSettleTimerRef.current) clearTimeout(wheelSettleTimerRef.current)
-    }
-  }, [stopShuttle])
+  const stopShuttle = useCallback(() => {
+    stopReverseLoop()
+    clock.pause()
+    clock.rate(1)
+    shuttleSpeedRef.current = 1
+    setShuttleRate(0)
+  }, [clock, stopReverseLoop])
 
-  const applyEdit = useCallback(
-    (fn: (doc: ReelDoc) => EditResult): EditResult => {
-      const res = store.getState().apply(fn)
-      if (!res.ok) say(res.reason)
-      return res
-    },
-    [store, say],
-  )
-
-  const handleAddText = useCallback(() => {
-    let addedId: string | null = null
-    const res = applyEdit((d) => {
-      const out = addTextAtPlayhead(d, clock.ms)
-      addedId = out.addedId
-      return out.res
-    })
-    if (res.ok && addedId) store.getState().select({ kind: 'text', id: addedId })
-    setAddOpen(false)
-  }, [applyEdit, clock, store])
-
-  const handleAddSticker = useCallback(
-    (pick?: { packId: string; asset: PackAsset }) => {
-      const entry = pick ?? packStickers[0]
-      if (!entry) {
-        say('Install a sticker pack in Stickers first.')
-        setAddOpen(false)
-        return
-      }
-      let addedId: string | null = null
-      const res = applyEdit((d) => {
-        const out = addStickerAtPlayhead(
-          d,
-          { kind: 'pack', ref: `${entry.packId}/${entry.asset.path}` },
-          clock.ms,
-          entry.asset,
-        )
-        addedId = out.addedId
-        return out.res
-      })
-      if (res.ok && addedId) store.getState().select({ kind: 'overlay', id: addedId })
-      setAddOpen(false)
-    },
-    [applyEdit, clock, packStickers, say, store],
-  )
-
-  const togglePlayback = useCallback(() => {
-    if (shuttleSpeedRef.current > 0) {
+  const togglePlay = useCallback(() => {
+    if (reverseDirRef.current < 0) {
       stopShuttle()
       return
     }
@@ -664,1313 +443,1072 @@ export function Timeline({ className }: TimelineProps) {
       clock.pause()
     } else {
       clock.rate(1)
-      if (clock.ms >= latestRef.current.totalMs && latestRef.current.totalMs > 0) {
-        clock.seek(0)
-      }
+      shuttleSpeedRef.current = 1
+      setShuttleRate(0)
+      if (clock.ms >= totalMs && totalMs > 0) clock.seek(0)
       clock.play()
     }
-  }, [clock, stopShuttle])
+  }, [clock, stopShuttle, totalMs])
 
-  const commitZoomState = useCallback((nextZ: number, nextScrollRaw: number | null) => {
-    const nextScroll = nextScrollRaw === null ? null : Math.max(0, Math.round(nextScrollRaw))
-    const { viewportW, padLeft: pL, totalMs: tot } = latestRef.current
-    const scrollForWin = nextScroll ?? scrollLeftRef.current
-    const nextWin = visibleTimeWindow({
-      scrollLeft: scrollForWin,
-      viewportWidth: viewportW,
-      pxPerMs: nextZ,
-      padLeft: pL,
-      totalMs: tot,
-      overscanPx: computeOverscan(viewportW),
-    })
-    pendingCommitScrollRef.current = nextScroll
-    setRenderWindow((cur) =>
-      cur.startMs === nextWin.startMs &&
-      cur.endMs === nextWin.endMs &&
-      cur.startPx === nextWin.startPx &&
-      cur.endPx === nextWin.endPx
-        ? cur
-        : nextWin,
-    )
-    setPxPerMs(nextZ)
+  useEffect(() => () => stopReverseLoop(), [stopReverseLoop])
+
+  // Latest ref so high-frequency callbacks never re-render or use stale closures.
+  const latestRef = useRef({
+    doc,
+    totalMs,
+    pxPerMs,
+    padLeft,
+    viewportWidth,
+    isPhone,
+    snapEnabled,
+    chain,
+    ripple,
+    tool,
+    selection,
+    captionData,
+  })
+  latestRef.current = {
+    doc,
+    totalMs,
+    pxPerMs,
+    padLeft,
+    viewportWidth,
+    isPhone,
+    snapEnabled,
+    chain,
+    ripple,
+    tool,
+    selection,
+    captionData,
+  }
+
+  // Without parts there is no scroller; what listens to it is set up again when it comes back.
+  const empty = doc.main.length === 0
+
+  // Viewport width observation (updates cleanly on container resize).
+  useEffect(() => {
+    const el = scrollerRef.current ?? rootRef.current
+    if (!el) return
+    const measure = () => {
+      const winW = typeof window !== 'undefined' && window.innerWidth > 0 ? window.innerWidth : 1000
+      const w = el.clientWidth || rootRef.current?.clientWidth || winW
+      setViewportWidth((prev) => (prev === w ? prev : w))
+      setWindowWidth(winW)
+    }
+    measure()
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure)
+      ro.observe(el)
+      return () => ro.disconnect()
+    }
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [empty])
+
+  // Track header mini meters updated via rAF ONLY while clock is playing.
+  useEffect(() => {
+    let raf = 0
+    const clear = () => {
+      for (const el of hdrMeterRefs.current.values()) el.style.width = '0%'
+    }
+    const tickMeters = () => {
+      raf = 0
+      if (!clock.playing) {
+        clear()
+        return
+      }
+      const levels = readClockMeters(clock)
+      for (const [id, el] of hdrMeterRefs.current) {
+        el.style.width = `${measureMeterPercent(levels[id] ?? 0).toFixed(1)}%`
+      }
+      raf = requestAnimationFrame(tickMeters)
+    }
+    const syncState = () => {
+      if (clock.playing) {
+        if (!raf) raf = requestAnimationFrame(tickMeters)
+      } else {
+        if (raf) cancelAnimationFrame(raf)
+        raf = 0
+        clear()
+      }
+    }
+    syncState()
+    const unsub = clock.subscribe(syncState)
+    return () => {
+      unsub()
+      if (raf) cancelAnimationFrame(raf)
+    }
+  }, [clock])
+
+  // Zero-render playhead + timecode + active caption word lighting synced to ReelClock.
+  const scrollSyncSuppressRef = useRef(false)
+  const updatePlayheadUi = useCallback((ms: number) => {
+    const { pxPerMs: z, padLeft: pl, isPhone: phone } = latestRef.current
+    const clampedMs = Math.max(0, Number.isFinite(ms) ? ms : 0)
+    if (tcRef.current) tcRef.current.textContent = formatTimecode(clampedMs)
+    if (playheadRef.current && !phone) {
+      const x = pl + msToPx(clampedMs, z)
+      playheadRef.current.style.transform = `translate3d(${x}px, 0, 0)`
+    } else if (phone && scrollerRef.current && !scrollSyncSuppressRef.current) {
+      const targetScroll = msToPx(clampedMs, z)
+      if (Math.abs(scrollerRef.current.scrollLeft - targetScroll) > 1) {
+        scrollSyncSuppressRef.current = true
+        scrollerRef.current.scrollLeft = targetScroll
+        scrollSyncSuppressRef.current = false
+      }
+    }
+
+    const activeChunks = latestRef.current.captionData.chunks
+    const nextLit = activeChunks.length > 0 ? visibleSpanMatch(activeChunks, clampedMs) : -1
+    const prevLit = litChipIndexRef.current
+    if (prevLit !== nextLit) {
+      if (prevLit >= 0) chipRefs.current.get(prevLit)?.removeAttribute('data-lit')
+      if (nextLit >= 0) chipRefs.current.get(nextLit)?.setAttribute('data-lit', 'true')
+      litChipIndexRef.current = nextLit
+    }
   }, [])
 
-  // Immediate React zoom commit (for Fit, +/- buttons, zoom slider, and end of pinch).
-  const applyZoom = useCallback(
-    (nextZoomRaw: number, clientX?: number) => {
-      if (wheelSettleTimerRef.current) {
-        clearTimeout(wheelSettleTimerRef.current)
-        wheelSettleTimerRef.current = null
+  useEffect(() => {
+    updatePlayheadUi(clock.ms)
+    let wasPlaying = clock.playing
+    return clock.subscribe((ms) => {
+      if (clock.playing !== wasPlaying) {
+        wasPlaying = clock.playing
+        setPlaying(clock.playing)
+        if (!clock.playing) store.getState().setPlayhead(ms)
       }
-      if (pinchRafRef.current) {
-        cancelAnimationFrame(pinchRafRef.current)
-        pinchRafRef.current = 0
-      }
-      pinchStateRef.current = null
+      updatePlayheadUi(ms)
+    })
+  }, [clock, store, updatePlayheadUi])
 
-      const {
-        pxPerMs: oldZ,
-        minZoom: minZ,
-        isPhone: phone,
-        padLeft: pL,
-        viewportW,
-      } = latestRef.current
-      const nextZ = clampZoom(nextZoomRaw, minZ, MAX_PX_PER_MS)
-      liveZoomRef.current = nextZ
-      if (Math.abs(nextZ - oldZ) < 1e-6) {
-        if (canvasRef.current) {
-          canvasRef.current.style.transform = ''
-          canvasRef.current.style.transformOrigin = ''
-        }
-        return
-      }
+  useLayoutEffect(() => {
+    updatePlayheadUi(clock.ms)
+  }, [pxPerMs, padLeft, isPhone, captionData, updatePlayheadUi, clock])
+
+  // Clear lit ref when mode/doc changes cleanly.
+  useEffect(() => {
+    litChipIndexRef.current = -1
+    updatePlayheadUi(clock.ms)
+  }, [captionData, clock, updatePlayheadUi])
+
+  // Zoom: every step is really drawn, never a stretched picture. The moment under the pointer stays
+  // under it, which can only be set once the wider canvas is there.
+  const zoomTargetRef = useRef(pxPerMs)
+  const zoomRafRef = useRef(0)
+  const zoomAnchorRef = useRef<{ ms: number; x: number } | null>(null)
+
+  useEffect(() => () => cancelAnimationFrame(zoomRafRef.current), [])
+
+  const commitZoomImmediate = useCallback(
+    (nextPx: number, anchorClientX?: number) => {
+      cancelAnimationFrame(zoomRafRef.current)
+      zoomRafRef.current = 0
       const scroller = scrollerRef.current
-      let nextScroll: number | null = null
-      if (scroller) {
-        if (phone) {
-          nextScroll = Math.max(0, clock.ms * nextZ)
-        } else {
-          const rect = scroller.getBoundingClientRect()
-          const pointerX =
-            clientX !== undefined
-              ? clientX - rect.left
-              : clamp(pL + clock.ms * oldZ - scroller.scrollLeft, 0, viewportW)
-          nextScroll = zoomAroundPoint({
-            oldPxPerMs: oldZ,
-            newPxPerMs: nextZ,
-            pointerX,
-            scrollLeft: scroller.scrollLeft,
-            padLeft: pL,
-          })
+      const now = latestRef.current
+      if (scroller && anchorClientX !== undefined) {
+        const x = anchorClientX - scroller.getBoundingClientRect().left
+        zoomAnchorRef.current = {
+          x,
+          ms: Math.max(0, (scroller.scrollLeft + x - now.padLeft) / now.pxPerMs),
         }
       }
-      commitZoomState(nextZ, nextScroll)
+      zoomTargetRef.current = clampZoom(nextPx, MIN_PX_PER_MS, maxPx)
+      setPxPerMs(zoomTargetRef.current)
     },
-    [clock, commitZoomState],
+    [maxPx],
   )
 
-  // GPU-composited zero-render zoom preview used during active touch pinch and trackpad wheel zoom.
-  const previewZoom = useCallback(
-    (nextZoomRaw: number, clientX?: number) => {
-      const {
-        pxPerMs: z0,
-        minZoom: minZ,
-        isPhone: phone,
-        padLeft: pL,
-        viewportW,
-      } = latestRef.current
+  useLayoutEffect(() => {
+    zoomTargetRef.current = pxPerMs
+    const anchor = zoomAnchorRef.current
+    const scroller = scrollerRef.current
+    zoomAnchorRef.current = null
+    if (!anchor || !scroller) return
+    scroller.scrollLeft = Math.max(0, latestRef.current.padLeft + anchor.ms * pxPerMs - anchor.x)
+    setScrollLeft(scroller.scrollLeft)
+  }, [pxPerMs])
+
+  const zoomByWheel = useCallback(
+    (factor: number, clientX: number) => {
+      zoomTargetRef.current = clampZoom(zoomTargetRef.current * factor, MIN_PX_PER_MS, maxPx)
+      cancelAnimationFrame(zoomRafRef.current)
+      zoomRafRef.current = requestAnimationFrame(() =>
+        commitZoomImmediate(zoomTargetRef.current, clientX),
+      )
+    },
+    [maxPx, commitZoomImmediate],
+  )
+
+  const handleZoomStep = useCallback(
+    (dir: 1 | -1) => {
+      const factor = dir > 0 ? 1.3 : 1 / 1.3
       const scroller = scrollerRef.current
-      const canvas = canvasRef.current
-      if (!scroller || !canvas) {
-        applyZoom(nextZoomRaw, clientX)
-        return
-      }
-      const nextZ = clampZoom(nextZoomRaw, minZ, MAX_PX_PER_MS)
-      liveZoomRef.current = nextZ
-
-      if (!pinchStateRef.current) {
-        const rect = scroller.getBoundingClientRect()
-        const pointerX = phone
-          ? viewportW / 2
-          : clientX !== undefined
-            ? clientX - rect.left
-            : clamp(pL + clock.ms * z0 - scroller.scrollLeft, 0, viewportW)
-        const anchorMs = phone ? clock.ms : Math.max(0, (scroller.scrollLeft + pointerX - pL) / z0)
-        pinchStateRef.current = { baseZ: z0, anchorMs, pointerX }
-      }
-
-      const st = pinchStateRef.current
-      if (pinchRafRef.current) cancelAnimationFrame(pinchRafRef.current)
-      pinchRafRef.current = requestAnimationFrame(() => {
-        pinchRafRef.current = 0
-        const ratio = liveZoomRef.current / st.baseZ
-        const tx = scroller.scrollLeft + st.pointerX - (pL + st.anchorMs * st.baseZ) * ratio
-        canvas.style.transformOrigin = '0 0'
-        canvas.style.transform = `translate3d(${tx}px, 0, 0) scaleX(${ratio})`
-      })
+      const rect = scroller?.getBoundingClientRect()
+      const anchorX = rect ? rect.left + rect.width / 2 : undefined
+      commitZoomImmediate(latestRef.current.pxPerMs * factor, anchorX)
     },
-    [applyZoom, clock],
+    [commitZoomImmediate],
   )
 
-  const commitPinchZoom = useCallback(() => {
-    if (wheelSettleTimerRef.current) {
-      clearTimeout(wheelSettleTimerRef.current)
-      wheelSettleTimerRef.current = null
-    }
-    if (pinchRafRef.current) {
-      cancelAnimationFrame(pinchRafRef.current)
-      pinchRafRef.current = 0
-    }
-    const st = pinchStateRef.current
-    pinchStateRef.current = null
-    const z1 = clampZoom(liveZoomRef.current, latestRef.current.minZoom, MAX_PX_PER_MS)
-    const nextScroll = st
-      ? Math.max(0, latestRef.current.padLeft + st.anchorMs * z1 - st.pointerX)
-      : null
-    if (Math.abs(z1 - latestRef.current.pxPerMs) < 1e-6) {
-      if (canvasRef.current) {
-        canvasRef.current.style.transform = ''
-        canvasRef.current.style.transformOrigin = ''
-      }
-      pendingCommitScrollRef.current = null
-      return
-    }
-    commitZoomState(z1, nextScroll)
-  }, [commitZoomState])
+  const handleFitTimeline = useCallback(() => {
+    const scroller = scrollerRef.current
+    const viewW = scroller?.clientWidth || latestRef.current.viewportWidth || 1000
+    const next = fitPxPerMs(latestRef.current.totalMs, viewW, latestRef.current.padLeft + 44)
+    commitZoomImmediate(next)
+    if (scroller) scroller.scrollLeft = 0
+    setScrollLeft(0)
+  }, [commitZoomImmediate])
 
-  const handleFit = useCallback(() => {
-    if (wheelSettleTimerRef.current) {
-      clearTimeout(wheelSettleTimerRef.current)
-      wheelSettleTimerRef.current = null
-    }
-    if (pinchRafRef.current) {
-      cancelAnimationFrame(pinchRafRef.current)
-      pinchRafRef.current = 0
-    }
-    pinchStateRef.current = null
-    const { totalMs: tot, viewportW, padLeft: pL, padRight: pR, isPhone: phone } = latestRef.current
-    const targetZ = fitPxPerMs(tot, viewportW, pL + pR)
-    liveZoomRef.current = targetZ
-    const nextScroll = phone ? Math.max(0, clock.ms * targetZ) : 0
-    commitZoomState(targetZ, nextScroll)
-  }, [clock, commitZoomState])
-
-  // Wheel zoom (`Cmd/Ctrl+wheel`) & horizontal wheel/trackpad scroll.
+  // Attach non-passive wheel listener to `.tl-scroller` supporting zoom, Shift+wheel track height (deltaX & deltaY), horizontal fallback.
   useEffect(() => {
     const scroller = scrollerRef.current
     if (!scroller) return
     const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.metaKey) {
+      // 1. Cmd/Ctrl/Alt + wheel or trackpad pinch -> smooth zoom at pointer
+      if (e.ctrlKey || e.metaKey || e.altKey) {
         e.preventDefault()
-        const baseZ = pinchStateRef.current ? liveZoomRef.current : latestRef.current.pxPerMs
-        const factor = Math.exp(-e.deltaY * 0.005)
-        previewZoom(baseZ * factor, e.clientX)
-        if (wheelSettleTimerRef.current) clearTimeout(wheelSettleTimerRef.current)
-        wheelSettleTimerRef.current = setTimeout(() => {
-          commitPinchZoom()
-        }, WHEEL_SETTLE_MS)
+        const rawDelta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX
+        const speed = e.ctrlKey ? 0.01 : 0.0045
+        const factor = Math.exp(-rawDelta * speed)
+        zoomByWheel(factor, e.clientX)
         return
       }
-      if (e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+
+      // 2. Shift + wheel: taller tracks. The Mac turns it into a sideways scroll.
+      if (e.shiftKey) {
         e.preventDefault()
-        scroller.scrollLeft += e.deltaY
+        const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX
+        const rowEl = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-tl-track]')
+        growTracks((rowEl?.getAttribute('data-tl-track') as TrackId | null) ?? 'video', -delta)
         return
       }
-      if (
-        Math.abs(e.deltaY) > Math.abs(e.deltaX) &&
-        scroller.scrollHeight <= scroller.clientHeight + 1
-      ) {
+
+      // 3. Plain vertical wheel when there's nothing to scroll vertically -> pan horizontally
+      if (e.deltaX === 0 && e.deltaY !== 0 && scroller.scrollHeight <= scroller.clientHeight + 1) {
         e.preventDefault()
         scroller.scrollLeft += e.deltaY
       }
     }
     scroller.addEventListener('wheel', onWheel, { passive: false })
     return () => scroller.removeEventListener('wheel', onWheel)
-  }, [commitPinchZoom, previewZoom])
+  }, [zoomByWheel, growTracks, empty])
 
-  // Two-finger pinch zoom (`touchstart`/`touchmove`) for touchscreens & phone.
-  useEffect(() => {
-    const scroller = scrollerRef.current
-    if (!scroller) return
-    let pinchStartDist = 0
-    let pinchStartZoom = DEFAULT_PX_PER_MS
+  const applyEdit = useCallback(
+    (fn: (d: ReelDoc) => EditResult, group?: string) => {
+      const res = store.getState().apply(fn, group ? { group } : undefined)
+      if (!res.ok) say(res.reason)
+      return res
+    },
+    [store, say],
+  )
 
-    const distOf = (t0: Touch, t1: Touch) =>
-      Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY)
+  const handleUpdateTrack = useCallback(
+    (id: TrackId, patch: Parameters<typeof updateTrackProps>[2], group?: string) => {
+      applyEdit((d) => updateTrackProps(d, id, patch), group)
+    },
+    [applyEdit],
+  )
 
-    const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length === 1 && latestRef.current.isPhone) {
-        userTouchingRef.current = true
-        if (clock.playing) clock.pause()
-      } else if (e.touches.length === 2) {
-        userTouchingRef.current = true
-        pinchStartDist = Math.max(10, distOf(e.touches[0]!, e.touches[1]!))
-        pinchStartZoom = pinchStateRef.current ? liveZoomRef.current : latestRef.current.pxPerMs
+  // Keyboard shortcuts hook (DaVinci layout + existing test expectations).
+  useTimelineKeyboard({
+    rootRef,
+    store,
+    clock,
+    say,
+    tell,
+    onSelectTool: setTool,
+    onToggleSnap: () => setSnapEnabled((s) => !s),
+    onTogglePlay: togglePlay,
+    onStopShuttle: stopShuttle,
+    onShuttle: startShuttle,
+    onZoomStep: handleZoomStep,
+    onFitTimeline: handleFitTimeline,
+    onOpenContextMenu: (target) => {
+      setMarkerDraft(null)
+      setContextTarget(target)
+    },
+  })
+
+  // Track active pointer drag listener cleanup on unmount.
+  const pointerCleanupRef = useRef<(() => void) | null>(null)
+  const suppressClickRef = useRef(false)
+  useEffect(() => () => pointerCleanupRef.current?.(), [])
+
+  const handleClipClick = useCallback(
+    (e: React.MouseEvent, item: SelectionItem) => {
+      e.stopPropagation()
+      if (suppressClickRef.current) {
+        suppressClickRef.current = false
+        return
       }
-    }
-    const onTouchMove = (e: TouchEvent) => {
-      if (e.touches.length === 2 && pinchStartDist > 0) {
-        e.preventDefault()
-        const curDist = distOf(e.touches[0]!, e.touches[1]!)
-        const midX = (e.touches[0]!.clientX + e.touches[1]!.clientX) / 2
-        previewZoom(pinchStartZoom * (curDist / pinchStartDist), midX)
-      }
-    }
-    const onTouchEnd = (e: TouchEvent) => {
-      if (e.touches.length < 2 && pinchStartDist > 0) {
-        pinchStartDist = 0
-        commitPinchZoom()
-      }
-      if (e.touches.length === 0) userTouchingRef.current = false
-    }
+      if (e.shiftKey || e.metaKey || e.ctrlKey) store.getState().toggleSelection(item)
+      else store.getState().select(item)
+    },
+    [store],
+  )
 
-    scroller.addEventListener('touchstart', onTouchStart, { passive: true })
-    scroller.addEventListener('touchmove', onTouchMove, { passive: false })
-    scroller.addEventListener('touchend', onTouchEnd, { passive: true })
-    scroller.addEventListener('touchcancel', onTouchEnd, { passive: true })
-    return () => {
-      scroller.removeEventListener('touchstart', onTouchStart)
-      scroller.removeEventListener('touchmove', onTouchMove)
-      scroller.removeEventListener('touchend', onTouchEnd)
-      scroller.removeEventListener('touchcancel', onTouchEnd)
-    }
-  }, [clock, commitPinchZoom, previewZoom])
-
-  // Focus inline caption editor when opened.
-  useEffect(() => {
-    if (editingWordIdx !== null) {
-      editInputRef.current?.focus()
-      editInputRef.current?.select()
-    }
-  }, [editingWordIdx])
-
-  const startEditWord = useCallback((index: number) => {
-    const w = latestRef.current.captions?.words[index]
-    if (!w) return
-    editCancelledRef.current = false
-    setEditingWordIdx(index)
-    setEditingText(w.text)
+  // Auto-scroll helper while dragging or scrubbing near scroller viewport edges.
+  const edgeScrollRafRef = useRef(0)
+  const edgeScrollVelRef = useRef(0)
+  const stopEdgeScroll = useCallback(() => {
+    edgeScrollVelRef.current = 0
+    if (edgeScrollRafRef.current) cancelAnimationFrame(edgeScrollRafRef.current)
+    edgeScrollRafRef.current = 0
   }, [])
+  useEffect(() => () => stopEdgeScroll(), [stopEdgeScroll])
 
-  const commitEditWord = useCallback(() => {
-    if (editingWordIdx === null) return
-    if (editCancelledRef.current) {
-      editCancelledRef.current = false
-      setEditingWordIdx(null)
-      return
-    }
-    const idx = editingWordIdx
-    const trimmed = editingText.trim()
-    setEditingWordIdx(null)
-    if (!trimmed) {
-      say('A caption word has no text or no time.')
-      return
-    }
-    const res = store.getState().apply((d) => {
-      if (!d.captions?.words[idx]) return { ok: false, reason: "That word isn't in the captions." }
-      const next = structuredClone(d)
-      next.captions!.words[idx] = { ...next.captions!.words[idx]!, text: trimmed }
-      return { ok: true, doc: next }
-    })
-    if (!res.ok) say(res.reason)
-  }, [editingWordIdx, editingText, store, say])
+  const updateEdgeScroll = useCallback(
+    (clientX: number, onScrolled?: () => void) => {
+      const scroller = scrollerRef.current
+      if (!scroller || latestRef.current.isPhone) return
+      const rect = scroller.getBoundingClientRect()
+      if (rect.width < 80) return
+      const margin = 28
+      let vel = 0
+      if (clientX < rect.left + margin)
+        vel = -Math.min(18, Math.max(4, (rect.left + margin - clientX) * 0.5))
+      else if (clientX > rect.right - margin)
+        vel = Math.min(18, Math.max(4, (clientX - (rect.right - margin)) * 0.5))
+      edgeScrollVelRef.current = vel
+      if (vel !== 0 && !edgeScrollRafRef.current) {
+        const loop = () => {
+          edgeScrollRafRef.current = 0
+          const v = edgeScrollVelRef.current
+          if (v === 0 || !scrollerRef.current) return
+          const prev = scrollerRef.current.scrollLeft
+          scrollerRef.current.scrollLeft = Math.max(0, prev + v)
+          if (scrollerRef.current.scrollLeft !== prev) {
+            onScrolled?.()
+          }
+          edgeScrollRafRef.current = requestAnimationFrame(loop)
+        }
+        edgeScrollRafRef.current = requestAnimationFrame(loop)
+      } else if (vel === 0) {
+        stopEdgeScroll()
+      }
+    },
+    [stopEdgeScroll],
+  )
 
-  // Helper to resolve focused SelectionItem if focus sits on a `[data-tl-kind]` button.
-  const focusedTimelineItem = (target: EventTarget | null): SelectionItem | null => {
-    if (!(target instanceof HTMLElement)) return null
-    const btn = target.closest<HTMLElement>('[data-tl-kind]')
-    if (!btn) return null
-    const kind = btn.dataset.tlKind as SelectionItem['kind'] | undefined
-    if (!kind) return null
-    if (kind === 'word') {
-      const index = Number(btn.dataset.tlIndex)
-      return Number.isInteger(index) ? { kind: 'word', index } : null
-    }
-    if (kind === 'transition') {
-      const segmentId = btn.dataset.tlSegId
-      return segmentId ? { kind: 'transition', segmentId } : null
-    }
-    if (kind === 'zoom') {
-      const segmentId = btn.dataset.tlSegId
-      const index = Number(btn.dataset.tlIndex)
-      return segmentId && Number.isInteger(index) ? { kind: 'zoom', segmentId, index } : null
-    }
-    const id = btn.dataset.tlId
-    return id ? { kind, id } : null
+  const hideSnapGuide = () => {
+    if (snapGuideRef.current) snapGuideRef.current.style.display = 'none'
+  }
+  const showSnapGuide = (timeMs: Ms) => {
+    if (!snapGuideRef.current) return
+    const x = latestRef.current.padLeft + msToPx(timeMs, latestRef.current.pxPerMs)
+    snapGuideRef.current.style.display = 'block'
+    snapGuideRef.current.style.transform = `translate3d(${x}px, 0, 0)`
   }
 
-  // Global & timeline keyboard handler (ignores input/textarea/select/contenteditable & dialogs).
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (isTypingTarget(e.target)) return
-      const {
-        cuts: cutList,
-        selection: sel,
-        ripple: rip,
-        fps: curFps,
-        totalMs: tot,
-      } = latestRef.current
+  // Client X -> Timeline ms conversion cleanly accounting for scroller scrollLeft & padLeft.
+  const clientXToMs = (clientX: number): Ms => {
+    const refEl = scrollerRef.current ?? canvasRef.current
+    const rect = refEl?.getBoundingClientRect()
+    const scroll = scrollerRef.current?.scrollLeft ?? 0
+    const relX = clientX - (rect?.left ?? 0) + scroll - latestRef.current.padLeft
+    return pxToMs(relX, latestRef.current.pxPerMs)
+  }
 
-      const targetEl = e.target as HTMLElement | null
-      const inRoot = !!rootRef.current && !!targetEl && rootRef.current.contains(targetEl)
-      const onToolbarButton = !!targetEl?.closest('.tl-bar, .tl-selbar')
-      const focusedItem = inRoot ? focusedTimelineItem(targetEl) : null
+  // Playhead scrub along ruler with optional edge auto-scroll and magnetic snapping.
+  const handleRulerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || latestRef.current.isPhone) return
+    e.preventDefault()
+    e.stopPropagation()
 
-      const mod = e.metaKey || e.ctrlKey
-      const code = e.code
-      const key = e.key
-
-      if (key === 'm' || key === 'M') {
-        return
-      }
-
-      if (mod && (key === 'z' || key === 'Z')) {
-        e.preventDefault()
-        if (e.shiftKey) store.getState().redo()
-        else store.getState().undo()
-        return
-      }
-
-      if (mod && (key === 'y' || key === 'Y')) {
-        e.preventDefault()
-        store.getState().redo()
-        return
-      }
-
-      if (mod && (key === 'd' || key === 'D')) {
-        e.preventDefault()
-        const activeSel = sel.length > 0 ? sel : focusedItem ? [focusedItem] : []
-        let created: SelectionItem[] = []
-        const res = applyEdit((d) => {
-          const dup = duplicateSelected(d, activeSel, rip)
-          created = dup.created
-          return dup.res
+    const seekFromClient = (clientX: number, altOffSnap: boolean) => {
+      const raw = Math.min(latestRef.current.totalMs, clientXToMs(clientX))
+      if (latestRef.current.snapEnabled && !altOffSnap) {
+        const targets = collectSnapTargets(latestRef.current.doc, {})
+        const snapped = snapTime(raw, targets, {
+          pxPerMs: latestRef.current.pxPerMs,
+          thresholdPx: DEFAULT_SNAP_THRESHOLD_PX,
+          fps: latestRef.current.doc.canvas.fps,
+          minMs: 0,
+          maxMs: latestRef.current.totalMs,
         })
-        if (res.ok && created.length > 0) store.getState().select(created)
+        if (snapped.snapped && snapped.target) showSnapGuide(snapped.time)
+        else hideSnapGuide()
+        clock.seek(Math.min(latestRef.current.totalMs, snapped.time))
+      } else {
+        hideSnapGuide()
+        clock.seek(roundToFrame(raw, latestRef.current.doc.canvas.fps))
+      }
+    }
+
+    seekFromClient(e.clientX, e.altKey)
+
+    let lastClientX = e.clientX
+    let lastAlt = e.altKey
+    const onMove = (ev: PointerEvent) => {
+      lastClientX = ev.clientX
+      lastAlt = ev.altKey
+      seekFromClient(ev.clientX, ev.altKey)
+      updateEdgeScroll(ev.clientX, () => seekFromClient(lastClientX, lastAlt))
+    }
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      stopEdgeScroll()
+      hideSnapGuide()
+      pointerCleanupRef.current = null
+    }
+    const onUp = () => {
+      cleanup()
+      store.getState().setPlayhead(clock.ms)
+    }
+    pointerCleanupRef.current?.()
+    pointerCleanupRef.current = cleanup
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+  }
+
+  // Marquee drag selection on empty timeline canvas.
+  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || latestRef.current.isPhone) return
+    const target = e.target as HTMLElement
+    if (target.closest('[data-tl-kind], .tl-ruler, .tl-selbar, .tl-trim-h, .tl-env, button')) {
+      return
+    }
+    setContextTarget(null)
+    setMarkerDraft(null)
+
+    const canvasRect = canvasRef.current?.getBoundingClientRect()
+    if (!canvasRect) return
+    const startX = e.clientX - canvasRect.left
+    const startY = e.clientY - canvasRect.top
+    let curX = startX
+    let curY = startY
+    let active = false
+
+    const updateBox = () => {
+      if (!marqueeRef.current) return
+      const l = Math.min(startX, curX)
+      const t = Math.min(startY, curY)
+      const w = Math.abs(curX - startX)
+      const h = Math.abs(curY - startY)
+      marqueeRef.current.style.display = 'block'
+      marqueeRef.current.style.left = `${l}px`
+      marqueeRef.current.style.top = `${t}px`
+      marqueeRef.current.style.width = `${w}px`
+      marqueeRef.current.style.height = `${h}px`
+    }
+
+    const onMove = (ev: PointerEvent) => {
+      curX = ev.clientX - canvasRect.left
+      curY = ev.clientY - canvasRect.top
+      if (!active && (Math.abs(curX - startX) >= 3 || Math.abs(curY - startY) >= 3)) {
+        active = true
+      }
+      if (active) updateBox()
+    }
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+      if (marqueeRef.current) marqueeRef.current.style.display = 'none'
+      pointerCleanupRef.current = null
+    }
+
+    const onUp = (ev: PointerEvent) => {
+      cleanup()
+      if (!active) {
+        if (!ev.shiftKey && !(ev.metaKey || ev.ctrlKey)) store.getState().clearSelection()
         return
       }
+      const leftPx = Math.min(startX, curX)
+      const rightPx = Math.max(startX, curX)
+      const topPx = Math.min(startY, curY)
+      const bottomPx = Math.max(startY, curY)
 
-      if (key === 'Escape') {
-        if (addOpenRef.current) {
-          e.preventDefault()
-          setAddOpen(false)
-          return
+      const matched: SelectionItem[] = []
+      const hitsTimeRange = (atMs: Ms, durMs: Ms): boolean => {
+        const l = latestRef.current.padLeft + msToPx(atMs, latestRef.current.pxPerMs)
+        const r = latestRef.current.padLeft + msToPx(atMs + durMs, latestRef.current.pxPerMs)
+        return r >= leftPx && l <= rightPx
+      }
+
+      for (const [key, wrap] of wrapRefs.current) {
+        const r = wrap.getBoundingClientRect()
+        const relTop = r.top - canvasRect.top
+        const relBot = r.bottom - canvasRect.top
+        const relLeft = r.left - canvasRect.left
+        const relRight = r.right - canvasRect.left
+        const hasDomRect = r.width > 0 || r.height > 0
+        let overlaps = false
+        if (hasDomRect) {
+          overlaps =
+            relRight >= leftPx && relLeft <= rightPx && relBot >= topPx && relTop <= bottomPx
+        } else {
+          // jsdom fallback where element rects are zero: use exact time bounds.
+          const [kind, id] = key.split(':')
+          const d = latestRef.current.doc
+          if (kind === 'overlay') {
+            const o = d.overlays.find((x) => x.id === id)
+            if (o && hitsTimeRange(o.at, o.dur)) overlaps = true
+          } else if (kind === 'text') {
+            const t = d.texts.find((x) => x.id === id)
+            if (t && hitsTimeRange(t.at, t.dur)) overlaps = true
+          } else if (kind === 'audio') {
+            const a = d.audio.find((x) => x.id === id)
+            if (a && hitsTimeRange(a.at, a.dur)) overlaps = true
+          } else if (kind === 'segment') {
+            const idx = d.main.findIndex((s) => s.id === id)
+            if (idx >= 0) {
+              const s = layoutMain(d.main).starts[idx]!
+              if (hitsTimeRange(s, segmentLen(d.main[idx]!))) overlaps = true
+            }
+          }
         }
-        if (sel.length > 0) {
-          e.preventDefault()
-          store.getState().clearSelection()
+        if (!overlaps) continue
+        const sep = key.indexOf(':')
+        const k = key.slice(0, sep)
+        const id = key.slice(sep + 1)
+        if (k === 'overlay' || k === 'text' || k === 'audio' || k === 'segment') {
+          matched.push({ kind: k, id })
         }
+      }
+
+      if (ev.shiftKey || ev.metaKey || ev.ctrlKey) {
+        const merged = [...store.getState().selection, ...matched]
+        store.getState().select(merged)
+      } else {
+        store.getState().select(matched)
+      }
+    }
+
+    const onCancel = () => cleanup()
+
+    pointerCleanupRef.current?.()
+    pointerCleanupRef.current = cleanup
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onCancel)
+  }
+
+  // Generic item body drag (handles select/blade/trim-slip, single & multi-select move, Option-copy / Chain override, touch long-press).
+  /** What moves with a part: its own sound, and with the chain on every sound tied to it. */
+  const chainedEls = (d: ReelDoc, segId: string, on: boolean): HTMLElement[] =>
+    [
+      `segment:${segId}`,
+      `stream-sound:${segId}`,
+      ...(on ? d.audio.filter((a) => a.link === segId).map((a) => `audio:${a.id}`) : []),
+    ].flatMap((k) => wrapRefs.current.get(k) ?? [])
+
+  const startItemDrag = (
+    e: React.PointerEvent<HTMLElement>,
+    spec:
+      | { kind: 'overlay'; id: string; at: Ms; dur: Ms; lane: number; rowH: number }
+      | { kind: 'text'; id: string; at: Ms; dur: Ms; lane: number; rowH: number }
+      | { kind: 'audio'; id: string; item: AudioItem; rowH: number }
+      | { kind: 'stream-sound'; id: string; seg: Segment; startMs: Ms; dur: Ms }
+      | { kind: 'segment'; id: string; index: number; seg: Segment; startMs: Ms; dur: Ms },
+  ) => {
+    if (e.button !== 0 && e.pointerType !== 'touch') return
+    e.stopPropagation()
+    setContextTarget(null)
+    setMarkerDraft(null)
+
+    const curDoc = latestRef.current.doc
+    const trackId: TrackId =
+      spec.kind === 'segment'
+        ? 'video'
+        : spec.kind === 'stream-sound'
+          ? 'sound'
+          : spec.kind === 'audio'
+            ? spec.item.voice
+              ? 'sound'
+              : (`audio:${spec.item.lane}` as TrackId)
+            : spec.kind === 'overlay'
+              ? (`overlay:${spec.lane}` as TrackId)
+              : (`text:${spec.lane}` as TrackId)
+
+    // 1. Blade tool clicks split cleanly at pointer time.
+    if (latestRef.current.tool === 'blade' && e.pointerType !== 'touch') {
+      e.preventDefault()
+      if (isTrackLocked(curDoc, trackId)) {
+        say('This track is locked.')
+        return
+      }
+      const rawMs = clientXToMs(e.clientX)
+      const cutMs = roundToFrame(rawMs, curDoc.canvas.fps)
+      const effChain = e.altKey ? !latestRef.current.chain : latestRef.current.chain
+      if (spec.kind === 'segment') {
+        applyEdit((d) => splitSegment(d, cutMs, { chain: effChain }))
+      } else if (spec.kind === 'stream-sound') {
+        if (effChain) {
+          applyEdit((d) => splitSegment(d, cutMs, { chain: true }))
+        } else {
+          applyEdit((d) => {
+            const det = detachSegmentSound(d, spec.id)
+            if (!det.ok) return det
+            const v = det.doc.audio.find((a) => a.voice && a.link === spec.id)
+            return v ? splitAudio(det.doc, v.id, cutMs, { chain: false }) : det
+          })
+        }
+      } else if (spec.kind === 'audio') {
+        applyEdit((d) => splitAudio(d, spec.id, cutMs, { chain: effChain }))
+      } else if (spec.kind === 'overlay') {
+        applyEdit((d) => splitOverlay(d, spec.id, cutMs))
+      } else {
+        applyEdit((d) => splitText(d, spec.id, cutMs))
+      }
+      return
+    }
+
+    if (isTrackLocked(curDoc, trackId)) {
+      if (!e.shiftKey && !(e.metaKey || e.ctrlKey)) {
+        const selItem: SelectionItem =
+          spec.kind === 'stream-sound'
+            ? { kind: 'segment', id: spec.id }
+            : { kind: spec.kind, id: spec.id }
+        store.getState().select(selItem)
+      }
+      say('This track is locked.')
+      return
+    }
+
+    const wrapKey =
+      spec.kind === 'stream-sound' ? `stream-sound:${spec.id}` : `${spec.kind}:${spec.id}`
+    const wrapEl = wrapRefs.current.get(wrapKey) ?? e.currentTarget
+    const startedOnVolBand = Boolean((e.target as HTMLElement | null)?.closest('.tl-vol-band'))
+    const startX = e.clientX
+    const startY = e.clientY
+    const startScroll = scrollerRef.current?.scrollLeft ?? 0
+    const movedX = (clientX: number) =>
+      clientX - startX + (scrollerRef.current?.scrollLeft ?? 0) - startScroll
+    const startAt =
+      spec.kind === 'audio'
+        ? spec.item.at
+        : spec.kind === 'overlay' || spec.kind === 'text'
+          ? spec.at
+          : spec.startMs
+    const durMs = spec.kind === 'audio' ? spec.item.dur : spec.dur
+    const isTouch = e.pointerType === 'touch'
+    const effChainAtDown = e.altKey ? !latestRef.current.chain : latestRef.current.chain
+    const isLinkedAudio = spec.kind === 'audio' && Boolean(spec.item.link)
+    const isLinkedClip =
+      spec.kind === 'stream-sound' ||
+      isLinkedAudio ||
+      (spec.kind === 'segment' && curDoc.audio.some((a) => a.link === spec.id))
+    const optionCopy = e.altKey && !isTouch && !isLinkedClip
+
+    const partId =
+      spec.kind === 'segment' || spec.kind === 'stream-sound'
+        ? spec.id
+        : effChainAtDown
+          ? spec.kind === 'audio' && spec.item.link
+          : null
+    const together = partId ? chainedEls(curDoc, partId, effChainAtDown) : []
+
+    // Trim tool middle body -> Slip source offset inside clip window (`clip.in`).
+    const isSlipMode = latestRef.current.tool === 'trim' && !isTouch
+
+    let picked = !isTouch
+    let longPressTimer: ReturnType<typeof setTimeout> | null = null
+    let contextMenuTimer: ReturnType<typeof setTimeout> | null = null
+    let dragging = false
+    let latestDxPx = 0
+    let latestDyPx = 0
+    const dragTargets = new Map<
+      string,
+      {
+        id: string
+        el: HTMLElement
+        origAt: Ms
+        dur: Ms
+        kind: 'overlay' | 'text' | 'audio'
+        lane: number
+      }
+    >()
+
+    const selItem: SelectionItem =
+      spec.kind === 'stream-sound'
+        ? { kind: 'segment', id: spec.id }
+        : { kind: spec.kind, id: spec.id }
+    const selKey = selectionKey(selItem)
+    const alreadySelected = store.getState().selection.some((s) => selectionKey(s) === selKey)
+
+    // Prepare multi-select peer wrappers when moving multiple top items together.
+    if (!optionCopy && !isSlipMode && spec.kind !== 'segment' && spec.kind !== 'stream-sound') {
+      const activeSel = alreadySelected ? store.getState().selection : [selItem]
+      if (activeSel.length > 1) {
+        for (const s of activeSel) {
+          if (s.kind === 'overlay' || s.kind === 'text' || s.kind === 'audio') {
+            const el = wrapRefs.current.get(`${s.kind}:${s.id}`)
+            if (!el) continue
+            const found =
+              s.kind === 'overlay'
+                ? curDoc.overlays.find((o) => o.id === s.id)
+                : s.kind === 'text'
+                  ? curDoc.texts.find((t) => t.id === s.id)
+                  : curDoc.audio.find((a) => a.id === s.id)
+            // On the chain a part's sound stays with its part.
+            const held = found && 'link' in found && found.link && effChainAtDown
+            if (found && !held)
+              dragTargets.set(`${s.kind}:${s.id}`, {
+                id: s.id,
+                el,
+                origAt: found.at,
+                dur: found.dur,
+                kind: s.kind,
+                lane: found.lane,
+              })
+          }
+        }
+      }
+    }
+
+    const onTouchMoveLock = (ev: Event) => {
+      if (picked && ev.cancelable) ev.preventDefault()
+    }
+
+    if (isTouch) {
+      window.addEventListener('touchmove', onTouchMoveLock, { passive: false })
+      longPressTimer = setTimeout(() => {
+        picked = true
+        dragging = true
+        wrapEl?.setAttribute('data-picked', 'true')
+        store.getState().select(selItem)
+      }, LONG_PRESS_MS)
+      // Opening context menu on sustained hold without dragging (> 750ms)
+      contextMenuTimer = setTimeout(() => {
+        if (!dragging || (Math.abs(latestDxPx) < 4 && Math.abs(latestDyPx) < 4)) {
+          cleanup()
+          if (spec.kind === 'segment')
+            setContextTarget({ kind: 'segment', segmentId: spec.id, x: startX, y: startY })
+          else if (spec.kind === 'stream-sound')
+            setContextTarget({ kind: 'streamSound', segmentId: spec.id, x: startX, y: startY })
+          else if (spec.kind === 'audio')
+            setContextTarget({ kind: 'audio', audioId: spec.id, x: startX, y: startY })
+          else if (spec.kind === 'overlay')
+            setContextTarget({ kind: 'overlay', overlayId: spec.id, x: startX, y: startY })
+          else setContextTarget({ kind: 'text', textId: spec.id, x: startX, y: startY })
+        }
+      }, 780)
+    }
+
+    const applyTransformPreview = (dxPx: number, dyPx: number, altOffSnap: boolean) => {
+      latestDxPx = dxPx
+      latestDyPx = dyPx
+      const z = latestRef.current.pxPerMs
+      const total = latestRef.current.totalMs
+
+      if (isSlipMode) {
+        if (wrapEl) wrapEl.classList.add('tl-slipping')
         return
       }
 
       if (
-        code === 'Space' &&
-        !onToolbarButton &&
-        // Anywhere but on a control that Space presses itself; the page has focus at first.
-        (inRoot || !targetEl?.closest?.('button, a, summary, [role=dialog], [tabindex="0"]'))
+        spec.kind === 'segment' ||
+        ((spec.kind === 'stream-sound' || (spec.kind === 'audio' && spec.item.link)) &&
+          effChainAtDown)
       ) {
-        e.preventDefault()
-        togglePlayback()
-        return
-      }
-
-      if (key === 'k' || key === 'K') {
-        e.preventDefault()
-        stopShuttle()
-        clock.pause()
-        clock.rate(1)
-        return
-      }
-
-      if (key === 'l' || key === 'L') {
-        e.preventDefault()
-        stopShuttle()
-        if (!clock.playing) {
-          clock.rate(1)
-          if (clock.ms >= tot && tot > 0) clock.seek(0)
-          clock.play()
-        } else {
-          const nextRate = clock.speed < 2 ? 2 : clock.speed < 4 ? 4 : 1
-          clock.rate(nextRate)
+        for (const el of together) {
+          el.style.zIndex = '5'
+          el.style.transform = `translate3d(${dxPx}px, 0, 0)`
         }
         return
       }
 
-      if (key === 'j' || key === 'J') {
-        e.preventDefault()
-        const nextRev =
-          shuttleSpeedRef.current === 0
-            ? 1
-            : shuttleSpeedRef.current < 2
-              ? 2
-              : shuttleSpeedRef.current < 4
-                ? 4
-                : 1
-        startReverseShuttle(nextRev)
-        return
-      }
-
-      if ((key === 's' || key === 'S') && !mod) {
-        e.preventDefault()
-        applyEdit((d) => splitSelectedAtPlayhead(d, sel, clock.ms))
-        return
-      }
-
-      if (key === 'Delete' || key === 'Backspace') {
-        const activeSel = sel.length > 0 ? sel : focusedItem ? [focusedItem] : []
-        if (activeSel.length === 0) return
-        e.preventDefault()
-        applyEdit((d) => deleteSelected(d, activeSel, rip))
-        return
-      }
-
-      if (key === '[' || key === ']') {
-        const item = focusedItem ?? (sel.length === 1 ? sel[0]! : null)
-        if (!item) return
-        e.preventDefault()
-        applyEdit((d) => trimItemToPlayhead(d, item, key === '[' ? 'start' : 'end', clock.ms, rip))
-        return
-      }
-
-      if (key === 'Home') {
-        e.preventDefault()
-        stopShuttle()
-        clock.seek(0)
-        return
-      }
-
-      if (key === 'End') {
-        e.preventDefault()
-        stopShuttle()
-        clock.seek(tot)
-        return
-      }
-
-      if (key === 'ArrowUp' || key === 'ArrowDown') {
-        if (
-          focusedItem &&
-          e.altKey &&
-          (focusedItem.kind === 'overlay' ||
-            focusedItem.kind === 'text' ||
-            focusedItem.kind === 'audio')
-        ) {
-          e.preventDefault()
-          const delta = key === 'ArrowUp' ? -1 : 1
-          applyEdit((d) => {
-            if (focusedItem.kind === 'overlay') {
-              const cur = d.overlays.find((o) => o.id === focusedItem.id)
-              return cur
-                ? moveOverlay(d, cur.id, { lane: cur.lane + delta })
-                : { ok: false, reason: "That overlay isn't in this reel." }
-            }
-            if (focusedItem.kind === 'text') {
-              const cur = d.texts.find((t) => t.id === focusedItem.id)
-              return cur
-                ? moveText(d, cur.id, { lane: cur.lane + delta })
-                : { ok: false, reason: "That text isn't in this reel." }
-            }
-            const cur = d.audio.find((a) => a.id === focusedItem.id)
-            return cur
-              ? moveAudio(d, cur.id, { lane: cur.lane + delta })
-              : { ok: false, reason: "That sound isn't in this reel." }
-          })
-          return
-        }
-        e.preventDefault()
-        stopShuttle()
-        const targetCut = adjacentCut(
-          cutList,
-          clock.ms,
-          key === 'ArrowUp' ? 'prev' : 'next',
-          clock.playing,
-        )
-        if (targetCut !== null) clock.seek(targetCut)
-        return
-      }
-
-      if (key === 'ArrowLeft' || key === 'ArrowRight') {
-        if (focusedItem) {
-          e.preventDefault()
-          const frames = (e.shiftKey ? 10 : 1) * (key === 'ArrowLeft' ? -1 : 1)
-          applyEdit((d) => moveItemByFrames(d, focusedItem, frames))
-          return
-        }
-        if (onToolbarButton) return
-        e.preventDefault()
-        stopShuttle()
-        if (e.shiftKey) {
-          const next = clamp(clock.ms + (key === 'ArrowLeft' ? -1000 : 1000), 0, tot)
-          clock.seek(roundToFrame(next, curFps))
-        } else {
-          const nextFrame = Math.max(0, frameAt(clock.ms, curFps) + (key === 'ArrowLeft' ? -1 : 1))
-          clock.seek(clamp(msAtFrame(nextFrame, curFps), 0, tot))
-        }
-      }
-    }
-
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [applyEdit, clock, startReverseShuttle, stopShuttle, store, togglePlayback])
-
-  // Track scroller scroll changes and phone scrubbing.
-  const handleScroll = useCallback(() => {
-    const scroller = scrollerRef.current
-    if (!scroller) return
-    scrollLeftRef.current = scroller.scrollLeft
-    if (latestRef.current.isPhone && !programmaticScrollRef.current && !clock.playing) {
-      const nextMs = clamp(
-        pxToMs(scroller.scrollLeft, latestRef.current.pxPerMs),
-        0,
-        latestRef.current.totalMs,
-      )
-      clock.seek(nextMs)
-    }
-    if (!scrollRafRef.current) {
-      scrollRafRef.current = requestAnimationFrame(() => {
-        scrollRafRef.current = 0
-        refreshWindow(false)
-      })
-    }
-  }, [clock, refreshWindow])
-
-  // Helper to get coordinates inside `.tl-canvas`.
-  const canvasCoords = (clientX: number, clientY: number) => {
-    const rect = canvasRef.current?.getBoundingClientRect()
-    if (!rect) return { x: 0, y: 0 }
-    return { x: clientX - rect.left, y: clientY - rect.top }
-  }
-
-  // Ruler scrubbing (cached canvas rect left + single rAF update per frame).
-  const handleRulerPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || latestRef.current.isPhone) return
-    e.preventDefault()
-    e.stopPropagation()
-    stopShuttle()
-    e.currentTarget.setPointerCapture?.(e.pointerId)
-    const snapTargets = collectSnapTargets(latestRef.current.doc, {})
-    const canvasLeft = canvasRef.current?.getBoundingClientRect().left ?? 0
-    let pendingMs: number | null = null
-    let pendingSnap: Ms | null = null
-
-    const computeScrub = (clientX: number, altKey: boolean) => {
-      const x = clientX - canvasLeft
-      const rawMs = clamp(
-        pxToMs(x - latestRef.current.padLeft, latestRef.current.pxPerMs),
-        0,
-        latestRef.current.totalMs,
-      )
-      if (altKey) {
-        pendingSnap = null
-        pendingMs = roundToFrame(rawMs, latestRef.current.fps)
-      } else {
-        const res = snapTime(rawMs, snapTargets, {
-          pxPerMs: latestRef.current.pxPerMs,
-          fps: latestRef.current.fps,
+      const rawAt = Math.max(0, Math.min(Math.max(0, total - 1), Math.round(startAt + dxPx / z)))
+      let snappedAt = roundToFrame(rawAt, curDoc.canvas.fps)
+      if (latestRef.current.snapEnabled && !altOffSnap) {
+        const exclude = new Set<string>([spec.id])
+        for (const k of dragTargets.keys()) exclude.add(k.split(':')[1]!)
+        const targets = collectSnapTargets(curDoc, {
+          playheadMs: clock.ms,
+          excludeIds: exclude,
+        })
+        const s = snapSpan(rawAt, durMs, targets, {
+          pxPerMs: z,
+          thresholdPx: DEFAULT_SNAP_THRESHOLD_PX,
+          fps: curDoc.canvas.fps,
           minMs: 0,
-          maxMs: latestRef.current.totalMs,
+          maxMs: Math.max(0, total - 1) + durMs,
         })
-        pendingSnap = res.snapped ? res.time : null
-        pendingMs = res.time
+        snappedAt = s.at
+        if (s.snapped && s.target) showSnapGuide(s.target.time)
+        else hideSnapGuide()
+      } else {
+        hideSnapGuide()
+      }
+
+      const clampedDx = (snappedAt - startAt) * z
+      if (dragTargets.size > 1) {
+        for (const entry of dragTargets.values()) {
+          entry.el.style.zIndex = '5'
+          entry.el.style.transform = `translate3d(${clampedDx}px, 0, 0)`
+        }
+      } else if (wrapEl) {
+        wrapEl.style.zIndex = '5'
+        wrapEl.style.transform = `translate3d(${clampedDx}px, ${Math.min(40, Math.max(-40, dyPx))}px, 0)`
       }
     }
 
-    const paintScrub = () => {
-      if (pendingMs === null) return
-      if (snapGuideRef.current) {
-        if (pendingSnap !== null) {
-          snapGuideRef.current.style.transform = `translateX(${latestRef.current.padLeft + pendingSnap * latestRef.current.pxPerMs}px)`
-          snapGuideRef.current.style.opacity = '1'
+    const onMove = (ev: PointerEvent) => {
+      const dx = movedX(ev.clientX)
+      const dy = ev.clientY - startY
+      if (!picked) {
+        // Touch swipe before long-press timer cancels gesture so native scroll wins.
+        if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
+          cleanup()
+        }
+        return
+      }
+      if (!dragging) {
+        if (startedOnVolBand && Math.abs(dy) >= 3 && Math.abs(dy) >= Math.abs(dx)) {
+          cleanup()
+          return
+        }
+        if (startedOnVolBand) {
+          if (Math.abs(dx) < 3) return
+        } else if (Math.abs(dx) < 3 && Math.abs(dy) < 3) {
+          return
+        }
+        dragging = true
+        if (contextMenuTimer) {
+          clearTimeout(contextMenuTimer)
+          contextMenuTimer = null
+        }
+      }
+      applyTransformPreview(dx, dy, ev.altKey)
+      updateEdgeScroll(ev.clientX, () => applyTransformPreview(movedX(ev.clientX), dy, ev.altKey))
+    }
+
+    const cleanup = () => {
+      if (longPressTimer) clearTimeout(longPressTimer)
+      if (contextMenuTimer) clearTimeout(contextMenuTimer)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('touchmove', onTouchMoveLock)
+      stopEdgeScroll()
+      hideSnapGuide()
+      wrapEl?.removeAttribute('data-picked')
+      wrapEl?.classList.remove('tl-slipping')
+      if (wrapEl) {
+        wrapEl.style.zIndex = ''
+        wrapEl.style.transform = ''
+      }
+      for (const el of [...together, ...[...dragTargets.values()].map((x) => x.el)]) {
+        el.style.zIndex = ''
+        el.style.transform = ''
+      }
+      pointerCleanupRef.current = null
+    }
+
+    const onUp = (ev: PointerEvent) => {
+      const wasDragging = dragging && picked
+      const finalDx = movedX(ev.clientX)
+      const finalDy = ev.clientY - startY
+      const altSnapOff = ev.altKey
+      cleanup()
+      suppressClickRef.current = true
+      setTimeout(() => {
+        suppressClickRef.current = false
+      }, 0)
+
+      if (!wasDragging) {
+        if (ev.shiftKey || ev.metaKey || ev.ctrlKey) {
+          store.getState().toggleSelection(selItem)
         } else {
-          snapGuideRef.current.style.opacity = '0'
+          store.getState().select(selItem)
         }
+        return
       }
-      clock.seek(pendingMs)
-    }
 
-    computeScrub(e.clientX, e.altKey)
-    paintScrub()
-
-    const onMove = (ev: PointerEvent) => {
-      computeScrub(ev.clientX, ev.altKey)
-      if (dragRafRef.current) cancelAnimationFrame(dragRafRef.current)
-      dragRafRef.current = requestAnimationFrame(() => {
-        dragRafRef.current = 0
-        paintScrub()
-      })
-    }
-    const onUp = (ev: PointerEvent) => {
-      if (dragRafRef.current) {
-        cancelAnimationFrame(dragRafRef.current)
-        dragRafRef.current = 0
+      if (!alreadySelected && !(ev.shiftKey || ev.metaKey || ev.ctrlKey)) {
+        store.getState().select(selItem)
       }
-      computeScrub(ev.clientX, ev.altKey)
-      if (pendingMs !== null) clock.seek(pendingMs)
-      if (snapGuideRef.current) snapGuideRef.current.style.opacity = '0'
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-      window.removeEventListener('pointercancel', onUp)
-    }
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
-    window.addEventListener('pointercancel', onUp)
-  }
 
-  // Compute all item boxes for marquee hit-testing matching collapsed track heights.
-  const computeAllItemBoxes = (): MarqueeBox[] => {
-    const {
-      doc,
-      mainLayout: ml,
-      pxPerMs: z,
-      padLeft: pL,
-      hasOverlays: showOv,
-      hasTexts: showTx,
-      overlayLayout: ovL,
-      textLayout: txL,
-      audioLayout: auL,
-      captionData: capsData,
-    } = latestRef.current
-    const boxes: MarqueeBox[] = []
-    let yCursor = 4 + RULER_H
-    const oY0 = yCursor
-    if (showOv) {
-      const oH = Math.max(ROW_H, ovL.rowCount * (ROW_H + ROW_GAP) - ROW_GAP)
-      yCursor += oH + TRACK_GAP
-    }
-    const tY0 = yCursor
-    if (showTx) {
-      const tH = Math.max(ROW_H, txL.rowCount * (ROW_H + ROW_GAP) - ROW_GAP)
-      yCursor += tH + TRACK_GAP
-    }
-    const cY0 = yCursor
-    yCursor += ROW_H + TRACK_GAP
-    const mY0 = yCursor
-    const aY0 = mY0 + MAIN_H + TRACK_GAP
+      const z = latestRef.current.pxPerMs
+      const total = latestRef.current.totalMs
 
-    for (const lo of ovL.items) {
-      const top = oY0 + lo.row * (ROW_H + ROW_GAP)
-      boxes.push({
-        items: [{ kind: 'overlay', id: lo.item.id }],
-        leftPx: pL + lo.startMs * z,
-        rightPx: pL + lo.endMs * z,
-        topY: top,
-        bottomY: top + ROW_H,
-      })
-    }
-    for (const lt of txL.items) {
-      const top = tY0 + lt.row * (ROW_H + ROW_GAP)
-      boxes.push({
-        items: [{ kind: 'text', id: lt.item.id }],
-        leftPx: pL + lt.startMs * z,
-        rightPx: pL + lt.endMs * z,
-        topY: top,
-        bottomY: top + ROW_H,
-      })
-    }
-    if (doc.captions) {
-      for (let ci = 0; ci < capsData.chunks.length; ci++) {
-        const ch = capsData.chunks[ci]!
-        const bx = capsData.boxes[ci]!
-        const wordItems: SelectionItem[] = []
-        for (let wi = ch.startWord; wi <= ch.endWord; wi++) {
-          wordItems.push({ kind: 'word', index: wi })
+      // Case A: Trim tool slip inside clip body
+      if (isSlipMode) {
+        const slipMs = Math.round(-(finalDx / z))
+        if (Math.abs(slipMs) < 1) return
+        if (spec.kind === 'stream-sound' && !effChainAtDown) {
+          let voiceId: string | null = null
+          const res = applyEdit((d) => {
+            const det = detachSegmentSound(d, spec.id)
+            if (!det.ok) return det
+            const v = det.doc.audio.find((a) => a.voice && a.link === spec.id)
+            if (!v) return det
+            voiceId = v.id
+            return slipClip(det.doc, { kind: 'audio', id: v.id }, slipMs, { chain: false })
+          })
+          if (res.ok && voiceId) store.getState().select({ kind: 'audio', id: voiceId })
+          return
         }
-        boxes.push({
-          items: wordItems,
-          leftPx: pL + bx.leftPx,
-          rightPx: pL + bx.leftPx + bx.widthPx,
-          topY: cY0,
-          bottomY: cY0 + ROW_H,
-        })
+        const target =
+          spec.kind === 'audio'
+            ? ({ kind: 'audio', id: spec.id } as const)
+            : spec.kind === 'segment' || spec.kind === 'stream-sound'
+              ? ({ kind: 'segment', id: spec.id } as const)
+              : null
+        if (target) applyEdit((d) => slipClip(d, target, slipMs, { chain: effChainAtDown }))
+        return
       }
-    }
-    doc.main.forEach((seg, i) => {
-      const start = ml.starts[i]!
-      const end = start + segmentLen(seg)
-      boxes.push({
-        items: [{ kind: 'segment', id: seg.id }],
-        leftPx: pL + start * z,
-        rightPx: pL + end * z,
-        topY: mY0,
-        bottomY: mY0 + MAIN_H,
-      })
-    })
-    for (const la of auL.items) {
-      const top = aY0 + la.row * (ROW_H + ROW_GAP)
-      boxes.push({
-        items: [{ kind: 'audio', id: la.item.id }],
-        leftPx: pL + la.startMs * z,
-        rightPx: pL + la.endMs * z,
-        topY: top,
-        bottomY: top + ROW_H,
-      })
-    }
-    return boxes
-  }
 
-  // Empty canvas click (seek + clear) or marquee box selection.
-  const handleCanvasPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return
-    const target = e.target as HTMLElement
-    if (target.closest('[data-tl-kind], [data-trim], .tl-ruler, .tl-selbar, .tl-chip-input')) return
-    if (e.pointerType === 'touch' || latestRef.current.isPhone) {
-      return
-    }
-    e.preventDefault()
-    const start = canvasCoords(e.clientX, e.clientY)
-    let moved = false
-    let box = { x: start.x, y: start.y, w: 0, h: 0 }
+      // Case B: Segment or Linked Chain-ON Reorder
+      const linkedSegmentId =
+        spec.kind === 'segment'
+          ? spec.id
+          : spec.kind === 'stream-sound' && effChainAtDown
+            ? spec.id
+            : spec.kind === 'audio' && spec.item.link && effChainAtDown
+              ? spec.item.link
+              : null
 
-    const onMove = (ev: PointerEvent) => {
-      const cur = canvasCoords(ev.clientX, ev.clientY)
-      const dx = cur.x - start.x
-      const dy = cur.y - start.y
-      if (!moved && Math.hypot(dx, dy) >= 5) moved = true
-      if (!moved) return
-      box = {
-        x: Math.min(start.x, cur.x),
-        y: Math.min(start.y, cur.y),
-        w: Math.abs(dx),
-        h: Math.abs(dy),
+      if (linkedSegmentId && (spec.kind === 'segment' || effChainAtDown)) {
+        const segIdx = curDoc.main.findIndex((s) => s.id === linkedSegmentId)
+        if (segIdx === -1) return
+        const starts = mainLayout.starts
+        const targetMidMs = starts[segIdx]! + segmentLen(curDoc.main[segIdx]!) / 2 + finalDx / z
+        // Its new place: how many of the other parts have their middle before its own.
+        const toIndex = curDoc.main.filter(
+          (s, i) => i !== segIdx && starts[i]! + segmentLen(s) / 2 < targetMidMs,
+        ).length
+        if (toIndex !== segIdx) {
+          applyEdit((d) => moveSegment(d, linkedSegmentId, toIndex, { chain: effChainAtDown }))
+        }
+        return
       }
-      if (dragRafRef.current) cancelAnimationFrame(dragRafRef.current)
-      dragRafRef.current = requestAnimationFrame(() => {
-        dragRafRef.current = 0
-        const m = marqueeRef.current
-        if (!m) return
-        m.style.transform = `translate3d(${box.x}px, ${box.y}px, 0)`
-        m.style.width = `${box.w}px`
-        m.style.height = `${box.h}px`
-        m.style.opacity = '1'
-      })
-    }
 
-    const onUp = (ev: PointerEvent) => {
-      if (dragRafRef.current) {
-        cancelAnimationFrame(dragRafRef.current)
-        dragRafRef.current = 0
+      const computeFinalSnappedAt = (
+        rawAt: Ms,
+        lenMs: Ms,
+        exclude: ReadonlySet<string>,
+        noSnap: boolean,
+      ): Ms => {
+        if (!latestRef.current.snapEnabled || noSnap) {
+          return roundToFrame(rawAt, curDoc.canvas.fps)
+        }
+        const targets = collectSnapTargets(curDoc, { playheadMs: clock.ms, excludeIds: exclude })
+        return snapSpan(rawAt, lenMs, targets, {
+          pxPerMs: z,
+          thresholdPx: DEFAULT_SNAP_THRESHOLD_PX,
+          fps: curDoc.canvas.fps,
+          minMs: 0,
+          maxMs: Math.max(0, total - 1) + lenMs,
+        }).at
       }
-      if (marqueeRef.current) marqueeRef.current.style.opacity = '0'
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-      window.removeEventListener('pointercancel', onUp)
 
-      if (!moved) {
-        store.getState().clearSelection()
-        const seekMs = clamp(
-          pxToMs(start.x - latestRef.current.padLeft, latestRef.current.pxPerMs),
+      // Case C: Attached Stream Sound dragged with Chain OFF -> detach + move in 1 step!
+      if (spec.kind === 'stream-sound' && !effChainAtDown) {
+        const rawAt = Math.max(
           0,
-          latestRef.current.totalMs,
+          Math.min(Math.max(0, total - 1), Math.round(startAt + finalDx / z)),
         )
-        clock.seek(seekMs)
+        const nextAt = computeFinalSnappedAt(rawAt, durMs, new Set([spec.id]), altSnapOff)
+        let createdVoiceId: string | null = null
+        const res = applyEdit((d) => {
+          const det = detachSegmentSound(d, spec.id)
+          if (!det.ok) return det
+          const v = det.doc.audio.find((a) => a.voice && a.link === spec.id)
+          if (!v) return det
+          createdVoiceId = v.id
+          return moveAudio(det.doc, v.id, { at: nextAt }, { chain: false })
+        })
+        if (res.ok && createdVoiceId) store.getState().select({ kind: 'audio', id: createdVoiceId })
         return
       }
 
-      const x0 = box.x
-      const x1 = box.x + box.w
-      const y0 = box.y
-      const y1 = box.y + box.h
-      const hits = computeAllItemBoxes()
-        .filter((b) => b.rightPx >= x0 && b.leftPx <= x1 && b.bottomY >= y0 && b.topY <= y1)
-        .flatMap((b) => b.items)
+      // Case D: Audio / Overlay / Text move, multi-move, or Option-copy
 
-      if (ev.shiftKey) {
-        store.getState().select([...latestRef.current.selection, ...hits])
-      } else {
-        store.getState().select(hits)
-      }
-    }
+      const rawAt = Math.max(0, Math.min(Math.max(0, total - 1), Math.round(startAt + finalDx / z)))
+      const exclude = new Set<string>([spec.id])
+      for (const k of dragTargets.keys()) exclude.add(k.split(':')[1]!)
+      const nextAt = computeFinalSnappedAt(rawAt, durMs, exclude, altSnapOff)
+      const deltaAt = nextAt - startAt
 
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
-    window.addEventListener('pointercancel', onUp)
-  }
-
-  // Click selection helper (including Shift range selection for caption words).
-  const selectWithShift = (item: SelectionItem, shiftKey: boolean) => {
-    if (!shiftKey) {
-      store.getState().select(item)
-      return
-    }
-    const cur = latestRef.current.selection
-    if (item.kind === 'word') {
-      const wordSels = cur.filter(
-        (s): s is Extract<SelectionItem, { kind: 'word' }> => s.kind === 'word',
-      )
-      if (wordSels.length > 0 && cur.length === wordSels.length) {
-        const anchor = wordSels[0]!.index
-        if (anchor !== item.index) {
-          const lo = Math.min(anchor, item.index)
-          const hi = Math.max(anchor, item.index)
-          const range: SelectionItem[] = []
-          for (let i = lo; i <= hi; i++) range.push({ kind: 'word', index: i })
-          store.getState().select(range)
-          return
-        }
-      }
-    }
-    store.getState().toggleSelection(item)
-  }
-
-  // Drag overlay / text / audio item in time and between lanes (zero React re-renders during drag).
-  const startLaneItemDrag = (
-    e: ReactPointerEvent<HTMLButtonElement>,
-    kind: 'overlay' | 'text' | 'audio',
-    id: string,
-    origAt: Ms,
-    origDur: Ms,
-    origLane: number,
-    origRow: number,
-    laneBands: readonly LaneBand[],
-    rowCount: number,
-  ) => {
-    if (e.button !== 0) return
-    const wrap = e.currentTarget.closest<HTMLElement>('.tl-item-wrap')
-    if (!wrap) return
-    const isTouch = e.pointerType === 'touch' || latestRef.current.isPhone
-    const startClientX = e.clientX
-    const startClientY = e.clientY
-
-    let picked = !isTouch
-    let dragged = false
-    let curAt = origAt
-    let curLane = origLane
-    let snapTargetTime: Ms | null = null
-
-    const dropEl =
-      kind === 'overlay'
-        ? overlayDropRef.current
-        : kind === 'text'
-          ? textDropRef.current
-          : audioDropRef.current
-
-    const targets = collectSnapTargets(latestRef.current.doc, {
-      playheadMs: clock.ms,
-      excludeIds: new Set([id]),
-    })
-
-    const computeState = (dx: number, dy: number, altKey: boolean) => {
-      const { pxPerMs: z, fps: curFps, totalMs: tot } = latestRef.current
-      const rawAt = Math.max(0, origAt + dx / z)
-      if (altKey) {
-        curAt = clamp(roundToFrame(rawAt, curFps), 0, Math.max(0, tot - 1))
-        snapTargetTime = null
-      } else {
-        const snap = snapSpan(rawAt, origDur, targets, {
-          pxPerMs: z,
-          fps: curFps,
-          minMs: 0,
-          maxMs: Math.max(tot, origDur),
-        })
-        curAt = clamp(snap.at, 0, Math.max(0, tot - 1))
-        snapTargetTime = snap.snapped && snap.target ? snap.target.time : null
-      }
-
-      const localY = origRow * (ROW_H + ROW_GAP) + ROW_H / 2 + dy
-      curLane = laneAtOffsetY(laneBands, localY, ROW_H, ROW_GAP)
-    }
-
-    const paintDrag = (dy: number) => {
-      const { pxPerMs: z, padLeft: pL } = latestRef.current
-      const visualDx = (curAt - origAt) * z
-      wrap.setAttribute('data-dragging', 'true')
-      wrap.style.transform = `translate3d(${visualDx}px, ${dy}px, 0)`
-
-      if (snapGuideRef.current) {
-        if (snapTargetTime !== null) {
-          snapGuideRef.current.style.transform = `translateX(${pL + snapTargetTime * z}px)`
-          snapGuideRef.current.style.opacity = '1'
-        } else {
-          snapGuideRef.current.style.opacity = '0'
-        }
-      }
-
-      if (dropEl) {
-        const bandRow = laneBands.find((b) => b.lane === curLane)?.startRow ?? rowCount
-        dropEl.style.transform = `translateY(${bandRow * (ROW_H + ROW_GAP)}px)`
-        dropEl.setAttribute('data-active', 'true')
-      }
-    }
-
-    const cleanup = () => {
-      if (longPressTimerRef.current) {
-        clearTimeout(longPressTimerRef.current)
-        longPressTimerRef.current = null
-      }
-      if (dragRafRef.current) {
-        cancelAnimationFrame(dragRafRef.current)
-        dragRafRef.current = 0
-      }
-      wrap.removeAttribute('data-dragging')
-      wrap.removeAttribute('data-picked')
-      scrollerRef.current?.removeAttribute('data-drag-picked')
-      wrap.style.transform = ''
-      if (snapGuideRef.current) snapGuideRef.current.style.opacity = '0'
-      if (dropEl) dropEl.removeAttribute('data-active')
-      window.removeEventListener('touchmove', onTouchMove)
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-      window.removeEventListener('pointercancel', onCancel)
-    }
-
-    const onTouchMove = (ev: TouchEvent) => {
-      if (picked && ev.cancelable) ev.preventDefault()
-    }
-
-    if (isTouch) {
-      window.addEventListener('touchmove', onTouchMove, { passive: false })
-      longPressTimerRef.current = setTimeout(() => {
-        picked = true
-        suppressClickRef.current = true
-        wrap.setAttribute('data-picked', 'true')
-        scrollerRef.current?.setAttribute('data-drag-picked', 'true')
-        wrap.style.transform = 'scale(1.03)'
-        store.getState().select({ kind, id })
-      }, LONG_PRESS_MS)
-    }
-
-    const onMove = (ev: PointerEvent) => {
-      const dx = ev.clientX - startClientX
-      const dy = ev.clientY - startClientY
-      if (!picked) {
-        if (Math.hypot(dx, dy) >= 8 && longPressTimerRef.current) {
-          clearTimeout(longPressTimerRef.current)
-          longPressTimerRef.current = null
-        }
-        return
-      }
-      if (!dragged && Math.hypot(dx, dy) >= 4) {
-        dragged = true
-        suppressClickRef.current = true
-      }
-      if (!dragged) return
-      ev.preventDefault()
-      computeState(dx, dy, ev.altKey)
-      if (dragRafRef.current) cancelAnimationFrame(dragRafRef.current)
-      dragRafRef.current = requestAnimationFrame(() => {
-        dragRafRef.current = 0
-        paintDrag(dy)
-      })
-    }
-
-    const onUp = (ev: PointerEvent) => {
-      const wasDragged = dragged
-      if (wasDragged) {
-        computeState(ev.clientX - startClientX, ev.clientY - startClientY, ev.altKey)
-      }
-      cleanup()
-      if (wasDragged) {
-        requestAnimationFrame(() => {
-          suppressClickRef.current = false
-        })
-        if (!latestRef.current.selection.some((s) => isSameSelectionItem(s, { kind, id }))) {
-          store.getState().select({ kind, id })
-        }
-        if (curAt !== origAt || curLane !== origLane) {
-          applyEdit((d) => {
-            if (kind === 'overlay') return moveOverlay(d, id, { at: curAt, lane: curLane })
-            if (kind === 'text') return moveText(d, id, { at: curAt, lane: curLane })
-            return moveAudio(d, id, { at: curAt, lane: curLane })
-          })
-        }
-      }
-    }
-
-    const onCancel = () => {
-      suppressClickRef.current = false
-      cleanup()
-    }
-
-    window.addEventListener('pointermove', onMove, { passive: false })
-    window.addEventListener('pointerup', onUp)
-    window.addEventListener('pointercancel', onCancel)
-  }
-
-  // Drag main segment horizontally to reorder on the magnetic main track.
-  const startSegmentDrag = (
-    e: ReactPointerEvent<HTMLButtonElement>,
-    segId: string,
-    fromIndex: number,
-  ) => {
-    if (e.button !== 0) return
-    const wrap = e.currentTarget.closest<HTMLElement>('.tl-seg-wrap')
-    if (!wrap) return
-    const isTouch = e.pointerType === 'touch' || latestRef.current.isPhone
-    const startClientX = e.clientX
-    const startClientY = e.clientY
-
-    let picked = !isTouch
-    let dragged = false
-    let toIndex = fromIndex
-    let guideMs = latestRef.current.mainLayout.starts[fromIndex] ?? 0
-
-    const computeDropTarget = (dx: number) => {
-      const { main: m, mainLayout: ml, pxPerMs: z } = latestRef.current
-      const segStart = ml.starts[fromIndex]!
-      const segWidthMs = segmentLen(m[fromIndex]!)
-      const centerMs = segStart + segWidthMs / 2 + dx / z
-
-      let targetIdx = fromIndex
-      for (let i = 0; i < m.length; i++) {
-        const s0 = ml.starts[i]!
-        const sMid = s0 + segmentLen(m[i]!) / 2
-        if (i < fromIndex && centerMs < sMid) {
-          targetIdx = i
-          break
-        }
-        if (i > fromIndex && centerMs > sMid) {
-          targetIdx = i
-        }
-      }
-      toIndex = targetIdx
-
-      guideMs = segStart
-      if (toIndex < fromIndex) {
-        guideMs = ml.starts[toIndex]!
-      } else if (toIndex > fromIndex) {
-        guideMs = ml.starts[toIndex]! + segmentLen(m[toIndex]!)
-      }
-    }
-
-    const paintDrop = (dx: number) => {
-      const { pxPerMs: z, padLeft: pL } = latestRef.current
-      wrap.setAttribute('data-dragging', 'true')
-      wrap.style.transform = `translate3d(${dx}px, -4px, 0)`
-      if (dropGuideRef.current) {
-        if (toIndex !== fromIndex) {
-          dropGuideRef.current.style.transform = `translateX(${pL + guideMs * z}px)`
-          dropGuideRef.current.style.opacity = '1'
-        } else {
-          dropGuideRef.current.style.opacity = '0'
-        }
-      }
-    }
-
-    const cleanup = () => {
-      if (longPressTimerRef.current) {
-        clearTimeout(longPressTimerRef.current)
-        longPressTimerRef.current = null
-      }
-      if (dragRafRef.current) {
-        cancelAnimationFrame(dragRafRef.current)
-        dragRafRef.current = 0
-      }
-      wrap.removeAttribute('data-dragging')
-      wrap.removeAttribute('data-picked')
-      scrollerRef.current?.removeAttribute('data-drag-picked')
-      wrap.style.transform = ''
-      if (dropGuideRef.current) dropGuideRef.current.style.opacity = '0'
-      window.removeEventListener('touchmove', onTouchMove)
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-      window.removeEventListener('pointercancel', onCancel)
-    }
-
-    const onTouchMove = (ev: TouchEvent) => {
-      if (picked && ev.cancelable) ev.preventDefault()
-    }
-
-    if (isTouch) {
-      window.addEventListener('touchmove', onTouchMove, { passive: false })
-      longPressTimerRef.current = setTimeout(() => {
-        picked = true
-        suppressClickRef.current = true
-        wrap.setAttribute('data-picked', 'true')
-        scrollerRef.current?.setAttribute('data-drag-picked', 'true')
-        wrap.style.transform = 'scale(1.03)'
-        store.getState().select({ kind: 'segment', id: segId })
-      }, LONG_PRESS_MS)
-    }
-
-    const onMove = (ev: PointerEvent) => {
-      const dx = ev.clientX - startClientX
-      const dy = ev.clientY - startClientY
-      if (!picked) {
-        if (Math.hypot(dx, dy) >= 8 && longPressTimerRef.current) {
-          clearTimeout(longPressTimerRef.current)
-          longPressTimerRef.current = null
-        }
-        return
-      }
-      if (!dragged && Math.abs(dx) >= 6) {
-        dragged = true
-        suppressClickRef.current = true
-      }
-      if (!dragged) return
-      ev.preventDefault()
-      computeDropTarget(dx)
-      if (dragRafRef.current) cancelAnimationFrame(dragRafRef.current)
-      dragRafRef.current = requestAnimationFrame(() => {
-        dragRafRef.current = 0
-        paintDrop(dx)
-      })
-    }
-
-    const onUp = (ev: PointerEvent) => {
-      const wasDragged = dragged
-      if (wasDragged) {
-        computeDropTarget(ev.clientX - startClientX)
-      }
-      cleanup()
-      if (wasDragged) {
-        requestAnimationFrame(() => {
-          suppressClickRef.current = false
-        })
-        if (
-          !latestRef.current.selection.some((s) =>
-            isSameSelectionItem(s, { kind: 'segment', id: segId }),
+      if (optionCopy && spec.kind !== 'segment') {
+        if (spec.kind === 'overlay') {
+          const orig = curDoc.overlays.find((o) => o.id === spec.id)
+          if (!orig) return
+          const targetLane = laneAtOffsetY(
+            overlayLayout.laneBands,
+            orig.lane * spec.rowH + finalDy,
+            spec.rowH,
+            0,
           )
-        ) {
-          store.getState().select({ kind: 'segment', id: segId })
+          const { id: _id, ...rest } = orig
+          applyEdit((d) =>
+            addOverlay(d, { ...structuredClone(rest), at: nextAt, lane: targetLane }),
+          )
+        } else if (spec.kind === 'text') {
+          const orig = curDoc.texts.find((t) => t.id === spec.id)
+          if (!orig) return
+          const targetLane = laneAtOffsetY(
+            textLayout.laneBands,
+            orig.lane * spec.rowH + finalDy,
+            spec.rowH,
+            0,
+          )
+          const { id: _id, ...rest } = orig
+          applyEdit((d) => addText(d, { ...structuredClone(rest), at: nextAt, lane: targetLane }))
+        } else if (spec.kind === 'audio') {
+          const orig = curDoc.audio.find((a) => a.id === spec.id)
+          if (!orig) return
+          const { id: _id, link: _link, ...rest } = orig
+          applyEdit((d) => addAudio(d, { ...structuredClone(rest), at: nextAt }))
         }
-        if (toIndex !== fromIndex) {
-          applyEdit((d) => moveSegment(d, segId, toIndex))
-        }
-      }
-    }
-
-    const onCancel = () => {
-      suppressClickRef.current = false
-      cleanup()
-    }
-
-    window.addEventListener('pointermove', onMove, { passive: false })
-    window.addEventListener('pointerup', onUp)
-    window.addEventListener('pointercancel', onCancel)
-  }
-
-  // Trim left/right edge for segments, overlays, texts, audio, and caption words.
-  const startEdgeTrim = (
-    e: ReactPointerEvent<HTMLDivElement>,
-    spec:
-      | { kind: 'segment'; id: string; origIn: Ms; origOut: Ms; speed: number; startMs: Ms }
-      | { kind: 'overlay' | 'text' | 'audio'; id: string; origAt: Ms; origDur: Ms }
-      | { kind: 'word'; index: number; origAt: Ms; origEnd: Ms; minAt: Ms; maxEnd: Ms },
-    edge: 'start' | 'end',
-  ) => {
-    if (e.button !== 0) return
-    e.preventDefault()
-    e.stopPropagation()
-
-    const wrap = e.currentTarget.parentElement as HTMLElement | null
-    if (!wrap) return
-    e.currentTarget.setPointerCapture?.(e.pointerId)
-
-    const startClientX = e.clientX
-    const excludeId = spec.kind === 'word' ? undefined : spec.id
-    const targets = collectSnapTargets(latestRef.current.doc, {
-      playheadMs: clock.ms,
-      ...(excludeId ? { excludeIds: new Set([excludeId]) } : {}),
-    })
-
-    const origStartMs = spec.kind === 'segment' ? spec.startMs : spec.origAt
-    const origEndMs =
-      spec.kind === 'segment'
-        ? spec.startMs + segmentLen({ in: spec.origIn, out: spec.origOut, speed: spec.speed })
-        : spec.kind === 'word'
-          ? spec.origEnd
-          : spec.origAt + spec.origDur
-    const origWidthPx = Math.max(2, (origEndMs - origStartMs) * latestRef.current.pxPerMs)
-    let finalBoundaryMs = edge === 'start' ? origStartMs : origEndMs
-    let snapTargetTime: Ms | null = null
-
-    const computeTrim = (dx: number, altKey: boolean) => {
-      const { pxPerMs: z, fps: curFps, totalMs: tot } = latestRef.current
-      const rawBoundary = (edge === 'start' ? origStartMs : origEndMs) + dx / z
-
-      let minB: number
-      let maxB: number
-      if (spec.kind === 'segment') {
-        const minLen = 100
-        if (edge === 'start') {
-          minB = Math.max(0, origStartMs - spec.origIn / spec.speed)
-          maxB = origEndMs - minLen
-        } else {
-          minB = origStartMs + minLen
-          maxB = Math.max(minB, tot + 60_000)
-        }
-      } else if (spec.kind === 'word') {
-        if (edge === 'start') {
-          minB = spec.minAt
-          maxB = origEndMs - 20
-        } else {
-          minB = origStartMs + 20
-          maxB = spec.maxEnd
-        }
-      } else {
-        if (edge === 'start') {
-          minB = 0
-          maxB = origEndMs - 50
-        } else {
-          minB = origStartMs + 50
-          maxB = Math.max(tot, origEndMs + 10_000)
-        }
+        return
       }
 
-      if (altKey) {
-        finalBoundaryMs = clamp(roundToFrame(rawBoundary, curFps), minB, maxB)
-        snapTargetTime = null
-      } else {
-        const snap = snapTime(rawBoundary, targets, {
-          pxPerMs: z,
-          fps: curFps,
-          minMs: minB,
-          maxMs: maxB,
+      // Multi-select simultaneous horizontal move in 1 undo step
+      if (dragTargets.size > 1) {
+        if (deltaAt === 0) return
+        applyEdit((d) => {
+          let cur = d
+          for (const entry of dragTargets.values()) {
+            const target = Math.max(0, Math.min(Math.max(0, total - 1), entry.origAt + deltaAt))
+            const { id } = entry
+            const r =
+              entry.kind === 'overlay'
+                ? moveOverlay(cur, id, { at: target })
+                : entry.kind === 'text'
+                  ? moveText(cur, id, { at: target })
+                  : moveAudio(cur, id, { at: target }, { chain: false })
+            if (!r.ok) return r
+            cur = r.doc
+          }
+          return { ok: true, doc: cur }
         })
-        finalBoundaryMs = snap.time
-        snapTargetTime = snap.snapped ? snap.time : null
-      }
-    }
-
-    const paintTrim = () => {
-      const { pxPerMs: z, padLeft: pL } = latestRef.current
-      if (snapGuideRef.current) {
-        if (snapTargetTime !== null) {
-          snapGuideRef.current.style.transform = `translateX(${pL + snapTargetTime * z}px)`
-          snapGuideRef.current.style.opacity = '1'
-        } else {
-          snapGuideRef.current.style.opacity = '0'
-        }
+        return
       }
 
-      if (edge === 'start') {
-        const shiftPx = (finalBoundaryMs - origStartMs) * z
-        const nextW = Math.max(4, origWidthPx - shiftPx)
-        wrap.style.transform = `translateX(${shiftPx}px)`
-        wrap.style.width = `${nextW}px`
-      } else {
-        const nextW = Math.max(4, (finalBoundaryMs - origStartMs) * z)
-        wrap.style.width = `${nextW}px`
-      }
-    }
-
-    const cleanup = () => {
-      if (dragRafRef.current) {
-        cancelAnimationFrame(dragRafRef.current)
-        dragRafRef.current = 0
-      }
-      wrap.style.transform = ''
-      wrap.style.width = `${origWidthPx}px`
-      if (snapGuideRef.current) snapGuideRef.current.style.opacity = '0'
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-      window.removeEventListener('pointercancel', onCancel)
-    }
-
-    const onMove = (ev: PointerEvent) => {
-      computeTrim(ev.clientX - startClientX, ev.altKey)
-      if (dragRafRef.current) cancelAnimationFrame(dragRafRef.current)
-      dragRafRef.current = requestAnimationFrame(() => {
-        dragRafRef.current = 0
-        paintTrim()
-      })
-    }
-
-    const onUp = (ev: PointerEvent) => {
-      computeTrim(ev.clientX - startClientX, ev.altKey)
-      cleanup()
-      const origB = edge === 'start' ? origStartMs : origEndMs
-      if (Math.round(finalBoundaryMs) === Math.round(origB)) return
-      const rip = latestRef.current.ripple
-
-      if (spec.kind === 'segment') {
-        const sourceMs = Math.round(spec.origIn + (finalBoundaryMs - spec.startMs) * spec.speed)
-        applyEdit((d) =>
-          trimSegment(d, spec.id, edge === 'start' ? 'in' : 'out', sourceMs, { ripple: rip }),
-        )
-      } else if (spec.kind === 'overlay') {
-        applyEdit((d) => trimOverlay(d, spec.id, edge, finalBoundaryMs))
+      // Single item move
+      if (spec.kind === 'overlay') {
+        const curOv = curDoc.overlays.find((o) => o.id === spec.id)
+        if (!curOv) return
+        const laneStep = Math.round(finalDy / Math.max(20, spec.rowH))
+        const targetLane = Math.max(0, Math.min(20, curOv.lane + laneStep))
+        if (nextAt === curOv.at && targetLane === curOv.lane) return
+        applyEdit((d) => moveOverlay(d, spec.id, { at: nextAt, lane: targetLane }))
       } else if (spec.kind === 'text') {
-        applyEdit((d) => trimText(d, spec.id, edge, finalBoundaryMs))
+        const curTx = curDoc.texts.find((t) => t.id === spec.id)
+        if (!curTx) return
+        const laneStep = Math.round(finalDy / Math.max(20, spec.rowH))
+        const targetLane = Math.max(0, Math.min(20, curTx.lane + laneStep))
+        if (nextAt === curTx.at && targetLane === curTx.lane) return
+        applyEdit((d) => moveText(d, spec.id, { at: nextAt, lane: targetLane }))
       } else if (spec.kind === 'audio') {
-        applyEdit((d) => trimAudio(d, spec.id, edge, finalBoundaryMs))
-      } else if (spec.kind === 'word') {
-        const wSpec = spec
+        const laneStep = spec.item.voice ? 0 : Math.round(finalDy / Math.max(20, spec.rowH))
+        const targetLane = spec.item.voice
+          ? spec.item.lane
+          : Math.max(0, Math.min(20, spec.item.lane + laneStep))
+        if (nextAt === spec.item.at && targetLane === spec.item.lane) return
         applyEdit((d) =>
-          setCaptionWordTime(
+          moveAudio(
             d,
-            wSpec.index,
-            edge === 'start' ? finalBoundaryMs : wSpec.origAt,
-            edge === 'end' ? finalBoundaryMs : wSpec.origEnd,
+            spec.id,
+            { at: nextAt, ...(spec.item.voice ? {} : { lane: targetLane }) },
+            { chain: effChainAtDown },
           ),
         )
       }
@@ -1978,921 +1516,1183 @@ export function Timeline({ className }: TimelineProps) {
 
     const onCancel = () => cleanup()
 
+    pointerCleanupRef.current?.()
+    pointerCleanupRef.current = cleanup
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onCancel)
   }
 
-  // Selection lookups & virtual slicing.
-  const selectedKeys = useMemo(() => new Set(selection.map(selectionKey)), [selection])
-  const selectedWordSet = useMemo(() => {
-    const s = new Set<number>()
-    for (const item of selection) if (item.kind === 'word') s.add(item.index)
-    if (editingWordIdx !== null) s.add(editingWordIdx)
-    return s
-  }, [selection, editingWordIdx])
+  // Generic trim handle drag (supports segment, stream-sound, audio, overlay, text, word, roll edit in T mode).
+  const startTrimDrag = (
+    e: React.PointerEvent<HTMLElement>,
+    spec:
+      | {
+          kind: 'segment'
+          id: string
+          index: number
+          origIn: Ms
+          origOut: Ms
+          startMs: Ms
+          speed: number
+        }
+      | {
+          kind: 'stream-sound'
+          id: string
+          index: number
+          origIn: Ms
+          origOut: Ms
+          startMs: Ms
+          dur: Ms
+          speed: number
+        }
+      | { kind: 'audio'; id: string; at: Ms; dur: Ms }
+      | { kind: 'overlay'; id: string; at: Ms; dur: Ms }
+      | { kind: 'text'; id: string; at: Ms; dur: Ms }
+      | { kind: 'word'; index: number; at: Ms; end: Ms },
+    edge: 'start' | 'end',
+  ) => {
+    if (e.button !== 0 && e.pointerType !== 'touch') return
+    e.stopPropagation()
+    e.preventDefault()
 
-  const {
-    startMs: winStartMs,
-    endMs: winEndMs,
-    startPx: winStartPx,
-    endPx: winEndPx,
-  } = renderWindow
-  const ticks = useMemo(
-    () => computeRulerTicks(winStartMs, Math.max(winEndMs, Math.min(totalMs, winEndMs)), pxPerMs),
-    [winStartMs, winEndMs, totalMs, pxPerMs],
-  )
+    const curDoc = latestRef.current.doc
+    const effChain = e.altKey ? !latestRef.current.chain : latestRef.current.chain
+    const startX = e.clientX
+    const origBoundary =
+      spec.kind === 'segment' || spec.kind === 'stream-sound'
+        ? edge === 'start'
+          ? spec.startMs
+          : spec.startMs +
+            (spec.kind === 'segment' ? segmentLen(curDoc.main[spec.index]!) : spec.dur)
+        : edge === 'start'
+          ? spec.at
+          : spec.kind === 'word'
+            ? spec.end
+            : spec.at + spec.dur
 
-  const visibleOverlays = useMemo(
-    () =>
-      overlayLayout.items.filter(
-        (it) =>
-          selectedKeys.has(`overlay:${it.item.id}`) ||
-          (it.endMs >= winStartMs && it.startMs <= winEndMs),
-      ),
-    [overlayLayout.items, winStartMs, winEndMs, selectedKeys],
-  )
+    const wrapKey =
+      spec.kind === 'stream-sound'
+        ? `stream-sound:${spec.id}`
+        : spec.kind === 'word'
+          ? ''
+          : `${spec.kind}:${spec.id}`
+    const wrapEl = wrapKey ? wrapRefs.current.get(wrapKey) : null
+    let latestBoundary = origBoundary
+    const startScroll = scrollerRef.current?.scrollLeft ?? 0
+    const partId =
+      spec.kind === 'segment' || (spec.kind === 'stream-sound' && effChain)
+        ? spec.id
+        : spec.kind === 'audio' && effChain
+          ? curDoc.audio.find((a) => a.id === spec.id)?.link
+          : undefined
+    const boxes = (partId ? chainedEls(curDoc, partId, effChain) : wrapEl ? [wrapEl] : []).map(
+      (el) => ({
+        el,
+        left: parseFloat(el.style.left || '0'),
+        width: parseFloat(el.style.width || '0'),
+      }),
+    )
 
-  const visibleTexts = useMemo(
-    () =>
-      textLayout.items.filter(
-        (it) =>
-          selectedKeys.has(`text:${it.item.id}`) ||
-          (it.endMs >= winStartMs && it.startMs <= winEndMs),
-      ),
-    [textLayout.items, winStartMs, winEndMs, selectedKeys],
-  )
-
-  const visibleAudio = useMemo(
-    () =>
-      audioLayout.items.filter(
-        (it) =>
-          selectedKeys.has(`audio:${it.item.id}`) ||
-          (it.endMs >= winStartMs && it.startMs <= winEndMs),
-      ),
-    [audioLayout.items, winStartMs, winEndMs, selectedKeys],
-  )
-
-  const visibleChunkIdxs = useMemo(
-    () => visibleSpanIndices(captionData.chunks, winStartMs, winEndMs),
-    [captionData.chunks, winStartMs, winEndMs],
-  )
-
-  const selectCaptionChunk = (ch: CaptionChunk, shiftKey: boolean) => {
-    if (ch.startWord === ch.endWord) {
-      selectWithShift({ kind: 'word', index: ch.startWord }, shiftKey)
-      return
+    const computeBoundary = (clientX: number, altOffSnap: boolean): Ms => {
+      const z = latestRef.current.pxPerMs
+      const scrolled = (scrollerRef.current?.scrollLeft ?? 0) - startScroll
+      const raw = Math.max(0, Math.round(origBoundary + (clientX - startX + scrolled) / z))
+      if (latestRef.current.snapEnabled && !altOffSnap) {
+        const targets = collectSnapTargets(curDoc, {
+          playheadMs: clock.ms,
+          excludeIds: new Set(['id' in spec ? spec.id : '']),
+        })
+        const s = snapTime(raw, targets, {
+          pxPerMs: z,
+          thresholdPx: DEFAULT_SNAP_THRESHOLD_PX,
+          fps: curDoc.canvas.fps,
+          minMs: 0,
+        })
+        if (s.snapped && s.target) showSnapGuide(s.time)
+        else hideSnapGuide()
+        return s.time
+      }
+      hideSnapGuide()
+      return roundToFrame(raw, curDoc.canvas.fps)
     }
-    const cur = latestRef.current.selection
-    if (shiftKey) {
-      const wordSels = cur.filter(
-        (s): s is Extract<SelectionItem, { kind: 'word' }> => s.kind === 'word',
-      )
-      if (wordSels.length > 0 && cur.length === wordSels.length) {
-        const anchor = wordSels[0]!.index
-        const lo = Math.min(anchor, ch.startWord)
-        const hi = Math.max(anchor, ch.endWord)
-        const range: SelectionItem[] = []
-        for (let i = lo; i <= hi; i++) range.push({ kind: 'word', index: i })
-        store.getState().select(range)
-        return
+
+    const preview = (clientX: number, alt: boolean) => {
+      latestBoundary = computeBoundary(clientX, alt)
+      const dxPx = (latestBoundary - origBoundary) * latestRef.current.pxPerMs
+      for (const b of boxes) {
+        const w = Math.max(6, edge === 'start' ? b.width - dxPx : b.width + dxPx)
+        if (edge === 'start') b.el.style.left = `${b.left + b.width - w}px`
+        b.el.style.width = `${w}px`
       }
     }
-    const chunkItems: SelectionItem[] = []
-    for (let i = ch.startWord; i <= ch.endWord; i++) chunkItems.push({ kind: 'word', index: i })
-    store.getState().select(chunkItems)
+    const onMove = (ev: PointerEvent) => {
+      preview(ev.clientX, ev.altKey)
+      updateEdgeScroll(ev.clientX, () => preview(ev.clientX, ev.altKey))
+    }
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+      stopEdgeScroll()
+      hideSnapGuide()
+      for (const b of boxes) {
+        b.el.style.left = `${b.left}px`
+        b.el.style.width = `${b.width}px`
+      }
+      pointerCleanupRef.current = null
+    }
+
+    const onCancel = () => cleanup()
+
+    const onUp = (ev: PointerEvent) => {
+      const finalBoundaryMs = computeBoundary(ev.clientX, ev.altKey)
+      cleanup()
+      if (finalBoundaryMs === origBoundary) return
+      const rip = latestRef.current.ripple
+
+      // Trim tool on adjacent segment edge -> Roll edit cleanly moving the cut point between two clips
+      if (
+        latestRef.current.tool === 'trim' &&
+        spec.kind === 'segment' &&
+        ((edge === 'end' && spec.index + 1 < curDoc.main.length) ||
+          (edge === 'start' && spec.index > 0))
+      ) {
+        const deltaMs = finalBoundaryMs - origBoundary
+        const leftIdx = edge === 'end' ? spec.index : spec.index - 1
+        const rightIdx = leftIdx + 1
+        const leftSeg = curDoc.main[leftIdx]!
+        const rightSeg = curDoc.main[rightIdx]!
+        const newLeftOut = Math.round(leftSeg.out + deltaMs * leftSeg.speed)
+        const newRightIn = Math.round(rightSeg.in + deltaMs * rightSeg.speed)
+        applyEdit((d) => {
+          const r1 = trimSegment(d, leftSeg.id, 'out', newLeftOut, {
+            ripple: false,
+            chain: effChain,
+          })
+          if (!r1.ok) return r1
+          return trimSegment(r1.doc, rightSeg.id, 'in', newRightIn, {
+            ripple: false,
+            chain: effChain,
+          })
+        })
+        return
+      }
+
+      if (spec.kind === 'segment') {
+        const sourceMs = Math.round(spec.origIn + (finalBoundaryMs - spec.startMs) * spec.speed)
+        applyEdit((d) =>
+          trimSegment(d, spec.id, edge === 'start' ? 'in' : 'out', sourceMs, {
+            ripple: rip,
+            chain: effChain,
+          }),
+        )
+      } else if (spec.kind === 'stream-sound') {
+        if (effChain) {
+          const sourceMs = Math.round(spec.origIn + (finalBoundaryMs - spec.startMs) * spec.speed)
+          applyEdit((d) =>
+            trimSegment(d, spec.id, edge === 'start' ? 'in' : 'out', sourceMs, {
+              ripple: rip,
+              chain: true,
+            }),
+          )
+        } else {
+          // Detach and trim ONLY stream sound in 1 atomic undo step; video stays untouched!
+          applyEdit((d) => {
+            const det = detachSegmentSound(d, spec.id)
+            if (!det.ok) return det
+            const v = det.doc.audio.find((a) => a.voice && a.link === spec.id)
+            return v
+              ? trimAudio(det.doc, v.id, edge, finalBoundaryMs, { ripple: rip, chain: false })
+              : det
+          })
+        }
+      } else if (spec.kind === 'audio') {
+        applyEdit((d) =>
+          trimAudio(d, spec.id, edge, finalBoundaryMs, {
+            ripple: rip,
+            chain: effChain,
+          }),
+        )
+      } else if (spec.kind === 'overlay') {
+        applyEdit((d) => trimOverlay(d, spec.id, edge, finalBoundaryMs))
+      } else if (spec.kind === 'text') {
+        applyEdit((d) => trimText(d, spec.id, edge, finalBoundaryMs))
+      } else if (spec.kind === 'word') {
+        applyEdit((d) =>
+          setCaptionWordTime(
+            d,
+            spec.index,
+            edge === 'start' ? finalBoundaryMs : spec.at,
+            edge === 'end' ? finalBoundaryMs : spec.end,
+          ),
+        )
+      }
+    }
+
+    pointerCleanupRef.current?.()
+    pointerCleanupRef.current = cleanup
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onCancel)
   }
 
-  const zoomToChunkWords = (ch: CaptionChunk, clientX?: number) => {
-    const words = latestRef.current.captions?.words
-    if (!words || words.length === 0) return
-    const med = Math.max(80, medianWordDurationMs(words))
-    const target = Math.max(pxPerMs * 1.6, (CAPTION_WORD_MIN_PX + 8) / med)
-    applyZoom(target, clientX)
+  // Compute pixel canvas width cleanly.
+  const canvasWidth = Math.max(
+    viewportWidth,
+    padLeft + msToPx(totalMs, pxPerMs) + (isPhone ? padLeft : 140),
+  )
+
+  const handleScrollerScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget
+    if (hdrColRef.current && hdrColRef.current.scrollTop !== el.scrollTop) {
+      hdrColRef.current.scrollTop = el.scrollTop
+    }
+    if (isPhone && !scrollSyncSuppressRef.current) {
+      scrollSyncSuppressRef.current = true
+      clock.seek(Math.min(totalMs, pxToMs(el.scrollLeft, pxPerMs)))
+      scrollSyncSuppressRef.current = false
+    }
+    setScrollLeft(el.scrollLeft)
   }
 
-  const trackWidthPx = Math.max(120, Math.ceil(totalMs * pxPerMs))
-  const canvasWidthPx = isPhone
-    ? trackWidthPx + padLeft + padRight
-    : Math.max(viewportSize.w, trackWidthPx + padLeft + padRight)
+  const handleHeaderScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    if (scrollerRef.current && scrollerRef.current.scrollTop !== e.currentTarget.scrollTop) {
+      scrollerRef.current.scrollTop = e.currentTarget.scrollTop
+    }
+  }
 
-  const renderInvalidState =
-    main.length === 0 ? (
-      <div className="tl-state" role="status">
-        No parts in this reel
+  // Visible tracks ordered bottom-up audio vs top-down UI:
+  // Captions -> Overlays (if non-empty) -> Texts (if non-empty) -> Main video -> Stream sound -> Audio lanes
+  const hasOverlays = doc.overlays.length > 0
+  const hasTexts = doc.texts.length > 0
+
+  const trackMetaMap = useMemo(() => {
+    const m = new Map<TrackId, NonNullable<ReelDoc['tracks']>[number]>()
+    for (const t of doc.tracks ?? []) m.set(t.id, t)
+    return m
+  }, [doc.tracks])
+
+  const setWrapRef = (key: string) => (el: HTMLElement | null) => {
+    if (el) wrapRefs.current.set(key, el)
+    else wrapRefs.current.delete(key)
+  }
+
+  // Build list of rendered header entries matching visible track rows cleanly on desktop/tablet.
+  const headerSpecs: { id: TrackId; isSound: boolean; heightPx: number }[] = useMemo(() => {
+    if (isPhone) return []
+    const specs: { id: TrackId; isSound: boolean; heightPx: number }[] = [
+      { id: 'captions', isSound: false, heightPx: rowHeightOf('captions', 1) },
+    ]
+    if (hasOverlays) {
+      specs.push({
+        id: 'overlay:0',
+        isSound: false,
+        heightPx: rowHeightOf('overlay:0', overlayLayout.rowCount),
+      })
+    }
+    if (hasTexts) {
+      specs.push({
+        id: 'text:0',
+        isSound: false,
+        heightPx: rowHeightOf('text:0', textLayout.rowCount),
+      })
+    }
+    specs.push({ id: 'video', isSound: false, heightPx: rowHeightOf('video', 1) })
+    specs.push({
+      id: 'sound',
+      isSound: true,
+      heightPx: rowHeightOf('sound', voiceLaneLayout.rowCount),
+    })
+    for (const lane of soundLanes) {
+      const tid = `audio:${lane}` as TrackId
+      const itemsInLane = musicItems.filter((a) => a.lane === lane)
+      const laneLayout = itemsInLane.length > 0 ? layoutTrackLanes(itemsInLane) : { rowCount: 1 }
+      specs.push({ id: tid, isSound: true, heightPx: rowHeightOf(tid, laneLayout.rowCount) })
+    }
+    return specs
+  }, [
+    isPhone,
+    hasOverlays,
+    hasTexts,
+    overlayLayout.rowCount,
+    textLayout.rowCount,
+    voiceLaneLayout.rowCount,
+    soundLanes,
+    musicItems,
+    rowHeightOf,
+  ])
+
+  const openContext = useCallback((t: ContextTarget) => {
+    setMarkerDraft(null)
+    setContextTarget(t)
+  }, [])
+
+  if (empty) {
+    return (
+      <div
+        ref={rootRef}
+        className="tl-root tl-empty"
+        data-phone={isPhone ? 'true' : undefined}
+        tabIndex={-1}
+      >
+        <div className="tl-state">No parts in this reel</div>
       </div>
-    ) : totalMs <= 0 ? (
-      <div className="tl-state" role="alert" data-tone="error">
-        Timeline duration is invalid
-      </div>
-    ) : null
+    )
+  }
+
+  const capsMeta = trackMetaMap.get('captions')
+  const ovMeta = trackMetaMap.get('overlay:0')
+  const txMeta = trackMetaMap.get('text:0')
+  const vidMeta = trackMetaMap.get('video')
+  const soundMeta = trackMetaMap.get('sound')
+
+  const capBoxWidth = Math.max(0, msToPx(totalMs, pxPerMs))
 
   return (
-    <section
+    <div
       ref={rootRef}
-      className={cx('tl-root', className)}
-      aria-label="Reel timeline"
+      className={cx('tl-root', mixerOpen && 'tl-with-mixer')}
       data-phone={isPhone ? 'true' : undefined}
+      data-tool={tool}
+      tabIndex={-1}
     >
-      {/* Top transport, add menu, selection bar, and zoom control */}
-      <div className="tl-bar">
-        <div ref={addWrapRef} className="tl-add-wrap">
-          <button
-            type="button"
-            className="tl-add-btn"
-            aria-label="Add text or sticker"
-            title="Add text or sticker"
-            aria-haspopup="menu"
-            aria-expanded={addOpen}
-            disabled={main.length === 0}
-            onClick={() => setAddOpen((o) => !o)}
+      <p ref={statusRef} role="status" className="sr-only" />
+      <Toolbar
+        isPhone={isPhone}
+        playing={playing}
+        shuttleRate={shuttleRate}
+        totalMs={totalMs}
+        fps={fps}
+        tool={tool}
+        snapEnabled={snapEnabled}
+        chain={chain}
+        mixerOpen={mixerOpen}
+        pxPerMs={pxPerMs}
+        timelineHeightPx={panelHeight}
+        hasClips={doc.main.length > 0}
+        tcRef={tcRef}
+        onTogglePlay={togglePlay}
+        onSelectTool={setTool}
+        onToggleSnap={() => setSnapEnabled((s) => !s)}
+        onToggleChain={() => store.getState().setChain(!chain)}
+        onSplit={() => applyEdit((d) => splitSelectedAtPlayhead(d, selection, clock.ms, { chain }))}
+        onAddMarker={() => {
+          const at = roundToFrame(clock.ms, fps)
+          const r = applyEdit((d) => addMarker(d, { at, colour: 'orange', label: '' }))
+          if (r.ok) tell('Marker added')
+        }}
+        onAddTextAtPlayhead={() => {
+          const out = addTextAtPlayhead(doc, clock.ms)
+          const r = applyEdit(() => out.res)
+          if (r.ok && out.addedId) store.getState().select({ kind: 'text', id: out.addedId })
+        }}
+        onAddStickerAtPlayhead={() => {
+          const out = addStickerAtPlayhead(
+            doc,
+            { kind: 'pack', ref: STICKER_DEFAULT.path },
+            clock.ms,
+            STICKER_DEFAULT,
+          )
+          const r = applyEdit(() => out.res)
+          if (r.ok && out.addedId) store.getState().select({ kind: 'overlay', id: out.addedId })
+        }}
+        onFit={handleFitTimeline}
+        onZoomStep={handleZoomStep}
+        onZoomSlider={(z) => commitZoomImmediate(z)}
+        onToggleMixer={() => setMixerOpen((o) => !o)}
+        onHeightResize={handlePanelHeightChange}
+        onZoomSliderRef={zoomSliderRef}
+      />
+
+      <div className="tl-workspace">
+        {!isPhone && (
+          <div
+            ref={hdrColRef}
+            className="tl-hdr-col"
+            aria-label="Track controls"
+            onScroll={handleHeaderScroll}
           >
-            <Plus size={16} weight="bold" aria-hidden="true" />
-          </button>
-        </div>
-
-        <button
-          type="button"
-          className="tl-play"
-          aria-label={isPlaying ? 'Pause' : 'Play'}
-          title={isPlaying ? 'Pause' : 'Play'}
-          disabled={main.length === 0}
-          onClick={togglePlayback}
-        >
-          {isPlaying ? (
-            <Pause size={18} weight="fill" aria-hidden="true" />
-          ) : (
-            <Play size={18} weight="fill" aria-hidden="true" />
-          )}
-        </button>
-
-        <div className="tl-tc-group">
-          <time ref={timecodeRef} className="tl-tc">
-            {formatTimecode(clock.ms)}
-          </time>
-          <span className="tl-dur">{formatDuration(totalMs)}</span>
-        </div>
-
-        <div className="tl-bar-mid">
-          {selection.length === 0 ? (
-            <button
-              type="button"
-              className="tl-bar-btn"
-              aria-label="Split"
-              title="Split"
-              disabled={main.length === 0}
-              onClick={() => applyEdit((d) => splitSelectedAtPlayhead(d, [], clock.ms))}
-            >
-              <SplitHorizontal size={17} aria-hidden="true" />
-              <span className="tl-bar-label">Split</span>
-            </button>
-          ) : (
-            editingWordIdx === null && (
-              <SelectionBar
-                key={selection.map(selectionKey).join(',')}
-                doc={docSnapshot}
-                selection={selection}
-                ripple={ripple}
-                store={store}
-                getPlayheadMs={() => clock.ms}
-                say={say}
-                onEditWord={startEditWord}
-              />
-            )
-          )}
-        </div>
-
-        <button
-          type="button"
-          className="tl-bar-btn"
-          aria-label="Fit timeline"
-          title="Fit timeline"
-          disabled={totalMs <= 0}
-          onClick={handleFit}
-        >
-          <ArrowsOutLineHorizontal size={17} aria-hidden="true" />
-          <span className="tl-bar-label">Fit</span>
-        </button>
-
-        <div className="tl-zoom-wrap">
-          <button
-            type="button"
-            className="tl-bar-ib"
-            aria-label="Zoom out"
-            title="Zoom out"
-            onClick={() => applyZoom(pxPerMs / 1.35)}
-          >
-            <MagnifyingGlassMinus size={17} aria-hidden="true" />
-          </button>
-          <input
-            type="range"
-            className="tl-zoom-slider"
-            aria-label="Timeline zoom"
-            min={0}
-            max={100}
-            step={1}
-            value={sliderVal}
-            style={{ '--fill': `${sliderVal}%` } as CSSProperties}
-            onChange={(e) =>
-              applyZoom(zoomFromSlider(Number(e.target.value), minZoom, MAX_PX_PER_MS))
-            }
-          />
-          <button
-            type="button"
-            className="tl-bar-ib"
-            aria-label="Zoom in"
-            title="Zoom in"
-            onClick={() => applyZoom(pxPerMs * 1.35)}
-          >
-            <MagnifyingGlassPlus size={17} aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
-      {addOpen && (
-        <div ref={addMenuRef} className="tl-add-menu" role="menu" aria-label="Add to timeline">
-          <button type="button" role="menuitem" className="tl-add-item" onClick={handleAddText}>
-            <TextT size={16} aria-hidden="true" />
-            <span>Add text</span>
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            className="tl-add-item"
-            onClick={() => handleAddSticker()}
-          >
-            <StickerIcon size={16} aria-hidden="true" />
-            <span>Add sticker</span>
-          </button>
-          {packStickers.length > 0 && (
-            <div className="tl-add-stickers" role="group" aria-label="Stickers">
-              {packStickers.slice(0, 8).map((entry) => {
-                const url = api.packUrl(entry.packId, entry.asset.path)
-                return (
-                  <button
-                    key={`${entry.packId}/${entry.asset.path}`}
-                    type="button"
-                    className="tl-add-sticker"
-                    aria-label={`Add ${entry.asset.title}`}
-                    title={entry.asset.title}
-                    onClick={() => handleAddSticker(entry)}
-                  >
-                    {entry.asset.sprite ? (
-                      <span
-                        className="tl-add-sprite"
-                        aria-hidden="true"
-                        style={{
-                          backgroundImage: `url(${url})`,
-                          backgroundSize: `${entry.asset.sprite.cols * 100}% auto`,
-                        }}
-                      />
-                    ) : (
-                      <img src={url} alt="" loading="lazy" />
-                    )}
-                  </button>
-                )
-              })}
+            <div className="tl-hdr-ruler-cap" aria-hidden="true">
+              <span>{fps} fps</span>
             </div>
-          )}
-        </div>
-      )}
-
-      {/* Main scrollable timeline viewport */}
-      <div ref={viewportRef} className="tl-viewport">
-        {renderInvalidState ?? (
-          <>
-            <div
-              ref={scrollerRef}
-              className="tl-scroller"
-              tabIndex={0}
-              aria-label="Timeline tracks"
-              onScroll={handleScroll}
-            >
-              <div
-                ref={canvasRef}
-                className="tl-canvas"
-                style={{
-                  width: `${canvasWidthPx}px`,
-                  paddingLeft: `${padLeft}px`,
-                  paddingRight: `${padRight}px`,
+            {headerSpecs.map((spec) => (
+              <TrackHeader
+                key={spec.id}
+                trackId={spec.id}
+                meta={trackMetaMap.get(spec.id)}
+                isSound={spec.isSound}
+                solo={soloTracks.includes(spec.id)}
+                heightPx={spec.heightPx}
+                meterRefCallback={(tid, el) => {
+                  if (el) hdrMeterRefs.current.set(tid, el)
+                  else hdrMeterRefs.current.delete(tid)
                 }}
-                onPointerDown={handleCanvasPointerDown}
-              >
-                {/* 1. Time ruler */}
+                onUpdateTrack={(id, patch) => handleUpdateTrack(id, patch)}
+                onToggleSolo={(id) => store.getState().toggleSoloTrack(id)}
+                onResizeHeight={setSingleOrGroupTrackHeight}
+                onResetHeight={resetTrackHeight}
+                onContextMenu={(tid, isSound, x, y) =>
+                  openContext({ kind: 'track', trackId: tid, isSound, x, y })
+                }
+              />
+            ))}
+          </div>
+        )}
+
+        <div ref={scrollerRef} className="tl-scroller" onScroll={handleScrollerScroll}>
+          <div
+            ref={canvasRef}
+            className="tl-canvas"
+            style={{ width: `${canvasWidth}px` }}
+            onPointerDown={handleCanvasPointerDown}
+          >
+            <Ruler
+              visStartMs={visWindow.startMs}
+              visEndMs={visWindow.endMs}
+              pxPerMs={pxPerMs}
+              fps={fps}
+              padLeft={padLeft}
+              canvasWidth={canvasWidth}
+              markers={doc.markers ?? []}
+              isPhone={isPhone}
+              onPointerDown={handleRulerPointerDown}
+              onDoubleClickRuler={handleFitTimeline}
+              onContextMenuRuler={(atMs, x, y) => openContext({ kind: 'ruler', atMs, x, y })}
+              onSeekMarker={(m) => {
+                clock.seek(m.at)
+                store.getState().setPlayhead(m.at)
+              }}
+              onEditMarker={(m, x, y) => {
+                setContextTarget(null)
+                setMarkerDraft({ id: m.id, at: m.at, colour: m.colour, label: m.label, x, y })
+              }}
+              onContextMenuMarker={(m, x, y) =>
+                openContext({ kind: 'marker', markerId: m.id, x, y })
+              }
+            />
+
+            {/* 1. Captions track */}
+            {(() => {
+              const rowH = rowHeightOf('captions', 1)
+              const boxes = layoutTimeSpansToBoxes(captionData.chunks, pxPerMs)
+              return (
                 <div
-                  ref={rulerRef}
-                  className="tl-ruler"
-                  role="slider"
-                  tabIndex={-1}
-                  aria-label="Time ruler"
-                  aria-valuemin={0}
-                  aria-valuemax={totalMs}
-                  aria-valuenow={Math.round(clock.ms)}
-                  style={{ width: `${trackWidthPx}px` }}
-                  onPointerDown={handleRulerPointerDown}
-                >
-                  {ticks.map((t) => (
-                    <div
-                      key={t.ms}
-                      className="tl-tick"
-                      data-major={t.major ? 'true' : undefined}
-                      style={{ transform: `translateX(${t.x}px)` }}
-                    >
-                      <span className="tl-tick-line" />
-                      {t.label && <span className="tl-tick-label">{t.label}</span>}
-                    </div>
-                  ))}
-                </div>
-
-                {/* 2. Overlays track (collapsed to nothing when empty) */}
-                {hasOverlays && (
-                  <div
-                    className="tl-track"
-                    role="region"
-                    aria-label="Overlays"
-                    style={{ width: `${trackWidthPx}px`, height: `${overlayTrackH}px` }}
-                  >
-                    <div
-                      ref={overlayDropRef}
-                      className="tl-lane-drop"
-                      style={{ height: `${ROW_H}px` }}
-                      aria-hidden="true"
-                    />
-                    {visibleOverlays.map((lo) => {
-                      const o = lo.item
-                      const leftPx = lo.startMs * pxPerMs
-                      const widthPx = Math.max(6, (lo.endMs - lo.startMs) * pxPerMs)
-                      const topPx = lo.row * (ROW_H + ROW_GAP)
-                      const selected = selectedKeys.has(`overlay:${o.id}`)
-                      return (
-                        <div
-                          key={o.id}
-                          className="tl-item-wrap"
-                          data-selected={selected ? 'true' : undefined}
-                          style={{ left: `${leftPx}px`, top: `${topPx}px`, width: `${widthPx}px` }}
-                        >
-                          <button
-                            type="button"
-                            className="tl-item-btn"
-                            data-kind="overlay"
-                            data-tl-kind="overlay"
-                            data-tl-id={o.id}
-                            aria-label={overlayAriaLabel(docSnapshot, o, names)}
-                            aria-pressed={selected}
-                            onClick={(e) => {
-                              if (suppressClickRef.current) {
-                                suppressClickRef.current = false
-                                return
-                              }
-                              selectWithShift({ kind: 'overlay', id: o.id }, e.shiftKey)
-                            }}
-                            onPointerDown={(e) =>
-                              startLaneItemDrag(
-                                e,
-                                'overlay',
-                                o.id,
-                                o.at,
-                                o.dur,
-                                o.lane,
-                                lo.row,
-                                overlayLayout.laneBands,
-                                overlayLayout.rowCount,
-                              )
-                            }
-                          >
-                            <ImageIcon size={14} aria-hidden="true" />
-                            <span className="tl-item-text">
-                              {mediaShortName(docSnapshot, o.media, names)}
-                            </span>
-                          </button>
-                          <div
-                            className="tl-handle tl-handle-l"
-                            data-trim="start"
-                            aria-hidden="true"
-                            onPointerDown={(e) =>
-                              startEdgeTrim(
-                                e,
-                                { kind: 'overlay', id: o.id, origAt: o.at, origDur: o.dur },
-                                'start',
-                              )
-                            }
-                          />
-                          <div
-                            className="tl-handle tl-handle-r"
-                            data-trim="end"
-                            aria-hidden="true"
-                            onPointerDown={(e) =>
-                              startEdgeTrim(
-                                e,
-                                { kind: 'overlay', id: o.id, origAt: o.at, origDur: o.dur },
-                                'end',
-                              )
-                            }
-                          />
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-
-                {/* 3. Texts track (collapsed to nothing when empty) */}
-                {hasTexts && (
-                  <div
-                    className="tl-track"
-                    role="region"
-                    aria-label="Texts"
-                    style={{ width: `${trackWidthPx}px`, height: `${textTrackH}px` }}
-                  >
-                    <div
-                      ref={textDropRef}
-                      className="tl-lane-drop"
-                      style={{ height: `${ROW_H}px` }}
-                      aria-hidden="true"
-                    />
-                    {visibleTexts.map((lt) => {
-                      const t = lt.item
-                      const leftPx = lt.startMs * pxPerMs
-                      const widthPx = Math.max(6, (lt.endMs - lt.startMs) * pxPerMs)
-                      const topPx = lt.row * (ROW_H + ROW_GAP)
-                      const selected = selectedKeys.has(`text:${t.id}`)
-                      return (
-                        <div
-                          key={t.id}
-                          className="tl-item-wrap"
-                          data-selected={selected ? 'true' : undefined}
-                          style={{ left: `${leftPx}px`, top: `${topPx}px`, width: `${widthPx}px` }}
-                        >
-                          <button
-                            type="button"
-                            className="tl-item-btn"
-                            data-kind="text"
-                            data-tl-kind="text"
-                            data-tl-id={t.id}
-                            aria-label={textAriaLabel(t)}
-                            aria-pressed={selected}
-                            onClick={(e) => {
-                              if (suppressClickRef.current) {
-                                suppressClickRef.current = false
-                                return
-                              }
-                              selectWithShift({ kind: 'text', id: t.id }, e.shiftKey)
-                            }}
-                            onPointerDown={(e) =>
-                              startLaneItemDrag(
-                                e,
-                                'text',
-                                t.id,
-                                t.at,
-                                t.dur,
-                                t.lane,
-                                lt.row,
-                                textLayout.laneBands,
-                                textLayout.rowCount,
-                              )
-                            }
-                          >
-                            <TextT size={14} aria-hidden="true" />
-                            <span className="tl-item-text">{t.text}</span>
-                          </button>
-                          <div
-                            className="tl-handle tl-handle-l"
-                            data-trim="start"
-                            aria-hidden="true"
-                            onPointerDown={(e) =>
-                              startEdgeTrim(
-                                e,
-                                { kind: 'text', id: t.id, origAt: t.at, origDur: t.dur },
-                                'start',
-                              )
-                            }
-                          />
-                          <div
-                            className="tl-handle tl-handle-r"
-                            data-trim="end"
-                            aria-hidden="true"
-                            onPointerDown={(e) =>
-                              startEdgeTrim(
-                                e,
-                                { kind: 'text', id: t.id, origAt: t.at, origDur: t.dur },
-                                'end',
-                              )
-                            }
-                          />
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-
-                {/* 4. Captions track (phrases when zoomed out, individual words zoomed in) */}
-                <div
-                  className="tl-track tl-caps"
                   role="region"
                   aria-label="Captions"
+                  className={cx('tl-track tl-caps', capsMeta?.hidden && 'tl-track-dim')}
+                  data-tl-track="captions"
                   data-mode={captionData.mode}
-                  data-off={captions && !captions.on ? 'true' : undefined}
-                  style={{ width: `${trackWidthPx}px`, height: `${capsTrackH}px` }}
+                  style={{ height: `${rowH}px` }}
                 >
-                  {!captions || captions.words.length === 0 ? (
-                    <div className="tl-track-empty">
-                      <span className="tl-track-label">Captions</span>
-                    </div>
-                  ) : (
-                    visibleChunkIdxs.map((ci) => {
-                      const ch = captionData.chunks[ci]!
-                      const box = captionData.boxes[ci]!
-                      const isSingleWord = ch.startWord === ch.endWord
-                      const wordIdx = ch.startWord
-                      let allSelected = true
-                      let anySelected = false
-                      for (let wi = ch.startWord; wi <= ch.endWord; wi++) {
-                        if (selectedWordSet.has(wi)) anySelected = true
-                        else allSelected = false
+                  <div
+                    className="tl-chip-wrap"
+                    style={{ left: `${padLeft}px`, width: `${capBoxWidth}px` }}
+                  >
+                    {visibleChunkIndices.map((idx) => {
+                      const chunk = captionData.chunks[idx]!
+                      const box = boxes[idx]!
+                      const compact = box.widthPx < 22
+                      const isWord = captionData.mode === 'words'
+                      const selected = isWord && selectionSet.has(`word:${idx}`)
+                      const editing = isWord && editingWordIdx === idx
+                      if (editing) {
+                        return (
+                          <input
+                            key={`edit-${idx}`}
+                            className="tl-chip-input"
+                            type="text"
+                            autoFocus
+                            value={wordDraft}
+                            style={{
+                              left: `${box.leftPx}px`,
+                              width: `${Math.max(48, box.widthPx)}px`,
+                            }}
+                            onChange={(e) => setWordDraft(e.target.value)}
+                            onBlur={() => {
+                              const nextText = wordDraft.trim()
+                              setEditingWordIdx(null)
+                              if (nextText && nextText !== chunk.text) {
+                                applyEdit((d) => importEditCaptionWord(d, idx, nextText))
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              e.stopPropagation()
+                              if (e.key === 'Enter') e.currentTarget.blur()
+                              else if (e.key === 'Escape') setEditingWordIdx(null)
+                            }}
+                            onPointerDown={(e) => e.stopPropagation()}
+                          />
+                        )
                       }
-                      const isEditing = isSingleWord && editingWordIdx === wordIdx
-                      const w = captions.words[wordIdx]!
-                      const prevW = captions.words[wordIdx - 1]
-                      const nextW = captions.words[wordIdx + 1]
-                      const minAt = prevW ? prevW.at : 0
-                      const maxEnd = nextW ? nextW.end : Math.max(totalMs, w.end)
-                      const compact = box.widthPx < COMPACT_CHIP_LABEL_PX
+                      return (
+                        <button
+                          key={chunk.chunkIndex}
+                          ref={(el) => {
+                            if (!el) return void chipRefs.current.delete(idx)
+                            chipRefs.current.set(idx, el)
+                            if (idx === litChipIndexRef.current) el.setAttribute('data-lit', 'true')
+                          }}
+                          type="button"
+                          className={cx('tl-chip', selected && 'tl-chip-sel')}
+                          data-tl-kind={isWord ? 'word' : 'phrase'}
+                          data-tl-index={idx}
+                          data-compact={compact ? 'true' : undefined}
+                          aria-label={
+                            isWord
+                              ? wordAriaLabel(words[idx]!)
+                              : phraseAriaLabel(chunk.text, chunk.at, chunk.end)
+                          }
+                          style={{ left: `${box.leftPx}px`, width: `${box.widthPx}px` }}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            if (!isWord) {
+                              clock.seek(chunk.at)
+                              store.getState().setPlayhead(chunk.at)
+                              return
+                            }
+                            if (e.shiftKey || e.metaKey || e.ctrlKey) {
+                              store.getState().toggleSelection({ kind: 'word', index: idx })
+                            } else {
+                              store.getState().select({ kind: 'word', index: idx })
+                            }
+                          }}
+                          onDoubleClick={(e) => {
+                            e.stopPropagation()
+                            if (!isWord) {
+                              // Zoom into word editing mode centered on phrase
+                              const medianDur = Math.max(150, chunk.end - chunk.at)
+                              commitZoomImmediate(
+                                Math.max(
+                                  0.32,
+                                  48 /
+                                    (medianDur / Math.max(1, chunk.endWord - chunk.startWord + 1)),
+                                ),
+                              )
+                            } else {
+                              setWordDraft(chunk.text)
+                              setEditingWordIdx(idx)
+                            }
+                          }}
+                        >
+                          {compact ? '' : chunk.text}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )
+            })()}
 
+            {/* 2. Overlays track (collapses cleanly when empty) */}
+            {hasOverlays &&
+              (() => {
+                const unitRowH = rowHeightOf('overlay:0', 1)
+                const totalH = unitRowH * overlayLayout.rowCount
+                return (
+                  <div
+                    role="region"
+                    aria-label="Overlays"
+                    className={cx('tl-track tl-ovs', ovMeta?.hidden && 'tl-track-dim')}
+                    data-tl-track="overlay:0"
+                    style={{ height: `${totalH}px` }}
+                  >
+                    {overlayLayout.items.map(({ item: ov, row, startMs, endMs }) => {
+                      if (endMs < visWindow.startMs || startMs > visWindow.endMs) return null
+                      const leftPx = padLeft + msToPx(startMs, pxPerMs)
+                      const widthPx = Math.max(6, msToPx(ov.dur, pxPerMs))
+                      const selected = selectionSet.has(`overlay:${ov.id}`)
+                      const locked = isTrackLocked(doc, `overlay:${ov.lane}` as TrackId)
                       return (
                         <div
-                          key={`${captionData.mode}:${ch.startWord}:${ch.endWord}`}
-                          className="tl-chip-wrap"
-                          data-selected={anySelected ? 'true' : undefined}
-                          style={{ left: `${box.leftPx}px`, width: `${box.widthPx}px` }}
+                          key={ov.id}
+                          ref={setWrapRef(`overlay:${ov.id}`)}
+                          className={cx('tl-item-wrap tl-ov-wrap', selected && 'tl-item-sel')}
+                          style={{
+                            left: `${leftPx}px`,
+                            width: `${widthPx}px`,
+                            top: `${row * unitRowH + 2}px`,
+                            height: `${Math.max(20, unitRowH - 4)}px`,
+                          }}
                         >
-                          {isEditing ? (
-                            <input
-                              ref={editInputRef}
-                              type="text"
-                              className="tl-chip-input"
-                              aria-label="Edit caption word"
-                              value={editingText}
-                              onChange={(e) => setEditingText(e.target.value)}
-                              onKeyDown={(e: ReactKeyboardEvent<HTMLInputElement>) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault()
-                                  commitEditWord()
-                                } else if (e.key === 'Escape') {
-                                  e.preventDefault()
-                                  editCancelledRef.current = true
-                                  setEditingWordIdx(null)
-                                }
-                              }}
-                              onBlur={commitEditWord}
-                            />
-                          ) : (
+                          <button
+                            type="button"
+                            className="tl-item-btn tl-ov"
+                            data-tl-kind="overlay"
+                            data-tl-id={ov.id}
+                            aria-label={overlayAriaLabel(doc, ov, names)}
+                            onClick={(e) => handleClipClick(e, { kind: 'overlay', id: ov.id })}
+                            onPointerDown={(e) => {
+                              suppressClickRef.current = false
+                              startItemDrag(e, {
+                                kind: 'overlay',
+                                id: ov.id,
+                                at: ov.at,
+                                dur: ov.dur,
+                                lane: ov.lane,
+                                rowH: unitRowH,
+                              })
+                            }}
+                            onContextMenu={(e) => {
+                              e.preventDefault()
+                              e.stopPropagation()
+                              openContext({
+                                kind: 'overlay',
+                                overlayId: ov.id,
+                                x: e.clientX,
+                                y: e.clientY,
+                              })
+                            }}
+                          >
+                            <span className="tl-item-lbl">
+                              {mediaShortName(doc, ov.media, names)}
+                            </span>
+                          </button>
+                          {!locked && (
                             <>
-                              <button
-                                ref={(el) => {
-                                  if (el) chipRefs.current.set(ci, el)
-                                  else chipRefs.current.delete(ci)
-                                }}
-                                type="button"
-                                className="tl-chip"
-                                data-tl-kind={isSingleWord ? 'word' : 'phrase'}
-                                data-tl-index={ch.startWord}
-                                data-key={ch.hasKey ? 'true' : undefined}
-                                data-compact={compact ? 'true' : undefined}
-                                data-partial={!allSelected && anySelected ? 'true' : undefined}
-                                aria-label={
-                                  isSingleWord
-                                    ? wordAriaLabel(w)
-                                    : phraseAriaLabel(ch.text, ch.at, ch.end)
+                              <span
+                                className="tl-trim-h tl-handle-l"
+                                data-trim="start"
+                                onPointerDown={(e) =>
+                                  startTrimDrag(
+                                    e,
+                                    { kind: 'overlay', id: ov.id, at: ov.at, dur: ov.dur },
+                                    'start',
+                                  )
                                 }
-                                aria-pressed={allSelected}
-                                title={ch.text}
-                                onClick={(e) => selectCaptionChunk(ch, e.shiftKey)}
-                                onDoubleClick={(e) => {
-                                  e.stopPropagation()
-                                  if (isSingleWord) startEditWord(wordIdx)
-                                  else zoomToChunkWords(ch, e.clientX)
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault()
-                                    if (isSingleWord) startEditWord(wordIdx)
-                                    else zoomToChunkWords(ch)
-                                  }
-                                }}
-                              >
-                                {!compact && <span className="tl-chip-text">{ch.text}</span>}
-                              </button>
-                              {isSingleWord && (
-                                <>
-                                  <div
-                                    className="tl-handle tl-handle-l"
-                                    data-trim="start"
-                                    aria-hidden="true"
-                                    onPointerDown={(e) =>
-                                      startEdgeTrim(
-                                        e,
-                                        {
-                                          kind: 'word',
-                                          index: wordIdx,
-                                          origAt: w.at,
-                                          origEnd: w.end,
-                                          minAt,
-                                          maxEnd,
-                                        },
-                                        'start',
-                                      )
-                                    }
-                                  />
-                                  <div
-                                    className="tl-handle tl-handle-r"
-                                    data-trim="end"
-                                    aria-hidden="true"
-                                    onPointerDown={(e) =>
-                                      startEdgeTrim(
-                                        e,
-                                        {
-                                          kind: 'word',
-                                          index: wordIdx,
-                                          origAt: w.at,
-                                          origEnd: w.end,
-                                          minAt,
-                                          maxEnd,
-                                        },
-                                        'end',
-                                      )
-                                    }
-                                  />
-                                </>
-                              )}
+                              />
+                              <span
+                                className="tl-trim-h tl-handle-r"
+                                data-trim="end"
+                                onPointerDown={(e) =>
+                                  startTrimDrag(
+                                    e,
+                                    { kind: 'overlay', id: ov.id, at: ov.at, dur: ov.dur },
+                                    'end',
+                                  )
+                                }
+                              />
                             </>
                           )}
                         </div>
                       )
-                    })
-                  )}
-                </div>
+                    })}
+                  </div>
+                )
+              })()}
 
-                {/* 5. Main track */}
+            {/* 3. Texts track (collapses cleanly when empty) */}
+            {hasTexts &&
+              (() => {
+                const unitRowH = rowHeightOf('text:0', 1)
+                const totalH = unitRowH * textLayout.rowCount
+                return (
+                  <div
+                    role="region"
+                    aria-label="Texts"
+                    className={cx('tl-track tl-txs', txMeta?.hidden && 'tl-track-dim')}
+                    data-tl-track="text:0"
+                    style={{ height: `${totalH}px` }}
+                  >
+                    {textLayout.items.map(({ item: tx, row, startMs, endMs }) => {
+                      if (endMs < visWindow.startMs || startMs > visWindow.endMs) return null
+                      const leftPx = padLeft + msToPx(startMs, pxPerMs)
+                      const widthPx = Math.max(6, msToPx(tx.dur, pxPerMs))
+                      const selected = selectionSet.has(`text:${tx.id}`)
+                      const locked = isTrackLocked(doc, `text:${tx.lane}` as TrackId)
+                      return (
+                        <div
+                          key={tx.id}
+                          ref={setWrapRef(`text:${tx.id}`)}
+                          className={cx('tl-item-wrap tl-tx-wrap', selected && 'tl-item-sel')}
+                          style={{
+                            left: `${leftPx}px`,
+                            width: `${widthPx}px`,
+                            top: `${row * unitRowH + 2}px`,
+                            height: `${Math.max(20, unitRowH - 4)}px`,
+                          }}
+                        >
+                          <button
+                            type="button"
+                            className="tl-item-btn tl-tx"
+                            data-tl-kind="text"
+                            data-tl-id={tx.id}
+                            aria-label={textAriaLabel(tx)}
+                            onClick={(e) => handleClipClick(e, { kind: 'text', id: tx.id })}
+                            onPointerDown={(e) => {
+                              suppressClickRef.current = false
+                              startItemDrag(e, {
+                                kind: 'text',
+                                id: tx.id,
+                                at: tx.at,
+                                dur: tx.dur,
+                                lane: tx.lane,
+                                rowH: unitRowH,
+                              })
+                            }}
+                            onContextMenu={(e) => {
+                              e.preventDefault()
+                              e.stopPropagation()
+                              openContext({
+                                kind: 'text',
+                                textId: tx.id,
+                                x: e.clientX,
+                                y: e.clientY,
+                              })
+                            }}
+                          >
+                            <span className="tl-item-lbl">{tx.text.trim() || 'Title'}</span>
+                          </button>
+                          {!locked && (
+                            <>
+                              <span
+                                className="tl-trim-h tl-handle-l"
+                                data-trim="start"
+                                onPointerDown={(e) =>
+                                  startTrimDrag(
+                                    e,
+                                    { kind: 'text', id: tx.id, at: tx.at, dur: tx.dur },
+                                    'start',
+                                  )
+                                }
+                              />
+                              <span
+                                className="tl-trim-h tl-handle-r"
+                                data-trim="end"
+                                onPointerDown={(e) =>
+                                  startTrimDrag(
+                                    e,
+                                    { kind: 'text', id: tx.id, at: tx.at, dur: tx.dur },
+                                    'end',
+                                  )
+                                }
+                              />
+                            </>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )
+              })()}
+
+            {/* 4. Main video track */}
+            {(() => {
+              const rowH = rowHeightOf('video', 1)
+              const locked = isTrackLocked(doc, 'video')
+              return (
                 <div
-                  className="tl-track tl-main"
                   role="region"
                   aria-label="Main video"
-                  style={{ width: `${trackWidthPx}px` }}
+                  className={cx('tl-track tl-main', vidMeta?.hidden && 'tl-track-dim')}
+                  data-tl-track="video"
+                  style={{ height: `${rowH}px` }}
                 >
-                  {main.map((seg, i) => {
-                    const start = mainLayout.starts[i]!
-                    const len = segmentLen(seg)
-                    const end = start + len
-                    const leftPx = start * pxPerMs
-                    const widthPx = Math.max(8, len * pxPerMs)
-                    const selected = selectedKeys.has(`segment:${seg.id}`)
-                    const isVisible = selected || (end >= winStartMs && start <= winEndMs)
-                    const visLocalLeft = Math.max(0, winStartPx - leftPx)
-                    const visLocalRight = Math.min(widthPx, winEndPx - leftPx)
-                    const segTitle = mediaShortName(docSnapshot, seg.media, names)
+                  {doc.main.map((seg, i) => {
+                    const startMs = mainLayout.starts[i]!
+                    const durMs = segmentLen(seg)
+                    const endMs = startMs + durMs
+                    if (endMs < visWindow.startMs || startMs > visWindow.endMs) return null
+                    const leftPx = padLeft + msToPx(startMs, pxPerMs)
+                    const widthPx = Math.max(8, msToPx(durMs, pxPerMs))
+                    const segVisLeft = Math.max(0, visWindow.startPx - msToPx(startMs, pxPerMs))
+                    const segVisRight = Math.min(
+                      widthPx,
+                      visWindow.endPx - msToPx(startMs, pxPerMs),
+                    )
+                    const selected = selectionSet.has(`segment:${seg.id}`)
+                    const syncFrames = syncBySegId.segMap.get(seg.id)
+                    const segTitle = mediaShortName(doc, seg.media, names)
 
                     return (
                       <div
                         key={seg.id}
-                        className="tl-seg-wrap"
-                        data-selected={selected ? 'true' : undefined}
-                        style={{ left: `${leftPx}px`, width: `${widthPx}px` }}
+                        ref={setWrapRef(`segment:${seg.id}`)}
+                        className={cx(
+                          'tl-seg-wrap',
+                          selected && 'tl-item-sel',
+                          seg.detached && 'tl-seg-detached',
+                        )}
+                        data-tl-seg-id={seg.id}
+                        style={{
+                          left: `${leftPx}px`,
+                          width: `${widthPx}px`,
+                          height: `${rowH - 4}px`,
+                        }}
                       >
                         <button
                           type="button"
                           className="tl-seg"
                           data-tl-kind="segment"
                           data-tl-id={seg.id}
-                          aria-label={segmentAriaLabel(docSnapshot, seg, i, start, names)}
-                          aria-pressed={selected}
-                          onClick={(e) => {
-                            if (suppressClickRef.current) {
-                              suppressClickRef.current = false
-                              return
-                            }
-                            selectWithShift({ kind: 'segment', id: seg.id }, e.shiftKey)
+                          aria-label={segmentAriaLabel(doc, seg, i, startMs, names)}
+                          onClick={(e) => handleClipClick(e, { kind: 'segment', id: seg.id })}
+                          onPointerDown={(e) => {
+                            suppressClickRef.current = false
+                            startItemDrag(e, {
+                              kind: 'segment',
+                              id: seg.id,
+                              index: i,
+                              seg,
+                              startMs,
+                              dur: durMs,
+                            })
                           }}
-                          onPointerDown={(e) => startSegmentDrag(e, seg.id, i)}
+                          onContextMenu={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            openContext({
+                              kind: 'segment',
+                              segmentId: seg.id,
+                              x: e.clientX,
+                              y: e.clientY,
+                            })
+                          }}
                         >
-                          {isVisible && (
+                          <div className="tl-seg-thumbs" aria-hidden="true">
                             <ThumbStrip
-                              cache={thumbCache}
+                              cache={thumbCacheRef.current ?? undefined}
                               media={seg.media}
                               widthPx={widthPx}
-                              heightPx={MAIN_H}
+                              heightPx={Math.max(20, rowH - 6)}
                               pxPerMs={pxPerMs}
-                              visLeftPx={visLocalLeft}
-                              visRightPx={visLocalRight}
+                              visLeftPx={segVisLeft}
+                              visRightPx={segVisRight}
                               inMs={seg.in}
                               outMs={seg.out}
                               speed={seg.speed}
                             />
-                          )}
+                          </div>
                           <div className="tl-seg-head">
                             <span className="tl-seg-name">{segTitle}</span>
                             {seg.speed !== 1 && <span className="tl-seg-meta">{seg.speed}x</span>}
+                            {syncFrames !== undefined && syncFrames !== 0 && (
+                              <span className="tl-sync-badge" title="Out of sync with linked sound">
+                                {syncFrames > 0 ? `+${syncFrames}f` : `${syncFrames}f`}
+                              </span>
+                            )}
                           </div>
-                          {isVisible && (
+                        </button>
+
+                        {!locked && (
+                          <>
+                            <span
+                              className="tl-trim-h tl-handle-l"
+                              data-trim="start"
+                              onPointerDown={(e) =>
+                                startTrimDrag(
+                                  e,
+                                  {
+                                    kind: 'segment',
+                                    id: seg.id,
+                                    index: i,
+                                    origIn: seg.in,
+                                    origOut: seg.out,
+                                    startMs,
+                                    speed: seg.speed,
+                                  },
+                                  'start',
+                                )
+                              }
+                            />
+                            <span
+                              className="tl-trim-h tl-handle-r"
+                              data-trim="end"
+                              onPointerDown={(e) =>
+                                startTrimDrag(
+                                  e,
+                                  {
+                                    kind: 'segment',
+                                    id: seg.id,
+                                    index: i,
+                                    origIn: seg.in,
+                                    origOut: seg.out,
+                                    startMs,
+                                    speed: seg.speed,
+                                  },
+                                  'end',
+                                )
+                              }
+                            />
+                          </>
+                        )}
+
+                        {i > 0 && (
+                          <button
+                            type="button"
+                            className={cx('tl-tr-btn', seg.transition && 'tl-tr-active')}
+                            aria-label={transitionAriaLabel(seg, i)}
+                            title={transitionAriaLabel(seg, i)}
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              store.getState().select({ kind: 'transition', segmentId: seg.id })
+                            }}
+                            onDoubleClick={(e) => {
+                              e.stopPropagation()
+                              const nextTr = seg.transition ? null : readLastTransition()
+                              const res = applyEdit((d) =>
+                                setTransition(d, seg.id, nextTr, { ripple }),
+                              )
+                              if (res.ok && nextTr) saveLastTransition(nextTr)
+                            }}
+                          />
+                        )}
+
+                        {seg.zooms.map((z, zi) => (
+                          <button
+                            key={zi}
+                            type="button"
+                            className="tl-zoom-pin"
+                            aria-label={zoomAriaLabel(i, startMs, z.at, z.dur, z.scale)}
+                            style={{
+                              left: `${msToPx(z.at, pxPerMs)}px`,
+                              width: `${Math.max(4, msToPx(z.dur, pxPerMs))}px`,
+                            }}
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              store
+                                .getState()
+                                .select({ kind: 'zoom', segmentId: seg.id, index: zi })
+                            }}
+                          />
+                        ))}
+                      </div>
+                    )
+                  })}
+                </div>
+              )
+            })()}
+
+            {/* 5. Stream sound track (`sound`, A1): shows attached segment waveforms AND detached `voice` items */}
+            {(() => {
+              const unitRowH = rowHeightOf('sound', 1)
+              const rowH = unitRowH * voiceLaneLayout.rowCount
+              const locked = isTrackLocked(doc, 'sound')
+              const mutedTrack = soundMeta?.mute === true
+              return (
+                <div
+                  role="region"
+                  aria-label="Stream sound"
+                  className={cx('tl-track tl-sound', mutedTrack && 'tl-track-dim')}
+                  data-tl-track="sound"
+                  style={{ height: `${rowH}px` }}
+                >
+                  {/* Un-detached attached stream sound slices */}
+                  {doc.main.map((seg, i) => {
+                    if (seg.detached) return null
+                    const startMs = mainLayout.starts[i]!
+                    const durMs = segmentLen(seg)
+                    const endMs = startMs + durMs
+                    if (endMs < visWindow.startMs || startMs > visWindow.endMs) return null
+                    const leftPx = padLeft + msToPx(startMs, pxPerMs)
+                    const widthPx = Math.max(8, msToPx(durMs, pxPerMs))
+                    const segVisLeft = Math.max(0, visWindow.startPx - msToPx(startMs, pxPerMs))
+                    const segVisRight = Math.min(
+                      widthPx,
+                      visWindow.endPx - msToPx(startMs, pxPerMs),
+                    )
+                    const selected = selectionSet.has(`segment:${seg.id}`)
+                    const innerH = Math.max(18, unitRowH - 4)
+
+                    return (
+                      <div
+                        key={`ss-${seg.id}`}
+                        ref={setWrapRef(`stream-sound:${seg.id}`)}
+                        className={cx('tl-item-wrap tl-ss-wrap', selected && 'tl-item-sel')}
+                        style={{
+                          left: `${leftPx}px`,
+                          width: `${widthPx}px`,
+                          top: '2px',
+                          height: `${innerH}px`,
+                        }}
+                        onPointerDown={(e) => {
+                          suppressClickRef.current = false
+                          startItemDrag(e, {
+                            kind: 'stream-sound',
+                            id: seg.id,
+                            seg,
+                            startMs,
+                            dur: durMs,
+                          })
+                        }}
+                      >
+                        <button
+                          type="button"
+                          className="tl-item-btn tl-audio tl-ss"
+                          data-tl-kind="stream-sound"
+                          data-tl-id={seg.id}
+                          aria-label={streamSoundAriaLabel(doc, seg, i, startMs, names)}
+                          onClick={(e) => handleClipClick(e, { kind: 'segment', id: seg.id })}
+                          onContextMenu={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            openContext({
+                              kind: 'streamSound',
+                              segmentId: seg.id,
+                              x: e.clientX,
+                              y: e.clientY,
+                            })
+                          }}
+                        >
+                          <div className="tl-audio-wave" aria-hidden="true">
                             <WaveformStrip
                               peaks={peaks[seg.media]}
                               widthPx={widthPx}
-                              heightPx={28}
+                              heightPx={innerH}
                               pxPerMs={pxPerMs}
-                              visLeftPx={visLocalLeft}
-                              visRightPx={visLocalRight}
+                              visLeftPx={segVisLeft}
+                              visRightPx={segVisRight}
                               selected={selected}
                               kind="segment"
                               inMs={seg.in}
                               outMs={seg.out}
                               speed={seg.speed}
                             />
-                          )}
+                          </div>
+                          <span className="tl-audio-label">Stream sound</span>
                         </button>
 
-                        {/* Zoom marks (sibling buttons so buttons are never nested) */}
-                        {isVisible &&
-                          seg.zooms.map((z, zi) => {
-                            const zLeft = z.at * pxPerMs
-                            const zW = Math.max(24, z.dur * pxPerMs)
-                            const zSel = selectedKeys.has(`zoom:${seg.id}:${zi}`)
-                            return (
-                              <button
-                                key={`${zi}:${z.at}`}
-                                type="button"
-                                className="tl-zoom-mark"
-                                data-tl-kind="zoom"
-                                data-tl-seg-id={seg.id}
-                                data-tl-index={zi}
-                                aria-label={zoomAriaLabel(i, start, z.at, z.dur, z.scale)}
-                                aria-pressed={zSel}
-                                style={{ left: `${zLeft}px`, width: `${zW}px` }}
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  selectWithShift(
-                                    { kind: 'zoom', segmentId: seg.id, index: zi },
-                                    e.shiftKey,
-                                  )
-                                }}
-                              >
-                                <MagnifyingGlassPlus size={10} aria-hidden="true" />
-                                <span>{z.scale.toFixed(1)}x</span>
-                              </button>
-                            )
-                          })}
+                        <AudioEnvelope
+                          clipId={`ss-${seg.id}`}
+                          widthPx={widthPx}
+                          heightPx={innerH}
+                          durMs={durMs}
+                          fadeInMs={0}
+                          fadeOutMs={0}
+                          volume={seg.volume}
+                          locked={locked}
+                          pxPerMs={pxPerMs}
+                          onPreviewStart={() => store.getState().beginDrag('volume')}
+                          onCommitVolume={(v) => {
+                            store.getState().endDrag()
+                            applyEdit((d) => setSegmentVolume(d, seg.id, v))
+                          }}
+                          onCommitFade={(edge, fadeMs) => {
+                            store.getState().endDrag()
+                            applyEdit((d) => {
+                              const det = detachSegmentSound(d, seg.id)
+                              if (!det.ok) return det
+                              const voice = det.doc.audio.find((a) => a.voice && a.link === seg.id)
+                              if (!voice) return det
+                              return moveAudio(
+                                det.doc,
+                                voice.id,
+                                edge === 'in' ? { fade_in: fadeMs } : { fade_out: fadeMs },
+                                { chain: false },
+                              )
+                            })
+                          }}
+                        />
 
-                        <div
-                          className="tl-handle tl-handle-l"
-                          data-trim="start"
-                          aria-hidden="true"
-                          onPointerDown={(e) =>
-                            startEdgeTrim(
-                              e,
-                              {
-                                kind: 'segment',
-                                id: seg.id,
-                                origIn: seg.in,
-                                origOut: seg.out,
-                                speed: seg.speed,
-                                startMs: start,
-                              },
-                              'start',
-                            )
-                          }
-                        />
-                        <div
-                          className="tl-handle tl-handle-r"
-                          data-trim="end"
-                          aria-hidden="true"
-                          onPointerDown={(e) =>
-                            startEdgeTrim(
-                              e,
-                              {
-                                kind: 'segment',
-                                id: seg.id,
-                                origIn: seg.in,
-                                origOut: seg.out,
-                                speed: seg.speed,
-                                startMs: start,
-                              },
-                              'end',
-                            )
-                          }
-                        />
+                        {!locked && (
+                          <>
+                            <span
+                              className="tl-trim-h tl-handle-l"
+                              data-trim="start"
+                              onPointerDown={(e) =>
+                                startTrimDrag(
+                                  e,
+                                  {
+                                    kind: 'stream-sound',
+                                    id: seg.id,
+                                    index: i,
+                                    origIn: seg.in,
+                                    origOut: seg.out,
+                                    startMs,
+                                    dur: durMs,
+                                    speed: seg.speed,
+                                  },
+                                  'start',
+                                )
+                              }
+                            />
+                            <span
+                              className="tl-trim-h tl-handle-r"
+                              data-trim="end"
+                              onPointerDown={(e) =>
+                                startTrimDrag(
+                                  e,
+                                  {
+                                    kind: 'stream-sound',
+                                    id: seg.id,
+                                    index: i,
+                                    origIn: seg.in,
+                                    origOut: seg.out,
+                                    startMs,
+                                    dur: durMs,
+                                    speed: seg.speed,
+                                  },
+                                  'end',
+                                )
+                              }
+                            />
+                          </>
+                        )}
                       </div>
                     )
                   })}
 
-                  {/* Transition handles between adjacent main segments */}
-                  {main.slice(1).map((seg, offset) => {
-                    const idx = offset + 1
-                    const prev = main[idx - 1]!
-                    const start = mainLayout.starts[idx]!
-                    const centerMs = start + (seg.transition ? seg.transition.dur / 2 : 0)
-                    const trSelected = selectedKeys.has(`transition:${seg.id}`)
-                    const room = Math.floor(Math.min(segmentLen(prev), segmentLen(seg)) / 2)
+                  {/* Detached `voice` audio items on Track `sound` */}
+                  {voiceLaneLayout.items.map(({ item: a, row, startMs, endMs }) => {
+                    if (endMs < visWindow.startMs || startMs > visWindow.endMs) return null
+                    const leftPx = padLeft + msToPx(startMs, pxPerMs)
+                    const widthPx = Math.max(8, msToPx(a.dur, pxPerMs))
+                    const segVisLeft = Math.max(0, visWindow.startPx - msToPx(startMs, pxPerMs))
+                    const segVisRight = Math.min(
+                      widthPx,
+                      visWindow.endPx - msToPx(startMs, pxPerMs),
+                    )
+                    const selected =
+                      selectionSet.has(`audio:${a.id}`) ||
+                      (chain && a.link !== undefined && selectionSet.has(`segment:${a.link}`))
+                    const innerH = Math.max(18, unitRowH - 4)
+                    const syncFrames = syncBySegId.audioMap.get(a.id)
+
                     return (
-                      <button
-                        key={`tr:${seg.id}`}
-                        type="button"
-                        className="tl-tr"
-                        data-tl-kind="transition"
-                        data-tl-seg-id={seg.id}
-                        data-active={seg.transition ? 'true' : undefined}
-                        aria-label={transitionAriaLabel(seg, idx)}
-                        aria-pressed={trSelected}
-                        style={{ left: `${centerMs * pxPerMs}px` }}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          if (seg.transition) {
-                            selectWithShift({ kind: 'transition', segmentId: seg.id }, e.shiftKey)
-                          } else {
-                            const dur = Math.min(400, Math.max(MIN_TRANSITION_MS, room))
-                            const res = applyEdit((d) =>
-                              setTransition(d, seg.id, { kind: 'fade', dur }, { ripple }),
-                            )
-                            if (res.ok) {
-                              store.getState().select({ kind: 'transition', segmentId: seg.id })
-                            }
-                          }
+                      <div
+                        key={a.id}
+                        ref={setWrapRef(`audio:${a.id}`)}
+                        className={cx('tl-item-wrap tl-voice-wrap', selected && 'tl-item-sel')}
+                        style={{
+                          left: `${leftPx}px`,
+                          width: `${widthPx}px`,
+                          top: `${row * unitRowH + 2}px`,
+                          height: `${innerH}px`,
+                        }}
+                        onPointerDown={(e) => {
+                          suppressClickRef.current = false
+                          startItemDrag(e, { kind: 'audio', id: a.id, item: a, rowH: unitRowH })
                         }}
                       >
-                        <CaretDoubleRight size={12} aria-hidden="true" />
-                      </button>
-                    )
-                  })}
-
-                  <div ref={dropGuideRef} className="tl-drop-guide" aria-hidden="true" />
-                </div>
-
-                {/* 6. Audio lanes */}
-                <div
-                  className="tl-track"
-                  role="region"
-                  aria-label="Audio"
-                  style={{ width: `${trackWidthPx}px`, height: `${audioTrackH}px` }}
-                >
-                  <div
-                    ref={audioDropRef}
-                    className="tl-lane-drop"
-                    style={{ height: `${ROW_H}px` }}
-                    aria-hidden="true"
-                  />
-                  {audio.length === 0 ? (
-                    <div className="tl-track-empty">
-                      <span className="tl-track-label">Audio</span>
-                    </div>
-                  ) : (
-                    visibleAudio.map((la) => {
-                      const a = la.item
-                      const leftPx = la.startMs * pxPerMs
-                      const widthPx = Math.max(8, (la.endMs - la.startMs) * pxPerMs)
-                      const topPx = la.row * (ROW_H + ROW_GAP)
-                      const selected = selectedKeys.has(`audio:${a.id}`)
-                      const visLocalLeft = Math.max(0, winStartPx - leftPx)
-                      const visLocalRight = Math.min(widthPx, winEndPx - leftPx)
-
-                      return (
-                        <div
-                          key={a.id}
-                          className="tl-item-wrap"
-                          data-selected={selected ? 'true' : undefined}
-                          style={{ left: `${leftPx}px`, top: `${topPx}px`, width: `${widthPx}px` }}
+                        <button
+                          type="button"
+                          className="tl-item-btn tl-audio tl-voice"
+                          data-tl-kind="audio"
+                          data-tl-id={a.id}
+                          aria-label={audioAriaLabel(doc, a, names)}
+                          onClick={(e) => handleClipClick(e, { kind: 'audio', id: a.id })}
+                          onContextMenu={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            openContext({
+                              kind: 'audio',
+                              audioId: a.id,
+                              x: e.clientX,
+                              y: e.clientY,
+                            })
+                          }}
                         >
-                          <button
-                            type="button"
-                            className="tl-item-btn"
-                            data-kind="audio"
-                            data-tl-kind="audio"
-                            data-tl-id={a.id}
-                            aria-label={audioAriaLabel(docSnapshot, a, names)}
-                            aria-pressed={selected}
-                            onClick={(e) => {
-                              if (suppressClickRef.current) {
-                                suppressClickRef.current = false
-                                return
-                              }
-                              selectWithShift({ kind: 'audio', id: a.id }, e.shiftKey)
-                            }}
-                            onPointerDown={(e) =>
-                              startLaneItemDrag(
-                                e,
-                                'audio',
-                                a.id,
-                                a.at,
-                                a.dur,
-                                a.lane,
-                                la.row,
-                                audioLayout.laneBands,
-                                audioLayout.rowCount,
-                              )
-                            }
-                          >
+                          <div className="tl-audio-wave" aria-hidden="true">
                             <WaveformStrip
                               peaks={peaks[a.media]}
                               widthPx={widthPx}
-                              heightPx={ROW_H}
+                              heightPx={innerH}
                               pxPerMs={pxPerMs}
-                              visLeftPx={visLocalLeft}
-                              visRightPx={visLocalRight}
+                              visLeftPx={segVisLeft}
+                              visRightPx={segVisRight}
                               selected={selected}
                               kind="audio"
                               inMs={a.in}
@@ -2901,60 +2701,374 @@ export function Timeline({ className }: TimelineProps) {
                               loopOffsetMs={a.loop_offset}
                               volume={a.volume}
                             />
+                          </div>
+                          <div className="tl-audio-head">
                             <span className="tl-audio-label">
-                              <MusicNotes size={13} aria-hidden="true" />
-                              <span>{mediaShortName(docSnapshot, a.media, names)}</span>
+                              {mediaShortName(doc, a.media, names)}
+                              {(a.speed ?? 1) !== 1 ? ` ${a.speed}x` : ''}
                             </span>
-                          </button>
-                          <div
-                            className="tl-handle tl-handle-l"
-                            data-trim="start"
-                            aria-hidden="true"
-                            onPointerDown={(e) =>
-                              startEdgeTrim(
-                                e,
-                                { kind: 'audio', id: a.id, origAt: a.at, origDur: a.dur },
-                                'start',
-                              )
-                            }
-                          />
-                          <div
-                            className="tl-handle tl-handle-r"
-                            data-trim="end"
-                            aria-hidden="true"
-                            onPointerDown={(e) =>
-                              startEdgeTrim(
-                                e,
-                                { kind: 'audio', id: a.id, origAt: a.at, origDur: a.dur },
-                                'end',
-                              )
-                            }
-                          />
-                        </div>
-                      )
-                    })
-                  )}
+                            {syncFrames !== undefined && syncFrames !== 0 && (
+                              <span className="tl-sync-badge" title="Out of sync with linked video">
+                                {syncFrames > 0 ? `+${syncFrames}f` : `${syncFrames}f`}
+                              </span>
+                            )}
+                          </div>
+                        </button>
+
+                        <AudioEnvelope
+                          clipId={a.id}
+                          widthPx={widthPx}
+                          heightPx={innerH}
+                          durMs={a.dur}
+                          fadeInMs={a.fade_in}
+                          fadeOutMs={a.fade_out}
+                          volume={a.volume}
+                          locked={locked}
+                          pxPerMs={pxPerMs}
+                          onPreviewStart={() => store.getState().beginDrag('audio')}
+                          onCommitVolume={(v) => {
+                            store.getState().endDrag()
+                            applyEdit((d) => moveAudio(d, a.id, { volume: v }, { chain: false }))
+                          }}
+                          onCommitFade={(edge, fadeMs) => {
+                            store.getState().endDrag()
+                            applyEdit((d) =>
+                              moveAudio(
+                                d,
+                                a.id,
+                                edge === 'in' ? { fade_in: fadeMs } : { fade_out: fadeMs },
+                                { chain: false },
+                              ),
+                            )
+                          }}
+                        />
+
+                        {!locked && (
+                          <>
+                            <span
+                              className="tl-trim-h tl-handle-l"
+                              data-trim="start"
+                              onPointerDown={(e) =>
+                                startTrimDrag(
+                                  e,
+                                  { kind: 'audio', id: a.id, at: a.at, dur: a.dur },
+                                  'start',
+                                )
+                              }
+                            />
+                            <span
+                              className="tl-trim-h tl-handle-r"
+                              data-trim="end"
+                              onPointerDown={(e) =>
+                                startTrimDrag(
+                                  e,
+                                  { kind: 'audio', id: a.id, at: a.at, dur: a.dur },
+                                  'end',
+                                )
+                              }
+                            />
+                          </>
+                        )}
+                      </div>
+                    )
+                  })}
                 </div>
+              )
+            })()}
 
-                <div ref={snapGuideRef} className="tl-snap-guide" aria-hidden="true" />
-                <div ref={marqueeRef} className="tl-marquee" aria-hidden="true" />
-                {!isPhone && (
-                  <div ref={playheadRef} className="tl-playhead" aria-hidden="true">
-                    <span className="tl-playhead-cap" />
-                  </div>
-                )}
-              </div>
-            </div>
+            {/* 6. Sound effect / music tracks (`audio:<lane>`, A2+) */}
+            {soundLanes.map((lane, laneOrder) => {
+              const trackId = `audio:${lane}` as TrackId
+              const laneItems = musicItems.filter((a) => a.lane === lane)
+              const laneLayout =
+                laneItems.length > 0
+                  ? layoutTrackLanes(laneItems)
+                  : { items: [], laneBands: [], rowCount: 1 }
+              const unitRowH = rowHeightOf(trackId, 1)
+              const rowH = unitRowH * laneLayout.rowCount
+              const meta = trackMetaMap.get(trackId)
+              const locked = isTrackLocked(doc, trackId)
+              const ariaLabel = laneOrder === 0 ? 'Audio' : defaultTrackCodeAndName(trackId).name
 
-            {/* Phone: fixed center playhead */}
-            {isPhone && (
+              return (
+                <div
+                  key={trackId}
+                  role="region"
+                  aria-label={ariaLabel}
+                  className={cx('tl-track tl-audios', meta?.mute && 'tl-track-dim')}
+                  data-tl-track={trackId}
+                  style={{ height: `${rowH}px` }}
+                >
+                  {laneLayout.items.map(({ item: a, row, startMs, endMs }) => {
+                    if (endMs < visWindow.startMs || startMs > visWindow.endMs) return null
+                    const leftPx = padLeft + msToPx(startMs, pxPerMs)
+                    const widthPx = Math.max(8, msToPx(a.dur, pxPerMs))
+                    const segVisLeft = Math.max(0, visWindow.startPx - msToPx(startMs, pxPerMs))
+                    const segVisRight = Math.min(
+                      widthPx,
+                      visWindow.endPx - msToPx(startMs, pxPerMs),
+                    )
+                    const selected = selectionSet.has(`audio:${a.id}`)
+                    const innerH = Math.max(18, unitRowH - 4)
+
+                    return (
+                      <div
+                        key={a.id}
+                        ref={setWrapRef(`audio:${a.id}`)}
+                        className={cx('tl-item-wrap tl-au-wrap', selected && 'tl-item-sel')}
+                        style={{
+                          left: `${leftPx}px`,
+                          width: `${widthPx}px`,
+                          top: `${row * unitRowH + 2}px`,
+                          height: `${innerH}px`,
+                        }}
+                        onPointerDown={(e) => {
+                          suppressClickRef.current = false
+                          startItemDrag(e, { kind: 'audio', id: a.id, item: a, rowH: unitRowH })
+                        }}
+                      >
+                        <button
+                          type="button"
+                          className="tl-item-btn tl-audio"
+                          data-tl-kind="audio"
+                          data-tl-id={a.id}
+                          aria-label={audioAriaLabel(doc, a, names)}
+                          onClick={(e) => handleClipClick(e, { kind: 'audio', id: a.id })}
+                          onContextMenu={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            openContext({
+                              kind: 'audio',
+                              audioId: a.id,
+                              x: e.clientX,
+                              y: e.clientY,
+                            })
+                          }}
+                        >
+                          <div className="tl-audio-wave" aria-hidden="true">
+                            <WaveformStrip
+                              peaks={peaks[a.media]}
+                              widthPx={widthPx}
+                              heightPx={innerH}
+                              pxPerMs={pxPerMs}
+                              visLeftPx={segVisLeft}
+                              visRightPx={segVisRight}
+                              selected={selected}
+                              kind="audio"
+                              inMs={a.in}
+                              durMs={a.dur}
+                              loop={a.loop}
+                              loopOffsetMs={a.loop_offset}
+                              volume={a.volume}
+                            />
+                          </div>
+                          <span className="tl-audio-label">
+                            {mediaShortName(doc, a.media, names)}
+                          </span>
+                        </button>
+
+                        <AudioEnvelope
+                          clipId={a.id}
+                          widthPx={widthPx}
+                          heightPx={innerH}
+                          durMs={a.dur}
+                          fadeInMs={a.fade_in}
+                          fadeOutMs={a.fade_out}
+                          volume={a.volume}
+                          locked={locked}
+                          pxPerMs={pxPerMs}
+                          onPreviewStart={() => store.getState().beginDrag('audio')}
+                          onCommitVolume={(v) => {
+                            store.getState().endDrag()
+                            applyEdit((d) => moveAudio(d, a.id, { volume: v }, { chain: false }))
+                          }}
+                          onCommitFade={(edge, fadeMs) => {
+                            store.getState().endDrag()
+                            applyEdit((d) =>
+                              moveAudio(
+                                d,
+                                a.id,
+                                edge === 'in' ? { fade_in: fadeMs } : { fade_out: fadeMs },
+                                { chain: false },
+                              ),
+                            )
+                          }}
+                        />
+
+                        {!locked && (
+                          <>
+                            <span
+                              className="tl-trim-h tl-handle-l"
+                              data-trim="start"
+                              onPointerDown={(e) =>
+                                startTrimDrag(
+                                  e,
+                                  { kind: 'audio', id: a.id, at: a.at, dur: a.dur },
+                                  'start',
+                                )
+                              }
+                            />
+                            <span
+                              className="tl-trim-h tl-handle-r"
+                              data-trim="end"
+                              onPointerDown={(e) =>
+                                startTrimDrag(
+                                  e,
+                                  { kind: 'audio', id: a.id, at: a.at, dur: a.dur },
+                                  'end',
+                                )
+                              }
+                            />
+                          </>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )
+            })}
+
+            {/* Playhead needle (moves via CSS transform3d on DOM ref with 0 React renders) */}
+            {!isPhone && (
               <div ref={playheadRef} className="tl-playhead" aria-hidden="true">
-                <span className="tl-playhead-cap" />
+                <div className="tl-playhead-cap" />
               </div>
             )}
-          </>
+
+            <div ref={snapGuideRef} className="tl-snap-line" aria-hidden="true" />
+            <div ref={marqueeRef} className="tl-marquee" aria-hidden="true" />
+          </div>
+        </div>
+
+        {isPhone && <div className="tl-phone-ph" aria-hidden="true" />}
+
+        {!isPhone && mixerOpen && (
+          <MixerPanel
+            doc={doc}
+            soundTrackIds={soundTrackIds}
+            soloTracks={soloTracks}
+            clock={clock}
+            onUpdateTrack={handleUpdateTrack}
+            onBeginDrag={() => store.getState().beginDrag('fader')}
+            onEndDrag={() => store.getState().endDrag()}
+            onToggleSolo={(id) => store.getState().toggleSoloTrack(id)}
+            onClose={() => setMixerOpen(false)}
+          />
         )}
       </div>
-    </section>
+
+      <SelectionBar
+        doc={doc}
+        selection={selection}
+        ripple={ripple}
+        store={store}
+        getPlayheadMs={() => clock.ms}
+        say={say}
+        onEditWord={(idx) => {
+          setWordDraft(words[idx]?.text ?? '')
+          setEditingWordIdx(idx)
+        }}
+      />
+
+      <ContextMenu
+        target={contextTarget}
+        markerDraft={markerDraft}
+        doc={doc}
+        selection={selection}
+        clipboard={clipboard}
+        soloTracks={soloTracks}
+        chain={chain}
+        onClose={() => {
+          setContextTarget(null)
+          setMarkerDraft(null)
+        }}
+        onSplit={() => applyEdit((d) => splitSelectedAtPlayhead(d, selection, clock.ms, { chain }))}
+        onDetachSound={(segmentId) => {
+          let created: string | null = null
+          const res = applyEdit((d) => {
+            const det = detachSegmentSound(d, segmentId)
+            if (det.ok)
+              created = det.doc.audio.find((a) => a.voice && a.link === segmentId)?.id ?? null
+            return det
+          })
+          if (res.ok && created) store.getState().select({ kind: 'audio', id: created })
+        }}
+        onLinkAudio={(auId, segId) => applyEdit((d) => linkAudioToSegment(d, auId, segId))}
+        onUnlinkAudio={(auId) => applyEdit((d) => unlinkAudio(d, auId))}
+        onSyncAudio={(auId) => applyEdit((d) => syncLinkedAudio(d, auId))}
+        onResetAudioVolume={(auId) =>
+          applyEdit((d) => moveAudio(d, auId, { volume: 100 }, { chain: false }))
+        }
+        onResetAudioFades={(auId) =>
+          applyEdit((d) => moveAudio(d, auId, { fade_in: 0, fade_out: 0 }, { chain: false }))
+        }
+        onResetSegmentVolume={(segId) => applyEdit((d) => setSegmentVolume(d, segId, 100))}
+        onDuplicate={() => applyEdit((d) => duplicateSelection(d, selection, { chain }))}
+        onCopy={() => {
+          store.getState().setClipboard(buildClipboardFromSelection(doc, selection, { chain }))
+          tell('Copied')
+        }}
+        onPaste={() => {
+          if (clipboard) applyEdit((d) => pasteClipboardItems(d, clipboard, clock.ms, { chain }))
+        }}
+        onDelete={() => applyEdit((d) => deleteSelected(d, selection, ripple, { chain }))}
+        onApplyTransition={(segId) => {
+          const tr = readLastTransition()
+          const res = applyEdit((d) => setTransition(d, segId, tr, { ripple }))
+          if (res.ok) saveLastTransition(tr)
+        }}
+        onUpdateTrack={handleUpdateTrack}
+        onToggleSolo={(id) => store.getState().toggleSoloTrack(id)}
+        onResetTrackHeight={resetTrackHeight}
+        onAddMarker={(at, colour, label) =>
+          applyEdit((d) => addMarker(d, { at, colour, ...(label !== undefined ? { label } : {}) }))
+        }
+        onSaveMarker={(id, at, colour, label) => {
+          if (id) applyEdit((d) => updateMarker(d, id, { at, colour, label }))
+          else applyEdit((d) => addMarker(d, { at, colour, label }))
+        }}
+        onDeleteMarker={(id) => applyEdit((d) => deleteMarker(d, id))}
+        onOpenMarkerEdit={(id, x, y) => {
+          const m = doc.markers?.find((x0) => x0.id === id)
+          if (m) {
+            setContextTarget(null)
+            setMarkerDraft({ id: m.id, at: m.at, colour: m.colour, label: m.label, x, y })
+          }
+        }}
+        onFitTimeline={handleFitTimeline}
+        onZoomToFrames={(atMs) => {
+          const frameZoom = Math.min(maxPx, Math.max(2.6, (44 * fps) / 1000))
+          commitZoomImmediate(frameZoom)
+          if (scrollerRef.current) {
+            const x = Math.max(0, padLeft + msToPx(atMs, frameZoom) - viewportWidth / 2)
+            scrollerRef.current.scrollLeft = x
+            setScrollLeft(x)
+          }
+        }}
+      />
+    </div>
   )
+}
+
+export const TimelinePanel = Timeline
+
+function visibleSpanMatch(spans: readonly { at: Ms; end: Ms }[], t: Ms): number {
+  let lo = 0
+  let hi = spans.length - 1
+  let best = -1
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    const w = spans[mid]!
+    if (t >= w.at) {
+      if (t < w.end) best = mid
+      lo = mid + 1
+    } else {
+      hi = mid - 1
+    }
+  }
+  return best
+}
+
+function importEditCaptionWord(doc: ReelDoc, index: number, text: string): EditResult {
+  return editCaptionWordText(doc, index, text)
 }

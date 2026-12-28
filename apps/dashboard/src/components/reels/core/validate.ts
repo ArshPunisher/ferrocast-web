@@ -13,7 +13,12 @@ import {
   type TransitionKind,
   type CaptionMode,
   type Ease,
+  type MarkerColour,
+  type Track,
+  type TrackId,
 } from '@ferrocast/api'
+
+type ReelMarker = NonNullable<ReelDoc['markers']>[number]
 
 export const MAX_MEDIA = 200
 export const MAX_SEGMENTS = 200
@@ -21,9 +26,13 @@ export const MAX_ITEMS = 300
 export const MAX_WORDS = 2_000
 export const MAX_KEYS = 100
 export const MAX_LANE = 20
+export const MAX_TRACKS = 80
+export const MAX_MARKERS = 100
 export const MAX_SOURCE_MS = 48 * 3_600_000
 export const MAX_CAM_OFFSET_MS = 86_400_000
 export const MIN_TRANSITION_MS = 60
+
+const MARKER_COLOURS = new Set<MarkerColour>(['orange', 'grey', 'navy'])
 
 const EASES = new Set<Ease>(['linear', 'out', 'in_out', 'hold'])
 const LAYOUT_KINDS = new Set<LayoutKind>(['split', 'face', 'full', 'pip', 'custom'])
@@ -138,6 +147,52 @@ export function validateTextStyle(style: TextStyle): string | null {
 }
 
 /** Validates placement coordinates, scale and rotation (mirrors `Place::validate` in `doc.rs`). */
+/** True when `id` refers to the stream sound or a lane sound track (`audio:<n>`). */
+export function isSoundTrackId(id: string): boolean {
+  return id === 'sound' || id.startsWith('audio:')
+}
+
+/** True when `id` is a valid contract track identifier (`video`, `sound`, `captions`, or `<kind>:<0..20>`). */
+export function isValidTrackId(id: string): id is TrackId {
+  if (id === 'video' || id === 'sound' || id === 'captions') return true
+  const colon = id.indexOf(':')
+  if (colon <= 0) return false
+  const kind = id.slice(0, colon)
+  const laneStr = id.slice(colon + 1)
+  if (kind !== 'overlay' && kind !== 'text' && kind !== 'audio') return false
+  if (!/^(?:0|[1-9][0-9]*)$/.test(laneStr)) return false
+  const lane = Number(laneStr)
+  return Number.isInteger(lane) && lane >= 0 && lane <= MAX_LANE
+}
+
+function validateTrack(track: Track): string | null {
+  if (!isValidTrackId(track.id)) return "This reel has a track that can't be used."
+  if (track.name !== undefined) {
+    const nErr = checkText(track.name, 40, 'Track name')
+    if (nErr) return nErr
+  }
+  if (track.volume !== undefined) {
+    const vErr = within(track.volume, 0, 200, 'Volume')
+    if (vErr) return vErr
+  }
+  const sound = isSoundTrackId(track.id)
+  if (!sound && (track.mute || track.volume !== undefined)) {
+    return 'A picture track has no sound to change.'
+  }
+  if (sound && track.hidden) {
+    return 'A sound track has no picture to hide.'
+  }
+  return null
+}
+
+function validateMarker(marker: ReelMarker, unique: (id: string) => string | null): string | null {
+  const uErr = unique(marker.id)
+  if (uErr) return uErr
+  if (!isMs(marker.at) || marker.at > MAX_REEL) return 'A marker is outside the reel.'
+  if (!MARKER_COLOURS.has(marker.colour)) return 'Marker colour: use orange, grey or navy.'
+  return checkText(marker.label, 60, 'Marker')
+}
+
 export function validatePlace(place: Place): string | null {
   return (
     within(place.x, -8000, 8000, 'Position') ??
@@ -429,15 +484,51 @@ export function validateReelDoc(doc: ReelDoc): string | null {
     if (!Number.isInteger(a.lane) || a.lane < 0 || a.lane > MAX_LANE) return 'Too many lanes.'
     const vErr = within(a.volume, 0, 200, 'Volume')
     if (vErr) return vErr
-    if (a.in > MAX_SOURCE_MS) return 'A sound starts past the end of its file.'
+    const speed = a.speed ?? 1
+    if (a.speed !== undefined) {
+      const spErr = within(a.speed, 0.25, 4, 'Speed')
+      if (spErr) return spErr
+    }
+    if (a.loop && speed !== 1) return 'A looping sound plays at its normal speed.'
+    if (a.voice && (a.duck || a.loop)) {
+      return "The stream's sound can't loop or go quiet under itself."
+    }
+    if (a.link !== undefined) {
+      const lErr = checkId(a.link)
+      if (lErr) return lErr
+    }
+    // A loop starts over at its file's end, so only where it begins counts.
+    const sourceEnd = a.loop ? a.in : a.in + Math.round(a.dur * speed)
+    if (!isMs(a.in) || !Number.isFinite(sourceEnd) || sourceEnd > MAX_SOURCE_MS) {
+      return 'A sound starts past the end of its file.'
+    }
     if (
       a.loop_offset !== undefined &&
       (!Number.isInteger(a.loop_offset) || Math.abs(a.loop_offset) > MAX_SOURCE_MS)
     ) {
       return 'A sound starts past the end of its file.'
     }
-    if (!isMs(a.in) || !isMs(a.fade_in) || !isMs(a.fade_out) || a.fade_in + a.fade_out > a.dur) {
+    if (!isMs(a.fade_in) || !isMs(a.fade_out) || a.fade_in + a.fade_out > a.dur) {
       return 'The fades are longer than the sound.'
+    }
+  }
+
+  if (doc.tracks !== undefined) {
+    if (doc.tracks.length > MAX_TRACKS) return 'This reel has too many tracks.'
+    const seenTracks = new Set<string>()
+    for (const t of doc.tracks) {
+      const tErr = validateTrack(t)
+      if (tErr) return tErr
+      if (seenTracks.has(t.id)) return 'A track is listed twice.'
+      seenTracks.add(t.id)
+    }
+  }
+
+  if (doc.markers !== undefined) {
+    if (doc.markers.length > MAX_MARKERS) return 'Markers: at most 100.'
+    for (const m of doc.markers) {
+      const mkErr = validateMarker(m, unique)
+      if (mkErr) return mkErr
     }
   }
 

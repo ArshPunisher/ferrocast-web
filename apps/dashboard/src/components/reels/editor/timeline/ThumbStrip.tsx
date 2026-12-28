@@ -3,8 +3,6 @@ import type { Ms } from '@ferrocast/api'
 import type { ThumbCache } from './thumbs'
 import { computeVirtualSlices, type CanvasSlice } from './waveform'
 
-const TILE_W_PX = 76
-
 export interface ThumbStripProps {
   cache: ThumbCache | undefined
   media: string
@@ -18,11 +16,16 @@ export interface ThumbStripProps {
   speed: number
 }
 
+function tileWidthForHeight(heightPx: number): number {
+  return Math.max(48, Math.min(120, Math.round(heightPx * 1.15)))
+}
+
 function ThumbSliceCanvas({
   slice,
   cache,
   media,
   heightPx,
+  tileW,
   pxPerMs,
   inMs,
   outMs,
@@ -32,6 +35,7 @@ function ThumbSliceCanvas({
   cache: ThumbCache
   media: string
   heightPx: number
+  tileW: number
   pxPerMs: number
   inMs: Ms
   outMs: Ms
@@ -55,22 +59,24 @@ function ThumbSliceCanvas({
     if (canvas.height !== targetH) canvas.height = targetH
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.imageSmoothingEnabled = true
+    if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high'
     ctx.clearRect(0, 0, w, h)
 
-    const startCol = Math.floor(sliceStartPx / TILE_W_PX)
+    const startCol = Math.floor(sliceStartPx / tileW)
     const endX = sliceStartPx + w
 
     for (let col = startCol; ; col++) {
-      const x = col * TILE_W_PX
+      const x = col * tileW
       if (x >= endX) break
       const localX = x - sliceStartPx
-      const sampleTimeMs = Math.min(outMs, inMs + ((x + TILE_W_PX / 2) / pxPerMs) * speed)
+      const sampleTimeMs = Math.min(outMs, inMs + ((x + tileW / 2) / pxPerMs) * speed)
       const frame = cache.getFrame(media, sampleTimeMs)
       if (!frame) continue
 
       // Center-crop frame aspect into the tile box without stretching.
       const srcRatio = frame.width / Math.max(1, frame.height)
-      const dstRatio = TILE_W_PX / Math.max(1, h)
+      const dstRatio = tileW / Math.max(1, h)
       let sx = 0
       let sy = 0
       let sw = frame.width
@@ -82,9 +88,9 @@ function ThumbSliceCanvas({
         sh = Math.round(frame.width / dstRatio)
         sy = Math.max(0, Math.round((frame.height - sh) / 2))
       }
-      ctx.drawImage(frame, sx, sy, sw, sh, localX, 0, TILE_W_PX, h)
+      ctx.drawImage(frame, sx, sy, sw, sh, localX, 0, tileW, h)
     }
-  }, [cache, media, sliceStartPx, sliceWidthPx, heightPx, pxPerMs, inMs, outMs, speed])
+  }, [cache, media, sliceStartPx, sliceWidthPx, heightPx, tileW, pxPerMs, inMs, outMs, speed])
 
   useEffect(() => {
     paint()
@@ -118,6 +124,7 @@ export const ThumbStrip = memo(function ThumbStrip({
   outMs,
   speed,
 }: ThumbStripProps) {
+  const tileW = tileWidthForHeight(heightPx)
   const slices = computeVirtualSlices(widthPx, visLeftPx, visRightPx)
   const firstSlice = slices[0]
   const lastSlice = slices[slices.length - 1]
@@ -126,16 +133,16 @@ export const ThumbStrip = memo(function ThumbStrip({
 
   useEffect(() => {
     if (!cache || !firstSlice || pxPerMs <= 0) return
-    const firstCol = Math.floor(firstStartPx / TILE_W_PX)
-    const lastCol = Math.floor(Math.max(firstStartPx, lastEndPx - 1) / TILE_W_PX)
-    const firstSampleX = Math.min(firstStartPx, firstCol * TILE_W_PX + TILE_W_PX / 2)
-    const lastSampleX = Math.max(lastEndPx, lastCol * TILE_W_PX + TILE_W_PX / 2)
+    const firstCol = Math.floor(firstStartPx / tileW)
+    const lastCol = Math.floor(Math.max(firstStartPx, lastEndPx - 1) / tileW)
+    const firstSampleX = Math.min(firstStartPx, firstCol * tileW + tileW / 2)
+    const lastSampleX = Math.max(lastEndPx, lastCol * tileW + tileW / 2)
     const rangeStart = Math.min(outMs, Math.max(inMs, inMs + (firstSampleX / pxPerMs) * speed))
     const rangeEnd = Math.min(outMs, Math.max(inMs, inMs + (lastSampleX / pxPerMs) * speed))
     const ensure = () => cache.ensureRange(media, rangeStart, rangeEnd)
     ensure()
     return cache.subscribe(media, ensure)
-  }, [cache, firstSlice, media, firstStartPx, lastEndPx, pxPerMs, inMs, outMs, speed])
+  }, [cache, firstSlice, media, firstStartPx, lastEndPx, tileW, pxPerMs, inMs, outMs, speed])
 
   if (!cache || slices.length === 0) return null
 
@@ -148,6 +155,7 @@ export const ThumbStrip = memo(function ThumbStrip({
           cache={cache}
           media={media}
           heightPx={heightPx}
+          tileW={tileW}
           pxPerMs={pxPerMs}
           inMs={inMs}
           outMs={outMs}

@@ -256,4 +256,28 @@ describe.skipIf(!existsSync(fixturePath))('reel editor zustand store', () => {
     expect(store.getState().saveState).toBe('saved')
     store.getState().dispose()
   })
+
+  it('keeps chain, soloTracks, and clipboard as editor-only state without marking doc dirty', () => {
+    const doc = loadFixture()
+    const onSave = vi.fn(async (_d: ReelDoc, rev: number) => ({ rev: rev + 1 }))
+    const store = createReelStore({ id: 'r1', doc, rev: 1, onSave })
+
+    expect(store.getState().chain).toBe(true)
+    expect(store.getState().soloTracks).toEqual([])
+
+    store.getState().setChain(false)
+    store.getState().toggleSoloTrack('sound')
+    store.getState().toggleSoloTrack('audio:0')
+    expect(store.getState().chain).toBe(false)
+    expect(store.getState().soloTracks).toEqual(['sound', 'audio:0'])
+
+    store.getState().toggleSoloTrack('sound')
+    expect(store.getState().soloTracks).toEqual(['audio:0'])
+    store.getState().clearSoloTracks()
+    expect(store.getState().soloTracks).toEqual([])
+
+    expect(store.getState().dirty).toBe(false)
+    expect(onSave).not.toHaveBeenCalled()
+    store.getState().dispose()
+  })
 })

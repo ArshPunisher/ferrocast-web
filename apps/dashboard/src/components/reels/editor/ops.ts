@@ -449,7 +449,7 @@ export function setTextProps(
 export function setAudioProps(
   doc: ReelDoc,
   id: string,
-  patch: Partial<Pick<AudioItem, 'volume' | 'fade_in' | 'fade_out' | 'loop' | 'duck'>>,
+  patch: Partial<Pick<AudioItem, 'volume' | 'fade_in' | 'fade_out' | 'loop' | 'duck' | 'speed'>>,
 ): EditResult {
   const idx = doc.audio.findIndex((a) => a.id === id)
   if (idx === -1) return err("That sound isn't in this reel.")
@@ -461,6 +461,10 @@ export function setAudioProps(
     if (!patch.loop) delete a.loop_offset
   }
   if (patch.duck !== undefined) a.duck = patch.duck
+  if (patch.speed !== undefined) {
+    if (patch.speed === 1) delete a.speed
+    else a.speed = patch.speed
+  }
   if (patch.fade_in !== undefined) {
     a.fade_in = Math.min(a.dur, Math.max(0, Math.round(patch.fade_in)))
     a.fade_out = Math.min(a.fade_out, Math.max(0, a.dur - a.fade_in))
@@ -498,6 +502,7 @@ export function addOverlayAt(
     ...withMedia.overlays.map((o) => o.id),
     ...withMedia.texts.map((t) => t.id),
     ...withMedia.audio.map((a) => a.id),
+    ...(withMedia.markers ?? []).map((m) => m.id),
   ])
   let n = withMedia.overlays.length + 1
   while (usedIds.has(`ov${n}`)) n++
@@ -536,7 +541,7 @@ export function addAudioAt(
   const { doc: withMedia, key } = ensureMediaRef(doc, ref, opts.hint)
   const at = Math.min(Math.max(0, Math.round(playheadMs)), Math.max(0, total - 100))
   const dur = Math.min(opts.dur ?? 1200, Math.max(100, total - at))
-  const usedLanes = new Set(withMedia.audio.map((a) => a.lane))
+  const usedLanes = new Set(withMedia.audio.filter((a) => !a.voice).map((a) => a.lane))
   let lane = 0
   while (usedLanes.has(lane) && lane < 20) lane++
   const usedIds = new Set([
@@ -544,6 +549,7 @@ export function addAudioAt(
     ...withMedia.overlays.map((o) => o.id),
     ...withMedia.texts.map((t) => t.id),
     ...withMedia.audio.map((a) => a.id),
+    ...(withMedia.markers ?? []).map((m) => m.id),
   ])
   let n = withMedia.audio.length + 1
   while (usedIds.has(`au${n}`)) n++
@@ -676,6 +682,7 @@ export function addTextPresetAt(
     ...doc.overlays.map((o) => o.id),
     ...doc.texts.map((t) => t.id),
     ...doc.audio.map((a) => a.id),
+    ...(doc.markers ?? []).map((m) => m.id),
   ])
   let n = doc.texts.length + 1
   while (usedIds.has(`tx${n}`)) n++

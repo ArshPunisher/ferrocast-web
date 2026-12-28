@@ -1,9 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import type { ReelDoc } from '@ferrocast/api'
+import { MAX_REEL, type ReelDoc, type Track } from '@ferrocast/api'
 import { describe, expect, it } from 'vitest'
 import {
+  MAX_MARKERS,
   MAX_SOURCE_MS,
+  MAX_TRACKS,
   validateMediaRef,
   validatePlace,
   validateReelDoc,
@@ -14,9 +16,17 @@ const fixturePath = resolve(
   __dirname,
   '../../../../../../../ferrocast/docs/plan/reels-fixtures/full.json',
 )
+const tracksFixturePath = resolve(
+  __dirname,
+  '../../../../../../../ferrocast/docs/plan/reels-fixtures/tracks.json',
+)
 
 function loadFixture(): ReelDoc {
   return JSON.parse(readFileSync(fixturePath, 'utf8')) as ReelDoc
+}
+
+function loadTracksFixture(): ReelDoc {
+  return JSON.parse(readFileSync(tracksFixturePath, 'utf8')) as ReelDoc
 }
 
 describe.skipIf(!existsSync(fixturePath))('validateReelDoc against shared fixture', () => {
@@ -240,4 +250,126 @@ describe.skipIf(!existsSync(fixturePath))('validateReelDoc against shared fixtur
     expect(validateTextStyle(doc.texts[0]!.style)).toBeNull()
     expect(validateTextStyle({ ...doc.texts[0]!.style, size: 4 })).toBe('Text size: 8 to 800.')
   })
+
+  it.skipIf(!existsSync(tracksFixturePath))(
+    'accepts tracks.json fixture and enforces D24-D31 track, marker, and voice sound rules',
+    () => {
+      const tracksDoc = loadTracksFixture()
+      expect(validateReelDoc(tracksDoc)).toBeNull()
+
+      // AudioItem speed, loop, voice, and source_end checks
+      {
+        const d = loadTracksFixture()
+        const voice = d.audio.find((a) => a.voice)!
+        expect(voice).toBeDefined()
+        voice.speed = 0.2
+        expect(validateReelDoc(d)).toBe('Speed: 0.25 to 4.')
+      }
+      {
+        const d = loadTracksFixture()
+        const bgm = d.audio.find((a) => !a.voice)!
+        bgm.loop = true
+        bgm.speed = 1.5
+        expect(validateReelDoc(d)).toBe('A looping sound plays at its normal speed.')
+      }
+      {
+        const d = loadTracksFixture()
+        d.audio.find((a) => a.voice)!.duck = true
+        expect(validateReelDoc(d)).toBe("The stream's sound can't loop or go quiet under itself.")
+      }
+      {
+        const d = loadTracksFixture()
+        d.audio.find((a) => a.voice)!.loop = true
+        expect(validateReelDoc(d)).toBe("The stream's sound can't loop or go quiet under itself.")
+      }
+      {
+        const d = loadTracksFixture()
+        const voice = d.audio.find((a) => a.voice)!
+        voice.speed = 2
+        voice.in = MAX_SOURCE_MS - voice.dur
+        expect(validateReelDoc(d)).toBe('A sound starts past the end of its file.')
+      }
+      {
+        const d = loadTracksFixture()
+        d.audio.find((a) => a.voice)!.link = 'bad id!'
+        expect(validateReelDoc(d)).toBe("An item has an id that can't be used.")
+      }
+
+      // Track limits, ids, picture/sound field separation
+      {
+        const d = loadTracksFixture()
+        d.tracks = [{ id: 'audio:01' as Track['id'] }]
+        expect(validateReelDoc(d)).toBe("This reel has a track that can't be used.")
+      }
+      {
+        const d = loadTracksFixture()
+        d.tracks = [{ id: 'audio:21' as Track['id'] }]
+        expect(validateReelDoc(d)).toBe("This reel has a track that can't be used.")
+      }
+      {
+        const d = loadTracksFixture()
+        d.tracks = [{ id: 'sound' }, { id: 'sound' }]
+        expect(validateReelDoc(d)).toBe('A track is listed twice.')
+      }
+      {
+        const d = loadTracksFixture()
+        d.tracks = [{ id: 'video', mute: true }]
+        expect(validateReelDoc(d)).toBe('A picture track has no sound to change.')
+      }
+      {
+        const d = loadTracksFixture()
+        d.tracks = [{ id: 'overlay:0', volume: 80 }]
+        expect(validateReelDoc(d)).toBe('A picture track has no sound to change.')
+      }
+      {
+        const d = loadTracksFixture()
+        d.tracks = [{ id: 'sound', hidden: true }]
+        expect(validateReelDoc(d)).toBe('A sound track has no picture to hide.')
+      }
+      {
+        const d = loadTracksFixture()
+        d.tracks = [{ id: 'sound', name: 'x'.repeat(41) }]
+        expect(validateReelDoc(d)).toBe('Track name: at most 40 characters.')
+      }
+      {
+        const d = loadTracksFixture()
+        d.tracks = [{ id: 'sound', volume: 201 }]
+        expect(validateReelDoc(d)).toBe('Volume: 0 to 200.')
+      }
+      {
+        const d = loadTracksFixture()
+        d.tracks = Array.from({ length: MAX_TRACKS + 1 }, (_, i) => ({
+          id: (i === 0 ? 'video' : `audio:${i}`) as 'video',
+        }))
+        expect(validateReelDoc(d)).toBe('This reel has too many tracks.')
+      }
+
+      // Marker limits, uniqueness, time, colour, label
+      {
+        const d = loadTracksFixture()
+        d.markers = [{ id: 's1', at: 500, colour: 'orange', label: 'dup' }]
+        expect(validateReelDoc(d)).toBe('Two items share an id.')
+      }
+      {
+        const d = loadTracksFixture()
+        d.markers = [{ id: 'm1', at: MAX_REEL + 1, colour: 'orange', label: 'late' }]
+        expect(validateReelDoc(d)).toBe('A marker is outside the reel.')
+      }
+      {
+        const d = loadTracksFixture()
+        d.markers = [{ id: 'm1', at: 500, colour: 'navy', label: 'y'.repeat(61) }]
+        expect(validateReelDoc(d)).toBe('Marker: at most 60 characters.')
+      }
+      {
+        const d = loadTracksFixture()
+        d.markers = Array.from({ length: MAX_MARKERS + 1 }, (_, i) => ({
+          id: `mk${i}`,
+          at: i * 100,
+          colour: 'grey' as const,
+          label: `M${i}`,
+        }))
+        expect(validateReelDoc(d)).toBe('Markers: at most 100.')
+      }
+    },
+  )
 })

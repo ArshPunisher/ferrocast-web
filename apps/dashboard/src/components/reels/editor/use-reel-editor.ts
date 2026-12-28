@@ -18,7 +18,7 @@ import type { EditResult, SourceSize } from '../core/ops'
 import type { PushHistoryOptions } from '../core/history'
 import type { MediaPeaks } from '../core/silence'
 import { createReelStore, type ReelStore } from '../core/store'
-import { createClock, type ReelClock } from '../player'
+import { createClock, setClockSoloTracks, type ReelClock } from '../player'
 import { useJobs } from '../review/use-jobs'
 import {
   applyWordsToDoc,
@@ -35,6 +35,17 @@ import { forgetPlace, rememberPlace } from '../review/place'
 import type { EditorContext } from './context'
 import { setCaptionsProps } from './ops'
 import { usePacks } from './use-packs'
+
+function allCovered(doc: ReelDoc, view: ProxyView): boolean {
+  if (!covered(doc, view)) return false
+  return doc.audio.every((a) => {
+    if (!a.voice || doc.media[a.media]?.kind !== 'clip') return true
+    const to = a.in + Math.round(a.dur * (a.speed ?? 1))
+    if (to <= 0) return true
+    const copy = view.media[a.media]
+    return !!copy && a.in >= copy.from - 500 && to <= copy.to + 500
+  })
+}
 
 export function useReelEditor(reelId: string) {
   const client = useClient()
@@ -80,6 +91,7 @@ export function useReelEditor(reelId: string) {
   const proxyViewRef = useRef<ProxyView | null>(null)
   const prevProxyKindRef = useRef<string | undefined>(undefined)
   const checkedMainRef = useRef<ReelDoc['main'] | null>(null)
+  const checkedAudioRef = useRef<ReelDoc['audio'] | null>(null)
 
   const loadImported = useCallback(async () => {
     try {
@@ -459,7 +471,7 @@ export function useReelEditor(reelId: string) {
         setProxyMetaError(null)
         proxyViewRef.current = view
         const currentDoc = storeRef.current?.getState().doc
-        if (currentDoc && !covered(currentDoc, view)) {
+        if (currentDoc && !allCovered(currentDoc, view)) {
           retryProxy(reelId, currentDoc)
           return
         }
@@ -487,17 +499,28 @@ export function useReelEditor(reelId: string) {
     }
   }, [api, reelId, proxyState?.kind, proxyMetaNonce, retryProxy, say])
 
-  // Watch saved trims/segments reaching past the existing proxy copy and remake quietly after save.
+  // Sync editor-only solo track state to the player clock bus live without mutating ReelDoc.
+  useEffect(() => {
+    if (!store) return
+    setClockSoloTracks(clock, store.getState().soloTracks)
+    return store.subscribe((st, prev) => {
+      if (st.soloTracks !== prev.soloTracks) setClockSoloTracks(clock, st.soloTracks)
+    })
+  }, [store, clock])
+
+  // Watch saved trims/segments/voice clips reaching past the existing proxy copy and remake quietly after save.
   useEffect(() => {
     if (!store || !firstProxyReady) return
     checkedMainRef.current = store.getState().doc.main
+    checkedAudioRef.current = store.getState().doc.audio
     return store.subscribe((st) => {
       if (st.dirty || st.saveState !== 'saved') return
-      if (st.doc.main === checkedMainRef.current) return
+      if (st.doc.main === checkedMainRef.current && st.doc.audio === checkedAudioRef.current) return
       checkedMainRef.current = st.doc.main
+      checkedAudioRef.current = st.doc.audio
       const view = proxyViewRef.current
       if (!view) return
-      if (!covered(st.doc, view) && proxyKindRef.current !== 'making') {
+      if (!allCovered(st.doc, view) && proxyKindRef.current !== 'making') {
         retryProxy(reelId, st.doc)
       }
     })

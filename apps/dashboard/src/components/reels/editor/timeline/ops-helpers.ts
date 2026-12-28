@@ -21,6 +21,7 @@ import {
   deleteSegment,
   deleteText,
   duplicateSegment,
+  isTrackLocked,
   moveAudio,
   moveOverlay,
   moveSegment,
@@ -28,12 +29,16 @@ import {
   removeZoom,
   setCaptionWordTime,
   setTransition,
+  splitAudio as coreSplitAudio,
   splitCaptionWord,
+  splitOverlay as coreSplitOverlay,
   splitSegment,
+  splitText as coreSplitText,
   trimAudio,
   trimOverlay,
   trimSegment,
   trimText,
+  type ChainOpts,
   type EditResult,
 } from '../../core/ops'
 import { msAtFrame } from '../../core/snap'
@@ -204,9 +209,22 @@ export function addStickerAtPlayhead(
   return { res, addedId }
 }
 
+/** Accessible label for an attached stream sound segment strip. */
+export function streamSoundAriaLabel(
+  doc: ReelDoc,
+  seg: Segment,
+  idx: number,
+  start: Ms,
+  names: FileNames,
+): string {
+  const end = start + segmentLen(seg)
+  return `Stream sound ${idx + 1}, ${mediaShortName(doc, seg.media, names)}, ${formatSecondsLabel(start)} to ${formatSecondsLabel(end)} seconds`
+}
+
 /** Accessible label for an audio item button. */
 export function audioAriaLabel(doc: ReelDoc, item: AudioItem, names: FileNames): string {
-  return `Audio, ${mediaShortName(doc, item.media, names)}, ${formatSecondsLabel(item.at)} to ${formatSecondsLabel(item.at + item.dur)} seconds`
+  const prefix = item.voice ? 'Stream sound' : 'Audio'
+  return `${prefix}, ${mediaShortName(doc, item.media, names)}, ${formatSecondsLabel(item.at)} to ${formatSecondsLabel(item.at + item.dur)} seconds`
 }
 
 /** Accessible label for a transition handle between parts. */
@@ -243,89 +261,16 @@ export function isSameSelectionItem(a: SelectionItem, b: SelectionItem): boolean
   return selectionKey(a) === selectionKey(b)
 }
 
-function splitOverlayAt(doc: ReelDoc, id: string, playheadMs: Ms): EditResult {
-  const item = doc.overlays.find((o) => o.id === id)
-  if (!item) return { ok: false, reason: "That overlay isn't in this reel." }
-  const t = Math.round(playheadMs)
-  if (t <= item.at || t >= item.at + item.dur) {
-    return { ok: false, reason: 'Move the playhead inside the selected item to split it.' }
-  }
-  const offset = t - item.at
-  const rightDur = item.at + item.dur - t
-  const leftRes = trimOverlay(doc, id, 'end', t)
-  if (!leftRes.ok) return leftRes
-  const shiftedKeys = item.keys
-    .map((k) => ({ ...k, at: k.at - offset }))
-    .filter((k) => k.at >= 0 && k.at <= rightDur)
-  const rightFadeOut = Math.min(item.fade_out, rightDur)
-  const rightFadeIn = Math.min(item.fade_in, Math.max(0, rightDur - rightFadeOut))
-  const { id: _ignored, ...rest } = item
-  return addOverlay(leftRes.doc, {
-    ...rest,
-    at: t,
-    dur: rightDur,
-    fade_in: rightFadeIn,
-    fade_out: rightFadeOut,
-    keys: shiftedKeys,
-  })
-}
-
-function splitTextAt(doc: ReelDoc, id: string, playheadMs: Ms): EditResult {
-  const item = doc.texts.find((x) => x.id === id)
-  if (!item) return { ok: false, reason: "That text isn't in this reel." }
-  const t = Math.round(playheadMs)
-  if (t <= item.at || t >= item.at + item.dur) {
-    return { ok: false, reason: 'Move the playhead inside the selected item to split it.' }
-  }
-  const rightDur = item.at + item.dur - t
-  const leftRes = trimText(doc, id, 'end', t)
-  if (!leftRes.ok) return leftRes
-  const rightExit = Math.min(item.exit_dur, rightDur)
-  const rightEnter = Math.min(item.enter_dur, Math.max(0, rightDur - rightExit))
-  const { id: _ignored, ...rest } = item
-  return addText(leftRes.doc, {
-    ...rest,
-    at: t,
-    dur: rightDur,
-    enter_dur: rightEnter,
-    exit_dur: rightExit,
-  })
-}
-
-function splitAudioAt(doc: ReelDoc, id: string, playheadMs: Ms): EditResult {
-  const item = doc.audio.find((a) => a.id === id)
-  if (!item) return { ok: false, reason: "That sound isn't in this reel." }
-  const t = Math.round(playheadMs)
-  if (t <= item.at || t >= item.at + item.dur) {
-    return { ok: false, reason: 'Move the playhead inside the selected item to split it.' }
-  }
-  const offset = t - item.at
-  const rightDur = item.at + item.dur - t
-  const leftRes = trimAudio(doc, id, 'end', t)
-  if (!leftRes.ok) return leftRes
-  const rightFadeOut = Math.min(item.fade_out, rightDur)
-  const rightFadeIn = Math.min(item.fade_in, Math.max(0, rightDur - rightFadeOut))
-  const { id: _ignored, loop_offset: prevOffset, ...rest } = item
-  const nextOffset = item.loop ? (prevOffset ?? 0) + offset : 0
-  return addAudio(leftRes.doc, {
-    ...rest,
-    at: t,
-    in: item.loop ? item.in : item.in + offset,
-    ...(item.loop && nextOffset !== 0 ? { loop_offset: nextOffset } : {}),
-    dur: rightDur,
-    fade_in: rightFadeIn,
-    fade_out: rightFadeOut,
-  })
-}
-
 /** Splits the current selection (or the main part under `playheadMs` when nothing is selected). */
 export function splitSelectedAtPlayhead(
   doc: ReelDoc,
   selection: readonly SelectionItem[],
   playheadMs: Ms,
+  opts: ChainOpts = {},
 ): EditResult {
+  const chain = opts.chain !== false
   if (selection.length === 0) {
-    return splitSegment(doc, playheadMs)
+    return splitSegment(doc, playheadMs, { chain })
   }
   if (selection.length > 1) {
     return { ok: false, reason: 'Pick one item to split.' }
@@ -341,7 +286,7 @@ export function splitSelectedAtPlayhead(
       if (playheadMs <= start || playheadMs >= end) {
         return { ok: false, reason: 'Move inside the selected part to split it.' }
       }
-      return splitSegment(doc, playheadMs)
+      return splitSegment(doc, playheadMs, { chain })
     }
     case 'word': {
       const w = doc.captions?.words[item.index]
@@ -353,11 +298,11 @@ export function splitSelectedAtPlayhead(
       return splitCaptionWord(doc, item.index)
     }
     case 'overlay':
-      return splitOverlayAt(doc, item.id, playheadMs)
+      return coreSplitOverlay(doc, item.id, playheadMs)
     case 'text':
-      return splitTextAt(doc, item.id, playheadMs)
+      return coreSplitText(doc, item.id, playheadMs)
     case 'audio':
-      return splitAudioAt(doc, item.id, playheadMs)
+      return coreSplitAudio(doc, item.id, playheadMs, { chain })
     case 'transition':
     case 'zoom':
       return { ok: false, reason: 'Pick a part, caption word, or item to split.' }
@@ -369,6 +314,7 @@ export function duplicateSelected(
   doc: ReelDoc,
   selection: readonly SelectionItem[],
   ripple: boolean,
+  opts: ChainOpts = {},
 ): { res: EditResult; created: SelectionItem[] } {
   if (selection.length === 0) {
     return { res: { ok: false, reason: 'Pick an item to duplicate.' }, created: [] }
@@ -379,7 +325,7 @@ export function duplicateSelected(
   for (const item of selection) {
     if (item.kind === 'segment') {
       const beforeIds = new Set(cur.main.map((s) => s.id))
-      const res = duplicateSegment(cur, item.id, { ripple })
+      const res = duplicateSegment(cur, item.id, { ripple, chain: opts.chain !== false })
       if (!res.ok) return { res, created: [] }
       cur = res.doc
       const added = cur.main.find((s) => !beforeIds.has(s.id))
@@ -411,12 +357,23 @@ export function duplicateSelected(
       if (added) created.push({ kind: 'text', id: added.id })
     } else if (item.kind === 'audio') {
       const orig = cur.audio.find((a) => a.id === item.id)
+      // A part's copy already brings its sound.
+      if (
+        opts.chain !== false &&
+        orig?.link &&
+        selection.some((x) => x.kind === 'segment' && x.id === orig.link)
+      )
+        continue
       if (!orig)
         return { res: { ok: false, reason: "That sound isn't in this reel." }, created: [] }
       const { total } = layoutMain(cur.main)
-      const place = findNonOverlappingPlacement(cur.audio, orig, total)
+      const place = findNonOverlappingPlacement(
+        cur.audio.filter((a) => !a.voice === !orig.voice),
+        orig,
+        total,
+      )
       const beforeIds = new Set(cur.audio.map((a) => a.id))
-      const { id: _id, ...rest } = orig
+      const { id: _id, link: _link, ...rest } = orig
       const res = addAudio(cur, { ...rest, at: place.at, lane: place.lane })
       if (!res.ok) return { res, created: [] }
       cur = res.doc
@@ -436,8 +393,10 @@ export function deleteSelected(
   doc: ReelDoc,
   selection: readonly SelectionItem[],
   ripple: boolean,
+  opts: ChainOpts = {},
 ): EditResult {
   if (selection.length === 0) return { ok: false, reason: 'Pick an item to delete.' }
+  const chain = opts.chain !== false
 
   let cur = doc
   const wordIndices: number[] = []
@@ -460,12 +419,14 @@ export function deleteSelected(
 
   // Delete words and zooms using original indices before main-track ripples shift them.
   if (wordIndices.length > 0) {
+    if (isTrackLocked(cur, 'captions')) return { ok: false, reason: 'This track is locked.' }
     const res = deleteCaptionWords(cur, wordIndices, { cutVideo: false })
     if (!res.ok) return res
     cur = res.doc
   }
 
   if (zoomDrops.length > 0) {
+    if (isTrackLocked(cur, 'video')) return { ok: false, reason: 'This track is locked.' }
     zoomDrops.sort((a, b) => b.index - a.index)
     for (const z of zoomDrops) {
       const res = removeZoom(cur, z.segmentId, z.index)
@@ -475,27 +436,43 @@ export function deleteSelected(
   }
 
   for (const id of overlayIds) {
+    const o = cur.overlays.find((x) => x.id === id)
+    if (o && isTrackLocked(cur, `overlay:${o.lane}` as const)) {
+      return { ok: false, reason: 'This track is locked.' }
+    }
     const res = deleteOverlay(cur, id)
     if (!res.ok) return res
     cur = res.doc
   }
   for (const id of textIds) {
+    const t = cur.texts.find((x) => x.id === id)
+    if (t && isTrackLocked(cur, `text:${t.lane}` as const)) {
+      return { ok: false, reason: 'This track is locked.' }
+    }
     const res = deleteText(cur, id)
     if (!res.ok) return res
     cur = res.doc
   }
   for (const id of audioIds) {
+    const a = cur.audio.find((x) => x.id === id)
+    if (!a) continue
+    if (isTrackLocked(cur, a.voice ? 'sound' : (`audio:${a.lane}` as const))) {
+      return { ok: false, reason: 'This track is locked.' }
+    }
     const res = deleteAudio(cur, id)
     if (!res.ok) return res
     cur = res.doc
   }
   for (const segId of transitionSegIds) {
+    if (isTrackLocked(cur, 'video')) return { ok: false, reason: 'This track is locked.' }
     const res = setTransition(cur, segId, null, { ripple })
     if (!res.ok) return res
     cur = res.doc
   }
   for (const segId of segmentIds) {
-    const res = deleteSegment(cur, segId, { ripple })
+    if (!cur.main.some((s) => s.id === segId)) continue
+    if (isTrackLocked(cur, 'video')) return { ok: false, reason: 'This track is locked.' }
+    const res = deleteSegment(cur, segId, { ripple, chain })
     if (!res.ok) return res
     cur = res.doc
   }
@@ -508,6 +485,7 @@ export function moveItemByFrames(
   doc: ReelDoc,
   item: SelectionItem,
   frameDelta: number,
+  opts: ChainOpts = {},
 ): EditResult {
   const deltaMs = msAtFrame(Math.abs(frameDelta), doc.canvas.fps) * Math.sign(frameDelta)
   const { total } = layoutMain(doc.main)
@@ -517,7 +495,7 @@ export function moveItemByFrames(
       const idx = doc.main.findIndex((s) => s.id === item.id)
       if (idx === -1) return { ok: false, reason: "That part isn't in this reel." }
       const targetIdx = idx + Math.sign(frameDelta)
-      return moveSegment(doc, item.id, targetIdx)
+      return moveSegment(doc, item.id, targetIdx, { chain: opts.chain !== false })
     }
     case 'overlay': {
       const found = doc.overlays.find((o) => o.id === item.id)
@@ -535,7 +513,7 @@ export function moveItemByFrames(
       const found = doc.audio.find((a) => a.id === item.id)
       if (!found) return { ok: false, reason: "That sound isn't in this reel." }
       const at = Math.max(0, Math.min(Math.max(0, total - 1), found.at + deltaMs))
-      return moveAudio(doc, item.id, { at })
+      return moveAudio(doc, item.id, { at }, { chain: opts.chain !== false })
     }
     case 'word': {
       const words = doc.captions?.words
@@ -562,6 +540,7 @@ export function trimItemToPlayhead(
   edge: 'start' | 'end',
   playheadMs: Ms,
   ripple: boolean,
+  opts: ChainOpts = {},
 ): EditResult {
   const t = Math.round(playheadMs)
   switch (item.kind) {
@@ -572,14 +551,17 @@ export function trimItemToPlayhead(
       const { starts } = layoutMain(doc.main)
       const segStart = starts[idx]!
       const sourceMs = Math.round(seg.in + (t - segStart) * seg.speed)
-      return trimSegment(doc, item.id, edge === 'start' ? 'in' : 'out', sourceMs, { ripple })
+      return trimSegment(doc, item.id, edge === 'start' ? 'in' : 'out', sourceMs, {
+        ripple,
+        chain: opts.chain !== false,
+      })
     }
     case 'overlay':
       return trimOverlay(doc, item.id, edge, t)
     case 'text':
       return trimText(doc, item.id, edge, t)
     case 'audio':
-      return trimAudio(doc, item.id, edge, t)
+      return trimAudio(doc, item.id, edge, t, { ripple, chain: opts.chain !== false })
     case 'word': {
       const w = doc.captions?.words[item.index]
       if (!w) return { ok: false, reason: "That word isn't in the captions." }

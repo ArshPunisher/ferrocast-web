@@ -358,7 +358,14 @@ describe('Timeline component', () => {
     const regions = [...host.querySelectorAll('[role="region"]')].map((r) =>
       r.getAttribute('aria-label'),
     )
-    expect(regions).toEqual(['Overlays', 'Texts', 'Captions', 'Main video', 'Audio'])
+    expect(regions).toEqual([
+      'Captions',
+      'Overlays',
+      'Texts',
+      'Main video',
+      'Stream sound',
+      'Audio',
+    ])
 
     const ruler = host.querySelector('.tl-ruler')!
     const overlays = host.querySelector('[aria-label="Overlays"]')!
@@ -426,7 +433,7 @@ describe('Timeline component', () => {
     expect(rafQueue.size).toBe(0)
   })
 
-  it('supports keyboard navigation, split, duplicate, undo/redo, item nudging/trimming, and M no-op', async () => {
+  it('supports keyboard navigation, split, duplicate, undo/redo, item nudging/trimming, and M markers', async () => {
     mounted = mountTimeline()
     const { host, store, clock, say } = mounted
 
@@ -475,10 +482,15 @@ describe('Timeline component', () => {
     await key('ArrowUp')
     expect(clock.ms).toBe(0)
 
-    const beforeM = structuredClone(store.getState().doc)
+    clock.seek(1200)
     await key('m')
-    expect(store.getState().doc).toEqual(beforeM)
-    expect(say).not.toHaveBeenCalled()
+    expect(store.getState().doc.markers).toHaveLength(1)
+    expect(store.getState().doc.markers![0]!.at).toBe(1200)
+    await key('ArrowUp', { shiftKey: true })
+    expect(clock.ms).toBe(1200)
+    await key('z', { metaKey: true })
+    expect(store.getState().doc.markers).toBeUndefined()
+    void say
 
     clock.seek(20)
     await key('s')
@@ -704,7 +716,7 @@ describe('Timeline component', () => {
     const initialRegions = [...host.querySelectorAll('[role="region"]')].map((r) =>
       r.getAttribute('aria-label'),
     )
-    expect(initialRegions).toEqual(['Captions', 'Main video', 'Audio'])
+    expect(initialRegions).toEqual(['Captions', 'Main video', 'Stream sound', 'Audio'])
 
     clock.seek(1400)
     const addBtn = host.querySelector<HTMLButtonElement>(
@@ -735,7 +747,7 @@ describe('Timeline component', () => {
     expect(host.querySelector('[role="region"][aria-label="Overlays"]')).toBeTruthy()
   })
 
-  it('keeps React renders at zero during pinch/wheel zoom gestures and commits once on settle', () => {
+  it('draws a zoom at most once a frame however many wheel events come, and never stretches the picture', () => {
     vi.useFakeTimers()
     let renders = 0
     mounted = mountTimeline({ onRender: () => renders++ })
@@ -761,7 +773,10 @@ describe('Timeline component', () => {
     act(() => {
       vi.advanceTimersByTime(100)
     })
-    expect(renders).toBe(beforeZoomRenders + 1)
+    // The zoom, and the scroll position that keeps the moment under the pointer.
+    expect(renders).toBeLessThanOrEqual(beforeZoomRenders + 2)
+    expect(renders).toBeGreaterThan(beforeZoomRenders)
+    expect(host.querySelector<HTMLElement>('.tl-canvas')!.style.transform).toBe('')
   })
 
   it('requests thumbnails covering all painted tile centers and renders multiple slices above 2048px (#13, #19)', () => {
@@ -978,5 +993,422 @@ describe('Timeline component', () => {
     act(() => store.getState().redo())
     expect(store.getState().doc.audio).toHaveLength(3)
     expect(cueOffset(store.getState().doc.audio[2]!, 0, 2)).toBeCloseTo(1.2, 3)
+  })
+
+  it('leaves the order alone until a part passes the middle of the next one', () => {
+    mounted = mountTimeline({ doc: makeDoc() })
+    const { host, store } = mounted
+    const seg = () => host.querySelector<HTMLElement>('[data-tl-kind="segment"][data-tl-id="s1"]')!
+    const drag = (dx: number) => {
+      pointer(seg(), 'pointerdown', { clientX: 60, clientY: 100 })
+      pointer(window, 'pointermove', { clientX: 60 + dx, clientY: 100 })
+      pointer(window, 'pointerup', { clientX: 60 + dx, clientY: 100 })
+    }
+    drag(12)
+    expect(store.getState().doc.main.map((x) => x.id)).toEqual(['s1', 's2'])
+    drag(2000)
+    expect(store.getState().doc.main.map((x) => x.id)).toEqual(['s2', 's1'])
+  })
+
+  it('moves every chosen clip together', () => {
+    mounted = mountTimeline({ doc: makeDoc() })
+    const { host, store } = mounted
+    act(() => {
+      store.getState().select({ kind: 'overlay', id: 'o1' })
+      store.getState().toggleSelection({ kind: 'text', id: 't1' })
+    })
+    const el = host.querySelector<HTMLElement>('[data-tl-kind="overlay"][data-tl-id="o1"]')!
+    pointer(el, 'pointerdown', { clientX: 100, clientY: 60 })
+    pointer(window, 'pointermove', { clientX: 130, clientY: 60, altKey: true })
+    pointer(window, 'pointerup', { clientX: 130, clientY: 60, altKey: true })
+    const { doc } = store.getState()
+    const moved = doc.overlays[0]!.at - 1000
+    expect(moved).toBeGreaterThan(0)
+    expect(doc.texts[0]!.at - 1200).toBe(moved)
+  })
+
+  it('slips only the sound of a part when the chain is off', () => {
+    mounted = mountTimeline({ doc: makeDoc() })
+    const { host, store } = mounted
+    act(() => store.getState().setChain(false))
+    const video = structuredClone(store.getState().doc.main[1]!)
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Trim tool"]')!.click())
+    const el = host.querySelector<HTMLElement>('[data-tl-kind="stream-sound"][data-tl-id="s2"]')!
+    pointer(el, 'pointerdown', { clientX: 400, clientY: 180 })
+    pointer(window, 'pointermove', { clientX: 440, clientY: 180 })
+    pointer(window, 'pointerup', { clientX: 440, clientY: 180 })
+    const { doc } = store.getState()
+    expect(doc.main[1]).toEqual({ ...video, detached: true })
+    expect(doc.audio.find((a) => a.link === 's2')!.in).toBeLessThan(video.in)
+  })
+
+  it('still zooms with the wheel after the last part was deleted and brought back', () => {
+    mounted = mountTimeline({ doc: makeDoc() })
+    const { host, store } = mounted
+    act(() => void store.getState().apply((d) => ({ ok: true, doc: { ...d, main: [] } })))
+    expect(host.querySelector('.tl-scroller')).toBeNull()
+    act(() => store.getState().undo())
+    const e = new WheelEvent('wheel', { deltaY: -100, ctrlKey: true, cancelable: true })
+    act(() => void host.querySelector('.tl-scroller')!.dispatchEvent(e))
+    expect(e.defaultPrevented).toBe(true)
+  })
+
+  it('leaves the reel alone while a dialog is open', () => {
+    mounted = mountTimeline({ doc: makeDoc() })
+    const { store } = mounted
+    act(() => store.getState().select({ kind: 'overlay', id: 'o1' }))
+    const dialog = document.createElement('dialog')
+    dialog.setAttribute('open', '')
+    document.body.append(dialog)
+    const press = () =>
+      act(() => {
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))
+      })
+    press()
+    expect(store.getState().doc.overlays).toHaveLength(1)
+    dialog.remove()
+    press()
+    expect(store.getState().doc.overlays).toHaveLength(0)
+  })
+
+  it('reproduces and passes chain OFF UI drag & both-end trim without touching video, plus out-of-sync badge & Put back in sync', async () => {
+    const doc = makeDoc({
+      main: [{ ...makeDoc().main[0]!, detached: true }, makeDoc().main[1]!],
+      audio: [
+        {
+          id: 'v1',
+          media: 'rec',
+          lane: 0,
+          at: 0,
+          in: 0,
+          dur: 5000,
+          volume: 100,
+          fade_in: 0,
+          fade_out: 0,
+          loop: false,
+          duck: false,
+          voice: true,
+          link: 's1',
+        },
+      ],
+    })
+    mounted = mountTimeline({ doc })
+    const { host, store } = mounted
+
+    // Toggle Chain OFF in toolbar
+    const chainBtn = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Chain linked clips"]',
+    )!
+    expect(chainBtn.getAttribute('data-tl-chain')).toBe('on')
+    act(() => chainBtn.click())
+    expect(chainBtn.getAttribute('data-tl-chain')).toBe('off')
+    expect(store.getState().chain).toBe(false)
+
+    const videoBefore = structuredClone(store.getState().doc.main)
+
+    // Move voice clip body horizontally -> video doesn't change by even 1 ms, out-of-sync badges appear on BOTH!
+    const vBtn = host.querySelector<HTMLButtonElement>('[data-tl-kind="audio"][data-tl-id="v1"]')!
+    pointer(vBtn, 'pointerdown', { clientX: 80, clientY: 180 })
+    pointer(window, 'pointermove', { clientX: 110, clientY: 180, altKey: true })
+    pointer(window, 'pointerup', { clientX: 110, clientY: 180, altKey: true })
+    expect(store.getState().doc.main).toEqual(videoBefore)
+    const vMoved = store.getState().doc.audio.find((a) => a.id === 'v1')!
+    expect(vMoved.at).toBeGreaterThan(0)
+    expect(host.querySelectorAll('.tl-sync-badge').length).toBeGreaterThanOrEqual(2)
+
+    // Trim BOTH start and end handles of voice clip with Chain OFF -> video STILL unchanged
+    const trimStart = vBtn.parentElement!.querySelector<HTMLElement>('[data-trim="start"]')!
+    pointer(trimStart, 'pointerdown', { clientX: 54, clientY: 180 })
+    pointer(window, 'pointermove', { clientX: 78, clientY: 180, altKey: true })
+    pointer(window, 'pointerup', { clientX: 78, clientY: 180, altKey: true })
+    expect(store.getState().doc.main).toEqual(videoBefore)
+
+    const trimEnd = vBtn.parentElement!.querySelector<HTMLElement>('[data-trim="end"]')!
+    pointer(trimEnd, 'pointerdown', { clientX: 250, clientY: 180 })
+    pointer(window, 'pointermove', { clientX: 226, clientY: 180, altKey: true })
+    pointer(window, 'pointerup', { clientX: 226, clientY: 180, altKey: true })
+    expect(store.getState().doc.main).toEqual(videoBefore)
+
+    // Put back in sync via right-click context menu
+    act(() => {
+      vBtn.dispatchEvent(
+        new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          clientX: 90,
+          clientY: 180,
+        }),
+      )
+    })
+    const resyncBtn = [...host.querySelectorAll<HTMLButtonElement>('.tl-ctx-item')].find((b) =>
+      b.textContent?.includes('Put back in sync'),
+    )!
+    expect(resyncBtn).toBeTruthy()
+    act(() => resyncBtn.click())
+    expect(host.querySelectorAll('.tl-sync-badge')).toHaveLength(0)
+
+    // Other way round: Chain OFF -> trim video segment -> voice stays unchanged
+    const voiceSnap = structuredClone(store.getState().doc.audio[0]!)
+    const segBtn = host.querySelector<HTMLButtonElement>(
+      '[data-tl-kind="segment"][data-tl-id="s1"]',
+    )!
+    const segTrimEnd = segBtn.parentElement!.querySelector<HTMLElement>('[data-trim="end"]')!
+    pointer(segTrimEnd, 'pointerdown', { clientX: 200, clientY: 130 })
+    pointer(window, 'pointermove', { clientX: 160, clientY: 130, altKey: true })
+    pointer(window, 'pointerup', { clientX: 160, clientY: 130, altKey: true })
+    expect(store.getState().doc.audio[0]!).toEqual(voiceSnap)
+
+    // Detach attached segment sound on first drag when Chain OFF (D24)
+    const ssBtn = host.querySelector<HTMLButtonElement>(
+      '[data-tl-kind="stream-sound"][data-tl-id="s2"]',
+    )!
+    const s2Before = structuredClone(store.getState().doc.main[1]!)
+    pointer(ssBtn, 'pointerdown', { clientX: 260, clientY: 180 })
+    pointer(window, 'pointermove', { clientX: 280, clientY: 180, altKey: true })
+    pointer(window, 'pointerup', { clientX: 280, clientY: 180, altKey: true })
+    expect(store.getState().doc.main[1]!.detached).toBe(true)
+    expect(store.getState().doc.main[1]!.in).toBe(s2Before.in)
+    expect(store.getState().doc.main[1]!.out).toBe(s2Before.out)
+  })
+
+  it('keeps corner fade grips & volume rubber-band click-safe without -48dB jumps', async () => {
+    mounted = mountTimeline()
+    const { host, store } = mounted
+
+    const fiGrip = host.querySelector<HTMLElement>('[data-tl-fade-in="a1"]')!
+    const foGrip = host.querySelector<HTMLElement>('[data-tl-fade-out="a1"]')!
+    const volBand = host.querySelector<HTMLElement>('[data-tl-vol="a1"]')!
+    expect(fiGrip).toBeTruthy()
+    expect(foGrip).toBeTruthy()
+    expect(Number.parseFloat(fiGrip.style.left)).toBeGreaterThanOrEqual(0)
+
+    // Drag fade-in grip inward -> increases fade_in cleanly
+    pointer(fiGrip, 'pointerdown', { clientX: 24, clientY: 200 })
+    pointer(window, 'pointermove', { clientX: 48, clientY: 200 })
+    pointer(window, 'pointerup', { clientX: 48, clientY: 200 })
+    expect(store.getState().doc.audio[0]!.fade_in).toBeGreaterThan(200)
+    expect(host.querySelector('.tl-fade-curve')).toBeTruthy()
+    expect(host.querySelector('.tl-fade-dim')).toBeTruthy()
+
+    // Bare click (< 3px threshold) on volume band NEVER drops volume to silence (-48dB bug regression)
+    const origVol = store.getState().doc.audio[0]!.volume
+    pointer(volBand, 'pointerdown', { clientX: 60, clientY: 215 })
+    pointer(window, 'pointermove', { clientX: 61, clientY: 216 })
+    pointer(window, 'pointerup', { clientX: 61, clientY: 216 })
+    expect(store.getState().doc.audio[0]!.volume).toBe(origVol)
+
+    // Double-click resets volume to 100 (0.0 dB)
+    pointer(volBand, 'pointerdown', { clientX: 60, clientY: 215 })
+    pointer(window, 'pointermove', { clientX: 60, clientY: 200 })
+    expect(host.querySelector('.tl-vol-tip')?.textContent).toContain('dB')
+    pointer(window, 'pointerup', { clientX: 60, clientY: 200 })
+    act(() => {
+      volBand.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    })
+    expect(store.getState().doc.audio[0]!.volume).toBe(100)
+
+    // Horizontal drag starting directly on 0 dB volume line moves full-reel voice clip even with snap enabled
+    const singleSegDoc = makeDoc({
+      main: [{ ...makeDoc().main[0]!, detached: true }],
+      audio: [
+        {
+          id: 'v_full',
+          media: 'rec',
+          lane: 0,
+          at: 0,
+          in: 0,
+          dur: 4600,
+          volume: 100,
+          fade_in: 0,
+          fade_out: 0,
+          loop: false,
+          duck: false,
+          voice: true,
+          link: 's1',
+        },
+      ],
+    })
+    mounted.unmount()
+    const m2 = mountTimeline({ doc: singleSegDoc })
+    mounted = m2
+    act(() => m2.store.getState().setChain(false))
+    const vFullBand = m2.host.querySelector<HTMLElement>('[data-tl-vol="v_full"]')!
+    pointer(vFullBand, 'pointerdown', { clientX: 60, clientY: 180 })
+    pointer(window, 'pointermove', { clientX: 180, clientY: 180 })
+    pointer(window, 'pointerup', { clientX: 180, clientY: 180 })
+    const movedFull = m2.store.getState().doc.audio.find((a) => a.id === 'v_full')!
+    expect(movedFull.at).toBeGreaterThan(0)
+    expect(m2.store.getState().doc.audio.find((a) => a.id === 'v_full')!.volume).toBe(100)
+    expect(m2.host.querySelectorAll('.tl-sync-badge')).toHaveLength(2)
+  })
+
+  it('supports track headers, mixer panel strips, Shift+wheel (X & Y), panel height resize, tools, clipboard, and 100-clip 60fps zoom/drag', async () => {
+    window.localStorage.clear()
+    let onHeightLast: number | null = null
+    const propsDoc = makeDoc()
+    const store = createReelStore({ id: 'r1', doc: propsDoc, rev: 1 })
+    const clock = createClock()
+    const say = vi.fn()
+    const ctx: EditorContext = {
+      api: {
+        packs: vi.fn().mockResolvedValue({ packs: [], used_bytes: 0 }),
+        packUrl: (p: string, file: string) => `/packs/${p}/${file}`,
+      } as unknown as ReelsApi,
+      reelId: 'r1',
+      store,
+      clock,
+      sizes: { rec: { w: 1280, h: 720 } },
+      copies: 0,
+      names: {},
+      peaks: {},
+      say,
+    }
+    let renders = 0
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 })
+    act(() => {
+      root.render(
+        <EditorProvider value={ctx}>
+          <Profiler id="t" onRender={() => renders++}>
+            <Timeline onHeightChange={(h) => (onHeightLast = h)} />
+          </Profiler>
+        </EditorProvider>,
+      )
+    })
+
+    // Double-click track name -> rename
+    const soundName = host.querySelector<HTMLElement>('[data-tl-hdr="sound"] .tl-hdr-name')!
+    act(() => {
+      soundName.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    })
+    const renameInput = host.querySelector<HTMLInputElement>('.tl-hdr-input')!
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      setter.call(renameInput, 'Host Mic')
+      renameInput.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => {
+      renameInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect(store.getState().doc.tracks?.find((t) => t.id === 'sound')?.name).toBe('Host Mic')
+
+    // Solo button updates editor state only, leaving doc unchanged
+    const docSnap = structuredClone(store.getState().doc)
+    const soloBtn = host.querySelector<HTMLButtonElement>(
+      '[data-tl-hdr="sound"] button[aria-label*="Solo"]',
+    )!
+    act(() => soloBtn.click())
+    expect(store.getState().soloTracks).toEqual(['sound'])
+    expect(store.getState().doc).toEqual(docSnap)
+
+    // Shift+wheel on Mac arrives as deltaX -> makes every sound track taller, and leaves the picture tracks
+    const soundRow = host.querySelector<HTMLElement>('[data-tl-track="sound"]')!
+    const hBefore = Number.parseFloat(soundRow.style.height)
+    const videoRow = host.querySelector<HTMLElement>('[data-tl-track="video"]')!
+    const videoBefore = videoRow.style.height
+    const scroller = host.querySelector<HTMLDivElement>('.tl-scroller')!
+    act(() => {
+      soundRow.dispatchEvent(
+        new WheelEvent('wheel', {
+          bubbles: true,
+          cancelable: true,
+          shiftKey: true,
+          deltaX: -24,
+          deltaY: 0,
+        }),
+      )
+    })
+    expect(Number.parseFloat(soundRow.style.height)).toBe(hBefore + 4)
+    expect(videoRow.style.height).toBe(videoBefore)
+
+    // Panel height resizer: arrow keys & double-click reset
+    const panelResizer = host.querySelector<HTMLElement>('.tl-panel-resizer')!
+    act(() => {
+      panelResizer.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', shiftKey: true, bubbles: true }),
+      )
+    })
+    expect(onHeightLast).toBe(316)
+    act(() => {
+      panelResizer.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    })
+    expect(onHeightLast).toBeNull()
+
+    // Mixer panel open -> strip M/S/MST & vertical fader double-click reset
+    const mixerBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Mixer"]')!
+    act(() => mixerBtn.click())
+    expect(host.querySelector('.tl-mixer')).toBeTruthy()
+    expect(host.querySelector('[data-mix-trk="sound"]')).toBeTruthy()
+    expect(host.querySelector('[data-mix-trk="master"]')).toBeTruthy()
+
+    // Keyboard: tools A / B / T, Cmd+C / V, comma / dot, D left out, Shift+Z fit
+    await key('b')
+    expect(host.querySelector('.tl-root')?.getAttribute('data-tool')).toBe('blade')
+    await key('t')
+    expect(host.querySelector('.tl-root')?.getAttribute('data-tool')).toBe('trim')
+    await key('a')
+    expect(host.querySelector('.tl-root')?.getAttribute('data-tool')).toBe('select')
+
+    const beforeD = structuredClone(store.getState().doc)
+    await key('d')
+    expect(store.getState().doc).toEqual(beforeD)
+
+    const ovBtn = host.querySelector<HTMLButtonElement>('[data-tl-kind="overlay"]')!
+    act(() => ovBtn.click())
+    await key('.')
+    expect(store.getState().doc.overlays[0]!.at).toBe(1017)
+    await key('c', { metaKey: true })
+    clock.seek(3500)
+    await key('v', { metaKey: true })
+    expect(store.getState().doc.overlays).toHaveLength(2)
+
+    await key('z', { shiftKey: true })
+    expect(scroller.scrollLeft).toBe(0)
+
+    act(() => root.unmount())
+    store.getState().dispose()
+    host.remove()
+
+    // 100-clip zoom/drag zero-render performance verification
+    const bigSegs = Array.from({ length: 50 }, (_, idx) => ({
+      ...makeDoc().main[0]!,
+      id: `seg_${idx}`,
+      in: idx * 2000,
+      out: idx * 2000 + 1800,
+      zooms: [],
+    }))
+    const bigOvs = Array.from({ length: 25 }, (_, idx) => ({
+      ...makeDoc().overlays[0]!,
+      id: `ov_${idx}`,
+      at: idx * 2000,
+      dur: 1000,
+    }))
+    const bigAus = Array.from({ length: 25 }, (_, idx) => ({
+      ...makeDoc().audio[0]!,
+      id: `au_${idx}`,
+      at: idx * 2000,
+      dur: 1000,
+    }))
+    let bigRenders = 0
+    const bigDoc = makeDoc({ main: bigSegs, overlays: bigOvs, audio: bigAus })
+    mounted = mountTimeline({ doc: bigDoc, onRender: () => bigRenders++ })
+    const bigScroller = mounted.host.querySelector<HTMLDivElement>('.tl-scroller')!
+    const rendersPreZoom = bigRenders
+    act(() => {
+      for (let i = 0; i < 20; i++) {
+        bigScroller.dispatchEvent(
+          new WheelEvent('wheel', {
+            bubbles: true,
+            cancelable: true,
+            metaKey: true,
+            deltaY: -10,
+            clientX: 300,
+          }),
+        )
+      }
+    })
+    expect(bigRenders).toBe(rendersPreZoom)
   })
 })

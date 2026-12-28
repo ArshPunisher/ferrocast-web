@@ -2,7 +2,7 @@
 // exactly (CSS line boxes follow other font metrics than libass does). Text is only ever set
 // through `textContent`.
 
-import type { Captions, ReelDoc, TextItem, TextStyle } from '@ferrocast/api'
+import type { Captions, ReelDoc, TextItem, TextStyle, TrackId } from '@ferrocast/api'
 import type { CaptionLine, VisibleItems } from '../core/time'
 import type { Fonts, LoadedFont } from './fonts'
 import { baseline, cssSize, isJoined, isRtl, textLines, textMotion, wordLefts } from './textlayout'
@@ -101,14 +101,16 @@ export class TextLayer {
   update(doc: ReelDoc, visible: VisibleItems, t: number) {
     const box = `0 0 ${doc.canvas.w} ${doc.canvas.h}`
     if (this.svg.getAttribute('viewBox') !== box) this.svg.setAttribute('viewBox', box)
+    const hidden = new Set((doc.tracks ?? []).filter((tr) => tr.hidden).map((tr) => tr.id))
     const shown = new Map<string, SVGGElement>()
     for (const { item, localMs } of [...visible.texts].sort((a, b) => a.item.lane - b.item.lane)) {
+      if (hidden.has(`text:${item.lane}` as TrackId)) continue
       const key = `text:${item.id}`
       shown.set(key, this.title(key, item, localMs, doc.canvas))
     }
     // Captions lie over every title, as in the export.
     const captions = doc.captions
-    if (captions?.on && visible.captionLine)
+    if (captions?.on && visible.captionLine && !hidden.has('captions'))
       shown.set('captions', this.caption(captions, visible.captionLine, t))
     for (const [key, node] of this.nodes)
       if (!shown.has(key)) {
