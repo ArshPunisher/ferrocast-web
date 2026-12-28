@@ -139,7 +139,7 @@ export function whatYouGet(item: StoreItem): GetTile[] {
     if (t.content.scenes.some((s) => s.layers.some((l) => l.kind === 'chat')))
       tiles.push({ icon: 'chat', title: 'Chat box', note: 'Matches the theme' })
     if (vertical)
-      tiles.push({ icon: 'vertical', title: 'Vertical too', note: 'For Shorts and TikTok' })
+      tiles.push({ icon: 'vertical', title: 'Vertical too', note: 'For Shorts and Reels' })
   } else if (item.kind === 'theme') {
     const sceneKeys = shotsFor(assets, 'landscape')
       .filter((s) => s.key !== 'alert')
@@ -164,7 +164,7 @@ export function whatYouGet(item: StoreItem): GetTile[] {
       })
     }
     if (vertical)
-      tiles.push({ icon: 'vertical', title: 'Vertical too', note: 'For Shorts and TikTok' })
+      tiles.push({ icon: 'vertical', title: 'Vertical too', note: 'For Shorts and Reels' })
   } else if (d?.kind === 'alert') {
     const events = Object.keys((d as AlertLike).content.events).map(
       (e) => EVENT_LABEL[e as EventKey] ?? e,
@@ -175,7 +175,7 @@ export function whatYouGet(item: StoreItem): GetTile[] {
       note: events.length ? listWords(events) : 'Matches your stream',
     })
     if (vertical)
-      tiles.push({ icon: 'vertical', title: 'Vertical too', note: 'For Shorts and TikTok' })
+      tiles.push({ icon: 'vertical', title: 'Vertical too', note: 'For Shorts and Reels' })
   } else if (item.kind === 'alert') {
     const events = item.alert_events.map((e) => EVENT_LABEL[e as EventKey] ?? e)
     tiles.push({
@@ -184,7 +184,7 @@ export function whatYouGet(item: StoreItem): GetTile[] {
       note: events.length ? listWords(events) : 'Follow, sub, tip and more',
     })
     if (vertical)
-      tiles.push({ icon: 'vertical', title: 'Vertical too', note: 'For Shorts and TikTok' })
+      tiles.push({ icon: 'vertical', title: 'Vertical too', note: 'For Shorts and Reels' })
   } else if (item.kind === 'widget') {
     tiles.push({ icon: 'widget', title: 'Widget', note: 'Drop it into any scene' })
   } else if (item.kind === 'overlay') {

@@ -437,7 +437,7 @@ export class DemoClips {
         422,
         'youtube_not_connected',
         "YouTube isn't connected.",
-        'Open Settings, Accounts, and connect YouTube.',
+        'Open Settings, Platforms, and connect YouTube.',
       )
     if (b.shorts) {
       if ((e.probe.height ?? 0) < (e.probe.width ?? 0))

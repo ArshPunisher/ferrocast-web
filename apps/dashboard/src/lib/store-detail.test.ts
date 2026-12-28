@@ -185,7 +185,7 @@ describe('What you get', () => {
     expect(themeTiles).toEqual([
       { icon: 'scenes', title: '5 scenes', note: 'Start, game' },
       { icon: 'alerts', title: 'Alerts', note: 'Follow and Tip' },
-      { icon: 'vertical', title: 'Vertical too', note: 'For Shorts and TikTok' },
+      { icon: 'vertical', title: 'Vertical too', note: 'For Shorts and Reels' },
     ])
 
     const slimAlert = item({
@@ -202,7 +202,7 @@ describe('What you get', () => {
     })
     expect(whatYouGet(slimAlert)).toEqual([
       { icon: 'alerts', title: 'Alerts', note: 'Follow and Sub' },
-      { icon: 'vertical', title: 'Vertical too', note: 'For Shorts and TikTok' },
+      { icon: 'vertical', title: 'Vertical too', note: 'For Shorts and Reels' },
     ])
   })
 

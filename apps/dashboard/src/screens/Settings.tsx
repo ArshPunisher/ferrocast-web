@@ -501,7 +501,7 @@ function Tts({ currency }: { currency?: string | undefined }) {
                       hint={
                         (currency ?? t.currency)
                           ? `In ${currency ?? t.currency} (set in Going live).`
-                          : 'In your main currency (Appearance).'
+                          : 'In your main currency (Going live).'
                       }
                     >
                       {(p) => (

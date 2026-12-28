@@ -9,7 +9,7 @@ const panel = (page: Page, name: string) =>
   page.locator('section').filter({ has: page.getByRole('heading', { name, exact: true }) })
 
 test.describe('more platforms', () => {
-  test('Facebook can be connected from Settings, Accounts', async ({ page }) => {
+  test('Facebook can be connected from Settings, Platforms', async ({ page }) => {
     await open(page, 'settings')
     const row = page
       .getByRole('listitem')

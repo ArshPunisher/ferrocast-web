@@ -1259,7 +1259,7 @@ export class DemoStore implements DemoFeature {
         409,
         'store_needs_newer_app',
         `${item.title} needs Ferrocast ${item.min_app_version} or later. This is Ferrocast ${this.host.appVersion()}.`,
-        'Update Ferrocast in Settings > Updates, then try again.',
+        'Update Ferrocast in Settings › Start and updates, then try again.',
       )
     }
     const existing = this.installs.get(id) ?? null

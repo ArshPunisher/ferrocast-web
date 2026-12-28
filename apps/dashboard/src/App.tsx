@@ -223,7 +223,7 @@ export function App() {
         kind: 'failed',
         error: null,
         message: 'Link this browser to Ferrocast',
-        hint: 'In the Ferrocast app, open Settings → Advanced → “Make a link”, then open that link here. Links work once and last 2 minutes.',
+        hint: 'In the Ferrocast app, open Settings → Other devices → “Make a link”, then open that link here. Links work once and last 2 minutes.',
       })
       return
     }

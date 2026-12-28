@@ -135,7 +135,7 @@ export class DemoSchedule implements DemoFeature {
     if (!this.connected(p))
       return {
         platform: p,
-        note: `Connect ${LABEL[p]} in Settings, Accounts to schedule it there. You’ll still get a reminder.`,
+        note: `Connect ${LABEL[p]} in Settings, Platforms to schedule it there. You’ll still get a reminder.`,
       }
     if (p === 'youtube' || p === 'facebook')
       return {

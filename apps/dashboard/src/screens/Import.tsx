@@ -342,7 +342,7 @@ export function Import({
         href={href({ name: 'settings', section: 'data' })}
         className="mb-3 inline-flex items-center gap-1.5 rounded-control text-[14.5px] font-medium text-text-3 hover:text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
       >
-        <ArrowLeft size={14} aria-hidden="true" /> Your data
+        <ArrowLeft size={14} aria-hidden="true" /> Backups and data
       </a>
       <PageHeader
         title="Bring your setup"
@@ -572,7 +572,7 @@ export function Import({
                 )}
                 {error && <ErrorNote error={error} />}
                 <p className="text-[14.5px] text-text-3">
-                  A backup is taken first. Undo it in Settings → Your data.
+                  A backup is taken first. Undo it in Settings → Backups and data.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button
@@ -639,7 +639,7 @@ function Report({
         <Badge>{SOURCE_LABEL[report.source]}</Badge>
       </div>
       <p className="mt-1 text-[14.5px] text-text-3">
-        A backup was taken first. Undo it in Settings → Your data.
+        A backup was taken first. Undo it in Settings → Backups and data.
       </p>
       <ul className="mt-4 flex flex-col divide-y divide-line">
         {report.sections.map((s) => (

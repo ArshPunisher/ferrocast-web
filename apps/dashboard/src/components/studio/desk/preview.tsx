@@ -1552,7 +1552,7 @@ function VerticalToggle() {
       title={
         on
           ? 'Turn the vertical picture off (its scenes are kept)'
-          : 'A vertical picture for Shorts, TikTok and Reels'
+          : 'A vertical picture for Shorts and Reels'
       }
       className={cx(
         'gap-1.5',

@@ -2139,7 +2139,7 @@ export class DemoEngine {
           409,
           'live',
           'You’re live, so the update waits until the stream ends.',
-          'Update after your stream, or turn off Never update while I’m live in Settings › Updates.',
+          'Update after your stream, or turn off Never update while I’m live in Settings › Start and updates.',
         )
       this.takeBackup('before-update')
       this.demoDownload()
@@ -3100,7 +3100,7 @@ export class DemoEngine {
         422,
         'not_connected',
         failed.map((f) => f.reason).join(' '),
-        'Connect it in Settings → Accounts.',
+        'Connect it in Settings → Platforms.',
       )
     return { sent, failed }
   }

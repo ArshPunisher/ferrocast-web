@@ -1466,7 +1466,7 @@ export function PlatformsQualityModal({
                           />
                           <span>
                             {selectedDest.blocked ??
-                              `Connect ${selectedDest.name} in Settings, Accounts to stream there.`}{' '}
+                              `Connect ${selectedDest.name} in Settings, Platforms to stream there.`}{' '}
                             {!selectedDest.connected && selectedDest.kind !== 'custom' && (
                               <a
                                 href="#/settings/accounts"

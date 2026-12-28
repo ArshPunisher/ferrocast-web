@@ -455,9 +455,9 @@ export class DemoStudio {
         connected,
         can_edit: connected && !old,
         needs: !connected
-          ? `Connect ${label(p)} in Settings, Accounts.`
+          ? `Connect ${label(p)} in Settings, Platforms.`
           : old
-            ? `Reconnect ${label(p)} in Settings, Accounts so Ferrocast can change your stream info.`
+            ? `Reconnect ${label(p)} in Settings, Platforms so Ferrocast can change your stream info.`
             : null,
         supports: {
           title: true,
@@ -490,7 +490,7 @@ export class DemoStudio {
         error: {
           code: 'not_connected',
           message: `${label(p)} isn't connected.`,
-          hint: 'Connect it in Settings, Accounts.',
+          hint: 'Connect it in Settings, Platforms.',
         },
       }
     if (p === 'kick' && this.kickNeedsReconnect)
@@ -502,7 +502,7 @@ export class DemoStudio {
         error: {
           code: 'reconnect_needed',
           message: 'Kick needs a permission it didn’t get when you connected.',
-          hint: 'Reconnect it in Settings, Accounts, then try again.',
+          hint: 'Reconnect it in Settings, Platforms, then try again.',
         },
       }
     const applied = (
@@ -545,7 +545,7 @@ export class DemoStudio {
         422,
         'no_platforms',
         'No platform is connected, so there’s nowhere to send this.',
-        'Connect Twitch, YouTube or Kick in Settings, Accounts.',
+        'Connect Twitch, YouTube or Kick in Settings, Platforms.',
       )
     const results = targets.map((p) => this.result(p, streamInfoFor(clean, p)))
     const ok = results.filter((r) => r.ok).length

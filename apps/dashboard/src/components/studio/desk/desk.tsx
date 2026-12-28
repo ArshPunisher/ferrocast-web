@@ -1289,17 +1289,22 @@ export function ControlBar({
               : 'Replay buffer on: it keeps the last seconds.',
           }),
       },
-      {
-        label: 'Virtual camera',
-        icon: VideoCamera,
-        checked: camOn,
-        onSelect: () =>
-          void run('virtualcam', () => api.virtualCamera(!camOn), {
-            success: camOn
-              ? 'Virtual camera off.'
-              : 'Virtual camera on: pick "Ferrocast Camera" in your call app.',
-          }),
-      },
+      // A Mac app can't add a camera without Apple's signed extension, which Ferrocast doesn't have.
+      ...(inDesktopApp() && os === 'mac'
+        ? []
+        : [
+            {
+              label: 'Virtual camera',
+              icon: VideoCamera,
+              checked: camOn,
+              onSelect: () =>
+                void run('virtualcam', () => api.virtualCamera(!camOn), {
+                  success: camOn
+                    ? 'Virtual camera off.'
+                    : 'Virtual camera on: pick "Ferrocast Camera" in your call app.',
+                }),
+            },
+          ]),
       // Windows 11: the camera in every app (Windows Camera, new Teams…), not only those that
       // read DirectShow cameras. Windows asks for permission once.
       ...(camSetup.data?.every_app_possible
@@ -1383,8 +1388,8 @@ export function ControlBar({
             <ProducerSeat className={TOOL} />
             <button
               type="button"
-              aria-label="Replay buffer, virtual camera and NDI"
-              title="Replay buffer, virtual camera and NDI"
+              aria-label="More outputs"
+              title="More outputs"
               aria-pressed={replayOn || camOn || ndiOn}
               className={cx(
                 TOOL,
