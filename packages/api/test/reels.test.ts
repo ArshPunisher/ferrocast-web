@@ -5,11 +5,9 @@ import { FerroClient } from '../src/client'
 import { DemoEngine, DEMO_TOKEN } from '../src/demo'
 import { layoutMain, reelsApi, segmentLen, type ReelDoc } from '../src/reels'
 
-// The engine's Rust types read the same file (crates/engine/src/reels/doc.rs), so the two can't
-// drift. The engine repo sits beside this one; without it there is nothing to compare.
-const path = fileURLToPath(
-  new URL('../../../../ferrocast/docs/plan/reels-fixtures/full.json', import.meta.url),
-)
+// The engine's Rust types read the same files (crates/engine/src/reels/doc.rs). These are copies,
+// so the tests also run where the engine repo isn't beside this one; where it is, they must match.
+const path = fileURLToPath(new URL('./reels-fixtures/full.json', import.meta.url))
 
 describe.skipIf(!existsSync(path))('the shared reel fixture', () => {
   it('lays the main track out as the engine does', () => {
@@ -68,3 +66,16 @@ describe('Reels in the demo', () => {
     await expect(api.export(r.id, { height: 1280 })).resolves.toMatchObject({ kind: 'export' })
   })
 })
+
+const engine = fileURLToPath(
+  new URL('../../../../ferrocast/docs/plan/reels-fixtures/', import.meta.url),
+)
+it.skipIf(!existsSync(engine)).each(['full.json', 'layouts.json', 'tracks.json'])(
+  "%s is the engine's own fixture",
+  (name) => {
+    const here = fileURLToPath(new URL(`./reels-fixtures/${name}`, import.meta.url))
+    expect(JSON.parse(readFileSync(here, 'utf8'))).toEqual(
+      JSON.parse(readFileSync(engine + name, 'utf8')),
+    )
+  },
+)

@@ -14,11 +14,11 @@ import {
 
 const fixturePath = resolve(
   __dirname,
-  '../../../../../../../ferrocast/docs/plan/reels-fixtures/full.json',
+  '../../../../../../packages/api/test/reels-fixtures/full.json',
 )
 const tracksFixturePath = resolve(
   __dirname,
-  '../../../../../../../ferrocast/docs/plan/reels-fixtures/tracks.json',
+  '../../../../../../packages/api/test/reels-fixtures/tracks.json',
 )
 
 function loadFixture(): ReelDoc {

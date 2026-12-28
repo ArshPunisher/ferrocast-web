@@ -31,7 +31,7 @@ import { validateReelDoc } from './validate'
 
 const fixturePath = resolve(
   __dirname,
-  '../../../../../../../ferrocast/docs/plan/reels-fixtures/full.json',
+  '../../../../../../packages/api/test/reels-fixtures/full.json',
 )
 const hasFixture = existsSync(fixturePath)
 const load = (): ReelDoc => JSON.parse(readFileSync(fixturePath, 'utf8')) as ReelDoc

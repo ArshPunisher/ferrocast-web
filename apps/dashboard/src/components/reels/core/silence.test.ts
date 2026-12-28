@@ -7,7 +7,7 @@ import { validateReelDoc } from './validate'
 
 const fixturePath = resolve(
   __dirname,
-  '../../../../../../../ferrocast/docs/plan/reels-fixtures/full.json',
+  '../../../../../../packages/api/test/reels-fixtures/full.json',
 )
 
 function loadFixture(): ReelDoc {
