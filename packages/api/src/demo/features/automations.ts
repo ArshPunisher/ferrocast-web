@@ -2,7 +2,7 @@
 // Test button that only says it ran. Starts with one rule so the page has something to show.
 
 import type { Rule } from '../../automations'
-import { MAX_RULES, MAX_STEPS } from '../../automations'
+import { MAX_RULES, MAX_STEPS, OOPS_COOLDOWN_S } from '../../automations'
 import { HttpError } from '../http-error'
 import { NOT_MINE, clone, type Routed } from './host'
 
@@ -27,7 +27,7 @@ const WHENS = [
   'scene',
   'every',
 ]
-const STEPS = ['scene', 'show', 'hide', 'filter', 'save_replay', 'record', 'chat', 'wait']
+const STEPS = ['scene', 'show', 'hide', 'filter', 'save_replay', 'oops', 'record', 'chat', 'wait']
 
 function bad(message: string): HttpError {
   return new HttpError(422, 'automation_invalid', message, 'Fix the rule and save again.')
@@ -67,6 +67,14 @@ export function checkRules(body: unknown): Rule[] {
     const then = Array.isArray(r.then) ? (r.then as Record<string, unknown>[]) : []
     if (then.length === 0) throw bad(`"${name}" has nothing to do: add a step.`)
     if (then.length > MAX_STEPS) throw bad(`"${name}": up to ${MAX_STEPS} steps.`)
+    if (then.some((s) => s?.type === 'oops')) {
+      if (w.type !== 'chat' || w.anyone)
+        throw bad(`"${name}": Oops needs a chat command only you and your moderators can use.`)
+      if (cd < OOPS_COOLDOWN_S)
+        throw bad(`"${name}": Oops can run once in ${OOPS_COOLDOWN_S} seconds or more.`)
+      if (then.filter((s) => s?.type === 'oops').length > 1)
+        throw bad(`"${name}": Oops fits in a rule once.`)
+    }
     for (const s of then) {
       if (!STEPS.includes(str(s?.type))) throw new HttpError(400, 'invalid', 'An unknown step.')
       if (s.type === 'scene') text('A scene', s.name)

@@ -8,6 +8,7 @@ import { ArrowDown, ArrowUp, PencilSimple, Play, Plus, Trash, X } from '@phospho
 import {
   MAX_RULES,
   MAX_STEPS,
+  OOPS_COOLDOWN_S,
   automationsApi,
   describeError,
   studioEngineApi,
@@ -53,6 +54,7 @@ export const STEP_LABEL: Record<Step['type'], string> = {
   hide: 'Hide a source',
   filter: 'Filter on or off',
   save_replay: 'Save the replay',
+  oops: 'Oops',
   record: 'Recording on or off',
   chat: 'Say in chat',
   wait: 'Wait',
@@ -77,6 +79,7 @@ const STEP_DEFAULT: { [K in Step['type']]: Extract<Step, { type: K }> } = {
   hide: { type: 'hide', scene: '', source: '' },
   filter: { type: 'filter', source: '', filter: '', on: true },
   save_replay: { type: 'save_replay' },
+  oops: { type: 'oops' },
   record: { type: 'record', on: true },
   chat: { type: 'chat', text: '' },
   wait: { type: 'wait', seconds: 5 },
@@ -89,6 +92,7 @@ const STEP_HAS_FIELDS: Record<Step['type'], boolean> = {
   hide: true,
   filter: true,
   save_replay: false,
+  oops: false,
   record: true,
   chat: true,
   wait: true,
@@ -134,6 +138,11 @@ export function stepWords(s: Step): string {
   }
 }
 
+/** Oops cuts the stream, so no viewer may set it off: only a chat command for mods. */
+function oopsAllowed(w: When): boolean {
+  return w.type === 'chat' && !w.anyone
+}
+
 /** What's missing before a rule can be saved (the PC checks the same), or null. */
 export function ruleProblem(r: Rule): string | null {
   if (!r.name.trim()) return 'Give it a name.'
@@ -143,6 +152,12 @@ export function ruleProblem(r: Rule): string | null {
   if (w.type === 'every' && w.minutes < 1) return 'Every 1 minute at least.'
   if (r.cooldown_s < 3) return 'Wait 3 seconds at least before it runs again.'
   if (r.then.length === 0) return 'Add a step.'
+  if (r.then.some((s) => s.type === 'oops')) {
+    if (!oopsAllowed(w)) return 'Oops needs a chat command for mods only.'
+    if (r.then.filter((s) => s.type === 'oops').length > 1) return 'Oops fits in a rule once.'
+    if (r.cooldown_s < OOPS_COOLDOWN_S)
+      return `Wait ${OOPS_COOLDOWN_S} seconds at least before Oops runs again.`
+  }
   for (const s of r.then) {
     if (s.type === 'scene' && !s.name.trim()) return 'Pick a scene for each step.'
     if ((s.type === 'show' || s.type === 'hide') && (!s.scene.trim() || !s.source.trim()))
@@ -541,16 +556,24 @@ export function RuleEditor({
                   <Select
                     aria-label={`Step ${i + 1}`}
                     value={s.type}
-                    onChange={(e) =>
-                      setStep(i, { ...STEP_DEFAULT[e.target.value as Step['type']] })
-                    }
+                    onChange={(e) => {
+                      const step = { ...STEP_DEFAULT[e.target.value as Step['type']] }
+                      setStep(i, step)
+                      if (step.type === 'oops')
+                        setR((x) => ({
+                          ...x,
+                          cooldown_s: Math.max(OOPS_COOLDOWN_S, x.cooldown_s),
+                        }))
+                    }}
                     className="mr-1 h-9 flex-1 text-[14.5px]"
                   >
-                    {(Object.keys(STEP_LABEL) as Step['type'][]).map((k) => (
-                      <option key={k} value={k}>
-                        {STEP_LABEL[k]}
-                      </option>
-                    ))}
+                    {(Object.keys(STEP_LABEL) as Step['type'][])
+                      .filter((k) => k !== 'oops' || s.type === 'oops' || oopsAllowed(r.when))
+                      .map((k) => (
+                        <option key={k} value={k}>
+                          {STEP_LABEL[k]}
+                        </option>
+                      ))}
                   </Select>
                   <IconButton
                     size="sm"
