@@ -315,7 +315,7 @@ export const SMALL: SmallFeature[] = [
     group: 'chat',
     icon: 'house-line',
     name: 'Your data stays yours',
-    one: 'Your chat, events and keys stay on your PC. A crash report goes only if you say yes.',
+    one: 'Your chat, events and keys stay on your PC. Reports go only if you say yes.',
   },
 ]
 
@@ -331,7 +331,7 @@ export const WHY: { icon: string; big: string; small: string }[] = [
   {
     icon: 'lock-key',
     big: 'On your PC',
-    small: 'Your keys and chat stay on it. A crash report goes only if you say yes.',
+    small: 'Your keys and chat stay on it. Reports go only if you say yes.',
   },
   {
     icon: 'plugs-connected',

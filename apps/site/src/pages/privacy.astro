@@ -37,6 +37,11 @@ import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
       <a href="#crash-reports">What one holds and how long we keep it</a>.
     </li>
     <li>
+      Stream reports are off unless you say yes. They tell us how a stream ran, such as dropped
+      frames, and never who you are or what you streamed.{' '}
+      <a href="#stream-reports">What a stream report holds</a>.
+    </li>
+    <li>
       Everything we keep is encrypted in transit and at rest.{' '}
       <a href="#protection">How we protect your data</a>.
     </li>
@@ -53,8 +58,14 @@ import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
   <p>
     The app runs on your computer. Everything it stores (settings, overlays, alert rules, media,
     commands, the event log, viewer notes and tip history) is saved in a database on your own disk.
-    We cannot see it, apart from a <a href="#crash-reports">crash report</a> you choose to send. You
-    can export it or delete it at any time.
+    We cannot see it, apart from a <a href="#crash-reports">crash report</a> or{' '}
+    <a href="#stream-reports">stream reports</a> you choose to send. You can export it or delete it
+    at any time.
+  </p>
+  <p>
+    <strong>Sponsors</strong> you add stay on your computer too: their names and pictures, when each
+    one was shown, and how many viewers the platform reported at that time. The report is a file the
+    app makes on your computer. We never receive it, and it goes only to people you send it to.
   </p>
   <p>
     When you connect Twitch, YouTube or Kick, you sign in on the platform’s own website. The access
@@ -111,8 +122,8 @@ import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
     </li>
   </ul>
   <p>
-    It also receives <a href="#crash-reports">crash reports</a>, but only the ones you choose to
-    send.
+    It also receives <a href="#crash-reports">crash reports</a> and{' '}
+    <a href="#stream-reports">stream reports</a>, but only if you choose to send them.
   </p>
   <p>
     The relay runs on Oracle Cloud in Mumbai, India (region ap-mumbai-1), so the data it keeps is
@@ -158,14 +169,54 @@ import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
       30 days after it is deleted. The reports themselves are not in our backups.
     </li>
     <li>
-      <strong>Turn it off:</strong> in Settings → Privacy, set “Send crash reports” to Never. Then
-      nothing is sent and Ferrocast does not ask. Ask is the default.
+      <strong>Turn it off:</strong> in Settings → Backups and data, set “Send crash reports” to
+      Never. Then nothing is sent and Ferrocast does not ask. Ask is the default.
     </li>
   </ul>
   <p>
     You can also save a support report to a file in Settings → Advanced and send it to us yourself,
     or not at all. That file stays on your PC unless you send it yourself.
   </p>
+
+  <h2 id="stream-reports">Stream reports</h2>
+  <p>
+    After your first stream, Ferrocast asks once whether you want to share how your streams run.
+    Nothing is sent unless you say yes. You can read the exact report first, under “See what’s
+    sent”. If you say yes, one small report is sent after each stream.
+  </p>
+  <ul>
+    <li>
+      <strong>What is in one:</strong> your app version, operating system, chip type, number of
+      processor cores, memory size and graphics card; how long the stream was, to the nearest 5
+      minutes; which platforms it went to (Twitch, YouTube, Kick or “custom”); picture size, frame
+      rate and encoder; dropped, late and skipped frames; reconnects; how hard your computer worked;
+      and error codes from a fixed list.
+    </li>
+    <li>
+      <strong>What is never in one:</strong> your name, channel, stream title, chat, viewers, scene
+      names, stream keys, server addresses, email, IP address, files or the time you streamed.
+    </li>
+    <li>
+      <strong>How it is labelled:</strong> with a random number made on your computer for these
+      reports only. We keep only a scrambled form of it, which lets us count people and delete your
+      reports. The account id and IP address that every request to our relay has are not stored with
+      the report. They can be in the relay’s short technical logs for up to 14 days.
+    </li>
+    <li>
+      <strong>Where it goes:</strong> to ClearCraft Labs’ Ferrocast server (our relay), and only
+      ClearCraft Labs can read it. We never sell it or use it for ads.
+    </li>
+    <li>
+      <strong>How long:</strong> each report is deleted after 90 days. Daily totals, such as how
+      many streams used a version, are kept and do not point to anyone. Our encrypted backups can
+      hold a deleted report for up to 30 days more.
+    </li>
+    <li>
+      <strong>Turn it off:</strong> in Settings → Backups and data, switch off “Share how streams
+      run”. Then nothing more is sent, and the reports you already sent are deleted from our server.
+      If your computer is offline, that happens the next time Ferrocast can reach it.
+    </li>
+  </ul>
 
   <h2>Tip pages</h2>
   <p>
@@ -557,6 +608,23 @@ import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
     </li>
   </ul>
 
+  <h3 id="creator-page">Creator page</h3>
+  <ul>
+    <li>
+      <strong>What:</strong> the parts you switch on for your tip page: your next stream’s title and
+      time, your “Work with me” text and contact, and links to your channels. Everyone who opens the
+      page can see them, so use a contact you are happy to make public. While your PC is connected
+      to the relay, it also says whether you are live.
+    </li>
+    <li>
+      <strong>Why:</strong> to show those parts, and “Live now”, on your tip page.
+    </li>
+    <li>
+      <strong>How long:</strong> until you change them, choose “Turn all off” or take the page down,
+      or 30 days after Pro ends. Whether you are live is held in memory only and never saved.
+    </li>
+  </ul>
+
   <h3>Tip branding and goal</h3>
   <ul>
     <li>
@@ -724,7 +792,12 @@ import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
   </p>
   <p>
     A crash report is used only to find and fix the problem it shows. You consent by saying yes to
-    it, or by choosing Always, and you can withdraw that in Settings → Privacy.
+    it, or by choosing Always, and you can withdraw that in Settings → Backups and data.
+  </p>
+  <p>
+    Stream reports are used only to find what goes wrong during streams and to count how many people
+    stream with Ferrocast. You consent by saying yes when it asks, or by switching them on, and you
+    can withdraw that in the same place.
   </p>
   <p>
     Viewers who send a tip give their name, message and amount themselves, for that tip, and we use

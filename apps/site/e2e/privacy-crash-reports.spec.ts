@@ -25,7 +25,7 @@ test.describe('privacy policy: crash reports', () => {
     expect(body).toMatch(/ClearCraft Labs’ Ferrocast server/)
     expect(body).toMatch(/deleted after 90 days/)
     expect(body).toMatch(/up to 1 year/)
-    expect(body).toMatch(/Settings → Privacy/)
+    expect(body).toMatch(/Settings → Backups and data/)
     expect(body).toMatch(/Never/)
   })
 
@@ -41,8 +41,12 @@ test.describe('privacy policy: crash reports', () => {
   test('the “we cannot see it” and relay lines are qualified', async ({ page }) => {
     await page.goto('/privacy/')
     const text = await page.locator('article.prose').innerText()
-    expect(text).toMatch(/We cannot see it, apart from a crash report you choose to send/)
-    expect(text).toMatch(/It also receives crash reports, but only the ones you choose to send/)
+    expect(text).toMatch(
+      /We cannot see it, apart from a crash report or stream reports you choose to send/,
+    )
+    expect(text).toMatch(
+      /It also receives crash reports and stream reports, but only if you choose to send them/,
+    )
   })
 
   test('is dated today', async ({ page }) => {
