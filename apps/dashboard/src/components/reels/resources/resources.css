@@ -1,0 +1,194 @@
+/* The Resources screen. Classes start `rs-`. */
+.rs-shell {
+  max-width: 820px;
+  margin-inline: auto;
+  display: grid;
+  gap: 24px;
+}
+.rs-top,
+.rs-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.rs-top {
+  min-height: 40px;
+}
+.rs-top h1 {
+  font: 650 18px var(--fc-font-display);
+  letter-spacing: -0.02em;
+}
+.rs-sp {
+  flex: 1;
+}
+.rs-used,
+.rs-pct {
+  color: var(--fc-text-3);
+  font-size: 14px;
+}
+.rs-ib {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.rs-ib:hover {
+  background: var(--fc-surface-2);
+}
+.rs-ib:focus-visible {
+  box-shadow: var(--fc-focus);
+  outline: none;
+}
+.rs-shell h2 {
+  flex: 1;
+  font: 650 17px var(--fc-font-display);
+  letter-spacing: -0.02em;
+}
+.rs-shell section {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.rs-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  min-height: 68px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--fc-line);
+}
+.rs-what {
+  flex: 1;
+  min-width: 180px;
+}
+.rs-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.rs-what strong {
+  font-weight: 650;
+}
+.rs-what small {
+  color: var(--fc-text-3);
+  font-size: 13.5px;
+}
+.rs-do {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.rs-bar {
+  flex-basis: 100%;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--fc-surface-3);
+}
+.rs-bar i {
+  display: block;
+  height: 100%;
+  background: var(--fc-accent);
+  transform-origin: left;
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.rs-fail,
+.rs-note {
+  flex-basis: 100%;
+  color: var(--fc-text);
+}
+.rs-fail strong {
+  color: var(--fc-danger);
+}
+.rs-mine {
+  padding: 16px;
+  border: 1px dashed var(--fc-line-strong);
+  border-radius: 16px;
+}
+.rs-mine[data-over] {
+  border-color: var(--fc-accent-text);
+  background: var(--fc-accent-soft);
+}
+.rs-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px 0;
+  color: var(--fc-text-3);
+}
+.rs-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  border-bottom: 1px solid var(--fc-line);
+  overflow-wrap: anywhere;
+}
+.rs-file {
+  flex-wrap: wrap;
+}
+.rs-file > span {
+  flex: 1;
+  min-width: 0;
+}
+.rs-strip {
+  display: flex;
+  flex-basis: 100%;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+.rs-strip li {
+  flex: none;
+  width: 40px;
+  height: 40px;
+}
+/* Overlays are mostly see-through: a lighter ground shows them. */
+.rs-strip li[data-kind='overlay'] {
+  width: 48px;
+  height: 64px;
+  padding: 4px;
+  border-radius: 10px;
+  background: #8494a6;
+}
+.rs-strip img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.rs-file > svg {
+  flex: none;
+  color: var(--fc-text-3);
+}
+@media (max-width: 440px) {
+  .rs-top {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .rs-top .rs-ib {
+    flex: none;
+    margin-left: -8px;
+  }
+  .rs-top h1 {
+    font-size: 16px;
+  }
+  .rs-top .rs-used {
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  .rs-top > button:last-child {
+    flex: none;
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rs-bar i {
+    transition: none;
+  }
+}

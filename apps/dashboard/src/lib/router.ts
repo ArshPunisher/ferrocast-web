@@ -22,6 +22,8 @@ export type Route =
   | { name: 'designer'; id: string }
   | { name: 'store'; creator?: string; item?: string; install?: string }
   | { name: 'studio'; section?: StudioSection }
+  /** Reels (`#/reels`): `id` opens the editor, `resources` the packs (`#/reels/resources`). */
+  | { name: 'reels'; id?: string; resources?: boolean }
   /** Pro stream history (`#/history`). */
   | { name: 'history' }
   /** Ferrocast Pro's plans (`#/plans`), opened from Get Pro. */
@@ -102,6 +104,9 @@ export function parseRoute(hash: string): Route {
       return STUDIO_SECTIONS.includes(b as StudioSection)
         ? { name: 'studio', section: b as StudioSection }
         : { name: 'studio' }
+    case 'reels':
+      if (b === 'resources') return { name: 'reels', resources: true }
+      return b ? { name: 'reels', id: b } : { name: 'reels' }
     case 'history':
       return { name: 'history' }
     case 'plans':
@@ -141,6 +146,9 @@ export function href(r: Route): string {
       if (r.creator) return `#/store/creator/${encodeURIComponent(r.creator)}`
       if (r.item) return `#/store/item/${encodeURIComponent(r.item)}`
       return '#/store'
+    case 'reels':
+      if (r.resources) return '#/reels/resources'
+      return r.id ? `#/reels/${encodeURIComponent(r.id)}` : '#/reels'
     case 'studio':
       return r.section ? `#/studio/${r.section}` : '#/studio'
     default:

@@ -13,6 +13,11 @@ const KIND: Record<ClipJob['kind'], string> = {
   captions: 'Captions',
   burn: 'Burn in',
   upload: 'YouTube',
+  find: 'Find moments',
+  export: 'Export',
+  words: 'Captions',
+  proxy: 'Preview',
+  pack: 'Resources',
 }
 
 export function stateWord(j: Pick<ClipJob, 'state'>): string {

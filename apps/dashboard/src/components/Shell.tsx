@@ -109,7 +109,7 @@ export const NAV: NavItem[] = [
   // Cloud mode's own page: listed only in cloud mode (Home isn't, it needs a PC).
   { route: { name: 'cloud' }, label: 'Cloud', icon: CloudArrowUp, match: ['cloud'] },
   { route: { name: 'home' }, label: 'Home', icon: House, match: ['home', 'recap'] },
-  { route: { name: 'studio' }, label: 'Studio', icon: Broadcast, match: ['studio'] },
+  { route: { name: 'studio' }, label: 'Studio', icon: Broadcast, match: ['studio', 'reels'] },
   { route: { name: 'chat' }, label: 'Chat', icon: ChatsCircle, match: ['chat'] },
   { route: { name: 'alerts' }, label: 'Alerts', icon: Bell, match: ['alerts'] },
   {

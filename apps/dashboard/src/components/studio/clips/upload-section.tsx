@@ -44,6 +44,7 @@ export function UploadSection({
   jobs,
   connected,
   onStarted,
+  defaultShort = false,
 }: {
   api: ClipsApi
   clip: Clip
@@ -51,6 +52,8 @@ export function UploadSection({
   jobs: ClipJob[]
   connected: boolean
   onStarted: () => void
+  /** A reel starts as a Short; a clip doesn't. */
+  defaultShort?: boolean
 }) {
   const { busy, run } = useAction()
   const [title, setTitle] = useState(clip.name.slice(0, UPLOAD_MAX_TITLE))
@@ -58,7 +61,7 @@ export function UploadSection({
   const [tags, setTags] = useState('')
   const [privacy, setPrivacy] = useState<YoutubePrivacy>('private')
   const [kids, setKids] = useState(false)
-  const [shorts, setShorts] = useState(false)
+  const [shorts, setShorts] = useState(defaultShort)
   const [sent, setSent] = useState<string | null>(null)
   const job = sent ? jobs.find((j) => j.id === sent) : undefined
   const sending = job ? jobActive(job) : false

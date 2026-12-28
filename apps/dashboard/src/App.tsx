@@ -101,6 +101,7 @@ const Designer = screen(() => import('./screens/Designer').then((m) => m.Designe
 const Store = screen(() => import('./screens/Store').then((m) => m.Store))
 const Import = screen(() => import('./screens/Import').then((m) => m.Import))
 const Studio = screen(() => import('./screens/Studio').then((m) => m.Studio))
+const Reels = screen(() => import('./screens/Reels').then((m) => m.Reels))
 const Settings = screen(() => import('./screens/Settings').then((m) => m.Settings))
 const History = screen(() => import('./screens/History').then((m) => m.History))
 const Plans = screen(() => import('./screens/Plans').then((m) => m.Plans))
@@ -481,6 +482,9 @@ export function App() {
       break
     case 'studio':
       screen = <Studio section={shown.section} />
+      break
+    case 'reels':
+      screen = <Reels id={shown.id} resources={shown.resources ?? false} />
       break
     case 'history':
       screen = <History />
