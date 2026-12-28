@@ -126,6 +126,8 @@ export function createThumbCache(
 
     const seekOk = await new Promise<boolean>((resolve) => {
       let settled = false
+      // Made before `finish` can run: the first picture is already there and finishes at once.
+      const timer = setTimeout(() => finish(false), SEEK_TIMEOUT_MS)
       const finish = (v: boolean) => {
         if (settled) return
         settled = true
@@ -138,7 +140,6 @@ export function createThumbCache(
         finish(true)
         return
       }
-      const timer = setTimeout(() => finish(false), SEEK_TIMEOUT_MS)
       video.onseeked = () => finish(true)
       video.onerror = () => finish(false)
       video.currentTime = clampedSec

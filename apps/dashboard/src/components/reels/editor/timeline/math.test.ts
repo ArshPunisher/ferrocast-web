@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AudioItem, ReelDoc, ReelOverlay, Word } from '@ferrocast/api'
 import {
   buildCaptionChunks,
@@ -321,6 +321,54 @@ describe('thumbnail cache policy', () => {
     await settle()
     expect(asked).toEqual(['rec'])
     cache.dispose()
+  })
+})
+
+describe('thumbnail pictures', () => {
+  it('draws the picture the video is already standing on (the very first one)', async () => {
+    const seen: number[] = []
+    const real = document.createElement.bind(document)
+    const spy = vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
+      const el = real(tag)
+      if (tag === 'video') {
+        let at = 0
+        Object.defineProperties(el, {
+          src: {
+            set: () => queueMicrotask(() => (el as HTMLVideoElement).onloadeddata?.({} as Event)),
+          },
+          videoWidth: { value: 1920 },
+          videoHeight: { value: 1080 },
+          duration: { value: 60 },
+          readyState: { value: 4 },
+          currentTime: {
+            get: () => at,
+            set: (v: number) => {
+              at = v
+              queueMicrotask(() => (el as HTMLVideoElement).onseeked?.({} as Event))
+            },
+          },
+          pause: { value: () => {} },
+          load: { value: () => {} },
+        })
+      }
+      if (tag === 'canvas')
+        Object.defineProperty(el, 'getContext', {
+          value: () => ({ drawImage: (v: HTMLVideoElement) => seen.push(v.currentTime) }),
+        })
+      return el
+    }) as typeof document.createElement)
+    const api = {
+      proxy: () => Promise.resolve({ media: { rec: { from: 0, to: 60_000 } } }),
+      proxyUrl: () => '/proxy.mp4',
+    }
+    const cache = createThumbCache(api as never, 'r1', () => false)
+    cache.ensureRange('rec', 0, 3000)
+    await new Promise((r) => setTimeout(r, 60))
+    expect(seen[0]).toBe(0)
+    expect(seen.length).toBeGreaterThan(1)
+    expect(cache.getFrame('rec', 0)).not.toBeNull()
+    cache.dispose()
+    spy.mockRestore()
   })
 })
 
