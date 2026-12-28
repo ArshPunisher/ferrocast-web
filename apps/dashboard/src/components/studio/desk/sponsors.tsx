@@ -1199,7 +1199,7 @@ function SponsorDeskBody({
                             }}
                           >
                             <option value="auto">Automatic</option>
-                            <option value="manual">Show now only</option>
+                            <option value="manual">Manual</option>
                           </Select>
                         )}
                       </Field>
