@@ -2219,6 +2219,7 @@ export function deleteCaptionWords(
   opts: { cutVideo?: boolean; ripple?: boolean } = {},
 ): EditResult {
   if (!doc.captions) return err('This reel has no captions yet.')
+  if (isTrackLocked(doc, 'captions')) return err('The captions track is locked.')
   const valid = new Set(
     indices.filter((i) => Number.isInteger(i) && i >= 0 && i < doc.captions!.words.length),
   )

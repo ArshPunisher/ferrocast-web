@@ -638,7 +638,7 @@ export const PLAIN_TEXT: TitlePreset = {
 const TITLE_CANVAS = 1080
 
 /** `y` for something `height` tall that would cover the captions: below them, or above when that
- * would put it under the buttons of a phone app. */
+ * would put it under the buttons of a phone app. It always stays on the canvas. */
 function clearOfCaptions(doc: ReelDoc, y: number, height: number): number {
   const { captions, canvas } = doc
   if (!captions?.on) return y
@@ -646,7 +646,10 @@ function clearOfCaptions(doc: ReelDoc, y: number, height: number): number {
   const apart = (captions.style.size * 1.2 + height) / 2 + gap
   if (Math.abs(y - captions.y) >= apart) return y
   const below = captions.y + apart
-  return below + height / 2 <= canvas.h * 0.8 ? below : captions.y - apart
+  const above = captions.y - apart
+  if (below + height / 2 <= canvas.h * 0.8) return below
+  if (above - height / 2 >= 0) return above
+  return below + height / 2 <= canvas.h ? below : y
 }
 
 /** Puts a ready-made text at the playhead, on a lane of its own, sized to the canvas. */

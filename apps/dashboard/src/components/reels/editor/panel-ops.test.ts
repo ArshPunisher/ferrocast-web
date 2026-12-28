@@ -592,6 +592,33 @@ describe('panel-ops', () => {
     expect(touchesLockedTrack(none, { ...none, captions: doc.captions! })).toBe(true)
   })
 
+  it('words of locked captions cannot be cut out of the video', () => {
+    const doc: ReelDoc = { ...makeDoc(), tracks: [{ id: 'captions', locked: true }] }
+    expect(deleteCaptionWords(doc, [0], { cutVideo: true }).ok).toBe(false)
+  })
+
+  it('a new title is refused when the only track left is locked', () => {
+    const doc = makeDoc()
+    const one = step(addTitleAt({ ...doc, texts: [] }, PLAIN_TEXT, 0).res).texts[0]!
+    doc.texts = Array.from({ length: 20 }, (_, lane) => ({ ...one, id: `tt${lane}`, lane }))
+    doc.tracks = [{ id: 'text:20', locked: true }]
+    const { res } = addTitleAt(doc, PLAIN_TEXT, 0)
+    expect(!res.ok || touchesLockedTrack(doc, res.doc)).toBe(true)
+  })
+
+  it('a tall new title stays on a wide canvas', () => {
+    const doc = makeDoc()
+    doc.canvas = { w: 1920, h: 1080, fps: 60 }
+    doc.texts = []
+    Object.assign(doc.captions!, { on: true, y: 300 })
+    const tall = { ...PLAIN_TEXT, text: 'A\nB\nC', place: { ...PLAIN_TEXT.place, y: 0.3 } }
+    tall.style = { ...tall.style, size: 160 }
+    const t = step(addTitleAt(doc, tall, 0).res).texts[0]!
+    const half = (3 * t.style.size * t.place.scale) / 2
+    expect(t.place.y - half).toBeGreaterThanOrEqual(0)
+    expect(t.place.y + half).toBeLessThanOrEqual(1080)
+  })
+
   it('a joined line stays in its place when its first words are deleted', () => {
     const doc = makeDoc()
     doc.captions!.max_words = 2
