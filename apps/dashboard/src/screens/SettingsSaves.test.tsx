@@ -276,9 +276,9 @@ describe('Settings > Privacy: stream reports', () => {
     await click(seeBtn)
     expect(seeBtn.getAttribute('aria-expanded')).toBe('true')
     expect(document.querySelector('dialog[open]')).toBeNull()
-    const pre = m.host.querySelector('[data-testid="stream-report-settings-text"]')!
-    expect(pre.tagName).toBe('PRE')
-    expect(pre.textContent).toContain('"schema": 1')
+    const view = m.host.querySelector('[data-testid="stream-report-view"]')!
+    expect(view.id).toBe(seeBtn.getAttribute('aria-controls'))
+    expect(view.textContent).toContain('Late frames12')
 
     // Turn ON: sends report_id: null so only later streams are sent
     await click(sw)

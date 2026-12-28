@@ -64,6 +64,7 @@ import {
 } from '../lib/settings-nav'
 import { AppearanceGroups } from '../components/appearance-settings'
 import { MyLinksCard } from '../components/my-links'
+import { StreamReportView } from '../components/stream-report-view'
 import { YoutubePrivacyGroup } from '../components/youtube-privacy'
 import { stateCopy } from '../components/StatusStrip'
 import { THEME_EVENT } from '../components/Shell'
@@ -1089,15 +1090,11 @@ function StreamReportsGroup() {
                   <span>See what’s sent</span>
                 </button>
                 {previewOpen && (
-                  <pre
+                  <StreamReportView
                     id={previewId}
-                    tabIndex={0}
-                    aria-label="The report, as plain text"
-                    data-testid="stream-report-settings-text"
-                    className="m-0 max-h-[40dvh] w-full overflow-auto rounded-control border border-line bg-inset px-3 py-2.5 font-mono text-[12.5px] leading-relaxed break-words whitespace-pre-wrap text-text-2 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
-                  >
-                    {data.report.text}
-                  </pre>
+                    text={data.report.text}
+                    className="px-1.5 pb-2"
+                  />
                 )}
               </>
             )}

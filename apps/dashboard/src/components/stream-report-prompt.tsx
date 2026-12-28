@@ -11,6 +11,7 @@ import {
   type StreamReportsDecision,
 } from '@ferrocast/api'
 import { Button, Dialog } from '@ferrocast/ui'
+import { CaretRight } from '@phosphor-icons/react'
 import { externalLink } from '../lib/external'
 import { useLive } from '../lib/store'
 import {
@@ -26,6 +27,7 @@ import {
   shouldOpenStreamPrompt,
   streamPromptAllowed,
 } from '../lib/stream-report-prompt'
+import { StreamReportView } from './stream-report-view'
 
 interface SaveError {
   choice: StreamReportsDecision
@@ -183,7 +185,7 @@ export function StreamReportPrompt() {
     <Dialog
       open
       onClose={dismiss}
-      size="sm"
+      size="lg"
       title={STREAM_PROMPT_TITLE}
       description={STREAM_PROMPT_BODY}
       footer={
@@ -212,19 +214,17 @@ export function StreamReportPrompt() {
       }
     >
       <div data-testid="stream-report-prompt" className="flex flex-col gap-3 pt-1">
-        <details className="rounded-control border border-line bg-inset">
-          <summary className="fc-press cursor-pointer rounded-control px-3 py-2 text-[14.5px] font-semibold text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none">
+        <details className="group">
+          <summary className="fc-press -ml-1.5 inline-flex min-h-[36px] cursor-pointer list-none items-center gap-1.5 rounded-control px-1.5 text-[14.5px] font-semibold text-text focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+            <CaretRight
+              size={14}
+              weight="bold"
+              aria-hidden="true"
+              className="transition-transform duration-150 group-open:rotate-90 motion-reduce:transition-none"
+            />
             See what’s sent
           </summary>
-          {/* Plain text only: React escapes it, nothing in it is ever treated as HTML. */}
-          <pre
-            tabIndex={0}
-            aria-label="The report, as plain text"
-            data-testid="stream-report-text"
-            className="m-0 max-h-[40dvh] overflow-auto border-t border-line px-3 py-2.5 font-mono text-[12.5px] leading-relaxed break-words whitespace-pre-wrap text-text-2 focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
-          >
-            {active.text}
-          </pre>
+          <StreamReportView text={active.text} className="mt-3 border-t border-line pt-5" />
         </details>
         <a
           {...externalLink(STREAM_REPORTS_POLICY)}

@@ -283,15 +283,15 @@ describe('StreamReportPrompt', () => {
       'https://ferrocast.clearcraftlabs.com/privacy/#stream-reports',
     ])
 
-    // Closed <details> with plain text <pre> (no XSS)
+    // Closed <details>; every field is listed, one it doesn't know as it is (no XSS)
     const details = d?.querySelector('details') as HTMLDetailsElement
     expect(details).not.toBeNull()
     expect(details.open).toBe(false)
     expect(details.querySelector('summary')?.textContent?.trim()).toBe('See what’s sent')
-    const pre = d?.querySelector('[data-testid="stream-report-text"]') as HTMLElement
-    expect(pre.tagName).toBe('PRE')
-    expect(pre.textContent).toContain(XSS)
-    expect(pre.querySelector('img, script')).toBeNull()
+    const view = d?.querySelector('[data-testid="stream-report-view"]') as HTMLElement
+    expect(view.textContent).toContain(REPORT_ID)
+    expect(view.textContent).toContain(XSS)
+    expect(view.querySelector('img, script')).toBeNull()
 
     // Both No and Yes share the exact same outline variant, size, and classes (neither primary)
     const noBtn = button('No', d!)!
