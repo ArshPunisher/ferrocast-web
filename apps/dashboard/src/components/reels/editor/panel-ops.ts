@@ -653,7 +653,8 @@ export function setLayoutGap(doc: ReelDoc, target: LayoutTarget, gapPx: number):
       const availH = Math.max(2, ch - inset * 2)
       const { dst } = mainPane
       // A picture as tall as the canvas allows stays so; any other keeps its shape.
-      const fills = dst.h >= ch - Math.max(0, dst.x) * 2 - 1
+      const near = (a: number, b: number) => Math.abs(a - b) <= 1
+      const fills = near(dst.y, dst.x) && near(dst.w, cw - dst.x * 2) && near(dst.h, ch - dst.x * 2)
       const h = fills
         ? availH
         : Math.min(availH, Math.max(2, Math.round((availW * dst.h) / Math.max(1, dst.w))))

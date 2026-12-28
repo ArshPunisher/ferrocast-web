@@ -24,6 +24,7 @@ import {
   blurRadiusPx,
   cssSize,
   graphemes,
+  isAllRtl,
   isJoined,
   parseFontMetrics,
   textLines,
@@ -73,6 +74,16 @@ describe('pane geometry', () => {
 })
 
 describe('text', () => {
+  it('starts a line at its right end only when it begins with a right-to-left letter', () => {
+    expect(['שלום', 'مرحبا 123'].map(isAllRtl)).toEqual([true, true])
+    expect(['123 שלום', '!שלום', 'שלום hi', 'hi'].map(isAllRtl)).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ])
+  })
+
   it('sizes fonts from their Windows metrics (D6)', () => {
     expect(font('Anton')).toEqual({ upm: 2048, ascent: 2876, descent: 674 })
     expect(font('Mukta')).toEqual({ upm: 1000, ascent: 1130, descent: 532 })

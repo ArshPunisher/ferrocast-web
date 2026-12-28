@@ -45,9 +45,10 @@ export const isJoined = (text: string) => JOINED.test(text)
 export const isRtl = (text: string) =>
   /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}]/u.test(text)
 
-/** True when every letter runs right to left: then the whole line starts at its right end. */
+/** True when a line starts with a right-to-left letter and has no others: then it starts at its
+ * right end. A number or a sign in front of it stays on the left. */
 export const isAllRtl = (text: string) =>
-  isRtl(text) &&
+  /^\s*[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}]/u.test(text) &&
   !/\p{L}/u.test(text.replace(/[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}]/gu, ''))
 
 /** Where each line's anchor and baseline go. As ASS `\\an4`, `\\an5`, `\\an6`: `x` is the block's

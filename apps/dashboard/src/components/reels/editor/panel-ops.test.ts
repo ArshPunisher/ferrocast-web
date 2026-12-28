@@ -521,6 +521,27 @@ describe('panel-ops', () => {
     expect(back.main[0]!.layout.panes[0]!.dst).toEqual(dst)
   })
 
+  it('a picture made smaller by hand keeps its shape when the gap changes', () => {
+    const doc = makeDoc()
+    doc.canvas = { w: 1920, h: 1080, fps: 60 }
+    doc.captions = null
+    doc.texts = []
+    doc.main[0]!.layout = {
+      ...doc.main[0]!.layout,
+      kind: 'full',
+      panes: [
+        {
+          from: 'main',
+          crop: { x: 0, y: 0, w: 1, h: 1 },
+          dst: { x: 500, y: 340, w: 920, h: 400 },
+          radius: 0,
+        },
+      ],
+    }
+    const { w, h } = step(setLayoutGap(doc, 's1', 0)).main[0]!.layout.panes[0]!.dst
+    expect([w, h]).toEqual([1920, 835])
+  })
+
   it('a corner camera stays on a wide canvas and in its corner', () => {
     const doc = makeDoc()
     doc.canvas = { w: 1920, h: 1080, fps: 60 }

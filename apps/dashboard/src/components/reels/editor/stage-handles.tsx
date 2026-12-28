@@ -566,6 +566,9 @@ export function StageHandles({
     }
   }, [commitDrag, updateDragFrame])
 
+  // Closing the handles in the middle of a drag puts the saved reel back in the preview.
+  useEffect(() => () => showClockDraft(clock, null), [clock])
+
   const startDrag = (
     e: React.PointerEvent,
     target: ActiveBox['target'],
