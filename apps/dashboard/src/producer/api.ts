@@ -50,21 +50,24 @@ export class SeatError extends Error {
 
 const TOKEN_KEY = 'fc-producer'
 
-export function savedSeat(api: string): string | null {
+/** The seat this browser has; with `code`, only when it came in with that link. */
+export function savedSeat(api: string, code?: string): string | null {
   try {
     const v = JSON.parse(localStorage.getItem(TOKEN_KEY) ?? 'null') as {
       api?: unknown
       token?: unknown
+      code?: unknown
     } | null
+    if (code !== undefined && v?.code !== code) return null
     return v?.api === api && typeof v.token === 'string' ? v.token : null
   } catch {
     return null
   }
 }
 
-export function keepSeat(api: string, token: string): void {
+export function keepSeat(api: string, token: string, code: string): void {
   try {
-    localStorage.setItem(TOKEN_KEY, JSON.stringify({ api, token }))
+    localStorage.setItem(TOKEN_KEY, JSON.stringify({ api, token, code }))
   } catch {
     // Storage blocked: the seat lasts until the page is closed.
   }

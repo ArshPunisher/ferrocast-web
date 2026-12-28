@@ -138,7 +138,7 @@ export function demoBackend(search: string): Backend {
       await wait()
       return api
     },
-    saved: () => (/[#&]pair=/.test(location.hash) || state === 'door' ? null : api),
+    saved: () => (state === 'door' ? null : api),
     forget: () => undefined,
     watch: picture,
     socket: () => {

@@ -124,6 +124,13 @@ export class Seat {
     this.set({ show: this.seen(), backAt: back > 0 ? this.now() + back : 0 })
   }
 
+  /** Something this person changed and the PC took. It says nothing about the Oops countdown. */
+  private took(part: Partial<Show>): void {
+    if (this.state.ended || !this.told) return
+    this.told = { ...this.told, ...part }
+    this.set({ show: this.seen() })
+  }
+
   /** The last answer with this person's unconfirmed changes on top. */
   private seen(): Show | null {
     const t = this.told
@@ -249,14 +256,14 @@ export class Seat {
   }
 
   async brb(on: boolean): Promise<void> {
-    if ((await this.run(() => this.api.brb(on))) && this.told) this.tell({ ...this.told, brb: on })
+    if (await this.run(() => this.api.brb(on))) this.took({ brb: on })
   }
   replay = () => this.run(() => this.api.replay(), 'Replay saved')
   marker = () => this.run(() => this.api.marker(), 'Moment marked')
   async alerts(act: AlertAct): Promise<void> {
     const ok = await this.run(() => this.api.alerts(act))
     if (ok && this.told && (act === 'pause' || act === 'resume'))
-      this.tell({ ...this.told, alerts: { ...this.told.alerts, paused: act === 'pause' } })
+      this.took({ alerts: { ...this.told.alerts, paused: act === 'pause' } })
   }
   cue = (cue: Cue, label: string) => this.run(() => this.api.cue(cue), `Sent: ${label}`)
 }

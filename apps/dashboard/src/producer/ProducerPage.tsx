@@ -55,8 +55,10 @@ import './producer.css'
 
 /** Where the calls go: the relay this page came from, or the demo on a developer's computer. */
 export interface Backend {
-  take: (code: string) => Promise<SeatApi>
-  saved: () => SeatApi | null
+  /** Uses the link up. Kept for a reload only if it's still `wanted` when the answer comes. */
+  take: (code: string, wanted: () => boolean) => Promise<SeatApi>
+  /** The seat this browser has; with `code`, only when it came in with that link. */
+  saved: (code?: string) => SeatApi | null
   forget: () => void
   socket: SocketFactory
   watch: typeof watch
@@ -64,15 +66,15 @@ export interface Backend {
 
 const ws: SocketFactory = (url) => new WebSocket(url) as unknown as ReturnType<SocketFactory>
 
-function relayBackend(api: string): Backend {
+export function relayBackend(api: string): Backend {
   return {
-    take: async (code) => {
+    take: async (code, wanted) => {
       const token = await takeSeat(api, code)
-      keepSeat(api, token)
+      if (wanted()) keepSeat(api, token, code)
       return seatApi(api, token)
     },
-    saved: () => {
-      const t = savedSeat(api)
+    saved: (code) => {
+      const t = savedSeat(api, code)
       return t ? seatApi(api, t) : null
     },
     forget: forgetSeat,
@@ -98,13 +100,16 @@ export function ProducerPage({ backend }: { backend?: Backend }) {
 }
 
 function Door({ backend }: { backend: Backend }) {
-  const [api, setApi] = useState<SeatApi | null>(() => backend.saved())
-  const [code] = useState(() => seatCode(location.hash))
+  const [code, setCode] = useState(() => seatCode(location.hash))
+  // A link that was just opened comes before the seat this browser had.
+  const [api, setApi] = useState<SeatApi | null>(() => (code ? null : backend.saved()))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [gone, setGone] = useState<'left' | 'ended' | null>(null)
   // The Join press lets the page play sound; after a reload the browser wants a press first.
   const [pressed, setPressed] = useState(false)
+  // Counts the links opened here: an answer about an older one changes nothing any more.
+  const opened = useRef(0)
 
   const out = useCallback(
     (why: 'left' | 'ended') => {
@@ -115,17 +120,47 @@ function Door({ backend }: { backend: Backend }) {
     [backend],
   )
 
+  // A new link opened in this same tab changes only the part after the #: the page stays.
+  useEffect(() => {
+    const changed = () => {
+      const next = seatCode(location.hash)
+      if (!next) return
+      opened.current++
+      setBusy(false)
+      setCode(next)
+      setApi(null)
+      setGone(null)
+      setError(null)
+    }
+    addEventListener('hashchange', changed)
+    return () => removeEventListener('hashchange', changed)
+  }, [])
+
   const joinNow = async () => {
     if (!code) return
+    const mine = opened.current
+    const wanted = () => opened.current === mine
     setBusy(true)
     setError(null)
     try {
-      const a = await backend.take(code)
+      const a = await backend.take(code, wanted)
+      if (!wanted()) return
       setPressed(true)
+      setCode(null)
       setApi(a)
       history.replaceState(null, '', location.pathname + location.search)
     } catch (e) {
-      const used = e instanceof SeatError && [400, 401, 404, 410].includes(e.status)
+      if (!wanted()) return
+      const used = e instanceof SeatError && [400, 401, 403, 404, 410].includes(e.status)
+      // The link this browser came in with, opened again from the chat: it still has the seat.
+      const kept = used ? backend.saved(code) : null
+      if (kept) {
+        setPressed(true)
+        setCode(null)
+        setApi(kept)
+        history.replaceState(null, '', location.pathname + location.search)
+        return
+      }
       setError(
         used
           ? 'This link was already used or has ended. Ask the streamer for a new one.'
@@ -134,7 +169,7 @@ function Door({ backend }: { backend: Backend }) {
             : "That didn't work. Try again.",
       )
     } finally {
-      setBusy(false)
+      if (wanted()) setBusy(false)
     }
   }
 

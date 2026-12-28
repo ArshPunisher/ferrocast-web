@@ -150,6 +150,15 @@ describe('the producer seat', () => {
     expect(seat.state.note?.text).toBe('Took back 6 seconds')
   })
 
+  it('leaves the Oops countdown alone when BRB or the alerts change', async () => {
+    await seat.oops()
+    await seat.brb(true)
+    await seat.alerts('pause')
+    expect(seat.state.backAt).toBe(9000)
+    expect(seat.state.show?.brb).toBe(true)
+    expect(seat.state.show?.alerts.paused).toBe(true)
+  })
+
   it('keeps the last 200 chat lines, each with its own number', () => {
     for (let i = 0; i < 230; i++)
       told('producer_chat', { platform: 'kick', name: 'n', text: `${i}` })
