@@ -9,10 +9,10 @@ test.describe('Community Theme Store (R37)', () => {
     await open(page, 'store', 'autoplay=0&latency=0')
     await expect(page.getByRole('heading', { name: 'Community Store', level: 1 })).toBeVisible()
 
-    // Shows catalog items, read-only stats, and local perf pill.
+    // Shows catalog items and read-only stats; a light pack carries no speed tag.
     const aurora = page.getByTestId('store-card-aurora-pulse')
     await expect(aurora).toBeVisible()
-    await expect(aurora.getByText(/^(Very light|Runs smoothly|Needs a strong PC)$/)).toBeVisible()
+    await expect(aurora.getByText(/^(Very light|Runs smoothly)$/)).toHaveCount(0)
     await expect(aurora.getByText(/\/100/)).toHaveCount(0)
     await expect(aurora.getByText(/installs/)).toBeVisible()
 

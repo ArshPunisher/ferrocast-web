@@ -18,12 +18,14 @@ async function noSideScroll(page: Page): Promise<void> {
 }
 
 test.describe('Dashboard anywhere on the PC', () => {
-  test('hidden without the feature; one calm line on sale without Pro', async ({ page }) => {
+  test('hidden without the feature; without Pro it offers the free account', async ({ page }) => {
     await open(page, 'settings/remote', 'autoplay=0&latency=0')
     await expect(page.locator('#s-devices')).toBeVisible()
     await expect(panel(page)).toHaveCount(0)
     await open(page, 'settings/remote', 'autoplay=0&latency=0&pro=open&pro_features=on')
-    await expect(panel(page).getByTestId('pro-line')).toContainText('part of Pro')
+    await expect(
+      panel(page).getByRole('link', { name: 'Sign in to a free Ferrocast account' }),
+    ).toBeVisible()
     await expect(panel(page).getByRole('button', { name: 'Add my phone' })).toHaveCount(0)
   })
 
