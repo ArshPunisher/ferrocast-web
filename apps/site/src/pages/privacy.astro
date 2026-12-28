@@ -283,6 +283,19 @@ import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
     long as the law requires.
   </p>
 
+  <h2>Guest cameras</h2>
+  <p>
+    A guest’s camera and microphone go straight from their browser to your computer, so each of you
+    can see the other’s IP address. On networks that block a direct connection they may pass through
+    Cloudflare, encrypted, and are not kept. Our relay only introduces the two sides: it passes on
+    the name the guest typed and the connection details without storing them, and keeps a hash of
+    each guest link for 30 days or until you remove it.
+  </p>
+  <p>
+    To find a direct route, the app and the guest’s browser ask a public address server run by
+    Cloudflare or Google, which sees their IP address. The producer seat works the same way.
+  </p>
+
   <h2 id="pro-data">What each Pro feature stores</h2>
   <p>
     Pro features run on the Ferrocast relay, so each one keeps a little data there. We keep only
@@ -353,6 +366,29 @@ import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../data/flags'
       <strong>How long:</strong> the activity log for 30 days. A device until you remove it, which
       you can do at any time, and at most 30 days after Pro ends. A phone’s sign-in also stops
       working after 30 days without use.
+    </li>
+  </ul>
+
+  <h3>Producer seat (Pro)</h3>
+  <ul>
+    <li>
+      <strong>What:</strong> the name you type for your friend, a hash of the link and of their
+      sign-in, when they joined and when it ends. The activity log above also records what they
+      changed.
+    </li>
+    <li>
+      <strong>What your friend sees:</strong> your stream’s picture and sound, your chat, and the
+      names of your scenes and sounds, except those you hide.
+    </li>
+    <li>
+      <strong>IP addresses:</strong> the picture goes straight from your computer to your friend’s
+      browser, so each of you can see the other’s IP address. The picture and sound never pass
+      through our servers.
+    </li>
+    <li>
+      <strong>How long:</strong> an unused link for 2 hours. A seat until your stream ends or you
+      remove your friend, and at most 8 hours. The sign-in is kept in your friend’s browser until
+      then.
     </li>
   </ul>
 
