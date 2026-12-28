@@ -160,10 +160,10 @@ export class DemoReels {
   packFails = false
   private reels: Reel[] = []
   private packList: PackView[] = [
-    pack('essentials', 'Essentials', 42 * MB, { font: 6, sound: 40, sticker: 24, look: 8 }),
-    pack('memes', 'Meme sounds', 18 * MB, { sound: 60 }),
-    pack('stickers', 'Animated stickers', 96 * MB, { sticker: 80 }),
-    pack('frames', 'Game frames', 130 * MB, { overlay: 14, look: 4 }),
+    pack('essentials', 'Essentials', 42 * MB, { fonts: 6, sounds: 40, stickers: 24, looks: 8 }),
+    pack('memes', 'Meme sounds', 18 * MB, { sounds: 60 }),
+    pack('stickers', 'Animated stickers', 96 * MB, { stickers: 80 }),
+    pack('frames', 'Game frames', 130 * MB, { overlays: 14, looks: 4 }),
   ]
   private media: ImportedMedia[] = []
   private styles: ReelStyle[] = []
@@ -287,6 +287,7 @@ export class DemoReels {
         'This reel was changed somewhere else.',
         'Load it again.',
       )
+    if (JSON.stringify(r.doc) !== JSON.stringify(b.doc)) r.exported = null
     r.doc = clone(b.doc)
     r.title = r.doc.title
     r.dur = layoutMain(r.doc.main).total
@@ -352,6 +353,7 @@ export class DemoReels {
     const height = typeof h === 'number' ? h : ch
     const width = Math.round((cw * height) / ch / 2) * 2
     const stem = typeof name === 'string' && name.trim() ? name.trim() : 'Reel'
+    const rev = r.rev
     return this.host.clips.start('export', `Export ${r.title}`, (job) => {
       job.output = this.host.clips.add(stem, 'edit', {
         duration_ms: r.dur,
@@ -360,7 +362,7 @@ export class DemoReels {
         has_audio: true,
         has_video: true,
       })
-      r.exported = job.output
+      if (r.rev === rev) r.exported = job.output
     })
   }
 

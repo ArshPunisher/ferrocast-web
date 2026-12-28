@@ -1,0 +1,309 @@
+import { describe, expect, it, vi, afterEach } from 'vitest'
+import { existsSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import type { AudioItem, ReelDoc } from '@ferrocast/api'
+import { createClock } from './clock'
+import { paneSource, quad, spriteRect, zoomRect } from './geometry'
+import { bakeLut, isNeutral, LUT_SIZE, parseCube, sampleCube } from './lut'
+import { assignSlots, videoNeeds, type Need } from './media'
+import { frameAt, type Picture } from './scene'
+import { soundsSame, audioPlan, cueOffset, gainAt, speech } from './sound'
+import {
+  baseline,
+  cssSize,
+  isJoined,
+  parseFontMetrics,
+  textLines,
+  textMotion,
+  wordLefts,
+} from './textlayout'
+
+const fixturePath = resolve(
+  __dirname,
+  '../../../../../../../ferrocast/docs/plan/reels-fixtures/full.json',
+)
+const hasFixture = existsSync(fixturePath)
+const doc = (hasFixture ? JSON.parse(readFileSync(fixturePath, 'utf8')) : null) as ReelDoc
+const font = (name: string) => {
+  const b = readFileSync(join(import.meta.dirname, 'fonts', `${name}.ttf`))
+  return parseFontMetrics(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))!
+}
+
+describe('pane geometry', () => {
+  it('trims what does not fit the pane evenly, never stretching', () => {
+    const src = paneSource({ x: 0, y: 0, w: 1, h: 1 }, { x: 0, y: 0, w: 100, h: 100 }, 1920, 1080)
+    expect(src).toEqual({ x: 420, y: 0, w: 1080, h: 1080 })
+    const tall = paneSource(
+      { x: 0.5, y: 0, w: 0.5, h: 1 },
+      { x: 0, y: 0, w: 200, h: 100 },
+      400,
+      400,
+    )
+    expect(tall).toEqual({ x: 200, y: 150, w: 200, h: 100 })
+  })
+  it('zooms as scale then crop: the chosen point stays put', () => {
+    expect(zoomRect(2, 0.5, 0.5, 1080, 1920)).toEqual({ x: 270, y: 480, w: 540, h: 960 })
+    expect(zoomRect(2, 0, 1, 1080, 1920)).toEqual({ x: 0, y: 960, w: 540, h: 960 })
+    expect(zoomRect(2, 0.25, 0.5, 1080, 1920).x).toBe(135)
+    expect(zoomRect(1, 0.9, 0.1, 1080, 1920)).toEqual({ x: 0, y: 0, w: 1080, h: 1920 })
+  })
+  it('finds sprite frames and turns rectangles clockwise', () => {
+    expect(spriteRect(7, 24, 6)).toEqual({ x: 1 / 6, y: 0.25, w: 1 / 6, h: 0.25 })
+    const [tl] = quad(0, 0, 2, 4, 90)
+    expect(tl![0]).toBeCloseTo(2)
+    expect(tl![1]).toBeCloseTo(-1)
+  })
+})
+
+describe('text', () => {
+  it('sizes fonts from their Windows metrics (D6)', () => {
+    expect(font('Anton')).toEqual({ upm: 2048, ascent: 2876, descent: 674 })
+    expect(font('Mukta')).toEqual({ upm: 1000, ascent: 1130, descent: 532 })
+    expect(cssSize(150, font('Anton'))).toBeCloseTo((150 * 2048) / 3550)
+    expect(baseline(130, font('Mukta'))).toBeCloseTo((130 * 1130) / 1662)
+  })
+  it('anchors the block as ASS does', () => {
+    const m = { upm: 1000, ascent: 800, descent: 200 }
+    const [a, b] = textLines('left', 500, 300, 100, m, [400, 200])
+    expect(a).toMatchObject({ x: 500, left: 500, y: 280, top: 200 })
+    expect(b).toMatchObject({ x: 500, left: 500, y: 380 })
+    expect(textLines('right', 500, 300, 100, m, [400])[0]).toMatchObject({ x: 500, left: 100 })
+    expect(textLines('center', 500, 300, 100, m, [400])[0]).toMatchObject({ x: 500, left: 300 })
+  })
+  it('knows joined scripts and places words', () => {
+    expect(isJoined('भाई')).toBe(true)
+    expect(isJoined('مرحبا')).toBe(true)
+    expect(isJoined('insane {shot}')).toBe(false)
+    expect(wordLefts(100, [20, 40], 10, false)).toEqual([65, 95])
+    expect(wordLefts(100, [20, 40], 10, true)).toEqual([115, 65])
+  })
+  it.skipIf(!hasFixture)('animates as the export writes it', () => {
+    const item = doc.texts[0]!
+    const at = (ms: number, over = {}) => textMotion({ ...item, ...over }, ms, doc.canvas)
+    expect(at(0)).toMatchObject({ alpha: 0, scale: 0.6 })
+    expect(at(210).scale).toBeCloseTo(1.08)
+    expect(at(1000)).toEqual({ alpha: 1, dx: 0, dy: 0, scale: 1 })
+    expect(at(2100).alpha).toBeCloseTo(0.5)
+    expect(at(150, { enter: 'rise' }).dy).toBeCloseTo(38.4)
+    expect(at(2100, { exit: 'slide_left' }).dx).toBeCloseTo(-54)
+  })
+})
+
+describe('LUT', () => {
+  const cube = () => {
+    const rows = ['TITLE "swap"', '# red and blue swapped', 'LUT_3D_SIZE 2']
+    for (let b = 0; b < 2; b++)
+      for (let g = 0; g < 2; g++) for (let r = 0; r < 2; r++) rows.push(`${b} ${g} ${r}`)
+    return parseCube(rows.join('\r\n'))
+  }
+  it('reads red fastest and samples between points', () => {
+    expect(sampleCube(cube(), 1, 0.5, 0.25)).toEqual([0.25, 0.5, 1])
+  })
+  it('reads the range as where the input lies, as the engine does', () => {
+    const rows = ['DOMAIN_MAX 2 2 2 # wide', 'LUT_3D_SIZE 2']
+    for (let i = 0; i < 8; i++) rows.push(`${i & 1} ${(i >> 1) & 1} ${(i >> 2) & 1}`)
+    expect(sampleCube(parseCube(rows.join('\n')), 1, 0.5, 2)).toEqual([0.5, 0.25, 1])
+  })
+  it('refuses broken files', () => {
+    expect(() => parseCube('LUT_3D_SIZE 2\n0 0 0')).toThrow()
+    expect(() => parseCube('LUT_1D_SIZE 2')).toThrow()
+    expect(() => parseCube('DOMAIN_MAX 0 1 1\nLUT_3D_SIZE 2')).toThrow()
+    expect(() => parseCube('LUT_3D_SIZE 2000')).toThrow()
+    expect(() => parseCube('0 0 0')).toThrow()
+  })
+  it('bakes the look by amount into 33 points', () => {
+    const none = { look: null, amount: 0, brightness: 0, contrast: 0, saturation: 0, warmth: 0 }
+    expect(isNeutral(none)).toBe(true)
+    const at = (d: Float32Array, r: number, g: number, b: number) =>
+      [...d.subarray((r + g * LUT_SIZE + b * LUT_SIZE ** 2) * 3).subarray(0, 3)].map((v) =>
+        Number(v.toFixed(3)),
+      )
+    expect(at(bakeLut(none, null), 32, 16, 0)).toEqual([1, 0.5, 0])
+    const half = bakeLut({ ...none, amount: 50, look: { kind: 'pack', ref: 'a/b' } }, cube())
+    expect(at(half, 32, 0, 0)).toEqual([0.5, 0, 0.5])
+    expect(at(bakeLut({ ...none, saturation: -100 }, null), 32, 32, 32)).toEqual([1, 1, 1])
+    // lut.rs: warmth multiplies, and comes before saturation.
+    expect(at(bakeLut({ ...none, warmth: 100 }, null), 16, 16, 16)).toEqual([0.6, 0.51, 0.4])
+  })
+})
+
+describe.skipIf(!hasFixture)('the frame of the fixture reel', () => {
+  const picture = (key: string): Picture => ({
+    key,
+    el: {} as TexImageSource,
+    w: 1280,
+    h: 720,
+    live: true,
+  })
+  const pictures = {
+    segment: (_: unknown, from: string) => picture(from),
+    overlay: (media: string) => picture(media),
+    lut: () => null,
+  }
+  it('stacks panes, zoom and overlays by lane', () => {
+    const f = frameAt(doc, 2600, pictures)
+    expect(f.layers).toHaveLength(1)
+    expect(f.layers[0]!.panes).toHaveLength(2)
+    expect(f.layers[0]!.zoom.w).toBeCloseTo(1080 / 1.3)
+    expect(f.overlays.map((o) => o.picture.key)).toEqual(['fire', 'logo'])
+    expect(f.overlays[1]!.alpha).toBeCloseTo(0.8)
+  })
+  it("turns core's progress into ffmpeg's, which runs from 1 to 0", () => {
+    expect(frameAt(doc, 5600, pictures).transition).toEqual({ kind: 'slide_left', p: 1 })
+    expect(frameAt(doc, 5900, pictures).transition!.p).toBeCloseTo(0.25)
+    expect(frameAt(doc, 6000, pictures).transition).toBeNull()
+  })
+  it('cuts a camera that is inside the main picture out of it (D21)', () => {
+    const area = { x: 0.5, y: 0.5, w: 0.5, h: 0.5 }
+    const main = [{ ...doc.main[0]!, cam: null, cam_area: area }]
+    const cam = frameAt({ ...doc, main }, 0, pictures).layers[0]!.panes[1]!
+    expect(cam.picture.key).toBe('main')
+    expect(cam.src.x).toBeGreaterThanOrEqual(640)
+    expect(cam.src.y).toBeGreaterThanOrEqual(360)
+  })
+  it('shows the back where the camera has no picture (D15)', () => {
+    const f = frameAt(doc, 0, {
+      ...pictures,
+      segment: (_, from) => (from === 'cam' ? null : picture(from)),
+    })
+    expect(f.layers[0]!.panes).toHaveLength(1)
+    expect(f.layers[0]!.back).toEqual({ color: '#0a0b0d' })
+  })
+})
+
+describe.skipIf(!hasFixture)('videos', () => {
+  it('asks for the segment, its camera and the next one early', () => {
+    expect(videoNeeds(doc, 0).map((n) => [n.key, n.time, n.active])).toEqual([
+      ['s1:main', 60000, true],
+      ['s1:cam', 59880, true],
+    ])
+    expect(videoNeeds(doc, 4500).at(-1)).toMatchObject({
+      key: 's2:main',
+      time: 70000,
+      active: false,
+      volume: 0,
+    })
+  })
+  it('cross-fades the sound over a transition', () => {
+    const [a, , b] = videoNeeds(doc, 5700)
+    expect(a!.volume).toBeCloseTo(0.75)
+    expect(b!.volume).toBeCloseTo(0.2)
+  })
+  const need = (key: string, media = 'rec', time = 0): Need => ({
+    key,
+    media,
+    time,
+    active: true,
+    speed: 1,
+    volume: 1,
+  })
+  const slot = (id: number, key: string | null, media = 'rec', time = 0) => ({
+    id,
+    key,
+    media,
+    time,
+  })
+  it('keeps an element with its segment, then takes the closest free one', () => {
+    const slots = [
+      slot(0, 'a', 'rec', 1000),
+      slot(1, null, 'rec', 9000),
+      slot(2, null, 'rec', 5000),
+    ]
+    const got = assignSlots([need('b', 'rec', 5100), need('a')], slots)
+    expect([got.get('a'), got.get('b')]).toEqual([0, 2])
+  })
+  it('makes a new element only up to the limit', () => {
+    expect(assignSlots([need('a')], []).get('a')).toBeNull()
+    expect(assignSlots([need('a', 'cam')], [slot(0, null)], 1).get('a')).toBe(0)
+    expect(assignSlots([need('a'), need('b')], [], 1).has('b')).toBe(false)
+  })
+  it('uses an element with no file yet before making another', () => {
+    expect(assignSlots([need('a')], [slot(4, null, '')]).get('a')).toBe(4)
+  })
+})
+
+describe('sound', () => {
+  const item: AudioItem = {
+    id: 'a',
+    media: 'm',
+    lane: 0,
+    at: 1000,
+    in: 500,
+    dur: 4000,
+    volume: 100,
+    fade_in: 1000,
+    fade_out: 1000,
+    loop: false,
+    duck: false,
+  }
+  it('fades and ducks', () => {
+    expect(gainAt(item, 500, [])).toBeCloseTo(0.5)
+    expect(gainAt(item, 3500, [])).toBeCloseTo(0.5)
+    expect(gainAt({ ...item, duck: true }, 2000, [[2900, 3100]])).toBeCloseTo(0.3)
+  })
+  it.skipIf(!hasFixture)('finds speech intervals from the fixture', () => {
+    expect(speech(doc)).toEqual([[200, 1900]])
+  })
+  it.skipIf(!hasFixture)('plans what is still to play, at the playing speed', () => {
+    const d = { ...doc, audio: [item] }
+    const [before] = audioPlan(d, 0, 2)
+    expect(before).toMatchObject({ delay: 0.5, local: 0, stop: 2.5 })
+    const [inside] = audioPlan(d, 3000, 1)
+    expect(inside).toMatchObject({ delay: 0, local: 2000, stop: 2 })
+    expect(inside!.points).toEqual([
+      [0, 1],
+      [1, 1],
+      [2, 0],
+    ])
+    expect(audioPlan(d, 6000, 1)).toEqual([])
+  })
+  it('wraps a loop back to its start', () => {
+    expect(cueOffset(item, 1000, 2)).toBe(1.5)
+    expect(cueOffset(item, 2000, 2)).toBeNull()
+    expect(cueOffset({ ...item, loop: true }, 2000, 2)).toBe(1)
+  })
+})
+
+describe.skipIf(!hasFixture)('sound while editing', () => {
+  it('goes on when only the look changed, and starts again when a sound or the length did', () => {
+    const [first, ...rest] = doc.main
+    expect(soundsSame(doc, { ...doc, title: 'x', main: [...doc.main] })).toBe(true)
+    expect(soundsSame(doc, { ...doc, audio: [...doc.audio] })).toBe(false)
+    const shorter = { ...first!, out: first!.out - 500 }
+    expect(soundsSame(doc, { ...doc, main: [shorter, ...rest] })).toBe(false)
+  })
+})
+
+describe('clock', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  it('asks for frames only while playing and listened to', () => {
+    let now = 0
+    let queued: (() => void) | null = null
+    vi.stubGlobal('performance', { now: () => now })
+    vi.stubGlobal('requestAnimationFrame', (cb: () => void) => {
+      queued = cb
+      return 1
+    })
+    vi.stubGlobal('cancelAnimationFrame', () => {
+      queued = null
+    })
+    const clock = createClock()
+    const seen: number[] = []
+    const off = clock.subscribe((ms) => seen.push(ms))
+    expect(queued).toBeNull()
+    clock.play()
+    now = 100
+    queued!()
+    clock.rate(2)
+    now = 200
+    expect(clock.ms).toBe(300)
+    clock.pause()
+    expect(queued).toBeNull()
+    clock.seek(-5)
+    expect(clock.ms).toBe(0)
+    expect(seen).toEqual([0, 100, 100, 300, 0])
+    clock.play()
+    off()
+    expect(queued).toBeNull()
+  })
+})

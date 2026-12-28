@@ -261,7 +261,7 @@ export interface ReelSummary {
   score: number
   /** The recording it came from, and where in it. */
   source: { clip: string; at: Ms } | null
-  /** The last export, a clip id. */
+  /** The finished video of this version, a clip id; null again after an edit. */
   exported: string | null
   updated: number
 }
@@ -324,7 +324,7 @@ export interface PackView {
   licences: string[]
   version: string
   bytes: number
-  counts: Partial<Record<PackKind, number>>
+  counts: Partial<Record<`${PackKind}s`, number>>
   state: 'none' | 'installed' | 'update'
   /** Only when installed. */
   assets: PackAsset[]
