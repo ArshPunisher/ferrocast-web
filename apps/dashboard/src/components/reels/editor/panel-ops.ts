@@ -461,7 +461,7 @@ export function deriveLayoutControls(
     const topPane = camFirst ? camPane : mainPane
     const botPane = camFirst ? mainPane : camPane
     gapPx = Math.max(0, Math.round(botPane.dst.y - (topPane.dst.y + topPane.dst.h)))
-    const availH = Math.max(2, canvas.h - gapPx)
+    const availH = Math.max(2, camPane.dst.h + mainPane.dst.h)
     camSharePct = Math.round((camPane.dst.h / availH) * 100)
   } else if (seg.layout.kind === 'pip' && camPane) {
     camSharePct = Math.round((camPane.dst.w / Math.max(1, canvas.w)) * 100)
@@ -499,6 +499,36 @@ export function deriveLayoutControls(
   }
 }
 
+/** The crop for a pane that gets the shape `dst`, as far zoomed in and around the same spot as before. */
+function sameView(
+  was: Pick<Pane, 'crop' | 'dst'>,
+  dst: Pane['dst'],
+  src: SourceSize,
+  area?: Crop,
+): Crop {
+  const before = coverCropForRect(src, was.dst, area)
+  const seen = coverCropForRect(src, was.dst, was.crop)
+  const full = coverCropForRect(src, dst, area)
+  const part = Math.min(seen.w / before.w, 1 / full.w, 1 / full.h)
+  const w = Math.max(0.02, full.w * part)
+  const h = Math.max(0.02, full.h * part)
+  // A view inside the camera's own corner stays there; one moved out of it by hand may stay out.
+  const e = 0.001
+  const inside =
+    area &&
+    seen.x >= area.x - e &&
+    seen.y >= area.y - e &&
+    seen.x + seen.w <= area.x + area.w + e &&
+    seen.y + seen.h <= area.y + area.h + e
+  const box = inside ? area : { x: 0, y: 0, w: 1, h: 1 }
+  return {
+    x: clamp(seen.x + seen.w / 2 - w / 2, box.x, Math.max(box.x, box.x + box.w - w)),
+    y: clamp(seen.y + seen.h / 2 - h / 2, box.y, Math.max(box.y, box.y + box.h - h)),
+    w,
+    h,
+  }
+}
+
 export function setLayoutCameraShare(
   doc: ReelDoc,
   target: LayoutTarget,
@@ -527,6 +557,8 @@ export function setLayoutCameraShare(
         : (seg.cam_area ?? { x: 0, y: 0, w: 1, h: 1 })
 
     if (seg.layout.kind === 'split' && mainPane && camIdx !== mainIdx) {
+      const camWas = { ...camPane }
+      const mainWas = { ...mainPane }
       const derived = deriveLayoutControls(seg, next.canvas)
       const gap = derived.gapPx
       const inset = Math.round(gap > 0 ? Math.min(camPane.dst.x, mainPane.dst.x) : 0)
@@ -541,22 +573,44 @@ export function setLayoutCameraShare(
         mainPane.dst = { x: inset, y: inset, w, h: mainH }
         camPane.dst = { x: inset, y: inset + mainH + gap, w, h: camH }
       }
-      camPane.crop = coverCropForRect(camSize, camPane.dst, area)
-      mainPane.crop = coverCropForRect(mainSize, mainPane.dst)
+      camPane.crop = sameView(camWas, camPane.dst, camSize, area)
+      mainPane.crop = sameView(mainWas, mainPane.dst, mainSize)
     } else if (seg.layout.kind === 'pip') {
       const derived = deriveLayoutControls(seg, next.canvas)
-      const pipW = Math.max(2, Math.round(cw * clamp(ratio, 0.18, 0.52)))
       const isSquare = derived.shape === 'circle' || Math.abs(camPane.dst.w - camPane.dst.h) <= 2
-      const pipH = isSquare ? pipW : Math.max(2, Math.round(pipW * 1.15))
-      const margin = derived.gapPx > 0 ? derived.gapPx : Math.round(cw * 0.04)
+      const tall = isSquare ? 1 : 1.15
+      const margin = derived.gapPx > 0 ? derived.gapPx : Math.round(Math.min(cw, ch) * 0.04)
+      // On a wide canvas the height runs out before the width does.
+      const pipW = Math.max(
+        2,
+        Math.round(Math.min(cw * clamp(ratio, 0.18, 0.52), (ch - margin * 2) / tall)),
+      )
+      const pipH = Math.max(2, Math.round(pipW * tall))
       const x = derived.pipCorner.endsWith('l') ? margin : cw - pipW - margin
       const y = derived.pipCorner.startsWith('t') ? margin : ch - pipH - margin
+      const camWas = { ...camPane }
       camPane.dst = { x, y, w: pipW, h: pipH }
       if (derived.shape === 'circle') camPane.radius = Math.min(4000, Math.round(pipW / 2))
-      camPane.crop = coverCropForRect(camSize, camPane.dst, area)
+      camPane.crop = sameView(camWas, camPane.dst, camSize, area)
     }
   }
   return validateResult(next)
+}
+
+/** `dst` in a corner of the canvas. A picture too big for the margin stays on the canvas. */
+function inCorner(
+  dst: Pane['dst'],
+  corner: PipCorner,
+  margin: number,
+  canvas: { w: number; h: number },
+): Pane['dst'] {
+  const right = Math.max(0, canvas.w - dst.w - margin)
+  const bottom = Math.max(0, canvas.h - dst.h - margin)
+  return {
+    ...dst,
+    x: corner.endsWith('l') ? Math.min(margin, Math.max(0, canvas.w - dst.w)) : right,
+    y: corner.startsWith('t') ? Math.min(margin, Math.max(0, canvas.h - dst.h)) : bottom,
+  }
 }
 
 export function setLayoutGap(doc: ReelDoc, target: LayoutTarget, gapPx: number): EditResult {
@@ -576,7 +630,7 @@ export function setLayoutGap(doc: ReelDoc, target: LayoutTarget, gapPx: number):
 
     if (seg.layout.kind === 'split' && camPane && mainPane && camIdx !== mainIdx) {
       const derived = deriveLayoutControls(seg, next.canvas)
-      const ratio = derived.camSharePct / 100
+      const ratio = camPane.dst.h / Math.max(2, camPane.dst.h + mainPane.dst.h)
       const inset = gap > 0 ? Math.min(24, Math.round(gap * 0.5)) : 0
       const w = Math.max(2, cw - inset * 2)
       const availH = Math.max(4, ch - inset * 2 - gap)
@@ -592,14 +646,17 @@ export function setLayoutGap(doc: ReelDoc, target: LayoutTarget, gapPx: number):
     } else if (seg.layout.kind === 'pip' && camPane) {
       const derived = deriveLayoutControls(seg, next.canvas)
       const margin = Math.max(8, gap)
-      const x = derived.pipCorner.endsWith('l') ? margin : cw - camPane.dst.w - margin
-      const y = derived.pipCorner.startsWith('t') ? margin : ch - camPane.dst.h - margin
-      camPane.dst = { ...camPane.dst, x, y }
+      camPane.dst = inCorner(camPane.dst, derived.pipCorner, margin, next.canvas)
     } else if (mainPane) {
       const inset = gap
       const availW = Math.max(2, cw - inset * 2)
-      const aspect = mainPane.dst.h / Math.max(1, mainPane.dst.w)
-      const h = Math.min(ch - inset * 2, Math.max(2, Math.round(availW * aspect)))
+      const availH = Math.max(2, ch - inset * 2)
+      const { dst } = mainPane
+      // A picture as tall as the canvas allows stays so; any other keeps its shape.
+      const fills = dst.h >= ch - Math.max(0, dst.x) * 2 - 1
+      const h = fills
+        ? availH
+        : Math.min(availH, Math.max(2, Math.round((availW * dst.h) / Math.max(1, dst.w))))
       const y = Math.round((ch - h) / 2)
       mainPane.dst = { x: inset, y, w: availW, h }
     }
@@ -632,7 +689,15 @@ export function setLayoutCorners(
       if (seg.layout.kind === 'pip') {
         const side = Math.max(40, Math.min(pane.dst.w, pane.dst.h))
         const margin = Math.min(
-          Math.max(12, Math.min(pane.dst.x, pane.dst.y)),
+          Math.max(
+            12,
+            Math.min(
+              pane.dst.x,
+              pane.dst.y,
+              cw - pane.dst.x - pane.dst.w,
+              ch - pane.dst.y - pane.dst.h,
+            ),
+          ),
           Math.round(cw * 0.08),
         )
         const isLeft = pane.dst.x + pane.dst.w / 2 < cw / 2
@@ -664,7 +729,6 @@ export function setLayoutPipCorner(
   if (indices.length === 0) return err("That part isn't in this reel.")
   const next = cloneDoc(doc)
   const cw = next.canvas.w
-  const ch = next.canvas.h
 
   for (const idx of indices) {
     const seg = next.main[idx]!
@@ -674,11 +738,7 @@ export function setLayoutPipCorner(
     const camPane = seg.layout.panes[camIdx]!
     const derived = deriveLayoutControls(seg, next.canvas)
     const margin = Math.max(8, Math.round(marginPx ?? (derived.gapPx || cw * 0.04)))
-    camPane.dst = {
-      ...camPane.dst,
-      x: corner.endsWith('l') ? margin : cw - camPane.dst.w - margin,
-      y: corner.startsWith('t') ? margin : ch - camPane.dst.h - margin,
-    }
+    camPane.dst = inCorner(camPane.dst, corner, margin, next.canvas)
   }
   return validateResult(next)
 }
@@ -735,12 +795,19 @@ export function applyLayoutToAllSegments(
   if (!src) return err("That part isn't in this reel.")
   const next = cloneDoc(doc)
   // The pane that shows the camera, whether it has a file of its own or sits inside the main picture.
-  const camIdx = src.cam || src.cam_area ? findCameraPaneIndexForSeg(src) : -1
+  const camIdx = findCameraPaneIndexForSeg(src)
   for (const seg of next.main) {
     if (seg.id === src.id) continue
     seg.layout = structuredClone(src.layout)
     seg.layout.panes.forEach((pane, i) => {
-      if (i !== camIdx && pane.from !== 'cam') return
+      if (i !== camIdx && pane.from !== 'cam') {
+        const a = resolveSize(next, sizes, src.media)
+        const b = resolveSize(next, sizes, seg.media)
+        // The same crop of a picture with another shape would show a different, zoomed-in part.
+        if (Math.abs(a.w / a.h - b.w / b.h) > 0.01)
+          pane.crop = defaultPaneCrop(next, seg, pane, false, sizes)
+        return
+      }
       const sameCamera =
         seg.media === src.media &&
         seg.cam?.media === src.cam?.media &&
@@ -839,6 +906,7 @@ export function touchesLockedTrack(prev: ReelDoc, next: ReelDoc): boolean {
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
   const videoChanged = !same(prev.main, next.main)
   if (videoChanged && isTrackLocked(prev, 'video')) return true
+  if (isTrackLocked(prev, 'captions') && !prev.captions && next.captions) return true
   if (isTrackLocked(prev, 'captions') && prev.captions) {
     if (!videoChanged && !same(prev.captions, next.captions)) return true
     const look = (c: ReelDoc['captions']) => c && { ...c, words: [] }
@@ -855,7 +923,14 @@ export function touchesLockedTrack(prev: ReelDoc, next: ReelDoc): boolean {
       if (!isTrackLocked(prev, trackOf(item))) return false
       const now = after.find((x) => x.id === item.id)
       return now ? !same(bare(item), bare(now)) : !videoChanged
-    })
+    }) ||
+    // Something new, or moved here from another track.
+    (!videoChanged &&
+      after.some(
+        (item) =>
+          isTrackLocked(prev, trackOf(item)) &&
+          !before.some((x) => x.id === item.id && trackOf(x) === trackOf(item)),
+      ))
   return (
     changed(prev.overlays, next.overlays, (o) => `overlay:${o.lane}`) ||
     changed(prev.texts, next.texts, (t) => `text:${t.lane}`) ||
@@ -909,6 +984,8 @@ export function mergeCaptionLines(doc: ReelDoc, lineIndex: number): EditResult {
   }
   const next = cloneDoc(doc)
   const words = next.captions!.words
+  // Its own mark, so the joined line stays where it is when its first words are deleted.
+  if (a.startIndex > 0) words[a.startIndex]!.line = 'new'
   const end = b.startIndex + b.words.length
   for (let i = b.startIndex; i < end; i++) words[i]!.line = 'same'
   const after = words[end]

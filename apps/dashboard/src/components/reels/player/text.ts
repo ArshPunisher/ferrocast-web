@@ -10,6 +10,7 @@ import {
   cssSize,
   graphemes,
   isJoined,
+  isAllRtl,
   isRtl,
   splitNormalizedLines,
   textLines,
@@ -160,6 +161,9 @@ export class TextLayer {
     if (stale) {
       entry.stamp = stamp
       entry.g.replaceChildren()
+      // They move to a group inside once a blur or a wipe needs `g` to stand still.
+      entry.g.removeAttribute('transform')
+      entry.g.removeAttribute('opacity')
       entry.motionG = undefined
       entry.effectG = undefined
       entry.blurNode = undefined
@@ -249,7 +253,9 @@ export class TextLayer {
         const hidText = grs.slice(take).join('')
         if (take > 0) {
           const visW = this.width(visText, style, font)
-          plate(target, style, at[i]!.left, at[i]!.top, visW, style.size)
+          // Right-to-left text is typed from the right.
+          const left = at[i]!.left + (isAllRtl(line) ? at[i]!.width - visW : 0)
+          plate(target, style, left, at[i]!.top, visW, style.size)
         }
         return {
           text: visText,

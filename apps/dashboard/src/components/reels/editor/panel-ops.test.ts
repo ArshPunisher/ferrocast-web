@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PackAsset, ReelDoc } from '@ferrocast/api'
-import { deleteCaptionWords } from '../core/ops'
+import { deleteCaptionWords, type EditResult } from '../core/ops'
 import { clampSideWidths } from './layout-prefs'
 import { setTextProps } from './ops'
 import { groupCaptionLines, overlayPlaceAt } from '../core/time'
@@ -486,6 +486,123 @@ describe('panel-ops', () => {
     expect(inside.y + inside.h).toBeLessThanOrEqual(0.3001)
     expect(c!.layout.panes[1]!.from).toBe('cam')
     expect(b!.layout.panes[0]).toEqual(a!.layout.panes[0])
+  })
+
+  const step = (res: EditResult): ReelDoc => {
+    if (!res.ok) throw new Error(res.reason)
+    return res.doc
+  }
+  const REC = { rec: { w: 1920, h: 1080 } }
+
+  it('dragging the gap never changes how the split is shared', () => {
+    let doc = makeDoc()
+    const share = () => {
+      const [main, cam] = doc.main[0]!.layout.panes
+      return cam!.dst.h / (cam!.dst.h + main!.dst.h)
+    }
+    const before = share()
+    for (let gap = 0; gap <= 80; gap++) doc = step(setLayoutGap(doc, 's1', gap))
+    for (let gap = 80; gap >= 0; gap--) doc = step(setLayoutGap(doc, 's1', gap))
+    expect(share()).toBeCloseTo(before, 1)
+  })
+
+  it('a gap taken away again leaves a wide picture as it was', () => {
+    const doc = makeDoc()
+    doc.canvas = { w: 1920, h: 1080, fps: 60 }
+    doc.captions = null
+    doc.texts = []
+    const dst = { x: 0, y: 0, w: 1920, h: 1080 }
+    doc.main[0]!.layout = {
+      ...doc.main[0]!.layout,
+      kind: 'full',
+      panes: [{ from: 'main', crop: { x: 0, y: 0, w: 1, h: 1 }, dst, radius: 0 }],
+    }
+    const back = step(setLayoutGap(step(setLayoutGap(doc, 's1', 80)), 's1', 0))
+    expect(back.main[0]!.layout.panes[0]!.dst).toEqual(dst)
+  })
+
+  it('a corner camera stays on a wide canvas and in its corner', () => {
+    const doc = makeDoc()
+    doc.canvas = { w: 1920, h: 1080, fps: 60 }
+    doc.captions = null
+    doc.texts = []
+    const [main, cam] = doc.main[0]!.layout.panes
+    main!.dst = { x: 0, y: 0, w: 1920, h: 1080 }
+    cam!.dst = { x: 1580, y: 716, w: 300, h: 324 }
+    doc.main[0]!.layout.kind = 'pip'
+    const big = step(setLayoutCameraShare(doc, 's1', 0.52, REC))
+    for (const d of [
+      big,
+      step(setLayoutGap(big, 's1', 80)),
+      step(setLayoutPipCorner(big, 's1', 'tl')),
+    ]) {
+      const { x, y, w, h } = d.main[0]!.layout.panes[1]!.dst
+      expect(Math.min(x, y)).toBeGreaterThanOrEqual(0)
+      expect(x + w).toBeLessThanOrEqual(1920)
+      expect(y + h).toBeLessThanOrEqual(1080)
+    }
+    expect(big.main[0]!.layout.panes[1]!.dst.y).toBeGreaterThanOrEqual(16)
+    const round = step(setLayoutCorners(doc, 's1', 0, 'circle')).main[0]!.layout.panes[1]!.dst
+    expect(1920 - round.x - round.w).toBe(40)
+  })
+
+  it('a new camera size keeps the zoom and spot of both pictures', () => {
+    const doc = makeDoc()
+    const pane = doc.main[0]!.layout.panes[0]!
+    pane.crop = paneCropForZoom(
+      { dst: pane.dst, crop: { x: 0.6, y: 0.2, w: 0.2, h: 0.2 } },
+      REC.rec,
+      200,
+    )
+    const now = step(setLayoutCameraShare(doc, 's1', 0.4, REC)).main[0]!.layout.panes[0]!
+    expect(Math.abs(paneZoomPercent(now, REC.rec) - 200)).toBeLessThanOrEqual(2)
+    expect(now.crop.x + now.crop.w / 2).toBeCloseTo(pane.crop.x + pane.crop.w / 2, 2)
+  })
+
+  it('a camera view inside its corner stays inside at every size', () => {
+    const doc = makeDoc()
+    const box = doc.main[0]!.cam_area!
+    doc.main[0]!.layout.panes[1]!.crop = { x: 0.75, y: 0.72, w: 0.1688, h: 0.2 }
+    for (const share of [0.18, 0.3, 0.5, 0.65]) {
+      const { crop } = step(setLayoutCameraShare(doc, 's1', share, REC)).main[0]!.layout.panes[1]!
+      expect(crop.x).toBeGreaterThanOrEqual(box.x - 0.001)
+      expect(crop.y).toBeGreaterThanOrEqual(box.y - 0.001)
+      expect(crop.x + crop.w).toBeLessThanOrEqual(box.x + box.w + 0.001)
+      expect(crop.y + crop.h).toBeLessThanOrEqual(box.y + box.h + 0.001)
+    }
+  })
+
+  it('"Use for all" shows a video of another shape whole', () => {
+    const doc = makeDoc()
+    doc.media.phone = { kind: 'clip', ref: 'phone1' }
+    doc.main[1]!.media = 'phone'
+    const sizes = { ...REC, phone: { w: 1080, h: 1920 } }
+    const main = step(applyLayoutToAllSegments(doc, 's1', sizes)).main[1]!.layout.panes[0]!
+    expect(paneZoomPercent(main, sizes.phone)).toBe(100)
+    expect(main.crop.w).toBeCloseTo(1)
+  })
+
+  it('nothing is added or moved onto a locked track', () => {
+    const doc = makeDoc()
+    const o = doc.overlays[0]!
+    const away: ReelDoc = { ...doc, tracks: [{ id: `overlay:${o.lane + 1}`, locked: true }] }
+    const move = { ...away, overlays: [{ ...o, lane: o.lane + 1 }, ...doc.overlays.slice(1)] }
+    expect(touchesLockedTrack(away, move)).toBe(true)
+    const none: ReelDoc = { ...doc, captions: null, tracks: [{ id: 'captions', locked: true }] }
+    expect(touchesLockedTrack(none, { ...none, captions: doc.captions! })).toBe(true)
+  })
+
+  it('a joined line stays in its place when its first words are deleted', () => {
+    const doc = makeDoc()
+    doc.captions!.max_words = 2
+    doc.captions!.words = [0, 200, 1500, 1700, 2700].map((at, i) => ({
+      at,
+      end: at + 200,
+      text: `w${i}`,
+    }))
+    const joined = step(mergeCaptionLines(doc, 1))
+    const left = step(deleteCaptionWords(joined, [2, 3])).captions!
+    expect(groupCaptionLines(left.words, 2).map((l) => l.words.length)).toEqual([2, 1])
   })
 
   it('reads back the zoom it was given, and 100% is the whole picture', () => {

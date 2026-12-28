@@ -211,6 +211,60 @@ describe('text', () => {
     expect(wOut.left).toBeGreaterThan(w0.left)
     expect(wOut.right).toBeGreaterThan(wOut.left)
   })
+  it('a title changed to a wipe or typed from the right is drawn where it is', () => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    const fonts = {
+      version: 1,
+      get: () => ({ family: 'Mukta', metrics: font('Mukta') }),
+    } as unknown as Fonts
+    const layer = new TextLayer(svg, fonts)
+    const added = addTitleAt({ ...doc, texts: [] }, PLAIN_TEXT, 0)
+    if (!added.res.ok) throw new Error(added.res.reason)
+    const reel = added.res.doc
+    const item = { ...reel.texts[0]!, enter: 'pop' as const, enter_dur: 250 }
+    const show = (over: object, localMs: number) =>
+      layer.update(
+        reel,
+        {
+          main: [],
+          overlays: [],
+          texts: [{ item: { ...item, ...over }, localMs }],
+          captionLine: null,
+        } as never,
+        localMs,
+      )
+    show({}, 0)
+    const g = svg.children[0]!
+    expect(g.getAttribute('opacity')).toBe('0')
+    show({ enter: 'wipe' }, 1000)
+    expect(svg.children[0]!.getAttribute('opacity')).toBeNull()
+    expect(svg.children[0]!.getAttribute('transform')).toBeNull()
+
+    const plate = { colour: '#000000', opacity: 90, pad: 0 }
+    const typed = {
+      text: 'مرحبا بكم',
+      enter: 'typewriter',
+      enter_dur: 600,
+      style: { ...item.style, plate },
+    }
+    show(typed, 5000)
+    const whole = svg.querySelector('rect')!
+    const right = Number(whole.getAttribute('x')) + Number(whole.getAttribute('width'))
+    show(typed, 300)
+    const part = svg.querySelector('rect')!
+    expect(Number(part.getAttribute('width'))).toBeLessThan(Number(whole.getAttribute('width')))
+    expect(Number(part.getAttribute('x')) + Number(part.getAttribute('width'))).toBeCloseTo(
+      right,
+      1,
+    )
+
+    // English first: that part stands on the left.
+    show({ ...typed, text: 'Hello مرحبا' }, 5000)
+    const mixed = Number(svg.querySelector('rect')!.getAttribute('x'))
+    show({ ...typed, text: 'Hello مرحبا' }, 200)
+    expect(Number(svg.querySelector('rect')!.getAttribute('x'))).toBeCloseTo(mixed, 1)
+  })
+
   it('renders D35 typewriter tspans, blur filter and wipe clipPath in SVG TextLayer', () => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
     const mukta = font('Mukta')
