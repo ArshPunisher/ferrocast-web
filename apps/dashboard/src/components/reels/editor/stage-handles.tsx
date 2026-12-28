@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowsClockwise, Crop as CropIcon, PencilSimple } from '@phosphor-icons/react'
 import { layoutMain, type Crop, type ReelDoc, type TextItem } from '@ferrocast/api'
 import { moveOverlay, moveText } from '../core/ops'
 import type { SelectionItem } from '../core/store'
 import { visibleItemsAt, wordLitAt } from '../core/time'
+import { drawnFonts } from '../player/fonts'
 import { useEditor } from './context'
 import { setCaptionsProps, setPaneCrop, setPaneDst } from './ops'
 import {
@@ -31,9 +32,11 @@ interface ActiveBox {
   canRotate: boolean
 }
 
+type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'
+
 type DragMode =
   | { kind: 'move' }
-  | { kind: 'resize'; corner: 'nw' | 'ne' | 'sw' | 'se' }
+  | { kind: 'resize'; corner: ResizeHandle }
   | { kind: 'rotate' }
   | { kind: 'crop' }
   | { kind: 'pinch' }
@@ -98,6 +101,9 @@ export function StageHandles({
 
   const activeSeg = visible.main[visible.main.length - 1]?.segment ?? doc.main[0]
 
+  // A box around text is measured again once its own font has arrived.
+  const fontsVersion = useSyncExternalStore(drawnFonts.subscribe, drawnFonts.version)
+
   // Build hit boxes for all visible stage items (back-to-front order).
   const hitBoxes = useMemo(() => {
     const items: ActiveBox[] = []
@@ -148,7 +154,8 @@ export function StageHandles({
       })
     }
     return items
-  }, [activeSeg, visible, doc.captions])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the measuring reads the fonts themselves
+  }, [activeSeg, visible, doc.captions, fontsVersion])
 
   // Determine the currently active selection box on stage.
   const selectedBox = useMemo((): ActiveBox | null => {
@@ -186,6 +193,7 @@ export function StageHandles({
   }, [selection, stageFocus, hitBoxes])
 
   // Drag / resize / rotate / pinch state kept entirely outside React state.
+  const backdropDownRef = useRef(false)
   const pointersRef = useRef(new Map<number, { x: number; y: number }>())
   const dragRef = useRef<{
     active: boolean
@@ -210,8 +218,14 @@ export function StageHandles({
   } | null>(null)
 
   const clearGuides = useCallback(() => {
-    if (guideXRef.current) guideXRef.current.style.opacity = '0'
-    if (guideYRef.current) guideYRef.current.style.opacity = '0'
+    if (guideXRef.current) {
+      guideXRef.current.style.opacity = '0'
+      guideXRef.current.removeAttribute('data-snapped')
+    }
+    if (guideYRef.current) {
+      guideYRef.current.style.opacity = '0'
+      guideYRef.current.removeAttribute('data-snapped')
+    }
   }, [])
 
   const applyBoxTransform = useCallback(
@@ -222,35 +236,48 @@ export function StageHandles({
       rotDeg: number,
       guidesX: number[],
       guidesY: number[],
+      rectOverride?: CanvasBox,
     ) => {
       const boxEl = boxRef.current
       const host = hostRef.current
       if (!boxEl || !host) return
-      const rect = host.getBoundingClientRect()
-      const dw = rect.width || displaySize.w || 1
-      const dh = rect.height || displaySize.h || 1
+      // The size before the stage's own zoom: that zoom is applied to these moves by the browser.
+      const dw = host.offsetWidth || displaySize.w || 1
+      const dh = host.offsetHeight || displaySize.h || 1
       const sx = dw / doc.canvas.w
       const sy = dh / doc.canvas.h
-      const tx = dxCanvas * sx
-      const ty = dyCanvas * sy
-      boxEl.style.transform = `translate3d(${tx}px, ${ty}px, 0) rotate(${rotDeg}deg) scale(${scaleFactor})`
+      if (rectOverride) {
+        boxEl.style.left = pct(rectOverride.x, doc.canvas.w)
+        boxEl.style.top = pct(rectOverride.y, doc.canvas.h)
+        boxEl.style.width = pct(rectOverride.w, doc.canvas.w)
+        boxEl.style.height = pct(rectOverride.h, doc.canvas.h)
+        boxEl.style.transform = rotDeg ? `rotate(${rotDeg}deg)` : ''
+      } else {
+        const tx = dxCanvas * sx
+        const ty = dyCanvas * sy
+        boxEl.style.transform = `translate3d(${tx}px, ${ty}px, 0) rotate(${rotDeg}deg) scale(${scaleFactor})`
+      }
 
       if (guideXRef.current) {
         if (guidesX.length > 0) {
           const gx = guidesX[0]!
           guideXRef.current.style.opacity = '1'
+          guideXRef.current.setAttribute('data-snapped', 'true')
           guideXRef.current.style.transform = `translate3d(${gx * sx}px, 0, 0)`
         } else {
           guideXRef.current.style.opacity = '0'
+          guideXRef.current.removeAttribute('data-snapped')
         }
       }
       if (guideYRef.current) {
         if (guidesY.length > 0) {
           const gy = guidesY[0]!
           guideYRef.current.style.opacity = '1'
+          guideYRef.current.setAttribute('data-snapped', 'true')
           guideYRef.current.style.transform = `translate3d(0, ${gy * sy}px, 0)`
         } else {
           guideYRef.current.style.opacity = '0'
+          guideYRef.current.removeAttribute('data-snapped')
         }
       }
     },
@@ -261,8 +288,13 @@ export function StageHandles({
     const d = dragRef.current
     dragRef.current = null
     clearGuides()
-    if (boxRef.current)
-      boxRef.current.style.transform = `rotate(${selectedBox?.box.rotation ?? 0}deg)`
+    if (boxRef.current && selectedBox) {
+      boxRef.current.style.left = pct(selectedBox.box.x, doc.canvas.w)
+      boxRef.current.style.top = pct(selectedBox.box.y, doc.canvas.h)
+      boxRef.current.style.width = pct(selectedBox.box.w, doc.canvas.w)
+      boxRef.current.style.height = pct(selectedBox.box.h, doc.canvas.h)
+      boxRef.current.style.transform = `rotate(${selectedBox.box.rotation}deg)`
+    }
     if (!d) return
     if (d.raf) cancelAnimationFrame(d.raf)
 
@@ -339,7 +371,7 @@ export function StageHandles({
         }),
       )
     }
-  }, [apply, clearGuides, selectedBox?.box.rotation, store])
+  }, [apply, clearGuides, doc.canvas.h, doc.canvas.w, selectedBox, store])
 
   const updateDragFrame = useCallback(() => {
     const d = dragRef.current
@@ -432,8 +464,13 @@ export function StageHandles({
       applyBoxTransform(d.latestDx, d.latestDy, 1, d.startBox.rotation, snap.guidesX, snap.guidesY)
     } else if (d.mode.kind === 'resize') {
       const { corner } = d.mode
-      const sxSign = corner === 'ne' || corner === 'se' ? 1 : -1
-      const sySign = corner === 'sw' || corner === 'se' ? 1 : -1
+      const hasE = corner === 'e' || corner === 'ne' || corner === 'se'
+      const hasW = corner === 'w' || corner === 'nw' || corner === 'sw'
+      const hasS = corner === 's' || corner === 'sw' || corner === 'se'
+      const hasN = corner === 'n' || corner === 'nw' || corner === 'ne'
+      const sxSign = hasE ? 1 : hasW ? -1 : 0
+      const sySign = hasS ? 1 : hasN ? -1 : 0
+
       if (d.target.kind === 'pane') {
         const minSize = 40
         let nx = d.startBox.x
@@ -455,15 +492,26 @@ export function StageHandles({
         }
         d.latestDx = d.latestRect.cx - d.startBox.cx
         d.latestDy = d.latestRect.cy - d.startBox.cy
-        const scaleApprox = Math.max(0.1, nw / d.startBox.w)
-        d.latestScale = scaleApprox
-        applyBoxTransform(d.latestDx, d.latestDy, scaleApprox, 0, [], [])
+        d.latestScale = Math.max(0.1, nw / d.startBox.w)
+        applyBoxTransform(0, 0, 1, 0, [], [], d.latestRect)
       } else {
-        const startDist = Math.max(12, Math.hypot(d.startBox.w / 2, d.startBox.h / 2))
-        const curHalfW = Math.max(10, d.startBox.w / 2 + dx * sxSign)
-        const curHalfH = Math.max(10, d.startBox.h / 2 + dy * sySign)
-        const curDist = Math.hypot(curHalfW, curHalfH)
-        const scale = Math.max(0.15, Math.min(8, curDist / startDist))
+        let scale: number
+        if (sxSign !== 0 && sySign === 0) {
+          scale = Math.max(
+            0.15,
+            Math.min(8, (d.startBox.w + dx * sxSign * 2) / Math.max(20, d.startBox.w)),
+          )
+        } else if (sySign !== 0 && sxSign === 0) {
+          scale = Math.max(
+            0.15,
+            Math.min(8, (d.startBox.h + dy * sySign * 2) / Math.max(20, d.startBox.h)),
+          )
+        } else {
+          const startDist = Math.max(12, Math.hypot(d.startBox.w / 2, d.startBox.h / 2))
+          const curHalfW = Math.max(10, d.startBox.w / 2 + dx * sxSign)
+          const curHalfH = Math.max(10, d.startBox.h / 2 + dy * sySign)
+          scale = Math.max(0.15, Math.min(8, Math.hypot(curHalfW, curHalfH) / startDist))
+        }
         d.latestScale = scale
         applyBoxTransform(0, 0, scale, d.startBox.rotation, [], [])
       }
@@ -609,12 +657,16 @@ export function StageHandles({
     <div
       ref={hostRef}
       className="re-stage-overlay"
+      onPointerDown={(e) => {
+        backdropDownRef.current = e.target === hostRef.current
+      }}
       onClick={(e) => {
-        if (e.target === hostRef.current) {
+        if (backdropDownRef.current && e.target === hostRef.current) {
           onToggleCropMode(false)
           onStageFocus(null)
           store.getState().clearSelection()
         }
+        backdropDownRef.current = false
       }}
     >
       {/* Click targets for visible canvas items */}
@@ -745,6 +797,7 @@ export function StageHandles({
               cropMode && selectedBox.target.kind === 'pane' ? { kind: 'crop' } : { kind: 'move' },
             )
           }
+          onClick={(e) => e.stopPropagation()}
           onDoubleClick={(e) => {
             e.stopPropagation()
             if (selectedBox.target.kind === 'text') beginEditText(selectedBox.target.item)
@@ -764,7 +817,7 @@ export function StageHandles({
             </button>
           )}
           {selectedBox.canResize &&
-            (['nw', 'ne', 'sw', 'se'] as const).map((corner) => (
+            (['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const).map((corner) => (
               <button
                 key={corner}
                 type="button"

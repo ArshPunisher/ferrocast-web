@@ -38,6 +38,7 @@ import {
 import type { MediaPeaks } from '../core/silence'
 import { validateReelDoc } from '../core/validate'
 import { withCaptionLook, type CaptionLook } from '../review/looks'
+import type { TitlePreset } from './presets/titles'
 
 function ok(doc: ReelDoc): EditResult {
   const err = validateReelDoc(doc)
@@ -351,6 +352,22 @@ export function setPaneCrop(
   return ok(next)
 }
 
+export function setPaneRadius(
+  doc: ReelDoc,
+  segmentId: string,
+  paneIndex: number,
+  radius: number,
+): EditResult {
+  const pane = doc.main.find((s) => s.id === segmentId)?.layout.panes[paneIndex]
+  if (!pane) return err("That picture isn't in this clip.")
+  const next = cloneDoc(doc)
+  next.main.find((s) => s.id === segmentId)!.layout.panes[paneIndex]!.radius = Math.max(
+    0,
+    Math.round(radius),
+  )
+  return ok(next)
+}
+
 export function setSegmentColour(
   doc: ReelDoc,
   segmentId: string,
@@ -441,6 +458,13 @@ export function setTextProps(
     t.exit_dur = Math.min(t.dur, Math.max(0, Math.round(patch.exit_dur)))
     t.enter_dur = Math.min(t.enter_dur, Math.max(0, t.dur - t.exit_dur))
   }
+  // An animation with no time for it would not be seen.
+  if (patch.enter && patch.enter !== 'none' && t.enter_dur === 0) {
+    t.enter_dur = Math.min(220, Math.floor(t.dur / 2), t.dur - t.exit_dur)
+  }
+  if (patch.exit && patch.exit !== 'none' && t.exit_dur === 0) {
+    t.exit_dur = Math.min(180, Math.floor(t.dur / 2), t.dur - t.enter_dur)
+  }
   if (patch.style) t.style = { ...t.style, ...structuredClone(patch.style) }
   if (patch.place) t.place = { ...t.place, ...patch.place }
   return ok(next)
@@ -476,6 +500,13 @@ export function setAudioProps(
   return ok(next)
 }
 
+/** Lanes whose track is locked, also when they are empty: nothing new goes there. */
+function lockedLanes(doc: ReelDoc, kind: 'overlay' | 'text' | 'audio'): number[] {
+  return (doc.tracks ?? [])
+    .filter((t) => t.locked && t.id.startsWith(`${kind}:`))
+    .map((t) => Number(t.id.slice(kind.length + 1)))
+}
+
 export function addOverlayAt(
   doc: ReelDoc,
   ref: MediaRef,
@@ -494,7 +525,10 @@ export function addOverlayAt(
   const { doc: withMedia, key } = ensureMediaRef(doc, ref, opts.hint)
   const at = Math.min(Math.max(0, Math.round(playheadMs)), Math.max(0, total - 100))
   const dur = Math.min(2500, Math.max(100, total - at))
-  const usedLanes = new Set(withMedia.overlays.map((o) => o.lane))
+  const usedLanes = new Set([
+    ...withMedia.overlays.map((o) => o.lane),
+    ...lockedLanes(doc, 'overlay'),
+  ])
   let lane = 0
   while (usedLanes.has(lane) && lane < 20) lane++
   const usedIds = new Set([
@@ -541,7 +575,10 @@ export function addAudioAt(
   const { doc: withMedia, key } = ensureMediaRef(doc, ref, opts.hint)
   const at = Math.min(Math.max(0, Math.round(playheadMs)), Math.max(0, total - 100))
   const dur = Math.min(opts.dur ?? 1200, Math.max(100, total - at))
-  const usedLanes = new Set(withMedia.audio.filter((a) => !a.voice).map((a) => a.lane))
+  const usedLanes = new Set([
+    ...withMedia.audio.filter((a) => !a.voice).map((a) => a.lane),
+    ...lockedLanes(doc, 'audio'),
+  ])
   let lane = 0
   while (usedLanes.has(lane) && lane < 20) lane++
   const usedIds = new Set([
@@ -570,111 +607,61 @@ export function addAudioAt(
   return { res, addedId: res.ok ? id : null }
 }
 
-export interface TextPreset {
-  id: string
-  label: string
-  sample: string
-  style: TextStyle
-  enter: ReelTextAnim
-  exit: ReelTextAnim
-  align: TextItem['align']
+/** A plain text to start from; the ready-made titles are in `presets/titles.ts`. */
+export const PLAIN_TEXT: TitlePreset = {
+  id: 'plain',
+  label: 'Text',
+  lane: 0,
+  dur: 2400,
+  text: 'Your text',
+  align: 'center',
+  place: { x: 0.5, y: 0.25, scale: 1, rotation: 0 },
+  enter: 'pop',
+  enter_dur: 250,
+  exit: 'fade',
+  exit_dur: 200,
+  style: {
+    font: { kind: 'builtin', ref: 'Anton' },
+    size: 160,
+    colour: '#ffffff',
+    outline: 10,
+    outline_colour: '#0b0e14',
+    shadow: 0,
+    shadow_colour: '#000000',
+    plate: null,
+    spacing: 0,
+    upper: false,
+  },
 }
 
-export const TEXT_PRESETS: TextPreset[] = [
-  {
-    id: 'punch',
-    label: 'Bold',
-    sample: 'Wait for it',
-    align: 'center',
-    enter: 'pop',
-    exit: 'fade',
-    style: {
-      font: { kind: 'builtin', ref: 'Anton' },
-      size: 140,
-      colour: '#ffffff',
-      outline: 8,
-      outline_colour: '#0c1218',
-      shadow: 0,
-      shadow_colour: '#000000',
-      plate: null,
-      spacing: 0,
-      upper: true,
-    },
-  },
-  {
-    id: 'hype',
-    label: 'Glow Cyan',
-    sample: '1 vs 4',
-    align: 'center',
-    enter: 'rise',
-    exit: 'fade',
-    style: {
-      font: { kind: 'builtin', ref: 'Anton' },
-      size: 132,
-      colour: '#5fdcff',
-      outline: 6,
-      outline_colour: '#0c1218',
-      shadow: 4,
-      shadow_colour: '#0c1218',
-      plate: null,
-      spacing: 0,
-      upper: false,
-    },
-  },
-  {
-    id: 'clean',
-    label: 'Clean',
-    sample: 'day 12',
-    align: 'center',
-    enter: 'fade',
-    exit: 'fade',
-    style: {
-      font: { kind: 'builtin', ref: 'Mukta' },
-      size: 100,
-      colour: '#ffffff',
-      outline: 4,
-      outline_colour: '#0c1218',
-      shadow: 2,
-      shadow_colour: '#000000',
-      plate: null,
-      spacing: 0,
-      upper: false,
-    },
-  },
-  {
-    id: 'plate',
-    label: 'Badge',
-    sample: 'CLUTCH',
-    align: 'center',
-    enter: 'pop',
-    exit: 'drop',
-    style: {
-      font: { kind: 'builtin', ref: 'Anton' },
-      size: 120,
-      colour: '#ffffff',
-      outline: 0,
-      outline_colour: '#0c1218',
-      shadow: 0,
-      shadow_colour: '#000000',
-      plate: { colour: '#0c1218', opacity: 92, pad: 24 },
-      spacing: 2,
-      upper: true,
-    },
-  },
-]
+/** Titles are drawn for a canvas 1080 wide on its short side. */
+const TITLE_CANVAS = 1080
 
-export function addTextPresetAt(
+/** `y` for something `height` tall that would cover the captions: below them, or above when that
+ * would put it under the buttons of a phone app. */
+function clearOfCaptions(doc: ReelDoc, y: number, height: number): number {
+  const { captions, canvas } = doc
+  if (!captions?.on) return y
+  const gap = canvas.h * 0.015
+  const apart = (captions.style.size * 1.2 + height) / 2 + gap
+  if (Math.abs(y - captions.y) >= apart) return y
+  const below = captions.y + apart
+  return below + height / 2 <= canvas.h * 0.8 ? below : captions.y - apart
+}
+
+/** Puts a ready-made text at the playhead, on a lane of its own, sized to the canvas. */
+export function addTitleAt(
   doc: ReelDoc,
-  preset: TextPreset,
+  preset: TitlePreset,
   playheadMs: Ms,
 ): { res: EditResult; addedId: string | null } {
   const { total } = layoutMain(doc.main)
   if (total < 100) return { res: err('This reel is too short.'), addedId: null }
   const at = Math.min(Math.max(0, Math.round(playheadMs)), Math.max(0, total - 100))
-  const dur = Math.min(2400, Math.max(100, total - at))
-  const enter_dur = preset.enter === 'none' ? 0 : Math.min(250, Math.floor(dur / 3))
-  const exit_dur = preset.exit === 'none' ? 0 : Math.min(200, Math.floor(dur / 3))
-  const usedLanes = new Set(doc.texts.map((t) => t.lane))
+  const dur = Math.min(preset.dur, Math.max(100, total - at))
+  const time = (kind: ReelTextAnim, ms: Ms) =>
+    kind === 'none' ? 0 : Math.min(ms, Math.floor(dur / 3))
+  const usedLanes = new Set([...doc.texts.map((t) => t.lane), ...lockedLanes(doc, 'text')])
   let lane = 0
   while (usedLanes.has(lane) && lane < 20) lane++
   const usedIds = new Set([
@@ -687,24 +674,27 @@ export function addTextPresetAt(
   let n = doc.texts.length + 1
   while (usedIds.has(`tx${n}`)) n++
   const id = `tx${n}`
+  const { place, style } = preset
+  const scale = (place.scale * Math.min(doc.canvas.w, doc.canvas.h)) / TITLE_CANVAS
+  const height = preset.text.split('\n').length * style.size * scale + (style.plate?.pad ?? 0) * 2
   const res = addText(doc, {
     id,
-    lane: Math.min(20, lane),
+    lane,
     at,
     dur,
-    text: preset.sample,
+    text: preset.text,
     style: structuredClone(preset.style),
     place: {
-      x: Math.round(doc.canvas.w / 2),
-      y: Math.round(doc.canvas.h * 0.25),
-      scale: 1,
-      rotation: 0,
+      x: Math.round(doc.canvas.w * place.x),
+      y: Math.round(clearOfCaptions(doc, doc.canvas.h * place.y, height)),
+      scale,
+      rotation: place.rotation,
     },
     align: preset.align,
     enter: preset.enter,
-    enter_dur,
+    enter_dur: time(preset.enter, preset.enter_dur),
     exit: preset.exit,
-    exit_dur,
+    exit_dur: time(preset.exit, preset.exit_dur),
   })
   return { res, addedId: res.ok ? id : null }
 }

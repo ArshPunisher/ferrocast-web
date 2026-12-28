@@ -39,11 +39,13 @@ export const TOOLS: { id: ToolId; label: string; icon: Icon }[] = [
 
 export function ToolRail({
   active,
+  leftOpen,
   sheetOpen,
   isPhone,
   onSelect,
 }: {
   active: ToolId
+  leftOpen: boolean
   sheetOpen: boolean
   isPhone: boolean
   onSelect: (id: ToolId) => void
@@ -52,7 +54,7 @@ export function ToolRail({
     <nav className="re-rail" aria-label="Tools">
       {TOOLS.map((t) => {
         const IconComp = t.icon
-        const pressed = isPhone ? sheetOpen && active === t.id : active === t.id
+        const pressed = isPhone ? sheetOpen && active === t.id : leftOpen && active === t.id
         return (
           <button
             key={t.id}

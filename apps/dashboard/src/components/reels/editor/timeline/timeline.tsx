@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react'
 import {
   layoutMain,
   segmentLen,
@@ -134,6 +142,8 @@ const STICKER_DEFAULT: PackAsset = {
 export interface TimelineProps {
   /** Notifies host workspace of user-dragged panel height (`null` = CSS default). */
   onHeightChange?: (heightPx: number | null) => void
+  /** Filled with a function that gives the reel time under a point on the screen. */
+  timeAtRef?: RefObject<((clientX: number) => Ms) | null>
 }
 
 function measureMeterPercent(level: number): number {
@@ -142,7 +152,7 @@ function measureMeterPercent(level: number): number {
   return Math.max(0, Math.min(100, ((db + 48) / 48) * 100))
 }
 
-export function Timeline({ onHeightChange }: TimelineProps = {}) {
+export function Timeline({ onHeightChange, timeAtRef }: TimelineProps = {}) {
   const { api, reelId, store, clock, copies, peaks, names, say } = useEditor()
 
   const doc = useStore(store, (s) => s.doc)
@@ -808,6 +818,9 @@ export function Timeline({ onHeightChange }: TimelineProps = {}) {
     const relX = clientX - (rect?.left ?? 0) + scroll - latestRef.current.padLeft
     return pxToMs(relX, latestRef.current.pxPerMs)
   }
+  useEffect(() => {
+    if (timeAtRef) timeAtRef.current = clientXToMs
+  })
 
   // Playhead scrub along ruler with optional edge auto-scroll and magnetic snapping.
   const handleRulerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {

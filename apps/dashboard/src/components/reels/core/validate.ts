@@ -51,6 +51,36 @@ const TRANSITION_KINDS = new Set<TransitionKind>([
   'circle_open',
   'circle_close',
   'zoom_in',
+  'dissolve',
+  'pixelize',
+  'radial',
+  'circle_crop',
+  'rect_crop',
+  'smooth_left',
+  'smooth_right',
+  'smooth_up',
+  'smooth_down',
+  'vert_open',
+  'vert_close',
+  'horz_open',
+  'horz_close',
+  'diag_tl',
+  'diag_tr',
+  'diag_bl',
+  'diag_br',
+  'slice_left',
+  'slice_right',
+  'slice_up',
+  'slice_down',
+  'fade_grays',
+  'wipe_tl',
+  'wipe_tr',
+  'wipe_bl',
+  'wipe_br',
+  'squeeze_h',
+  'squeeze_v',
+  'fade_fast',
+  'fade_slow',
 ])
 const TEXT_ANIMS = new Set<ReelTextAnim>([
   'none',
@@ -60,6 +90,13 @@ const TEXT_ANIMS = new Set<ReelTextAnim>([
   'drop',
   'slide_left',
   'slide_right',
+  'zoom',
+  'bounce',
+  'blur',
+  'typewriter',
+  'spin',
+  'flip',
+  'wipe',
 ])
 const CAPTION_MODES = new Set<CaptionMode>(['none', 'colour', 'pop', 'plate', 'build'])
 const ALIGNS = new Set(['left', 'center', 'right'])
@@ -468,6 +505,9 @@ export function validateReelDoc(doc: ReelDoc): string | null {
         return 'A caption word has no text or no time.'
       }
       if (w.end > MAX_SOURCE_MS) return 'A caption word is outside the reel.'
+      if (w.line !== undefined && w.line !== 'new' && w.line !== 'same') {
+        return 'A caption line is not right.'
+      }
     }
     for (let wi = 1; wi < c.words.length; wi++) {
       if (c.words[wi - 1]!.at > c.words[wi]!.at) return 'Caption words are out of order.'

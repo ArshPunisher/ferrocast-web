@@ -129,11 +129,7 @@ export function StylesPanel() {
   }
 
   return (
-    <section className="re-panel" data-panel="styles" aria-labelledby="re-h-styles">
-      <header className="re-panel-head">
-        <h2 id="re-h-styles">Styles</h2>
-      </header>
-
+    <section className="re-panel" data-panel="styles" aria-label="Styles">
       <form className="re-style-form" onSubmit={(e) => void saveCurrent(e)}>
         <Input
           aria-label="Style name"

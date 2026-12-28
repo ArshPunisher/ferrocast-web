@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Eye, EyeSlash, Lock, LockOpen } from '@phosphor-icons/react'
 import type { Track, TrackId } from '@ferrocast/api'
 import { cx } from '@ferrocast/ui'
+import { useWheel } from '../use-wheel'
 import { formatVolDb } from './math'
 import { clampTrackRowHeight, defaultRowHeightForTrack, defaultTrackCodeAndName } from './prefs'
 
@@ -95,11 +96,22 @@ export function TrackHeader({
     window.addEventListener('pointercancel', onUp)
   }
 
+  // Shift and scroll up: taller, as over the clips.
+  const rowRef = useRef<HTMLDivElement>(null)
+  useWheel(rowRef, (e) => {
+    if (!e.shiftKey) return
+    e.preventDefault()
+    const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX
+    if (delta === 0) return
+    onResizeHeight(trackId, clampTrackRowHeight(heightPx + (delta < 0 ? 8 : -8)), e.altKey)
+  })
+
   const compact = heightPx < 44
   const showMeterRow = isSound && !compact
 
   return (
     <div
+      ref={rowRef}
       className={cx(
         'tl-hdr',
         isSound && 'tl-hdr-sound',
@@ -114,15 +126,6 @@ export function TrackHeader({
         e.preventDefault()
         e.stopPropagation()
         onContextMenu(trackId, isSound, e.clientX, e.clientY)
-      }}
-      onWheel={(e) => {
-        if (!e.shiftKey) return
-        e.preventDefault()
-        e.stopPropagation()
-        const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX
-        if (delta === 0) return
-        const step = delta > 0 ? 8 : -8
-        onResizeHeight(trackId, clampTrackRowHeight(heightPx + step), e.altKey)
       }}
     >
       <div className="tl-hdr-top">

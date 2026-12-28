@@ -25,6 +25,28 @@ export function packFile(api: ReelsApi, ref: string): string {
 
 let serial = 0
 
+const keyOf = (ref: FontRef) => `${ref.kind}:${ref.ref}`
+
+const drawn = new Map<string, LoadedFont>()
+const drawnListeners = new Set<() => void>()
+let drawnVersion = 0
+function drawnChanged() {
+  drawnVersion++
+  for (const fn of drawnListeners) fn()
+}
+
+/** The fonts now on screen, so handles around a text can measure it as it is drawn. */
+export const drawnFonts = {
+  get: (ref: FontRef): LoadedFont | undefined => drawn.get(keyOf(ref)),
+  version: () => drawnVersion,
+  subscribe(fn: () => void) {
+    drawnListeners.add(fn)
+    return () => {
+      drawnListeners.delete(fn)
+    }
+  },
+}
+
 export class Fonts {
   /** Goes up whenever a font arrives, so text is laid out again. */
   version = 0
@@ -41,7 +63,7 @@ export class Fonts {
 
   /** `null` while it is still loading: text in a wrong font would jump. */
   get(ref: FontRef): LoadedFont | null {
-    const key = `${ref.kind}:${ref.ref}`
+    const key = keyOf(ref)
     const held = this.held.get(key)
     if (held !== undefined) return held
     this.held.set(key, null)
@@ -86,6 +108,8 @@ export class Fonts {
       )
     }
     this.held.set(key, font)
+    drawn.set(key, font)
+    drawnChanged()
     this.version++
     this.onLoad()
   }
@@ -94,6 +118,8 @@ export class Fonts {
     this.gone = true
     for (const face of this.faces) document.fonts.delete(face)
     this.faces.length = 0
+    for (const [key, font] of this.held) if (font && drawn.get(key) === font) drawn.delete(key)
+    drawnChanged()
     this.held.clear()
   }
 }

@@ -1,4 +1,4 @@
-import type { MarkerColour, Ms, TrackId, Transition, TransitionKind } from '@ferrocast/api'
+import type { MarkerColour, Ms, TrackId, Transition } from '@ferrocast/api'
 
 export type TrackTool = 'select' | 'blade' | 'trim'
 
@@ -32,20 +32,5 @@ export interface MarkerDraft {
   x: number
   y: number
 }
-
-export interface TransitionOption {
-  kind: TransitionKind
-  label: string
-}
-
-export const TRANSITION_OPTIONS: readonly TransitionOption[] = [
-  { kind: 'fade', label: 'Cross fade' },
-  { kind: 'fade_black', label: 'Fade black' },
-  { kind: 'fade_white', label: 'Fade white' },
-  { kind: 'slide_left', label: 'Slide left' },
-  { kind: 'slide_right', label: 'Slide right' },
-  { kind: 'wipe_left', label: 'Wipe left' },
-  { kind: 'zoom_in', label: 'Zoom in' },
-]
 
 export const DEFAULT_TRANSITION: Transition = { kind: 'fade', dur: 300 }

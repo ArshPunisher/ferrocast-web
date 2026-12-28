@@ -405,6 +405,9 @@ export function spriteFrameAt(overlay: ReelOverlay, localMs: Ms): number | null 
   return raw % overlay.sprite.frames
 }
 
+/** A caption line never holds more words than this, whatever its words ask for. */
+const MAX_LINE_WORDS = 8
+
 function cachedCaptionLines(
   words: readonly Word[],
   maxWords: number,
@@ -433,7 +436,9 @@ function cachedCaptionLines(
     const prev = words[i - 1]!
     const w = words[i]!
     const gap = w.at - prev.end
-    if (current.length >= cap || gap > pauseMs) {
+    const breaks =
+      w.line === 'same' ? false : w.line === 'new' || current.length >= cap || gap > pauseMs
+    if (breaks || current.length >= MAX_LINE_WORDS) {
       const lineAt = current[0]!.at
       if (lines.length > 0 && lineAt < lines[lines.length - 1]!.at) monotonic = false
       lines.push({
@@ -466,7 +471,7 @@ function cachedCaptionLines(
   return entry
 }
 
-/** Groups sorted caption words into lines by `maxWords` and pauses strictly over `pauseMs` (700 ms). */
+/** Groups sorted caption words into lines by `maxWords`, pauses strictly over `pauseMs` (700 ms) and each word's own `line` mark. */
 export function groupCaptionLines(
   words: readonly Word[],
   maxWords: number,

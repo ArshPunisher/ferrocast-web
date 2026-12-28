@@ -1,29 +1,77 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Plus } from '@phosphor-icons/react'
-import type { FontRef, ImportedMedia, ReelTextAnim, TextItem } from '@ferrocast/api'
-import { Button, Segmented, Select, Switch, Textarea, cx } from '@ferrocast/ui'
+import type { ImportedMedia, TextItem } from '@ferrocast/api'
+import { Button, Segmented, Switch, Textarea } from '@ferrocast/ui'
 import { useEditor } from '../context'
-import { TEXT_PRESETS, addTextPresetAt, setTextProps } from '../ops'
-import { RangeSlider } from '../range-slider'
+import { buildFontChoices, SearchableFontPicker } from '../inspector/shared'
+import { splitNormalizedLines } from '../../player/textlayout'
+import { PLAIN_TEXT, addTitleAt, setTextProps } from '../ops'
+import { TITLE_GROUPS, type TitlePreset } from '../presets/titles'
+import { ChipRail } from '../ui/ChipRail'
+import { NumericScrub } from '../ui/NumericScrub'
+import { TextAnimPicker } from '../ui/TextAnimPicker'
 import type { PacksState } from '../use-packs'
 import { useApply, useClockTextId, useDocSelector, useReelSelector } from '../use-store'
 import { PackInstallRow } from './pack-browser'
 
-const ANIMS: { value: ReelTextAnim; label: string }[] = [
-  { value: 'none', label: 'None' },
-  { value: 'fade', label: 'Fade' },
-  { value: 'pop', label: 'Pop' },
-  { value: 'rise', label: 'Rise' },
-  { value: 'drop', label: 'Drop' },
-  { value: 'slide_left', label: 'Slide left' },
-  { value: 'slide_right', label: 'Slide right' },
-]
+const GROUP_CHIPS = TITLE_GROUPS.map((g) => ({ id: g.id, label: g.label }))
+
+/** A card is this wide against the 1080 the titles are drawn for. */
+const CARD_SCALE = 0.13
+/** A title's size is the height of its line; letters in CSS are sized by the font itself. */
+const CSS_SIZE = { Anton: 0.577, Mukta: 0.602 } as const
+
+function TitleSample({ title }: { title: TitlePreset }) {
+  const { style } = title
+  const mukta = style.font.ref === 'Mukta'
+  const size = style.size * CARD_SCALE * CSS_SIZE[mukta ? 'Mukta' : 'Anton']
+  // One digit is drawn far taller than a card.
+  const px = Math.min(30, Math.max(11, size))
+  const k = px / (style.size * CSS_SIZE[mukta ? 'Mukta' : 'Anton'])
+  const edge = style.outline * k * 2
+  const drop = style.shadow * k
+  return (
+    <span className="re-title-demo" aria-hidden="true">
+      <span
+        className="re-title-ink re-anim-sample"
+        data-anim={title.enter}
+        style={{
+          fontFamily: mukta ? 'ReMukta, var(--fc-font-sans)' : 'ReAnton, var(--fc-font-display)',
+          fontWeight: mukta ? 700 : 400,
+          fontSize: px,
+          textAlign: title.align,
+          color: style.colour,
+          ...(edge > 0 && { WebkitTextStroke: `${edge}px ${style.outline_colour}` }),
+          ...(drop > 0 && { textShadow: `${drop}px ${drop}px 0 ${style.shadow_colour}` }),
+        }}
+      >
+        {splitNormalizedLines(title.text).map((line) => (
+          <span key={line}>
+            <span
+              style={
+                style.plate
+                  ? {
+                      background: `color-mix(in srgb, ${style.plate.colour} ${style.plate.opacity}%, transparent)`,
+                      padding: '1px 5px',
+                    }
+                  : undefined
+              }
+            >
+              {line}
+            </span>
+          </span>
+        ))}
+      </span>
+    </span>
+  )
+}
 
 export function TextPanel({ packs, imported }: { packs: PacksState; imported: ImportedMedia[] }) {
-  const { clock, store } = useEditor()
+  const { api, clock, store } = useEditor()
   const doc = useDocSelector((d) => d)
   const selection = useReelSelector((s) => s.selection)
   const apply = useApply()
+  const [groupId, setGroupId] = useState(TITLE_GROUPS[0]!.id)
 
   const clockTextId = useClockTextId(clock, doc.texts)
   const selectedId = selection.find((s) => s.kind === 'text')?.id
@@ -31,341 +79,155 @@ export function TextPanel({ packs, imported }: { packs: PacksState; imported: Im
   const selectedText: TextItem | null =
     (activeTextId ? doc.texts.find((t) => t.id === activeTextId) : undefined) ?? null
 
-  const fontOptions = useMemo(() => {
-    const list: { key: string; label: string; ref: FontRef }[] = [
-      { key: 'builtin:Anton', label: 'Anton', ref: { kind: 'builtin', ref: 'Anton' } },
-      { key: 'builtin:Mukta', label: 'Mukta', ref: { kind: 'builtin', ref: 'Mukta' } },
-    ]
-    for (const { packId, asset } of packs.assetsOfKind('font')) {
-      const fullRef = `${packId}/${asset.path}`
-      list.push({
-        key: `pack:${fullRef}`,
-        label: asset.family ?? asset.title,
-        ref: { kind: 'pack', ref: fullRef },
-      })
-    }
-    for (const m of imported) {
-      if (m.kind === 'font') {
-        list.push({
-          key: `import:${m.id}`,
-          label: m.family ?? m.name,
-          ref: { kind: 'import', ref: m.id },
-        })
-      }
-    }
-    return list
-  }, [packs, imported])
-
+  const fontChoices = useMemo(
+    () => buildFontChoices(packs.packs, imported, api),
+    [packs.packs, imported, api],
+  )
   const uninstalledFontPacks = useMemo(
     () => packs.packsWithKind('font').filter((p) => p.state !== 'installed'),
     [packs],
   )
 
-  const addFromPreset = (presetIndex: number) => {
-    const preset = TEXT_PRESETS[presetIndex] ?? TEXT_PRESETS[0]!
+  const addTitle = (title: TitlePreset) => {
     let addedId: string | null = null
-    const res = apply((cur) => {
-      const out = addTextPresetAt(cur, preset, clock.ms)
-      addedId = out.addedId
-      return out.res
-    })
-    if (res.ok && addedId) store.getState().select({ kind: 'text', id: addedId })
+    const res = apply(
+      (d) => {
+        const r = addTitleAt(d, title, store.getPlayhead())
+        addedId = r.addedId
+        return r.res
+      },
+      { group: `Add ${title.label}` },
+    )
+    if (!res.ok || !addedId) return
+    store.getState().select({ kind: 'text', id: addedId })
+    // The first frame of most animations is empty, so stand where the title can be seen.
+    const added = res.doc.texts.find((t) => t.id === addedId)
+    if (added && !clock.playing) clock.seek(added.at + added.enter_dur)
   }
 
   return (
-    <section className="re-panel" data-panel="text" aria-labelledby="re-h-text">
-      <header className="re-panel-head">
-        <h2 id="re-h-text">Text</h2>
+    <section className="re-panel" data-panel="text" aria-label="Text">
+      <div className="re-panel-head">
         <Button
           variant="outline"
           size="xs"
           icon={<Plus size={14} aria-hidden="true" />}
-          onClick={() => addFromPreset(0)}
+          onClick={() => addTitle(PLAIN_TEXT)}
         >
-          Add
+          Add text
         </Button>
-      </header>
+      </div>
 
-      <div className="re-grid2" role="group" aria-label="Text styles">
-        {TEXT_PRESETS.map((p, i) => (
+      <ChipRail label="Title groups" chips={GROUP_CHIPS} activeId={groupId} onSelect={setGroupId} />
+      <div className="re-grid2">
+        {(TITLE_GROUPS.find((g) => g.id === groupId) ?? TITLE_GROUPS[0]!).items.map((t) => (
           <button
-            key={p.id}
+            key={t.id}
             type="button"
-            className={cx('re-card re-tx-card', `re-c-${p.id}`)}
-            onClick={() => addFromPreset(i)}
+            className="re-title-card re-card"
+            onClick={() => addTitle(t)}
           >
-            <span className="re-demo" aria-hidden="true">
-              {p.sample}
-            </span>
+            <TitleSample title={t} />
+            <span className="re-nm">{t.label}</span>
           </button>
         ))}
       </div>
 
-      {uninstalledFontPacks.length > 0 && (
-        <div className="re-pack-list" aria-label="Font packs">
-          {uninstalledFontPacks.map((p) => (
-            <PackInstallRow key={p.id} pack={p} kind="font" packs={packs} />
-          ))}
-        </div>
-      )}
-
       {selectedText && (
-        <div className="re-section">
-          <div className="re-field">
-            <label htmlFor="re-tx-content">Text</label>
-            <Textarea
-              id="re-tx-content"
-              rows={2}
-              maxLength={500}
-              value={selectedText.text}
-              onChange={(e) =>
-                apply((cur) => setTextProps(cur, selectedText.id, { text: e.target.value }), {
-                  merge: true,
-                })
-              }
-            />
-          </div>
+        <div className="re-sec">
+          <Textarea
+            id="re-tx-content"
+            aria-label="Text"
+            rows={2}
+            className="re-tx-content"
+            value={selectedText.text}
+            maxLength={500}
+            onChange={(e) =>
+              apply((d) => setTextProps(d, selectedText.id, { text: e.target.value }))
+            }
+          />
 
-          <div className="re-row">
-            <label htmlFor="re-tx-font">Font</label>
-            <Select
-              id="re-tx-font"
-              className="re-select-compact"
-              value={`${selectedText.style.font.kind}:${selectedText.style.font.ref}`}
-              onChange={(e) => {
-                const f = fontOptions.find((x) => x.key === e.target.value)
-                if (f) {
-                  apply((cur) =>
-                    setTextProps(cur, selectedText.id, {
-                      style: { ...selectedText.style, font: f.ref },
-                    }),
-                  )
-                }
-              }}
-            >
-              {fontOptions.map((f) => (
-                <option key={f.key} value={f.key}>
-                  {f.label}
-                </option>
-              ))}
-            </Select>
-          </div>
+          <SearchableFontPicker
+            label="Font"
+            value={selectedText.style.font}
+            choices={fontChoices}
+            onChange={(font) => apply((d) => setTextProps(d, selectedText.id, { style: { font } }))}
+          />
+          <select
+            id="re-tx-font"
+            className="sr-only"
+            aria-hidden="true"
+            tabIndex={-1}
+            value={`${selectedText.style.font.kind}:${selectedText.style.font.ref}`}
+            onChange={(e) => {
+              const found = fontChoices.find((c) => c.key === e.target.value)
+              if (found)
+                apply((d) => setTextProps(d, selectedText.id, { style: { font: found.ref } }))
+            }}
+          >
+            {fontChoices.map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.label}
+              </option>
+            ))}
+          </select>
 
-          <div className="re-row">
-            <label htmlFor="re-tx-size">Size</label>
-            <RangeSlider
-              id="re-tx-size"
-              label="Text size"
-              min={16}
-              max={360}
-              value={selectedText.style.size}
-              onChange={(size) =>
-                apply((cur) =>
-                  setTextProps(cur, selectedText.id, {
-                    style: { ...selectedText.style, size },
-                  }),
-                )
-              }
-            />
-          </div>
+          <NumericScrub
+            label="Size"
+            min={24}
+            max={640}
+            step={2}
+            unit="px"
+            defaultValue={120}
+            value={selectedText.style.size}
+            onChange={(size) => apply((d) => setTextProps(d, selectedText.id, { style: { size } }))}
+          />
 
-          <div className="re-color-grid">
-            <label className="re-color-chip">
-              <span>Colour</span>
-              <input
-                type="color"
-                className="re-color"
-                aria-label="Text colour"
-                value={selectedText.style.colour}
-                onChange={(e) =>
-                  apply((cur) =>
-                    setTextProps(cur, selectedText.id, {
-                      style: { ...selectedText.style, colour: e.target.value },
-                    }),
-                  )
-                }
-              />
-            </label>
-            <label className="re-color-chip">
-              <span>Outline</span>
-              <input
-                type="color"
-                className="re-color"
-                aria-label="Outline colour"
-                value={selectedText.style.outline_colour}
-                onChange={(e) =>
-                  apply((cur) =>
-                    setTextProps(cur, selectedText.id, {
-                      style: { ...selectedText.style, outline_colour: e.target.value },
-                    }),
-                  )
-                }
-              />
-            </label>
-            <label className="re-color-chip">
-              <span>Shadow</span>
-              <input
-                type="color"
-                className="re-color"
-                aria-label="Shadow colour"
-                value={selectedText.style.shadow_colour}
-                onChange={(e) =>
-                  apply((cur) =>
-                    setTextProps(cur, selectedText.id, {
-                      style: { ...selectedText.style, shadow_colour: e.target.value },
-                    }),
-                  )
-                }
-              />
-            </label>
-          </div>
-
-          <div className="re-row">
-            <label htmlFor="re-tx-outline">Outline</label>
-            <RangeSlider
-              id="re-tx-outline"
-              label="Outline width"
-              min={0}
-              max={40}
-              value={selectedText.style.outline}
-              onChange={(outline) =>
-                apply((cur) =>
-                  setTextProps(cur, selectedText.id, {
-                    style: { ...selectedText.style, outline },
-                  }),
-                )
-              }
-            />
-          </div>
-
-          <div className="re-row">
-            <label htmlFor="re-tx-shadow">Shadow</label>
-            <RangeSlider
-              id="re-tx-shadow"
-              label="Shadow depth"
-              min={0}
-              max={40}
-              value={selectedText.style.shadow}
-              onChange={(shadow) =>
-                apply((cur) =>
-                  setTextProps(cur, selectedText.id, {
-                    style: { ...selectedText.style, shadow },
-                  }),
-                )
-              }
-            />
-          </div>
-
-          <div className="re-row">
-            <Switch
-              label="Plate"
-              checked={selectedText.style.plate !== null}
-              onChange={(on) =>
-                apply((cur) =>
-                  setTextProps(cur, selectedText.id, {
-                    style: {
-                      ...selectedText.style,
-                      plate: on ? { colour: '#0c1218', opacity: 88, pad: 18 } : null,
-                    },
-                  }),
-                )
-              }
-            />
-          </div>
-
-          {selectedText.style.plate && (
-            <div className="re-row">
-              <label htmlFor="re-tx-plate-col">Plate colour</label>
-              <input
-                id="re-tx-plate-col"
-                type="color"
-                className="re-color"
-                aria-label="Plate colour"
-                value={selectedText.style.plate.colour}
-                onChange={(e) =>
-                  apply((cur) =>
-                    setTextProps(cur, selectedText.id, {
-                      style: {
-                        ...selectedText.style,
-                        plate: { ...selectedText.style.plate!, colour: e.target.value },
-                      },
-                    }),
-                  )
-                }
-              />
-            </div>
-          )}
-
-          <div className="re-row">
-            <span>Align</span>
-            <Segmented<TextItem['align']>
-              label="Align"
+          <div className="re-ins-row">
+            <span className="re-scrub-label">Align</span>
+            <Segmented
+              label="Text align"
               size="sm"
+              even
               value={selectedText.align}
               options={[
                 { value: 'left', label: 'Left' },
-                { value: 'center', label: 'Centre' },
+                { value: 'center', label: 'Center' },
                 { value: 'right', label: 'Right' },
               ]}
-              onChange={(align) => apply((cur) => setTextProps(cur, selectedText.id, { align }))}
+              onChange={(align) =>
+                apply((d) =>
+                  setTextProps(d, selectedText.id, { align: align as TextItem['align'] }),
+                )
+              }
             />
           </div>
 
-          <div className="re-row">
-            <label htmlFor="re-tx-enter">In</label>
-            <Select
-              id="re-tx-enter"
-              className="re-select-compact"
-              value={selectedText.enter}
-              onChange={(e) => {
-                const enter = e.target.value as ReelTextAnim
-                apply((cur) =>
-                  setTextProps(cur, selectedText.id, {
-                    enter,
-                    ...(enter === 'none'
-                      ? { enter_dur: 0 }
-                      : selectedText.enter_dur === 0
-                        ? { enter_dur: Math.min(selectedText.dur, 240) }
-                        : {}),
-                  }),
-                )
-              }}
-            >
-              {ANIMS.map((a) => (
-                <option key={a.value} value={a.value}>
-                  {a.label}
-                </option>
-              ))}
-            </Select>
+          <div className="re-ins-row">
+            <span className="re-scrub-label">Uppercase</span>
+            <Switch
+              label="Uppercase"
+              hideLabel
+              checked={selectedText.style.upper}
+              onChange={(upper) =>
+                apply((d) => setTextProps(d, selectedText.id, { style: { upper } }))
+              }
+            />
           </div>
 
-          <div className="re-row">
-            <label htmlFor="re-tx-exit">Out</label>
-            <Select
-              id="re-tx-exit"
-              className="re-select-compact"
-              value={selectedText.exit}
-              onChange={(e) => {
-                const exit = e.target.value as ReelTextAnim
-                apply((cur) =>
-                  setTextProps(cur, selectedText.id, {
-                    exit,
-                    ...(exit === 'none'
-                      ? { exit_dur: 0 }
-                      : selectedText.exit_dur === 0
-                        ? { exit_dur: Math.min(selectedText.dur, 240) }
-                        : {}),
-                  }),
-                )
-              }}
-            >
-              {ANIMS.map((a) => (
-                <option key={a.value} value={a.value}>
-                  {a.label}
-                </option>
-              ))}
-            </Select>
-          </div>
+          <TextAnimPicker
+            label="Enter animation"
+            value={selectedText.enter}
+            onChange={(enter) => apply((d) => setTextProps(d, selectedText.id, { enter }))}
+          />
+        </div>
+      )}
+
+      {uninstalledFontPacks.length > 0 && (
+        <div className="re-pack-list">
+          {uninstalledFontPacks.map((p) => (
+            <PackInstallRow key={p.id} pack={p} kind="font" packs={packs} />
+          ))}
         </div>
       )}
     </section>

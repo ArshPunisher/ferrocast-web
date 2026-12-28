@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, afterEach } from 'vitest'
+import { PLAIN_TEXT, addTitleAt } from '../editor/ops'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { AudioItem, ReelDoc } from '@ferrocast/api'
@@ -20,13 +21,19 @@ import {
 } from './sound'
 import {
   baseline,
+  blurRadiusPx,
   cssSize,
+  graphemes,
   isJoined,
   parseFontMetrics,
   textLines,
   textMotion,
+  wipeXBounds,
+  typewriterCount,
   wordLefts,
 } from './textlayout'
+import { TextLayer } from './text'
+import type { Fonts } from './fonts'
 
 const fixturePath = resolve(
   __dirname,
@@ -92,10 +99,220 @@ describe('text', () => {
     const at = (ms: number, over = {}) => textMotion({ ...item, ...over }, ms, doc.canvas)
     expect(at(0)).toMatchObject({ alpha: 0, scale: 0.6 })
     expect(at(210).scale).toBeCloseTo(1.08)
-    expect(at(1000)).toEqual({ alpha: 1, dx: 0, dy: 0, scale: 1 })
+    expect(at(1000)).toEqual({
+      alpha: 1,
+      dx: 0,
+      dy: 0,
+      scale: 1,
+      scaleX: 1,
+      drot: 0,
+      blur: 0,
+      wipe: null,
+      revealed: null,
+    })
     expect(at(2100).alpha).toBeCloseTo(0.5)
     expect(at(150, { enter: 'rise' }).dy).toBeCloseTo(38.4)
     expect(at(2100, { exit: 'slide_left' }).dx).toBeCloseTo(-54)
+  })
+  it('a wipe runs over all lines of a turned title', () => {
+    const base = addTitleAt(doc, PLAIN_TEXT, 0)
+    if (!base.res.ok) throw new Error(base.res.reason)
+    const t = structuredClone(base.res.doc.texts.find((x) => x.id === base.addedId)!)
+    t.style = { ...t.style, size: 100, outline: 3, shadow: 0, plate: null, spacing: 0 }
+    t.place = { x: 540, y: 960, scale: 1, rotation: 90 }
+    const lines = ['I', 'I', 'I', 'I', 'I']
+    const { x0, x1 } = wipeXBounds(t, lines, { w: 1080, h: 1920 })
+    expect(x0).toBeLessThanOrEqual(290)
+    expect(x1).toBeGreaterThanOrEqual(790)
+    const flat = wipeXBounds({ ...t, place: { ...t.place, rotation: 0 } }, lines, {
+      w: 1080,
+      h: 1920,
+    })
+    expect(flat.x1 - flat.x0).toBeLessThan(200)
+  })
+
+  it('computes D35 zoom, bounce, blur, typewriter, spin, flip, wipe curves and clamps limits', () => {
+    const baseItem = {
+      id: 'd35',
+      lane: 0,
+      at: 0,
+      dur: 2000,
+      text: 'नमस्ते',
+      style: {
+        font: { kind: 'builtin' as const, ref: 'Mukta' },
+        size: 80,
+        colour: '#ffffff',
+        outline: 6,
+        outline_colour: '#000000',
+        shadow: 0,
+        shadow_colour: '#000000',
+        plate: null,
+        spacing: 0,
+        upper: false,
+      },
+      place: { x: 540, y: 960, scale: 1, rotation: 0 },
+      align: 'center' as const,
+      enter: 'zoom' as const,
+      enter_dur: 400,
+      exit: 'zoom' as const,
+      exit_dur: 400,
+    }
+    const c = { w: 1080, h: 1920 }
+
+    // Zoom: 0.2 -> 1.0 -> 0.2
+    expect(textMotion(baseItem, 0, c)).toMatchObject({ alpha: 0, scale: 0.2 })
+    expect(textMotion(baseItem, 200, c).scale).toBeCloseTo(0.6)
+    expect(textMotion(baseItem, 1800, c).scale).toBeCloseTo(0.6)
+    expect(textMotion(baseItem, 2000, c).scale).toBeCloseTo(0.2)
+
+    // Bounce: 0.35 -> 1.22 peak at 13/20 * 400 = 260ms -> 1.0 -> 1.14 exit peak -> 0.35
+    expect(textMotion({ ...baseItem, enter: 'bounce', exit: 'bounce' }, 260, c).scale).toBeCloseTo(
+      1.22,
+    )
+    expect(textMotion({ ...baseItem, enter: 'bounce', exit: 'bounce' }, 1720, c).scale).toBeCloseTo(
+      1.14,
+    )
+
+    // Blur: clamped in [4, 24] canvas px
+    expect(blurRadiusPx({ ...baseItem, style: { ...baseItem.style, size: 10 } })).toBe(4)
+    expect(blurRadiusPx({ ...baseItem, style: { ...baseItem.style, size: 400 } })).toBe(24)
+    expect(textMotion({ ...baseItem, enter: 'blur', exit: 'blur' }, 200, c).blur).toBeCloseTo(6.4)
+    expect(textMotion({ ...baseItem, enter: 'blur', exit: 'blur' }, 1000, c).blur).toBe(0)
+
+    // Typewriter: whole graphemes (Devanagari conjuncts + short text + empty text)
+    expect(graphemes('नमस्ते')).toEqual(['न', 'म', 'स्ते'])
+    expect(graphemes('प्रणाम')).toEqual(['प्र', 'णा', 'म'])
+    expect(graphemes('कैसे हो?')).toEqual(['कै', 'से', ' ', 'हो', '?'])
+    const tw = { ...baseItem, enter: 'typewriter' as const, exit: 'typewriter' as const }
+    expect(typewriterCount(tw, 50)).toBe(0)
+    expect(typewriterCount(tw, 100)).toBe(1)
+    expect(typewriterCount(tw, 300)).toBe(3)
+    expect(typewriterCount(tw, 1000)).toBe(3)
+    expect(typewriterCount(tw, 1750)).toBe(2)
+    expect(typewriterCount(tw, 1950)).toBe(0)
+    expect(typewriterCount({ ...tw, text: 'A' }, 200)).toBe(1)
+    expect(typewriterCount({ ...tw, text: '' }, 200)).toBe(0)
+
+    // Spin & Flip: clamped degrees & cos(deg) scaleX
+    expect(textMotion({ ...baseItem, enter: 'spin', exit: 'spin' }, 0, c).drot).toBe(-180)
+    expect(textMotion({ ...baseItem, enter: 'spin', exit: 'spin' }, 1800, c).drot).toBe(90)
+    expect(textMotion({ ...baseItem, enter: 'flip', exit: 'flip' }, 0, c).scaleX).toBeCloseTo(0, 4)
+    expect(textMotion({ ...baseItem, enter: 'flip', exit: 'flip' }, 200, c).scaleX).toBeCloseTo(
+      Math.SQRT1_2,
+      4,
+    )
+
+    // Wipe: left-to-right enter and exit bounds
+    const w0 = textMotion({ ...baseItem, enter: 'wipe', exit: 'wipe' }, 0, c).wipe!
+    const wMid = textMotion({ ...baseItem, enter: 'wipe', exit: 'wipe' }, 200, c).wipe!
+    const wOut = textMotion({ ...baseItem, enter: 'wipe', exit: 'wipe' }, 1800, c).wipe!
+    expect(w0.right).toBeCloseTo(w0.left)
+    expect(wMid.right).toBeGreaterThan(wMid.left)
+    expect(wOut.left).toBeGreaterThan(w0.left)
+    expect(wOut.right).toBeGreaterThan(wOut.left)
+  })
+  it('renders D35 typewriter tspans, blur filter and wipe clipPath in SVG TextLayer', () => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    const mukta = font('Mukta')
+    const fonts = {
+      version: 1,
+      get: () => ({ family: 'Mukta', metrics: mukta }),
+    } as unknown as Fonts
+    const layer = new TextLayer(svg, fonts)
+    const testDoc = {
+      v: 1 as const,
+      title: 't',
+      hashtags: [],
+      canvas: { w: 1080, h: 1920, fps: 30 as const },
+      style: null,
+      media: {},
+      main: [],
+      overlays: [],
+      texts: [
+        {
+          id: 'tw1',
+          lane: 0,
+          at: 0,
+          dur: 2000,
+          text: 'नमस्ते',
+          style: {
+            font: { kind: 'builtin' as const, ref: 'Mukta' },
+            size: 80,
+            colour: '#ffffff',
+            outline: 4,
+            outline_colour: '#000000',
+            shadow: 0,
+            shadow_colour: '#000000',
+            plate: { colour: '#000000', opacity: 80, pad: 12 },
+            spacing: 0,
+            upper: false,
+          },
+          place: { x: 540, y: 960, scale: 1, rotation: 0 },
+          align: 'center' as const,
+          enter: 'typewriter' as const,
+          enter_dur: 400,
+          exit: 'none' as const,
+          exit_dur: 0,
+        },
+        {
+          id: 'fx1',
+          lane: 1,
+          at: 0,
+          dur: 2000,
+          text: 'CLUTCH',
+          style: {
+            font: { kind: 'builtin' as const, ref: 'Anton' },
+            size: 90,
+            colour: '#ffffff',
+            outline: 4,
+            outline_colour: '#000000',
+            shadow: 0,
+            shadow_colour: '#000000',
+            plate: null,
+            spacing: 0,
+            upper: true,
+          },
+          place: { x: 540, y: 500, scale: 1, rotation: 0 },
+          align: 'center' as const,
+          enter: 'blur' as const,
+          enter_dur: 400,
+          exit: 'wipe' as const,
+          exit_dur: 400,
+        },
+      ],
+      captions: null,
+      audio: [],
+      loudness: false,
+    }
+    const visible = {
+      main: [],
+      overlays: [],
+      audio: [],
+      texts: testDoc.texts.map((item) => ({ item, localMs: 100 })),
+      captionLine: null,
+      litWord: null,
+    }
+    layer.update(testDoc, visible, 100)
+    const tspans = svg.querySelectorAll('tspan')
+    expect(tspans.length).toBeGreaterThanOrEqual(2)
+    expect(tspans[0]!.textContent).toBe('न')
+    expect(tspans[1]!.textContent).toBe('मस्ते')
+    expect(tspans[1]!.getAttribute('fill-opacity')).toBe('0')
+    expect(svg.querySelector('feGaussianBlur')!.getAttribute('stdDeviation')).not.toBe('0')
+
+    layer.update(
+      testDoc,
+      {
+        main: [],
+        overlays: [],
+        audio: [],
+        texts: testDoc.texts.map((item) => ({ item, localMs: 1800 })),
+        captionLine: null,
+        litWord: null,
+      },
+      1800,
+    )
+    expect(svg.querySelector('clipPath rect')!.getAttribute('x')).not.toBe('0')
   })
 })
 

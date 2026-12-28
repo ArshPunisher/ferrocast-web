@@ -73,9 +73,9 @@ export function filterInstalledAssets(
   query: string,
   activeTag: string | null,
 ): { items: InstalledAsset[]; tags: string[] } {
-  const tagSet = new Set<string>()
+  const counts = new Map<string, number>()
   for (const it of assets) {
-    for (const t of it.asset.tags) tagSet.add(t)
+    for (const t of it.asset.tags) counts.set(t, (counts.get(t) ?? 0) + 1)
   }
   const needle = query.trim().toLowerCase()
   const items = assets.filter(({ asset }) => {
@@ -86,7 +86,13 @@ export function filterInstalledAssets(
       asset.tags.some((t) => t.toLowerCase().includes(needle))
     )
   })
-  return { items, tags: [...tagSet].slice(0, 12) }
+  return {
+    items,
+    tags: [...counts]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 12)
+      .map(([t]) => t),
+  }
 }
 
 export function PackInstallRow({
@@ -106,7 +112,7 @@ export function PackInstallRow({
   const [sing, plur] = KIND_NOUNS[kind]
 
   return (
-    <div className="re-pack-card" data-pack={pack.id}>
+    <div className="re-pack-card" data-pack={pack.id} data-state={pack.state}>
       <DownloadSimple size={28} aria-hidden="true" className="re-pack-ic" />
       <div className="re-pack-meta">
         <strong>{pack.name}</strong>
@@ -140,7 +146,7 @@ export function PackInstallRow({
         </div>
       ) : (
         <Button
-          variant="primary"
+          variant={pack.state === 'update' ? 'outline' : 'primary'}
           size="sm"
           busy={packs.starting.has(pack.id)}
           aria-label={`${failed ? 'Try again' : pack.state === 'update' ? 'Update' : 'Install'} ${pack.name}`}

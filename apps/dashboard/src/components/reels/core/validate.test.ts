@@ -372,4 +372,58 @@ describe.skipIf(!existsSync(fixturePath))('validateReelDoc against shared fixtur
       }
     },
   )
+
+  it('accepts every D34 transition preset kind and rejects unknown kinds', () => {
+    const d = loadFixture()
+    expect(d.main.length).toBeGreaterThanOrEqual(2)
+    for (const kind of [
+      'dissolve',
+      'pixelize',
+      'radial',
+      'circle_crop',
+      'rect_crop',
+      'smooth_left',
+      'smooth_right',
+      'smooth_up',
+      'smooth_down',
+      'vert_open',
+      'vert_close',
+      'horz_open',
+      'horz_close',
+      'diag_tl',
+      'diag_tr',
+      'diag_bl',
+      'diag_br',
+      'slice_left',
+      'slice_right',
+      'slice_up',
+      'slice_down',
+      'fade_grays',
+      'wipe_tl',
+      'wipe_tr',
+      'wipe_bl',
+      'wipe_br',
+      'squeeze_h',
+      'squeeze_v',
+      'fade_fast',
+      'fade_slow',
+    ] as const) {
+      d.main[1]!.transition = { kind, dur: 250 }
+      expect(validateReelDoc(d), kind).toBeNull()
+    }
+    ;(d.main[1]!.transition as { kind: string }).kind = 'blur'
+    expect(validateReelDoc(d)).toBe('A transition is longer than the parts allow.')
+  })
+
+  it('accepts every D35 text animation kind on enter and exit and rejects invalid ones', () => {
+    const d = loadFixture()
+    expect(d.texts.length).toBeGreaterThanOrEqual(1)
+    for (const anim of ['zoom', 'bounce', 'blur', 'typewriter', 'spin', 'flip', 'wipe'] as const) {
+      d.texts[0]!.enter = anim
+      d.texts[0]!.exit = anim
+      expect(validateReelDoc(d), anim).toBeNull()
+    }
+    ;(d.texts[0]!.enter as string) = 'shake'
+    expect(validateReelDoc(d)).not.toBeNull()
+  })
 })

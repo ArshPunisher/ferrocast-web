@@ -7,6 +7,7 @@ import type { ReelStoreState } from '../core/store'
 import { activeSegmentsAt } from '../core/time'
 import type { ReelClock } from '../player'
 import { useEditor } from './context'
+import { touchesLockedTrack } from './panel-ops'
 
 export function useClockSegmentId(clock: ReelClock, main: readonly Segment[]): string {
   const compute = useCallback(
@@ -54,7 +55,13 @@ export function useApply() {
   const { store, say } = useEditor()
   return useCallback(
     (fn: (doc: ReelDoc) => EditResult, opts?: PushHistoryOptions): EditResult => {
-      const res = store.getState().apply(fn, opts)
+      const res = store.getState().apply((doc) => {
+        const edit = fn(doc)
+        // Every panel goes through here, so a locked track is safe from all of them.
+        return edit.ok && touchesLockedTrack(doc, edit.doc)
+          ? { ok: false, reason: 'This track is locked.' }
+          : edit
+      }, opts)
       if (!res.ok) say(res.reason)
       return res
     },

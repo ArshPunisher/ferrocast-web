@@ -5,7 +5,18 @@
 import type { Captions, ReelDoc, TextItem, TextStyle, TrackId } from '@ferrocast/api'
 import type { CaptionLine, VisibleItems } from '../core/time'
 import type { Fonts, LoadedFont } from './fonts'
-import { baseline, cssSize, isJoined, isRtl, textLines, textMotion, wordLefts } from './textlayout'
+import {
+  baseline,
+  cssSize,
+  graphemes,
+  isJoined,
+  isRtl,
+  splitNormalizedLines,
+  textLines,
+  textMotion,
+  typewriterCount,
+  wordLefts,
+} from './textlayout'
 
 const SVG = 'http://www.w3.org/2000/svg'
 
@@ -31,6 +42,7 @@ function el<K extends keyof SVGElementTagNameMap>(
 
 interface Run {
   text: string
+  hidden?: string | undefined
   x: number
   y: number
   anchor: 'start' | 'middle' | 'end'
@@ -55,10 +67,19 @@ function paint(parent: SVGElement, runs: Run[], style: TextStyle, font: LoadedFo
       node.setAttribute('stroke-linejoin', 'round')
       node.setAttribute('paint-order', 'stroke fill')
     }
-    if (style.spacing && !isJoined(run.text))
-      node.setAttribute('letter-spacing', String(style.spacing))
+    const full = run.hidden ? `${run.text}${run.hidden}` : run.text
+    if (style.spacing && !isJoined(full)) node.setAttribute('letter-spacing', String(style.spacing))
     node.style.whiteSpace = 'pre'
-    node.textContent = run.text
+    if (run.hidden) {
+      const vis = el('tspan', {})
+      vis.textContent = run.text
+      const hid = el('tspan', { 'fill-opacity': 0, 'stroke-opacity': 0 })
+      hid.textContent = run.hidden
+      node.appendChild(vis)
+      node.appendChild(hid)
+    } else {
+      node.textContent = run.text
+    }
     parent.appendChild(node)
   }
   if (style.shadow > 0)
@@ -86,6 +107,12 @@ function plate(parent: SVGElement, style: TextStyle, x: number, y: number, w: nu
 interface Node {
   g: SVGGElement
   stamp: unknown[]
+  motionG?: SVGGElement | undefined
+  effectG?: SVGGElement | undefined
+  blurNode?: SVGFEGaussianBlurElement | undefined
+  clipRect?: SVGRectElement | undefined
+  blurId?: string | undefined
+  clipId?: string | undefined
 }
 
 export class TextLayer {
@@ -123,18 +150,24 @@ export class TextLayer {
   }
 
   /** The node for `key`, emptied if anything in `stamp` differs from last time. */
-  private node(key: string, stamp: unknown[]): { g: SVGGElement; stale: boolean } {
-    let node = this.nodes.get(key)
-    if (!node) {
-      node = { g: el('g', {}), stamp: [] }
-      this.nodes.set(key, node)
+  private node(key: string, stamp: unknown[]): { entry: Node; stale: boolean } {
+    let entry = this.nodes.get(key)
+    if (!entry) {
+      entry = { g: el('g', {}), stamp: [] }
+      this.nodes.set(key, entry)
     }
-    const stale = stamp.length !== node.stamp.length || stamp.some((v, i) => v !== node.stamp[i])
+    const stale = stamp.length !== entry.stamp.length || stamp.some((v, i) => v !== entry.stamp[i])
     if (stale) {
-      node.stamp = stamp
-      node.g.replaceChildren()
+      entry.stamp = stamp
+      entry.g.replaceChildren()
+      entry.motionG = undefined
+      entry.effectG = undefined
+      entry.blurNode = undefined
+      entry.clipRect = undefined
+      entry.blurId = undefined
+      entry.clipId = undefined
     }
-    return { g: node.g, stale }
+    return { entry, stale }
   }
 
   private width(text: string, style: TextStyle, font: LoadedFont) {
@@ -144,7 +177,9 @@ export class TextLayer {
 
   private title(key: string, item: TextItem, localMs: number, canvas: ReelDoc['canvas']) {
     const font = this.fonts.get(item.style.font)
-    const { g, stale } = this.node(key, [item, this.fonts.version])
+    const revealed = typewriterCount(item, localMs)
+    const { entry, stale } = this.node(key, [item, revealed, this.fonts.version])
+    const { g } = entry
     if (!font) return g
     const { place } = item
     // libass scales the letters but not the outline, shadow or plate padding.
@@ -156,25 +191,107 @@ export class TextLayer {
       shadow: shadow / k,
       plate: behind && { ...behind, pad: behind.pad / k },
     }
+    const hasBlur = item.enter === 'blur' || item.exit === 'blur'
+    const hasWipe = item.enter === 'wipe' || item.exit === 'wipe'
+    const safeId = key.replace(/[^a-zA-Z0-9_-]/g, '_')
     if (stale) {
-      const lines = (style.upper ? item.text.toUpperCase() : item.text).split('\n')
+      let target: SVGGElement = g
+      if (hasBlur || hasWipe) {
+        const defs = el('defs', {})
+        if (hasBlur) {
+          const blurId = `fc-blur-${safeId}`
+          const filter = el('filter', {
+            id: blurId,
+            filterUnits: 'userSpaceOnUse',
+            x: -64,
+            y: -64,
+            width: canvas.w + 128,
+            height: canvas.h + 128,
+          })
+          const blurNode = el('feGaussianBlur', { stdDeviation: 0 })
+          filter.appendChild(blurNode)
+          defs.appendChild(filter)
+          entry.blurId = blurId
+          entry.blurNode = blurNode
+        }
+        if (hasWipe) {
+          const clipId = `fc-clip-${safeId}`
+          const clip = el('clipPath', { id: clipId, clipPathUnits: 'userSpaceOnUse' })
+          const clipRect = el('rect', { x: 0, y: 0, width: canvas.w, height: canvas.h })
+          clip.appendChild(clipRect)
+          defs.appendChild(clip)
+          entry.clipId = clipId
+          entry.clipRect = clipRect
+        }
+        g.appendChild(defs)
+        const effectG = el('g', {})
+        const motionG = el('g', {})
+        effectG.appendChild(motionG)
+        g.appendChild(effectG)
+        entry.effectG = effectG
+        entry.motionG = motionG
+        target = motionG
+      }
+      const lines = splitNormalizedLines(style.upper ? item.text.toUpperCase() : item.text)
       const widths = lines.map((line) => this.width(line, style, font))
       const at = textLines(item.align, place.x, place.y, style.size, font.metrics, widths)
-      for (const line of at) plate(g, style, line.left, line.top, line.width, style.size)
       const anchor = item.align === 'left' ? 'start' : item.align === 'right' ? 'end' : 'middle'
-      paint(
-        g,
-        lines.map((text, i) => ({ text, x: at[i]!.x, y: at[i]!.y, anchor, fill: style.colour })),
-        style,
-        font,
-      )
+      let remaining = revealed
+      const runs: Run[] = lines.map((line, i) => {
+        if (remaining === null) {
+          plate(target, style, at[i]!.left, at[i]!.top, at[i]!.width, style.size)
+          return { text: line, x: at[i]!.x, y: at[i]!.y, anchor, fill: style.colour }
+        }
+        const grs = graphemes(line)
+        const take = Math.min(grs.length, Math.max(0, remaining))
+        remaining -= take
+        const visText = grs.slice(0, take).join('')
+        const hidText = grs.slice(take).join('')
+        if (take > 0) {
+          const visW = this.width(visText, style, font)
+          plate(target, style, at[i]!.left, at[i]!.top, visW, style.size)
+        }
+        return {
+          text: visText,
+          hidden: hidText || undefined,
+          x: at[i]!.x,
+          y: at[i]!.y,
+          anchor,
+          fill: style.colour,
+        }
+      })
+      paint(target, runs, style, font)
     }
     const m = textMotion(item, localMs, canvas)
+    const sx = place.scale * m.scale * m.scaleX
+    const sy = place.scale * m.scale
     const transform =
-      `translate(${place.x + m.dx} ${place.y + m.dy}) rotate(${place.rotation}) ` +
-      `scale(${place.scale * m.scale}) translate(${-place.x} ${-place.y})`
-    if (g.getAttribute('transform') !== transform) g.setAttribute('transform', transform)
-    if (g.getAttribute('opacity') !== String(m.alpha)) g.setAttribute('opacity', String(m.alpha))
+      `translate(${place.x + m.dx} ${place.y + m.dy}) rotate(${place.rotation + m.drot}) ` +
+      `scale(${sx} ${sy}) translate(${-place.x} ${-place.y})`
+    const motionEl = entry.motionG ?? g
+    if (motionEl.getAttribute('transform') !== transform)
+      motionEl.setAttribute('transform', transform)
+    if (motionEl.getAttribute('opacity') !== String(m.alpha))
+      motionEl.setAttribute('opacity', String(m.alpha))
+    if (entry.effectG) {
+      if (entry.blurNode && entry.blurId) {
+        if (m.blur > 0.05) {
+          entry.blurNode.setAttribute('stdDeviation', (m.blur * 0.6).toFixed(2))
+          entry.effectG.setAttribute('filter', `url(#${entry.blurId})`)
+        } else {
+          entry.effectG.removeAttribute('filter')
+        }
+      }
+      if (entry.clipRect && entry.clipId) {
+        if (m.wipe) {
+          entry.clipRect.setAttribute('x', m.wipe.left.toFixed(1))
+          entry.clipRect.setAttribute('width', Math.max(0, m.wipe.right - m.wipe.left).toFixed(1))
+          entry.effectG.setAttribute('clip-path', `url(#${entry.clipId})`)
+        } else {
+          entry.effectG.removeAttribute('clip-path')
+        }
+      }
+    }
     return g
   }
 
@@ -193,7 +310,8 @@ export class TextLayer {
       pop = Math.round((1 + 0.15 * Math.max(0, 1 - (t - word.at) / settle)) * 100) / 100
     }
     const stamp = [captions, line.startIndex, lit, pop, this.fonts.version]
-    const { g, stale } = this.node('captions', stamp)
+    const { entry, stale } = this.node('captions', stamp)
+    const { g } = entry
     if (!stale || !font) return g
     const words = line.words.map((w) => (style.upper ? w.text.toUpperCase() : w.text))
     // One joined word turns letter spacing off for its whole line.

@@ -1,5 +1,7 @@
-import type { Captions, Crop, Rect, TextItem } from '@ferrocast/api'
+import type { Captions, Crop, Rect, TextItem, TextStyle } from '@ferrocast/api'
 import type { CaptionLine } from '../core/time'
+import { drawnFonts } from '../player/fonts'
+import { cssSize, isJoined, splitNormalizedLines } from '../player/textlayout'
 
 export interface CanvasBounds {
   w: number
@@ -26,50 +28,47 @@ export interface SnapGuideResult {
 const GUIDE_EPS = 0.6
 
 let measureCtx: CanvasRenderingContext2D | null = null
-function measureWidth(text: string, sizePx: number, spacing: number): number {
-  if (!text) return sizePx * 0.6
+function measureWidth(text: string, style: TextStyle): number {
+  const { size } = style
+  if (!text) return size * 0.3
   if (!measureCtx && typeof document !== 'undefined') {
     measureCtx = document.createElement('canvas').getContext('2d')
   }
-  if (!measureCtx) {
-    return Math.max(sizePx * 0.6, text.length * sizePx * 0.56 + spacing * text.length)
-  }
-  measureCtx.font = `600 ${Math.round(sizePx * 0.85)}px sans-serif`
-  return Math.max(sizePx * 0.5, measureCtx.measureText(text).width + spacing * text.length)
+  const spacing = isJoined(text) ? 0 : style.spacing * [...text].length
+  if (!measureCtx) return text.length * size * 0.5 + spacing
+  const font = drawnFonts.get(style.font)
+  // `size` is the height of a line; the letters of most fonts are drawn a good deal smaller.
+  measureCtx.font = font
+    ? `${cssSize(size, font.metrics)}px ${font.family}`
+    : `${size * 0.6}px sans-serif`
+  return measureCtx.measureText(text).width + spacing
 }
 
+/** What is drawn around the letters. Like the export, it does not grow with the text's scale. */
+const edgeOf = (style: TextStyle) => Math.max(style.plate?.pad ?? 0, style.outline) + 6
+
 export function measureTextItemBox(item: TextItem): CanvasBox {
-  const lines = (item.style.upper ? item.text.toUpperCase() : item.text).split('\n')
-  const lineCount = Math.max(1, lines.length)
-  const scale = item.place.scale
-  const lineH = item.style.size * scale
-  const maxW = Math.max(
-    lineH * 1.2,
-    ...lines.map((l) => measureWidth(l, item.style.size, item.style.spacing) * scale),
-  )
-  const w = Math.max(48, Math.round(maxW + 24 * scale))
-  const h = Math.max(40, Math.round(lineCount * lineH + 16 * scale))
-  let x = item.place.x - w / 2
-  if (item.align === 'left') x = item.place.x - 12 * scale
-  else if (item.align === 'right') x = item.place.x - w + 12 * scale
-  const y = item.place.y - h / 2
-  return {
-    x,
-    y,
-    w,
-    h,
-    cx: x + w / 2,
-    cy: y + h / 2,
-    rotation: item.place.rotation,
-  }
+  const lines = splitNormalizedLines(item.style.upper ? item.text.toUpperCase() : item.text)
+  const { x: px, y: py, scale, rotation } = item.place
+  const edge = edgeOf(item.style)
+  const textW = Math.max(...lines.map((l) => measureWidth(l, item.style))) * scale
+  const textH = lines.length * item.style.size * scale
+  const w = Math.max(48, Math.round(textW + edge * 2))
+  const h = Math.max(40, Math.round(textH + edge * 2))
+  let x = px - w / 2
+  if (item.align === 'left') x = px - edge
+  else if (item.align === 'right') x = px - w + edge
+  const y = py - h / 2
+  return { x, y, w, h, cx: x + w / 2, cy: y + h / 2, rotation }
 }
 
 export function measureCaptionsBox(captions: Captions, line: CaptionLine | null): CanvasBox {
   const sample = line ? line.words.map((w) => w.text).join(' ') : 'Sample captions'
-  const text = captions.style.upper ? sample.toUpperCase() : sample
-  const size = captions.style.size
-  const w = Math.max(size * 2.2, Math.round(measureWidth(text, size, captions.style.spacing) + 32))
-  const h = Math.max(48, Math.round(size * 1.15))
+  const { style } = captions
+  const edge = edgeOf(style)
+  const text = style.upper ? sample.toUpperCase() : sample
+  const w = Math.max(96, Math.round(measureWidth(text, style) + edge * 2))
+  const h = Math.max(48, Math.round(style.size + edge * 2))
   const x = captions.x - w / 2
   const y = captions.y - h / 2
   return { x, y, w, h, cx: captions.x, cy: captions.y, rotation: 0 }

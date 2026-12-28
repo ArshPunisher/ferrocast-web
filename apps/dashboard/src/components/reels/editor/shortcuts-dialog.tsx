@@ -11,7 +11,8 @@ interface ShortcutGroup {
 }
 
 const isMac =
-  typeof navigator !== 'undefined' && /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent)
+  typeof navigator !== 'undefined' &&
+  /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent)
 const MOD = isMac ? 'Cmd' : 'Ctrl'
 const ALT = isMac ? 'Option' : 'Alt'
 
@@ -102,7 +103,10 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
             </h3>
             <ul className="re-shortcuts-list">
               {group.rows.map((row) => (
-                <li key={`${group.title}:${row.label}:${row.keys.join('+')}`} className="re-shortcut-row">
+                <li
+                  key={`${group.title}:${row.label}:${row.keys.join('+')}`}
+                  className="re-shortcut-row"
+                >
                   <span className="re-shortcut-label">{row.label}</span>
                   <span className="re-shortcut-keys">
                     {row.keys.map((k) => (

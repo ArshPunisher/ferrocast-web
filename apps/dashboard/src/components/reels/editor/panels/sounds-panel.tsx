@@ -1,179 +1,192 @@
-import { useEffect, useRef, useState } from 'react'
-import { MusicNotes, Play, Plus, Stop, UploadSimple } from '@phosphor-icons/react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Play, Plus, Stop, UploadSimple } from '@phosphor-icons/react'
+import type { PackAsset } from '@ferrocast/api'
+import { Button, cx } from '@ferrocast/ui'
 import { useEditor } from '../context'
 import { addAudioAt } from '../ops'
-import type { PacksState } from '../use-packs'
+import { AssetBrowser, FavStarButton, type BrowserEntry } from '../ui/AssetBrowser'
 import { useApply } from '../use-store'
-import {
-  PackInstallRow,
-  PackSearchBar,
-  PacksError,
-  PacksLoading,
-  usePackFilter,
-} from './pack-browser'
+import type { PacksState } from '../use-packs'
+
+function soundBars(seed: string): number[] {
+  let h = 2166136261
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  const bars: number[] = []
+  for (let i = 0; i < 16; i++) {
+    h = Math.imul(h ^ (i + 1), 16777619)
+    bars.push(28 + (Math.abs(h) % 72))
+  }
+  return bars
+}
 
 export function SoundsPanel({
   packs,
   onUploadSound,
 }: {
   packs: PacksState
-  onUploadSound: (files: FileList | File[]) => Promise<void>
+  onUploadSound: (files: FileList) => Promise<void>
 }) {
-  const { api, clock, store } = useEditor()
+  const { api, store } = useEditor()
   const apply = useApply()
-  const [query, setQuery] = useState('')
-  const [tag, setTag] = useState<string | null>(null)
-  const [playingKey, setPlayingKey] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
+  const [playingKey, setPlayingKey] = useState<string | null>(null)
 
-  const { installed, items, tags, uninstalled } = usePackFilter(packs, 'sound', query, tag)
+  useEffect(
+    () => () => {
+      if (audioRef.current) {
+        audioRef.current.pause()
+        audioRef.current = null
+      }
+    },
+    [],
+  )
 
-  const stopPreview = () => {
-    const a = audioRef.current
-    if (a) {
-      a.pause()
-      a.removeAttribute?.('src')
-      audioRef.current = null
-    }
-    setPlayingKey(null)
-  }
+  const entries = useMemo<BrowserEntry[]>(
+    () =>
+      packs.assetsOfKind('sound').map(({ packId, packName, asset }) => ({
+        key: `${packId}/${asset.path}`,
+        packId,
+        packName,
+        asset,
+      })),
+    [packs],
+  )
 
-  useEffect(() => stopPreview, [])
-
-  const togglePreview = (key: string, url: string) => {
+  const togglePlay = (entry: BrowserEntry) => {
+    const key = entry.key
     if (playingKey === key) {
-      stopPreview()
+      audioRef.current?.pause()
+      setPlayingKey(null)
       return
     }
-    stopPreview()
-    const audio = new Audio(url)
+    audioRef.current?.pause()
+    const src = api.packUrl(entry.packId, entry.asset.path)
+    const audio = new Audio(src)
     audioRef.current = audio
     setPlayingKey(key)
     audio.onended = () => setPlayingKey((cur) => (cur === key ? null : cur))
     audio.onerror = () => setPlayingKey((cur) => (cur === key ? null : cur))
-    try {
-      const p = audio.play()
-      if (p && typeof p.catch === 'function') {
-        p.catch(() => setPlayingKey((cur) => (cur === key ? null : cur)))
-      }
-    } catch {
-      setPlayingKey(null)
-    }
+    void audio.play().catch(() => {
+      setPlayingKey((cur) => (cur === key ? null : cur))
+    })
   }
 
-  const addSound = (packId: string, path: string, title: string, dur?: number) => {
-    let addedId: string | null = null
-    const res = apply((cur) => {
-      const out = addAudioAt(cur, { kind: 'pack', ref: `${packId}/${path}` }, clock.ms, {
-        dur: dur ?? 1000,
-        hint: title,
-      })
-      addedId = out.addedId
-      return out.res
-    })
-    if (res.ok && addedId) store.getState().select({ kind: 'audio', id: addedId })
+  const addSound = (packId: string, asset: PackAsset) => {
+    const ref = `${packId}/${asset.path}`
+    const playhead = store.getPlayhead()
+    let createdId: string | null = null
+    const res = apply(
+      (cur) => {
+        const r = addAudioAt(cur, { kind: 'pack', ref }, playhead, {
+          dur: asset.dur ?? 1500,
+          hint: asset.path.replace(/\W+/g, ''),
+        })
+        createdId = r.addedId
+        return r.res
+      },
+      { group: `Add ${asset.title}` },
+    )
+    if (!res.ok) return
+    if (createdId) store.getState().select({ kind: 'audio', id: createdId })
   }
 
   return (
-    <section className="re-panel" data-panel="sounds" aria-labelledby="re-h-sounds">
-      <header className="re-panel-head">
-        <h2 id="re-h-sounds">Sounds</h2>
-        <button
-          type="button"
-          className="re-ib"
-          aria-label="Add your own sound"
-          title="Add your own sound"
+    <section className="re-panel" data-panel="sounds" aria-label="Sounds">
+      <div className="re-panel-head">
+        <Button
+          variant="outline"
+          size="sm"
+          icon={<UploadSimple size={14} aria-hidden="true" />}
           onClick={() => fileRef.current?.click()}
         >
-          <UploadSimple size={18} aria-hidden="true" />
-        </button>
+          Add your sound
+        </Button>
         <input
           ref={fileRef}
           type="file"
-          accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac"
-          multiple
-          aria-label="Upload sound file"
-          className="sr-only"
-          tabIndex={-1}
+          hidden
+          accept="audio/*,.mp3,.wav,.ogg,.m4a"
+          aria-label="Add your own sound"
           onChange={(e) => {
             if (e.target.files?.length) void onUploadSound(e.target.files)
             e.target.value = ''
           }}
         />
-      </header>
+      </div>
 
-      {packs.loading && packs.packs.length === 0 ? (
-        <PacksLoading />
-      ) : packs.error && packs.packs.length === 0 ? (
-        <PacksError error={packs.error} onRetry={packs.reload} />
-      ) : (
-        <>
-          {installed.length > 0 && (
-            <PackSearchBar
-              query={query}
-              onQuery={setQuery}
-              tags={tags}
-              activeTag={tag}
-              onTag={setTag}
-              placeholder="Search sounds"
-            />
-          )}
+      <AssetBrowser
+        kind="sound"
+        packs={packs}
+        entries={entries}
+        columns={1}
+        rowEstimatePx={56}
+        searchPlaceholder="Search sounds"
+        filterLabel="Sound categories"
+        emptyLabel="Install a sound pack or upload an audio file."
+        onSelectEntry={(entry) => addSound(entry.packId, entry.asset)}
+        renderItem={(entry, { favorite, onToggleFavorite, onInteract }) => {
+          const playing = playingKey === entry.key
+          const bars = soundBars(entry.key)
+          const durSec = `${((entry.asset.dur ?? 1500) / 1000).toFixed(1)}s`
+          return (
+            <div className="re-snd">
+              <button
+                type="button"
+                className="re-snd-play"
+                aria-pressed={playing}
+                aria-label={playing ? `Stop ${entry.asset.title}` : `Play ${entry.asset.title}`}
+                onClick={() => togglePlay(entry)}
+              >
+                {playing ? (
+                  <Stop size={13} weight="fill" aria-hidden="true" />
+                ) : (
+                  <Play size={13} weight="fill" aria-hidden="true" />
+                )}
+              </button>
 
-          {items.length > 0 ? (
-            <div className="re-snd-list" role="list" aria-label="Sounds">
-              {items.map(({ packId, asset }) => {
-                const key = `${packId}/${asset.path}`
-                const url = api.packUrl(packId, asset.path)
-                const active = playingKey === key
-                const secs = asset.dur ? (asset.dur / 1000).toFixed(1) : '--'
-                return (
-                  <div key={key} className="re-snd" role="listitem">
-                    <button
-                      type="button"
-                      className="re-ib re-ib-sm"
-                      aria-label={active ? `Stop ${asset.title}` : `Play ${asset.title}`}
-                      aria-pressed={active}
-                      onClick={() => togglePreview(key, url)}
-                    >
-                      {active ? (
-                        <Stop size={15} weight="fill" aria-hidden="true" />
-                      ) : (
-                        <Play size={15} weight="fill" aria-hidden="true" />
-                      )}
-                    </button>
-                    <span className="re-snd-title">{asset.title}</span>
-                    <small>{secs}</small>
-                    <button
-                      type="button"
-                      className="re-ib re-ib-sm"
-                      aria-label={`Add ${asset.title}`}
-                      onClick={() => addSound(packId, asset.path, asset.title, asset.dur)}
-                    >
-                      <Plus size={16} aria-hidden="true" />
-                    </button>
-                  </div>
-                )
-              })}
-            </div>
-          ) : installed.length > 0 ? (
-            <p className="re-empty-msg">No matching sounds</p>
-          ) : uninstalled.length === 0 ? (
-            <div className="re-empty">
-              <MusicNotes size={32} aria-hidden="true" />
-              <p>No sounds</p>
-            </div>
-          ) : null}
+              <div className="re-snd-mid">
+                <div className="re-snd-meta">
+                  <span className="re-snd-title">{entry.asset.title}</span>
+                  <span className="re-snd-dur">{durSec}</span>
+                </div>
+                <div
+                  className={cx('re-snd-wave')}
+                  data-playing={playing ? 'true' : undefined}
+                  aria-hidden="true"
+                >
+                  {bars.map((h, i) => (
+                    <span
+                      key={i}
+                      className="re-snd-bar"
+                      style={{ height: `${Math.max(20, h)}%` }}
+                    />
+                  ))}
+                </div>
+              </div>
 
-          {uninstalled.length > 0 && (
-            <div className="re-pack-list">
-              {uninstalled.map((p) => (
-                <PackInstallRow key={p.id} pack={p} kind="sound" packs={packs} />
-              ))}
+              <div className="re-snd-actions">
+                <FavStarButton
+                  active={favorite}
+                  title={entry.asset.title}
+                  onToggle={onToggleFavorite}
+                />
+                <button
+                  type="button"
+                  className="re-ib re-ib-sm"
+                  aria-label={`Add ${entry.asset.title}`}
+                  onClick={onInteract}
+                >
+                  <Plus size={14} aria-hidden="true" />
+                </button>
+              </div>
             </div>
-          )}
-        </>
-      )}
+          )
+        }}
+      />
     </section>
   )
 }

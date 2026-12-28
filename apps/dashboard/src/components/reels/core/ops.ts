@@ -2125,6 +2125,7 @@ export function mergeCaptionWords(
     text: slice.map((w) => w.text.trim()).join(' '),
   }
   if (slice.some((w) => w.key)) merged.key = true
+  if (slice[0]!.line) merged.line = slice[0]!.line
 
   const next = cloneDoc(doc)
   next.captions!.words.splice(fromIndex, slice.length, merged)
@@ -2188,10 +2189,27 @@ export function splitCaptionWord(
     leftWord.key = true
     rightWord.key = true
   }
+  if (w.line) leftWord.line = w.line
+  if (w.line === 'same') rightWord.line = 'same'
 
   const next = cloneDoc(doc)
   next.captions!.words.splice(index, 1, leftWord, rightWord)
   return ok(next)
+}
+
+/** The words that stay. A line that was started by hand still starts there when its first word goes. */
+function withoutWords(words: readonly Word[], gone: ReadonlySet<number>): Word[] {
+  const kept: Word[] = []
+  let starts = false
+  words.forEach((w, i) => {
+    if (gone.has(i)) {
+      starts ||= w.line === 'new'
+      return
+    }
+    kept.push(starts ? { ...w, line: 'new' } : w)
+    starts = false
+  })
+  return kept
 }
 
 /** Deletes caption words by index, optionally also cutting those intervals out of the video. */
@@ -2212,12 +2230,12 @@ export function deleteCaptionWords(
       end: doc.captions!.words[i]!.end,
     }))
     const base = cloneDoc(doc)
-    base.captions!.words = base.captions!.words.filter((_, i) => !valid.has(i))
+    base.captions!.words = withoutWords(base.captions!.words, valid)
     return cutTimelineRanges(base, ranges, { ripple: opts.ripple !== false })
   }
 
   const next = cloneDoc(doc)
-  next.captions!.words = next.captions!.words.filter((_, i) => !valid.has(i))
+  next.captions!.words = withoutWords(next.captions!.words, valid)
   return ok(next)
 }
 

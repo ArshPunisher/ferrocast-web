@@ -132,9 +132,8 @@ export function YoursPanel({
   const pct = uploading ? Math.round((uploading.done / Math.max(1, uploading.total)) * 100) : 0
 
   return (
-    <section className="re-panel" data-panel="yours" aria-labelledby="re-h-yours">
-      <header className="re-panel-head">
-        <h2 id="re-h-yours">Yours</h2>
+    <section className="re-panel" data-panel="yours" aria-label="Yours">
+      <div className="re-panel-head">
         <Button
           variant="outline"
           size="sm"
@@ -160,7 +159,7 @@ export function YoursPanel({
             e.target.value = ''
           }}
         />
-      </header>
+      </div>
 
       {uploading && (
         <div className="re-pack-prog">

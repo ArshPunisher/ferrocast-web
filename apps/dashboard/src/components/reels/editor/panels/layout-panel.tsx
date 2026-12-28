@@ -1,11 +1,32 @@
 import { useEffect, useRef, useState } from 'react'
-import { Crop as CropIcon } from '@phosphor-icons/react'
+import {
+  ArrowDownLeft,
+  ArrowDownRight,
+  ArrowsDownUp,
+  ArrowUpLeft,
+  ArrowUpRight,
+  Crop as CropIcon,
+  type Icon,
+} from '@phosphor-icons/react'
 import { layoutMain, segmentLen, type Crop, type Layout } from '@ferrocast/api'
 import { Button, Dialog, Segmented, cx } from '@ferrocast/ui'
 import { setSegmentLayout, type LayoutPreset } from '../../core/ops'
-import { LAYOUTS, withLayout } from '../../review/looks'
+import { LAYOUTS } from '../../review/looks'
 import { useEditor } from '../context'
 import { setSegmentCamArea, setSegmentLayoutBack } from '../ops'
+import {
+  applyLayoutToAllSegments,
+  deriveLayoutControls,
+  setLayoutCameraShare,
+  setLayoutCorners,
+  setLayoutGap,
+  setLayoutPipCorner,
+  swapLayoutSplitOrder,
+  type CamShape,
+  type PipCorner,
+} from '../panel-ops'
+import { ColorControl } from '../ui/ColorControl'
+import { NumericScrub } from '../ui/NumericScrub'
 import { useApply, useClockSegmentId, useDocSelector, useReelSelector } from '../use-store'
 
 export function LayoutPanel({
@@ -33,14 +54,22 @@ export function LayoutPanel({
     doc.main.find((s) => s.id === clockSegId) ??
     doc.main[0]
 
+  const [applyAll, setApplyAll] = useState(false)
+
   const activeKind = activeSeg?.layout.kind
   const mainSize = (activeSeg && sizes[activeSeg.media]) ?? { w: 1920, h: 1080 }
   const camSize = activeSeg?.cam ? (sizes[activeSeg.cam.media] ?? mainSize) : null
+  const derived = activeSeg ? deriveLayoutControls(activeSeg, doc.canvas) : null
+  const targetScope = applyAll && doc.main.length > 1 ? 'all' : (activeSeg?.id ?? '')
 
   const applyPreset = (preset: LayoutPreset) => {
     if (!activeSeg) return
     onToggleCropMode(false)
-    apply((cur) => setSegmentLayout(cur, activeSeg.id, preset, { main: mainSize, cam: camSize }))
+    apply((cur) => {
+      const first = setSegmentLayout(cur, activeSeg.id, preset, { main: mainSize, cam: camSize })
+      if (!first.ok || !applyAll || cur.main.length <= 1) return first
+      return applyLayoutToAllSegments(first.doc, activeSeg.id, sizes)
+    })
   }
 
   const backKind: 'blur' | 'color' = activeSeg?.layout.back.kind ?? 'color'
@@ -48,24 +77,30 @@ export function LayoutPanel({
     activeSeg?.layout.back.kind === 'color' ? activeSeg.layout.back.color : '#0c1218'
 
   return (
-    <section className="re-panel" data-panel="layout" aria-labelledby="re-h-layout">
-      <header className="re-panel-head">
-        <h2 id="re-h-layout">Layout</h2>
-        {doc.main.length > 1 && activeKind && activeKind !== 'custom' && (
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() =>
-              apply((cur) => {
-                const updated = withLayout(cur, activeKind as LayoutPreset, sizes)
-                return { ok: true, doc: updated }
-              })
-            }
-          >
-            All clips
-          </Button>
-        )}
-      </header>
+    <section className="re-panel" data-panel="layout" aria-label="Layout">
+      {doc.main.length > 1 && (
+        <div className="re-panel-head">
+          <Segmented<'one' | 'all'>
+            label="Apply scope"
+            size="sm"
+            value={applyAll ? 'all' : 'one'}
+            options={[
+              { value: 'one', label: 'This part' },
+              { value: 'all', label: 'All parts' },
+            ]}
+            onChange={(v) => setApplyAll(v === 'all')}
+          />
+          {activeSeg && (
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => apply((cur) => applyLayoutToAllSegments(cur, activeSeg.id, sizes))}
+            >
+              Use for all
+            </Button>
+          )}
+        </div>
+      )}
 
       <div className="re-grid2" role="group" aria-label="Layout presets">
         {LAYOUTS.map((l) => (
@@ -86,6 +121,161 @@ export function LayoutPanel({
         ))}
       </div>
 
+      {activeSeg && derived && (
+        <div className="re-sec">
+          {(activeKind === 'split' || activeKind === 'pip') && (
+            <NumericScrub
+              label="Camera share"
+              min={18}
+              max={65}
+              step={1}
+              bigStep={5}
+              unit="%"
+              defaultValue={38}
+              value={derived.camSharePct}
+              dragLabel="Camera share"
+              onChange={(pct) =>
+                apply((cur) => setLayoutCameraShare(cur, targetScope, pct / 100, sizes))
+              }
+            />
+          )}
+
+          {activeKind === 'split' && (
+            <Button
+              variant="outline"
+              size="sm"
+              icon={<ArrowsDownUp size={14} aria-hidden="true" />}
+              onClick={() => apply((cur) => swapLayoutSplitOrder(cur, targetScope))}
+            >
+              Swap top and bottom
+            </Button>
+          )}
+
+          {activeKind === 'pip' && (
+            <div className="re-ins-row">
+              <span className="re-scrub-label">Camera spot</span>
+              <div className="re-corner-grid" role="group" aria-label="Camera spot">
+                {(
+                  [
+                    { id: 'tl', label: 'Top left', Icon: ArrowUpLeft },
+                    { id: 'tr', label: 'Top right', Icon: ArrowUpRight },
+                    { id: 'bl', label: 'Bottom left', Icon: ArrowDownLeft },
+                    { id: 'br', label: 'Bottom right', Icon: ArrowDownRight },
+                  ] as { id: PipCorner; label: string; Icon: Icon }[]
+                ).map((spot) => (
+                  <button
+                    key={spot.id}
+                    type="button"
+                    className="re-pill-btn"
+                    aria-label={spot.label}
+                    title={spot.label}
+                    aria-pressed={derived.pipCorner === spot.id}
+                    onClick={() => apply((cur) => setLayoutPipCorner(cur, targetScope, spot.id))}
+                  >
+                    <spot.Icon size={14} weight="bold" aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="re-ins-row">
+            <span className="re-scrub-label">Camera shape</span>
+            <Segmented<CamShape>
+              label="Camera shape"
+              size="sm"
+              even
+              value={derived.shape}
+              options={[
+                { value: 'square', label: 'Square' },
+                { value: 'rounded', label: 'Round' },
+                { value: 'circle', label: 'Circle' },
+              ]}
+              onChange={(shape) =>
+                apply((cur) =>
+                  setLayoutCorners(
+                    cur,
+                    targetScope,
+                    shape === 'square' ? 0 : shape === 'circle' ? 999 : 24,
+                    shape,
+                  ),
+                )
+              }
+            />
+          </div>
+
+          <NumericScrub
+            label="Corners"
+            min={0}
+            max={200}
+            step={2}
+            bigStep={16}
+            unit="px"
+            defaultValue={0}
+            value={Math.min(200, derived.cornerRadius)}
+            dragLabel="Layout corners"
+            onChange={(radius) =>
+              apply((cur) =>
+                setLayoutCorners(cur, targetScope, radius, radius === 0 ? 'square' : 'rounded'),
+              )
+            }
+          />
+
+          <NumericScrub
+            label="Gap"
+            min={0}
+            max={64}
+            step={2}
+            bigStep={8}
+            unit="px"
+            defaultValue={0}
+            value={derived.gapPx}
+            dragLabel="Layout gap"
+            onChange={(gap) => apply((cur) => setLayoutGap(cur, targetScope, gap))}
+          />
+
+          <div className="re-ins-row">
+            <span className="re-scrub-label">Background</span>
+            <Segmented<'color' | 'blur'>
+              label="Background"
+              size="sm"
+              even
+              value={backKind}
+              options={[
+                { value: 'color', label: 'Colour' },
+                { value: 'blur', label: 'Blur' },
+              ]}
+              onChange={(kind) => {
+                const nextBack: Layout['back'] =
+                  kind === 'blur' ? { kind: 'blur' } : { kind: 'color', color: backColor }
+                apply((cur) => {
+                  if (!applyAll || cur.main.length <= 1) {
+                    return setSegmentLayoutBack(cur, activeSeg.id, nextBack)
+                  }
+                  let next = cur
+                  for (const s of cur.main) {
+                    const r = setSegmentLayoutBack(next, s.id, nextBack)
+                    if (!r.ok) return r
+                    next = r.doc
+                  }
+                  return { ok: true, doc: next }
+                })
+              }}
+            />
+          </div>
+          {backKind === 'color' && (
+            <ColorControl
+              label="Colour"
+              value={backColor}
+              defaultValue="#0c1218"
+              onChange={(color) =>
+                apply((cur) => setSegmentLayoutBack(cur, activeSeg.id, { kind: 'color', color }))
+              }
+            />
+          )}
+        </div>
+      )}
+
       <div className="re-stack-actions">
         <button type="button" className="re-soft re-wide" onClick={onOpenCamAreaDialog}>
           <CropIcon size={18} aria-hidden="true" />
@@ -105,48 +295,6 @@ export function LayoutPanel({
           {cropMode ? 'Done cropping' : 'Crop picture'}
         </button>
       </div>
-
-      {activeSeg && (
-        <div className="re-section">
-          <div className="re-row">
-            <span>Background</span>
-            <Segmented<'color' | 'blur'>
-              label="Background"
-              size="sm"
-              value={backKind}
-              options={[
-                { value: 'color', label: 'Colour' },
-                { value: 'blur', label: 'Blur' },
-              ]}
-              onChange={(kind) => {
-                const nextBack: Layout['back'] =
-                  kind === 'blur' ? { kind: 'blur' } : { kind: 'color', color: backColor }
-                apply((cur) => setSegmentLayoutBack(cur, activeSeg.id, nextBack))
-              }}
-            />
-          </div>
-          {backKind === 'color' && (
-            <div className="re-row">
-              <label htmlFor="re-back-color">Colour</label>
-              <input
-                id="re-back-color"
-                type="color"
-                className="re-color"
-                aria-label="Background colour"
-                value={backColor}
-                onChange={(e) =>
-                  apply((cur) =>
-                    setSegmentLayoutBack(cur, activeSeg.id, {
-                      kind: 'color',
-                      color: e.target.value,
-                    }),
-                  )
-                }
-              />
-            </div>
-          )}
-        </div>
-      )}
 
       <CameraAreaDialog
         open={camAreaDialogOpen}

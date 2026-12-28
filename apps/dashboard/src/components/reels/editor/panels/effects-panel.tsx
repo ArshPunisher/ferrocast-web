@@ -1,240 +1,157 @@
-import { useEffect, useRef, useState } from 'react'
-import { MagnifyingGlassPlus, Sparkle } from '@phosphor-icons/react'
-import { layoutMain, segmentLen, type TransitionKind } from '@ferrocast/api'
-import { Button, cx } from '@ferrocast/ui'
-import { addZoom, setTransition } from '../../core/ops'
+import { useMemo, useState } from 'react'
+import { MagnifyingGlassPlus } from '@phosphor-icons/react'
+import type { PackAsset, Transition } from '@ferrocast/api'
+import { segmentLen } from '@ferrocast/api'
+import { Button, Segmented } from '@ferrocast/ui'
+import { setTransition } from '../../core/ops'
+import { MIN_TRANSITION_MS } from '../../core/validate'
 import { useEditor } from '../context'
 import { addOverlayAt, computeLoudestWordZooms } from '../ops'
-import type { PacksState } from '../use-packs'
+import { AssetBrowser, FavStarButton, type BrowserEntry } from '../ui/AssetBrowser'
+import { SpriteThumb } from '../ui/MediaThumbs'
+import { TransitionPicker } from '../ui/TransitionPicker'
 import { useApply, useClockSegmentId, useDocSelector, useReelSelector } from '../use-store'
-import {
-  PackInstallRow,
-  PackSearchBar,
-  PacksError,
-  PacksLoading,
-  usePackFilter,
-} from './pack-browser'
-
-const TRANSITIONS: { kind: TransitionKind | 'none'; label: string }[] = [
-  { kind: 'none', label: 'None' },
-  { kind: 'fade', label: 'Fade' },
-  { kind: 'fade_black', label: 'Fade black' },
-  { kind: 'fade_white', label: 'Flash' },
-  { kind: 'slide_left', label: 'Slide left' },
-  { kind: 'slide_right', label: 'Slide right' },
-  { kind: 'slide_up', label: 'Slide up' },
-  { kind: 'slide_down', label: 'Slide down' },
-  { kind: 'wipe_left', label: 'Wipe left' },
-  { kind: 'wipe_right', label: 'Wipe right' },
-  { kind: 'wipe_up', label: 'Wipe up' },
-  { kind: 'wipe_down', label: 'Wipe down' },
-  { kind: 'circle_open', label: 'Circle open' },
-  { kind: 'circle_close', label: 'Circle close' },
-  { kind: 'zoom_in', label: 'Zoom' },
-]
+import type { PacksState } from '../use-packs'
 
 export function EffectsPanel({ packs }: { packs: PacksState }) {
-  const { api, clock, peaks, store } = useEditor()
+  const { api, clock, peaks, store, say } = useEditor()
   const doc = useDocSelector((d) => d)
   const selection = useReelSelector((s) => s.selection)
+  const clockSegId = useClockSegmentId(clock, doc.main)
   const apply = useApply()
 
-  const [query, setQuery] = useState('')
-  const [tag, setTag] = useState<string | null>(null)
-  const [playingFx, setPlayingFx] = useState<string | null>(null)
-  const playTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const { installed, items, tags, uninstalled } = usePackFilter(packs, 'overlay', query, tag)
+  const [tab, setTab] = useState<'transitions' | 'overlays'>('transitions')
 
-  useEffect(
-    () => () => {
-      if (playTimerRef.current) clearTimeout(playTimerRef.current)
-    },
-    [],
+  const selectedSegId =
+    selection[0]?.kind === 'segment'
+      ? selection[0].id
+      : selection[0]?.kind === 'transition'
+        ? selection[0].segmentId
+        : null
+  const targetSegId = selectedSegId ?? clockSegId ?? doc.main[0]?.id ?? null
+  const segIndex = targetSegId ? doc.main.findIndex((s) => s.id === targetSegId) : -1
+  const seg = segIndex >= 0 ? doc.main[segIndex] : undefined
+  const prevSeg = segIndex > 0 ? doc.main[segIndex - 1] : undefined
+  // Before the first cut there is nothing to change yet, so a pick goes to the first cut.
+  const cut = seg && prevSeg ? { prev: prevSeg, seg } : undefined
+  const firstCut = doc.main[0] && doc.main[1] && { prev: doc.main[0], seg: doc.main[1] }
+  const target = cut ?? firstCut
+  const room = target
+    ? Math.max(
+        MIN_TRANSITION_MS,
+        Math.floor(Math.min(segmentLen(target.prev), segmentLen(target.seg)) / 2),
+      )
+    : MIN_TRANSITION_MS
+
+  const pickTransition = (next: Transition | null) => {
+    if (!target) {
+      say('Split or add another clip to use a transition between cuts.')
+      return
+    }
+    apply((d) => setTransition(d, target.seg.id, next))
+  }
+
+  const overlayEntries = useMemo<BrowserEntry[]>(
+    () =>
+      packs.assetsOfKind('overlay').map(({ packId, packName, asset }) => ({
+        key: `${packId}/${asset.path}`,
+        packId,
+        packName,
+        asset,
+      })),
+    [packs],
   )
 
-  const clockSegId = useClockSegmentId(clock, doc.main)
-  const selectedSegId =
-    selection.find((s) => s.kind === 'segment')?.id ??
-    selection.find((s) => s.kind === 'transition')?.segmentId
-  const targetSeg =
-    (selectedSegId ? doc.main.find((s) => s.id === selectedSegId) : undefined) ??
-    doc.main.find((s) => s.id === clockSegId) ??
-    doc.main[0]
-
-  const { starts } = layoutMain(doc.main)
-  const targetIdx = targetSeg ? doc.main.indexOf(targetSeg) : 0
-  const targetStart = starts[targetIdx] ?? 0
-  const activeTransition = targetSeg?.transition?.kind ?? 'none'
-
-  const triggerZoomIn = () => {
-    if (!targetSeg) return
-    const segLen = segmentLen(targetSeg)
-    const localAt = Math.min(
-      Math.max(0, Math.round(clock.ms - targetStart)),
-      Math.max(0, segLen - 200),
+  const addOverlayAsset = (packId: string, asset: PackAsset) => {
+    const ref = `${packId}/${asset.path}`
+    const playhead = store.getPlayhead()
+    let createdId: string | null = null
+    const res = apply(
+      (cur) => {
+        const r = addOverlayAt(cur, { kind: 'pack', ref }, playhead, {
+          w: asset.w ?? doc.canvas.w,
+          h: asset.h ?? Math.round(doc.canvas.w * 0.56),
+          hint: asset.path.replace(/\W+/g, ''),
+          ...(asset.sprite ? { sprite: asset.sprite } : {}),
+        })
+        createdId = r.addedId
+        return r.res
+      },
+      { group: `Add ${asset.title}` },
     )
-    const dur = Math.min(1200, Math.max(100, segLen - localAt))
-    apply((cur) =>
-      addZoom(cur, targetSeg.id, {
-        at: localAt,
-        dur,
-        in_dur: Math.min(300, Math.floor(dur / 3)),
-        out_dur: Math.min(300, Math.floor(dur / 3)),
-        scale: 1.3,
-        cx: 0.5,
-        cy: 0.5,
-        ease: 'in_out',
-      }),
-    )
-  }
-
-  const triggerLoudestZooms = () => {
-    if (!targetSeg) return
-    apply((cur) => computeLoudestWordZooms(cur, targetSeg.id, peaks))
-  }
-
-  const addOverlayAsset = (
-    packId: string,
-    path: string,
-    title: string,
-    w?: number,
-    h?: number,
-    sprite?: { frames: number; cols: number; fps: number },
-  ) => {
-    let addedId: string | null = null
-    const res = apply((cur) => {
-      const out = addOverlayAt(cur, { kind: 'pack', ref: `${packId}/${path}` }, clock.ms, {
-        w: w ?? 480,
-        h: h ?? 480,
-        sprite: sprite ?? null,
-        hint: title,
-      })
-      addedId = out.addedId
-      return out.res
-    })
-    if (res.ok && addedId) store.getState().select({ kind: 'overlay', id: addedId })
+    if (!res.ok) return
+    if (createdId) store.getState().select({ kind: 'overlay', id: createdId })
   }
 
   return (
-    <section className="re-panel" data-panel="effects" aria-labelledby="re-h-effects">
-      <header className="re-panel-head">
-        <h2 id="re-h-effects">Effects</h2>
-      </header>
-
+    <section className="re-panel" data-panel="effects" aria-label="Effects">
       <div className="re-stack-actions">
         <Button
           variant="outline"
-          icon={<MagnifyingGlassPlus size={17} aria-hidden="true" />}
-          onClick={triggerZoomIn}
+          size="sm"
+          icon={<MagnifyingGlassPlus size={14} aria-hidden="true" />}
+          onClick={() => {
+            if (!seg) return
+            apply((d) => computeLoudestWordZooms(d, seg.id, peaks), { group: 'Punch zooms' })
+          }}
         >
-          Zoom in
-        </Button>
-        <Button
-          variant="outline"
-          icon={<Sparkle size={17} aria-hidden="true" />}
-          onClick={triggerLoudestZooms}
-        >
-          Zoom on loud words
+          Auto punch zooms
         </Button>
       </div>
 
-      <h3>Transitions</h3>
-      <div className="re-grid2" role="group" aria-label="Transitions">
-        {TRANSITIONS.map((t) => (
-          <button
-            key={t.kind}
-            type="button"
-            className="re-card re-fx"
-            data-fx={t.kind}
-            data-playing={playingFx === t.kind ? 'true' : undefined}
-            aria-pressed={activeTransition === t.kind}
-            onClick={() => {
-              setPlayingFx(t.kind)
-              if (playTimerRef.current) clearTimeout(playTimerRef.current)
-              playTimerRef.current = setTimeout(() => setPlayingFx(null), 850)
-              if (!targetSeg) return
-              apply((cur) =>
-                setTransition(
-                  cur,
-                  targetSeg.id,
-                  t.kind === 'none' ? null : { kind: t.kind, dur: 400 },
-                ),
-              )
-            }}
-          >
-            <span className={cx('re-fxm', t.kind === 'none' && 're-fxm-none')} aria-hidden="true">
-              <i />
-            </span>
-            <span className="re-nm">{t.label}</span>
-          </button>
-        ))}
-      </div>
+      <Segmented
+        label="Effects mode"
+        size="sm"
+        even
+        value={tab}
+        options={[
+          { value: 'transitions', label: 'Transitions' },
+          { value: 'overlays', label: 'Overlays' },
+        ]}
+        onChange={setTab}
+      />
 
-      <h3>Overlays</h3>
-      {packs.loading && packs.packs.length === 0 ? (
-        <PacksLoading />
-      ) : packs.error && packs.packs.length === 0 ? (
-        <PacksError error={packs.error} onRetry={packs.reload} />
+      {tab === 'transitions' ? (
+        <TransitionPicker
+          label="Transition"
+          value={cut?.seg.transition ?? null}
+          room={room}
+          onChange={pickTransition}
+        />
       ) : (
-        <>
-          {installed.length > 0 && (
-            <PackSearchBar
-              query={query}
-              onQuery={setQuery}
-              tags={tags}
-              activeTag={tag}
-              onTag={setTag}
-              placeholder="Search overlays"
-            />
+        <AssetBrowser
+          kind="overlay"
+          packs={packs}
+          entries={overlayEntries}
+          columns={2}
+          rowEstimatePx={98}
+          searchPlaceholder="Search overlays"
+          filterLabel="Overlay categories"
+          emptyLabel="Install an overlay pack to add motion effects."
+          onSelectEntry={(entry) => addOverlayAsset(entry.packId, entry.asset)}
+          renderItem={(entry, { active, favorite, onToggleFavorite, onInteract }) => (
+            <>
+              <button type="button" className="re-asset-card re-card" onClick={onInteract}>
+                <div className="re-overlay-thumb">
+                  <SpriteThumb
+                    src={api.packUrl(entry.packId, entry.asset.path)}
+                    alt=""
+                    frames={entry.asset.sprite?.frames}
+                    cols={entry.asset.sprite?.cols}
+                    fps={entry.asset.sprite?.fps}
+                    active={active}
+                  />
+                </div>
+                <span className="re-nm">{entry.asset.title}</span>
+              </button>
+              <FavStarButton
+                active={favorite}
+                title={entry.asset.title}
+                onToggle={onToggleFavorite}
+              />
+            </>
           )}
-
-          {items.length > 0 ? (
-            <div className="re-grid2" role="list" aria-label="Overlays">
-              {items.map(({ packId, asset }) => (
-                <button
-                  key={`${packId}/${asset.path}`}
-                  type="button"
-                  role="listitem"
-                  draggable
-                  className="re-card re-asset-card"
-                  onDragStart={(e) => {
-                    e.dataTransfer.effectAllowed = 'copy'
-                    e.dataTransfer.setData(
-                      'application/x-ferrocast-reel-asset',
-                      JSON.stringify({
-                        kind: 'overlay',
-                        refKind: 'pack',
-                        ref: `${packId}/${asset.path}`,
-                        w: asset.w ?? 480,
-                        h: asset.h ?? 480,
-                        sprite: asset.sprite ?? null,
-                        hint: asset.title,
-                      }),
-                    )
-                  }}
-                  onClick={() =>
-                    addOverlayAsset(packId, asset.path, asset.title, asset.w, asset.h, asset.sprite)
-                  }
-                >
-                  <span className="re-sticker-thumb" aria-hidden="true">
-                    <img src={api.packUrl(packId, asset.path)} alt="" loading="lazy" />
-                  </span>
-                  <span className="re-nm">{asset.title}</span>
-                </button>
-              ))}
-            </div>
-          ) : installed.length > 0 ? (
-            <p className="re-empty-msg">No matching overlays</p>
-          ) : null}
-
-          {uninstalled.length > 0 && (
-            <div className="re-pack-list">
-              {uninstalled.map((p) => (
-                <PackInstallRow key={p.id} pack={p} kind="overlay" packs={packs} />
-              ))}
-            </div>
-          )}
-        </>
+        />
       )}
     </section>
   )

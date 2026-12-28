@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type ReactNode } from 'react'
+import { ArrowsOutLineVertical, Rows, X } from '@phosphor-icons/react'
 import { cx } from '@ferrocast/ui'
 
 const SWIPE_CLOSE_PX = 70
@@ -7,12 +8,20 @@ const FLICK_VELOCITY = 0.45
 export function ToolSheet({
   isPhone,
   open,
+  desktopOpen = true,
+  fullHeight = false,
+  onToggleFullHeight,
+  toolKey,
   title,
   onClose,
   children,
 }: {
   isPhone: boolean
   open: boolean
+  desktopOpen?: boolean
+  fullHeight?: boolean
+  onToggleFullHeight?: () => void
+  toolKey?: string
   title: string
   onClose: () => void
   children: ReactNode
@@ -188,9 +197,16 @@ export function ToolSheet({
       <aside
         ref={panelRef}
         aria-label={title}
-        aria-hidden={isPhone && !open ? true : undefined}
-        className={cx('re-side', isPhone && 're-sheet', isPhone && open && 're-sheet-open')}
+        aria-hidden={(isPhone ? !open : !desktopOpen) || undefined}
+        inert={isPhone ? !open : !desktopOpen}
+        className={cx(
+          're-side',
+          !isPhone && !desktopOpen && 're-side-closed',
+          isPhone && 're-sheet',
+          isPhone && open && 're-sheet-open',
+        )}
         data-sheet-open={isPhone ? String(open) : undefined}
+        data-left-open={!isPhone ? String(desktopOpen) : undefined}
         onPointerDown={onPointerDown}
       >
         {isPhone && (
@@ -198,8 +214,41 @@ export function ToolSheet({
             <span aria-hidden="true" />
           </div>
         )}
+        <header className="re-side-head">
+          <h2 className="re-side-title">{title}</h2>
+          <div className="re-head-actions">
+            {!isPhone && onToggleFullHeight && (
+              <button
+                type="button"
+                className="re-head-btn"
+                aria-pressed={fullHeight}
+                aria-label={fullHeight ? 'Normal height' : 'Full height'}
+                data-tip={fullHeight ? 'Normal height' : 'Full height'}
+                data-full-height-toggle="left"
+                onClick={onToggleFullHeight}
+              >
+                {fullHeight ? (
+                  <Rows size={15} aria-hidden="true" />
+                ) : (
+                  <ArrowsOutLineVertical size={15} aria-hidden="true" />
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              className="re-head-btn"
+              aria-label={isPhone ? 'Close panel' : 'Hide panel'}
+              data-tip={isPhone ? 'Close' : 'Hide panel'}
+              onClick={onClose}
+            >
+              <X size={15} aria-hidden="true" />
+            </button>
+          </div>
+        </header>
         <div ref={bodyRef} className="re-side-body">
-          {children}
+          <div key={toolKey ?? title} className="re-panel-frame">
+            {children}
+          </div>
         </div>
       </aside>
     </>

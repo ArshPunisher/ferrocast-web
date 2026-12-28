@@ -68,6 +68,36 @@ export type TransitionKind =
   | 'circle_open'
   | 'circle_close'
   | 'zoom_in'
+  | 'dissolve'
+  | 'pixelize'
+  | 'radial'
+  | 'circle_crop'
+  | 'rect_crop'
+  | 'smooth_left'
+  | 'smooth_right'
+  | 'smooth_up'
+  | 'smooth_down'
+  | 'vert_open'
+  | 'vert_close'
+  | 'horz_open'
+  | 'horz_close'
+  | 'diag_tl'
+  | 'diag_tr'
+  | 'diag_bl'
+  | 'diag_br'
+  | 'slice_left'
+  | 'slice_right'
+  | 'slice_up'
+  | 'slice_down'
+  | 'fade_grays'
+  | 'wipe_tl'
+  | 'wipe_tr'
+  | 'wipe_bl'
+  | 'wipe_br'
+  | 'squeeze_h'
+  | 'squeeze_v'
+  | 'fade_fast'
+  | 'fade_slow'
 export interface Transition {
   kind: TransitionKind
   dur: Ms
@@ -153,7 +183,21 @@ export interface ReelOverlay {
   fade_out: Ms
 }
 
-export type ReelTextAnim = 'none' | 'fade' | 'pop' | 'rise' | 'drop' | 'slide_left' | 'slide_right'
+export type ReelTextAnim =
+  | 'none'
+  | 'fade'
+  | 'pop'
+  | 'rise'
+  | 'drop'
+  | 'slide_left'
+  | 'slide_right'
+  | 'zoom'
+  | 'bounce'
+  | 'blur'
+  | 'typewriter'
+  | 'spin'
+  | 'flip'
+  | 'wipe'
 export interface TextStyle {
   font: FontRef
   /** ASS size (REELS.md D6). */
@@ -189,6 +233,8 @@ export interface Word {
   end: Ms
   text: string
   key?: boolean
+  /** `new`: starts a line. `same`: stays on the line before it, past `max_words` and pauses (8 words at most). */
+  line?: 'new' | 'same'
 }
 export type CaptionMode = 'none' | 'colour' | 'pop' | 'plate' | 'build'
 export interface Captions {

@@ -679,7 +679,7 @@ describe('Reel Editor', () => {
         j.id === 'job_pack_fonts' ? { ...j, state: 'done' as const, progress: 1 } : j,
       )
     })
-    await click(all('[data-panel="text"] .re-tx-card')[0]!)
+    await click(all('[data-panel="text"] .re-title-card')[0]!)
     await waitFor(
       () =>
         [...q('#re-tx-font')!.querySelectorAll('option')].some((o) => o.textContent === 'Orbitron'),
@@ -907,14 +907,15 @@ describe('Reel Editor', () => {
     // Effects transition tiles render distinct data-fx modes and animate on tap
     await click(q('[data-tool="effects"]'))
     await waitFor(() => !!q('[data-panel="effects"]'), 'effects panel opens')
-    const transTiles = all<HTMLButtonElement>('[data-panel="effects"] .re-fx[data-fx]')
-    expect(transTiles.length).toBe(15)
-    expect(transTiles.slice(0, 5).map((b) => b.dataset.fx)).toEqual([
+    const transTiles = all<HTMLButtonElement>('[data-panel="effects"] [data-fx]')
+    expect(transTiles.map((b) => b.dataset.fx)).toEqual([
       'none',
       'fade',
       'fade_black',
       'fade_white',
-      'slide_left',
+      'fade_grays',
+      'fade_fast',
+      'fade_slow',
     ])
     await click(transTiles[1]!)
     expect(transTiles[1]!.dataset.playing).toBe('true')
@@ -931,7 +932,7 @@ describe('Reel Editor', () => {
 
     // Sound panel click & inspector skipped here — add Text preset and inline edit on stage
     await click(q('[data-tool="text"]'))
-    const boldBtn = all('[data-panel="text"] .re-tx-card').at(0)
+    const boldBtn = all('[data-panel="text"] .re-title-card').at(0)
     expect(boldBtn).toBeDefined()
     await click(boldBtn!)
     await waitFor(
@@ -1451,6 +1452,18 @@ describe('Reel Editor', () => {
       () => q('[data-panel="effects"] [data-fx="fade"]')?.getAttribute('aria-pressed') === 'true',
       'EffectsPanel reflects s2 transition at 4000ms',
     )
+    // Another group keeps the length already set, and undo brings the first group back.
+    const setLen = currentDoc.main[1]!.transition!.dur
+    await click(button(q('[data-panel="effects"]')!, 'Shapes'))
+    expect(q('[data-panel="effects"] [data-fx="fade"]')).toBeNull()
+    await click(q('[data-panel="effects"] [data-fx="radial"]')!)
+    await waitFor(() => currentDoc.main[1]!.transition?.kind === 'radial', 'clock wipe saved')
+    expect(currentDoc.main[1]!.transition!.dur).toBe(setLen)
+    await click(q('button[aria-label^="Undo"]')!)
+    await waitFor(
+      () => q('[data-panel="effects"] [data-fx="fade"]')?.getAttribute('aria-pressed') === 'true',
+      'undo shows the fade in its own group',
+    )
     await act(async () => {
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
     })
@@ -1561,5 +1574,690 @@ describe('Reel Editor', () => {
       'saved Fresh style finishes cleanly',
     )
     expect(serverStyles.map((s) => s.name)).toContain('Fresh')
+  })
+
+  it('supports full-height left/right drawers, splitter keyboard/dblclick resize, and collapsing sides', async () => {
+    localStorage.clear()
+    await mountEditor('r_chrome', (client) => {
+      const orig = client.request.bind(client)
+      client.request = (async (method: string, path: string, body?: unknown, extra?: unknown) => {
+        if (method === 'GET' && path === '/api/v1/reels/r_chrome') {
+          return makeStubReel('r_chrome', makeStubDoc(), 1)
+        }
+        if (method === 'GET' && path === '/api/v1/reels/r_chrome/proxy') {
+          return { media: { c1: { media: 'c1', from: 0, to: 8000, w: 1920, h: 1080 } } }
+        }
+        return orig(method, path, body, extra as never)
+      }) as typeof client.request
+    })
+
+    const ws = q<HTMLDivElement>('.re-workspace')!
+    const leftFullBtn = q<HTMLButtonElement>('[data-full-height-toggle="left"]')!
+    const rightFullBtn = q<HTMLButtonElement>('[data-full-height-toggle="right"]')!
+
+    expect(leftFullBtn.getAttribute('aria-pressed')).toBe('false')
+    await click(leftFullBtn)
+    expect(leftFullBtn.getAttribute('aria-pressed')).toBe('true')
+    expect(ws.style.getPropertyValue('--re-tl-start')).toBe('4')
+
+    await click(rightFullBtn)
+    expect(rightFullBtn.getAttribute('aria-pressed')).toBe('true')
+    expect(ws.style.getPropertyValue('--re-tl-end')).toBe('5')
+
+    // Active tool toggle collapses left panel on desktop; clicking again reopens it
+    await click(q('[data-tool="layout"]')!)
+    expect(q('[data-tool="layout"]')?.getAttribute('aria-pressed')).toBe('false')
+    expect(ws.style.getPropertyValue('--re-left-w')).toBe('0px')
+    await click(q('[data-tool="layout"]')!)
+    expect(q('[data-tool="layout"]')?.getAttribute('aria-pressed')).toBe('true')
+    expect(ws.style.getPropertyValue('--re-left-w')).not.toBe('0px')
+
+    // Close & reopen right inspector
+    await click(q('button[aria-label="Close inspector"]')!)
+    expect(q('[data-inspector]')).toBeNull()
+    await click(q('button[aria-label="Inspector"]')!)
+    expect(q('[data-inspector]')).not.toBeNull()
+
+    // Keyboard Shift+Arrow + double-click reset on left splitter
+    const leftSplit = q<HTMLDivElement>('[data-splitter="left"]')!
+    const beforeW = parseInt(ws.style.getPropertyValue('--re-left-w'), 10)
+    await act(async () => {
+      leftSplit.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }),
+      )
+    })
+    const widenedW = parseInt(ws.style.getPropertyValue('--re-left-w'), 10)
+    expect(widenedW).toBeGreaterThan(beforeW)
+    await act(async () => {
+      leftSplit.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    })
+    expect(parseInt(ws.style.getPropertyValue('--re-left-w'), 10)).toBe(296)
+  })
+
+  it('provides inspector fold memory, numeric typing/Shift-stepping, per-value reset, color tray, keyframes, align, copy/paste look, zoom center pick, and stream sync', async () => {
+    localStorage.clear()
+    let currentDoc = makeStubDoc({
+      main: [
+        {
+          id: 's1',
+          media: 'c1',
+          cam: null,
+          in: 0,
+          out: 8000,
+          speed: 1,
+          volume: 100,
+          detached: true,
+          layout: {
+            kind: 'full',
+            back: { kind: 'color', color: '#0c1218' },
+            panes: [
+              {
+                from: 'main',
+                crop: { x: 0.25, y: 0, w: 0.5, h: 1 },
+                dst: { x: 0, y: 0, w: 1080, h: 1920 },
+                radius: 0,
+              },
+            ],
+          },
+          zooms: [
+            {
+              at: 400,
+              dur: 1400,
+              in_dur: 300,
+              out_dur: 300,
+              scale: 1.4,
+              cx: 0.5,
+              cy: 0.5,
+              ease: 'in_out',
+            },
+          ],
+          colour: null,
+          transition: null,
+        },
+      ],
+      audio: [
+        {
+          id: 'voice1',
+          media: 'c1',
+          lane: 0,
+          at: 900,
+          in: 0,
+          dur: 4000,
+          volume: 100,
+          fade_in: 0,
+          fade_out: 0,
+          loop: false,
+          duck: false,
+          voice: true,
+          link: 's1',
+        },
+      ],
+    })
+
+    await mountEditor('r_ins_adv', (client) => {
+      const orig = client.request.bind(client)
+      client.request = (async (method: string, path: string, body?: unknown, extra?: unknown) => {
+        if (method === 'GET' && path === '/api/v1/reels/r_ins_adv') {
+          return makeStubReel('r_ins_adv', currentDoc, 1)
+        }
+        if (method === 'GET' && path === '/api/v1/reels/r_ins_adv/proxy') {
+          return { media: { c1: { media: 'c1', from: 0, to: 8000, w: 1920, h: 1080 } } }
+        }
+        if (method === 'PUT' && path === '/api/v1/reels/r_ins_adv') {
+          currentDoc = (body as { doc: ReelDoc }).doc
+          return { rev: 2, doc: currentDoc }
+        }
+        return orig(method, path, body, extra as never)
+      }) as typeof client.request
+    })
+
+    // Stream sound inspector shows out-of-sync and Put back in sync fixes it
+    await click(q('[data-tl-kind="audio"][data-tl-id="voice1"]')!)
+    expect(q('.re-ins-head')?.textContent).toContain('Stream sound')
+    await click(button(document.body, 'Put back in sync'))
+    await waitFor(() => currentDoc.audio[0]!.at === 0, 'stream sound synced to clip start')
+
+    // NumericScrub Shift+ArrowUp step, per-value reset, and section fold persistence
+    await click(q('[data-tl-kind="segment"][data-tl-id="s1"]')!)
+    const cornerNum = q<HTMLInputElement>('input[aria-label="Corner radius number"]')!
+    await act(async () => {
+      cornerNum.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', shiftKey: true, bubbles: true }),
+      )
+    })
+    expect(cornerNum.value).toBe('20')
+    await waitFor(
+      () => currentDoc.main[0]!.layout.panes[0]!.radius === 20,
+      'corner radius updated to 20',
+    )
+    await click(q('button[aria-label="Reset Corner radius"]')!)
+    expect(cornerNum.value).toBe('0')
+    await waitFor(
+      () => currentDoc.main[0]!.layout.panes[0]!.radius === 0,
+      'corner radius reset to 0',
+    )
+
+    const speedSecBtn = q<HTMLButtonElement>('[data-section="clip.playback"] .re-sec-toggle')!
+    expect(speedSecBtn.getAttribute('aria-expanded')).toBe('true')
+    await click(speedSecBtn)
+    expect(speedSecBtn.getAttribute('aria-expanded')).toBe('false')
+    await click(speedSecBtn)
+
+    // Segment inspector zoom center picker & background hex color picker
+    await click(q('button[aria-label="Set zoom 1 centre on picture"]')!)
+    const pickLayer = q('.re-zoom-pick-layer')!
+    expect(pickLayer).not.toBeNull()
+    pickLayer.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        width: 270,
+        height: 480,
+        right: 270,
+        bottom: 480,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect
+    await act(async () => {
+      pickLayer.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 81, clientY: 144 }))
+    })
+    await waitFor(
+      () => currentDoc.main[0]!.zooms[0]!.cx === 0.3 && !q('.re-zoom-pick-layer'),
+      'zoom center picker exited cleanly',
+    )
+
+    await click(q('button[aria-label="Colour"]')!)
+    const hexInput = q<HTMLInputElement>('input[aria-label="Colour hex"]')!
+    await type(hexInput, '#2288ee')
+    await act(async () => {
+      hexInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    await waitFor(
+      () =>
+        currentDoc.main[0]!.layout.back.kind === 'color' &&
+        currentDoc.main[0]!.layout.back.color === '#2288ee',
+      'hex color applied from tray',
+    )
+
+    // Stage zoom chip opens 8-handle box & zoom selector works cleanly
+    await click(q('[data-tool="text"]')!)
+    await click(all('[data-panel="text"] .re-title-card')[0]!)
+    await waitFor(() => all('.re-handle').length >= 8, '8 resize handles plus rotate rendered')
+    await click(q('button[aria-label^="Stage zoom "]')!)
+    await click(all('[role="menuitemradio"]').find((b) => b.textContent === '200%')!)
+    expect(q('button[aria-label="Stage zoom 200%"]')).not.toBeNull()
+  }, 15000)
+
+  it('virtualizes 600 stickers, provides single-row filters, saved/recent memories, and failed pack Try again', async () => {
+    localStorage.clear()
+    let failPack = true
+    const sixHundredStickers = Array.from({ length: 600 }, (_, i) => ({
+      kind: 'sticker' as const,
+      path: `stickers/s_${i}.png`,
+      title: `Badge ${i}`,
+      tags: [i % 2 === 0 ? 'gaming' : 'reactions'],
+      w: 200,
+      h: 200,
+    }))
+
+    await mountEditor('r_600', (client) => {
+      const orig = client.request.bind(client)
+      client.request = (async (method: string, path: string, body?: unknown, extra?: unknown) => {
+        if (method === 'GET' && path === '/api/v1/reels/r_600') {
+          return makeStubReel('r_600', makeStubDoc(), 1)
+        }
+        if (method === 'GET' && path === '/api/v1/reels/r_600/proxy') {
+          return { media: { c1: { media: 'c1', from: 0, to: 8000, w: 1920, h: 1080 } } }
+        }
+        if (method === 'GET' && path === '/api/v1/reels/packs') {
+          return {
+            packs: [
+              {
+                id: 'mega',
+                name: 'Mega Stickers',
+                about: '600 stickers',
+                version: '1.0.0',
+                licences: [],
+                bytes: 5_000_000,
+                counts: { stickers: 600 },
+                state: 'installed' as const,
+                assets: sixHundredStickers,
+              },
+              {
+                id: 'broken_pack',
+                name: 'Failing Pack',
+                about: 'Drops once',
+                version: '1.0.0',
+                licences: [],
+                bytes: 1_000_000,
+                counts: { stickers: 10 },
+                state: 'none' as const,
+                assets: [],
+              },
+            ],
+          }
+        }
+        if (method === 'POST' && path === '/api/v1/reels/packs/broken_pack') {
+          if (failPack) {
+            failPack = false
+            return {
+              id: 'job_fail',
+              kind: 'pack',
+              label: 'Failing Pack',
+              state: 'failed',
+              progress: 0.2,
+              error: { message: 'Download dropped.', hint: 'Try again.' },
+            }
+          }
+          return {
+            id: 'job_retry',
+            kind: 'pack',
+            label: 'Failing Pack',
+            state: 'running',
+            progress: 0.4,
+          }
+        }
+        return orig(method, path, body, extra as never)
+      }) as typeof client.request
+    })
+
+    await click(q('[data-tool="stickers"]')!)
+    await waitFor(
+      () => !!q('[data-panel="stickers"] [data-virtual="true"]'),
+      'virtual list active for 600 stickers',
+    )
+    const renderedCards = all('[data-panel="stickers"] .re-asset-card')
+    expect(renderedCards.length).toBeLessThan(60)
+
+    // Star the first sticker -> Saved filter shows just that starred item
+    await click(q('[data-panel="stickers"] button[aria-label^="Save Badge 0"]')!)
+    await click(button(q('[data-panel="stickers"] .re-chip-scroll')!, /Saved/))
+    expect(all('[data-panel="stickers"] .re-asset-card')).toHaveLength(1)
+
+    // Failing pack shows Try again button with plain message
+    await click(button(q('[data-panel="stickers"] [data-pack="broken_pack"]')!, 'Install'))
+    await waitFor(
+      () => !!button(q('[data-panel="stickers"] [data-pack="broken_pack"]')!, 'Try again'),
+      'failed pack shows Try again',
+    )
+  })
+
+  it('supports scrub 1-undo, overlay keyframes/align/copy-paste, layout controls, and stage edge resize', async () => {
+    localStorage.clear()
+    let currentDoc = makeStubDoc({
+      media: {
+        c1: { kind: 'clip', ref: 'clip_1' },
+        cam1: { kind: 'clip', ref: 'clip_1' },
+        ov_m1: { kind: 'pack', ref: 'fx/glow.png' },
+        ov_m2: { kind: 'pack', ref: 'fx/star.png' },
+      },
+      main: [
+        {
+          id: 's1',
+          media: 'c1',
+          cam: { media: 'cam1', offset: 0 },
+          in: 0,
+          out: 4000,
+          speed: 1,
+          volume: 100,
+          detached: false,
+          layout: {
+            kind: 'full',
+            back: { kind: 'blur' },
+            panes: [
+              {
+                from: 'main',
+                crop: { x: 0, y: 0, w: 1, h: 1 },
+                dst: { x: 0, y: 0, w: 1080, h: 1920 },
+                radius: 0,
+              },
+            ],
+          },
+          zooms: [],
+          colour: null,
+          transition: null,
+        },
+        {
+          id: 's2',
+          media: 'c1',
+          cam: { media: 'cam1', offset: 0 },
+          in: 4000,
+          out: 8000,
+          speed: 1,
+          volume: 100,
+          detached: false,
+          layout: {
+            kind: 'full',
+            back: { kind: 'blur' },
+            panes: [
+              {
+                from: 'main',
+                crop: { x: 0, y: 0, w: 1, h: 1 },
+                dst: { x: 0, y: 0, w: 1080, h: 1920 },
+                radius: 0,
+              },
+            ],
+          },
+          zooms: [],
+          colour: null,
+          transition: null,
+        },
+      ],
+      overlays: [
+        {
+          id: 'ov1',
+          media: 'ov_m1',
+          lane: 0,
+          at: 0,
+          dur: 4000,
+          w: 300,
+          h: 300,
+          place: { x: 540, y: 960, scale: 1, rotation: 0 },
+          opacity: 100,
+          fade_in: 0,
+          fade_out: 0,
+          keys: [],
+          sprite: null,
+        },
+        {
+          id: 'ov2',
+          media: 'ov_m2',
+          lane: 1,
+          at: 0,
+          dur: 3000,
+          w: 300,
+          h: 300,
+          place: { x: 600, y: 1000, scale: 1, rotation: 0 },
+          opacity: 100,
+          fade_in: 0,
+          fade_out: 0,
+          keys: [],
+          sprite: null,
+        },
+      ],
+      captions: {
+        on: true,
+        mode: 'colour',
+        active: '#ffa424',
+        key: '#33d4ff',
+        x: 540,
+        y: 1380,
+        max_words: 3,
+        style: {
+          font: { kind: 'builtin', ref: 'Anton' },
+          size: 140,
+          colour: '#ffffff',
+          outline: 8,
+          outline_colour: '#0c1218',
+          shadow: 0,
+          shadow_colour: '#000000',
+          plate: null,
+          spacing: 0,
+          upper: true,
+        },
+        words: [
+          { at: 0, end: 500, text: 'hello' },
+          { at: 550, end: 1100, text: 'world', key: true },
+        ],
+      },
+    })
+
+    await mountEditor('r_extra', (client) => {
+      const orig = client.request.bind(client)
+      client.request = (async (method: string, path: string, body?: unknown, extra?: unknown) => {
+        if (method === 'GET' && path === '/api/v1/reels/r_extra') {
+          return makeStubReel('r_extra', currentDoc, 1)
+        }
+        if (method === 'GET' && path === '/api/v1/reels/r_extra/proxy') {
+          return {
+            media: {
+              c1: { media: 'c1', from: 0, to: 8000, w: 1920, h: 1080 },
+              cam1: { media: 'cam1', from: 0, to: 8000, w: 1280, h: 720 },
+            },
+          }
+        }
+        if (method === 'PUT' && path === '/api/v1/reels/r_extra') {
+          currentDoc = (body as { doc: ReelDoc }).doc
+          return { rev: 2, doc: currentDoc }
+        }
+        return orig(method, path, body, extra as never)
+      }) as typeof client.request
+    })
+
+    // 1. NumericScrub pointer scrub creates a single undo step
+    await click(q('[data-tl-kind="overlay"][data-tl-id="ov1"]')!)
+    const opLabel = all('.re-scrub-label').find((el) => el.textContent === 'Overlay opacity')!
+    const opNum = q<HTMLInputElement>('input[aria-label="Overlay opacity number"]')!
+    expect(opNum.value).toBe('100')
+    await act(async () => {
+      opLabel.dispatchEvent(
+        new MouseEvent('pointerdown', { button: 0, clientX: 200, bubbles: true, cancelable: true }),
+      )
+    })
+    expect(opLabel.closest('.re-scrubbing')).not.toBeNull()
+    await act(async () => {
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 160, bubbles: true }))
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 120, bubbles: true }))
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 120, bubbles: true }))
+    })
+    expect(opLabel.closest('.re-scrubbing')).toBeNull()
+    expect(q<HTMLInputElement>('input[aria-label="Overlay opacity number"]')!.value).toBe('50')
+    await click(q('button[aria-label="Undo"]')!)
+    expect(opNum.value).toBe('100')
+
+    // 2. OverlayInspector keyframes, align, copy/paste look, layer up, and stage edge resize
+    await click(button(document.body, 'Add keyframe'))
+    expect(q('.re-kf-row')).not.toBeNull()
+    await click(q('button[aria-label="Align left"]')!)
+    await waitFor(() => currentDoc.overlays[0]!.place.x < 540, 'overlay aligned left')
+
+    const sizeInput = q<HTMLInputElement>('input[aria-label="Overlay size number"]')!
+    await act(async () => {
+      sizeInput.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', shiftKey: true, bubbles: true }),
+      )
+    })
+    await click(button(document.body, 'Copy look'))
+    await click(q('[data-tl-kind="overlay"][data-tl-id="ov2"]')!)
+    await click(button(document.body, 'Paste look'))
+    await click(button(document.body, 'Layer up'))
+    await waitFor(
+      () => currentDoc.overlays[1]!.place.scale === 1.1 && currentDoc.overlays[1]!.lane === 2,
+      'pasted look & moved lane up',
+    )
+
+    // Stage right edge resize handle updates overlay scale + Ctrl+wheel zooms stage
+    const stageHandlesHost = q('.re-stage-overlay')!
+    stageHandlesHost.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        width: 270,
+        height: 480,
+        right: 270,
+        bottom: 480,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect
+    const edgeE = q('button[aria-label="Resize e"]')!
+    await act(async () => {
+      edgeE.dispatchEvent(
+        new MouseEvent('pointerdown', {
+          button: 0,
+          clientX: 300,
+          clientY: 300,
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+    })
+    await act(async () => {
+      window.dispatchEvent(
+        new MouseEvent('pointermove', { clientX: 360, clientY: 300, bubbles: true }),
+      )
+      await new Promise((r) => setTimeout(r, 30))
+      window.dispatchEvent(
+        new MouseEvent('pointerup', { clientX: 360, clientY: 300, bubbles: true }),
+      )
+    })
+    await waitFor(() => currentDoc.overlays[1]!.place.scale !== 1.1, 'edge handle resized overlay')
+
+    await act(async () => {
+      q('.re-stage-deck')!.dispatchEvent(
+        new WheelEvent('wheel', { deltaY: -120, ctrlKey: true, bubbles: true, cancelable: true }),
+      )
+    })
+    expect(q('button[aria-label^="Stage zoom "]')?.getAttribute('aria-label')).not.toBe(
+      'Stage zoom Fit',
+    )
+
+    // Regression: pointerdown on an unselected stage item mounts .re-selbox above it before pointerup/click;
+    // the browser's synthesized click on .re-stage-overlay must NOT deselect back to Reel.
+    await click(q('[data-tl-kind="segment"][data-tl-id="s1"]')!)
+    const capHit = q('.re-stage-overlay [aria-label="Captions"]')!
+    await act(async () => {
+      capHit.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true }))
+      // Simulate pointerup/click landing on overlay ancestor after .re-selbox mounts
+      q('.re-stage-overlay')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    expect(['Captions', 'Word']).toContain(q('.re-ins-head .re-ins-title')?.textContent?.trim())
+
+    // 3. Layout panel: Split swap, Pip corner spot, Circle shape, and Use for all
+    await click(q('[data-tool="layout"]')!)
+    await click(q('[data-panel="layout"] [data-layout="split"]')!)
+    await click(button(q('[data-panel="layout"]')!, 'Swap top and bottom'))
+    await waitFor(() => {
+      const panes = currentDoc.main[0]!.layout.panes
+      const camPane = panes.find((p) => p.from === 'cam')
+      const mainPane = panes.find((p) => p.from === 'main')
+      return (
+        currentDoc.main[0]!.layout.kind === 'split' &&
+        !!camPane &&
+        !!mainPane &&
+        camPane.dst.y > mainPane.dst.y
+      )
+    }, 'split layout swapped panes')
+    await click(q('[data-panel="layout"] [data-layout="pip"]')!)
+    await click(q('[data-panel="layout"] input[type="radio"][value="circle"]')!)
+    await click(button(q('[data-panel="layout"]')!, 'Bottom left'))
+    await click(button(q('[data-panel="layout"]')!, 'Use for all'))
+    await waitFor(() => {
+      const cam0 = currentDoc.main[0]!.layout.panes.find((p) => p.from === 'cam')
+      return (
+        currentDoc.main[0]!.layout.kind === 'pip' &&
+        !!cam0 &&
+        cam0.dst.w === cam0.dst.h &&
+        cam0.radius === Math.round(cam0.dst.w / 2) &&
+        cam0.dst.x < 200 &&
+        currentDoc.main[1]!.layout.kind === 'pip'
+      )
+    }, 'pip circle, bottom left, and Use for all applied')
+  }, 15000)
+
+  it('a number box keeps its value after Escape and when left empty', async () => {
+    let doc = makeStubDoc()
+    let rev = 1
+    await mountEditor('r_num', (client) => {
+      const orig = client.request.bind(client)
+      client.request = (async (method: string, path: string, body?: unknown, extra?: unknown) => {
+        if (path === '/api/v1/reels/r_num/proxy') {
+          return { media: { c1: { media: 'c1', from: 0, to: 8000, w: 1920, h: 1080 } } }
+        }
+        if (path === '/api/v1/reels/r_num') {
+          if (method === 'PUT') {
+            doc = (body as { doc: ReelDoc }).doc
+            rev += 1
+          }
+          return makeStubReel('r_num', doc, rev)
+        }
+        return orig(method as never, path as never, body as never, extra as never)
+      }) as typeof client.request
+    })
+    const box = q<HTMLInputElement>('input[aria-label="Gap number"]')!
+    const was = box.value
+    const type = (text: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      setter.call(box, text)
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    const leave = async (text: string, key: string) => {
+      await act(async () => box.focus())
+      await act(async () => type(text))
+      await act(async () =>
+        box.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })),
+      )
+    }
+    await leave('61', 'Escape')
+    expect(box.value).toBe(was)
+    await leave('', 'Enter')
+    expect(box.value).toBe(was)
+    await leave('61', 'Enter')
+    expect(box.value).toBe('61')
+  })
+
+  it('moves captions with the arrow keys, and a locked captions track stays put', async () => {
+    let doc = makeStubDoc()
+    doc.captions = {
+      on: true,
+      mode: 'colour',
+      active: '#ffa424',
+      key: '#33d4ff',
+      x: 540,
+      y: 1380,
+      max_words: 3,
+      style: {
+        font: { kind: 'builtin', ref: 'Anton' },
+        size: 140,
+        colour: '#ffffff',
+        outline: 8,
+        outline_colour: '#0c1218',
+        shadow: 0,
+        shadow_colour: '#000000',
+        plate: null,
+        spacing: 0,
+        upper: true,
+      },
+      words: [{ at: 0, end: 500, text: 'hello' }],
+    }
+    const startY = doc.captions.y
+    let rev = 1
+    await mountEditor('r_pos', (client) => {
+      const orig = client.request.bind(client)
+      client.request = (async (method: string, path: string, body?: unknown, extra?: unknown) => {
+        if (path === '/api/v1/reels/r_pos/proxy') {
+          return { media: { c1: { media: 'c1', from: 0, to: 8000, w: 1920, h: 1080 } } }
+        }
+        if (path === '/api/v1/reels/r_pos') {
+          if (method === 'PUT') {
+            doc = (body as { doc: ReelDoc }).doc
+            rev += 1
+          }
+          return makeStubReel('r_pos', doc, rev)
+        }
+        return orig(method as never, path as never, body as never, extra as never)
+      }) as typeof client.request
+    })
+    await click(q('[data-tool="captions"]')!)
+    await click(
+      q(
+        '[data-panel="captions"] input[value="style"], [data-panel="captions"] [role="radio"]:last-of-type',
+      )!,
+    )
+    const press = () =>
+      act(async () => {
+        q('[data-panel="captions"] [role="slider"][aria-label="Caption position"]')!.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }),
+        )
+      })
+    await press()
+    await waitFor(() => doc.captions!.y < startY, 'captions moved up')
+    const moved = doc.captions!.y
+    await click(q('button[aria-label^="Lock Captions"]')!)
+    await waitFor(() => !!doc.tracks?.some((t) => t.id === 'captions' && t.locked), 'locked')
+    await press()
+    expect(document.body.textContent).toContain('This track is locked.')
+    expect(doc.captions!.y).toBe(moved)
   })
 })

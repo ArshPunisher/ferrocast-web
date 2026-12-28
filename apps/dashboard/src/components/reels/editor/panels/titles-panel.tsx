@@ -56,11 +56,7 @@ export function TitlesPanel() {
   const hashtagText = hashtags.map((h) => `#${h}`).join(' ')
 
   return (
-    <section className="re-panel" data-panel="titles" aria-labelledby="re-h-titles">
-      <header className="re-panel-head">
-        <h2 id="re-h-titles">Titles</h2>
-      </header>
-
+    <section className="re-panel" data-panel="titles" aria-label="Titles">
       <div className="re-field">
         <div className="re-row-tight">
           <label htmlFor="re-titles-input">Title</label>
