@@ -1,4 +1,8 @@
+import { INTERNATIONAL, INTL_CHECKOUT_OPEN } from '../flags'
 import type { DocArea } from './types'
+
+/** What names our seller abroad, only in the build that sells there. */
+const abroad = <T>(line: T): T[] => (INTERNATIONAL ? [line] : [])
 
 export const proAndAccount: DocArea = {
   slug: 'pro-and-account',
@@ -83,8 +87,14 @@ export const proAndAccount: DocArea = {
         ],
         bullets: [
           '**In India.** Billed in Indian rupees (INR) through Razorpay using UPI or cards with automatic renewals.',
-          '**Outside India.** Billed in US dollars (USD) through Dodo Payments. They handle billing and add any VAT, GST, or sales tax before checkout finishes.',
-          '**Switching currency.** If both payment options are available in your region, click the link under the plan cards to pay in INR or USD.',
+          ...abroad(
+            INTL_CHECKOUT_OPEN
+              ? '**Outside India.** Billed in US dollars (USD) through Dodo Payments. They handle billing and add any VAT, GST, or sales tax before checkout finishes.'
+              : '**Outside India.** Paying from outside India is not on yet.',
+          ),
+          ...abroad(
+            '**Switching currency.** If both payment options are available in your region, click the link under the plan cards to pay in INR or USD.',
+          ),
         ],
       },
       {
@@ -119,7 +129,7 @@ export const proAndAccount: DocArea = {
           '**Moving to a new PC via account.** Install Ferrocast on the new PC and sign in to the same account under **Settings › Account and Pro**. Up to **3 PCs** can share one subscription at once. Adding a 4th drops the oldest computer.',
           '**Moving with a subscription ID.** If you bought Pro without an account, expand **Already have Pro? Move it to this PC** in **Settings › Account and Pro**. Enter your **Subscription id** (starts with `sub_`) and checkout email, then click **Move Pro here**.',
           '**Using a code.** Expand **Have a code?** in **Settings › Account and Pro** (or open **Account**) and enter a 4 to 32 character code.',
-          '**Grant and discount codes.** Grant codes turn on free Pro right away for their time period. Discount codes lower eligible Razorpay prices, and are not accepted on Dodo Payments checkouts.',
+          `**Grant and discount codes.** Grant codes turn on free Pro right away for their time period. Discount codes lower eligible Razorpay prices${INTL_CHECKOUT_OPEN ? ', and are not accepted on Dodo Payments checkouts' : ''}.`,
         ],
       },
       {
@@ -130,7 +140,7 @@ export const proAndAccount: DocArea = {
         ],
         bullets: [
           '**Cancel or manage billing.** In **Settings › Account and Pro** or **Account**, press **Cancel renewal** (or **Manage** or **Manage billing**). You can also ask to cancel on the [refund and cancellation policy page](/refunds/).',
-          '**Payment portals.** In India, Razorpay links work for 30 minutes, and you can also cancel automatic payments in your UPI or bank app. Outside India, **Manage billing** opens the Dodo Payments portal.',
+          `**Payment portals.** In India, Razorpay links work for 30 minutes, and you can also cancel automatic payments in your UPI or bank app.${INTL_CHECKOUT_OPEN ? ' Outside India, **Manage billing** opens the Dodo Payments portal.' : ''}`,
           '**Cancel or failed payment.** Cancelling stops future charges and keeps Pro active until the paid period ends. Failed renewals allow a **3-day** grace period (**Payment due**) before Pro pauses.',
           '**Offline grace.** If your streaming PC goes offline, confirmed Pro keeps working for up to **7 days**. It never stays active past your paid period end date.',
           '**Refunds.** Full refunds are available within **14 days** of your first monthly or yearly payment. After 14 days, yearly plans have refunds for unused whole months on the [refunds page](/refunds/).',
@@ -298,7 +308,7 @@ export const proAndAccount: DocArea = {
       },
       {
         q: 'How do I cancel or ask for a refund?',
-        a: 'Open Account or Settings › Account and Pro and choose Cancel renewal (or Manage billing outside India). You can ask for a full refund within 14 days of your first payment. On yearly plans, unused whole months can be refunded after 14 days.',
+        a: `Open Account or Settings › Account and Pro and choose Cancel renewal${INTERNATIONAL ? ' (or Manage billing outside India)' : ''}. You can ask for a full refund within 14 days of your first payment. On yearly plans, unused whole months can be refunded after 14 days.`,
       },
     ],
     related: [
