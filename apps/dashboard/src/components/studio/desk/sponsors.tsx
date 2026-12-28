@@ -180,7 +180,14 @@ function useSponsorPreviewUrl(
   return entry.file === null && entry.key === activeKey ? entry.url : null
 }
 
-export function SponsorDesk({ className }: { className?: string }) {
+export function SponsorDesk({
+  className,
+  tight,
+}: {
+  className?: string
+  /** Live with Oops beside it: the word gives its room to the LIVE button. */
+  tight?: boolean
+}) {
   const conn = useLive((s) => s.conn)
   const remote = useLive((s) => s.remote)
   const liveView = useLive((s) => s.sponsors)
@@ -203,7 +210,14 @@ export function SponsorDesk({ className }: { className?: string }) {
         onClick={() => setOpen(true)}
       >
         <Tag size={15} weight={showingSponsor ? 'fill' : 'regular'} aria-hidden="true" />
-        <span className="text-[12.5px] font-medium">Sponsors</span>
+        <span
+          className={cx(
+            'text-[12.5px] font-medium',
+            tight && 'hidden lg:inline xl:hidden 2xl:inline',
+          )}
+        >
+          Sponsors
+        </span>
         {showingSponsor && (
           <span className="max-w-[84px] truncate text-[12px] font-semibold text-accent-text">
             {showingSponsor.name}

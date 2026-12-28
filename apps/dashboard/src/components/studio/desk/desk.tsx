@@ -1379,7 +1379,7 @@ export function ControlBar({
               <GearSix size={16} />
             </button>
             <LayoutMenu onStatus={onStatus} />
-            <SponsorDesk className={TOOL} />
+            <SponsorDesk className={TOOL} tight={!!stats?.oops && on} />
             <ProducerSeat className={TOOL} />
             <button
               type="button"
@@ -1425,10 +1425,22 @@ export function ControlBar({
                 size="xs"
                 className="h-8"
                 busy={busy === 'save-replay'}
+                aria-label="Save replay"
+                title="Save replay"
                 onClick={saveReplay}
               >
                 <ClockCounterClockwise size={15} weight="bold" />
-                <span className="hidden sm:inline">Save replay</span>
+                {/* With Oops beside it there is no room for the word on every width: the LIVE
+                    button would drop to a row of its own. */}
+                <span
+                  className={
+                    !!stats?.oops && on
+                      ? 'hidden lg:inline xl:hidden 2xl:inline'
+                      : 'hidden sm:inline'
+                  }
+                >
+                  Save replay
+                </span>
               </Button>
             )}
             {recording && (
