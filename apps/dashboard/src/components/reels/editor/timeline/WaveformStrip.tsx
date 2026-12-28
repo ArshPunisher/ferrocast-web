@@ -1,0 +1,178 @@
+import { memo, useEffect, useRef } from 'react'
+import type { Ms } from '@ferrocast/api'
+import { Skeleton } from '@ferrocast/ui'
+import type { MediaPeaks } from '../../core/silence'
+import {
+  computeVirtualSlices,
+  drawWaveformCanvas,
+  sampleAudioBars,
+  sampleSegmentBars,
+  type CanvasSlice,
+} from './waveform'
+
+export interface WaveformStripProps {
+  peaks: MediaPeaks | undefined
+  widthPx: number
+  heightPx: number
+  pxPerMs: number
+  visLeftPx: number
+  visRightPx: number
+  selected?: boolean | undefined
+  kind: 'segment' | 'audio'
+  inMs: Ms
+  outMs?: Ms | undefined
+  speed?: number | undefined
+  durMs?: Ms | undefined
+  loop?: boolean | undefined
+  volume?: number | undefined
+}
+
+function WaveformSliceCanvas({
+  slice,
+  peaks,
+  heightPx,
+  pxPerMs,
+  selected,
+  kind,
+  inMs,
+  outMs,
+  speed,
+  durMs,
+  loop,
+  volume,
+  boxRef,
+}: {
+  slice: CanvasSlice
+  peaks: MediaPeaks | undefined
+  heightPx: number
+  pxPerMs: number
+  selected: boolean
+  kind: 'segment' | 'audio'
+  inMs: Ms
+  outMs: Ms
+  speed: number
+  durMs: Ms
+  loop: boolean
+  volume: number
+  boxRef: React.RefObject<HTMLDivElement | null>
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const { sliceStartPx, sliceWidthPx } = slice
+
+  useEffect(() => {
+    if (!peaks || !canvasRef.current || !boxRef.current) return
+    const canvas = canvasRef.current
+    const computedColor =
+      typeof getComputedStyle === 'function' ? getComputedStyle(boxRef.current).color : ''
+    const color = computedColor || 'currentColor'
+
+    const bars =
+      kind === 'segment'
+        ? sampleSegmentBars({
+            peaks,
+            inMs,
+            outMs,
+            speed,
+            sliceStartPx,
+            sliceWidthPx,
+            pxPerMs,
+          })
+        : sampleAudioBars({
+            peaks,
+            inMs,
+            durMs,
+            loop,
+            volume,
+            sliceStartPx,
+            sliceWidthPx,
+            pxPerMs,
+          })
+
+    drawWaveformCanvas(canvas, bars, {
+      sliceStartPx,
+      widthPx: sliceWidthPx,
+      heightPx,
+      color,
+    })
+  }, [
+    peaks,
+    sliceStartPx,
+    sliceWidthPx,
+    heightPx,
+    pxPerMs,
+    selected,
+    kind,
+    inMs,
+    outMs,
+    speed,
+    durMs,
+    loop,
+    volume,
+    boxRef,
+  ])
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className="tl-wave-canvas"
+      aria-hidden="true"
+      style={{
+        transform: `translateX(${sliceStartPx}px)`,
+        width: `${sliceWidthPx}px`,
+        height: `${heightPx}px`,
+      }}
+    />
+  )
+}
+
+/** Virtualized canvas waveform slice driven from `ctx.peaks`. */
+export const WaveformStrip = memo(function WaveformStrip({
+  peaks,
+  widthPx,
+  heightPx,
+  pxPerMs,
+  visLeftPx,
+  visRightPx,
+  selected = false,
+  kind,
+  inMs,
+  outMs = 0,
+  speed = 1,
+  durMs = 0,
+  loop = false,
+  volume = 100,
+}: WaveformStripProps) {
+  const boxRef = useRef<HTMLDivElement>(null)
+  const slices = computeVirtualSlices(widthPx, visLeftPx, visRightPx)
+
+  if (!peaks) {
+    return (
+      <div className="tl-wave-box" aria-busy="true" data-peaks="loading">
+        <Skeleton className="tl-wave-skeleton" />
+      </div>
+    )
+  }
+
+  return (
+    <div ref={boxRef} className="tl-wave-box" data-peaks="ready">
+      {slices.map((slice) => (
+        <WaveformSliceCanvas
+          key={slice.sliceStartPx}
+          slice={slice}
+          peaks={peaks}
+          heightPx={heightPx}
+          pxPerMs={pxPerMs}
+          selected={selected}
+          kind={kind}
+          inMs={inMs}
+          outMs={outMs}
+          speed={speed}
+          durMs={durMs}
+          loop={loop}
+          volume={volume}
+          boxRef={boxRef}
+        />
+      ))}
+    </div>
+  )
+})
