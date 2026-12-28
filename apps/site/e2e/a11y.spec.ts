@@ -186,7 +186,7 @@ test('spark line: section dots are links and the current one is marked', async (
   await page.goto('/')
   const rail = page.getByRole('navigation', { name: 'Sections on this page' })
   await expect(rail).toHaveClass(/fc-spark/)
-  await expect(rail.getByRole('link')).toHaveCount(8)
+  await expect(rail.getByRole('link')).toHaveCount(9)
   await page.evaluate(() =>
     window.scrollTo({
       top: (document.querySelector('#moderation') as HTMLElement).offsetTop,
@@ -220,7 +220,7 @@ test('signal dial: on narrower screens a corner knob opens the section list', as
   await knob.click()
   await expect(knob).toHaveAttribute('aria-expanded', 'true')
   const menu = page.locator('#fc-dial-menu')
-  await expect(menu.getByRole('link')).toHaveCount(8)
+  await expect(menu.getByRole('link')).toHaveCount(9)
   await expect(menu.getByRole('link', { name: /Moderation/ })).toHaveAttribute(
     'aria-current',
     'location',

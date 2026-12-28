@@ -12,7 +12,7 @@ test.describe('privacy policy: crash reports', () => {
     await expect(h).toHaveAttribute('id', 'crash-reports')
     const text = await page.locator('article.prose').innerText()
     const from = text.indexOf('Crash reports\n')
-    const body = text.slice(from, text.indexOf('Tip pages', from))
+    const body = text.slice(from, text.indexOf('Stream reports\n', from))
     expect(body).toMatch(/Nothing is sent unless you say yes/)
     expect(body).toMatch(/error details, the crash trace and recent logs/i)
     expect(body).toMatch(
@@ -72,23 +72,23 @@ test.describe('no page says nothing leaves the PC without the crash-report excep
   test('FAQ answer', async ({ page }) => {
     await page.goto('/faq/')
     const text = (await page.locator('main').textContent()) ?? ''
-    expect(text).toMatch(/and crash reports you choose to send, nothing else is kept/)
+    expect(text).toMatch(/and crash and stream reports you choose to send, nothing else is kept/)
     expect(text).toMatch(/It asks first, shows you exactly what is sent/)
   })
 
   test('features page tiles', async ({ page }) => {
     await page.goto('/features/')
     const text = await page.locator('main').innerText()
-    expect(text).toMatch(
-      /Your keys and chat stay on it\. A crash report goes only if you say yes\./,
-    )
-    expect(text).toMatch(/Your chat, events and keys stay on your PC\. A crash report goes only/)
+    expect(text).toMatch(/Your keys and chat stay on it\. Reports go only if you say yes\./)
+    expect(text).toMatch(/Your chat, events and keys stay on your PC\. Reports go only if/)
     expect(text).not.toMatch(/never leave it/)
   })
 
   test('store docs say telemetry is zero but name the crash report', async ({ page }) => {
     await page.goto('/docs/submit-to-store/')
-    await expect(page.getByText('crash report is sent only if the streamer says yes')).toBeVisible()
+    await expect(
+      page.getByText('stream reports are sent only if the streamer says yes'),
+    ).toBeVisible()
   })
 
   test('no page claims data never leaves the PC', async ({ page }) => {
