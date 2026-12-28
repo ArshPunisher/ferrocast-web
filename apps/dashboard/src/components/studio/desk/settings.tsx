@@ -2289,6 +2289,7 @@ export function shortcutGroups(
         { id: 'go_live', label: 'Go live' },
         { id: 'end_stream', label: 'End stream' },
         { id: 'oops', label: 'Oops: take back the last seconds' },
+        { id: 'remove_producer', label: 'Remove the producer' },
       ],
     },
     {
