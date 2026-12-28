@@ -46,10 +46,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "account",
@@ -60,11 +57,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Ferrocast cloud account sign-in transition (PC session only, never sent to API keys).",
@@ -77,10 +70,7 @@
                 "$ref": "#/components/schemas/AutoConfigView"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "auto_config",
@@ -91,11 +81,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Encoder auto-config progress and result: the same `AutoConfigView` the `/studio/engine/auto-config` routes return. Sent on connect only while a run is not idle.",
@@ -108,10 +94,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "brb",
@@ -122,11 +105,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "OBS BRB scene state (`{ on, scene }`).",
@@ -139,10 +118,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "chat_highlight",
@@ -153,11 +129,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Pinned or cleared featured chat message.",
@@ -170,10 +142,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "chatter",
@@ -184,11 +153,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Updated tracked chatter metadata.",
@@ -201,10 +166,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "counter",
@@ -215,11 +177,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Updated bot counter (`{ name, value }`).",
@@ -243,10 +201,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "event",
@@ -257,11 +212,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Normalized stream event (follow, sub, gift_sub, tip, bits, raid, chat_message, etc.).",
@@ -274,10 +225,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "giveaway",
@@ -288,11 +236,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Active giveaway state, entry count, or winner.",
@@ -305,10 +249,7 @@
                 "type": "array"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "goals",
@@ -319,11 +260,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Updated stream goals array.",
@@ -335,11 +272,7 @@
               "data": {
                 "properties": {
                   "cut_state": {
-                    "type": [
-                      "object",
-                      "string",
-                      "null"
-                    ]
+                    "type": ["object", "string", "null"]
                   },
                   "destinations": {
                     "items": {
@@ -357,11 +290,7 @@
                     "type": "array"
                   },
                   "ffmpeg": {
-                    "type": [
-                      "object",
-                      "string",
-                      "null"
-                    ]
+                    "type": ["object", "string", "null"]
                   },
                   "live": {
                     "type": "boolean"
@@ -379,10 +308,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "golive",
@@ -393,11 +319,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Multistream output state, per-destination resolved quality, encode groups/budget, and live bitrate telemetry.",
@@ -410,10 +332,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "held",
@@ -424,11 +343,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Message/event held by safety filters (`{ event_id, reason }`).",
@@ -441,10 +356,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "held_resolved",
@@ -455,11 +367,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Held event released or dropped (`{ event_id, outcome }`).",
@@ -477,10 +385,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "hello",
@@ -491,11 +396,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Initial handshake with highest sequence number (`{ seq }`).",
@@ -508,10 +409,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "lane",
@@ -522,11 +420,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Live Moments lane items.",
@@ -539,10 +433,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "links",
@@ -553,11 +444,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Updated \"My links\" and resolved overlay link state.",
@@ -570,10 +457,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "live_alert",
@@ -584,11 +468,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Live stream encoder/audio/network alert banner.",
@@ -601,10 +481,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "marker",
@@ -615,11 +492,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "New stream marker created.",
@@ -631,10 +504,7 @@
               "data": {
                 "properties": {
                   "key": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                    "type": ["string", "null"]
                   },
                   "level": {
                     "type": "string"
@@ -646,10 +516,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "notice",
@@ -660,11 +527,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Engine status notice or panic warning (`account:*` notices suppressed for API keys); key `mic-link` says a live microphone disconnected or came back.",
@@ -677,10 +540,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "obs_health",
@@ -691,11 +551,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "OBS FPS/dropped-frames health snapshot.",
@@ -708,10 +564,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "panic",
@@ -722,11 +575,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Panic lockdown toggled (`{ on, plan }`).",
@@ -739,10 +588,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "poll",
@@ -753,11 +599,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Active poll progress or end state.",
@@ -770,10 +612,7 @@
                 "$ref": "#/components/schemas/ProducerShow"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "producer",
@@ -784,11 +623,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Current Producer Seat show state (same payload as `GET /producer/show`, at most 8/s).",
@@ -801,10 +636,7 @@
                 "$ref": "#/components/schemas/ProducerChatLine"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "producer_chat",
@@ -815,11 +647,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "One filtered public chat line (`{ platform, name, colour, text }`).",
@@ -832,10 +660,7 @@
                 "$ref": "#/components/schemas/ProducerCueFrame"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "producer_cue",
@@ -846,11 +671,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Silent cue tapped by the producer (`mic`, `camera`, `loud`, `wrap`, `chat`).",
@@ -868,10 +689,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "producer_levels",
@@ -882,11 +700,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Per-sound audio meter levels (`{ id: level }`, 0 to 1, at most 8/s while a producer live socket is open).",
@@ -899,10 +713,7 @@
                 "$ref": "#/components/schemas/ProducerSeatView"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "producer_seat",
@@ -913,11 +724,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Updated Producer Seat status for the streamer's dashboard.",
@@ -930,10 +737,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "queue",
@@ -944,11 +748,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Alert queue snapshot (active/paused/muted/pending count).",
@@ -966,10 +766,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "resync",
@@ -980,11 +777,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Ring buffer gap notice (`{ missed }`); clients should re-fetch state over REST.",
@@ -997,10 +790,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "show",
@@ -1011,11 +801,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Show countdown and live rundown state (`{ show }`).",
@@ -1028,10 +814,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "smart_mod",
@@ -1042,11 +825,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Smart Moderation triage card.",
@@ -1059,10 +838,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "snapshot",
@@ -1073,11 +849,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Overlay reconnect full state snapshot.",
@@ -1090,10 +862,7 @@
                 "$ref": "#/components/schemas/SponsorsStateView"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "sponsors",
@@ -1104,11 +873,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Current Sponsor Desk state (`sponsors`, `showing`, `waiting`, `due`), emitted when anything changes.",
@@ -1124,10 +889,7 @@
                   },
                   "viewers": {
                     "additionalProperties": {
-                      "type": [
-                        "integer",
-                        "null"
-                      ]
+                      "type": ["integer", "null"]
                     },
                     "type": "object"
                   }
@@ -1135,10 +897,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "status",
@@ -1149,11 +908,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Connector and OBS health snapshots.",
@@ -1168,16 +923,11 @@
                     "type": "boolean"
                   }
                 },
-                "required": [
-                  "ask"
-                ],
+                "required": ["ask"],
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "stream_reports",
@@ -1188,11 +938,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Stream reports opt-in prompt became due (`{ ask: true }`) or changed (`{ ask: false }`).",
@@ -1208,16 +954,11 @@
                     "type": "integer"
                   }
                 },
-                "required": [
-                  "open_count"
-                ],
+                "required": ["open_count"],
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "tip_requests",
@@ -1228,11 +969,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Paid Menu requests list changed (`{ open_count }`).",
@@ -1245,10 +982,7 @@
                 "type": "array"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "tts_pending",
@@ -1259,11 +993,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "TTS queue items awaiting approval.",
@@ -1276,10 +1006,7 @@
                 "type": "object"
               },
               "seq": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               },
               "type": {
                 "const": "update",
@@ -1290,11 +1017,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "type",
-              "data"
-            ],
+            "required": ["v", "type", "data"],
             "type": "object"
           },
           "summary": "Application update check/download state.",
@@ -1324,12 +1047,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "seq",
-              "type",
-              "data"
-            ],
+            "required": ["v", "seq", "type", "data"],
             "type": "object"
           },
           "summary": "Show alert visual & sound frame."
@@ -1352,12 +1070,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "seq",
-              "type",
-              "data"
-            ],
+            "required": ["v", "seq", "type", "data"],
             "type": "object"
           },
           "summary": "Dismiss active alert frame (`{ alert_id }`)."
@@ -1380,12 +1093,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "seq",
-              "type",
-              "data"
-            ],
+            "required": ["v", "seq", "type", "data"],
             "type": "object"
           },
           "summary": "Clear overlay chatbox history."
@@ -1408,12 +1116,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "seq",
-              "type",
-              "data"
-            ],
+            "required": ["v", "seq", "type", "data"],
             "type": "object"
           },
           "summary": "Updated overlay config."
@@ -1436,12 +1139,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "seq",
-              "type",
-              "data"
-            ],
+            "required": ["v", "seq", "type", "data"],
             "type": "object"
           },
           "summary": "Remove moderated chat message from overlay chatbox."
@@ -1464,12 +1162,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "seq",
-              "type",
-              "data"
-            ],
+            "required": ["v", "seq", "type", "data"],
             "type": "object"
           },
           "summary": "Remove all messages from a timed-out/banned user."
@@ -1492,12 +1185,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "seq",
-              "type",
-              "data"
-            ],
+            "required": ["v", "seq", "type", "data"],
             "type": "object"
           },
           "summary": "Public chat/event card frame."
@@ -1511,18 +1199,11 @@
                     "type": "string"
                   },
                   "phase": {
-                    "enum": [
-                      "started",
-                      "finished",
-                      "failed"
-                    ],
+                    "enum": ["started", "finished", "failed"],
                     "type": "string"
                   }
                 },
-                "required": [
-                  "alert_id",
-                  "phase"
-                ],
+                "required": ["alert_id", "phase"],
                 "type": "object"
               },
               "type": {
@@ -1530,10 +1211,7 @@
                 "type": "string"
               }
             },
-            "required": [
-              "type",
-              "data"
-            ],
+            "required": ["type", "data"],
             "type": "object"
           },
           "summary": "Client -> server alert playback acknowledgment: `{ type: 'ack', data: { alert_id, phase } }`."
@@ -1544,10 +1222,7 @@
               "data": {
                 "properties": {
                   "since_seq": {
-                    "type": [
-                      "integer",
-                      "null"
-                    ]
+                    "type": ["integer", "null"]
                   }
                 },
                 "type": "object"
@@ -1557,10 +1232,7 @@
                 "type": "string"
               }
             },
-            "required": [
-              "type",
-              "data"
-            ],
+            "required": ["type", "data"],
             "type": "object"
           },
           "summary": "Client -> server on connect: where to resume from (`{ since_seq }`)."
@@ -1574,9 +1246,7 @@
                     "type": "boolean"
                   }
                 },
-                "required": [
-                  "visible"
-                ],
+                "required": ["visible"],
                 "type": "object"
               },
               "type": {
@@ -1584,10 +1254,7 @@
                 "type": "string"
               }
             },
-            "required": [
-              "type",
-              "data"
-            ],
+            "required": ["type", "data"],
             "type": "object"
           },
           "summary": "Client -> server browser source visibility telemetry: `{ type: 'visibility', data: { visible } }`."
@@ -1610,12 +1277,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "seq",
-              "type",
-              "data"
-            ],
+            "required": ["v", "seq", "type", "data"],
             "type": "object"
           },
           "summary": "Visualizer spectrum levels & track info."
@@ -1638,12 +1300,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "seq",
-              "type",
-              "data"
-            ],
+            "required": ["v", "seq", "type", "data"],
             "type": "object"
           },
           "summary": "Overlay token was rotated or deleted; client should stop reconnecting."
@@ -1666,12 +1323,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "seq",
-              "type",
-              "data"
-            ],
+            "required": ["v", "seq", "type", "data"],
             "type": "object"
           },
           "summary": "Initial full overlay config + widget state on connect."
@@ -1694,12 +1346,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "seq",
-              "type",
-              "data"
-            ],
+            "required": ["v", "seq", "type", "data"],
             "type": "object"
           },
           "summary": "Updated widget/goal/poll/giveaway/credits/viewers/channel_totals state (`channel_totals` as `GET /channel-totals` `totals`, for overlays with a counter)."
@@ -1722,12 +1369,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "seq",
-              "type",
-              "data"
-            ],
+            "required": ["v", "seq", "type", "data"],
             "type": "object"
           },
           "summary": "Play synthesized TTS audio in overlay."
@@ -1758,12 +1400,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "v",
-              "seq",
-              "type",
-              "data"
-            ],
+            "required": ["v", "seq", "type", "data"],
             "type": "object"
           },
           "summary": "Stop active overlay TTS playback and clear queued lines (optionally scoped to `ids`)."
@@ -1799,16 +1436,10 @@
             },
             "maxItems": 2,
             "minItems": 2,
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": ["array", "null"]
           },
           "video_encoder": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "video_kbps": {
             "type": "integer"
@@ -1835,10 +1466,7 @@
             "type": "number"
           },
           "cpu_pct": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "elapsed_ms": {
             "type": "integer"
@@ -1856,14 +1484,7 @@
             "type": "string"
           },
           "family": {
-            "enum": [
-              "video_toolbox",
-              "nvenc",
-              "qsv",
-              "amf",
-              "media_foundation",
-              "x264"
-            ],
+            "enum": ["video_toolbox", "nvenc", "qsv", "amf", "media_foundation", "x264"],
             "type": "string"
           },
           "fps": {
@@ -1876,10 +1497,7 @@
             "type": "integer"
           },
           "gpu_pct": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "hardware": {
             "type": "boolean"
@@ -1900,10 +1518,7 @@
             "type": "boolean"
           },
           "preset": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "reason": {
             "type": "string"
@@ -1954,19 +1569,11 @@
             "type": "string"
           },
           "limited_by": {
-            "enum": [
-              "headroom",
-              "upload",
-              "platform_cap",
-              "balanced"
-            ],
+            "enum": ["headroom", "upload", "platform_cap", "balanced"],
             "type": "string"
           },
           "preset": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "scale": {
             "items": {
@@ -1974,19 +1581,13 @@
             },
             "maxItems": 2,
             "minItems": 2,
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": ["array", "null"]
           },
           "studio_encoder_id": {
             "type": "string"
           },
           "video_encoder": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "video_kbps": {
             "type": "integer"
@@ -2025,10 +1626,7 @@
             "items": {
               "properties": {
                 "delay_ms": {
-                  "type": [
-                    "integer",
-                    "null"
-                  ]
+                  "type": ["integer", "null"]
                 },
                 "id": {
                   "type": "string"
@@ -2044,17 +1642,10 @@
                   "type": "string"
                 },
                 "server": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                  "type": ["string", "null"]
                 }
               },
-              "required": [
-                "id",
-                "name",
-                "need_kbps"
-              ],
+              "required": ["id", "name", "need_kbps"],
               "type": "object"
             },
             "type": "array"
@@ -2077,22 +1668,11 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "upload_kbps",
-              "need_kbps",
-              "fits",
-              "fit_count",
-              "message"
-            ],
+            "required": ["upload_kbps", "need_kbps", "fits", "fit_count", "message"],
             "type": "object"
           }
         },
-        "required": [
-          "at",
-          "measured_by",
-          "rows",
-          "verdict"
-        ],
+        "required": ["at", "measured_by", "rows", "verdict"],
         "type": "object"
       },
       "AutoConfigView": {
@@ -2122,25 +1702,16 @@
             "type": "boolean"
           },
           "current_label": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "duration_ms": {
-            "type": [
-              "integer",
-              "null"
-            ]
+            "type": ["integer", "null"]
           },
           "elapsed_ms": {
             "type": "integer"
           },
           "error": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "estimated_total_ms": {
             "type": "integer"
@@ -2152,30 +1723,15 @@
             "type": "integer"
           },
           "job_id": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "mode": {
-            "enum": [
-              "stream",
-              "record"
-            ],
+            "enum": ["stream", "record"],
             "type": "string"
           },
           "phase": {
-            "enum": [
-              "upload",
-              "discovering",
-              "encoding",
-              "picking",
-              null
-            ],
-            "type": [
-              "string",
-              "null"
-            ]
+            "enum": ["upload", "discovering", "encoding", "picking", null],
+            "type": ["string", "null"]
           },
           "picked": {
             "oneOf": [
@@ -2206,32 +1762,14 @@
             "type": "boolean"
           },
           "rollback_reason": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "rollback_trigger": {
-            "enum": [
-              "user_undo",
-              "timeout",
-              "dropped_frames",
-              null
-            ],
-            "type": [
-              "string",
-              "null"
-            ]
+            "enum": ["user_undo", "timeout", "dropped_frames", null],
+            "type": ["string", "null"]
           },
           "state": {
-            "enum": [
-              "idle",
-              "running",
-              "failed",
-              "done",
-              "applied",
-              "rolled_back"
-            ],
+            "enum": ["idle", "running", "failed", "done", "applied", "rolled_back"],
             "type": "string"
           },
           "upload_check": {
@@ -2245,10 +1783,7 @@
             ]
           },
           "upload_error": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "watch_remaining_s": {
             "description": "Seconds left of the first-minute dropped-frame watch.",
@@ -2292,9 +1827,7 @@
                 "const": "same_as_main"
               }
             },
-            "required": [
-              "mode"
-            ],
+            "required": ["mode"],
             "type": "object"
           },
           {
@@ -2303,12 +1836,7 @@
               "codec": {
                 "oneOf": [
                   {
-                    "enum": [
-                      "h264",
-                      "hevc",
-                      "av1",
-                      "vp9"
-                    ],
+                    "enum": ["h264", "hevc", "av1", "vp9"],
                     "type": "string"
                   },
                   {
@@ -2337,13 +1865,7 @@
                 "type": "integer"
               }
             },
-            "required": [
-              "mode",
-              "width",
-              "height",
-              "fps",
-              "kbps"
-            ],
+            "required": ["mode", "width", "height", "fps", "kbps"],
             "type": "object"
           }
         ]
@@ -2351,57 +1873,31 @@
       "DestinationView": {
         "properties": {
           "account": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "backup_for": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "blocked": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "brand": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "canvas": {
-            "enum": [
-              "main",
-              "vertical"
-            ],
+            "enum": ["main", "vertical"],
             "type": "string"
           },
           "capped": {
             "additionalProperties": true,
-            "type": [
-              "object",
-              "null"
-            ]
+            "type": ["object", "null"]
           },
           "connected": {
             "type": "boolean"
           },
           "direct": {
-            "enum": [
-              "srt",
-              "rist",
-              "whip",
-              null
-            ],
-            "type": [
-              "string",
-              "null"
-            ]
+            "enum": ["srt", "rist", "whip", null],
+            "type": ["string", "null"]
           },
           "enabled": {
             "type": "boolean"
@@ -2411,10 +1907,7 @@
           },
           "health": {
             "additionalProperties": true,
-            "type": [
-              "object",
-              "null"
-            ]
+            "type": ["object", "null"]
           },
           "id": {
             "type": "string"
@@ -2427,18 +1920,10 @@
             "type": "array"
           },
           "key_note": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "kind": {
-            "enum": [
-              "twitch",
-              "youtube",
-              "kick",
-              "custom"
-            ],
+            "enum": ["twitch", "youtube", "kick", "custom"],
             "type": "string"
           },
           "light": {
@@ -2454,10 +1939,7 @@
             "$ref": "#/components/schemas/DestinationQuality"
           },
           "quality_note": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "resolved_quality": {
             "$ref": "#/components/schemas/ResolvedQuality"
@@ -2469,10 +1951,7 @@
             "type": "array"
           },
           "standby_for": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "switching_quality": {
             "type": "boolean"
@@ -2499,22 +1978,13 @@
       "EncodeBudgetCheck": {
         "properties": {
           "limit_mpx_s": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "max_sessions": {
-            "type": [
-              "integer",
-              "null"
-            ]
+            "type": ["integer", "null"]
           },
           "note": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "source": {
             "enum": [
@@ -2528,12 +1998,7 @@
             "type": "string"
           },
           "status": {
-            "enum": [
-              "ok",
-              "limit",
-              "over",
-              "unknown"
-            ],
+            "enum": ["ok", "limit", "over", "unknown"],
             "type": "string"
           },
           "used_mpx_s": {
@@ -2556,32 +2021,18 @@
       "EncodeGroupView": {
         "properties": {
           "canvas": {
-            "enum": [
-              "main",
-              "vertical"
-            ],
+            "enum": ["main", "vertical"],
             "type": "string"
           },
           "codec": {
-            "enum": [
-              "h264",
-              "hevc",
-              "av1",
-              "vp9"
-            ],
+            "enum": ["h264", "hevc", "av1", "vp9"],
             "type": "string"
           },
           "dropped_frames": {
-            "type": [
-              "integer",
-              "null"
-            ]
+            "type": ["integer", "null"]
           },
           "encode_ms": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "fps": {
             "type": "integer"
@@ -2596,16 +2047,10 @@
             "type": "integer"
           },
           "live_fps": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "live_kbps": {
-            "type": [
-              "integer",
-              "null"
-            ]
+            "type": ["integer", "null"]
           },
           "members": {
             "items": {
@@ -2643,19 +2088,13 @@
             "type": "integer"
           }
         },
-        "required": [
-          "paused",
-          "waiting"
-        ],
+        "required": ["paused", "waiting"],
         "type": "object"
       },
       "ProducerChatLine": {
         "properties": {
           "colour": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "name": {
             "type": "string"
@@ -2667,12 +2106,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "platform",
-          "name",
-          "colour",
-          "text"
-        ],
+        "required": ["platform", "name", "colour", "text"],
         "type": "object"
       },
       "ProducerCueFrame": {
@@ -2682,20 +2116,11 @@
             "type": "integer"
           },
           "cue": {
-            "enum": [
-              "mic",
-              "camera",
-              "loud",
-              "wrap",
-              "chat"
-            ],
+            "enum": ["mic", "camera", "loud", "wrap", "chat"],
             "type": "string"
           }
         },
-        "required": [
-          "cue",
-          "at"
-        ],
+        "required": ["cue", "at"],
         "type": "object"
       },
       "ProducerOops": {
@@ -2711,10 +2136,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "ready",
-          "back_ms"
-        ],
+        "required": ["ready", "back_ms"],
         "type": "object"
       },
       "ProducerPrivate": {
@@ -2732,10 +2154,7 @@
             "type": "array"
           }
         },
-        "required": [
-          "scenes",
-          "sounds"
-        ],
+        "required": ["scenes", "sounds"],
         "type": "object"
       },
       "ProducerScene": {
@@ -2747,10 +2166,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "id",
-          "name"
-        ],
+        "required": ["id", "name"],
         "type": "object"
       },
       "ProducerSeatLink": {
@@ -2763,10 +2179,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "url",
-          "expires_at"
-        ],
+        "required": ["url", "expires_at"],
         "type": "object"
       },
       "ProducerSeatPerson": {
@@ -2782,11 +2195,7 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "name",
-          "joined_at",
-          "watching"
-        ],
+        "required": ["name", "joined_at", "watching"],
         "type": "object"
       },
       "ProducerSeatView": {
@@ -2815,11 +2224,7 @@
             "$ref": "#/components/schemas/ProducerPrivate"
           }
         },
-        "required": [
-          "link",
-          "person",
-          "private"
-        ],
+        "required": ["link", "person", "private"],
         "type": "object"
       },
       "ProducerShow": {
@@ -2835,16 +2240,10 @@
           },
           "live_since": {
             "format": "int64",
-            "type": [
-              "integer",
-              "null"
-            ]
+            "type": ["integer", "null"]
           },
           "on_air": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "oops": {
             "oneOf": [
@@ -2906,12 +2305,7 @@
             "type": "number"
           }
         },
-        "required": [
-          "id",
-          "name",
-          "volume",
-          "muted"
-        ],
+        "required": ["id", "name", "volume", "muted"],
         "type": "object"
       },
       "ResolvedQuality": {
@@ -2923,12 +2317,7 @@
             "type": "boolean"
           },
           "codec": {
-            "enum": [
-              "h264",
-              "hevc",
-              "av1",
-              "vp9"
-            ],
+            "enum": ["h264", "hevc", "av1", "vp9"],
             "type": "string"
           },
           "fps": {
@@ -2978,10 +2367,7 @@
           "every_min": {
             "maximum": 180,
             "minimum": 5,
-            "type": [
-              "integer",
-              "null"
-            ]
+            "type": ["integer", "null"]
           },
           "has_image": {
             "type": "boolean"
@@ -2994,23 +2380,11 @@
             "type": "integer"
           },
           "label": {
-            "enum": [
-              "ad",
-              "sponsored",
-              "paid_partnership"
-            ],
+            "enum": ["ad", "sponsored", "paid_partnership"],
             "type": "string"
           },
           "language": {
-            "enum": [
-              "en",
-              "de",
-              "fr",
-              "es",
-              "pt",
-              "it",
-              "hi"
-            ],
+            "enum": ["en", "de", "fr", "es", "pt", "it", "hi"],
             "type": "string"
           },
           "name": {
@@ -3036,23 +2410,11 @@
                 "type": "number"
               }
             },
-            "required": [
-              "x",
-              "y",
-              "w"
-            ],
-            "type": [
-              "object",
-              "null"
-            ]
+            "required": ["x", "y", "w"],
+            "type": ["object", "null"]
           },
           "position": {
-            "enum": [
-              "top_left",
-              "top_right",
-              "bottom_left",
-              "bottom_right"
-            ],
+            "enum": ["top_left", "top_right", "bottom_left", "bottom_right"],
             "type": "string"
           },
           "show_s": {
@@ -3061,11 +2423,7 @@
             "type": "integer"
           },
           "size": {
-            "enum": [
-              "small",
-              "medium",
-              "large"
-            ],
+            "enum": ["small", "medium", "large"],
             "type": "string"
           }
         },
@@ -3095,10 +2453,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "id",
-          "at"
-        ],
+        "required": ["id", "at"],
         "type": "object"
       },
       "SponsorShowingView": {
@@ -3115,11 +2470,7 @@
             "type": "integer"
           }
         },
-        "required": [
-          "id",
-          "since",
-          "until"
-        ],
+        "required": ["id", "since", "until"],
         "type": "object"
       },
       "SponsorsStateView": {
@@ -3151,25 +2502,11 @@
             "type": "array"
           },
           "waiting": {
-            "enum": [
-              "alert",
-              "oops",
-              "brb",
-              "offline",
-              null
-            ],
-            "type": [
-              "string",
-              "null"
-            ]
+            "enum": ["alert", "oops", "brb", "offline", null],
+            "type": ["string", "null"]
           }
         },
-        "required": [
-          "sponsors",
-          "showing",
-          "waiting",
-          "due"
-        ],
+        "required": ["sponsors", "showing", "waiting", "due"],
         "type": "object"
       }
     }
