@@ -40,10 +40,13 @@ import {
   tipDisplayNameProblem,
   tipHandleProblem,
   tipLinkProblem,
+  tipMenuApi,
+  tipMenuItemAvailable,
   tipMessageProblem,
   tipPageIdProblem,
   tipSecretProblem,
   tipTextLength,
+  remoteAllowed,
   type TipProviderInput,
   type TipProviderKey,
   type TipSettings,
@@ -52,6 +55,7 @@ import {
   type TipColours,
   type TipGoal,
   type TipDomain,
+  type TipMenuView,
 } from '@ferrocast/api'
 import {
   Badge,
@@ -76,16 +80,19 @@ import { PRO_LINE } from '../components/pro/ProPanel'
 import { savedColours } from '../components/tips/Branding'
 import { GoalPage, goalPct } from '../components/tips/GoalPage'
 import { LookDock } from '../components/tips/LookDock'
+import { MenuPage } from '../components/tips/MenuPage'
 import { OwnAddress } from '../components/tips/OwnAddress'
+import { RequestsPage } from '../components/tips/RequestsPage'
 import {
   TipPreview,
+  type PreviewMenuItem,
   type TipColourHighlight,
   type TipEditorZone,
 } from '../components/tips/TipPreview'
 import { useClient, useMediaQuery, useResource } from '../lib/hooks'
 import { useUnsavedWarning } from '../lib/unsaved'
 import { isCloud } from '../lib/boot'
-import { useLive } from '../lib/store'
+import { isLimited, useLive } from '../lib/store'
 import { externalLink } from '../lib/external'
 import { href } from '../lib/router'
 import { useFlushPage, useWidePage } from '../lib/wide'
@@ -204,7 +211,7 @@ type PageDraft = { handle: string; display_name: string; message: string }
 type Problem = { message: string; hint: string | null }
 type PageField = keyof PageDraft
 type ProviderField = 'page_url' | 'secret' | 'page_id'
-type InspectorPanel = 'profile' | 'pay' | 'goal' | 'address'
+type InspectorPanel = 'profile' | 'pay' | 'goal' | 'address' | 'menu' | 'requests'
 type PreviewMode = 'phone' | 'desktop'
 
 interface ProviderDraft {
@@ -414,7 +421,14 @@ export function Tips() {
   const prevDesktopLayout = useRef(isDesktopLayout)
 
   // Cloud mode (no PC): the page and its providers only. Pro's extras stay with a PC's Pro.
-  const cloud = isCloud(useLive((s) => s.conn))
+  const conn = useLive((s) => s.conn)
+  const remote = useLive((s) => s.remote)
+  const tipRequests = useLive((s) => s.tipRequests)
+  const tipRequestsPendingOpen = useLive((s) => s.tipRequestsPendingOpen)
+  const cloud = isCloud(conn)
+  const isMod = remote?.role === 'mod'
+  const limited = isLimited(remote)
+  const menuReadOnly = remote !== null && !remoteAllowed(remote.role, 'PUT', '/tips/menu')
   // Pro: branding and the goal page (shown only when the relay has them and Pro is open).
   const pro = useResource((c) => (cloud ? Promise.resolve(null) : proApi(c).status()))
   const proData = pro.error ? null : pro.data
@@ -501,6 +515,95 @@ export function Tips() {
       alive = false
     }
   }, [domainOpen, client, domainTry])
+
+  // Pro Paid Menu (only when on the relay and Pro + `tip_menu` are open).
+  const [menuProLocked, setMenuProLocked] = useState(false)
+  const menuState = cloud ? 'hidden' : menuProLocked ? 'locked' : proPanelState(proData, 'tip_menu')
+  const menuOpen = menuState === 'open'
+  const [menu, setMenu] = useState<TipMenuView | null>(null)
+  const [previewMenu, setPreviewMenu] = useState<TipMenuView | null>(null)
+  const [menuLoaded, setMenuLoaded] = useState(false)
+  const [menuLoadVersion, setMenuLoadVersion] = useState(0)
+  const [menuError, setMenuError] = useState<unknown>(null)
+  const [menuTry, setMenuTry] = useState(0)
+  const reloadPro = pro.reload
+
+  useEffect(() => {
+    setMenuProLocked(false)
+  }, [client, cloud])
+
+  useEffect(() => {
+    setMenuLoaded(false)
+    setMenu(null)
+    setPreviewMenu(null)
+    setMenuError(null)
+    if (!menuOpen || isMod) return
+    let alive = true
+    tipMenuApi(client)
+      .getMenu()
+      .then((m) => {
+        if (!alive) return
+        setMenu(m)
+        setPreviewMenu(m)
+        setMenuLoaded(true)
+        setMenuLoadVersion((v) => v + 1)
+      })
+      .catch((e) => {
+        if (!alive) return
+        if (e instanceof ApiError && e.status === 402) {
+          setMenuProLocked(true)
+          reloadPro()
+          return
+        }
+        setMenuError(e)
+      })
+    return () => {
+      alive = false
+    }
+  }, [menuOpen, isMod, client, menuTry, reloadPro])
+
+  // Presence of any Viewer Request (shows "Requests" in the header even when Pro or menu is off).
+  const [hasAnyRequest, setHasAnyRequest] = useState(false)
+  const [requestsChecked, setRequestsChecked] = useState(false)
+  const [requestsVisited, setRequestsVisited] = useState(false)
+
+  useEffect(() => {
+    setHasAnyRequest(false)
+    setRequestsChecked(false)
+    if (cloud || isMod || limited || typeof client.request !== 'function') {
+      setRequestsChecked(true)
+      return
+    }
+    let alive = true
+    const trFrames = useLive.getState().tipRequestsFrames
+    void tipMenuApi(client)
+      .requests({ limit: 1 })
+      .then((p) => {
+        if (!alive) return
+        if (p.requests.length > 0 || p.open_count > 0) setHasAnyRequest(true)
+        useLive.getState().setTipRequests(p.open_count, trFrames)
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (alive) setRequestsChecked(true)
+      })
+    return () => {
+      alive = false
+    }
+  }, [cloud, isMod, limited, client])
+
+  useEffect(() => {
+    if (activePanel === 'requests') setRequestsVisited(true)
+  }, [activePanel])
+
+  useEffect(() => {
+    if (!tipRequestsPendingOpen || cloud || isMod || limited || !saved) return
+    useLive.getState().clearTipRequestsOpen()
+    setDockCloseSignal((n) => n + 1)
+    setActivePanel('requests')
+    setSelectedZone(null)
+    setInspectorOpen(true)
+  }, [cloud, isMod, limited, saved, tipRequestsPendingOpen])
 
   useEffect(() => {
     // Set the draft once; `savePage` refreshes it after a save. Provider saves and taking the
@@ -782,6 +885,9 @@ export function Tips() {
     } else if (zone === 'goal') {
       if (!live) return
       openPanel('goal', 'goal')
+    } else if (zone === 'menu') {
+      if (!live) return
+      openPanel('menu', 'menu')
     }
   }
 
@@ -873,10 +979,35 @@ export function Tips() {
         ? 'Ways to pay'
         : activePanel === 'goal'
           ? 'Goal'
-          : 'Your own address'
+          : activePanel === 'menu'
+            ? 'Menu'
+            : activePanel === 'requests'
+              ? 'Requests'
+              : 'Your own address'
 
-  const panelIsPro = activePanel === 'goal' || activePanel === 'address'
+  const panelIsPro = activePanel === 'goal' || activePanel === 'address' || activePanel === 'menu'
   const canOpenAddress = !cloud && domainState !== 'hidden'
+  const showRequestsBtn =
+    !cloud &&
+    !isMod &&
+    !limited &&
+    (hasAnyRequest ||
+      tipRequests > 0 ||
+      activePanel === 'requests' ||
+      (menuOpen && requestsChecked))
+
+  const effectivePreviewMenu = previewMenu ?? menu
+  const previewMenuItems: PreviewMenuItem[] =
+    live && menuOpen && menuLoaded && !menuError && effectivePreviewMenu
+      ? effectivePreviewMenu.items
+          .filter((i) => i.on)
+          .map((i) => ({
+            code: i.code,
+            title: i.title,
+            price: formatMoney({ minor: i.amount, currency: i.currency }),
+            available: tipMenuItemAvailable(i, effectivePreviewMenu.pages, saved),
+          }))
+      : []
 
   return (
     <div className="flex min-h-[calc(100dvh-var(--fc-top,56px)-var(--fc-banners,0px))] flex-col">
@@ -944,11 +1075,34 @@ export function Tips() {
         </div>
 
         {/* Page link pill */}
-        <div className="col-span-full flex min-w-0 justify-stretch md:col-span-1 md:justify-end">
+        <div className="col-span-full flex min-w-0 items-center justify-stretch gap-2 md:col-span-1 md:justify-end">
+          {showRequestsBtn && (
+            <Button
+              variant={activePanel === 'requests' && inspectorOpen ? 'primary' : 'secondary'}
+              size="sm"
+              aria-pressed={activePanel === 'requests' && inspectorOpen}
+              onClick={() => openPanel('requests', null)}
+              className="min-h-[44px] shrink-0 md:min-h-10"
+            >
+              <span>Requests</span>
+              {tipRequests > 0 && (
+                <>
+                  <span
+                    aria-hidden="true"
+                    data-testid="tips-requests-count"
+                    className="ml-1.5 font-mono text-[12px] font-semibold tabular-nums"
+                  >
+                    {tipRequests}
+                  </span>
+                  <span className="sr-only"> ({tipRequests} open requests)</span>
+                </>
+              )}
+            </Button>
+          )}
           <div
             data-testid="page-link-pill"
             aria-label={live ? 'Your tip page is live' : 'Your tip page is not live yet'}
-            className="flex min-h-[44px] w-full min-w-0 items-center gap-1 rounded-full border border-line bg-surface-2 py-0.5 pr-1 pl-3.5 md:min-h-10 md:w-auto md:max-w-[360px]"
+            className="flex min-h-[44px] min-w-0 flex-1 items-center gap-1 rounded-full border border-line bg-surface-2 py-0.5 pr-1 pl-3.5 md:min-h-10 md:flex-initial md:max-w-[340px]"
           >
             <span
               aria-hidden="true"
@@ -1092,6 +1246,15 @@ export function Tips() {
                         : null
                     }
                     showGoalSlot={live && proOpen && !goal}
+                    menu={previewMenuItems}
+                    showMenuSlot={
+                      live &&
+                      menuOpen &&
+                      menuLoaded &&
+                      !menuError &&
+                      !menuReadOnly &&
+                      previewMenuItems.length === 0
+                    }
                     live={live}
                     selectedZone={selectedZone}
                     onSelectZone={handleZoneSelect}
@@ -1472,6 +1635,71 @@ export function Tips() {
                 ) : (
                   <Skeleton className="h-44" />
                 )}
+              </section>
+            )}
+
+            {/* Menu panel (Pro `tip_menu`, !cloud only) */}
+            {!cloud && !isMod && menuState !== 'hidden' && (
+              <section
+                id="tip-menu"
+                aria-label="Menu"
+                className={cx(
+                  activePanel === 'menu' ? 'fc-tip-panel-active flex flex-col gap-4' : 'hidden',
+                )}
+              >
+                {menuState === 'locked' ? (
+                  <p className="text-sm text-text-2" data-testid="pro-line">
+                    {PRO_LINE}{' '}
+                    <a
+                      href={href({ name: 'settings', section: 'pro' })}
+                      className="inline-flex min-h-[44px] items-center font-semibold text-accent-text underline-offset-2 hover:underline sm:min-h-0"
+                    >
+                      Settings › Pro
+                    </a>
+                  </p>
+                ) : (
+                  <MenuPage
+                    menu={menu}
+                    loadVersion={menuLoadVersion}
+                    loaded={menuLoaded}
+                    error={menuError}
+                    hasPage={live}
+                    tips={saved}
+                    defaultCurrency={settings.data?.currency ?? 'INR'}
+                    readOnly={menuReadOnly}
+                    onRetry={() => setMenuTry((n) => n + 1)}
+                    onMenuChange={(next) => {
+                      setMenu(next)
+                      setPreviewMenu(next)
+                    }}
+                    onPreviewChange={setPreviewMenu}
+                    onProRequired={() => {
+                      setMenuProLocked(true)
+                      setMenuLoaded(false)
+                      setMenu(null)
+                      setPreviewMenu(null)
+                      setMenuError(null)
+                      reloadPro()
+                    }}
+                  />
+                )}
+              </section>
+            )}
+
+            {/* Viewer Requests panel (works without Pro; !cloud & !mod & !limited only) */}
+            {!cloud && !isMod && !limited && (requestsVisited || activePanel === 'requests') && (
+              <section
+                id="tip-requests"
+                aria-label="Requests"
+                className={cx(
+                  activePanel === 'requests' ? 'fc-tip-panel-active flex flex-col gap-4' : 'hidden',
+                )}
+              >
+                <RequestsPage
+                  onHasAny={(any) => {
+                    if (any) setHasAnyRequest(true)
+                  }}
+                />
               </section>
             )}
           </div>

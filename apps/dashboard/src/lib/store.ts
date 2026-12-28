@@ -6,6 +6,9 @@ import {
   LiveConnection,
   REMOTE_CLOSE,
   isAlertable,
+  tameText,
+  tipMenuApi,
+  tipMenuRequestTitle,
   type CloudModeration,
   type ChatHighlight,
   type ConnectionState,
@@ -29,7 +32,14 @@ import {
   type TtsPending,
 } from '@ferrocast/api'
 import { dismissToastByKey, toast } from '@ferrocast/ui'
-import { clearRemote, linkOf, setRemoteLink, type Connection, type RemoteProblem } from './boot'
+import {
+  clearRemote,
+  isCloud,
+  linkOf,
+  setRemoteLink,
+  type Connection,
+  type RemoteProblem,
+} from './boot'
 import { dismissNoticeToast, showNoticeToast } from './notices'
 import { EMPTY_STUDIO, isStudioFrame, reduceStudio, type StudioLive } from './studio-live'
 
@@ -125,6 +135,15 @@ interface LiveStore {
   /** A GET's answer; ignored when an `update` frame arrived after `framesAtStart`. */
   setUpdate: (u: UpdateInfo, framesAtStart?: number) => void
   setUpdateLoadError: (e: unknown) => void
+  /** Open Paid Menu request count (live via `tip_requests`; seeded at connect with `limit=1`). */
+  tipRequests: number
+  /** `tip_requests` frames seen so far (guards initial HTTP read from racing newer frames). */
+  tipRequestsFrames: number
+  /** Set when "Open" is clicked on a new-request toast; Tips opens Requests and clears it. */
+  tipRequestsPendingOpen: boolean
+  setTipRequests: (count: number, framesAtStart?: number) => void
+  openTipRequests: () => void
+  clearTipRequestsOpen: () => void
   /** Studio: the "Don't miss" lane, OBS health, the show, counters (studio-live.ts). */
   studio: StudioLive
   /** Latest HTTP `GET /golive` snapshot for components outside GoLiveTab (e.g. StudioStatusBar). */
@@ -188,8 +207,14 @@ function resolved(
 
 let noticeId = 1
 
+const toastedTipRequestKeys = new Set<string>()
 let linksGen = 0
 let labelsGen = 0
+
+/** Suppresses the live `"asked for"` toast for a tip request reopened locally (Undo). */
+export function suppressTipRequestToast(provider: string, paymentId: string): void {
+  toastedTipRequestKeys.add(`${provider}:${paymentId}`)
+}
 
 /** Begins a links fetch and returns its freshness token so older GETs cannot overwrite newer writes. */
 export function beginLinksLoad(): number {
@@ -350,6 +375,15 @@ export const useLive = create<LiveStore>((set, get) => ({
     set({ update, updateLoadError: null })
   },
   setUpdateLoadError: (updateLoadError) => set({ updateLoadError }),
+  tipRequests: 0,
+  tipRequestsFrames: 0,
+  tipRequestsPendingOpen: false,
+  setTipRequests: (tipRequests, framesAtStart) => {
+    if (framesAtStart !== undefined && get().tipRequestsFrames !== framesAtStart) return
+    set({ tipRequests: Math.max(0, Math.trunc(tipRequests)) })
+  },
+  openTipRequests: () => set({ tipRequestsPendingOpen: true }),
+  clearTipRequestsOpen: () => set({ tipRequestsPendingOpen: false }),
   chatters: new Map(),
   studio: EMPTY_STUDIO,
   goliveView: null,
@@ -443,6 +477,9 @@ export const useLive = create<LiveStore>((set, get) => ({
     let chatHighlight = s.chatHighlight
     let update = s.update
     let updateFrames = s.updateFrames
+    let tipRequests = s.tipRequests
+    let tipRequestsFrames = s.tipRequestsFrames
+    let tipRequestsIncreased = false
     let chatters = s.chatters
     let studio = s.studio
     let goliveFrameAt = s.goliveFrameAt
@@ -621,6 +658,11 @@ export const useLive = create<LiveStore>((set, get) => ({
           update = f.data
           updateFrames += 1
           break
+        case 'tip_requests':
+          if (f.data.open_count > tipRequests) tipRequestsIncreased = true
+          tipRequests = f.data.open_count
+          tipRequestsFrames += 1
+          break
         case 'chatter': {
           const { event_id, ...mark } = f.data
           if (chatters === s.chatters) chatters = new Map(chatters)
@@ -680,12 +722,48 @@ export const useLive = create<LiveStore>((set, get) => ({
       chatHighlight,
       update,
       updateFrames,
+      tipRequests,
+      tipRequestsFrames,
       chatters,
       studio,
       goliveFrameAt,
       remote,
     })
     const clientRef = s.conn?.client
+    if (
+      tipRequestsIncreased &&
+      clientRef &&
+      typeof clientRef.request === 'function' &&
+      remote?.role !== 'mod' &&
+      !isCloud(s.conn) &&
+      !isLimited(remote)
+    ) {
+      queueMicrotask(() => {
+        void tipMenuApi(clientRef)
+          .requests({ limit: 1 })
+          .then((page) => {
+            if (useLive.getState().conn?.client !== clientRef) return
+            const newest = page.requests.find((r) => r.state === 'open')
+            if (!newest) return
+            const key = `${newest.provider}:${newest.payment_id}`
+            if (toastedTipRequestKeys.has(key)) return
+            toastedTipRequestKeys.add(key)
+            const viewer = tameText(newest.viewer.trim()) || 'Someone'
+            const title = tameText(tipMenuRequestTitle(newest))
+            toast({
+              tone: 'info',
+              message: `${viewer} asked for ${title}`,
+              key: `tip-request:${key}`,
+              action: {
+                label: 'Open',
+                href: '#/tips',
+                run: () => useLive.getState().openTipRequests(),
+              },
+            })
+          })
+          .catch(() => {})
+      })
+    }
     if (clientRef && remote?.role !== 'mod') {
       if (needLabelsRefresh && clientRef.labels) {
         const lbGen = beginLabelsLoad()
@@ -732,7 +810,13 @@ export async function loadFull(conn: Connection): Promise<boolean> {
   const lkGen = beginLinksLoad()
   const lbGen = beginLabelsLoad()
   const canLinksLabels = conn.remote?.role !== 'mod'
-  const [chat, page, queue, tts, stats, linksRes, labelsRes] = await Promise.all([
+  const canTipRequests =
+    canLinksLabels &&
+    !isCloud(conn) &&
+    !isLimited(conn.remote) &&
+    typeof conn.client.request === 'function'
+  const trFrames = useLive.getState().tipRequestsFrames
+  const [chat, page, queue, tts, stats, linksRes, labelsRes, tipReqRes] = await Promise.all([
     conn.client.chat(200).catch(() => [] as FerroEvent[]),
     conn.client
       .events({ limit: 60 })
@@ -742,6 +826,11 @@ export async function loadFull(conn: Connection): Promise<boolean> {
     conn.client.sessionStats().catch(() => null),
     canLinksLabels ? (conn.client.links?.().catch(() => null) ?? Promise.resolve(null)) : null,
     canLinksLabels ? (conn.client.labels?.().catch(() => null) ?? Promise.resolve(null)) : null,
+    canTipRequests
+      ? tipMenuApi(conn.client)
+          .requests({ limit: 1 })
+          .catch(() => null)
+      : null,
   ])
   live.seed({ chat, events: page.events })
   if (queue) live.setQueue(queue)
@@ -749,6 +838,13 @@ export async function loadFull(conn: Connection): Promise<boolean> {
   if (stats) useLive.getState().syncSessionStats(stats, { hydrateViewers: true })
   if (linksRes) useLive.getState().setLinks(linksRes.resolved, lkGen)
   if (labelsRes) useLive.getState().setLabels(labelsRes, lbGen)
+  if (tipReqRes) {
+    useLive.getState().setTipRequests(tipReqRes.open_count, trFrames)
+    const top = tipReqRes.requests[0]
+    if (top && top.state === 'open') {
+      toastedTipRequestKeys.add(`${top.provider}:${top.payment_id}`)
+    }
+  }
   return status.setup_done
 }
 
@@ -785,7 +881,9 @@ async function resync(): Promise<void> {
       useLive.getState().seed({ chat, events: useLive.getState().events })
       return
     }
-    const [status, queue, chat, page, stats] = await Promise.all([
+    const trFrames = useLive.getState().tipRequestsFrames
+    const canTipReq = !isCloud(conn) && typeof conn.client.request === 'function'
+    const [status, queue, chat, page, stats, tipReqRes] = await Promise.all([
       conn.client.status(),
       conn.client.queue(),
       conn.client.chat(200),
@@ -793,12 +891,18 @@ async function resync(): Promise<void> {
       typeof conn.client.sessionStats === 'function'
         ? conn.client.sessionStats().catch(() => null)
         : Promise.resolve(null),
+      canTipReq
+        ? tipMenuApi(conn.client)
+            .requests({ limit: 1 })
+            .catch(() => null)
+        : null,
     ])
     const st = useLive.getState()
     st.setStatus(status)
     st.setQueue(queue)
     st.seed({ chat, events: page.events })
     if (stats) st.syncSessionStats(stats, { hydrateViewers: true })
+    if (tipReqRes) st.setTipRequests(tipReqRes.open_count, trFrames)
   } catch {
     useLive.getState().pushNotice({
       level: 'warn',
@@ -894,6 +998,7 @@ export function startLive(conn: Connection): void {
 export function stopLive(): void {
   live?.stop()
   live = null
+  toastedTipRequestKeys.clear()
   if (mediaTimer) clearInterval(mediaTimer)
   mediaTimer = null
 }

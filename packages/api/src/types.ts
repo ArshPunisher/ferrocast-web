@@ -1987,6 +1987,8 @@ export type LiveFrame =
         history?: boolean
       }
     }
+  /** Paid menu open request count, sent on every status/refund change. */
+  | { v: 1; type: 'tip_requests'; data: { open_count: number } }
   /** Studio: the "Don't miss" lane, markers, counters, the show, OBS health, BRB. */
   | import('./studio').StudioFrame
 

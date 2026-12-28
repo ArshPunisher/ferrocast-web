@@ -237,6 +237,7 @@ export const OWNER_DENIED: readonly Rule[] = [
   ['*', '/pro/**'],
   ['PUT', '/tips'],
   ['DELETE', '/tips'],
+  ['PUT', '/tips/menu'],
   ['*', '/discord'],
   ['*', '/discord/**'],
   ['PUT', '/obs'],

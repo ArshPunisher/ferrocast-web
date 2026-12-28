@@ -10,7 +10,14 @@ import { ImageEditButton } from './ImageEdit'
 import './tips-editor.css'
 
 export type TipPalette = ReturnType<typeof tipPalette>
-export type TipEditorZone = 'profile' | 'about' | 'pay' | 'goal'
+export type TipEditorZone = 'profile' | 'about' | 'pay' | 'goal' | 'menu'
+
+export interface PreviewMenuItem {
+  code?: string
+  title: string
+  price: string
+  available: boolean
+}
 export type TipColourHighlight = 'background' | 'text' | 'accent'
 
 export interface PreviewGoal {
@@ -123,6 +130,8 @@ export function TipPreview({
   bannerUrl,
   goal,
   showGoalSlot = false,
+  menu = [],
+  showMenuSlot = false,
   live = true,
   selectedZone = null,
   onSelectZone,
@@ -141,6 +150,8 @@ export function TipPreview({
   bannerUrl?: string | null
   goal?: PreviewGoal | null
   showGoalSlot?: boolean
+  menu?: PreviewMenuItem[]
+  showMenuSlot?: boolean
   live?: boolean
   selectedZone?: TipEditorZone | null
   onSelectZone?: (z: TipEditorZone) => void
@@ -420,6 +431,100 @@ export function TipPreview({
                   >
                     <Plus size={16} weight="bold" aria-hidden="true" />
                     <span>Add a goal</span>
+                  </div>
+                </ZoneShell>
+              )
+            )}
+
+            {menu.length > 0 ? (
+              <ZoneShell
+                zone="menu"
+                label="menu"
+                interactive={live}
+                selected={selectedZone === 'menu'}
+                onSelect={onSelectZone}
+                className="rounded-[22px]"
+              >
+                <div
+                  className="fc-tip-card border"
+                  style={{
+                    background: p.surface,
+                    borderColor: p.line,
+                  }}
+                >
+                  <h2
+                    className="m-0 mb-[14px] text-[19px] leading-[1.2] font-extrabold tracking-[-0.02em]"
+                    style={{
+                      fontFamily: 'ui-rounded, system-ui, -apple-system, "Segoe UI", sans-serif',
+                      ...textHlStyle,
+                    }}
+                  >
+                    Menu
+                  </h2>
+                  <div className="fc-tip-menu-list">
+                    {menu.map((item, idx) => (
+                      <div
+                        key={item.code || `${idx}-${item.title}`}
+                        className="fc-tip-menu-item"
+                        style={{
+                          background: p.surface,
+                          border: `1px solid ${p.line}`,
+                          color: p.fg,
+                        }}
+                      >
+                        <span className="fc-tip-menu-main">
+                          <span className="fc-tip-menu-title" style={textHlStyle}>
+                            {item.title}
+                          </span>
+                        </span>
+                        <span className="fc-tip-menu-side">
+                          <span className="fc-tip-menu-price tabular-nums">{item.price}</span>
+                          <span
+                            className={
+                              item.available ? 'fc-tip-menu-act' : 'fc-tip-menu-act is-off'
+                            }
+                            style={
+                              item.available
+                                ? {
+                                    background: p.accent,
+                                    color: p.onAccent,
+                                    ...accentHlStyle,
+                                  }
+                                : {
+                                    background: p.surface,
+                                    color: p.fg,
+                                    border: `1px solid ${p.line}`,
+                                  }
+                            }
+                          >
+                            {item.available ? 'Request' : 'Not available'}
+                          </span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </ZoneShell>
+            ) : (
+              showMenuSlot && (
+                <ZoneShell
+                  zone="menu"
+                  label="menu"
+                  interactive={live}
+                  selected={selectedZone === 'menu'}
+                  onSelect={onSelectZone}
+                  className="rounded-[22px]"
+                >
+                  <div
+                    className="fc-tip-card flex min-h-[76px] items-center justify-center gap-2 border-[1.5px] border-dashed text-[14.5px] font-semibold"
+                    style={{
+                      borderColor: p.line,
+                      color: p.muted,
+                      background: 'transparent',
+                    }}
+                  >
+                    <Plus size={16} weight="bold" aria-hidden="true" />
+                    <span>Add a menu</span>
                   </div>
                 </ZoneShell>
               )

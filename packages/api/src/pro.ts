@@ -18,6 +18,8 @@ export interface ProFeatures {
   weekly_email: boolean
   /** The tip page on the streamer's own subdomain (Cloudflare for SaaS on the relay). */
   tip_domain: boolean
+  /** Paid menu items on the tip page and the viewer request inbox. */
+  tip_menu: boolean
   /** Smart moderation, smart replies and the written recap (a free-tier model is set up). */
   smart: boolean
 }
@@ -33,6 +35,7 @@ export const NO_PRO_FEATURES: ProFeatures = {
   history: false,
   weekly_email: false,
   tip_domain: false,
+  tip_menu: false,
   smart: false,
 }
 

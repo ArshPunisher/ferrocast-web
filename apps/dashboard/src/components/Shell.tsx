@@ -270,6 +270,7 @@ function NavLink({
   onNavigate,
   seam = false,
   rail = false,
+  count = 0,
 }: {
   item: NavItem
   active: boolean
@@ -278,14 +279,18 @@ function NavLink({
   seam?: boolean
   /** The folded sidebar: the icon alone, its name as a tooltip (and for screen readers). */
   rail?: boolean
+  /** Open Paid Menu request count (shown only when above zero). */
+  count?: number
 }) {
   const Icon = item.icon
+  const titleText =
+    rail && count > 0 ? `${item.label} (${count} open)` : rail ? item.label : undefined
   return (
     <a
       href={href(item.route)}
       onClick={onNavigate}
       aria-current={active ? 'page' : undefined}
-      title={rail ? item.label : undefined}
+      title={titleText}
       className={cx(
         'fc-press group relative flex h-10 items-center gap-3 rounded-[6px] px-3 text-[15px] font-semibold whitespace-nowrap transition-colors duration-150',
         'focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
@@ -312,6 +317,25 @@ function NavLink({
       <span className={cx(rail ? 'sr-only' : 'min-w-0 truncate')} title={item.label}>
         {item.label}
       </span>
+      {count > 0 &&
+        (rail ? (
+          <span
+            aria-hidden="true"
+            data-testid="nav-tips-count"
+            className="absolute right-1.5 bottom-1 font-mono text-[10px] font-semibold text-accent-text tabular-nums"
+          >
+            {count}
+          </span>
+        ) : (
+          <span
+            aria-hidden="true"
+            data-testid="nav-tips-count"
+            className="ml-auto shrink-0 font-mono text-[12px] font-semibold text-text-2 tabular-nums"
+          >
+            {count}
+          </span>
+        ))}
+      {count > 0 && <span className="sr-only"> ({count} open requests)</span>}
     </a>
   )
 }
@@ -504,6 +528,7 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
   const safeMode = useLive((s) => s.status?.safe_mode ?? null)
   const remote = useLive((s) => s.remote)
   const conn = useLive((s) => s.conn)
+  const tipRequests = useLive((s) => s.tipRequests)
   const reduce = useReducedMotion()
   useUpdateWatch()
 
@@ -543,6 +568,7 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
   // of this PC's own dashboard (not a phone through Ferrocast's servers).
   const desk = useMediaQuery('(min-width: 1024px)')
   const cloud = isCloud(conn)
+  const tipsCount = !cloud && !limited && remote?.role !== 'mod' ? tipRequests : 0
   const nav = NAV.filter(
     (i) =>
       // Cloud mode: only what runs in the cloud; a PC's dashboard never lists Cloud.
@@ -634,7 +660,14 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
           className="-mx-1.5 -my-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-1.5 py-1 [scrollbar-width:none]"
         >
           {nav.map((i) => (
-            <NavLink key={i.label} item={i} active={isActive(i)} seam={isPro} rail={folded} />
+            <NavLink
+              key={i.label}
+              item={i}
+              active={isActive(i)}
+              seam={isPro}
+              rail={folded}
+              count={i.route.name === 'tips' ? tipsCount : 0}
+            />
           ))}
         </nav>
         {folded ? (
@@ -906,7 +939,7 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
                     aria-current={active ? 'page' : undefined}
                     onClick={() => closeMoreInstant(active)}
                     className={cx(
-                      'fc-press flex h-[76px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-[14px] px-2 text-center transition-colors duration-150',
+                      'fc-press relative flex h-[76px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-[14px] px-2 text-center transition-colors duration-150',
                       'focus-visible:shadow-[var(--fc-focus-inset)] focus-visible:outline-none',
                       active
                         ? 'bg-[color-mix(in_srgb,var(--fc-accent)_16%,transparent)] font-bold text-[var(--fc-molten-text)]'
@@ -925,6 +958,18 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
                     <span className="max-w-full truncate text-[12.5px] leading-tight">
                       {i.label}
                     </span>
+                    {i.route.name === 'tips' && tipsCount > 0 && (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          data-testid="more-tips-count"
+                          className="absolute top-2 right-2.5 font-mono text-[11.5px] font-semibold text-text-2 tabular-nums"
+                        >
+                          {tipsCount}
+                        </span>
+                        <span className="sr-only"> ({tipsCount} open requests)</span>
+                      </>
+                    )}
                   </a>
                 )
               })}

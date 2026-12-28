@@ -42,6 +42,8 @@ const LIVE_TYPES = new Set([
   'live_alert',
   // Creator links & resolved overlay link/schedule values.
   'links',
+  // Paid menu open request count.
+  'tip_requests',
 ])
 
 const UPDATE_PHASES = new Set(['idle', 'downloading', 'installing', 'ready', 'failed'])
@@ -136,6 +138,10 @@ export function parseLiveFrame(raw: unknown): LiveFrame | null {
     const r = d.resolved as Record<string, unknown> | undefined
     if (typeof r !== 'object' || r === null || Array.isArray(r)) return null
     if (!Array.isArray(r.socials) || !Array.isArray(r.custom)) return null
+  }
+  if (f.type === 'tip_requests') {
+    if (typeof d.open_count !== 'number' || !Number.isInteger(d.open_count) || d.open_count < 0)
+      return null
   }
   return f as LiveFrame
 }

@@ -108,6 +108,55 @@
   font-size: 34px;
 }
 
+.fc-tip-menu-list {
+  display: grid;
+  gap: 10px;
+}
+
+.fc-tip-menu-item {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: 18px;
+  text-align: left;
+}
+
+.fc-tip-menu-main {
+  min-width: 0;
+  flex: 1 1 150px;
+}
+
+.fc-tip-menu-title {
+  display: block;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.fc-tip-menu-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  margin-left: auto;
+}
+
+.fc-tip-menu-price {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.fc-tip-menu-act {
+  padding: 6px 12px;
+  border-radius: 99px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 @container (max-width: 560px) {
   .fc-tip-wrap {
     width: calc(100% - 22px);
@@ -165,6 +214,10 @@
 
   .fc-tip-raised {
     font-size: 30px;
+  }
+
+  .fc-tip-menu-act:not(.is-off) {
+    display: none;
   }
 }
 

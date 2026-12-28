@@ -129,6 +129,7 @@ import { DemoCloudBackups, type DemoCloudMode } from './features/cloud-backups'
 import type { ProView } from '../pro'
 import type { LiveAlert } from '../studio'
 import { DemoTipBrand } from './features/tip-brand'
+import { DemoTipMenu } from './features/tip-menu'
 import { DemoTtsVoices } from './features/tts-voices'
 import { DemoTipDomain, type DemoTipDomainState } from './features/tip-domain'
 import { DemoCrashReports, type DemoCrashReportState } from './features/crash-reports'
@@ -540,6 +541,16 @@ export class DemoEngine {
       return v.active && v.features.tip_brand
     },
     () => this.tips,
+  )
+  /** Pro Paid Menu and Viewer Request inbox. */
+  readonly tipMenu = new DemoTipMenu(
+    () => {
+      const v = this.pro.route('GET', ['pro'], undefined) as ProView
+      return v.active && v.features.tip_menu
+    },
+    () => this.tips,
+    (id) => this.media.some((m) => m.id === id && m.kind === 'sound'),
+    (frame) => this.broadcastLive(frame),
   )
   /** Ferrocast voices (Pro): listed with Pro and the feature, previews count characters. */
   private readonly ttsVoices = new DemoTtsVoices(
@@ -2158,6 +2169,7 @@ export class DemoEngine {
       this.golive,
       this.schedule,
       this.tipBrand,
+      this.tipMenu,
       this.autoReplies,
       this.ttsVoices,
       this.remoteDevices,
@@ -4598,6 +4610,39 @@ export class DemoEngine {
         sticker_url: null,
       }
     else if (roll < 0.8) {
+      const enabled = this.tipMenu.isOpen() ? this.tipMenu.enabledItems() : []
+      if (enabled.length > 0 && this.rand() < 0.35) {
+        const item = this.pickOf(enabled)
+        const viewer = this.pickOf(['Asha', 'Vikram', 'Meghna', 'Daniel', 'Yuki'])
+        const message =
+          item.kind === 'ask'
+            ? this.pickOf(['Duo next match?', 'Try controller!', 'Check 01:40 please'])
+            : 'Dropped a menu sound!'
+        const paymentRef = `pay_${randomToken().slice(0, 10)}`
+        kind = {
+          type: 'tip',
+          actor: namedActor('tips', viewer),
+          money: { minor: item.amount, currency: item.currency },
+          message: item.kind === 'ask' ? '' : item.title,
+          provider: 'razorpay',
+          payment_ref: paymentRef,
+          status: 'captured',
+        }
+        this.ingest(kind, 'tips', 'live')
+        this.tipMenu.recordRequest({
+          provider: 'razorpay',
+          payment_id: paymentRef,
+          code: item.code,
+          kind: item.kind,
+          title: item.title,
+          price: item.amount,
+          currency: item.currency,
+          paid: item.amount,
+          viewer,
+          message,
+        })
+        return
+      }
       const amount = this.pickOf([5000, 10_000, 25_000, 150_000])
       kind = {
         type: 'tip',
