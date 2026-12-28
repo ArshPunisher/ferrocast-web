@@ -524,4 +524,17 @@ describe('Overlays card previews', () => {
     expect(finalCard.dataset.theme).toBe('daylight')
     expect(finalCard.textContent).toContain('tipped')
   })
+
+  it('gives overlay cards equal height with actions anchored at the bottom', async () => {
+    engine = new DemoEngine({ autoplay: false, latencyMs: 0 })
+    const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: engine.fetch })
+    const host = await mountOverlays(client)
+    const cards = [...host.querySelectorAll<HTMLLIElement>('ul > li')]
+    expect(cards.length).toBeGreaterThan(0)
+    for (const card of cards) {
+      expect(card.className).toContain('h-full')
+      const foot = card.lastElementChild as HTMLElement
+      expect(foot.className).toContain('mt-auto')
+    }
+  })
 })

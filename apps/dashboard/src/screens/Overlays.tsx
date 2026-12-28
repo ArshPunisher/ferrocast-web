@@ -170,7 +170,7 @@ export function Overlays() {
           {shown.map((o) => (
             <li
               key={o.id}
-              className="flex min-w-0 flex-col gap-3 rounded-panel border border-line bg-surface-1 p-4 shadow-1"
+              className="flex h-full min-w-0 flex-col gap-3 rounded-panel border border-line bg-surface-1 p-4 shadow-1"
             >
               {/* The picture of the overlay has text of its own, so the link lies over it,
                   empty, named "Edit …" (axe: a link's name must match its visible text). */}
@@ -254,7 +254,7 @@ export function Overlays() {
                 />
               </div>
               <SecretUrl url={o.url} />
-              <div className="flex flex-wrap gap-2">
+              <div className="mt-auto flex flex-wrap gap-2">
                 {usesObs ? (
                   <Button
                     size="sm"

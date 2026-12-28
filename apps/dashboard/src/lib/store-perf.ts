@@ -146,6 +146,11 @@ export function perfWords(tier: LocalPerfReport['tier']): string {
       : 'Needs a strong PC'
 }
 
+/** Store card exception tag: only heavy packs carry a tag; light/balanced show nothing. */
+export function perfException(tier: LocalPerfReport['tier']): 'Heavy' | null {
+  return tier === 'heavy' ? 'Heavy' : null
+}
+
 export function scoreFromMetrics(
   mountMs: number,
   nodeCount: number,
