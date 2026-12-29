@@ -237,6 +237,14 @@ export const OWNER_DENIED: readonly Rule[] = [
   ['*', '/pro/**'],
   ['PUT', '/tips'],
   ['DELETE', '/tips'],
+  ['PUT', '/tips/menu'],
+  // The producer seat is given, taken back and used by nobody's phone.
+  ['*', '/producer'],
+  ['*', '/producer/**'],
+  // Sponsor Desk and Creator Page belong to the PC owner only.
+  ['*', '/sponsors'],
+  ['*', '/sponsors/**'],
+  ['*', '/tips/creator'],
   ['*', '/discord'],
   ['*', '/discord/**'],
   ['PUT', '/obs'],
@@ -260,6 +268,9 @@ export const OWNER_DENIED: readonly Rule[] = [
   ['*', '/golive/destinations/*/quality'],
   ['*', '/diagnostics'],
   ['*', '/diagnostics/**'],
+  // Stream reports are about the PC's own app; a phone never sees or changes them.
+  ['*', '/stream-reports'],
+  ['*', '/stream-reports/**'],
   ['*', '/store'],
   ['*', '/store/**'],
   // Clips are files on the PC.

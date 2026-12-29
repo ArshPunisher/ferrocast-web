@@ -219,6 +219,12 @@ export const SEARCH: readonly SearchEntry[] = [
   { page: 'data', label: 'Backups on this PC', words: 'restore backup' },
   { page: 'data', label: 'Crash reports', words: 'privacy diagnostics send', section: 'privacy' },
   {
+    page: 'data',
+    label: 'Stream reports',
+    words: 'privacy share how streams run statistics send',
+    section: 'privacy',
+  },
+  {
     page: 'advanced',
     label: 'Plugins',
     words: 'extensions catalog wasm panel',

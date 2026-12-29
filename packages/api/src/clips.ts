@@ -38,7 +38,18 @@ export interface ClipProbe {
   has_video: boolean
 }
 
-export type ClipJobKind = 'trim' | 'compile' | 'captions' | 'burn' | 'upload'
+export type ClipJobKind =
+  | 'trim'
+  | 'compile'
+  | 'captions'
+  | 'burn'
+  | 'upload'
+  // Reels (reels.ts) share the queue.
+  | 'find'
+  | 'export'
+  | 'words'
+  | 'proxy'
+  | 'pack'
 export type ClipJobState = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
 
 export interface ClipJob {
@@ -276,6 +287,8 @@ export function clipsApi(c: FerroClient) {
     /** A small JPEG as a data URL. */
     thumbnail: (id: string) => get<{ image: string }>(`/clips/${enc(id)}/thumbnail`),
     rename: (id: string, name: string) => put<Clip>(`/clips/${enc(id)}`, { name }),
+    /** Selects it in Finder or Explorer. */
+    show: (id: string) => c.request<void>('POST', `/api/v1/clips/${enc(id)}/show`),
     /** To the Trash. */
     remove: (id: string) => del(`/clips/${enc(id)}`),
     trim: (id: string, b: TrimInput) => post<ClipJob>(`/clips/${enc(id)}/trim`, b),

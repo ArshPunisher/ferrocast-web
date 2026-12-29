@@ -5,6 +5,7 @@ import {
   clearLocalPerfCache,
   estimateItemPerf,
   measureItemLocally,
+  perfException,
   scoreFromMetrics,
 } from './store-perf'
 
@@ -222,5 +223,11 @@ describe('store-perf local benchmarking', () => {
     const measured = measureItemLocally(slimTheme, true)
     expect(measured.layerCount).toBe(7)
     expect(measured.nodeCount).toBe(28)
+  })
+
+  it('exposes only the Heavy exception for store cards', () => {
+    expect(perfException('light')).toBeNull()
+    expect(perfException('balanced')).toBeNull()
+    expect(perfException('heavy')).toBe('Heavy')
   })
 })

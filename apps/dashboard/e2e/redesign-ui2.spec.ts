@@ -125,7 +125,15 @@ for (const size of SIZES) {
       await expect(page.getByTestId('store-card-soft-dimmer-shader')).toBeVisible()
       // The list: cards, chips, the rail.
       expect(await page.locator('#main').innerText()).not.toMatch(jargon)
-      await expect(page.getByText('Shader (sandboxed)').first()).toBeVisible()
+      // The tags stay on one line; those that don't fit are named by the "+N" at its end.
+      const tags = page.getByTestId('store-card-soft-dimmer-shader').getByTestId('store-tags-row')
+      await expect(
+        tags
+          .getByText('Shader (sandboxed)')
+          .filter({ visible: true })
+          .or(tags.getByRole('img', { name: /Shader \(sandboxed\)/ }))
+          .first(),
+      ).toBeVisible()
       // The rail's note about local installs shows from the desktop widths up.
       if (size.width >= 1024)
         await expect(page.getByText('Verified on this PC').first()).toBeVisible()

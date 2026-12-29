@@ -5,7 +5,14 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
-import { ChartLineUp, Robot, ShieldCheck, YoutubeLogo, type Icon } from '@phosphor-icons/react'
+import {
+  ChartLineUp,
+  ListPlus,
+  Robot,
+  ShieldCheck,
+  YoutubeLogo,
+  type Icon,
+} from '@phosphor-icons/react'
 import type { ProView } from '@ferrocast/api'
 import {
   Button,
@@ -22,6 +29,7 @@ const ON: { icon: Icon; text: string }[] = [
   { icon: YoutubeLogo, text: 'YouTube from the cloud' },
   { icon: ShieldCheck, text: 'Smart moderation and replies' },
   { icon: ChartLineUp, text: 'A year of insights' },
+  { icon: ListPlus, text: 'Paid Menu, and a friend to run the show' },
   { icon: Robot, text: 'The 24/7 cloud bot, voices, backups and more' },
 ]
 

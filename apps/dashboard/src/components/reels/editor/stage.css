@@ -1,0 +1,528 @@
+/* Ferrocast Reel Editor Stage: frame deck, video clip container, unclipped handles (corners + edges),
+   snap guides, zoom/pan controls, inline text editor, and stage bar. */
+
+.re-stage {
+  grid-column: 4;
+  grid-row: 1;
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px 16px 12px;
+  background: var(--fc-stage);
+}
+
+.re-stage-deck {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 18px;
+}
+
+.re-stage-deck[data-pan='ready'] {
+  cursor: grab;
+}
+
+.re-stage-deck[data-pan='active'] {
+  cursor: grabbing;
+}
+
+/* Keep .re-reel overflow: visible so edge/corner/rotate handles never clip at frame edges;
+   clip the actual video/canvas/poster inside .re-reel-clip. */
+.re-reel {
+  position: relative;
+  border-radius: var(--fc-radius-panel);
+  overflow: visible;
+  background: transparent;
+  box-shadow: var(--fc-shadow-pop);
+  touch-action: none;
+  transform-origin: center center;
+}
+
+.re-reel-clip {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  overflow: hidden;
+  background: var(--fc-canvas);
+}
+
+.re-reel-drop {
+  box-shadow:
+    0 0 0 2px var(--fc-pick),
+    var(--fc-shadow-pop);
+}
+
+.re-thumb-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: inherit;
+  transition: opacity var(--fc-dur-3) var(--fc-ease-out);
+}
+
+.re-thumb-behind {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.re-player {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.re-player-ready {
+  animation: re-player-in var(--fc-dur-3) var(--fc-ease-out);
+}
+
+@keyframes re-player-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.re-stage-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: visible;
+  pointer-events: auto;
+}
+
+.re-hit {
+  position: absolute;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: move;
+  touch-action: none;
+}
+
+.re-hit:hover {
+  border-color: var(--fc-accent-line);
+}
+
+.re-selbox {
+  position: absolute;
+  border: 2px solid var(--fc-pick);
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+  cursor: move;
+  touch-action: none;
+  z-index: 3;
+}
+
+/* Corner & Edge resize handles */
+.re-handle {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--fc-radius-pill);
+  background: var(--fc-pick);
+  border: 2px solid var(--fc-on-pick);
+  color: var(--fc-on-pick);
+  display: grid;
+  place-items: center;
+  z-index: 2;
+}
+
+.re-handle::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
+
+.re-handle-nw {
+  top: -6px;
+  left: -6px;
+  cursor: nwse-resize;
+}
+
+.re-handle-ne {
+  top: -6px;
+  right: -6px;
+  cursor: nesw-resize;
+}
+
+.re-handle-sw {
+  bottom: -6px;
+  left: -6px;
+  cursor: nesw-resize;
+}
+
+.re-handle-se {
+  bottom: -6px;
+  right: -6px;
+  cursor: nwse-resize;
+}
+
+.re-handle-n {
+  top: -4px;
+  left: 50%;
+  width: 20px;
+  height: 7px;
+  transform: translateX(-50%);
+  cursor: ns-resize;
+}
+
+.re-handle-s {
+  bottom: -4px;
+  left: 50%;
+  width: 20px;
+  height: 7px;
+  transform: translateX(-50%);
+  cursor: ns-resize;
+}
+
+.re-handle-e {
+  right: -4px;
+  top: 50%;
+  width: 7px;
+  height: 20px;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+
+.re-handle-w {
+  left: -4px;
+  top: 50%;
+  width: 7px;
+  height: 20px;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+
+.re-handle-rot {
+  top: -30px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 24px;
+  height: 24px;
+  cursor: grab;
+}
+
+.re-box-pill {
+  position: absolute;
+  left: 50%;
+  bottom: -30px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--fc-radius-pill);
+  background: var(--fc-pick);
+  color: var(--fc-on-pick);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: var(--fc-shadow-1);
+}
+
+/* Snap guides with highlight glow when active */
+.re-guide {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 5;
+  background: var(--fc-pick);
+  opacity: 0;
+  will-change: transform, opacity;
+  transition: opacity var(--fc-dur-1) var(--fc-ease-out);
+}
+
+.re-guide[data-snapped='true'] {
+  box-shadow: 0 0 8px var(--fc-pick);
+}
+
+.re-guide-x {
+  bottom: 0;
+  width: 1px;
+}
+
+.re-guide-y {
+  right: 0;
+  height: 1px;
+}
+
+.re-safe-areas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.re-stage-textedit {
+  position: absolute;
+  z-index: 6;
+  padding: 6px 8px;
+  border-radius: var(--fc-radius-control);
+  border: 2px solid var(--fc-pick);
+  background: var(--fc-surface-inset);
+  color: var(--fc-text);
+  font-size: 14px;
+  font-weight: 600;
+  resize: none;
+}
+
+.re-zoom-pick-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  cursor: crosshair;
+  background: rgb(8 89 125 / 0.14);
+  border-radius: inherit;
+}
+
+.re-zoom-pick-dot {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--fc-radius-pill);
+  border: 2px solid var(--fc-on-pick);
+  background: var(--fc-pick);
+  transform: translate(-50%, -50%);
+  box-shadow: var(--fc-shadow-1);
+  pointer-events: none;
+}
+
+.re-zoom-pick-banner {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: var(--fc-radius-pill);
+  background: var(--fc-surface-2);
+  border: 1px solid var(--fc-line-strong);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--fc-text);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.re-making,
+.re-stage-broken {
+  position: absolute;
+  inset: auto 12px 12px 12px;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--fc-radius-control);
+  background: var(--fc-surface-1);
+  border: 1px solid var(--fc-line);
+  font-size: 12.5px;
+  box-shadow: var(--fc-shadow-2);
+}
+
+.re-making-pct {
+  font-family: var(--fc-font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--fc-text-2);
+}
+
+.re-stage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-height: 34px;
+}
+
+.re-play-btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: var(--fc-radius-pill);
+  background: var(--fc-surface-3);
+  color: var(--fc-text);
+  transition: transform var(--fc-dur-1) var(--fc-ease-out);
+}
+
+.re-stage-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  min-width: 24px;
+  padding: 0 11px;
+  border-radius: var(--fc-radius-pill);
+  background: var(--fc-surface-2);
+  color: var(--fc-text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: transform var(--fc-dur-1) var(--fc-ease-out);
+}
+
+.re-stage-chip:hover {
+  background: var(--fc-surface-3);
+  color: var(--fc-text);
+}
+
+.re-stage-chip.re-picked,
+.re-stage-chip[aria-pressed='true'] {
+  background: var(--fc-pick);
+  color: var(--fc-on-pick);
+}
+
+.re-menu-wrap {
+  position: relative;
+}
+
+.re-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  z-index: 18;
+  min-width: 196px;
+  padding: 10px;
+  border-radius: var(--fc-radius-panel);
+  background: var(--fc-surface-2);
+  border: 1px solid var(--fc-line-strong);
+  box-shadow: var(--fc-shadow-pop);
+  display: grid;
+  gap: 10px;
+}
+
+.re-zoom-popover {
+  min-width: 148px;
+}
+
+.re-menu-group {
+  display: grid;
+  gap: 6px;
+}
+
+.re-canvas-menu {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.re-menu-opt {
+  height: 30px;
+  min-width: 24px;
+  border-radius: var(--fc-radius-control);
+  background: var(--fc-surface-3);
+  color: var(--fc-text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.re-menu-opt[aria-pressed='true'] {
+  background: var(--fc-pick);
+  color: var(--fc-on-pick);
+}
+
+@media (max-width: 699px) {
+  .re-stage {
+    grid-column: 1;
+    grid-row: 1;
+    grid-template-rows: minmax(0, 1fr);
+    padding: 38px 8px 6px;
+  }
+
+  .re-stage-deck {
+    padding: 8px;
+  }
+
+  .re-stage-bar {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    z-index: 6;
+    min-height: 28px;
+    gap: 6px;
+  }
+
+  .re-stage-chip {
+    height: 28px;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+
+  .re-menu-wrap .re-popover {
+    top: calc(100% + 6px);
+    bottom: auto;
+    right: 0;
+  }
+}
+
+@media (pointer: coarse), (max-width: 768px) {
+  .re-handle {
+    width: 22px;
+    height: 22px;
+  }
+
+  .re-handle-n,
+  .re-handle-s {
+    width: 28px;
+    height: 10px;
+  }
+
+  .re-handle-e,
+  .re-handle-w {
+    width: 10px;
+    height: 28px;
+  }
+
+  .re-handle-nw {
+    top: -11px;
+    left: -11px;
+  }
+
+  .re-handle-ne {
+    top: -11px;
+    right: -11px;
+  }
+
+  .re-handle-sw {
+    bottom: -11px;
+    left: -11px;
+  }
+
+  .re-handle-se {
+    bottom: -11px;
+    right: -11px;
+  }
+
+  .re-handle-rot {
+    width: 44px;
+    height: 44px;
+    top: -48px;
+  }
+
+  .re-menu-opt,
+  .re-stage-chip {
+    height: auto;
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

@@ -284,7 +284,7 @@ describe('Store pack window', () => {
       '4 scenesStart, chat, BRB, end',
       'AlertsFollow, sub, tip and more',
       'Chat boxMatches the theme',
-      'Vertical tooFor Shorts and TikTok',
+      'Vertical tooFor Shorts and Reels',
     ])
   })
 

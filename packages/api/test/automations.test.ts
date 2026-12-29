@@ -64,6 +64,31 @@ describe('automations (demo engine)', () => {
       [{ then: [{ type: 'wait', seconds: 601 }] }, /1 to 600/],
       [{ then: [{ type: 'chat', text: 'x'.repeat(301) }] }, /longer than 300/],
       [{ then: [{ type: 'show', scene: 'Main', source: '' }] }, /source is empty/],
+      [{ when: { type: 'follow' }, then: [{ type: 'oops' }], cooldown_s: 10 }, /only you and/],
+      [
+        {
+          when: { type: 'chat', text: '!oops', anyone: true },
+          then: [{ type: 'oops' }],
+          cooldown_s: 10,
+        },
+        /only you and/,
+      ],
+      [
+        {
+          when: { type: 'chat', text: '!oops', anyone: false },
+          then: [{ type: 'oops' }],
+          cooldown_s: 9,
+        },
+        /once in 10 seconds/,
+      ],
+      [
+        {
+          when: { type: 'chat', text: '!oops', anyone: false },
+          then: [{ type: 'oops' }, { type: 'oops' }],
+          cooldown_s: 10,
+        },
+        /in a rule once/,
+      ],
     ]
     for (const [over, why] of cases) {
       const e = await refusal(api.save([rule(over)]))

@@ -290,6 +290,16 @@ export class FerroClient {
     return `${this.base}/api/v1/clips/${encodeURIComponent(id)}/file?${new URLSearchParams({ session: this.token ?? '' }).toString()}`
   }
 
+  /**
+   * URL for a reel's files (its small copies, the user's own media, an installed pack's files) in
+   * a `<video>`, `<img>`, `<audio>` or font face. `path` is under `/reels`, its parts already
+   * encoded. PC only, like clips.
+   */
+  reelsFileUrl(path: string): string {
+    if (this.ticket) return ''
+    return `${this.base}/api/v1/reels${path}?${new URLSearchParams({ session: this.token ?? '' }).toString()}`
+  }
+
   async request<T>(
     method: string,
     path: string,

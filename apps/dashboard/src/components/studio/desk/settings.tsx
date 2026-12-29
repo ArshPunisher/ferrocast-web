@@ -77,6 +77,7 @@ import { sharedNote } from './record-notes'
 import { AutoConfigBody } from './auto-config'
 import { LogBody } from './log-viewer'
 import { RemoteControlSection } from './remote-control'
+import { OOPS_MIN_DELAY_S, oopsPatch } from './oops'
 import { OptionsForm } from './options'
 import { TRANSITIONS } from './preview'
 import { inDesktopApp } from '../../../lib/external'
@@ -2287,6 +2288,8 @@ export function shortcutGroups(
       actions: [
         { id: 'go_live', label: 'Go live' },
         { id: 'end_stream', label: 'End stream' },
+        { id: 'oops', label: 'Oops: take back the last seconds' },
+        { id: 'remove_producer', label: 'Remove the producer' },
       ],
     },
     {
@@ -2796,7 +2799,7 @@ function AdvancedPage({ s, set }: PageProps) {
           </>
         )}
       </div>
-      <Heading info="Viewers see everything this much later. Stops stream snipers.">
+      <Heading info="Viewers see everything this much later. Stops stream snipers. Oops takes back what they haven't seen yet; your recording on this computer keeps it.">
         Stream delay
       </Heading>
       <div className="flex flex-col">
@@ -2805,15 +2808,23 @@ function AdvancedPage({ s, set }: PageProps) {
             label="Delay the stream"
             hideLabel
             checked={s.delay_s > 0}
-            onChange={(on) => set({ delay_s: on ? 20 : 0 })}
+            onChange={(on) => set(on ? { delay_s: 20 } : { delay_s: 0, oops: false })}
+          />
+        </Row>
+        <Row label="Oops button">
+          <Switch
+            label="Oops button"
+            hideLabel
+            checked={!!s.oops}
+            onChange={(on) => set(oopsPatch(on, s.delay_s))}
           />
         </Row>
         {s.delay_s > 0 && (
-          <Row label="By">
+          <Row label="Delay by">
             <NumberBox
               label="Delay"
               value={s.delay_s}
-              min={1}
+              min={s.oops ? OOPS_MIN_DELAY_S : 1}
               max={1800}
               unit="s"
               onChange={(delay_s) => set({ delay_s })}

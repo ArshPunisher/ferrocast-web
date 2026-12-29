@@ -20,6 +20,8 @@ export type Step =
   | { type: 'hide'; scene: string; source: string }
   | { type: 'filter'; source: string; filter: string; on: boolean }
   | { type: 'save_replay' }
+  /** Only for a mods-only chat command, at most once in `OOPS_COOLDOWN_S`. */
+  | { type: 'oops' }
   | { type: 'record'; on: boolean }
   | { type: 'chat'; text: string }
   | { type: 'wait'; seconds: number }
@@ -36,6 +38,8 @@ export interface Rule {
 
 export const MAX_RULES = 50
 export const MAX_STEPS = 10
+/** The shortest `cooldown_s` of a rule with Oops in it. */
+export const OOPS_COOLDOWN_S = 10
 
 export function automationsApi(client: FerroClient) {
   return {

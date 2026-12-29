@@ -19,6 +19,7 @@ import { DemoObsTheme } from './features/obs-theme'
 import { DemoMusic } from './features/music'
 import { DemoStore, type StoreFault } from './features/store'
 import { DemoClips } from './features/clips'
+import { DemoReels } from './features/reels'
 import { actorOf, formatMoney, isAlertable, majorUnits } from '../format'
 import { THEME_IDS } from '../types'
 import { DEFAULT_CHAT_TTS, validateChatTts } from '../tts-voices'
@@ -128,13 +129,19 @@ import { DemoCloudBackups, type DemoCloudMode } from './features/cloud-backups'
 import type { ProView } from '../pro'
 import type { LiveAlert } from '../studio'
 import { DemoTipBrand } from './features/tip-brand'
+import { DemoTipMenu } from './features/tip-menu'
 import { DemoTtsVoices } from './features/tts-voices'
 import { DemoTipDomain, type DemoTipDomainState } from './features/tip-domain'
 import { DemoCrashReports, type DemoCrashReportState } from './features/crash-reports'
+import { DemoStreamReports, type DemoStreamReportsState } from './features/stream-reports'
 import { DemoWeeklyEmail, type DemoWeeklyEmailState } from './features/weekly-email'
 import { DemoAutoReplies } from './features/autoreplies'
 import { DemoApiKeys } from './features/api-keys'
 import { DemoRemote } from './features/remote'
+import { DemoProducerSeat } from './features/producer-seat'
+import { DemoSponsorDesk, type DemoSponsorDeskState } from './features/sponsors'
+import { DemoCreatorPage } from './features/creator-page'
+import type { CreatorPage } from '../creator-page'
 import {
   pcOfflineError,
   remoteAllowed,
@@ -450,6 +457,7 @@ export class DemoEngine {
   readonly obsTheme: DemoObsTheme
   readonly music: DemoMusic
   readonly clips: DemoClips
+  readonly reels: DemoReels
   private obs: ObsState = {
     state: 'connected',
     version: '31.1.2',
@@ -539,6 +547,16 @@ export class DemoEngine {
     },
     () => this.tips,
   )
+  /** Pro Paid Menu and Viewer Request inbox. */
+  readonly tipMenu = new DemoTipMenu(
+    () => {
+      const v = this.pro.route('GET', ['pro'], undefined) as ProView
+      return v.active && v.features.tip_menu
+    },
+    () => this.tips,
+    (id) => this.media.some((m) => m.id === id && m.kind === 'sound'),
+    (frame) => this.broadcastLive(frame),
+  )
   /** Ferrocast voices (Pro): listed with Pro and the feature, previews count characters. */
   private readonly ttsVoices = new DemoTtsVoices(
     () => this.pro.route('GET', ['pro'], undefined) as ProView,
@@ -552,6 +570,8 @@ export class DemoEngine {
   )
   /** The one crash report that may be waiting to be sent (Settings › Privacy, the prompt). */
   readonly crashReports = new DemoCrashReports()
+  /** Opt-in stream health reports (Settings › Privacy, first-stream prompt). */
+  readonly streamReports = new DemoStreamReports((frame) => this.broadcastLive(frame))
   /** Pro's weekly email: the double opt-in, the address only as a hint. */
   readonly weeklyEmail = new DemoWeeklyEmail(
     () => this.pro.route('GET', ['pro'], undefined) as ProView,
@@ -559,6 +579,27 @@ export class DemoEngine {
   /** Pro "Dashboard anywhere": devices, links, the audit (Settings on the PC). */
   readonly remoteDevices = new DemoRemote(
     () => this.pro.route('GET', ['pro'], undefined) as ProView,
+  )
+  /** Pro Producer Seat: the link, who is in, and what they never see. */
+  readonly producerSeat = new DemoProducerSeat(
+    () => this.pro.route('GET', ['pro'], undefined) as ProView,
+    {
+      broadcastLive: (frame) => this.broadcastLive(frame),
+      later: (fn, ms) => this.host.later(fn, ms),
+    },
+  )
+  /** Sponsor Desk: free PC-only sponsor overlays, timer, and HTML reports. */
+  readonly sponsorDesk = new DemoSponsorDesk(
+    {
+      broadcastLive: (frame) => this.broadcastLive(frame),
+      later: (fn, ms) => this.host.later(fn, ms),
+    },
+    () => this.studio !== undefined,
+  )
+  /** Pro Creator Page: live, next stream, work with me, and platform links. */
+  readonly creatorPage = new DemoCreatorPage(
+    () => this.pro.route('GET', ['pro'], undefined) as ProView,
+    () => this.tips,
   )
   /** Scoped local API keys & audit log (Settings › Advanced). */
   readonly apiKeys = new DemoApiKeys()
@@ -938,6 +979,11 @@ export class DemoEngine {
       },
       opts.clipStepMs,
     )
+    this.reels = new DemoReels({
+      now: () => Date.now(),
+      clips: this.clips,
+      pro: () => (this.pro.route('GET', ['pro'], undefined) as ProView).active,
+    })
     this.obsTheme = new DemoObsTheme({
       studio: this.studio,
       designs: this.designs,
@@ -1001,6 +1047,11 @@ export class DemoEngine {
     this.crashReports.setState(state)
   }
 
+  /** Opt-in stream reports state and live prompt trigger (tests and demo). */
+  setStreamReports(state: DemoStreamReportsState): void {
+    this.streamReports.setState(state)
+  }
+
   /** Starts with the crash-report setting on this value (the dashboard's `?crash_setting=`). */
   setCrashReportsSetting(value: 'ask' | 'always' | 'never'): void {
     this.settings = { ...this.settings, crash_reports: value }
@@ -1009,6 +1060,16 @@ export class DemoEngine {
   /** Pro's own tip address: one added already, its status, today's changes. */
   setTipDomain(state: DemoTipDomainState): void {
     this.tipDomain.setState(state)
+  }
+
+  /** Sponsor Desk: sponsors, waiting reason, showing/due state, and reports (tests). */
+  setSponsorsState(state: DemoSponsorDeskState): void {
+    this.sponsorDesk.setState(state)
+  }
+
+  /** Creator Page parts on the tip page (tests). */
+  setCreatorPageState(state: CreatorPage): void {
+    this.creatorPage.setState(state)
   }
 
   /** Simulates Community Store catalog signature/tamper/oversize/stale/offline faults (tests). */
@@ -1217,6 +1278,7 @@ export class DemoEngine {
     this.autoplayOn = false
     this.golive.dispose()
     this.music.dispose()
+    this.sponsorDesk.dispose()
     for (const t of this.timers) clearTimeout(t)
     this.timers.clear()
     if (this.queueTimer) clearTimeout(this.queueTimer)
@@ -2077,7 +2139,7 @@ export class DemoEngine {
           409,
           'live',
           'You’re live, so the update waits until the stream ends.',
-          'Update after your stream, or turn off Never update while I’m live in Settings › Updates.',
+          'Update after your stream, or turn off Never update while I’m live in Settings › Start and updates.',
         )
       this.takeBackup('before-update')
       this.demoDownload()
@@ -2144,19 +2206,25 @@ export class DemoEngine {
       this.obsTheme,
       this.music,
       this.clips,
+      this.reels,
       this.designs,
       this.storeCatalog,
       this.studio,
       this.golive,
       this.schedule,
       this.tipBrand,
+      this.tipMenu,
       this.autoReplies,
       this.ttsVoices,
       this.remoteDevices,
+      this.producerSeat,
+      this.sponsorDesk,
+      this.creatorPage,
       this.apiKeys,
       this.weeklyEmail,
       this.tipDomain,
       this.crashReports,
+      this.streamReports,
     ]
   }
 
@@ -3032,7 +3100,7 @@ export class DemoEngine {
         422,
         'not_connected',
         failed.map((f) => f.reason).join(' '),
-        'Connect it in Settings → Accounts.',
+        'Connect it in Settings → Platforms.',
       )
     return { sent, failed }
   }
@@ -4590,6 +4658,39 @@ export class DemoEngine {
         sticker_url: null,
       }
     else if (roll < 0.8) {
+      const enabled = this.tipMenu.isOpen() ? this.tipMenu.enabledItems() : []
+      if (enabled.length > 0 && this.rand() < 0.35) {
+        const item = this.pickOf(enabled)
+        const viewer = this.pickOf(['Asha', 'Vikram', 'Meghna', 'Daniel', 'Yuki'])
+        const message =
+          item.kind === 'ask'
+            ? this.pickOf(['Duo next match?', 'Try controller!', 'Check 01:40 please'])
+            : 'Dropped a menu sound!'
+        const paymentRef = `pay_${randomToken().slice(0, 10)}`
+        kind = {
+          type: 'tip',
+          actor: namedActor('tips', viewer),
+          money: { minor: item.amount, currency: item.currency },
+          message: item.kind === 'ask' ? '' : item.title,
+          provider: 'razorpay',
+          payment_ref: paymentRef,
+          status: 'captured',
+        }
+        this.ingest(kind, 'tips', 'live')
+        this.tipMenu.recordRequest({
+          provider: 'razorpay',
+          payment_id: paymentRef,
+          code: item.code,
+          kind: item.kind,
+          title: item.title,
+          price: item.amount,
+          currency: item.currency,
+          paid: item.amount,
+          viewer,
+          message,
+        })
+        return
+      }
       const amount = this.pickOf([5000, 10_000, 25_000, 150_000])
       kind = {
         type: 'tip',

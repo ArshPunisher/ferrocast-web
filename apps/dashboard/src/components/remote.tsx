@@ -1,4 +1,4 @@
-// Pro "Dashboard anywhere" (API.md §9.5).
+// "Dashboard anywhere" (API.md §9.5): Pro, or any signed-in Ferrocast account.
 // On the PC: Settings › Dashboard anywhere pairs the streamer's own phone or a mod's (a
 // one-time QR code and link), lists paired devices with their role, removes them, and shows
 // what phones did lately. On a phone: a strip on top says the dashboard goes through
@@ -28,8 +28,10 @@ import {
   cloudCanModerate,
   remoteOfflineMessage,
   describeError,
+  proApi,
   relativeTime,
   remoteApi,
+  type ProView,
   type RemoteDevice,
   type RemoteLink,
   type RemoteRole,
@@ -47,12 +49,13 @@ import {
   cx,
   toast,
 } from '@ferrocast/ui'
-import { LoadError } from './Panel'
-import { ProPanel } from './pro/ProPanel'
+import { LoadError, Panel } from './Panel'
 import { useAction, useClient, useNow, useResource } from '../lib/hooks'
 import { isLimited, type RemoteState } from '../lib/store'
 import { accountPcs, checkRemote, connectAccountPc, type RemoteProblem } from '../lib/boot'
 import { qrEncode } from '../lib/qr'
+import { href } from '../lib/router'
+import { useAccount } from '../lib/account-status'
 
 // ---------------------------------------------------------------- QR code
 
@@ -476,13 +479,49 @@ function PcChoice({ onDone }: { onDone: () => void }) {
 
 // ---------------------------------------------------------------- Settings › Dashboard anywhere
 
-/** The Settings panel (hidden without the feature; one calm line without Pro). */
+/**
+ * The Settings panel for a known status. Pairing needs Pro or any signed-in Ferrocast account,
+ * free ones too (docs/ACCOUNTS.md §7, the relay's `access_key`), so Pro alone never locks it.
+ * Hidden while the status loads and when this relay doesn't have the feature.
+ */
+export function RemoteDevicesView({
+  pro,
+  signedIn,
+  children,
+}: {
+  pro: ProView | null
+  signedIn: boolean
+  children: ReactNode
+}) {
+  if (!(pro?.features as ProView['features'] | undefined)?.remote) return null
+  return (
+    <Panel title="Dashboard anywhere" id="remote">
+      {pro?.active || signedIn ? (
+        children
+      ) : (
+        <a
+          href={href({ name: 'account' })}
+          className="text-sm font-semibold text-accent-text underline-offset-2 hover:underline"
+        >
+          Sign in to a free Ferrocast account
+        </a>
+      )}
+    </Panel>
+  )
+}
+
 export function RemoteDevices() {
+  // A failed check shows nothing: the extra simply isn't offered (R-01).
+  const res = useResource((c) => proApi(c).status())
+  const account = useAccount()
   return (
     <div id="settings-remote" className="scroll-mt-20">
-      <ProPanel feature="remote" id="remote" title="Dashboard anywhere">
+      <RemoteDevicesView
+        pro={res.error ? null : (res.data ?? null)}
+        signedIn={account?.state === 'signed_in'}
+      >
         <RemoteBody />
-      </ProPanel>
+      </RemoteDevicesView>
     </div>
   )
 }

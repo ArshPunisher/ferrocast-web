@@ -61,8 +61,8 @@ const FORBIDDEN = [
   /\bnodes\b/,
   /\d+\/100/,
 ]
-const PERF_WORDS = ['Very light', 'Runs smoothly', 'Needs a strong PC']
-// The pack window says it as one plain line.
+// Light and balanced packs show no card perf badge at all; only heavy packs show the "Heavy" exception.
+// The pack window still says it as one plain line.
 const DETAIL_PERF_LINES = [
   'Light. Safe while gaming.',
   'Runs smoothly on most PCs.',
@@ -155,12 +155,154 @@ describe('Store: plain words in the detail view', () => {
     localStorage.clear()
   })
 
-  it('the cards show the same plain badge instead of a score', async () => {
-    const { host } = await mount({ name: 'store' })
-    await flushUntil(() => !!host.querySelector('[data-testid="store-card-aurora-pulse"]'))
-    const card = host.querySelector<HTMLElement>('[data-testid="store-card-aurora-pulse"]')!
-    expect(card.textContent).not.toMatch(/\d+\/100/)
-    expect(PERF_WORDS.some((w) => card.textContent?.includes(w))).toBe(true)
+  it('omits "Runs smoothly" and "Very light" on cards, shows only "Heavy" exception, and cuts overflowing tags cleanly with "+2"', async () => {
+    const heavyDesign = {
+      id: 'heavy-pack',
+      kind: 'theme' as const,
+      name: 'Heavy Pack',
+      content: {
+        scenes: [
+          {
+            key: 'main',
+            name: 'Main',
+            width: 1920,
+            height: 1080,
+            layers: [
+              ...Array.from({ length: 12 }, (_, idx) => ({
+                id: `vid-${idx}`,
+                kind: 'layer',
+                x: 0,
+                y: 0,
+                w: 320,
+                h: 180,
+                config: { type: 'video', src: `clip-${idx}.mp4`, filter: 'blur(8px)' },
+              })),
+            ],
+          },
+        ],
+      },
+    }
+    const { host } = await (async () => {
+      engine = new DemoEngine({ autoplay: false, latencyMs: 0, designs: BUILTINS })
+      const realFetch = engine.fetch
+      const wrappedFetch: typeof fetch = async (input, init) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+        const res = await realFetch(url, init)
+        if (url.endsWith('/api/v1/store/catalog')) {
+          const data = (await res.json()) as {
+            items: Array<Record<string, unknown>>
+            creators: unknown[]
+          }
+          const basePlugin = data.items.find((i) => i.id === 'soft-dimmer-shader')!
+          data.items.push({
+            ...basePlugin,
+            id: 'heavy-shader-pack',
+            title: 'Heavy Shader Pack',
+            preview: {
+              palette: ['#101216', '#ffa424', '#33d4ff'],
+              style: 'bold',
+              motion: 'lively',
+              headline: 'Heavy',
+              subline: 'Heavy shaders',
+              layers_hint: 12,
+              design: heavyDesign,
+            },
+          })
+          return new Response(JSON.stringify(data), {
+            status: res.status,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        return res
+      }
+      const rectSpy = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: HTMLElement) {
+          if (this.dataset.testid === 'store-tags-row') {
+            return {
+              width: 170,
+              height: 24,
+              top: 0,
+              left: 0,
+              right: 170,
+              bottom: 24,
+              x: 0,
+              y: 0,
+              toJSON: () => ({}),
+            } as DOMRect
+          }
+          if (this.dataset.measureTag !== undefined) {
+            return {
+              width: 105,
+              height: 22,
+              top: 0,
+              left: 0,
+              right: 105,
+              bottom: 22,
+              x: 0,
+              y: 0,
+              toJSON: () => ({}),
+            } as DOMRect
+          }
+          if (this.dataset.measureOverflow !== undefined) {
+            return {
+              width: 34,
+              height: 22,
+              top: 0,
+              left: 0,
+              right: 34,
+              bottom: 22,
+              x: 0,
+              y: 0,
+              toJSON: () => ({}),
+            } as DOMRect
+          }
+          return {
+            width: 0,
+            height: 0,
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            x: 0,
+            y: 0,
+            toJSON: () => ({}),
+          } as DOMRect
+        })
+      const client = new FerroClient({ base: engine.base, token: DEMO_TOKEN, fetch: wrappedFetch })
+      useLive.setState({ conn: { client, mode: 'demo' } as never })
+      const el = document.body.appendChild(document.createElement('div'))
+      root = createRoot(el)
+      await act(async () => {
+        root!.render(
+          <>
+            <Store route={{ name: 'store' }} />
+            <Toaster />
+          </>,
+        )
+      })
+      await flushUntil(() => !!el.querySelector('[data-testid="store-card-heavy-shader-pack"]'))
+      rectSpy.mockRestore()
+      return { host: el }
+    })()
+
+    const aurora = host.querySelector<HTMLElement>('[data-testid="store-card-aurora-pulse"]')!
+    expect(aurora.textContent).not.toMatch(/\d+\/100/)
+    expect(aurora.textContent).not.toContain('Runs smoothly')
+    expect(aurora.textContent).not.toContain('Very light')
+    expect(aurora.className).toContain('h-full')
+
+    const heavy = host.querySelector<HTMLElement>('[data-testid="store-card-heavy-shader-pack"]')!
+    const tagRow = heavy.querySelector<HTMLElement>('[data-testid="store-tags-row"]')!
+    expect(tagRow.className).toContain('flex-nowrap')
+    const more = tagRow.querySelector<HTMLElement>('[data-testid="store-tags-more"]')!
+    expect(more).not.toBeNull()
+    expect(more.tagName).not.toBe('BUTTON')
+    expect(more.textContent).toBe('+2')
+    expect(more.getAttribute('aria-label')).toContain('Heavy')
+    expect(more.getAttribute('aria-label')).toContain('Plugin / Shader')
+    expect(more.getAttribute('aria-label')).toContain('Shader (sandboxed)')
   })
 })
 

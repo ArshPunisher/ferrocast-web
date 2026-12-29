@@ -2,7 +2,15 @@
 // overlays, and safe sandboxed plugins, inspect creator pages, measure render performance
 // locally on this PC, install/update/uninstall with one-click undo, and confirm ferrocast:// links.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   ArrowClockwise,
   ArrowCounterClockwise,
@@ -66,7 +74,7 @@ import { copyStoreInstallLink, readSaved, toggleSaved } from '../lib/store-saved
 import {
   estimateItemPerf,
   measureItemLocally,
-  perfWords,
+  perfException,
   type LocalPerfReport,
 } from '../lib/store-perf'
 
@@ -91,51 +99,164 @@ const KIND_LABEL: Record<StoreCategory, string> = {
   plugin: 'Plugin / Shader',
 }
 
-/** The pack's cost on this PC in plain words: no score, no timings (those stay in the report). */
-function PerfPill({ perf }: { perf: LocalPerfReport }) {
-  const words = perfWords(perf.tier)
-  const tone =
-    perf.tier === 'light'
-      ? 'bg-ok-soft text-ok border-transparent'
-      : perf.tier === 'balanced'
-        ? 'bg-accent-soft text-accent-text border-accent-line'
-        : 'bg-warn-soft text-warn border-transparent'
+interface CardTag {
+  key: string
+  label: string
+  tone: 'neutral' | 'accent'
+  icon?: ReactNode
+  title?: string
+}
+
+/** How many leading tags fit on one line alongside the `+N` overflow chip. */
+export function fitSingleRowTags(
+  tagWidths: readonly number[],
+  availableWidth: number,
+  moreWidth: number,
+  gap = 6,
+): number {
+  const n = tagWidths.length
+  if (n === 0 || availableWidth <= 0) return n
+  const totalWidth = tagWidths.reduce((sum, w) => sum + w, 0) + Math.max(0, n - 1) * gap
+  if (totalWidth <= availableWidth + 0.5) return n
+  let prefix = 0
+  let fit = 0
+  for (let i = 0; i < n - 1; i++) {
+    prefix += tagWidths[i]!
+    const used = prefix + (i + 1) * gap + moreWidth
+    if (used <= availableWidth + 0.5) fit = i + 1
+    else break
+  }
+  return Math.max(1, fit)
+}
+
+function SingleRowTags({ tags }: { tags: readonly CardTag[] }) {
+  const rowRef = useRef<HTMLDivElement>(null)
+  const [visibleCount, setVisibleCount] = useState(tags.length)
+  const tagKey = tags.map((t) => `${t.key}:${t.label}`).join('\u0000')
+  const fullList = tags.map((t) => t.label).join(', ')
+
+  const recompute = useCallback(() => {
+    const row = rowRef.current
+    if (!row) return
+    const availW = row.getBoundingClientRect().width
+    if (availW <= 0) {
+      setVisibleCount((prev) => (prev === tags.length ? prev : tags.length))
+      return
+    }
+    const widths = [...row.querySelectorAll<HTMLElement>('[data-measure-tag]')].map(
+      (el) => el.getBoundingClientRect().width,
+    )
+    const moreW =
+      row.querySelector<HTMLElement>('[data-measure-overflow]')?.getBoundingClientRect().width ?? 34
+    const next = fitSingleRowTags(widths, availW, moreW, 6)
+    setVisibleCount((prev) => (prev === next ? prev : next))
+  }, [tags])
+
+  useLayoutEffect(() => {
+    recompute()
+  }, [recompute, tagKey])
+
+  useEffect(() => {
+    const row = rowRef.current
+    if (!row || typeof ResizeObserver !== 'function') return
+    const ro = new ResizeObserver(() => recompute())
+    ro.observe(row)
+    return () => ro.disconnect()
+  }, [recompute, tagKey])
+
+  const shownCount = Math.min(visibleCount, tags.length)
+  const overflowCount = tags.length - shownCount
+
   return (
-    <span
-      className={cx(
-        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12.5px] font-semibold',
-        tone,
-      )}
+    <div
+      ref={rowRef}
+      data-testid="store-tags-row"
+      className="relative flex min-h-6 min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden"
     >
-      <Gauge size={13} aria-hidden="true" />
-      <span>{words}</span>
-    </span>
+      {/* Hidden strip measures exact badge pixel widths on the active card width without flash. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none invisible absolute top-0 left-0 flex flex-nowrap items-center gap-1.5 whitespace-nowrap"
+      >
+        {tags.map((t) => (
+          <span key={t.key} data-measure-tag={t.key} className="inline-flex shrink-0">
+            <Badge tone={t.tone}>
+              {t.icon}
+              <span>{t.label}</span>
+            </Badge>
+          </span>
+        ))}
+        <span
+          data-measure-overflow
+          className="inline-flex shrink-0 items-center rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[12px] font-semibold tabular-nums"
+        >
+          +{Math.max(1, tags.length - 1)}
+        </span>
+      </div>
+
+      {tags.slice(0, shownCount).map((t) => (
+        <Badge
+          key={t.key}
+          tone={t.tone}
+          className={
+            shownCount === 1 && overflowCount > 0
+              ? 'min-w-0 truncate'
+              : 'shrink-0 whitespace-nowrap'
+          }
+        >
+          {t.icon}
+          <span className={shownCount === 1 && overflowCount > 0 ? 'truncate' : undefined}>
+            {t.label}
+          </span>
+        </Badge>
+      ))}
+      {overflowCount > 0 && (
+        <span
+          role="img"
+          aria-label={fullList}
+          title={fullList}
+          data-testid="store-tags-more"
+          className="inline-flex shrink-0 items-center rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[12px] font-semibold tabular-nums text-text-2"
+        >
+          +{overflowCount}
+        </span>
+      )}
+    </div>
   )
 }
 
-function SafetyBadge({ item }: { item: StoreItem }) {
-  if (item.package.format === 'ferrodesign') {
-    return (
-      <Badge tone="neutral">
-        <ShieldCheck size={12} aria-hidden="true" />
-        <span>Pure data</span>
-      </Badge>
-    )
-  }
-  if (item.package.format === 'ferroalert') {
-    return (
-      <Badge tone="accent">
-        <LockKey size={12} aria-hidden="true" />
-        <span>Sandboxed</span>
-      </Badge>
-    )
-  }
+/** Shows only the Heavy exception badge on Store cards; light and balanced packs show nothing. */
+function PerfPill({ perf }: { perf: LocalPerfReport }) {
+  const heavy = perfException(perf.tier)
+  if (!heavy) return null
   return (
-    <Badge tone="accent">
-      <Cpu size={12} aria-hidden="true" />
-      <span>{item.plugin_kind === 'effect' ? 'Shader (sandboxed)' : 'Plugin (sandboxed)'}</span>
+    <Badge tone="accent" className="shrink-0 whitespace-nowrap">
+      <Gauge size={12} aria-hidden="true" />
+      <span>{heavy}</span>
     </Badge>
   )
+}
+
+function safetyDescriptor(item: StoreItem): Omit<CardTag, 'key'> {
+  if (item.package.format === 'ferrodesign') {
+    return {
+      label: 'Pure data',
+      tone: 'neutral',
+      icon: <ShieldCheck size={12} aria-hidden="true" />,
+    }
+  }
+  if (item.package.format === 'ferroalert') {
+    return {
+      label: 'Sandboxed',
+      tone: 'accent',
+      icon: <LockKey size={12} aria-hidden="true" />,
+    }
+  }
+  return {
+    label: item.plugin_kind === 'effect' ? 'Shader (sandboxed)' : 'Plugin (sandboxed)',
+    tone: 'accent',
+    icon: <Cpu size={12} aria-hidden="true" />,
+  }
 }
 
 /** Creator profile view (`#/store/creator/<id>`): safe external links, stats, and all items. */
@@ -276,40 +397,57 @@ function StoreItemCard({
 }) {
   const isInstalled = item.installed_version !== null
   const needsApp = storeNeedsAppText(item)
+  const safety = safetyDescriptor(item)
+  const heavy = perfException(perf.tier)
+  const cardTags: CardTag[] = [
+    { key: 'kind', label: KIND_LABEL[item.kind], tone: 'neutral' },
+    { key: 'safety', ...safety },
+    ...(heavy
+      ? [
+          {
+            key: 'perf',
+            label: heavy,
+            tone: 'accent' as const,
+            icon: <Gauge size={12} aria-hidden="true" />,
+            title: 'Needs a strong PC',
+          },
+        ]
+      : []),
+  ]
   return (
     <article
       aria-label={item.title}
       data-testid={`store-card-${item.id}`}
-      className="flex flex-col justify-between gap-3 rounded-panel border border-line bg-surface-1 p-3.5 shadow-1 transition-colors hover:border-line-strong"
+      className={cx(
+        'flex h-full flex-col gap-3 rounded-panel border bg-surface-1 p-3.5 shadow-1 hover:border-line-strong',
+        isInstalled ? 'border-accent-line' : 'border-line',
+      )}
     >
-      <div className="space-y-3">
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
         <div
           onClick={onOpen}
           aria-hidden="true"
-          className="cursor-pointer rounded-[12px] overflow-hidden"
+          className="cursor-pointer overflow-hidden rounded-[12px]"
         >
           <StoreCardPreview item={item} />
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge tone="neutral">{KIND_LABEL[item.kind]}</Badge>
-          <SafetyBadge item={item} />
-          <PerfPill perf={perf} />
-        </div>
+        <SingleRowTags tags={cardTags} />
 
-        <div>
-          <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-baseline justify-between gap-2">
             <button
               type="button"
               onClick={onOpen}
-              className="text-left font-display text-[17px] font-extrabold tracking-tight text-text hover:text-arc focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+              title={item.title}
+              className="min-w-0 flex-1 truncate text-left font-display text-[17px] font-extrabold tracking-tight text-text hover:text-arc focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
             >
               {item.title}
             </button>
             <span className="shrink-0 font-mono text-[12px] text-text-3">v{item.version}</span>
           </div>
           <p
-            className="mt-1 line-clamp-2 text-[13.5px] leading-snug text-text-2"
+            className="mt-1 line-clamp-2 min-h-[2.45rem] text-[13.5px] leading-snug text-text-2"
             title={item.summary}
           >
             {item.summary}
@@ -317,21 +455,24 @@ function StoreItemCard({
         </div>
       </div>
 
-      <div className="space-y-2.5 border-t border-line pt-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-text-3">
+      <div className="mt-auto space-y-2.5 border-t border-line pt-2.5">
+        <div className="flex flex-nowrap items-center justify-between gap-2 text-[12.5px] text-text-3">
           {creator && onCreator ? (
             <button
               type="button"
               onClick={() => onCreator(creator.id)}
-              className="inline-flex items-center gap-1 font-semibold text-accent-text hover:underline focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+              title={creator.name}
+              className="inline-flex min-w-0 items-center gap-1 truncate font-semibold text-accent-text hover:underline focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
             >
-              <span>{creator.name}</span>
-              {creator.verified && <ShieldCheck size={13} aria-hidden="true" />}
+              <span className="truncate">{creator.name}</span>
+              {creator.verified && (
+                <ShieldCheck size={13} className="shrink-0" aria-hidden="true" />
+              )}
             </button>
           ) : (
-            <span>{creator ? creator.name : item.creator_id}</span>
+            <span className="min-w-0 truncate">{creator ? creator.name : item.creator_id}</span>
           )}
-          <span className="inline-flex items-center gap-2 tabular-nums">
+          <span className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap tabular-nums">
             <span className="inline-flex items-center gap-0.5">
               <Star size={13} weight="fill" className="text-molten-text" aria-hidden="true" />
               {item.stats.rating_avg.toFixed(1)} ({item.stats.rating_count})
@@ -342,12 +483,23 @@ function StoreItemCard({
         </div>
 
         <div className="flex items-center gap-2">
-          <Button size="sm" variant="secondary" onClick={onOpen} className="flex-1">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={onOpen}
+            className="h-8 flex-1 whitespace-nowrap"
+          >
             Preview
           </Button>
           {needsApp && !isInstalled ? (
-            <Button size="sm" variant="secondary" disabled className="flex-1">
-              {needsApp}
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled
+              title={needsApp}
+              className="h-8 flex-1 justify-center"
+            >
+              <span className="truncate">{needsApp}</span>
             </Button>
           ) : item.update_available && !needsApp ? (
             <Button
@@ -355,15 +507,21 @@ function StoreItemCard({
               variant="primary"
               disabled={busy}
               onClick={onUpdate}
-              className="flex-1"
+              className="h-8 flex-1 whitespace-nowrap"
             >
               <DownloadSimple size={14} aria-hidden="true" />
-              {busy ? 'Updating…' : `Update to ${item.version}`}
+              <span className="truncate">{busy ? 'Updating…' : `Update to ${item.version}`}</span>
             </Button>
           ) : isInstalled ? (
-            <Button size="sm" variant="ghost" disabled={busy} onClick={onUninstall}>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={onUninstall}
+              className="h-8 flex-1 whitespace-nowrap"
+            >
               <Trash size={14} aria-hidden="true" />
-              {busy ? 'Removing…' : 'Uninstall'}
+              <span>{busy ? 'Removing…' : 'Uninstall'}</span>
             </Button>
           ) : (
             <Button
@@ -371,10 +529,10 @@ function StoreItemCard({
               variant="primary"
               disabled={busy}
               onClick={onInstall}
-              className="flex-1"
+              className="h-8 flex-1 whitespace-nowrap"
             >
               <DownloadSimple size={14} aria-hidden="true" />
-              {busy ? 'Installing…' : 'Install'}
+              <span>{busy ? 'Installing…' : 'Install'}</span>
             </Button>
           )}
         </div>
@@ -727,7 +885,7 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
     <div className="space-y-6" data-testid="store-screen">
       <PageHeader
         title="Community Store"
-        description="Signed themes, alerts, widgets, overlays, and sandboxed plugins. Zero telemetry sent."
+        description="Signed themes, alerts, widgets, overlays, and sandboxed plugins."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-64">
@@ -842,7 +1000,7 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                 <span className="px-2.5 pb-1 text-[13px] font-semibold tracking-wide text-text-3 uppercase">
                   Categories
                 </span>
-                <div className="flex flex-wrap gap-1.5 lg:flex-col lg:gap-0.5">
+                <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:pb-0">
                   {CATEGORY_TABS.map((t) => {
                     const n =
                       t.id === 'installed'
@@ -858,7 +1016,7 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                         aria-pressed={active}
                         onClick={() => setFilter(t.id)}
                         className={cx(
-                          'fc-press flex h-9 items-center justify-between gap-2 rounded-control px-2.5 text-left text-[14px] font-semibold focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
+                          'fc-press flex h-9 shrink-0 items-center justify-between gap-2 whitespace-nowrap rounded-control px-2.5 text-left text-[14px] font-semibold focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
                           'max-lg:rounded-full max-lg:border max-lg:px-3',
                           active
                             ? 'fc-picked max-lg:border-transparent'

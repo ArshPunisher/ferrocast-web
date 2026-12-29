@@ -47,10 +47,16 @@ export const MENUS: NavMenu[] = [
             href: '/features/vertical-dual-output/',
           },
           {
-            icon: 'scissors',
-            title: 'Clips',
-            desc: 'Keep your best moments.',
-            href: '/features/#clips',
+            icon: 'film-strip',
+            title: 'Reels & clips',
+            desc: 'Short videos from your stream.',
+            href: '/features/#reels',
+          },
+          {
+            icon: 'arrow-counter-clockwise',
+            title: 'Oops button',
+            desc: 'Take back a mistake live.',
+            href: '/features/#oops',
           },
         ],
       },
@@ -151,7 +157,13 @@ export const MENUS: NavMenu[] = [
       {
         title: 'Learn',
         items: [
-          { icon: 'book-open', title: 'Docs', desc: 'Start here.', href: '/docs/getting-started/' },
+          { icon: 'book-open', title: 'Docs', desc: 'Every feature, explained.', href: '/docs/' },
+          {
+            icon: 'rocket-launch',
+            title: 'Getting started',
+            desc: 'Your first alert in minutes.',
+            href: '/docs/getting-started/',
+          },
           {
             icon: 'signpost',
             title: 'Guides',

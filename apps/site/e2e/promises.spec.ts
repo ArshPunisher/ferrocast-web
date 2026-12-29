@@ -52,14 +52,14 @@ test('the cloud bot is not sold as 24/7, and YouTube from the cloud states its l
   }
 })
 
-test('the AI and voice limits are the code’s: 30, 20 and 3 a day, 20,000 characters a month', () => {
+test('the AI and voice limits are the code’s: 30, 20, 3 and 15 a day, 20,000 characters a month', () => {
   const t = text('pricing')
   expect(t).toContain('up to 30 checks a day')
   expect(t).toContain('up to 20 a day')
   expect(t).toContain('up to 3 a day')
   expect(t).toContain('20,000 characters a month and up to 300 a line')
   const terms = text('terms')
-  expect(terms).toContain('30 moderation checks, 20 smart replies and 3 recaps')
+  expect(terms).toContain('30 moderation checks, 20 smart replies, 3 recaps and 15 title ideas')
   expect(terms).toContain('20,000 characters a month')
 })
 

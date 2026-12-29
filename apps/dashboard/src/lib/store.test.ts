@@ -5,9 +5,11 @@ import {
   beginLinksLoad,
   cloudModerationKey,
   isLimited,
+  loadFull,
   mergeChat,
   notePanicToast,
   selectFeed,
+  suppressTipRequestToast,
   useLive,
 } from './store'
 import type { Connection } from './boot'
@@ -547,6 +549,44 @@ describe('a phone whose PC is off (M10)', () => {
     await vi.waitFor(() => expect(calls).toContain('events'))
     expect(calls).not.toContain('tts')
   })
+
+  it('reads Sponsor Desk again after missed frames, only on the PC and only once in use', async () => {
+    const asked: string[] = []
+    const fresh = { sponsors: [], showing: null, waiting: null, due: null }
+    const client = {
+      status: async () => ({ setup_done: true, connectors: {} }),
+      chat: async () => [],
+      events: async () => ({ events: [], next_before: null }),
+      queue: async () => null,
+      request: async (_m: string, path: string) => {
+        asked.push(path)
+        return path === '/api/v1/sponsors' ? fresh : { open_count: 0, requests: [] }
+      },
+    }
+    const missed = async (over: object) => {
+      asked.length = 0
+      useLive.setState({
+        conn: { mode: 'local', client, socket: () => null } as unknown as Connection,
+        remote: null,
+        ...over,
+      })
+      useLive.getState().apply([{ v: 1, type: 'resync', data: { missed: 3 } } as LiveFrame])
+      await vi.waitFor(() => expect(asked.length).toBeGreaterThan(0))
+      await new Promise((r) => setTimeout(r, 0))
+      return asked.includes('/api/v1/sponsors')
+    }
+    expect(await missed({ sponsors: null })).toBe(false)
+    const stale = { ...fresh, waiting: 'brb' } as never
+    expect(await missed({ sponsors: stale })).toBe(true)
+    await vi.waitFor(() => expect(useLive.getState().sponsors).toEqual(fresh))
+    const phone = {
+      mode: 'remote',
+      client,
+      socket: () => null,
+      remote: { role: 'owner', name: 'P', pcOnline: true },
+    } as unknown as Connection
+    expect(await missed({ sponsors: stale, conn: phone })).toBe(false)
+  })
 })
 
 describe('what a chat line offers', () => {
@@ -787,5 +827,165 @@ describe('viewer count and monotonic peak tracking', () => {
     ])
     expect(useLive.getState().viewers).toEqual({ twitch: 5 })
     expect(useLive.getState().events).toEqual([])
+  })
+})
+
+describe('tipRequests in live store', () => {
+  it('fetches limit=1 on connect, ignores errors, and skips cloud mode and mod role', async () => {
+    const reqUrls: string[] = []
+    const baseClient = {
+      status: vi.fn().mockResolvedValue({ setup_done: true, connectors: {} }),
+      chat: vi.fn().mockResolvedValue([]),
+      events: vi.fn().mockResolvedValue({ events: [], next_before: null }),
+      queue: vi.fn().mockResolvedValue(null),
+      ttsPending: vi.fn().mockResolvedValue([]),
+      sessionStats: vi.fn().mockResolvedValue(null),
+      links: vi.fn().mockResolvedValue(null),
+      labels: vi.fn().mockResolvedValue(null),
+      request: vi.fn(async (_method: string, path: string) => {
+        reqUrls.push(path)
+        return { requests: [], next_cursor: null, open_count: 5 }
+      }),
+    }
+
+    await loadFull({ mode: 'local', socket: () => null, client: baseClient } as never)
+    expect(reqUrls).toEqual(['/api/v1/tips/requests?limit=1'])
+    expect(useLive.getState().tipRequests).toBe(5)
+
+    // Errors are ignored without breaking loadFull.
+    useLive.setState({ tipRequests: 0 })
+    const errClient = {
+      ...baseClient,
+      request: vi.fn().mockRejectedValue(new Error('network down')),
+    }
+    await expect(
+      loadFull({ mode: 'local', socket: () => null, client: errClient } as never),
+    ).resolves.toBe(true)
+    expect(useLive.getState().tipRequests).toBe(0)
+
+    // So is an answer without the list.
+    const oddClient = { ...baseClient, request: vi.fn().mockResolvedValue({}) }
+    await expect(
+      loadFull({ mode: 'local', socket: () => null, client: oddClient } as never),
+    ).resolves.toBe(true)
+    expect(useLive.getState().tipRequests).toBe(0)
+
+    // Never asks in cloud mode or on mod role.
+    reqUrls.length = 0
+    await loadFull({
+      mode: 'cloud',
+      cloud: true,
+      socket: () => null,
+      client: baseClient,
+    } as never)
+    await loadFull({
+      mode: 'remote',
+      remote: { role: 'mod', name: 'Mod', pcOnline: true, cloud: false },
+      socket: () => null,
+      client: baseClient,
+    } as never)
+    expect(reqUrls).toEqual([])
+  })
+
+  it('updates count from tip_requests frame and shows an info toast without private message', async () => {
+    for (const t of currentToasts()) dismissToast(t.id)
+    const request = vi.fn(async () => ({
+      requests: [
+        {
+          provider: 'razorpay',
+          payment_id: 'pay_live_99',
+          code: 'M1',
+          kind: 'ask',
+          title: 'Pick the next game',
+          price: 15000,
+          currency: 'INR',
+          paid: 15000,
+          viewer: 'Asha\u202E',
+          message: 'SECRET_GAME_ID_1234',
+          state: 'open',
+          refund_state: 'none',
+          refunded: 0,
+          created_at: Date.now(),
+          done_at: null,
+        },
+      ],
+      next_cursor: null,
+      open_count: 1,
+    }))
+    useLive.setState({
+      tipRequests: 0,
+      tipRequestsFrames: 0,
+      tipRequestsPendingOpen: false,
+      remote: null,
+      conn: { mode: 'local', socket: () => null, client: { request } } as never,
+    })
+
+    useLive.getState().apply([{ v: 1, type: 'tip_requests', data: { open_count: 1 } } as LiveFrame])
+    expect(useLive.getState().tipRequests).toBe(1)
+
+    await vi.waitFor(() =>
+      expect(
+        currentToasts().some((t) => t.message.includes('Asha asked for Pick the next game')),
+      ).toBe(true),
+    )
+    const info = currentToasts().find((t) => t.message.includes('Asha asked for'))!
+    expect(info.tone).toBe('info')
+    expect(info.message).not.toContain('SECRET_GAME_ID_1234')
+    expect(info.action?.label).toBe('Open')
+
+    info.action?.run?.()
+    expect(useLive.getState().tipRequestsPendingOpen).toBe(true)
+
+    // Older HTTP response before this frame cannot roll the count back.
+    useLive.getState().setTipRequests(0, 0)
+    expect(useLive.getState().tipRequests).toBe(1)
+  })
+
+  it('never toasts done fallback requests or locally reopened Undo requests', async () => {
+    for (const t of currentToasts()) dismissToast(t.id)
+    let mode: 'done_only' | 'suppressed_open' = 'done_only'
+    const request = vi.fn(async () => ({
+      requests: [
+        {
+          provider: 'razorpay',
+          payment_id: mode === 'done_only' ? 'pay_done_1' : 'pay_undo_2',
+          code: 'M1',
+          kind: 'ask',
+          title: 'Pick the next game',
+          price: 15000,
+          currency: 'INR',
+          paid: 15000,
+          viewer: 'Vikram',
+          message: 'Private note',
+          state: mode === 'done_only' ? 'done' : 'open',
+          refund_state: 'none',
+          refunded: 0,
+          created_at: Date.now(),
+          done_at: mode === 'done_only' ? Date.now() : null,
+        },
+      ],
+      next_cursor: null,
+      open_count: 1,
+    }))
+    useLive.setState({
+      tipRequests: 0,
+      tipRequestsFrames: 0,
+      remote: null,
+      conn: { mode: 'local', socket: () => null, client: { request } } as never,
+    })
+
+    // 1. Only a 'done' item returned -> must not fall back to toasting a completed request.
+    useLive.getState().apply([{ v: 1, type: 'tip_requests', data: { open_count: 1 } } as LiveFrame])
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1))
+    await Promise.resolve()
+    expect(currentToasts().some((t) => t.message.includes('asked for'))).toBe(false)
+
+    // 2. Suppressed key (Undo reopening a local Done request) -> must not show a fresh-request toast.
+    mode = 'suppressed_open'
+    suppressTipRequestToast('razorpay', 'pay_undo_2')
+    useLive.getState().apply([{ v: 1, type: 'tip_requests', data: { open_count: 2 } } as LiveFrame])
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2))
+    await Promise.resolve()
+    expect(currentToasts().some((t) => t.message.includes('asked for'))).toBe(false)
   })
 })

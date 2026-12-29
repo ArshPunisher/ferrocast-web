@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
-import { act } from 'react'
+import fs from 'node:fs'
+import path from 'node:path'
+import { act, Profiler } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, FerroClient, type ClipJob, type ClipsOverview } from '@ferrocast/api'
+import { clipsApi } from '@ferrocast/api'
 import { DemoEngine, DEMO_TOKEN } from '@ferrocast/api/demo'
 import { useLive } from '../../../lib/store'
+import { ClipDialog } from './clip-dialog'
 import { ClipsTab, spanText } from './clips-tab'
 import { JobRow, JobsPanel } from './jobs-panel'
 import { resetThumbs } from './thumb'
@@ -71,20 +75,19 @@ const switchNamed = (label: string) =>
     (b) => document.querySelector(`label[for="${b.id}"]`)?.textContent === label,
   ) ?? null
 
-/** Picks a section of the open clip (the segmented control's radios). */
+/** Picks a section tab of the open clip. */
 const choose = async (label: string) => {
-  const radio = [
-    ...document.querySelectorAll<HTMLInputElement>(
-      '[aria-label="What to do with this clip"] input',
-    ),
-  ].find((i) => i.parentElement?.textContent === label)
-  await click(radio ?? null)
+  const tab = [
+    ...document.querySelectorAll<HTMLButtonElement>('[role="tablist"] [role="tab"]'),
+  ].find((b) => b.textContent?.trim() === label)
+  await click(tab ?? null)
 }
 const buttonByText = (t: string) =>
   [...document.body.querySelectorAll('button')].find((b) => b.textContent?.trim() === t) ?? null
 
 beforeEach(() => resetThumbs())
 afterEach(async () => {
+  vi.restoreAllMocks()
   await act(async () => root?.unmount())
   root = null
   engine?.dispose()
@@ -363,31 +366,38 @@ describe('the Clips tab', () => {
     expect(document.querySelectorAll('ol[aria-label="Clips in order"] li').length).toBe(2)
   })
 
-  it('opens a clip: trim checks its times and starts a job, then the dialog closes', async () => {
+  it('opens a clip: shows Design A header, trim strip always visible, checks times and starts a trim job', async () => {
     await mountDemo()
     await settle()
     await click(openBtn('Replay 2026-11-22 21-04-12'))
     await settle()
     expect(q('dialog[open]')).not.toBeNull()
-    expect(text()).toContain('Replay · ')
-    const out = [...document.querySelectorAll<HTMLInputElement>('input')].find(
-      (i) => i.labels?.[0]?.textContent === 'Out',
-    )!
-    const inn = [...document.querySelectorAll<HTMLInputElement>('input')].find(
-      (i) => i.labels?.[0]?.textContent === 'In',
-    )!
-    await type(inn, '99')
-    await blur(inn)
-    expect(text()).toContain('is only') // past the end of a 38 s clip
-    await type(out, 'soon')
-    await blur(out)
+    expect(byLabel<HTMLInputElement>('Name')?.value).toBe('Replay 2026-11-22 21-04-12')
+    expect(text()).toContain('0:38, 1920 × 1080')
+    expect(buttonByText('Open in editor')).not.toBeNull()
+    // Tabs are Captions, YouTube, Details (Captions active by default; trim bar always visible).
+    expect(
+      [...document.querySelectorAll('[role="tab"]')].map((t) => t.textContent?.trim()),
+    ).toEqual(['Captions', 'YouTube', 'Details'])
+    expect(q('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe('Captions')
+
+    const startInput = q<HTMLInputElement>('input[aria-label="Start"]')!
+    const endInput = q<HTMLInputElement>('input[aria-label="End"]')!
+    await type(startInput, '99')
+    await blur(startInput)
+    expect(text()).toContain('is only')
+    await type(endInput, 'soon')
+    await blur(endInput)
     expect(text()).toContain('Type a time like 1:02.5')
-    await type(inn, '5')
-    await blur(inn)
-    await type(out, '15')
-    await blur(out)
-    expect(text()).toContain('Keeps 0:10')
-    await click(buttonByText('Trim to a new clip'))
+    await type(startInput, '5')
+    await blur(startInput)
+    await type(endInput, '15')
+    await blur(endInput)
+    expect(q('[data-trim-length]')?.textContent).toBe('0:10')
+    const exactCut = q<HTMLInputElement>('input[type="checkbox"][data-exact-cut]')!
+    await click(exactCut)
+    expect(exactCut.checked).toBe(true)
+    await click(buttonByText('Save trimmed'))
     await settle(50)
     expect(q('dialog[open]')).toBeNull()
     expect(q('[data-job]')?.textContent).toContain('Trim Replay 2026-11-22 21-04-12')
@@ -438,7 +448,7 @@ describe('the Clips tab', () => {
     await click(openBtn('Boss fight'))
     await settle()
     await choose('YouTube')
-    expect(text()).toContain("YouTube isn't connected.")
+    expect(text()).toContain("YouTube isn't connected")
     expect(buttonByText('Open Accounts')).not.toBeNull()
     expect(buttonByText('Send to YouTube')).toBeNull()
   })
@@ -473,8 +483,14 @@ describe('the Clips tab', () => {
     await settle()
     await choose('Captions')
     await settle()
-    expect(text()).toContain('No captions yet.')
-    expect(text()).toContain('Nothing is uploaded')
+    expect(text()).toContain('No captions yet')
+    // How it works is behind the (i), never a sentence in the window.
+    expect(q('button[aria-label="About making captions"]')).not.toBeNull()
+    expect(
+      [...document.querySelectorAll('.cw-pn p')].some((p) =>
+        p.firstChild?.textContent?.includes('Nothing is uploaded'),
+      ),
+    ).toBe(false)
     await click(buttonByText('Make captions'))
     await settle(50)
     expect(q('[aria-label="Making captions"] [data-job]')).not.toBeNull()
@@ -506,9 +522,6 @@ describe('the Clips tab', () => {
 
   it('captions: words typed while the finished captions load are kept', async () => {
     engine = new DemoEngine({ autoplay: false, latencyMs: 0, clipStepMs: 15 })
-    // Once `hold` is set every read of the captions waits until `releaseReads()`: the read that
-    // follows the finished job stays on its way for exactly as long as the test needs, however
-    // slow the machine is (a fixed delay raced the test's own polling and lost under load).
     let hold = false
     let reads = 0
     let answered = 0
@@ -543,13 +556,10 @@ describe('the Clips tab', () => {
     await choose('Captions')
     await settle()
     await click(buttonByText('Make captions'))
-    // From here every read of the captions is held: the one after the job is done too.
     hold = true
     await until('the captions job to show', () => !!q('[aria-label="Making captions"]'))
     await until('the captions job to finish', () => !q('[aria-label="Making captions"]'))
-    // The moment it is done the list is read again; that read is held.
     await until('the read after the job', () => reads > 0)
-    // While that read is on its way, the person starts writing their own.
     await click(buttonByText('Write them myself'))
     await type(byLabel<HTMLTextAreaElement>('Caption 1 words'), 'my own words')
     releaseReads()
@@ -558,22 +568,185 @@ describe('the Clips tab', () => {
     expect(byLabel<HTMLTextAreaElement>('Caption 1 words')?.value).toBe('my own words')
   })
 
-  it('details: rename is checked, and the Trash asks first', async () => {
+  it('captions Design A: stable scrollbar gutter, speaking highlight + scrollIntoView, click seek, Enter split, Backspace join, find, undo', async () => {
+    const css = fs.readFileSync(path.join(__dirname, 'clip-dialog.css'), 'utf8')
+    expect(css).toMatch(/\.cw-pn\s*\{[\s\S]*scrollbar-gutter:\s*stable;/)
+    expect(css).toMatch(
+      /\.cw-cap-item:hover\s+\.cw-cap-del[\s\S]*\.cw-cap-item:focus-within\s+\.cw-cap-del/,
+    )
+
+    const cues = [
+      { start_ms: 0, end_ms: 2500, text: 'Hello world' },
+      { start_ms: 2500, end_ms: 5000, text: 'Second line here' },
+      { start_ms: 5000, end_ms: 8000, text: 'Final line' },
+    ]
+    const overview: ClipsOverview = {
+      folder: '/Movies/Ferrocast',
+      ffmpeg_ready: true,
+      youtube_connected: true,
+      clips: [
+        {
+          id: 'A.mp4',
+          name: 'A',
+          kind: 'replay',
+          ext: 'mp4',
+          size: 2048,
+          modified: Date.now() - 60_000,
+          has_captions: true,
+        },
+      ],
+    }
+    const client = {
+      request: vi.fn(async (m: string, p: string) => {
+        if (p.includes('/jobs')) return { jobs: [] }
+        if (p.endsWith('/thumbnail')) return { image: 'data:image/svg+xml;utf8,x' }
+        if (p.endsWith('/captions') && m === 'GET') return { cues }
+        if (p.endsWith('/probe')) {
+          return { duration_ms: 10000, width: 640, height: 360, has_audio: true, has_video: true }
+        }
+        return overview
+      }),
+      clipFileUrl: () => '/api/v1/clips/A.mp4/file',
+    }
+    await mountWith(client)
+    await settle()
+    await click(openBtn('A'))
+    await settle()
+    await choose('Captions')
+    await settle()
+
+    // Scroll into view + mark speaking row when video time updates into cue 2.
+    const origScroll = Element.prototype.scrollIntoView
+    const scrollSpy = vi.fn()
+    Element.prototype.scrollIntoView = scrollSpy
+    try {
+      const video = q<HTMLVideoElement>('video')!
+      Object.defineProperty(video, 'duration', { value: 10, configurable: true })
+      Object.defineProperty(video, 'currentTime', {
+        value: 3.2,
+        writable: true,
+        configurable: true,
+      })
+      await act(async () => {
+        video.dispatchEvent(new Event('loadedmetadata'))
+        video.dispatchEvent(new Event('timeupdate'))
+      })
+      const rows = () => [
+        ...document.querySelectorAll<HTMLLIElement>('ol[aria-label="Captions"] li'),
+      ]
+      expect(rows()[1]!.getAttribute('aria-current')).toBe('time')
+      expect(rows()[1]!.className).toContain('is-speaking')
+      expect(scrollSpy).toHaveBeenCalled()
+
+      // Click on row 3 seeks video there.
+      await click(rows()[2]!)
+      expect(video.currentTime).toBeCloseTo(5.0, 1)
+    } finally {
+      Element.prototype.scrollIntoView = origScroll
+    }
+
+    // Enter splits line 1 at cursor position 5 ("Hello" | " world").
+    const ta1 = byLabel<HTMLTextAreaElement>('Caption 1 words')!
+    ta1.focus()
+    ta1.setSelectionRange(5, 5)
+    // Not the Enter that ends a word on a Hindi or Japanese keyboard.
+    await act(async () => {
+      ta1.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }),
+      )
+    })
+    expect(document.querySelectorAll('ol[aria-label="Captions"] li').length).toBe(3)
+    await act(async () => {
+      ta1.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      )
+    })
+    await settle()
+    expect(document.querySelectorAll('ol[aria-label="Captions"] li').length).toBe(4)
+    expect(byLabel<HTMLTextAreaElement>('Caption 1 words')?.value).toBe('Hello')
+    expect(byLabel<HTMLTextAreaElement>('Caption 2 words')?.value).toBe('world')
+
+    // Undo restores the split back to 3 lines.
+    const undoBtn = byLabel<HTMLButtonElement>('Undo captions')!
+    expect(undoBtn.disabled).toBe(false)
+    await click(undoBtn)
+    await settle()
+    expect(document.querySelectorAll('ol[aria-label="Captions"] li').length).toBe(3)
+    expect(byLabel<HTMLTextAreaElement>('Caption 1 words')?.value).toBe('Hello world')
+
+    // Enter at the end of a line adds one that doesn't run over the next.
+    const end = byLabel<HTMLTextAreaElement>('Caption 1 words')!
+    end.setSelectionRange(end.value.length, end.value.length)
+    await act(async () => {
+      end.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      )
+    })
+    await settle()
+    expect(byLabel<HTMLInputElement>('Caption 2 starts')?.value).toBe('0:01.500')
+    expect(byLabel<HTMLInputElement>('Caption 2 ends')?.value).toBe('0:02.500')
+    await click(byLabel<HTMLButtonElement>('Undo captions')!)
+    await settle()
+
+    // Backspace at start of line 2 joins it onto line 1.
+    const ta2 = byLabel<HTMLTextAreaElement>('Caption 2 words')!
+    ta2.focus()
+    ta2.setSelectionRange(0, 0)
+    await act(async () => {
+      ta2.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }),
+      )
+    })
+    await settle()
+    expect(document.querySelectorAll('ol[aria-label="Captions"] li').length).toBe(2)
+    expect(byLabel<HTMLTextAreaElement>('Caption 1 words')?.value).toBe(
+      'Hello world Second line here',
+    )
+
+    // Find filters visible lines, reports match count, and Clear find restores all lines.
+    const find = byLabel<HTMLInputElement>('Find captions')!
+    await type(find, 'Final')
+    expect(document.querySelectorAll('ol[aria-label="Captions"] li').length).toBe(1)
+    expect(q('[data-testid="captions-match-count"]')?.textContent).toBe('1')
+    await click(byLabel('Clear find'))
+    expect(document.querySelectorAll('ol[aria-label="Captions"] li').length).toBe(2)
+  })
+
+  it('header rename validates, Escape reverts without closing, and Details handles Show in folder and Trash in place', async () => {
     await mountDemo()
     await settle()
     await click(openBtn('Boss fight'))
     await settle()
-    await choose('Details')
-    const name = [...document.querySelectorAll<HTMLInputElement>('input')].find(
-      (i) => i.labels?.[0]?.textContent === 'Name',
-    )!
+    const name = byLabel<HTMLInputElement>('Name')!
     await type(name, 'a/b')
     expect(text()).toContain('No / \\ : * ? " < > | or control characters.')
-    expect(buttonByText('Rename')?.disabled).toBe(true)
+    await act(async () => {
+      name.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      )
+    })
+    expect(name.value).toBe('Boss fight')
+    expect(q('dialog[open]')).not.toBeNull()
+    expect(text()).not.toContain('No / \\ : * ? " < > | or control characters.')
+
+    await choose('Details')
+    expect(text()).toContain('Boss fight.mp4')
+    expect(text()).toContain('Recording')
+    expect(q('[data-section="details"] dd')?.textContent).toBe('Boss fight.mp4')
+    expect(q('[data-section="details"] .rounded-full:not([aria-expanded])')).toBeNull()
+
+    await click(buttonByText('Show in folder'))
+    await settle()
+    engine!.clips.showFails = true
+    await click(buttonByText('Show in folder'))
+    await settle()
+    expect(text()).toContain("The folder couldn't be opened.")
+    expect(text()).toContain('/Users/demo/Movies/Ferrocast/Boss fight.mp4')
+
     await click(buttonByText('Move to Trash'))
     expect(text()).toContain('Move Boss fight to the Trash?')
+    expect(document.querySelectorAll('dialog[open]').length).toBe(1)
     expect(document.body.querySelector('[data-cancel]')).not.toBeNull()
-    // The pressed button went away: focus is on the safe answer, and returns on Keep.
     await settle(50)
     expect(document.activeElement).toBe(document.body.querySelector('[data-cancel]'))
     await click(document.body.querySelector<HTMLButtonElement>('[data-cancel]'))
@@ -605,27 +778,253 @@ describe('the open clip', () => {
     clipFileUrl: () => '',
   })
 
-  it('renaming a clip while a search shows it opens it under its new name', async () => {
-    await mountDemo()
+  it('renaming via Enter or blur while a search shows it opens it under its new name without double-calling API', async () => {
+    const client = await mountDemo()
+    const spy = vi.spyOn(client, 'request')
     await settle()
     await type(byLabel<HTMLInputElement>('Search clips by name'), 'Boss')
     await settle(400)
     await click(openBtn('Boss fight'))
     await settle()
-    await choose('Details')
-    const name = [...document.querySelectorAll<HTMLInputElement>('input')].find(
-      (i) => i.labels?.[0]?.textContent === 'Name',
-    )!
+    const name = byLabel<HTMLInputElement>('Name')!
     await type(name, 'Finale')
-    await click(buttonByText('Rename'))
+    await act(async () => {
+      name.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      )
+    })
+    await blur(name)
     await settle(400)
-    // The search no longer matches the new name, but the clip is opened, not reported missing.
+    const renameCalls = spy.mock.calls.filter(
+      ([m, path]) => m === 'PUT' && String(path).startsWith('/api/v1/clips/'),
+    )
+    expect(renameCalls.length).toBe(1)
     expect(text()).not.toContain("isn't in the folder")
     expect(byLabel<HTMLInputElement>('Search clips by name')?.value).toBe('')
-    expect(text()).toContain('Finale')
+    expect(byLabel<HTMLInputElement>('Name')?.value).toBe('Finale')
   })
 
-  it('keeps a caption edit when another section is looked at and comes back', async () => {
+  it('a rename keeps the trim, unsaved captions and the YouTube title that was typed', async () => {
+    await mountDemo()
+    await settle()
+    await click(openBtn('Boss fight'))
+    await settle()
+    const start = q<HTMLInputElement>('input[aria-label="Start"]')!
+    await type(start, '5')
+    await blur(start)
+    await choose('Captions')
+    await click(buttonByText('Write them myself') ?? buttonByText('Add'))
+    const words = () => [...document.querySelectorAll<HTMLTextAreaElement>('.cw-cap textarea')]
+    await type(words().at(-1)! as unknown as HTMLInputElement, 'Typed, not saved')
+    const length = q('[data-trim-length]')?.textContent
+    const dialog = q('dialog[open]')
+
+    const name = byLabel<HTMLInputElement>('Name')!
+    await type(name, 'Finale')
+    await blur(name)
+    await settle(400)
+
+    expect(q('dialog[open]')).toBe(dialog)
+    expect(byLabel<HTMLInputElement>('Name')?.value).toBe('Finale')
+    expect(q('[data-trim-length]')?.textContent).toBe(length)
+    expect(q<HTMLInputElement>('input[aria-label="Start"]')?.value).toContain('5')
+    expect(words().some((w) => w.value === 'Typed, not saved')).toBe(true)
+  })
+
+  it('an action pressed right after typing a name waits for it and uses the new file', async () => {
+    let finish: (() => void) | null = null
+    const sent: string[] = []
+    await mountWith(
+      stub(async (m, p) => {
+        if (m !== 'GET') sent.push(`${m} ${p}`)
+        if (m === 'PUT' && p === '/api/v1/clips/A.mp4') {
+          await new Promise<void>((r) => (finish = r))
+          return { ...clip, id: 'B.mp4', name: 'B' }
+        }
+        if (p.endsWith('/captions')) return { cues: [] }
+        if (p.endsWith('/trim'))
+          return { id: 'j1', kind: 'trim', label: 'Trim B', state: 'queued', progress: 0 }
+        return { duration_ms: 9000, width: 640, height: 360, has_audio: true, has_video: true }
+      }),
+    )
+    await settle()
+    await click(openBtn('A'))
+    await settle()
+    const name = byLabel<HTMLInputElement>('Name')!
+    await type(name, 'B')
+    await blur(name)
+    await click(buttonByText('Save trimmed'))
+    await settle(50)
+    expect(sent).toEqual(['PUT /api/v1/clips/A.mp4'])
+    await act(async () => finish!())
+    await settle(50)
+    expect(sent).toEqual(['PUT /api/v1/clips/A.mp4', 'POST /api/v1/clips/B.mp4/trim'])
+  })
+
+  it('a time that cannot be read is not cut at the old time', async () => {
+    const sent: string[] = []
+    await mountWith(
+      stub(async (m, p) => {
+        if (m !== 'GET') sent.push(`${m} ${p}`)
+        if (p.endsWith('/captions')) return { cues: [] }
+        return { duration_ms: 9000, width: 640, height: 360, has_audio: true, has_video: true }
+      }),
+    )
+    await settle()
+    await click(openBtn('A'))
+    await settle()
+    const end = q<HTMLInputElement>('input[aria-label="End"]')!
+    await type(end, 'abc')
+    await blur(end)
+    await click(buttonByText('Save trimmed'))
+    expect(sent).toEqual([])
+    expect(document.activeElement).toBe(end)
+    expect(text()).toContain('Type a time like')
+  })
+
+  it('a late failure for the old file name does not hide the captions after a rename', async () => {
+    let failOld: ((e: Error) => void) | null = null
+    let now = clip
+    const client = stub(async (m, p) => {
+      if (m === 'PUT') return (now = { ...clip, id: 'B.mp4', name: 'B' })
+      if (p === '/api/v1/clips/A.mp4/captions') return await new Promise((_, no) => (failOld = no))
+      if (p.endsWith('/captions')) return { cues }
+      return { duration_ms: 9000, width: 640, height: 360, has_audio: true, has_video: true }
+    })
+    const answer = client.request.getMockImplementation()!
+    client.request.mockImplementation(async (m, p, b) =>
+      p === '/api/v1/clips'
+        ? { folder: '/x', ffmpeg_ready: true, youtube_connected: true, clips: [now] }
+        : answer(m, p, b),
+    )
+    await mountWith(client)
+    await settle()
+    await click(openBtn('A'))
+    await settle()
+    const name = byLabel<HTMLInputElement>('Name')!
+    await type(name, 'B')
+    await blur(name)
+    await settle(50)
+    expect(byLabel('Caption 1 words')).not.toBeNull()
+    await act(async () => failOld!(new Error('gone')))
+    await settle(50)
+    expect(byLabel('Caption 1 words')).not.toBeNull()
+  })
+
+  it('a typed YouTube title stays through renames, and an empty one says why it cannot go', async () => {
+    await mountDemo()
+    await settle()
+    await click(openBtn('Boss fight'))
+    await settle()
+    await choose('YouTube')
+    const title = () =>
+      [...document.querySelectorAll<HTMLInputElement>('input')].find((i) =>
+        i.labels?.[0]?.textContent?.startsWith('Title'),
+      )!
+    await type(title(), 'Mine')
+    for (const n of ['Mine', 'Finale']) {
+      const name = byLabel<HTMLInputElement>('Name')!
+      await type(name, n)
+      await blur(name)
+      await settle(400)
+    }
+    expect(title().value).toBe('Mine')
+    await type(title(), ' ')
+    expect(text()).toContain('Give the video a title.')
+  })
+
+  it('asks in the window before unsaved captions are lost', async () => {
+    const sent: string[] = []
+    await mountWith(
+      stub(async (m, p) => {
+        if (m !== 'GET') sent.push(`${m} ${p}`)
+        if (p.endsWith('/captions')) return { cues }
+        return { duration_ms: 9000, width: 640, height: 360, has_audio: true, has_video: true }
+      }),
+    )
+    await settle()
+    const reopen = async () => {
+      await click(openBtn('A'))
+      await settle()
+      await type(byLabel<HTMLTextAreaElement>('Caption 1 words'), 'My fixed words')
+      await click(byLabel('Close'))
+    }
+    await reopen()
+    // Still open, one window, and the words are there.
+    expect(document.querySelectorAll('dialog[open]')).toHaveLength(1)
+    expect(q('[role="alertdialog"]')).not.toBeNull()
+    await click(buttonByText('Save'))
+    await settle(50)
+    expect(sent).toEqual(['PUT /api/v1/clips/A.mp4/captions'])
+    expect(q('dialog[open]')).toBeNull()
+
+    await reopen()
+    await click(buttonByText("Don't save"))
+    await settle(50)
+    expect(sent).toHaveLength(1)
+    expect(q('dialog[open]')).toBeNull()
+
+    // A caption with a mistake can't be saved: the window stays and says why.
+    await click(openBtn('A'))
+    await settle()
+    await type(byLabel<HTMLTextAreaElement>('Caption 1 words'), ' ')
+    await click(byLabel('Close'))
+    await click(buttonByText('Save'))
+    await settle(50)
+    expect(q('dialog[open]')).not.toBeNull()
+    expect(text()).toContain('Caption 1 needs')
+  })
+
+  it('stays when the answer changes while the captions are being saved', async () => {
+    let finish: Array<() => void> = []
+    await mountWith(
+      stub(async (m, p) => {
+        if (m === 'PUT') await new Promise<void>((r) => finish.push(r))
+        if (p.endsWith('/captions')) return { cues }
+        return { duration_ms: 9000, width: 640, height: 360, has_audio: true, has_video: true }
+      }),
+    )
+    await settle()
+    const words = () => byLabel<HTMLTextAreaElement>('Caption 1 words')
+    const cancel = async () => {
+      await act(async () => {
+        q('dialog[open]')!.dispatchEvent(new Event('cancel', { cancelable: true }))
+      })
+    }
+    await click(openBtn('A'))
+    await settle()
+    await type(words(), 'First words')
+
+    // Backing out gives the focus back to the button that asked.
+    byLabel('Close')!.focus()
+    await click(byLabel('Close'))
+    await cancel()
+    await settle(50)
+    expect(q('[role="alertdialog"]')).toBeNull()
+    expect(document.activeElement).toBe(byLabel('Close'))
+
+    // Escape while it saves: the save goes on, the window stays.
+    await click(byLabel('Close'))
+    await click(buttonByText('Save'))
+    await cancel()
+    finish.forEach((f) => f())
+    finish = []
+    await settle(50)
+    expect(q('dialog[open]')).not.toBeNull()
+
+    // Words typed while it saves are newer than what was saved: the window stays with them.
+    await type(words(), 'Second words')
+    await click(byLabel('Close'))
+    await click(buttonByText('Save'))
+    await type(words(), 'Third words')
+    finish.forEach((f) => f())
+    await settle(50)
+    expect(q('dialog[open]')).not.toBeNull()
+    expect(words()!.value).toBe('Third words')
+    expect(q('dialog[open]')!.contains(document.activeElement)).toBe(true)
+  })
+
+  it('keeps a caption edit and YouTube draft when another tab is looked at and comes back', async () => {
     await mountWith(
       stub(async (m, p) =>
         p.endsWith('/captions') && m === 'GET'
@@ -636,14 +1035,570 @@ describe('the open clip', () => {
     await settle()
     await click(openBtn('A'))
     await settle()
-    await choose('Captions')
-    await settle()
     await type(byLabel<HTMLTextAreaElement>('Caption 1 words'), 'My fixed words')
     expect(buttonByText('Save captions')?.disabled).toBe(false)
+    await choose('YouTube')
+    const ytTitle = [...document.querySelectorAll<HTMLInputElement>('input')].find(
+      (i) => i.labels?.[0]?.textContent === 'Title',
+    )!
+    await type(ytTitle, 'Custom YT title')
     await choose('Details')
     await choose('Captions')
     expect(byLabel<HTMLTextAreaElement>('Caption 1 words')?.value).toBe('My fixed words')
-    expect(text()).toContain('Unsaved changes')
+    await choose('YouTube')
+    expect(ytTitle.value).toBe('Custom YT title')
+  })
+
+  it('initialSection youtube opens YouTube; initialSection trim opens Captions with trim strip focused', async () => {
+    const client = {
+      request: vi.fn(async (_m: string, p: string) => {
+        if (p.endsWith('/captions')) return { cues: [] }
+        if (p.endsWith('/thumbnail')) return { image: 'data:image/svg+xml;utf8,x' }
+        return { duration_ms: 32_600, width: 1080, height: 1920, has_audio: true, has_video: true }
+      }),
+      clipFileUrl: () => '',
+    }
+    useLive.setState({ conn: { client } as never, remote: null as never })
+    host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    const api = clipsApi(client as never)
+
+    await act(async () =>
+      root!.render(
+        <ClipDialog
+          api={api}
+          clip={clip}
+          id={clip.id}
+          ffmpegReady
+          youtubeConnected
+          jobs={[]}
+          initialSection="trim"
+          onJobStarted={() => {}}
+          onChanged={() => {}}
+          onRenamed={() => {}}
+          onClose={() => {}}
+          onDeleted={() => {}}
+        />,
+      ),
+    )
+    await settle()
+    expect(q('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe('Captions')
+    expect(document.activeElement).toBe(q('[role="slider"][aria-label="Start"]'))
+
+    await act(async () => root!.unmount())
+    root = createRoot(host)
+    await act(async () =>
+      root!.render(
+        <ClipDialog
+          api={api}
+          clip={clip}
+          id={clip.id}
+          ffmpegReady
+          youtubeConnected
+          jobs={[]}
+          initialSection="youtube"
+          onJobStarted={() => {}}
+          onChanged={() => {}}
+          onRenamed={() => {}}
+          onClose={() => {}}
+          onDeleted={() => {}}
+        />,
+      ),
+    )
+    await settle()
+    expect(q('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe('YouTube')
+  })
+
+  it('trim strip handles: slider aria, arrows 0.1s, Shift+arrows 1s, Home/End, min 1s gap (less for shorter), seeks video, and never re-renders dialog on drag', async () => {
+    let commits = 0
+    const client = {
+      request: vi.fn(async (_m: string, p: string) => {
+        if (p.endsWith('/captions')) return { cues: [] }
+        if (p.endsWith('/thumbnail')) return { image: 'data:image/svg+xml;utf8,x' }
+        return { duration_ms: 10_000, width: 1920, height: 1080, has_audio: true, has_video: true }
+      }),
+      clipFileUrl: () => '/api/v1/clips/A.mp4/file',
+    }
+    useLive.setState({ conn: { client } as never, remote: null as never })
+    host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    const api = clipsApi(client as never)
+    function Tracked() {
+      return (
+        <Profiler id="clip" onRender={() => commits++}>
+          <ClipDialog
+            api={api}
+            clip={clip}
+            id={clip.id}
+            ffmpegReady
+            youtubeConnected={false}
+            jobs={[]}
+            onJobStarted={() => {}}
+            onChanged={() => {}}
+            onRenamed={() => {}}
+            onClose={() => {}}
+            onDeleted={() => {}}
+          />
+        </Profiler>
+      )
+    }
+
+    await act(async () => root!.render(<Tracked />))
+    await settle()
+
+    const video = q<HTMLVideoElement>('video[aria-label="Preview of A"]')!
+    const startHandle = q<HTMLElement>('[role="slider"][aria-label="Start"]')!
+    const endHandle = q<HTMLElement>('[role="slider"][aria-label="End"]')!
+    expect(startHandle.getAttribute('aria-valuemin')).toBe('0')
+    expect(startHandle.getAttribute('aria-valuenow')).toBe('0')
+    expect(endHandle.getAttribute('aria-valuemax')).toBe('10000')
+    expect(endHandle.getAttribute('aria-valuenow')).toBe('10000')
+    expect(startHandle.getAttribute('aria-valuetext')).toBeTruthy()
+
+    // Arrows: 0.1s (100ms), Shift+arrows: 1s (1000ms), Home/End
+    await act(async () => {
+      startHandle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    })
+    expect(startHandle.getAttribute('aria-valuenow')).toBe('100')
+    expect(video.currentTime).toBeCloseTo(0.1, 2)
+
+    await act(async () => {
+      startHandle.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }),
+      )
+    })
+    expect(startHandle.getAttribute('aria-valuenow')).toBe('1100')
+    expect(video.currentTime).toBeCloseTo(1.1, 2)
+
+    await act(async () => {
+      startHandle.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    })
+    // At least 1s apart from End (10000ms) -> 9000ms
+    expect(startHandle.getAttribute('aria-valuenow')).toBe('9000')
+
+    await act(async () => {
+      startHandle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
+    })
+    expect(startHandle.getAttribute('aria-valuenow')).toBe('0')
+
+    // Pointer capture + zero re-renders during per-pixel drag
+    const strip = q<HTMLElement>('[data-trim-strip]')!
+    vi.spyOn(strip, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      right: 1000,
+      width: 1000,
+      top: 0,
+      bottom: 58,
+      height: 58,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    })
+    const captureSpy = vi.fn()
+    startHandle.setPointerCapture = captureSpy
+
+    const commitsBeforeDrag = commits
+    await act(async () => {
+      startHandle.dispatchEvent(
+        new PointerEvent('pointerdown', { clientX: 0, pointerId: 7, bubbles: true }),
+      )
+      for (let x = 100; x <= 500; x += 50) {
+        startHandle.dispatchEvent(
+          new PointerEvent('pointermove', { clientX: x, pointerId: 7, bubbles: true }),
+        )
+      }
+    })
+    expect(captureSpy).toHaveBeenCalledWith(7)
+    expect(commits).toBe(commitsBeforeDrag)
+    expect(video.currentTime).toBeCloseTo(5.0, 2)
+    // A second finger on the other handle doesn't throw the first one's move away.
+    await act(async () => {
+      endHandle.dispatchEvent(
+        new PointerEvent('pointerdown', { clientX: 1000, pointerId: 9, bubbles: true }),
+      )
+      endHandle.dispatchEvent(
+        new PointerEvent('pointerup', { clientX: 1000, pointerId: 9, bubbles: true }),
+      )
+    })
+    await act(async () => {
+      startHandle.dispatchEvent(
+        new PointerEvent('pointerup', { clientX: 500, pointerId: 7, bubbles: true }),
+      )
+    })
+    expect(startHandle.getAttribute('aria-valuenow')).toBe('5000')
+
+    // Clicking strip seeks video
+    await act(async () => {
+      strip.dispatchEvent(
+        new PointerEvent('pointerdown', { clientX: 250, pointerId: 8, bubbles: true }),
+      )
+    })
+    expect(video.currentTime).toBeCloseTo(2.5, 2)
+
+    // Dragging/moving End handle while paused shows that end frame without snapping back to Start
+    await act(async () => {
+      endHandle.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true, bubbles: true }),
+      )
+    })
+    expect(endHandle.getAttribute('aria-valuenow')).toBe('9000')
+    expect(video.currentTime).toBeCloseTo(9.0, 2)
+    await act(async () => {
+      video.dispatchEvent(new Event('timeupdate'))
+    })
+    expect(video.currentTime).toBeCloseTo(9.0, 2)
+
+    // Playback loops inside chosen part [5s, 9s] while playing
+    Object.defineProperty(video, 'paused', { configurable: true, value: false })
+    video.currentTime = 9.2
+    await act(async () => {
+      video.dispatchEvent(new Event('timeupdate'))
+    })
+    expect(video.currentTime).toBeCloseTo(5.0, 2)
+
+    // Shorter clip (< 1s): handles can get closer than 1s (minTrimGap < 1000)
+    await act(async () => root!.unmount())
+    root = createRoot(host)
+    const shortClient = {
+      request: vi.fn(async (_m: string, p: string) => {
+        if (p.endsWith('/captions')) return { cues: [] }
+        if (p.endsWith('/thumbnail')) return { image: 'data:image/svg+xml;utf8,x' }
+        return { duration_ms: 600, width: 1920, height: 1080, has_audio: true, has_video: true }
+      }),
+      clipFileUrl: () => '',
+    }
+    useLive.setState({ conn: { client: shortClient } as never, remote: null as never })
+    await act(async () =>
+      root!.render(
+        <ClipDialog
+          api={clipsApi(shortClient as never)}
+          clip={clip}
+          id={clip.id}
+          ffmpegReady
+          youtubeConnected={false}
+          jobs={[]}
+          onJobStarted={() => {}}
+          onChanged={() => {}}
+          onRenamed={() => {}}
+          onClose={() => {}}
+          onDeleted={() => {}}
+        />,
+      ),
+    )
+    await settle()
+    const shortStart = q<HTMLElement>('[role="slider"][aria-label="Start"]')!
+    await act(async () => {
+      shortStart.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    })
+    expect(Number(shortStart.getAttribute('aria-valuenow'))).toBe(400)
+  })
+
+  it('filmstrip uses a hidden muted video with preload=metadata sequentially and cleans up on close', async () => {
+    const createdVideos: HTMLVideoElement[] = []
+    const origCreate = document.createElement.bind(document)
+    const drawImageSpy = vi.fn()
+    const fakeCtx = { drawImage: drawImageSpy }
+    vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
+      const el = origCreate(tag)
+      if (tag === 'video') {
+        const v = el as HTMLVideoElement
+        createdVideos.push(v)
+        Object.defineProperty(v, 'duration', { configurable: true, value: 22 })
+        Object.defineProperty(v, 'videoWidth', { configurable: true, value: 320 })
+        Object.defineProperty(v, 'videoHeight', { configurable: true, value: 180 })
+        v.pause = vi.fn()
+        v.load = vi.fn()
+      } else if (tag === 'canvas') {
+        const c = el as HTMLCanvasElement
+        c.getContext = (() => fakeCtx) as unknown as typeof c.getContext
+        c.toDataURL = () => 'data:image/jpeg;base64,fake'
+      }
+      return el
+    }) as typeof document.createElement)
+
+    const client = {
+      request: vi.fn(async (_m: string, p: string) => {
+        if (p.endsWith('/captions')) return { cues: [] }
+        if (p.endsWith('/thumbnail')) return { image: 'data:image/svg+xml;utf8,x' }
+        return { duration_ms: 22_000, width: 1920, height: 1080, has_audio: true, has_video: true }
+      }),
+      clipFileUrl: () => '/api/v1/clips/A.mp4/file',
+    }
+    useLive.setState({ conn: { client } as never, remote: null as never })
+    host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () =>
+      root!.render(
+        <ClipDialog
+          api={clipsApi(client as never)}
+          clip={clip}
+          id={clip.id}
+          ffmpegReady
+          youtubeConnected={false}
+          jobs={[]}
+          onJobStarted={() => {}}
+          onChanged={() => {}}
+          onRenamed={() => {}}
+          onClose={() => {}}
+          onDeleted={() => {}}
+        />,
+      ),
+    )
+    await settle()
+    const helperVideo = createdVideos.find((v) => !v.isConnected)
+    expect(helperVideo).toBeDefined()
+    expect(helperVideo!.muted).toBe(true)
+    expect(helperVideo!.preload).toBe('metadata')
+
+    // Trigger loadedmetadata then 3 sequential seeked events before closing mid-stream
+    await act(async () => {
+      helperVideo!.dispatchEvent(new Event('loadedmetadata'))
+    })
+    for (let i = 0; i < 3; i++) {
+      await settle(5)
+      await act(async () => {
+        helperVideo!.dispatchEvent(new Event('seeked'))
+      })
+    }
+    await settle(5)
+    expect(drawImageSpy).toHaveBeenCalledTimes(3)
+    expect(document.querySelectorAll('[data-trim-strip] img').length).toBe(3)
+
+    // Close/unmount stops and frees the hidden video
+    await act(async () => root!.unmount())
+    root = null
+    expect(helperVideo!.getAttribute('src')).toBeNull()
+    expect(helperVideo!.load).toHaveBeenCalled()
+    vi.restoreAllMocks()
+  })
+
+  it('Open in editor opens existing exported reel or creates one, guards double-click, shows errors, and disables without FFmpeg', async () => {
+    location.hash = '#/studio/clips'
+    const onClose = vi.fn()
+    let reelsList = [
+      {
+        id: 'reel-exported',
+        rev: 1,
+        title: 'Exported reel',
+        dur: 10_000,
+        keep: true,
+        why: [],
+        score: 90,
+        source: { clip: 'rec.mkv', at: 0 },
+        exported: 'A.mp4',
+        updated: 1,
+      },
+    ]
+    let createCalls = 0
+    let listCalls = 0
+    let releaseList: (() => void) | null = null
+    let failNextList = false
+    const client = {
+      request: vi.fn(async (m: string, p: string) => {
+        if (p.endsWith('/captions')) return { cues: [] }
+        if (p.endsWith('/thumbnail')) return { image: 'data:image/svg+xml;utf8,x' }
+        if (p === '/api/v1/clips/A.mp4')
+          return {
+            duration_ms: 10_000,
+            width: 1920,
+            height: 1080,
+            has_audio: true,
+            has_video: true,
+          }
+        if (m === 'GET' && p === '/api/v1/reels') {
+          listCalls++
+          if (failNextList) throw new ApiError(500, 'err', 'Could not open editor.', 'Try again.')
+          if (releaseList) await new Promise<void>((r) => (releaseList = r))
+          return {
+            ffmpeg_ready: true,
+            speech_ready: true,
+            essentials_ready: true,
+            reels: reelsList,
+          }
+        }
+        if (m === 'POST' && p === '/api/v1/reels') {
+          createCalls++
+          return { id: 'reel-created', exported: null }
+        }
+        return {}
+      }),
+      clipFileUrl: () => '',
+    }
+    useLive.setState({ conn: { client } as never, remote: null as never })
+    host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    const api = clipsApi(client as never)
+    const renderDlg = (ffmpegReady = true) =>
+      act(async () =>
+        root!.render(
+          <ClipDialog
+            api={api}
+            clip={clip}
+            id={clip.id}
+            ffmpegReady={ffmpegReady}
+            youtubeConnected={false}
+            jobs={[]}
+            onJobStarted={() => {}}
+            onChanged={() => {}}
+            onRenamed={() => {}}
+            onClose={onClose}
+            onDeleted={() => {}}
+          />,
+        ),
+      )
+
+    // Without FFmpeg: disabled with plain reason as title
+    await renderDlg(false)
+    const disabledBtn = buttonByText('Open in editor') as HTMLButtonElement
+    expect(disabledBtn.disabled).toBe(true)
+    expect(disabledBtn.title).toMatch(/FFmpeg/i)
+
+    // With FFmpeg and existing exported reel: double click triggers only once, navigates without create
+    await renderDlg(true)
+    releaseList = () => {}
+    let resolveGate!: () => void
+    const gate = new Promise<void>((r) => (resolveGate = r))
+    const origReq = client.request
+    client.request = vi.fn(async (m: string, p: string) => {
+      if (m === 'GET' && p === '/api/v1/reels' && releaseList) {
+        listCalls++
+        await gate
+        return { ffmpeg_ready: true, speech_ready: true, essentials_ready: true, reels: reelsList }
+      }
+      return origReq(m, p)
+    })
+    const btn = buttonByText('Open in editor') as HTMLButtonElement
+    await act(async () => {
+      btn.click()
+      btn.click()
+    })
+    expect(btn.getAttribute('aria-busy')).toBe('true')
+    await act(async () => resolveGate())
+    await settle()
+    expect(listCalls).toBe(1)
+    expect(createCalls).toBe(0)
+    expect(location.hash).toBe('#/reels/reel-exported')
+    expect(onClose).toHaveBeenCalledTimes(1)
+
+    // No exported reel -> creates one and navigates
+    releaseList = null
+    client.request = origReq
+    reelsList = []
+    onClose.mockClear()
+    location.hash = '#/studio/clips'
+    await click(buttonByText('Open in editor'))
+    await settle()
+    expect(createCalls).toBe(1)
+    expect(location.hash).toBe('#/reels/reel-created')
+    expect(onClose).toHaveBeenCalledTimes(1)
+
+    // Error shown in place in plain words without closing
+    onClose.mockClear()
+    failNextList = true
+    await click(buttonByText('Open in editor'))
+    await settle()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(q('[role="alert"]')?.textContent).toContain('Could not open editor.')
+  })
+
+  it('keeps typed trim working when video cannot play, and filmstrip degrades to plain grey when unreadable', async () => {
+    const origCreate = document.createElement.bind(document)
+    const createdVideos: HTMLVideoElement[] = []
+    vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
+      const el = origCreate(tag)
+      if (tag === 'video') {
+        const v = el as HTMLVideoElement
+        createdVideos.push(v)
+        v.pause = vi.fn()
+        v.load = vi.fn()
+      }
+      return el
+    }) as typeof document.createElement)
+
+    await mountWith(
+      stub(async (m, p) => {
+        if (p.endsWith('/captions') && m === 'GET') return { cues }
+        return { duration_ms: 15_000, width: 1920, height: 1080, has_audio: true, has_video: true }
+      }),
+    )
+    // Re-mount with a non-empty clipFileUrl so hidden filmstrip runs
+    await act(async () => root!.unmount())
+    const clientWithFile = {
+      request: vi.fn(async (m: string, p: string, b?: unknown) => {
+        if (p.includes('/jobs')) return { jobs: [] }
+        if (p === '/api/v1/clips')
+          return { folder: '/x', ffmpeg_ready: true, youtube_connected: true, clips: [clip] }
+        if (p.endsWith('/thumbnail')) return { image: 'data:image/svg+xml;utf8,x' }
+        if (p.endsWith('/captions')) return { cues }
+        if (m === 'POST' && p.endsWith('/trim'))
+          return {
+            id: 'j-trim',
+            kind: 'trim',
+            label: 'Trim A',
+            state: 'queued',
+            progress: 0,
+            started: 1,
+            ...(b ? {} : {}),
+          }
+        return { duration_ms: 15_000, width: 1920, height: 1080, has_audio: true, has_video: true }
+      }),
+      clipFileUrl: () => '/api/v1/clips/A.mp4/file',
+    }
+    await mountWith(clientWithFile)
+    await settle()
+    await click(openBtn('A'))
+    await settle()
+
+    const mainVideo = q<HTMLVideoElement>('video[aria-label="Preview of A"]')!
+    const helperVideo = createdVideos.find((v) => !v.isConnected)
+    await act(async () => {
+      mainVideo.dispatchEvent(new Event('error'))
+      helperVideo?.dispatchEvent(new Event('error'))
+    })
+    await settle()
+    expect(text()).toContain("This clip can't be played here")
+    expect(document.querySelectorAll('[data-trim-strip] img').length).toBe(0)
+
+    const startInput = q<HTMLInputElement>('input[aria-label="Start"]')!
+    const endInput = q<HTMLInputElement>('input[aria-label="End"]')!
+    await type(startInput, '2')
+    await blur(startInput)
+    await type(endInput, '10')
+    await blur(endInput)
+    expect(q('[data-trim-length]')?.textContent).toBe('0:08')
+    await click(buttonByText('Save trimmed'))
+    await settle()
+    expect(q('dialog[open]')).toBeNull()
+    vi.restoreAllMocks()
+  })
+
+  it('uses Design A responsive CSS: 1080px + 380px sidebar, <760px order & 44px targets & 300px video, reduced motion, no em dashes', async () => {
+    await mountDemo()
+    await settle()
+    await click(openBtn('Boss fight'))
+    await settle()
+    // No em dashes anywhere in the dialog text
+    expect(q('dialog[open]')?.textContent).not.toMatch(/[\u2014]/)
+    // Tab keyboard navigation (ArrowRight moves to YouTube, ArrowLeft back to Captions)
+    const capTab = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
+      (b) => b.textContent?.trim() === 'Captions',
+    )!
+    await act(async () => {
+      capTab.focus()
+      capTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    })
+    expect(q('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe('YouTube')
+
+    const css = fs.readFileSync(path.join(__dirname, 'clip-dialog.css'), 'utf8')
+    // On a phone the video's box must not be a size container: it would fold to nothing and the
+    // video would hide behind the trim strip.
+    expect(css).toMatch(/max-width: 760px[\s\S]*\.cw-stg-inner \{\s*container-type: normal;/)
+    expect(css).toMatch(/1080px/)
+    expect(css).toMatch(/380px/)
+    expect(css).toMatch(/max-width:\s*760px/)
+    expect(css).toMatch(/max-height:\s*300px/)
+    expect(css).toMatch(/44px/)
+    expect(css).toMatch(/prefers-reduced-motion:\s*reduce/)
   })
 
   it('still offers rename and the Trash when the clip cannot be read', async () => {
@@ -663,12 +1618,12 @@ describe('the open clip', () => {
     await settle()
     await click(openBtn('A'))
     await settle()
-    expect(q('[data-section="trim"] [role="alert"]')?.textContent).toContain(
+    expect(q('[data-trim-footer] [role="alert"]')?.textContent).toContain(
       "isn't a video ffmpeg can read",
     )
+    expect(byLabel<HTMLInputElement>('Name')).not.toBeNull()
     await choose('Details')
     expect(buttonByText('Move to Trash')).not.toBeNull()
-    expect(buttonByText('Rename')).not.toBeNull()
   })
 
   it('does not lose words typed while a save is on its way', async () => {
@@ -697,6 +1652,81 @@ describe('the open clip', () => {
     await settle()
     expect(byLabel<HTMLTextAreaElement>('Caption 1 words')?.value).toBe('First version, and more')
     expect(buttonByText('Save captions')?.disabled).toBe(false) // the newer words are still unsaved
+  })
+
+  it('gives the video element the clip thumbnail as its poster without remounting or shifting layout', async () => {
+    let releaseThumb!: (v: { image: string }) => void
+    const pendingClient = {
+      request: vi.fn(async (_m: string, p: string) => {
+        if (p.endsWith('/captions')) return { cues: [] }
+        if (p.endsWith('/thumbnail')) {
+          return await new Promise<{ image: string }>((r) => (releaseThumb = r))
+        }
+        return { duration_ms: 5000, width: 1920, height: 1080, has_audio: true, has_video: true }
+      }),
+      clipFileUrl: () => '/api/v1/clips/A.mp4/file',
+    }
+    useLive.setState({ conn: { client: pendingClient } as never, remote: null as never })
+    host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    const api = clipsApi(pendingClient as never)
+
+    await act(async () =>
+      root!.render(
+        <ClipDialog
+          api={api}
+          clip={clip}
+          id={clip.id}
+          ffmpegReady
+          youtubeConnected={false}
+          jobs={[]}
+          onJobStarted={() => {}}
+          onChanged={() => {}}
+          onRenamed={() => {}}
+          onClose={() => {}}
+          onDeleted={() => {}}
+        />,
+      ),
+    )
+    await settle()
+
+    const videoBefore = q<HTMLVideoElement>('video[aria-label="Preview of A"]')!
+    expect(videoBefore).not.toBeNull()
+    expect(videoBefore.getAttribute('poster')).toBeNull()
+    const stageWrap = videoBefore.parentElement!
+    expect(stageWrap.style.getPropertyValue('--cw-ar')).toBe(String(1920 / 1080))
+    const classBefore = videoBefore.className
+
+    await act(async () => releaseThumb({ image: 'data:image/svg+xml;utf8,poster-a' }))
+    await settle()
+
+    const videoAfter = q<HTMLVideoElement>('video[aria-label="Preview of A"]')!
+    expect(videoAfter).toBe(videoBefore)
+    expect(videoAfter.getAttribute('poster')).toBe('data:image/svg+xml;utf8,poster-a')
+    expect(videoAfter.className).toBe(classBefore)
+
+    // Without FFmpeg, no poster attribute is added
+    await act(async () =>
+      root!.render(
+        <ClipDialog
+          api={api}
+          clip={clip}
+          id={clip.id}
+          ffmpegReady={false}
+          youtubeConnected={false}
+          jobs={[]}
+          onJobStarted={() => {}}
+          onChanged={() => {}}
+          onRenamed={() => {}}
+          onClose={() => {}}
+          onDeleted={() => {}}
+        />,
+      ),
+    )
+    await settle()
+    expect(
+      q<HTMLVideoElement>('video[aria-label="Preview of A"]')!.getAttribute('poster'),
+    ).toBeNull()
   })
 })
 

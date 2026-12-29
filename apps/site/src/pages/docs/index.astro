@@ -1,0 +1,323 @@
+---
+// The documentation start page: every feature as a link, and a box that narrows the list.
+import Base from '../../layouts/Base.astro'
+import Breadcrumbs from '../../components/Breadcrumbs.astro'
+import Icon from '../../components/Icon.astro'
+import { PAGES } from '../../data/pages'
+import { SITE } from '../../data/company'
+import { webPage } from '../../data/schema'
+import { DOCS } from '../../data/docs'
+import { plain } from '../../lib/doc'
+
+const page = PAGES.docs
+const areas = DOCS.map((d) => ({
+  id: d.slug,
+  icon: d.icon,
+  title: PAGES[d.page].crumb,
+  href: PAGES[d.page].path,
+  blurb: d.blurb,
+  topics: d.doc.sections.map((s) => ({
+    href: `${PAGES[d.page].path}#${s.id}`,
+    title: s.title,
+    text: plain(s.paras?.[0] ?? ''),
+    // Everything on the topic, so a search also finds an option's name.
+    words: plain(
+      [
+        s.title,
+        ...(s.paras ?? []),
+        ...(s.steps ?? []).flatMap((x) => [x.t, x.d]),
+        ...(s.bullets ?? []),
+        ...(s.table?.rows.flat() ?? []),
+        ...(s.after ?? []),
+        s.note ?? '',
+      ].join(' '),
+    ).toLowerCase(),
+  })),
+}))
+const more = [
+  { page: PAGES.start, icon: 'rocket-launch', text: 'From install to your first alert.' },
+  { page: PAGES.guides, icon: 'signpost', text: 'Step by step, one job at a time.' },
+  { page: PAGES.api, icon: 'code', text: 'For scripts, buttons and your own tools.' },
+  { page: PAGES.storeSubmit, icon: 'package', text: 'Share a theme you made.' },
+]
+const itemList = {
+  '@context': 'https://schema.org',
+  '@type': 'ItemList',
+  name: 'Ferrocast documentation',
+  itemListElement: areas.map((a, i) => ({
+    '@type': 'ListItem',
+    position: i + 1,
+    name: a.title,
+    url: new URL(a.href, SITE.url).href,
+  })),
+}
+---
+
+<Base
+  page={page}
+  schema={[webPage(page.title, new URL(page.path, SITE.url).href, page.description), itemList]}
+>
+  <section class="head">
+    <div class="container head-inner">
+      <Breadcrumbs page={page} />
+      <h1 class="display-2">Every feature, explained.</h1>
+      <search class="find">
+        <label for="q" class="sr-only">
+          Search the docs
+        </label>
+        <Icon name="magnifying-glass" size={20} weight="bold" />
+        <input id="q" type="search" placeholder="Search" autocomplete="off" spellcheck="false" />
+      </search>
+      <p class="sr-only" id="found" role="status"></p>
+    </div>
+  </section>
+
+  <div class="container body">
+    <nav class="side" aria-label="Areas">
+      {areas.map((a) => (
+        <a href={`#${a.id}`}>
+          <Icon name={a.icon} size={18} />
+          {a.title}
+        </a>
+      ))}
+    </nav>
+
+    <div class="areas" id="areas">
+      {areas.map((a) => (
+        <section class="area" id={a.id} aria-labelledby={`${a.id}-h`}>
+          <h2 id={`${a.id}-h`}>
+            <a href={a.href}>{a.title}</a>
+          </h2>
+          <p class="blurb">{a.blurb}</p>
+          <ul>
+            {a.topics.map((t) => (
+              <li data-words={t.words}>
+                <a href={t.href}>
+                  <b>{t.title}</b>
+                  <span>{t.text}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      <p class="none" id="none" hidden>
+        Nothing found.
+      </p>
+
+      <section class="area" id="more" aria-labelledby="more-h">
+        <h2 id="more-h">More</h2>
+        <ul>
+          {more.map((m) => (
+            <li>
+              <a href={m.page.path}>
+                <b>{m.page.crumb}</b>
+                <span>{m.text}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  </div>
+</Base>
+
+<script>
+  const input = document.querySelector<HTMLInputElement>('#q')
+  const areas = [...document.querySelectorAll<HTMLElement>('.area:not(#more)')]
+  const sideLink = (area: HTMLElement) =>
+    document.querySelector<HTMLElement>(`.side a[href="#${area.id}"]`)
+  const none = document.querySelector<HTMLElement>('#none')
+  const found = document.querySelector<HTMLElement>('#found')
+  const more = document.querySelector<HTMLElement>('#more')
+
+  function find() {
+    const words = (input?.value ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+    let total = 0
+    for (const area of areas) {
+      let here = 0
+      for (const li of area.querySelectorAll<HTMLElement>('li')) {
+        const text = li.dataset.words ?? ''
+        const hit = words.every((w) => text.includes(w))
+        li.hidden = !hit
+        if (hit) here++
+      }
+      area.hidden = here === 0
+      const link = sideLink(area)
+      if (link) link.hidden = here === 0
+      total += here
+    }
+    const searching = words.length > 0
+    if (none) none.hidden = total > 0
+    if (more) more.hidden = searching
+    if (found) found.textContent = searching ? `${total} found` : ''
+    const url = new URL(location.href)
+    if (searching) url.searchParams.set('q', input?.value.trim() ?? '')
+    else url.searchParams.delete('q')
+    history.replaceState(null, '', url)
+  }
+
+  if (input) {
+    input.value = new URLSearchParams(location.search).get('q') ?? input.value
+    if (input.value) find()
+    input.addEventListener('input', find)
+    document.addEventListener('keydown', (e) => {
+      const el = e.target as HTMLElement | null
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || el?.closest('input, textarea, select')) return
+      e.preventDefault()
+      input.focus()
+    })
+  }
+</script>
+
+<style>
+  .head {
+    padding-block: 40px 24px;
+  }
+  .head-inner {
+    display: grid;
+    gap: 20px;
+  }
+  .find {
+    position: relative;
+    display: block;
+    max-width: 560px;
+  }
+  .find :global(svg) {
+    position: absolute;
+    left: 16px;
+    top: 50%;
+    translate: 0 -50%;
+    color: var(--fc-text-3);
+    pointer-events: none;
+  }
+  .find input {
+    width: 100%;
+    height: 52px;
+    padding: 0 16px 0 46px;
+    border: 1px solid var(--fc-line-strong);
+    border-radius: var(--fc-radius-control);
+    background: var(--fc-surface-1);
+    color: var(--fc-text);
+    font: inherit;
+    font-size: 1.0625rem;
+  }
+  .find input::placeholder {
+    color: var(--fc-text-3);
+  }
+  .body {
+    display: grid;
+    gap: 32px;
+    padding-bottom: 96px;
+  }
+  .side {
+    display: none;
+  }
+  .areas {
+    display: grid;
+    gap: 56px;
+    min-width: 0;
+    align-content: start;
+  }
+  .area {
+    scroll-margin-top: 88px;
+  }
+  .side a[hidden],
+  .area[hidden],
+  .area li[hidden] {
+    display: none;
+  }
+  .area h2 {
+    font-size: 1.5rem;
+    margin: 0;
+  }
+  .area h2 a {
+    color: var(--fc-text);
+    text-decoration: none;
+  }
+  .blurb {
+    margin: 6px 0 0;
+    color: var(--fc-text-2);
+  }
+  .area ul {
+    list-style: none;
+    margin: 20px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 4px 24px;
+  }
+  .area li {
+    margin: 0;
+  }
+  .area li a {
+    display: grid;
+    gap: 4px;
+    height: 100%;
+    align-content: start;
+    padding: 12px;
+    margin-inline: -12px;
+    border-radius: var(--fc-radius-control);
+    color: var(--fc-text-2);
+    text-decoration: none;
+  }
+  .area li b {
+    color: var(--fc-text);
+    font-weight: 650;
+  }
+  .area li span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    font-size: var(--fc-body-s);
+  }
+  .none {
+    margin: 0;
+    color: var(--fc-text-2);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .area li a:hover {
+      background: var(--fc-surface-2);
+    }
+    .area h2 a:hover {
+      text-decoration: underline;
+    }
+    .side a:hover {
+      color: var(--fc-text);
+      background: var(--fc-surface-2);
+    }
+  }
+  @media (min-width: 720px) {
+    .area ul {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1024px) {
+    .head {
+      padding-block: 72px 40px;
+    }
+    .body {
+      grid-template-columns: 220px minmax(0, 1fr);
+      gap: 64px;
+    }
+    .side {
+      position: sticky;
+      top: 96px;
+      align-self: start;
+      display: grid;
+      gap: 2px;
+      margin-left: -10px;
+    }
+    .side a {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: var(--fc-radius-control);
+      color: var(--fc-text-2);
+      text-decoration: none;
+      font-size: var(--fc-body-s);
+    }
+  }
+</style>

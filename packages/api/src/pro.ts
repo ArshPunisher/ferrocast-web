@@ -18,6 +18,12 @@ export interface ProFeatures {
   weekly_email: boolean
   /** The tip page on the streamer's own subdomain (Cloudflare for SaaS on the relay). */
   tip_domain: boolean
+  /** Paid menu items on the tip page and the viewer request inbox. */
+  tip_menu: boolean
+  /** A friend runs the show from a browser (producer-seat.ts). */
+  producer_seat: boolean
+  /** The Creator Page sections on the tip link. */
+  creator_page: boolean
   /** Smart moderation, smart replies and the written recap (a free-tier model is set up). */
   smart: boolean
 }
@@ -33,6 +39,9 @@ export const NO_PRO_FEATURES: ProFeatures = {
   history: false,
   weekly_email: false,
   tip_domain: false,
+  tip_menu: false,
+  producer_seat: false,
+  creator_page: false,
   smart: false,
 }
 
@@ -106,7 +115,10 @@ export function proPanelState(
   feature?: ProFeature,
 ): 'hidden' | 'locked' | 'open' {
   if (!p) return 'hidden'
-  if (feature && !p.features[feature]) return 'hidden'
+  // An answer without `features` (an older engine, a cut reply) hides the extra: a missing Pro
+  // feature must never take the screen around it down.
+  const has = p.features as ProFeatures | undefined
+  if (feature && !has?.[feature]) return 'hidden'
   if (p.active) return 'open'
   return p.sales_open ? 'locked' : 'hidden'
 }

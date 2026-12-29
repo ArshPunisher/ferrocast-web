@@ -2,7 +2,7 @@
 // page (streamlabs.com/desktop-app) is for PC and Mac, its system requirements list Windows and
 // macOS, and the README of github.com/streamlabs/desktop says it supports only macOS and
 // 64-bit Windows. Ferrocast facts: the files in the v4.1.1 GitHub release (AppImage, .deb and
-// .rpm, all x86_64), the Linux capture code in the engine (X11 screens, Video4Linux cameras,
+// .rpm, all x86_64), the Linux capture code in the engine (X11 screens, Wayland's screen picker, Video4Linux cameras,
 // PulseAudio or PipeWire sound, a v4l2loopback virtual camera) and the package metadata.
 
 import type { DocPage } from '../lib/doc'
@@ -74,7 +74,7 @@ export const LINUX: DocPage = {
       title: 'What works on Linux',
       bullets: [
         'The Studio: scenes, sources, filters and Studio Mode.',
-        'Screen capture of your displays through X11, cameras through Video4Linux, and your mic and desktop sound through PulseAudio (or PipeWire’s PulseAudio service).',
+        'Screen capture. On X11 you pick a display. On Wayland your desktop’s own picker lets you share a screen or a window. Cameras through Video4Linux, and your mic and desktop sound through PulseAudio (or PipeWire’s PulseAudio service).',
         'Video files, multistream, wide and upright output together, alerts, merged chat, the bot and moderation.',
         'A virtual camera, through v4l2loopback, a kernel module that Linux does not ship by default. Install it first: `sudo apt install v4l2loopback-dkms` on Debian and Ubuntu, or `sudo dnf install akmod-v4l2loopback` on Fedora after you enable RPM Fusion free (the plain `v4l2loopback` name is not in Fedora). Other systems: see the [v4l2loopback README](https://github.com/v4l2loopback/v4l2loopback). With Secure Boot on, the module may also need signing. Then turn it on once with `sudo modprobe v4l2loopback exclusive_caps=1 card_label="Ferrocast Camera"`.',
         'Sign-in tokens kept in your system keyring, never in exports or logs.',
@@ -90,8 +90,8 @@ export const LINUX: DocPage = {
         'Linux is the youngest of the three systems, and we would rather tell you the limits now:',
       ],
       bullets: [
-        '**Wayland screen capture.** Capture uses X11. On Wayland it sees only the apps that run through XWayland. OBS Studio has a PipeWire capture plugin and is the better choice if you capture a native Wayland desktop.',
-        '**One window on its own.** Linux captures a whole display. Windows are not listed yet.',
+        '**An extra plugin on Wayland.** Screen sharing needs GStreamer’s PipeWire plugin: install `gstreamer1.0-tools` and `gstreamer1.0-pipewire` on Debian and Ubuntu, or `gstreamer1` and `pipewire-gstreamer` on Fedora.',
+        '**One window on X11.** On X11, Ferrocast captures a whole display. Sharing a single window needs Wayland.',
         '**x86_64 only.** The release files are for 64-bit x86. There is no ARM build in them.',
       ],
     },
@@ -111,7 +111,7 @@ export const LINUX: DocPage = {
     },
     {
       q: 'Does it work on Wayland?',
-      a: 'The app runs, but screen capture sees only apps that run through XWayland. Cameras and sound do not depend on the display server.',
+      a: 'Yes. When you add a screen or window, your desktop asks which one to share. It needs GStreamer’s PipeWire plugin. Cameras and sound work the same as on X11.',
     },
   ],
   related: [

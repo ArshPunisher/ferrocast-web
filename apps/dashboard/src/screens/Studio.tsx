@@ -2,8 +2,8 @@
 // "Studio" and "Go live everywhere").
 
 import { useState, type ReactNode } from 'react'
-import { Calendar } from '@phosphor-icons/react'
-import { Segmented } from '@ferrocast/ui'
+import { Calendar, FilmSlate } from '@phosphor-icons/react'
+import { Button, Segmented } from '@ferrocast/ui'
 import { PageHeader } from '../components/Panel'
 import { useStudio } from '../components/studio/common'
 import { BarSlot } from '../components/studio/desk/common'
@@ -233,7 +233,17 @@ export function Studio({ section: asked = 'golive' }: { section?: StudioSection 
             Clips are files on your PC. Open the dashboard on the PC to use them.
           </p>
         ) : (
-          <ClipsTab />
+          <div className="flex flex-col gap-4">
+            <Button
+              variant="primary"
+              className="self-end"
+              icon={<FilmSlate size={18} aria-hidden />}
+              onClick={() => go({ name: 'reels' })}
+            >
+              Make reels
+            </Button>
+            <ClipsTab />
+          </div>
         ))}
       {section === 'schedule' && (
         <div className="max-w-3xl">

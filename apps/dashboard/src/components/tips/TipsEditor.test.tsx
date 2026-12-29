@@ -228,14 +228,16 @@ describe('Tips editor (Design B)', () => {
     await waitFor(() => !!m!.host.querySelector('[data-testid="tip-preview"]'), 'preview')
 
     // Reject saveTips while slow so user can switch to Ways to pay before it fails.
+    let fail!: () => void
     m.client.saveTips = () =>
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Handle is taken.')), 25))
+      new Promise((_, reject) => (fail = () => reject(new Error('Handle is taken.'))))
 
     await type(field(m.host, 'Name viewers see'), 'NovaPlays Updated')
     await click(button(m.host.querySelector('#tip-page')!, 'Save changes'))
     await click(m.host.querySelector('[data-edit="pay"]')!)
     expect(m.host.querySelector('#tip-page')!.className).toContain('hidden')
 
+    fail()
     await waitFor(() => !m!.host.querySelector('#tip-page')!.className.includes('hidden'), 'reopen')
     expect(m.host.querySelector('#tip-page')!.textContent).toContain('Something went wrong.')
   })

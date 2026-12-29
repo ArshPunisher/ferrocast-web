@@ -2,6 +2,8 @@
 // batches every ~80 ms so a hype moment doesn't re-render the app hundreds of times (R-54).
 
 import type { LiveFrame } from './types'
+import { isSponsorsView } from './sponsors'
+import { isStreamReportsFrameData } from './stream-reports'
 import {
   ReconnectingSocket,
   type ConnectionState,
@@ -42,6 +44,15 @@ const LIVE_TYPES = new Set([
   'live_alert',
   // Creator links & resolved overlay link/schedule values.
   'links',
+  // Paid menu open request count.
+  'tip_requests',
+  // Producer Seat: who is in it, and what they want the streamer to know.
+  'producer_seat',
+  'producer_cue',
+  // Sponsor Desk: scheduled overlays and session counts.
+  'sponsors',
+  // Stream reports: prompt becomes due after a first stream ends.
+  'stream_reports',
 ])
 
 const UPDATE_PHASES = new Set(['idle', 'downloading', 'installing', 'ready', 'failed'])
@@ -137,6 +148,31 @@ export function parseLiveFrame(raw: unknown): LiveFrame | null {
     if (typeof r !== 'object' || r === null || Array.isArray(r)) return null
     if (!Array.isArray(r.socials) || !Array.isArray(r.custom)) return null
   }
+  if (f.type === 'tip_requests') {
+    if (typeof d.open_count !== 'number' || !Number.isInteger(d.open_count) || d.open_count < 0)
+      return null
+  }
+  if (f.type === 'producer_seat') {
+    const p = d.private as Record<string, unknown> | null | undefined
+    if (typeof p !== 'object' || p === null) return null
+    const names = (v: unknown) => Array.isArray(v) && v.every((n) => typeof n === 'string')
+    if (!names(p.scenes) || !names(p.sounds)) return null
+    const person = d.person as Record<string, unknown> | null
+    if (
+      person !== null &&
+      (typeof person?.name !== 'string' ||
+        typeof person.joined_at !== 'number' ||
+        typeof person.watching !== 'boolean')
+    )
+      return null
+    const link = d.link as Record<string, unknown> | null
+    if (link !== null && (typeof link?.url !== 'string' || typeof link.expires_at !== 'number'))
+      return null
+  }
+  if (f.type === 'producer_cue' && (typeof d.cue !== 'string' || typeof d.at !== 'number'))
+    return null
+  if (f.type === 'sponsors' && !isSponsorsView(d)) return null
+  if (f.type === 'stream_reports' && !isStreamReportsFrameData(d)) return null
   return f as LiveFrame
 }
 

@@ -428,7 +428,7 @@ export const TIPS: TipSettings = {
   page_url: `${DEMO_TIP_HOST}/novaplays`,
   webhooks: tipWebhooks(),
   razorpay: {
-    page_url: 'https://razorpay.me/@novaplays',
+    page_url: 'https://pages.razorpay.com/novaplays',
     page_id: null,
     test_mode: false,
     has_secret: true,

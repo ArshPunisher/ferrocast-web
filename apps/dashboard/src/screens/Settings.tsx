@@ -10,19 +10,23 @@ import {
 import {
   ArrowClockwise,
   ArrowSquareIn,
+  CaretDown,
   CaretLeft,
+  CaretRight,
   DownloadSimple,
   MagnifyingGlass,
   UploadSimple,
 } from '@phosphor-icons/react'
 import {
   describeError,
+  streamReportsApi,
   type Backup,
   type ObsState,
   type PairLink,
   type PackImportReport,
   type CrashReportsSetting,
   type Settings as SettingsData,
+  type StreamReportsDecision,
   type TtsSettings,
 } from '@ferrocast/api'
 import {
@@ -35,6 +39,7 @@ import {
   Segmented,
   Select,
   Skeleton,
+  Switch,
   copyText,
   cx,
   toast,
@@ -59,6 +64,7 @@ import {
 } from '../lib/settings-nav'
 import { AppearanceGroups } from '../components/appearance-settings'
 import { MyLinksCard } from '../components/my-links'
+import { StreamReportView } from '../components/stream-report-view'
 import { YoutubePrivacyGroup } from '../components/youtube-privacy'
 import { stateCopy } from '../components/StatusStrip'
 import { THEME_EVENT } from '../components/Shell'
@@ -90,7 +96,9 @@ import { PluginsSettings } from '../components/plugins-settings'
 import { SupportReportSection } from '../components/support-report'
 import { ApiKeysSection } from '../components/api-keys'
 import { useLive } from '../lib/store'
+import { isCloud } from '../lib/boot'
 import { CRASH_REPORTS_EVENT } from '../lib/crash-prompt'
+import { STREAM_REPORTS_EVENT, reportsUnavailable } from '../lib/stream-report-prompt'
 import { useWidePage } from '../lib/wide'
 import { OWNER_HIDDEN_SETTINGS } from '@ferrocast/api'
 
@@ -493,7 +501,7 @@ function Tts({ currency }: { currency?: string | undefined }) {
                       hint={
                         (currency ?? t.currency)
                           ? `In ${currency ?? t.currency} (set in Going live).`
-                          : 'In your main currency (Appearance).'
+                          : 'In your main currency (Going live).'
                       }
                     >
                       {(p) => (
@@ -946,7 +954,175 @@ function Privacy({
           }
         />
       </Group>
+      <StreamReportsGroup />
     </Section>
+  )
+}
+
+function StreamReportsGroup() {
+  const client = useClient()
+  const conn = useLive((s) => s.conn)
+  const remote = useLive((s) => s.remote)
+  const streamReportsFrames = useLive((s) => s.streamReportsFrames)
+  const enabled =
+    !remote &&
+    !isCloud(conn) &&
+    client.may('GET', '/api/v1/stream-reports') &&
+    client.may('PUT', '/api/v1/stream-reports/choice')
+  const res = useResource((c) => streamReportsApi(c).get(), [enabled, streamReportsFrames], {
+    enabled,
+  })
+  const switchId = useId()
+  const previewId = useId()
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
+  const [saveError, setSaveError] = useState<{
+    choice: StreamReportsDecision
+    message: string
+    hint: string | null
+  } | null>(null)
+
+  const reload = res.reload
+  useEffect(() => {
+    if (!enabled) return
+    window.addEventListener(STREAM_REPORTS_EVENT, reload)
+    return () => window.removeEventListener(STREAM_REPORTS_EVENT, reload)
+  }, [enabled, reload])
+
+  if (!enabled) return null
+  if (reportsUnavailable(res.error)) return null
+
+  if (res.error && !res.data) {
+    return (
+      <Group title="Stream reports">
+        <LoadError error={res.error} onRetry={res.reload} />
+      </Group>
+    )
+  }
+
+  const data = res.data
+  if (!data) {
+    return (
+      <Group title="Stream reports">
+        <Row
+          label="Share how streams run"
+          control={<Skeleton className="h-6 w-11 rounded-full" />}
+        />
+      </Group>
+    )
+  }
+
+  const saveChoice = async (decision: StreamReportsDecision) => {
+    if (savingRef.current) return
+    savingRef.current = true
+    setSaving(true)
+    setSaveError(null)
+    try {
+      const updated = await streamReportsApi(client).setChoice(decision, null)
+      res.set(updated)
+      // A read that began before this save must not put the old choice back.
+      res.reload()
+      if (updated.report === null) setPreviewOpen(false)
+    } catch (e) {
+      const d = describeError(e)
+      setSaveError({ choice: decision, message: d.message, hint: d.hint })
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
+  }
+
+  const on = data.choice === 'on'
+  const hasExtra = data.report !== null || saveError !== null
+
+  return (
+    <Group title="Stream reports">
+      <Row
+        label={
+          <span className="inline-flex items-center gap-1">
+            <label htmlFor={switchId} className="cursor-pointer">
+              Share how streams run
+            </label>
+            <InfoTip label="About stream reports">
+              One small report after each stream: app version, computer type, stream length,
+              platforms, dropped frames, reconnects, how hard your computer worked and error codes.
+              Never your name, channel, title, chat or stream keys. Reports are kept for 90 days.
+              Switching this off deletes the ones you sent.
+            </InfoTip>
+          </span>
+        }
+        control={
+          <>
+            {data.forgetting && (
+              <span role="status" className="text-[13.5px] font-medium text-text-3">
+                Deleting sent reports
+              </span>
+            )}
+            <Switch
+              id={switchId}
+              hideLabel
+              label="Share how streams run"
+              checked={on}
+              disabled={saving}
+              onChange={(next) => void saveChoice(next ? 'on' : 'off')}
+            />
+          </>
+        }
+        className={hasExtra ? '[&>:last-child]:min-w-0 [&>:last-child]:basis-full' : undefined}
+      >
+        {hasExtra && (
+          <div className="flex flex-col items-start gap-2">
+            {data.report && (
+              <>
+                <button
+                  type="button"
+                  aria-expanded={previewOpen}
+                  aria-controls={previewId}
+                  onClick={() => setPreviewOpen((o) => !o)}
+                  className="fc-press inline-flex min-h-[32px] items-center gap-1.5 rounded-control px-1.5 py-1 text-[14px] font-semibold text-accent-text hover:underline focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none"
+                >
+                  {previewOpen ? (
+                    <CaretDown size={14} weight="bold" aria-hidden="true" />
+                  ) : (
+                    <CaretRight size={14} weight="bold" aria-hidden="true" />
+                  )}
+                  <span>See what’s sent</span>
+                </button>
+                {previewOpen && (
+                  <StreamReportView
+                    id={previewId}
+                    text={data.report.text}
+                    className="px-1.5 pb-2"
+                  />
+                )}
+              </>
+            )}
+            {saveError && (
+              <div
+                role="alert"
+                className="flex w-full flex-wrap items-center justify-between gap-2 rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-[14px]"
+              >
+                <div className="min-w-0">
+                  <p className="m-0 font-semibold text-text">
+                    Couldn’t save your choice. {saveError.message}
+                  </p>
+                  {saveError.hint && <p className="m-0 mt-0.5 text-text-2">{saveError.hint}</p>}
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={saving}
+                  onClick={() => void saveChoice(saveError.choice)}
+                >
+                  Try again
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </Row>
+    </Group>
   )
 }
 

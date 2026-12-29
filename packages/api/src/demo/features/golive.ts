@@ -481,7 +481,7 @@ export class DemoGoLive {
 
   private blocked(d: DestinationConfig): string | null {
     if (d.kind === 'custom') return null
-    return this.account(d.kind) ? null : `Connect ${LABELS[d.kind]} in Settings, Accounts first.`
+    return this.account(d.kind) ? null : `Connect ${LABELS[d.kind]} in Settings, Platforms first.`
   }
 
   private rulesStructured(

@@ -503,7 +503,7 @@ export function SwitcherSettings({
           />
           <Switch
             label="Vertical copy"
-            description="1080×1920 for Shorts, TikTok and Reels, saved beside the clip. The first time, Ferrocast downloads ffmpeg (about 30 MB)."
+            description="1080×1920 for Shorts and Reels, saved beside the clip. The first time, Ferrocast downloads ffmpeg (about 30 MB)."
             checked={c.vertical_clips}
             onChange={(v) => save({ vertical_clips: v })}
           />

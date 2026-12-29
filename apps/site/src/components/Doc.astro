@@ -190,7 +190,7 @@ const toc = [
   }
   .toc ol {
     margin: 0;
-    padding-left: 1.2em;
+    padding-left: 2em;
     display: grid;
     gap: 6px;
     color: var(--fc-text-3);
@@ -214,6 +214,9 @@ const toc = [
       position: sticky;
       top: 96px;
       align-self: start;
+      max-height: calc(100dvh - 120px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
     }
   }
   .article {
@@ -253,7 +256,6 @@ const toc = [
     padding: 14px 16px;
     border-radius: var(--fc-radius-control);
     border: 1px solid var(--fc-line);
-    border-left: 3px solid var(--fc-accent);
     background: var(--fc-surface-1);
     font-size: var(--fc-body-s);
   }

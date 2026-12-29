@@ -132,6 +132,63 @@ const stable = await latestStable()
     </div>
   </section>
 
+  <section id="reels" class="section made" data-chapter="Reels">
+    <div class="container">
+      <h2 class="display-2 made-title reveal">Your stream, cut into reels.</h2>
+      <p class="lede">
+        Ferrocast finds the best moments, makes them upright and writes the captions. Then edit them
+        your way, for free.
+      </p>
+      <a href="/features/#reels" class="made-shot reveal">
+        <img
+          src="/media/features/reels.webp"
+          width="1440"
+          height="900"
+          loading="lazy"
+          decoding="async"
+          alt="The reel editor: an upright video of a game and a face camera, with captions, a title and a timeline"
+        />
+      </a>
+      <div class="made-row">
+        <a href="/features/#sponsors" class="made-sponsor reveal">
+          <img
+            src="/media/features/sponsors.webp"
+            width="1440"
+            height="900"
+            loading="lazy"
+            decoding="async"
+            alt="A sponsor card placed on the stream, with its size and timer settings"
+          />
+          <h3>Sponsors with proof</h3>
+          <p>Show a sponsor on a timer and send them a report of the minutes.</p>
+        </a>
+        <ul class="made-list">
+          <li class="reveal">
+            <a href="/features/#oops">
+              <Icon name="arrow-counter-clockwise" size={26} />
+              <h3>Take it back</h3>
+              <p>With a short delay on, the Oops button stops a mistake before viewers see it.</p>
+            </a>
+          </li>
+          <li class="reveal" style="--i: 1">
+            <a href="/features/#producer">
+              <Icon name="headset" size={26} />
+              <h3>Let a friend run the show</h3>
+              <p>With Pro, they switch scenes and sound from a browser while you play.</p>
+            </a>
+          </li>
+          <li class="reveal" style="--i: 2">
+            <a href="/features/#paid-menu">
+              <Icon name="list-plus" size={26} />
+              <h3>Sell requests</h3>
+              <p>With Pro, viewers buy a request on your tip page. We take no cut.</p>
+            </a>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
   <section id="moderation" class="section mod" data-chapter="Moderation">
     <div class="container">
       <div class="reveal">
@@ -562,6 +619,70 @@ const stable = await latestStable()
     }
     .mod-points li + li {
       border-left: 1px solid var(--fc-line);
+    }
+  }
+
+  /* what 5.0 added: one big real screen, then a sponsor picture beside three short links */
+  .made-title {
+    max-width: 18ch;
+    margin-bottom: 14px;
+  }
+  .made-shot,
+  .made-sponsor img {
+    display: block;
+    overflow: hidden;
+    border: 1px solid var(--fc-line-strong);
+    border-radius: var(--fc-radius-panel);
+  }
+  .made-shot {
+    margin-top: 36px;
+  }
+  .made-shot img,
+  .made-sponsor img {
+    width: 100%;
+    height: auto;
+  }
+  .made-row {
+    display: grid;
+    gap: 32px;
+    margin-top: 40px;
+  }
+  .made h3 {
+    font-size: 1.25rem;
+  }
+  .made-row p {
+    margin-top: 6px;
+    color: var(--fc-text-2);
+    font-size: var(--fc-body-s);
+    max-width: 46ch;
+  }
+  .made-row a {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+  }
+  .made-row a:hover h3 {
+    color: var(--fc-accent-text);
+  }
+  .made-sponsor h3 {
+    margin-top: 18px;
+  }
+  .made-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 28px;
+    align-content: space-between;
+  }
+  .made-list :global(svg) {
+    color: var(--fc-accent-text);
+    margin-bottom: 8px;
+  }
+  @media (min-width: 900px) {
+    .made-row {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+      gap: 48px;
     }
   }
 

@@ -53,6 +53,7 @@ import { LiveAlertToasts } from './components/studio/live-alerts'
 import { RemoteGate } from './components/remote'
 import { SafeModeScreen } from './components/safe-mode'
 import { CrashReportPrompt } from './components/crash-report-prompt'
+import { StreamReportPrompt } from './components/stream-report-prompt'
 
 // Home is in the first bundle; other screens load when first opened, and
 // every screen is fetched in the background once the dashboard is idle so
@@ -101,6 +102,7 @@ const Designer = screen(() => import('./screens/Designer').then((m) => m.Designe
 const Store = screen(() => import('./screens/Store').then((m) => m.Store))
 const Import = screen(() => import('./screens/Import').then((m) => m.Import))
 const Studio = screen(() => import('./screens/Studio').then((m) => m.Studio))
+const Reels = screen(() => import('./screens/Reels').then((m) => m.Reels))
 const Settings = screen(() => import('./screens/Settings').then((m) => m.Settings))
 const History = screen(() => import('./screens/History').then((m) => m.History))
 const Plans = screen(() => import('./screens/Plans').then((m) => m.Plans))
@@ -221,7 +223,7 @@ export function App() {
         kind: 'failed',
         error: null,
         message: 'Link this browser to Ferrocast',
-        hint: 'In the Ferrocast app, open Settings → Advanced → “Make a link”, then open that link here. Links work once and last 2 minutes.',
+        hint: 'In the Ferrocast app, open Settings → Other devices → “Make a link”, then open that link here. Links work once and last 2 minutes.',
       })
       return
     }
@@ -482,6 +484,9 @@ export function App() {
     case 'studio':
       screen = <Studio section={shown.section} />
       break
+    case 'reels':
+      screen = <Reels id={shown.id} resources={shown.resources ?? false} />
+      break
     case 'history':
       screen = <History />
       break
@@ -508,6 +513,7 @@ export function App() {
       <StudioGlobal />
       <LiveAlertToasts />
       <CrashReportPrompt />
+      <StreamReportPrompt />
       <Toaster />
     </>
   )

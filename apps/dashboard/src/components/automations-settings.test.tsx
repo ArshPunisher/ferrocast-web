@@ -54,3 +54,15 @@ describe('numbers typed in a rule', () => {
     expect(ruleProblem({ ...base, then: [{ type: 'wait', seconds: 0 }] })).toMatch(/1 second/)
   })
 })
+
+describe('Oops in a rule', () => {
+  const mods = { type: 'chat', text: '!oops', anyone: false } as const
+  const oops: Rule = { ...base, when: mods, then: [{ type: 'oops' }] }
+  it('is only for a chat command for mods, once in 10 seconds or more', () => {
+    expect(ruleProblem(oops)).toBeNull()
+    expect(ruleProblem({ ...oops, when: { ...mods, anyone: true } })).toMatch(/mods only/)
+    expect(ruleProblem({ ...oops, when: { type: 'follow' } })).toMatch(/mods only/)
+    expect(ruleProblem({ ...oops, cooldown_s: 9 })).toMatch(/10 seconds/)
+    expect(ruleProblem({ ...oops, then: [{ type: 'oops' }, { type: 'oops' }] })).toMatch(/once/)
+  })
+})

@@ -29,7 +29,7 @@ test.describe('studio', () => {
     await open(page, 'home')
     await page.getByRole('button', { name: 'Start show' }).click()
     const dialog = page.getByRole('dialog', { name: 'Start show' })
-    await expect(dialog.getByText('Reconnect Kick in Settings, Accounts')).toBeVisible()
+    await expect(dialog.getByText('Reconnect Kick in Settings, Platforms')).toBeVisible()
     await dialog.getByRole('button', { name: 'Start show' }).click()
     await expect(page.getByText('Show started: counting down to the live scene.')).toBeVisible()
     await expect(page.getByRole('link', { name: /Live in \d+:\d\d/ })).toBeVisible()

@@ -108,6 +108,55 @@
   font-size: 34px;
 }
 
+.fc-tip-menu-list {
+  display: grid;
+  gap: 10px;
+}
+
+.fc-tip-menu-item {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: 18px;
+  text-align: left;
+}
+
+.fc-tip-menu-main {
+  min-width: 0;
+  flex: 1 1 150px;
+}
+
+.fc-tip-menu-title {
+  display: block;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.fc-tip-menu-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  margin-left: auto;
+}
+
+.fc-tip-menu-price {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.fc-tip-menu-act {
+  padding: 6px 12px;
+  border-radius: 99px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 @container (max-width: 560px) {
   .fc-tip-wrap {
     width: calc(100% - 22px);
@@ -166,6 +215,10 @@
   .fc-tip-raised {
     font-size: 30px;
   }
+
+  .fc-tip-menu-act:not(.is-off) {
+    display: none;
+  }
 }
 
 /* Inspector panel enter fade when switching sections (disabled under reduced motion). */
@@ -201,6 +254,57 @@
   }
 }
 
+/* Tips sticky header: shell provides the ancestor size container so @container can switch
+   the child grid between wrapped (768..1100px) and 1-row (>=1120px) without squeezing controls. */
+.fc-tips-header-shell {
+  container-type: inline-size;
+  container-name: tips-header;
+}
+
+.fc-tips-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.fc-tips-preview-switch {
+  justify-self: end;
+  flex-shrink: 0;
+}
+
+.fc-tips-header-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+@media (min-width: 640px) {
+  .fc-tips-header-actions {
+    justify-content: flex-end;
+  }
+}
+
+@container tips-header (min-width: 1120px) {
+  .fc-tips-header {
+    grid-template-columns: auto minmax(max-content, 1fr) minmax(0, auto);
+    gap: 1rem;
+  }
+
+  .fc-tips-preview-switch {
+    justify-self: center;
+  }
+
+  .fc-tips-header-actions {
+    grid-column: auto;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+  }
+}
+
 /* Desktop split (>900px) vs bottom sheet (<=900px). */
 .fc-tips-workspace {
   display: grid;
@@ -214,8 +318,8 @@
 
 .fc-tips-inspector {
   position: sticky;
-  top: calc(var(--fc-top, 56px) + 65px);
-  height: calc(100dvh - var(--fc-top, 56px) - 65px - var(--fc-statusbar, 0px));
+  top: calc(var(--fc-top, 56px) + var(--fc-tips-head, 65px));
+  height: calc(100dvh - var(--fc-top, 56px) - var(--fc-tips-head, 65px) - var(--fc-statusbar, 0px));
   transition:
     transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);

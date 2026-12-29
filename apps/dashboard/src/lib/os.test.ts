@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { defaultRecordingsFolder, examplePath, hardwareEncoderName, osOf, shortcut } from './os'
+import {
+  defaultRecordingsFolder,
+  examplePath,
+  onEngineComputer,
+  hardwareEncoderName,
+  osOf,
+  shortcut,
+} from './os'
 
 describe('the computer the dashboard is on', () => {
   it('reads Windows, a Mac and Linux from the user agent', () => {
@@ -20,5 +27,13 @@ describe('the computer the dashboard is on', () => {
     )
     expect(shortcut('Z', true, 'windows')).toBe('Ctrl+Shift+Z')
     expect(shortcut('Z', true, 'mac')).toBe('⇧⌘Z')
+  })
+
+  it('knows when the page is on the engine’s own computer', () => {
+    expect(onEngineComputer(true, 'tauri.localhost')).toBe(true)
+    expect(onEngineComputer(false, '127.0.0.1')).toBe(true)
+    expect(onEngineComputer(false, 'localhost')).toBe(true)
+    expect(onEngineComputer(false, '192.168.1.20')).toBe(false)
+    expect(onEngineComputer(false, 'remote.example.com')).toBe(false)
   })
 })

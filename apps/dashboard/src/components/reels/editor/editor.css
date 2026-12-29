@@ -1,0 +1,177 @@
+/* Ferrocast Reel Editor window shell & layout grid ONLY.
+   Component styles live in chrome.css, stage.css, panels.css, and inspector.css.
+   Uses only --fc-* design tokens from packages/ui/src/styles/tokens.css. */
+
+@font-face {
+  font-family: ReAnton;
+  src: url('../player/fonts/Anton.ttf');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: ReMukta;
+  src: url('../player/fonts/Mukta.ttf');
+  font-display: swap;
+}
+
+@layer base {
+  .re-shell button,
+  .re-shell input,
+  .re-shell select,
+  .re-shell textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  .re-shell button {
+    cursor: pointer;
+    background: none;
+    border: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.re-shell {
+  container: re / inline-size;
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: calc(
+    100dvh - var(--fc-top, 0px) - var(--fc-banners, 0px) - 86px - env(safe-area-inset-bottom)
+  );
+  min-height: 460px;
+  border: 1px solid var(--fc-line);
+  border-radius: var(--fc-radius-panel);
+  overflow: hidden;
+  background: var(--fc-bg);
+  color: var(--fc-text);
+  font-family: var(--fc-font-sans);
+}
+
+@media (min-width: 640px) {
+  .re-shell {
+    height: calc(
+      100dvh - var(--fc-top, 0px) - var(--fc-banners, 0px) - 88px - env(safe-area-inset-bottom)
+    );
+  }
+}
+
+@media (min-width: 1024px) {
+  .re-shell {
+    height: calc(
+      100dvh - var(--fc-top, 0px) - var(--fc-banners, 0px) - 24px - var(--fc-statusbar, 0px)
+    );
+  }
+}
+
+.re-shell input[type='range'] {
+  accent-color: var(--fc-pick);
+}
+
+.re-shell .fc-range::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to right,
+    var(--fc-pick) 0%,
+    var(--fc-pick) var(--fill, 0%),
+    var(--fc-line-strong) var(--fill, 0%),
+    var(--fc-line-strong) 100%
+  );
+}
+
+.re-shell .fc-range::-webkit-slider-thumb {
+  border-color: var(--fc-pick);
+}
+
+.re-shell .fc-range::-moz-range-progress {
+  background: var(--fc-pick);
+}
+
+.re-shell .fc-range::-moz-range-thumb {
+  border-color: var(--fc-pick);
+}
+
+.re-shell :focus-visible {
+  outline: none;
+  box-shadow: var(--fc-focus);
+}
+
+.re-loading-shell,
+.re-error-shell {
+  grid-template-rows: 52px minmax(0, 1fr) 220px;
+}
+
+.re-loading-body,
+.re-loading-bottom {
+  padding: 14px;
+}
+
+.re-error-center {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+/* ------------------------------------------------------------------ Window grid */
+
+.re-workspace {
+  display: grid;
+  grid-template-columns:
+    64px
+    var(--re-left-w, 296px)
+    var(--re-left-split, 6px)
+    minmax(0, 1fr)
+    var(--re-right-split, 6px)
+    var(--re-right-w, 296px);
+  grid-template-rows: minmax(0, 1fr) var(--re-tl-h, 268px);
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+
+.re-bottom {
+  grid-column: var(--re-tl-start, 1) / var(--re-tl-end, 7);
+  grid-row: 2;
+  min-width: 0;
+  min-height: 0;
+  border-top: 1px solid var(--fc-line);
+  background: var(--fc-surface-1);
+}
+
+@media (max-width: 1120px) {
+  .re-workspace {
+    grid-template-columns:
+      64px
+      var(--re-left-w, minmax(220px, 260px))
+      var(--re-left-split, 6px)
+      minmax(0, 1fr)
+      0px
+      0px;
+    grid-template-rows: minmax(0, 1fr) var(--re-tl-h, 236px);
+  }
+}
+
+@media (max-width: 699px) {
+  .re-workspace {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) 192px 64px;
+  }
+
+  .re-bottom {
+    grid-column: 1;
+    grid-row: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .re-shell *,
+  .re-shell *::before,
+  .re-shell *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  :is(.re-anim-tile, .re-title-card):is(:hover, :focus-visible) .re-anim-sample {
+    animation: none !important;
+  }
+}

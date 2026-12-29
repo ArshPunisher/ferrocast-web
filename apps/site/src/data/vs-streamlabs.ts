@@ -51,9 +51,9 @@ export const VS_GROUPS: VsGroup[] = [
         ferrocast: y('Up to 8, with a link. No app for them.'),
       },
       {
-        feature: 'Clips',
+        feature: 'Clips and reels',
         streamlabs: y('Cross Clip. Free clips carry a watermark.'),
-        ferrocast: y('In the app.'),
+        ferrocast: y('In the app, with a reel editor. No watermark.'),
       },
     ],
   },
@@ -111,7 +111,11 @@ export const VS_WINS: { icon: string; title: string; body: string }[] = [
   { icon: 'game-controller', title: 'Xbox and console', body: 'Ultra can stream from a console.' },
   { icon: 'browser', title: 'A browser studio', body: 'Talk Studio runs in a tab.' },
   { icon: 'storefront', title: 'A merch store', body: 'Sell merch from your channel.' },
-  { icon: 'film-slate', title: 'Video and podcast editors', body: 'Edit what you recorded.' },
+  {
+    icon: 'film-slate',
+    title: 'Long video and podcast editors',
+    body: 'Our editor makes reels of up to 3 minutes.',
+  },
   { icon: 'arrows-left-right', title: 'Switch device mid-stream', body: 'Stream Shift, in Ultra.' },
   {
     icon: 'squares-four',

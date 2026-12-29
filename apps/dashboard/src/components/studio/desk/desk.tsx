@@ -60,7 +60,7 @@ import {
 } from '@ferrocast/ui'
 import { LoadError } from '../../Panel'
 import { inDesktopApp } from '../../../lib/external'
-import { os } from '../../../lib/os'
+import { onEngineComputer, os } from '../../../lib/os'
 import { done, useAction, useMediaQuery, useResource, type Resource } from '../../../lib/hooks'
 import { useLive } from '../../../lib/store'
 import { useWidePage } from '../../../lib/wide'
@@ -109,6 +109,9 @@ import { takePendingSettings } from '../../../lib/menu'
 import { SourcePanel } from './source-panel'
 import { useCountdownLeft, useEndingLeft } from './ending'
 import { OnAirButton } from './onair'
+import { OopsButton } from './oops'
+import { ProducerSeat } from './producer-seat'
+import { SponsorDesk } from './sponsors'
 import { LibraryBar } from './library'
 import { useContextMenu } from './menu'
 import { clock, streamTime } from './stats-panel'
@@ -1061,6 +1064,8 @@ export function ControlBar({
   // A press that's still being answered takes no second one: a double click on Go live started
   // the show or the stream twice (the button now says so, this is what holds it).
   const pressed = useRef(new Set<'stream' | 'record'>())
+  const statsRef = useRef(stats)
+  statsRef.current = stats
   const once = async (key: 'stream' | 'record', f: () => Promise<void>) => {
     if (pressed.current.has(key)) return
     pressed.current.add(key)
@@ -1284,17 +1289,22 @@ export function ControlBar({
               : 'Replay buffer on: it keeps the last seconds.',
           }),
       },
-      {
-        label: 'Virtual camera',
-        icon: VideoCamera,
-        checked: camOn,
-        onSelect: () =>
-          void run('virtualcam', () => api.virtualCamera(!camOn), {
-            success: camOn
-              ? 'Virtual camera off.'
-              : 'Virtual camera on: pick "Ferrocast Camera" in your call app.',
-          }),
-      },
+      // A Mac app can't add a camera without Apple's signed extension, which Ferrocast doesn't have.
+      ...(onEngineComputer(inDesktopApp()) && os === 'mac'
+        ? []
+        : [
+            {
+              label: 'Virtual camera',
+              icon: VideoCamera,
+              checked: camOn,
+              onSelect: () =>
+                void run('virtualcam', () => api.virtualCamera(!camOn), {
+                  success: camOn
+                    ? 'Virtual camera off.'
+                    : 'Virtual camera on: pick "Ferrocast Camera" in your call app.',
+                }),
+            },
+          ]),
       // Windows 11: the camera in every app (Windows Camera, new Teams…), not only those that
       // read DirectShow cameras. Windows asks for permission once.
       ...(camSetup.data?.every_app_possible
@@ -1326,6 +1336,11 @@ export function ControlBar({
           }),
       },
     ])
+  const pressOops = async () => {
+    const r = await run('oops', () => api.oops())
+    const now = statsRef.current
+    if (r && now) setStats({ ...now, oops: { ready: true, back_ms: r.back_ms } })
+  }
   const saveReplay = () =>
     void run('save-replay', () => api.saveReplay(), {
       success: 'Replay saved with your recordings.',
@@ -1369,10 +1384,12 @@ export function ControlBar({
               <GearSix size={16} />
             </button>
             <LayoutMenu onStatus={onStatus} />
+            <SponsorDesk className={TOOL} tight={!!stats?.oops && on} />
+            <ProducerSeat className={TOOL} />
             <button
               type="button"
-              aria-label="Replay buffer, virtual camera and NDI"
-              title="Replay buffer, virtual camera and NDI"
+              aria-label="More outputs"
+              title="More outputs"
               aria-pressed={replayOn || camOn || ndiOn}
               className={cx(
                 TOOL,
@@ -1400,16 +1417,35 @@ export function ControlBar({
                 <span className="hidden 2xl:inline">{paused ? 'Resume' : 'Pause'}</span>
               </Button>
             )}
+            {stats?.oops && on && (
+              <OopsButton
+                oops={stats.oops}
+                busy={busy === 'oops'}
+                onPress={() => void pressOops()}
+              />
+            )}
             {replayOn && (
               <Button
                 variant="secondary"
                 size="xs"
                 className="h-8"
                 busy={busy === 'save-replay'}
+                aria-label="Save replay"
+                title="Save replay"
                 onClick={saveReplay}
               >
                 <ClockCounterClockwise size={15} weight="bold" />
-                <span className="hidden sm:inline">Save replay</span>
+                {/* With Oops beside it there is no room for the word on every width: the LIVE
+                    button would drop to a row of its own. */}
+                <span
+                  className={
+                    !!stats?.oops && on
+                      ? 'hidden lg:inline xl:hidden 2xl:inline'
+                      : 'hidden sm:inline'
+                  }
+                >
+                  Save replay
+                </span>
               </Button>
             )}
             {recording && (

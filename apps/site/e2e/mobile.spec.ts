@@ -43,6 +43,11 @@ for (const path of ['/', '/pricing/', '/compare/']) {
       document.querySelectorAll('.reveal').forEach((e) => e.classList.add('in')),
     )
     const name = path === '/' ? 'home' : path.replace(/\//g, '')
-    await page.screenshot({ path: testInfo.outputPath(`${name}-375.png`), fullPage: true })
+    // CSS pixels: at the phone's 3x the home page passes the browser's 32,767 pixel limit.
+    await page.screenshot({
+      path: testInfo.outputPath(`${name}-375.png`),
+      fullPage: true,
+      scale: 'css',
+    })
   })
 }

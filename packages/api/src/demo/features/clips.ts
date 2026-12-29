@@ -65,7 +65,7 @@ const noJob = () =>
   )
 
 /** A picture for a clip: a gradient from its name, with a play mark. */
-export function demoThumb(name: string, vertical = false): string {
+export function demoThumb(name: string, vertical = false, mark = true): string {
   let h = 0
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 360
   const [w, ht] = vertical ? [180, 320] : [320, 180]
@@ -74,12 +74,17 @@ export function demoThumb(name: string, vertical = false): string {
     `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
     `<stop offset="0" stop-color="hsl(${h} 55% 38%)"/><stop offset="1" stop-color="hsl(${(h + 50) % 360} 60% 18%)"/></linearGradient></defs>` +
     `<rect width="${w}" height="${ht}" fill="url(#g)"/>` +
-    `<circle cx="${w / 2}" cy="${ht / 2}" r="22" fill="rgba(255,255,255,.2)"/>` +
-    `<path d="M${w / 2 - 7} ${ht / 2 - 11}L${w / 2 + 12} ${ht / 2}L${w / 2 - 7} ${ht / 2 + 11}Z" fill="#fff"/></svg>`
+    (mark
+      ? `<circle cx="${w / 2}" cy="${ht / 2}" r="22" fill="rgba(255,255,255,.2)"/>` +
+        `<path d="M${w / 2 - 7} ${ht / 2 - 11}L${w / 2 + 12} ${ht / 2}L${w / 2 - 7} ${ht / 2 + 11}Z" fill="#fff"/>`
+      : '') +
+    `</svg>`
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
 }
 
 export class DemoClips {
+  /** "Show in folder" fails, as on a computer with no file manager to ask. */
+  showFails = false
   private entries: Entry[] = []
   private jobs: ClipJob[] = []
   private seq = 0
@@ -172,7 +177,8 @@ export class DemoClips {
     return stem
   }
 
-  private add(stem: string, kind: ClipKind, probe: ClipProbe): string {
+  /** Also how a reel's export lands in the folder (features/reels.ts). */
+  add(stem: string, kind: ClipKind, probe: ClipProbe): string {
     const name = this.freeName(stem, 'mp4')
     const ms = probe.duration_ms ?? 0
     this.entries.push({
@@ -199,7 +205,8 @@ export class DemoClips {
 
   // ------------------------------------------------------------ jobs
 
-  private start(kind: ClipJob['kind'], label: string, work: (job: ClipJob) => void): ClipJob {
+  /** Reels run in the same queue. */
+  start(kind: ClipJob['kind'], label: string, work: (job: ClipJob) => void): ClipJob {
     const job: ClipJob = {
       id: `job-${++this.seq}`,
       kind,
@@ -430,7 +437,7 @@ export class DemoClips {
         422,
         'youtube_not_connected',
         "YouTube isn't connected.",
-        'Open Settings, Accounts, and connect YouTube.',
+        'Open Settings, Platforms, and connect YouTube.',
       )
     if (b.shorts) {
       if ((e.probe.height ?? 0) < (e.probe.width ?? 0))
@@ -488,6 +495,17 @@ export class DemoClips {
       }
     }
     if (n === 3 && method === 'GET' && b === 'thumbnail') return { image: this.thumbOf(a) }
+    if (n === 3 && method === 'POST' && b === 'show') {
+      this.find(a)
+      if (this.showFails)
+        throw refuse(
+          422,
+          'folder_unavailable',
+          "The folder couldn't be opened.",
+          'Open it yourself from the path.',
+        )
+      return undefined
+    }
     if (n === 3 && method === 'POST' && b === 'trim') return this.trim(a, body)
     if (n === 3 && b === 'captions') {
       if (method === 'GET') return this.captions(a)

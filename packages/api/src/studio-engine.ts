@@ -907,6 +907,8 @@ export interface StudioSettings {
   reconnect_every_s: number
   reconnect_tries: number
   delay_s: number
+  /** The Oops button: takes back what the delay still holds. Needs a `delay_s` of 5 or more. */
+  oops?: boolean
   /** The most memory the delay holds, in megabytes (16 to 4096; 256). */
   delay_max_mb?: number
   /** Twitch's VOD track: this audio track (2 to 6) goes to Twitch for the VOD; 0 off. */
@@ -1091,6 +1093,15 @@ export interface MissedRecent {
   upload_trouble: boolean
 }
 
+/** The Oops button: whether it can be pressed now, and how long the cover still shows. */
+export interface EngineOops {
+  ready: boolean
+  /** Milliseconds until the stream is back; 0 when nothing covers it. */
+  back_ms: number
+  /** Why it can't be pressed, in words. */
+  why_not_ready?: string
+}
+
 export interface EngineStats {
   /** Active scene collection and profile identifiers, when reported by the engine. */
   collection_id?: string
@@ -1146,6 +1157,8 @@ export interface EngineStats {
    * (`draining`, `remaining_s`). Left out without a delay.
    */
   delay?: { draining: boolean; remaining_s: number; mb: number }
+  /** The Oops button, while a stream it works on is running. */
+  oops?: EngineOops
   /** The scene on air (switches made elsewhere show up here first). */
   scene?: string | null
   /** What Undo and Redo would do now (labels), or null. */
@@ -1912,6 +1925,9 @@ export function studioEngineApi(c: FerroClient) {
         '/api/v1/studio/engine/stream',
         on || !opts.discard_delay ? { on } : { on, discard_delay: true },
       ),
+    /** Oops: takes back everything the stream delay still holds, on every output. */
+    oops: () =>
+      c.request<{ cut_ms: number; back_ms: number }>('POST', '/api/v1/studio/engine/oops', {}),
     streamStats: () => c.request<EngineStreamStats | null>('GET', '/api/v1/studio/engine/stream'),
     /** Puts the live preview over the box, or takes it away (null). */
     /** The preview over the page's box; in Studio Mode, what's on air over `program`; the

@@ -153,6 +153,105 @@ export const PAGES = {
     ogKicker: 'FAQ',
     crumb: 'FAQ',
   }),
+  docs: p({
+    path: '/docs/',
+    title: 'Ferrocast documentation: every feature explained',
+    description:
+      'Search and read how every part of Ferrocast works: the Studio, going live, clips and reels, alerts, chat, the bot, tips, guests, Pro and the settings.',
+    ogTitle: 'Every feature, explained',
+    ogKicker: 'Docs',
+    crumb: 'Docs',
+  }),
+  docStudio: p({
+    path: '/docs/studio/',
+    title: 'The Ferrocast Studio: scenes, sources, sound, filters',
+    description:
+      'How the Ferrocast Studio works: scenes, every kind of source, filters, the sound mixer, Studio Mode, transitions, replays and the vertical picture.',
+    ogTitle: 'The Studio',
+    ogKicker: 'Docs',
+    crumb: 'Studio',
+    parent: '/docs/',
+  }),
+  docLive: p({
+    path: '/docs/going-live/',
+    title: 'Going live with Ferrocast: every option explained',
+    description:
+      'Connect platforms, send one stream to all of them, pick the quality, record, add a delay, use the Oops button and read what the health numbers mean.',
+    ogTitle: 'Going live',
+    ogKicker: 'Docs',
+    crumb: 'Going live',
+    parent: '/docs/',
+  }),
+  docReels: p({
+    path: '/docs/clips-and-reels/',
+    title: 'Clips and Reels: the Ferrocast video editor guide',
+    description:
+      'Save clips while you stream, find the best moments of a recording and turn them into upright videos with captions, titles, effects and your own sound.',
+    ogTitle: 'Clips and Reels',
+    ogKicker: 'Docs',
+    crumb: 'Clips and Reels',
+    parent: '/docs/',
+  }),
+  docAlerts: p({
+    path: '/docs/alerts-and-overlays/',
+    title: 'Alerts, overlays, widgets and themes | Ferrocast',
+    description:
+      'Set up alerts for follows, subs and tips, build overlays with chat, goals and labels, install themes from the Store and find out why an alert was quiet.',
+    ogTitle: 'Alerts and overlays',
+    ogKicker: 'Docs',
+    crumb: 'Alerts and overlays',
+    parent: '/docs/',
+  }),
+  docChat: p({
+    path: '/docs/chat-and-bot/',
+    title: 'Chat, moderation and the chatbot | Ferrocast docs',
+    description:
+      'Read every chat in one window, moderate all platforms at once, set up commands and timers, run polls and giveaways, and have messages read out loud.',
+    ogTitle: 'Chat and the bot',
+    ogKicker: 'Docs',
+    crumb: 'Chat and the bot',
+    parent: '/docs/',
+  }),
+  docEarn: p({
+    path: '/docs/tips-and-earning/',
+    title: 'Tips, Paid Menu and sponsors | Ferrocast docs',
+    description:
+      'Set up your tip page and goals, sell songs and shout-outs with the Paid Menu, turn the page into a Creator Page and show sponsors on your stream.',
+    ogTitle: 'Tips and earning',
+    ogKicker: 'Docs',
+    crumb: 'Tips and earning',
+    parent: '/docs/',
+  }),
+  docControl: p({
+    path: '/docs/guests-and-control/',
+    title: 'Guests, friends, hotkeys and automations | Ferrocast',
+    description:
+      'Bring guests on camera, let a friend run the show, control the stream from your phone, set shortcuts and automations, and add plugins to Ferrocast.',
+    ogTitle: 'Guests and control',
+    ogKicker: 'Docs',
+    crumb: 'Guests and control',
+    parent: '/docs/',
+  }),
+  docPro: p({
+    path: '/docs/pro-and-account/',
+    title: 'Ferrocast Pro and your account explained | Docs',
+    description:
+      'What is free, what Pro adds, how the optional Ferrocast account works, cloud backups, the 24/7 bot, voices, stream history and how to move or cancel.',
+    ogTitle: 'Pro and your account',
+    ogKicker: 'Docs',
+    crumb: 'Pro and account',
+    parent: '/docs/',
+  }),
+  docSettings: p({
+    path: '/docs/settings-and-help/',
+    title: 'Ferrocast settings, backups and help | Docs',
+    description:
+      'Every page of the settings, how backups and moving to a new PC work, what is sent and what stays with you, updates, and how to fix common problems.',
+    ogTitle: 'Settings and help',
+    ogKicker: 'Docs',
+    crumb: 'Settings and help',
+    parent: '/docs/',
+  }),
   start: p({
     path: '/docs/getting-started/',
     title: 'Getting started with Ferrocast in three clicks',
@@ -161,6 +260,7 @@ export const PAGES = {
     ogTitle: 'Set up in three clicks',
     ogKicker: 'Getting started',
     crumb: 'Getting started',
+    parent: '/docs/',
   }),
   storeSubmit: p({
     path: '/docs/submit-to-store/',
@@ -170,6 +270,7 @@ export const PAGES = {
     ogTitle: 'Submit to the Community Store',
     ogKicker: 'Creator guide',
     crumb: 'Submit to store',
+    parent: '/docs/',
   }),
   api: p({
     path: '/docs/api/',
@@ -179,7 +280,7 @@ export const PAGES = {
     ogTitle: 'Local REST & WebSocket API',
     ogKicker: 'Developer docs',
     crumb: 'API reference',
-    parent: '/docs/getting-started/',
+    parent: '/docs/',
   }),
   terms: p({
     path: '/terms/',
