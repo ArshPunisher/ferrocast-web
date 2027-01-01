@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -200,5 +200,23 @@ describe('hosted web dashboard sandbox (/app/alert-sandbox)', () => {
       'utf8',
     )
     expect(readFileSync(jsPath, 'utf8')).toBe(expectedJs)
+
+    // Producer page must also get ferrocast-remote.js injected so Join posts to api.clearcraftlabs.com/r.
+    const { injectRemoteConfig } = await import(
+      /* @vite-ignore */ join(repoRoot, 'apps/site/scripts/embed-dashboard.mjs')
+    )
+    const prodPath = join(dir, 'producer.html')
+    writeFileSync(
+      prodPath,
+      '<!doctype html><html><head><title>Run</title></head><body></body></html>',
+    )
+    const tag = '<script src="/app/ferrocast-remote.js"></script>'
+    injectRemoteConfig(prodPath, tag)
+    expect(readFileSync(prodPath, 'utf8')).toContain(`<head>${tag}<title>Run</title>`)
+
+    // Negative: missing <head> throws instead of silently shipping an unconfigured page.
+    const brokenPath = join(dir, 'broken.html')
+    writeFileSync(brokenPath, '<!doctype html><body>no head</body>')
+    expect(() => injectRemoteConfig(brokenPath, tag)).toThrow(/no <head>/)
   })
 })

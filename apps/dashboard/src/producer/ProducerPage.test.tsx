@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SeatError, forgetSeat, keepSeat, savedSeat } from './api'
 import { demoBackend } from './demo'
-import { ProducerPage, relayBackend, type Backend } from './ProducerPage'
+import { ProducerPage, relayBackend, resolveProducerApi, type Backend } from './ProducerPage'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -199,5 +199,30 @@ describe('the producer page', () => {
     await press(buttons('Leave').at(-1)!)
     expect(forget).toHaveBeenCalled()
     expect(box.textContent).toContain('You left the show')
+  })
+
+  it('uses injected remote API origin on the hosted website instead of posting to Pages origin', () => {
+    const hosted = {
+      hostname: 'ferrocast.clearcraftlabs.com',
+      origin: 'https://ferrocast.clearcraftlabs.com',
+    }
+    expect(
+      resolveProducerApi(hosted, { api: ' https://api.clearcraftlabs.com/r/ ', remote: true }),
+    ).toBe('https://api.clearcraftlabs.com/r')
+
+    // Localhost without injected remote config opens demo mode; with injected remote config uses it.
+    const local = { hostname: 'localhost', origin: 'http://localhost:5173' }
+    expect(resolveProducerApi(local, undefined)).toBeNull()
+    expect(resolveProducerApi(local, { api: 'http://127.0.0.1:8080/r', remote: true })).toBe(
+      'http://127.0.0.1:8080/r',
+    )
+
+    // Negative: non-remote or blank injected values fall back safely.
+    expect(resolveProducerApi(hosted, { api: '   ', remote: true })).toBe(
+      'https://ferrocast.clearcraftlabs.com/r',
+    )
+    expect(resolveProducerApi(hosted, { api: 'https://evil.example/r', remote: false })).toBe(
+      'https://ferrocast.clearcraftlabs.com/r',
+    )
   })
 })

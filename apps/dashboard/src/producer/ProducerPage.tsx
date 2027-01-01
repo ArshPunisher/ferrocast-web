@@ -83,15 +83,33 @@ export function relayBackend(api: string): Backend {
   }
 }
 
+/**
+ * Resolves the relay API base (`/r`) for the Producer page: prefers the injected remote config
+ * (`ferrocast-remote.js`, e.g. `https://api.clearcraftlabs.com/r` when hosted on Cloudflare Pages),
+ * returns `null` for local dev demo mode, else falls back to same-origin `${origin}/r`.
+ */
+export function resolveProducerApi(
+  loc: Pick<Location, 'hostname' | 'origin'>,
+  injected: { api?: unknown; remote?: unknown } | undefined = (
+    window as { __FERROCAST__?: { api?: unknown; remote?: unknown } }
+  ).__FERROCAST__,
+): string | null {
+  if (injected?.remote === true && typeof injected.api === 'string' && injected.api.trim()) {
+    return injected.api.trim().replace(/\/+$/, '')
+  }
+  if (/^(localhost|127\.0\.0\.1)$/.test(loc.hostname)) return null
+  return `${loc.origin}/r`
+}
+
 /** A friend's page for running the show: the picture, scenes, sound, chat and the few big buttons. */
 export function ProducerPage({ backend }: { backend?: Backend }) {
   const [back, setBack] = useState<Backend | null>(backend ?? null)
   useEffect(() => {
     if (back) return
     let on = true
-    if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname))
-      void import('./demo').then((d) => on && setBack(d.demoBackend(location.search)))
-    else setBack(relayBackend(`${location.origin}/r`))
+    const api = resolveProducerApi(location)
+    if (api) setBack(relayBackend(api))
+    else void import('./demo').then((d) => on && setBack(d.demoBackend(location.search)))
     return () => {
       on = false
     }

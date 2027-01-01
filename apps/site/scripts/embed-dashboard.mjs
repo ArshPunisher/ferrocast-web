@@ -22,6 +22,14 @@ export function writeHostedAlertSandbox(outDir, repoRoot = root) {
   writeFileSync(join(outDir, 'alert-sandbox.html'), SANDBOX_HTML)
 }
 
+export function injectRemoteConfig(htmlPath, tag) {
+  const html = readFileSync(htmlPath, 'utf8')
+  const at = html.search(/<head[^>]*>/i)
+  if (at < 0) throw new Error(`embed-dashboard: ${htmlPath} has no <head>`)
+  const end = html.indexOf('>', at) + 1
+  writeFileSync(htmlPath, html.slice(0, end) + tag + html.slice(end))
+}
+
 export function embedDashboard() {
   const built = join(root, 'dist/dashboard')
   const out = join(site, 'dist/app')
@@ -38,19 +46,17 @@ export function embedDashboard() {
   rmSync(out, { recursive: true, force: true })
   cpSync(built, out, { recursive: true })
 
-  // The same config the server used to add: the dashboard reads it before it starts.
+  // The same config the server used to add: the dashboard and standalone producer page read it
+  // before starting, so calls go to the relay API host instead of the static Pages origin.
   const config = 'ferrocast-remote.js'
   writeFileSync(
     join(out, config),
     `window.__FERROCAST__ = Object.freeze({ api: ${JSON.stringify(`${api}/r`)}, remote: true });\n`,
   )
-  const index = join(out, 'index.html')
-  const html = readFileSync(index, 'utf8')
   const tag = `<script src="/app/${config}"></script>`
-  const at = html.search(/<head[^>]*>/i)
-  if (at < 0) throw new Error('embed-dashboard: the dashboard has no <head>')
-  const end = html.indexOf('>', at) + 1
-  writeFileSync(index, html.slice(0, end) + tag + html.slice(end))
+  injectRemoteConfig(join(out, 'index.html'), tag)
+  const producer = join(out, 'producer.html')
+  if (existsSync(producer)) injectRemoteConfig(producer, tag)
   writeHostedAlertSandbox(out, root)
   console.log(`embed-dashboard: /app ready, server ${api}`)
 }
