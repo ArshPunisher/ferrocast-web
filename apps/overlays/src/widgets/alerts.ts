@@ -22,6 +22,7 @@ import { buildDesignAlert, type DesignAlert } from '../design/alert'
 import { playTextMotion, type TextMotionHandle } from '../design/motion-engine'
 import { QUICK_TEXT, isTextLoop, simpleTextMs } from '../design/text-motion'
 import { EASE_IN, EASE_OUT, IN, OUT, textAnimation, type Animate } from '../design/motion'
+import { whenRunning } from '../design/audio-ready'
 import { builtinSoundUrl } from '../design/sounds'
 import { sparkSvg } from '../design/spark'
 import { el, mediaRef, safeText, speakText, themeOf, warnOnce } from '../dom'
@@ -245,17 +246,72 @@ function appendTitleChars(titleEl: HTMLElement, text: string): Element[] {
   return chars
 }
 
+interface AlertSoundHandle {
+  pause(): void
+  resume(): void
+  stop(): void
+}
+
+let alertCtx: AudioContext | null = null
+const alertBufferCache = new Map<string, Promise<AudioBuffer | null>>()
+const MAX_ALERT_BUFFER_CACHE = 32
+
+function getAlertAudioContext(): AudioContext | null {
+  try {
+    const C =
+      globalThis.AudioContext ??
+      (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!C) return null
+    if (!alertCtx || alertCtx.state === 'closed') alertCtx = new C()
+    return alertCtx
+  } catch {
+    return null
+  }
+}
+
+function decodeAlertBuffer(ctx: AudioContext, url: string): Promise<AudioBuffer | null> {
+  // Cache inline data: URLs (built-in sounds) so repeat alerts start in < 1 ms; never cache
+  // per-alert media/TTS URLs so one-shot clips don't grow memory unboundedly.
+  const cacheable = url.startsWith('data:')
+  if (cacheable) {
+    const cached = alertBufferCache.get(url)
+    if (cached) return cached
+  }
+  const job = fetch(url)
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+    .then((data) => ctx.decodeAudioData(data))
+    .catch(() => {
+      if (cacheable) alertBufferCache.delete(url)
+      return null
+    })
+  if (cacheable) {
+    if (alertBufferCache.size >= MAX_ALERT_BUFFER_CACHE) {
+      const oldest = alertBufferCache.keys().next().value
+      if (oldest !== undefined) alertBufferCache.delete(oldest)
+    }
+    alertBufferCache.set(url, job)
+  }
+  return job
+}
+
+/** Tests: clears cached Web Audio context/buffers between runs. */
+export function _resetAlertAudioForTest(): void {
+  alertCtx = null
+  alertBufferCache.clear()
+}
+
 interface Playing {
   alert: RenderedAlert
   primary: boolean
   host: HTMLElement
   timers: ReturnType<typeof setTimeout>[]
-  audio: HTMLAudioElement[]
+  audio: AlertSoundHandle[]
   activeAudio: number
   /** Active TTS audio element stop callback, invoked on global `tts_stop`. */
   ttsStop: (() => void) | null
   ttsSpoken: boolean
   leaving: boolean
+  stopped: boolean
   /** The hold timer, frozen while OBS hides the source. */
   hold: ReturnType<typeof setTimeout> | null
   holdEndsAt: number
@@ -505,6 +561,8 @@ export class AlertsWidget implements WidgetView {
   private seen = new Set<string>()
   private seenOrder: string[] = []
   private playing: Playing | null = null
+  private lingeringAudio: AlertSoundHandle[] = []
+  private lingeringTtsStop: (() => void) | null = null
   private gapTimer: ReturnType<typeof setTimeout> | null = null
   private destroyed = false
   private paused = false
@@ -569,6 +627,8 @@ export class AlertsWidget implements WidgetView {
   onTtsStop(): void {
     const p = this.playing
     p?.ttsStop?.()
+    this.lingeringTtsStop?.()
+    this.lingeringTtsStop = null
     if (p?.ttsSpoken) {
       p.ttsSpoken = false
       try {
@@ -607,11 +667,13 @@ export class AlertsWidget implements WidgetView {
         p.hold = null
         p.remaining = Math.max(0, p.holdEndsAt - Date.now())
       }
-      if (p) for (const a of p.audio) if (!a.ended) a.pause()
+      if (p) for (const a of p.audio) a.pause()
+      for (const a of this.lingeringAudio) a.pause()
       return
     }
+    for (const a of this.lingeringAudio) a.resume()
     if (p) {
-      for (const a of p.audio) if (!a.ended && a.paused && a.currentTime > 0) this.tryPlay(a)
+      for (const a of p.audio) a.resume()
       if (!p.leaving && !p.hold && !this.ctx.staticAlerts) this.startHold(p, p.remaining)
     } else if (this.queue.length && !this.gapTimer) this.next()
   }
@@ -643,11 +705,19 @@ export class AlertsWidget implements WidgetView {
     return this.playing !== null
   }
 
+  private stopLingeringAudio(): void {
+    for (const a of this.lingeringAudio) a.stop()
+    this.lingeringAudio = []
+    this.lingeringTtsStop = null
+  }
+
   private next(): void {
     this.gapTimer = null
     if (this.destroyed || this.paused) return
     const item = this.queue.shift()
     if (!item) return
+    // Cut any sound still ringing out from the previous alert so two alerts never bleed together.
+    this.stopLingeringAudio()
     const { alert, primary } = item
     let host: HTMLElement
     let design: DesignAlert | null = null
@@ -722,6 +792,7 @@ export class AlertsWidget implements WidgetView {
       ttsStop: null,
       ttsSpoken: false,
       leaving: false,
+      stopped: false,
       hold: null,
       holdEndsAt: 0,
       remaining: hold,
@@ -756,45 +827,169 @@ export class AlertsWidget implements WidgetView {
     const play = (url: string, next?: () => void, volume = vol, isTts = false) => {
       // 'ended', 'error' and a rejected play() can all fire: run the follow-up once.
       let done = false
-      let el: HTMLAudioElement | null = null
+      let stopped = false
+      let pauseImpl: () => void = () => {}
+      let resumeImpl: () => void = () => {}
+      let stopImpl: () => void = () => {}
+      const finishActive = () => {
+        p.activeAudio = Math.max(0, p.activeAudio - 1)
+        if (p.activeAudio === 0) this.onAudioIdle?.()
+      }
       const after = () => {
         if (done) return
         done = true
         if (isTts && p.ttsStop === stopTts) p.ttsStop = null
-        if (next) next()
-        p.activeAudio = Math.max(0, p.activeAudio - 1)
-        if (p.activeAudio === 0) this.onAudioIdle?.()
+        if (isTts && this.lingeringTtsStop === stopTts) this.lingeringTtsStop = null
+        if (next && !stopped) next()
+        finishActive()
       }
       const stopTts = () => {
         if (done) return
         done = true
+        stopped = true
         if (p.ttsStop === stopTts) p.ttsStop = null
+        if (this.lingeringTtsStop === stopTts) this.lingeringTtsStop = null
+        stopImpl()
+        finishActive()
+      }
+      const handle: AlertSoundHandle = {
+        pause: () => pauseImpl(),
+        resume: () => resumeImpl(),
+        stop: () => {
+          stopped = true
+          if (isTts && p.ttsStop === stopTts) p.ttsStop = null
+          if (isTts && this.lingeringTtsStop === stopTts) this.lingeringTtsStop = null
+          stopImpl()
+          if (!done) {
+            done = true
+            finishActive()
+          }
+        },
+      }
+      const playElement = () => {
+        if (done || stopped || this.destroyed) return
+        let a: HTMLAudioElement
         try {
-          el?.pause()
+          a = new Audio(url)
         } catch {
-          /* nothing to stop */
+          after()
+          return
         }
-        p.activeAudio = Math.max(0, p.activeAudio - 1)
-        if (p.activeAudio === 0) this.onAudioIdle?.()
+        a.volume = volume
+        let pendingStart = false
+        pauseImpl = () => {
+          if (!a.ended) a.pause()
+        }
+        resumeImpl = () => {
+          if (done || stopped || a.ended) return
+          if (pendingStart) {
+            pendingStart = false
+            this.tryPlay(a, after)
+          } else if (a.paused && a.currentTime > 0) {
+            this.tryPlay(a)
+          }
+        }
+        stopImpl = () => {
+          pendingStart = false
+          try {
+            a.pause()
+          } catch {
+            /* nothing to stop */
+          }
+        }
+        a.addEventListener('ended', after, { once: true })
+        a.addEventListener('error', after, { once: true })
+        if (this.paused) {
+          pendingStart = true
+          return
+        }
+        this.tryPlay(a, after)
       }
-      let a: HTMLAudioElement
-      try {
-        a = new Audio(url)
-      } catch {
-        next?.()
-        return
-      }
-      el = a
       if (isTts) p.ttsStop = stopTts
       p.activeAudio += 1
-      a.volume = volume
-      p.audio.push(a)
-      a.addEventListener('ended', after, { once: true })
-      a.addEventListener('error', after, { once: true })
-      this.tryPlay(a, after)
+      p.audio.push(handle)
+
+      const ctx = typeof fetch === 'function' ? getAlertAudioContext() : null
+      if (!ctx) {
+        playElement()
+        return
+      }
+      // Web Audio AudioBufferSourceNode avoids WKWebView's ~0.5-1 s MediaElementAudioSourceNode
+      // warm-up latency that swallows short (~1 s) alert sounds. Falls back to <audio> if
+      // fetch/decode fails (e.g. CORS-less third-party URLs).
+      void Promise.all([decodeAlertBuffer(ctx, url), whenRunning(ctx)]).then(([buf, ok]) => {
+        if (done || stopped || this.destroyed) return
+        if (!buf || !ok) {
+          playElement()
+          return
+        }
+        let src: AudioBufferSourceNode | null = null
+        let offset = 0
+        let startedAt = 0
+        let running = false
+        let needsResume = false
+        const startAt = (from: number) => {
+          if (done || stopped || this.destroyed) return
+          try {
+            const node = ctx.createBufferSource()
+            const gain = ctx.createGain()
+            node.buffer = buf
+            gain.gain.value = volume
+            node.connect(gain).connect(ctx.destination)
+            src = node
+            startedAt = ctx.currentTime
+            running = true
+            needsResume = false
+            node.onended = () => {
+              if (src === node) src = null
+              running = false
+              after()
+            }
+            node.start(0, from)
+          } catch {
+            playElement()
+          }
+        }
+        pauseImpl = () => {
+          if (!running || !src) return
+          const node = src
+          src = null
+          running = false
+          offset = Math.min(buf.duration, offset + Math.max(0, ctx.currentTime - startedAt))
+          needsResume = offset < buf.duration
+          node.onended = null
+          try {
+            node.stop()
+          } catch {
+            /* already ended */
+          }
+        }
+        resumeImpl = () => {
+          if (done || stopped || running || !needsResume || offset >= buf.duration) return
+          startAt(offset)
+        }
+        stopImpl = () => {
+          needsResume = false
+          const node = src
+          src = null
+          running = false
+          if (!node) return
+          node.onended = null
+          try {
+            node.stop()
+          } catch {
+            /* already ended */
+          }
+        }
+        if (this.paused) {
+          needsResume = true
+          return
+        }
+        startAt(0)
+      })
     }
     const playTts = () => {
-      if (this.playing !== p || p.leaving) return
+      if (p.stopped || this.destroyed || (this.playing !== null && this.playing !== p)) return
       if (tts) play(tts, undefined, vol, true)
       else if (ttsText) {
         p.ttsSpoken = true
@@ -822,8 +1017,10 @@ export class AlertsWidget implements WidgetView {
     // Skipped or replaced: the sound and the browser's voice stop now, even if the alert's own
     // end had already begun (its voice would otherwise talk over the next alert).
     if (stop) {
+      p.stopped = true
       p.ttsStop = null
-      for (const a of p.audio) a.pause()
+      for (const a of p.audio) a.stop()
+      p.audio = []
       p.activeAudio = 0
       this.onAudioIdle?.()
       globalThis.speechSynthesis?.cancel()
@@ -853,6 +1050,11 @@ export class AlertsWidget implements WidgetView {
         if (this.playing === p) {
           this.playing = null
           this.el.classList.remove('fc-alerts-unclipped')
+          if (!p.stopped && p.audio.length) {
+            this.lingeringAudio.push(...p.audio)
+            if (p.ttsStop) this.lingeringTtsStop = p.ttsStop
+            p.audio = []
+          }
         }
         if (p.primary) this.ctx.send(ackFrame(p.alert.alert_id, 'finished'))
         if (!this.destroyed && !this.paused && this.queue.length)
@@ -870,8 +1072,10 @@ export class AlertsWidget implements WidgetView {
     p.timers = []
     if (p.hold) clearTimeout(p.hold)
     p.hold = null
+    p.stopped = true
     p.ttsStop = null
-    for (const a of p.audio) a.pause()
+    for (const a of p.audio) a.stop()
+    p.audio = []
     const hadAudio = p.activeAudio > 0
     p.activeAudio = 0
     if (hadAudio) this.onAudioIdle?.()
@@ -894,6 +1098,7 @@ export class AlertsWidget implements WidgetView {
     this.destroyed = true
     if (this.gapTimer) clearTimeout(this.gapTimer)
     this.gapTimer = null
+    this.stopLingeringAudio()
     this.clearPlaying(silent)
     if (!silent)
       for (const q of this.queue) if (q.primary) this.ctx.send(ackFrame(q.alert.alert_id, 'failed'))
