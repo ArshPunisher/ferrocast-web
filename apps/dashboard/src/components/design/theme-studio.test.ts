@@ -54,7 +54,7 @@ describe('themeIntoStudio', () => {
       expect.objectContaining({
         kind: 'ferrocast_web',
         name: 'Ending (Lo-fi loft)',
-        settings: expect.objectContaining({ url: endingOnly[0]!.url }),
+        settings: expect.objectContaining({ url: endingOnly[0]!.url, reroute_audio: true }),
       }),
       true,
     )

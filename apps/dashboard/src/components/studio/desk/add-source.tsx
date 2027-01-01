@@ -1112,7 +1112,7 @@ function Pick({ c, scene, onDone }: { c: Choice; scene: string; onDone: () => vo
     const source = {
       kind: c.kind,
       name: freeName(o.name, taken),
-      settings: { url: o.url, width: o.width, height: o.height },
+      settings: { url: o.url, width: o.width, height: o.height, reroute_audio: true },
     }
     const overlay = await run(
       'overlay',

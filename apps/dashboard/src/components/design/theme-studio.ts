@@ -73,7 +73,16 @@ export async function themeIntoStudio(
     taken.add(name)
     await api.addSource(
       scene,
-      { kind, name, settings: { url: overlay.url, width: overlay.width, height: overlay.height } },
+      {
+        kind,
+        name,
+        settings: {
+          url: overlay.url,
+          width: overlay.width,
+          height: overlay.height,
+          reroute_audio: true,
+        },
+      },
       true,
     )
     // Alert sounds heard by you as well as the stream.

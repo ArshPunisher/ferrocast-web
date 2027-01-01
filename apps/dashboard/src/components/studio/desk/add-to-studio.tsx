@@ -42,7 +42,16 @@ export async function addOverlayToStudio(
   await done(
     api.addSource(
       scene,
-      { kind, name, settings: { url: overlay.url, width: overlay.width, height: overlay.height } },
+      {
+        kind,
+        name,
+        settings: {
+          url: overlay.url,
+          width: overlay.width,
+          height: overlay.height,
+          reroute_audio: true,
+        },
+      },
       true,
     ),
   )
