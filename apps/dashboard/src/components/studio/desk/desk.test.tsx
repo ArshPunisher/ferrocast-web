@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { DECAY, Meter, decayed, meterPct, toDb, toPos } from './mixer'
-import { KIND_GROUPS, KindTile, PLAIN_TONE, kindTone } from './common'
+import { KIND_GROUPS, KindTile, PLAIN_TONE, kindTone, virtualCameraAvailable } from './common'
 import { topLayerItem } from './scenes'
 import { FILTER_OF, NO_FORM } from './common'
 import { cloneChoices } from './add-source'
@@ -650,5 +650,17 @@ describe('Keys on screen (built in)', () => {
   it('is among the sources to build', () => {
     const build = KIND_GROUPS.find((g) => g.label === 'Build')
     expect(build?.entries.find((e) => e.key === 'inputs')?.kinds).toEqual(['ferrocast_inputs'])
+  })
+})
+
+describe('virtualCameraAvailable', () => {
+  it('trusts the engine flag even when controlling from another OS', () => {
+    expect(virtualCameraAvailable(false, false)).toBe(false)
+    expect(virtualCameraAvailable(true, true)).toBe(true)
+  })
+
+  it('falls back to local-Mac detection when an older engine omits the flag', () => {
+    expect(virtualCameraAvailable(undefined, true)).toBe(false)
+    expect(virtualCameraAvailable(undefined, false)).toBe(true)
   })
 })

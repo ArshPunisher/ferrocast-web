@@ -890,3 +890,15 @@ export const FILTER_LABEL: Record<string, string> = Object.fromEntries(
 export const FILTER_OF: Record<string, FilterEntry> = Object.fromEntries(
   FILTERS.flatMap((f) => f.kinds.map((k) => [k, f])),
 )
+
+/**
+ * Whether the engine computer exposes a virtual camera: trusts `stats.virtualcam_available` when
+ * the engine reports it (so a browser on another OS controlling a Mac hides it), falling back to
+ * local-Mac detection for older engines.
+ */
+export function virtualCameraAvailable(
+  engineFlag: boolean | undefined,
+  onLocalMac: boolean,
+): boolean {
+  return engineFlag ?? !onLocalMac
+}

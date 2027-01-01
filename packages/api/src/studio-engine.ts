@@ -1169,6 +1169,8 @@ export interface EngineStats {
   replay?: { active: boolean; last: string | null; error: string | null } | null
   /** The virtual camera: on, Windows 11's for every app (not DirectShow's), what it shows (null: what's on air). */
   virtualcam?: { active: boolean; every_app?: boolean; source?: string | null } | null
+  /** False when the engine computer cannot expose a virtual camera (macOS). */
+  virtualcam_available?: boolean
   /** NDI output, while it sends: the name it's sent under. */
   ndi?: { name: string } | null
   /** Captures on air that show nothing: macOS's Screen Recording off for Ferrocast, no picture
