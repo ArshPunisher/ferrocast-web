@@ -96,6 +96,12 @@ export function AlertsEditor({
     if (removed && id) setGone(id)
   }, [removed, id])
   const media = useResource((c) => c.media(), [])
+  const overlays = useResource(
+    (c) => (typeof c.overlays === 'function' ? c.overlays() : Promise.resolve(null)),
+    [],
+  )
+  const noAlertOverlay =
+    overlays.data !== null && !overlays.data.some((o) => o.widgets.some((w) => w.kind === 'alerts'))
   const alertDesigns = useResource(
     (c) => (typeof c.designs === 'function' ? c.designs('alert') : Promise.resolve([] as Design[])),
     [],
@@ -228,6 +234,7 @@ export function AlertsEditor({
         switches={switches}
         platform={platform}
         onPlatform={setPlatform}
+        noAlertOverlay={noAlertOverlay}
       />
     )
   const rawDesign = res.data
@@ -265,6 +272,7 @@ export function AlertsEditor({
         builtinsError: alertDesigns.error,
         builtinsLoading: alertDesigns.loading,
         onRetryBuiltins: alertDesigns.reload,
+        noAlertOverlay,
         onRuleSaved: () => undefined,
       }}
     />
@@ -289,6 +297,7 @@ function CustomRuleEditor({
   switches,
   platform,
   onPlatform,
+  noAlertOverlay,
 }: {
   rule: AlertRule
   media: Media[] | null
@@ -303,6 +312,7 @@ function CustomRuleEditor({
   switches: EventSwitchesHandle
   platform: PlatformChoice
   onPlatform: (f: PlatformChoice) => void
+  noAlertOverlay: boolean
 }) {
   const event: EventKey = eventForRule(rule) ?? 'follow'
   const [shown, setShown] = useState<AlertDesign | null>(() =>
@@ -344,6 +354,7 @@ function CustomRuleEditor({
         // Avoid duplicating the retry banner in the header while designError already shows it inline.
         mediaError: shown !== null ? mediaError : null,
         onRetryMedia,
+        noAlertOverlay,
       }}
     />
   )
