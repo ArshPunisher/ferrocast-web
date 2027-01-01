@@ -577,6 +577,8 @@ export interface AlertsMode {
   switches?: EventSwitchesHandle | undefined
   platform?: PlatformChoice | undefined
   onPlatform?: ((f: PlatformChoice) => void) | undefined
+  /** True when the account has no saved overlay with an alerts widget yet. */
+  noAlertOverlay?: boolean | undefined
 }
 
 const NEW_RULE = '__new_rule'
@@ -1585,6 +1587,24 @@ export function AlertDesigner({
           className="m-0 rounded-control border border-warn/30 bg-warn-soft px-3 py-2 text-[14.5px] font-medium text-warn"
         >
           Alerts are paused. Live alerts queue until you resume them.
+        </p>
+      )}
+      {alerts.noAlertOverlay && (
+        <p
+          role="status"
+          data-testid="no-alert-overlay"
+          className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-control border border-line bg-surface-2 px-3 py-2 text-[14.5px] text-text-2"
+        >
+          <span className="min-w-0 flex-1">
+            No overlay shows alerts yet. Add an Alerts overlay to Studio or OBS to see and hear them
+            on stream.
+          </span>
+          <a
+            href={href({ name: 'overlays' })}
+            className="shrink-0 font-semibold text-accent-text underline-offset-2 hover:underline"
+          >
+            Open Overlays
+          </a>
         </p>
       )}
       {switches.loaded && switches.rules.length === 0 && (

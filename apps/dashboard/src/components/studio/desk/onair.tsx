@@ -74,7 +74,9 @@ export function OnAirButton({
             <span aria-hidden className="h-3.5 w-px bg-white/30" />
             <span className="inline-flex items-center gap-1">
               <HourglassMedium size={13} weight="fill" aria-hidden />
-              <span className="hidden text-[12px] font-semibold opacity-90 sm:inline">Starts</span>
+              <span className="hidden text-[12px] font-semibold opacity-90 sm:inline xl:hidden 2xl:inline">
+                Starts
+              </span>
               <span
                 data-countdown
                 className="inline-block min-w-[5ch] text-right font-mono text-[12.5px] tabular-nums"

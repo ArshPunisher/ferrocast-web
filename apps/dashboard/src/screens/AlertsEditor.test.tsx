@@ -762,4 +762,61 @@ describe('Alerts page: the event switches write the rules', () => {
       window.matchMedia = origMatchMedia
     }
   })
+
+  it('shows a quiet Overlays hint when no overlay has an alerts widget, and hides it once one exists', async () => {
+    const client = newClient()
+    const realOverlays = await client.overlays()
+    const chatOnly = realOverlays.map((o) => ({
+      ...o,
+      widgets: o.widgets.filter((w) => w.kind !== 'alerts'),
+    }))
+    const spy = vi.spyOn(client, 'overlays').mockResolvedValue(chatOnly)
+    const status = await client.status()
+    useLive.setState({
+      conn: { mode: 'local', client, socket: () => null } as never,
+      connectors: status.connectors,
+      status,
+      queue: await client.queue(),
+      resyncs: 0,
+    })
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(
+        <>
+          <AlertsEditor />
+          <Toaster />
+        </>,
+      )
+    })
+    await flushTicks(40, () => !!host.querySelector('[data-testid="no-alert-overlay"]'))
+    const hint = host.querySelector('[data-testid="no-alert-overlay"]')
+    expect(hint?.textContent).toContain('No overlay shows alerts yet')
+    expect(hint?.querySelector('a[href="#/overlays"]')).not.toBeNull()
+
+    await act(async () => root?.unmount())
+    spy.mockRestore()
+    expect(realOverlays.some((o) => o.widgets.some((w) => w.kind === 'alerts'))).toBe(true)
+    let secondLoaded = false
+    const spy2 = vi.spyOn(client, 'overlays').mockImplementation(async () => {
+      secondLoaded = true
+      return realOverlays
+    })
+    const host2 = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host2)
+    await act(async () => {
+      root!.render(
+        <>
+          <AlertsEditor />
+          <Toaster />
+        </>,
+      )
+    })
+    await flushTicks(40, () => secondLoaded && !!host2.querySelector('[data-testid="crumb"]'))
+    // Flush one extra tick so the resolved overlays state commits before asserting absence.
+    await flushTicks(5)
+    expect(secondLoaded).toBe(true)
+    expect(host2.querySelector('[data-testid="no-alert-overlay"]')).toBeNull()
+    spy2.mockRestore()
+  })
 })

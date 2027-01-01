@@ -69,6 +69,7 @@ export function TtsVoicePicker({ systemVoice, voices, disabled, onSystemVoice }:
 
   const preview = async () => {
     const p = await run('preview', () => api.preview(picked || undefined))
+    if (usingCloud) cloud.reload()
     if (!p) return
     setHeard(p)
     const url =
@@ -83,7 +84,6 @@ export function TtsVoicePicker({ systemVoice, voices, disabled, onSystemVoice }:
         hint: 'Check this device’s sound output, then try again.',
       }),
     )
-    if (p.cloud) cloud.reload()
   }
 
   return (
@@ -163,7 +163,9 @@ export function TtsVoicePicker({ systemVoice, voices, disabled, onSystemVoice }:
         </Field>
       )}
 
-      {state === 'open' && view?.available && <CloudCard view={view} />}
+      {state === 'open' && view?.available && (
+        <CloudCard view={view} hideFallback={Boolean(heard?.notice)} />
+      )}
 
       {state === 'locked' && (
         <div
@@ -187,7 +189,7 @@ export function TtsVoicePicker({ systemVoice, voices, disabled, onSystemVoice }:
   )
 }
 
-function CloudCard({ view }: { view: TtsCloudView }) {
+function CloudCard({ view, hideFallback = false }: { view: TtsCloudView; hideFallback?: boolean }) {
   const u = view.usage
   const share = u ? cloudUsageShare(u) : 0
   const resetDay = u
@@ -228,7 +230,7 @@ function CloudCard({ view }: { view: TtsCloudView }) {
           {resetDay && <p className="text-[14px] text-text-3">Starts again on {resetDay}.</p>}
         </div>
       )}
-      {(view.resting || view.fallback) && (
+      {(view.resting || (view.fallback && !hideFallback)) && (
         <p
           role="status"
           className="flex items-start gap-2 rounded-control bg-warn-soft px-3 py-2 text-[15px] text-warn"

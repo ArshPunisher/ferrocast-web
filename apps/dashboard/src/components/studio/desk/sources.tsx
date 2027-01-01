@@ -71,9 +71,9 @@ import {
 } from '@ferrocast/ui'
 import { LoadError } from '../../Panel'
 import { inDesktopApp } from '../../../lib/external'
-import { os, shortcut } from '../../../lib/os'
+import { onEngineComputer, os, shortcut } from '../../../lib/os'
 import { done, useAction } from '../../../lib/hooks'
-import { KindGlyph, useDesk, useDeskStats } from './common'
+import { KindGlyph, useDesk, useDeskStats, virtualCameraAvailable } from './common'
 import { useArrange } from './arrange'
 import { ShownBadge, SHOWN_LONG, canChooseWhere, editForShow, showOf } from './shown-in'
 import { DockHeader } from './layout'
@@ -144,15 +144,17 @@ export function SourcesDock() {
   const desk = useDesk()
   // Align and Space out, for the sources picked together.
   const arrange = useArrange()
-  const { recordsKey, virtualcam } = useDeskStats(
+  const { recordsKey, virtualcam, virtualcamAvailable } = useDeskStats(
     (s) => ({
       recordsKey: (s?.source_records ?? []).map((r) => r.name).join('\n'),
       virtualcam: s?.virtualcam ?? null,
+      virtualcamAvailable: s?.virtualcam_available,
     }),
     (a, b) =>
       a.recordsKey === b.recordsKey &&
       a.virtualcam?.active === b.virtualcam?.active &&
-      a.virtualcam?.source === b.virtualcam?.source,
+      a.virtualcam?.source === b.virtualcam?.source &&
+      a.virtualcamAvailable === b.virtualcamAvailable,
   )
   // Sources recording on their own get a red dot in their row (owner, 12 Nov).
   const recordsAlone = useMemo(
@@ -632,8 +634,11 @@ export function SourcesDock() {
             : 'Recording it on its own, beside your recordings.',
         }),
     },
-    // This source alone in the virtual camera (OBS's "Source" output); a Mac has no camera yet.
-    ...(os === 'mac'
+    // This source alone in the virtual camera (OBS's "Source" output); a Mac engine has no camera yet.
+    ...(!virtualCameraAvailable(
+      virtualcamAvailable,
+      onEngineComputer(inDesktopApp()) && os === 'mac',
+    )
       ? []
       : [
           {

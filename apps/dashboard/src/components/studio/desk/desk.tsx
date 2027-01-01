@@ -78,6 +78,7 @@ import {
   useDeskStats,
   useEngine,
   useSetDeskStats,
+  virtualCameraAvailable,
   type Desk,
   type DeskStatsStore,
   type DrawerTab,
@@ -1275,6 +1276,10 @@ export function ControlBar({
     ])
   const replayOn = !!stats?.replay?.active
   const camOn = !!stats?.virtualcam?.active
+  const camAvailable = virtualCameraAvailable(
+    stats?.virtualcam_available,
+    onEngineComputer(inDesktopApp()) && os === 'mac',
+  )
   const ndiOn = !!stats?.ndi
   const outputsMenu = (e: React.MouseEvent) =>
     openMenu(e, 'More outputs', [
@@ -1289,8 +1294,8 @@ export function ControlBar({
               : 'Replay buffer on: it keeps the last seconds.',
           }),
       },
-      // A Mac app can't add a camera without Apple's signed extension, which Ferrocast doesn't have.
-      ...(onEngineComputer(inDesktopApp()) && os === 'mac'
+      // A Mac engine can't add a camera without Apple's signed extension, which Ferrocast doesn't have.
+      ...(!camAvailable
         ? []
         : [
             {

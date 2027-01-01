@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { button, click, mountDemo, waitFor, type Mounted } from '../lib/test-harness'
+import { Roles } from '@ferrocast/api'
 import { Moderation } from './Moderation'
 
 let m: Mounted | null = null
@@ -80,5 +81,34 @@ describe('Moderation: nothing can be closed or discarded mid-request', () => {
     const bar = () => m!.host.querySelector('[data-testid="filters-save-bar"]')!
     await click(button(bar(), 'Save'))
     expect((button(bar(), 'Discard') as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+
+describe('Moderation: VIP link switch matches the link rule text', () => {
+  it('toggles Roles.VIP on and off and saves it', async () => {
+    m = await mountDemo(<Moderation />)
+    const findVipSwitch = () => {
+      const label = [...m!.host.querySelectorAll('label')].find(
+        (l) => l.textContent === 'VIPs may post links',
+      )
+      const forId = label?.getAttribute('for')
+      return forId ? (document.getElementById(forId) as HTMLButtonElement | null) : null
+    }
+    await waitFor(() => !!findVipSwitch(), 'VIP switch')
+    const vipSwitch = () => findVipSwitch()!
+    const before = (await m.client.filters()).links.allow_roles
+    const wasOn = (before & Roles.VIP) !== 0
+    expect(vipSwitch().getAttribute('aria-checked')).toBe(String(wasOn))
+    expect(m.host.textContent).toContain('Mods, VIPs and subscribers can post links.')
+
+    await click(vipSwitch())
+    expect(vipSwitch().getAttribute('aria-checked')).toBe(String(!wasOn))
+    expect(m.host.textContent).toContain('Mods and subscribers can post links.')
+
+    const bar = m.host.querySelector('[data-testid="filters-save-bar"]')!
+    await click(button(bar, 'Save'))
+    await waitFor(() => !m!.host.querySelector('[data-testid="filters-save-bar"]'), 'saved')
+    const after = (await m.client.filters()).links.allow_roles
+    expect((after & Roles.VIP) !== 0).toBe(!wasOn)
   })
 })

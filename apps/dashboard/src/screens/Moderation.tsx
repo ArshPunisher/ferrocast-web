@@ -469,6 +469,17 @@ function FiltersPanel() {
                 )}
               </Field>
               <Switch
+                checked={(f.links.allow_roles & Roles.VIP) !== 0}
+                onChange={(v) =>
+                  set('links', {
+                    allow_roles: v
+                      ? f.links.allow_roles | Roles.VIP
+                      : f.links.allow_roles & ~Roles.VIP,
+                  })
+                }
+                label="VIPs may post links"
+              />
+              <Switch
                 checked={(f.links.allow_roles & Roles.SUBSCRIBER) !== 0}
                 onChange={(v) =>
                   set('links', {
