@@ -600,7 +600,7 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
 
   // Deep link dialog state (`ferrocast://...` always asks before installing).
   const [linkDialogOpen, setLinkDialogOpen] = useState(false)
-  const [linkInput, setLinkInput] = useState('ferrocast://store/install/aurora-pulse')
+  const [linkInput, setLinkInput] = useState('')
   const [linkPreview, setLinkPreview] = useState<StoreLinkPreview | null>(null)
   const [linkError, setLinkError] = useState<string | null>(null)
   const [linkBusy, setLinkBusy] = useState(false)
@@ -1416,13 +1416,17 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                   setLinkBusy(false)
                 }}
                 aria-label="Ferrocast install URI"
-                placeholder="ferrocast://store/install/aurora-pulse"
+                placeholder={
+                  catalog?.items[0]?.id
+                    ? `ferrocast://store/install/${catalog.items[0].id}`
+                    : 'ferrocast://store/install/pixel-pier'
+                }
                 className="font-mono text-[13px]"
               />
               <Button
                 size="sm"
                 variant="secondary"
-                disabled={linkBusy}
+                disabled={linkBusy || !linkInput.trim()}
                 onClick={() => void resolveAndAsk(linkInput.trim())}
               >
                 Inspect

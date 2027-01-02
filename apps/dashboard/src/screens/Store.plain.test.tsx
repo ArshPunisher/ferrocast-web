@@ -485,14 +485,17 @@ describe('Store: 4.2 cloud catalog, core deduping, offline/cached notices, and p
     await flushUntil(() => !!document.querySelector('[data-testid="ferrocast-link-dialog"]'))
     const dlg = document.querySelector('[data-testid="ferrocast-link-dialog"]')!
     const input = dlg.querySelector<HTMLInputElement>('input')!
+    const inspectBtn = [...dlg.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Inspect',
+    )!
+    expect(input.value).toBe('')
+    expect(inspectBtn.disabled).toBe(true)
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
     await act(async () => {
       set.call(input, 'ferrocast://store/item/builtin.forge')
       input.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    const inspectBtn = [...dlg.querySelectorAll<HTMLButtonElement>('button')].find(
-      (b) => b.textContent?.trim() === 'Inspect',
-    )!
+    expect(inspectBtn.disabled).toBe(false)
     await act(async () => inspectBtn.click())
     await flushUntil(() => dlg.textContent?.includes('Open in Designs') ?? false)
     const openInDesignsBtn = [...dlg.querySelectorAll<HTMLButtonElement>('button')].find(
