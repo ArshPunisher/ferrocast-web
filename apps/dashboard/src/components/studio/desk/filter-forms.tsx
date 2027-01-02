@@ -1181,6 +1181,31 @@ const SIMPLE: Record<string, { main: Words[]; rename?: Words[] }> = {
       { key: 'tint', label: 'Tint', help: 'Green to magenta' },
     ],
   },
+  ferrocast_deesser: {
+    main: [
+      { key: 'threshold', label: 'Threshold' },
+      { key: 'amount', label: 'Strength' },
+    ],
+    rename: [
+      {
+        key: 'frequency',
+        label: 'Sibilance pitch',
+        help: 'Where harsh S sounds sit (usually 6 to 7 kHz)',
+      },
+    ],
+  },
+  ferrocast_key_light: {
+    main: [
+      { key: 'lift', label: 'Face light' },
+      { key: 'warmth', label: 'Warmth' },
+      { key: 'dim_bg', label: 'Dim background' },
+    ],
+    rename: [
+      { key: 'softness', label: 'Soft edge' },
+      { key: 'center_x', label: 'Left to right' },
+      { key: 'center_y', label: 'Top to bottom' },
+    ],
+  },
   color_filter: {
     main: [
       { key: 'brightness', label: 'Brightness' },

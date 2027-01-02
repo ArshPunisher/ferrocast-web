@@ -902,4 +902,53 @@ describe('expander presets/detector and upward compressor knee controls', () => 
     expect(headroom.value).toBe('0.2')
     expect(deadzone.value).toBe('0')
   })
+
+  it('registers De-esser and Studio key light in FILTER_OF with simple main controls', () => {
+    expect(FILTER_OF['ferrocast_deesser']?.label).toBe('De-esser')
+    expect(FILTER_OF['ferrocast_deesser']?.audio).toBe(true)
+    expect(FILTER_OF['ferrocast_key_light']?.label).toBe('Studio key light')
+    expect(FILTER_OF['ferrocast_key_light']?.audio).toBeFalsy()
+
+    const deessOpts = [
+      opt({ key: 'threshold', kind: 'float', min: -48, max: 0, step: 0.5, slider: true }),
+      opt({ key: 'amount', kind: 'float', min: 0, max: 18, step: 0.5, slider: true }),
+      opt({ key: 'frequency', kind: 'int', min: 4000, max: 10000, step: 100, slider: true }),
+    ]
+    const deessHtml = renderToStaticMarkup(
+      <RowLook.Provider value="inset">
+        <FilterForm
+          kind="ferrocast_deesser"
+          source="Mic"
+          opts={deessOpts}
+          values={{ threshold: -24, amount: 6, frequency: 6500 }}
+          onChange={vi.fn()}
+        />
+      </RowLook.Provider>,
+    )
+    expect(deessHtml).toContain('Threshold')
+    expect(deessHtml).toContain('Strength')
+
+    const keyOpts = [
+      opt({ key: 'lift', kind: 'int', min: 0, max: 100, step: 1, slider: true }),
+      opt({ key: 'warmth', kind: 'int', min: -50, max: 50, step: 1, slider: true }),
+      opt({ key: 'dim_bg', kind: 'int', min: 0, max: 100, step: 1, slider: true }),
+      opt({ key: 'softness', kind: 'int', min: 10, max: 100, step: 1, slider: true }),
+      opt({ key: 'center_x', kind: 'int', min: 0, max: 100, step: 1, slider: true }),
+      opt({ key: 'center_y', kind: 'int', min: 0, max: 100, step: 1, slider: true }),
+    ]
+    const keyHtml = renderToStaticMarkup(
+      <RowLook.Provider value="inset">
+        <FilterForm
+          kind="ferrocast_key_light"
+          source="Webcam"
+          opts={keyOpts}
+          values={{ lift: 35, warmth: 10, dim_bg: 25, softness: 60, center_x: 50, center_y: 42 }}
+          onChange={vi.fn()}
+        />
+      </RowLook.Provider>,
+    )
+    expect(keyHtml).toContain('Face light')
+    expect(keyHtml).toContain('Warmth')
+    expect(keyHtml).toContain('Dim background')
+  })
 })

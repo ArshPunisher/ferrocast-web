@@ -733,6 +733,13 @@ export const FILTERS: FilterEntry[] = [
     icon: SlidersHorizontal,
   },
   {
+    kinds: ['ferrocast_deesser'],
+    label: 'De-esser',
+    help: 'Softens harsh S and Sh sounds in your voice.',
+    audio: true,
+    icon: SlidersHorizontal,
+  },
+  {
     kinds: ['expander_filter'],
     label: 'Quieten the room',
     help: 'Lowers sound between words.',
@@ -801,6 +808,12 @@ export const FILTERS: FilterEntry[] = [
     label: 'Adjust colour',
     help: 'Exposure, contrast, shadows and warmth, like a photo app.',
     icon: Aperture,
+  },
+  {
+    kinds: ['ferrocast_key_light'],
+    label: 'Studio key light',
+    help: 'Lights your face softly and dims the room behind you.',
+    icon: Sparkle,
   },
   {
     kinds: ['ferrocast_look'],

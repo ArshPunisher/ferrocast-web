@@ -4,7 +4,17 @@
 // sits behind (i).
 
 import { useId, useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, PencilSimple, Play, Plus, Trash, X } from '@phosphor-icons/react'
+import {
+  ArrowDown,
+  ArrowUp,
+  Code,
+  Copy,
+  PencilSimple,
+  Play,
+  Plus,
+  Trash,
+  X,
+} from '@phosphor-icons/react'
 import {
   MAX_RULES,
   MAX_STEPS,
@@ -26,9 +36,11 @@ import {
   Select,
   Skeleton,
   Switch,
+  copyText,
   cx,
   toast,
 } from '@ferrocast/ui'
+import { href } from '../lib/router'
 import { LoadError } from './Panel'
 import { Group, Row } from './settings-kit'
 import { useClient, useResource } from '../lib/hooks'
@@ -46,6 +58,7 @@ export const WHEN_LABEL: Record<When['type'], string> = {
   live_end: 'The stream ends',
   scene: 'A scene goes on air',
   every: 'Every few minutes, while live',
+  manual: 'Manual macro (button or API)',
 }
 
 export const STEP_LABEL: Record<Step['type'], string> = {
@@ -56,6 +69,8 @@ export const STEP_LABEL: Record<Step['type'], string> = {
   save_replay: 'Save the replay',
   oops: 'Oops',
   record: 'Recording on or off',
+  mute: 'Mute or unmute sound',
+  marker: 'Drop a stream marker',
   chat: 'Say in chat',
   wait: 'Wait',
 }
@@ -71,6 +86,7 @@ const WHEN_DEFAULT: { [K in When['type']]: Extract<When, { type: K }> } = {
   live_end: { type: 'live_end' },
   scene: { type: 'scene', name: '' },
   every: { type: 'every', minutes: 15 },
+  manual: { type: 'manual' },
 }
 
 const STEP_DEFAULT: { [K in Step['type']]: Extract<Step, { type: K }> } = {
@@ -81,6 +97,8 @@ const STEP_DEFAULT: { [K in Step['type']]: Extract<Step, { type: K }> } = {
   save_replay: { type: 'save_replay' },
   oops: { type: 'oops' },
   record: { type: 'record', on: true },
+  mute: { type: 'mute', source: '', on: true },
+  marker: { type: 'marker', label: '' },
   chat: { type: 'chat', text: '' },
   wait: { type: 'wait', seconds: 5 },
 }
@@ -94,6 +112,8 @@ const STEP_HAS_FIELDS: Record<Step['type'], boolean> = {
   save_replay: false,
   oops: false,
   record: true,
+  mute: true,
+  marker: true,
   chat: true,
   wait: true,
 }
@@ -111,6 +131,8 @@ export function whenWords(w: When): string {
       return `“${w.name}” on air`
     case 'every':
       return `Every ${w.minutes} min`
+    case 'manual':
+      return 'Manual macro'
     default:
       return WHEN_LABEL[w.type]
   }
@@ -129,6 +151,10 @@ export function stepWords(s: Step): string {
       return `${s.filter} ${s.on ? 'on' : 'off'}`
     case 'record':
       return s.on ? 'Record' : 'Stop recording'
+    case 'mute':
+      return s.on ? `Mute ${s.source}` : `Unmute ${s.source}`
+    case 'marker':
+      return `Marker “${s.label}”`
     case 'chat':
       return 'Chat'
     case 'wait':
@@ -138,9 +164,9 @@ export function stepWords(s: Step): string {
   }
 }
 
-/** Oops cuts the stream, so no viewer may set it off: only a chat command for mods. */
+/** Oops cuts the stream, so no viewer may set it off: only a manual macro or mods-only chat command. */
 function oopsAllowed(w: When): boolean {
-  return w.type === 'chat' && !w.anyone
+  return w.type === 'manual' || (w.type === 'chat' && !w.anyone)
 }
 
 /** What's missing before a rule can be saved (the PC checks the same), or null. */
@@ -153,7 +179,7 @@ export function ruleProblem(r: Rule): string | null {
   if (r.cooldown_s < 3) return 'Wait 3 seconds at least before it runs again.'
   if (r.then.length === 0) return 'Add a step.'
   if (r.then.some((s) => s.type === 'oops')) {
-    if (!oopsAllowed(w)) return 'Oops needs a chat command for mods only.'
+    if (!oopsAllowed(w)) return 'Oops needs a manual macro or a chat command for mods only.'
     if (r.then.filter((s) => s.type === 'oops').length > 1) return 'Oops fits in a rule once.'
     if (r.cooldown_s < OOPS_COOLDOWN_S)
       return `Wait ${OOPS_COOLDOWN_S} seconds at least before Oops runs again.`
@@ -164,6 +190,11 @@ export function ruleProblem(r: Rule): string | null {
       return 'Pick the scene and source.'
     if (s.type === 'filter' && (!s.source.trim() || !s.filter.trim()))
       return 'Pick the source and filter.'
+    if (s.type === 'mute' && !s.source.trim()) return 'Pick the sound to mute or unmute.'
+    if (s.type === 'marker') {
+      if (!s.label.trim()) return 'Type a marker label.'
+      if ([...s.label].length > 100) return 'Keep the marker label to 100 characters or fewer.'
+    }
     if (s.type === 'chat' && !s.text.trim()) return 'Type what to say.'
     if (s.type === 'wait' && s.seconds < 1) return 'Wait 1 second at least.'
   }
@@ -402,6 +433,34 @@ function StepFields({
           on={step.on}
           words={['Start', 'Stop']}
           onChange={(on) => onChange({ ...step, on })}
+        />
+      )
+    case 'mute':
+      return (
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+          <NameInput
+            label="Sound source"
+            value={step.source}
+            names={sources}
+            onChange={(source) => onChange({ ...step, source })}
+          />
+          <OnOff
+            label="Mute action"
+            on={step.on}
+            words={['Mute', 'Unmute']}
+            onChange={(on) => onChange({ ...step, on })}
+          />
+        </div>
+      )
+    case 'marker':
+      return (
+        <Input
+          aria-label="Marker label"
+          placeholder="Clutch play"
+          value={step.label}
+          maxLength={100}
+          onChange={(e) => onChange({ ...step, label: e.target.value })}
+          className="h-9 text-[14.5px]"
         />
       )
     case 'chat':
@@ -658,6 +717,7 @@ function RuleRow({
   busy,
   onOn,
   onTest,
+  onApi,
   onEdit,
   onRemove,
 }: {
@@ -665,6 +725,7 @@ function RuleRow({
   busy: boolean
   onOn: (on: boolean) => void
   onTest: () => void
+  onApi: () => void
   onEdit: () => void
   onRemove: () => void
 }) {
@@ -687,6 +748,14 @@ function RuleRow({
         <>
           <IconButton size="sm" label={`Test ${r.name}`} disabled={busy} onClick={onTest}>
             <Play size={15} />
+          </IconButton>
+          <IconButton
+            size="sm"
+            label={`API / Stream Deck for ${r.name}`}
+            disabled={busy}
+            onClick={onApi}
+          >
+            <Code size={15} />
           </IconButton>
           <IconButton size="sm" label={`Edit ${r.name}`} disabled={busy} onClick={onEdit}>
             <PencilSimple size={15} />
@@ -725,8 +794,55 @@ export function AutomationsSettings() {
   const client = useClient()
   const api = useMemo(() => automationsApi(client), [client])
   const list = useResource(() => api.list(), [client])
+  const studio = useStudioNames()
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<Rule | null>(null)
+  const [apiRule, setApiRule] = useState<Rule | null>(null)
+
+  const brbScene = studio.scenes.find((s) => /brb|right back/i.test(s)) ?? studio.scenes[0] ?? 'BRB'
+  const liveScene =
+    studio.scenes.find((s) => /main|live|game/i.test(s)) ?? studio.scenes[0] ?? 'Main'
+  const micSource = studio.sources.find((s) => /mic/i.test(s)) ?? studio.sources[0] ?? 'Mic'
+
+  const openStarter = (kind: 'brb' | 'clip' | 'back') => {
+    const id = newId()
+    if (kind === 'brb') {
+      setEditing({
+        id,
+        name: 'BRB macro',
+        on: true,
+        cooldown_s: 10,
+        when: { type: 'manual' },
+        then: [
+          { type: 'mute', source: micSource, on: true },
+          { type: 'scene', name: brbScene },
+        ],
+      })
+      return
+    }
+    if (kind === 'clip') {
+      setEditing({
+        id,
+        name: 'Clip + mark',
+        on: true,
+        cooldown_s: 10,
+        when: { type: 'manual' },
+        then: [{ type: 'save_replay' }, { type: 'marker', label: 'Highlight' }],
+      })
+      return
+    }
+    setEditing({
+      id,
+      name: 'Back on air',
+      on: true,
+      cooldown_s: 10,
+      when: { type: 'manual' },
+      then: [
+        { type: 'scene', name: liveScene },
+        { type: 'mute', source: micSource, on: false },
+      ],
+    })
+  }
 
   const save = async (rules: Rule[], ok?: string) => {
     setBusy(true)
@@ -790,6 +906,7 @@ export function AutomationsSettings() {
                   },
                 )
               }
+              onApi={() => setApiRule(r)}
               onEdit={() => setEditing(r)}
               onRemove={() =>
                 void save(
@@ -802,23 +919,49 @@ export function AutomationsSettings() {
         )}
         <Row
           control={
-            <Button
-              variant="outline"
-              icon={<Plus size={16} />}
-              disabled={!list.data || rules.length >= MAX_RULES}
-              onClick={() =>
-                setEditing({
-                  id: newId(),
-                  name: '',
-                  on: true,
-                  cooldown_s: 10,
-                  when: { type: 'follow' },
-                  then: [{ type: 'chat', text: 'Thanks for the follow, {name}!' }],
-                })
-              }
-            >
-              New rule
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                icon={<Plus size={16} />}
+                disabled={!list.data || rules.length >= MAX_RULES}
+                onClick={() =>
+                  setEditing({
+                    id: newId(),
+                    name: '',
+                    on: true,
+                    cooldown_s: 10,
+                    when: { type: 'follow' },
+                    then: [{ type: 'chat', text: 'Thanks for the follow, {name}!' }],
+                  })
+                }
+              >
+                New rule
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={!list.data || rules.length >= MAX_RULES}
+                onClick={() => openStarter('brb')}
+              >
+                BRB macro
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={!list.data || rules.length >= MAX_RULES}
+                onClick={() => openStarter('clip')}
+              >
+                Clip + mark
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={!list.data || rules.length >= MAX_RULES}
+                onClick={() => openStarter('back')}
+              >
+                Back on air
+              </Button>
+            </div>
           }
         />
       </Group>
@@ -830,6 +973,116 @@ export function AutomationsSettings() {
           onClose={() => setEditing(null)}
         />
       )}
+      {apiRule && (
+        <RuleApiDialog rule={apiRule} baseUrl={client.baseUrl} onClose={() => setApiRule(null)} />
+      )}
     </>
+  )
+}
+
+function RuleApiDialog({
+  rule,
+  baseUrl,
+  onClose,
+}: {
+  rule: Rule
+  baseUrl: string
+  onClose: () => void
+}) {
+  const endpoint = `${baseUrl.replace(/\/+$/, '')}/api/v1/automations/${encodeURIComponent(rule.id)}/run`
+  const curl = `curl -X POST "${endpoint}" -H "Authorization: Bearer <YOUR_API_KEY>"`
+  const payload = JSON.stringify(
+    {
+      name: rule.name,
+      method: 'POST',
+      url: endpoint,
+      headers: { Authorization: 'Bearer <YOUR_API_KEY>' },
+    },
+    null,
+    2,
+  )
+  const copy = (label: string, text: string) => {
+    void copyText(text).then(
+      () => toast({ tone: 'ok', message: `${label} copied.` }),
+      () => toast({ tone: 'error', message: `Couldn't copy ${label.toLowerCase()}.` }),
+    )
+  }
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      size="md"
+      title={`API / Stream Deck: ${rule.name}`}
+      footer={
+        <Button variant="primary" onClick={onClose}>
+          Done
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-4 text-[14px] text-text-2">
+        <p className="m-0">
+          Trigger this macro from Stream Deck, OpenDeck, or any HTTP client using a{' '}
+          <a
+            href={href({ name: 'settings', section: 'api-keys' })}
+            onClick={onClose}
+            className="font-semibold text-accent-text hover:underline"
+          >
+            Settings › API keys
+          </a>{' '}
+          token.
+        </p>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-text">POST endpoint</span>
+            <Button
+              variant="ghost"
+              size="xs"
+              aria-label="Copy endpoint URL"
+              icon={<Copy size={13} />}
+              onClick={() => copy('URL', endpoint)}
+            >
+              Copy
+            </Button>
+          </div>
+          <code className="overflow-x-auto rounded-control border border-line bg-surface-2 px-3 py-2 font-mono text-[12.5px] text-text">
+            {endpoint}
+          </code>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-text">curl</span>
+            <Button
+              variant="ghost"
+              size="xs"
+              aria-label="Copy curl command"
+              icon={<Copy size={13} />}
+              onClick={() => copy('curl command', curl)}
+            >
+              Copy
+            </Button>
+          </div>
+          <code className="overflow-x-auto rounded-control border border-line bg-surface-2 px-3 py-2 font-mono text-[12.5px] text-text">
+            {curl}
+          </code>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-text">OpenDeck / Stream Deck JSON</span>
+            <Button
+              variant="ghost"
+              size="xs"
+              aria-label="Copy JSON payload"
+              icon={<Copy size={13} />}
+              onClick={() => copy('JSON payload', payload)}
+            >
+              Copy
+            </Button>
+          </div>
+          <pre className="m-0 overflow-x-auto rounded-control border border-line bg-surface-2 px-3 py-2 font-mono text-[12px] text-text">
+            {payload}
+          </pre>
+        </div>
+      </div>
+    </Dialog>
   )
 }

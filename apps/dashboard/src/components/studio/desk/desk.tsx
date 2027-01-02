@@ -111,6 +111,7 @@ import { SourcePanel } from './source-panel'
 import { useCountdownLeft, useEndingLeft } from './ending'
 import { OnAirButton } from './onair'
 import { OopsButton } from './oops'
+import { MacrosPopover } from './macros-popover'
 import { ProducerSeat } from './producer-seat'
 import { SponsorDesk } from './sponsors'
 import { LibraryBar } from './library'
@@ -1391,6 +1392,7 @@ export function ControlBar({
             <LayoutMenu onStatus={onStatus} />
             <SponsorDesk className={TOOL} tight={!!stats?.oops && on} />
             <ProducerSeat className={TOOL} />
+            <MacrosPopover className={TOOL} />
             <button
               type="button"
               aria-label="More outputs"

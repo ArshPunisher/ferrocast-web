@@ -270,4 +270,16 @@ describe('demo studio (same contract as API.md §4 Studio)', () => {
       se.dispose()
     }
   })
+
+  it('validates oops_words on PUT /api/v1/obs/switcher matching engine rules', async () => {
+    const saved = await studio.saveSwitcher({
+      oops_words: ['whoops', 'my bad'],
+    })
+    expect(saved.oops_words).toEqual(['whoops', 'my bad'])
+
+    expect((await fail(studio.saveSwitcher({ oops_words: Array(31).fill('x') })))?.status).toBe(400)
+    expect((await fail(studio.saveSwitcher({ oops_words: ['   '] })))?.status).toBe(400)
+    expect((await fail(studio.saveSwitcher({ oops_words: ['a'.repeat(61)] })))?.status).toBe(400)
+    expect((await fail(studio.saveSwitcher({ oops_words: ['bad\nword'] })))?.status).toBe(400)
+  })
 })

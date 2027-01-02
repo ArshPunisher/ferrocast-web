@@ -43,13 +43,29 @@ async function refusal(p: Promise<unknown>): Promise<ApiError> {
 describe('automations (demo engine)', () => {
   it('starts with a sample, saves a list and runs a rule', async () => {
     const start = await api.list()
-    expect(start.map((r) => r.id)).toEqual(['clip'])
+    expect(start.map((r) => r.id)).toEqual(['clip', 'brb-macro'])
     const saved = await api.save([...start, rule()])
-    expect(saved.map((r) => r.id)).toEqual(['clip', 'thanks'])
-    expect((await api.list())[1]?.then[0]).toEqual({ type: 'chat', text: 'Thanks {name}!' })
+    expect(saved.map((r) => r.id)).toEqual(['clip', 'brb-macro', 'thanks'])
+    expect((await api.list())[2]?.then[0]).toEqual({ type: 'chat', text: 'Thanks {name}!' })
     await expect(api.run('thanks')).resolves.toBeNull()
+    await expect(api.run('brb-macro')).resolves.toBeNull()
     const gone = await refusal(api.run('nope'))
     expect([gone.status, gone.code]).toEqual([404, 'automation_not_found'])
+  })
+
+  it('accepts manual macros with mute, marker, and oops steps', async () => {
+    const macro = rule({
+      id: 'panic-cut',
+      when: { type: 'manual' },
+      cooldown_s: 10,
+      then: [
+        { type: 'mute', source: 'Mic', on: true },
+        { type: 'marker', label: 'Clutch moment' },
+        { type: 'oops' },
+      ],
+    })
+    const saved = await api.save([macro])
+    expect(saved[0]?.when).toEqual({ type: 'manual' })
   })
 
   it('refuses a bad list with why and keeps the old one', async () => {
@@ -64,6 +80,9 @@ describe('automations (demo engine)', () => {
       [{ then: [{ type: 'wait', seconds: 601 }] }, /1 to 600/],
       [{ then: [{ type: 'chat', text: 'x'.repeat(301) }] }, /longer than 300/],
       [{ then: [{ type: 'show', scene: 'Main', source: '' }] }, /source is empty/],
+      [{ then: [{ type: 'mute', source: ' ', on: true }] }, /source is empty/],
+      [{ then: [{ type: 'marker', label: '' }] }, /marker label is empty/],
+      [{ then: [{ type: 'marker', label: 'x'.repeat(101) }] }, /100 characters/],
       [{ when: { type: 'follow' }, then: [{ type: 'oops' }], cooldown_s: 10 }, /only you and/],
       [
         {
@@ -101,6 +120,6 @@ describe('automations (demo engine)', () => {
       api.save(Array.from({ length: 51 }, (_, i) => rule({ id: `r${i}` }))),
     )
     expect(many.message).toMatch(/Up to 50/)
-    expect((await api.list()).map((r) => r.id)).toEqual(['clip'])
+    expect((await api.list()).map((r) => r.id)).toEqual(['clip', 'brb-macro'])
   })
 })

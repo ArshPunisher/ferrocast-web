@@ -15,6 +15,18 @@ const SAMPLE: Rule = {
   then: [{ type: 'save_replay' }, { type: 'chat', text: 'Saved, {name}!' }],
 }
 
+const BRB_MACRO: Rule = {
+  id: 'brb-macro',
+  name: 'BRB macro',
+  on: true,
+  cooldown_s: 10,
+  when: { type: 'manual' },
+  then: [
+    { type: 'mute', source: 'Mic', on: true },
+    { type: 'scene', name: 'BRB' },
+  ],
+}
+
 const WHENS = [
   'follow',
   'raid',
@@ -26,8 +38,21 @@ const WHENS = [
   'live_end',
   'scene',
   'every',
+  'manual',
 ]
-const STEPS = ['scene', 'show', 'hide', 'filter', 'save_replay', 'oops', 'record', 'chat', 'wait']
+const STEPS = [
+  'scene',
+  'show',
+  'hide',
+  'filter',
+  'save_replay',
+  'oops',
+  'record',
+  'mute',
+  'marker',
+  'chat',
+  'wait',
+]
 
 function bad(message: string): HttpError {
   return new HttpError(422, 'automation_invalid', message, 'Fix the rule and save again.')
@@ -68,8 +93,11 @@ export function checkRules(body: unknown): Rule[] {
     if (then.length === 0) throw bad(`"${name}" has nothing to do: add a step.`)
     if (then.length > MAX_STEPS) throw bad(`"${name}": up to ${MAX_STEPS} steps.`)
     if (then.some((s) => s?.type === 'oops')) {
-      if (w.type !== 'chat' || w.anyone)
-        throw bad(`"${name}": Oops needs a chat command only you and your moderators can use.`)
+      const okWhen = w.type === 'manual' || (w.type === 'chat' && !w.anyone)
+      if (!okWhen)
+        throw bad(
+          `"${name}": Oops needs a manual macro or a chat command only you and your moderators can use.`,
+        )
       if (cd < OOPS_COOLDOWN_S)
         throw bad(`"${name}": Oops can run once in ${OOPS_COOLDOWN_S} seconds or more.`)
       if (then.filter((s) => s?.type === 'oops').length > 1)
@@ -86,6 +114,12 @@ export function checkRules(body: unknown): Rule[] {
         text('A source', s.source)
         text('A filter', s.filter)
       }
+      if (s.type === 'mute') text('A source', s.source)
+      if (s.type === 'marker') {
+        text('A marker label', s.label)
+        if ([...str(s.label)].length > 100)
+          throw bad(`"${name}": a marker label is longer than 100 characters.`)
+      }
       if (s.type === 'chat') text('A chat message', s.text)
       if (s.type === 'wait' && !(num(s.seconds) >= 1 && num(s.seconds) <= 600))
         throw bad(`"${name}": wait 1 to 600 seconds.`)
@@ -95,7 +129,7 @@ export function checkRules(body: unknown): Rule[] {
 }
 
 export class DemoAutomations {
-  private rules: Rule[] = [clone(SAMPLE)]
+  private rules: Rule[] = [clone(SAMPLE), clone(BRB_MACRO)]
 
   route(method: string, seg: string[], body: unknown): Routed {
     if (seg[0] !== 'automations') return NOT_MINE

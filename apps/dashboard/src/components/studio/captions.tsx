@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ClosedCaptioning, DownloadSimple } from '@phosphor-icons/react'
 import type { EngineCaptions, ScenesConfig, SpeechModel } from '@ferrocast/api'
-import { Button, Field, Segmented, Select, Switch } from '@ferrocast/ui'
+import { Button, Field, Input, Segmented, Select, Switch } from '@ferrocast/ui'
 import { Panel } from '../Panel'
 import { useAction, type Resource } from '../../lib/hooks'
 import { useStudio } from './common'
@@ -69,6 +69,11 @@ export function LiveCaptions({
   // One kept from an older list falls back to working it out.
   const language = WHISPER_LANGUAGES.some((l) => l.code === keptLanguage) ? keptLanguage : 'auto'
   const [english, setEnglish] = useKept<'on' | 'off'>('fc-captions-english', 'off')
+  const [oopsText, setOopsText] = useState('')
+  const oopsSaved = (cfg?.data?.oops_words ?? []).join(', ')
+  useEffect(() => {
+    setOopsText(oopsSaved)
+  }, [oopsSaved])
 
   const read = useCallback(() => {
     api.captions().then(
@@ -170,6 +175,14 @@ export function LiveCaptions({
       { success: (scene) => `Captions box added to ${scene}.` },
     )
     if (made) read()
+  }
+
+  const saveOopsWords = () => {
+    const parsed = oopsText
+      .split(/[,\n]/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0)
+    void saveCfg({ oops_words: parsed })
   }
 
   return (
@@ -296,6 +309,41 @@ export function LiveCaptions({
                     onChange={(v) => void saveCfg({ keep_transcript: v })}
                   />
                 )}
+                {cfg?.data && (
+                  <Field
+                    label="Auto-Oops slip-up words"
+                    hint="Triggers Oops automatically when heard while live with stream delay on. Ignores viewer TTS. Separate phrases with commas."
+                  >
+                    {(p) => (
+                      <div className="flex gap-2">
+                        <Input
+                          {...p}
+                          value={oopsText}
+                          placeholder="e.g. my address, leakword"
+                          disabled={busy === 'voice'}
+                          onChange={(e) => setOopsText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault()
+                              saveOopsWords()
+                            }
+                          }}
+                        />
+                        <Button
+                          variant="outline"
+                          disabled={busy === 'voice'}
+                          onClick={saveOopsWords}
+                        >
+                          Save
+                        </Button>
+                      </div>
+                    )}
+                  </Field>
+                )}
+                <p className="m-0 text-[13px] text-text-3">
+                  Tip: add a Live subtitles widget in Overlays to style and display these captions
+                  directly on stream.
+                </p>
               </>
             )}
             {!c.box && (

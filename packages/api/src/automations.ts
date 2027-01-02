@@ -13,6 +13,7 @@ export type When =
   | { type: 'live_end' }
   | { type: 'scene'; name: string }
   | { type: 'every'; minutes: number }
+  | { type: 'manual' }
 
 export type Step =
   | { type: 'scene'; name: string }
@@ -20,9 +21,11 @@ export type Step =
   | { type: 'hide'; scene: string; source: string }
   | { type: 'filter'; source: string; filter: string; on: boolean }
   | { type: 'save_replay' }
-  /** Only for a mods-only chat command, at most once in `OOPS_COOLDOWN_S`. */
+  /** Only for a manual macro or mods-only chat command, at most once in `OOPS_COOLDOWN_S`. */
   | { type: 'oops' }
   | { type: 'record'; on: boolean }
+  | { type: 'mute'; source: string; on: boolean }
+  | { type: 'marker'; label: string }
   | { type: 'chat'; text: string }
   | { type: 'wait'; seconds: number }
 

@@ -433,6 +433,8 @@ export interface ScenesConfig {
   voice_commands: boolean
   /** While live captions listen: each finished sentence kept with its time, on this computer. */
   keep_transcript: boolean
+  /** Phrases that trigger Oops automatically while live with stream delay on. */
+  oops_words?: string[]
 }
 
 /** A sentence from the transcript: when (Unix ms) and what. */

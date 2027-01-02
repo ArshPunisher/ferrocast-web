@@ -103,6 +103,7 @@ const DEFAULT_SCENES: ScenesConfig = {
   clip_captions: false,
   voice_commands: false,
   keep_transcript: false,
+  oops_words: [],
 }
 
 const DEFAULT_MOMENTS: MomentsConfig = {
@@ -1852,6 +1853,18 @@ export class DemoStudio {
           'invalid',
           'brb_scene: pick the BRB scene to switch to during ads.',
         )
+      if (next.oops_words !== undefined) {
+        if (!Array.isArray(next.oops_words) || next.oops_words.length > 30)
+          throw new HttpError(400, 'invalid', 'oops_words: 30 phrases at most.')
+        for (let i = 0; i < next.oops_words.length; i++) {
+          const w = next.oops_words[i]
+          if (typeof w !== 'string')
+            throw new HttpError(400, 'invalid', `oops_words.${i}: 1 to 60 characters on one line.`)
+          const t = w.trim()
+          if ([...t].length < 1 || [...t].length > 60 || t.includes('\n') || t.includes('\r'))
+            throw new HttpError(400, 'invalid', `oops_words.${i}: 1 to 60 characters on one line.`)
+        }
+      }
       this.scenesCfg = next
       return clone(next)
     }
