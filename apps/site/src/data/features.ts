@@ -278,7 +278,7 @@ export const FEATURES: Feature[] = [
     ],
     notes: [
       'Ferrocast Pro adds a cloud bot. When your PC is off, it answers your commands, runs your timers and sends your auto-replies on Twitch and Kick, and on YouTube within a shared daily limit. It runs on our servers, so it costs money.',
-      'Loyalty points, giveaways and song requests are planned for a later version.',
+      'Loyalty points and giveaways are built in under Community. Song requests are planned for a later version.',
     ],
   },
   {

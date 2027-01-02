@@ -20,7 +20,7 @@ export const FAQ: FaqGroup[] = [
       },
       {
         q: 'How is Ferrocast paid for?',
-        a: 'By Ferrocast Pro, an optional subscription. It sells only things that run on our servers and cost us money, such as a bot that keeps going when your PC is off. Buy it in the app under Settings › Pro. We do not sell sponsorships, take a cut of tips or show ads.',
+        a: 'By Ferrocast Pro, an optional subscription. It sells only things that run on our servers and cost us money, such as a bot that keeps going when your PC is off. Buy it in the app under Settings › Account and Pro. We do not sell sponsorships, take a cut of tips or show ads.',
       },
       {
         q: 'Will free features move behind Pro later?',
@@ -74,7 +74,7 @@ export const FAQ: FaqGroup[] = [
       },
       {
         q: 'Does Ferrocast use AI?',
-        a: 'The free app doesn’t: filters follow the rules you set. Pro’s smart features (smart moderation, smart replies and recaps) ask a language model on Cloudflare Workers AI, with Google Gemini as a backup, and only suggest: you decide what happens. Ferrocast voices are spoken by Google Cloud Text-to-Speech. Ferrocast never posts in your chat on its own and never talks to your audience.',
+        a: 'In the free app, chat moderation follows the rules you set and never sends chat or video to cloud AI; noise removal, background removal, face framing and reel captions run locally on your own computer. Pro’s smart features (smart moderation, smart replies and recaps) ask a language model on Cloudflare Workers AI, with Google Gemini as a backup, and only suggest: you decide what happens. Ferrocast voices are spoken by Google Cloud Text-to-Speech. Ferrocast never posts in your chat on its own and never talks to your audience.',
       },
     ],
   },
@@ -88,8 +88,8 @@ export const FAQ: FaqGroup[] = [
       {
         q: 'Can I buy Pro now?',
         a: INTERNATIONAL
-          ? `Yes${INTL_CHECKOUT_OPEN ? '' : ' in India'}. Buy it in the app under Settings › Pro. In India it is ₹399 a month or ₹3,999 a year, paid in rupees through Razorpay. Outside India it is US$13 a month or US$129 a year, plus tax, paid in US dollars${INTL_CHECKOUT_OPEN ? ' through Dodo Payments.' : '. Paying from outside India is not on yet; write to hello@clearcraftlabs.com and we will tell you the day it is.'} Everything in the free app works without it.`
-          : 'Yes. Buy it in the app under Settings › Pro. It is ₹399 a month or ₹3,999 a year, paid in rupees through Razorpay with UPI and Indian cards. Paying from outside India is not open yet. Everything in the free app works without it.',
+          ? `Yes${INTL_CHECKOUT_OPEN ? '' : ' in India'}. Buy it in the app under Settings › Account and Pro. In India it is ₹399 a month or ₹3,999 a year, paid in rupees through Razorpay. Outside India it is US$13 a month or US$129 a year, plus tax, paid in US dollars${INTL_CHECKOUT_OPEN ? ' through Dodo Payments.' : '. Paying from outside India is not on yet; write to hello@clearcraftlabs.com and we will tell you the day it is.'} Everything in the free app works without it.`
+          : 'Yes. Buy it in the app under Settings › Account and Pro. It is ₹399 a month or ₹3,999 a year, paid in rupees through Razorpay with UPI and Indian cards. Paying from outside India is not open yet. Everything in the free app works without it.',
       },
       {
         q: 'Can I get a refund on Pro?',
