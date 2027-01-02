@@ -454,6 +454,20 @@ export interface CutSilenceResult {
   summary: CutSilenceSummary
 }
 
+export interface ReelHookFrame {
+  at_ms: Ms
+  score: number
+  label: string
+  image: string
+}
+
+export interface SavedReelThumbnail {
+  file: string
+  width: number
+  height: number
+  bytes: number
+}
+
 /** The Reels calls on a dashboard client (PC only, like Clips). Work answers with a clip job. */
 export function reelsApi(c: FerroClient) {
   const enc = encodeURIComponent
@@ -475,6 +489,9 @@ export function reelsApi(c: FerroClient) {
     decide: (id: string, keep: boolean | null) =>
       post<ReelSummary>(`/${enc(id)}/decision`, { keep }),
     thumbnail: (id: string) => get<{ image: string }>(`/${enc(id)}/thumbnail`),
+    hookFrames: (id: string) => post<{ frames: ReelHookFrame[] }>(`/${enc(id)}/hook-frames`),
+    exportThumbnail: (id: string, b: { at_ms: Ms; name?: string }) =>
+      post<SavedReelThumbnail>(`/${enc(id)}/thumbnail-export`, b),
     frame: (id: string, at: Ms) => post<{ image: string }>(`/${enc(id)}/frame`, { at }),
     export: (id: string, b: { name?: string; height?: number; fps?: 30 | 60 } = {}) =>
       post<ClipJob>(`/${enc(id)}/export`, b),

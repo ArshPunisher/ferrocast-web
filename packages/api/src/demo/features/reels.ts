@@ -506,6 +506,58 @@ export class DemoReels {
     }
     if (n === 3 && b === 'thumbnail' && method === 'GET')
       return { image: demoThumb(this.find(a).title, true, false) }
+    if (n === 3 && b === 'hook-frames' && method === 'POST') {
+      const r = this.find(a)
+      if (r.dur <= 0) {
+        throw new HttpError(400, 'invalid', 'This reel has no video segments yet.')
+      }
+      const dur = r.dur
+      return {
+        frames: [
+          {
+            at_ms: Math.min(dur, Math.round(dur * 0.2)),
+            score: 88.4,
+            label: 'Sharpest',
+            image: demoThumb(r.title, true, false),
+          },
+          {
+            at_ms: Math.min(dur, Math.round(dur * 0.5)),
+            score: 81.2,
+            label: 'Key moment',
+            image: demoThumb(`${r.title} 2`, true, false),
+          },
+          {
+            at_ms: Math.min(dur, Math.round(dur * 0.8)),
+            score: 76.5,
+            label: 'Balanced',
+            image: demoThumb(`${r.title} 3`, true, false),
+          },
+        ],
+      }
+    }
+    if (n === 3 && b === 'thumbnail-export' && method === 'POST') {
+      const r = this.find(a)
+      const obj = (body && typeof body === 'object' ? body : {}) as {
+        at_ms?: unknown
+        name?: unknown
+      }
+      if (typeof obj.at_ms !== 'number' || !Number.isFinite(obj.at_ms) || obj.at_ms < 0) {
+        throw new HttpError(400, 'invalid', 'at_ms must be a non-negative timestamp.')
+      }
+      const stem =
+        (typeof obj.name === 'string' && obj.name.trim()) ||
+        r.title
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '') ||
+        'reel-cover'
+      return {
+        file: `${stem}-thumb.png`,
+        width: r.doc.canvas.w,
+        height: r.doc.canvas.h,
+        bytes: 182_400,
+      }
+    }
     if (n === 3 && b === 'frame' && method === 'POST')
       return { image: demoThumb(this.find(a).title, true, false) }
     if (n === 4 && b === 'peaks' && method === 'GET') return this.peaks(a, seg[3]!)

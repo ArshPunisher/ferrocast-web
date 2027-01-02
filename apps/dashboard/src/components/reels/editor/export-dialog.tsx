@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   describeError,
   jobActive,
   layoutMain,
   type ClipsApi,
   type ClipsOverview,
+  type ReelHookFrame,
 } from '@ferrocast/api'
-import { Button, Dialog, Input, Segmented } from '@ferrocast/ui'
+import { Button, Dialog, Input, Segmented, cx, toast } from '@ferrocast/ui'
 import { ExportView, type Export as ExportItem } from '../review/export-view'
 import { fileName } from '../review/names'
 import type { Jobs } from '../review/use-jobs'
@@ -43,13 +44,25 @@ export function ExportDialog({
   const [submitting, setSubmitting] = useState(false)
   const [exportItem, setExportItem] = useState<ExportItem | null>(null)
   const [library, setLibrary] = useState<ClipsOverview | null>(null)
+  const [hookFrames, setHookFrames] = useState<ReelHookFrame[]>([])
+  const [selectedAt, setSelectedAt] = useState<number | null>(null)
+  const [findingFrames, setFindingFrames] = useState(false)
+  const [savingCover, setSavingCover] = useState(false)
+  const [coverError, setCoverError] = useState<string | null>(null)
+  const coverGenRef = useRef(0)
 
   useEffect(() => {
+    coverGenRef.current += 1
     if (!open) return
     setName(fileName(title))
     setFps(docFps)
     setExportItem(null)
     setSubmitting(false)
+    setHookFrames([])
+    setSelectedAt(null)
+    setFindingFrames(false)
+    setSavingCover(false)
+    setCoverError(null)
     let alive = true
     clipsApi
       .list()
@@ -59,8 +72,9 @@ export function ExportDialog({
       .catch(() => {})
     return () => {
       alive = false
+      coverGenRef.current += 1
     }
-  }, [open, title, docFps, clipsApi])
+  }, [open, reelId, title, docFps, clipsApi])
 
   const activeJobId = exportItem?.job ?? null
   const activeJob = activeJobId ? jobs.jobs.find((j) => j.id === activeJobId) : undefined
@@ -79,6 +93,62 @@ export function ExportDialog({
       alive = false
     }
   }, [open, jobFinished, clipsApi])
+
+  const findCoverFrames = useCallback(async () => {
+    if (typeof api.hookFrames !== 'function') return
+    const gen = ++coverGenRef.current
+    setFindingFrames(true)
+    setCoverError(null)
+    try {
+      const st = store.getState()
+      if (st.dirty) {
+        const saved = await st.flushSave()
+        if (gen !== coverGenRef.current) return
+        if (!saved) {
+          setCoverError(st.saveError ?? 'Save failed before finding cover frames.')
+          return
+        }
+      }
+      const res = await api.hookFrames(reelId)
+      if (gen !== coverGenRef.current) return
+      setHookFrames(res.frames)
+      setSelectedAt(res.frames[0]?.at_ms ?? null)
+    } catch (e) {
+      if (gen !== coverGenRef.current) return
+      setCoverError(describeError(e).message)
+    } finally {
+      if (gen === coverGenRef.current) setFindingFrames(false)
+    }
+  }, [api, reelId, store])
+
+  const saveCoverPng = useCallback(async () => {
+    if (selectedAt === null || typeof api.exportThumbnail !== 'function') return
+    const gen = ++coverGenRef.current
+    setSavingCover(true)
+    setCoverError(null)
+    try {
+      const st = store.getState()
+      if (st.dirty) {
+        const saved = await st.flushSave()
+        if (gen !== coverGenRef.current) return
+        if (!saved) {
+          setCoverError(st.saveError ?? 'Save failed before saving cover.')
+          return
+        }
+      }
+      const saved = await api.exportThumbnail(reelId, {
+        at_ms: selectedAt,
+        name: name.trim() || fileName(title),
+      })
+      if (gen !== coverGenRef.current) return
+      toast({ tone: 'ok', message: `Cover saved as ${saved.file}.` })
+    } catch (e) {
+      if (gen !== coverGenRef.current) return
+      setCoverError(describeError(e).message)
+    } finally {
+      if (gen === coverGenRef.current) setSavingCover(false)
+    }
+  }, [api, reelId, store, selectedAt, name, title])
 
   const startExport = useCallback(async () => {
     setSubmitting(true)
@@ -175,6 +245,80 @@ export function ExportDialog({
               ]}
             />
           </div>
+
+          {typeof api.hookFrames === 'function' && (
+            <div className="re-field">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="re-label">Cover frame</span>
+                <Button
+                  size="xs"
+                  variant="secondary"
+                  busy={findingFrames}
+                  onClick={() => void findCoverFrames()}
+                >
+                  {hookFrames.length > 0 ? 'Refresh frames' : 'Find best frames'}
+                </Button>
+              </div>
+              {coverError && (
+                <p role="alert" className="m-0 text-[12.5px] font-medium text-danger">
+                  {coverError}
+                </p>
+              )}
+              {hookFrames.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <div
+                    role="radiogroup"
+                    aria-label="Cover frame candidates"
+                    className="grid grid-cols-3 gap-2"
+                  >
+                    {hookFrames.map((f) => {
+                      const active = selectedAt === f.at_ms
+                      const sec = (f.at_ms / 1000).toFixed(1)
+                      return (
+                        <button
+                          key={f.at_ms}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          aria-label={`${f.label} at ${sec}s`}
+                          onClick={() => setSelectedAt(f.at_ms)}
+                          className={cx(
+                            'flex flex-col overflow-hidden rounded-[8px] border bg-surface-2 text-left transition-colors focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none',
+                            active
+                              ? 'border-accent ring-1 ring-accent'
+                              : 'border-line hover:border-line-strong',
+                          )}
+                        >
+                          <img
+                            src={f.image}
+                            alt={`${f.label} frame at ${sec} seconds`}
+                            style={{ aspectRatio: `${canvas.w} / ${canvas.h}` }}
+                            className="max-h-36 w-full bg-inset object-cover"
+                          />
+                          <span className="flex items-center justify-between gap-1 px-1.5 py-1 text-[11px] font-semibold">
+                            <span className="truncate text-text">{f.label}</span>
+                            <span className="font-mono text-text-3 tabular-nums">{sec}s</span>
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                  {typeof api.exportThumbnail === 'function' && (
+                    <Button
+                      size="xs"
+                      variant="secondary"
+                      busy={savingCover}
+                      disabled={selectedAt === null}
+                      onClick={() => void saveCoverPng()}
+                      className="self-start"
+                    >
+                      Save PNG cover
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="re-dialog-actions">
             <Button variant="ghost" size="sm" onClick={onClose}>
