@@ -511,6 +511,10 @@ export class DemoReels {
     if (n === 4 && b === 'peaks' && method === 'GET') return this.peaks(a, seg[3]!)
     if (n === 3 && b === 'proxy') return this.proxy(method, a)
     if (n === 3 && b === 'export' && method === 'POST') return this.export(a, body)
+    if (n === 3 && b === 'cut-silence' && method === 'POST') {
+      this.find(a)
+      throw new HttpError(503, 'vad_unavailable_in_demo', 'Using local pause detection in demo.')
+    }
     if (n === 3 && b === 'smart' && method === 'POST') return this.smart(a)
     if (n === 3 && b === 'words') {
       const r = this.find(a)

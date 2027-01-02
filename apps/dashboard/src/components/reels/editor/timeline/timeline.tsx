@@ -66,6 +66,7 @@ import {
 import type { SelectionItem } from '../../core/store'
 import { readClockMeters } from '../../player'
 import { useEditor } from '../context'
+import { runSmartCutPauses } from '../cut-pauses'
 import { AudioEnvelope } from './AudioEnvelope'
 import { ContextMenu } from './ContextMenu'
 import {
@@ -154,6 +155,7 @@ function measureMeterPercent(level: number): number {
 
 export function Timeline({ onHeightChange, timeAtRef }: TimelineProps = {}) {
   const { api, reelId, store, clock, copies, peaks, names, say } = useEditor()
+  const [cuttingPauses, setCuttingPauses] = useState(false)
 
   const doc = useStore(store, (s) => s.doc)
   const selection = useStore(store, (s) => s.selection)
@@ -1891,6 +1893,25 @@ export function Timeline({ onHeightChange, timeAtRef }: TimelineProps = {}) {
         onToggleSnap={() => setSnapEnabled((s) => !s)}
         onToggleChain={() => store.getState().setChain(!chain)}
         onSplit={() => applyEdit((d) => splitSelectedAtPlayhead(d, selection, clock.ms, { chain }))}
+        cuttingPauses={cuttingPauses}
+        onCutPauses={() => {
+          if (cuttingPauses) return
+          setCuttingPauses(true)
+          const cur = store.getState().doc
+          void runSmartCutPauses(api, reelId, cur, peaks)
+            .then(({ result, notice }) => {
+              const applied = applyEdit((latest) =>
+                latest === cur
+                  ? result
+                  : {
+                      ok: false,
+                      reason: 'The timeline changed while finding pauses. Try again.',
+                    },
+              )
+              if (applied.ok && notice) tell(notice)
+            })
+            .finally(() => setCuttingPauses(false))
+        }}
         onAddMarker={() => {
           const at = roundToFrame(clock.ms, fps)
           const r = applyEdit((d) => addMarker(d, { at, colour: 'orange', label: '' }))

@@ -439,6 +439,21 @@ export interface ProxyView {
   media: Record<string, { from: Ms; to: Ms; w: number; h: number }>
 }
 
+export interface CutSilenceSummary {
+  original_ms: Ms
+  cut_ms: Ms
+  remaining_ms: Ms
+  spans_cut: number
+  segments_before: number
+  segments_after: number
+  hit_segment_cap?: boolean
+}
+
+export interface CutSilenceResult {
+  doc: ReelDoc
+  summary: CutSilenceSummary
+}
+
 /** The Reels calls on a dashboard client (PC only, like Clips). Work answers with a clip job. */
 export function reelsApi(c: FerroClient) {
   const enc = encodeURIComponent
@@ -461,8 +476,10 @@ export function reelsApi(c: FerroClient) {
       post<ReelSummary>(`/${enc(id)}/decision`, { keep }),
     thumbnail: (id: string) => get<{ image: string }>(`/${enc(id)}/thumbnail`),
     frame: (id: string, at: Ms) => post<{ image: string }>(`/${enc(id)}/frame`, { at }),
-    export: (id: string, b: { name?: string; height?: 1920 | 1280; fps?: 30 | 60 } = {}) =>
+    export: (id: string, b: { name?: string; height?: number; fps?: 30 | 60 } = {}) =>
       post<ClipJob>(`/${enc(id)}/export`, b),
+    cutSilence: (id: string, b: { doc?: ReelDoc; min_pause_ms?: Ms; pad_ms?: Ms } = {}) =>
+      post<CutSilenceResult>(`/${enc(id)}/cut-silence`, b),
     makeWords: (id: string) => post<ClipJob>(`/${enc(id)}/words`),
     words: (id: string) => get<{ words: Word[] }>(`/${enc(id)}/words`),
     makeProxy: (id: string) => post<ClipJob>(`/${enc(id)}/proxy`),

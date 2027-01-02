@@ -15,41 +15,51 @@ function loadFixture(): ReelDoc {
 }
 
 describe.skipIf(!existsSync(fixturePath))('silence detection and cutting', () => {
-  it('finds quiet pauses from word times and peaks with margin, respecting loud non-word peaks', () => {
+  it('uses word timestamps when captions exist even over loud gaming/BGM peaks, and falls back to peaks without captions', () => {
     const doc = loadFixture()
     // Words end at 1900 ms; reel total is 7600 ms.
-    // Suppose peaks at 10 Hz (every 100 ms): loud during speech (0..2s) and a reaction spike at 4000..4500 ms!
-    // Source s1 is 60000..66000 (600..660 in 10Hz bins), s2 is 70000..74000 (700..740 in 10Hz bins).
+    // Even if loud game gunfire / BGM (> 0.05) runs across the whole timeline, Whisper word
+    // timestamps govern speech so spoken pauses after 1900 ms are still cut cleanly.
+    const noisyGamePeaks = Array<number>(750).fill(0.35)
+    const wordCuts = findSilences(doc, {
+      peaksByMedia: { rec: { rate: 10, peaks: noisyGamePeaks } },
+      marginMs: 150,
+      minPauseMs: 400,
+      peakThreshold: 0.05,
+    })
+    expect(wordCuts.length).toBeGreaterThan(0)
+    expect(wordCuts[0]!.at).toBeGreaterThanOrEqual(2050)
+
+    const wordRes = cutPauses(doc, {
+      peaksByMedia: { rec: { rate: 10, peaks: noisyGamePeaks } },
+      marginMs: 150,
+      minPauseMs: 400,
+      peakThreshold: 0.05,
+    })
+    expect(wordRes.ok).toBe(true)
+    if (!wordRes.ok) return
+    expect(validateReelDoc(wordRes.doc)).toBeNull()
+    const wordCutTotal = wordCuts.reduce((acc, c) => acc + (c.end - c.at), 0)
+    expect(layoutMain(wordRes.doc.main).total).toBe(7600 - wordCutTotal)
+
+    // Without caption words, waveform peaks are used to keep speech + loud reactions intact.
+    const noWordsDoc = loadFixture()
+    noWordsDoc.captions = null
     const peaks = Array<number>(750).fill(0.01)
     for (let i = 602; i <= 619; i++) peaks[i] = 0.4 // speech 200..1900ms
-    for (let i = 640; i <= 645; i++) peaks[i] = 0.6 // loud laugh/reaction 4000..4600ms
+    for (let i = 640; i <= 645; i++) peaks[i] = 0.6 // loud reaction 4000..4600ms
 
-    const cuts = findSilences(doc, {
+    const peakCuts = findSilences(noWordsDoc, {
       peaksByMedia: { rec: { rate: 10, peaks } },
       marginMs: 150,
       minPauseMs: 400,
       peakThreshold: 0.05,
     })
-
-    // Speech ends at 1900 + 150 = 2050 (or peak end 2000 + 150 = 2150); loud reaction at 4000 - 150 = 3850 .. 4600 + 150 = 4750
-    // So cuts should be around [2150, 3850] and [4750, 7600] (not cutting the loud reaction!).
-    expect(cuts.length).toBe(2)
-    expect(cuts[0]!.at).toBeGreaterThanOrEqual(2050)
-    expect(cuts[0]!.end).toBeLessThanOrEqual(3850)
-    expect(cuts[1]!.at).toBeGreaterThanOrEqual(4750)
-    expect(cuts[1]!.end).toBe(7600)
-
-    const res = cutPauses(doc, {
-      peaksByMedia: { rec: { rate: 10, peaks } },
-      marginMs: 150,
-      minPauseMs: 400,
-      peakThreshold: 0.05,
-    })
-    expect(res.ok).toBe(true)
-    if (!res.ok) return
-    expect(validateReelDoc(res.doc)).toBeNull()
-    const cutTotal = cuts.reduce((acc, c) => acc + (c.end - c.at), 0)
-    expect(layoutMain(res.doc.main).total).toBe(7600 - cutTotal)
+    expect(peakCuts.length).toBe(2)
+    expect(peakCuts[0]!.at).toBeGreaterThanOrEqual(2050)
+    expect(peakCuts[0]!.end).toBeLessThanOrEqual(3850)
+    expect(peakCuts[1]!.at).toBeGreaterThanOrEqual(4750)
+    expect(peakCuts[1]!.end).toBe(7600)
   })
 
   it('protects segments cleanly without creating < 100 ms stubs and refuses when no signal/pauses exist', () => {

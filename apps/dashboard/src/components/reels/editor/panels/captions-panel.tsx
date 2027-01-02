@@ -15,7 +15,8 @@ import {
   mergeCaptionWords,
   splitCaptionWord,
 } from '../../core/ops'
-import { cutPauses, findSilences } from '../../core/silence'
+import { findSilences } from '../../core/silence'
+import { runSmartCutPauses } from '../cut-pauses'
 import { groupCaptionLines } from '../../core/time'
 import { captionLook } from '../../review/looks'
 import { useEditor } from '../context'
@@ -66,9 +67,10 @@ export function CaptionsPanel({
   onMakeWords: () => Promise<void>
   onCancelWords: () => void
 }) {
-  const { api, clock, peaks, say } = useEditor()
+  const { api, reelId, store, clock, peaks, say } = useEditor()
   const doc = useDocSelector((d) => d)
   const apply = useApply()
+  const [cuttingPauses, setCuttingPauses] = useState(false)
 
   const [tab, setTab] = useState<'text' | 'style'>('text')
   const [search, setSearch] = useState('')
@@ -242,10 +244,28 @@ export function CaptionsPanel({
       <button
         type="button"
         className="re-soft re-wide"
-        onClick={() => apply((cur) => cutPauses(cur, { peaksByMedia: peaks }))}
+        disabled={cuttingPauses}
+        onClick={() => {
+          if (cuttingPauses) return
+          setCuttingPauses(true)
+          const cur = store.getState().doc
+          void runSmartCutPauses(api, reelId, cur, peaks)
+            .then(({ result, notice }) => {
+              const applied = apply((latest) =>
+                latest === cur
+                  ? result
+                  : {
+                      ok: false,
+                      reason: 'The timeline changed while finding pauses. Try again.',
+                    },
+              )
+              if (applied.ok && notice) say(notice)
+            })
+            .finally(() => setCuttingPauses(false))
+        }}
       >
         <Scissors size={16} aria-hidden="true" />
-        <span>Cut the pauses</span>
+        <span>{cuttingPauses ? 'Cutting pauses…' : 'Cut the pauses'}</span>
         {savedLabel && <small className="re-save-tag">{savedLabel}</small>}
       </button>
 

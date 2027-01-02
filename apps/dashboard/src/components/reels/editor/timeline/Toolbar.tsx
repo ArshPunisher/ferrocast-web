@@ -47,6 +47,8 @@ export interface ToolbarProps {
   onToggleSnap: () => void
   onToggleChain: () => void
   onSplit: () => void
+  onCutPauses?: () => void
+  cuttingPauses?: boolean
   onAddMarker: () => void
   onAddTextAtPlayhead: () => void
   onAddStickerAtPlayhead: () => void
@@ -78,6 +80,8 @@ export function Toolbar({
   onToggleSnap,
   onToggleChain,
   onSplit,
+  onCutPauses,
+  cuttingPauses,
   onAddMarker,
   onAddTextAtPlayhead,
   onAddStickerAtPlayhead,
@@ -270,6 +274,20 @@ export function Toolbar({
           >
             <SplitHorizontal size={13} weight="bold" />
           </button>
+
+          {onCutPauses && !isPhone && (
+            <button
+              type="button"
+              className="tl-btn"
+              aria-label="Cut pauses"
+              title="Cut spoken pauses automatically"
+              disabled={!hasClips || cuttingPauses}
+              onClick={onCutPauses}
+            >
+              <Scissors size={13} weight="bold" />
+              <span className="tl-btn-lbl">{cuttingPauses ? 'Cutting…' : 'Cut pauses'}</span>
+            </button>
+          )}
 
           {!isPhone && (
             <button

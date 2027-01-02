@@ -26,11 +26,20 @@ export function ExportDialog({
 }) {
   const { api, reelId, store } = useEditor()
   const title = useDocSelector((d) => d.title)
-  const docFps = useDocSelector((d) => d.canvas.fps)
+  const canvas = useDocSelector((d) => d.canvas)
+  const docFps = canvas.fps
+
+  const fullHeight = Math.min(2160, Math.max(360, Math.round(canvas.h / 2) * 2))
+  const fastHeight = Math.min(fullHeight, Math.max(360, Math.round((fullHeight * (2 / 3)) / 2) * 2))
+  const widthFor = (h: number) =>
+    Math.max(2, Math.round((canvas.w * h) / Math.max(1, canvas.h) / 2) * 2)
+  const fullDims = `${widthFor(fullHeight)}×${fullHeight}`
+  const fastDims = `${widthFor(fastHeight)}×${fastHeight}`
 
   const [name, setName] = useState('')
-  const [height, setHeight] = useState<1920 | 1280>(1920)
+  const [tier, setTier] = useState<'full' | 'fast'>('full')
   const [fps, setFps] = useState<30 | 60>(docFps)
+  const height = tier === 'fast' ? fastHeight : fullHeight
   const [submitting, setSubmitting] = useState(false)
   const [exportItem, setExportItem] = useState<ExportItem | null>(null)
   const [library, setLibrary] = useState<ClipsOverview | null>(null)
@@ -141,14 +150,14 @@ export function ExportDialog({
 
           <div className="re-field">
             <span className="re-label">Size</span>
-            <Segmented<'1920' | '1280'>
+            <Segmented<'full' | 'fast'>
               label="Export resolution"
               size="sm"
-              value={String(height) as '1920' | '1280'}
-              onChange={(v) => setHeight(v === '1280' ? 1280 : 1920)}
+              value={tier}
+              onChange={(v) => setTier(v === 'fast' ? 'fast' : 'full')}
               options={[
-                { value: '1920', label: '1080p' },
-                { value: '1280', label: '720p' },
+                { value: 'full', label: `Full (${fullDims})` },
+                { value: 'fast', label: `Fast (${fastDims})` },
               ]}
             />
           </div>

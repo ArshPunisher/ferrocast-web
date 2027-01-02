@@ -101,22 +101,22 @@ export function findSilences(doc: ReelDoc, opts: SilenceOptions = {}): SilenceRa
   }
 
   const ends = doc.main.map((s, i) => starts[i]! + segmentLen(s))
-  for (let i = 0; i < doc.main.length; i++) {
-    const s = doc.main[i]!
-    const segStart = starts[i]!
-    const segEnd = ends[i]!
-    const mp = peaksByMedia[s.media]
-    if (!mp || mp.rate <= 0 || mp.peaks.length === 0) {
-      if (!hasWords) {
+  // Only fall back to raw waveform peaks when Whisper word timestamps aren't present: unioning
+  // peaks with words marks loud game gunfire/BGM as "speech" and prevents cutting spoken pauses.
+  if (!hasWords) {
+    for (let i = 0; i < doc.main.length; i++) {
+      const s = doc.main[i]!
+      const segStart = starts[i]!
+      const segEnd = ends[i]!
+      const mp = peaksByMedia[s.media]
+      if (!mp || mp.rate <= 0 || mp.peaks.length === 0) {
         activeRaw.push({ at: segStart, end: segEnd })
+        continue
       }
-      continue
-    }
 
-    const binMs = 1000 / mp.rate
-    const baseSrc = mp.startMs ?? 0
-    const covEnd = baseSrc + mp.peaks.length * binMs
-    if (!hasWords) {
+      const binMs = 1000 / mp.rate
+      const baseSrc = mp.startMs ?? 0
+      const covEnd = baseSrc + mp.peaks.length * binMs
       if (s.in < baseSrc) {
         const end = Math.min(segEnd, Math.ceil(segStart + (baseSrc - s.in) / s.speed))
         if (end > segStart) activeRaw.push({ at: segStart, end })
@@ -125,20 +125,20 @@ export function findSilences(doc: ReelDoc, opts: SilenceOptions = {}): SilenceRa
         const at = Math.max(segStart, Math.floor(segStart + (covEnd - s.in) / s.speed))
         if (segEnd > at) activeRaw.push({ at, end: segEnd })
       }
-    }
-    const k0 = Math.max(0, Math.floor((s.in - baseSrc) / binMs))
-    const k1 = Math.min(mp.peaks.length - 1, Math.floor((s.out - baseSrc) / binMs))
+      const k0 = Math.max(0, Math.floor((s.in - baseSrc) / binMs))
+      const k1 = Math.min(mp.peaks.length - 1, Math.floor((s.out - baseSrc) / binMs))
 
-    for (let k = k0; k <= k1; k++) {
-      if ((mp.peaks[k] ?? 0) < peakThreshold) continue
-      const srcA = Math.max(s.in, baseSrc + k * binMs)
-      const srcB = Math.min(s.out, baseSrc + (k + 1) * binMs)
-      if (srcB <= srcA) continue
-      const tlA = segStart + (srcA - s.in) / s.speed
-      const tlB = segStart + (srcB - s.in) / s.speed
-      const at = Math.max(0, Math.floor(tlA) - marginMs)
-      const end = Math.min(total, Math.ceil(tlB) + marginMs)
-      if (end > at) activeRaw.push({ at, end })
+      for (let k = k0; k <= k1; k++) {
+        if ((mp.peaks[k] ?? 0) < peakThreshold) continue
+        const srcA = Math.max(s.in, baseSrc + k * binMs)
+        const srcB = Math.min(s.out, baseSrc + (k + 1) * binMs)
+        if (srcB <= srcA) continue
+        const tlA = segStart + (srcA - s.in) / s.speed
+        const tlB = segStart + (srcB - s.in) / s.speed
+        const at = Math.max(0, Math.floor(tlA) - marginMs)
+        const end = Math.min(total, Math.ceil(tlB) + marginMs)
+        if (end > at) activeRaw.push({ at, end })
+      }
     }
   }
 
