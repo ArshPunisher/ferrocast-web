@@ -766,6 +766,12 @@ export const FILTERS: FilterEntry[] = [
     icon: UserFocus,
   },
   {
+    kinds: ['ferrocast_auto_frame'],
+    label: 'Auto-frame',
+    help: 'Keeps your face centred as you move.',
+    icon: UserFocus,
+  },
+  {
     kinds: ['ferrocast_border'],
     label: 'Border',
     help: 'A coloured edge, square or rounded.',
@@ -854,6 +860,7 @@ export const FILTERS: FilterEntry[] = [
 const TONE_OF_FILTER: Record<string, string> = {
   'Green screen': 'var(--fc-molten-text)',
   'Remove background': 'var(--fc-molten-text)',
+  'Auto-frame': 'var(--fc-accent-text)',
   Crop: 'var(--fc-accent-text)',
   'Blur or pixelate an area': 'var(--fc-accent-text)',
   Sharpen: 'var(--fc-accent-text)',

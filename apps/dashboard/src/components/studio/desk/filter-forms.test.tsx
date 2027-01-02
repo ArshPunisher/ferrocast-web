@@ -15,7 +15,7 @@ import {
   startingSimilarity,
 } from './filter-forms'
 import { RowLook, shownNumber, storedNumber } from './options'
-import { DeskProvider, type Desk } from './common'
+import { DeskProvider, FILTER_OF, type Desk } from './common'
 import { bytes } from './kind-settings'
 import { recordSizes, sizeText } from './settings'
 
@@ -674,5 +674,55 @@ describe('expander presets/detector and upward compressor knee controls', () => 
       'OldMic (missing)',
     ])
     expect(select.value).toBe('3')
+  })
+
+  it('exposes Auto-frame filter metadata and renders Zoom, Tracking speed, Headroom and Deadzone sliders', async () => {
+    expect(FILTER_OF.ferrocast_auto_frame?.label).toBe('Auto-frame')
+    expect(FILTER_OF.ferrocast_auto_frame?.help).toBe('Keeps your face centred as you move.')
+    expect(hasMore('ferrocast_auto_frame')).toBe(false)
+
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const changes: [string, unknown][] = []
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () =>
+      root!.render(
+        <RowLook.Provider value="inset">
+          <FilterForm
+            kind="ferrocast_auto_frame"
+            source="Webcam"
+            opts={[]}
+            values={{ zoom: Number.NaN }}
+            onChange={(k, v) => changes.push([k, v])}
+          />
+        </RowLook.Provider>,
+      ),
+    )
+
+    const zoom = host.querySelector('input[type="range"][aria-label="Zoom"]') as HTMLInputElement
+    const speed = host.querySelector(
+      'input[type="range"][aria-label="Tracking speed"]',
+    ) as HTMLInputElement
+    const headroom = host.querySelector(
+      'input[type="range"][aria-label="Headroom"]',
+    ) as HTMLInputElement
+    const deadzone = host.querySelector(
+      'input[type="range"][aria-label="Deadzone"]',
+    ) as HTMLInputElement
+    expect(zoom).not.toBeNull()
+    expect(speed).not.toBeNull()
+    expect(headroom).not.toBeNull()
+    expect(deadzone).not.toBeNull()
+    expect(zoom.value).toBe('1.35')
+    expect(speed.value).toBe('0.25')
+    expect(headroom.value).toBe('0.08')
+    expect(deadzone.value).toBe('0.04')
+
+    const setRange = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => {
+      setRange.call(zoom, '1.6')
+      zoom.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(changes).toEqual([['zoom', 1.6]])
   })
 })

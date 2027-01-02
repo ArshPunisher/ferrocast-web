@@ -1134,9 +1134,21 @@ export function GateForm({
       </p>
       <MainAndMore
         opts={opts}
-        values={values}
+        values={
+          opts.some((o) => o.key === 'voice_only') ? { voice_only: false, ...values } : values
+        }
         onChange={onChange}
-        main={[]}
+        main={
+          opts.some((o) => o.key === 'voice_only')
+            ? [
+                {
+                  key: 'voice_only',
+                  label: 'Voice only',
+                  help: 'Open on speech only, ignoring keyboard clicks and bumps.',
+                },
+              ]
+            : []
+        }
         more={more}
         rename={[
           { key: 'open_threshold', label: 'On above' },
@@ -1286,13 +1298,18 @@ function CompressorForm({
         values: scValues,
         group: [],
       }
+  const hasVoiceOnly = opts.some((o) => o.key === 'voice_only')
   const mergedOpts = existingSc
     ? opts.map((o) => (o.key === 'sidechain_source' ? scOpt : o))
     : [...opts, scOpt]
+  const ducking =
+    typeof filled.sidechain_source === 'string' &&
+    filled.sidechain_source.trim() !== '' &&
+    filled.sidechain_source.toLowerCase() !== 'none'
   return (
     <MainAndMore
       opts={mergedOpts}
-      values={filled}
+      values={hasVoiceOnly ? { voice_only: false, ...filled } : filled}
       onChange={onChange}
       more={more}
       main={[
@@ -1303,11 +1320,29 @@ function CompressorForm({
           label: 'Duck under',
           help: 'Lower this sound while another source plays, like your mic.',
         },
+        ...(hasVoiceOnly && ducking
+          ? [
+              {
+                key: 'voice_only',
+                label: 'Voice only',
+                help: 'Duck only on speech, ignoring keyboard clicks and bumps.',
+              },
+            ]
+          : []),
       ]}
       rename={[
         { key: 'attack_time', label: 'Attack' },
         { key: 'release_time', label: 'Release' },
         { key: 'output_gain', label: 'Boost after' },
+        ...(hasVoiceOnly
+          ? [
+              {
+                key: 'voice_only',
+                label: 'Voice only',
+                help: 'Duck only on speech, ignoring keyboard clicks and bumps.',
+              },
+            ]
+          : []),
       ]}
     />
   )
@@ -1411,6 +1446,97 @@ function UpwardCompressorForm({ opts, values, onChange, more }: FormIn & { more:
   )
 }
 
+/** Auto-frame ("Center Stage"): Zoom, Tracking speed, Headroom and Deadzone sliders. */
+const AUTO_FRAME_DEFAULTS: EngineOption[] = [
+  {
+    key: 'zoom',
+    label: 'Zoom',
+    kind: 'float',
+    help: 'How tightly the frame zooms in on your face.',
+    visible: true,
+    enabled: true,
+    min: 1,
+    max: 2,
+    step: 0.05,
+    slider: true,
+    suffix: 'x',
+    default: 1.35,
+    choices: [],
+    values: [],
+    group: [],
+  },
+  {
+    key: 'speed',
+    label: 'Tracking speed',
+    kind: 'float',
+    help: 'How quickly the camera follows you.',
+    visible: true,
+    enabled: true,
+    min: 0.05,
+    max: 1,
+    step: 0.05,
+    slider: true,
+    suffix: '',
+    default: 0.25,
+    choices: [],
+    values: [],
+    group: [],
+  },
+  {
+    key: 'headroom',
+    label: 'Headroom',
+    kind: 'float',
+    help: 'Space kept above your head.',
+    visible: true,
+    enabled: true,
+    min: -0.2,
+    max: 0.2,
+    step: 0.01,
+    slider: true,
+    suffix: '',
+    default: 0.08,
+    choices: [],
+    values: [],
+    group: [],
+  },
+  {
+    key: 'deadzone',
+    label: 'Deadzone',
+    kind: 'float',
+    help: 'Small head movements ignored to keep the shot steady.',
+    visible: true,
+    enabled: true,
+    min: 0,
+    max: 0.25,
+    step: 0.01,
+    slider: true,
+    suffix: '',
+    default: 0.04,
+    choices: [],
+    values: [],
+    group: [],
+  },
+]
+
+function AutoFrameForm({ opts, values, onChange }: FormIn) {
+  const num = (k: string, fallback: number) =>
+    typeof values[k] === 'number' && Number.isFinite(values[k] as number)
+      ? (values[k] as number)
+      : fallback
+  const filled: EngineSettings = {
+    ...values,
+    zoom: num('zoom', 1.35),
+    speed: num('speed', 0.25),
+    headroom: num('headroom', 0.08),
+    deadzone: num('deadzone', 0.04),
+  }
+  const merged = AUTO_FRAME_DEFAULTS.map((d) => {
+    const o = opts.find((x) => x.key === d.key)
+    return o ? { ...o, label: d.label, help: o.help || d.help, slider: true } : d
+  })
+  return <OptionsForm compact opts={merged} values={filled} onChange={onChange} />
+}
+
 /** Whether `kind`'s form keeps settings behind its header's More button. */
 export function hasMore(kind: string): boolean {
   return (
@@ -1444,6 +1570,8 @@ export function FilterForm({
     return <ExpanderForm opts={opts} values={values} onChange={onChange} more={more} />
   if (kind === 'upward_compressor_filter')
     return <UpwardCompressorForm opts={opts} values={values} onChange={onChange} more={more} />
+  if (kind === 'ferrocast_auto_frame')
+    return <AutoFrameForm opts={opts} values={values} onChange={onChange} />
   if (/^(chroma|color)_key_filter(_v2)?$/.test(kind))
     return (
       <KeyForm
