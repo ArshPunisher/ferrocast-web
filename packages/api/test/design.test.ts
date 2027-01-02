@@ -44,6 +44,7 @@ import {
   validateLabelConfig,
   validateRule,
   validateLayer,
+  validateWidgetConfig,
   validateWidgetStyle,
   withAmount,
   type Design,
@@ -2047,5 +2048,54 @@ describe('alert shadow_style (schema 6)', () => {
     )
     expect('shadow_style' in renderedOld.design!.look).toBe(false)
     demo.dispose()
+  })
+
+  it('validates subtitles widget config matching engine rules', () => {
+    expect(validateWidgetConfig('subtitles', null)).toBe('config: must be an object.')
+    expect(
+      validateWidgetConfig('subtitles', {
+        font_size: 32,
+        max_lines: 2,
+        hide_after_s: 6,
+        bg_opacity: 0.72,
+        align: 'center',
+        color: '#ffffff',
+        bg_color: '#000000',
+        font: 'system',
+      }),
+    ).toBeNull()
+    expect(
+      validateWidgetConfig('subtitles', { color: '', bg_color: '', font: '', align: null }),
+    ).toBeNull()
+    expect(validateWidgetConfig('subtitles', { font_size: 12 })).toBe(
+      'config.font_size: must be between 16 and 72 px.',
+    )
+    expect(validateWidgetConfig('subtitles', { font_size: 73 })).toBe(
+      'config.font_size: must be between 16 and 72 px.',
+    )
+    expect(validateWidgetConfig('subtitles', { max_lines: 0 })).toBe(
+      'config.max_lines: must be between 1 and 4.',
+    )
+    expect(validateWidgetConfig('subtitles', { max_lines: 5 })).toBe(
+      'config.max_lines: must be between 1 and 4.',
+    )
+    expect(validateWidgetConfig('subtitles', { hide_after_s: 1 })).toBe(
+      'config.hide_after_s: must be between 2 and 30 seconds.',
+    )
+    expect(validateWidgetConfig('subtitles', { bg_opacity: 1.5 })).toBe(
+      'config.bg_opacity: must be between 0 and 1.',
+    )
+    expect(validateWidgetConfig('subtitles', { align: 'justify' })).toBe(
+      'config.align: choose left, center or right.',
+    )
+    expect(validateWidgetConfig('subtitles', { color: 'red' })).toBe(
+      'config.color: use a hex colour like #eef0f5 or clear it for the theme default.',
+    )
+    expect(validateWidgetConfig('subtitles', { bg_color: 'not-a-color' })).toBe(
+      'config.bg_color: use a hex colour like #eef0f5 or clear it for the theme default.',
+    )
+    expect(validateWidgetConfig('subtitles', { font: 'Bad;Font' })).toBe(
+      'config.font: choose a valid font family.',
+    )
   })
 })

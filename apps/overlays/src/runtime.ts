@@ -7,6 +7,7 @@ import type {
   ChannelTotals,
   ChatHighlight,
   Credits,
+  LiveSubtitle,
   Overlay,
   OverlayServerFrame,
   OverlayState,
@@ -27,6 +28,7 @@ import { GiveawayWidget } from './widgets/giveaway'
 import { EndCreditsWidget } from './widgets/end-credits'
 import { EmoteWallWidget } from './widgets/emote-wall'
 import { ChatHighlightWidget } from './widgets/chat-highlight'
+import { SubtitlesWidget } from './widgets/subtitles'
 import { CounterWidget } from './widgets/counter'
 import { LayerWidget, applyTransform } from './widgets/layer'
 import { CustomWidgetView } from './widgets/custom-widget'
@@ -238,6 +240,8 @@ function build(
       return new EmoteWallWidget(w, ctx, preview)
     case 'chat_highlight':
       return new ChatHighlightWidget(w, ctx)
+    case 'subtitles':
+      return new SubtitlesWidget(w, ctx, preview)
     case 'counter':
       return new CounterWidget(w, ctx)
     case 'layer':
@@ -595,6 +599,7 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
         giveaway: obj(s?.giveaway) ? (s.giveaway as GiveawayCard) : null,
         credits: obj(s?.credits) ? (s.credits as Credits) : null,
         chat_highlight: obj(s?.chat_highlight) ? (s.chat_highlight as ChatHighlight) : null,
+        subtitle: obj(s?.subtitle) ? (s.subtitle as LiveSubtitle) : null,
         channel_totals: obj(s?.channel_totals) ? (s.channel_totals as ChannelTotals) : null,
         ...(obj(s?.sample_totals) ? { sample_totals: s.sample_totals as ChannelTotals } : {}),
         show: { countdown_ends_at: showEnds(s?.show) },
@@ -651,6 +656,7 @@ export function createOverlay(root: HTMLElement, opts: OverlayOptions = {}): Ove
         if ('credits' in d) state.credits = obj(d.credits) ? (d.credits as Credits) : null
         if ('chat_highlight' in d)
           state.chat_highlight = obj(d.chat_highlight) ? (d.chat_highlight as ChatHighlight) : null
+        if ('subtitle' in d) state.subtitle = obj(d.subtitle) ? (d.subtitle as LiveSubtitle) : null
         if ('sample_totals' in d)
           state.sample_totals = obj(d.sample_totals) ? (d.sample_totals as ChannelTotals) : null
         if ('channel_totals' in d)

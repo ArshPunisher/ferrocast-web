@@ -2625,6 +2625,9 @@ export class DemoEngine {
     if (saved.widgets.some((w) => w.kind === 'chat_highlight')) {
       patch.chat_highlight = this.highlight.view()
     }
+    if (saved.widgets.some((w) => w.kind === 'subtitles')) {
+      patch.subtitle = null
+    }
     if (saved.widgets.some((w) => w.kind === 'counter')) {
       patch.channel_totals = this.channelTotals.view()
     }
@@ -3899,6 +3902,7 @@ export class DemoEngine {
       giveaway: this.giveaways.card(),
       credits: has('end_credits') ? buildCredits(this.creditLog, this.stats) : null,
       chat_highlight: has('chat_highlight') ? this.highlight.view() : null,
+      subtitle: null,
       channel_totals: has('counter') ? this.channelTotals.view() : null,
       music: this.music.now(),
       links: this.resolvedLinks(),

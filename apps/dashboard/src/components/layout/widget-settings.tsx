@@ -66,6 +66,7 @@ export const KINDS: { kind: WidgetKind; label: string; icon: typeof Bell }[] = [
   { kind: 'end_credits', label: 'End credits', icon: FilmStrip },
   { kind: 'emote_wall', label: 'Emote wall', icon: Sparkle },
   { kind: 'chat_highlight', label: 'Chat highlight', icon: PushPin },
+  { kind: 'subtitles', label: 'Live subtitles', icon: Sparkle },
   { kind: 'counter', label: 'Counter', icon: Hash },
 ]
 export const kindInfo = (k: WidgetKind) => KINDS.find((x) => x.kind === k) ?? KINDS[0]!
@@ -285,6 +286,20 @@ export function newWidget(
           font_size: 24,
           show_badges: true,
           show_platform: true,
+        },
+      }
+    case 'subtitles':
+      return {
+        id,
+        kind,
+        ...center(1100, 140),
+        config: {
+          theme: DEFAULT_THEME,
+          font_size: 32,
+          max_lines: 2,
+          hide_after_s: 6,
+          bg_opacity: 0.72,
+          align: 'center',
         },
       }
     case 'counter':
@@ -755,6 +770,91 @@ export function WidgetSettings({
                     }
                     className="h-8 w-full"
                   />
+                )}
+              </Field>
+            </>
+          )}
+          {w.kind === 'subtitles' && (
+            <>
+              <Field label="Text size (px)" hint="Follows live captions from Studio › Captions.">
+                {(p) => (
+                  <Input
+                    {...p}
+                    type="number"
+                    min={16}
+                    max={72}
+                    value={w.config.font_size ?? 32}
+                    onChange={(e) =>
+                      onChange({
+                        ...w,
+                        config: {
+                          ...w.config,
+                          font_size: Math.min(72, Math.max(16, Number(e.target.value) || 32)),
+                        },
+                      })
+                    }
+                  />
+                )}
+              </Field>
+              <Field label="Max lines">
+                {(p) => (
+                  <Select
+                    {...p}
+                    value={String(w.config.max_lines ?? 2)}
+                    onChange={(e) =>
+                      onChange({
+                        ...w,
+                        config: { ...w.config, max_lines: Number(e.target.value) || 2 },
+                      })
+                    }
+                  >
+                    {[1, 2, 3, 4].map((n) => (
+                      <option key={n} value={n}>
+                        {n} {n === 1 ? 'line' : 'lines'}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+              <Field label="Hide after (seconds)">
+                {(p) => (
+                  <Input
+                    {...p}
+                    type="number"
+                    min={2}
+                    max={30}
+                    value={w.config.hide_after_s ?? 6}
+                    onChange={(e) =>
+                      onChange({
+                        ...w,
+                        config: {
+                          ...w.config,
+                          hide_after_s: Math.min(30, Math.max(2, Number(e.target.value) || 6)),
+                        },
+                      })
+                    }
+                  />
+                )}
+              </Field>
+              <Field label="Alignment">
+                {(p) => (
+                  <Select
+                    {...p}
+                    value={w.config.align ?? 'center'}
+                    onChange={(e) =>
+                      onChange({
+                        ...w,
+                        config: {
+                          ...w.config,
+                          align: e.target.value as 'left' | 'center' | 'right',
+                        },
+                      })
+                    }
+                  >
+                    <option value="left">Left</option>
+                    <option value="center">Center</option>
+                    <option value="right">Right</option>
+                  </Select>
                 )}
               </Field>
             </>

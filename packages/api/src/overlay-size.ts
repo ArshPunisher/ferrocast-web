@@ -133,6 +133,7 @@ function scaleTextSizes(w: Widget, factor: number): void {
     top = type === 'text' ? ['size', 6, 400] : type === 'music' ? ['title_size', 8, 160] : null
   } else if (w.kind === 'chat') top = ['font_size', 10, 72]
   else if (w.kind === 'chat_highlight') top = ['font_size', 14, 48]
+  else if (w.kind === 'subtitles') top = ['font_size', 16, 72]
   else if (w.kind === 'emote_wall') top = ['size', 24, 128]
   else top = ['font_size', 8, 120]
   if (top) scaleNumber(config, top[0], factor, top[1], top[2])

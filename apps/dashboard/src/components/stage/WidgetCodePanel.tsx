@@ -84,6 +84,8 @@ function starterHtmlFor(kind: WidgetKind): string {
       return `<div class="fc-widget-card">\n  <span class="fc-widget-title">Emote wall</span>\n  <strong class="fc-widget-value">{total} emotes</strong>\n</div>`
     case 'chat_highlight':
       return `<div class="fc-widget-card">\n  <span class="fc-widget-title">{name}</span>\n  <strong class="fc-widget-value">{message}</strong>\n</div>`
+    case 'subtitles':
+      return `<div class="fc-widget-card">\n  <strong class="fc-widget-value">{text}</strong>\n</div>`
     case 'alerts':
     case 'events':
     case 'chat':

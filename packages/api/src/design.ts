@@ -2013,7 +2013,8 @@ export function validateWidgetConfig(kind: WidgetKind, config: unknown): string 
       kind !== 'end_credits' &&
       kind !== 'emote_wall' &&
       kind !== 'chat_highlight' &&
-      kind !== 'counter'
+      kind !== 'counter' &&
+      kind !== 'subtitles'
     )
       return null
     return 'config: must be an object.'
@@ -2026,7 +2027,8 @@ export function validateWidgetConfig(kind: WidgetKind, config: unknown): string 
     kind !== 'end_credits' &&
     kind !== 'emote_wall' &&
     kind !== 'chat_highlight' &&
-    kind !== 'counter'
+    kind !== 'counter' &&
+    kind !== 'subtitles'
   )
     return null
   if (config.theme !== undefined && config.theme !== null) {
@@ -2146,6 +2148,61 @@ export function validateWidgetConfig(kind: WidgetKind, config: unknown): string 
     for (const k of ['show_badges', 'show_platform'] as const) {
       if (config[k] !== undefined && config[k] !== null && typeof config[k] !== 'boolean')
         return `config.${k}: must be true or false.`
+    }
+  } else if (kind === 'subtitles') {
+    if (config.font_size !== undefined) {
+      if (
+        typeof config.font_size !== 'number' ||
+        !Number.isInteger(config.font_size) ||
+        config.font_size < 16 ||
+        config.font_size > 72
+      )
+        return 'config.font_size: must be between 16 and 72 px.'
+    }
+    if (config.max_lines !== undefined) {
+      if (
+        typeof config.max_lines !== 'number' ||
+        !Number.isInteger(config.max_lines) ||
+        config.max_lines < 1 ||
+        config.max_lines > 4
+      )
+        return 'config.max_lines: must be between 1 and 4.'
+    }
+    if (config.hide_after_s !== undefined) {
+      if (
+        typeof config.hide_after_s !== 'number' ||
+        !Number.isInteger(config.hide_after_s) ||
+        config.hide_after_s < 2 ||
+        config.hide_after_s > 30
+      )
+        return 'config.hide_after_s: must be between 2 and 30 seconds.'
+    }
+    if (config.bg_opacity !== undefined) {
+      if (
+        typeof config.bg_opacity !== 'number' ||
+        !Number.isFinite(config.bg_opacity) ||
+        config.bg_opacity < 0 ||
+        config.bg_opacity > 1
+      )
+        return 'config.bg_opacity: must be between 0 and 1.'
+    }
+    if (config.align !== undefined && config.align !== null) {
+      if (
+        typeof config.align !== 'string' ||
+        (config.align !== 'left' && config.align !== 'center' && config.align !== 'right')
+      )
+        return 'config.align: choose left, center or right.'
+    }
+    for (const k of ['color', 'bg_color'] as const) {
+      const v = config[k]
+      if (v !== undefined && v !== null) {
+        if (typeof v !== 'string' || (v !== '' && !isColor(v)))
+          return `config.${k}: use a hex colour like #eef0f5 or clear it for the theme default.`
+      }
+    }
+    if (config.font !== undefined && config.font !== null) {
+      if (typeof config.font !== 'string' || (config.font !== '' && !isFontFamily(config.font)))
+        return 'config.font: choose a valid font family.'
     }
   }
   return null

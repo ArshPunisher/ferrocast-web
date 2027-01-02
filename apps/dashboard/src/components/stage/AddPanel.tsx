@@ -81,6 +81,7 @@ const ITEM_ICON: Record<string, typeof Bell> = {
   alerts: Bell,
   chat: ChatsCircle,
   chat_highlight: ChatsCircle,
+  subtitles: TextT,
   goal: Target,
   text: TextT,
   label: TextT,
@@ -248,6 +249,27 @@ function AddPoster({
                 <span className="truncate">{row.msg}</span>
               </div>
             ))}
+          </div>
+        )
+
+      case 'subtitles':
+        return (
+          <div
+            aria-hidden="true"
+            style={backdropStyle}
+            className="relative flex h-[84px] w-full items-end justify-center overflow-hidden rounded-[8px] border border-line p-2.5"
+          >
+            <div
+              style={{
+                backgroundColor: 'rgba(14, 15, 20, 0.78)',
+                color: '#f5f6fa',
+                borderRadius: 6,
+                fontFamily: font,
+              }}
+              className="px-2.5 py-1 text-center text-[11px] font-bold leading-snug"
+            >
+              Live captions appear here
+            </div>
           </div>
         )
 

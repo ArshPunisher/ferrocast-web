@@ -455,6 +455,7 @@ export type WidgetKind =
   | 'end_credits'
   | 'emote_wall'
   | 'chat_highlight'
+  | 'subtitles'
   | 'counter'
   | 'layer'
 /** Default overlay theme id (the engine's presets use it too). */
@@ -472,6 +473,7 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
   'end_credits',
   'emote_wall',
   'chat_highlight',
+  'subtitles',
   'counter',
 ]
 /** Live widgets (everything but static `layer`s), for "Add widget" menus. */
@@ -594,6 +596,23 @@ export interface ChatHighlightConfig {
   font_size: number
   show_badges: boolean
   show_platform: boolean
+}
+export interface SubtitlesConfig {
+  theme: string
+  font_size?: number
+  max_lines?: number
+  hide_after_s?: number
+  bg_opacity?: number
+  align?: 'left' | 'center' | 'right'
+  color?: string | null
+  bg_color?: string | null
+  font?: string
+}
+export interface LiveSubtitle {
+  id: number
+  text: string
+  final: boolean
+  at: number
 }
 
 /** What a counter adds up (API.md §4 Overlays, `counter`). */
@@ -967,6 +986,7 @@ export type Widget =
   | (WidgetBase & { kind: 'end_credits'; config: EndCreditsConfig & StyledConfig })
   | (WidgetBase & { kind: 'emote_wall'; config: EmoteWallConfig & StyledConfig })
   | (WidgetBase & { kind: 'chat_highlight'; config: ChatHighlightConfig & StyledConfig })
+  | (WidgetBase & { kind: 'subtitles'; config: SubtitlesConfig & StyledConfig })
   | (WidgetBase & { kind: 'counter'; config: CounterConfig & StyledConfig })
   | (WidgetBase & { kind: 'layer'; config: LayerConfig })
 
@@ -2015,6 +2035,8 @@ export interface OverlayState {
   credits?: Credits | null
   /** Currently pinned chat message (`chat_highlight` widgets). */
   chat_highlight?: ChatHighlight | null
+  /** Live spoken subtitles (`subtitles` widgets). */
+  subtitle?: LiveSubtitle | null
   /** Follower and subscriber totals of the connected channels (`counter` widgets). */
   channel_totals?: ChannelTotals | null
   /**
@@ -2211,6 +2233,7 @@ export type OverlayServerFrame =
           | 'giveaway'
           | 'credits'
           | 'chat_highlight'
+          | 'subtitle'
           | 'channel_totals'
           | 'sample_totals'
           | 'show'

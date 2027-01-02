@@ -179,6 +179,9 @@ export const WIDGET_TOKEN_SPECS: Record<WidgetKind, readonly WidgetTokenSpec[]> 
     { key: 'message', label: 'Message', kind: 'text', sample: 'Clean play tonight!' },
     { key: 'color', label: 'Actor color', kind: 'text', sample: '#ffa424' },
   ],
+  subtitles: [
+    { key: 'text', label: 'Spoken line', kind: 'text', sample: 'Welcome to the stream!' },
+  ],
   counter: [
     { key: 'label', label: 'Label', kind: 'text', sample: 'Followers' },
     {
@@ -467,6 +470,11 @@ export function widgetCustomVars(
         out.platform = ''
         out.message = ''
       }
+      break
+    }
+
+    case 'subtitles': {
+      out.text = state.subtitle?.text ?? ''
       break
     }
 

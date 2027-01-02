@@ -38,6 +38,7 @@ export const WIDGET_BUILTIN_VARS: Record<WidgetKind, readonly string[]> = {
   end_credits: ['title', 'total'],
   emote_wall: ['total'],
   chat_highlight: ['color'],
+  subtitles: ['text'],
   counter: ['label', 'goal', 'percent', 'remaining', 'twitch', 'youtube', 'kick'],
   layer: ['text', 'label', 'time', 'title', 'artist', 'playing'],
 }

@@ -123,7 +123,7 @@ export const ADD_CATEGORIES: readonly AddCategory[] = [
 export const KIND_MAPPING_SUMMARY: Readonly<
   Record<Exclude<AddCategoryId, 'all'>, readonly string[]>
 > = {
-  text: ['layer:text', 'layer:text(rotate)', 'label(latest_follower)'],
+  text: ['layer:text', 'layer:text(rotate)', 'label(latest_follower)', 'subtitles'],
   media: ['layer:image', 'layer:video'],
   alerts: ['alerts'],
   chat: ['chat', 'chat_highlight'],
@@ -1021,6 +1021,29 @@ export const ADD_ITEMS: readonly AddItemSpec[] = [
         font_size: 24,
         show_badges: true,
         show_platform: true,
+      },
+    }),
+  },
+  {
+    id: 'subtitles',
+    name: 'Live subtitles',
+    subtitle: 'Spoken mic captions on screen',
+    category: 'text',
+    widgetKind: 'subtitles',
+    keywords: ['subtitles', 'captions', 'live', 'cc', 'speech', 'transcript', 'accessibility'],
+    defaultWidth: 1100,
+    defaultHeight: 140,
+    build: (id, box) => ({
+      id,
+      kind: 'subtitles',
+      ...box,
+      config: {
+        theme: DEFAULT_THEME,
+        font_size: 32,
+        max_lines: 2,
+        hide_after_s: 6,
+        bg_opacity: 0.72,
+        align: 'center',
       },
     }),
   },
