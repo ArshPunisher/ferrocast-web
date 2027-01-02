@@ -393,7 +393,7 @@ describe('Store: 4.2 cloud catalog, core deduping, offline/cached notices, and p
     const cachedHost = await renderStore({ name: 'store' })
     await flushUntil(() => !!cachedHost.querySelector('[data-testid="store-cached-banner"]'))
     expect(cachedHost.querySelector('[data-testid="store-card-aurora-pulse"]')).not.toBeNull()
-    expect(cachedHost.textContent).toContain('showing your saved catalog')
+    expect(cachedHost.textContent).toContain('Showing your saved catalog')
 
     // Explicit Try again (fresh=true) fails cleanly while keeping cached cards visible.
     const tryAgain = [...cachedHost.querySelectorAll('button')].find(
@@ -470,7 +470,7 @@ describe('Store: 4.2 cloud catalog, core deduping, offline/cached notices, and p
     await flushUntil(() => !!host.querySelector('[data-testid="store-pulled-banner"]'))
 
     const banner = host.querySelector('[data-testid="store-pulled-banner"]')!
-    expect(banner.textContent).toContain('Aurora Pulse — Removed from the Community Store')
+    expect(banner.textContent).toContain('Aurora Pulse: Removed from the Community Store')
     const row = host.querySelector('[data-testid="installed-row-aurora-pulse"]')!
     expect(row.textContent).toContain('Removed from Store: Removed from the Community Store.')
 

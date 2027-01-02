@@ -29,6 +29,7 @@ import {
   Storefront,
   Trash,
   Warning,
+  X,
 } from '@phosphor-icons/react'
 import {
   catalogNotPublished,
@@ -286,7 +287,7 @@ function CreatorPage({
       ? (
           creatorItems.reduce((acc, i) => acc + i.stats.rating_avg, 0) / creatorItems.length
         ).toFixed(1)
-      : '—'
+      : '-'
   const rawLinks: [string, string | null][] = [
     ['Website', safeCreatorLinkUrl(creator.links.website)],
     ['GitHub', safeCreatorLinkUrl(creator.links.github)],
@@ -895,13 +896,24 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                 aria-hidden="true"
               />
               <Input
+                type="search"
                 data-keep-placeholder
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search packages, creators…"
                 aria-label="Search Community Store"
-                className="h-9 pl-9"
+                className="h-9 pr-8 pl-9"
               />
+              {search && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setSearch('')}
+                  className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-text-3 hover:text-text"
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              )}
             </div>
             <Button
               size="sm"
@@ -952,9 +964,9 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
         <div
           role="status"
           data-testid="store-stale-banner"
-          className="flex items-start gap-2.5 rounded-panel border border-accent-line bg-accent-soft px-4 py-3 text-[13.5px] text-text"
+          className="flex items-start gap-2.5 rounded-panel border border-warn/30 bg-warn-soft px-4 py-3 text-[13.5px] text-text"
         >
-          <Warning size={18} className="mt-0.5 shrink-0 text-molten-text" aria-hidden="true" />
+          <Warning size={18} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
           <div>
             <p className="font-semibold">This catalog snapshot is older than 7 days.</p>
             <p className="text-text-2">
@@ -1119,7 +1131,7 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                 >
                   <p className="min-w-0 flex-1 text-[14px] text-text-2">
                     {catalogRefreshError
-                      ? 'Couldn’t reach the Store — showing your saved catalog. Installed items keep working.'
+                      ? 'Couldn’t reach the Store. Showing your saved catalog. Installed items keep working.'
                       : 'Showing your saved Store catalog.'}
                   </p>
                   <Button
@@ -1161,7 +1173,7 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                       >
                         <div className="min-w-0 flex-1">
                           <span className="font-semibold text-text">{rec.title}</span>
-                          <span className="text-text-2"> — {reason}</span>
+                          <span className="text-text-2">: {reason}</span>
                         </div>
                         <Button
                           size="sm"
@@ -1404,7 +1416,13 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
               Ferrocast links always ask for your confirmation before downloading or installing
               anything.
             </p>
-            <div className="flex gap-2">
+            <form
+              className="flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (!linkBusy && linkInput.trim()) void resolveAndAsk(linkInput.trim())
+              }}
+            >
               <Input
                 value={linkInput}
                 onChange={(e) => {
@@ -1424,14 +1442,14 @@ export function Store({ route }: { route: Extract<Route, { name: 'store' }> }) {
                 className="font-mono text-[13px]"
               />
               <Button
+                type="submit"
                 size="sm"
                 variant="secondary"
                 disabled={linkBusy || !linkInput.trim()}
-                onClick={() => void resolveAndAsk(linkInput.trim())}
               >
                 Inspect
               </Button>
-            </div>
+            </form>
 
             {linkError && (
               <p className="text-[13.5px] font-medium text-danger" role="alert">

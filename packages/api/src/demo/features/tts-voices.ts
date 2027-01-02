@@ -100,7 +100,10 @@ export class DemoTtsVoices implements DemoFeature {
   private used = DEMO_TTS_USED
   private resting = false
   private localInstalled = false
+  private localAvailable = true
   private localState: TtsLocalModelState = { state: 'missing' }
+  private lastFallback: string | null = null
+  private lastFallbackTier: 'local' | 'system' | null = null
   private previews = new Map<string, string>()
   private n = 0
 
@@ -113,9 +116,19 @@ export class DemoTtsVoices implements DemoFeature {
   ) {}
 
   /** Tests: the relay's monthly cap for everyone reached, the month's characters set, or local model state. */
-  setState(s: { resting?: boolean; used?: number; localInstalled?: boolean }): void {
+  setState(s: {
+    resting?: boolean
+    used?: number
+    localInstalled?: boolean
+    localAvailable?: boolean
+    fallback?: string | null
+    fallbackTier?: 'local' | 'system' | null
+  }): void {
     if (s.resting !== undefined) this.resting = s.resting
     if (s.used !== undefined) this.used = s.used
+    if (s.localAvailable !== undefined) this.localAvailable = s.localAvailable
+    if (s.fallback !== undefined) this.lastFallback = s.fallback
+    if (s.fallbackTier !== undefined) this.lastFallbackTier = s.fallbackTier
     if (s.localInstalled !== undefined) {
       this.localInstalled = s.localInstalled
       this.localState = s.localInstalled ? { state: 'ready' } : { state: 'missing' }
@@ -138,6 +151,7 @@ export class DemoTtsVoices implements DemoFeature {
       label: 'Ferrocast Local Voices (Kokoro)',
       mb: 110,
       installed: this.localInstalled,
+      available: this.localInstalled || this.localAvailable,
       ...(this.localInstalled ? { state: 'ready' as const } : this.localState),
     }
   }
@@ -151,7 +165,8 @@ export class DemoTtsVoices implements DemoFeature {
       usage: on
         ? { used: this.used, limit: CLOUD_TTS_MONTHLY_CHARS, reset_at: this.resetAt() }
         : null,
-      fallback: null,
+      fallback: this.lastFallback,
+      ...(this.lastFallbackTier ? { fallback_tier: this.lastFallbackTier } : {}),
       max_chars: CLOUD_TTS_MAX_CHARS,
       voices: on ? DEMO_CLOUD_VOICES : [],
       local_model: this.localModelView(),
@@ -250,7 +265,7 @@ export class DemoTtsVoices implements DemoFeature {
           voice: localMatch.id,
           cloud: false,
           local: true,
-          notice: 'Monthly cloud limit reached — using your installed local Pro voice.',
+          notice: 'Monthly cloud limit reached. Using your installed local Pro voice.',
         }
       }
       return {
@@ -282,7 +297,7 @@ export class DemoTtsVoices implements DemoFeature {
           voice: localMatch.id,
           cloud: false,
           local: true,
-          notice: 'Monthly cloud limit reached — using your installed local Pro voice.',
+          notice: 'Monthly cloud limit reached. Using your installed local Pro voice.',
         }
       }
       return {
@@ -335,7 +350,7 @@ export class DemoTtsVoices implements DemoFeature {
                 402,
                 'pro_required',
                 'Local neural voices are part of Ferrocast Pro.',
-                'See Settings › Pro. The voices on this computer stay free.',
+                'See Settings › Account and Pro. The voices on this computer stay free.',
               )
             this.knownLocal(voice)
             if (!this.localInstalled)
@@ -343,7 +358,7 @@ export class DemoTtsVoices implements DemoFeature {
                 409,
                 'model_not_installed',
                 'Local neural voices aren’t installed yet.',
-                'Install the local voice pack first in Settings › Text-to-speech.',
+                'Install the local voice pack first in Settings › Voices and TTS.',
               )
           } else {
             if (!this.available())
@@ -351,7 +366,7 @@ export class DemoTtsVoices implements DemoFeature {
                 402,
                 'pro_required',
                 'This runs on Ferrocast’s servers and is part of Pro.',
-                'See Settings › Pro. The voices on this computer stay free.',
+                'See Settings › Account and Pro. The voices on this computer stay free.',
               )
             this.known(voice)
           }
@@ -375,7 +390,7 @@ export class DemoTtsVoices implements DemoFeature {
           402,
           'pro_required',
           'Local neural voices are part of Ferrocast Pro.',
-          'See Settings › Pro. The voices on this computer stay free.',
+          'See Settings › Account and Pro. The voices on this computer stay free.',
         )
       this.localInstalled = true
       this.localState = { state: 'ready' }

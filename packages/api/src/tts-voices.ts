@@ -86,6 +86,8 @@ export type TtsLocalModelStatus = {
   label: string
   mb: number
   installed: boolean
+  /** True when the local neural voice pack can be installed or used on this build. */
+  available?: boolean
 } & TtsLocalModelState
 
 /** `GET /api/v1/tts/cloud`. */
@@ -99,6 +101,8 @@ export interface TtsCloudView {
   usage: CloudTtsUsage | null
   /** Why the last line used a fallback voice, until a Ferrocast cloud voice works again. */
   fallback: string | null
+  /** Which tier handled `fallback`: `'local'` (installed Pro local voice) or `'system'` (OS voice). */
+  fallback_tier?: 'local' | 'system' | null
   max_chars: number
   voices: CloudVoice[]
   /** On-disk status of the optional local neural TTS model (Pro). */

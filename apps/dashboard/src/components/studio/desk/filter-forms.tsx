@@ -1306,11 +1306,24 @@ function CompressorForm({
     typeof filled.sidechain_source === 'string' &&
     filled.sidechain_source.trim() !== '' &&
     filled.sidechain_source.toLowerCase() !== 'none'
+  // Hide `voice_only` completely (including from More) when not sidechain-ducking, and clear
+  // any stale `voice_only: true` when switching Duck under back to None.
+  const shownOpts = ducking ? mergedOpts : mergedOpts.filter((o) => o.key !== 'voice_only')
+  const handleChange = (key: string, value: unknown) => {
+    onChange(key, value)
+    if (
+      key === 'sidechain_source' &&
+      filled.voice_only === true &&
+      (typeof value !== 'string' || value.trim() === '' || value.toLowerCase() === 'none')
+    ) {
+      onChange('voice_only', false)
+    }
+  }
   return (
     <MainAndMore
-      opts={mergedOpts}
-      values={hasVoiceOnly ? { voice_only: false, ...filled } : filled}
-      onChange={onChange}
+      opts={shownOpts}
+      values={hasVoiceOnly && ducking ? { voice_only: false, ...filled } : filled}
+      onChange={handleChange}
       more={more}
       main={[
         { key: 'threshold', label: 'Starts at', help: 'Sounds louder than this get quieter' },
@@ -1334,15 +1347,6 @@ function CompressorForm({
         { key: 'attack_time', label: 'Attack' },
         { key: 'release_time', label: 'Release' },
         { key: 'output_gain', label: 'Boost after' },
-        ...(hasVoiceOnly
-          ? [
-              {
-                key: 'voice_only',
-                label: 'Voice only',
-                help: 'Duck only on speech, ignoring keyboard clicks and bumps.',
-              },
-            ]
-          : []),
       ]}
     />
   )

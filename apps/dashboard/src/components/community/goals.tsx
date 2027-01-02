@@ -36,10 +36,17 @@ function amount(g: Goal, n: number): string {
 
 function NewGoal({ onCreated, onCancel }: { onCreated: (g: Goal) => void; onCancel: () => void }) {
   const client = useClient()
+  const settings = useResource((c) => c.settings())
   const [title, setTitle] = useState('')
   const [kind, setKind] = useState<GoalKind>('follows')
   const [target, setTarget] = useState('100')
   const [currency, setCurrency] = useState('INR')
+  const [currencyTouched, setCurrencyTouched] = useState(false)
+  useEffect(() => {
+    if (!currencyTouched && settings.data?.currency) {
+      setCurrency(settings.data.currency)
+    }
+  }, [currencyTouched, settings.data?.currency])
   const [err, setErr] = useState<{ field: string | null; message: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const errFor = (f: string) => (err?.field === f ? err.message : null)
@@ -119,7 +126,10 @@ function NewGoal({ onCreated, onCancel }: { onCreated: (g: Goal) => void; onCanc
                 spellCheck={false}
                 maxLength={3}
                 value={currency}
-                onChange={(e) => setCurrency(e.target.value.replace(/[^a-z]/gi, ''))}
+                onChange={(e) => {
+                  setCurrencyTouched(true)
+                  setCurrency(e.target.value.replace(/[^a-z]/gi, ''))
+                }}
               />
             )}
           </Field>

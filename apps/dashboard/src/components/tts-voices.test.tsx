@@ -118,4 +118,32 @@ describe('TtsVoicePicker (local neural voices + Pro card)', () => {
     await waitFor(() => currentToasts().some((t) => t.tone === 'error'), 'error toast')
     expect(button(m.host, 'Remove')).toBeNull()
   })
+
+  it('shows Coming soon when local pack is unavailable and omits PC-voice suffix on local Pro fallback', async () => {
+    m = await mountDemo(
+      <TtsVoicePicker
+        systemVoice=""
+        voices={[{ id: 'Samantha', name: 'Samantha', language: 'en_US', pro: false }]}
+        disabled={false}
+        onSystemVoice={vi.fn()}
+      />,
+      { pro: { salesOpen: true, active: true, features: true } },
+      async (_client, engine) => {
+        engine.setTtsVoices({
+          localAvailable: false,
+          fallback: 'Monthly cloud limit reached. Using your installed local Pro voice.',
+          fallbackTier: 'local',
+        })
+      },
+    )
+
+    await waitFor(
+      () => !!m!.host.querySelector('[data-testid="tts-local-model"]'),
+      'local model row',
+    )
+    expect(button(m.host, /Install/)).toBeNull()
+    expect(m.host.textContent).toContain('Coming soon')
+    expect(m.host.textContent).toContain('Using your installed local Pro voice.')
+    expect(m.host.textContent).not.toContain('This PC’s voice read it instead.')
+  })
 })

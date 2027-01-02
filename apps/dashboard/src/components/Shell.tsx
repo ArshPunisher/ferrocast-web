@@ -864,49 +864,30 @@ export function Shell({ children, demo }: { children: ReactNode; demo: boolean }
             )
           })}
           <li>
-            <button
-              ref={moreBtnRef}
-              type="button"
-              onClick={() => setMore(true)}
-              aria-haspopup="dialog"
-              aria-expanded={more}
-              className={cx(
-                'flex h-full w-full flex-col items-center justify-center gap-1 text-[13px] font-medium',
-                [
-                  'overlays',
-                  'overlay',
-                  'bot',
-                  'community',
-                  'store',
-                  'tips',
-                  'history',
-                  'settings',
-                  'import',
-                ].includes(route.name)
-                  ? 'text-text'
-                  : 'text-text-3',
-              )}
-            >
-              <DotsThreeOutline
-                size={22}
-                className={
-                  [
-                    'overlays',
-                    'overlay',
-                    'bot',
-                    'community',
-                    'store',
-                    'tips',
-                    'history',
-                    'settings',
-                    'import',
-                  ].includes(route.name)
-                    ? undefined
-                    : 'text-icon'
-                }
-              />
-              More
-            </button>
+            {(() => {
+              const moreActive = !tabs.some((t) => isActive(t))
+              return (
+                <button
+                  ref={moreBtnRef}
+                  type="button"
+                  onClick={() => setMore(true)}
+                  aria-haspopup="dialog"
+                  aria-expanded={more}
+                  aria-current={moreActive ? 'page' : undefined}
+                  className={cx(
+                    'flex h-full w-full flex-col items-center justify-center gap-1 text-[13px] font-medium',
+                    moreActive ? 'text-text' : 'text-text-3',
+                  )}
+                >
+                  <DotsThreeOutline
+                    size={22}
+                    weight={moreActive ? 'fill' : 'regular'}
+                    className={moreActive ? 'text-[var(--fc-molten-text)]' : 'text-icon'}
+                  />
+                  More
+                </button>
+              )
+            })()}
           </li>
         </ul>
       </nav>

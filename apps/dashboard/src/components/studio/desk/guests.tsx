@@ -11,7 +11,7 @@ import {
   QrCode as QrIcon,
   Trash,
 } from '@phosphor-icons/react'
-import { Button, IconButton, InfoTip, Skeleton, toast } from '@ferrocast/ui'
+import { Button, IconButton, InfoTip, Input, Skeleton, toast } from '@ferrocast/ui'
 import { LoadError } from '../../Panel'
 import { QrCode } from '../../remote'
 import { useAction, useResource } from '../../../lib/hooks'
@@ -44,8 +44,10 @@ export function GuestInvites() {
         }),
     )
 
-  const make = async () => {
-    const made = await run('make', () => api.createGuestLink('Guest'))
+  const make = async (label?: string) => {
+    const nextNum = (list.data?.invites.length ?? 0) + 1
+    const clean = (label ?? '').trim() || `Guest ${nextNum}`
+    const made = await run('make', () => api.createGuestLink(clean))
     if (made) {
       copy(made.url)
       reload()
@@ -59,7 +61,7 @@ export function GuestInvites() {
       {...list.data}
       busy={busy}
       onCopy={copy}
-      onMake={() => void make()}
+      onMake={(label) => void make(label)}
       onRemove={(id) =>
         void run(`rm:${id}`, () => api.removeGuestLink(id), {
           success: 'Link removed. It no longer works.',
@@ -86,14 +88,16 @@ export function GuestLists({
 }: StudioGuests & {
   busy: string | null
   onCopy: (url: string) => void
-  onMake: () => void
+  onMake: (label?: string) => void
   onRemove: (id: string) => void
   /** By the guest's source (two guests may share a name). */
   onHangUp: (source: string) => void
 }) {
   const [asking, setAsking] = useState<string | null>(null)
+  const [guestLabel, setGuestLabel] = useState('')
   // The link shown as a QR code: a phone that scans it becomes a camera here.
   const [qr, setQr] = useState<string | null>(null)
+  const defaultLabel = `Guest ${invites.length + 1}`
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
@@ -115,12 +119,24 @@ export function GuestLists({
                 className="flex flex-wrap items-center gap-2 rounded-control border border-line bg-surface-2 py-1.5 pr-1.5 pl-3"
               >
                 <LinkSimple size={18} className="shrink-0 text-accent-text" aria-hidden />
-                <span
-                  className="min-w-0 flex-1 truncate font-mono text-[14px] text-text-2"
-                  title={i.url}
-                >
-                  {i.url}
-                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="truncate text-[14.5px] font-semibold text-text"
+                      title={i.label || 'Guest'}
+                    >
+                      {i.label || 'Guest'}
+                    </span>
+                    {i.expires_ms > i.created_ms && (
+                      <span className="shrink-0 text-[12.5px] text-text-3">
+                        Expires {new Date(i.expires_ms).toLocaleDateString()}
+                      </span>
+                    )}
+                  </div>
+                  <span className="block truncate font-mono text-[13px] text-text-2" title={i.url}>
+                    {i.url}
+                  </span>
+                </div>
                 {asking === i.id ? (
                   // It can't come back: asked once, in place.
                   <>
@@ -175,15 +191,32 @@ export function GuestLists({
             ))}
           </ul>
         )}
-        <Button
-          variant={invites.length === 0 ? 'primary' : 'secondary'}
-          icon={<Plus size={17} />}
-          busy={busy === 'make'}
-          onClick={onMake}
-          className="self-start"
+        <form
+          className="flex flex-wrap items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const name = guestLabel.trim() || defaultLabel
+            setGuestLabel('')
+            onMake(name)
+          }}
         >
-          New guest link
-        </Button>
+          <Input
+            value={guestLabel}
+            onChange={(e) => setGuestLabel(e.target.value)}
+            maxLength={40}
+            aria-label="Guest name"
+            placeholder={defaultLabel}
+            className="h-9 max-w-[14rem] flex-1"
+          />
+          <Button
+            type="submit"
+            variant={invites.length === 0 ? 'primary' : 'secondary'}
+            icon={<Plus size={17} />}
+            busy={busy === 'make'}
+          >
+            New guest link
+          </Button>
+        </form>
       </div>
 
       <div className="flex flex-col gap-3">

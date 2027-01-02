@@ -1119,7 +1119,14 @@ export class DemoEngine {
   }
 
   /** Ferrocast voices: the relay-wide cap reached (`resting`), or this month's characters. */
-  setTtsVoices(state: { resting?: boolean; used?: number }): void {
+  setTtsVoices(state: {
+    resting?: boolean
+    used?: number
+    localInstalled?: boolean
+    localAvailable?: boolean
+    fallback?: string | null
+    fallbackTier?: 'local' | 'system' | null
+  }): void {
     this.ttsVoices.setState(state)
   }
 

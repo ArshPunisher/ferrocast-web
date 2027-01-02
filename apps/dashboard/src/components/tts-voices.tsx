@@ -354,6 +354,8 @@ function CloudCard({
               <span className="text-[14px] font-medium text-text-2 tabular-nums">
                 Downloading {lm.percent}%
               </span>
+            ) : lm.available === false ? (
+              <Badge tone="neutral">Coming soon</Badge>
             ) : (
               <Button
                 variant="outline"
@@ -390,7 +392,7 @@ function CloudCard({
 
           {lm.installed && (
             <p className="text-[14px] text-text-2">
-              Pick a local voice above for unlimited speech, or stay on cloud voices — local takes
+              Pick a local voice above for unlimited speech, or stay on cloud voices. Local takes
               over automatically if your monthly limit runs out.
             </p>
           )}
@@ -405,8 +407,12 @@ function CloudCard({
           <WarningCircle size={18} weight="bold" className="mt-px shrink-0" aria-hidden="true" />
           <span>
             {view.resting
-              ? 'Ferrocast voices are resting until next month. This PC’s voice reads meanwhile.'
-              : `${view.fallback} This PC’s voice read it instead.`}
+              ? lm?.installed && view.fallback_tier !== 'system'
+                ? 'Ferrocast cloud voices are resting until next month. Your installed local Pro voice reads meanwhile.'
+                : 'Ferrocast voices are resting until next month. This PC’s voice reads meanwhile.'
+              : view.fallback_tier === 'local'
+                ? view.fallback
+                : `${view.fallback} This PC’s voice read it instead.`}
           </span>
         </p>
       )}
@@ -429,7 +435,11 @@ export function TestVoiceButton({ className }: { className?: string }) {
     const p = await run('test-voice', () => ttsVoicesApi(client).preview())
     if (!p) return
     if (p.notice)
-      toast({ tone: 'warn', message: p.notice, hint: 'You heard this PC’s voice instead.' })
+      toast({
+        tone: 'warn',
+        message: p.notice,
+        ...(p.local ? {} : { hint: 'You heard this PC’s voice instead.' }),
+      })
     const url =
       p.url.startsWith('data:') || p.url.startsWith('blob:') ? p.url : client.mediaUrl(p.media_id)
     audio.current?.pause()

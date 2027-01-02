@@ -36,7 +36,7 @@ describe('guests', () => {
       invites: [
         {
           id: 'abc',
-          label: 'Guest',
+          label: 'Co-host Sam',
           url: 'https://x/app/guest.html#tok',
           created_ms: 1,
           expires_ms: 2,
@@ -47,6 +47,7 @@ describe('guests', () => {
         { name: 'Ravi', source: 'Guest: Ravi', connected: false, video: false, audio: false },
       ],
     })
+    expect(html).toContain('Co-host Sam')
     expect(html).toContain('https://x/app/guest.html#tok')
     // A phone scans the link instead of having it sent.
     expect(html).toContain('aria-label="Show QR code"')

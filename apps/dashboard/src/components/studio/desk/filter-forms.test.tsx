@@ -725,4 +725,88 @@ describe('expander presets/detector and upward compressor knee controls', () => 
     })
     expect(changes).toEqual([['zoom', 1.6]])
   })
+
+  it('hides compressor Voice only even under More when Duck under is None and resets it on None', async () => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const changes: [string, unknown][] = []
+    const compOpts: EngineOption[] = [
+      opt({
+        key: 'ratio',
+        label: 'Ratio',
+        kind: 'float',
+        min: 1,
+        max: 32,
+        step: 0.5,
+        slider: true,
+        suffix: ':1',
+      }),
+      opt({
+        key: 'threshold',
+        label: 'Threshold',
+        kind: 'float',
+        min: -60,
+        max: 0,
+        step: 0.1,
+        slider: true,
+        suffix: ' dB',
+      }),
+      opt({
+        key: 'sidechain_source',
+        label: 'Sidechain',
+        kind: 'list',
+        choices: ['None', 'Mic'],
+        values: ['none', 'Mic'],
+        default: 'none',
+      }),
+      opt({
+        key: 'voice_only',
+        label: 'Voice only',
+        kind: 'bool',
+        default: false,
+      }),
+    ]
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    // Self-compressor with more=true: Voice only must NOT appear under More.
+    await act(async () =>
+      root!.render(
+        <RowLook.Provider value="inset">
+          <FilterForm
+            kind="compressor_filter"
+            source="Music"
+            opts={compOpts}
+            values={{ sidechain_source: 'none', voice_only: true }}
+            more
+            onChange={(k, v) => changes.push([k, v])}
+          />
+        </RowLook.Provider>,
+      ),
+    )
+    expect(host.textContent).not.toContain('Voice only')
+
+    // When ducking under Mic with voice_only=true, switching back to None clears voice_only=false.
+    await act(async () =>
+      root!.render(
+        <RowLook.Provider value="inset">
+          <FilterForm
+            kind="compressor_filter"
+            source="Music"
+            opts={compOpts}
+            values={{ sidechain_source: 'Mic', voice_only: true }}
+            onChange={(k, v) => changes.push([k, v])}
+          />
+        </RowLook.Provider>,
+      ),
+    )
+    expect(host.textContent).toContain('Voice only')
+    const select = host.querySelector('select') as HTMLSelectElement
+    await act(async () => {
+      select.value = 'none'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(changes).toEqual([
+      ['sidechain_source', 'none'],
+      ['voice_only', false],
+    ])
+  })
 })
