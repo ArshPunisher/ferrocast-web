@@ -4,6 +4,7 @@
 // the owner's "I picked Cascade and heard nothing" (6 Dec). This wakes all of them on the
 // first click, key press or tap anywhere on the page.
 
+import { unlockAlertAudio } from '../widgets/alerts'
 import { unlockImpactAudio } from './impact-sound'
 import { unlockScreenAudio } from './screen-sounds'
 import { unlockAudio } from './sounds'
@@ -14,6 +15,7 @@ const EVENTS = ['pointerdown', 'keydown', 'touchend'] as const
 export function installAudioUnlock(target: Document = document): () => void {
   const wake = () => {
     unlockAudio()
+    unlockAlertAudio()
     unlockImpactAudio()
     unlockScreenAudio()
   }

@@ -269,6 +269,14 @@ function getAlertAudioContext(): AudioContext | null {
   }
 }
 
+/** Wakes the alert Web Audio context inside a user gesture so preview/browser playback starts immediately. */
+export function unlockAlertAudio(): void {
+  const ctx = getAlertAudioContext()
+  if (ctx?.state === 'suspended') {
+    void ctx.resume().catch(() => undefined)
+  }
+}
+
 function decodeAlertBuffer(ctx: AudioContext, url: string): Promise<AudioBuffer | null> {
   // Cache inline data: URLs (built-in sounds) so repeat alerts start in < 1 ms; never cache
   // per-alert media/TTS URLs so one-shot clips don't grow memory unboundedly.
@@ -877,20 +885,39 @@ export class AlertsWidget implements WidgetView {
         }
         a.volume = volume
         let pendingStart = false
+        let pausedByHide = false
+        let playAttempt = 0
+        const startPlay = () => {
+          const attempt = ++playAttempt
+          this.tryPlay(a, () => {
+            // Hiding the source calls a.pause() which rejects an in-flight play()
+            // promise with AbortError: keep the clip resumable instead of finishing it.
+            if (attempt !== playAttempt || pausedByHide || pendingStart) return
+            after()
+          })
+        }
         pauseImpl = () => {
-          if (!a.ended) a.pause()
+          if (!done && !stopped && !a.ended) {
+            playAttempt += 1
+            if (!pendingStart) pausedByHide = true
+            a.pause()
+          }
         }
         resumeImpl = () => {
           if (done || stopped || a.ended) return
           if (pendingStart) {
             pendingStart = false
-            this.tryPlay(a, after)
-          } else if (a.paused && a.currentTime > 0) {
-            this.tryPlay(a)
+            pausedByHide = false
+            startPlay()
+          } else if (pausedByHide || (a.paused && a.currentTime > 0)) {
+            pausedByHide = false
+            startPlay()
           }
         }
         stopImpl = () => {
+          playAttempt += 1
           pendingStart = false
+          pausedByHide = false
           try {
             a.pause()
           } catch {
@@ -903,7 +930,7 @@ export class AlertsWidget implements WidgetView {
           pendingStart = true
           return
         }
-        this.tryPlay(a, after)
+        startPlay()
       }
       if (isTts) p.ttsStop = stopTts
       p.activeAudio += 1

@@ -307,4 +307,62 @@ describe('AlertsWidget Web Audio playback and overlap handling', () => {
     expect(wa.nodes[1]!.started).toEqual([0])
     box2.destroy()
   })
+
+  it('keeps HTMLAudioElement fallback resumable when source hiding aborts a pending play()', async () => {
+    let playCount = 0
+    let rejectPendingPlay: ((err: Error) => void) | null = null
+    vi.stubGlobal(
+      'Audio',
+      vi.fn(function (this: {
+        volume: number
+        ended: boolean
+        paused: boolean
+        currentTime: number
+        addEventListener: () => void
+        play: () => Promise<void>
+        pause: () => void
+      }) {
+        this.volume = 1
+        this.ended = false
+        this.paused = true
+        this.currentTime = 0
+        this.addEventListener = () => {}
+        this.play = () => {
+          playCount += 1
+          this.paused = false
+          if (playCount === 1) {
+            return new Promise<void>((_resolve, reject) => {
+              rejectPendingPlay = reject
+            })
+          }
+          return Promise.resolve()
+        }
+        this.pause = () => {
+          this.paused = true
+          const reject = rejectPendingPlay
+          rejectPendingPlay = null
+          reject?.(
+            new DOMException(
+              'The play() request was interrupted by a call to pause().',
+              'AbortError',
+            ),
+          )
+        }
+      }),
+    )
+
+    const box = createOverlay(document.createElement('div'), { audio: true })
+    box.apply(snapshot())
+    box.apply(frame('alert', alert('a-abort', { sound: 'abort-sfx', tts_audio: null })))
+    expect(playCount).toBe(1)
+
+    // Hide while first play() promise is still pending: pause() rejects it with AbortError.
+    box.setVisible(false)
+    await flushMicrotasks()
+
+    // Showing again must still resume playback instead of treating AbortError as completion.
+    box.setVisible(true)
+    expect(playCount).toBe(2)
+    box.destroy()
+  })
 })
