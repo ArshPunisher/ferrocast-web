@@ -4,21 +4,25 @@
 // backup, which reads whenever a Ferrocast voice can't. Preview plays a sample line through
 // the same path alerts use. Not Pro but on sale: one calm line, no nagging.
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Play, WarningCircle } from '@phosphor-icons/react'
 import {
   cloudUsageLine,
   cloudUsageShare,
   isCloudVoice,
+  isFerrocastVoice,
+  isLocalNeuralVoice,
   proApi,
   proPanelState,
   splitVoices,
   ttsVoicesApi,
   type TtsCloudView,
+  type TtsLocalModelStatus,
   type TtsPreview,
   type TtsVoice,
+  type TtsVoiceItem,
 } from '@ferrocast/api'
-import { Button, Field, Select, cx, toast } from '@ferrocast/ui'
+import { Badge, Button, Field, InfoTip, Select, cx, toast } from '@ferrocast/ui'
 import { ProChip } from './pro/ProChip'
 import { PRO_LINE } from './pro/ProPanel'
 import { useAction, useClient, useResource } from '../lib/hooks'
@@ -33,29 +37,66 @@ type Props = {
   onSystemVoice: (id: string) => void
 }
 
-function label(v: TtsVoice): string {
-  return isCloudVoice(v.id) ? v.name : `${v.name}, ${v.language}`
+function label(v: TtsVoiceItem): string {
+  return isFerrocastVoice(v.id) ? v.name : `${v.name}, ${v.language}`
 }
 
 export function TtsVoicePicker({ systemVoice, voices, disabled, onSystemVoice }: Props) {
   const client = useClient()
-  const api = ttsVoicesApi(client)
+  const api = useMemo(() => ttsVoicesApi(client), [client])
   const pro = useResource((c) => proApi(c).status())
   const cloud = useResource((c) => ttsVoicesApi(c).cloud())
+  const setCloud = cloud.set
   const { run, busy } = useAction()
   const [heard, setHeard] = useState<TtsPreview | null>(null)
+  const [liveVoices, setLiveVoices] = useState<TtsVoice[] | null>(null)
   const audio = useRef<HTMLAudioElement | null>(null)
+
+  useEffect(() => {
+    setLiveVoices(null)
+  }, [voices])
 
   const state = pro.error ? 'hidden' : proPanelState(pro.data, 'tts')
   const view: TtsCloudView | null = cloud.data
-  const { system, cloud: cloudVoices } = splitVoices(voices)
-  const open = state === 'open' && !!view?.available && cloudVoices.length > 0
+  const viewRef = useRef(view)
+  viewRef.current = view
+  const localModel = view?.local_model ?? null
+  const activeVoices = liveVoices ?? voices
+  const { system, cloud: cloudVoices, local: localVoices } = splitVoices(activeVoices)
+  const open = state === 'open' && (!!view?.available || localVoices.length > 0 || !!localModel)
   const picked = open && view?.voice ? view.voice : systemVoice
   const usingCloud = isCloudVoice(picked)
+  const usingFerrocast = isFerrocastVoice(picked)
+
+  const refreshVoices = useCallback(async () => {
+    try {
+      const next = await client.ttsVoices()
+      setLiveVoices(next)
+    } catch {
+      // Keep existing list if refresh fails transiently.
+    }
+  }, [client])
+
+  useEffect(() => {
+    if (localModel?.state !== 'downloading') return
+    const timer = window.setInterval(() => {
+      void api
+        .localModel()
+        .then((next) => {
+          const fallback = viewRef.current
+          if (fallback) setCloud((cur) => ({ ...(cur ?? fallback), local_model: next }))
+          if (next.state !== 'downloading') {
+            void refreshVoices()
+          }
+        })
+        .catch(() => undefined)
+    }, 800)
+    return () => window.clearInterval(timer)
+  }, [api, localModel?.state, refreshVoices, setCloud])
 
   const pick = async (id: string) => {
     setHeard(null)
-    if (isCloudVoice(id)) {
+    if (isFerrocastVoice(id)) {
       const next = await run('voice', () => api.setCloud(id))
       if (next) cloud.set(next)
       return
@@ -65,6 +106,29 @@ export function TtsVoicePicker({ systemVoice, voices, disabled, onSystemVoice }:
       const next = await run('voice', () => api.setCloud(null))
       if (next) cloud.set(next)
     }
+  }
+
+  const installLocal = async () => {
+    const next = await run('install-local', () => api.installLocalModel())
+    if (!next) return
+    const curView = viewRef.current
+    if (curView) cloud.set((cur) => ({ ...(cur ?? curView), local_model: next }))
+    else cloud.reload()
+    if (next.installed) await refreshVoices()
+  }
+
+  const removeLocal = async () => {
+    const next = await run('remove-local', () => api.removeLocalModel())
+    if (!next) return
+    // Reflect the removed model immediately even if clearing the active voice fails next.
+    const curView = viewRef.current
+    if (curView) cloud.set((cur) => ({ ...(cur ?? curView), local_model: next }))
+    else cloud.reload()
+    if (isLocalNeuralVoice(curView?.voice)) {
+      const cleared = await run('voice', () => api.setCloud(null))
+      if (cleared) cloud.set({ ...cleared, local_model: next })
+    }
+    await refreshVoices()
   }
 
   const preview = async () => {
@@ -98,7 +162,16 @@ export function TtsVoicePicker({ systemVoice, voices, disabled, onSystemVoice }:
               onChange={(e) => void pick(e.target.value)}
             >
               <option value="">This computer’s default</option>
-              {open && (
+              {open && localVoices.length > 0 && (
+                <optgroup label="Local neural voices (Pro, Unlimited)">
+                  {localVoices.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {label(v)}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {open && cloudVoices.length > 0 && (
                 <optgroup label="Ferrocast voices (Pro)">
                   {cloudVoices.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -135,11 +208,13 @@ export function TtsVoicePicker({ systemVoice, voices, disabled, onSystemVoice }:
           className="flex items-start gap-2 rounded-control bg-warn-soft px-3 py-2 text-[15px] text-warn"
         >
           <WarningCircle size={18} weight="bold" className="mt-px shrink-0" aria-hidden="true" />
-          <span>{heard.notice} You heard this PC’s voice instead.</span>
+          <span>
+            {heard.local ? heard.notice : `${heard.notice} You heard this PC’s voice instead.`}
+          </span>
         </p>
       )}
 
-      {open && usingCloud && (
+      {open && usingFerrocast && (
         <Field
           label="Backup voice"
           hint="Reads when Ferrocast voices can’t."
@@ -163,8 +238,14 @@ export function TtsVoicePicker({ systemVoice, voices, disabled, onSystemVoice }:
         </Field>
       )}
 
-      {state === 'open' && view?.available && (
-        <CloudCard view={view} hideFallback={Boolean(heard?.notice)} />
+      {state === 'open' && view && (view.available || localModel) && (
+        <CloudCard
+          view={view}
+          hideFallback={Boolean(heard?.notice)}
+          busy={busy}
+          onInstallLocal={() => void installLocal()}
+          onRemoveLocal={() => void removeLocal()}
+        />
       )}
 
       {state === 'locked' && (
@@ -189,12 +270,26 @@ export function TtsVoicePicker({ systemVoice, voices, disabled, onSystemVoice }:
   )
 }
 
-function CloudCard({ view, hideFallback = false }: { view: TtsCloudView; hideFallback?: boolean }) {
+function CloudCard({
+  view,
+  hideFallback = false,
+  busy,
+  onInstallLocal,
+  onRemoveLocal,
+}: {
+  view: TtsCloudView
+  hideFallback?: boolean
+  busy: string | null
+  onInstallLocal: () => void
+  onRemoveLocal: () => void
+}) {
   const u = view.usage
   const share = u ? cloudUsageShare(u) : 0
   const resetDay = u
     ? new Date(u.reset_at).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })
     : null
+  const lm: TtsLocalModelStatus | undefined = view.local_model
+
   return (
     <div
       className="flex flex-col gap-3 rounded-panel border border-line bg-surface-2 px-4 py-4 sm:px-5"
@@ -230,6 +325,78 @@ function CloudCard({ view, hideFallback = false }: { view: TtsCloudView; hideFal
           {resetDay && <p className="text-[14px] text-text-3">Starts again on {resetDay}.</p>}
         </div>
       )}
+
+      {lm && (
+        <div
+          className="flex flex-col gap-2 border-t border-line pt-3"
+          data-testid="tts-local-model"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[15.5px] font-semibold text-text">Unlimited local voices</span>
+              <InfoTip label="About unlimited local voices">
+                Downloads Kokoro neural voices to your PC (~{lm.mb} MB). Runs locally with zero
+                monthly character limits and automatically takes over if cloud quota runs out.
+              </InfoTip>
+              {lm.installed && <Badge tone="ok">Installed</Badge>}
+            </div>
+
+            {lm.state === 'ready' ? (
+              <Button
+                variant="outline"
+                size="sm"
+                busy={busy === 'remove-local'}
+                onClick={onRemoveLocal}
+              >
+                Remove
+              </Button>
+            ) : lm.state === 'downloading' ? (
+              <span className="text-[14px] font-medium text-text-2 tabular-nums">
+                Downloading {lm.percent}%
+              </span>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                busy={busy === 'install-local'}
+                onClick={onInstallLocal}
+              >
+                {lm.state === 'failed' ? 'Retry install' : `Install (~${lm.mb} MB)`}
+              </Button>
+            )}
+          </div>
+
+          {lm.state === 'downloading' && (
+            <div
+              role="progressbar"
+              aria-label="Local neural voices download progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={lm.percent}
+              className="h-1.5 w-full max-w-[26rem] overflow-hidden rounded-full bg-surface-3"
+            >
+              <div
+                className="h-full rounded-full bg-accent transition-[width] duration-200"
+                style={{ width: `${Math.max(lm.percent, 2)}%` }}
+              />
+            </div>
+          )}
+
+          {lm.state === 'failed' && (
+            <p role="alert" className="text-[14px] text-danger">
+              {lm.reason}
+            </p>
+          )}
+
+          {lm.installed && (
+            <p className="text-[14px] text-text-2">
+              Pick a local voice above for unlimited speech, or stay on cloud voices — local takes
+              over automatically if your monthly limit runs out.
+            </p>
+          )}
+        </div>
+      )}
+
       {(view.resting || (view.fallback && !hideFallback)) && (
         <p
           role="status"

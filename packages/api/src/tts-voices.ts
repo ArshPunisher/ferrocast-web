@@ -49,8 +49,10 @@ export function validateChatTts(cfg: ChatTtsConfig): Partial<Record<keyof ChatTt
   return err
 }
 
-/** Ferrocast voice ids start with their provider. */
+/** Ferrocast cloud voice ids start with their provider. */
 export const CLOUD_VOICE_PREFIX = 'google:'
+/** Ferrocast local neural voice ids start with `local:`. */
+export const LOCAL_NEURAL_VOICE_PREFIX = 'local:'
 /** The relay reads up to this many characters per line. */
 export const CLOUD_TTS_MAX_CHARS = 300
 /** Characters per subscription per month. */
@@ -73,6 +75,19 @@ export interface CloudTtsUsage {
   reset_at: number
 }
 
+export type TtsLocalModelState =
+  | { state: 'ready' }
+  | { state: 'missing' }
+  | { state: 'downloading'; percent: number }
+  | { state: 'failed'; reason: string }
+
+export type TtsLocalModelStatus = {
+  id: string
+  label: string
+  mb: number
+  installed: boolean
+} & TtsLocalModelState
+
 /** `GET /api/v1/tts/cloud`. */
 export interface TtsCloudView {
   /** The Ferrocast voice that reads alerts; `null`: the system voice does. */
@@ -82,10 +97,12 @@ export interface TtsCloudView {
   /** The relay's monthly cap for everyone is reached: back on the 1st. */
   resting: boolean
   usage: CloudTtsUsage | null
-  /** Why the last line used the system voice, until a Ferrocast voice works again. */
+  /** Why the last line used a fallback voice, until a Ferrocast cloud voice works again. */
   fallback: string | null
   max_chars: number
   voices: CloudVoice[]
+  /** On-disk status of the optional local neural TTS model (Pro). */
+  local_model?: TtsLocalModelStatus
 }
 
 /** `POST /api/v1/tts/preview`. */
@@ -95,11 +112,25 @@ export interface TtsPreview {
   url: string
   voice: string | null
   cloud: boolean
+  local?: boolean
   notice: string | null
+}
+
+export type TtsVoiceItem = TtsVoice & {
+  local?: boolean
+  unlimited?: boolean
 }
 
 export function isCloudVoice(id: string | null | undefined): boolean {
   return !!id && id.startsWith(CLOUD_VOICE_PREFIX)
+}
+
+export function isLocalNeuralVoice(id: string | null | undefined): boolean {
+  return !!id && id.startsWith(LOCAL_NEURAL_VOICE_PREFIX)
+}
+
+export function isFerrocastVoice(id: string | null | undefined): boolean {
+  return isCloudVoice(id) || isLocalNeuralVoice(id)
 }
 
 const LANG_ORDER = ['hi-IN', 'en-IN']
@@ -116,11 +147,18 @@ export function orderCloudVoices<T extends { language: string }>(voices: readonl
     .map((x) => x.v)
 }
 
-/** System voices and Ferrocast voices, from `GET /api/v1/tts/voices`. */
-export function splitVoices(list: readonly TtsVoice[]): { system: TtsVoice[]; cloud: TtsVoice[] } {
+/** System voices, Ferrocast cloud voices, and installed local neural voices from `GET /api/v1/tts/voices`. */
+export function splitVoices(list: readonly TtsVoiceItem[]): {
+  system: TtsVoiceItem[]
+  cloud: TtsVoiceItem[]
+  local: TtsVoiceItem[]
+} {
   return {
-    system: list.filter((v) => !v.pro && !isCloudVoice(v.id)),
-    cloud: orderCloudVoices(list.filter((v) => v.pro || isCloudVoice(v.id))),
+    system: list.filter((v) => !v.pro && !isFerrocastVoice(v.id)),
+    cloud: orderCloudVoices(
+      list.filter((v) => (v.pro || isCloudVoice(v.id)) && !v.local && !isLocalNeuralVoice(v.id)),
+    ),
+    local: orderCloudVoices(list.filter((v) => !!v.local || isLocalNeuralVoice(v.id))),
   }
 }
 
@@ -144,5 +182,9 @@ export function ttsVoicesApi(c: FerroClient) {
     /** A short sample line in `voice` (default: what alerts use), through the same path as alerts. */
     preview: (voice?: string) =>
       c.request<TtsPreview>('POST', '/api/v1/tts/preview', voice ? { voice } : {}),
+    localModel: () => c.request<TtsLocalModelStatus>('GET', '/api/v1/tts/local-model'),
+    installLocalModel: () =>
+      c.request<TtsLocalModelStatus>('POST', '/api/v1/tts/local-model/install', {}),
+    removeLocalModel: () => c.request<TtsLocalModelStatus>('DELETE', '/api/v1/tts/local-model'),
   }
 }
