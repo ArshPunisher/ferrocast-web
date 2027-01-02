@@ -15,6 +15,7 @@ import {
   Scissors,
   Sliders,
   SplitHorizontal,
+  Waveform,
 } from '@phosphor-icons/react'
 import type { Ms } from '@ferrocast/api'
 import { cx } from '@ferrocast/ui'
@@ -49,6 +50,8 @@ export interface ToolbarProps {
   onSplit: () => void
   onCutPauses?: () => void
   cuttingPauses?: boolean
+  onIsolateVoice?: () => void
+  isolatingVoice?: boolean
   onAddMarker: () => void
   onAddTextAtPlayhead: () => void
   onAddStickerAtPlayhead: () => void
@@ -82,6 +85,8 @@ export function Toolbar({
   onSplit,
   onCutPauses,
   cuttingPauses,
+  onIsolateVoice,
+  isolatingVoice,
   onAddMarker,
   onAddTextAtPlayhead,
   onAddStickerAtPlayhead,
@@ -286,6 +291,19 @@ export function Toolbar({
             >
               <Scissors size={13} weight="bold" />
               <span className="tl-btn-lbl">{cuttingPauses ? 'Cutting…' : 'Cut pauses'}</span>
+            </button>
+          )}
+          {onIsolateVoice && !isPhone && (
+            <button
+              type="button"
+              className="tl-btn"
+              aria-label="Remove background music"
+              title="Isolate spoken voice and remove background music (undoable)"
+              disabled={!hasClips || isolatingVoice}
+              onClick={onIsolateVoice}
+            >
+              <Waveform size={13} weight="bold" />
+              <span className="tl-btn-lbl">{isolatingVoice ? 'Isolating…' : 'Remove music'}</span>
             </button>
           )}
 

@@ -567,6 +567,47 @@ export class DemoReels {
       this.find(a)
       throw new HttpError(503, 'vad_unavailable_in_demo', 'Using local pause detection in demo.')
     }
+    if (n === 3 && b === 'isolate-voice' && method === 'POST') {
+      const r = this.find(a)
+      const doc = clone(((body as { doc?: ReelDoc } | undefined)?.doc ?? r.doc) as ReelDoc)
+      const active = doc.main.filter((s) => !s.detached && s.volume > 0)
+      if (active.length === 0) {
+        throw new HttpError(
+          422,
+          'no_audio_to_isolate',
+          'This reel has no unmuted clip audio to isolate.',
+          'Unmute a clip segment or add a clip with speech first.',
+        )
+      }
+      let cursor = 0
+      let count = 0
+      for (const s of doc.main) {
+        const dur = Math.max(100, Math.round((s.out - s.in) / (s.speed || 1)))
+        if (!s.detached && s.volume > 0) {
+          count += 1
+          s.detached = true
+          const vKey = `voice_${count}`
+          doc.media[vKey] = { kind: 'import', ref: `demo-voice-${count}.m4a` }
+          doc.audio.push({
+            id: `v${count}`,
+            media: vKey,
+            lane: 0,
+            at: cursor,
+            in: s.in,
+            dur,
+            volume: s.volume,
+            fade_in: 0,
+            fade_out: 0,
+            loop: false,
+            duck: false,
+            voice: true,
+            link: s.id,
+          })
+        }
+        cursor += dur
+      }
+      return { doc, mode: 'vocal_filter', tracks_isolated: count }
+    }
     if (n === 3 && b === 'smart' && method === 'POST') return this.smart(a)
     if (n === 3 && b === 'words') {
       const r = this.find(a)

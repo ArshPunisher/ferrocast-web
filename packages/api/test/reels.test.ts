@@ -65,6 +65,22 @@ describe('Reels in the demo', () => {
     engine.reels.ffmpegReady = true
     await expect(api.export(r.id, { height: 1280 })).resolves.toMatchObject({ kind: 'export' })
   })
+
+  it('isolates voice non-destructively and rejects muted reels with 422', async () => {
+    const { api, clip } = await start()
+    const r = await api.create({ clip })
+    const res = await api.isolateVoice(r.id, { doc: r.doc })
+    expect(res.mode).toBe('vocal_filter')
+    expect(res.tracks_isolated).toBe(1)
+    expect(res.doc.main[0]!.detached).toBe(true)
+    expect(res.doc.audio).toHaveLength(1)
+    expect(res.doc.audio[0]).toMatchObject({ voice: true, link: r.doc.main[0]!.id })
+
+    await expect(api.isolateVoice(r.id, { doc: res.doc })).rejects.toMatchObject({
+      status: 422,
+      code: 'no_audio_to_isolate',
+    })
+  })
 })
 
 const engine = fileURLToPath(

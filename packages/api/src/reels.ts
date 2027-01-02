@@ -468,6 +468,13 @@ export interface SavedReelThumbnail {
   bytes: number
 }
 
+export type IsolateVoiceMode = 'vod_track' | 'vocal_filter'
+export interface IsolateVoiceResult {
+  doc: ReelDoc
+  mode: IsolateVoiceMode
+  tracks_isolated: number
+}
+
 /** The Reels calls on a dashboard client (PC only, like Clips). Work answers with a clip job. */
 export function reelsApi(c: FerroClient) {
   const enc = encodeURIComponent
@@ -497,6 +504,8 @@ export function reelsApi(c: FerroClient) {
       post<ClipJob>(`/${enc(id)}/export`, b),
     cutSilence: (id: string, b: { doc?: ReelDoc; min_pause_ms?: Ms; pad_ms?: Ms } = {}) =>
       post<CutSilenceResult>(`/${enc(id)}/cut-silence`, b),
+    isolateVoice: (id: string, b: { doc?: ReelDoc } = {}) =>
+      post<IsolateVoiceResult>(`/${enc(id)}/isolate-voice`, b),
     makeWords: (id: string) => post<ClipJob>(`/${enc(id)}/words`),
     words: (id: string) => get<{ words: Word[] }>(`/${enc(id)}/words`),
     makeProxy: (id: string) => post<ClipJob>(`/${enc(id)}/proxy`),

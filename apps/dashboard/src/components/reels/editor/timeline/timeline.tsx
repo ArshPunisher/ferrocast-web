@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from 'react'
 import {
+  describeError,
   layoutMain,
   segmentLen,
   type AudioItem,
@@ -156,6 +157,7 @@ function measureMeterPercent(level: number): number {
 export function Timeline({ onHeightChange, timeAtRef }: TimelineProps = {}) {
   const { api, reelId, store, clock, copies, peaks, names, say } = useEditor()
   const [cuttingPauses, setCuttingPauses] = useState(false)
+  const [isolatingVoice, setIsolatingVoice] = useState(false)
 
   const doc = useStore(store, (s) => s.doc)
   const selection = useStore(store, (s) => s.selection)
@@ -1911,6 +1913,35 @@ export function Timeline({ onHeightChange, timeAtRef }: TimelineProps = {}) {
               if (applied.ok && notice) tell(notice)
             })
             .finally(() => setCuttingPauses(false))
+        }}
+        isolatingVoice={isolatingVoice}
+        onIsolateVoice={() => {
+          if (isolatingVoice) return
+          setIsolatingVoice(true)
+          const cur = store.getState().doc
+          void api
+            .isolateVoice(reelId, { doc: cur })
+            .then((res) => {
+              const applied = applyEdit((latest) =>
+                latest === cur
+                  ? { ok: true, doc: res.doc }
+                  : {
+                      ok: false,
+                      reason: 'The timeline changed while isolating voice. Try again.',
+                    },
+              )
+              if (applied.ok) {
+                tell(
+                  res.mode === 'vod_track'
+                    ? `Isolated ${res.tracks_isolated} clean VOD voice track${res.tracks_isolated === 1 ? '' : 's'}.`
+                    : `Removed background music from ${res.tracks_isolated} clip${res.tracks_isolated === 1 ? '' : 's'}.`,
+                )
+              }
+            })
+            .catch((e: unknown) => {
+              tell(describeError(e).message)
+            })
+            .finally(() => setIsolatingVoice(false))
         }}
         onAddMarker={() => {
           const at = roundToFrame(clock.ms, fps)
