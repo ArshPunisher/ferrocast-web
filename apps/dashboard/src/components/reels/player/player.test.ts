@@ -802,4 +802,113 @@ describe.skipIf(!hasFixture)('D24-D30 preview sound, solo, meters, and track vis
     })
     expect(frameBoth.overlays).toEqual([])
   })
+
+  it('sizes build-mode style.plate over visible words only, skips plate when lit < 0, and scales pop plate height/clamps overlapping settle', () => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    const mukta = font('Mukta')
+    const fonts = {
+      version: 1,
+      get: () => ({ family: 'Mukta', metrics: mukta }),
+    } as unknown as Fonts
+    const layer = new TextLayer(svg, fonts)
+
+    const words = [
+      { at: 100, end: 300, text: 'one' },
+      { at: 300, end: 500, text: 'two' },
+      { at: 500, end: 900, text: 'three' },
+    ]
+    const buildDoc: ReelDoc = {
+      ...minimalDocForTextTest(),
+      captions: {
+        on: true,
+        mode: 'build',
+        active: '#ffa424',
+        key: '#33d4ff',
+        x: 540,
+        y: 1200,
+        max_words: 5,
+        style: {
+          font: { kind: 'builtin', ref: 'Mukta' },
+          size: 100,
+          colour: '#ffffff',
+          outline: 4,
+          outline_colour: '#000000',
+          shadow: 0,
+          shadow_colour: '#000000',
+          plate: { colour: '#0c1218', opacity: 80, pad: 10 },
+          spacing: 0,
+          upper: false,
+        },
+        words,
+      },
+    }
+    const line0 = { words, startIndex: 0, at: 100, end: 900 }
+
+    // Before word 0 starts (lit = -1): plate() must be skipped entirely.
+    layer.update(
+      buildDoc,
+      { main: [], overlays: [], texts: [], audio: [], captionLine: line0, litWord: null },
+      50,
+    )
+    expect(svg.querySelectorAll('rect')).toHaveLength(0)
+
+    // At t=100 (lit = 0, only "one" visible): plate width must be strictly narrower than full line at t=500.
+    layer.update(
+      buildDoc,
+      { main: [], overlays: [], texts: [], audio: [], captionLine: line0, litWord: null },
+      100,
+    )
+    const wLit0 = Number(svg.querySelector('rect')!.getAttribute('width'))
+    layer.update(
+      buildDoc,
+      { main: [], overlays: [], texts: [], audio: [], captionLine: line0, litWord: null },
+      500,
+    )
+    const wLit2 = Number(svg.querySelector('rect')!.getAttribute('width'))
+    expect(wLit0).toBeGreaterThan(0)
+    expect(wLit0).toBeLessThan(wLit2)
+
+    // C-06: Pop mode + style.plate scales plate height when popping AND clamps settle against overlapping next line.
+    const overlapWords = [
+      { at: 0, end: 800, text: 'hello' }, // line 0 (max_words = 1)
+      { at: 120, end: 500, text: 'next' }, // overlaps line 0 at 120ms -> effective lineUntil = 120, settle = 60ms!
+    ]
+    const popDoc: ReelDoc = {
+      ...buildDoc,
+      captions: { ...buildDoc.captions!, mode: 'pop', max_words: 1, words: overlapWords },
+    }
+    const overlapLine0 = { words: [overlapWords[0]!], startIndex: 0, at: 0, end: 800 }
+    layer.update(
+      popDoc,
+      { main: [], overlays: [], texts: [], audio: [], captionLine: overlapLine0, litWord: null },
+      0,
+    )
+    const popRectH = Number(svg.querySelector('rect')!.getAttribute('height'))
+    // At t=60ms, because next line overlaps at 120ms, settle = 60ms, so pop is already 1.00 (unclamped would still be popping!).
+    layer.update(
+      popDoc,
+      { main: [], overlays: [], texts: [], audio: [], captionLine: overlapLine0, litWord: null },
+      60,
+    )
+    const settledRectH = Number(svg.querySelector('rect')!.getAttribute('height'))
+    expect(popRectH).toBeGreaterThan(settledRectH)
+    expect(svg.querySelector('g > g[transform*="scale("]')).toBeNull()
+  })
 })
+
+function minimalDocForTextTest(): ReelDoc {
+  return {
+    v: 1,
+    title: 't',
+    hashtags: [],
+    canvas: { w: 1080, h: 1920, fps: 30 },
+    style: null,
+    media: {},
+    main: [],
+    overlays: [],
+    texts: [],
+    captions: null,
+    audio: [],
+    loudness: false,
+  }
+}

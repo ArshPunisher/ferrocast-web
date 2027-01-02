@@ -269,12 +269,12 @@ describe.skipIf(!hasFixture)('ReelPlayer', () => {
     const host = document.body.appendChild(document.createElement('div'))
     const root = createRoot(host)
     const word = (at: number, end: number, text: string) => ({ at, end, text })
-    const captions = { ...doc.captions!, words: [word(100, 300, 'one'), word(900, 1200, 'two')] }
+    const captions = { ...doc.captions!, words: [word(100, 300, 'one'), word(450, 700, 'two')] }
     const view = { ...doc, captions }
     await act(async () =>
       root.render(<ReelPlayer api={api(covered)} reelId="r" doc={view} clock={clock} />),
     )
-    clock.seek(600)
+    clock.seek(375)
     await flush()
     const top = [...host.querySelectorAll('svg > g')].at(-1)!
     expect(top.textContent).toContain('one')

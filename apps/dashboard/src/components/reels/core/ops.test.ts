@@ -9,6 +9,7 @@ import {
   addText,
   addZoom,
   applyStyle,
+  autoHighlightCaptionKeywords,
   buildLayoutForPreset,
   cutTimelineRanges,
   deleteAudio,
@@ -375,6 +376,29 @@ describe.skipIf(!existsSync(fixturePath))('ops on shared fixture', () => {
       text: 'amazing',
       key: true,
     })
+
+    // C-04: editCaptionWordText and setCaptionWordTime must preserve w.line ('new' / 'same').
+    const withLineMarks: ReelDoc = {
+      ...base,
+      captions: {
+        ...base.captions!,
+        words: [
+          { at: 0, end: 200, text: 'first' },
+          { at: 250, end: 500, text: 'second', line: 'new' },
+          { at: 900, end: 1100, text: 'third', line: 'same' },
+        ],
+      },
+    }
+    const editedLineWord = editCaptionWordText(withLineMarks, 1, 'updated')
+    expect(editedLineWord.ok).toBe(true)
+    if (editedLineWord.ok) {
+      expect(editedLineWord.doc.captions!.words[1]!.line).toBe('new')
+    }
+    const timedLineWord = setCaptionWordTime(withLineMarks, 2, 850, 1050)
+    expect(timedLineWord.ok).toBe(true)
+    if (timedLineWord.ok) {
+      expect(timedLineWord.doc.captions!.words[2]!.line).toBe('same')
+    }
 
     // Word 0 starts at 200, word 1 starts at 600: moving word 1 before word 0 is rejected
     expect(setCaptionWordTime(base, 1, 150, 900).ok).toBe(false)
@@ -1494,5 +1518,159 @@ describe.skipIf(!existsSync(fixturePath))('ops on shared fixture', () => {
     expect(pasted.doc.overlays).toHaveLength(base.overlays.length + 1)
     expect(pasted.doc.texts).toHaveLength(base.texts.length + 1)
     expect(pasted.doc.audio).toHaveLength(base.audio.length + 1)
+  })
+
+  it('autoHighlightCaptionKeywords highlights viral words selectively, preserves user keys, and respects all-caps transcripts', () => {
+    const base = loadFixture()
+    expect(autoHighlightCaptionKeywords({ ...base, captions: null })).toEqual({
+      ok: false,
+      reason: 'No new key words found.',
+    })
+    expect(
+      autoHighlightCaptionKeywords({
+        ...base,
+        captions: { ...base.captions!, words: [] },
+      }),
+    ).toEqual({ ok: false, reason: 'No new key words found.' })
+
+    // Locked captions track rejects cleanly
+    expect(
+      autoHighlightCaptionKeywords({
+        ...base,
+        tracks: [{ id: 'captions', locked: true }],
+      }),
+    ).toEqual({ ok: false, reason: 'The captions track is locked.' })
+
+    // Numbers, currencies, exclamations, ALL-CAPS emphasis, and hook words (capped at <=35% for 3+ word lines)
+    const doc: ReelDoc = {
+      ...base,
+      captions: {
+        ...base.captions!,
+        max_words: 6,
+        words: [
+          { at: 0, end: 200, text: 'won' },
+          { at: 210, end: 400, text: '1v5' },
+          { at: 410, end: 600, text: 'for' },
+          { at: 610, end: 800, text: '₹500' },
+          { at: 810, end: 1000, text: 'today' },
+          { at: 1010, end: 1200, text: 'clutch' },
+          // New line (max_words = 6): existing user key + caps + hook words
+          { at: 1210, end: 1400, text: 'my', key: true },
+          { at: 1410, end: 1600, text: 'GOAT' },
+          { at: 1610, end: 1800, text: 'play' },
+          { at: 1810, end: 2000, text: 'insane' },
+          { at: 2010, end: 2200, text: 'ace' },
+          { at: 2210, end: 2400, text: 'shot' },
+        ],
+      },
+    }
+    const res = autoHighlightCaptionKeywords(doc)
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+    const flagged = res.doc.captions!.words.map((w) => (w.key ? w.text : null)).filter(Boolean)
+    // Line 1 (6 words -> max 2): prioritizes numeric 1v5 and ₹500 over hook word 'clutch'
+    // Line 2 (6 words -> max 2, 1 existing 'my' -> +1): GOAT (score 2) picked while 'my' is preserved
+    expect(flagged).toEqual(['1v5', '₹500', 'my', 'GOAT'])
+
+    // Re-running when no new key words can be added returns no-op failure
+    expect(autoHighlightCaptionKeywords(res.doc)).toEqual({
+      ok: false,
+      reason: 'No new key words found.',
+    })
+
+    // ALL-CAPS transcript overall does not highlight every uppercase word
+    const allCapsDoc: ReelDoc = {
+      ...base,
+      captions: {
+        ...base.captions!,
+        max_words: 4,
+        words: [
+          { at: 0, end: 200, text: 'THIS' },
+          { at: 210, end: 400, text: 'THING' },
+          { at: 410, end: 600, text: 'IS' },
+          { at: 610, end: 800, text: 'GREAT' },
+        ],
+      },
+    }
+    expect(autoHighlightCaptionKeywords(allCapsDoc)).toEqual({
+      ok: false,
+      reason: 'No new key words found.',
+    })
+
+    // C-03: single-letter "I"/"A" do not poison isTranscriptAllCaps; Devanagari matras (\p{M}),
+    // Unicode digits (\p{N}), trailing quotes around !/?, and Hindi/Hinglish hook words work.
+    const hingeDoc: ReelDoc = {
+      ...base,
+      captions: {
+        ...base.captions!,
+        max_words: 6,
+        words: [
+          { at: 0, end: 200, text: 'I' },
+          { at: 210, end: 400, text: 'WON' },
+          { at: 410, end: 600, text: 'bro' },
+          { at: 610, end: 800, text: 'ओपी!' },
+          { at: 810, end: 1000, text: '"gajab"' },
+          { at: 1010, end: 1200, text: 'मज़ा' },
+        ],
+      },
+    }
+    const hingeRes = autoHighlightCaptionKeywords(hingeDoc)
+    expect(hingeRes.ok).toBe(true)
+    if (hingeRes.ok) {
+      const picked = hingeRes.doc.captions!.words.filter((w) => w.key).map((w) => w.text)
+      // 'ओपी!' triggers a prosodic sentence break: line 0 picks 'WON' (not poisoned by 'I'),
+      // line 1 picks '"gajab"'.
+      expect(picked).toEqual(['WON', '"gajab"'])
+    }
+
+    // Pure Hindi line preserves Devanagari matra/anusvara on 'ओपी!' and picks 'मज़ा' on line 1 after the break.
+    const hindiOnlyDoc: ReelDoc = {
+      ...base,
+      captions: {
+        ...base.captions!,
+        max_words: 4,
+        words: [
+          { at: 0, end: 200, text: 'अरे' },
+          { at: 210, end: 400, text: 'ओपी!' },
+          { at: 410, end: 600, text: 'मज़ा' },
+        ],
+      },
+    }
+    const hiRes = autoHighlightCaptionKeywords(hindiOnlyDoc)
+    expect(hiRes.ok).toBe(true)
+    if (hiRes.ok) {
+      const picked = hiRes.doc.captions!.words.filter((w) => w.key).map((w) => w.text)
+      expect(picked).toEqual(['ओपी!', 'मज़ा'])
+    }
+
+    const unicodeDigitDoc: ReelDoc = {
+      ...base,
+      captions: {
+        ...base.captions!,
+        max_words: 4,
+        words: [
+          { at: 0, end: 200, text: '१v५' },
+          { at: 210, end: 400, text: 'bawal' },
+          { at: 410, end: 600, text: '(really?)' },
+        ],
+      },
+    }
+    const uRes = autoHighlightCaptionKeywords(unicodeDigitDoc)
+    expect(uRes.ok).toBe(true)
+    if (uRes.ok) {
+      const picked = uRes.doc.captions!.words.filter((w) => w.key).map((w) => w.text)
+      expect(picked).toEqual(['१v५'])
+    }
+
+    // C-05: U+FEFF-only caption word is rejected consistently with Rust doc.rs.
+    expect(
+      validateReelDoc({
+        ...base,
+        captions: {
+          ...base.captions!,
+          words: [{ at: 0, end: 200, text: '\uFEFF' }],
+        },
+      }),
+    ).toBe('A caption word has no text or no time.')
   })
 })

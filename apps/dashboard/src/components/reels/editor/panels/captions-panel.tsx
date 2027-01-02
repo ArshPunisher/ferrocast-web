@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BookmarkSimple, MagnifyingGlass, Scissors, Trash } from '@phosphor-icons/react'
+import {
+  BookmarkSimple,
+  Highlighter,
+  MagnifyingGlass,
+  Scissors,
+  Trash,
+} from '@phosphor-icons/react'
 import {
   jobActive,
   type CaptionMode,
@@ -10,6 +16,7 @@ import {
 } from '@ferrocast/api'
 import { Button, Input, Segmented, Switch, cx } from '@ferrocast/ui'
 import {
+  autoHighlightCaptionKeywords,
   deleteCaptionWords,
   editCaptionWordText,
   mergeCaptionWords,
@@ -298,6 +305,25 @@ export function CaptionsPanel({
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
+
+              <Button
+                variant="outline"
+                size="sm"
+                className="re-wide-btn"
+                icon={<Highlighter size={14} aria-hidden="true" />}
+                onClick={() => {
+                  const beforeKeys = words.filter((w) => w.key).length
+                  const res = apply((cur) => autoHighlightCaptionKeywords(cur))
+                  if (res.ok) {
+                    const afterKeys =
+                      res.doc.captions?.words.filter((w) => w.key).length ?? beforeKeys
+                    const added = afterKeys - beforeKeys
+                    say(added === 1 ? 'Highlighted 1 key word.' : `Highlighted ${added} key words.`)
+                  }
+                }}
+              >
+                Highlight key words
+              </Button>
 
               {selectedWords.length > 0 && (
                 <div className="re-sec-subcard">

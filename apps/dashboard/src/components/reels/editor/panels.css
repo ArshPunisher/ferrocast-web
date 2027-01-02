@@ -726,7 +726,9 @@
   .re-panel [data-panel] > button,
   .re-panel .re-sec button,
   .re-panel .re-row button,
-  .re-panel .re-chip-arrow {
+  .re-panel .re-chip-arrow,
+  .re-panel .re-wide-btn,
+  .re-panel .re-row-actions button {
     min-height: 44px;
     min-width: 44px;
   }

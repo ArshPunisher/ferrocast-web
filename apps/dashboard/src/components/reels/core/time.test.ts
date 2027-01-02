@@ -151,30 +151,50 @@ describe.skipIf(!existsSync(fixturePath))('time mapping and evaluation on shared
     expect(vis.litWord).toBeNull()
   })
 
-  it('groups caption lines by max_words and pauses > 700 ms, and lights words at t', () => {
+  it('groups caption lines by max_words, prosodic pauses > 180 ms, and sentence punctuation, and lights words at t', () => {
     const words: Word[] = [
       { at: 100, end: 400, text: 'one' },
       { at: 400, end: 700, text: 'two' },
-      { at: 1400, end: 1700, text: 'three' }, // gap = 700 ms -> SAME line (not > 700)
-      { at: 1750, end: 2000, text: 'four' }, // 4th word (max_words = 4)
-      { at: 2050, end: 2300, text: 'five' }, // exceeds max_words -> new line
-      { at: 3001, end: 3300, text: 'six' }, // gap = 701 ms > 700 -> new line
+      { at: 880, end: 1180, text: 'three' }, // gap = 180 ms -> SAME line (not > 180)
+      { at: 1230, end: 1500, text: 'four' }, // 4th word (max_words = 4)
+      { at: 1550, end: 1800, text: 'five' }, // exceeds max_words -> new line
+      { at: 1981, end: 2300, text: 'six.' }, // gap = 181 ms > 180 -> new line
+      { at: 2350, end: 2600, text: 'seven' }, // after '.' -> new line
     ]
     const lines = groupCaptionLines(words, 4)
-    expect(lines).toHaveLength(3)
+    expect(lines).toHaveLength(4)
     expect(lines[0]!.words.map((w) => w.text)).toEqual(['one', 'two', 'three', 'four'])
     expect(lines[0]!.startIndex).toBe(0)
     expect(lines[1]!.words.map((w) => w.text)).toEqual(['five'])
     expect(lines[1]!.startIndex).toBe(4)
-    expect(lines[2]!.words.map((w) => w.text)).toEqual(['six'])
+    expect(lines[2]!.words.map((w) => w.text)).toEqual(['six.'])
     expect(lines[2]!.startIndex).toBe(5)
+    expect(lines[3]!.words.map((w) => w.text)).toEqual(['seven'])
+    expect(lines[3]!.startIndex).toBe(6)
 
     expect(wordLitAt(words, 100)?.word.text).toBe('one')
     expect(wordLitAt(words, 399)?.word.text).toBe('one')
     expect(wordLitAt(words, 400)?.word.text).toBe('two')
-    // Lit through a short gap, as the export draws it; not after the last word.
-    expect(wordLitAt(words, 1000)?.word.text).toBe('two')
+    // Lit through a <= 180ms gap, as the export draws it; not after a line-breaking pause or last word.
+    expect(wordLitAt(words, 800)?.word.text).toBe('two')
+    expect(wordLitAt(words, 1900)).toBeNull()
     expect(wordLitAt(words, 999_999)).toBeNull()
+
+    const punctAndJoin: Word[] = [
+      { at: 0, end: 200, text: 'Wait!' },
+      { at: 250, end: 450, text: 'really?' },
+      { at: 500, end: 700, text: 'हाँ।' },
+      { at: 750, end: 950, text: 'ठीक॥' },
+      { at: 1000, end: 1200, text: 'still.' },
+      { at: 2000, end: 2200, text: 'joined', line: 'same' }, // overrides punct + pause
+    ]
+    expect(groupCaptionLines(punctAndJoin, 5).map((l) => l.words.map((w) => w.text))).toEqual([
+      ['Wait!'],
+      ['really?'],
+      ['हाँ।'],
+      ['ठीक॥'],
+      ['still.', 'joined'],
+    ])
 
     const doc = loadFixture()
     expect(captionLineAt(doc.captions, 500)?.words).toHaveLength(4)
@@ -212,5 +232,45 @@ describe.skipIf(!existsSync(fixturePath))('time mapping and evaluation on shared
     // sourceOffsetMs was dead and removed from VisibleAudio
     const vis = visibleItemsAt(doc, 2100)
     expect('sourceOffsetMs' in vis.audio[0]!).toBe(false)
+  })
+
+  it('aligns wordLitAt with grouped line boundaries, guards maxWords=NaN, and breaks lines on trailing quotes/FEFF', () => {
+    // 1) Inter-line gaps after punctuation, max_words, and line:'new' must NOT stay lit;
+    //    line:'same' joined gap > 180 ms MUST stay lit!
+    const words: Word[] = [
+      { at: 0, end: 100, text: 'Wait!' }, // punct break -> line 0 ends at 100
+      { at: 150, end: 300, text: 'now' }, // line 1
+      { at: 350, end: 500, text: 'two' }, // line 1 (max_words = 2) ends at 500
+      { at: 550, end: 700, text: 'three' }, // line 2
+      { at: 750, end: 900, text: 'four', line: 'new' }, // forced new line -> line 2 ended at 700
+      { at: 1300, end: 1500, text: 'five', line: 'same' }, // 400ms gap > 180ms joined onto line 3!
+    ]
+    expect(wordLitAt(words, 120, 2)).toBeNull() // gap after punctuation
+    expect(wordLitAt(words, 520, 2)).toBeNull() // gap after max_words
+    expect(wordLitAt(words, 720, 2)).toBeNull() // gap before line: 'new'
+    expect(wordLitAt(words, 1100, 2)?.word.text).toBe('four') // joined >180ms gap stays lit!
+
+    // 2) Trailing closing quotes/brackets & U+FEFF break lines identically to ass.rs.
+    const quoted: Word[] = [
+      { at: 0, end: 200, text: '"Clutch!"' },
+      { at: 250, end: 450, text: '(really?)' },
+      { at: 500, end: 700, text: '“नमस्ते।”\uFEFF' },
+      { at: 750, end: 950, text: 'done' },
+    ]
+    expect(groupCaptionLines(quoted, 5).map((l) => l.words.map((w) => w.text))).toEqual([
+      ['"Clutch!"'],
+      ['(really?)'],
+      ['“नमस्ते।”\uFEFF'],
+      ['done'],
+    ])
+
+    // 3) maxWords = NaN clamps to 1 instead of blowing up to 8 words ('five' stays joined via line:'same').
+    expect(groupCaptionLines(words, Number.NaN)).toHaveLength(5)
+    const plain: Word[] = [
+      { at: 0, end: 200, text: 'one' },
+      { at: 250, end: 450, text: 'two' },
+      { at: 500, end: 700, text: 'three' },
+    ]
+    expect(groupCaptionLines(plain, Number.NaN)).toHaveLength(3)
   })
 })

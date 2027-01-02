@@ -15,7 +15,7 @@ import {
 } from '@ferrocast/api'
 
 /** A gap between consecutive caption words strictly over this starts a new line. */
-export const CAPTION_PAUSE_MS: Ms = 700
+export const CAPTION_PAUSE_MS: Ms = 180
 
 /**
  * Easing curves for Reels (stated in one place so preview and export stay aligned).
@@ -112,14 +112,8 @@ interface CachedLines {
   monotonic: boolean
 }
 
-interface WordMeta {
-  sorted: boolean
-  nonOverlapping: boolean
-}
-
 const mainLayoutCache = new WeakMap<readonly Segment[], CachedMainLayout>()
 const captionLinesCache = new WeakMap<readonly Word[], Map<string, CachedLines>>()
-const wordMetaCache = new WeakMap<readonly Word[], WordMeta>()
 
 function cachedLayoutMain(main: readonly Segment[]): CachedMainLayout {
   let cached = mainLayoutCache.get(main)
@@ -136,26 +130,6 @@ function cachedLayoutMain(main: readonly Segment[]): CachedMainLayout {
   }
   cached = { starts, ends, total, monotonic }
   mainLayoutCache.set(main, cached)
-  return cached
-}
-
-function getWordMeta(words: readonly Word[]): WordMeta {
-  let cached = wordMetaCache.get(words)
-  if (cached) return cached
-  let sorted = true
-  let nonOverlapping = true
-  for (let i = 1; i < words.length; i++) {
-    const prev = words[i - 1]!
-    const cur = words[i]!
-    if (cur.at < prev.at) {
-      sorted = false
-      nonOverlapping = false
-      break
-    }
-    if (prev.end > cur.at) nonOverlapping = false
-  }
-  cached = { sorted, nonOverlapping }
-  wordMetaCache.set(words, cached)
   return cached
 }
 
@@ -407,13 +381,25 @@ export function spriteFrameAt(overlay: ReelOverlay, localMs: Ms): number | null 
 
 /** A caption line never holds more words than this, whatever its words ask for. */
 const MAX_LINE_WORDS = 8
+const SENTENCE_END_PUNCT = new Set(['.', '!', '?', '।', '॥'])
+const TRAILING_PUNCT_STRIP = /[\s\uFEFF"'”’)\]}»]+$/u
+
+function endsSentencePunct(text: string): boolean {
+  const trimmed = text.replace(TRAILING_PUNCT_STRIP, '')
+  if (trimmed.length === 0) return false
+  return SENTENCE_END_PUNCT.has(trimmed[trimmed.length - 1]!)
+}
 
 function cachedCaptionLines(
   words: readonly Word[],
   maxWords: number,
   pauseMs: Ms = CAPTION_PAUSE_MS,
 ): CachedLines {
-  const cap = Math.max(1, Math.floor(maxWords))
+  const cap = Number.isFinite(maxWords)
+    ? Math.min(MAX_LINE_WORDS, Math.max(1, Math.floor(maxWords)))
+    : maxWords === Number.POSITIVE_INFINITY
+      ? MAX_LINE_WORDS
+      : 1
   const key = `${cap}:${pauseMs}`
   let byParams = captionLinesCache.get(words)
   const hit = byParams?.get(key)
@@ -437,7 +423,9 @@ function cachedCaptionLines(
     const w = words[i]!
     const gap = w.at - prev.end
     const breaks =
-      w.line === 'same' ? false : w.line === 'new' || current.length >= cap || gap > pauseMs
+      w.line === 'same'
+        ? false
+        : w.line === 'new' || current.length >= cap || gap > pauseMs || endsSentencePunct(prev.text)
     if (breaks || current.length >= MAX_LINE_WORDS) {
       const lineAt = current[0]!.at
       if (lines.length > 0 && lineAt < lines[lines.length - 1]!.at) monotonic = false
@@ -471,7 +459,7 @@ function cachedCaptionLines(
   return entry
 }
 
-/** Groups sorted caption words into lines by `maxWords`, pauses strictly over `pauseMs` (700 ms) and each word's own `line` mark. */
+/** Groups sorted caption words into lines by `maxWords`, pauses strictly over `pauseMs` (180 ms), sentence punctuation, and each word's own `line` mark. */
 export function groupCaptionLines(
   words: readonly Word[],
   maxWords: number,
@@ -480,46 +468,8 @@ export function groupCaptionLines(
   return cachedCaptionLines(words, maxWords, pauseMs).lines
 }
 
-function wordLitEnd(words: readonly Word[], i: number): Ms {
-  const w = words[i]!
-  const next = words[i + 1]
-  return next && next.at - w.end <= CAPTION_PAUSE_MS ? Math.max(w.end, next.at) : w.end
-}
-
-/** The caption word lit at `t`, or `null`. A word stays lit through a short gap to the next one,
- * as in the export. */
-export function wordLitAt(words: readonly Word[], t: Ms): { index: number; word: Word } | null {
-  if (!Number.isFinite(t) || words.length === 0) return null
-  const { sorted, nonOverlapping } = getWordMeta(words)
-  if (sorted) {
-    const hi = lastIndexAtOrBefore(words, (w) => w.at, t)
-    if (hi < 0) return null
-    if (nonOverlapping) {
-      const w = words[hi]!
-      return t >= w.at && t < wordLitEnd(words, hi) ? { index: hi, word: w } : null
-    }
-    for (let i = hi; i >= 0; i--) {
-      const w = words[i]!
-      if (t >= w.at && t < wordLitEnd(words, i)) {
-        return { index: i, word: w }
-      }
-    }
-    return null
-  }
-  let match: { index: number; word: Word } | null = null
-  for (let i = 0; i < words.length; i++) {
-    const w = words[i]!
-    if (t >= w.at && t < wordLitEnd(words, i)) {
-      match = { index: i, word: w }
-    }
-  }
-  return match
-}
-
-/** Returns the visible caption line at timeline time `t`, or `null` when off or silent. */
-export function captionLineAt(captions: Captions | null, t: Ms): CaptionLine | null {
-  if (!captions || !captions.on || !Number.isFinite(t)) return null
-  const { lines, monotonic } = cachedCaptionLines(captions.words, captions.max_words)
+function findCaptionLineAt(words: readonly Word[], maxWords: number, t: Ms): CaptionLine | null {
+  const { lines, monotonic } = cachedCaptionLines(words, maxWords)
   if (lines.length === 0) return null
   if (monotonic) {
     const hi = lastIndexAtOrBefore(lines, (line) => line.at, t)
@@ -540,6 +490,30 @@ export function captionLineAt(captions: Captions | null, t: Ms): CaptionLine | n
     }
   }
   return match
+}
+
+/** The caption word lit at `t`, aligned with grouped `CaptionLine`s so inter-line gaps stay
+ * unlit and `line: 'same'` joined gaps stay lit, matching `ass.rs` and `player/text.ts`. */
+export function wordLitAt(
+  words: readonly Word[],
+  t: Ms,
+  maxWords: number = MAX_LINE_WORDS,
+): { index: number; word: Word } | null {
+  if (!Number.isFinite(t) || words.length === 0) return null
+  const line = findCaptionLineAt(words, maxWords, t)
+  if (!line) return null
+  let litLocal = -1
+  for (let i = 0; i < line.words.length; i++) {
+    if (line.words[i]!.at <= t) litLocal = i
+  }
+  if (litLocal < 0) return null
+  return { index: line.startIndex + litLocal, word: line.words[litLocal]! }
+}
+
+/** Returns the visible caption line at timeline time `t`, or `null` when off or silent. */
+export function captionLineAt(captions: Captions | null, t: Ms): CaptionLine | null {
+  if (!captions || !captions.on || !Number.isFinite(t)) return null
+  return findCaptionLineAt(captions.words, captions.max_words, t)
 }
 
 /** Returns everything visible/active on the timeline at `t`. */
@@ -574,7 +548,7 @@ export function visibleItemsAt(doc: ReelDoc, t: Ms): VisibleItems {
     }
   }
   const captionLine = captionLineAt(doc.captions, t)
-  const litWord = doc.captions?.on ? wordLitAt(doc.captions.words, t) : null
+  const litWord = doc.captions?.on ? wordLitAt(doc.captions.words, t, doc.captions.max_words) : null
 
   return { main, overlays, texts, audio, captionLine, litWord }
 }

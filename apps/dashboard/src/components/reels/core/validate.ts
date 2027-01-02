@@ -501,7 +501,12 @@ export function validateReelDoc(doc: ReelDoc): string | null {
     for (const w of c.words) {
       const wErr = checkText(w.text, 80, 'Caption word')
       if (wErr) return wErr
-      if (!isMs(w.at) || !isMs(w.end) || w.text.trim().length === 0 || w.end <= w.at) {
+      if (
+        !isMs(w.at) ||
+        !isMs(w.end) ||
+        w.text.replace(/^[\s\uFEFF]+|[\s\uFEFF]+$/gu, '').length === 0 ||
+        w.end <= w.at
+      ) {
         return 'A caption word has no text or no time.'
       }
       if (w.end > MAX_SOURCE_MS) return 'A caption word is outside the reel.'

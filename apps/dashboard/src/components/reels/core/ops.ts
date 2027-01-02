@@ -26,7 +26,7 @@ import {
   type Word,
   type Zoom,
 } from '@ferrocast/api'
-import { overlayPlaceAt } from './time'
+import { groupCaptionLines, overlayPlaceAt } from './time'
 import { isSoundTrackId, MAX_SOURCE_MS, MIN_TRANSITION_MS, validateReelDoc } from './validate'
 
 type ReelMarker = NonNullable<ReelDoc['markers']>[number]
@@ -2085,6 +2085,7 @@ export function editCaptionWordText(
   const w = next.captions!.words[index]!
   const updated: Word = { at: w.at, end: w.end, text }
   if (key ?? w.key) updated.key = true
+  if (w.line) updated.line = w.line
   next.captions!.words[index] = updated
   return ok(next)
 }
@@ -2098,6 +2099,7 @@ export function setCaptionWordTime(doc: ReelDoc, index: number, at: Ms, end: Ms)
   const w = next.captions!.words[index]!
   const updated: Word = { at: Math.round(at), end: Math.round(end), text: w.text }
   if (w.key) updated.key = true
+  if (w.line) updated.line = w.line
   next.captions!.words[index] = updated
   return ok(next)
 }
@@ -2210,6 +2212,145 @@ function withoutWords(words: readonly Word[], gone: ReadonlySet<number>): Word[]
     starts = false
   })
   return kept
+}
+
+const VIRAL_HOOK_WORDS = new Set([
+  'clutch',
+  'ace',
+  'insane',
+  'crazy',
+  'unreal',
+  'goat',
+  'cracked',
+  'godlike',
+  'headshot',
+  'wallbang',
+  'noscope',
+  'flick',
+  'onetap',
+  'beamed',
+  'melted',
+  'wiped',
+  'penta',
+  'quadra',
+  'comeback',
+  'choke',
+  'legendary',
+  'impossible',
+  'broken',
+  'nerf',
+  'mvp',
+  'gg',
+  'wtf',
+  'omg',
+  'sheesh',
+  'boom',
+  'chat',
+  'clip',
+  'raid',
+  'boss',
+  'gajab',
+  'bawal',
+  'khatam',
+  'op',
+  'zabardast',
+  'गजब',
+  'बवाल',
+  'खत्म',
+  'ओपी',
+  'क्लच',
+  'हेडशॉट',
+  'शॉट',
+  'मज़ा',
+  'मजा',
+  'ज़बरदस्त',
+  'जबरदस्त',
+])
+
+function isTranscriptAllCaps(words: readonly Word[]): boolean {
+  let cased = 0
+  let upper = 0
+  for (const w of words) {
+    const casedLetters = w.text.match(/\p{Lu}|\p{Ll}/gu)
+    if (casedLetters && casedLetters.length >= 2) {
+      cased++
+      if (!/\p{Ll}/u.test(w.text)) upper++
+    }
+  }
+  return cased >= 2 && upper / cased >= 0.6
+}
+
+function keywordEmphasisScore(text: string, allowAllCaps: boolean): number {
+  const trimmed = text.trim()
+  if (!trimmed) return 0
+  if (/\p{N}/u.test(trimmed)) return 3
+  const core = trimmed.replace(/^[^\p{L}\p{N}\p{M}]+|[^\p{L}\p{N}\p{M}]+$/gu, '')
+  const letterCount = (core.match(/\p{L}/gu) ?? []).length
+  if (
+    allowAllCaps &&
+    core.length >= 3 &&
+    letterCount >= 3 &&
+    /\p{Lu}/u.test(core) &&
+    !/\p{Ll}/u.test(core)
+  ) {
+    return 2
+  }
+  const withoutClosing = trimmed.replace(/[\uFEFF"'”’)\]}»]+$/u, '')
+  if (withoutClosing.endsWith('!') || withoutClosing.endsWith('?')) return 2
+  if (VIRAL_HOOK_WORDS.has(core.toLowerCase())) return 1
+  return 0
+}
+
+/**
+ * Flags high-impact caption words with `key: true` while preserving user-marked key words and
+ * capping emphasis per line so highlights stay selective.
+ */
+export function autoHighlightCaptionKeywords(doc: ReelDoc): EditResult {
+  if (!doc.captions || doc.captions.words.length === 0) {
+    return err('No new key words found.')
+  }
+  if (isTrackLocked(doc, 'captions')) {
+    return err('The captions track is locked.')
+  }
+
+  const words = doc.captions.words
+  const allowAllCaps = !isTranscriptAllCaps(words)
+  const lines = groupCaptionLines(words, doc.captions.max_words)
+  const next = cloneDoc(doc)
+  const nextWords = next.captions!.words
+  let added = 0
+
+  for (const line of lines) {
+    const cap = Math.max(1, Math.floor(line.words.length * 0.35))
+    let existing = 0
+    const candidates: { idx: number; score: number }[] = []
+
+    for (let j = 0; j < line.words.length; j++) {
+      const w = line.words[j]!
+      if (w.key) {
+        existing++
+        continue
+      }
+      const score = keywordEmphasisScore(w.text, allowAllCaps)
+      if (score > 0) {
+        candidates.push({ idx: line.startIndex + j, score })
+      }
+    }
+
+    const budget = Math.max(0, cap - existing)
+    if (budget === 0 || candidates.length === 0) continue
+
+    candidates.sort((a, b) => b.score - a.score || a.idx - b.idx)
+    for (const c of candidates.slice(0, budget)) {
+      nextWords[c.idx] = { ...nextWords[c.idx]!, key: true }
+      added++
+    }
+  }
+
+  if (added === 0) {
+    return err('No new key words found.')
+  }
+  return ok(next)
 }
 
 /** Deletes caption words by index, optionally also cutting those intervals out of the video. */

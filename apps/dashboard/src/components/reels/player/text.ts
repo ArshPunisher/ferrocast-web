@@ -3,7 +3,7 @@
 // through `textContent`.
 
 import type { Captions, ReelDoc, TextItem, TextStyle, TrackId } from '@ferrocast/api'
-import type { CaptionLine, VisibleItems } from '../core/time'
+import { groupCaptionLines, type CaptionLine, type VisibleItems } from '../core/time'
 import type { Fonts, LoadedFont } from './fonts'
 import {
   baseline,
@@ -310,10 +310,15 @@ export class TextLayer {
     if (mode !== 'none') line.words.forEach((w, i) => w.at <= t && (lit = i))
     let pop = 1
     const word = line.words[lit]
-    if (mode === 'pop' && word) {
-      const until = line.words[lit + 1]?.at ?? word.end
-      const settle = Math.min(140, Math.max(60, (until - word.at) / 2))
-      pop = Math.round((1 + 0.15 * Math.max(0, 1 - (t - word.at) / settle)) * 100) / 100
+    if ((mode === 'pop' || mode === 'plate') && word) {
+      const lines = groupCaptionLines(captions.words, captions.max_words)
+      const lineIdx = lines.findIndex((l) => l.startIndex === line.startIndex)
+      const nextLine = lineIdx >= 0 ? lines[lineIdx + 1] : undefined
+      const lineUntil = nextLine ? Math.min(line.end, nextLine.at) : line.end
+      const until = line.words[lit + 1] ? Math.min(line.words[lit + 1]!.at, lineUntil) : lineUntil
+      const settle = Math.min(140, Math.max(60, Math.max(0, until - word.at) / 2))
+      const boost = mode === 'pop' ? 0.15 : 0.06
+      pop = Math.round((1 + boost * Math.max(0, 1 - (t - word.at) / settle)) * 100) / 100
     }
     const stamp = [captions, line.startIndex, lit, pop, this.fonts.version]
     const { entry, stale } = this.node('captions', stamp)
@@ -327,16 +332,26 @@ export class TextLayer {
     const lefts = wordLefts(captions.x, widths, space, words.some(isRtl))
     const top = captions.y - style.size / 2
     const y = top + baseline(style.size, font.metrics)
-    const left = Math.min(...lefts)
-    plate(g, style, left, top, Math.max(...lefts.map((l, i) => l + widths[i]!)) - left, style.size)
+    const visEnd = mode === 'build' ? lit : words.length - 1
+    if (visEnd >= 0) {
+      const visLefts = lefts.slice(0, visEnd + 1)
+      const visWidths = widths.slice(0, visEnd + 1)
+      const plateLeft = Math.min(...visLefts)
+      const plateRight = Math.max(...visLefts.map((l, i) => l + visWidths[i]!))
+      const ascent = y - top
+      const plateTop = pop > 1 && lit >= 0 ? top - ascent * (pop - 1) : top
+      const plateH = pop > 1 && lit >= 0 ? style.size * pop : style.size
+      plate(g, style, plateLeft, plateTop, plateRight - plateLeft, plateH)
+    }
     if (mode === 'plate' && lefts[lit] !== undefined) {
       const pad = style.plate?.pad ?? Math.min(40, Math.max(4, Math.round(style.size * 0.14)))
+      const ascent = y - top
       g.appendChild(
         el('rect', {
           x: lefts[lit]! - pad,
-          y: top - pad,
+          y: top - ascent * (pop - 1) - pad,
           width: widths[lit]! + pad * 2,
-          height: style.size + pad * 2,
+          height: style.size * pop + pad * 2,
           fill: captions.active,
         }),
       )
