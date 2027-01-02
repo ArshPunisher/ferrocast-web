@@ -117,6 +117,18 @@ export interface AudioCare {
   loudness_lufs: number | null
 }
 
+/** Live Track 1 passive LUFS + 4x true-peak meter paired with Auto-Master state. */
+export interface EngineLoudnessReading {
+  /** 3-second short-term LUFS on Track 1, or null during extended silence. */
+  short_term_lufs: number | null
+  /** 4x oversampled true-peak in dBTP on Track 1, or null during extended silence. */
+  true_peak_db: number | null
+  /** Active Auto-Master target loudness in LUFS (-14.0 typical), or null when passive only. */
+  target_lufs: number | null
+  /** Applied Auto-Master gain adjustment in dB (0.0 when passive). */
+  gain_db: number
+}
+
 /** The privacy guard: what a display capture leaves out (a Mac's, for now). */
 export interface PrivacyGuard {
   /** macOS's notification banners; on unless turned off. */
@@ -1137,6 +1149,8 @@ export interface EngineStats {
      * engine started). Missing from older engines: Stats then colours itself from the totals.
      */
     missed_recent?: MissedRecent
+    /** Live Track 1 broadcast loudness, true-peak dBTP, and Auto-Master target. */
+    loudness?: EngineLoudnessReading
   }
   /** Pictures each source has sent to the card so far, and their size: the rate between two
    * reads shows which keeps the engine busiest. */
@@ -1904,6 +1918,11 @@ export function studioEngineApi(c: FerroClient) {
     audioCare: () => c.request<AudioCare>('GET', '/api/v1/studio/engine/audio-care'),
     setAudioCare: (care: AudioCare) =>
       c.request<AudioCare>('PUT', '/api/v1/studio/engine/audio-care', care),
+    /** Live Track 1 broadcast loudness, true-peak dBTP, and Auto-Master target. */
+    audioLoudness: () => c.request<EngineLoudnessReading>('GET', '/api/v1/studio/audio/loudness'),
+    /** Enables, changes, or turns off Auto-Master loudness steering (-30 to -8 LUFS, or null). */
+    setAudioLoudness: (target_lufs: number | null) =>
+      c.request<EngineLoudnessReading>('PUT', '/api/v1/studio/audio/loudness', { target_lufs }),
     /** The privacy guard, kept with the scenes. */
     privacy: () => c.request<PrivacyGuard>('GET', '/api/v1/studio/engine/privacy'),
     setPrivacy: (p: PrivacyGuard) =>

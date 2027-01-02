@@ -1634,6 +1634,10 @@ export class DemoStudio {
       return { show: clone(run) }
     }
 
+    if (a === 'studio' && b === 'audio' && this.studioEngine) {
+      return this.studioEngine.route(method, seg, body, url)
+    }
+
     // The Studio's engine runs locally when simulated (onboarding/tests); otherwise needs desktop.
     if (a === 'studio' && b === 'engine') {
       // A simulated Studio engine answers everything but the theme-pack routes (it has none).

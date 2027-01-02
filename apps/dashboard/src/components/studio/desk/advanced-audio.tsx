@@ -4,7 +4,18 @@
 
 import { useEffect, useState } from 'react'
 import { type EngineAudio, type EngineAudioChange, type EngineMonitor } from '@ferrocast/api'
-import { Dialog, InfoTip, Input, Segmented, Select, Skeleton, Switch, cx } from '@ferrocast/ui'
+import {
+  Button,
+  Dialog,
+  InfoTip,
+  Input,
+  Segmented,
+  Select,
+  Skeleton,
+  Switch,
+  cx,
+  toast,
+} from '@ferrocast/ui'
 import { LoadError } from '../../Panel'
 import { useAction, useResource } from '../../../lib/hooks'
 import { sendAudio, useDesk } from './common'
@@ -18,6 +29,31 @@ const HEAR: { value: EngineMonitor; label: string }[] = [
 
 const TRACKS = [1, 2, 3, 4, 5, 6]
 
+/** True when a source plays on live Track 1 while staying out of the Twitch VOD track. */
+export function isVodSafeTracks(tracks?: number[], vodTrack = 2): boolean {
+  const t = tracks ?? TRACKS
+  const vt = vodTrack >= 2 && vodTrack <= 6 ? vodTrack : 2
+  return t.includes(1) && !t.includes(vt)
+}
+
+/** Computes the next track list when toggling 1-click "Keep out of VOD". */
+export function toggleVodSafeTracks(
+  tracks: number[] | undefined,
+  vodSafe: boolean,
+  vodTrack = 2,
+): number[] {
+  const vt = vodTrack >= 2 && vodTrack <= 6 ? vodTrack : 2
+  const cur = (tracks ?? TRACKS).filter((n) => n >= 1 && n <= 6)
+  const next = new Set(cur)
+  if (vodSafe) {
+    next.add(1)
+    next.delete(vt)
+  } else {
+    next.add(vt)
+  }
+  return [...next].sort((a, b) => a - b)
+}
+
 /** Balance as people read it: "Centre", "L 40%", "R 25%". */
 export function balanceLabel(b: number): string {
   const off = Math.round((b - 0.5) * 200)
@@ -27,10 +63,28 @@ export function balanceLabel(b: number): string {
 
 /** Opens on `focus` (a sound's name) or on every sound (an empty string); null is closed. */
 export function AdvancedAudio({ focus, onClose }: { focus: string | null; onClose: () => void }) {
-  const { api, scene, pictureScenes, canvas: deskCanvas } = useDesk()
+  const {
+    api,
+    audio: deskAudio,
+    scene,
+    pictureScenes,
+    canvas: deskCanvas,
+    prefs,
+    refresh,
+    openSettings,
+    goLive,
+  } = useDesk()
+  const activeVodTrack =
+    (prefs.data?.twitch_vod_track ?? 0) >= 2 ? prefs.data!.twitch_vod_track! : 2
+  const vodTrackEnabled = (prefs.data?.twitch_vod_track ?? 0) >= 2
+  const hasTwitch =
+    !goLive?.destinations ||
+    goLive.destinations.length === 0 ||
+    goLive.destinations.some((d) => d.kind === 'twitch')
+  const [vodRestartNote, setVodRestartNote] = useState<string | null>(null)
   // Volume and mute are the vertical mix's on the vertical picture; the rest is the sound's own.
   const canvas = deskCanvas === 'vertical' ? 'vertical' : 'main'
-  const { run } = useAction()
+  const { run, busy } = useAction()
   const [scope, setScope] = useState<'scene' | 'all'>('all')
   const names = pictureScenes.map((s) => s.name).join('\n')
   const open = focus !== null
@@ -48,9 +102,56 @@ export function AdvancedAudio({ focus, onClose }: { focus: string | null; onClos
   }, [focus, list.data])
 
   const change = (name: string, patch: EngineAudioChange) => {
-    // Shown at once; the engine follows.
+    // Shown at once; roll back cleanly if the engine rejects the update.
+    const prevList = list.data?.find((x) => x.name === name)
+    const prevDesk = deskAudio.data?.find((x) => x.name === name)
     list.set((l) => (l ?? []).map((x) => (x.name === name ? { ...x, ...patch } : x)))
-    void run(`audio:${name}`, () => sendAudio(api, name, patch, canvas), { quiet: false })
+    deskAudio.set((l) => (l ?? []).map((x) => (x.name === name ? { ...x, ...patch } : x)))
+    void run(
+      `audio:${name}`,
+      async () => {
+        await sendAudio(api, name, patch, canvas)
+        return true
+      },
+      { quiet: false },
+    ).then((ok) => {
+      if (ok) {
+        refresh()
+      } else {
+        if (prevList) {
+          list.set((l) => (l ?? []).map((x) => (x.name === name ? prevList : x)))
+        }
+        if (prevDesk) {
+          deskAudio.set((l) => (l ?? []).map((x) => (x.name === name ? prevDesk : x)))
+        }
+        list.reload()
+        deskAudio.reload()
+      }
+    })
+  }
+
+  const anyVodSafe = (list.data ?? []).some((a) => isVodSafeTracks(a.tracks, activeVodTrack))
+  const vodTrackDisabled = hasTwitch && prefs.data?.twitch_vod_track === 0
+  const enableTwitchVodTrack = () => {
+    if (!prefs.data || typeof api.setStudioSettings !== 'function') {
+      openSettings('advanced')
+      return
+    }
+    const next = { ...prefs.data, twitch_vod_track: 2 }
+    void run(
+      'vod-track',
+      async () => {
+        const res = await api.setStudioSettings(next)
+        const saved = res?.settings && Object.keys(res.settings).length > 0 ? res.settings : next
+        prefs.set(() => saved)
+        if (res?.restart) {
+          setVodRestartNote(res.restart)
+          toast({ tone: 'info', message: res.restart })
+        }
+        return true
+      },
+      { quiet: false, once: true },
+    )
   }
 
   return (
@@ -74,10 +175,36 @@ export function AdvancedAudio({ focus, onClose }: { focus: string | null; onClos
           onChange={setScope}
         />
         <InfoTip label="About tracks">
-          Recordings can keep up to 6 audio tracks. Track 1 is what the stream hears; the others let
-          you keep, say, your mic and the game apart for editing.
+          Recordings can keep up to 6 audio tracks. Track 1 is what the stream hears; Track 2 is
+          used for Twitch VOD audio when enabled in Advanced settings.
         </InfoTip>
       </div>
+      {((anyVodSafe && vodTrackDisabled) || vodRestartNote) && (
+        <div
+          data-vod-track-hint=""
+          className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-line bg-surface-2 px-3 py-2 text-[12.5px] font-medium text-text-2"
+        >
+          <span>
+            {vodRestartNote ??
+              'Twitch VOD Track 2 is currently off in Studio settings. Turn it on so VOD-safe sources stay out of saved Twitch VODs.'}
+          </span>
+          {!vodRestartNote && (
+            <div className="flex items-center gap-1.5">
+              <Button
+                size="xs"
+                variant="secondary"
+                disabled={busy === 'vod-track'}
+                onClick={enableTwitchVodTrack}
+              >
+                Turn on Track 2
+              </Button>
+              <Button size="xs" variant="ghost" onClick={() => openSettings('advanced')}>
+                Advanced settings
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
       {list.error && !list.data ? (
         <LoadError error={list.error} onRetry={list.reload} />
       ) : !list.data ? (
@@ -103,6 +230,8 @@ export function AdvancedAudio({ focus, onClose }: { focus: string | null; onClos
               key={a.name}
               a={a}
               focused={a.name === focus}
+              vodTrack={activeVodTrack}
+              vodTrackEnabled={vodTrackEnabled}
               onChange={(p) => change(a.name, p)}
             />
           ))}
@@ -117,10 +246,14 @@ const rowId = (name: string) => `adv-audio-${encodeURIComponent(name)}`
 function SoundRow({
   a,
   focused,
+  vodTrack,
+  vodTrackEnabled,
   onChange,
 }: {
   a: EngineAudio
   focused: boolean
+  vodTrack: number
+  vodTrackEnabled: boolean
   onChange: (p: EngineAudioChange) => void
 }) {
   const [volume, setVolume] = useState(a.volume_db.toFixed(1))
@@ -246,7 +379,7 @@ function SoundRow({
                 aria-pressed={on}
                 aria-label={`Track ${t}`}
                 className={cx(
-                  'grid size-9 touch-manipulation place-items-center rounded-[5px] border font-mono text-[11.5px] font-semibold tabular-nums transition-colors active:scale-[0.96] min-[1100px]:size-6',
+                  'grid size-9 touch-manipulation place-items-center rounded-[5px] border font-mono text-[11.5px] font-semibold tabular-nums transition-colors focus-visible:shadow-[var(--fc-focus)] focus-visible:outline-none active:scale-[0.96] min-[1100px]:size-6',
                   on
                     ? 'border-accent-line bg-accent-soft text-accent-text'
                     : 'border-line bg-surface-2 text-text-3 hover:border-line-strong',
@@ -263,6 +396,37 @@ function SoundRow({
               </button>
             )
           })}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:col-span-2 min-[1100px]:col-span-full min-[1100px]:pl-1">
+        <label className="flex cursor-pointer items-center gap-2 text-[13px] font-semibold text-text">
+          <Switch
+            hideLabel
+            label={`Keep ${a.name} out of VOD`}
+            checked={isVodSafeTracks(tracks, vodTrack)}
+            onChange={(on) => onChange({ tracks: toggleVodSafeTracks(tracks, on, vodTrack) })}
+          />
+          Keep out of VOD
+        </label>
+        {isVodSafeTracks(tracks, vodTrack) && (
+          <span
+            data-vod-safe=""
+            className={cx(
+              'rounded-full border px-2 py-0.5 text-[11px] font-bold',
+              vodTrackEnabled
+                ? 'border-accent-line bg-accent-soft text-accent-text'
+                : 'border-warn/30 bg-warn-soft text-warn',
+            )}
+          >
+            {vodTrackEnabled ? 'VOD-safe' : 'VOD track off'}
+          </span>
+        )}
+        <span className="text-[12px] font-medium text-text-3">
+          {isVodSafeTracks(tracks, vodTrack)
+            ? vodTrackEnabled
+              ? `Heard live on Track 1, left out of Twitch VOD Track ${vodTrack}.`
+              : `Heard live on Track 1; turn on Twitch VOD Track ${vodTrack} to keep it out of VODs.`
+            : `Turn on to keep this sound live on Track 1 and out of Twitch VOD Track ${vodTrack}.`}
         </span>
       </div>
       <PushRows a={a} onChange={onChange} />

@@ -72,7 +72,7 @@ import { LoadError } from '../../Panel'
 import { useResource } from '../../../lib/hooks'
 import { useLive } from '../../../lib/store'
 import { describeSettingsBitrates, describeStreamCap } from '../bitrate-summary'
-import { useDesk, type EngineApi } from './common'
+import { useDesk, useDeskStats, type EngineApi } from './common'
 import { sharedNote } from './record-notes'
 import { AutoConfigBody } from './auto-config'
 import { LogBody } from './log-viewer'
@@ -1233,10 +1233,17 @@ const DEPTHS = [
 /** Steady loudness, and music quieter while you talk (kept with the scenes). */
 function SoundCare() {
   const { api, scene } = useDesk()
+  const liveLoudness = useDeskStats((s) => s?.engine?.loudness?.target_lufs)
   const loaded = useResource(() => api.audioCare(), [api])
   const sounds = useResource(async () => (await api.audio(scene)).map((a) => a.name), [api, scene])
   const [care, setCare] = useState<AudioCare | null>(null)
   const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (liveLoudness === undefined) return
+    setCare((prev) => (prev ? { ...prev, loudness_lufs: liveLoudness } : prev))
+    loaded.reload()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveLoudness])
   const now = care ?? loaded.data ?? null
   if (loaded.error) return <LoadError error={loaded.error} onRetry={loaded.reload} />
   if (!now) return <Skeleton className="h-24 w-full" />

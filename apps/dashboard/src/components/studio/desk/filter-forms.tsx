@@ -1450,7 +1450,7 @@ function UpwardCompressorForm({ opts, values, onChange, more }: FormIn & { more:
   )
 }
 
-/** Auto-frame ("Center Stage"): Zoom, Tracking speed, Headroom and Deadzone sliders. */
+/** Auto-frame ("Center Stage"): Zoom, Tracking speed, Headroom, Deadzone and 2-person framing. */
 const AUTO_FRAME_DEFAULTS: EngineOption[] = [
   {
     key: 'zoom',
@@ -1520,24 +1520,62 @@ const AUTO_FRAME_DEFAULTS: EngineOption[] = [
     values: [],
     group: [],
   },
+  {
+    key: 'multi_person',
+    label: 'Frame two people',
+    kind: 'bool',
+    help: 'Widen smoothly when a second person joins the shot.',
+    visible: true,
+    enabled: true,
+    min: null,
+    max: null,
+    step: null,
+    slider: false,
+    suffix: '',
+    default: true,
+    choices: [],
+    values: [],
+    group: [],
+  },
 ]
 
 function AutoFrameForm({ opts, values, onChange }: FormIn) {
-  const num = (k: string, fallback: number) =>
-    typeof values[k] === 'number' && Number.isFinite(values[k] as number)
-      ? (values[k] as number)
-      : fallback
-  const filled: EngineSettings = {
-    ...values,
-    zoom: num('zoom', 1.35),
-    speed: num('speed', 0.25),
-    headroom: num('headroom', 0.08),
-    deadzone: num('deadzone', 0.04),
-  }
   const merged = AUTO_FRAME_DEFAULTS.map((d) => {
     const o = opts.find((x) => x.key === d.key)
-    return o ? { ...o, label: d.label, help: o.help || d.help, slider: true } : d
+    if (!o) return d
+    return {
+      ...d,
+      ...o,
+      label: d.label,
+      help: o.help || d.help,
+      slider: d.slider,
+      min: o.min ?? d.min,
+      max: o.max ?? d.max,
+      step: o.step ?? d.step,
+      default: o.default ?? d.default,
+      suffix: o.suffix || d.suffix,
+    }
   })
+  const clamped = (d: EngineOption) => {
+    const raw = values[d.key]
+    const fallback = typeof d.default === 'number' ? d.default : 0
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback
+    let v = raw
+    if (d.min !== null) v = Math.max(d.min, v)
+    if (d.max !== null) v = Math.min(d.max, v)
+    return v
+  }
+  const byKey = new Map(merged.map((o) => [o.key, o]))
+  const bool = (k: string, fallback: boolean) =>
+    typeof values[k] === 'boolean' ? (values[k] as boolean) : fallback
+  const filled: EngineSettings = {
+    ...values,
+    zoom: clamped(byKey.get('zoom')!),
+    speed: clamped(byKey.get('speed')!),
+    headroom: clamped(byKey.get('headroom')!),
+    deadzone: clamped(byKey.get('deadzone')!),
+    multi_person: bool('multi_person', true),
+  }
   return <OptionsForm compact opts={merged} values={filled} onChange={onChange} />
 }
 

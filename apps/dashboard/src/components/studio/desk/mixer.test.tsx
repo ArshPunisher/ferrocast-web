@@ -2,12 +2,13 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { EngineAudio, EngineItem, EngineStats } from '@ferrocast/api'
+import type { EngineAudio, EngineItem, EngineLoudnessReading, EngineStats } from '@ferrocast/api'
 import { currentToasts, dismissToast } from '@ferrocast/ui'
 import { useLive } from '../../../lib/store'
 import { createDeskStatsStore, DeskProvider, sendAudio, type Desk } from './common'
 import {
   AudioDock,
+  loudnessStatus,
   removeConfirmCopy,
   resolveRemoveTarget,
   type ConfirmRemoveTarget,
@@ -1147,5 +1148,315 @@ describe('AudioDock with the vertical picture on', () => {
     )
     await mount({ canvas: 'vertical', cut: true })
     expect(host.querySelector('[data-uses-main-sound]')).not.toBeNull()
+  })
+})
+
+describe('AudioDock broadcast loudness and VOD-safe', () => {
+  let host: HTMLDivElement
+  let root: Root | null = null
+
+  beforeEach(() => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    localStorage.removeItem('fc-studio-mixer')
+    host = document.body.appendChild(document.createElement('div'))
+    useLive.setState({ conn: { client: {} } as never })
+  })
+
+  afterEach(async () => {
+    await act(async () => root?.unmount())
+    root = null
+    host.remove()
+    document.body.innerHTML = ''
+    localStorage.removeItem('fc-studio-mixer')
+    useLive.setState({ conn: null })
+    currentToasts().forEach((t) => dismissToast(t.id))
+  })
+
+  async function flush() {
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+  }
+
+  async function mountMixer(
+    opts: {
+      here?: EngineAudio[]
+      api?: Record<string, unknown>
+      twitchVodTrack?: number
+    } = {},
+  ) {
+    let here = opts.here ?? [makeAudio({ name: 'Mic', tracks: [1, 2, 3, 4, 5, 6] })]
+    const api = {
+      audio: vi.fn(async () => here),
+      items: vi.fn(async () => []),
+      sources: vi.fn(async () => []),
+      levels: vi.fn(async () => ({})),
+      setAudio: vi.fn(async () => undefined),
+      ...opts.api,
+    }
+    const statsStore = createDeskStatsStore()
+    const audioRes = {
+      data: here,
+      set: vi.fn((fn: (l: EngineAudio[] | null) => EngineAudio[]) => {
+        here = fn(here)
+        audioRes.data = here
+      }),
+      reload: vi.fn(),
+    }
+    const desk = {
+      api,
+      scenes: {
+        data: { current: 'Main', scenes: [{ name: 'Main' }] },
+        set: vi.fn(),
+        reload: vi.fn(),
+      },
+      scene: 'Main',
+      canvas: 'main' as const,
+      pictureScenes: [{ name: 'Main' }],
+      pictureCurrent: 'Main',
+      allScenes: [{ name: 'Main' }],
+      items: { data: [], set: vi.fn(), reload: vi.fn() },
+      audio: audioRes,
+      kinds: { data: { inputs: [], filters: [], transitions: [], encoders: [], outputs: [] } },
+      prefs: {
+        data: opts.twitchVodTrack !== undefined ? { twitch_vod_track: opts.twitchVodTrack } : {},
+        set: vi.fn(),
+        reload: vi.fn(),
+      },
+      refresh: vi.fn(),
+      openSettings: vi.fn(),
+      edit: vi.fn(),
+      setAdding: vi.fn(),
+      select: vi.fn(),
+      also: [],
+      itemMenu: { current: null },
+      screens: { data: [] },
+    } as unknown as Desk
+
+    await act(async () => {
+      root = createRoot(host)
+      root.render(
+        <DeskProvider value={desk} statsStore={statsStore}>
+          <AudioDock />
+        </DeskProvider>,
+      )
+    })
+    await flush()
+    return { api, desk, statsStore }
+  }
+
+  it('classifies live broadcast loudness states with semantic tokens (never Molten)', () => {
+    expect(loudnessStatus(undefined)).toMatchObject({ kind: 'silent', label: 'Silent' })
+    expect(
+      loudnessStatus({ short_term_lufs: -23.1, true_peak_db: -6.0, target_lufs: null, gain_db: 0 }),
+    ).toMatchObject({ kind: 'quiet', label: 'Quiet (-23 LUFS)' })
+    const ok = loudnessStatus({
+      short_term_lufs: -14.2,
+      true_peak_db: -1.4,
+      target_lufs: -14,
+      gain_db: 2.1,
+    })
+    expect(ok).toMatchObject({ kind: 'ok', label: 'On target (-14 LUFS)' })
+    expect(ok.toneClass).toContain('text-ok')
+
+    const hot = loudnessStatus({
+      short_term_lufs: -8.3,
+      true_peak_db: -0.4,
+      target_lufs: null,
+      gain_db: 0,
+    })
+    expect(hot).toMatchObject({ kind: 'hot', label: 'Hot (-8 LUFS)' })
+    expect(hot.toneClass).toContain('text-warn')
+    expect(hot.toneClass).not.toContain('molten')
+
+    expect(
+      loudnessStatus({ short_term_lufs: -70, true_peak_db: -70, target_lufs: null, gain_db: 0 }),
+    ).toMatchObject({ kind: 'silent', label: 'Silent' })
+    expect(
+      loudnessStatus({ short_term_lufs: -85, true_peak_db: -80, target_lufs: null, gain_db: 0 }),
+    ).toMatchObject({ kind: 'silent', label: 'Silent' })
+    expect(
+      loudnessStatus({ short_term_lufs: -14.1, true_peak_db: -0.5, target_lufs: -14, gain_db: 0 }),
+    ).toMatchObject({ kind: 'hot', label: 'Peak hot (-0.5 dBTP)' })
+    expect(
+      loudnessStatus({ short_term_lufs: -14.1, true_peak_db: -0.9, target_lufs: -14, gain_db: 0 }),
+    ).toMatchObject({ kind: 'ok', label: 'On target (-14 LUFS)' })
+  })
+
+  it('displays live loudness pill and toggles Broadcast level (-14 LUFS) with one click', async () => {
+    let reading: EngineLoudnessReading = {
+      short_term_lufs: -23.0,
+      true_peak_db: -5.2,
+      target_lufs: null,
+      gain_db: 0,
+    }
+    const setAudioLoudness = vi.fn(async (target: number | null) => {
+      reading = {
+        short_term_lufs: target === -14 ? -14.1 : -23.0,
+        true_peak_db: target === -14 ? -1.1 : -5.2,
+        target_lufs: target,
+        gain_db: target === -14 ? 8.9 : 0,
+      }
+      return reading
+    })
+    const { statsStore } = await mountMixer({
+      api: { setAudioLoudness },
+    })
+    await act(async () => {
+      statsStore.set({ engine: { loudness: reading } } as unknown as EngineStats)
+    })
+
+    const pill = host.querySelector<HTMLElement>('[data-loudness-pill]')!
+    expect(pill.textContent).toBe('Quiet (-23 LUFS)')
+    expect(pill.dataset.loudnessState).toBe('quiet')
+
+    const toggleBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Broadcast level',
+    )!
+    expect(toggleBtn.getAttribute('aria-pressed')).toBe('false')
+
+    await act(async () => {
+      toggleBtn.click()
+    })
+    await flush()
+
+    expect(setAudioLoudness).toHaveBeenCalledWith(-14)
+    expect(toggleBtn.getAttribute('aria-pressed')).toBe('true')
+    expect(host.querySelector('[data-loudness-pill]')?.textContent).toBe('On target (-14 LUFS)')
+
+    await act(async () => {
+      toggleBtn.click()
+    })
+    await flush()
+
+    expect(setAudioLoudness).toHaveBeenLastCalledWith(null)
+    expect(toggleBtn.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('suppresses false VOD-safe pill when VOD track is off, shows it when enabled, and toggles Track 2', async () => {
+    const { api } = await mountMixer({
+      here: [
+        makeAudio({ name: 'Mic', tracks: [1, 2, 3, 4, 5, 6] }),
+        makeAudio({ name: 'Music', tracks: [1, 3, 4, 5, 6] }),
+      ],
+      twitchVodTrack: 0,
+    })
+
+    expect(host.querySelectorAll('[data-vod-safe]')).toHaveLength(0)
+    expect(host.querySelector('[data-vod-track-hint]')).not.toBeNull()
+
+    const moreMic = host.querySelector<HTMLButtonElement>('button[aria-label="More for Mic"]')!
+    await act(async () => {
+      moreMic.click()
+    })
+    const vodItem = [
+      ...document.body.querySelectorAll<HTMLButtonElement>(
+        '[role="menuitem"], [role="menuitemcheckbox"], button',
+      ),
+    ].find((b) => b.textContent?.includes('Keep out of VOD'))!
+    expect(vodItem).toBeDefined()
+
+    await act(async () => {
+      vodItem.click()
+    })
+    expect(api.setAudio).toHaveBeenCalledWith('Mic', { tracks: [1, 3, 4, 5, 6] })
+  })
+
+  it('rolls back Broadcast level toggle when setAudioLoudness fails and keeps live LUFS pill updating', async () => {
+    const setAudioLoudness = vi.fn(async () => {
+      throw new Error('loudness failed')
+    })
+    const { statsStore } = await mountMixer({
+      api: { setAudioLoudness },
+    })
+    await act(async () => {
+      statsStore.set({
+        engine: {
+          loudness: { short_term_lufs: -22.0, true_peak_db: -4.0, target_lufs: null, gain_db: 0 },
+        },
+      } as unknown as EngineStats)
+    })
+
+    const toggleBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Broadcast level',
+    )!
+    await act(async () => {
+      toggleBtn.click()
+    })
+    await flush()
+
+    expect(toggleBtn.getAttribute('aria-pressed')).toBe('false')
+    await act(async () => {
+      statsStore.set({
+        engine: {
+          loudness: { short_term_lufs: -14.0, true_peak_db: -1.5, target_lufs: null, gain_db: 0 },
+        },
+      } as unknown as EngineStats)
+    })
+    expect(host.querySelector('[data-loudness-pill]')?.textContent).toBe('On target (-14 LUFS)')
+  })
+
+  it('rolls back optimistic track toggle when setAudio fails', async () => {
+    const setAudio = vi.fn(async () => {
+      throw new Error('audio failed')
+    })
+    const { desk } = await mountMixer({
+      here: [
+        makeAudio({ name: 'Mic', tracks: [1, 2, 3, 4, 5, 6] }),
+        makeAudio({ name: 'Music', tracks: [1, 3, 4, 5, 6] }),
+      ],
+      twitchVodTrack: 2,
+      api: { setAudio },
+    })
+    expect(host.querySelectorAll('[data-vod-safe]')).toHaveLength(1)
+
+    const moreMic = host.querySelector<HTMLButtonElement>('button[aria-label="More for Mic"]')!
+    await act(async () => {
+      moreMic.click()
+    })
+    const vodItem = [
+      ...document.body.querySelectorAll<HTMLButtonElement>(
+        '[role="menuitem"], [role="menuitemcheckbox"], button',
+      ),
+    ].find((b) => b.textContent?.includes('Keep out of VOD'))!
+    await act(async () => {
+      vodItem.click()
+    })
+    await flush()
+
+    expect(host.querySelectorAll('[data-vod-safe]')).toHaveLength(1)
+    expect(desk.audio.reload).toHaveBeenCalled()
+  })
+
+  it('uses twitch_vod_track 6 and shows at most one compact VOD indicator in vertical Strip view', async () => {
+    localStorage.setItem(
+      'fc-studio-mixer',
+      JSON.stringify({ vertical: true, locked: [], hidden: [], decay: 'fast', activeOnly: false }),
+    )
+    const { api } = await mountMixer({
+      here: [
+        makeAudio({ name: 'Music', tracks: [1, 2, 3, 4, 5] }),
+        makeAudio({ name: 'Mic', tracks: [1, 2, 3, 4, 5, 6] }),
+      ],
+      twitchVodTrack: 6,
+    })
+
+    expect(host.querySelectorAll('[data-vod-safe]')).toHaveLength(1)
+    const musicBtn = host.querySelector<HTMLButtonElement>('button[aria-label="More for Music"]')!
+    expect(musicBtn.textContent).toContain('Music')
+
+    await act(async () => {
+      musicBtn.click()
+    })
+    const vodItem = [
+      ...document.body.querySelectorAll<HTMLButtonElement>(
+        '[role="menuitem"], [role="menuitemcheckbox"], button',
+      ),
+    ].find((b) => b.textContent?.includes('Keep out of VOD'))!
+    await act(async () => {
+      vodItem.click()
+    })
+    expect(api.setAudio).toHaveBeenCalledWith('Music', { tracks: [1, 2, 3, 4, 5, 6] })
   })
 })

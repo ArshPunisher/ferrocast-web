@@ -676,7 +676,7 @@ describe('expander presets/detector and upward compressor knee controls', () => 
     expect(select.value).toBe('3')
   })
 
-  it('exposes Auto-frame filter metadata and renders Zoom, Tracking speed, Headroom and Deadzone sliders', async () => {
+  it('exposes Auto-frame filter metadata and renders sliders plus Frame two people switch', async () => {
     expect(FILTER_OF.ferrocast_auto_frame?.label).toBe('Auto-frame')
     expect(FILTER_OF.ferrocast_auto_frame?.help).toBe('Keeps your face centred as you move.')
     expect(hasMore('ferrocast_auto_frame')).toBe(false)
@@ -709,21 +709,59 @@ describe('expander presets/detector and upward compressor knee controls', () => 
     const deadzone = host.querySelector(
       'input[type="range"][aria-label="Deadzone"]',
     ) as HTMLInputElement
+    const multiSwitch = host.querySelector(
+      'button[role="switch"][aria-label="Frame two people"]',
+    ) as HTMLButtonElement
     expect(zoom).not.toBeNull()
     expect(speed).not.toBeNull()
     expect(headroom).not.toBeNull()
     expect(deadzone).not.toBeNull()
+    expect(multiSwitch).not.toBeNull()
     expect(zoom.value).toBe('1.35')
     expect(speed.value).toBe('0.25')
     expect(headroom.value).toBe('0.08')
     expect(deadzone.value).toBe('0.04')
+    expect(multiSwitch.getAttribute('aria-checked')).toBe('true')
+    expect(host.querySelector('button[aria-label="About frame two people"]')).not.toBeNull()
 
     const setRange = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
     await act(async () => {
       setRange.call(zoom, '1.6')
       zoom.dispatchEvent(new Event('change', { bubbles: true }))
     })
-    expect(changes).toEqual([['zoom', 1.6]])
+    await act(async () => {
+      multiSwitch.click()
+    })
+    expect(changes).toEqual([
+      ['zoom', 1.6],
+      ['multi_person', false],
+    ])
+
+    await act(async () =>
+      root!.render(
+        <RowLook.Provider value="inset">
+          <FilterForm
+            kind="ferrocast_auto_frame"
+            source="Webcam"
+            opts={[
+              opt({
+                key: 'multi_person',
+                label: 'Frame two people',
+                kind: 'bool',
+                help: 'Widen smoothly when a second person joins the shot.',
+                default: true,
+              }),
+            ]}
+            values={{ multi_person: false }}
+            onChange={(k, v) => changes.push([k, v])}
+          />
+        </RowLook.Provider>,
+      ),
+    )
+    const updatedSwitch = host.querySelector(
+      'button[role="switch"][aria-label="Frame two people"]',
+    ) as HTMLButtonElement
+    expect(updatedSwitch.getAttribute('aria-checked')).toBe('false')
   })
 
   it('hides compressor Voice only even under More when Duck under is None and resets it on None', async () => {
@@ -808,5 +846,60 @@ describe('expander presets/detector and upward compressor knee controls', () => 
       ['sidechain_source', 'none'],
       ['voice_only', false],
     ])
+  })
+
+  it('rounds IEEE-754 step and f32 widening noise in storedNumber/shownNumber and clamps AutoFrameForm values', async () => {
+    const zoomOpt = opt({
+      key: 'zoom',
+      kind: 'float',
+      min: 1,
+      max: 2,
+      step: 0.05,
+      slider: true,
+      suffix: 'x',
+      default: 1.35,
+    })
+    // 28 * 0.05 = 1.4000000000000001 in raw IEEE-754; must round cleanly to 1.4.
+    expect(String(storedNumber(zoomOpt, 1.4))).toBe('1.4')
+    expect(String(shownNumber(zoomOpt, 1.4000000000000001))).toBe('1.4')
+    expect(String(shownNumber(zoomOpt, 1.350000023841858))).toBe('1.35')
+
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () =>
+      root!.render(
+        <RowLook.Provider value="inset">
+          <FilterForm
+            kind="ferrocast_auto_frame"
+            source="Webcam"
+            opts={[
+              // Partial opt omitting min/max/step/default must fall back to AUTO_FRAME_DEFAULTS.
+              opt({ key: 'zoom', kind: 'float', min: null, max: null, step: null }),
+            ]}
+            values={{ zoom: 99, speed: -5, headroom: 2.0, deadzone: -1.0 }}
+            onChange={vi.fn()}
+          />
+        </RowLook.Provider>,
+      ),
+    )
+
+    const zoom = host.querySelector('input[type="range"][aria-label="Zoom"]') as HTMLInputElement
+    const speed = host.querySelector(
+      'input[type="range"][aria-label="Tracking speed"]',
+    ) as HTMLInputElement
+    const headroom = host.querySelector(
+      'input[type="range"][aria-label="Headroom"]',
+    ) as HTMLInputElement
+    const deadzone = host.querySelector(
+      'input[type="range"][aria-label="Deadzone"]',
+    ) as HTMLInputElement
+    expect(zoom.min).toBe('1')
+    expect(zoom.max).toBe('2')
+    expect(zoom.step).toBe('0.05')
+    expect(zoom.value).toBe('2')
+    expect(speed.value).toBe('0.05')
+    expect(headroom.value).toBe('0.2')
+    expect(deadzone.value).toBe('0')
   })
 })

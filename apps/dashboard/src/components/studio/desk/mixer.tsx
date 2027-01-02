@@ -30,6 +30,7 @@ import {
   type EngineAudio,
   type EngineItem,
   type EngineLevel,
+  type EngineLoudnessReading,
   type EngineMonitor,
   isEverywhere,
 } from '@ferrocast/api'
@@ -60,7 +61,7 @@ import {
 import { itemFor } from './shown-in'
 import { DockHeader } from './layout'
 import { filterItems, useContextMenu, type MenuItem } from './menu'
-import { AdvancedAudio } from './advanced-audio'
+import { AdvancedAudio, isVodSafeTracks, toggleVodSafeTracks } from './advanced-audio'
 import {
   FLOOR,
   initialMeter,
@@ -470,7 +471,78 @@ export function Meter({
   )
 }
 
-type AudioPatch = Partial<Pick<EngineAudio, 'volume_db' | 'muted' | 'monitor' | 'vertical_linked'>>
+type AudioPatch = Partial<
+  Pick<EngineAudio, 'volume_db' | 'muted' | 'monitor' | 'vertical_linked' | 'tracks'>
+>
+
+export interface LoudnessStatus {
+  kind: 'silent' | 'quiet' | 'ok' | 'hot'
+  label: string
+  toneClass: string
+}
+
+/** Classifies a Track 1 BS.1770 loudness reading into semantic status + pill label. */
+export function loudnessStatus(reading?: EngineLoudnessReading | null): LoudnessStatus {
+  if (
+    !reading ||
+    reading.short_term_lufs === null ||
+    !Number.isFinite(reading.short_term_lufs) ||
+    reading.short_term_lufs <= -70
+  ) {
+    return {
+      kind: 'silent',
+      label: 'Silent',
+      toneClass: 'border-line bg-surface-2 text-text-3',
+    }
+  }
+  const rounded = Math.round(reading.short_term_lufs) || 0
+  const peakHot =
+    reading.true_peak_db !== null &&
+    Number.isFinite(reading.true_peak_db) &&
+    reading.true_peak_db > -0.8
+  if (reading.short_term_lufs > -11.5 || peakHot) {
+    const label =
+      reading.short_term_lufs > -11.5
+        ? `Hot (${rounded} LUFS)`
+        : `Peak hot (${reading.true_peak_db!.toFixed(1)} dBTP)`
+    return {
+      kind: 'hot',
+      label,
+      toneClass: 'border-warn/30 bg-warn-soft text-warn',
+    }
+  }
+  if (reading.short_term_lufs >= -17.0) {
+    return {
+      kind: 'ok',
+      label: `On target (${rounded} LUFS)`,
+      toneClass: 'border-ok/30 bg-ok-soft text-ok',
+    }
+  }
+  return {
+    kind: 'quiet',
+    label: `Quiet (${rounded} LUFS)`,
+    toneClass: 'border-line bg-surface-2 text-text-2',
+  }
+}
+
+function loudnessTooltip(reading?: EngineLoudnessReading | null): string {
+  const parts: string[] = []
+  if (reading?.short_term_lufs !== null && reading?.short_term_lufs !== undefined) {
+    parts.push(`Short-term: ${reading.short_term_lufs.toFixed(1)} LUFS`)
+  }
+  if (reading?.true_peak_db !== null && reading?.true_peak_db !== undefined) {
+    parts.push(`True peak: ${reading.true_peak_db.toFixed(1)} dBTP`)
+  }
+  if (reading?.target_lufs !== null && reading?.target_lufs !== undefined) {
+    const sign = reading.gain_db >= 0 ? '+' : ''
+    parts.push(
+      `Auto-Master target ${reading.target_lufs.toFixed(0)} LUFS (${sign}${reading.gain_db.toFixed(1)} dB)`,
+    )
+  }
+  return parts.length > 0
+    ? parts.join(' | ')
+    : 'Live Track 1 broadcast loudness meter (ITU-R BS.1770 short-term LUFS and true peak).'
+}
 
 // What's kept per browser: the view, sounds whose volume is locked, and hidden sounds.
 interface Prefs {
@@ -551,6 +623,8 @@ interface ChannelProps {
   side: Side
   feed: LevelFeed
   locked: boolean
+  vodTrack: number
+  vodTrackEnabled: boolean
   onAudio: (patch: AudioPatch) => void
   onMenu: (e: React.MouseEvent) => void
   decay: number
@@ -642,7 +716,17 @@ function UsesMainSound() {
 const dbText = (a: EngineAudio) =>
   a.muted ? 'Muted' : a.volume_db <= -100 ? 'Silent' : `${a.volume_db.toFixed(1)} dB`
 
-function Row({ a, side, feed, locked, onAudio, onMenu, decay }: ChannelProps) {
+function Row({
+  a,
+  side,
+  feed,
+  locked,
+  vodTrack,
+  vodTrackEnabled,
+  onAudio,
+  onMenu,
+  decay,
+}: ChannelProps) {
   const lost = useSourceLost(feed, a.name)
   return (
     <div
@@ -682,6 +766,15 @@ function Row({ a, side, feed, locked, onAudio, onMenu, decay }: ChannelProps) {
             className="shrink-0 rounded-full border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] font-bold text-text-2"
           >
             {a.push_to_talk ? 'PTT' : 'PTM'}
+          </span>
+        )}
+        {vodTrackEnabled && isVodSafeTracks(a.tracks, vodTrack) && (
+          <span
+            data-vod-safe=""
+            title={`Heard live on Track 1, left out of Twitch VOD Track ${vodTrack}.`}
+            className="shrink-0 rounded-full border border-accent-line bg-accent-soft px-1.5 py-0.5 text-[11px] font-bold text-accent-text"
+          >
+            VOD-safe
           </span>
         )}
         {isEverywhere(a, side) && (
@@ -754,8 +847,20 @@ function Row({ a, side, feed, locked, onAudio, onMenu, decay }: ChannelProps) {
  * meter with its fader, mute and hear, and the name at the bottom (it opens the sound's menu).
  * The dB scale is printed once beside the strips (DeskScale), not on each.
  */
-function Strip({ a, side, feed, locked, onAudio, onMenu, decay }: ChannelProps) {
+function Strip({
+  a,
+  side,
+  feed,
+  locked,
+  vodTrack,
+  vodTrackEnabled,
+  onAudio,
+  onMenu,
+  decay,
+}: ChannelProps) {
   const lost = useSourceLost(feed, a.name)
+  const vodSafe = vodTrackEnabled && isVodSafeTracks(a.tracks, vodTrack)
+  const vodHint = vodSafe ? `VOD-safe: live on Track 1, off Twitch VOD Track ${vodTrack}.` : ''
   return (
     <div
       onContextMenu={onMenu}
@@ -802,13 +907,23 @@ function Strip({ a, side, feed, locked, onAudio, onMenu, decay }: ChannelProps) 
       <button
         type="button"
         onClick={onMenu}
-        title={isEverywhere(a, side) ? `${a.name} (in every scene)` : a.name}
+        title={[isEverywhere(a, side) ? `${a.name} (in every scene)` : a.name, vodHint]
+          .filter(Boolean)
+          .join(' — ')}
         aria-label={`More for ${a.name}`}
         className={cx(
           'flex h-6 w-full min-w-0 items-center justify-center gap-1 rounded-[6px] px-1 text-[12px] font-bold outline-none hover:bg-surface-3 focus-visible:shadow-[var(--fc-focus)]',
           a.muted ? 'text-text-3' : 'text-text',
         )}
       >
+        {vodSafe && (
+          <span
+            data-vod-safe=""
+            title={vodHint}
+            aria-label="VOD-safe"
+            className="size-2 shrink-0 rounded-full bg-accent"
+          />
+        )}
         {isEverywhere(a, side) && (
           <Globe size={11} weight="bold" className="shrink-0 text-accent-text" aria-hidden />
         )}
@@ -957,6 +1072,12 @@ export function AudioDock() {
   // On the vertical picture the faders are the vertical canvas's own mix's.
   const canvas = desk.canvas === 'vertical' ? 'vertical' : 'main'
   const live = useDeskStats((s) => Boolean(s?.stream?.active))
+  const statsLoudness = useDeskStats((s) => s?.engine?.loudness)
+  const [loudnessOverride, setLoudnessOverride] = useState<EngineLoudnessReading | null>(null)
+  const loudnessGenRef = useRef(0)
+  const collectionGenRef = useRef(collectionKey)
+  collectionGenRef.current = collectionKey
+  const [vodRestartNote, setVodRestartNote] = useState<string | null>(null)
   const { run, busy } = useAction()
   const [all, setAll] = useState(false)
   const [prefs, setPrefs] = usePrefs(collectionId)
@@ -1007,6 +1128,85 @@ export function AudioDock() {
     return { groups }
     // `wanted` is read through `names`, its signature.
   }, [api, all, names, audio.data, collectionKey, scenesSettling])
+  // Clear pending optimistic loudness override when switching scene collections.
+  useEffect(() => {
+    loudnessGenRef.current += 1
+    setLoudnessOverride(null)
+    setVodRestartNote(null)
+  }, [collectionKey])
+  // Sync initial loudness reading once if engine stats haven't provided it yet and API supports it.
+  useEffect(() => {
+    if (statsLoudness !== undefined || typeof api.audioLoudness !== 'function') return
+    let alive = true
+    const reqGen = ++loudnessGenRef.current
+    const reqCol = collectionGenRef.current
+    void api
+      .audioLoudness()
+      .then((reading) => {
+        if (
+          alive &&
+          reading &&
+          reqGen === loudnessGenRef.current &&
+          reqCol === collectionGenRef.current
+        ) {
+          setLoudnessOverride(reading)
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [api, statsLoudness])
+  // Once stats reflect the target we toggled to, hand back to live stats.
+  useEffect(() => {
+    if (
+      loudnessOverride &&
+      statsLoudness &&
+      statsLoudness.target_lufs === loudnessOverride.target_lufs
+    ) {
+      setLoudnessOverride(null)
+    }
+  }, [loudnessOverride, statsLoudness])
+
+  const effectiveLoudness = loudnessOverride ?? statsLoudness ?? undefined
+  const autoMasterOn = (effectiveLoudness?.target_lufs ?? null) !== null
+  const loudnessPill = loudnessStatus(effectiveLoudness)
+  const toggleBroadcastLevel = () => {
+    const nextTarget = autoMasterOn ? null : -14
+    const prev = effectiveLoudness
+    const reqGen = ++loudnessGenRef.current
+    const reqCol = collectionGenRef.current
+    setLoudnessOverride({
+      short_term_lufs: prev?.short_term_lufs ?? null,
+      true_peak_db: prev?.true_peak_db ?? null,
+      target_lufs: nextTarget,
+      gain_db: nextTarget === null ? 0 : (prev?.gain_db ?? 0),
+    })
+    void run(
+      'loudness',
+      async () => {
+        if (typeof api.setAudioLoudness === 'function') {
+          const updated = await api.setAudioLoudness(nextTarget)
+          if (updated && reqGen === loudnessGenRef.current && reqCol === collectionGenRef.current) {
+            setLoudnessOverride(updated)
+          }
+          return true
+        }
+        if (typeof api.setAudioCare === 'function') {
+          const cur = typeof api.audioCare === 'function' ? await api.audioCare() : null
+          await api.setAudioCare({ ducking: cur?.ducking ?? null, loudness_lufs: nextTarget })
+          return true
+        }
+        return false
+      },
+      { quiet: false, once: true },
+    ).then((ok) => {
+      if (!ok && reqGen === loudnessGenRef.current && reqCol === collectionGenRef.current) {
+        setLoudnessOverride(null)
+      }
+    })
+  }
+
   // What is shown: one list, or (All, with the vertical picture on) a Main one and a Vertical one.
   const lists: { side: Side; list: EngineAudio[] }[] | null = all
     ? (every.data?.groups.map((g) => ({ side: g.side, list: g.list })) ?? null)
@@ -1053,18 +1253,27 @@ export function AudioDock() {
         }
       }
       // The headphones are the sound's own (one monitor): the same on both mixes' rows.
-      const hear = patch.monitor !== undefined ? { monitor: patch.monitor } : {}
+      const own: Partial<EngineAudio> = {
+        ...(patch.monitor !== undefined ? { monitor: patch.monitor } : {}),
+        ...(patch.tracks !== undefined ? { tracks: patch.tracks } : {}),
+      }
       if (side === 'vertical') {
         const flag = patch.vertical_linked ?? (touches ? false : undefined)
-        return { ...x, ...hear, ...(flag === undefined ? {} : { vertical_linked: flag }) }
+        return { ...x, ...own, ...(flag === undefined ? {} : { vertical_linked: flag }) }
       }
-      if (x.vertical_linked === false) return { ...x, ...hear }
+      if (x.vertical_linked === false) return { ...x, ...own }
       return {
         ...x,
-        ...hear,
+        ...own,
         ...(patch.volume_db !== undefined ? { volume_db: patch.volume_db } : {}),
         ...(patch.muted !== undefined ? { muted: patch.muted } : {}),
       }
+    }
+    const prevAudio = audio.data?.find((x) => x.name === name)
+    const prevEvery = new Map<Side, EngineAudio>()
+    for (const g of every.data?.groups ?? []) {
+      const match = g.list.find((x) => x.name === name)
+      if (match) prevEvery.set(g.side, match)
     }
     audio.set((l) => (l ?? []).map((x) => apply(x, canvas)))
     every.set(
@@ -1074,15 +1283,40 @@ export function AudioDock() {
           groups: prev.groups.map((g) => ({ ...g, list: g.list.map((x) => apply(x, g.side)) })),
         },
     )
-    void run(`audio:${name}`, () => sendAudio(api, name, patch, side), { quiet: false }).then(
-      () => {
-        // Linking again takes the main values: read them.
-        if (patch.vertical_linked === true) {
-          audio.reload()
-          every.reload()
-        }
+    void run(
+      `audio:${name}`,
+      async () => {
+        await sendAudio(api, name, patch, side)
+        return true
       },
-    )
+      { quiet: false },
+    ).then((ok) => {
+      if (!ok) {
+        if (prevAudio) {
+          audio.set((l) => (l ?? []).map((x) => (x.name === name ? prevAudio : x)))
+        }
+        if (prevEvery.size > 0) {
+          every.set(
+            (prev) =>
+              prev && {
+                ...prev,
+                groups: prev.groups.map((g) => {
+                  const snap = prevEvery.get(g.side)
+                  return snap ? { ...g, list: g.list.map((x) => (x.name === name ? snap : x)) } : g
+                }),
+              },
+          )
+        }
+        audio.reload()
+        every.reload()
+        return
+      }
+      // Linking again takes the main values: read them.
+      if (patch.vertical_linked === true) {
+        audio.reload()
+        every.reload()
+      }
+    })
   }
 
   const requestRemove = async (a: EngineAudio, side: Side) => {
@@ -1229,6 +1463,13 @@ export function AudioDock() {
     disabled: prefs.hidden.length === 0,
     onSelect: () => setPrefs((p) => ({ ...p, hidden: [] })),
   }
+  const activeVodTrack =
+    (desk.prefs?.data?.twitch_vod_track ?? 0) >= 2 ? desk.prefs!.data!.twitch_vod_track! : 2
+  const vodTrackEnabled = (desk.prefs?.data?.twitch_vod_track ?? 0) >= 2
+  const hasTwitch =
+    !desk.goLive?.destinations ||
+    desk.goLive.destinations.length === 0 ||
+    desk.goLive.destinations.some((d) => d.kind === 'twitch')
   const channelMenu = (a: EngineAudio, side: Side): MenuItem[] => {
     const locked = prefs.locked.includes(a.name)
     return [
@@ -1267,6 +1508,23 @@ export function AudioDock() {
       { label: 'Filters', icon: Funnel, onSelect: () => edit(a.name, 'filters') },
       { label: 'Settings', icon: SlidersHorizontal, onSelect: () => edit(a.name, 'settings') },
       {
+        label: 'Keep out of VOD',
+        checked: isVodSafeTracks(a.tracks, activeVodTrack),
+        hint: `Track 1 only, off Track ${activeVodTrack}`,
+        onSelect: () =>
+          setAudio(
+            a.name,
+            {
+              tracks: toggleVodSafeTracks(
+                a.tracks,
+                !isVodSafeTracks(a.tracks, activeVodTrack),
+                activeVodTrack,
+              ),
+            },
+            side,
+          ),
+      },
+      {
         label: 'Advanced audio',
         icon: Faders,
         hint: 'Balance, sync, tracks',
@@ -1293,6 +1551,8 @@ export function AudioDock() {
     side,
     feed: feeds[side],
     locked: prefs.locked.includes(a.name),
+    vodTrack: activeVodTrack,
+    vodTrackEnabled,
     onAudio: (p) => setAudio(a.name, p, side),
     onMenu: (e) => open(e, a.name, channelMenu(a, side)),
     decay: DECAY[prefs.decay],
@@ -1303,6 +1563,31 @@ export function AudioDock() {
   const note =
     usesMain &&
     (prefs.vertical ? labelled || canvas === 'vertical' : !labelled && canvas === 'vertical')
+  const anyVodSafe =
+    lists?.some((g) => g.list.some((a) => isVodSafeTracks(a.tracks, activeVodTrack))) ?? false
+  const vodTrackHint = hasTwitch && anyVodSafe && desk.prefs?.data?.twitch_vod_track === 0
+  const enableVodTrack = () => {
+    const cur = desk.prefs?.data
+    if (!cur || typeof api.setStudioSettings !== 'function') {
+      openSettings('advanced')
+      return
+    }
+    const next = { ...cur, twitch_vod_track: 2 }
+    void run(
+      'vod-track',
+      async () => {
+        const res = await api.setStudioSettings(next)
+        const saved = res?.settings && Object.keys(res.settings).length > 0 ? res.settings : next
+        desk.prefs.set(() => saved)
+        if (res?.restart) {
+          setVodRestartNote(res.restart)
+          toast({ tone: 'info', message: res.restart })
+        }
+        return true
+      },
+      { quiet: false, once: true },
+    )
+  }
 
   return (
     <section aria-label="Audio" className="flex min-h-0 flex-1 flex-col">
@@ -1356,6 +1641,43 @@ export function AudioDock() {
         }
       />
       <div
+        onPointerDown={(e) => e.stopPropagation()}
+        className="flex flex-wrap items-center gap-1.5 border-b border-line bg-surface-1 px-2.5 py-1"
+      >
+        <span
+          data-loudness-pill=""
+          data-loudness-state={loudnessPill.kind}
+          aria-label={`Broadcast loudness: ${loudnessPill.label}`}
+          title={loudnessTooltip(effectiveLoudness)}
+          className={cx(
+            'inline-flex h-6 shrink-0 items-center rounded-full border px-2 font-mono text-[11px] font-semibold whitespace-nowrap tabular-nums',
+            loudnessPill.toneClass,
+          )}
+        >
+          {loudnessPill.label}
+        </span>
+        <Button
+          size="xs"
+          variant="ghost"
+          aria-pressed={autoMasterOn}
+          disabled={busy === 'loudness'}
+          title={
+            autoMasterOn
+              ? 'Auto-Master is on: steering Track 1 to -14 LUFS and keeping true peaks at or below -1 dBTP. Click to turn off.'
+              : 'Steer Track 1 toward -14 LUFS and keep true peaks at or below -1 dBTP.'
+          }
+          className={cx(
+            'h-6 shrink-0 rounded-full border px-2 text-[11.5px] font-bold whitespace-nowrap',
+            autoMasterOn
+              ? 'border-accent-line bg-accent-soft text-accent-text hover:brightness-105'
+              : 'border-line bg-surface-2 text-text-2 hover:border-line-strong hover:text-text',
+          )}
+          onClick={toggleBroadcastLevel}
+        >
+          Broadcast level
+        </Button>
+      </div>
+      <div
         className={cx(
           'min-h-0 flex-1',
           prefs.vertical && 'p-1.5',
@@ -1384,6 +1706,26 @@ export function AudioDock() {
         }
       >
         {note && <UsesMainSound />}
+        {(vodTrackHint || vodRestartNote) && (
+          <div
+            data-vod-track-hint=""
+            className="mx-2 mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-line bg-surface-2 px-2.5 py-1.5 text-[12px] font-medium text-text-2"
+          >
+            <span>
+              {vodRestartNote ?? 'VOD-safe tracks set, but Twitch VOD Track 2 is off in settings.'}
+            </span>
+            {!vodRestartNote && (
+              <Button
+                size="xs"
+                variant="secondary"
+                disabled={busy === 'vod-track'}
+                onClick={enableVodTrack}
+              >
+                Turn on Track 2
+              </Button>
+            )}
+          </div>
+        )}
         {error && !lists ? (
           <LoadError error={error} onRetry={all ? every.reload : audio.reload} />
         ) : !lists || !groups ? (

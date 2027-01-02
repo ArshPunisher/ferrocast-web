@@ -19,6 +19,7 @@ import {
   type EngineImportSkip,
   type EngineItem,
   type EngineLevel,
+  type EngineLoudnessReading,
   type EngineMonitor,
   type EngineNamedTransition,
   type EngineObsCollection,
@@ -316,6 +317,7 @@ const DEMO_FILTER_OPTIONS: Record<string, EngineOption[]> = {
       step: 0.05,
       slider: true,
       suffix: 'x',
+      help: 'How closely the camera frames the subject.',
       default: 1.35,
     }),
     demoOpt({
@@ -326,6 +328,7 @@ const DEMO_FILTER_OPTIONS: Record<string, EngineOption[]> = {
       max: 1,
       step: 0.05,
       slider: true,
+      help: 'How quickly the frame follows movement.',
       default: 0.25,
     }),
     demoOpt({
@@ -336,6 +339,7 @@ const DEMO_FILTER_OPTIONS: Record<string, EngineOption[]> = {
       max: 0.2,
       step: 0.01,
       slider: true,
+      help: 'Space left above the face.',
       default: 0.08,
     }),
     demoOpt({
@@ -346,7 +350,15 @@ const DEMO_FILTER_OPTIONS: Record<string, EngineOption[]> = {
       max: 0.25,
       step: 0.01,
       slider: true,
+      help: 'Ignore small movements before panning.',
       default: 0.04,
+    }),
+    demoOpt({
+      key: 'multi_person',
+      label: 'Frame two people',
+      kind: 'bool',
+      help: 'Widen smoothly when a second person joins the shot.',
+      default: true,
     }),
   ],
   limiter_filter: [
@@ -451,6 +463,7 @@ interface StoredSource {
   vertical_volume_db?: number
   vertical_muted?: boolean
   monitor: EngineMonitor
+  tracks?: number[]
   filters: EngineFilter[]
   filterSettings: Record<string, EngineSettings>
   deinterlace?: EngineDeinterlace | null
@@ -486,6 +499,10 @@ interface CollectionSnapshot {
   micSourceName: string
   micDeviceId: string
   cameraSourceName: string
+  audioCareState?: {
+    ducking: { voices: string[]; music: string[]; depth_db: number } | null
+    loudness_lufs: number | null
+  }
 }
 
 interface CopiedSourceBundle {
@@ -1129,6 +1146,41 @@ export class DemoStudioEngine {
   private baselineSkipped = 0
   private autoConfigState: AutoConfigState = emptyAutoConfigState()
   private studioSettingsData: Record<string, unknown> = defaultDemoStudioSettings()
+  private audioCareState: {
+    ducking: { voices: string[]; music: string[]; depth_db: number } | null
+    loudness_lufs: number | null
+  } = { ducking: null, loudness_lufs: null }
+
+  private currentLoudnessReading(): EngineLoudnessReading {
+    const target = this.audioCareState.loudness_lufs
+    if (
+      !this.opts.running ||
+      !this.opts.levelsConnected ||
+      !this.opts.hasMic ||
+      this.opts.micPreset === 'silent'
+    ) {
+      return {
+        short_term_lufs: null,
+        true_peak_db: null,
+        target_lufs: target,
+        gain_db: 0,
+      }
+    }
+    if (target !== null) {
+      return {
+        short_term_lufs: target,
+        true_peak_db: -1.1,
+        target_lufs: target,
+        gain_db: 1.4,
+      }
+    }
+    return {
+      short_term_lufs: -18.6,
+      true_peak_db: -4.2,
+      target_lufs: null,
+      gain_db: 0,
+    }
+  }
 
   constructor(
     opts: DemoStudioEngineOptions = {},
@@ -1875,6 +1927,7 @@ export class DemoStudioEngine {
       micSourceName: this.micSourceName,
       micDeviceId: this.micDeviceId,
       cameraSourceName: this.cameraSourceName,
+      audioCareState: clone(this.audioCareState),
     }
   }
 
@@ -1984,6 +2037,7 @@ export class DemoStudioEngine {
     this.micSourceName = snap.micSourceName
     this.micDeviceId = snap.micDeviceId
     this.cameraSourceName = snap.cameraSourceName
+    if (snap.audioCareState) this.audioCareState = clone(snap.audioCareState)
   }
 
   /** A source's new name, in the source map, the scene items, the mic and camera roles and its recording. */
@@ -2917,6 +2971,14 @@ export class DemoStudioEngine {
       if (kind === 'obs_stinger_transition') {
         return { path: '', transition_point_type: 0, transition_point: 0 }
       }
+      const opts = DEMO_FILTER_OPTIONS[kind]
+      if (opts) {
+        const out: Record<string, unknown> = {}
+        for (const o of opts) {
+          if (o.default !== undefined) out[o.key] = clone(o.default)
+        }
+        return out
+      }
       return {}
     }
 
@@ -3767,6 +3829,7 @@ export class DemoStudioEngine {
           frames: 3600,
           memory_mb: 240,
           missed_recent: this.missedRecent(),
+          loudness: this.currentLoudnessReading(),
         },
         canvas: {
           width: Number(this.studioSettingsData.width ?? CANVAS_W),
@@ -3845,7 +3908,55 @@ export class DemoStudioEngine {
         redo: this.redoStack[0]?.label ?? null,
       }
     }
-    if (is('GET', 'studio/engine/audio-care')) return { ducking: null, loudness_lufs: null }
+    if (is('GET', 'studio/engine/audio-care')) return clone(this.audioCareState)
+    if (is('PUT', 'studio/engine/audio-care')) {
+      const b = requireObj(body)
+      const rawLoud = b.loudness_lufs
+      if (
+        rawLoud !== undefined &&
+        rawLoud !== null &&
+        (typeof rawLoud !== 'number' || !Number.isFinite(rawLoud) || rawLoud < -30 || rawLoud > -8)
+      ) {
+        throw new HttpError(400, 'invalid', 'loudness_lufs: -30 to -8 LUFS, or null.')
+      }
+      const target = rawLoud === undefined || rawLoud === null ? null : rawLoud
+      if (b.ducking !== undefined && b.ducking !== null && typeof b.ducking !== 'object') {
+        throw new HttpError(400, 'invalid', 'ducking: an object or null.')
+      }
+      this.audioCareState = {
+        ducking:
+          b.ducking && typeof b.ducking === 'object'
+            ? (b.ducking as typeof this.audioCareState.ducking)
+            : null,
+        loudness_lufs: target,
+      }
+      return clone(this.audioCareState)
+    }
+    if (is('GET', 'studio/audio/loudness')) return this.currentLoudnessReading()
+    if (is('PUT', 'studio/audio/loudness')) {
+      const b = requireObj(body)
+      const keys = Object.keys(b)
+      if (!('target_lufs' in b) || keys.some((k) => k !== 'target_lufs')) {
+        throw new HttpError(
+          400,
+          'invalid',
+          'target_lufs is required (-30 to -8 LUFS, or null to turn off).',
+        )
+      }
+      const raw = b.target_lufs
+      if (
+        raw !== null &&
+        (typeof raw !== 'number' || !Number.isFinite(raw) || raw < -30 || raw > -8)
+      ) {
+        throw new HttpError(
+          400,
+          'invalid',
+          'target_lufs: -30 to -8 LUFS (-14 for most platforms), or null to turn off.',
+        )
+      }
+      this.audioCareState = { ...this.audioCareState, loudness_lufs: raw }
+      return this.currentLoudnessReading()
+    }
     if (is('GET', 'studio/engine/privacy')) return { hide_notifications: true, hide_apps: [] }
     if (is('GET', 'studio/engine/screens')) return []
     if (is('GET', 'studio/engine/missing-files')) return []
@@ -3989,6 +4100,7 @@ export class DemoStudioEngine {
         volume_db: canvas === 'vertical' ? (s.vertical_volume_db ?? s.volume_db) : s.volume_db,
         muted: canvas === 'vertical' ? (s.vertical_muted ?? s.muted) : s.muted,
         monitor: s.monitor,
+        tracks: s.tracks ?? [1, 2, 3, 4, 5, 6],
         active: true,
         vertical_linked: s.vertical_volume_db === undefined && s.vertical_muted === undefined,
         global_main: s.channel != null && everywhereOn(s, 'main'),
@@ -5170,6 +5282,13 @@ export class DemoStudioEngine {
       if (typeof b.volume_db === 'number') src.volume_db = b.volume_db
       if (typeof b.muted === 'boolean') src.muted = b.muted
       if (typeof b.monitor === 'string') src.monitor = b.monitor as EngineMonitor
+      if (Array.isArray(b.tracks)) {
+        const list = b.tracks.map(Number)
+        if (list.some((t) => !Number.isInteger(t) || t < 1 || t > 6)) {
+          throw new HttpError(400, 'invalid', 'tracks: numbers 1 to 6.')
+        }
+        src.tracks = [...new Set(list)].sort((x, y) => x - y)
+      }
       return undefined
     }
     if (method === 'PUT' && tail[0] === 'deinterlace' && tail.length === 1) {

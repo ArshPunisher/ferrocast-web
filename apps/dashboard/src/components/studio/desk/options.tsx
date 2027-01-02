@@ -122,11 +122,37 @@ export function valueOf(o: EngineOption, values: Record<string, unknown>): unkno
   return undefined
 }
 
+function stepDecimals(step: number): number {
+  if (!Number.isFinite(step) || step <= 0) return 0
+  const s = step.toString()
+  const exp = s.indexOf('e-')
+  if (exp !== -1) {
+    const base = s.slice(0, exp)
+    const dot = base.indexOf('.')
+    const frac = dot === -1 ? 0 : base.length - dot - 1
+    return Number(s.slice(exp + 2)) + frac
+  }
+  const dot = s.indexOf('.')
+  return dot === -1 ? 0 : s.length - dot - 1
+}
+
+function cleanFloat(v: number, step: number | null, minDecimals = 0): number {
+  if (!Number.isFinite(v)) return v
+  if (step !== null && step > 0) {
+    const decimals = Math.min(10, Math.max(stepDecimals(step), minDecimals))
+    return Number(v.toFixed(decimals))
+  }
+  return Number(v.toPrecision(12))
+}
+
 /** A slider's number as people read it: a share of its range in percent when OBS gives it no
  *  unit (a key's similarity of 400 of 1000 is 40%; a contrast of -4 to 4 is -100% to +100%),
- *  else the number itself. */
+ *  else the number itself (rounded free of IEEE-754 / f32 widening noise). */
 export function shownNumber(o: EngineOption, v: number): number {
-  if (!asPercent(o)) return v
+  if (!asPercent(o)) {
+    if (!Number.isFinite(v)) return v
+    return o.kind === 'int' ? Math.round(v) : cleanFloat(v, o.step, 4)
+  }
   const { min, max } = o as { min: number; max: number }
   if (min < 0 && max > 0) return Math.round((v >= 0 ? v / max : v / -min) * 100)
   return Math.round(((v - min) / (max - min)) * 100)
@@ -148,7 +174,7 @@ export function storedNumber(o: EngineOption, shown: number): number {
   if (max !== null) v = Math.min(max, v)
   const step = o.step ?? (o.kind === 'int' ? 1 : 0)
   if (o.kind === 'int') return Math.round(v)
-  return step > 0 ? Math.round(v / step) * step : v
+  return step > 0 ? cleanFloat(Math.round(v / step) * step, step) : v
 }
 
 /** Whether a slider shows a share of its range in percent: one with no unit, and not lopsided
@@ -252,7 +278,7 @@ function CompactNumber({
           value={value ?? o.min ?? 0}
           onChange={(e) => {
             const n = Number(e.target.value)
-            set(o.kind === 'int' ? Math.round(n) : n)
+            set(o.kind === 'int' ? Math.round(n) : cleanFloat(n, o.step))
           }}
           // As in a photo app: a double-click puts it back where it started.
           onDoubleClick={() => {
