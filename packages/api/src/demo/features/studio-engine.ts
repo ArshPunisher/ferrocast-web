@@ -3387,6 +3387,98 @@ export class DemoStudioEngine {
         image: isVertical ? DEMO_SCENE_PNG_9X16 : DEMO_SCENE_PNG_16X9,
       }
     }
+    if (rest[2] === 'scenes' && rest[4] === 'bento' && method === 'POST') {
+      const scene = decodeURIComponent(rest[3]!)
+      const raw = requireObj(body)
+      const ids = Array.isArray(raw.ids) ? raw.ids : []
+      if (ids.length === 0 || ids.length > 6) {
+        throw new HttpError(400, 'invalid', 'ids: pick 1 to 6 items to arrange in a bento grid.')
+      }
+      const seen = new Set<number>()
+      for (const id of ids) {
+        if (typeof id !== 'number' || !Number.isInteger(id)) {
+          throw new HttpError(400, 'invalid', 'ids: every item id must be an integer.')
+        }
+        if (seen.has(id)) {
+          throw new HttpError(400, 'invalid', `ids: item ${id} appears more than once.`)
+        }
+        seen.add(id)
+      }
+      const list = this.requireScene(scene)
+      const targets: EngineItem[] = []
+      for (const id of ids as number[]) {
+        const hit = list.find((it) => it.id === id)
+        if (!hit) {
+          throw new HttpError(404, 'studio_not_found', `"${scene}" has no item ${id}.`)
+        }
+        targets.push(hit)
+      }
+      this.pushUndo('Arrange bento grid')
+      const isVertical = this.verticalOn && this.verticalScenes.includes(scene)
+      const cw = isVertical ? 1080 : Number(this.studioSettingsData.width ?? CANVAS_W) || CANVAS_W
+      const ch = isVertical ? 1920 : Number(this.studioSettingsData.height ?? CANVAS_H) || CANVAS_H
+      const g = Math.max(8, Math.min(28, Math.round(Math.min(cw, ch) * 0.022)))
+      const rowCounts = isVertical
+        ? targets.length === 1
+          ? [1]
+          : targets.length === 2
+            ? [1, 1]
+            : targets.length === 3
+              ? [1, 1, 1]
+              : targets.length === 4
+                ? [2, 2]
+                : targets.length === 5
+                  ? [2, 2, 1]
+                  : [2, 2, 2]
+        : targets.length === 1
+          ? [1]
+          : targets.length === 2
+            ? [2]
+            : targets.length === 3
+              ? [2, 1]
+              : targets.length === 4
+                ? [2, 2]
+                : targets.length === 5
+                  ? [3, 2]
+                  : [3, 3]
+      const nRows = rowCounts.length
+      const maxCols = Math.max(...rowCounts)
+      const tw = Math.round((cw - g * (maxCols + 1)) / maxCols)
+      const th = Math.round((ch - g * (nRows + 1)) / nRows)
+      let cursor = 0
+      rowCounts.forEach((cols, ri) => {
+        const take = Math.min(cols, targets.length - cursor)
+        const rowW = take * tw + Math.max(0, take - 1) * g
+        const startX = Math.max(g, Math.round((cw - rowW) * 0.5))
+        const y = Math.round(g + ri * (th + g))
+        for (let ci = 0; ci < take; ci++) {
+          const it = targets[cursor++]!
+          const x = Math.round(startX + ci * (tw + g))
+          it.visible = true
+          const cur = this.transforms.get(it.id)
+          const nextTransform = {
+            x,
+            y,
+            rotation: 0,
+            scale_x: cur?.scale_x ?? 1,
+            scale_y: cur?.scale_y ?? 1,
+            alignment: 5,
+            bounds: 'stretch' as const,
+            bounds_alignment: 5,
+            bounds_width: tw,
+            bounds_height: th,
+            crop_left: cur?.crop_left ?? 0,
+            crop_top: cur?.crop_top ?? 0,
+            crop_right: cur?.crop_right ?? 0,
+            crop_bottom: cur?.crop_bottom ?? 0,
+            width: cur?.width ?? tw,
+            height: cur?.height ?? th,
+          }
+          this.setItemTransform(it, nextTransform)
+        }
+      })
+      return clone(targets)
+    }
     if (rest[2] === 'scenes' && rest[4] === 'items') {
       const scene = decodeURIComponent(rest[3]!)
       return this.handleSceneItemsRoute(method, scene, rest.slice(5), body, url)

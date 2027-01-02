@@ -21,6 +21,7 @@ import {
   Plus,
   Rows,
   SlidersHorizontal,
+  Sparkle,
   SpeakerHigh,
   SpeakerSlash,
   Trash,
@@ -62,6 +63,12 @@ import { itemFor } from './shown-in'
 import { DockHeader } from './layout'
 import { filterItems, useContextMenu, type MenuItem } from './menu'
 import { AdvancedAudio, isVodSafeTracks, toggleVodSafeTracks } from './advanced-audio'
+import {
+  applyChannelStrip,
+  findPrimaryMic,
+  isMicAudio,
+  type ChannelStripId,
+} from './channel-strips'
 import {
   FLOOR,
   initialMeter,
@@ -1470,8 +1477,57 @@ export function AudioDock() {
     !desk.goLive?.destinations ||
     desk.goLive.destinations.length === 0 ||
     desk.goLive.destinations.some((d) => d.kind === 'twitch')
+  const applyPreset = (a: EngineAudio, id: ChannelStripId, label: string) => {
+    const allAudio = lists?.flatMap((g) => g.list) ?? audio.data ?? []
+    void run(
+      `strip:${a.name}`,
+      async () => {
+        const existing = typeof api.filters === 'function' ? await api.filters(a.name) : []
+        const res = await applyChannelStrip(api, a.name, id, existing, allAudio)
+        if (!res.ok) {
+          toast({ tone: 'info', message: res.reason })
+          return false
+        }
+        if (res.skippedAll) {
+          toast({ tone: 'info', message: `${label} is already set up on ${a.name}.` })
+        } else {
+          toast({ tone: 'ok', message: `${label} applied to ${a.name}.` })
+          refresh()
+        }
+        return true
+      },
+      { quiet: false, once: true },
+    )
+  }
   const channelMenu = (a: EngineAudio, side: Side): MenuItem[] => {
     const locked = prefs.locked.includes(a.name)
+    const allAudio = lists?.flatMap((g) => g.list) ?? audio.data ?? []
+    const primaryMic = findPrimaryMic(allAudio, a.name)
+    const presetItems: MenuItem[] = isMicAudio(a)
+      ? [
+          {
+            label: 'Clean Voice',
+            hint: 'Noise, gate, level, ceiling',
+            onSelect: () => applyPreset(a, 'clean_voice', 'Clean Voice'),
+          },
+          {
+            label: 'Late-Night Mic',
+            hint: 'Quiet speech boost',
+            onSelect: () => applyPreset(a, 'late_night_mic', 'Late-Night Mic'),
+          },
+        ]
+      : [
+          {
+            label: primaryMic ? `Duck under ${primaryMic}` : 'Duck under voice',
+            hint: 'Lowers while you speak',
+            onSelect: () =>
+              applyPreset(
+                a,
+                'duck_under_mic',
+                primaryMic ? `Duck under ${primaryMic}` : 'Duck under voice',
+              ),
+          },
+        ]
     return [
       {
         label: a.muted ? 'Unmute' : 'Mute',
@@ -1506,6 +1562,7 @@ export function AudioDock() {
         onSelect: () => setNaming({ from: a.name, value: a.name }),
       },
       { label: 'Filters', icon: Funnel, onSelect: () => edit(a.name, 'filters') },
+      { label: 'Sound preset', icon: Sparkle, items: presetItems },
       { label: 'Settings', icon: SlidersHorizontal, onSelect: () => edit(a.name, 'settings') },
       {
         label: 'Keep out of VOD',

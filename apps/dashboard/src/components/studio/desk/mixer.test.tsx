@@ -1459,4 +1459,67 @@ describe('AudioDock broadcast loudness and VOD-safe', () => {
     })
     expect(api.setAudio).toHaveBeenCalledWith('Music', { tracks: [1, 2, 3, 4, 5, 6] })
   })
+
+  it('offers 1-click Sound preset menu items for Mic and Music sources', async () => {
+    const filters = vi.fn(async () => [])
+    const addFilter = vi.fn(async () => undefined)
+    const removeFilter = vi.fn(async () => undefined)
+    const { desk } = await mountMixer({
+      here: [
+        makeAudio({ name: 'Mic', kind: 'coreaudio_input_capture', mic: true }),
+        makeAudio({ name: 'Music', kind: 'coreaudio_output_capture' }),
+      ],
+      api: { filters, addFilter, removeFilter },
+    })
+
+    const moreMic = host.querySelector<HTMLButtonElement>('button[aria-label="More for Mic"]')!
+    await act(async () => {
+      moreMic.click()
+    })
+    const presetMic = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (b) => b.textContent?.includes('Sound preset'),
+    )!
+    expect(presetMic).toBeDefined()
+    await act(async () => {
+      presetMic.click()
+    })
+    const cleanBtn = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (b) => b.textContent?.includes('Clean Voice'),
+    )!
+    await act(async () => {
+      cleanBtn.click()
+    })
+    await flush()
+    expect(addFilter).toHaveBeenCalledWith(
+      'Mic',
+      expect.objectContaining({ kind: 'noise_suppress_filter_v2' }),
+    )
+    expect(desk.refresh).toHaveBeenCalled()
+
+    addFilter.mockClear()
+    const moreMusic = host.querySelector<HTMLButtonElement>('button[aria-label="More for Music"]')!
+    await act(async () => {
+      moreMusic.click()
+    })
+    const presetMusic = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (b) => b.textContent?.includes('Sound preset'),
+    )!
+    await act(async () => {
+      presetMusic.click()
+    })
+    const duckBtn = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (b) => b.textContent?.includes('Duck under Mic'),
+    )!
+    await act(async () => {
+      duckBtn.click()
+    })
+    await flush()
+    expect(addFilter).toHaveBeenCalledWith(
+      'Music',
+      expect.objectContaining({
+        kind: 'compressor_filter',
+        settings: expect.objectContaining({ sidechain_source: 'Mic', voice_only: true }),
+      }),
+    )
+  })
 })

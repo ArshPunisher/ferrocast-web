@@ -1906,6 +1906,9 @@ export function studioEngineApi(c: FerroClient) {
       c.request<void>('DELETE', `/api/v1/studio/guests/invites/${enc(id)}`),
     /** Hangs up on a guest (their source stays, empty). */
     hangUpGuest: (name: string) => c.request<void>('DELETE', `/api/v1/studio/guests/${enc(name)}`),
+    /** Arranges 1 to 6 items in `scene` into a balanced bento grid and makes them visible. */
+    arrangeBento: (scene: string, ids: number[]) =>
+      c.request<EngineItem[]>('POST', `/api/v1/studio/engine/scenes/${enc(scene)}/bento`, { ids }),
     pauseRecord: (on: boolean) =>
       c.request<void>('POST', '/api/v1/studio/engine/record/pause', { on }),
     /** Where "Hear it" can play. */
